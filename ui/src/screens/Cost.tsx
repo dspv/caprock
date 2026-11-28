@@ -5,7 +5,7 @@ import { cacheLevel } from '@/lib/cachelevel'
 import { fmtModel, fmtPct, fmtTokens, fmtTokensShort, fmtUSD, fmtUSDWhole } from '@/lib/format'
 import { volumeCount, volumeLine } from '@/lib/perRequest'
 import { foldRows, groupProjects } from '@/lib/projectGroups'
-import { Empty, Panel, Skeleton, Stat } from '@/components/ui'
+import { Empty, Panel, Skeleton, Stat, openPanel } from '@/components/ui'
 import { ShareWith } from '@/components/PanelShare'
 import { mdTable } from '@/lib/panelShare'
 import { BarChart, BarReadout } from '@/components/BarChart'
@@ -69,7 +69,10 @@ export function CostScreen({ section }: { section?: string } = {}) {
   useEffect(() => {
     if (!s) return
     const id = section === 'limits' ? 'plan-limits' : section === 'cap' ? 'spend-cap' : ''
-    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+    // A link that names the limits opens them: a remembered fold would
+    // otherwise land the reader on a closed row under the Teams offer.
+    if (section === 'limits') openPanel('plan-limits')
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }))
   }, [section, !!s])
   // Before anything has been captured the API returns Go zero values, so this
   // screen rendered a board of $0.00 / 0 with a warn-toned "0% hit rate" — a
@@ -95,7 +98,7 @@ export function CostScreen({ section }: { section?: string } = {}) {
         * an offer with. Teams on this screen: it is the screen
         * about where the money went per project — the question the team
         * version answers across machines (see TeamsBanner). */}
-      {range !== 'today' && s && (
+      {range !== 'today' && s && section !== 'limits' && (
         <TeamsBanner
           fact={{
             costUSD: s.cost_usd,
