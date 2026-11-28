@@ -42,6 +42,19 @@ export function usePanelFold(key: string | undefined): [boolean, () => void] {
   return [open, toggle]
 }
 
+/**
+ * Unfolds one panel, for a link that lands on it: the sidebar's plan bar opens
+ * Cost at its limits, and landing on a folded "Plan limits" row read as a page
+ * about money with the limits hidden (owner, 2026-11-29).
+ */
+export function openPanel(key: string): void {
+  const next = new Set(readFolds())
+  if (!next.delete(key)) return
+  try { localStorage.setItem(PANEL_FOLDS_KEY, JSON.stringify([...next])) } catch { /* this page only */ }
+  folds = next
+  for (const fn of foldSubs) fn()
+}
+
 /** Whether the panel folded under `key` is open; an unkeyed panel always is. */
 export function usePanelOpen(key: string | undefined): boolean {
   const closed = useSyncExternalStore(subscribeFolds, () => !!key && foldsNow().has(key), () => false)

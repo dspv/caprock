@@ -7,6 +7,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Settings, Summary } from '@/lib/api'
+import { PANEL_FOLDS_KEY, resetPanelFolds } from '@/components/ui'
 
 const state = vi.hoisted(() => ({ summary: undefined as Partial<Summary> | undefined }))
 
@@ -44,6 +45,21 @@ describe('plan limits panel', () => {
     // possible outcome.
     expect(document.body.textContent).toMatch(/status line/i)
     expect(document.body.textContent).toMatch(/caprock statusline/)
+  })
+
+  it('opens a folded panel when a link lands on the limits', async () => {
+    // The sidebar's plan bar links to #/cost?section=limits; a fold the user
+    // set once left them on a closed row under the Teams offer (2026-11-29).
+    localStorage.setItem(PANEL_FOLDS_KEY, JSON.stringify(['plan-limits']))
+    resetPanelFolds()
+    state.summary = summary({
+      rate_limits: { seven_day: { used_percentage: 77, resets_at: 0 } },
+    })
+    render(<CostScreen section="limits" />)
+    await waitFor(() => expect(screen.getByText(/Your plan's limits/)).toBeInTheDocument())
+    expect(JSON.parse(localStorage.getItem(PANEL_FOLDS_KEY) ?? '[]')).not.toContain('plan-limits')
+    localStorage.removeItem(PANEL_FOLDS_KEY)
+    resetPanelFolds()
   })
 
   it('shows the windows when there is state', async () => {
