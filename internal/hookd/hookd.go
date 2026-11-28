@@ -310,6 +310,11 @@ type Handler struct {
 	// left behind, returned to the one now opening. nil or empty ⇒ 204, and
 	// the session starts exactly as it does today.
 	Handoff func(ctx context.Context, p Payload) []byte
+	// Recall answers a main-thread UserPromptSubmit: the 2nd Brain memories
+	// the prompt names (ADR-111). nil or empty ⇒ 204, and the prompt goes
+	// as typed. The shim waits for it on a short budget, so it must answer
+	// fast or not at all.
+	Recall func(ctx context.Context, p Payload) []byte
 	// Observe sees every payload that names a session, PermissionRequest
 	// included, before it is recorded. It may write to the database — a new
 	// permission prompt is stored before the hook is answered, so a crash
@@ -334,7 +339,8 @@ func (h *Handler) afterMain(ev *event.Event, continued bool) {
 
 // ServeHTTP implements the contract: bearer-token gated, 204 on success,
 // 401 on bad token, 400 on unparsable body, 200 with a JSON body only for
-// Stop decisions (Phase 2). Unknown events return 204 (ignored, logged).
+// Stop decisions (Phase 2), a SessionStart handoff and a UserPromptSubmit
+// recall. Unknown events return 204 (ignored, logged).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log := h.Log
 	if log == nil {
@@ -427,6 +433,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var p Payload
 		_ = json.Unmarshal(body, &p)
 		if reply := h.Handoff(r.Context(), p); len(reply) > 0 {
+			h.afterMain(ev, false)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(reply)
+			return
+		}
+	}
+	if ev.Kind == event.KindTurnUser && ev.AgentID == "" && h.Recall != nil {
+		var p Payload
+		_ = json.Unmarshal(body, &p)
+		if reply := h.Recall(r.Context(), p); len(reply) > 0 {
 			h.afterMain(ev, false)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)

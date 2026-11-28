@@ -24,6 +24,10 @@ const (
 	fireAndForget = 900 * time.Millisecond  // total budget for non-Stop events (< 1s)
 	stopBudget    = 5 * time.Second         // Stop request-response budget
 	handoffBudget = 1500 * time.Millisecond // SessionStart: in front of a prompt
+	// promptBudget is UserPromptSubmit's: the prompt the user just sent waits
+	// for it, so it is the shortest. The daemon answers within 150ms of
+	// recording the event or not at all (ADR-111).
+	promptBudget = 400 * time.Millisecond
 	// DebugEnv, when set, appends diagnostics to <data_dir>/hook-debug.log.
 	DebugEnv = "CAPROCK_HOOK_DEBUG"
 )
@@ -50,17 +54,24 @@ func Run(stdin io.Reader, stdout io.Writer) {
 		debugf("runtime.json: %v", err) // daemon not running: drop silently
 		return
 	}
-	// Two events expect an answer: Stop (the orchestrator's decision) and
-	// SessionStart (what the last session in this repository left behind).
+	// Three events expect an answer: Stop (the orchestrator's decision),
+	// SessionStart (what the last session in this repository left behind)
+	// and UserPromptSubmit (the 2nd Brain memories a prompt names).
 	// Everything else is fire-and-forget, which is what keeps a hook off the
 	// critical path of a keystroke.
 	name := hookEventName(body)
 	isStop := name == "Stop"
-	wantsReply := isStop || name == "SessionStart"
+	isPrompt := name == "UserPromptSubmit"
+	wantsReply := isStop || isPrompt || name == "SessionStart"
 	budget := fireAndForget
 	switch {
 	case isStop:
 		budget = stopBudget
+	case isPrompt:
+		// The user has pressed Enter and is watching. A miss is silence:
+		// the prompt goes as typed, and the event is still recorded — the
+		// daemon writes it whether or not anyone waits for the answer.
+		budget = promptBudget
 	case wantsReply:
 		// Shorter than Stop's: this one sits in front of a session opening, and
 		// a person watching a prompt that has not appeared yet will forgive

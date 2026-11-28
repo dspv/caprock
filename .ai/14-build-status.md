@@ -79,6 +79,26 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-28 — unreleased: a prompt that names something 2nd Brain knows brings it (ADR-111)
+
+Stacked on the preamble above. Claude Code's `UserPromptSubmit` now waits
+for an answer (shim budget 400ms, daemon deadline 150ms): a prompt naming,
+whole, a rare memory keyword, project, or linked person or topic (at most 25
+memories carry it) gets up to three of those memories as
+`additionalContext`, one per source session, another project's first, in
+600 runes, each memory and name once per session and at most 8 prompts a
+session (`internal/store/brainrecall.go`, `internal/daemon/recall.go`). The
+vocabulary is held in the daemon and rebuilt on `brain` frames. Every
+injection is a `brain_injections` row (migration 0098), counted in the 2nd
+Brain status's `handoff`; the handoff holdout's held-back group gets none;
+Settings → Memory between sessions → *Bring matching memories into my
+prompts* (on by default). Tested with fixtures in go test (a caprock prompt
+naming VoxDei gets zen-onboard-1's findings; "Werk" and "work" get nothing;
+once per session across a restart; a slow daemon is silence inside the
+budget). **Open: the reply's shape is not yet checked against a real
+`claude`** — one `UserPromptSubmit` in a live session naming a known
+memory, then confirm the model saw the text (ask it to quote the header).
+
 ### 2026-11-28 — unreleased: every session knows 2nd Brain and trusts its search (ADR-063, ADR-078 amended)
 
 An agent answered "never heard of" a product 2nd Brain held from another

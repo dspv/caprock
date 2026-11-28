@@ -61,6 +61,11 @@ type Config struct {
 	// ones that got it against. 0 — the default — holds nothing back: nobody's
 	// sessions get worse unless they asked to measure it.
 	MemoryHoldoutPct int `json:"memory_holdout_pct,omitempty"`
+	// MemoryRecall lets a prompt that names something 2nd Brain knows bring
+	// the memories it names into the session (ADR-111). On by default, like
+	// Memory, and nothing without it: Memory off is recall off too. A
+	// pointer, so a config written before it existed gets it.
+	MemoryRecall *bool `json:"memory_recall,omitempty"`
 	// OpenBrowser controls whether `caprock up` opens the dashboard.
 	OpenBrowser bool `json:"open_browser"`
 	// CompressToolOutput stores tool calls and their results older than a
@@ -703,6 +708,12 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 // would have silently re-enabled it for everyone who had said no.
 func (c Config) MemoryOn() bool {
 	return c.Memory == nil || *c.Memory
+}
+
+// MemoryRecallOn reports whether prompts may bring matching memories; never
+// set is on (ADR-111).
+func (c Config) MemoryRecallOn() bool {
+	return c.MemoryRecall == nil || *c.MemoryRecall
 }
 
 // WindowStop is the plan-window stop's share in percent, 0 when off; never

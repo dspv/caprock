@@ -360,6 +360,9 @@ type Settings struct {
 	// MemoryHoldoutPct holds the handoff back from this share of new sessions
 	// (0–50), to measure what it is worth. 0 holds nothing back.
 	MemoryHoldoutPct int `json:"memory_holdout_pct"`
+	// MemoryRecall lets a prompt that names something 2nd Brain knows bring
+	// the memories it names (ADR-111). On unless someone turns it off.
+	MemoryRecall bool `json:"memory_recall"`
 	// PlanKind: "" (not stated), "flat" (Pro/Max/Team seat), or "metered"
 	// (API key, Bedrock, Vertex, Enterprise usage at API rates).
 	PlanKind        string  `json:"plan_kind"`
@@ -2215,6 +2218,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		UpdateChecks    *bool    `json:"update_checks"`
 		Memory          *bool    `json:"memory"`
 		MemoryHoldout   *int     `json:"memory_holdout_pct"`
+		MemoryRecall    *bool    `json:"memory_recall"`
 		PlanKind        *string  `json:"plan_kind"`
 		PlanLabel       *string  `json:"plan_label"`
 		PlanUSDPerMonth *float64 `json:"plan_usd_per_month"`
@@ -2278,6 +2282,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.Memory != nil {
 		in.Memory = *patch.Memory
+	}
+	if patch.MemoryRecall != nil {
+		in.MemoryRecall = *patch.MemoryRecall
 	}
 	if patch.MemoryHoldout != nil {
 		// At most half: past that the handoff is mostly off, and the few

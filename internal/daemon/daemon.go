@@ -182,6 +182,8 @@ type Daemon struct {
 	headless sync.Map
 	log      *slog.Logger
 	store    *store.Store
+	// recall is prompt recall's vocabulary and sessions (recall.go).
+	recall recallState
 	// roll replaces the handoff holdout's random draw in tests.
 	roll  func() int
 	bus   *bus.Bus
@@ -587,6 +589,11 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Live-plane subscriber: loop detector over stored events.
 	sub := d.bus.Subscribe(4096)
 	d.goBg(func() { d.observeLoops(ctx, sub) })
+	// Prompt recall's vocabulary is rebuilt when Second Brain changes
+	// (ADR-111), and built once now so the first prompts can use it.
+	brainSub := d.bus.Subscribe(256)
+	d.goBg(func() { d.watchBrainForRecall(ctx, brainSub) })
+	d.goBg(func() { d.ensureVocab(ctx, time.Now(), true) })
 	// Phone alerts (ADR-036), subscribed before any producer starts so the
 	// first Stop is not missed.
 	d.tg = d.newTelegram()
@@ -734,7 +741,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Hook receiver. Decide is wired unconditionally: it is a method that
 	// answers nil while no board exists, so the Stop-loop starts working the
 	// moment the task runner is turned on rather than only on the next restart.
-	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
+	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
 	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows}
@@ -1946,6 +1953,7 @@ func (a *settingsAdapter) Get() api.Settings {
 		UpdateChecks:     c.UpdateChecks,
 		Memory:           c.MemoryOn(),
 		MemoryHoldoutPct: c.MemoryHoldoutPct,
+		MemoryRecall:     c.MemoryRecallOn(),
 		PlanKind:         c.PlanKind,
 		PlanLabel:        c.PlanLabel,
 		PlanUSDPerMonth:  c.PlanUSDPerMonth,
@@ -2056,6 +2064,8 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	memory := in.Memory
 	a.d.opt.Config.Memory = &memory
 	a.d.opt.Config.MemoryHoldoutPct = in.MemoryHoldoutPct
+	recall := in.MemoryRecall
+	a.d.opt.Config.MemoryRecall = &recall
 	a.d.opt.Config.PlanKind = in.PlanKind
 	a.d.opt.Config.PlanLabel = in.PlanLabel
 	a.d.opt.Config.PlanUSDPerMonth = in.PlanUSDPerMonth
