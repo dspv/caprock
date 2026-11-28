@@ -522,6 +522,8 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`ALTER TABLE sessions DROP COLUMN api_error_retry`, `ALTER TABLE sessions DROP COLUMN api_resume_tries`,
 		`ALTER TABLE sessions DROP COLUMN api_resume_at`, `ALTER TABLE sessions DROP COLUMN api_resume_for`,
 		`ALTER TABLE sessions DROP COLUMN api_resume_state`,
+		// 0099
+		`ALTER TABLE brain_nodes DROP COLUMN entity_type`,
 	} {
 		if _, err := st.DB().Exec(q); err != nil {
 			t.Fatal(err)

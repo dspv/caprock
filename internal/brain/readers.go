@@ -96,16 +96,14 @@ func fromText(name string, r Request, res Result) (Result, error) {
 	}
 	raw := json.RawMessage(firstObject(res.Text))
 	res.JSON = raw
-	var body struct {
-		Memories []Memory `json:"memories"`
-	}
+	var body answerBody
 	if err := json.Unmarshal(raw, &body); err != nil {
 		if r.Schema != "" && json.Valid(raw) {
 			return res, nil
 		}
 		return res, fmt.Errorf("%s did not answer in the expected shape: %s", name, clip(res.Text, 200))
 	}
-	res.Memories = body.Memories
+	res.Memories, res.Entities = body.Memories, body.Entities
 	return res, nil
 }
 

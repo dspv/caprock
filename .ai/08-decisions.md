@@ -4698,6 +4698,15 @@ Claude Code's `UserPromptSubmit` hook. The handoff experiment's held-back
 group is held back from that too, so the two groups still differ by 2nd
 Brain's memories alone.
 
+**Amended 2026-11-28, third: names, long pastes, Cyrillic queries**
+([ADR-112](#adr-112--2nd-brain-remembers-names-keeps-long-pastes-and-finds-a-cyrillic-querys-latin-keywords)).
+A read also returns the people, products, companies, projects and services
+it names, kept as entities with their other spellings and linked to the
+memories that mention them; a prompt is clipped at 12,000 characters and a
+read keeps up to 15 memories; a read is shown what other projects keep
+about the names in its chunk; and a Cyrillic search word is also looked
+for in Latin letters.
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis
@@ -9779,3 +9788,82 @@ be silently ignored by Claude Code (`.ai/14-build-status.md`).
 shows recalled memories are mostly irrelevant, a real `claude` drops the
 reply, the 150ms deadline is missed often on a large brain (`ms`), or a
 user asks for recall in another agent.
+
+## ADR-112 — 2nd Brain remembers names, keeps long pastes, and finds a Cyrillic query's Latin keywords
+
+**Date:** 2026-11-28 · **Status:** accepted (owner's goal; design from a review)
+
+**Context.** A review of the owner's brain after ADR-111 found four holes
+behind "never heard of it". Nothing kept names: the extraction's kinds were
+decision, finding, idea and question, and a person, product or company
+survived only as one of a memory's eight English keywords, with no other
+spelling. A pasted document lost most of itself: a prompt was clipped to
+2,000 characters, and a read kept at most 8 memories under "fewer is
+better". A read saw only its own project's memories, so a link across
+projects could never form. And keywords are English while search folding
+only lowercases and drops accents, so a query typed in Cyrillic for a
+product found 1 memory where its Latin spelling found about 490.
+
+**Decision.** Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain)
+(*Entities*, *A read*, *Search*) and § 2nd Brain entities DDL (migration
+0099).
+
+- **Entities.** The answer gains `entities`: name, type (person, product,
+  company, project, service), aliases in any script, a one-line *what*, and
+  the memories that mention it — kept even from a read that keeps no
+  memory. An entity is the existing node of that name or alias (a person,
+  else a project node of that name, else a topic), or a new one, with
+  `entity_type` set, its aliases as its keywords and *what* as its
+  summary; memories link to it with the new edge `mentions`. A short
+  stop-list (languages, libraries, common tools, the user and the agent)
+  backs up the instructions. Prompt recall (ADR-111) triggers on an
+  entity's aliases too, so a prompt that spells a name in another script
+  brings what is known.
+- **Names in keywords.** A proper name goes into a memory's keywords as
+  written and, in another script, in Latin letters.
+- **Room.** A prompt is clipped at 12,000 characters; a read keeps up to
+  15 memories, and the instructions ask for every memory worth keeping,
+  none for a session that settled nothing. The chunk stays 24,000
+  characters, so a long paste takes up to half a read and pushes the rest
+  to the next.
+- **Across projects.** A chunk that names a known entity, person or
+  project (never a plain topic, never its own project) is shown up to 8 of
+  them and up to 12 current memories of other projects linked to them,
+  with ids it may link to. The shown-only guard stays: only listed ids
+  become edges, and never a `supersedes`.
+- **Cyrillic in Latin letters.** A Cyrillic query word is also looked for
+  in a light transliteration, and in a second form that spells ka the
+  English way (c, and x for ka-es), at a synonym's weight, exactly, as a
+  prefix and in the close pass; the search column carries its Cyrillic
+  words in Latin letters too. The fold version went to 2, so every node is
+  re-folded once.
+
+**Token spend.** The daily limit (`daily_tokens`) and the four calls a wake
+are unchanged, so a day's spend stays bounded; what changes is the cost of
+one read, which is an estimate here, not a measurement: the instructions
+and schema add roughly 150 input tokens, the cross-project listing up to
+roughly 600 when the chunk names something known, and an answer of 15
+memories and 12 entities can run to roughly twice the output of 8. A
+session with long pastes takes more reads, since less is clipped away. The
+backfill estimate still counts 400 tokens for an answer.
+
+**Rules out:**
+
+- *New node kinds for product, company and service.* Every query that
+  tells a memory from an entity names the three entity kinds; a column on
+  the existing kinds changes no query and no screen.
+- *A full transliteration standard, or a model translating the query.* A
+  light table and a second English-style form find the case that started
+  it with no call and no latency; names that differ more are what aliases
+  are for.
+- *Showing every other project's memories.* Only names the chunk holds,
+  and few per name, so the listing stays small.
+- *Backfilling entities from existing memories now.* It would spend the
+  daily limit on old memories before new sessions; the re-tag's machinery
+  could do it later, started by the user.
+
+**Revisit if:** a sample of entities shows mostly noise (tools, generic
+words) the stop-list misses, the per-read tokens measured from `brain_runs`
+grow far past the estimate above, a Cyrillic query still misses names its
+Latin spelling finds, or the cross-project listing leads reads to link
+unrelated memories.

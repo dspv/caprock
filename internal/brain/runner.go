@@ -43,6 +43,22 @@ type Memory struct {
 	ContradictsIDs []int64 `json:"contradicts_ids,omitempty"`
 }
 
+// Entity is one person, product, company, project or service a read names
+// (ADR-112), as the model returns it.
+type Entity struct {
+	Name string `json:"name"`
+	// Type is person, product, company, project or service.
+	Type string `json:"type"`
+	// Aliases are its other spellings: the original script, Latin letters,
+	// short forms.
+	Aliases []string `json:"aliases,omitempty"`
+	// What says in one line what it is.
+	What string `json:"what,omitempty"`
+	// Memories are 0-based indexes of memories in the same answer that
+	// mention it.
+	Memories []int `json:"memories,omitempty"`
+}
+
 // Request is one extraction call.
 type Request struct {
 	System string
@@ -60,6 +76,9 @@ type Request struct {
 // Result is what one call returned and what it cost, as claude reported it.
 type Result struct {
 	Memories []Memory
+	// Entities are the names the read gave (ADR-112), kept even when no
+	// memory is.
+	Entities []Entity
 	// Text is the answer's text as claude returned it (`result`).
 	Text string
 	// JSON is the structured answer as claude returned it (its
@@ -229,14 +248,42 @@ func ParseResult(b []byte) (Result, error) {
 		raw = json.RawMessage(firstObject(c.Result))
 	}
 	res.JSON = raw
-	var body struct {
-		Memories []Memory `json:"memories"`
-	}
+	var body answerBody
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return res, fmt.Errorf("claude did not answer in the expected shape: %s", clip(c.Result, 200))
 	}
-	res.Memories = body.Memories
+	res.Memories, res.Entities = body.Memories, body.Entities
 	return res, nil
+}
+
+// answerBody is a read's answer. Its entities are read on their own
+// (entities): a malformed one must not cost the read its memories.
+type answerBody struct {
+	Memories []Memory        `json:"memories"`
+	Raw      json.RawMessage `json:"entities"`
+	Entities []Entity        `json:"-"`
+}
+
+// UnmarshalJSON reads the memories as before and each entity on its own,
+// leaving out one that does not parse.
+func (a *answerBody) UnmarshalJSON(b []byte) error {
+	type plain answerBody
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*a = answerBody(p)
+	var items []json.RawMessage
+	if len(a.Raw) > 0 && json.Unmarshal(a.Raw, &items) == nil {
+		for _, it := range items {
+			var e Entity
+			if json.Unmarshal(it, &e) == nil {
+				a.Entities = append(a.Entities, e)
+			}
+		}
+	}
+	a.Raw = nil
+	return nil
 }
 
 // ParseText reads claude's JSON result for a plain-text request: the text,

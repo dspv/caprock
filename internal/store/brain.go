@@ -39,6 +39,9 @@ const (
 	// EdgeSupersedes goes from a newer decision to the older one it
 	// replaces (migration 0069): the older one is no longer current.
 	EdgeSupersedes = "supersedes"
+	// EdgeMentions goes from a memory to a named entity it names
+	// (migration 0099).
+	EdgeMentions = "mentions"
 )
 
 // Limits on what one node holds: a title is a line, a summary a paragraph.
@@ -51,7 +54,7 @@ const (
 var BrainKinds = []string{BrainIdea, BrainDecision, BrainFinding, BrainQuestion, BrainNote, BrainTopic, BrainPerson, BrainProject}
 
 // BrainEdgeKinds lists every edge kind.
-var BrainEdgeKinds = []string{EdgeRelates, EdgeFollows, EdgeContradicts, EdgePartOf, EdgeSupersedes}
+var BrainEdgeKinds = []string{EdgeRelates, EdgeFollows, EdgeContradicts, EdgePartOf, EdgeSupersedes, EdgeMentions}
 
 // IsBrainKind reports whether k is a node kind.
 func IsBrainKind(k string) bool {
@@ -134,6 +137,10 @@ type BrainNode struct {
 	// filled in by the graph read and a node's own read: the memory is no
 	// longer current. Absent while it is.
 	SupersededBy int64 `json:"superseded_by,omitempty"`
+	// EntityType is what a named entity is — person, product, company,
+	// project or service (migration 0099) — on an entity a read named;
+	// absent on every other node. An entity's Keywords are its aliases.
+	EntityType string `json:"entity_type,omitempty"`
 }
 
 // BrainKeywordsMax caps a memory's keywords, and BrainKeywordRunes each one.
@@ -238,10 +245,10 @@ func ClipRunes(s string, n int) string {
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
-const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords`
+const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type`
 
 func brainDest(v *BrainNode) []any {
-	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords}
+	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords, &v.EntityType}
 }
 
 func scanBrain(sc interface{ Scan(...any) error }) (BrainNode, error) {
@@ -285,6 +292,9 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 	if !IsBrainKind(v.Kind) {
 		return BrainNode{}, false, brainInvalid("unknown memory kind")
 	}
+	if v.EntityType != "" && (!IsBrainEntity(v.Kind) || !IsBrainEntityType(v.EntityType)) {
+		return BrainNode{}, false, brainInvalid("an entity type is only for an entity")
+	}
 	// Redacted before it is clipped, so a clip never leaves half a key.
 	v.Title, v.Summary, v.Keywords, _ = redactBrain(v.Title, v.Summary, v.Keywords)
 	v.Title = ClipRunes(strings.Join(strings.Fields(v.Title), " "), BrainTitleRunes)
@@ -306,10 +316,10 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 		}
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO brain_nodes
-		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.Kind, v.Title, norm, v.Summary, BrainSearchDoc(v.Title, v.Summary, v.Source.Project, v.Keywords...), v.Source.SessionID,
-		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String())
+		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String(), v.EntityType)
 	if err != nil {
 		return BrainNode{}, false, err
 	}
@@ -434,8 +444,12 @@ func UpdateBrainNode(ctx context.Context, q Querier, id int64, p BrainPatch, now
 	if extra != "" {
 		summaryDoc += "\n" + extra
 	}
-	if _, err := q.ExecContext(ctx, `UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ? WHERE id = ?`,
-		cur.Kind, cur.Title, norm, cur.Summary, BrainSearchDoc(cur.Title, summaryDoc, cur.Source.Project, cur.Keywords...), cur.Pinned, now, id); err != nil {
+	if !IsBrainEntity(cur.Kind) {
+		// A named entity made a memory is no longer an entity of any type.
+		cur.EntityType = ""
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ?, entity_type = ? WHERE id = ?`,
+		cur.Kind, cur.Title, norm, cur.Summary, BrainSearchDoc(cur.Title, summaryDoc, cur.Source.Project, cur.Keywords...), cur.Pinned, now, cur.EntityType, id); err != nil {
 		return BrainNode{}, err
 	}
 	return GetBrainNode(ctx, q, id)
@@ -443,7 +457,8 @@ func UpdateBrainNode(ctx context.Context, q Querier, id int64, p BrainPatch, now
 
 // DeleteBrainNode removes a node and its edges. A topic or person the delete
 // leaves with no edge, and that was neither dropped by hand nor pinned, goes
-// too: it existed only to connect what was just deleted.
+// too: it existed only to connect what was just deleted. A named entity
+// (entity_type set) stays: it says what the name is.
 func DeleteBrainNode(ctx context.Context, q Querier, id int64) error {
 	var others []int64
 	rows, err := q.QueryContext(ctx, `SELECT dst FROM brain_edges WHERE src = ? UNION SELECT src FROM brain_edges WHERE dst = ?`, id, id)
@@ -474,7 +489,7 @@ func DeleteBrainNode(ctx context.Context, q Querier, id int64) error {
 		return nil
 	}
 	_, err = q.ExecContext(ctx, `DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?))
-		AND kind IN ('topic','person') AND manual = 0 AND pinned = 0
+		AND kind IN ('topic','person') AND manual = 0 AND pinned = 0 AND entity_type = ''
 		AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id)
 		AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)`, idList(others))
 	return err

@@ -185,6 +185,14 @@ ids and the names that brought them (both JSON arrays), the length of the
 added text and how long the answer took. See
 [the prompt recall contract](../.ai/03-contracts.md#prompt-recall-ddl-migration-0098).
 
+## Names 2nd Brain knows
+
+Migration 0099 adds `brain_nodes.entity_type` — `person`, `product`,
+`company`, `project` or `service` on an entity the extraction named, `''`
+otherwise; such an entity's `keywords` are its other names — and the edge
+kind `mentions`, from a memory to a named entity it names. See
+[the entities contract](../.ai/03-contracts.md#2nd-brain-entities-ddl-migration-0099).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a
