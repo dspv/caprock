@@ -1192,6 +1192,39 @@ func TestSessionsInProjectDir(t *testing.T) {
 	}
 }
 
+// ?pid= lists the live sessions of one agent process, newest first, and
+// refuses a pid that is not one.
+func TestSessionsByPID(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	db := e.st.DB()
+	ms := e.now.UnixMilli()
+	for _, s := range []struct {
+		id  string
+		pid int
+		at  int64
+	}{{"p-old", 4242, ms - 60_000}, {"p-new", 4242, ms}, {"p-else", 777, ms}} {
+		if err := store.UpsertSession(ctx, db, s.id, store.SessionPatch{Cwd: t.TempDir(), PID: s.pid, LastEventAt: s.at, StartedAt: s.at - 1000, FromHook: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var list []SessionSummary
+	if code := e.get(t, "/v1/sessions?pid=4242", &list); code != 200 || len(list) != 2 || list[0].SessionID != "p-new" || list[1].SessionID != "p-old" {
+		t.Fatalf("pid 4242: %d %+v", code, list)
+	}
+	if code := e.get(t, "/v1/sessions?pid=4242&limit=1", &list); code != 200 || len(list) != 1 || list[0].SessionID != "p-new" {
+		t.Fatalf("pid 4242 limit 1: %d %+v", code, list)
+	}
+	if code := e.get(t, "/v1/sessions?pid=99999", &list); code != 200 || len(list) != 0 {
+		t.Fatalf("unknown pid: %d %+v", code, list)
+	}
+	for _, bad := range []string{"1", "0", "x"} {
+		if code := e.get(t, "/v1/sessions?pid="+bad, nil); code != 400 {
+			t.Errorf("pid=%s: %d, want 400", bad, code)
+		}
+	}
+}
+
 // Each phone-alert switch round-trips on its own: a save that names one must
 // leave the other where it was (ADR-036).
 func TestAlertSwitchesRoundTrip(t *testing.T) {

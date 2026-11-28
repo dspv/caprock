@@ -76,6 +76,42 @@
       "required": [],
       "args": {},
       "output": ["alerts", "running_sessions", "alerts[].session_id", "alerts[].loop", "alerts[].loop.tool", "alerts[].loop.count"]
+    },
+    "whoami": {
+      "input": {},
+      "required": [],
+      "args": {},
+      "output": ["session_id", "matched_by", "project", "repo", "cwd", "agent", "title", "status", "branch", "started_by_caprock", "controllable", "caprock_offers"]
+    },
+    "fleet": {
+      "input": {"project": "string", "detail": "string"},
+      "required": [],
+      "args": {},
+      "output": ["generated_at", "headline", "headline.live", "headline.working", "headline.waiting_you", "headline.stuck", "headline.sessions_today",
+        "headline.cost_today_usd", "needs_you", "needs_you[].kind", "needs_you[].session_id", "needs_you[].project", "needs_you[].title",
+        "needs_you[].since", "needs_you[].controllable", "agents", "agents[].session_id", "agents[].project", "agents[].agent", "agents[].title",
+        "agents[].state", "agents[].now", "agents[].waits_on_you", "agents[].stuck", "agents[].controllable", "projects", "projects[].name",
+        "projects[].live", "projects[].waiting"]
+    },
+    "project_state": {
+      "input": {"project": "string", "repo": "string", "detail": "string"},
+      "required": [],
+      "args": {},
+      "output": ["project", "repo", "decisions", "decisions[].id", "decisions[].title", "decisions[].created_at", "open_questions",
+        "live_sessions", "live_sessions[].session_id", "live_sessions[].state", "needs_you", "newest_passage", "newest_passage.session_id",
+        "newest_passage.at", "newest_passage.text", "ci"]
+    },
+    "limits": {
+      "input": {},
+      "required": [],
+      "args": {},
+      "output": ["note"]
+    },
+    "session_plan": {
+      "input": {"session_id": "string"},
+      "required": ["session_id"],
+      "args": {"session_id": "s-new"},
+      "output": ["session_id", "items", "done", "total", "current", "updated_at"]
     }
   }
 }

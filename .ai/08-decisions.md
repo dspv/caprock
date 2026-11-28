@@ -6494,6 +6494,19 @@ search for "Werk" returned 180 near spellings of "work" that read as hits.
   new tool name; the old one stays. `internal/mcp/testdata/contract.json`
   and `TestMCPContract` hold the line.
 
+**Amended 2026-11-29: the Jarvis reads** (owner: Jarvis is one main agent in
+one window, across projects, that sees every session and what each waits
+for). Five read-only tools, additive: `whoami` (which session the server
+serves, matched by its parent process against the pid the shim reports,
+then the directory; a new `?pid=` filter on `GET /v1/sessions`), `fleet`
+(`GET /v1/jarvis`, ADR-094, short by default), `project_state` (decisions,
+open questions, the newest passage, live sessions and CI for one project),
+`limits` (`GET /v1/stats/limits`) and `session_plan`
+(`GET /v1/sessions/{id}/todos`). The instructions name `fleet` and
+`project_state` in one line. Writing — answering a wait, typing into a
+session — is not in this step: a write tool still gets its own decision,
+and `controllable` only says where the person could.
+
 **Revisit if:** an agent needs to write into Second Brain from a session
 (a `remember` tool), a client that only speaks HTTP matters, or the SDK
 becomes a dependency for another reason.

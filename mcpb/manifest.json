@@ -75,6 +75,26 @@
     {
       "name": "loop_alerts",
       "description": "Running sessions repeating the same tool call"
+    },
+    {
+      "name": "whoami",
+      "description": "Which session the agent is, whether Caprock controls it, and what Caprock offers"
+    },
+    {
+      "name": "fleet",
+      "description": "Every live session across projects: what it is doing and what it waits on you for"
+    },
+    {
+      "name": "project_state",
+      "description": "One project: current decisions, open questions, newest passage, live sessions, CI"
+    },
+    {
+      "name": "limits",
+      "description": "The plan's usage windows: share used, reset times, forecast"
+    },
+    {
+      "name": "session_plan",
+      "description": "A session's own task list and how far it has got"
     }
   ],
   "keywords": [

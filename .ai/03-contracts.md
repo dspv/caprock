@@ -1702,6 +1702,7 @@ Non-browser clients are unaffected, and each in-repo client was checked against 
 ```
 GET  /v1/sessions?active=true          → SessionSummary[]
 GET  /v1/sessions?dir=<path>           → SessionSummary[] — one Projects row's sessions, each with `resume`
+GET  /v1/sessions?pid=<pid>            → SessionSummary[] — the live sessions whose agent process is that pid, newest first (`caprock mcp`'s whoami); not above 1, or with `machines=all`, is 400
 GET  /v1/sessions/{id}                 → SessionDetail (stats + last N events)
 GET  /v1/sessions/{id}/relay           → RelayBrief (the proposed first message for a relay)
 POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue an owned Claude Code session on another provider or sign-in (§ Continue on another provider)
@@ -6757,7 +6758,8 @@ listener. Stdout carries the protocol and nothing else. Code:
   directory stands for itself.
 
 Every tool is annotated `readOnlyHint: true, destructiveHint: false,
-idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
+idempotentHint: true`; `openWorldHint` is true for `ci_status` and
+`project_state` (which carries the CI read) alone.
 
 - **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
   a tool list: the machine keeps one shared 2nd Brain across every project
@@ -6766,7 +6768,10 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
   settled, the agent calls `search_memories` (every project by default),
   retries once in the user's language or another spelling, then
   `search_prose`; guessing costs the user more than a search; memories may
-  be stale. The tools' descriptions say *when* to call each one.
+  be stale. Then (2026-11-29) one line on the fleet: call `fleet` first
+  when asked what is happening across projects or who needs the user,
+  `project_state` for where one project stands, `whoami` for which session
+  the agent is. The tools' descriptions say *when* to call each one.
 - **Additive only** (ADR-078, amended 2026-11-28). A tool, an argument or an
   answer key, once shipped, is never removed, renamed, retyped or made
   required; a rename is a new tool name beside the old one.
@@ -6862,6 +6867,77 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
   `{alerts: [{session_id, title, project, cwd, loop: {tool, count,
   window_min, sample, since, last, reread_tax_usd}}], running_sessions,
   note?}`; `reread_tax_usd` is the loop alert's `tax_usd`.
+
+**The Jarvis reads** (2026-11-29, ADR-078 amended): one main agent that
+sees the whole fleet. Read-only like the rest: `controllable` says where the
+*person* can type (rule 7), and nothing here can. Code:
+`internal/mcp/fleet.go`. `detail` is `short` (the default) or `long`;
+anything else is refused. `fleet` and `project_state` drop items from the
+end of their lists, each list by its share of the excess, until the
+answer's JSON is under 44 KiB, adding them to the list's `*_not_shown`
+count, so a cut falls between whole items and never in the 48 KiB clip.
+
+- **`whoami`** `{}` → `GET /v1/sessions?pid=<p>&limit=1` for each of the
+  server's parent, grandparent and great-grandparent processes, nearest
+  first (a launcher such as the plugin's `.cmd` under `cmd.exe` sits
+  between; read with gopsutil, the walk stops at pid 1 or the first parent
+  it cannot read; a row counts only when its `pid` is that pid, since a
+  daemon older than `?pid=` ignores it), then, with no match,
+  `GET /v1/sessions?dir=<root>&limit=20`
+  → `{session_id, matched_by, project, repo, cwd, agent, title, status,
+  branch, model, started_at, started_by_caprock, controllable, note?,
+  caprock_offers}`. `matched_by` is `parent_pid` (the shim reports the same
+  parent as `pid`), `directory` (the newest live session in the
+  repository: a guess, and `note` says so with the count when there are
+  several) or `none` (`session_id` `""`, `note` naming why that happens,
+  the other keys from the directory). `started_by_caprock` is `owned`;
+  `controllable` is `owned`, not ended and not `detached` (the digest's
+  rule). `caprock_offers` is one paragraph naming what the tools offer. No
+  pid is returned.
+- **`fleet`** `{project?, detail?}` → `GET /v1/jarvis` → `{generated_at,
+  headline: {live, working, waiting_you, stuck, sessions_today,
+  cost_today_usd}, needs_you: [{kind, session_id, project, title, since,
+  controllable, approval_id?, detail? (long)}], agents: [{session_id,
+  project, agent, title, state, now, waits_on_you, stuck, controllable,
+  waits_for?, plan?: {done, total, current}, dir, started_at,
+  last_activity_at, cost_today_usd (these four long)}], projects: [{name,
+  live, waiting}], project?, note?, agents_not_shown?, needs_not_shown?}`,
+  in the digest's order. `waits_for` is the title of the session's first
+  `needs_you` item. Titles, `now`, `waits_for` and `current` are clipped to
+  120 runes, `detail` to 600, `dir` to 300; at most 50 needs and 60 agents
+  (100 long). With `project`, both lists keep that project alone; a project
+  with no live session is an empty answer whose `note` names the projects
+  that have one.
+- **`project_state`** `{project?, repo?, detail?}` → `GET /v1/jarvis`,
+  `/v1/brain/decisions?project=&limit=`, `/v1/brain?project=&summaries=1&limit=200`,
+  `/v1/sessions?dir=<root>&limit=3` and the first of those with prose's
+  `/notes?limit=1`, then `ci_status`'s reads → `{project, repo, decisions:
+  [{id, title, summary?, created_at}], open_questions: [same], live_sessions:
+  [fleet's agents], needs_you: [fleet's needs], newest_passage?: {session_id,
+  at, text, fragment?}, ci?, live_not_shown?, needs_not_shown?, note?}`.
+  `project` is a name; `repo` a directory, which wins; neither, the
+  server's repository. A name's repository is a live session's directory,
+  else one of the newest 100 sessions' (`/v1/sessions?chats=exclude`);
+  none, `repo` is `""`, no passage or CI, and a `note`. Decisions 10 (30
+  long), open questions — memories of kind `question` nothing supersedes,
+  among the project's 200 newest — 5 (20 long), summaries 120 runes (200
+  long), the passage 600 (1,500 long). `ci` is short `{github_connected,
+  branch, state, failing_workflows[], pull_request?: {number, title, state,
+  checks_state}, note?, error?}` and long `ci_status`'s whole answer; its
+  failure is `ci.error`, not the tool's. A name 2nd Brain does not hold,
+  with no session and nothing found, is the unknown-project error above.
+- **`limits`** `{}` → `GET /v1/stats/limits` → `{claude?: {five_hour?,
+  seven_day?}, codex?: {five_hour?, seven_day?}, note}`, each window
+  `{used_percent, resets_at, resets_in_min?, forecast?, limit_at?,
+  observed_at?, note?}`: `used_percent` rounded to cents of a percent,
+  times RFC 3339, `resets_in_min` while the reset is ahead and otherwise a
+  `note` that the window has reset since. No window seen: only `note`.
+- **`session_plan`** `{session_id}` → `GET /v1/sessions/{id}/todos` →
+  `{session_id, items: [{text, status}], done, total, current, updated_at,
+  items_not_shown?, note?}`, at most 50 items, text 300 runes; `total`
+  leaves cancelled items out, `current` is the item in progress, else the
+  first pending one (the digest's `plan`). No list, or an unknown id: an
+  empty list and a `note`.
 
 `GET /v1/status` carries `executable` (2026-10-18): the binary the daemon
 runs from, with a Homebrew keg path (`<prefix>/Cellar/caprock/<v>/bin/caprock`)

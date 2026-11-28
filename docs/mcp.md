@@ -15,6 +15,9 @@ Codex and most other agents speak:
 - "Is CI green?" — GitHub Actions on the default branch and the open pull
   request, once GitHub is connected in Caprock.
 - "Is anything stuck?" — running sessions repeating a tool call.
+- "What is happening across my projects, and who needs me?" — every live
+  session on this computer, what it is doing and what it waits on you for,
+  so one main agent can keep an eye on all the others.
 
 It is read-only and free.
 
@@ -143,6 +146,22 @@ another (`repo`). A linked git worktree counts as its repository.
 | `cost`                 | Spend and tokens per day and model, for this repository or all         |
 | `ci_status`            | GitHub Actions on the default branch and the open pull request         |
 | `loop_alerts`          | Running sessions repeating the same tool call                          |
+| `whoami`               | Which session the agent is, and whether Caprock controls it            |
+| `fleet`                | Every live session across projects, and what each waits on you for     |
+| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI   |
+| `limits`               | The plan's usage windows: share used, when each resets                 |
+| `session_plan`         | A session's own task list and how far it has got                       |
+
+**One agent that sees them all.** Ask the agent in one window "what is
+happening across my projects?" and it calls `fleet`: each live session's
+state (working, waiting, stuck, idle), what it is doing now, what it waits
+on you for (a permission, a question, a plan, an approval, a loop) and
+whether Caprock started it and holds its terminal. `project_state` then
+says where one project stands. `fleet` and `project_state` answer in one
+line per item unless asked for `detail: "long"`. `whoami` finds the
+agent's own session by the process that started the server, and says when
+it could only guess from the folder. These tools read; none of them can
+answer a wait or type into a session.
 
 Costs are Caprock's own figures at API list prices; on a Pro or Max plan they
 are what the same usage would cost on the API, not what you were billed.

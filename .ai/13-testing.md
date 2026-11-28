@@ -175,12 +175,19 @@ running daemon or start a real coding agent.
   notifications without replies, unknown methods, malformed and oversized
   input, CRLF input and the final line without a newline, bounded output
   and credential-shaped text redaction.
-- **`internal/mcp/tools_test.go`:** all twelve tools through the real HTTP
+- **`internal/mcp/tools_test.go`:** all the tools through the real HTTP
   handlers: memory search and links, current decisions and a superseded
   memory ranked last, topics and handoff, repository-scoped
   sessions, summaries and prose, search, cost totals, missing CI data and
   loop alerts. Assertions cover selected output fields, redaction, limits
   and missing-daemon errors; the HTTP client exposes only GET.
+- **`internal/mcp/fleet_test.go`:** the five Jarvis reads: `whoami` by a
+  parent pid (a launcher between), the directory fallback when the pid is
+  unknown and nothing known at all; `fleet` short, long, one project and an
+  unknown one; `project_state` for this repository, a named project and an
+  unknown one; `limits` and `session_plan` against a fake daemon
+  (`fakeDaemon`), and a 150-agent fleet cut to the page and, with long
+  lines, between whole items under the 48 KiB cap.
 - **`cmd/caprock/mcp_test.go`:** Cobra command wiring with stdin/stdout,
   discovery through a temporary `runtime.json`, repository defaults and
   protocol-only stdout, plus the startup guidance with no daemon.

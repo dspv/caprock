@@ -18,7 +18,9 @@ const mcpInstructions = "You are running on a machine where Caprock keeps the us
 	"Before answering that you don't know a name, product, person or earlier decision, or before deciding again something the user may have settled, " +
 	"call search_memories (it searches all projects unless project is set). If nothing fits, retry once in the user's language or another spelling, then try search_prose. " +
 	"Guessing costs the user more than a search. Memories may be stale: check them against the code. " +
-	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, cost, ci_status, loop_alerts. All read-only."
+	"To see the whole fleet, call fleet first when asked what is happening across projects or who needs the user (every live session, what it does, what it waits for), " +
+	"and project_state for where one project stands; whoami says which session you are. " +
+	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, session_plan, limits, cost, ci_status, loop_alerts. All read-only."
 
 // mcpCmd is `caprock mcp`: the read-only MCP server on stdio (ADR-078). The
 // user's agent starts it — `claude mcp add caprock -- caprock mcp` — and it
@@ -29,8 +31,9 @@ func mcpCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Serve Caprock to your coding agents over MCP (stdio, read-only)",
 		Long: "Runs a Model Context Protocol server on stdin/stdout, so Claude Code, Codex or any MCP\n" +
-			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, cost per\n" +
-			"repository, CI and loop alerts. Read-only: no tool types into a session, starts or stops one,\n" +
+			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, every live\n" +
+			"session across projects and what it waits for, cost per repository, plan limits, CI and loop\n" +
+			"alerts. Read-only: no tool types into a session, starts or stops one,\n" +
 			"or changes a setting. It reads the running daemon over loopback and opens no port.\n\n" +
 			"Add it to Claude Code:  claude mcp add caprock -- caprock mcp\n" +
 			"Add it to Codex (~/.codex/config.toml):\n" +
