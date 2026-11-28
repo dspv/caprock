@@ -131,6 +131,10 @@ test('A linked Windows PC is set up from its page, each step run there on its cl
   await expect(bypass.getByRole('note', { name: 'Bypass consent' })).toContainText('First bypass session on Win PC1')
   await shoot(page, 'bypass')
   await bypass.getByRole('button', { name: 'Accept', exact: true }).click()
+  // A done step leaves the list for the one "N done" line (2026-11-29), and
+  // is there, ticked, when that line is opened.
+  await expect(bypass).toHaveCount(0)
+  await section.locator('[data-remote-setup-done-toggle]').click()
   await expect(bypass).toHaveAttribute('data-mark', 'done')
 
   // Its own screen: marked done here.
