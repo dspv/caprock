@@ -34,6 +34,9 @@ type Draft struct {
 	HTML        string          `json:"html"`
 	InReplyTo   int64           `json:"in_reply_to"` // local message id being answered
 	Attachments []Attachment    `json:"attachments"`
+	// noContact: a mail Caprock writes for the user (an unsubscribe), whose
+	// recipient is no correspondent — not suggested, not vouched for.
+	noContact bool
 }
 
 // ErrNoRecipients is returned for a draft with nobody to send to.
@@ -171,12 +174,14 @@ func (e *Engine) Send(ctx context.Context, d Draft) error {
 		forgetRefused(refresh, err)
 		return err
 	}
-	for _, l := range [][]store.Address{d.To, d.Cc, d.Bcc} {
-		for _, x := range l {
-			_ = e.st.NoteContact(ctx, x, store.SentWeight, time.Now().Unix())
+	if !d.noContact {
+		for _, l := range [][]store.Address{d.To, d.Cc, d.Bcc} {
+			for _, x := range l {
+				_ = e.st.NoteContact(ctx, x, store.SentWeight, time.Now().Unix())
+			}
 		}
+		e.liftKnown(ctx) // whoever the user just wrote to is no longer junk
 	}
-	e.liftKnown(ctx) // whoever the user just wrote to is no longer junk
 	// Gmail files sent mail itself; everywhere else we append to Sent.
 	if !strings.HasSuffix(strings.ToLower(a.SMTPHost), "gmail.com") {
 		if sent, err := e.st.FolderByRole(ctx, a.ID, "sent"); err == nil {

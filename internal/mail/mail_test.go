@@ -317,3 +317,49 @@ func TestJunkOverHTTP(t *testing.T) {
 		t.Fatalf("after notjunk: %d", n)
 	}
 }
+
+// Unsubscribe over HTTP, in the sample mailboxes: the message carries how,
+// and the one-click POST is not sent anywhere from a sample.
+func TestUnsubscribeOverHTTP(t *testing.T) {
+	t.Setenv("CAPROCK_MAIL_DEMO", "1")
+	s := New(t.TempDir(), nil)
+	t.Cleanup(s.Close)
+	h := s.Handler()
+	var id int64
+	deadline := time.Now().Add(10 * time.Second)
+	for id == 0 && time.Now().Before(deadline) {
+		var rs []struct {
+			ID      int64  `json:"id"`
+			Subject string `json:"subject"`
+		}
+		_ = json.Unmarshal(do(t, h, "GET", "/v1/mail/messages?view=all", nil).Body.Bytes(), &rs)
+		for _, r := range rs {
+			if r.Subject == "Hacker Newsletter #712" {
+				id = r.ID
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if id == 0 {
+		t.Fatal("the sample newsletter never synced")
+	}
+	path := "/v1/mail/messages/" + strconv.FormatInt(id, 10)
+	var m struct {
+		Unsubscribe *struct {
+			URL      string `json:"url"`
+			OneClick bool   `json:"one_click"`
+			Mailto   string `json:"mailto"`
+		} `json:"unsubscribe"`
+	}
+	_ = json.Unmarshal(do(t, h, "GET", path, nil).Body.Bytes(), &m)
+	if m.Unsubscribe == nil || !m.Unsubscribe.OneClick || m.Unsubscribe.Mailto != "unsubscribe@hackernewsletter.com" {
+		t.Fatalf("message unsubscribe: %+v", m.Unsubscribe)
+	}
+	if w := do(t, h, "POST", path+"/unsubscribe", map[string]string{"how": "nope"}); w.Code != 400 {
+		t.Fatalf("bad way: %d %s", w.Code, w.Body)
+	}
+	w := do(t, h, "POST", path+"/unsubscribe", map[string]string{"how": "one_click"})
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"how":"one_click"`)) || !bytes.Contains(w.Body.Bytes(), []byte(`"sender":"kale@hackernewsletter.com"`)) {
+		t.Fatalf("one-click: %d %s", w.Code, w.Body)
+	}
+}

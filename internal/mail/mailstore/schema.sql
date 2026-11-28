@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS messages (
     junk_score   INTEGER NOT NULL DEFAULT 0,  -- 0-100, 50 is the threshold
     junk_why     TEXT NOT NULL DEFAULT '',    -- comma-separated rule codes, strongest first
     junk_hdr     TEXT NOT NULL DEFAULT '',    -- JSON spam.Header; '' = not read yet
+    -- How to leave the mailing list (List-Unsubscribe, RFC 2369/8058), JSON
+    -- Unsubscribe; '' = the header has none. NULL = a row stored before the
+    -- column, read again when the message is opened. Added by addColumns.
+    list_unsub   TEXT,
     UNIQUE (folder_id, uid)
 );
 CREATE INDEX IF NOT EXISTS messages_folder_date ON messages(folder_id, date DESC);

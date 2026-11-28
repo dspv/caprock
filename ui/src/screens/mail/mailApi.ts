@@ -48,7 +48,27 @@ export type Message = {
   junk_why?: string
   /** The assistant's label for the conversation (list rows only). */
   ai?: Triage
+  /** How to leave the mailing list, from List-Unsubscribe (one message only, not list rows). */
+  unsubscribe?: Unsubscribe
 }
+
+/** A message's List-Unsubscribe (RFC 2369) and List-Unsubscribe-Post (RFC 8058). */
+export type Unsubscribe = {
+  /** The sender's https (or http) page; with one_click, where the daemon POSTs. */
+  url?: string
+  one_click?: boolean
+  /** The address an unsubscribe mail goes to, with what it asks for. */
+  mailto?: string
+  subject?: string
+  body?: string
+  /** When the user unsubscribed from Caprock (unix seconds), and how. */
+  done?: number
+  how?: 'one_click' | 'mailto'
+}
+
+export type UnsubWay = 'one_click' | 'mailto' | 'page'
+
+export type UnsubResult = { unsubscribe: Unsubscribe; sender: string; inbox: number[] }
 
 /** AI triage categories, in the order the inbox filters show them. */
 export type Category = 'important' | 'updates' | 'newsletter' | 'spam'
@@ -289,6 +309,8 @@ export const api = {
   thread: (id: number) => req<Message[]>('GET', `/v1/mail/messages/${id}/thread`),
   cleanupPreview: (q: CleanupQuery) => req<{ ids: number[]; identities: Record<string, string> }>('POST', '/v1/mail/cleanup/preview', q),
   cleanup: (q: CleanupQuery & { ids: number[]; identities: Record<string, string> }) => req<{ ok: boolean }>('POST', '/v1/mail/cleanup', q),
+  /** Acts on the user's click; the daemon takes the target from the message's own header. */
+  unsubscribe: (id: number, how: UnsubWay) => req<UnsubResult>('POST', `/v1/mail/messages/${id}/unsubscribe`, { how }),
   action: (ids: number[], action: string, folder = 0) => req('POST', '/v1/mail/actions', { ids, action, folder }),
   send: (d: Draft) => req('POST', '/v1/mail/send', d),
   sync: () => req('POST', '/v1/mail/sync'),

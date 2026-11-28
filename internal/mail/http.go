@@ -34,6 +34,7 @@ func (s *Service) Handler() http.Handler {
 	m.HandleFunc("GET /v1/mail/messages/{id}", s.message)
 	m.HandleFunc("GET /v1/mail/messages/{id}/thread", s.thread)
 	m.HandleFunc("GET /v1/mail/messages/{id}/part/{path}", s.part)
+	m.HandleFunc("POST /v1/mail/messages/{id}/unsubscribe", s.unsubscribe)
 	m.HandleFunc("POST /v1/mail/actions", s.action)
 	m.HandleFunc("POST /v1/mail/cleanup/preview", s.cleanup)
 	m.HandleFunc("POST /v1/mail/cleanup", s.cleanup)
@@ -377,6 +378,32 @@ func (s *Service) action(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
+	})
+}
+
+// unsubscribe acts on the user's click on Unsubscribe (ADR-057): the target
+// is always the one the message's own List-Unsubscribe names, never one from
+// the request. The sample mailboxes send no one-click POST.
+func (s *Service) unsubscribe(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		How string `json:"how"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	s.with(w, r, func(_ *store.Store, eng *engine.Engine) {
+		res, err := eng.Unsubscribe(r.Context(), idParam(r), req.How, s.inSample())
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			fail(w, 404, err)
+		case errors.Is(err, engine.ErrBadAction), errors.Is(err, engine.ErrNoUnsubscribe):
+			fail(w, 400, err)
+		case err != nil:
+			fail(w, 502, err)
+		default:
+			writeJSON(w, res)
+		}
 	})
 }
 
