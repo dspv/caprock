@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,16 +79,17 @@ func (t *tools) list() []Tool {
 		{
 			Name:  "search_memories",
 			Title: "Search 2nd Brain",
-			Description: "Search the user's 2nd Brain: decisions, findings and notes kept from earlier coding sessions, across every project or one. " +
-				"Returns up to 30 ranked candidates (any word matches; rarer words, and hits in a title or its English keywords, rank higher; " +
-				"a few synonyms such as PR/pull request, cost/price/spend and decision/rule are matched; typos are tolerated), " +
-				"each with kind, date, project, keywords and a short summary: judge by meaning which ones answer the question, then read one with get_memory. " +
-				"Titles are often in the user's own language, not English, while keywords are English. If nothing fits, rephrase and search again: " +
-				"other words, fewer words, a synonym, the product or component name, or words in the user's language. " +
-				"A memory marked superseded_by is no longer current: the id named replaces it.",
+			Description: "Search the user's 2nd Brain, one shared memory of decisions, findings and notes from earlier sessions in every project. " +
+				"Call it first whenever the user mentions a name, product, person, customer or earlier decision you don't recognise, " +
+				"and before deciding again something they may have settled. It searches every project unless project is set: " +
+				"what you need may come from another repository. Returns ranked candidates to judge by meaning; read one with get_memory. " +
+				"match: \"close\" means a near spelling of a query word (matched_words says which), not the word itself; " +
+				"a hint says when a word has no exact match, and then treat it as not found unless a memory plainly fits. " +
+				"If nothing fits, retry once with another spelling or in the user's language (titles are often in it; keywords are English), then try search_prose. " +
+				"superseded_by names the memory that replaces one.",
 			Schema: obj(map[string]any{
 				"query":   str("Words to look for. Empty lists the newest memories."),
-				"project": str("Keep one project's memories (its name, e.g. the repository folder's name). Omit for all."),
+				"project": str("Keep one project's memories (its name, e.g. the repository folder's name). Omit to search every project, which is usually right."),
 				"limit":   intArg(fmt.Sprintf("How many to return (default %d, at most %d).", memoryCandidates, maxLimit), maxLimit),
 			}),
 			Call: t.searchMemories,
@@ -96,7 +98,8 @@ func (t *tools) list() []Tool {
 			Name:  "current_decisions",
 			Title: "Current decisions",
 			Description: "The decisions in force for a project, newest first: every decision in 2nd Brain that no newer one supersedes. " +
-				"Read this before changing direction on something the user already decided.",
+				"Call it before changing direction, choosing a library or approach, or redoing something in this repository: the user may already have decided. " +
+				"For a decision made in another project, use search_memories.",
 			Schema: obj(map[string]any{
 				"project": str("The project's name (the repository folder's name). Omit for the repository this server was started in."),
 				"limit":   intArg(fmt.Sprintf("How many (default 50, at most %d).", maxDecisions), maxDecisions),
@@ -106,14 +109,14 @@ func (t *tools) list() []Tool {
 		{
 			Name:        "get_memory",
 			Title:       "Read one memory",
-			Description: "One 2nd Brain memory in full, with what it is linked to (topics, people, projects, related memories).",
+			Description: "One 2nd Brain memory in full, with what it is linked to (topics, people, projects, related memories). Call it on a search_memories or current_decisions candidate before relying on it.",
 			Schema:      obj(map[string]any{"id": map[string]any{"type": "integer", "description": "The memory's id, from search_memories."}}, "id"),
 			Call:        t.getMemory,
 		},
 		{
 			Name:        "memory_topics",
 			Title:       "2nd Brain topics",
-			Description: "The topics 2nd Brain has memories about, most-linked first, and how many memories each project holds.",
+			Description: "The topics 2nd Brain has memories about, most-linked first, and how many memories each project holds: the project names search_memories and current_decisions take.",
 			Schema:      obj(map[string]any{"project": str("Keep one project's topics. Omit for all.")}),
 			Call:        t.memoryTopics,
 		},
@@ -155,16 +158,18 @@ func (t *tools) list() []Tool {
 			Call: t.sessionProse,
 		},
 		{
-			Name:        "search_prose",
-			Title:       "Search what agents wrote",
-			Description: "Search the prose agents wrote across every session on this computer — \"which session explained the SSO change?\" Newest first.",
-			Schema:      obj(map[string]any{"query": str("Words to look for."), "limit": limit}, "query"),
-			Call:        t.searchProse,
+			Name:  "search_prose",
+			Title: "Search what agents wrote",
+			Description: "Search the prose agents wrote across every session on this computer, newest first — \"which session explained the SSO change?\" " +
+				"Call it when search_memories finds nothing that fits, or for how something was explained rather than what was decided.",
+			Schema: obj(map[string]any{"query": str("Words to look for."), "limit": limit}, "query"),
+			Call:   t.searchProse,
 		},
 		{
-			Name:        "cost",
-			Title:       "Cost and tokens",
-			Description: "Agent spend and tokens per day for a repository (or all of them), with totals by model. Figures are Caprock's, priced from its model table.",
+			Name:  "cost",
+			Title: "Cost and tokens",
+			Description: "Agent spend and tokens per day for a repository (or all of them), with totals by model. Figures are Caprock's, priced from its model table (pricing_version); " +
+				"partial: true means some tokens are of a model the table has no price for, so the cost is understated.",
 			Schema: obj(map[string]any{
 				"repo":      str(repoDesc),
 				"all_repos": boolArg("Every repository, with a total per repository."),
@@ -260,6 +265,19 @@ type brainNode struct {
 	Degree       int      `json:"degree"`
 	Keywords     []string `json:"keywords"`
 	SupersededBy int64    `json:"superseded_by"`
+	// Close and Matched are a search's: some word matched only a near
+	// spelling, and the words matched.
+	Close   bool     `json:"close"`
+	Matched []string `json:"matched"`
+}
+
+// termHits is one search term's matches, as the daemon counts them over
+// every memory that matched (store.BrainTermHits).
+type termHits struct {
+	Term  string   `json:"term"`
+	Exact int      `json:"exact"`
+	Close int      `json:"close"`
+	Near  []string `json:"near"`
 }
 
 type brainGraph struct {
@@ -268,7 +286,8 @@ type brainGraph struct {
 		From int64 `json:"from"`
 		To   int64 `json:"to"`
 	} `json:"edges"`
-	Total int `json:"total"`
+	Total    int        `json:"total"`
+	TermHits []termHits `json:"term_hits"`
 }
 
 type memoryOut struct {
@@ -285,6 +304,11 @@ type memoryOut struct {
 	// SupersededBy names the memory that replaces this one: it is no
 	// longer current.
 	SupersededBy int64 `json:"superseded_by,omitempty"`
+	// Match is a search's: "exact" when every word it matched is a query
+	// word (or its synonym), "close" when some matched only a near
+	// spelling; MatchedWords are those words. Absent outside a search.
+	Match        string   `json:"match,omitempty"`
+	MatchedWords []string `json:"matched_words,omitempty"`
 }
 
 func isEntity(kind string) bool { return kind == "topic" || kind == "person" || kind == "project" }
@@ -339,13 +363,127 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 		m := memoryOf(n)
 		m.Summary = clipRunes(n.Summary, candidateRunes)
 		m.Topics = topics[n.ID]
+		if q.Has("q") {
+			m.Match, m.MatchedWords = "exact", n.Matched
+			if n.Close {
+				m.Match = "close"
+			}
+		}
 		out = append(out, m)
 	}
+	project := q.Get("project")
+	if project != "" && len(out) == 0 {
+		if err := t.knownProject(ctx, project); err != nil {
+			return nil, err
+		}
+	}
 	res := map[string]any{"total": g.Total, "returned": len(out), "memories": out}
-	if strings.TrimSpace(a.Query) != "" && len(out) == 0 {
-		res["hint"] = "No memory matched. Rephrase and search again: other or fewer words, a synonym, the component's name, or words in the user's language."
+	if !q.Has("q") {
+		return res, nil
+	}
+	terms := make([]map[string]any, 0, len(g.TermHits))
+	for _, th := range g.TermHits {
+		tm := map[string]any{"term": th.Term, "exact": th.Exact, "close": th.Close}
+		if len(th.Near) > 0 {
+			tm["near_words"] = th.Near
+		}
+		terms = append(terms, tm)
+	}
+	res["term_matches"] = terms
+	if len(out) == 0 {
+		res["hint"] = "No memory matched. Retry once with another spelling or in the user's language, then try search_prose."
+	} else if h := weakTermHint(g.TermHits); h != "" {
+		res["hint"] = h
 	}
 	return res, nil
+}
+
+// weakTermHint names each query word no memory has exactly, when others
+// matched: a search for a name Second Brain does not hold ("werk") still
+// returns its near spellings ("work"), which read as hits unless said.
+func weakTermHint(ths []termHits) string {
+	var parts []string
+	for _, th := range ths {
+		if th.Exact > 0 {
+			continue
+		}
+		if len(th.Near) > 0 {
+			near := make([]string, len(th.Near))
+			for i, w := range th.Near {
+				near[i] = "'" + w + "'"
+			}
+			parts = append(parts, fmt.Sprintf("'%s' has no exact match; results are near spellings (%s).", th.Term, strings.Join(near, ", ")))
+		} else {
+			parts = append(parts, fmt.Sprintf("'%s' has no exact match; results match the other words only.", th.Term))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " ") + " Treat as not found unless one plainly fits."
+}
+
+// maxKnownProjects is how many project names an unknown-project error
+// lists.
+const maxKnownProjects = 10
+
+// knownProject is nil when 2nd Brain holds memories of the project, and
+// otherwise an error naming the projects it does hold: a misspelt name
+// returned an empty list that read as "nothing was ever decided".
+func (t *tools) knownProject(ctx context.Context, project string) error {
+	// A failed read leaves the empty answer standing: the check is a
+	// courtesy, and the read before it already succeeded.
+	projects, _ := t.brainProjects(ctx)
+	if projects == nil {
+		return nil
+	}
+	var names []string
+	var same string
+	for _, p := range projects {
+		if p.Project == project {
+			return nil
+		}
+		if p.Project == "" {
+			continue
+		}
+		if same == "" && strings.EqualFold(p.Project, project) {
+			same = p.Project
+		}
+		names = append(names, p.Project)
+	}
+	msg := fmt.Sprintf("2nd Brain has no project named %q.", project)
+	if same != "" {
+		msg += fmt.Sprintf(" Did you mean %q?", same)
+	}
+	switch {
+	case len(names) == 0:
+		msg += " It holds no memories with a project yet."
+	case len(names) > maxKnownProjects:
+		msg += fmt.Sprintf(" Known projects (most memories first): %s (+%d more).", strings.Join(names[:maxKnownProjects], ", "), len(names)-maxKnownProjects)
+	default:
+		msg += " Known projects (most memories first): " + strings.Join(names, ", ") + "."
+	}
+	return errors.New(msg + " Omit project to search every project.")
+}
+
+type projectCount struct {
+	Project string `json:"project"`
+	Count   int    `json:"count"`
+}
+
+type brainStatus struct {
+	Memories int            `json:"memories"`
+	Projects []projectCount `json:"projects"`
+}
+
+// brainProjects is every project 2nd Brain holds memories of, most first.
+func (t *tools) brainProjects(ctx context.Context) ([]projectCount, error) {
+	var st brainStatus
+	if err := t.c.get(ctx, "/v1/brain/status", nil, &st); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(st.Projects, func(i, j int) bool { return st.Projects[i].Count > st.Projects[j].Count })
+	return st.Projects, nil
 }
 
 func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any, error) {
@@ -357,7 +495,8 @@ func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any
 		return nil, err
 	}
 	project := strings.TrimSpace(a.Project)
-	if project == "" {
+	named := project != ""
+	if !named {
 		_, p, err := t.repoOf("")
 		if err != nil {
 			return nil, err
@@ -377,7 +516,16 @@ func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any
 		m.Summary = clipRunes(n.Summary, candidateRunes)
 		out = append(out, m)
 	}
-	return map[string]any{"project": project, "decisions": out}, nil
+	res := map[string]any{"project": project, "decisions": out}
+	if len(out) == 0 {
+		if named {
+			if err := t.knownProject(ctx, project); err != nil {
+				return nil, err
+			}
+		}
+		res["note"] = "No decision of this project is in 2nd Brain. Decisions made in other projects: search_memories without project."
+	}
+	return res, nil
 }
 
 func (t *tools) getMemory(ctx context.Context, args json.RawMessage) (any, error) {
@@ -452,13 +600,7 @@ func (t *tools) memoryTopics(ctx context.Context, args json.RawMessage) (any, er
 	if len(ts) > maxTopics {
 		ts = ts[:maxTopics]
 	}
-	var st struct {
-		Memories int `json:"memories"`
-		Projects []struct {
-			Project string `json:"project"`
-			Count   int    `json:"count"`
-		} `json:"projects"`
-	}
+	var st brainStatus
 	if err := t.c.get(ctx, "/v1/brain/status", nil, &st); err != nil {
 		return nil, err
 	}
@@ -471,6 +613,11 @@ func (t *tools) memoryTopics(ctx context.Context, args json.RawMessage) (any, er
 			if x.Project == p {
 				st.Memories = x.Count
 				mine = append(mine, x)
+			}
+		}
+		if len(mine) == 0 {
+			if err := t.knownProject(ctx, p); err != nil {
+				return nil, err
 			}
 		}
 		st.Projects = mine
@@ -872,6 +1019,39 @@ func (t *tools) cost(ctx context.Context, args json.RawMessage) (any, error) {
 		out["by_project"] = flat(byProject, "project", true, 30)
 	} else {
 		out["project"] = project
+	}
+	// What the figures were priced with, and whether some of the volume was
+	// not priced at all: a model the table has no row for adds tokens and no
+	// cost, which a bare total would show as cheap (rule 6).
+	var summ struct {
+		Pricing  string `json:"pricing_version"`
+		Unpriced *struct {
+			Models []string `json:"models"`
+		} `json:"unpriced"`
+	}
+	if err := t.c.get(ctx, "/v1/stats/summary", url.Values{"range": {strconv.Itoa(days) + "d"}}, &summ); err == nil {
+		out["pricing_version"] = summ.Pricing
+		var unpricedTok int64
+		var models []string
+		if summ.Unpriced != nil {
+			for _, r := range rows {
+				if (project != "" && r.Project != project) || r.TokensTotal == 0 || !slices.Contains(summ.Unpriced.Models, r.Model) {
+					continue
+				}
+				unpricedTok += r.TokensTotal
+				m := r.Model
+				if m == "" {
+					m = "(unknown)"
+				}
+				if !slices.Contains(models, m) {
+					models = append(models, m)
+				}
+			}
+		}
+		out["partial"] = unpricedTok > 0
+		if unpricedTok > 0 {
+			out["unpriced"] = map[string]any{"tokens": unpricedTok, "models": models}
+		}
 	}
 	return out, nil
 }

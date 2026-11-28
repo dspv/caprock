@@ -352,6 +352,38 @@ type brainHit struct {
 	created    int64
 	// levels is what each term weighed where it matched, before its IDF.
 	levels []float64
+	// closeAt[i] is true when term i matched only close, and near[i] the
+	// word it matched then ("" for a match through a linked name); both nil
+	// for a memory every matched term found exactly.
+	closeAt []bool
+	near    []string
+}
+
+// setClose records that term i matched only close, through word t.
+func (h *brainHit) setClose(i, n int, t string) {
+	if h.closeAt == nil {
+		h.closeAt, h.near = make([]bool, n), make([]string, n)
+	}
+	h.closeAt[i], h.near[i] = true, t
+	h.close = true
+}
+
+// matched is the words a hit matched, in the terms' order: a term's own word
+// for an exact match, the near word for a close one.
+func (h brainHit) matched(terms []brainTerm) []string {
+	var out []string
+	for i, l := range h.levels {
+		switch {
+		case l == 0:
+		case h.closeAt != nil && h.closeAt[i]:
+			if h.near[i] != "" && !slices.Contains(out, h.near[i]) {
+				out = append(out, h.near[i])
+			}
+		case !slices.Contains(out, terms[i].word):
+			out = append(out, terms[i].word)
+		}
+	}
+	return out
 }
 
 // brainMatcher scores a memory's search document against the query's terms.
@@ -517,30 +549,31 @@ func (m *brainMatcher) match(id int64, doc string) (levels []float64, ok bool) {
 
 // matchClose weighs, for a document no term matched exactly, each term of
 // four letters or more by a close match of its own word.
-func (m *brainMatcher) matchClose(id int64, doc string) (levels []float64, ok bool) {
+// near[i] is the word that matched term i ("" through a linked name).
+func (m *brainMatcher) matchClose(id int64, doc string) (levels []float64, near []string, ok bool) {
 	heavy, light := brainDocFields(doc)
 	for i := range m.terms {
 		if m.edits[i] == 0 {
 			continue
 		}
-		s := 0.0
+		s, w := 0.0, ""
 		if t, hit := m.nearIn(i, heavy[0]+"\n"+heavy[1]); hit {
-			s = brainWeightCloseTitle
+			s, w = brainWeightCloseTitle, t
 			m.used[t] = true
 		} else if t, hit := m.nearIn(i, light[0]+"\n"+light[1]); hit {
-			s = brainWeightClose
+			s, w = brainWeightClose, t
 			m.used[t] = true
 		} else if m.closeLinked[i][id] {
 			s = brainWeightClose
 		}
 		if s > 0 {
 			if levels == nil {
-				levels = make([]float64, len(m.terms))
+				levels, near = make([]float64, len(m.terms)), make([]string, len(m.terms))
 			}
-			levels[i] = s
+			levels[i], near[i] = s, w
 		}
 	}
-	return levels, levels != nil
+	return levels, near, levels != nil
 }
 
 // brainEntityDoc is an entity's id and folded name.
@@ -769,21 +802,26 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 		if !need {
 			continue
 		}
-		levels, ok := m.matchClose(hits[k].id, hitDocs[k])
+		levels, near, ok := m.matchClose(hits[k].id, hitDocs[k])
 		if !ok {
 			continue
 		}
 		for i, l := range levels {
 			if l > 0 && hits[k].levels[i] == 0 {
 				hits[k].levels[i] = l
-				hits[k].close = true
+				hits[k].setClose(i, len(terms), near[i])
 			}
 		}
 		hits[k].rank = rank(hits[k].levels)
 	}
 	for _, c := range rest {
-		if levels, ok := m.matchClose(c.hit.id, c.doc); ok {
-			c.hit.levels, c.hit.close = levels, true
+		if levels, near, ok := m.matchClose(c.hit.id, c.doc); ok {
+			c.hit.levels = levels
+			for i, l := range levels {
+				if l > 0 {
+					c.hit.setClose(i, len(terms), near[i])
+				}
+			}
 			c.hit.rank = rank(levels)
 			hits = append(hits, c.hit)
 		}

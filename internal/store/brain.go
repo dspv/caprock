@@ -123,6 +123,10 @@ type BrainNode struct {
 	// away. Both are absent outside a search.
 	Rank  int  `json:"rank,omitempty"`
 	Close bool `json:"close,omitempty"`
+	// Matched is the words a search matched in it: the query's own word for
+	// an exact match (a synonym's match counts as its word), the word in the
+	// memory for a close one. Absent outside a search.
+	Matched []string `json:"matched,omitempty"`
 	// Keywords are the English keywords the extraction gave a memory
 	// (migration 0069); none for one made before them, by hand or imported.
 	Keywords BrainKeywords `json:"keywords,omitempty"`
@@ -528,6 +532,60 @@ type BrainGraph struct {
 	// memory is a close match. Both are absent outside a search.
 	Terms []string `json:"terms,omitempty"`
 	Close bool     `json:"close,omitempty"`
+	// TermHits says, for each of a search's terms, how many of the matched
+	// memories (all of them, not only those returned) have it exactly and
+	// how many only as a near spelling, with the commonest near words. A
+	// term no memory has exactly, beside close hits, is a word Second Brain
+	// does not know: "werk" finding "work". Absent outside a search.
+	TermHits []BrainTermHits `json:"term_hits,omitempty"`
+}
+
+// BrainTermHits is one search term's matches (BrainGraph.TermHits).
+type BrainTermHits struct {
+	Term  string   `json:"term"`
+	Exact int      `json:"exact"`
+	Close int      `json:"close"`
+	Near  []string `json:"near,omitempty"`
+}
+
+// brainTermNearMax is how many near words a term's count names.
+const brainTermNearMax = 5
+
+// brainTermHits counts each term's exact and close matches over hits.
+func brainTermHits(terms []brainTerm, hits []brainHit) []BrainTermHits {
+	out := make([]BrainTermHits, len(terms))
+	for i, t := range terms {
+		out[i].Term = t.word
+		near := map[string]int{}
+		for _, h := range hits {
+			if i >= len(h.levels) || h.levels[i] == 0 {
+				continue
+			}
+			if h.closeAt != nil && h.closeAt[i] {
+				out[i].Close++
+				if h.near[i] != "" {
+					near[h.near[i]]++
+				}
+			} else {
+				out[i].Exact++
+			}
+		}
+		ws := make([]string, 0, len(near))
+		for w := range near {
+			ws = append(ws, w)
+		}
+		slices.SortFunc(ws, func(a, b string) int {
+			if near[a] != near[b] {
+				return near[b] - near[a]
+			}
+			return strings.Compare(a, b)
+		})
+		out[i].Near = ws[:min(len(ws), brainTermNearMax)]
+		if len(out[i].Near) == 0 {
+			out[i].Near = nil
+		}
+	}
+	return out
 }
 
 // empty is a read of the whole graph: no words, project or span, and no
@@ -583,8 +641,12 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 			return g, err
 		}
 		sortBrainHits(hits)
+		qterms := brainQueryTerms(t)
 		g.Total, g.Terms = len(hits), terms
-		if mems, err = brainHitNodes(ctx, q, cols, hits[:min(len(hits), f.Limit)]); err != nil {
+		if len(qterms) > 0 {
+			g.TermHits = brainTermHits(qterms, hits)
+		}
+		if mems, err = brainHitNodes(ctx, q, cols, hits[:min(len(hits), f.Limit)], qterms); err != nil {
 			return g, err
 		}
 		for _, m := range mems {
@@ -723,8 +785,8 @@ func markBrainVaults(ctx context.Context, q Querier, nodes []BrainNode) error {
 }
 
 // brainHitNodes reads the matched memories, in the hits' order, with their
-// rank.
-func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit) ([]BrainNode, error) {
+// rank and the words they matched.
+func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit, terms []brainTerm) ([]BrainNode, error) {
 	if len(hits) == 0 {
 		return []BrainNode{}, nil
 	}
@@ -747,7 +809,7 @@ func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit)
 	out := make([]BrainNode, 0, len(hits))
 	for _, h := range hits {
 		if n, ok := byID[h.id]; ok {
-			n.Rank, n.Close = h.rank, h.close
+			n.Rank, n.Close, n.Matched = h.rank, h.close, h.matched(terms)
 			out = append(out, n)
 		}
 	}

@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -148,5 +150,44 @@ func TestProjectPromptReachesCodex(t *testing.T) {
 		if strings.HasPrefix(a, "developer_instructions=") {
 			t.Errorf("argv %v has instructions with none set", l.args)
 		}
+	}
+}
+
+// The Second Brain preamble follows the project's instructions in a Codex or
+// Grok session's own (developer_instructions, --rules). Claude Code gets it
+// from its SessionStart hook, so its command line carries none; a scheduled
+// job's session gets none either.
+func TestPreambleReachesCodexAndGrok(t *testing.T) {
+	trustTestHome(t)
+	const pre = "You are running in Caprock."
+	for _, tc := range []struct {
+		agent, project string
+		auto           bool
+		want           string
+	}{
+		{AgentCodex, "Use make.", false, "developer_instructions=" + tomlString("Use make.\n\n"+pre)},
+		{AgentCodex, "", false, "developer_instructions=" + tomlString(pre)},
+		{AgentGrok, "Use make.", false, "Use make.\n\n" + pre},
+		{AgentCodex, "", true, ""},
+		{AgentClaude, "", false, ""},
+	} {
+		m, _, f := newMgr(t)
+		m.ProjectPrompt = func(string) string { return tc.project }
+		m.Preamble = func() string { return pre }
+		if _, err := m.Spawn(context.Background(), SpawnRequest{Cwd: t.TempDir(), Agent: tc.agent, Automation: tc.auto}); err != nil {
+			t.Fatal(err)
+		}
+		args := f.lastSpec.Args
+		has := false
+		for _, a := range args {
+			has = has || strings.Contains(a, pre)
+		}
+		switch {
+		case tc.want == "" && has:
+			t.Errorf("%s auto=%v: argv %q carries the preamble", tc.agent, tc.auto, args)
+		case tc.want != "" && !slices.Contains(args, tc.want):
+			t.Errorf("%s: argv %q, want %q", tc.agent, args, tc.want)
+		}
+		m.Shutdown()
 	}
 }

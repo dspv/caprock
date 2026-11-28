@@ -79,6 +79,26 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-28 — unreleased: every session knows 2nd Brain and trusts its search (ADR-063, ADR-078 amended)
+
+An agent answered "never heard of" a product 2nd Brain held from another
+project, and a search for "Werk" returned 180 near spellings of "work" that
+read as hits. Every new Claude Code session now opens with
+`store.BrainPreamble` (one shared memory, search it first, the tool names),
+also with no history, in the holdout's held-back group and alone after
+`/clear` and compaction (`internal/daemon/handoff.go`); Codex and Grok get it
+after the project's instructions (`internal/agents/agents.go`). The MCP
+server's instructions are that rule and each tool says when to call it;
+the graph read's search gained `matched` per memory and `term_hits` per word
+(`internal/store/brainsearch.go`), which `search_memories` carries as
+`match`, `matched_words`, `term_matches` and a hint for a word with no exact
+match; an unknown project is an error naming the known ones; `cost` carries
+`pricing_version` and `partial`. `internal/mcp/testdata/contract.json` and
+`TestMCPContract` hold the tools to additive change. Tested in go test
+against the in-memory store and the daemon's API; not yet tried with a real
+`claude`, `codex` or `grok`, so whether the agents follow the preamble is not
+measured.
+
 ### 2026-11-28 — 0.202.0: Talks, a server that is Caprock-native, a remote tab like a local one
 
 A minor release. Talks (ADR-110): two people link their Caprocks with one

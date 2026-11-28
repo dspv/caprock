@@ -272,6 +272,12 @@ type Manager struct {
 	// session started there gets them through --append-system-prompt, a Codex
 	// one as developer_instructions. Set by the daemon; nil means none.
 	ProjectPrompt func(dir string) string
+	// Preamble returns the Second Brain preamble (store.BrainPreamble, or ""
+	// while Memory between sessions is off). A Codex or Grok session gets it
+	// after the project's instructions; Claude Code gets it from its
+	// SessionStart hook instead, and a scheduled job's session never. Set by
+	// the daemon; nil means none.
+	Preamble func() string
 	// ProjectRepos returns the other member repositories of the multi-repo
 	// project a directory is in (projects' OtherRepos, ADR-055): a Claude
 	// Code or Codex session started there gets each as --add-dir, a Gemini
@@ -709,6 +715,9 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		}
 		if (agent == AgentClaude || agent == AgentCodex || agent == AgentGrok) && m.ProjectPrompt != nil {
 			in.SystemPrompt = m.ProjectPrompt(cwd)
+		}
+		if (agent == AgentCodex || agent == AgentGrok) && !req.Automation && m.Preamble != nil {
+			in.SystemPrompt = withPreamble(in.SystemPrompt, m.Preamble())
 		}
 		if m.ProjectRepos != nil {
 			in.RepoDirs = m.ProjectRepos(cwd)
@@ -1573,3 +1582,15 @@ func join(args []string) string {
 
 // Done is closed when the process exits.
 func (a *Agent) Done() <-chan struct{} { return a.done }
+
+// withPreamble puts the Second Brain preamble after a project's
+// instructions, a blank line between them.
+func withPreamble(prompt, preamble string) string {
+	switch {
+	case preamble == "":
+		return prompt
+	case prompt == "":
+		return preamble
+	}
+	return prompt + "\n\n" + preamble
+}

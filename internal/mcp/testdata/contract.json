@@ -1,0 +1,81 @@
+{
+  "_doc": "The MCP tools' contract (ADR-078, amended 2026-11-28): agents and their prompts call these names with these arguments and read these keys. TestMCPContract fails when a tool, an argument or an answer key here is removed, renamed or retyped, or when an argument becomes required. Additions pass: add them here once they ship. A rename is a new tool name; the old one stays.",
+  "tools": {
+    "search_memories": {
+      "input": {"query": "string", "project": "string", "limit": "integer"},
+      "required": [],
+      "args": {"query": "sso"},
+      "output": ["total", "returned", "memories", "term_matches", "term_matches[].term", "term_matches[].exact", "term_matches[].close",
+        "memories[].id", "memories[].kind", "memories[].title", "memories[].summary", "memories[].project", "memories[].session_id",
+        "memories[].created_at", "memories[].topics", "memories[].match", "memories[].matched_words"]
+    },
+    "current_decisions": {
+      "input": {"project": "string", "limit": "integer"},
+      "required": [],
+      "args": {},
+      "output": ["project", "decisions", "decisions[].id", "decisions[].kind", "decisions[].title", "decisions[].created_at"]
+    },
+    "get_memory": {
+      "input": {"id": "integer"},
+      "required": ["id"],
+      "args": {"id": "$memory_id"},
+      "output": ["memory", "memory.id", "memory.kind", "memory.title", "memory.summary", "links", "links[].relation", "links[].id", "links[].kind", "links[].title"]
+    },
+    "memory_topics": {
+      "input": {"project": "string"},
+      "required": [],
+      "args": {},
+      "output": ["memories", "topics", "topics[].title", "topics[].memories", "projects", "projects[].project", "projects[].count"]
+    },
+    "next_session_handoff": {
+      "input": {"repo": "string"},
+      "required": [],
+      "args": {},
+      "output": ["project", "current_decisions", "memories", "max_memories"]
+    },
+    "recent_sessions": {
+      "input": {"repo": "string", "all_repos": "boolean", "limit": "integer"},
+      "required": [],
+      "args": {},
+      "output": ["repo", "project", "sessions", "sessions[].id", "sessions[].status", "sessions[].title", "sessions[].cost_usd", "sessions[].tokens",
+        "sessions[].turns", "sessions[].tool_calls", "sessions[].files_touched"]
+    },
+    "session_summary": {
+      "input": {"session_id": "string"},
+      "required": ["session_id"],
+      "args": {"session_id": "s-new"},
+      "output": ["session", "session.id", "session.status", "files", "pull_requests"]
+    },
+    "session_prose": {
+      "input": {"session_id": "string", "limit": "integer"},
+      "required": ["session_id"],
+      "args": {"session_id": "s-new"},
+      "output": ["session_id", "notes", "notes[].session_id", "notes[].at", "notes[].text"]
+    },
+    "search_prose": {
+      "input": {"query": "string", "limit": "integer"},
+      "required": ["query"],
+      "args": {"query": "pagination"},
+      "output": ["notes", "notes[].session_id", "notes[].at", "notes[].text"]
+    },
+    "cost": {
+      "input": {"repo": "string", "all_repos": "boolean", "days": "integer"},
+      "required": [],
+      "args": {},
+      "output": ["days", "project", "total", "total.cost_usd", "total.tokens", "by_day", "by_day[].day", "by_day[].cost_usd", "by_day[].tokens",
+        "by_model", "by_model[].model", "by_model[].cost_usd", "by_model[].tokens", "note", "pricing_version", "partial"]
+    },
+    "ci_status": {
+      "input": {"repo": "string"},
+      "required": [],
+      "args": null,
+      "output": []
+    },
+    "loop_alerts": {
+      "input": {},
+      "required": [],
+      "args": {},
+      "output": ["alerts", "running_sessions", "alerts[].session_id", "alerts[].loop", "alerts[].loop.tool", "alerts[].loop.count"]
+    }
+  }
+}

@@ -2056,6 +2056,16 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+    SCAN n
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+## store.ReadBrainGraph
 SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     USE TEMP B-TREE FOR ORDER BY
@@ -3695,6 +3705,16 @@ SELECT (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), COALESCE(e.
 SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL AND cwd <> ''
     SCAN sessions
     USE TEMP B-TREE FOR DISTINCT
+
+## store.searchBrain
+SELECT n.id, n.search, n.pinned, n.created_at FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) AND n.project = ? ORDER BY n.id DESC
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR ORDER BY
 
 ## store.searchBrain
 SELECT n.id, n.search, n.pinned, n.created_at FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.id DESC
