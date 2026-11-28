@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -473,9 +474,123 @@ func TestMemoryTopicsOfOneProject(t *testing.T) {
 	if len(ps) != 1 || ps[0].(map[string]any)["project"] != "elsewhere" {
 		t.Errorf("projects %v, want only elsewhere", ps)
 	}
-	out, _ = f.call(t, "memory_topics", map[string]any{"project": "no-such-project"})
-	if out["memories"].(float64) != 0 || len(out["projects"].([]any)) != 0 {
-		t.Errorf("unknown project: %v", out)
+	if _, errText := f.call(t, "memory_topics", map[string]any{"project": "no-such-project"}); !strings.Contains(errText, "no project named") || !strings.Contains(errText, "elsewhere") {
+		t.Errorf("unknown project: %q", errText)
+	}
+}
+
+// A project name 2nd Brain does not hold is an error that names the ones it
+// does, not an empty list that reads as "nothing was decided".
+func TestUnknownProjectNamesTheKnownOnes(t *testing.T) {
+	f := newFixture(t)
+	for _, name := range []string{"search_memories", "current_decisions", "memory_topics"} {
+		_, errText := f.call(t, name, map[string]any{"project": "Elsewhere"})
+		if !strings.Contains(errText, `no project named "Elsewhere"`) || !strings.Contains(errText, `Did you mean "elsewhere"?`) ||
+			!strings.Contains(errText, f.project) || !strings.Contains(errText, "Omit project") {
+			t.Errorf("%s: %q", name, errText)
+		}
+	}
+	// A known project with nothing that matches is an ordinary empty answer.
+	out, errText := f.call(t, "search_memories", map[string]any{"project": "elsewhere", "query": "zebra"})
+	if errText != "" || len(out["memories"].([]any)) != 0 {
+		t.Errorf("known project, no match: %v %q", out, errText)
+	}
+	// The repository the server runs in, with no decision, says where else to look.
+	ctx := context.Background()
+	if _, err := f.st.DB().ExecContext(ctx, `DELETE FROM brain_nodes WHERE kind = 'decision' AND project = ?`, f.project); err != nil {
+		t.Fatal(err)
+	}
+	out, errText = f.call(t, "current_decisions", map[string]any{})
+	if errText != "" || !strings.Contains(out["note"].(string), "search_memories") {
+		t.Errorf("no decisions here: %v %q", out, errText)
+	}
+}
+
+// A word 2nd Brain does not hold finds its near spellings; each memory says
+// it matched close, and the answer says the word itself was not found, so an
+// agent does not take "work" for "werk".
+func TestSearchMemoriesSaysWhenAWordHasNoExactMatch(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	for _, title := range []string{"Work queue drains on restart", "Deploy from the work branch"} {
+		if _, _, err := store.InsertBrainNode(ctx, f.st.DB(), store.BrainNode{Kind: store.BrainFinding, Title: title, Source: store.BrainSource{Project: "elsewhere"}}, time.Now().UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, errText := f.call(t, "search_memories", map[string]any{"query": "werk"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	mems := out["memories"].([]any)
+	if len(mems) != 2 {
+		t.Fatalf("memories %v", mems)
+	}
+	for _, x := range mems {
+		m := x.(map[string]any)
+		if m["match"] != "close" || fmt.Sprint(m["matched_words"]) != "[work]" {
+			t.Errorf("memory %v", m)
+		}
+	}
+	tm := out["term_matches"].([]any)
+	if len(tm) != 1 || tm[0].(map[string]any)["term"] != "werk" || tm[0].(map[string]any)["exact"] != 0.0 || tm[0].(map[string]any)["close"] != 2.0 {
+		t.Errorf("term_matches %v", tm)
+	}
+	if h, _ := out["hint"].(string); h != "'werk' has no exact match; results are near spellings ('work'). Treat as not found unless one plainly fits." {
+		t.Errorf("hint %q", h)
+	}
+	out, _ = f.call(t, "search_memories", map[string]any{"query": "work"})
+	if _, ok := out["hint"]; ok {
+		t.Errorf("an exact search has no hint: %v", out["hint"])
+	}
+	if m := out["memories"].([]any)[0].(map[string]any); m["match"] != "exact" || fmt.Sprint(m["matched_words"]) != "[work]" {
+		t.Errorf("exact memory %v", m)
+	}
+	out, _ = f.call(t, "search_memories", map[string]any{})
+	if _, ok := out["term_matches"]; ok || out["memories"].([]any)[0].(map[string]any)["match"] != nil {
+		t.Errorf("no query, no match fields: %v", out)
+	}
+}
+
+// cost says what it was priced with, and that a repository's figure is
+// partial when some of its tokens are of a model with no price.
+func TestCostSaysPricingVersionAndPartial(t *testing.T) {
+	f := newFixture(t)
+	out, errText := f.call(t, "cost", map[string]any{})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	if v, _ := out["pricing_version"].(string); v == "" || out["partial"] != false {
+		t.Errorf("priced: %v %v", out["pricing_version"], out["partial"])
+	}
+	day := time.Now().Format("2006-01-02")
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/stats/daily", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `[{"day":%q,"project":"acme-api","model":"claude-opus-4-1","tokens_total":100,"cost_usd":1},`+
+			`{"day":%q,"project":"acme-api","model":"mystery-9","tokens_total":40,"cost_usd":0},`+
+			`{"day":%q,"project":"other","model":"other-model","tokens_total":7,"cost_usd":0}]`, day, day, day)
+	})
+	mux.HandleFunc("GET /v1/stats/summary", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"pricing_version":"2026-11-01","unpriced":{"turns":3,"tokens":47,"models":["mystery-9","other-model"]}}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	root := filepath.Join(t.TempDir(), "acme-api")
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var costTool Tool
+	for _, tl := range Tools(&Client{Base: func() (string, error) { return srv.URL, nil }}, root) {
+		if tl.Name == "cost" {
+			costTool = tl
+		}
+	}
+	res := (&Server{}).call(context.Background(), costTool, json.RawMessage(`{}`))
+	var got map[string]any
+	if err := json.Unmarshal([]byte(res["content"].([]map[string]any)[0]["text"].(string)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["pricing_version"] != "2026-11-01" || got["partial"] != true || fmt.Sprint(got["unpriced"]) != "map[models:[mystery-9] tokens:40]" {
+		t.Errorf("partial: %v", got)
 	}
 }
 

@@ -146,8 +146,24 @@ another (`repo`). A linked git worktree counts as its repository.
 
 Costs are Caprock's own figures at API list prices; on a Pro or Max plan they
 are what the same usage would cost on the API, not what you were billed.
-Memories and prose can be stale: the agent is told to check them against the
-code.
+`cost` names the pricing table it used and says `partial: true` when some of
+the tokens are of a model the table has no price for. Memories and prose can
+be stale: the agent is told to check them against the code.
+
+**What your agents are told.** The server tells every agent that 2nd Brain is
+one memory shared by all your projects, and to search it before saying it
+does not know a name, product, person or earlier decision — in every project,
+not only the one it is in. Each new Claude Code session Caprock sees gets the
+same few lines at its start (and again after `/clear` or a compaction), and a
+Codex or Grok session Caprock starts gets them with its instructions. Turning
+off *Memory between sessions* in Settings stops them.
+
+**Close matches are marked.** A search tolerates typos, so a word 2nd Brain
+does not hold still finds its near spellings — `werk` finds memories about
+`work`. Each memory says whether it matched exactly or close, and which words,
+and the answer says when a word you searched for has no exact match at all, so
+the agent can tell "not found" from "found". A project name 2nd Brain does not
+know is an error that lists the ones it does.
 
 ## What it can and cannot do
 

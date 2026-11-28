@@ -1287,9 +1287,24 @@ Code reads:
 ```
 
 Verified against a live session, not only against the documentation — the
-payload field is `source`, though the docs also name `startup_reason`. Any
-other source (`resume`, `clear`, `compact`, `fork`) gets `204` and the session
-starts unchanged.
+payload field is `source`, though the docs also name `startup_reason`.
+`clear` and `compact` get the preamble alone (below); any other source
+(`resume`, `fork`) gets `204` and the session starts unchanged.
+
+**The preamble** (2026-11-28, ADR-063 amended). Every reply opens with
+`store.BrainPreamble`, about 90 tokens: the session runs in Caprock, 2nd
+Brain is one shared memory across every project and agent, and before
+saying it does not know a name, product, person or earlier decision it
+searches with the MCP tools `search_memories` (every project unless
+`project` is set), `get_memory` and `search_prose`; memories may be stale.
+It goes to every `startup` session — a repository with no history gets it
+alone, and so does a session the holdout holds back (the holdout governs
+the passage and the memories, not the preamble, so the two groups still
+differ by the handoff alone) — and alone on `clear` and `compact`, which
+lost it with the rest of the context. Nothing is recorded for those two.
+Memory between sessions off, a scheduled job's session, no working
+directory, and the filesystem root, home and temp directories still get
+nothing.
 
 Bounds: 400 runes minimum (below that a passage says nothing about where the
 work stood), 1,200 maximum (Claude Code documents no cap and is reported to
@@ -1309,12 +1324,14 @@ first then newest, **at most one per source session** (so one long session
 cannot fill it), a decision already listed and a superseded memory left
 out, each `- kind: title — summary` with the summary clipped to 160 runes,
 in 700 runes. With **no passage** recent enough (none of 400 runes or more
-within 14 days), the decisions and memories go alone; nothing goes only
-when there is neither. A session started with `automation: true` is handed
+within 14 days), the decisions and memories go alone after the preamble;
+the preamble alone goes when there is neither. The two headings name the
+tools: the decisions' says to read one with `get_memory` and its `#id`, the
+memories' that `search_memories` finds more, in every project. A session started with `automation: true` is handed
 nothing at all and recorded in neither group; one in a folder excluded from
 2nd Brain is handed the passage only (§ 2nd Brain, *What is never
-read*). The whole reply is then at most 1,200 + 1,500 + 700
-runes and two headings, about 3,500. How many memories went is recorded on
+read*). The whole reply is then at most the preamble (about 520 runes),
+1,200 + 1,500 + 700 runes and two headings, about 4,100. How many memories went is recorded on
 the session (migration 0058: `ALTER TABLE sessions ADD
 COLUMN handoff_brain INTEGER NOT NULL DEFAULT 0` and `CREATE INDEX
 idx_sessions_handoff_brain ON sessions(started_at) WHERE handoff_brain >
@@ -1324,7 +1341,9 @@ memories (§ 2nd Brain, `handoff`), and said on the live socket as a
 Brain, Live) so the sidebar can show them going into the session's tab.
 The length of the reply's `additionalContext`, in runes, is recorded too
 (migration 0069: `ALTER TABLE sessions ADD COLUMN handoff_runes INTEGER NOT
-NULL DEFAULT 0`; 0 when nothing was handed), so delivery can be measured.
+NULL DEFAULT 0`; 0 when nothing was handed), so delivery can be measured;
+since 2026-11-28 a `startup` reply of the preamble alone, the held-back
+group's included, is recorded too.
 
 **Measuring it.** Whenever there is anything to hand over — a passage, or,
 since 2026-10-22, 2nd Brain's decisions and memories alone — the session
@@ -5510,7 +5529,12 @@ WS     /v1/live "shells" frame             → {shells: [Shell]}: every running 
   folder inside the project (`projects.ProjectFor`, the longest root) gets
   `--append-system-prompt <text>`, a Codex one
   `-c developer_instructions="<text>"` (quoted as TOML), a Grok one
-  `--rules <text>`, on a start and a resume; OpenCode and Gemini ignore it. `defaults` is replaced whole by a PATCH, so a client sends the
+  `--rules <text>`, on a start and a resume; OpenCode and Gemini ignore it.
+  A Codex or Grok session also gets 2nd Brain's preamble
+  (`store.BrainPreamble`, § SessionStart handoff) after them, a blank line
+  between, while Memory between sessions is on and the start is not a
+  scheduled job's (`automation: true`); with no instructions, the preamble
+  alone. Claude Code gets the preamble from its SessionStart hook instead. `defaults` is replaced whole by a PATCH, so a client sends the
   other keys back with it (`instructionsPatch`).
 - **`defaults.setup_command`** (2026-10-11, [ADR-050](08-decisions.md)) runs in
   a worktree created for an agent being started (`POST /v1/agents` with
@@ -5855,7 +5879,7 @@ Brain DDL (migrations 0055, 0056) and § 2nd Brain reader DDL (migration
 0092).
 
 ```
-GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?}
+GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?, term_hits?: [{term, exact, close, near?}]}
 GET    /v1/brain/status         → {memories, manual, projects: [{project, count}], auto?, db_path?}
 GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], memories: [BrainNode], max, budget, decisions_max, decisions_budget, served?: {on, left_off_at?, holdout_pct}, excluded?}
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
@@ -5941,14 +5965,14 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`db_path`** on `/v1/brain/status` — the database the memories live in, `caprock.db` in the daemon's data directory (`config.DBPath`), resolved by the daemon rather than guessed per OS by the page; the screen's *Where it's kept* shows it. Omitted when the daemon has no data directory (tests).
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
-  degree?, rank?, close?, vault?, keywords?, superseded_by?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
+  degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
   `question` (a memory), `note` (an Obsidian import; § Obsidian vaults), or
   `topic`, `person` or `project` (an entity).
   `title` is at most 80 runes and `summary` 400, clipped with `…` on the way
   in. `manual` is true for a node dropped in by hand; `run_id` names the
   automatic extraction's read that made it. `degree` is the number of
-  returned edges touching the node, in a graph read only; `rank` and
-  `close` are a search's (below). `keywords` are the five to eight English
+  returned edges touching the node, in a graph read only; `rank`,
+  `close` and `matched` are a search's (below). `keywords` are the five to eight English
   search keywords the extraction gave a memory, whatever language its title
   is in (migration 0069; trimmed, a comma made a space, deduplicated
   folded, at most 8 of at most 40 runes); none on an imported note, nor
@@ -6010,7 +6034,15 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   newest — so `limit` keeps the best. `terms` are the folded terms with
   their synonyms and the close words that matched (at most 32), for the
   screen to mark; `close` is true when a returned memory is a close match.
-  Both, and `rank`, are absent without `q`. Measured with
+  A returned memory's `matched` (2026-11-28) is the words it matched, in
+  the terms' order: a term's own word for an exact match (a synonym's
+  counts as its word), the word in the memory for a close one (none for a
+  close match through a linked name). `term_hits` gives each term, over
+  every matching memory and not only those returned, how many have it
+  exactly and how many only close, with up to 5 of the commonest close
+  words (`near`), so a word no memory holds — `werk` finding `work` — can
+  be told from one that is there. All of these, and `rank`, are absent
+  without `q`. Measured with
   `BenchmarkBrainSearch` (2026-10-15, Apple M1 Pro, a 400-character
   summary per memory, the graph read included, before whole words and
   IDF): 1,000 memories 2–4 ms, 5,000 memories 10–14 ms for a word and
@@ -6556,28 +6588,62 @@ listener. Stdout carries the protocol and nothing else. Code:
 Every tool is annotated `readOnlyHint: true, destructiveHint: false,
 idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
 
+- **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
+  a tool list: the machine keeps one shared 2nd Brain across every project
+  and agent; before answering that it does not know a name, product,
+  person or earlier decision, or deciding again what the user may have
+  settled, the agent calls `search_memories` (every project by default),
+  retries once in the user's language or another spelling, then
+  `search_prose`; guessing costs the user more than a search; memories may
+  be stale. The tools' descriptions say *when* to call each one.
+- **Additive only** (ADR-078, amended 2026-11-28). A tool, an argument or an
+  answer key, once shipped, is never removed, renamed, retyped or made
+  required; a rename is a new tool name beside the old one.
+  `internal/mcp/testdata/contract.json` holds every tool's name, argument
+  types, required arguments and the answer keys a call against the test
+  fixture must carry; `TestMCPContract` fails on a removal or rename and
+  passes an addition.
+- **An unknown project.** `search_memories`, `current_decisions` and
+  `memory_topics` given a `project` 2nd Brain holds no memory of
+  (`/v1/brain/status`'s `projects`, read only when the answer is empty)
+  answer `isError: true` with *2nd Brain has no project named "X".*, *Did
+  you mean "x"?* for a case-insensitive match, up to 10 known projects,
+  most memories first, with *(+N more)*, and *Omit project to search every
+  project.* A known project with nothing that matches is an ordinary
+  empty answer.
+
 - **`search_memories`** `{query?, project?, limit? (30, at most 50)}` → `GET /v1/brain?summaries=1&q&project&limit`
   → `{total, returned, memories: [{id, kind, title, summary, project,
-  session_id, pinned, created_at, topics[], keywords[], superseded_by?}],
-  hint?}`: ranked candidates for the calling agent to judge by meaning,
-  each summary clipped to 200 runes; entities are left out, a memory's
-  `topics` are the topic entities linked to it; a superseded memory comes
-  last and names its replacement. `hint` asks the agent to rephrase and
-  search again when a query matched nothing; the tool's description says
-  the same, and that titles are often in the user's language while
-  keywords are English.
+  session_id, pinned, created_at, topics[], keywords[], superseded_by?,
+  match?, matched_words?}], term_matches?: [{term, exact, close,
+  near_words?}], hint?}`: ranked candidates for the calling agent to judge
+  by meaning, each summary clipped to 200 runes; entities are left out, a
+  memory's `topics` are the topic entities linked to it; a superseded
+  memory comes last and names its replacement. With a query, each memory's
+  `match` is `exact` or `close` (some word matched only a near spelling:
+  the daemon's `close`) and `matched_words` its `matched`; `term_matches`
+  is the daemon's `term_hits`. `hint`: with nothing matched, *No memory
+  matched. Retry once with another spelling or in the user's language,
+  then try search_prose.*; with results but a term no memory has exactly,
+  *'werk' has no exact match; results are near spellings ('work').* (or
+  *results match the other words only.* when it has no close match
+  either), each such term in turn, then *Treat as not found unless one
+  plainly fits.*
 - **`current_decisions`** `{project?, limit? (50, at most 100)}` →
   `GET /v1/brain/decisions?project=&limit=` → `{project, decisions: [{id,
-  kind, title, summary, project, created_at, keywords[]}]}`; `project`
-  defaults to the repository the server was started in.
+  kind, title, summary, project, created_at, keywords[]}], note?}`;
+  `project` defaults to the repository the server was started in. With no
+  decision, `note` says that decisions made in other projects are found
+  with `search_memories` without `project`.
 - **`get_memory`** `{id}` → `GET /v1/brain/nodes/{id}` → `{memory, links:
   [{relation, id, kind, title}]}`, at most 30 links; `relation` is the edge
   kind, `(from)` when the edge points at this memory.
 - **`memory_topics`** `{project?}` → `GET /v1/brain` and `/v1/brain/status`
   → `{memories, topics: [{title, memories}], projects: [{project, count}]}`,
   topics by linked memories, at most 60 of each. With `project`, `memories`
-  is that project's count and `projects` holds that project alone (empty
-  when it has none), not the totals for every project.
+  is that project's count and `projects` holds that project alone, not the
+  totals for every project; a project with no memory is the unknown-project
+  error above.
 - **`next_session_handoff`** `{repo?}` → `GET /v1/brain/handoff?project=`
   → `{project, current_decisions[], memories[], max_memories, handoff_on,
   left_off_at, holdout_pct, note}`.
@@ -6600,10 +6666,16 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
 - **`search_prose`** `{query, limit?}` → `GET /v1/notes?q=&limit=` →
   `{notes[]}` as above; an empty query is refused.
 - **`cost`** `{repo?, all_repos?, days? (7, at most 90)}` →
-  `GET /v1/stats/daily?days=` → `{days, project?, total: {cost_usd,
-  tokens}, by_day[], by_model[] (at most 20, by cost), by_project[] (with
-  all_repos, at most 30), note}`; a session count is not summed across
-  models (a session on two models would count twice).
+  `GET /v1/stats/daily?days=` and `GET /v1/stats/summary?range=<days>d` →
+  `{days, project?, total: {cost_usd, tokens}, by_day[], by_model[] (at
+  most 20, by cost), by_project[] (with all_repos, at most 30), note,
+  pricing_version, partial, unpriced?: {tokens, models[]}}`; a session
+  count is not summed across models (a session on two models would count
+  twice). `pricing_version` is the summary's; `partial` is true when some
+  of the tokens counted (this repository's, or every one's with
+  `all_repos`) are of a model in the summary's `unpriced.models`, whose
+  cost is 0, and `unpriced` then sums them, `(unknown)` for a turn with no
+  model. Both are left out when the summary cannot be read.
 - **`ci_status`** `{repo?}` → the repository's newest session
   (`/v1/sessions?dir=&limit=1`), then `GET /v1/sessions/{id}/ci/main` and
   `/ci` → `{project, repo, github_connected, default_branch: {branch,

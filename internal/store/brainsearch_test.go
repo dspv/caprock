@@ -438,3 +438,40 @@ func BenchmarkBrainSearch(b *testing.B) {
 		_ = s.Close()
 	}
 }
+
+// A word Second Brain does not hold is told apart from one it does: "werk"
+// finds memories about "work" only as near spellings, and the search says
+// so per term and per memory, so an agent does not take 180 typo matches
+// for real hits.
+func TestBrainSearchSaysWhichWordsMatchedExactly(t *testing.T) {
+	s := openTest(t)
+	mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "Work queue drains on restart"})
+	mustBrain(t, s, BrainNode{Kind: BrainDecision, Title: "Deploy from the work branch"})
+	mustBrain(t, s, BrainNode{Kind: BrainIdea, Title: "Cut the binary"})
+
+	_, g := searchTitles(t, s, "werk")
+	if len(g.TermHits) != 1 {
+		t.Fatalf("term hits: %+v", g.TermHits)
+	}
+	if th := g.TermHits[0]; th.Term != "werk" || th.Exact != 0 || th.Close != 2 || !slices.Equal(th.Near, []string{"work"}) {
+		t.Errorf("werk: %+v, want no exact match and two near spellings of work", th)
+	}
+	for _, n := range g.Nodes {
+		if !n.Close || !slices.Equal(n.Matched, []string{"work"}) {
+			t.Errorf("%q: close=%v matched=%q", n.Title, n.Close, n.Matched)
+		}
+	}
+
+	_, g = searchTitles(t, s, "deploy work")
+	if len(g.TermHits) != 2 || g.TermHits[0].Term != "deploy" || g.TermHits[0].Exact != 1 || g.TermHits[0].Close != 0 || g.TermHits[1].Exact != 2 || g.TermHits[1].Close != 0 {
+		t.Errorf("exact terms: %+v", g.TermHits)
+	}
+	if g.Nodes[0].Title != "Deploy from the work branch" || !slices.Equal(g.Nodes[0].Matched, []string{"deploy", "work"}) || g.Nodes[0].Close {
+		t.Errorf("first: %q matched=%q close=%v", g.Nodes[0].Title, g.Nodes[0].Matched, g.Nodes[0].Close)
+	}
+
+	_, g = searchTitles(t, s, "")
+	if g.TermHits != nil || (len(g.Nodes) > 0 && g.Nodes[0].Matched != nil) {
+		t.Error("no search, no match words")
+	}
+}

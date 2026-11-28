@@ -1071,7 +1071,8 @@ answer a question the session asked of its own hook.
 - **Only `source == "startup"`.** SessionStart also fires on resume, `/clear`
   and after compaction. A resume already holds the conversation, and
   re-injecting the same passage after every compaction turns a note into noise
-  that grows with the session.
+  that grows with the session. (Since 2026-11-28 `/clear` and compaction get
+  2nd Brain's short preamble alone, never the passage: ADR-063, amended.)
 - **1,200 runes.** Claude Code documents no limit and there are reports of an
   oversized reply being dropped silently, so this stays well short of any
   plausible cap — and costs a returning session a couple of hundred tokens
@@ -4658,6 +4659,37 @@ route answers `402`, no `PaidFeature` names it, and the drop and capture
 open no Premium dialog. A test in `Paywall.test.tsx` now fails if any of
 subscriptions, custom agents, Telegram or Second Brain is sold again.
 
+**Amended 2026-11-28: every session is told it can search** (owner). An
+agent answered "never heard of" a product while Second Brain held memories
+of it from another project: it had never searched, because nothing told it
+the memory exists, spans every project, and is searched with a tool. The
+handoff carried only this repository's memories, and nothing at all reached
+a repository with no history, a held-back session, or a session after
+`/clear` or compaction.
+
+- **A preamble opens every handoff** (`store.BrainPreamble`, about 90
+  tokens): the session runs in Caprock; 2nd Brain is one shared memory
+  across every project and agent; before saying it does not know a name,
+  product, person or earlier decision, or deciding again what was settled,
+  it searches with `search_memories` (every project unless `project` is
+  set), reads with `get_memory`, and looks in `search_prose`; memories may
+  be stale. It goes to every new session, a repository with no history
+  included, and alone after `/clear` and compaction.
+- **The holdout keeps the passage and the memories, not the preamble.**
+  Both groups of the handoff experiment get the preamble, so they still
+  differ by the handoff alone and the comparison is unchanged.
+- **The headings name the tools**: the decisions' says to read one with
+  `get_memory` and its `#id`; the memories' that `search_memories` finds
+  more, in every project.
+- **Codex and Grok** get the same preamble after the project's
+  instructions (`developer_instructions`, `--rules`; ADR-031, ADR-046):
+  they have no SessionStart hook. Claude Code gets it from the hook alone.
+  Other agents' flags for this were not verified, so they get none.
+- **Still nothing** with Memory between sessions off, for a scheduled job's
+  session, or in the filesystem root, home or temp directory.
+
+Contract: [03-contracts.md § SessionStart handoff](03-contracts.md#sessionstart-handoff).
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis
@@ -6392,6 +6424,30 @@ server; `claude plugin marketplace add dspv/caprock`, then
   lists and installs it), but whether it expands `${CLAUDE_PLUGIN_ROOT}` in
   an MCP command was not verified, so Codex keeps `codex mcp add` and
   Connect.
+
+**Amended 2026-11-28: a standing rule, match quality, and additive only**
+(owner). An agent never searched before answering "never heard of", and a
+search for "Werk" returned 180 near spellings of "work" that read as hits.
+
+- **The server's instructions are a rule**: one shared 2nd Brain across
+  every project; search it before answering that a name, product, person or
+  earlier decision is unknown, retry once in the user's language or another
+  spelling, then search the prose; guessing costs more than a search. Each
+  tool's description says when to call it, not how it ranks.
+- **A search says how it matched.** Each memory carries `match` (`exact` or
+  `close`) and `matched_words`; the answer carries each word's exact and
+  close counts; a word no memory has exactly gets a hint to treat the
+  results as not found unless one plainly fits. From the daemon's graph
+  read, which gained `matched` and `term_hits` for it.
+- **An unknown project is an error naming the known ones**, not an empty
+  list that reads as "nothing was decided".
+- **`cost` says its `pricing_version` and whether it is `partial`** (some
+  tokens of a model the table has no price for), from `/v1/stats/summary`:
+  a second existing read.
+- **MCP tools change additively only.** Agents, prompts and scripts read
+  these names and keys, and nothing tells them one went away. A rename is a
+  new tool name; the old one stays. `internal/mcp/testdata/contract.json`
+  and `TestMCPContract` hold the line.
 
 **Revisit if:** an agent needs to write into Second Brain from a session
 (a `remember` tool), a client that only speaks HTTP matters, or the SDK

@@ -65,11 +65,18 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	if !on {
 		return nil
 	}
-	// Only a genuinely new session. SessionStart also fires on resume, on
-	// /clear and after compaction: a resume already has the conversation, and
-	// re-injecting the same passage after every compaction would turn a useful
-	// note into noise that grows with the session.
-	if p.Source != "startup" {
+	// Only a genuinely new session gets the passage and the memories.
+	// SessionStart also fires on resume, on /clear and after compaction: a
+	// resume already has the conversation, and re-injecting the same passage
+	// after every compaction would turn a useful note into noise that grows
+	// with the session. /clear and compaction did lose the preamble, though,
+	// so they get it again, alone (ADR-063, amended 2026-11-28).
+	preambleOnly := false
+	switch p.Source {
+	case "startup":
+	case "clear", "compact":
+		preambleOnly = true
+	default:
 		return nil
 	}
 	// "/", the home directory and a temp directory are nobody's repository:
@@ -88,6 +95,9 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 		d.log.Warn("handoff automation lookup failed", "component", "daemon", "err", err)
 	} else if auto {
 		return nil
+	}
+	if preambleOnly {
+		return handoffReply(store.BrainPreamble)
 	}
 	now := d.rec.Now()
 	// The passage where the repository was left, when one is recent enough.
@@ -114,14 +124,21 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 			pick = store.BrainHandoffPick{}
 		}
 	}
+	// The preamble goes to every new session, with history or without: an
+	// agent in a repository nobody has worked in can still find what another
+	// project decided.
+	body := store.BrainPreamble
 	if text == "" && pick.Text == "" {
-		return nil // a repository nobody has worked in is not an error
+		d.recordHandoffRunes(ctx, p.SessionID, body)
+		return handoffReply(body) // a repository nobody has worked in is not an error
 	}
 	// There is something to hand over. Whether it was, is recorded either way,
 	// so the sessions that got it can be compared with the ones that could
 	// have and did not — the only way to learn whether it helps (see
 	// store.HandoffEffect). Held back at random, never by any property of the
-	// session, or the two groups would differ for reasons of their own.
+	// session, or the two groups would differ for reasons of their own. The
+	// holdout governs the passage and the memories, not the preamble: both
+	// groups get that, so they still differ by the handoff alone.
 	state := store.HandoffServed
 	if holdout > 0 && d.holdoutRoll() < holdout {
 		state = store.HandoffWithheld
@@ -130,25 +147,19 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 		d.log.Warn("could not record the handoff", "component", "daemon", "err", err)
 	}
 	if state == store.HandoffWithheld {
-		return nil
+		d.recordHandoffRunes(ctx, p.SessionID, body)
+		return handoffReply(body)
 	}
-	body := ""
 	if text != "" {
-		body = fmt.Sprintf(
+		body += "\n\n" + fmt.Sprintf(
 			"Where this repository was left, %s ago (from Caprock's record of the previous session — "+
 				"the user has not said this to you, and it may be stale):\n\n%s",
 			relay.HumanAge(age), text)
 	}
 	if pick.Text != "" {
-		if body != "" {
-			body += "\n\n"
-		}
-		body += pick.Text
+		body += "\n\n" + pick.Text
 	}
-	// Its length, so delivery can be measured (migration 0069).
-	if err := store.SetHandoffRunes(ctx, d.store.DB(), p.SessionID, utf8.RuneCountInString(body)); err != nil {
-		d.log.Warn("could not record the handoff's length", "component", "daemon", "err", err)
-	}
+	d.recordHandoffRunes(ctx, p.SessionID, body)
 	if n := pick.Count(); n > 0 {
 		// Counted, so the Second Brain screen can say how often agents start
 		// with its memories (migration 0058).
@@ -164,7 +175,19 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 			}})
 		}
 	}
+	return handoffReply(body)
+}
 
+// recordHandoffRunes records how long a new session's handoff was, so
+// delivery can be measured (migration 0069).
+func (d *Daemon) recordHandoffRunes(ctx context.Context, sessionID, body string) {
+	if err := store.SetHandoffRunes(ctx, d.store.DB(), sessionID, utf8.RuneCountInString(body)); err != nil {
+		d.log.Warn("could not record the handoff's length", "component", "daemon", "err", err)
+	}
+}
+
+// handoffReply is the SessionStart answer in the shape Claude Code reads.
+func handoffReply(body string) []byte {
 	reply, err := json.Marshal(map[string]any{
 		"hookSpecificOutput": map[string]any{
 			"hookEventName":     "SessionStart",
@@ -175,6 +198,19 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 		return nil
 	}
 	return reply
+}
+
+// sessionPreamble is what a Codex or Grok session Caprock starts has added
+// to its instructions: the handoff's preamble, while Memory between sessions
+// is on. Claude Code gets it from its SessionStart hook instead.
+func (d *Daemon) sessionPreamble() string {
+	d.cfgMu.RLock()
+	on := d.opt.Config.MemoryOn()
+	d.cfgMu.RUnlock()
+	if !on {
+		return ""
+	}
+	return store.BrainPreamble
 }
 
 // holdoutRoll is a number in [0, 100), behind a field so a test can decide
