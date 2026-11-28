@@ -79,6 +79,21 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-28 — 0.203.0: Second Brain reaches every session
+
+A minor release. Every Claude Code session now starts with a short note that it
+runs in Caprock and that 2nd Brain is one memory across every project, to be
+searched before a name is called unknown; Codex and Grok launches get the same
+note, and the MCP instructions and tool descriptions say when to search. A
+prompt that names something 2nd Brain knows brings up to three matching
+memories from any project, inside a 400 ms budget and silent past it (ADR-111,
+switch in Settings). Search says when it found only near spellings, an unknown
+project is an error, and cost says when part of it is unpriced. 2nd Brain keeps
+people, products and companies with their spellings (ADR-112), reads a pasted
+document up to 12,000 characters, links a read to other projects' memories, and
+finds a Latin keyword from a Cyrillic query. The MCP tools are a guarded
+contract: they change by addition only.
+
 ### 2026-11-28 — unreleased: 2nd Brain remembers names, keeps long pastes, finds Cyrillic queries (ADR-112)
 
 Stacked on prompt recall. A read's answer gains `entities` (name, type,

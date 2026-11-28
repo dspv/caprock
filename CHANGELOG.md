@@ -12,6 +12,54 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.203.0] - 2026-11-28
+
+### Added
+
+- **brain:** a prompt that names something 2nd Brain knows now brings what it
+  knows. When you mention a product, person, project or topic that a few
+  memories are about — in any project — up to three of those memories go to
+  Claude Code with that prompt, marked as coming from 2nd Brain and possibly
+  stale, so the agent stops answering "never heard of it". Only whole names
+  that are rare in your 2nd Brain count (no near spellings, no common words,
+  never the current project's own name); each memory comes at most once per
+  session, at most eight prompts a session, never on a slash command. If
+  Caprock cannot answer within a fraction of a second the prompt goes as
+  typed. Switch it off in Settings → Memory between sessions → *Bring
+  matching memories into my prompts*; the 2nd Brain screen counts how often
+  it happened.
+- **brain:** 2nd Brain now remembers names. When it reads a session it also
+  keeps the people, products, companies, projects and services the session
+  names — with their other spellings, in any script, and one line saying
+  what each is — even when nothing else was worth keeping, and links them to
+  the memories that mention them. A prompt that spells a name either way
+  brings what is known about it, and a read is shown what other projects
+  already keep about the names it sees, so memories link across projects.
+  Languages, libraries and common tools are not kept as names.
+- **brain:** a long pasted document is read far more fully: a prompt is
+  kept up to 12,000 characters instead of 2,000, and one read keeps up to
+  15 memories instead of 8. The daily token limit is unchanged.
+- **brain:** a search typed in Cyrillic now finds memories whose keywords
+  spell the name in Latin letters, and a Cyrillic word typed in Latin
+  letters as it sounds finds a memory written in Cyrillic. Existing memories are re-indexed once, the first time
+  Caprock starts after the update.
+
+### Changed
+
+- **brain:** every agent session now knows 2nd Brain exists and searches it
+  before guessing. A new Claude Code session gets a short preamble at its
+  start — one shared memory across all projects, search it with
+  `search_memories` before saying a name or decision is unknown — also in a
+  repository with no history, again after `/clear` or a compaction, and in
+  the handoff experiment's held-back group. Codex and Grok sessions Caprock
+  starts get the same lines with their instructions. The MCP server's
+  instructions are now that standing rule, and each tool says when to call
+  it. A search marks every memory `exact` or `close` with the words it
+  matched, counts each word's exact and close hits, and says when a word has
+  no exact match ("werk" finding "work"), so near spellings no longer pass
+  for real hits. An unknown project name is an error listing the known ones,
+  and `cost` reports its `pricing_version` and whether it is `partial`.
+
 ## [0.202.0] - 2026-11-28
 
 ### Added
