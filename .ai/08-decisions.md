@@ -9784,8 +9784,36 @@ leaves the machine that the session's own model call would not carry.
 it has not been checked against a real `claude`. Until it is, recall may
 be silently ignored by Claude Code (`.ai/14-build-status.md`).
 
+**Amended 2026-11-29: names only.** A sample of the owner's
+`brain_injections` showed every injection so far was triggered by
+dictionary words — "runbook", "content", "alert" brought an article's
+runbook and a database finding from unrelated projects; "social",
+"schedule", "cross session", "fast forward", "weekly limit", "merge
+target", "gitlab" and "scope" the same — and several of those prompts were
+not typed by the user at all: Claude Code fires `UserPromptSubmit` for the
+blocks it injects (`<system-reminder>`, `<cross-session-message>`,
+`<task-notification>`). Rarity in one brain is not a name. Now:
+
+- **Only what the user typed.** Those blocks, and any closed lower-case
+  hyphenated tag, are cut out with what they enclose before matching;
+  `<pasted_content>` stays. Nothing left, no recall.
+- **Names, not words.** An entity's name or alias (person, project,
+  product, company, service; ADR-112) triggers as written. A keyword or a
+  topic triggers only when the prompt writes a word of it like a name — a
+  digit with letters ("PC1"), mixed case ("VoxDei"), a 2–6-letter acronym,
+  a capital outside a sentence's start, in any script — and that word is
+  not on a built-in list of about 1,700 common English and software words.
+  A phrase of common words never triggers, capitalised or not.
+- **No padding.** A memory scoring under half the best is left out, so one
+  good hit goes alone.
+
+Recall now misses a rare keyword typed in lower case ("voxdei") unless an
+entity carries it; precision over reach, since an irrelevant memory in front
+of the model is worse than none.
+
 **Revisit if:** the held-back comparison or a sample of `brain_injections`
-shows recalled memories are mostly irrelevant, a real `claude` drops the
+shows recalled memories are mostly irrelevant, names typed in lower case
+are missed often, a real `claude` drops the
 reply, the 150ms deadline is missed often on a large brain (`ms`), or a
 user asks for recall in another agent.
 

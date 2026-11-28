@@ -17,14 +17,16 @@ import (
 // person, project or topic a few memories are linked to — the memories it
 // names go to the session with that prompt.
 //
-// No model and no close matching: a prompt is split into words, folded the
-// way a search is (FoldSearch), and a word or a run of up to
+// No model and no close matching: the blocks Claude Code itself wraps into
+// a prompt are cut out (BrainRecallTyped), the rest is split into words,
+// folded the way a search is (FoldSearch), and a word or a run of up to
 // BrainRecallPhraseWords words triggers only when it is, whole, one of those
-// names, carried by at most BrainRecallRare memories. A rare name is the
-// whole signal: "work" is in hundreds of memories and says nothing, "VoxDei"
-// is in five and says exactly which. The vocabulary is built from the
-// database (BuildBrainRecallVocab) and kept in memory by the daemon, rebuilt
-// when Second Brain changes.
+// names, carried by at most BrainRecallRare memories, and is a name: an
+// entity's name or alias, or a word the prompt writes like a name that is
+// not a common word (2026-11-29: every injection on the owner's machine
+// until then came from words like "runbook", "schedule" and "weekly limit").
+// The vocabulary is built from the database (BuildBrainRecallVocab) and
+// kept in memory by the daemon, rebuilt when Second Brain changes.
 
 const (
 	// BrainRecallRare is the most memories a name may be carried by and
@@ -47,6 +49,9 @@ const (
 	// brainRecallCandidates is how many of the best-scored memories are
 	// read from the database before the pick.
 	brainRecallCandidates = 24
+	// BrainRecallKeepShare: a memory scoring under this share of the best
+	// one is left out, so one good hit is not padded with noise.
+	BrainRecallKeepShare = 0.5
 )
 
 // Where a name came from, and what a match there weighs: a keyword the
@@ -63,15 +68,27 @@ const (
 
 var recallFieldWeight = [...]float64{recallKeyword: 1, recallPerson: 0.9, recallProject: 0.8, recallTopic: 0.7, recallNamed: 0.9}
 
+// recallFieldIsName: a person, a project, or a named product, company or
+// service is a name however the prompt writes it; a keyword or a topic is
+// only a word until the prompt writes it like a name.
+var recallFieldIsName = [...]bool{recallPerson: true, recallProject: true, recallNamed: true}
+
 type recallRef struct {
 	id    int64
 	field uint8
 }
 
+// recallTerm is one name of the vocabulary: the memories carrying it, and
+// whether it is an entity's name (recallFieldIsName) for any of them.
+type recallTerm struct {
+	refs   []recallRef
+	entity bool
+}
+
 // BrainRecallVocab is every rare name of the memories that may reach an
 // agent, each with the memories carrying it. Built once, read concurrently.
 type BrainRecallVocab struct {
-	terms    map[string][]recallRef
+	terms    map[string]recallTerm
 	memories int
 }
 
@@ -222,17 +239,18 @@ func BuildBrainRecallVocab(ctx context.Context, q Querier) (*BrainRecallVocab, e
 		rows.Close()
 	}
 
-	v := &BrainRecallVocab{terms: map[string][]recallRef{}, memories: len(mems)}
+	v := &BrainRecallVocab{terms: map[string]recallTerm{}, memories: len(mems)}
 	for phrase, m := range acc {
 		if len(m) > BrainRecallRare {
 			continue
 		}
-		refs := make([]recallRef, 0, len(m))
+		t := recallTerm{refs: make([]recallRef, 0, len(m))}
 		for id, f := range m {
-			refs = append(refs, recallRef{id, f})
+			t.refs = append(t.refs, recallRef{id, f})
+			t.entity = t.entity || recallFieldIsName[f]
 		}
-		slices.SortFunc(refs, func(a, b recallRef) int { return int(b.id - a.id) })
-		v.terms[phrase] = refs
+		slices.SortFunc(t.refs, func(a, b recallRef) int { return int(b.id - a.id) })
+		v.terms[phrase] = t
 	}
 	return v, nil
 }
@@ -270,11 +288,10 @@ func brainRecallStop(phrase string) bool {
 }
 
 // recallWord is one word of a prompt: folded, and whether the prompt wrote
-// it as a name — an acronym ("VAT"), or capitalised anywhere but at the
-// start of a sentence.
+// it like a name (recallShaped).
 type recallWord struct {
 	folded string
-	proper bool
+	shaped bool
 }
 
 // recallWords splits a prompt into words, the first BrainRecallPromptRunes
@@ -288,9 +305,9 @@ func recallWords(prompt string) []recallWord {
 	start := -1
 	flush := func(end int) {
 		w := prompt[start:end]
-		proper := recallProper(w, sentenceStart)
+		shaped := recallShaped(w, sentenceStart)
 		eachToken(FoldSearch(w), func(t string) bool {
-			out = append(out, recallWord{folded: t, proper: proper})
+			out = append(out, recallWord{folded: t, shaped: shaped})
 			return true
 		})
 		sentenceStart = false
@@ -317,22 +334,68 @@ func recallWords(prompt string) []recallWord {
 	return out
 }
 
-// recallProper reports whether a word as written is a name: two or more
-// capitals ("VAT", "VoxDei"), or a capital first letter outside a
-// sentence's start.
-func recallProper(w string, sentenceStart bool) bool {
-	upper, first := 0, true
-	firstUpper := false
-	for _, r := range w {
-		if unicode.IsUpper(r) {
+// recallShaped reports whether a word is written like a name: letters with
+// a digit ("PC1"), mixed case ("VoxDei", "iOS"), an acronym of 2 to 6
+// capitals ("VAT"), or a capital first letter outside a sentence's start,
+// in any script. Whether the word is a common one is the caller's question.
+func recallShaped(w string, sentenceStart bool) bool {
+	letters, upper, digits := 0, 0, 0
+	firstUpper, mixed := false, false
+	prevLower := false
+	for i, r := range w {
+		switch {
+		case unicode.IsDigit(r):
+			digits++
+			prevLower = false
+			continue
+		case !unicode.IsLetter(r):
+			continue
+		}
+		letters++
+		up := unicode.IsUpper(r)
+		if up {
 			upper++
-			if first {
+			if i == 0 {
 				firstUpper = true
 			}
+			if prevLower {
+				mixed = true
+			}
 		}
-		first = false
+		prevLower = unicode.IsLower(r)
 	}
-	return upper >= 2 || firstUpper && !sentenceStart
+	switch {
+	case letters == 0:
+		return false
+	case digits > 0, mixed:
+		return true
+	case upper == letters:
+		return letters >= 2 && letters <= 6
+	}
+	return firstUpper && !sentenceStart
+}
+
+// recallNames reports whether a matched run of prompt words names
+// something. An entity's name does unless every word of it is a common one
+// written plainly ("weekly limit"); a keyword or topic only when a word of
+// it is written like a name and is not a common word ("VoxDei", "PC1" —
+// never "Alert", "SCOPE" or "cross session"). A short single word needs the
+// name's shape either way.
+func recallNames(words []recallWord, entity bool) bool {
+	shaped, rare, name := false, false, false
+	for _, w := range words {
+		common := brainRecallCommon[w.folded] || brainRecallStopwords[w.folded]
+		shaped = shaped || w.shaped
+		rare = rare || !common
+		name = name || w.shaped && !common
+	}
+	if len(words) == 1 && utf8.RuneCountInString(words[0].folded) < brainRecallShortRunes && !shaped {
+		return false
+	}
+	if entity {
+		return rare || shaped
+	}
+	return name
 }
 
 // BrainRecallAsk is what a prompt is matched with.
@@ -381,13 +444,11 @@ func (v *BrainRecallVocab) Match(a BrainRecallAsk) BrainRecallMatch {
 				b.WriteString(words[j].folded)
 			}
 			phrase := b.String()
-			refs, ok := v.terms[phrase]
-			if !ok {
+			term, ok := v.terms[phrase]
+			if !ok || !recallNames(words[i:i+n], term.entity) {
 				continue
 			}
-			if n == 1 && utf8.RuneCountInString(phrase) < brainRecallShortRunes && !words[i].proper {
-				continue
-			}
+			refs := term.refs
 			i += n - 1
 			if phrase == own || a.UsedTerms[phrase] || slices.Contains(m.Terms, phrase) {
 				break
@@ -435,8 +496,9 @@ type BrainRecallPick struct {
 // BrainRecall reads the matched memories and picks what goes: rank by the
 // names' rarity and where they matched, another project's above the
 // session's own, a superseded memory or one that may no longer reach an
-// agent left out, at most one per source session, at most BrainRecallMax,
-// the whole text in BrainRecallRunes.
+// agent left out, one under BrainRecallKeepShare of the best left out, at
+// most one per source session, at most BrainRecallMax, the whole text in
+// BrainRecallRunes.
 func BrainRecall(ctx context.Context, q Querier, m BrainRecallMatch, project string) (BrainRecallPick, error) {
 	var p BrainRecallPick
 	if len(m.cands) == 0 {
@@ -498,6 +560,17 @@ func BrainRecall(ctx context.Context, q Querier, m BrainRecallMatch, project str
 		}
 		return int(b.n.CreatedAt - a.n.CreatedAt)
 	})
+	// A memory far below the best is not what the prompt named: one good
+	// hit goes alone rather than padded with what merely shares a word.
+	if len(list) > 0 {
+		floor := list[0].score * BrainRecallKeepShare
+		for i, s := range list {
+			if s.score < floor {
+				list = list[:i]
+				break
+			}
+		}
+	}
 	sessions := map[string]bool{}
 	var lines []string
 	left := BrainRecallRunes - utf8.RuneCountInString(BrainRecallHeader)
@@ -623,4 +696,88 @@ func SessionHandoffState(ctx context.Context, q Querier, sessionID string) (int,
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT handoff FROM sessions WHERE session_id = ?), 0)`, sessionID).Scan(&n)
 	return n, err
+}
+
+// brainRecallHarnessTags are the blocks Claude Code and its tools wrap into
+// a prompt's text themselves — a reminder, a message from another session,
+// a finished task's notice, a slash command's echo — which reach
+// UserPromptSubmit as if typed. Cut out with whatever they enclose, to the
+// end of the prompt when never closed. <pasted_content> is not one: the user
+// pasted it.
+var brainRecallHarnessTags = map[string]bool{
+	"system-reminder": true, "cross-session-message": true, "task-notification": true,
+	"command-name": true, "command-message": true, "command-args": true, "command-contents": true,
+	"local-command-stdout": true, "local-command-stderr": true, "local-command-caveat": true,
+	"user-prompt-submit-hook": true, "bash-input": true, "bash-stdout": true, "bash-stderr": true,
+	"teammate-message": true, "channel-message": true, "artifact-content-authored-by-others": true,
+}
+
+// BrainRecallTyped is a prompt with the machine's blocks cut out
+// (brainRecallHarnessTags, and any other lower-case hyphenated tag that is
+// closed: "<agent-result …>…</agent-result>") — what the user wrote, which is
+// all prompt recall reads. "" when nothing is left.
+func BrainRecallTyped(prompt string) string {
+	if !strings.Contains(prompt, "<") {
+		return strings.TrimSpace(prompt)
+	}
+	var b strings.Builder
+	rest := prompt
+	for {
+		i := strings.IndexByte(rest, '<')
+		if i < 0 {
+			b.WriteString(rest)
+			break
+		}
+		name, open := recallTagAt(rest[i:])
+		if name == "" {
+			b.WriteString(rest[:i+1])
+			rest = rest[i+1:]
+			continue
+		}
+		known := brainRecallHarnessTags[name]
+		after := rest[i+open:]
+		end := -1
+		if !strings.HasSuffix(rest[i:i+open], "/>") {
+			closing := "</" + name + ">"
+			if j := strings.Index(after, closing); j >= 0 {
+				end = j + len(closing)
+			} else if known {
+				end = len(after)
+			}
+		} else {
+			end = 0
+		}
+		if end < 0 || !known && !strings.Contains(name, "-") {
+			b.WriteString(rest[:i+1])
+			rest = rest[i+1:]
+			continue
+		}
+		b.WriteString(rest[:i])
+		b.WriteByte(' ')
+		rest = after[end:]
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// recallTagAt reads an opening tag at the start of s: its name and how many
+// bytes the tag takes, or "" when s does not start with one. A name is
+// lower-case ASCII letters, digits, '-' and '_', starting with a letter.
+func recallTagAt(s string) (string, int) {
+	j := 1
+	for j < len(s) && (s[j] >= 'a' && s[j] <= 'z' || j > 1 && (s[j] >= '0' && s[j] <= '9' || s[j] == '-' || s[j] == '_')) {
+		j++
+	}
+	if j == 1 || j == len(s) {
+		return "", 0
+	}
+	switch s[j] {
+	case '>', ' ', '/', '\n', '\t', '\r':
+	default:
+		return "", 0
+	}
+	k := strings.IndexByte(s[j:], '>')
+	if k < 0 {
+		return "", 0
+	}
+	return s[1:j], j + k + 1
 }

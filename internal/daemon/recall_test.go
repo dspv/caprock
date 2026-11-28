@@ -246,3 +246,28 @@ func TestALateRecallIsSilentAndUnrecorded(t *testing.T) {
 		t.Error("the next prompt in time got nothing")
 	}
 }
+
+// A name asked about in another script's sentence, or alone, brings what is
+// known; the same name inside a block Claude Code injected does not — the
+// user did not type it.
+func TestOnlyWhatTheUserTypedIsRead(t *testing.T) {
+	d := recallDaemon(t)
+	ctx := context.Background()
+	// "what do you know about VoxDei?", in Russian.
+	asked := "\u0447\u0442\u043e \u0442\u044b \u0437\u043d\u0430\u0435\u0448\u044c \u043f\u0440\u043e VoxDei?"
+	for i, text := range []string{asked, "VoxDei"} {
+		got := recallOf(t, d.promptRecall(ctx, prompt(fmt.Sprintf("typed-%d", i), text)))
+		if n := strings.Count(got, "(zen-onboard-1, 2026-11-24)"); n != 3 {
+			t.Errorf("%q brought %d VoxDei memories: %q", text, n, got)
+		}
+	}
+	for i, text := range []string{
+		"<cross-session-message from=\"caprock-7\">Is VoxDei priced per seat?</cross-session-message>",
+		"<system-reminder>VoxDei</system-reminder>",
+		"<task-notification>\n<summary>VoxDei research done</summary>\n</task-notification>",
+	} {
+		if reply := d.promptRecall(ctx, prompt(fmt.Sprintf("injected-%d", i), text)); reply != nil {
+			t.Errorf("%q brought %s", text, reply)
+		}
+	}
+}

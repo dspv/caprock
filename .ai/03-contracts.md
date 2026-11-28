@@ -1386,21 +1386,44 @@ typed. A subagent's prompt is never asked.
   (`daemon.recallDeadline`) to answer, or says nothing. An answer past the
   deadline is dropped and not recorded as given. The event itself is
   written whether or not the shim is still waiting.
+- **What is read** (`store.BrainRecallTyped`, 2026-11-29). Only what the
+  user wrote: Claude Code fires the event for blocks it injects itself too,
+  so `<system-reminder>`, `<cross-session-message …>`,
+  `<task-notification>`, a slash command's echo (`<command-name>` and its
+  kin, `<local-command-stdout>`…) and any other closed lower-case
+  hyphenated tag are cut out with what they enclose (a known one to the end
+  of the prompt when never closed). `<pasted_content>` stays: the user
+  pasted it. Nothing left is no recall.
 - **Matching** (`store.BrainRecallVocab`, no model, no close matching).
-  The first 8,000 runes of the prompt are split into words and folded as a
-  search folds them (`FoldSearch`). A word, or a run of up to four words,
-  triggers when it is, whole, one of: a memory's keyword, its project, or
-  the name of a person, project or topic linked to it — for a named entity
-  (§ 2nd Brain, *Entities*; 2026-11-28) its title or any of its aliases, in
-  any script — and at most 25
-  memories carry it (`BrainRecallRare`). The longest run at a position
-  wins. Never: the session's own project's name, a stop-word (ordinary
-  English and words of talking about code: "work", "fix", "test",
-  "session"…), a number, a single letter. A one-word name shorter than four
-  letters triggers only written as a name: two or more capitals ("VAT"), or
-  a capital first letter outside a sentence's start. Scripts written
-  without spaces (Japanese, Chinese, Thai) never split into words here, so
-  a name in them triggers only standing alone.
+  The first 8,000 runes of what is read are split into words and folded as
+  a search folds them (`FoldSearch`). A word, or a run of up to four words,
+  is a candidate when it is, whole, one of: a memory's keyword, its
+  project, or the name of a person, project or topic linked to it — for a
+  named entity (§ 2nd Brain, *Entities*; 2026-11-28) its title or any of
+  its aliases, in any script — and at most 25 memories carry it
+  (`BrainRecallRare`). The longest run at a position wins. A candidate
+  **triggers only as a name** (2026-11-29; every injection on the owner's
+  machine until then came from words like "runbook", "schedule", "weekly
+  limit"):
+  - *An entity's name* — a person, a project (an entity or a memory's
+    project), a named product, company or service, by title or alias —
+    triggers as written, unless every word of it is a common word written
+    plainly.
+  - *A keyword or a topic* triggers only when a word of it is written like
+    a name and is not a common word. Written like a name: letters with a
+    digit ("PC1"), mixed case ("VoxDei"), an acronym of 2–6 capitals
+    ("VAT"), or a capital first letter outside a sentence's start, in any
+    script. The common words (`store.brainRecallCommon`, about 1,700) are
+    frequent English and the jargon of writing and running software
+    ("content", "alert", "schedule", "scope", "integration", "runbook",
+    "gitlab"…): "Alert", "SCOPE" and "cross session" never trigger.
+
+  Never: the session's own project's name, a stop-word (ordinary English
+  and words of talking about code: "work", "fix", "test", "session"…), a
+  number, a single letter. A one-word name shorter than four letters needs
+  the name's shape either way. Scripts written without spaces (Japanese,
+  Chinese, Thai) never split into words here, so a name in them triggers
+  only standing alone.
 - **Vocabulary.** Built from every memory (not an entity) that may reach an
   agent — not from a vault whose notes may not (ADR-079), not superseded —
   and the entities linked to it, except an entity an unshared vault made.
@@ -1413,8 +1436,10 @@ typed. A subagent's prompt is never asked.
   carrying)`) times where it matched (keyword 1, person 0.9, a named
   product, company or service 0.9, project 0.8, topic 0.7); another project's memory ×1.5, since the handoff already gave
   this repository's. Of the best 24 the database is asked for, a memory
-  now superseded or no longer allowed to reach agents is dropped; then
-  best first, **at most one per source session, at most 3**.
+  now superseded or no longer allowed to reach agents is dropped, and one
+  scoring under half the best (`BrainRecallKeepShare`, 2026-11-29), so one
+  good hit is not padded with noise; then best first, **at most one per
+  source session, at most 3**.
 - **Text**, at most 600 runes (`BrainRecallRunes`): the header
   (`store.BrainRecallHeader`) — from Caprock's 2nd Brain, matched to names
   in this prompt, the user did not write it, it may be stale, read one with

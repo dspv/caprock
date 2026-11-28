@@ -189,9 +189,15 @@ func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
 	if d.store == nil || p.SessionID == "" || !d.recallOn() {
 		return nil
 	}
-	prompt := strings.TrimSpace(p.Prompt)
 	// A slash command is an instruction to Claude Code, not to the model.
-	if prompt == "" || strings.HasPrefix(prompt, "/") {
+	if strings.HasPrefix(strings.TrimSpace(p.Prompt), "/") {
+		return nil
+	}
+	// Only what the user wrote: Claude Code also fires this event for the
+	// blocks it injects itself (a reminder, another session's message, a
+	// task's notice), and a name in those is not the user asking.
+	prompt := store.BrainRecallTyped(p.Prompt)
+	if prompt == "" {
 		return nil
 	}
 	if store.NotAProject(p.Cwd) || d.brainExcludedFolder(p.Cwd) {
