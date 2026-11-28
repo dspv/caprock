@@ -178,3 +178,106 @@ func TestBrainInjectionsRoundTrip(t *testing.T) {
 		t.Errorf("counted %d prompts, %d memories, %v", prompts, mems, err)
 	}
 }
+
+// The prompts that brought noise on the owner's machine (2026-11-29): each
+// was matched by a dictionary word or a phrase of them, some written with a
+// capital. None names anything, so none brings anything.
+func TestDictionaryWordsNeverTrigger(t *testing.T) {
+	s := openTest(t)
+	for i, kw := range []string{"runbook", "content", "alert", "social", "schedule", "cross session", "fast forward",
+		"weekly limit", "integration", "merge target", "gitlab", "scope"} {
+		mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "Note on " + kw, Keywords: BrainKeywords{kw},
+			Source: BrainSource{SessionID: fmt.Sprintf("n%d", i), Project: "elsewhere"}})
+	}
+	for _, prompt := range []string{
+		"write the runbook for the content alert",
+		"Update the Runbook so the Content Alert fires once",
+		"draft the social schedule for next week",
+		"cross session messages should fast forward",
+		"Cross Session should Fast Forward",
+		"we hit the weekly limit again",
+		"Integration: pick the merge target for GitLab and keep the scope small",
+		"what is the SCOPE here",
+	} {
+		if p := recallPick(t, s, BrainRecallAsk{Prompt: prompt, Project: "caprock"}); p.Text != "" {
+			t.Errorf("%q brought %q", prompt, p.Text)
+		}
+	}
+}
+
+// A name with a digit triggers as a phrase however it is cased; "Win" alone
+// is a word.
+func TestANameWithADigitTriggers(t *testing.T) {
+	s := openTest(t)
+	mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "Win PC1 runs the Windows checks", Keywords: BrainKeywords{"Win PC1"}, Source: BrainSource{Project: "x"}})
+	for prompt, want := range map[string]bool{
+		"is Win PC1 online?":         true,
+		"start the tests on win pc1": true,
+		"did we win the deal":        false,
+	} {
+		if got := recallPick(t, s, BrainRecallAsk{Prompt: prompt, Project: "y"}).Text != ""; got != want {
+			t.Errorf("%q: triggered = %v, want %v", prompt, got, want)
+		}
+	}
+}
+
+// An entity's name triggers written plainly; a common word of one written
+// plainly does not.
+func TestAnEntityNameTriggersAsWritten(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	m := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "Servers come from a reseller", Source: BrainSource{Project: "x"}})
+	e, err := EnsureBrainEntity(ctx, s.db, BrainTopic, "Contabo", BrainSource{}, true, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE brain_nodes SET entity_type = 'company' WHERE id = ?`, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := LinkBrain(ctx, s.db, m.ID, e, "mentions", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p := recallPick(t, s, BrainRecallAsk{Prompt: "contabo is down again", Project: "y"}); len(p.Memories) != 1 {
+		t.Errorf("an entity's name written plainly brought %q", p.Text)
+	}
+}
+
+// One good hit goes alone: a memory scoring under half the best is left
+// out rather than padding the answer.
+func TestAWeakMatchDoesNotPadAGoodOne(t *testing.T) {
+	s := openTest(t)
+	best := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "VoxDei hosts on Hetzner", Keywords: BrainKeywords{"VoxDei", "Hetzner"},
+		Source: BrainSource{SessionID: "a", Project: "x"}})
+	for i := range 20 {
+		mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: fmt.Sprintf("Hetzner note %d", i), Keywords: BrainKeywords{"Hetzner"},
+			Source: BrainSource{SessionID: fmt.Sprintf("h%d", i), Project: "x"}})
+	}
+	for i := range 30 {
+		mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: fmt.Sprintf("Filler %d", i), Keywords: BrainKeywords{"filler"},
+			Source: BrainSource{SessionID: fmt.Sprintf("f%d", i), Project: "x"}})
+	}
+	p := recallPick(t, s, BrainRecallAsk{Prompt: "move VoxDei off Hetzner", Project: "y"})
+	if len(p.Memories) != 1 || p.Memories[0].ID != best.ID {
+		t.Errorf("want the one VoxDei memory alone, got %q", p.Text)
+	}
+}
+
+// What Claude Code wraps into a prompt itself is cut out; what the user
+// pasted stays.
+func TestBrainRecallTypedCutsTheHarnessBlocks(t *testing.T) {
+	for in, want := range map[string]string{
+		`<system-reminder>VoxDei is due</system-reminder>`:                           "",
+		"<cross-session-message from=\"s-2\">\nask VoxDei\n</cross-session-message>": "",
+		"<task-notification><task-id>1</task-id>VoxDei done</task-notification>  ":   "",
+		"look at VoxDei <system-reminder>Contabo</system-reminder> today":            "look at VoxDei   today",
+		"<system-reminder>never closed VoxDei":                                       "",
+		"<agent-result id=\"3\">VoxDei</agent-result> and Contabo":                   "and Contabo",
+		"<pasted_content>VoxDei pricing</pasted_content>":                            "<pasted_content>VoxDei pricing</pasted_content>",
+		"if a <b and c > d then <my-tag> stays":                                      "if a <b and c > d then <my-tag> stays",
+		"plain prompt":                                                               "plain prompt",
+	} {
+		if got := BrainRecallTyped(in); got != want {
+			t.Errorf("BrainRecallTyped(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
