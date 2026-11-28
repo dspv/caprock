@@ -79,6 +79,26 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-28 — unreleased: 2nd Brain remembers names, keeps long pastes, finds Cyrillic queries (ADR-112)
+
+Stacked on prompt recall. A read's answer gains `entities` (name, type,
+aliases, what, memories), stored as person or topic nodes — or the project
+node of that name — with `entity_type` and aliases as keywords, linked by
+the new edge `mentions` (migration 0099, `internal/store/brainentities.go`,
+`brain.keepEntities`); kept even from a read with no memory, behind a short
+stop-list of tools and roles. Prompt recall triggers on aliases. A prompt is
+clipped at 12,000 characters, a read keeps up to 15 memories, keywords carry
+proper names as written and in Latin letters. A chunk naming a known entity
+is shown up to 12 of other projects' memories about it, linkable by id
+(`store.BrainCrossFor`). Search looks for a Cyrillic word's Latin forms and
+the search column carries them (fold version 2, `braintranslit.go`). Tested
+in go test with fixtures (an alias merges, a Cyrillic query finds Latin
+keywords, a read is shown another project's memory, a malformed entity
+costs nothing). **Open:** not tried with a real reader, so entity quality
+and the per-read tokens are unmeasured (ADR-112 gives an estimate); no
+backfill of entities from existing memories; the screens do not show
+`entity_type` yet.
+
 ### 2026-11-28 — unreleased: a prompt that names something 2nd Brain knows brings it (ADR-111)
 
 Stacked on the preamble above. Claude Code's `UserPromptSubmit` now waits

@@ -17,20 +17,21 @@ const System = `You keep a developer's second brain. You are given the prose of 
 Always keep an explicit decision or standing rule the user states ("owner decided", "from now on", "rule:", "don't ever") as a decision.
 Skip routine progress, tool chatter, greetings, and anything true only for the moment.
 Skip what is true only of this run — what the agent did, saved, searched or found this time, a connection that dropped, a tool that failed — and keep only what will still hold for the product, the codebase or the way of working weeks from now.
-Never record a credential (an API key, a token, a password, a private key), a card number, a bank account, routing number or IBAN, or anyone's home address or ID number, not even in part: leave the value out, and when the fact still matters say only where it lives ("the Stripe key is in .env"). Text shown as "[redacted: …]" was removed on purpose; never guess it back. Fewer is better: at most 8, and none is right for a session that settled nothing.
+Never record a credential (an API key, a token, a password, a private key), a card number, a bank account, routing number or IBAN, or anyone's home address or ID number, not even in part: leave the value out, and when the fact still matters say only where it lives ("the Stripe key is in .env"). Text shown as "[redacted: …]" was removed on purpose; never guess it back. Keep every memory worth keeping, at most 15 (a long pasted document may hold many), and none for a session that settled nothing.
 Title: one line of at most 80 characters that states the thing itself ("Keep SQLite in WAL mode for the cache"), never "Discussed X".
 Summary: at most 400 characters of plain text, the why and the context someone needs later.
 Topics: one to three short lowercase noun phrases; when one of the existing topics fits, use its exact spelling.
-Keywords: five to eight lowercase English words or short phrases someone would search for to find this memory later (the subject, the component, the product terms, the obvious synonyms), always in English, whatever language the title is in.
+Keywords: five to eight lowercase English words or short phrases someone would search for to find this memory later (the subject, the component, the product terms, the obvious synonyms), always in English, whatever language the title is in. A proper name (a person, product, company, project or service) goes in as written in the session and, when that is another script, in Latin letters too.
 Passage: the number of the passage the memory comes from.
 Related: indexes (0-based) of other memories in your answer this one builds on; contradicts: the ones it contradicts.
 The project's current decisions and the memories already kept are listed with their ids. Never repeat one: leave out a memory that says what a listed one already says.
 Supersedes: for a decision, the ids of listed current decisions it replaces, reverses or updates; only when the session clearly changed that decision, else none.
-Related_ids and contradicts_ids: ids of listed memories this one builds on, or contradicts.
-Write titles and summaries in the language the session was written in, and keywords in English. Answer only with the JSON asked for.`
+Related_ids and contradicts_ids: ids of listed memories this one builds on, or contradicts; memories listed from other projects count.
+Entities: the people, products, companies, projects and services the passages name that someone may later ask about by name, even when no memory is worth keeping; never a programming language, library, framework or common developer tool (React, Go, git, SQLite, Docker, npm), and never the user or the agent themselves. At most 12. Name: as most often written. Type: person, product, company, project or service. Aliases: its other spellings, the original script and Latin letters both when they differ, short forms. What: one line saying what it is. Memories: indexes (0-based) of memories in your answer that mention it. When a known name is listed, use its spelling.
+Write titles and summaries in the language the session was written in, and keywords in English, a proper name also as written. Answer only with the JSON asked for.`
 
 // Schema is the shape of the answer, for --json-schema.
-const Schema = `{"type":"object","properties":{"memories":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["idea","decision","finding","question"]},"title":{"type":"string"},"summary":{"type":"string"},"topics":{"type":"array","items":{"type":"string"},"maxItems":3},"keywords":{"type":"array","items":{"type":"string"},"maxItems":8},"passage":{"type":"integer"},"related":{"type":"array","items":{"type":"integer"}},"contradicts":{"type":"array","items":{"type":"integer"}},"supersedes":{"type":"array","items":{"type":"integer"}},"related_ids":{"type":"array","items":{"type":"integer"}},"contradicts_ids":{"type":"array","items":{"type":"integer"}}},"required":["kind","title","summary","topics","keywords"]}}},"required":["memories"]}`
+const Schema = `{"type":"object","properties":{"entities":{"type":"array","maxItems":12,"items":{"type":"object","properties":{"name":{"type":"string"},"type":{"type":"string","enum":["person","product","company","project","service"]},"aliases":{"type":"array","items":{"type":"string"},"maxItems":6},"what":{"type":"string"},"memories":{"type":"array","items":{"type":"integer"}}},"required":["name","type"]}},"memories":{"type":"array","maxItems":15,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["idea","decision","finding","question"]},"title":{"type":"string"},"summary":{"type":"string"},"topics":{"type":"array","items":{"type":"string"},"maxItems":3},"keywords":{"type":"array","items":{"type":"string"},"maxItems":8},"passage":{"type":"integer"},"related":{"type":"array","items":{"type":"integer"}},"contradicts":{"type":"array","items":{"type":"integer"}},"supersedes":{"type":"array","items":{"type":"integer"}},"related_ids":{"type":"array","items":{"type":"integer"}},"contradicts_ids":{"type":"array","items":{"type":"integer"}}},"required":["kind","title","summary","topics","keywords"]}}},"required":["memories"]}`
 
 // Known is what a read is shown of the project's brain: its current
 // decisions and the memories already kept, each with its id, so the answer
@@ -38,6 +39,9 @@ const Schema = `{"type":"object","properties":{"memories":{"type":"array","maxIt
 type Known struct {
 	Decisions []store.BrainNode
 	Recent    []store.BrainNode
+	// Cross is what other projects keep about the names the chunk holds
+	// (ADR-112): the entities, and memories the answer may link to by id.
+	Cross store.BrainCross
 }
 
 // How much of the brain a read is shown: the project's newest current
@@ -55,10 +59,17 @@ const (
 	// past those, so the next read goes on where it stopped.
 	MaxInputChars = 24000
 	// promptChars and answerChars clip one passage. A prompt is the user's
-	// own words, where decisions are said, so it gets nearly as much room as
-	// an answer (600 until 2026-10-22, which cut a third of the prompts).
-	promptChars = 2000
+	// own words, where decisions are said (600 until 2026-10-22, which cut
+	// a third of the prompts; 2,000 until 2026-11-28, which kept a sixth of
+	// a pasted document): a long paste takes up to half a read, and the
+	// passages after it go to the next.
+	promptChars = 12000
 	answerChars = 2500
+	// MaxMemories is the most memories one read keeps (8 until 2026-11-28,
+	// with "fewer is better", which left most of a long paste unkept).
+	MaxMemories = 15
+	// MaxEntities is the most named entities one read keeps.
+	MaxEntities = 12
 	// MinPromptRunes is how much of the user's own prompts make a read
 	// worth it without the agent's prose: a decision or a standing rule is
 	// mostly said in a prompt ("from now on, never push to master" is 40
@@ -88,6 +99,24 @@ type Input struct {
 	// the current decisions among them, which an answer may supersede.
 	Shown     map[int64]bool
 	Decisions map[int64]bool
+}
+
+// entityLine is how a known entity is listed in a read: its name, type,
+// other spellings and what it is.
+func entityLine(e store.BrainNode) string {
+	t := e.EntityType
+	if t == "" {
+		t = e.Kind
+	}
+	line := strings.Join(strings.Fields(e.Title), " ") + " (" + t
+	if e.EntityType != "" && len(e.Keywords) > 0 {
+		line += "; " + strings.Join(e.Keywords, ", ")
+	}
+	line += ")"
+	if s := strings.Join(strings.Fields(e.Summary), " "); s != "" {
+		line += " — " + clip(s, 120)
+	}
+	return line
 }
 
 // machineTags are the tags Claude Code and agents wrap a "user" turn in
@@ -204,6 +233,24 @@ func BuildInputKnown(project string, topics []string, known Known, passages []st
 	if len(recent) > 0 {
 		b.WriteString("\nAlready kept for this project, newest first (do not repeat these):\n")
 		b.WriteString(strings.Join(recent, "\n"))
+		b.WriteString("\n")
+	}
+	if len(known.Cross.Entities) > 0 {
+		b.WriteString("\nKnown names this session mentions (name, type, other spellings, what it is):\n")
+		for _, e := range known.Cross.Entities {
+			fmt.Fprintf(&b, "%s\n", entityLine(e))
+		}
+	}
+	var cross []string
+	for _, m := range known.Cross.Memories {
+		if !in.Shown[m.ID] {
+			cross = append(cross, fmt.Sprintf("#%d %s [%s]: %s", m.ID, m.Kind, m.Source.Project, strings.Join(strings.Fields(m.Title), " ")))
+			in.Shown[m.ID] = true
+		}
+	}
+	if len(cross) > 0 {
+		b.WriteString("\nKept in other projects about those names (id, kind, project, title; link to them with related_ids or contradicts_ids):\n")
+		b.WriteString(strings.Join(cross, "\n"))
 		b.WriteString("\n")
 	}
 	b.WriteString("\nThe session, oldest first:\n")

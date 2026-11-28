@@ -1872,8 +1872,8 @@ export interface SavedDraft { kind: 'prompt' | 'command'; name: string; text: st
 
 /** Second Brain's node kinds (03-contracts.md § Second Brain): four memories, then three entities. */
 export type BrainKind = 'note' | 'idea' | 'decision' | 'finding' | 'question' | 'topic' | 'person' | 'project'
-/** `supersedes` goes from a newer decision to the older one it replaces. */
-export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes'
+/** `supersedes` goes from a newer decision to the older one it replaces; `mentions` from a memory to a named entity it names. */
+export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes' | 'mentions'
 
 /** One node of Second Brain: a memory, or a topic, person or project it hangs off. */
 export interface BrainNode {
@@ -1901,6 +1901,8 @@ export interface BrainNode {
   keywords?: string[]
   /** The newest memory that supersedes it: it is no longer current. */
   superseded_by?: number
+  /** On an entity a read named: what it is. Its keywords are then its other names. */
+  entity_type?: 'person' | 'product' | 'company' | 'project' | 'service'
 }
 
 export interface BrainEdge { from: number; to: number; kind: BrainEdgeKind; weight: number }

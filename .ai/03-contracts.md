@@ -1390,7 +1390,9 @@ typed. A subagent's prompt is never asked.
   The first 8,000 runes of the prompt are split into words and folded as a
   search folds them (`FoldSearch`). A word, or a run of up to four words,
   triggers when it is, whole, one of: a memory's keyword, its project, or
-  the name of a person, project or topic linked to it — and at most 25
+  the name of a person, project or topic linked to it — for a named entity
+  (§ 2nd Brain, *Entities*; 2026-11-28) its title or any of its aliases, in
+  any script — and at most 25
   memories carry it (`BrainRecallRare`). The longest run at a position
   wins. Never: the session's own project's name, a stop-word (ordinary
   English and words of talking about code: "work", "fix", "test",
@@ -1408,8 +1410,8 @@ typed. A subagent's prompt is never asked.
   vocabulary there is; one before the first build gets nothing.
 - **Pick** (`store.BrainRecall`). Each memory scores the sum, over the
   names that matched it, of the name's rarity (`log(1 + memories /
-  carrying)`) times where it matched (keyword 1, person 0.9, project 0.8,
-  topic 0.7); another project's memory ×1.5, since the handoff already gave
+  carrying)`) times where it matched (keyword 1, person 0.9, a named
+  product, company or service 0.9, project 0.8, topic 0.7); another project's memory ×1.5, since the handoff already gave
   this repository's. Of the best 24 the database is asked for, a memory
   now superseded or no longer allowed to reach agents is dropped; then
   best first, **at most one per source session, at most 3**.
@@ -5953,9 +5955,10 @@ GET    /v1/inbox/{id}/files/{n}     → the n-th file's bytes, images only (thum
 
 What the sessions decided, found and left open, kept as a graph
 ([ADR-063](08-decisions.md)). Code: `internal/api/brain.go`,
-`internal/store/brain.go`, `internal/store/brainsearch.go`; DDL in § 2nd
-Brain DDL (migrations 0055, 0056) and § 2nd Brain reader DDL (migration
-0092).
+`internal/store/brain.go`, `internal/store/brainsearch.go`,
+`internal/store/brainentities.go`; DDL in § 2nd Brain DDL (migrations 0055,
+0056), § 2nd Brain reader DDL (migration 0092) and § 2nd Brain entities DDL
+(migration 0099).
 
 ```
 GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?, term_hits?: [{term, exact, close, near?}]}
@@ -6044,9 +6047,14 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`db_path`** on `/v1/brain/status` — the database the memories live in, `caprock.db` in the daemon's data directory (`config.DBPath`), resolved by the daemon rather than guessed per OS by the page; the screen's *Where it's kept* shows it. Omitted when the daemon has no data directory (tests).
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
-  degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
+  degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
+  entity_type?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
   `question` (a memory), `note` (an Obsidian import; § Obsidian vaults), or
-  `topic`, `person` or `project` (an entity).
+  `topic`, `person` or `project` (an entity). `entity_type` (migration
+  0099) is set on an entity a read named (*Entities*, below): `person`,
+  `product`, `company`, `project` or `service`; such an entity's
+  `keywords` are its other names, in any script, and its `summary` what it
+  is.
   `title` is at most 80 runes and `summary` 400, clipped with `…` on the way
   in. `manual` is true for a node dropped in by hand; `run_id` names the
   automatic extraction's read that made it. `degree` is the number of
@@ -6060,8 +6068,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   is the newest memory with a `supersedes` edge to this one, in the graph
   read and a node's own read; absent while it is current.
 - **`BrainEdge`** — `{from, to, kind, weight}`; `kind` is `relates`,
-  `follows`, `contradicts`, `part_of` or `supersedes` (from a newer
-  decision to the older one it replaces; migration 0069). One edge per `(from, to, kind)`;
+  `follows`, `contradicts`, `part_of`, `supersedes` (from a newer
+  decision to the older one it replaces; migration 0069) or `mentions`
+  (from a memory to a named entity it names; migration 0099). One edge per `(from, to, kind)`;
   linking an existing pair again adds its weight, capped at 10. A memory
   hangs off its project and topics with `part_of`.
 - **The graph read** returns the newest memories and imported notes that pass the filter
@@ -6082,7 +6091,17 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   words, in a synonym set make one **term** that looks for every member:
   `pr` = `prs` = `pull request` = `pull requests`; `cost` = `costs` =
   `price` = `prices` = `pricing` = `spend` = `spending`; `decision` =
-  `decisions` = `rule` = `rules`. A whitespace-separated piece that is
+  `decisions` = `rule` = `rules`. A word with Cyrillic letters also looks
+  for its Latin spelling (2026-11-28, ADR-112; `store.brainTranslit`): a
+  light transliteration — de-zhe as `j`, kha as `h`, tse as `ts`, sha as
+  `sh`, yu as `yu`, the soft and hard signs dropped — and, for a word with
+  ka, a second form with ka as `c` and ka-es as `x`, the way English
+  writes such names, each weighing as a synonym does (0.9) and none
+  shorter than 3 letters; the close pass looks for close matches of those
+  forms too. Every line of the search column carries its Cyrillic words in
+  that plain Latin form after them, so a Latin query finds a Cyrillic
+  title; the fold version went to 2 for it, and every node is re-folded
+  once on the next open. A whitespace-separated piece that is
   several words joined by punctuation (`read-only`, `project-3`) is also a
   term of its own, first, so a memory with the whole of it ranks above one
   with a part (at most 4 such). At most 8 terms. A term matches a
@@ -6384,16 +6403,31 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   others' in ADR-103). A "user" turn that starts with a machine tag — one of a
   known list (`task-notification`, `system-reminder`, `command-name`,
   `cross-session-message`, …) or any kebab-case tag — is left out; a
-  prompt is clipped at 2,000 characters, an answer at 2,500. One read
+  prompt is clipped at 12,000 characters (2,000 until 2026-11-28, which
+  kept a sixth of a pasted document), an answer at 2,500. One read
   sends at most 24,000 characters and 400 passages,
   the oldest unread first; a session with more is read in chunks, each
   read's `through_event_id` the last passage it sent (the session's newest
   event when it sent the rest), so nothing is skipped and the next read
   goes on from there. A wake makes at most four calls, whether to four
   sessions or four chunks of one, a session's chunks back to back; the
-  rest waits for the next wake. The answer is `{memories: [{kind, title, summary, topics?,
+  rest waits for the next wake. When the chunk names, as a whole word or
+  run of up to four words, a named entity, a person or a project node —
+  by its title or an alias, never a plain topic, never the session's own
+  project, never one of fewer than 3 letters or a stop-word, never an
+  entity a vault whose notes may not reach agents made — the prompt also
+  lists, after the project's memories, up to 8 of those entities (most
+  linked memories first; `name (type; aliases) — what`) and up to 12 of
+  the newest current memories of *other* projects linked to them by
+  `part_of` or `mentions`, at most 3 per entity (`#id kind [project]:
+  title`), whose ids the answer may use in `related_ids` and
+  `contradicts_ids` — never in `supersedes` (`store.BrainCrossFor`;
+  ADR-112). The listing is not counted against the 24,000 characters.
+  The answer is `{memories: [{kind, title, summary, topics?,
   keywords, passage?, related?, contradicts?, supersedes?, related_ids?,
-  contradicts_ids?}]}`, at most eight kept: each a node with
+  contradicts_ids?}], entities?: [{name, type, aliases?, what?,
+  memories?}]}`, at most 15 memories kept (8, with "fewer is better",
+  until 2026-11-28): each a node with
   `run_id`, `manual: false`, its `keywords` (English, whatever the
   title's language; the title and summary stay in the session's) and the
   cited passage's event as its source,
@@ -6401,7 +6435,36 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   others named by index, and to the shown memories named by id
   (`related_ids`, `contradicts_ids`); a decision's `supersedes` ids become
   `supersedes` edges from it to those shown current decisions. An id the
-  read was not shown is ignored. A memory whose title is near one the
+  read was not shown is ignored. A keyword that is a proper name is asked
+  for as written in the session and, in another script, in Latin letters
+  too.
+- **Entities** (migration 0099, ADR-112). The answer's `entities`, at most
+  12 kept, are the people, products, companies, projects and services the
+  passages name — never a language, library, framework or common
+  developer tool, nor the user or the agent: the instructions say so, and
+  a short stop-list (`brain.entityStop`: `react`, `go`, `git`, `sqlite`,
+  `docker`, `claude`, `user`, …) drops what gets through. Each is `name`,
+  `type` (`person`, `product`, `company`, `project` or `service`; another
+  is left out), `aliases` (other spellings, the original script and Latin
+  letters both, short forms), `what` (one line) and `memories` (indexes of
+  memories in the same answer that mention it). It is kept even when the
+  read kept no memory. It is found, in this order, as an entity node of
+  its kind (a `person` for a person, a `project` node first for a
+  project, else a `topic`) whose normalised title is its name, a project
+  node of that title, any entity of that title, or a named entity or
+  person with any of its names among its own; else it is made — a
+  `person`, otherwise a `topic` — with `entity_type`, `what` as its
+  summary and its aliases as its keywords (cleaned as keywords are, its
+  own name left out). An existing one gains the type and the summary only
+  when it had none, and the aliases it lacked; a plain topic made a named
+  entity has no aliases before. Every memory of the answer listed in
+  `memories`, or whose title, summary or keywords hold one of the
+  entity's names as a whole word, gets a `mentions` edge to it. A named
+  entity is never removed with the last memory linked to it (a plain
+  topic or person still is). One that cannot be stored, or one in an
+  answer that does not parse, costs the read nothing else. The entities
+  are not published as `brain` frames; a screen sees them on its next
+  graph read. A memory whose title is near one the
   project already keeps — among its 300 newest — or one kept earlier in
   the same answer is left out: their folded words overlap by 0.75 or more
   (Jaccard, shared over all, at least two words each; a one-word title
@@ -9794,6 +9857,29 @@ CREATE INDEX IF NOT EXISTS idx_brain_injections_ts ON brain_injections(ts);
   the daemon took to answer.
 - No foreign keys: a memory deleted later leaves its id in the record,
   which says what was sent then.
+
+### 2nd Brain entities DDL (migration 0099)
+
+[0099_brain_entities.sql](../internal/store/migrations/0099_brain_entities.sql)
+(§ 2nd Brain, *Entities*; ADR-112):
+
+```sql
+ALTER TABLE brain_nodes ADD COLUMN entity_type TEXT NOT NULL DEFAULT ''
+  CHECK (entity_type IN ('','person','product','company','project','service'));
+-- brain_edges rebuilt as 0069 did, its rows copied across, with:
+--   kind TEXT NOT NULL CHECK (kind IN ('relates','follows','contradicts','part_of','supersedes','mentions'))
+CREATE INDEX IF NOT EXISTS idx_brain_edges_dst ON brain_edges(dst);
+CREATE INDEX IF NOT EXISTS idx_brain_edges_supersedes ON brain_edges(dst) WHERE kind = 'supersedes';
+```
+
+- **`entity_type`** — what a named entity is, on a `person`, `project` or
+  `topic` node a read named; `''` on every other node. An entity with it
+  set keeps its other names (aliases) in `keywords`, which the search
+  column carries, so a search or a prompt finds it by any of them. A kind
+  change that makes the node a memory clears it.
+- **`mentions`** — an edge from a memory to a named entity it names. The
+  rebuild is the copy aside, drop, create and copy back of 0069, inside
+  the migration's transaction; nothing references `brain_edges`.
 
 ### Turn bounds DDL (migration 0048)
 

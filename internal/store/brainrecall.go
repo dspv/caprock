@@ -56,9 +56,12 @@ const (
 	recallPerson
 	recallProject
 	recallTopic
+	// recallNamed: a product, company or service a read named
+	// (migration 0099), by its name or an alias.
+	recallNamed
 )
 
-var recallFieldWeight = [...]float64{recallKeyword: 1, recallPerson: 0.9, recallProject: 0.8, recallTopic: 0.7}
+var recallFieldWeight = [...]float64{recallKeyword: 1, recallPerson: 0.9, recallProject: 0.8, recallTopic: 0.7, recallNamed: 0.9}
 
 type recallRef struct {
 	id    int64
@@ -142,31 +145,47 @@ func BuildBrainRecallVocab(ctx context.Context, q Querier) (*BrainRecallVocab, e
 	rows.Close()
 
 	type entity struct {
-		phrase string
-		field  uint8
+		phrases []string
+		field   uint8
 	}
 	ents := map[int64]entity{}
-	rows, err = q.QueryContext(ctx, `SELECT n.id, n.kind, n.title FROM brain_nodes n
+	rows, err = q.QueryContext(ctx, `SELECT n.id, n.kind, n.title, n.entity_type, n.keywords FROM brain_nodes n
 		WHERE n.kind IN ('topic','person','project') AND NOT `+brainEntityHidden)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var id int64
-		var kind, title string
-		if err := rows.Scan(&id, &kind, &title); err != nil {
+		var kind, title, etype string
+		var aliases BrainKeywords
+		if err := rows.Scan(&id, &kind, &title, &etype, &aliases); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		f := recallTopic
-		switch kind {
-		case "person":
+		switch {
+		case kind == "person":
 			f = recallPerson
-		case "project":
+		case kind == "project":
 			f = recallProject
+		case etype != "":
+			f = recallNamed
 		}
-		if p := recallPhrase(title); p != "" {
-			ents[id] = entity{p, f}
+		var e entity
+		e.field = f
+		names := []string{title}
+		if etype != "" {
+			// A named entity's keywords are its other names (aliases), in
+			// any script: a prompt that spells it either way names it.
+			names = append(names, aliases...)
+		}
+		for _, n := range names {
+			if p := recallPhrase(n); p != "" && !slices.Contains(e.phrases, p) {
+				e.phrases = append(e.phrases, p)
+			}
+		}
+		if len(e.phrases) > 0 {
+			ents[id] = e
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -186,10 +205,14 @@ func BuildBrainRecallVocab(ctx context.Context, q Querier) (*BrainRecallVocab, e
 				return nil, err
 			}
 			if e, ok := ents[a]; ok && mems[b] {
-				add(e.phrase, b, e.field)
+				for _, p := range e.phrases {
+					add(p, b, e.field)
+				}
 			}
 			if e, ok := ents[b]; ok && mems[a] {
-				add(e.phrase, a, e.field)
+				for _, p := range e.phrases {
+					add(p, a, e.field)
+				}
 			}
 		}
 		if err := rows.Err(); err != nil {
