@@ -379,3 +379,15 @@
 .cm .cleanup-filters label { display: grid; gap: 5px; flex: 1; min-width: 120px; }
 .cm .cleanup-filters select { width: 100%; }
 .cm .cleanup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* Unsubscribe (List-Unsubscribe): a line under the subject, the inline confirmation. */
+.cm .unsub { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12.5px; }
+.cm .unsubline { display: flex; align-items: center; gap: 10px; padding: 7px 12px; flex-wrap: wrap; }
+.cm .unsubline > svg { color: var(--muted); flex: none; }
+.cm .unsubline.error { color: var(--danger); }
+.cm .unsubask { padding: 10px 12px; display: grid; gap: 8px; }
+.cm .unsubask p { margin: 0; }
+.cm .unsubmail { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; padding: 8px 10px; border-radius: 4px; background: var(--bg); }
+.cm .unsubmail dt { color: var(--muted); }
+.cm .unsubmail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cm .unsubacts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

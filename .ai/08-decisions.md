@@ -3714,8 +3714,10 @@ dashboard and a desktop app on three OSes.
   user typed in, and — only when AI is turned on in Mail's settings and the
   user runs an AI action — to the AI provider chosen there (amended
   2026-10-15, below) — and, for an account signed in with Google or
-  Microsoft, to that provider (below). Nothing is sent to Caprock. The
-  add-account form says so.
+  Microsoft, to that provider (below) — and, on the user's confirmed
+  click on *Unsubscribe*, to the one address the message's own
+  List-Unsubscribe header names (amended 2026-11-29, below). Nothing is
+  sent to Caprock. The add-account form says so.
 - **Passwords in the OS keychain**, a 0600 file only where there is none
   (Linux without a Secret Service). iCloud has no OAuth for mail, so an
   app-specific password stays the only way there; any IMAP host takes a
@@ -3874,6 +3876,31 @@ dashboard and a desktop app on three OSes.
   provider. This sorter adds no header heuristics of its own. The language summaries are written in is a setting (`ai_language`,
   a fixed set).
 
+- **Unsubscribe, the way every mail client offers it** (amended
+  2026-11-29; the owner, translated: "Caprock Mail has no handy unsubscribe
+  link in the letter; everyone else has one"). A message whose header has
+  `List-Unsubscribe` (RFC 2369) shows *Unsubscribe* under the subject and in
+  the toolbar (`l`); spam does not, since a click there only proves the
+  address is read. The ways, in order: with `List-Unsubscribe-Post:
+  List-Unsubscribe=One-Click` and an https URL (RFC 8058) the daemon sends
+  one POST of `List-Unsubscribe=One-Click` to that URL — no cookies, no
+  credentials, no redirect followed, never to a loopback, private,
+  link-local or CGNAT address; else a `mailto:` target becomes the
+  unsubscribe mail it asks for, shown in full with its recipient and the
+  account it goes from, sent over that account's SMTP like any mail the
+  user writes (filed in Sent, its address not made a contact); else the
+  https page opens in the user's browser and nothing is sent from Caprock.
+  Each needs the user's click and, for the first two, a confirmation in the
+  page that names the host or shows the message; nothing is ever sent
+  automatically, and the target is always the stored header's, never one a
+  request supplies. Rule 4: this is the user's own mail action, like a
+  reply or a link clicked in a letter, to the address the sender put in
+  the letter for exactly this — so it extends this ADR's list of
+  destinations, not CLAUDE.md rule 4's (Mail itself is the integration the
+  user turned on). Afterwards the screen offers to archive that sender's
+  other inbox mail, one click, nothing moved without it. In the sample
+  mailboxes the POST is not sent.
+
 - **Adding an account is an address and a password.** Server settings come
   from a table of about 40 consumer and hosting services, each entry citing
   the provider's own settings page (QQ Mail, NetEase, Naver and Spectrum are
@@ -3884,7 +3911,8 @@ dashboard and a desktop app on three OSes.
   but where its mail already lives (rule 4).
 
 **Consequences.** One more outbound path exists, to destinations the user
-chose (the mail servers, and the AI provider while AI is on); the binary
+chose (the mail servers, the AI provider while AI is on, and a list's own
+unsubscribe address on the user's click); the binary
 grows by the IMAP, SMTP and MIME libraries. Not built:
 server-side drafts, notifications, rules, mail on a paired phone
 (attachments and the iframe's images need the device token, which plain URLs

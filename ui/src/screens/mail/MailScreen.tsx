@@ -129,6 +129,7 @@ export function MailScreen({ fill = false }: { fill?: boolean } = {}) {
   const [themes, setThemes] = useState(false)
   const [moveKick, setMoveKick] = useState(0)
   const [sumKick, setSumKick] = useState(0)
+  const [unsubKick, setUnsubKick] = useState(0)
   // The sample is being started because no account exists: say so, not a form.
   const [starting, setStarting] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -313,6 +314,21 @@ export function MailScreen({ fill = false }: { fill?: boolean } = {}) {
     loadState()
   }
 
+  /** Archive messages by id: the sender's inbox mail, offered after an unsubscribe. */
+  const archiveIds = async (ids: number[]) => {
+    if (ids.length === 0) return
+    setMsgs((ms) => ms.filter((m) => !ids.includes(m.id)))
+    if (curRow && curRow.ids.some((id) => ids.includes(id))) setCur(null)
+    try {
+      await api.action(ids, 'archive')
+      flash(ids.length === 1 ? 'Archived' : `Archived ${ids.length}`)
+    } catch (e) {
+      flash('Failed: ' + (e as Error).message)
+      listRef2.current(false)
+    }
+    loadState()
+  }
+
   /**
    * Not spam (n), one action for every kind of spam (`notjunk`): mail in the
    * Junk folder goes back to the inbox; mail the junk filter hid or the AI
@@ -384,6 +400,7 @@ export function MailScreen({ fill = false }: { fill?: boolean } = {}) {
         case '/': searchRef.current?.focus(); break
         case 'v': curRow && setMoveKick(Date.now()); break
         case 'i': curRow && setSumKick(Date.now()); break
+        case 'l': curRow && setUnsubKick(Date.now()); break
         case ',': setShowSettings(true); break
         case '?': setHelp(true); break
         case 't': setThemes(true); break
@@ -602,7 +619,9 @@ export function MailScreen({ fill = false }: { fill?: boolean } = {}) {
         {curRow ? (
           <Reader key={curRow.m.id} row={curRow} view={sel.view} aiOn={aiOn} settings={settings}
             who={who} onAiSettings={openAiSettings} onNotSpam={() => notSpam(curRow)}
-            moveKick={moveKick} sumKick={sumKick} onSettings={setSettings}
+            moveKick={moveKick} sumKick={sumKick} unsubKick={unsubKick} onSettings={setSettings}
+            account={accounts.find((a) => a.id === curRow.m.account_id)?.email ?? ''}
+            onArchiveIds={(ids) => archiveIds(ids).catch(() => {})}
             folders={st.folders.filter((f) => f.account_id === curRow.m.account_id && f.role !== 'noselect')}
             onThread={(t) => (threadRef.current = t)}
             onAct={(a, folder) => act(a, curRow, folder)}

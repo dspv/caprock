@@ -71,7 +71,8 @@ func seedDemo(st *store.Store, sec secrets.Store) (func(), error) {
 		// A proper newsletter: signed, with an unsubscribe link. Not junk.
 		{"INBOX", fakemail.Msg{From: "Hacker Newsletter <kale@hackernewsletter.com>", Subject: "Hacker Newsletter #712",
 			Headers: "Authentication-Results: mx.fastmail.com; spf=pass smtp.mailfrom=hackernewsletter.com; dkim=pass header.d=hackernewsletter.com; dmarc=pass header.from=hackernewsletter.com\r\n" +
-				"List-Unsubscribe: <https://hackernewsletter.com/unsubscribe>\r\n",
+				"List-Unsubscribe: <mailto:unsubscribe@hackernewsletter.com?subject=unsubscribe>,\r\n <https://hackernewsletter.com/unsubscribe>\r\n" +
+				"List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
 			Body: "This week: local-first software, SQLite in production, and why your mail client is slow.", Date: ago(60 * time.Hour)}, true},
 		{"INBOX", fakemail.Msg{From: "Apple Support <no-reply@apple-id-verify.top>", Subject: "Your Apple ID was locked",
 			Headers: "Authentication-Results: mx.fastmail.com; spf=fail smtp.mailfrom=apple-id-verify.top; dkim=none; dmarc=none\r\n",

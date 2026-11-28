@@ -9,8 +9,9 @@ import { K } from './keymap'
 import { isSpam, spamWhy } from './junk'
 import { isTauri } from '@/lib/appmode'
 import { openExternal } from '@/lib/nudges'
+import { UnsubBar, unsubOf } from './Unsubscribe'
 
-export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNotSpam, folders, onThread, onAct, onReply, onForward, onMailto, moveKick = 0, sumKick = 0, onSettings }: {
+export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNotSpam, folders, onThread, onAct, onReply, onForward, onMailto, moveKick = 0, sumKick = 0, unsubKick = 0, account = '', onArchiveIds, onSettings }: {
   row: Row
   view: string
   aiOn: boolean
@@ -24,6 +25,12 @@ export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNo
   /** When the v and i keys were last pressed (ms): open Move, summarise. */
   moveKick?: number
   sumKick?: number
+  /** When l was last pressed (ms): open Unsubscribe's confirmation. */
+  unsubKick?: number
+  /** The address of the account this message reached. */
+  account?: string
+  /** Archive these messages (the sender's inbox mail, after an unsubscribe). */
+  onArchiveIds?: (ids: number[]) => void
   onSettings?: (s: Settings) => void
   folders: Folder[]
   onThread: (t: Message[]) => void
@@ -134,6 +141,14 @@ export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNo
     return () => window.removeEventListener('keydown', onKey, true)
   })
   const last = thread?.[thread.length - 1] ?? m0
+  // Spam gets no Unsubscribe: a click there only confirms the address is read.
+  const listMsg = view !== 'junk' && !isSpam(m0) ? unsubOf(thread) : null
+  // The toolbar button and the l key both open the bar's confirmation.
+  const [unsubAt, setUnsubAt] = useState(0)
+  const unsubSeen = useRef(Date.now() - unsubKick < 1000 ? 0 : unsubKick)
+  useEffect(() => {
+    if (unsubKick !== unsubSeen.current) { unsubSeen.current = unsubKick; setUnsubAt(Date.now()) }
+  }, [unsubKick])
   const allowAll = settings.remote_images === 'always'
 
   return (
@@ -162,6 +177,7 @@ export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNo
         <button className="icon withkey" title={row.unread ? 'Mark read' : 'Mark unread'} onClick={() => onAct(row.unread ? 'read' : 'unread')}><Icon name="unread" /> <K k="unread" /></button>
         <button className={'icon withkey' + (row.flagged ? ' starred' : '')} title="Star" onClick={() => onAct(row.flagged ? 'unflag' : 'flag')}><Icon name="star" /> <K k="star" /></button>
         <span className="grow" />
+        {listMsg && <button className="btn" title="Leave this mailing list" onClick={() => setUnsubAt(Date.now())}>Unsubscribe <K k="unsubscribe" /></button>}
         <button className="btn" disabled={sumBusy} onClick={() => summarize().catch(() => {})}><Icon name="sparkle" size={14} /> {sumBusy ? 'Reading…' : 'Summarise'} <K k="summarise" /></button>
         <button className="icon withkey" title="Reply" onClick={() => onReply(last, false)}><Icon name="reply" /> <K k="reply" /></button>
         <button className="icon withkey" title="Reply all" onClick={() => onReply(last, true)}><Icon name="replyAll" /> <K k="replyAll" /></button>
@@ -183,6 +199,9 @@ export function Reader({ row, view, aiOn, settings, who = '', onAiSettings, onNo
             <span className="grow" />
             <button className="btn small" onClick={() => (onNotSpam ? onNotSpam() : onAct('notjunk'))}>Not spam <K k="notSpam" /></button>
           </div>
+        )}
+        {listMsg && (
+          <UnsubBar m={listMsg} from={account} kick={unsubAt} onArchive={(ids) => onArchiveIds?.(ids)} />
         )}
         {summary ? (
           <div className="summary">

@@ -59,6 +59,8 @@ var addedColumns = []struct{ table, column, ddl string }{
 	{"messages", "junk_why", `ALTER TABLE messages ADD COLUMN junk_why TEXT NOT NULL DEFAULT ''`},
 	{"messages", "junk_hdr", `ALTER TABLE messages ADD COLUMN junk_hdr TEXT NOT NULL DEFAULT ''`},
 	{"contacts", "sent", `ALTER TABLE contacts ADD COLUMN sent INTEGER NOT NULL DEFAULT 0`},
+	// NULL on rows that predate it: unknown, read again on open (engine.EnsureBody).
+	{"messages", "list_unsub", `ALTER TABLE messages ADD COLUMN list_unsub TEXT`},
 }
 
 func addColumns(db *sql.DB) error {
@@ -413,6 +415,13 @@ type Message struct {
 	// JunkHdr is the filter's facts from the header (JSON spam.Header),
 	// written once when the header is stored.
 	JunkHdr string `json:"-"`
+	// Unsubscribe is how to leave the mailing list this message came from
+	// (List-Unsubscribe), nil when it names none (Message only).
+	Unsubscribe *Unsubscribe `json:"unsubscribe,omitempty"`
+	// ListUnsub is the stored JSON of Unsubscribe, written with the header;
+	// UnsubKnown is false for a row stored before it was read (Message only).
+	ListUnsub  string `json:"-"`
+	UnsubKnown bool   `json:"-"`
 	// AI is the assistant's label for the conversation (List only).
 	AI *Triage `json:"ai,omitempty"`
 }
@@ -426,12 +435,13 @@ func (s *Store) UpsertHeader(ctx context.Context, m *Message) (int64, error) {
 	var id int64
 	err := s.db.QueryRowContext(ctx, `INSERT INTO messages
 		(account_id, folder_id, uid, message_id, in_reply_to, refs, thread_key, subject, from_name, from_addr,
-		 to_json, cc_json, reply_to, date, size, seen, flagged, answered, has_attach, structure, junk_hdr)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(folder_id, uid) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, answered=excluded.answered
+		 to_json, cc_json, reply_to, date, size, seen, flagged, answered, has_attach, structure, junk_hdr, list_unsub)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(folder_id, uid) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, answered=excluded.answered,
+			list_unsub=COALESCE(messages.list_unsub, excluded.list_unsub)
 		RETURNING id`,
 		m.AccountID, m.FolderID, m.UID, m.MessageID, m.InReplyTo, m.Refs, m.ThreadKey, m.Subject, m.FromName, m.FromAddr,
-		string(to), string(cc), m.ReplyTo, m.Date, m.Size, b2i(m.Seen), b2i(m.Flagged), b2i(m.Answered), b2i(m.HasAttach), string(st), m.JunkHdr).Scan(&id)
+		string(to), string(cc), m.ReplyTo, m.Date, m.Size, b2i(m.Seen), b2i(m.Flagged), b2i(m.Answered), b2i(m.HasAttach), string(st), m.JunkHdr, m.ListUnsub).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -541,7 +551,11 @@ func (s *Store) Message(ctx context.Context, id int64) (Message, error) {
 		return Message{}, ErrNotFound
 	}
 	m := ms[0]
-	err = s.db.QueryRowContext(ctx, `SELECT body_text, body_html FROM messages WHERE id=?`, id).Scan(&m.BodyText, &m.BodyHTML)
+	var unsub sql.NullString
+	err = s.db.QueryRowContext(ctx, `SELECT body_text, body_html, junk_hdr, list_unsub FROM messages WHERE id=?`, id).
+		Scan(&m.BodyText, &m.BodyHTML, &m.JunkHdr, &unsub)
+	m.UnsubKnown, m.ListUnsub = unsub.Valid, unsub.String
+	m.Unsubscribe = DecodeUnsubscribe(m.ListUnsub)
 	return m, err
 }
 

@@ -20,6 +20,7 @@ type harness struct {
 	st  *store.Store
 	e   *Engine
 	acc store.Account
+	db  string // the mail.db path
 }
 
 func newHarness(t *testing.T) *harness {
@@ -29,7 +30,8 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
-	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
+	dbPath := filepath.Join(t.TempDir(), "mail.db")
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +51,7 @@ func newHarness(t *testing.T) *harness {
 	_ = sec.Set(id, "pw")
 	e := New(st, sec, nil)
 	t.Cleanup(e.Stop)
-	return &harness{t: t, srv: srv, st: st, e: e, acc: a}
+	return &harness{t: t, srv: srv, st: st, e: e, acc: a, db: dbPath}
 }
 
 func (h *harness) waitFor(what string, cond func() bool) {
