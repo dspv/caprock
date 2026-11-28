@@ -374,6 +374,10 @@ SELECT e.id, e.ts, s.session_id, e.model, e.cost_usd, COALESCE(e.tokens_in,0), C
 UPDATE events SET cost_usd = ? WHERE id = ? AND cost_usd = ?
     SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
 
+## store.(*BrainEntityIndex).merge
+UPDATE brain_nodes SET entity_type = ?, summary = ?, keywords = ?, search = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+
 ## store.(*CallsSeries).extend
 SELECT e.id, e.ts, COALESCE(e.model, ''), e.cost_usd, e.tokens_in, e.tokens_out, e.cache_read, e.cache_write, e.cache_write_1h, COALESCE(e.msg_id, '') FROM events e INDEXED BY idx_events_session_id WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.id > ? AND e.kind = 'turn.assistant' AND e.cost_usd IS NOT NULL AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 ORDER BY e.id
     SEARCH e USING INDEX idx_events_session_id (sid=? AND id>?)
@@ -668,8 +672,29 @@ SELECT COALESCE(SUM(reads_done), 0), COALESCE(SUM(MAX(reads_total, reads_done)),
 SELECT COALESCE(SUM(cost_usd), 0) FROM brain_runs WHERE finished_at >= ?
     SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)
 
+## store.BrainCrossFor
+SELECT COUNT(*) FROM brain_edges WHERE dst = ? AND kind IN ('part_of','mentions')
+    SEARCH brain_edges USING COVERING INDEX idx_brain_edges_dst (dst=?)
+
+## store.BrainCrossFor
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_edges e JOIN brain_nodes n ON n.id = e.src WHERE e.dst = ? AND e.kind IN ('part_of','mentions') AND n.project != ? AND n.kind NOT IN ('topic','person','project') AND (n.kind != 'note' OR NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0)) AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') ORDER BY n.created_at DESC LIMIT ?
+    SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+## store.BrainCrossFor
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind IN ('topic','person','project') AND (n.entity_type != '' OR n.kind != 'topic') AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+
 ## store.BrainCurrentDecisions
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
@@ -680,7 +705,7 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
         SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.BrainCurrentDecisions
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') ORDER BY n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
@@ -731,7 +756,7 @@ SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs r WHERE r.status = 'ok' AND
     SEARCH r USING INDEX idx_brain_runs_finished
 
 ## store.BrainNeighbours
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, l.kind, l.out, l.weight FROM ( SELECT dst AS other, kind, 1 AS out, weight FROM brain_edges WHERE src = ? UNION ALL SELECT src AS other, kind, 0 AS out, weight FROM brain_edges WHERE dst = ? ) l JOIN brain_nodes n ON n.id = l.other ORDER BY l.weight DESC, n.created_at DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type, l.kind, l.out, l.weight FROM ( SELECT dst AS other, kind, 1 AS out, weight FROM brain_edges WHERE src = ? UNION ALL SELECT src AS other, kind, 0 AS out, weight FROM brain_edges WHERE dst = ? ) l JOIN brain_nodes n ON n.id = l.other ORDER BY l.weight DESC, n.created_at DESC LIMIT ?
     MERGE (UNION ALL)
         LEFT
             SEARCH brain_edges USING PRIMARY KEY (src=?)
@@ -747,7 +772,7 @@ SELECT COUNT(*) FROM brain_runs WHERE finished_at >= ? AND no_usage = 1 AND stat
     SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)
 
 ## store.BrainNodeByEvent
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.event_id = ? AND n.manual = 1 AND n.kind NOT IN ('topic','person','project') ORDER BY n.id LIMIT 1
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.event_id = ? AND n.manual = 1 AND n.kind NOT IN ('topic','person','project') ORDER BY n.id LIMIT 1
     SEARCH n USING INDEX idx_brain_nodes_event (event_id=?)
 
 ## store.BrainNodeSources
@@ -790,7 +815,7 @@ SELECT id, ts, user, text FROM ( SELECT e.id, e.ts, e.kind = 'turn.user' AS user
         SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
 
 ## store.BrainProjectMemories
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.project = ? AND n.kind NOT IN ('topic','person','project') AND (n.kind != 'note' OR NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0)) ORDER BY n.pinned DESC, n.created_at DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind NOT IN ('topic','person','project') AND (n.kind != 'note' OR NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0)) ORDER BY n.pinned DESC, n.created_at DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
@@ -847,7 +872,7 @@ SELECT status, finished_at, error FROM ( SELECT * FROM (SELECT id, status, finis
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.BrainRecall
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0)))
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0)))
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
     LIST SUBQUERY 1
         SCAN json_each VIRTUAL TABLE INDEX 1:
@@ -862,7 +887,7 @@ SELECT COUNT(*), COALESCE(SUM(json_array_length(node_ids)), 0) FROM brain_inject
     SEARCH brain_injections USING INDEX idx_brain_injections_ts (ts>?)
 
 ## store.BrainRecentMemories
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.project = ? AND n.kind IN ('idea','decision','finding','question') ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind IN ('idea','decision','finding','question') ORDER BY n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
 
 ## store.BrainRetagCursor
@@ -906,7 +931,7 @@ SELECT COALESCE(SUM(tokens_in + tokens_out), 0) FROM brain_runs WHERE finished_a
     SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)
 
 ## store.BrainUntagged
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.id > ? AND n.kind IN ('idea','decision','finding','question') AND keywords = '' ORDER BY n.id LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id > ? AND n.kind IN ('idea','decision','finding','question') AND keywords = '' ORDER BY n.id LIMIT ?
     SEARCH n USING INTEGER PRIMARY KEY (rowid>?)
 
 ## store.BrainVaultClaims
@@ -919,7 +944,7 @@ SELECT id, vault_id, path, node_id, title, aliases, keys, links, tags, project, 
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.BuildBrainRecallVocab
-SELECT n.id, n.kind, n.title FROM brain_nodes n WHERE n.kind IN ('topic','person','project') AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))
+SELECT n.id, n.kind, n.title, n.entity_type, n.keywords FROM brain_nodes n WHERE n.kind IN ('topic','person','project') AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))
     SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
@@ -1153,7 +1178,7 @@ DELETE FROM brain_nodes WHERE id = ?
     SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
 
 ## store.DeleteBrainNode
-DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?)) AND kind IN ('topic','person') AND manual = 0 AND pinned = 0 AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id) AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)
+DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?)) AND kind IN ('topic','person') AND manual = 0 AND pinned = 0 AND entity_type = '' AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id) AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)
     SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
     LIST SUBQUERY 1
         SCAN json_each VIRTUAL TABLE INDEX 1:
@@ -1312,7 +1337,7 @@ DELETE FROM shared_cards WHERE id = ?
     SEARCH shared_cards USING PRIMARY KEY (id=?)
 
 ## store.GetBrainNode
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.id = ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id = ?
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.GetBrainVault
@@ -1471,7 +1496,7 @@ INSERT OR REPLACE INTO attempts (session_id, group_id, n, total, base, base_comm
 INSERT INTO brain_injections (session_id, ts, kind, node_ids, terms, runes, ms) VALUES (?, ?, ?, ?, ?, ?, ?)
 
 ## store.InsertBrainNode
-INSERT INTO brain_nodes (kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO brain_nodes (kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
 ## store.InsertBrainNoteNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, source_ts, project, manual, pinned, created_at, updated_at, vault_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
@@ -1771,6 +1796,10 @@ SELECT id, COALESCE(title,''), status, COALESCE(assignee,''), COALESCE(budget_us
     SCAN tasks
     USE TEMP B-TREE FOR ORDER BY
 
+## store.LoadBrainEntityIndex
+SELECT n.id, n.kind, n.title, n.summary, n.entity_type, n.keywords, n.project FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
+
 ## store.LoopTaxCalls
 SELECT COALESCE(msg_id,''), COALESCE(kind,''), COALESCE(tool,''), ts, COALESCE(tokens_in,0), COALESCE(cache_read,0), COALESCE(cache_write,0), COALESCE(tokens_out,0), COALESCE(model,'') FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND ts >= ? AND ts <= ? AND kind IN ('tool.pre','turn.assistant') ORDER BY ts, id
     SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)
@@ -2034,12 +2063,12 @@ SELECT COUNT(*) FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','projec
     SCAN n
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind IN ('topic','person','project') ORDER BY n.updated_at DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind IN ('topic','person','project') ORDER BY n.updated_at DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
@@ -2049,7 +2078,7 @@ SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.sourc
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
@@ -2059,37 +2088,37 @@ SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.sourc
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.created_at >= ? AND n.created_at < ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.created_at >= ? AND n.created_at < ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_created (created_at>? AND created_at<?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.created_at >= ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.created_at >= ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_created (created_at>?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project NOT IN (?) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project NOT IN (?) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind IN ('topic','person','project') ORDER BY n.updated_at DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind IN ('topic','person','project') ORDER BY n.updated_at DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SEARCH n USING INDEX idx_brain_nodes_project (project=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
@@ -2099,7 +2128,7 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
@@ -2109,7 +2138,7 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ReadBrainGraph
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
     SCAN n
     USE TEMP B-TREE FOR ORDER BY
 
@@ -2403,7 +2432,7 @@ SELECT id, COALESCE(node_id, 0), excerpt FROM brain_vault_notes
     SCAN brain_vault_notes
 
 ## store.ScrubBrainSecrets
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n ORDER BY n.id
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n ORDER BY n.id
     SCAN n
 
 ## store.ScrubBrainSecrets
@@ -2931,7 +2960,7 @@ SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND id != ?
     SCAN brain_nodes
 
 ## store.UpdateBrainNode
-UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ? WHERE id = ?
+UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ?, entity_type = ? WHERE id = ?
     SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.UpdateBrainVaultNote
@@ -3116,13 +3145,13 @@ SELECT id, search FROM brain_nodes n WHERE kind IN ('topic','person','project') 
         SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.brainHitNodes
-SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?))
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?))
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
     LIST SUBQUERY 1
         SCAN json_each VIRTUAL TABLE INDEX 1:
 
 ## store.brainHitNodes, store.brainNodesByID
-SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?))
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?))
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
     LIST SUBQUERY 1
         SCAN json_each VIRTUAL TABLE INDEX 1:
