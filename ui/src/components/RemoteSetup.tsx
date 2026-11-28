@@ -19,7 +19,8 @@
  * - **Needs <name>'s own screen**: the Chrome extension and site sign-ins,
  *   which no command can do, each with **Done there**, kept on this computer.
  *
- * Shown while something is left; then one quiet line, *Set up · all done*,
+ * Shown while something is left, done steps folded into one *N done* line and
+ * the whole list foldable by **Hide**; then one quiet line, *Set up · all done*,
  * that opens the list again. A computer running a Caprock from before the
  * checklist shows nothing.
  */
@@ -58,6 +59,10 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [open, setOpen] = useState(false)
+  // Hidden while steps are left too (owner, 2026-11-29: "let it fold, and fold
+  // itself as it fills"), and the done rows sit behind one line.
+  const [hidden, setHidden] = useState(false)
+  const [showDone, setShowDone] = useState(false)
   // A setting's answer, shown at once until a read newer than it.
   const [fresh, setFresh] = useState<{ rep: SetupReport; at: number } | undefined>(undefined)
   // Read often while a step runs there, else now and then.
@@ -120,7 +125,15 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
       </button>
     )
   }
-  const own = steps.filter((s) => !s.screen)
+  if (left > 0 && hidden) {
+    return (
+      <button type="button" onClick={() => setHidden(false)} data-remote-setup="folded" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
+        <span aria-hidden className="text-warn">○</span>Set up · <span className="tabular-nums">{done} of {total} done</span> · show
+      </button>
+    )
+  }
+  const doneOwn = steps.filter((s) => !s.screen && s.mark === 'done')
+  const own = steps.filter((s) => !s.screen && (showDone || s.mark !== 'done'))
   const screen = steps.filter((s) => s.screen)
   const pct = total ? Math.round((done / total) * 100) : 0
   return (
@@ -128,11 +141,16 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[15px] font-semibold text-fg">Set up this computer</h2>
         <span className="tabular-nums text-[12.5px] text-fg-muted" data-remote-setup-count>{done} of {total} done · each step runs there when you click it</span>
-        {left === 0 && <button type="button" onClick={() => setOpen(false)} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>}
+        <button type="button" onClick={() => (left === 0 ? setOpen(false) : setHidden(true))} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>
       </div>
       <div role="progressbar" aria-label="Set up" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-[3px] w-full overflow-hidden rounded-full bg-panel-2">
         <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${pct}%` }} />
       </div>
+      {doneOwn.length > 0 && (
+        <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} data-remote-setup-done-toggle className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
+          <span aria-hidden className="font-bold text-ok">✓</span> {doneOwn.length} done · {showDone ? 'hide' : 'show'}
+        </button>
+      )}
       <ol className="grid min-w-0 gap-0.5">
         {own.map((s) => (
           <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
