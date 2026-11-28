@@ -4690,6 +4690,14 @@ a repository with no history, a held-back session, or a session after
 
 Contract: [03-contracts.md § SessionStart handoff](03-contracts.md#sessionstart-handoff).
 
+**Amended 2026-11-28, later the same day: the prompt brings what it names**
+([ADR-111](#adr-111--a-prompt-that-names-something-2nd-brain-knows-brings-the-memories-it-names)).
+The preamble says to search; a prompt naming a rare keyword, person,
+project or topic now also brings up to three of the memories it names, on
+Claude Code's `UserPromptSubmit` hook. The handoff experiment's held-back
+group is held back from that too, so the two groups still differ by 2nd
+Brain's memories alone.
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis
@@ -9690,3 +9698,84 @@ agent argued into a worse outcome).
 **Revisit if** a pair's Talks leak in ordinary use with the check off, a
 partner needs to talk to a non-Caprock agent, the friction counts above are
 missed, or the owner wants Talks to run while both sides are offline.
+
+---
+
+## ADR-111 — A prompt that names something 2nd Brain knows brings the memories it names
+
+**Date:** 2026-11-28 · **Status:** accepted (owner's goal; design from a review)
+
+**Context.** The preamble (ADR-063, amended the same day) tells every
+session that 2nd Brain exists and to search it before calling a name
+unknown. It is a rule the model may not follow: a session told about a hook
+can still ignore it, as the context-tax nudge showed: its text reached the
+model and was not acted on. The
+case that started it — a caprock session that had "never heard of" a
+product zen-onboard-1's sessions had written about — needs the memories in
+front of the model at the moment the name is typed, not a reminder that a
+tool exists.
+
+**Decision.** Claude Code's `UserPromptSubmit` hook, already registered and
+until now fire-and-forget, waits for an answer. When the prompt names, as a
+whole word or phrase, a memory's keyword, its project, or a linked person,
+project or topic carried by at most 25 memories, up to three of those
+memories go with the prompt as `additionalContext`, under a header saying
+they are from Caprock's 2nd Brain, that the user did not write them, that
+they may be stale, and to read one with `get_memory` before calling the
+name unknown. Contract: [03-contracts.md § Prompt recall](03-contracts.md#prompt-recall).
+
+- **Exact and rare, no model.** A prompt is never sent anywhere to be
+  understood. Words are folded as a search folds them and looked up in a
+  vocabulary held in memory; no close matching ("Werk" is not "work", the
+  failure step 1 fixed in search), no stop-words, never the session's own
+  project's name, a short word only written as a name. Rarity is the whole
+  signal: a name in hundreds of memories says nothing about which.
+- **Fast or silent.** The shim waits 400ms, the daemon answers within 150ms
+  of recording the event; a miss is silence and the prompt goes as typed
+  (rule 3). The vocabulary is rebuilt in the background, so no prompt waits
+  for a database scan.
+- **Bounded noise.** At most 3 memories and 600 runes a prompt, one per
+  source session, another project's first (the handoff already gave this
+  repository's), each memory and name once per session, at most 8 prompts
+  per session, nothing on a slash command.
+- **The holdout governs it.** A session the handoff experiment held back
+  is given nothing on its prompts either; served sessions and sessions in
+  neither group get it. Without that the held-back group would receive 2nd
+  Brain's memories by another door and the comparison would measure
+  nothing. Both groups still get the preamble, as before.
+- **Same boundaries as the handoff.** Off with Memory between sessions, and
+  on its own switch (*Bring matching memories into my prompts*, on by
+  default — the owner's goal is that agents stop answering "never heard
+  of"). Nothing for a scheduled job's session, an excluded folder, a vault
+  whose notes may not reach agents, or a subagent.
+- **Recorded.** Every injection is a `brain_injections` row (migration
+  0098): what went, which names brought it, its length and how long the
+  answer took — so delivery and cost can be measured, and so "once per
+  session" survives a daemon restart.
+
+**Rule 7 and rule 4.** Nothing is typed into a process: the session asked
+its own hook, as on SessionStart. The memories go to whichever model the
+session uses, as the handoff's always have; the setting says so. Nothing
+leaves the machine that the session's own model call would not carry.
+
+**Rules out:**
+
+- *Searching the prompt the way `search_memories` does.* Close matches and
+  common words would add memories to every prompt; the measured case for
+  "where were we" (ADR-030) already showed term overlap is a weak signal
+  for relevance.
+- *A model deciding what is relevant.* Latency in front of every prompt,
+  and a prompt read by a second model.
+- *Codex, Grok and the other agents.* They have no prompt hook Caprock
+  answers; they keep the preamble alone.
+- *A frame on the live socket per injection.* No screen shows it yet; the
+  status counts are enough to see it working.
+
+**Open item.** The reply's shape follows the hooks reference and a fake;
+it has not been checked against a real `claude`. Until it is, recall may
+be silently ignored by Claude Code (`.ai/14-build-status.md`).
+
+**Revisit if:** the held-back comparison or a sample of `brain_injections`
+shows recalled memories are mostly irrelevant, a real `claude` drops the
+reply, the 150ms deadline is missed often on a large brain (`ms`), or a
+user asks for recall in another agent.

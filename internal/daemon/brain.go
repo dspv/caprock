@@ -28,6 +28,7 @@ func (d *Daemon) newBrain() *brain.Engine {
 		Config:      func() config.BrainConfig { return d.config().Brain },
 		ClaudeFound: func() bool { return d.mgr.ClaudeBinary() != "" },
 		HandoffOn:   func() bool { return d.config().MemoryOn() },
+		RecallOn:    d.recallOn,
 		Runner:      claude,
 		Readers: map[string]brain.Runner{
 			brain.ReaderClaude: claude,

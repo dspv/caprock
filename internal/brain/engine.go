@@ -72,7 +72,9 @@ type Engine struct {
 	// left (Settings → Memory between sessions), which is how memories reach
 	// agents. Nil reads as off.
 	HandoffOn func() bool
-	Runner    Runner
+	// RecallOn reports whether prompts bring matching memories (ADR-111).
+	RecallOn func() bool
+	Runner   Runner
 
 	mu      sync.Mutex
 	running bool
@@ -1034,6 +1036,16 @@ type Handoff struct {
 	Memories24h int  `json:"memories_24h"`
 	Sessions    int  `json:"sessions"`
 	Memories    int  `json:"memories"`
+	// RecallOn is whether a prompt naming something 2nd Brain knows brings
+	// the memories it names (ADR-111); Prompts24h and PromptMemories24h,
+	// Prompts and PromptMemories how many prompts did, and how many
+	// memories they brought, in the last 24 hours and in all
+	// (brain_injections, migration 0098).
+	RecallOn          bool `json:"recall_on"`
+	Prompts24h        int  `json:"prompts_24h"`
+	PromptMemories24h int  `json:"prompt_memories_24h"`
+	Prompts           int  `json:"prompts"`
+	PromptMemories    int  `json:"prompt_memories"`
 }
 
 // The kinds of catch-up, as CatchUp.Kind names them.
@@ -1247,6 +1259,11 @@ func (e *Engine) measure(ctx context.Context, st *Status) {
 	}
 	st.Handoff.Sessions24h, st.Handoff.Memories24h, _ = store.BrainHandedSince(ctx, db, day)
 	st.Handoff.Sessions, st.Handoff.Memories, _ = store.BrainHandedSince(ctx, db, 0)
+	if e.RecallOn != nil {
+		st.Handoff.RecallOn = e.RecallOn()
+	}
+	st.Handoff.Prompts24h, st.Handoff.PromptMemories24h, _ = store.BrainRecalledSince(ctx, db, day)
+	st.Handoff.Prompts, st.Handoff.PromptMemories, _ = store.BrainRecalledSince(ctx, db, 0)
 	st.Automation24h, _ = store.BrainAutomationSince(ctx, db, day)
 	st.Agents24h = []store.BrainAgentRead{}
 	if a, err := store.BrainAgentsSince(ctx, db, day); err == nil {

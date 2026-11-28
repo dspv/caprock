@@ -10,7 +10,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
 - Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
-- Phase 2 extended this protocol for **Stop events only** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19).
+- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Every other event is fire-and-forget; a miss on any budget is silence and exit 0.
 - Why a shim binary rather than Claude Code's native `type: "http"` hook: [ADR-009](08-decisions.md#adr-009--hook-transport-is-the-caprock-hook-shim-binary-not-claude-codes-native-http-hook-type).
 
 ### Hook payload (what the shim forwards, verbatim)
@@ -1363,6 +1363,85 @@ sessions), with the handoff already on for most of them — so whether it helps
 is an open question, and only a control group answers it. The default is 0
 because a holdout makes one session in four worse on purpose, which nobody
 should get without asking.
+
+### Prompt recall
+
+Since 2026-11-28 ([ADR-111](08-decisions.md)). A main-thread
+`UserPromptSubmit` whose prompt names something 2nd Brain knows is answered
+with the memories it names, in the shape Claude Code documents for that
+event:
+
+```json
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"…"}}
+```
+
+Mirrors the SessionStart reply, whose shape was checked against a live
+session; this one was built from the hooks reference and tested against a
+fake, and **must be checked once against a real `claude`** (open item in
+`.ai/14-build-status.md`). Nothing to say is `204`, and the prompt goes as
+typed. A subagent's prompt is never asked.
+
+- **Budget.** The shim waits 400ms (`shim.promptBudget`) for the whole
+  request; the daemon records the event first, then has 150ms
+  (`daemon.recallDeadline`) to answer, or says nothing. An answer past the
+  deadline is dropped and not recorded as given. The event itself is
+  written whether or not the shim is still waiting.
+- **Matching** (`store.BrainRecallVocab`, no model, no close matching).
+  The first 8,000 runes of the prompt are split into words and folded as a
+  search folds them (`FoldSearch`). A word, or a run of up to four words,
+  triggers when it is, whole, one of: a memory's keyword, its project, or
+  the name of a person, project or topic linked to it — and at most 25
+  memories carry it (`BrainRecallRare`). The longest run at a position
+  wins. Never: the session's own project's name, a stop-word (ordinary
+  English and words of talking about code: "work", "fix", "test",
+  "session"…), a number, a single letter. A one-word name shorter than four
+  letters triggers only written as a name: two or more capitals ("VAT"), or
+  a capital first letter outside a sentence's start. Scripts written
+  without spaces (Japanese, Chinese, Thai) never split into words here, so
+  a name in them triggers only standing alone.
+- **Vocabulary.** Built from every memory (not an entity) that may reach an
+  agent — not from a vault whose notes may not (ADR-079), not superseded —
+  and the entities linked to it, except an entity an unshared vault made.
+  Kept in the daemon's memory; rebuilt in the background at start, after a
+  `brain` frame on the live socket other than `{op: "handoff"}` (at most
+  every 5 seconds), and at least every 10 minutes. A prompt uses the
+  vocabulary there is; one before the first build gets nothing.
+- **Pick** (`store.BrainRecall`). Each memory scores the sum, over the
+  names that matched it, of the name's rarity (`log(1 + memories /
+  carrying)`) times where it matched (keyword 1, person 0.9, project 0.8,
+  topic 0.7); another project's memory ×1.5, since the handoff already gave
+  this repository's. Of the best 24 the database is asked for, a memory
+  now superseded or no longer allowed to reach agents is dropped; then
+  best first, **at most one per source session, at most 3**.
+- **Text**, at most 600 runes (`BrainRecallRunes`): the header
+  (`store.BrainRecallHeader`) — from Caprock's 2nd Brain, matched to names
+  in this prompt, the user did not write it, it may be stale, read one with
+  `get_memory` and its `#id` before saying the name is unknown — then one
+  line per memory, `- #id kind (project, YYYY-MM-DD): title — summary`, the
+  date the source moment's (UTC), the summary clipped to 120 runes.
+- **Noise.** Each memory and each name at most once per session; at most 8
+  prompts per session are given anything. Two prompts of one session are
+  answered one at a time.
+- **Never**: Memory between sessions off, `settings.memory_recall` off, a
+  slash command (a prompt starting with `/`), a scheduled job's session
+  (`automation: true`), a folder excluded from 2nd Brain, the filesystem
+  root, home or temp directory, a subagent.
+- **The holdout.** A session the handoff experiment held back
+  (`sessions.handoff = 2`) is given nothing on its prompts either, so the
+  two groups still differ by 2nd Brain's memories alone. A served session,
+  and one in neither group, is given them.
+- **Recorded** in `brain_injections` (§ Prompt recall DDL): one row per
+  prompt given memories, written after the answer, off the prompt's path.
+  It is also what keeps "once per session" across a daemon restart: a
+  session seen for the first time since the start reads its rows.
+- **Setting.** `GET`/`PUT /v1/settings` carry `memory_recall` (boolean, on
+  unless turned off; stored as a pointer in `config.json`, so a config
+  written before it gets it on). Settings → Memory between sessions →
+  *Bring matching memories into my prompts* says what it sends: the
+  memories go to whichever model the session uses, as the handoff's do.
+- **Counted** in the 2nd Brain status's `handoff` (§ 2nd Brain):
+  `recall_on`, `prompts_24h`, `prompt_memories_24h`, `prompts`,
+  `prompt_memories`.
 
 ### Cross-site request protection
 
@@ -6126,7 +6205,11 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   is on (without it no session is handed anything), then the sessions
   started in the last 24 hours, and in all, that were handed 2nd Brain
   memories with their handoff and how many (`sessions.handoff_brain`,
-  § SessionStart handoff). `agents_24h` is `[{agent, sessions, last_at}]`:
+  § SessionStart handoff); since 2026-11-28 also `recall_on` (Settings →
+  *Bring matching memories into my prompts*) and the prompts in the last 24
+  hours, and in all, that brought memories by naming them, with how many
+  (`prompts_24h`, `prompt_memories_24h`, `prompts`, `prompt_memories`;
+  `brain_injections`, § Prompt recall). `agents_24h` is `[{agent, sessions, last_at}]`:
   the agents whose sessions a read with status `ok` went through in the
   last 24 hours (`brain_runs` joined to `sessions`, re-tag batches left
   out; no agent recorded counts as `claude`), `sessions` the distinct sessions, `last_at` when the newest
@@ -9682,6 +9765,35 @@ ALTER TABLE sessions ADD COLUMN handoff_runes INTEGER NOT NULL DEFAULT 0;
   current-decisions read, the handoff and every search.
 - **`handoff_runes`** — the length of a new session's handoff reply in
   runes; 0 when nothing was handed.
+
+### Prompt recall DDL (migration 0098)
+
+[0098_brain_injections.sql](../internal/store/migrations/0098_brain_injections.sql)
+(§ Prompt recall):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_injections (
+  id          INTEGER PRIMARY KEY,
+  session_id  TEXT    NOT NULL,
+  ts          INTEGER NOT NULL,
+  kind        TEXT    NOT NULL,
+  node_ids    TEXT    NOT NULL DEFAULT '[]',
+  terms       TEXT    NOT NULL DEFAULT '[]',
+  runes       INTEGER NOT NULL DEFAULT 0,
+  ms          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_brain_injections_session ON brain_injections(session_id, ts);
+CREATE INDEX IF NOT EXISTS idx_brain_injections_ts ON brain_injections(ts);
+```
+
+- One row per prompt 2nd Brain added memories to. `ts` unix ms; `kind`
+  `prompt` (a `UserPromptSubmit` reply; the only kind so far, so no CHECK
+  that a later kind would have to rebuild the table for); `node_ids` a JSON
+  array of `brain_nodes` ids; `terms` a JSON array of the folded names
+  that brought them; `runes` the length of the added text; `ms` how long
+  the daemon took to answer.
+- No foreign keys: a memory deleted later leaves its id in the record,
+  which says what was sent then.
 
 ### Turn bounds DDL (migration 0048)
 

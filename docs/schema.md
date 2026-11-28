@@ -177,6 +177,14 @@ import owns. Notes are separate from agent-session memories and create no
 session, event or cost records. The full schema and ownership rules live in
 [the Obsidian contract](../.ai/03-contracts.md#obsidian-vaults-ddl-migration-0062).
 
+## Memories brought into prompts
+
+Migration 0098 adds `brain_injections`: one row per prompt that 2nd Brain
+added memories to — the session, the time, the kind (`prompt`), the memory
+ids and the names that brought them (both JSON arrays), the length of the
+added text and how long the answer took. See
+[the prompt recall contract](../.ai/03-contracts.md#prompt-recall-ddl-migration-0098).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a

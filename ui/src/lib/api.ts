@@ -1277,6 +1277,8 @@ export interface Settings {
   memory?: boolean
   /** Share of new sessions (0–50) the handoff is held back from, to measure it. */
   memory_holdout_pct?: number
+  /** Whether a prompt naming something 2nd Brain knows brings the memories it names (ADR-111). */
+  memory_recall?: boolean
   /** Where the folder picker may look. Empty means the home directory. */
   browse_root?: string
   /** Where the Add project sheet starts (its field, a new project, a clone, Browse). Empty: home. */
@@ -2124,6 +2126,13 @@ export interface BrainHandoff {
   memories_24h: number
   sessions: number
   memories: number
+  /** Settings → Bring matching memories into my prompts is on (ADR-111). Absent from an older daemon. */
+  recall_on?: boolean
+  /** Prompts that brought memories, and how many memories, last 24 hours and in all. */
+  prompts_24h?: number
+  prompt_memories_24h?: number
+  prompts?: number
+  prompt_memories?: number
 }
 
 /** The session the extraction is asking claude about (03-contracts.md § Second Brain). */

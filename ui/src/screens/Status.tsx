@@ -398,6 +398,14 @@ function MemorySection() {
         hint="When you start Claude in a folder, it is handed the last thing a session there wrote — a few paragraphs, from the past two weeks. Quick chats are skipped."
       />
       {on && (
+        <Toggle
+          checked={plan.memory_recall !== false}
+          onChange={(v) => savePlan({ memory_recall: v })}
+          label="Bring matching memories into my prompts"
+          hint="When a prompt names a product, person, project or topic that 2nd Brain knows from a few memories, up to three of them go to Claude with that prompt — to whichever model the session uses. Each memory at most once per session."
+        />
+      )}
+      {on && (
         <Details summary="Experiments">
           <Toggle
             checked={(plan.memory_holdout_pct ?? 0) > 0}
