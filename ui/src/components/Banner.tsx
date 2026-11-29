@@ -67,12 +67,8 @@ export function Banner({
   )
 }
 
-/**
- * The one primary button; `ghost` for a second action, `tint` for a second
- * action that must still be seen at a glance (filled with a wash of the tone,
- * a firmer edge, the tone's ink: the ready server's *How it works*).
- */
-export function BannerButton({ kind = 'accent', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'accent' | 'ghost' | 'tint' }) {
+/** The one primary button; `ghost` for a second action. */
+export function BannerButton({ kind = 'accent', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'accent' | 'ghost' }) {
   const fill = kind === 'accent' ? 'bg-accent text-bg' : ''
   return <button type="button" data-kind={kind} className={`bn-btn ${fill} ${className}`} {...rest} />
 }

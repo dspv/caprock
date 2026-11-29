@@ -339,9 +339,10 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   `advice.go` and `03-contracts.md` § *Which size, and the overload
   banner*. The screen always shows both sizes; the banner
   (`components/ReadyServerOffer.tsx`: the benefit with the recommended
-  size, the measured reason and the price hook, **Get a ready server**
-  opening a short, large dialog, and a tinted **How it works** opening
-  `caprock.dev/servers` for how it works and the price compared)
+  size, the measured reason and the price hook; **Details and price…**
+  opening a short, large dialog whose *How it works and prices compared*
+  opens `caprock.dev/servers` with the recommendation in the URL fragment;
+  *Remind me later*, *Not now*)
   shows only while servers are on sale,
   which the daemon asks caprock.dev with a bare `GET /api/server-order`
   only when the banner would otherwise show and at most once a week, the

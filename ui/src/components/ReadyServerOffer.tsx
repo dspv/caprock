@@ -17,12 +17,13 @@
  *   this computer's week points to (*Give your agents 48 GB and keep this Mac
  *   fast*), the small line is the measured pain and the price hook (*Memory
  *   ran short on 4 of the last 7 days. From $39 a month, cancel any time.*,
- *   the price from the daemon's sizes, never typed), **Get a ready server**
- *   opens the dialog at the sizes, **How it works** is a tinted button that
- *   opens caprock.dev/servers in the browser, and *Remind me later* (three
- *   days, `ready-server-soon`) and *Not now* (two weeks,
- *   `ready-server-later`) stay quiet text; the daemon keeps both and
- *   meanwhile does not even ask caprock.dev.
+ *   the price from the daemon's sizes, never typed). Three controls (owner,
+ *   final, 2026-11-30): **Details and price…** opens the dialog (the
+ *   ellipsis says a dialog opens, not a purchase), *Remind me later* is
+ *   three days of silence (`ready-server-soon`) and a quiet *Not now* two
+ *   weeks (`ready-server-later`); the daemon reads both marks and meanwhile
+ *   does not even ask caprock.dev. The site page is opened from the dialog
+ *   only.
  * - **The dialog** is short and large (owner, translated: "the modal must be
  *   big, clear and short"): the same benefit as the headline, the measured
  *   reason under it, three lines that answer the doubts (nothing to set up,
@@ -30,7 +31,8 @@
  *   and the two sizes with the recommended one marked, one big **Continue to
  *   payment · $59 a month** (it names the charge, the same order Get a ready
  *   server makes, `useServerOrder`) and under it the outlined **How it works
- *   and prices compared**. What Continue sends (rule 4) is one line under a
+ *   and prices compared**, opening caprock.dev/servers with this computer's
+ *   recommendation in the URL fragment (`howItWorksUrl`). What Continue sends (rule 4) is one line under a
  *   small *What is sent*.
  *
  * Never on a paired device (an order is made on the machine itself) and
@@ -52,6 +54,25 @@ import { FinishPaying, ORDER_SENDS, ServerSizes, continueLabel, firstPick, useOr
 
 /** The site page that explains a ready server and compares its price. */
 export const HOW_IT_WORKS_URL = 'https://caprock.dev/servers/?ref=app'
+
+/**
+ * That page with this computer's recommendation in the URL fragment (owner's
+ * review, 2026-11-30): `#for=48&agents=8&short=4of7`. A fragment never
+ * leaves the browser — it is not in the request caprock.dev receives — so
+ * rule 4 holds; the page reads it client-side to mark *Recommended for you*.
+ * Only the size id, the peak agents and the short days, each a small whole
+ * number; without a recommendation, the bare page.
+ */
+export function howItWorksUrl(advice: ServerAdvice | undefined): string {
+  const size = advice?.recommend
+  if (!size || !/^(24|48)$/.test(size)) return HOW_IT_WORKS_URL
+  const parts = [`for=${size}`]
+  const agents = advice.stats?.peak_agents
+  if (typeof agents === 'number' && Number.isInteger(agents) && agents > 0 && agents < 100) parts.push(`agents=${agents}`)
+  const short = /^Memory ran short on (\d) of the last (\d) days\.$/.exec(advice.suggest_reason ?? '')
+  if (short) parts.push(`short=${short[1]}of${short[2]}`)
+  return `${HOW_IT_WORKS_URL}#${parts.join('&')}`
+}
 
 /** Whether the banner may show, from the daemon's answer and the two dismissals. */
 export function offerShown(advice: ServerAdvice | undefined, due: boolean): boolean {
@@ -108,9 +129,8 @@ export function ReadyServerStrip({ now = Date.now() }: { now?: number }) {
             {from && <> <b className="font-semibold text-fg" data-ready-offer-from>{from}</b>, cancel any time.</>}
           </>}
           actions={<>
-            <BannerButton onClick={() => setOpen(true)} data-ready-offer-open>Get a ready server</BannerButton>
-            <BannerButton kind="tint" onClick={() => openExternal(HOW_IT_WORKS_URL)} title={extTitle('caprock.dev')} data-ready-offer-how>How it works</BannerButton>
-            <BannerDismiss onClick={() => markAnswered('ready-server-soon', now)} title="Ask again in three days" data-ready-offer-soon>Remind me later</BannerDismiss>
+            <BannerButton onClick={() => setOpen(true)} data-ready-offer-open>Details and price…</BannerButton>
+            <BannerButton kind="ghost" onClick={() => markAnswered('ready-server-soon', now)} title="Ask again in three days" data-ready-offer-soon>Remind me later</BannerButton>
             <BannerDismiss onClick={() => markAnswered('ready-server-later', now)} title="Hide this for two weeks" data-ready-offer-later>Not now</BannerDismiss>
           </>}
         />
@@ -189,7 +209,7 @@ export function ReadyServerDialog({ advice, onClose }: { advice?: ServerAdvice; 
                 <button type="button" onClick={() => void order(pick, period)} disabled={busy || !pick} className="w-full rounded-md bg-accent px-4 py-3 text-[16px] font-semibold text-panel disabled:opacity-50" data-ready-offer-order title={extTitle('Stripe’s payment page')}>
                   {busy ? 'Preparing the order…' : continueLabel(picked, period)}
                 </button>
-                <button type="button" onClick={() => openExternal(HOW_IT_WORKS_URL)} title={extTitle('caprock.dev')} className="w-full rounded-md border border-accent/60 bg-accent/10 px-4 py-2.5 text-[14.5px] font-semibold text-accent hover:bg-accent/15" data-ready-offer-site>
+                <button type="button" onClick={() => openExternal(howItWorksUrl(advice))} title={extTitle('caprock.dev')} className="w-full rounded-md border border-accent/60 bg-accent/10 px-4 py-2.5 text-[14.5px] font-semibold text-accent hover:bg-accent/15" data-ready-offer-site>
                   How it works and prices compared ↗
                 </button>
               </div>

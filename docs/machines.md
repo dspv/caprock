@@ -121,10 +121,13 @@ nowhere.
 **When your Mac is overloaded.** If memory ran short on 3 or more of the
 last 7 days and no computer is linked yet, a banner at the bottom says so,
 names the size that fits and the lowest price, and offers a ready server;
-**Get a ready server** opens a short dialog with the two sizes that
-continues to the same payment, and **How it works** opens caprock.dev/servers
-for how it works and the price compared. *Remind me later* hides it for
-three days, *Not now* for two weeks.
+**Details and price…** opens a short dialog with the two sizes that
+continues to the same payment; its *How it works and prices compared*
+opens caprock.dev/servers. The recommended size, the most agents at once
+and the days memory ran short ride in that link's `#` part, which your
+browser keeps to itself: caprock.dev's server never receives it, and the
+page uses it only to mark the size for you. *Remind me later* hides the
+banner for three days, *Not now* for two weeks.
 Only at that moment, and at most once a week, Caprock asks caprock.dev —
 sending nothing — whether ready servers are on sale, and keeps the answer
 for the week; it never shows while they are not, or while the answer is
