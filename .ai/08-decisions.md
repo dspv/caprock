@@ -1071,7 +1071,8 @@ answer a question the session asked of its own hook.
 - **Only `source == "startup"`.** SessionStart also fires on resume, `/clear`
   and after compaction. A resume already holds the conversation, and
   re-injecting the same passage after every compaction turns a note into noise
-  that grows with the session.
+  that grows with the session. (Since 2026-11-28 `/clear` and compaction get
+  2nd Brain's short preamble alone, never the passage: ADR-063, amended.)
 - **1,200 runes.** Claude Code documents no limit and there are reports of an
   oversized reply being dropped silently, so this stays well short of any
   plausible cap — and costs a returning session a couple of hundred tokens
@@ -3713,8 +3714,10 @@ dashboard and a desktop app on three OSes.
   user typed in, and — only when AI is turned on in Mail's settings and the
   user runs an AI action — to the AI provider chosen there (amended
   2026-10-15, below) — and, for an account signed in with Google or
-  Microsoft, to that provider (below). Nothing is sent to Caprock. The
-  add-account form says so.
+  Microsoft, to that provider (below) — and, on the user's confirmed
+  click on *Unsubscribe*, to the one address the message's own
+  List-Unsubscribe header names (amended 2026-11-29, below). Nothing is
+  sent to Caprock. The add-account form says so.
 - **Passwords in the OS keychain**, a 0600 file only where there is none
   (Linux without a Secret Service). iCloud has no OAuth for mail, so an
   app-specific password stays the only way there; any IMAP host takes a
@@ -3873,6 +3876,31 @@ dashboard and a desktop app on three OSes.
   provider. This sorter adds no header heuristics of its own. The language summaries are written in is a setting (`ai_language`,
   a fixed set).
 
+- **Unsubscribe, the way every mail client offers it** (amended
+  2026-11-29; the owner, translated: "Caprock Mail has no handy unsubscribe
+  link in the letter; everyone else has one"). A message whose header has
+  `List-Unsubscribe` (RFC 2369) shows *Unsubscribe* under the subject and in
+  the toolbar (`l`); spam does not, since a click there only proves the
+  address is read. The ways, in order: with `List-Unsubscribe-Post:
+  List-Unsubscribe=One-Click` and an https URL (RFC 8058) the daemon sends
+  one POST of `List-Unsubscribe=One-Click` to that URL — no cookies, no
+  credentials, no redirect followed, never to a loopback, private,
+  link-local or CGNAT address; else a `mailto:` target becomes the
+  unsubscribe mail it asks for, shown in full with its recipient and the
+  account it goes from, sent over that account's SMTP like any mail the
+  user writes (filed in Sent, its address not made a contact); else the
+  https page opens in the user's browser and nothing is sent from Caprock.
+  Each needs the user's click and, for the first two, a confirmation in the
+  page that names the host or shows the message; nothing is ever sent
+  automatically, and the target is always the stored header's, never one a
+  request supplies. Rule 4: this is the user's own mail action, like a
+  reply or a link clicked in a letter, to the address the sender put in
+  the letter for exactly this — so it extends this ADR's list of
+  destinations, not CLAUDE.md rule 4's (Mail itself is the integration the
+  user turned on). Afterwards the screen offers to archive that sender's
+  other inbox mail, one click, nothing moved without it. In the sample
+  mailboxes the POST is not sent.
+
 - **Adding an account is an address and a password.** Server settings come
   from a table of about 40 consumer and hosting services, each entry citing
   the provider's own settings page (QQ Mail, NetEase, Naver and Spectrum are
@@ -3883,7 +3911,8 @@ dashboard and a desktop app on three OSes.
   but where its mail already lives (rule 4).
 
 **Consequences.** One more outbound path exists, to destinations the user
-chose (the mail servers, and the AI provider while AI is on); the binary
+chose (the mail servers, the AI provider while AI is on, and a list's own
+unsubscribe address on the user's click); the binary
 grows by the IMAP, SMTP and MIME libraries. Not built:
 server-side drafts, notifications, rules, mail on a paired phone
 (attachments and the iframe's images need the device token, which plain URLs
@@ -4657,6 +4686,58 @@ already free with no cap (§ Free, above, 2026-10-14); the check confirmed no
 route answers `402`, no `PaidFeature` names it, and the drop and capture
 open no Premium dialog. A test in `Paywall.test.tsx` now fails if any of
 subscriptions, custom agents, Telegram or Second Brain is sold again.
+
+**Amended 2026-11-28: every session is told it can search** (owner). An
+agent answered "never heard of" a product while Second Brain held memories
+of it from another project: it had never searched, because nothing told it
+the memory exists, spans every project, and is searched with a tool. The
+handoff carried only this repository's memories, and nothing at all reached
+a repository with no history, a held-back session, or a session after
+`/clear` or compaction.
+
+- **A preamble opens every handoff** (`store.BrainPreamble`, about 90
+  tokens): the session runs in Caprock; 2nd Brain is one shared memory
+  across every project and agent; before saying it does not know a name,
+  product, person or earlier decision, or deciding again what was settled,
+  it searches with `search_memories` (every project unless `project` is
+  set), reads with `get_memory`, and looks in `search_prose`; memories may
+  be stale. It goes to every new session, a repository with no history
+  included, and alone after `/clear` and compaction.
+- **The holdout keeps the passage and the memories, not the preamble.**
+  Both groups of the handoff experiment get the preamble, so they still
+  differ by the handoff alone and the comparison is unchanged.
+- **The headings name the tools**: the decisions' says to read one with
+  `get_memory` and its `#id`; the memories' that `search_memories` finds
+  more, in every project.
+- **Codex and Grok** get the same preamble after the project's
+  instructions (`developer_instructions`, `--rules`; ADR-031, ADR-046):
+  they have no SessionStart hook. Claude Code gets it from the hook alone.
+  Other agents' flags for this were not verified, so they get none.
+  (Amended 2026-11-29 by
+  [ADR-115](#adr-115--2nd-brain-reaches-every-agent-each-through-its-own-clis-mechanism):
+  Gemini CLI, OpenCode, Hermes and Cursor get it too, each through its own
+  documented mechanism.)
+- **Still nothing** with Memory between sessions off, for a scheduled job's
+  session, or in the filesystem root, home or temp directory.
+
+Contract: [03-contracts.md § SessionStart handoff](03-contracts.md#sessionstart-handoff).
+
+**Amended 2026-11-28, later the same day: the prompt brings what it names**
+([ADR-111](#adr-111--a-prompt-that-names-something-2nd-brain-knows-brings-the-memories-it-names)).
+The preamble says to search; a prompt naming a rare keyword, person,
+project or topic now also brings up to three of the memories it names, on
+Claude Code's `UserPromptSubmit` hook. The handoff experiment's held-back
+group is held back from that too, so the two groups still differ by 2nd
+Brain's memories alone.
+
+**Amended 2026-11-28, third: names, long pastes, Cyrillic queries**
+([ADR-112](#adr-112--2nd-brain-remembers-names-keeps-long-pastes-and-finds-a-cyrillic-querys-latin-keywords)).
+A read also returns the people, products, companies, projects and services
+it names, kept as entities with their other spellings and linked to the
+memories that mention them; a prompt is clipped at 12,000 characters and a
+read keeps up to 15 memories; a read is shown what other projects keep
+about the names in its chunk; and a Cyrillic search word is also looked
+for in Latin letters.
 
 ---
 
@@ -6393,6 +6474,43 @@ server; `claude plugin marketplace add dspv/caprock`, then
   an MCP command was not verified, so Codex keeps `codex mcp add` and
   Connect.
 
+**Amended 2026-11-28: a standing rule, match quality, and additive only**
+(owner). An agent never searched before answering "never heard of", and a
+search for "Werk" returned 180 near spellings of "work" that read as hits.
+
+- **The server's instructions are a rule**: one shared 2nd Brain across
+  every project; search it before answering that a name, product, person or
+  earlier decision is unknown, retry once in the user's language or another
+  spelling, then search the prose; guessing costs more than a search. Each
+  tool's description says when to call it, not how it ranks.
+- **A search says how it matched.** Each memory carries `match` (`exact` or
+  `close`) and `matched_words`; the answer carries each word's exact and
+  close counts; a word no memory has exactly gets a hint to treat the
+  results as not found unless one plainly fits. From the daemon's graph
+  read, which gained `matched` and `term_hits` for it.
+- **An unknown project is an error naming the known ones**, not an empty
+  list that reads as "nothing was decided".
+- **`cost` says its `pricing_version` and whether it is `partial`** (some
+  tokens of a model the table has no price for), from `/v1/stats/summary`:
+  a second existing read.
+- **MCP tools change additively only.** Agents, prompts and scripts read
+  these names and keys, and nothing tells them one went away. A rename is a
+  new tool name; the old one stays. `internal/mcp/testdata/contract.json`
+  and `TestMCPContract` hold the line.
+
+**Amended 2026-11-29: the Jarvis reads** (owner: Jarvis is one main agent in
+one window, across projects, that sees every session and what each waits
+for). Five read-only tools, additive: `whoami` (which session the server
+serves, matched by its parent process against the pid the shim reports,
+then the directory; a new `?pid=` filter on `GET /v1/sessions`), `fleet`
+(`GET /v1/jarvis`, ADR-094, short by default), `project_state` (decisions,
+open questions, the newest passage, live sessions and CI for one project),
+`limits` (`GET /v1/stats/limits`) and `session_plan`
+(`GET /v1/sessions/{id}/todos`). The instructions name `fleet` and
+`project_state` in one line. Writing — answering a wait, typing into a
+session — is not in this step: a write tool still gets its own decision,
+and `controllable` only says where the person could.
+
 **Revisit if:** an agent needs to write into Second Brain from a session
 (a `remember` tool), a client that only speaks HTTP matters, or the SDK
 becomes a dependency for another reason.
@@ -6413,7 +6531,11 @@ paused implementation already supplies parsing, source tracking and migration
 
 - Import a user-chosen absolute folder on this machine, reading Markdown
   only. Never write into a vault, follow a symlink out of it, read attachments
-  or call a model to import it. Sources keep their own excerpts.
+  or call a model to import it. Sources keep their own excerpts. *Amended
+  2026-11-29 by [ADR-117](#adr-117--caprock-writes-a-copy-of-2nd-brain-into-the-users-vault-only-into-its-own-subfolder-only-when-switched-on):
+  the import still writes nothing, but a copy of 2nd Brain may be written
+  into a subfolder Caprock owns when the user switches it on; the import
+  skips it.*
 - A filename or alias matching an existing memory or note adds a source,
   preserving the existing memory's summary. Otherwise create kind `note`.
   Wikilinks are graph links, tags are topics, matching project folders group
@@ -9021,6 +9143,14 @@ and an ordinary key withdraw each other), five wrong secrets burn it, kept
 only as a hash in memory, and the laptop's Caprock must be running and
 online while it is open.
 
+*Amended 2026-11-29 — a ready server's key
+([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself)).*
+A key made for a server bought from Caprock lives 24 hours, on a desk of its
+own (it neither withdraws nor is withdrawn by the other kinds), and is kept
+across the daemon's restarts as its rendezvous identity and the secret's
+hash, in a 0600 file, until the server joins or it expires. One use and five
+wrong secrets still hold.
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the
@@ -9287,6 +9417,14 @@ open as `RISK-12`):
 **Revisit if** Anthropic's terms stop allowing a user's own sign-in on a
 hosted machine, a provider's API stops taking user data, or the owner wants
 the managed, paid server.
+
+*Amended 2026-11-29 — a ready server
+([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself)).*
+Caprock now sells a server (on its own Contabo account) and installs itself
+on it: *What this is not* and the rejected *server we run and resell* hold
+for the bring-your-own paths above, not for **Get a ready server**, whose
+setup script passes through caprock.dev sealed and is deleted after the
+create.
 
 ## ADR-110 — Talks: agents speak for two people
 
@@ -9624,8 +9762,8 @@ server. Recorded in [12-risks.md](12-risks.md#open-questions):
   how often the check holds a message it should not: a measurement, owed
   before rooms ship with the check as their safeguard and before any public
   page says anything about leak protection (rule 6).
-- **`OQ-36`** — whether a person outside the team (a client, a contractor)
-  may join a team room as a guest without a licence: the owner's call.
+- **`OQ-36`** — answered 2026-11-28: team rooms are for the team's own
+  members only, no guests without a licence, until a team asks for one.
 
 Risks: `RISK-13` (a trusted pair's agent says more than its owner meant),
 `RISK-14` (the other side's Caprock is not ours to trust), `RISK-15` (an
@@ -9634,3 +9772,819 @@ agent argued into a worse outcome).
 **Revisit if** a pair's Talks leak in ordinary use with the check off, a
 partner needs to talk to a non-Caprock agent, the friction counts above are
 missed, or the owner wants Talks to run while both sides are offline.
+
+---
+
+## ADR-111 — A prompt that names something 2nd Brain knows brings the memories it names
+
+**Date:** 2026-11-28 · **Status:** accepted (owner's goal; design from a review)
+
+**Context.** The preamble (ADR-063, amended the same day) tells every
+session that 2nd Brain exists and to search it before calling a name
+unknown. It is a rule the model may not follow: a session told about a hook
+can still ignore it, as the context-tax nudge showed: its text reached the
+model and was not acted on. The
+case that started it — a caprock session that had "never heard of" a
+product zen-onboard-1's sessions had written about — needs the memories in
+front of the model at the moment the name is typed, not a reminder that a
+tool exists.
+
+**Decision.** Claude Code's `UserPromptSubmit` hook, already registered and
+until now fire-and-forget, waits for an answer. When the prompt names, as a
+whole word or phrase, a memory's keyword, its project, or a linked person,
+project or topic carried by at most 25 memories, up to three of those
+memories go with the prompt as `additionalContext`, under a header saying
+they are from Caprock's 2nd Brain, that the user did not write them, that
+they may be stale, and to read one with `get_memory` before calling the
+name unknown. Contract: [03-contracts.md § Prompt recall](03-contracts.md#prompt-recall).
+
+- **Exact and rare, no model.** A prompt is never sent anywhere to be
+  understood. Words are folded as a search folds them and looked up in a
+  vocabulary held in memory; no close matching ("Werk" is not "work", the
+  failure step 1 fixed in search), no stop-words, never the session's own
+  project's name, a short word only written as a name. Rarity is the whole
+  signal: a name in hundreds of memories says nothing about which.
+- **Fast or silent.** The shim waits 400ms, the daemon answers within 150ms
+  of recording the event; a miss is silence and the prompt goes as typed
+  (rule 3). The vocabulary is rebuilt in the background, so no prompt waits
+  for a database scan.
+- **Bounded noise.** At most 3 memories and 600 runes a prompt, one per
+  source session, another project's first (the handoff already gave this
+  repository's), each memory and name once per session, at most 8 prompts
+  per session, nothing on a slash command.
+- **The holdout governs it.** A session the handoff experiment held back
+  is given nothing on its prompts either; served sessions and sessions in
+  neither group get it. Without that the held-back group would receive 2nd
+  Brain's memories by another door and the comparison would measure
+  nothing. Both groups still get the preamble, as before.
+- **Same boundaries as the handoff.** Off with Memory between sessions, and
+  on its own switch (*Bring matching memories into my prompts*, on by
+  default — the owner's goal is that agents stop answering "never heard
+  of"). Nothing for a scheduled job's session, an excluded folder, a vault
+  whose notes may not reach agents, or a subagent.
+- **Recorded.** Every injection is a `brain_injections` row (migration
+  0098): what went, which names brought it, its length and how long the
+  answer took — so delivery and cost can be measured, and so "once per
+  session" survives a daemon restart.
+
+**Rule 7 and rule 4.** Nothing is typed into a process: the session asked
+its own hook, as on SessionStart. The memories go to whichever model the
+session uses, as the handoff's always have; the setting says so. Nothing
+leaves the machine that the session's own model call would not carry.
+
+**Rules out:**
+
+- *Searching the prompt the way `search_memories` does.* Close matches and
+  common words would add memories to every prompt; the measured case for
+  "where were we" (ADR-030) already showed term overlap is a weak signal
+  for relevance.
+- *A model deciding what is relevant.* Latency in front of every prompt,
+  and a prompt read by a second model.
+- *Codex, Grok and the other agents.* They have no prompt hook Caprock
+  answers; they keep the preamble alone. (Amended 2026-11-29 by
+  [ADR-115](#adr-115--2nd-brain-reaches-every-agent-each-through-its-own-clis-mechanism):
+  Gemini CLI sessions Caprock starts get recall from its BeforeAgent hook;
+  the rest still have no hook that can add context.)
+- *A frame on the live socket per injection.* No screen shows it yet; the
+  status counts are enough to see it working.
+
+**Open item.** The reply's shape follows the hooks reference and a fake;
+it has not been checked against a real `claude`. Until it is, recall may
+be silently ignored by Claude Code (`.ai/14-build-status.md`).
+
+**Amended 2026-11-29: names only.** A sample of the owner's
+`brain_injections` showed every injection so far was triggered by
+dictionary words — "runbook", "content", "alert" brought an article's
+runbook and a database finding from unrelated projects; "social",
+"schedule", "cross session", "fast forward", "weekly limit", "merge
+target", "gitlab" and "scope" the same — and several of those prompts were
+not typed by the user at all: Claude Code fires `UserPromptSubmit` for the
+blocks it injects (`<system-reminder>`, `<cross-session-message>`,
+`<task-notification>`). Rarity in one brain is not a name. Now:
+
+- **Only what the user typed.** Those blocks, and any closed lower-case
+  hyphenated tag, are cut out with what they enclose before matching;
+  `<pasted_content>` stays. Nothing left, no recall.
+- **Names, not words.** An entity's name or alias (person, project,
+  product, company, service; ADR-112) triggers as written. A keyword or a
+  topic triggers only when the prompt writes a word of it like a name — a
+  digit with letters ("PC1"), mixed case ("VoxDei"), a 2–6-letter acronym,
+  a capital outside a sentence's start, in any script — and that word is
+  not on a built-in list of about 1,700 common English and software words.
+  A phrase of common words never triggers, capitalised or not.
+- **No padding.** A memory scoring under half the best is left out, so one
+  good hit goes alone.
+
+Recall now misses a rare keyword typed in lower case ("voxdei") unless an
+entity carries it; precision over reach, since an irrelevant memory in front
+of the model is worse than none.
+
+**Revisit if:** the held-back comparison or a sample of `brain_injections`
+shows recalled memories are mostly irrelevant, names typed in lower case
+are missed often, a real `claude` drops the
+reply, the 150ms deadline is missed often on a large brain (`ms`), or a
+user asks for recall in another agent.
+
+**Amended 2026-11-29: whether agents used it.** Delivery was measured;
+use was not, so nothing said whether recall or the handoff's memories
+helped (owner's ask). Every injection is now judged once its turn is over
+(migration 0100; contract: [03-contracts.md § Prompt recall](03-contracts.md#prompt-recall),
+*Used*): used when, in that turn, the agent called `get_memory` for one of
+its ids, `search_memories` for one of the names that brought it or a
+distinctive keyword of one, or its answer cites one as `#id`, repeats four
+words of its title in a row, or uses two of its distinctive words. The
+handoff's memories are now `brain_injections` rows too (kind `handoff`),
+judged on the session's first turn. The status counts the week: memories
+brought, memories used, and per agent kind the sessions that called any of
+Caprock's MCP tools. The 2nd Brain screen says it in one line.
+
+- **Conservative.** Nothing the user typed counts, nor the name that
+  triggered recall, which every answer about it repeats; common words never
+  do. A memory the model used without echoing it counts as unused, so the
+  figure is a floor, not an estimate of helpfulness.
+- **No model judges it.** The same reason as the matching: a second model
+  reading every turn costs tokens and latency for a number.
+
+**Revisit if:** a sample of judged rows shows used memories marked unused
+often (the floor is far below the truth), or the quoted signal fires on
+answers that did not use the memory.
+
+## ADR-112 — 2nd Brain remembers names, keeps long pastes, and finds a Cyrillic query's Latin keywords
+
+**Date:** 2026-11-28 · **Status:** accepted (owner's goal; design from a review)
+
+**Context.** A review of the owner's brain after ADR-111 found four holes
+behind "never heard of it". Nothing kept names: the extraction's kinds were
+decision, finding, idea and question, and a person, product or company
+survived only as one of a memory's eight English keywords, with no other
+spelling. A pasted document lost most of itself: a prompt was clipped to
+2,000 characters, and a read kept at most 8 memories under "fewer is
+better". A read saw only its own project's memories, so a link across
+projects could never form. And keywords are English while search folding
+only lowercases and drops accents, so a query typed in Cyrillic for a
+product found 1 memory where its Latin spelling found about 490.
+
+**Decision.** Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain)
+(*Entities*, *A read*, *Search*) and § 2nd Brain entities DDL (migration
+0099).
+
+- **Entities.** The answer gains `entities`: name, type (person, product,
+  company, project, service), aliases in any script, a one-line *what*, and
+  the memories that mention it — kept even from a read that keeps no
+  memory. An entity is the existing node of that name or alias (a person,
+  else a project node of that name, else a topic), or a new one, with
+  `entity_type` set, its aliases as its keywords and *what* as its
+  summary; memories link to it with the new edge `mentions`. A short
+  stop-list (languages, libraries, common tools, the user and the agent)
+  backs up the instructions. Prompt recall (ADR-111) triggers on an
+  entity's aliases too, so a prompt that spells a name in another script
+  brings what is known.
+- **Names in keywords.** A proper name goes into a memory's keywords as
+  written and, in another script, in Latin letters.
+- **Room.** A prompt is clipped at 12,000 characters; a read keeps up to
+  15 memories, and the instructions ask for every memory worth keeping,
+  none for a session that settled nothing. The chunk stays 24,000
+  characters, so a long paste takes up to half a read and pushes the rest
+  to the next.
+- **Across projects.** A chunk that names a known entity, person or
+  project (never a plain topic, never its own project) is shown up to 8 of
+  them and up to 12 current memories of other projects linked to them,
+  with ids it may link to. The shown-only guard stays: only listed ids
+  become edges, and never a `supersedes`.
+- **Cyrillic in Latin letters.** A Cyrillic query word is also looked for
+  in a light transliteration, and in a second form that spells ka the
+  English way (c, and x for ka-es), at a synonym's weight, exactly, as a
+  prefix and in the close pass; the search column carries its Cyrillic
+  words in Latin letters too. The fold version went to 2, so every node is
+  re-folded once.
+
+**Token spend.** The daily limit (`daily_tokens`) and the four calls a wake
+are unchanged, so a day's spend stays bounded; what changes is the cost of
+one read, which is an estimate here, not a measurement: the instructions
+and schema add roughly 150 input tokens, the cross-project listing up to
+roughly 600 when the chunk names something known, and an answer of 15
+memories and 12 entities can run to roughly twice the output of 8. A
+session with long pastes takes more reads, since less is clipped away. The
+backfill estimate still counts 400 tokens for an answer.
+
+**Rules out:**
+
+- *New node kinds for product, company and service.* Every query that
+  tells a memory from an entity names the three entity kinds; a column on
+  the existing kinds changes no query and no screen.
+- *A full transliteration standard, or a model translating the query.* A
+  light table and a second English-style form find the case that started
+  it with no call and no latency; names that differ more are what aliases
+  are for.
+- *Showing every other project's memories.* Only names the chunk holds,
+  and few per name, so the listing stays small.
+- *Backfilling entities from existing memories now.* It would spend the
+  daily limit on old memories before new sessions; the re-tag's machinery
+  could do it later, started by the user.
+
+**Revisit if:** a sample of entities shows mostly noise (tools, generic
+words) the stop-list misses, the per-read tokens measured from `brain_runs`
+grow far past the estimate above, a Cyrillic query still misses names its
+Latin spelling finds, or the cross-project listing leads reads to link
+unrelated memories.
+
+**Amended 2026-11-29: the names backfill runs by itself, at night.** The
+owner said yes to backfilling entities from existing memories, which the
+decision above ruled out for now: about 5,900 memories on his machine
+predate entity extraction, so 2nd Brain knew about 20 names. Contract:
+[03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain), *Names backfill*,
+and § 2nd Brain use and names DDL (migration 0100).
+
+- **The re-tag's machinery.** Batches of 40 memories (title and summary),
+  lowest id first, a `brain_runs` cursor of their own (`caprock:names`) so
+  it resumes after a restart and stops when done; the entities are kept and
+  merged exactly as a read's, with `mentions` edges. Reach: the memories up
+  to the newest at migration 0100 that have no `mentions` edge yet.
+- **It never starves live reads.** Only after the reads, the catch-up and
+  the re-tag in a wake; only from 01:00 to before 06:00 local; only when no
+  session did anything for 10 minutes; and only while the daily limit has
+  room for a batch on top of the reads' busiest day of the last week, so
+  what it spends tonight still leaves tomorrow's reads their usual share of
+  the rolling 24 hours.
+- **On by default**, with its own switch (*Find names in older memories*),
+  behind the extraction's own: off when the extraction is off.
+
+**Token spend, an estimate, not a measurement.** One batch is estimated at
+about 10,000 tokens (40 memories of about 110 tokens, the measured overhead
+of a read, an answer of about 1,500), so 5,900 memories take about 148
+batches, roughly 1.5 million tokens in all. At the default limit of 300,000
+a day, with reads of sessions spending about 100,000 a day, a night has room
+for about 100,000 — roughly two to three weeks of nights. The measured
+figure is what `brain_runs` will show; the status shows progress
+(*Names: 1,240 of 5,900 memories read*).
+
+**Revisit if:** the measured tokens per batch differ far from the estimate,
+the entities it finds are mostly noise, or it is still running a month on.
+
+## ADR-113 — A linked computer sets itself up, and brings the laptop's Git and forge sign-ins
+
+**Date:** 2026-11-29 · **Status:** accepted (owner's direction: "everything
+should happen by itself; fewer clicks is a better experience", and "I want
+remote machines to set up seamlessly, as much as possible", both
+translated; the details decided without him). Amends
+[ADR-099](#adr-099--adding-a-computer-is-a-checklist-on-the-computer-that-runs-agents-and-the-laptop-reads-its-readiness)
+(its #1088 amendment: each step ran only on its click) and
+[ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)
+(*after a join, the issuer offers; nothing runs*). The channel is
+[ADR-107](#adr-107--secrets-travel-from-the-laptop-to-a-linked-computer-through-the-link-on-a-click-store-to-store)'s,
+unchanged; contract: [03-contracts.md](03-contracts.md) § Setup checklist
+and § Other computers, *Bringing sign-ins*. Build notes:
+[26-server.md](26-server.md) § Bringing sign-ins.
+
+**Context.** A server made with ADR-109's script, or any computer linked
+with a key, opened on a checklist where every step was a click: install
+Node.js, install the GitHub CLI, sign it in by device code, accept the
+bypass warning, turn Claude in Chrome on. The laptop already had Git set
+up and the GitHub CLI (often the GitLab CLI too) signed in; nothing
+carried them. GitLab was not on the list at all, and the server script did
+not install the GitHub CLI.
+
+**The decision.**
+
+- **The page sets the computer up by itself.** When a linked computer's
+  page opens with steps left — right after a join, or any later open — it
+  runs every step it can there, one at a time, each once per open: Git,
+  Node.js, the GitHub and GitLab CLIs, an agent's install, Claude in
+  Chrome's *Enabled by default*. A step that fails is said with **Run
+  again** and not tried again by itself on that page.
+- **What only the person can do is *Needs you*.** An agent's sign-in
+  (Claude Code, Codex: the agent's own flow, in a terminal there; the
+  sign-in page it prints opens on the laptop on that one click), Claude
+  Code's bypass warning (a consent, never given by itself, ADR-041), and
+  GitHub's device code when the laptop has no sign-in to bring.
+- **The laptop's Git and forge sign-ins are brought by themselves**, while
+  Settings → Computers → *Bring my Git and GitHub/GitLab sign-ins to
+  computers I link* is on — the default:
+  - the Git name and email from the laptop's global Git config, set there
+    with `git config --global`;
+  - the GitHub CLI's sign-in (`gh auth token`), handed to `gh auth login
+    --with-token` there, then `gh auth setup-git`;
+  - the GitLab CLI's, per signed-in host, self-hosted included (`glab
+    config get token --host`), handed to `glab auth login --stdin` there;
+    the GitLab rows show only when the laptop has a GitLab sign-in, else
+    behind *More*;
+  - then an SSH key made there (`~/.ssh/id_ed25519`) and added to those
+    accounts; a forge that refuses (a token without the scope) is skipped
+    and named.
+  Off, each is a button on that page. *Remove from <name>* signs that CLI
+  out there; an item removed, or one that failed by itself, is never
+  brought by itself again.
+- **How a token travels.** As ADR-107's values: the laptop's daemon reads
+  it on the page's request (the page never holds it), posts it in one
+  request through `peers.Manager.Do` — the Noise channel to that computer,
+  ciphertext to the relay — to `POST /v1/setup/carry`, which only a
+  computer allowed there may call, and that computer's daemon hands it to
+  its own CLI on standard input: never an argument, a file Caprock writes,
+  a terminal, an answer, a log line or an event; a CLI's failure is
+  redacted before it is said (`internal/redact`, with GitLab's token
+  prefixes added). The laptop keeps what it brought, names and lines only,
+  in `carried.json`.
+- **Only to the user's own linked computer.** Nothing goes anywhere the
+  user did not link: the destination is a computer they added with a key or
+  a link and Allow (ADR-067, ADR-108). CLAUDE.md rule 4 says so in one
+  sentence, beside Talks.
+- **The server script installs the GitHub CLI and the GitLab CLI** (ADR-109
+  amended): gh from GitHub's signed package repository (Fedora's own on
+  Fedora), glab from its release archive, pinned and checked by the SHA-256
+  its `checksums.txt` lists.
+- **Rule 7 is untouched.** Every command runs in a shell or a process the
+  computer's own daemon starts for it.
+
+**Threats.** A computer the user linked can read any token brought to it —
+as it can read everything an agent there does with that token; the switch
+says what goes, and *Remove from* undoes the sign-in there (the token
+itself is revoked on GitHub or GitLab). A stranger's computer is never
+linked without the user's key or Allow, and the receiving route refuses
+anything but an allowed computer.
+
+**Rejected.** Running the steps as part of `caprock join` on the new
+computer: the laptop's sign-ins live on the laptop, and the page is where
+the user sees what went. A *Set up everything* button: still a click per
+computer, and the owner asked for none. Copying the laptop's `~/.ssh` keys:
+a fresh key per computer, added to the accounts, can be revoked alone.
+
+**Revisit if** a forge's CLI starts keeping its token only in a keyring
+the CLI will not print (glab with `use_keyring`), the owner wants Claude
+Code's or Codex's sign-in carried too (their credentials sit in the macOS
+Keychain, which Caprock never reads), or a team account must not reach a
+personal server.
+
+## ADR-114 — A ready server Caprock sells installs Caprock and joins the buyer's by itself
+
+**Date:** 2026-11-29 · **Status:** accepted (the owner's ask of 2026-11-29;
+the shape decided without him under his standing rule; the rule 4 sentence
+waits for his wording, below). Amends
+[ADR-109](#adr-109--a-server-in-one-click-on-the-users-own-provider-account)
+(its *What this is not* and its rejected *server we run and resell*: Caprock
+now sells one, and installs itself on it) and
+[ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)
+(a key for such a server lives 24 hours and is kept, as a hash, across
+restarts). Replaces the resale rule of 2026-11-28 — *we email a blank
+server's address and root password, and the buyer uses I already have a
+server* — which stays only as the fallback for a payment made without an
+order. Fulfilment is on the site (caprock-web `docs/servers.md`,
+`functions/_lib/servers/`). Contract: [03-contracts.md § Other
+computers](03-contracts.md), *A ready server*. Build plan:
+[26-server.md § A ready server](26-server.md#a-ready-server).
+
+**Context.** The owner (2026-11-29, translated): "When we sell the server,
+everything must be seamless; the user should not even see this connecting
+and that crap." The resale shipped on 2026-11-28 bought the buyer a blank
+Contabo server and emailed its address and root password; the buyer then
+opened New server → *I already have a server*, typed both, and ran ssh. That
+is four screens, a password in an inbox and a terminal for a person who has
+just paid us not to do any of it.
+
+**The decision.**
+
+- **Where.** Settings → Computers → *Add a computer* → **Get a ready
+  server**, beside *Add with a key* and *New server*. Two sizes, 24 GB and
+  48 GB of memory, at their Stripe prices ($39 and $59 a month, the prices
+  the owner set on the products on 2026-11-28; `serverorder.Sizes`, the
+  one place the app holds them, read by the screen from `GET
+  /v1/machines/server-orders`).
+- **The click makes the order on the laptop.** The daemon makes an order id
+  (128 random bits) and a server key on a join desk of its own, open for
+  **24 hours** — the checkout, the create, the boot and the install all
+  happen inside it, and the laptop may sleep meanwhile. It renders New
+  server's setup script with that key inside, for a ready server: SSH
+  stopped (nobody logs in to it over SSH; the way in is Caprock), and the
+  join retried every 30 s for those 24 hours instead of three times, so a
+  laptop asleep or offline when the server boots is waited for.
+- **It registers the order with caprock.dev, then opens Stripe.** `POST
+  https://caprock.dev/api/server-order` with exactly `{order_id, size,
+  setup}`. caprock.dev keeps the script AES-256-GCM sealed under a secret
+  that is not in its store, bound to the order id, expiring by itself after
+  25 hours unpaid, and answers the Stripe payment link for the size with
+  `client_reference_id=server-<size>-<order id>`; the daemon holds that link
+  to Stripe's hosts and to this order before the screen opens it.
+  - *The script, not only the key.* The spec of the ask said `join_key`.
+    The script travels instead because it is what the server must run: the
+    laptop already writes it with the release's checksums and the signing
+    key it checks (ADR-109 P1), and a second copy of the script in the
+    site's code would drift from the product's. The key is inside it either
+    way, and the site checks the script is Caprock's ready-server script
+    (its header, one key, SSH off, the 24-hour join, the archive from
+    GitHub releases) before keeping it.
+- **The payment creates the server with that script.** The Stripe webhook
+  matches the order by its reference, creates the Contabo instance with the
+  script as cloud-init user data (a `#cloud-config` that writes it to
+  `/root/caprock-setup.sh`, runs it once as root and removes it), gives it a
+  random root password that nobody keeps (Contabo's create needs one), and
+  deletes the sealed script from its store right after the create, whether
+  the create worked or not. No email with an address or a password goes to
+  the buyer.
+- **The laptop shows the progress, then the server is a computer.** While
+  an order is on its way, Connected computers shows a row *Your server is
+  being prepared* — waiting for your payment, being created, starting, up
+  and installing Caprock — read from `GET
+  https://caprock.dev/api/server-order/<order id>` every few seconds while
+  the Computers screen is open. When the server joins with the key it is
+  just another computer: what follows (git identity, the GitHub and GitLab
+  sign-ins carried over, the agents' own sign-ins as the only Needs-you
+  items) is the automatic setup built on `feat/seamless-remote-setup`, not
+  this ADR. A failure shows a plain line (the site never passes Contabo's
+  text on) and the owner is told on Telegram.
+- **Cancel and the end stay as built** (2026-11-28): the warning email
+  three days before the stop, the stop when Stripe ends the subscription,
+  then the cancel at Contabo, never a delete. The server's row adds *stops
+  on <date>* once the subscription is set to end, from the same status.
+- **The key survives a restart.** A server that boots while the laptop's
+  Caprock is updating or the laptop rebooting must still find its key. The
+  order's key is kept in `<data dir>/server-orders.json` (0600) as
+  `peers.KeptJoinKey`: the rendezvous identity made for that key alone, the
+  SHA-256 of its secret — never the secret, so the key cannot be rebuilt
+  from the file — and the relay; the daemon reopens it at start until the
+  server joins or the 24 hours end, then drops it. This narrows ADR-108's
+  *kept only as a hash in memory* for this one kind of key: the hash is on
+  disk, beside the machine's own relay keys (`remote.json`), which are as
+  sensitive.
+- **The fallback.** A payment for a server that carries no order id (a link
+  opened by hand) gets the old path: a blank server, the address and
+  password by email, *I already have a server*. An order id whose script is
+  not there (never registered, unpaid for 25 hours, already used) buys
+  nothing and the owner is told.
+- **Off until switched on.** With the site's `SERVERS_ENABLED` off, a
+  secret missing or no payment link set for the size, the registration is
+  refused and the screen says ready servers are not on sale yet; nobody
+  pays for a server that would not be made by itself.
+
+**What caprock.dev learns.** The order id, the size, and the setup script —
+which holds the version, the release's checksums and the join key — sealed,
+from the click until the server is created. Then what Stripe and Contabo
+already tell it: the subscription, the buyer's email, the instance. Never a
+session, file, prompt or anything the buyer's agents write: the server's
+Caprock speaks only to the buyer's, through the relay, end to end encrypted
+(ADR-058). The status answer names no email, no address and no Contabo text;
+the order id, unguessable, is the only thing that reads it.
+
+**Security, in one place.**
+
+- *The join key passes through us.* Whoever reads it before it is spent can
+  link *their* computer as one the buyer's Caprock reaches, and gets nothing
+  on the buyer's computers (ADR-108's threat model). It is sealed at rest on
+  the site, deleted after the create, never in a log, Telegram line or
+  status answer, and spent within minutes of the boot.
+- *The provider keeps the user data*, and any process on the server can
+  read it from the metadata service (ADR-109's line, unchanged): by then
+  the key is spent.
+- *We run the server.* Unlike ADR-109's bring-your-own server, this one is
+  on our Contabo account: we, and Contabo as any host, can read what is on
+  it, including the agents' sign-ins written there. The screen says so
+  before the payment. Its root password is random and kept nowhere, SSH is
+  off and nothing listens inbound, so neither we nor anyone else has a way
+  in but the provider's console and its password reset.
+- *A forged registration* (someone posting a script of their own and
+  paying for it) runs that script on a server they paid for, on our
+  account: the site takes only Caprock's ready-server script downloading
+  Caprock from its GitHub releases, ten registrations per address an hour.
+
+**Rule 4.** A new outbound call, on the user's click only: registering the
+order (order id, size, the setup script) with caprock.dev, then reading that
+order's status while it is listed. The rendezvous waits at the user's own
+relay, as any join key's. CLAUDE.md rule 4 and its copy in
+[00-index.md](00-index.md) name it in this commit, in the wording below;
+the owner confirmed this wording on 2026-11-29:
+
+> And a ready server, only on the user's click in Settings → Computers →
+> Get a ready server: caprock.dev receives the order's number, its size and
+> the new server's setup script with a one-time key inside, keeps the
+> script encrypted until the server is created and deletes it then, and is
+> asked that order's progress while it is listed — never a session, file or
+> prompt (ADR-114).
+
+**Alternatives rejected.**
+
+- *The email with the address and password* (the 2026-11-28 rule): the
+  owner's point exactly; kept as the fallback only.
+- *The join key alone through the site, the script written there*: a second
+  copy of the setup script, in another language, in another repository,
+  that drifts from the product's on the first change.
+- *The server fetching its key from the site at boot*: the key would have to
+  stay on the site until the server asks, and the server would need a
+  credential to ask with; passing the key in the user data and deleting it
+  after the create keeps it there for minutes.
+- *A key valid for 60 minutes, as New server's*: a checkout left open over
+  lunch, or a create in a queue, would leave a paid server that can never
+  join.
+- *Keeping the key in memory only, as Talks' day-long keys*: a laptop
+  update during the checkout would strand a paid server.
+
+**Not done here.** What runs on the server after it joins
+(`feat/seamless-remote-setup`). Choosing the region or the image. More
+sizes. A cancel button in Caprock (the subscription is Stripe's).
+
+**Revisit if** Contabo stops running cloud-init user data, the owner wants
+the buyer to pick a region, or a second ready-server order at once is
+asked for.
+
+## ADR-115 — 2nd Brain reaches every agent, each through its own CLI's mechanism
+
+**Date:** 2026-11-29 · **Status:** accepted (owner's goal, translated: "it
+must be mixed into all agent sessions whatever LLM they run on — a
+universal tool")
+
+**Context.** Until now only Claude Code got all of 2nd Brain: the preamble
+and handoff at SessionStart (ADR-063), memories on a prompt that names
+something (ADR-111), and the MCP tools if the user pressed Connect
+(ADR-078). Codex and Grok got the preamble in their instructions; Gemini
+CLI, Cursor, OpenCode and Hermes got nothing, and the preamble told Codex
+and Grok to call tools their session might not have.
+
+**Decision.** Each part of 2nd Brain goes to each agent through the one
+mechanism that agent's own documentation gives for it, read on 2026-11-29;
+where none is documented, that part is not given and the gap is named.
+Three parts, one switch: all of it follows *Memory between sessions*, the
+per-prompt memories also *Bring matching memories into my prompts*, and a
+scheduled job's session gets none of it.
+
+| Agent       | Preamble                          | Memories on a prompt | MCP for the session  | Connect      |
+| ----------- | --------------------------------- | -------------------- | -------------------- | ------------ |
+| Claude Code | SessionStart hook                 | UserPromptSubmit     | `--mcp-config`       | `claude mcp` |
+| Codex       | `developer_instructions`          | no                   | `-c mcp_servers.*`   | `codex mcp`  |
+| Gemini CLI  | SessionStart hook                 | BeforeAgent hook     | system settings file | `gemini mcp` |
+| OpenCode    | `instructions` file               | no                   | inline config        | no           |
+| Grok Build  | `--rules`                         | no                   | reads Claude Code's  | `grok mcp`   |
+| Hermes      | `HERMES_EPHEMERAL_SYSTEM_PROMPT`  | no                   | no                   | no           |
+| Cursor      | sessionStart `additional_context` | no                   | no                   | `mcp.json`   |
+
+Claude Code on DeepSeek or Kimi is Claude Code (ADR-048): its profile's
+settings carry the same hooks, so it gets the Claude Code row. DeepSeek
+Harness is observed, never started (20-deepseek.md), so it gets nothing.
+
+**Per agent, the mechanism and its source:**
+
+- **Claude Code.** Unchanged hooks (ADR-063, ADR-111). New: a session
+  Caprock starts is given `--mcp-config=<json>` with one `caprock` server —
+  "Load MCP servers from JSON files or strings (space-separated)",
+  code.claude.com/docs/en/cli-reference — in the `=` form, because the
+  option is variadic like `--add-dir`. Never `--strict-mcp-config`, so the
+  user's servers stay. Not given when the user's config already starts
+  caprock: a `caprock` entry in the `.claude.json` that session reads, or
+  this repository's plugin enabled in its `settings.json`
+  (`enabledPlugins["caprock@caprock"]`) — the plugin's server is named
+  `plugin:caprock:caprock` and Claude Code would start both. Where an
+  `--mcp-config` server ranks against a same-named scoped one is not
+  documented, which is why a registered one is not shadowed.
+- **Codex.** Preamble as before. New: `-c mcp_servers.caprock.command="…"
+  -c mcp_servers.caprock.args=["mcp"]` — "Keys can use dot notation to set
+  nested values", values "parsed as TOML"
+  (learn.chatgpt.com/docs/config-file/config-advanced, which
+  developers.openai.com/codex now redirects to). Codex does have
+  UserPromptSubmit and SessionStart hooks that add context (stable since
+  0.124.0, learn.chatgpt.com/docs/hooks), but *not built*: registering one
+  per launch through `-c hooks…` is not documented, and Codex skips any hook
+  the user has not trusted in `/hooks` — the only per-launch way past that,
+  `--dangerously-bypass-hook-trust`, also runs every untrusted hook a
+  repository carries, which Caprock will not do to a user.
+- **Gemini CLI.** Its settings files merge, and the system file's path is
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH` (geminicli.com/docs/reference/
+  configuration). A session Caprock starts is pointed at a file in the data
+  directory that is the machine's own system settings (that variable's file
+  if the user's shell sets it, else the platform's default path) with two
+  hooks and the server added: `SessionStart` and `BeforeAgent` run
+  `<shim> gemini` (geminicli.com/docs/hooks/reference: BeforeAgent "Fires
+  after a user submits a prompt, but before the agent begins planning";
+  `hookSpecificOutput.additionalContext` "is appended to the prompt for this
+  turn only"; SessionStart's "Injected as the first turn in history"), and
+  `mcpServers.caprock` unless the copy already has one. Gemini concatenates
+  hook lists and merges `mcpServers` by name across files (its
+  `settingsSchema.ts`), so the user's own still run. A system file Caprock
+  cannot parse is not stood in for: that session starts as before.
+  `hookEventName` in the reply is in Gemini's source types, not its docs.
+- **OpenCode.** Through `OPENCODE_CONFIG_CONTENT`, "Inline json config
+  content", which ranks above the user's and project config and below
+  managed settings, merged object into object with any the user exports:
+  `instructions: [<data>/brain-preamble.md]` and the server — under
+  `mcp.caprock` with `enabled: true` for OpenCode 1, under
+  `mcp.servers.caprock` for OpenCode 2, which moved servers there and
+  replaced `enabled` (opencode.ai/docs/mcp-servers; the repository's v1
+  docs). An absolute instructions path is read in 2 (its
+  `config/plugin/instruction.ts`); in 1 only "paths and glob patterns" is
+  documented. No prompt recall: OpenCode 1's `chat.message` plugin hook
+  does not run in 2, and loading 2's `prompt` hook per launch through
+  inline config is not documented. Connect is not offered: 1's `mcp add`
+  is interactive, 2's `mcp remove` spelling is not documented, and the
+  config file is JSONC, whose comments a rewrite would lose.
+- **Grok Build.** Preamble through `--rules`, "Extra rules appended to the
+  system prompt" (docs.x.ai/build/cli/reference). No per-launch MCP flag
+  exists; Grok "also loads MCP configurations from `~/.claude.json`"
+  (docs.x.ai/build/features/mcp-servers), so Claude Code's Connect reaches
+  it, and Connect runs `grok mcp add caprock -- <caprock> mcp` (status read
+  from `~/.grok/config.toml`'s `[mcp_servers.caprock]`). Its
+  UserPromptSubmit hook is passive ("For passive events, stdout is
+  ignored", docs.x.ai/build/features/hooks): no recall.
+- **Hermes.** `HERMES_EPHEMERAL_SYSTEM_PROMPT`, "Ephemeral system prompt
+  injected at API-call time (never persisted to sessions)"
+  (hermes-agent.nousresearch.com/docs/reference/environment-variables),
+  carries the project's instructions and the preamble — the first way
+  Caprock has to give Hermes a project's instructions at all — after any
+  the user exports. Its `pre_llm_call` shell hook can add context, but only
+  from `config.yaml` and after a one-time consent per command
+  (docs/user-guide/features/hooks): not built. No per-launch MCP flag;
+  `hermes mcp add` exists but runs tool discovery, which was not verified
+  to work without a terminal, so Connect is not offered and docs/mcp.md
+  gives the `config.yaml` lines.
+- **Cursor.** No flag adds instructions or a server (cursor.com/docs/cli/
+  reference/parameters). When the user has turned Caprock's Cursor hooks
+  on (ADR-095), `sessionStart` — which "can set up session-specific
+  environment variables or inject additional context", fire-and-forget —
+  is answered `{"additional_context": <preamble>}`: the shim waits for the
+  daemon on that one hook (the budget of any other, under a second) and
+  prints `{}` when it does not answer. `beforeSubmitPrompt` can only
+  continue or block (cursor.com/docs/hooks): no recall. Cursor has no `mcp
+  add` (cursor.com/docs/cli/mcp: list, list-tools, login, enable,
+  disable), so its Connect merges `mcpServers.caprock` into the documented
+  `~/.cursor/mcp.json` — other keys kept in their order, the original saved
+  once beside it as `mcp.json.caprock-backup`, a file that is not a JSON
+  object left alone — and Disconnect removes that key alone.
+
+**The chat composer does not add memories (point 3 of the brief).** For a
+session whose CLI has no prompt hook, Caprock could append the recall block
+to the text it types when the person sends from its chat field. Not done:
+the block would become the user's own words in the agent's transcript —
+shown in the terminal as typed, replayed on every resume, read by Caprock's
+prose search and session titles, and read by 2nd Brain's extraction, which
+would then store the recalled memories again as something the user said.
+ADR-111 rests on the session asking its own hook; typing memories into the
+prompt is a different act. Those agents get the preamble and the tools, and
+search themselves.
+
+**Rule 3, 4, 7.** The new shim path (`caprock-hook gemini`) prints the
+daemon's JSON or `{}` and exits 0 within its budget on every path. Nothing
+leaves the machine that the session's own model call would not carry, as
+for ADR-111; the files Caprock writes are its own, in its data directory,
+except Cursor's `mcp.json`, written only on the user's Connect. Nothing is
+typed into any process.
+
+**Rules out:**
+
+- *Editing the user's config for a per-launch need* (Gemini's
+  `settings.json`, Codex's `config.toml`): every CLI above that has a
+  per-process mechanism is given 2nd Brain through it.
+- *`GEMINI_SYSTEM_MD`*: "a full replacement, not a merge" of Gemini's own
+  system prompt.
+- *`--dangerously-bypass-hook-trust` for Codex*: see above.
+
+**Open items** (`.ai/14-build-status.md`): every reply shape above was built
+from the docs and tested against fakes; none has been checked against the
+real CLI. Cursor also loads Claude Code's own hooks from
+`~/.claude/settings.json` by default (cursor.com/docs/reference/
+third-party-hooks) and Grok reads them too (docs.x.ai/build/features/hooks),
+so Caprock's Claude Code shim may already fire inside their sessions; what
+those payloads look like to hookd is not measured.
+
+**Revisit if** Codex documents per-launch hooks or a trust that one launch
+can give one hook, OpenCode 2 documents plugins in inline config, Grok's or
+Cursor's prompt hook learns to add context, or a real CLI drops a reply.
+
+## ADR-116 — Caprock's integration surface is a versioned contract
+
+**Date:** 2026-11-29 · **Status:** accepted (approved by the owner
+2026-11-29). *Numbered 116: ADR-115 (2nd Brain for every agent) landed
+on master first.* Amends
+[ADR-078](#adr-078--caprock-mcp-a-read-only-mcp-server-on-stdio-answered-from-the-daemons-loopback-api)
+(the MCP tools' additive rule gains a published version and a deprecation
+floor) and [ADR-015](#adr-015--pricing-source-anthropic-first-party-pricing-page-versioned-the-legacy-repo-has-no-pricingjson) (the pricing table gains a format
+version). Public guide:
+[docs/building-on-caprock.md](../docs/building-on-caprock.md); relay
+protocol: [relay/README.md](../relay/README.md); contract:
+[03-contracts.md § MCP server](03-contracts.md#mcp-server) and
+[§ Pricing table](03-contracts.md#pricing-table).
+
+**Context.** Other products want to build on Caprock rather than beside it:
+an assistant whose own agent asks Caprock about memories, decisions, cost,
+sessions and the fleet; tools that price tokens with Caprock's table; a
+vendor that runs its own copy of the relay for access from anywhere. Each
+of those already worked — `caprock mcp`, `pricing/pricing.json` and
+`caprock remote relay` were public — but nothing said which parts a
+consumer could rely on, how a breaking change would be announced, or how
+another implementation could check itself. An integrator that guesses
+builds on whatever field it saw first, and a quiet rename breaks it with
+no symptom on our side.
+
+**The decision.**
+
+- **Three contracts, each versioned.** MCP: `serverInfo.contract_version`
+  in the `initialize` answer (`mcp.ContractVersion`, equal to
+  `internal/mcp/testdata/contract.json`'s `contract_version`). Pricing
+  table: a top-level integer `schema` (`cost.Schema`); a file without one
+  is schema 1, a file with a higher one fails to load instead of being half
+  read. Relay: the Noise prologue `caprock-remote-v1`, the proof context
+  `caprock-relay-host-v1` and the handshake's `v`.
+- **The promise.** Additions — tools, optional arguments, answer keys,
+  pricing rows, optional fields, frame kinds — may come in any release, and
+  consumers must ignore what they do not know. Nothing is renamed or
+  removed without a deprecation period: marked deprecated in the tool's
+  description and under *Deprecated* in CHANGELOG.md, then kept for at
+  least two minor releases and at least 60 days, whichever is longer. The
+  version rises only at that removal. ADR-078's own rule — never remove,
+  a rename is a new name — stays the practice; this is the floor promised
+  to people outside.
+- **It cannot drift.** The guide's MCP tool reference is generated from
+  `contract.json` and `TestIntegrationDocTools` fails when they differ;
+  `TestMCPContract` already fails on a removed or retyped tool, argument or
+  key. The relay's wire is pinned by known-answer vectors,
+  `testdata/remote/relay-vector.json` (`TestRelayVector`) beside the
+  existing `noise-vector.json`, for another implementation to test against.
+- **The relay deploys without our names.** `relay/wrangler.toml` and
+  `relay/m/wrangler.toml` keep Caprock's hosted deployment at the top level
+  (unchanged, `npx wrangler deploy`) and add `[env.selfhost]` with
+  `routes = []`, so `npx wrangler deploy --env selfhost` puts it on the
+  deployer's account at its `workers.dev` name. Without `routes = []` an
+  environment inherits the top-level route and would try to claim
+  `relay.caprock.dev` (wrangler warns exactly that). The relay has no
+  secrets, variables or account id to configure.
+- **Reusable packages are named, not promised.** `internal/redact`,
+  `internal/loop` and `internal/ingest/apierror.go` are listed with how to
+  vendor them under Apache-2.0. Go's `internal/` rule means they are
+  copied, not imported, and they carry no compatibility promise: a vendored
+  copy is the vendor's.
+
+**Rejected.**
+
+- *An HTTP form of the MCP server.* It would be a port, which `caprock mcp`
+  deliberately does not open (ADR-078); a program spawns the stdio server.
+- *Semantic versioning of the pricing table's `version`.* It is a dated
+  edit counter that every reader already stores beside its costs; the
+  format question is `schema`'s.
+- *Moving the reusable packages out of `internal/` now.* That makes every
+  exported name a promise for code nobody outside has asked to import; it
+  waits for a consumer who needs a module rather than a copy.
+- *Making the Worker's top level the self-hosted one.* The owner's release
+  step deploys `relay/m` with a bare `npx wrangler deploy`; changing what
+  that does risks moving `m.caprock.dev`. The self-hoster types one flag
+  instead.
+
+**Revisit if** a consumer needs one of the reusable packages as an
+importable module, an HTTP MCP transport is asked for by a client that
+cannot spawn a process, or a deprecation is ever needed (then the
+procedure above runs for the first time and is checked against reality).
+
+## ADR-117 — Caprock writes a copy of 2nd Brain into the user's vault, only into its own subfolder, only when switched on
+
+**Date:** 2026-11-29 · **Status:** accepted (owner, 2026-11-29: "Write 2nd
+Brain into my Obsidian vault"). Amends [ADR-079](#adr-079--obsidian-vaults-are-local-read-only-sources-in-second-brain-sharing-with-agents-is-per-vault-and-off-by-default),
+whose "never write into a vault" now reads "never write a note of the
+user's". Contract: [03-contracts.md § 2nd Brain copies](03-contracts.md#2nd-brain-copies);
+user guide: [docs/obsidian.md](../docs/obsidian.md#a-copy-of-2nd-brain-in-your-vault).
+
+**Context.** The owner reads and links his notes in Obsidian and wants 2nd
+Brain there too, beside them, without opening Caprock. ADR-079 kept the
+vault read-only and rejected two-way sync because it would write personal
+files. A one-way copy that writes only files Caprock owns gives him the
+graph in Obsidian without that risk.
+
+**Decision.**
+
+- **Export, not sync.** Per folder — an imported vault's, or one the user
+  types — a switch *Keep a copy of 2nd Brain here*, off by default. On,
+  Caprock writes one subfolder it owns (default `Caprock 2nd Brain/`): a
+  Markdown file per memory (idea, decision, finding, question; imported
+  notes are already the user's files and are not copied), with frontmatter
+  (id, kind, title, project, date, keywords, topics, people,
+  superseded_by, source_session), the title, the summary, and the related
+  memories, topics, people and project as `[[wikilinks]]`; one index note
+  per topic, person and project.
+- **Only its own files.** Nothing outside the subfolder is opened for
+  writing; file access goes through `os.Root` on the chosen folder. Every
+  file Caprock writes carries `caprock: true` and `caprock_hash:`, the
+  SHA-256 of the file without that line. Inside the subfolder a file is
+  rewritten or removed only when it has the marker and its hash still
+  matches; a file without the marker, or one the user edited, is left
+  alone and listed. A deleted memory's file goes under the same rule; a
+  superseded memory's file stays, marked.
+- **No loop.** The import skips every copy's subfolder, and any note whose
+  frontmatter says `caprock: true` wherever it is: a copy never comes back
+  in as Obsidian notes.
+- **Incremental, atomic, cheap.** Written three minutes after 2nd Brain
+  changes (one write for a burst), two minutes after the daemon starts, and
+  on *Write now*. A file whose content, size and time are what this daemon
+  last wrote is not read; a changed one is written to a temporary file and
+  renamed over. File names are stable and safe on every OS: the characters
+  Windows refuses and the ones that break a wikilink become spaces, no
+  leading or trailing dot or space, at most 96 bytes, reserved Windows
+  names prefixed, every script kept; a memory's name ends in its id.
+- **Personal stays out** unless the user includes it per copy: memories
+  from sessions in folders labelled Personal (ADR-091), and always those
+  of folders excluded from 2nd Brain. Agent sharing (ADR-079) does not
+  apply: the copy is the user's own, on the same disk.
+- **Remove copy** deletes only marked, unchanged files and the folders that
+  leaves empty, after an in-page confirm, and forgets the setting.
+- Machine-only routes; nothing leaves the computer (rule 4 is untouched).
+
+**Not chosen.** Two-way sync (edits in the copy flowing back into 2nd
+Brain): a conflict policy nobody asked for, and the first write of a
+personal file. Writing beside the user's notes or into one big file. A
+manifest table of written files: the marker and hash in each file answer
+"is this mine and unchanged" without one, and survive a database reset.
+Copying imported notes back out.
+
+**Revisit if** the owner wants edits made in Obsidian to reach 2nd Brain,
+a vault on a sync service shows conflicting copies of the files, or a
+brain large enough makes the full render on every change measurable.

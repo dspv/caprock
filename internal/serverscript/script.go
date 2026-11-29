@@ -35,6 +35,16 @@ const ReleaseBase = "https://github.com/dspv/caprock/releases/download"
 // Arches are the Linux architectures a release ships archives for.
 var Arches = []string{"amd64", "arm64"}
 
+// The GitLab CLI the script installs: its release archive from GitLab's
+// package registry, pinned, each checked against the SHA-256 its release's
+// checksums.txt lists (read 2026-11-29; v1.128.0 is of 2026-11-03). No
+// distribution the script supports ships a current glab in both families.
+const (
+	GLabVersion     = "1.128.0"
+	GLabSHA256AMD64 = "bc024819e7598b19429a199cd87f640d98b2b67416d8ad796f19e4260b57a7c7"
+	GLabSHA256ARM64 = "60d0512085a8c1be7c5ef51aa7e4ee28213444cea0376b3260707d90489199ea"
+)
+
 // Input is everything a script depends on.
 type Input struct {
 	// Version is the Caprock release to install, without the "v": the
@@ -54,7 +64,22 @@ type Input struct {
 	SSHKey bool
 	// Base overrides ReleaseBase, for tests that serve the archive locally.
 	Base string
+	// Ready says the script is for a server bought from Caprock (ADR-114):
+	// cloud-init runs it on a server created for the buyer, its key lives 24
+	// hours and survives the laptop's restarts, so the join keeps trying
+	// every 30 s for that long — through a laptop asleep or offline — instead
+	// of three times. SSHKey is false for it: nobody logs in over SSH.
+	Ready bool
 }
+
+// Join retries: an ordinary script tries three times, 20 s apart; a ready
+// server's for as long as its key can live (peers.OrderJoinTTL).
+const (
+	joinTries      = 3
+	joinPause      = 20
+	readyJoinTries = 24 * 60 * 2
+	readyJoinPause = 30
+)
 
 var (
 	versionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
@@ -104,6 +129,18 @@ func Render(in Input) (string, error) {
 	} else {
 		b.WriteString("CAPROCK_SSH_KEY=0\n")
 	}
+	fmt.Fprintf(&b, "GLAB_VERSION='%s'\n", GLabVersion)
+	fmt.Fprintf(&b, "GLAB_SHA256_AMD64='%s'\n", GLabSHA256AMD64)
+	fmt.Fprintf(&b, "GLAB_SHA256_ARM64='%s'\n", GLabSHA256ARM64)
+	tries, pause := joinTries, joinPause
+	if in.Ready {
+		if in.SSHKey {
+			return "", errors.New("a ready server keeps no SSH login")
+		}
+		tries, pause = readyJoinTries, readyJoinPause
+	}
+	fmt.Fprintf(&b, "CAPROCK_JOIN_TRIES=%d\n", tries)
+	fmt.Fprintf(&b, "CAPROCK_JOIN_PAUSE=%d\n", pause)
 	fmt.Fprintf(&b, "CAPROCK_JOIN_KEY='%s'\n", key)
 	// One group, read whole before any of it runs, with nothing on its
 	// standard input: run as ssh … 'sh -s' < script (I already have a
@@ -130,12 +167,25 @@ func header(in Input) string {
 	if !in.SSHKey {
 		ssh = "SSH stopped and disabled (no SSH key was expected); the\n#     provider's web console is the way in"
 	}
+	use := `# Paste it whole as the new server's user data (Hetzner Cloud: Cloud config;
+# DigitalOcean: User data; any provider that runs cloud-init), or run it once
+# as root over SSH: sudo sh caprock-setup.sh`
+	key := `# The key works once, for 60 minutes from when it was made, and carries no
+# token or credential. Keep Caprock running and online on the computer that
+# made it until this server joins.`
+	if in.Ready {
+		ssh = "SSH stopped and disabled: the way in is Caprock, through\n#     its relay"
+		use = `# Made for a server bought from Caprock (ADR-114): cloud-init runs it once
+# as root when the server first boots. Its root password was random and is
+# kept nowhere.`
+		key = `# The key works once, for 24 hours from when it was made, and carries no
+# token or credential. The join tries every 30 s until the computer that
+# made it is running and online.`
+	}
 	return `#!/bin/sh
 # Caprock server setup (ADR-109), made by Caprock on the computer you work on.
 #
-# Paste it whole as the new server's user data (Hetzner Cloud: Cloud config;
-# DigitalOcean: User data; any provider that runs cloud-init), or run it once
-# as root over SSH: sudo sh caprock-setup.sh
+` + use + `
 #
 # For the Debian family (Debian, Ubuntu, Kali and the systems built on them)
 # and the Red Hat family (Fedora, Rocky Linux, AlmaLinux, CentOS Stream,
@@ -151,15 +201,15 @@ func header(in Input) string {
 #     or, when it is older, NodeSource's signed repository (Debian family)
 #     or the nodejs:20 module stream (Red Hat family); Claude Code with
 #     Anthropic's own installer; Codex from npm; a headless Chromium for
-#     the agents (the distribution's, or Playwright's headless shell on Ubuntu)
+#     the agents (the distribution's, or Playwright's headless shell on Ubuntu);
+#     the GitHub CLI from GitHub's signed package repository (Fedora: the
+#     distribution's), and the GitLab CLI from its release, checked by SHA-256
 #   - Caprock ` + in.Version + ` from its GitHub release, checked by
 #     ` + check + `
 #   - as caprock: caprock hooks install, caprock service install, then
 #     caprock join with the key below
 #
-# The key works once, for 60 minutes from when it was made, and carries no
-# token or credential. Keep Caprock running and online on the computer that
-# made it until this server joins.
+` + key + `
 `
 }
 
@@ -418,6 +468,38 @@ else
 	ufw status verbose
 fi
 
+step 'install the GitHub CLI and the GitLab CLI'
+# gh from GitHub's own signed repository (cli.github.com/packages, its
+# documented install): the Debian family's and EL's own are years old or
+# absent. Fedora's is current.
+if [ "$family" = redhat ]; then
+	if [ "$os_id" != fedora ]; then
+		curl -fsSL --retry 3 -o /etc/yum.repos.d/gh-cli.repo https://cli.github.com/packages/rpm/gh-cli.repo
+	fi
+	dnf -y install gh
+else
+	mkdir -p /etc/apt/keyrings
+	curl -fsSL --retry 3 -o /etc/apt/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg
+	chmod 0644 /etc/apt/keyrings/githubcli-archive-keyring.gpg
+	echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" >/etc/apt/sources.list.d/github-cli.list
+	apt_get update
+	apt_get install --no-install-recommends gh
+fi
+gh --version | head -n 1
+case "$arch" in
+amd64) glab_sha=$GLAB_SHA256_AMD64 ;;
+arm64) glab_sha=$GLAB_SHA256_ARM64 ;;
+esac
+glab_work=$(mktemp -d)
+glab_archive="glab_${GLAB_VERSION}_linux_${arch}.tar.gz"
+curl -fsSL --retry 3 -o "$glab_work/$glab_archive" "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/$GLAB_VERSION/$glab_archive"
+echo "$glab_sha  $glab_work/$glab_archive" | sha256sum -c - >/dev/null ||
+	stop "the SHA-256 of $glab_archive is not the one its release lists: the GitLab CLI was not installed"
+tar -xzf "$glab_work/$glab_archive" -C "$glab_work" bin/glab
+install -m 0755 "$glab_work/bin/glab" /usr/local/bin/glab
+rm -rf "$glab_work"
+glab --version | head -n 1
+
 step "install Claude Code with Anthropic's installer"
 if [ "${CAPROCK_SETUP_SKIP_AGENTS:-}" = 1 ]; then
 	echo 'skipped: CAPROCK_SETUP_SKIP_AGENTS=1'
@@ -455,7 +537,12 @@ if [ "$family" = redhat ]; then
 		dnf -y install epel-release dnf-plugins-core
 		dnf config-manager --set-enabled crb >/dev/null 2>&1 || true
 	fi
-	dnf -y install chromium-headless
+	# No weak dependencies: a headless shell plays no video, and on EL the
+	# codec it recommends (openh264) comes from Cisco's own mirror, which
+	# fails often enough to stop a whole setup (CI, 2026-11-29). Should that
+	# repository still fail, the install runs once more without it.
+	dnf -y --setopt=install_weak_deps=False install chromium-headless \
+		|| dnf -y --setopt=install_weak_deps=False --disablerepo='*openh264*' install chromium-headless
 	browser=$(find /usr/lib64/chromium-browser -name headless_shell -type f 2>/dev/null | head -n 1)
 elif [ "$os_id" = ubuntu ] || [ -z "$chromium_deb" ]; then
 	PLAYWRIGHT_BROWSERS_PATH=/opt/caprock-browsers npx --yes playwright@1.65.1 install --with-deps chromium-headless-shell
@@ -513,9 +600,9 @@ step 'as caprock: caprock join, with the key from the computer you work on'
 n=0
 until printf '%s\n' "$CAPROCK_JOIN_KEY" | as_caprock caprock join; do
 	n=$((n + 1))
-	[ "$n" -lt 3 ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
-	echo 'trying again in 20 s'
-	sleep 20
+	[ "$n" -lt "$CAPROCK_JOIN_TRIES" ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
+	echo "trying again in $CAPROCK_JOIN_PAUSE s"
+	sleep "$CAPROCK_JOIN_PAUSE"
 done
 
 STEP='done'

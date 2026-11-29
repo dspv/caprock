@@ -661,6 +661,17 @@ match, not a fact**, and it is stated as one:
   linked 0.87s after the spawn by thread start, stored under Caprock's id with
   no second row, and "continue here" resumed it with its history.
 
+## 2nd Brain
+
+A Codex session Caprock starts gets the 2nd Brain preamble in
+`developer_instructions` and, unless `config.toml` already has one, the
+`caprock` MCP server for that run: `-c mcp_servers.caprock.command="…" -c
+mcp_servers.caprock.args=["mcp"]` (dotted `-c` keys, TOML values;
+learn.chatgpt.com/docs/config-file/config-advanced, read 2026-11-29).
+Codex's own `UserPromptSubmit` hook can add context, but per-prompt recall
+is not built: per-launch hooks are not documented and an untrusted hook is
+skipped ([ADR-115](08-decisions.md)).
+
 ## Not built
 
 - **The `notify` hook.** Codex supports one, but it is a **single slot** in

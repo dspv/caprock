@@ -4,6 +4,8 @@ Open 2nd Brain → **Import from Obsidian…**. Choose the vault's folder in
 the desktop app, or paste its full path on this computer, then **Import vault**.
 The importer reads Markdown notes locally, without calling a model or writing
 anything into the vault. It works with a Markdown folder without `.obsidian` too.
+To go the other way — 2nd Brain's memories as notes in your vault — see
+[A copy of 2nd Brain in your vault](#a-copy-of-2nd-brain-in-your-vault).
 
 - Each file's name is its title. `[[links]]` join notes or memories with the
   same title or alias; a missing target makes no placeholder. Heading, block,
@@ -61,3 +63,46 @@ folder or permissions and press **Refresh now** to try again.
 
 Vault management is available on the computer running Caprock. A paired phone
 can view the graph but cannot import a local folder or change sharing.
+
+## A copy of 2nd Brain in your vault
+
+Settings → **2nd Brain in Obsidian** lists your imported vaults, each with
+**Keep a copy of 2nd Brain here**, off until you switch it on. Type another
+folder's full path to keep a copy there instead. On, Caprock writes 2nd Brain
+into one folder of its own, `Caprock 2nd Brain/`, and keeps it up to date
+about three minutes after 2nd Brain changes; **Write now** does it at once.
+
+- `Memories/` holds one note per memory: its title, summary, kind, keywords,
+  and links to the memories it relates to, replaces or follows. A memory a
+  newer decision replaced stays, marked *Superseded*, with a link to the
+  newer one. The frontmatter carries `id`, `kind`, `project`, `date`,
+  `keywords`, `topics`, `people`, `superseded_by` and `source_session`, so
+  Dataview and Bases can query them.
+- `Topics/`, `People/` and `Projects/` hold one note per topic, person and
+  project, listing their memories; Obsidian's graph and backlinks connect
+  the rest.
+- File names are the titles, made safe for Windows, macOS and Linux; a
+  memory's name ends in its number, so two memories never share a file.
+
+**What Caprock touches.** Only files inside `Caprock 2nd Brain/` that it wrote
+itself — they say `caprock: true` and carry a `caprock_hash` of their content.
+Your notes elsewhere in the vault are never opened for writing. Inside the
+folder:
+
+- A file you edit is yours from then on: Caprock stops updating it and lists
+  it as *left alone*. Delete it to get Caprock's version back.
+- A file you add there without the marker is left alone and listed too.
+- A memory deleted from 2nd Brain takes its file with it, unless you edited
+  that file.
+
+The import never reads the copy back: it skips the folder, and any note with
+`caprock: true` wherever you move it. Memories from folders you labelled
+Personal stay out unless you tick **Include memories from folders labelled
+Personal** for that copy; memories of folders 2nd Brain never reads stay out
+always. The copy is written on this computer only; nothing is sent anywhere,
+though a vault you sync (iCloud, Obsidian Sync, Git) carries it as it carries
+your notes.
+
+**Remove copy…** asks first, then deletes only the files Caprock wrote and
+nobody changed, and the folders that leaves empty. Edited and added files
+stay. Switching the copy off keeps its files where they are.

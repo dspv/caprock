@@ -77,7 +77,7 @@ func TestSummarizeBadgePerLastEvent(t *testing.T) {
 		// A Stop from a subagent is not the session asking the user anything —
 		// the parent is still running. Badging it "waiting-on-you" would put a
 		// call-to-action on a session that needs nothing.
-		{"a subagent stopped", event.Event{Kind: event.KindAgentStop, AgentID: "sub-1", Ts: base}, HealthWorking, "subagent finished"},
+		{"a subagent stopped", event.Event{Kind: event.KindAgentStop, AgentID: "sub-1", Ts: base}, HealthWorking, SubagentBackPhrase},
 		// A Stop whose last message asks nothing is Done, not waiting on you
 		// (owner, 2026-10-21); one that asks is.
 		{"the session stopped", ev(event.KindAgentStop), HealthDone, "done"},
@@ -432,5 +432,20 @@ func TestASubagentsDialogSaysWhoAsks(t *testing.T) {
 	act := Summarize(evs, Options{Now: base.Add(2 * time.Second)})
 	if act.Phrase != "subagent (general-purpose) waiting for approval — running `rm -f out/*`" || act.Tool != "Bash" || act.Health != HealthWaiting {
 		t.Errorf("phrase = %q tool = %q health = %q", act.Phrase, act.Tool, act.Health)
+	}
+}
+
+// "was subagent finished" read as noise on the phone (2026-11-29): an idle
+// session whose subagent reported back is done.
+func TestIdlePhrase(t *testing.T) {
+	for in, want := range map[string]string{
+		SubagentBackPhrase:  "done",
+		"subagent finished": "done",
+		"editing main.go":   "was editing main.go",
+		"":                  "",
+	} {
+		if got := IdlePhrase(in); got != want {
+			t.Errorf("IdlePhrase(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

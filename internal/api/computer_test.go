@@ -38,6 +38,8 @@ var computerMayAlso = map[string]bool{
 	"GET /v1/projects/{id}/cleanup": true, "POST /v1/projects/{id}/cleanup": true, "POST /v1/projects/{id}/cleanup/restore": true,
 	"GET /v1/projects/scan": true, "POST /v1/projects/merge": true, "POST /v1/projects/{id}/split": true,
 	"POST /v1/secrets/receive": true,
+	// Git and forge sign-ins the owner's other computer brought (ADR-113).
+	"POST /v1/setup/carry": true, "POST /v1/setup/carry/remove": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
 	"GET /v1/telegram/hub": true, "POST /v1/telegram/hub/messages": true, "GET /v1/telegram/hub/presses": true,
 	"POST /v1/telegram/hub/results": true, "POST /v1/telegram/hub/handover": true,
@@ -54,10 +56,14 @@ var neverAComputer = []string{
 	"POST /v1/github/connect", "PUT /v1/agents/custom",
 	"POST /v1/subscriptions", "GET /v1/machines", "GET /v1/machines/sessions", "POST /v1/machines", "PATCH /v1/machines/{id}", "DELETE /v1/machines/{id}",
 	"GET /v1/machines/secrets", "POST /v1/machines/{id}/secrets", "GET /v1/secrets/received",
+	// Bringing sign-ins (ADR-113): the sending side is the machine's own.
+	"GET /v1/machines/{id}/carry", "POST /v1/machines/{id}/carry", "POST /v1/machines/{id}/carry/remove",
 	// Join keys (ADR-108): a computer that could mint one could add controllers here.
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
 	// A server's setup script holds a join key (ADR-109).
 	"POST /v1/machines/server-script", "POST /v1/machines/server-ssh",
+	// A ready server's order holds one too (ADR-114).
+	"POST /v1/machines/server-order", "GET /v1/machines/server-orders", "DELETE /v1/machines/server-orders/{id}",
 }
 
 // pairedComputer adds to ps a computer that redeemed a code for one and,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -72,7 +73,9 @@ type Engine struct {
 	// left (Settings → Memory between sessions), which is how memories reach
 	// agents. Nil reads as off.
 	HandoffOn func() bool
-	Runner    Runner
+	// RecallOn reports whether prompts bring matching memories (ADR-111).
+	RecallOn func() bool
+	Runner   Runner
 
 	mu      sync.Mutex
 	running bool
@@ -88,6 +91,10 @@ type Engine struct {
 	stopped chan struct{}
 	// cur is the reader the running wake reads with; picked as it starts.
 	cur *Pick
+	// mcp is the last count of sessions that called Caprock's tools, made
+	// at mcpAt (use.go).
+	mcp   []store.BrainMCPAgent
+	mcpAt time.Time
 }
 
 // Wait blocks until the loop Start began has returned, after its context
@@ -148,6 +155,7 @@ func (e *Engine) Start(ctx context.Context) {
 			case <-t.C:
 			case <-kick:
 			}
+			e.JudgeUse(ctx)
 			n, err := e.Wake(ctx)
 			if err != nil && ctx.Err() == nil {
 				e.log().Warn("second brain: a wake failed", "component", "brain", "err", err)
@@ -195,7 +203,8 @@ func (e *Engine) Kick() {
 
 // Wake reads up to Batch sessions, if the extraction may run, and returns
 // how many calls it made. With no session waiting it re-tags memories that
-// have no keywords instead (retag.go). One wake at a time.
+// have no keywords instead (retag.go), then, at night on an idle machine,
+// reads older memories for names (names.go). One wake at a time.
 func (e *Engine) Wake(ctx context.Context) (int, error) {
 	// A read while migration 0073's move runs would move a session's cursor
 	// past its older turns before they are back.
@@ -248,7 +257,11 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 			return read, err
 		}
 		tagged, err := e.retag(ctx, e.batch()-read)
-		return read + tagged, err
+		if err != nil || read+tagged >= e.batch() {
+			return read + tagged, err
+		}
+		named, err := e.names(ctx, e.batch()-read-tagged)
+		return read + tagged + named, err
 	}
 	read := 0
 	for _, c := range cands {
@@ -462,11 +475,33 @@ func chunk(ctx context.Context, q store.Querier, c store.BrainCandidate, topics 
 		return Input{}, 0, err
 	}
 	in := BuildInputKnown(c.Project, topics, known, passages)
+	// What other projects keep about the names this chunk holds, so a read
+	// can link across projects (ADR-112). The chunk is the same either
+	// way: the listing is not counted against MaxInputChars.
+	cross, err := store.BrainCrossFor(ctx, q, passageText(in.Passages), c.Project)
+	if err != nil {
+		return Input{}, 0, err
+	}
+	if len(cross.Entities) > 0 {
+		known.Cross = cross
+		in = BuildInputKnown(c.Project, topics, known, passages)
+	}
 	through := c.MaxEventID
 	if (in.Cut || len(passages) >= passagesPerRead) && in.Through > c.Cursor && in.Through < c.MaxEventID {
 		through = in.Through
 	}
 	return in, through, nil
+}
+
+// passageText is what a chunk's passages say, joined, for finding the
+// names it holds.
+func passageText(ps []store.BrainPassage) string {
+	var b strings.Builder
+	for _, p := range ps {
+		b.WriteString(p.Text)
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // readSession reads the next chunk of one session: skips it when there is
@@ -572,7 +607,7 @@ func (e *Engine) ask(ctx context.Context, c store.BrainCandidate, in Input, run 
 			return err
 		}
 		runID = id
-		added, skipped, err = keep(ctx, q, id, c, in, res.Memories, run.FinishedAt)
+		added, skipped, err = keep(ctx, q, id, c, in, res.Memories, res.Entities, run.FinishedAt)
 		if err != nil {
 			return err
 		}
@@ -648,10 +683,10 @@ const dupScan = 300
 // one still invalid after that is left out and counted in skipped, as is a
 // topic the store refuses; a project the store refuses leaves the memories
 // in no project. Only a database failure fails the read.
-func keep(ctx context.Context, q store.Querier, runID int64, c store.BrainCandidate, in Input, mems []Memory, now int64) (added []store.BrainNode, skipped int, err error) {
+func keep(ctx context.Context, q store.Querier, runID int64, c store.BrainCandidate, in Input, mems []Memory, ents []Entity, now int64) (added []store.BrainNode, skipped int, err error) {
 	passages := in.Passages
-	if len(mems) > 8 {
-		mems = mems[:8]
+	if len(mems) > MaxMemories {
+		mems = mems[:MaxMemories]
 	}
 	existing, err := store.BrainRecentMemories(ctx, q, c.Project, dupScan)
 	if err != nil {
@@ -789,8 +824,87 @@ func keep(ctx context.Context, q store.Querier, runID int64, c store.BrainCandid
 			}
 		}
 	}
+	if err := keepEntities(ctx, q, runID, ents, mems, ids, now); err != nil {
+		return nil, 0, err
+	}
 	return added, skipped, nil
 }
+
+// keepEntities stores the names a read gave (ADR-112), each found by its
+// name or an alias or made, and links every memory of the answer that
+// mentions it — named by index, or whose title, summary or keywords hold
+// one of its names as a whole word — with a mentions edge. An entity is
+// kept even when the read kept no memory. One the store refuses, one on
+// the stop-list and one of an unknown type are left out.
+func keepEntities(ctx context.Context, q store.Querier, runID int64, ents []Entity, mems []Memory, ids []int64, now int64) error {
+	if len(ents) == 0 {
+		return nil
+	}
+	if len(ents) > MaxEntities {
+		ents = ents[:MaxEntities]
+	}
+	ix, err := store.LoadBrainEntityIndex(ctx, q)
+	if err != nil {
+		return err
+	}
+	docs := make([]string, len(mems))
+	for i, m := range mems {
+		if ids[i] != 0 {
+			docs[i] = store.FoldSearch(m.Title + "\n" + m.Summary + "\n" + strings.Join(m.Keywords, ", "))
+		}
+	}
+	for _, en := range ents {
+		en.Type = strings.ToLower(strings.TrimSpace(en.Type))
+		if entityStopped(en.Name) {
+			continue
+		}
+		id, _, err := ix.Keep(ctx, q, store.BrainNamedEntity{Name: en.Name, Type: en.Type, Aliases: en.Aliases, What: en.What}, runID, now)
+		if errors.Is(err, store.ErrBrainInvalid) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		names := ix.Names(id)
+		for i := range mems {
+			if ids[i] == 0 {
+				continue
+			}
+			named := slices.Contains(en.Memories, i)
+			for _, n := range names {
+				if named {
+					break
+				}
+				named = store.BrainNamesText(docs[i], n)
+			}
+			if named {
+				if err := store.LinkBrain(ctx, q, ids[i], id, store.EdgeMentions, 1, now); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// entityStop are names a read never keeps as an entity: languages,
+// libraries and the common tools of writing code, which every session
+// names, and the roles of the people in one. Folded (store.NormTitle).
+var entityStop = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Split(`go|golang|python|javascript|typescript|java|kotlin|swift|rust|ruby|php|c|c++|c#|sql|html|css|json|yaml|markdown|bash|zsh|shell|`+
+		`react|vue|svelte|angular|next.js|nextjs|vite|tailwind|tailwind css|node|node.js|nodejs|npm|pnpm|yarn|bun|deno|git|github|gitlab|`+
+		`sqlite|postgres|postgresql|mysql|redis|docker|kubernetes|linux|macos|windows|ios|android|vs code|vscode|xcode|homebrew|brew|`+
+		`claude|claude code|codex|chatgpt|user|the user|owner|the owner|agent|the agent|assistant|me|i|we`, "|") {
+		if w = store.NormTitle(w); w != "" {
+			m[w] = true
+		}
+	}
+	return m
+}()
+
+// entityStopped reports whether a name is on the stop-list.
+func entityStopped(name string) bool { return entityStop[store.NormTitle(name)] }
 
 // titleWords is how many of a summary's first words a memory with no title
 // is given as one.
@@ -992,6 +1106,12 @@ type Status struct {
 	// Retag is the re-tag's progress while memories without keywords wait
 	// for it and it is on.
 	Retag *Retag `json:"retag,omitempty"`
+	// Names is the names backfill's progress while memories wait for it and
+	// the extraction is on (names.go); NamesOn its own switch.
+	Names   *Names `json:"names,omitempty"`
+	NamesOn bool   `json:"names_on"`
+	// Use is the last week's use of what 2nd Brain brought sessions (use.go).
+	Use Use `json:"use"`
 	// Exclude is the folders whose sessions are never read (Settings →
 	// Second Brain), in the store's path form; [] when none.
 	Exclude []string `json:"exclude"`
@@ -1034,6 +1154,16 @@ type Handoff struct {
 	Memories24h int  `json:"memories_24h"`
 	Sessions    int  `json:"sessions"`
 	Memories    int  `json:"memories"`
+	// RecallOn is whether a prompt naming something 2nd Brain knows brings
+	// the memories it names (ADR-111); Prompts24h and PromptMemories24h,
+	// Prompts and PromptMemories how many prompts did, and how many
+	// memories they brought, in the last 24 hours and in all
+	// (brain_injections, migration 0098).
+	RecallOn          bool `json:"recall_on"`
+	Prompts24h        int  `json:"prompts_24h"`
+	PromptMemories24h int  `json:"prompt_memories_24h"`
+	Prompts           int  `json:"prompts"`
+	PromptMemories    int  `json:"prompt_memories"`
 }
 
 // The kinds of catch-up, as CatchUp.Kind names them.
@@ -1222,7 +1352,10 @@ func (e *Engine) Status(ctx context.Context) Status {
 			st.CatchUp = cu
 		}
 		st.Retag = e.retagStatus(ctx)
+		st.Names = e.namesStatus(ctx)
 	}
+	st.NamesOn = c.NamesOn()
+	st.Use = e.useStatus(ctx)
 	if runs, err := store.LastBrainRuns(ctx, e.Store.DB(), 5); err == nil {
 		st.Recent = runs
 	}
@@ -1247,6 +1380,11 @@ func (e *Engine) measure(ctx context.Context, st *Status) {
 	}
 	st.Handoff.Sessions24h, st.Handoff.Memories24h, _ = store.BrainHandedSince(ctx, db, day)
 	st.Handoff.Sessions, st.Handoff.Memories, _ = store.BrainHandedSince(ctx, db, 0)
+	if e.RecallOn != nil {
+		st.Handoff.RecallOn = e.RecallOn()
+	}
+	st.Handoff.Prompts24h, st.Handoff.PromptMemories24h, _ = store.BrainRecalledSince(ctx, db, day)
+	st.Handoff.Prompts, st.Handoff.PromptMemories, _ = store.BrainRecalledSince(ctx, db, 0)
 	st.Automation24h, _ = store.BrainAutomationSince(ctx, db, day)
 	st.Agents24h = []store.BrainAgentRead{}
 	if a, err := store.BrainAgentsSince(ctx, db, day); err == nil {

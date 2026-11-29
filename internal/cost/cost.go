@@ -88,8 +88,16 @@ func (m Model) ForPrompt(prompt int64) Model {
 	return out
 }
 
+// Schema is the pricing table's format version this reader understands
+// (ADR-116). It moves only when a field is removed or changes meaning; a new
+// field is added under the same schema, and readers ignore fields they do
+// not know. A table with no schema is from before the field and is schema 1.
+const Schema = 1
+
 // Table is the parsed pricing table.
 type Table struct {
+	// Schema is the file's format version; see the Schema constant.
+	Schema    int      `json:"schema,omitempty"`
 	Version   string   `json:"version"`
 	Source    string   `json:"source"`
 	FetchedAt string   `json:"fetched_at"`
@@ -133,6 +141,12 @@ func Parse(b []byte) (*Table, error) {
 	var t Table
 	if err := json.Unmarshal(b, &t); err != nil {
 		return nil, fmt.Errorf("parse pricing table: %w", err)
+	}
+	if t.Schema == 0 {
+		t.Schema = 1
+	}
+	if t.Schema > Schema {
+		return nil, fmt.Errorf("pricing table is schema %d; this Caprock reads schema %d and older (upgrade Caprock)", t.Schema, Schema)
 	}
 	if t.Version == "" {
 		return nil, errors.New("pricing table has no version")

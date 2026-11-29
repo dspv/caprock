@@ -87,19 +87,9 @@ const releaseBaseEnv = "CAPROCK_TEST_RELEASE_BASE"
 // GitHub, which the release check already talks to (rule 4: no new
 // destination), on this click.
 func (a *joinAdapter) NewServerScript(ctx context.Context, req api.ServerScriptRequest) (api.ServerScript, error) {
-	ver := a.d.opt.Version
-	if !serverscript.IsRelease(ver) {
-		if err := a.d.upd.Check(ctx, true); err != nil {
-			return api.ServerScript{}, fmt.Errorf("%w: this is a development build, and the latest release could not be read: %w", api.ErrNoRelease, err)
-		}
-		ver = a.d.upd.Status(true, ver).Latest
-	}
-	ver = strings.TrimPrefix(ver, "v")
-	base := os.Getenv(releaseBaseEnv)
-	hc := &http.Client{Timeout: 20 * time.Second}
-	rel, err := serverscript.FetchRelease(ctx, hc, base, ver)
+	rel, base, err := a.d.serverRelease(ctx)
 	if err != nil {
-		return api.ServerScript{}, fmt.Errorf("%w: %w", api.ErrNoRelease, err)
+		return api.ServerScript{}, err
 	}
 	k, err := a.mgr().NewServer()
 	if err != nil {
@@ -119,6 +109,28 @@ func (a *joinAdapter) NewServerScript(ctx context.Context, req api.ServerScriptR
 	}
 	a.d.log.Info("a server's setup script was made", "component", "peers", "version", rel.Version, "signed", rel.Signed, "ssh_key", req.SSHKey)
 	return api.ServerScript{JoinState: k.JoinState, Script: script, Version: rel.Version, Signed: rel.Signed}, nil
+}
+
+// serverRelease is the release a server's script installs, read from GitHub
+// (or releaseBaseEnv) on the click that makes the script: this computer's own
+// version, or the latest release for a development build. base is the
+// download address the script is to use ("" for GitHub's).
+func (d *Daemon) serverRelease(ctx context.Context) (serverscript.Release, string, error) {
+	ver := d.opt.Version
+	if !serverscript.IsRelease(ver) {
+		if err := d.upd.Check(ctx, true); err != nil {
+			return serverscript.Release{}, "", fmt.Errorf("%w: this is a development build, and the latest release could not be read: %w", api.ErrNoRelease, err)
+		}
+		ver = d.upd.Status(true, ver).Latest
+	}
+	ver = strings.TrimPrefix(ver, "v")
+	base := os.Getenv(releaseBaseEnv)
+	hc := &http.Client{Timeout: 20 * time.Second}
+	rel, err := serverscript.FetchRelease(ctx, hc, base, ver)
+	if err != nil {
+		return serverscript.Release{}, "", fmt.Errorf("%w: %w", api.ErrNoRelease, err)
+	}
+	return rel, base, nil
 }
 
 // serverScriptDir holds the scripts I already have a server writes: one

@@ -79,6 +79,156 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — unreleased: 2nd Brain reaches every agent (ADR-115)
+
+Each agent Caprock starts gets the 2nd Brain preamble and the `caprock` MCP
+server through its own documented per-launch mechanism: Claude Code
+`--mcp-config`, Codex `-c mcp_servers.caprock…`, Gemini CLI a system
+settings file of Caprock's own (with SessionStart and BeforeAgent hooks,
+so Gemini also gets prompt recall), OpenCode `OPENCODE_CONFIG_CONTENT`
+(preamble as an instructions file), Hermes `HERMES_EPHEMERAL_SYSTEM_PROMPT`
+(which also carries a project's instructions now), Grok `--rules`, Cursor
+its `sessionStart` hook's `additional_context` once its hooks are on.
+Connect also covers Gemini CLI, Grok Build and Cursor (`~/.cursor/mcp.json`,
+merged). The chat composer does not add memories to typed text (ADR-115
+says why). Codex, OpenCode, Grok, Hermes and Cursor get no per-prompt
+recall: no documented per-launch hook that can add context.
+
+**Open:** every new reply shape and flag was built from the CLIs' docs
+(read 2026-11-29) and tested against fakes; none was run against a real
+`claude --mcp-config`, Codex `-c mcp_servers`, Gemini CLI hooks, OpenCode 1
+or 2 inline config, Hermes's ephemeral prompt or Cursor's sessionStart
+answer. Cursor and Grok also read Claude Code's `~/.claude/settings.json`
+hooks; how Caprock's Claude Code shim behaves inside them is not measured.
+
+### 2026-11-29 — unreleased: names backfill for older memories; whether agents used what 2nd Brain brought
+
+The names backfill (ADR-112, amended): the memories up to the newest at
+migration 0100 with no `mentions` edge are sent 40 at a time for the
+entities they name (`internal/brain/names.go`, `store/brainnames.go`),
+kept and merged as a read's, with `brain_runs` rows `caprock:names` as
+its cursor; only in a wake with no session waiting, after the re-tag,
+01:00–06:00 local, no session active for 10 minutes, and with room left
+under the limit above the reads' busiest day of the week. Status
+`names`, switch `names_on` (Settings → *Find names in older memories*).
+Use (ADR-111, amended): handoff memories are `brain_injections` rows of
+kind `handoff`; every row is judged after its turn
+(`store.JudgeBrainInjections`: `get_memory` id, `search_memories` name or
+keyword, quoted answer; nothing the user typed counts); status `use`
+counts the week and, per agent, sessions that called Caprock's tools; the
+tokens card has one line for it. Tested in go test with fixtures and a
+fake reader, vitest for the lines. **Open:** not run against a real reader
+or a real brain, so the tokens per batch are the ADR's estimate and the
+quoted signal's precision is unmeasured.
+
+### 2026-11-29 — 0.205.0: a linked computer sets itself up; a ready server joins by itself
+
+A minor release. A linked computer's page runs its installs by itself and
+brings this Mac's Git name and email and GitHub and GitLab CLI sign-ins over
+the end-to-end link, on by default in Settings → Computers and removable there
+(ADR-113); the server script adds the GitHub and GitLab CLIs; agent sign-ins
+and the bypass consent are the only clicks left. And a ready server
+(ADR-114):
+Settings → Computers → Add a computer → **Get a ready server** (24 GB $39,
+48 GB $59 a month): the daemon makes an order and a 24-hour key kept across
+restarts, registers the order and its setup script with caprock.dev, and
+opens Stripe; the site's webhook creates the Contabo server with that script
+as its user data and deletes it after the create; the laptop shows the
+order's progress until the server joins, then it is an ordinary computer
+with *stops on <date>* once cancelled. The blank server by email stays only
+for a payment without an order. Built and tested end to end against
+stand-ins (smoke test with a daemon restart); the site's `SERVERS_ENABLED`
+is off, and Contabo's handling of the user data and a real order are not
+yet seen. Site half: caprock-web `feat/ready-server-invisible`.
+
+### 2026-11-29 — 0.204.0: one agent sees the fleet, Mail unsubscribes, recall on names only
+
+A minor release. Five read-only MCP tools let one agent see every session
+across projects: whoami, fleet, project_state, limits and session_plan.
+Caprock Mail offers Unsubscribe on a mailing list's letter, one-click where
+the sender supports it, only on the user's click and after an in-page confirm.
+Prompt recall fires on names only and never on text the harness injected, and
+drops a memory far weaker than the best. The sidebar's weekly-limit bar lands
+on open Plan limits; a linked computer's Set up list folds its done steps; a
+session idle after its subagent reads "done". A session resumed under its own
+id the moment its previous run ended no longer reads as exited, and a Red Hat
+server's setup no longer stops when Cisco's openh264 mirror is down.
+
+### 2026-11-28 — 0.203.0: Second Brain reaches every session
+
+A minor release. Every Claude Code session now starts with a short note that it
+runs in Caprock and that 2nd Brain is one memory across every project, to be
+searched before a name is called unknown; Codex and Grok launches get the same
+note, and the MCP instructions and tool descriptions say when to search. A
+prompt that names something 2nd Brain knows brings up to three matching
+memories from any project, inside a 400 ms budget and silent past it (ADR-111,
+switch in Settings). Search says when it found only near spellings, an unknown
+project is an error, and cost says when part of it is unpriced. 2nd Brain keeps
+people, products and companies with their spellings (ADR-112), reads a pasted
+document up to 12,000 characters, links a read to other projects' memories, and
+finds a Latin keyword from a Cyrillic query. The MCP tools are a guarded
+contract: they change by addition only.
+
+### 2026-11-28 — unreleased: 2nd Brain remembers names, keeps long pastes, finds Cyrillic queries (ADR-112)
+
+Stacked on prompt recall. A read's answer gains `entities` (name, type,
+aliases, what, memories), stored as person or topic nodes — or the project
+node of that name — with `entity_type` and aliases as keywords, linked by
+the new edge `mentions` (migration 0099, `internal/store/brainentities.go`,
+`brain.keepEntities`); kept even from a read with no memory, behind a short
+stop-list of tools and roles. Prompt recall triggers on aliases. A prompt is
+clipped at 12,000 characters, a read keeps up to 15 memories, keywords carry
+proper names as written and in Latin letters. A chunk naming a known entity
+is shown up to 12 of other projects' memories about it, linkable by id
+(`store.BrainCrossFor`). Search looks for a Cyrillic word's Latin forms and
+the search column carries them (fold version 2, `braintranslit.go`). Tested
+in go test with fixtures (an alias merges, a Cyrillic query finds Latin
+keywords, a read is shown another project's memory, a malformed entity
+costs nothing). **Open:** not tried with a real reader, so entity quality
+and the per-read tokens are unmeasured (ADR-112 gives an estimate); no
+backfill of entities from existing memories; the screens do not show
+`entity_type` yet.
+
+### 2026-11-28 — unreleased: a prompt that names something 2nd Brain knows brings it (ADR-111)
+
+Stacked on the preamble above. Claude Code's `UserPromptSubmit` now waits
+for an answer (shim budget 400ms, daemon deadline 150ms): a prompt naming,
+whole, a rare memory keyword, project, or linked person or topic (at most 25
+memories carry it) gets up to three of those memories as
+`additionalContext`, one per source session, another project's first, in
+600 runes, each memory and name once per session and at most 8 prompts a
+session (`internal/store/brainrecall.go`, `internal/daemon/recall.go`). The
+vocabulary is held in the daemon and rebuilt on `brain` frames. Every
+injection is a `brain_injections` row (migration 0098), counted in the 2nd
+Brain status's `handoff`; the handoff holdout's held-back group gets none;
+Settings → Memory between sessions → *Bring matching memories into my
+prompts* (on by default). Tested with fixtures in go test (a caprock prompt
+naming VoxDei gets zen-onboard-1's findings; "Werk" and "work" get nothing;
+once per session across a restart; a slow daemon is silence inside the
+budget). **Open: the reply's shape is not yet checked against a real
+`claude`** — one `UserPromptSubmit` in a live session naming a known
+memory, then confirm the model saw the text (ask it to quote the header).
+
+### 2026-11-28 — unreleased: every session knows 2nd Brain and trusts its search (ADR-063, ADR-078 amended)
+
+An agent answered "never heard of" a product 2nd Brain held from another
+project, and a search for "Werk" returned 180 near spellings of "work" that
+read as hits. Every new Claude Code session now opens with
+`store.BrainPreamble` (one shared memory, search it first, the tool names),
+also with no history, in the holdout's held-back group and alone after
+`/clear` and compaction (`internal/daemon/handoff.go`); Codex and Grok get it
+after the project's instructions (`internal/agents/agents.go`). The MCP
+server's instructions are that rule and each tool says when to call it;
+the graph read's search gained `matched` per memory and `term_hits` per word
+(`internal/store/brainsearch.go`), which `search_memories` carries as
+`match`, `matched_words`, `term_matches` and a hint for a word with no exact
+match; an unknown project is an error naming the known ones; `cost` carries
+`pricing_version` and `partial`. `internal/mcp/testdata/contract.json` and
+`TestMCPContract` hold the tools to additive change. Tested in go test
+against the in-memory store and the daemon's API; not yet tried with a real
+`claude`, `codex` or `grok`, so whether the agents follow the preamble is not
+measured.
+
 ### 2026-11-28 — 0.202.0: Talks, a server that is Caprock-native, a remote tab like a local one
 
 A minor release. Talks (ADR-110): two people link their Caprocks with one

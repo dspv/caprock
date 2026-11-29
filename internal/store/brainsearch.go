@@ -31,10 +31,11 @@ import (
 
 // metaBrainSearchFold is the FoldSearch version the search column was last
 // written with. Changing brainSearchFold re-folds every node on the next
-// open, so a change to the folding reaches rows written before it.
+// open, so a change to the folding reaches rows written before it. "2"
+// (2026-11-28) adds the Latin spelling of Cyrillic words (brainTranslit).
 const (
 	metaBrainSearchFold = "brain_search_fold"
-	brainSearchFold     = "1"
+	brainSearchFold     = "2"
 )
 
 // FoldSearch folds text for matching: compatibility-decomposed (NFKD, so a
@@ -65,13 +66,25 @@ func foldLine(s string) string {
 	return strings.Join(strings.Fields(FoldSearch(s)), " ")
 }
 
+// docLine is one line of a search document: the text folded, then its
+// Cyrillic words in Latin letters (translitLine), so a query in either
+// script finds it.
+func docLine(s string) string {
+	f := foldLine(s)
+	if l := translitLine(f); l != "" {
+		f += " " + l
+	}
+	return f
+}
+
 // BrainSearchDoc is what brain_nodes.search holds for a node: its folded
 // title, summary and project, one per line, the title first, and its
-// keywords on a fourth line when it has any.
+// keywords on a fourth line when it has any; each line followed by its
+// Cyrillic words in Latin letters.
 func BrainSearchDoc(title, summary, project string, keywords ...string) string {
-	doc := foldLine(title) + "\n" + foldLine(summary) + "\n" + foldLine(project)
+	doc := docLine(title) + "\n" + docLine(summary) + "\n" + docLine(project)
 	if len(keywords) > 0 {
-		doc += "\n" + foldLine(strings.Join(keywords, ", "))
+		doc += "\n" + docLine(strings.Join(keywords, ", "))
 	}
 	return doc
 }
@@ -188,6 +201,13 @@ func brainQueryTerms(q string) []brainTerm {
 			alts = []string{w}
 		} else if alts[0] != w {
 			alts = append([]string{w}, slices.DeleteFunc(slices.Clone(alts), func(a string) bool { return a == w })...)
+		}
+		// A Cyrillic word is looked for in Latin letters too, weighing
+		// what a synonym does.
+		for _, l := range brainTranslit(w) {
+			if utf8.RuneCountInString(l) >= 3 && !slices.Contains(alts, l) {
+				alts = append(alts, l)
+			}
 		}
 		out = append(out, brainTerm{word: w, alts: alts})
 	}
@@ -352,25 +372,51 @@ type brainHit struct {
 	created    int64
 	// levels is what each term weighed where it matched, before its IDF.
 	levels []float64
+	// closeAt[i] is true when term i matched only close, and near[i] the
+	// word it matched then ("" for a match through a linked name); both nil
+	// for a memory every matched term found exactly.
+	closeAt []bool
+	near    []string
+}
+
+// setClose records that term i matched only close, through word t.
+func (h *brainHit) setClose(i, n int, t string) {
+	if h.closeAt == nil {
+		h.closeAt, h.near = make([]bool, n), make([]string, n)
+	}
+	h.closeAt[i], h.near[i] = true, t
+	h.close = true
+}
+
+// matched is the words a hit matched, in the terms' order: a term's own word
+// for an exact match, the near word for a close one.
+func (h brainHit) matched(terms []brainTerm) []string {
+	var out []string
+	for i, l := range h.levels {
+		switch {
+		case l == 0:
+		case h.closeAt != nil && h.closeAt[i]:
+			if h.near[i] != "" && !slices.Contains(out, h.near[i]) {
+				out = append(out, h.near[i])
+			}
+		case !slices.Contains(out, terms[i].word):
+			out = append(out, terms[i].word)
+		}
+	}
+	return out
 }
 
 // brainMatcher scores a memory's search document against the query's terms.
 type brainMatcher struct {
 	terms []brainTerm
-	// words are the terms' own words, for the close pass.
-	words []string
 	// linked[i] holds the memories linked to an entity whose name contains
-	// word i; closeLinked[i] those linked to one with a close match of it.
+	// term i; closeLinked[i] those linked to one with a close match of it.
 	linked, closeLinked []map[int64]bool
-	// edits[i] is how far a close match of word i may be; nil outside the
-	// close pass.
-	edits []int
-	runes [][]rune
-	// pieces[i] are the pieces of word i that nearIn looks for.
-	pieces [][]string
-	// seen[i] remembers, for each distinct word compared with word i,
-	// whether it is close, so each is compared once per search.
-	seen []map[string]bool
+	// near[i] are the words a close match of term i is looked for by: its
+	// own word and, for a Cyrillic one, its Latin spellings
+	// (brainTranslit); nil outside the close pass, empty for a term with
+	// none of four letters or more.
+	near [][]*closeWord
 	// compared counts the comparisons, against brainCloseVocab.
 	compared int
 	ed       editDistance
@@ -378,17 +424,42 @@ type brainMatcher struct {
 	used map[string]bool
 }
 
-// isNear reports whether token t is a close match of word i.
-func (m *brainMatcher) isNear(i int, t string) bool {
-	if v, ok := m.seen[i][t]; ok {
+// closeWord is one word a close match is looked for by.
+type closeWord struct {
+	word string
+	// edits is how far a close match may be; runes the word's.
+	edits int
+	runes []rune
+	// pieces are what nearIn looks for.
+	pieces []string
+	// seen remembers, for each distinct word compared with this one,
+	// whether it is close, so each is compared once per search.
+	seen map[string]bool
+}
+
+func newCloseWord(w string) *closeWord {
+	if strings.Contains(w, " ") {
+		return nil
+	}
+	c := &closeWord{word: w, edits: brainMaxEdits(w), runes: []rune(w), seen: map[string]bool{}}
+	if c.edits == 0 {
+		return nil
+	}
+	c.pieces = brainPieces(c.runes, c.edits)
+	return c
+}
+
+// isNear reports whether token t is a close match of c.
+func (m *brainMatcher) isNear(c *closeWord, t string) bool {
+	if v, ok := c.seen[t]; ok {
 		return v
 	}
 	if m.compared >= brainCloseVocab {
 		return false
 	}
 	m.compared++
-	v := t != m.words[i] && len(t) >= 3 && m.ed.close(m.runes[i], t, m.edits[i])
-	m.seen[i][t] = v
+	v := t != c.word && len(t) >= 3 && m.ed.close(c.runes, t, c.edits)
+	c.seen[t] = v
 	return v
 }
 
@@ -400,18 +471,20 @@ func (m *brainMatcher) isNear(i int, t string) bool {
 // that straddles the first cut. strings.Index finds pieces far faster than
 // splitting every memory into words.
 func (m *brainMatcher) nearIn(i int, s string) (string, bool) {
-	for _, p := range m.pieces[i] {
-		for from := 0; from < len(s); {
-			j := strings.Index(s[from:], p)
-			if j < 0 {
-				break
+	for _, c := range m.near[i] {
+		for _, p := range c.pieces {
+			for from := 0; from < len(s); {
+				j := strings.Index(s[from:], p)
+				if j < 0 {
+					break
+				}
+				j += from
+				a, b := tokenAround(s, j, j+len(p))
+				if t := s[a:b]; m.isNear(c, t) {
+					return t, true
+				}
+				from = b
 			}
-			j += from
-			a, b := tokenAround(s, j, j+len(p))
-			if t := s[a:b]; m.isNear(i, t) {
-				return t, true
-			}
-			from = b
 		}
 	}
 	return "", false
@@ -517,30 +590,31 @@ func (m *brainMatcher) match(id int64, doc string) (levels []float64, ok bool) {
 
 // matchClose weighs, for a document no term matched exactly, each term of
 // four letters or more by a close match of its own word.
-func (m *brainMatcher) matchClose(id int64, doc string) (levels []float64, ok bool) {
+// near[i] is the word that matched term i ("" through a linked name).
+func (m *brainMatcher) matchClose(id int64, doc string) (levels []float64, near []string, ok bool) {
 	heavy, light := brainDocFields(doc)
 	for i := range m.terms {
-		if m.edits[i] == 0 {
+		if len(m.near[i]) == 0 {
 			continue
 		}
-		s := 0.0
+		s, w := 0.0, ""
 		if t, hit := m.nearIn(i, heavy[0]+"\n"+heavy[1]); hit {
-			s = brainWeightCloseTitle
+			s, w = brainWeightCloseTitle, t
 			m.used[t] = true
 		} else if t, hit := m.nearIn(i, light[0]+"\n"+light[1]); hit {
-			s = brainWeightClose
+			s, w = brainWeightClose, t
 			m.used[t] = true
 		} else if m.closeLinked[i][id] {
 			s = brainWeightClose
 		}
 		if s > 0 {
 			if levels == nil {
-				levels = make([]float64, len(m.terms))
+				levels, near = make([]float64, len(m.terms)), make([]string, len(m.terms))
 			}
-			levels[i] = s
+			levels[i], near[i] = s, w
 		}
 	}
-	return levels, levels != nil
+	return levels, near, levels != nil
 }
 
 // brainEntityDoc is an entity's id and folded name.
@@ -651,7 +725,7 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 			}
 		}
 	}
-	m := &brainMatcher{terms: terms, words: words, used: map[string]bool{}}
+	m := &brainMatcher{terms: terms, used: map[string]bool{}}
 	if m.linked, err = brainLinkedTo(ctx, q, picked); err != nil {
 		return nil, nil, err
 	}
@@ -725,26 +799,22 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 
 	// The close pass: few exact hits, so look in the rest for words a typo
 	// or an ending away. Each distinct word of theirs is compared once.
-	m.edits = make([]int, len(words))
-	m.runes = make([][]rune, len(words))
-	m.seen = make([]map[string]bool, len(words))
-	m.pieces = make([][]string, len(words))
+	m.near = make([][]*closeWord, len(words))
 	anyEligible := false
 	for i, w := range words {
-		if !strings.Contains(w, " ") {
-			m.edits[i] = brainMaxEdits(w)
+		for _, cand := range append([]string{w}, brainTranslit(w)...) {
+			if c := newCloseWord(cand); c != nil {
+				m.near[i] = append(m.near[i], c)
+			}
 		}
-		m.runes[i] = []rune(w)
-		m.pieces[i] = brainPieces(m.runes[i], m.edits[i])
-		m.seen[i] = map[string]bool{}
-		anyEligible = anyEligible || m.edits[i] > 0
+		anyEligible = anyEligible || len(m.near[i]) > 0
 	}
 	if !anyEligible {
 		return hits, marks, nil
 	}
 	closePicked := make([]map[int64]bool, len(words))
 	for i := range words {
-		if m.edits[i] == 0 {
+		if len(m.near[i]) == 0 {
 			continue
 		}
 		for _, e := range ents {
@@ -764,26 +834,31 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 	for k := range hits {
 		need := false
 		for i, l := range hits[k].levels {
-			need = need || (l == 0 && m.edits[i] > 0)
+			need = need || (l == 0 && len(m.near[i]) > 0)
 		}
 		if !need {
 			continue
 		}
-		levels, ok := m.matchClose(hits[k].id, hitDocs[k])
+		levels, near, ok := m.matchClose(hits[k].id, hitDocs[k])
 		if !ok {
 			continue
 		}
 		for i, l := range levels {
 			if l > 0 && hits[k].levels[i] == 0 {
 				hits[k].levels[i] = l
-				hits[k].close = true
+				hits[k].setClose(i, len(terms), near[i])
 			}
 		}
 		hits[k].rank = rank(hits[k].levels)
 	}
 	for _, c := range rest {
-		if levels, ok := m.matchClose(c.hit.id, c.doc); ok {
-			c.hit.levels, c.hit.close = levels, true
+		if levels, near, ok := m.matchClose(c.hit.id, c.doc); ok {
+			c.hit.levels = levels
+			for i, l := range levels {
+				if l > 0 {
+					c.hit.setClose(i, len(terms), near[i])
+				}
+			}
 			c.hit.rank = rank(levels)
 			hits = append(hits, c.hit)
 		}

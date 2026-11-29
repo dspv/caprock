@@ -471,7 +471,7 @@ func Summarize(events []event.Event, opt Options) Activity {
 			}
 			applyMove(&act, last, opt.Move)
 		} else {
-			act.Phrase = "subagent finished"
+			act.Phrase = SubagentBackPhrase
 			act.Health = HealthWorking
 		}
 	case event.KindPermissionPrompt:
@@ -566,7 +566,7 @@ func Summarize(events []event.Event, opt Options) Activity {
 	// read "working" for those hours with nothing behind it (2026-10-14).
 	if age := now.Sub(last.Ts); act.Health == HealthWorking && (age > idleAfter || age < -futureSkew) {
 		act.Health = HealthIdle
-		act.Phrase = "was " + act.Phrase
+		act.Phrase = IdlePhrase(act.Phrase)
 	}
 	applyNudge(&act, last, lastTool, opt.Nudge, now, idleAfter)
 	// The turn ended but subagents it started in the background still work.
@@ -706,4 +706,22 @@ func repeats(events []event.Event, last *event.Event) int {
 		n++
 	}
 	return n
+}
+
+// SubagentBackPhrase is a session whose subagent just reported back: the main
+// agent has the result and carries on.
+const SubagentBackPhrase = "subagent done, continuing"
+
+// IdlePhrase is what a session that stopped moving was last doing, in the past
+// tense. "was subagent finished" read as noise on the phone (owner,
+// 2026-11-29): a session idle right after its subagent reported back has
+// simply finished.
+func IdlePhrase(phrase string) string {
+	if phrase == "" {
+		return ""
+	}
+	if phrase == SubagentBackPhrase || phrase == "subagent finished" {
+		return "done"
+	}
+	return "was " + phrase
 }

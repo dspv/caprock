@@ -1277,6 +1277,8 @@ export interface Settings {
   memory?: boolean
   /** Share of new sessions (0–50) the handoff is held back from, to measure it. */
   memory_holdout_pct?: number
+  /** Whether a prompt naming something 2nd Brain knows brings the memories it names (ADR-111). */
+  memory_recall?: boolean
   /** Where the folder picker may look. Empty means the home directory. */
   browse_root?: string
   /** Where the Add project sheet starts (its field, a new project, a clone, Browse). Empty: home. */
@@ -1342,6 +1344,8 @@ export interface Settings {
   /** Store older tool calls and results compressed, done while idle
    *  (ADR-093); off unless turned on. */
   compress_tool_output?: boolean
+  /** Bring Git and GitHub/GitLab sign-ins to computers linked here, by themselves (ADR-113); on unless turned off. */
+  carry_sign_ins?: boolean
   /** The desktop app's OS notifications, apart from Telegram's (WP-09):
    *  approval (every "Needs you") on unless turned off. finished is no longer
    *  read: a Done turn raises no OS notification. */
@@ -1870,8 +1874,8 @@ export interface SavedDraft { kind: 'prompt' | 'command'; name: string; text: st
 
 /** Second Brain's node kinds (03-contracts.md § Second Brain): four memories, then three entities. */
 export type BrainKind = 'note' | 'idea' | 'decision' | 'finding' | 'question' | 'topic' | 'person' | 'project'
-/** `supersedes` goes from a newer decision to the older one it replaces. */
-export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes'
+/** `supersedes` goes from a newer decision to the older one it replaces; `mentions` from a memory to a named entity it names. */
+export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes' | 'mentions'
 
 /** One node of Second Brain: a memory, or a topic, person or project it hangs off. */
 export interface BrainNode {
@@ -1899,6 +1903,8 @@ export interface BrainNode {
   keywords?: string[]
   /** The newest memory that supersedes it: it is no longer current. */
   superseded_by?: number
+  /** On an entity a read named: what it is. Its keywords are then its other names. */
+  entity_type?: 'person' | 'product' | 'company' | 'project' | 'service'
 }
 
 export interface BrainEdge { from: number; to: number; kind: BrainEdgeKind; weight: number }
@@ -1944,12 +1950,27 @@ export interface BrainVault {
  id: number; name: string; path: string; agents: boolean; notes: number
  scanned_at?: number; scan_ms: number; error?: string; created_at: number
 }
+
+/** A file a copy of 2nd Brain left alone: edited by the user since Caprock wrote it, or never Caprock's (ADR-117). */
+export interface BrainCopyKept { path: string; why: 'edited' | 'not_caprock' }
+
+/** A copy of 2nd Brain kept as Markdown in a folder the user picked (ADR-117). */
+export interface BrainCopy {
+  id: number; dir: string; subfolder: string; on: boolean; personal: boolean
+  written_at?: number; memories: number; kept: BrainCopyKept[]; error?: string; created_at: number
+}
+
+/** What one write of a copy did. */
+export interface BrainCopyResult {
+  memories: number; index: number; written: number; unchanged: number; removed: number
+  kept: BrainCopyKept[]; ms: number
+}
 export interface BrainNoteSource {
  vault_id: number; vault: string; path: string; title: string; aliases?: string[]; excerpt: string; mtime: number
 }
 /** One agent's registration of `caprock mcp` (GET /v1/mcp/agents, ADR-078). */
 export interface McpAgent {
-  agent: 'claude' | 'codex'
+  agent: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor'
   name: string
   state: 'not_installed' | 'not_connected' | 'connected' | 'different'
   /** What the agent's config starts, when caprock is registered. */
@@ -2040,6 +2061,16 @@ export interface BrainAutoStatus {
   /** The re-tag of memories without keywords, while some wait and it is on:
    * `done` given keywords, `total` that plus those waiting. */
   retag?: { done: number; total: number }
+  /** The names backfill (ADR-112, amended 2026-11-29) while memories wait
+   *  for it and the extraction is on: `done` of `total` memories read for
+   *  names, `found` the entities named, `waiting` why it is not running now
+   *  (`off`, `night`, `busy`, `limit`; absent when it may). It runs between
+   *  `quiet_from` and `quiet_to`, local hours. */
+  names?: BrainNames
+  /** Settings → Find names in older memories; on unless turned off. Absent from an older daemon. */
+  names_on?: boolean
+  /** The last week's use of what 2nd Brain brought sessions. Absent from an older daemon. */
+  use?: BrainUse
   /** Folders whose sessions are never read (Settings → Second Brain); their
    *  projects are left out of the graph, search and the handoff unless opened
    *  by name. `[]` when none; absent from an older daemon. */
@@ -2047,6 +2078,30 @@ export interface BrainAutoStatus {
   /** Sessions started with `automation: true` in the last 24 hours, which
    *  were skipped unread. Absent from an older daemon. */
   automation_24h?: number
+}
+
+/** The names backfill's progress (03-contracts.md § 2nd Brain, *Names backfill*). */
+export interface BrainNames {
+  done: number
+  total: number
+  found: number
+  waiting?: 'off' | 'night' | 'busy' | 'limit' | string
+  quiet_from: number
+  quiet_to: number
+}
+
+/** One kind of injection over the window: how many went, were judged, were used, and their memories. */
+export interface BrainUseKind { injections: number; judged: number; used: number; memories: number; memories_used: number }
+
+/** What prompt recall and the handoff brought in the last 7 days and how
+ *  much agents used, and per agent the sessions that called Caprock's tools. */
+export interface BrainUse {
+  since: number
+  prompt: BrainUseKind
+  handoff: BrainUseKind
+  brought: number
+  used: number
+  mcp_sessions: { agent: string; sessions: number }[]
 }
 
 /** What a catch-up is reading: `backfill` the sessions from before the yes
@@ -2124,6 +2179,13 @@ export interface BrainHandoff {
   memories_24h: number
   sessions: number
   memories: number
+  /** Settings → Bring matching memories into my prompts is on (ADR-111). Absent from an older daemon. */
+  recall_on?: boolean
+  /** Prompts that brought memories, and how many memories, last 24 hours and in all. */
+  prompts_24h?: number
+  prompt_memories_24h?: number
+  prompts?: number
+  prompt_memories?: number
 }
 
 /** The session the extraction is asking claude about (03-contracts.md § Second Brain). */
@@ -2199,6 +2261,8 @@ export interface BrainSettings {
   models?: Partial<Record<Exclude<BrainReaderId, 'claude'>, string>>
   /** The daily limit of reads whose agent reports no tokens. */
   daily_reads?: number
+  /** The names backfill on or off. */
+  names?: boolean
 }
 
 /** What POST /v1/brain/nodes takes: text (or a title), or an assistant note by its event id. */
@@ -3165,6 +3229,13 @@ export const api = {
   patchBrainVault: (id: number, agents: boolean) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}`, { agents }, 'PATCH'),
   refreshBrainVault: (id: number) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}/refresh`, {}),
   removeBrainVault: (id: number) => post<void>(`/v1/brain/vaults/${id}`, {}, 'DELETE'),
+  brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),
+  addBrainCopy: (dir: string, subfolder = '', personal = false) =>
+    post<{ copy: BrainCopy; result: BrainCopyResult }>('/v1/brain/copies', { dir, subfolder, personal }),
+  patchBrainCopy: (id: number, patch: { on?: boolean; personal?: boolean }) =>
+    post<{ copy: BrainCopy; result?: BrainCopyResult }>(`/v1/brain/copies/${id}`, patch, 'PATCH'),
+  writeBrainCopy: (id: number) => post<{ copy: BrainCopy; result: BrainCopyResult }>(`/v1/brain/copies/${id}/write`, {}),
+  removeBrainCopy: (id: number) => post<{ removed: number; kept: BrainCopyKept[] }>(`/v1/brain/copies/${id}`, {}, 'DELETE'),
   brainStatus: () => get<BrainStatus>('/v1/brain/status'),
   /** What the reads spent over the last `days` local days (1–90). */
   brainSpend: (days = 14) => get<BrainSpend>(`/v1/brain/spend?days=${days}`),

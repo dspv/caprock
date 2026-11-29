@@ -97,22 +97,64 @@ func TestASessionOpeningKnownGroundIsHandedIt(t *testing.T) {
 }
 
 // SessionStart also fires on resume, on /clear and after compaction. Only a
-// genuinely new session gets a handoff: a resume already holds the
-// conversation, and re-injecting the same passage after every compaction turns
-// a useful note into noise that grows with the session.
+// genuinely new session gets the passage and the memories: a resume already
+// holds the conversation, and re-injecting the same passage after every
+// compaction turns a useful note into noise that grows with the session.
+// /clear and compaction lost the preamble with the rest, so they get it back,
+// alone; a resume and a fork still hold it.
 func TestOnlyAGenuinelyNewSessionIsHandedAnything(t *testing.T) {
 	now := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
 	for _, source := range []string{"resume", "clear", "compact", "fork", ""} {
 		d := handoffDaemon(t, now)
 		said(t, d, "caprock", strings.Repeat("something substantial was decided here. ", 15), now.Add(-time.Hour))
-		if reply := d.handoff(context.Background(), hookd.Payload{
+		got := contextOf(t, d.handoff(context.Background(), hookd.Payload{
 			HookEventName: "SessionStart", Source: source, Cwd: "/home/u/caprock",
-		}); len(reply) > 0 {
-			t.Errorf("source %q was handed a briefing; only \"startup\" should be", source)
+		}))
+		switch source {
+		case "clear", "compact":
+			if got != store.BrainPreamble {
+				t.Errorf("source %q was handed %q; want the preamble alone", source, got)
+			}
+		default:
+			if got != "" {
+				t.Errorf("source %q was handed a briefing; only \"startup\" should be", source)
+			}
 		}
 	}
 }
 
+// Every new session learns it runs in Caprock and how to search the one
+// memory that spans every project — the agent that answered "never heard of
+// it" about a product Second Brain held from another project had never been
+// told. It comes first, before the passage, and names the tools.
+func TestEveryNewSessionGetsThePreamble(t *testing.T) {
+	now := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
+	d := handoffDaemon(t, now)
+	got := contextOf(t, d.handoff(context.Background(), hookd.Payload{
+		HookEventName: "SessionStart", Source: "startup", Cwd: "/home/u/brand-new",
+	}))
+	if got != store.BrainPreamble {
+		t.Fatalf("a repository with no history: %q", got)
+	}
+	for _, w := range []string{"search_memories", "get_memory", "search_prose", "every project"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("the preamble does not say %q", w)
+		}
+	}
+	if n := utf8.RuneCountInString(store.BrainPreamble); n > 600 {
+		t.Errorf("the preamble is %d runes; it rides on every session, keep it short", n)
+	}
+	said(t, d, "caprock", strings.Repeat("We settled on process liveness rather than a timeout. ", 12), now.Add(-time.Hour))
+	got = contextOf(t, d.handoff(context.Background(), hookd.Payload{
+		HookEventName: "SessionStart", Source: "startup", Cwd: "/home/u/caprock",
+	}))
+	if !strings.HasPrefix(got, store.BrainPreamble+"\n\n") || !strings.Contains(got, "process liveness") {
+		t.Errorf("the preamble, then the passage: %q", got)
+	}
+}
+
+// With nothing worth saying about the repository, a session gets the
+// preamble alone — and nothing at all without a working directory.
 func TestHandoffStaysSilentWhenItHasNothingWorthSaying(t *testing.T) {
 	now := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -151,10 +193,15 @@ func TestHandoffStaysSilentWhenItHasNothingWorthSaying(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := handoffDaemon(t, now)
 			tc.setup(d)
-			if reply := d.handoff(context.Background(), hookd.Payload{
+			got := contextOf(t, d.handoff(context.Background(), hookd.Payload{
 				HookEventName: "SessionStart", Source: "startup", Cwd: tc.cwd,
-			}); len(reply) > 0 {
-				t.Errorf("said something when it should have stayed quiet: %s", reply)
+			}))
+			want := store.BrainPreamble
+			if tc.cwd == "" {
+				want = ""
+			}
+			if got != want {
+				t.Errorf("handed %q, want %q", got, want)
 			}
 		})
 	}
@@ -171,7 +218,7 @@ func TestAHandoffIsBounded(t *testing.T) {
 	got := contextOf(t, d.handoff(context.Background(), hookd.Payload{
 		HookEventName: "SessionStart", Source: "startup", Cwd: "/home/u/caprock",
 	}))
-	if n := len([]rune(got)); n > handoffMaxRunes+300 { // +300 for the framing sentence
+	if n := len([]rune(got)) - utf8.RuneCountInString(store.BrainPreamble); n > handoffMaxRunes+300 { // +300 for the framing sentence
 		t.Fatalf("handoff is %d runes; the passage alone is capped at %d", n, handoffMaxRunes)
 	}
 }
@@ -287,8 +334,10 @@ func TestTheHoldoutRecordsWhoGotTheHandoffAndWhoDidNot(t *testing.T) {
 	if got := contextOf(t, open("lucky", 60)); got == "" {
 		t.Fatal("a roll above the holdout was not handed anything")
 	}
-	if reply := open("control", 10); len(reply) > 0 {
-		t.Fatal("a roll inside the holdout was handed the note anyway")
+	// The holdout governs the passage and the memories; the preamble goes
+	// to both groups, so they still differ by the handoff alone.
+	if got := contextOf(t, open("control", 10)); got != store.BrainPreamble {
+		t.Fatalf("a roll inside the holdout was handed %q; want the preamble alone", got)
 	}
 	// Nothing in this folder: no group at all.
 	if err := store.UpsertSession(ctx, d.store.DB(), "stranger", store.SessionPatch{Cwd: "/home/u/elsewhere"}); err != nil {
@@ -351,7 +400,7 @@ func TestAHandoffCarriesTheRepositorysSecondBrain(t *testing.T) {
 	ctx := context.Background()
 	said(t, d, "caprock", strings.Repeat("We settled on process liveness rather than a timeout. ", 12), now.Add(-2*time.Hour))
 	start := hookd.Payload{HookEventName: "SessionStart", Source: "startup", Cwd: "/home/u/caprock"}
-	if got := contextOf(t, d.handoff(ctx, start)); strings.Contains(got, "2nd Brain") {
+	if got := contextOf(t, d.handoff(ctx, start)); strings.Contains(got, "2nd Brain for this repository") || strings.Contains(got, "Also kept") {
 		t.Fatalf("an empty brain adds nothing: %q", got)
 	}
 	keep := func(kind, title, project string, pinned bool, at int64) {
@@ -367,10 +416,10 @@ func TestAHandoffCarriesTheRepositorysSecondBrain(t *testing.T) {
 	}
 	keep("idea", "Somebody else's idea", "other", false, 100)
 	got := contextOf(t, d.handoff(ctx, start))
-	if !strings.Contains(got, "process liveness") || !strings.Contains(got, "2nd Brain") {
+	if !strings.Contains(got, "process liveness") || !strings.Contains(got, "2nd Brain for this repository") {
 		t.Fatalf("handoff: %q", got)
 	}
-	_, tail, _ := strings.Cut(got, "2nd Brain")
+	_, tail, _ := strings.Cut(got, "2nd Brain for this repository")
 	if !regexp.MustCompile(`\n- #\d+ Keep SQLite in WAL mode`).MatchString(tail) || strings.Index(tail, "Keep SQLite") > strings.Index(tail, "Finding 7") {
 		t.Errorf("the current decision comes first: %q", tail)
 	}
@@ -404,6 +453,12 @@ func TestAHandoffCarriesTheRepositorysSecondBrain(t *testing.T) {
 	sessions, memories, err := store.BrainHandedSince(ctx, d.store.DB(), now.Add(-time.Hour).UnixMilli())
 	if err != nil || sessions != 1 || memories != strings.Count(tail, "\n- ") {
 		t.Errorf("handed: %d sessions, %d memories (%v); the tail lists %d", sessions, memories, err, strings.Count(tail, "\n- "))
+	}
+	// And which, as a handoff injection, so its first turn can be judged.
+	var kind, ids string
+	if err := d.store.DB().QueryRow(`SELECT kind, node_ids FROM brain_injections WHERE session_id = 's-new'`).Scan(&kind, &ids); err != nil ||
+		kind != store.BrainInjectionHandoff || strings.Count(ids, ",")+1 != pick.Count() {
+		t.Errorf("injection %q %q (%v), want %d ids", kind, ids, err, pick.Count())
 	}
 }
 

@@ -27,15 +27,74 @@ Linking computers is free and not counted.
    another computer* → **Join with a key**. It turns on access from
    anywhere there, lets your laptop in (no Allow to press), and says what
    it did and what is next.
-3. **Back on your laptop:** the new computer's page opens by itself. It
-   lists what that computer still needs — Git, agents, sign-ins — each
-   step run there when you click it, and **Send secrets** for the keys you
-   tick. Nothing runs or is sent until you click.
+3. **Back on your laptop:** the new computer's page opens by itself and
+   sets that computer up: it installs what it can there (Git, Node.js, the
+   GitHub and GitLab CLIs, an agent), one step at a time, and brings your
+   laptop's Git name and email and its GitHub and GitLab sign-ins over
+   (below). What only you can do is one short **Needs you** list: an
+   agent's sign-in (one click opens its sign-in page on your laptop) and
+   Claude Code's bypass warning. **Send secrets** sends only the keys you
+   tick.
+
+### Your Git and GitHub/GitLab sign-ins come with you
+
+With Settings → Computers → *Bring my Git and GitHub/GitLab sign-ins to
+computers I link* on (the default), a computer you link gets, through your
+end-to-end encrypted link and nothing else:
+
+- your Git name and email (`user.name`, `user.email` from your global Git
+  config), set there with `git config --global`;
+- the GitHub CLI's sign-in on your laptop (`gh auth token`), handed to the
+  GitHub CLI there (`gh auth login --with-token`, then `gh auth setup-git`
+  so `git push` uses it);
+- the GitLab CLI's sign-in for each host it is signed in to, self-hosted
+  ones included (`glab config get token`), handed to `glab auth login
+  --stdin` there; a token glab keeps in the system keyring is not read;
+- then an SSH key made there (`~/.ssh/id_ed25519`, no passphrase) and added
+  to those accounts (`gh ssh-key add`, GitLab's `user/keys`); an account
+  whose token may not add keys is skipped, and said.
+
+A token goes on the CLI's standard input there and nowhere else: Caprock
+does not store or log it on either computer. The computer's page says what
+was brought, one line each, with **Remove from <name>** for a GitHub or
+GitLab sign-in (signs that CLI out there; it is not brought back by
+itself). Turned off, each is a button on that page. A laptop with no
+GitHub sign-in leaves the GitHub CLI's device code on that page instead.
 
 The key carries no secrets and grants nothing a pasted link and Allow do
 not. While it is open your laptop waits for the new computer at its relay;
 only end-to-end ciphertext passes through. **Cancel** withdraws it. The
 steps below are the same thing by hand, with a link.
+
+## A ready server, from Caprock
+
+The quickest way to a computer that runs agents with your laptop closed:
+Caprock sells one and sets it up for you.
+
+1. **On your laptop:** Settings → Computers → *This is where I work* →
+   **Get a ready server**. Pick 24 GB or 48 GB of memory ($39 or $59 a
+   month) and press **Continue to payment**: Stripe's page opens in your
+   browser.
+2. **Pay.** That is all. Back in Settings → Computers, a row *Your server is
+   being prepared* says where it is — paid, being created, starting,
+   installing Caprock — and once the server joins it is an ordinary computer
+   in the list. Your laptop's Caprock may restart or sleep meanwhile: the
+   server keeps trying to join for 24 hours.
+
+The server is an Ubuntu machine in the EU, set up by the same script as the
+next section's (Git, Node.js, Claude Code, Codex, a headless Chromium, a
+firewall that admits nothing inbound) with SSH off: the way in is Caprock.
+Its root password was random and is kept nowhere. You sign in to your agents
+there from your laptop once it has joined.
+
+What leaves your laptop, and only on that click: caprock.dev receives the
+order's number, the size and the server's setup script, which holds a
+one-time key; it keeps the script encrypted until the server is created and
+deletes it then. While the order is listed, Caprock asks caprock.dev how it
+is going. Your sessions and files never go there. The server runs on our
+hosting account, so we and the hosting company can read what is on it, as
+with any rented server. If the subscription is cancelled, the computer's row
+says on which date it stops; you get an email three days before.
 
 ## A new server, with a script
 
@@ -95,7 +154,9 @@ fails, with its name in the provider's console log:
   distribution or, when its own is older, NodeSource's signed repository
   (Debian family) or the distribution's `nodejs:20` module stream (Red Hat
   family),
-  Claude Code with Anthropic's own installer, Codex from npm, and a
+  Claude Code with Anthropic's own installer, Codex from npm, the GitHub
+  CLI from GitHub's signed package repository (Fedora's own on Fedora), the
+  GitLab CLI from its release (pinned, SHA-256 checked), and a
   headless Chromium for the agents (the distribution's, or Playwright's
   headless shell on Ubuntu, whose own Chromium is a snap);
 - installs Caprock at your laptop's version from its GitHub release, its

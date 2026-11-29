@@ -287,3 +287,31 @@ func TestAFocusReportOrCaprocksOwnTypingKeepsAnExitEarly(t *testing.T) {
 		t.Fatalf("report %+v %v", rep, ok)
 	}
 }
+
+// The exited agent's cleanup runs after its done closes; a resume under the
+// same id in that window kept running while its entry, permission state and
+// stored exit were taken by the old one's cleanup. The hook holds the cleanup
+// until the new agent is up, every time, instead of on a slow runner only.
+func TestAnExitCleanupLeavesTheSameIDRunningAgain(t *testing.T) {
+	m, _, f := newMgr(t)
+	defer m.Shutdown()
+	gate, held := make(chan struct{}), make(chan struct{})
+	afterDoneHook = func(string) { close(held); <-gate }
+	defer func() { afterDoneHook = nil }()
+	a := spawnAndPrint(t, m, f, SpawnRequest{Cwd: t.TempDir()}, "")
+	a.StartedAt = time.Now().Add(-time.Minute)
+	f.session.signalled = true
+	f.session.finish(-1)
+	<-held
+	afterDoneHook = nil
+	b := spawnAndPrint(t, m, f, SpawnRequest{Cwd: t.TempDir()}, "")
+	close(gate)
+	waitExit(t, a)
+	time.Sleep(50 * time.Millisecond)
+	if _, ok := m.Get(b.SessionID); !ok {
+		t.Fatal("the old agent's cleanup removed the new one")
+	}
+	if rep, ok := m.Exit(b.SessionID); ok {
+		t.Fatalf("a running session reports an exit: %+v", rep)
+	}
+}

@@ -272,6 +272,13 @@ type Manager struct {
 	// session started there gets them through --append-system-prompt, a Codex
 	// one as developer_instructions. Set by the daemon; nil means none.
 	ProjectPrompt func(dir string) string
+	// Brain returns what 2nd Brain gives a session of agent that Caprock
+	// starts (ADR-115): the preamble, the caprock MCP server for this run,
+	// and the environment that carries them where a CLI takes them that
+	// way. configDir is the subscription's configuration directory, "" for
+	// the default. Never asked for a scheduled job's session. Set by the
+	// daemon; nil gives nothing.
+	Brain func(agent, configDir string) BrainLaunch
 	// ProjectRepos returns the other member repositories of the multi-repo
 	// project a directory is in (projects' OtherRepos, ADR-055): a Claude
 	// Code or Codex session started there gets each as --add-dir, a Gemini
@@ -710,6 +717,28 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		if (agent == AgentClaude || agent == AgentCodex || agent == AgentGrok) && m.ProjectPrompt != nil {
 			in.SystemPrompt = m.ProjectPrompt(cwd)
 		}
+		var brain BrainLaunch
+		if !req.Automation && m.Brain != nil {
+			brain = m.Brain(agent, req.ConfigDir)
+		}
+		// Hermes takes instructions only as HERMES_EPHEMERAL_SYSTEM_PROMPT
+		// (hermes.go), so a project's reach it now too.
+		if agent == AgentHermes && m.ProjectPrompt != nil {
+			in.SystemPrompt = m.ProjectPrompt(cwd)
+		}
+		// The agents whose own system prompt takes text: Codex's
+		// developer_instructions, Grok's --rules, Hermes's ephemeral prompt.
+		// Claude Code and Gemini CLI get the preamble from their start hooks,
+		// OpenCode as an instructions file.
+		if agent == AgentCodex || agent == AgentGrok || agent == AgentHermes {
+			in.SystemPrompt = withPreamble(in.SystemPrompt, brain.Preamble)
+		}
+		in.PreambleFile = brain.PreambleFile
+		// A JSON or TOML value through a Windows batch shim's cmd.exe line
+		// loses its quotes, so a CLI installed as one registers nothing.
+		if !isBatch(m.binary(agent)) {
+			in.MCP = brain.MCP
+		}
 		if m.ProjectRepos != nil {
 			in.RepoDirs = m.ProjectRepos(cwd)
 		}
@@ -740,6 +769,7 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		if err != nil {
 			return nil, err
 		}
+		l.env = append(l.env, brain.Env...)
 		command, args, extraEnv, sessionID = m.binary(agent), l.args, l.env, l.sessionID
 		nativeID, typed = l.nativeID, l.typed
 	}
@@ -1366,12 +1396,28 @@ func (a *Agent) wait(m *Manager) {
 	}
 	a.subs = map[chan []byte]struct{}{}
 	a.mu.Unlock()
+	if afterDoneHook != nil {
+		afterDoneHook(a.SessionID)
+	}
 	m.mu.Lock()
-	delete(m.agents, a.SessionID)
-	followed := m.forgetFollowsLocked(a.SessionID)
+	// The id may already run again (a resume under its own id spawned the
+	// moment this one's done closed): that agent's entry, state and stored
+	// row are its own, and this cleanup leaves them alone. Deleting it made
+	// the running session read as exited (TestARunningSessionHasNoStoredExit,
+	// flaky on CI 2026-11-29).
+	replaced := m.agents[a.SessionID] != nil && m.agents[a.SessionID] != a
+	var followed []string
+	if !replaced {
+		delete(m.agents, a.SessionID)
+		followed = m.forgetFollowsLocked(a.SessionID)
+	}
 	m.mu.Unlock()
+	ids := followed
+	if !replaced {
+		ids = append([]string{a.SessionID}, followed...)
+	}
 	// A session a /clear started in the process ends with it.
-	for _, id := range append([]string{a.SessionID}, followed...) {
+	for _, id := range ids {
 		m.clearPermission(id)
 		m.forgetCalls(id)
 		m.forgetMode(id)
@@ -1573,3 +1619,38 @@ func join(args []string) string {
 
 // Done is closed when the process exits.
 func (a *Agent) Done() <-chan struct{} { return a.done }
+
+// BrainLaunch is what 2nd Brain gives one session Caprock starts
+// (ADR-115). Each builder takes what its CLI has a mechanism for and leaves
+// the rest.
+type BrainLaunch struct {
+	// Preamble is store.BrainPreamble, or "" while Memory between sessions
+	// is off.
+	Preamble string
+	// PreambleFile holds the preamble, for a CLI that takes instructions
+	// as files (OpenCode).
+	PreambleFile string
+	// MCP is the caprock binary to register as this run's `caprock` MCP
+	// server; "" when the agent's own config already starts it, or the
+	// binary's path would not last.
+	MCP string
+	// Env is added to the child's environment: Gemini CLI's
+	// GEMINI_CLI_SYSTEM_SETTINGS_PATH.
+	Env []string
+}
+
+// withPreamble puts the Second Brain preamble after a project's
+// instructions, a blank line between them.
+func withPreamble(prompt, preamble string) string {
+	switch {
+	case preamble == "":
+		return prompt
+	case prompt == "":
+		return preamble
+	}
+	return prompt + "\n\n" + preamble
+}
+
+// afterDoneHook, for tests only, runs between an exited agent's done closing
+// and its cleanup: the window in which the same id can run again.
+var afterDoneHook func(sessionID string)

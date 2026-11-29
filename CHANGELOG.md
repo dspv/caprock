@@ -12,6 +12,120 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.205.0] - 2026-11-29
+
+### Added
+
+- **machines:** A computer you link now sets itself up. Its page installs
+  what it can there by itself, one step at a time (Git, Node.js, the GitHub
+  and GitLab CLIs, an agent, Claude in Chrome's setting), and brings your
+  Git name and email and your GitHub and GitLab CLIs' sign-ins from this
+  computer through your end-to-end encrypted link, then makes an SSH key
+  there and adds it to those accounts. One line says what was brought, with
+  *Remove from <computer>*. What only you can do is a short *Needs you*
+  list: an agent's sign-in, whose sign-in page now opens on this computer in
+  one click, and Claude Code's bypass warning. Settings → Computers → *Bring
+  my Git and GitHub/GitLab sign-ins to computers I link* (on by default)
+  turns the bringing off. New servers get the GitHub CLI and the GitLab CLI
+  from the setup script.
+- **machines:** Get a ready server, in Settings → Computers → Add a
+  computer: pick 24 GB or 48 GB, pay on Stripe, and the server is created,
+  installs Caprock and joins this computer by itself — no address, password
+  or SSH for you to handle. A row in Connected computers says where it is
+  (paid, being created, starting, installing Caprock) until it joins, and
+  the computer's row says when it stops if the subscription is cancelled.
+  The order's key survives Caprock restarting and the laptop sleeping for
+  24 hours. On the click, caprock.dev receives the order number, the size
+  and the server's setup script, keeps the script encrypted and deletes it
+  once the server is created (ADR-114).
+
+## [0.204.0] - 2026-11-29
+
+### Added
+
+- **mail:** Unsubscribe, the way Apple Mail and Gmail offer it. A newsletter
+  with a `List-Unsubscribe` header shows *Unsubscribe* under the subject and
+  in the toolbar (`l`). With one-click support (RFC 8058) Caprock sends the
+  one request the header names after you confirm in the page; otherwise it
+  shows the unsubscribe mail in full, with its recipient, before sending it
+  from your account, or opens the sender's page in your browser. Nothing is
+  sent without your click, and afterwards one more click archives the rest
+  of that sender's inbox mail.
+- **mcp:** one agent can now see the whole fleet. Five new read-only tools in
+  `caprock mcp`: `fleet` lists every live session across projects, with what
+  it is doing and what it waits on you for; `project_state` shows one
+  project's current decisions, open questions, newest passage, live sessions
+  and CI; `whoami` tells the agent which session it is and whether Caprock
+  controls it; `limits` shows the plan's usage windows; `session_plan` shows
+  a session's own task list. They are short by default and take
+  `detail: "long"` for more. None of them can type into a session.
+
+### Changed
+
+- **brain:** a prompt brings 2nd Brain's memories only for a name it
+  writes — a person, product, company or project 2nd Brain knows, or a word
+  written like a name (VoxDei, Win PC1, an acronym) that is not a common
+  word. Ordinary words such as "runbook", "schedule" or "weekly limit" no
+  longer bring unrelated memories, text Claude Code inserts on its own
+  (reminders, other sessions' messages, task notices) is no longer read as
+  the user asking, and one good match is no longer padded with weak ones.
+- **machines:** a linked computer's Set up list folds: **Hide** works while steps are left, and the steps already done sit behind one "N done" line, so the list shrinks as it fills.
+
+### Fixed
+
+- **cost:** clicking the sidebar's weekly-limit bar opens Cost with Plan limits unfolded and in view, without the Teams offer above it; a fold set earlier no longer hides the limits you came to see.
+- **server:** setting up a Red Hat-family server no longer stops when Cisco's openh264 mirror is down: the headless Chromium installs without weak dependencies, and once more without that repository if it still fails.
+- **agents:** a session resumed under its own id the moment its previous run ended no longer reads as exited: the old run's cleanup left the new one's entry, state and stored exit alone.
+- **sessions:** a session idle right after its subagent reported back reads "done", not "was subagent finished"; while it carries on it reads "subagent done, continuing".
+
+## [0.203.0] - 2026-11-28
+
+### Added
+
+- **brain:** a prompt that names something 2nd Brain knows now brings what it
+  knows. When you mention a product, person, project or topic that a few
+  memories are about — in any project — up to three of those memories go to
+  Claude Code with that prompt, marked as coming from 2nd Brain and possibly
+  stale, so the agent stops answering "never heard of it". Only whole names
+  that are rare in your 2nd Brain count (no near spellings, no common words,
+  never the current project's own name); each memory comes at most once per
+  session, at most eight prompts a session, never on a slash command. If
+  Caprock cannot answer within a fraction of a second the prompt goes as
+  typed. Switch it off in Settings → Memory between sessions → *Bring
+  matching memories into my prompts*; the 2nd Brain screen counts how often
+  it happened.
+- **brain:** 2nd Brain now remembers names. When it reads a session it also
+  keeps the people, products, companies, projects and services the session
+  names — with their other spellings, in any script, and one line saying
+  what each is — even when nothing else was worth keeping, and links them to
+  the memories that mention them. A prompt that spells a name either way
+  brings what is known about it, and a read is shown what other projects
+  already keep about the names it sees, so memories link across projects.
+  Languages, libraries and common tools are not kept as names.
+- **brain:** a long pasted document is read far more fully: a prompt is
+  kept up to 12,000 characters instead of 2,000, and one read keeps up to
+  15 memories instead of 8. The daily token limit is unchanged.
+- **brain:** a search typed in Cyrillic now finds memories whose keywords
+  spell the name in Latin letters, and a Cyrillic word typed in Latin
+  letters as it sounds finds a memory written in Cyrillic. Existing memories are re-indexed once, the first time
+  Caprock starts after the update.
+
+### Changed
+
+- **brain:** every agent session now knows 2nd Brain exists and searches it
+  before guessing. A new Claude Code session gets a short preamble at its
+  start — one shared memory across all projects, search it with
+  `search_memories` before saying a name or decision is unknown — also in a
+  repository with no history, again after `/clear` or a compaction, and in
+  the handoff experiment's held-back group. Codex and Grok sessions Caprock
+  starts get the same lines with their instructions. The MCP server's
+  instructions are now that standing rule, and each tool says when to call
+  it. A search marks every memory `exact` or `close` with the words it
+  matched, counts each word's exact and close hits, and says when a word has
+  no exact match ("werk" finding "work"), so near spellings no longer pass
+  for real hits. An unknown project name is an error listing the known ones,
+  and `cost` reports its `pricing_version` and whether it is `partial`.
+
 ## [0.202.0] - 2026-11-28
 
 ### Added

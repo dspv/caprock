@@ -10,7 +10,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
 - Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
-- Phase 2 extended this protocol for **Stop events only** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19).
+- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
 - Why a shim binary rather than Claude Code's native `type: "http"` hook: [ADR-009](08-decisions.md#adr-009--hook-transport-is-the-caprock-hook-shim-binary-not-claude-codes-native-http-hook-type).
 
 ### Hook payload (what the shim forwards, verbatim)
@@ -554,6 +554,37 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`GET /v1/secrets/received`** (loopback only) answers `{arrivals:
     [{from_id, from, names, at}]}`, newest first: `from_id` the sending
     computer's device id here, `at` unix ms.
+- **Bringing sign-ins** (ADR-113, `internal/api/carry.go`,
+  `internal/daemon/carry.go`, `internal/carry`). This machine's Git name and
+  email and its GitHub and GitLab CLIs' sign-ins, brought to a computer
+  through its channel — by the computer's page itself while
+  `carry_sign_ins` is on (`GET`/`PUT /v1/settings`, a bool, on unless
+  turned off, kept in `config.json` only once switched; Settings →
+  Computers), on a click otherwise. Loopback only, like every `/v1/machines` route; `501` without
+  the feature; `404` unknown computer.
+  - **`GET /v1/machines/{id}/carry`** answers `{auto, offer: {git?: {name,
+    email}, github?: {host, user?}, gitlab: [{host, user?}]}, sent: [{what,
+    host?, detail, at, removed?, error?}]}`. `offer` is read from files only
+    (the same readers as the checklist's rows); nothing is run and no token
+    read. `sent` is `carried.json` in the data directory (0600), per
+    computer id: what was brought, the line that computer answered, when,
+    when it was removed there, or the last automatic try's error. Never a
+    token.
+  - **`POST /v1/machines/{id}/carry`** `{what: git|github|gitlab|ssh_key,
+    host?, auto?}` reads that item here — the Git identity from its files;
+    `gh auth token --hostname github.com` (or `GH_TOKEN`); `glab config get
+    token --host <host>` for a host `offer` lists (or `GITLAB_TOKEN` for
+    its host) — posts it to that computer's `POST /v1/setup/carry` through
+    `peers.Manager.Do`, keeps the answer in `sent`, and answers `{sent}`.
+    With `auto` (the page's own try): `409` while `carry_sign_ins` is off,
+    and `{sent, skipped: true}` without sending when that item was brought,
+    removed or tried and failed before; an automatic failure is kept in
+    `sent.error`. Without it, the user's click, it always sends. `409` when
+    this machine has nothing for that item; `501` for a computer that
+    answers `404`/`405`; a refusal there passes through with its `error`.
+  - **`POST /v1/machines/{id}/carry/remove`** `{what: github|gitlab, host?}`
+    signs that CLI out there (`POST /v1/setup/carry/remove`) and marks the
+    entry `removed`; an item removed is never brought by itself again.
 - **Join keys** (ADR-108, `internal/remote/join.go`, `internal/peers/join.go`,
   `internal/api/join.go`, `internal/daemon/join.go`). One paste links a new
   computer to the one the user works on; every route is loopback only (`403`
@@ -670,7 +701,8 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     `/usr/local/bin` and `caprock version` checked; then as `caprock`
     `caprock hooks install`, `caprock service install`, a wait for the
     daemon, and `caprock join` with the key on standard input (three tries,
-    20 s apart). `release.yml`'s `linux-sign` job signs the Linux archives.
+    20 s apart; `CAPROCK_JOIN_TRIES` and `CAPROCK_JOIN_PAUSE` in the
+    values, 2880 tries 30 s apart for a ready server, below). `release.yml`'s `linux-sign` job signs the Linux archives.
     The steps after the values are one `{ … } </dev/null` group: `sh -s`
     reads them whole before running any, and none reads standard input.
   - **`POST /v1/machines/server-ssh {address, user, port?}`** (ADR-109,
@@ -695,6 +727,48 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     tab in, the command typed and not run. The daemon removes the file once
     the key is no longer `waiting` or `joining` (looked at every 5 s), and
     every file in that directory at start.
+  - **A ready server** (ADR-114, `internal/serverorder`,
+    `internal/api/serverorder.go`, `internal/daemon/serverorder.go`; all
+    three routes loopback only, on no device's allowlist).
+    **`POST /v1/machines/server-order {size}`**, `size` `"24"` or `"48"`
+    (`400` otherwise; `501` without the feature): reads the release as
+    `server-script` does (`502` on failure, no key opened), makes an order
+    id (16 random bytes, hex) and a server key on a join desk of its own
+    open for **24 hours** (`peers.OrderJoinTTL`; one order key at a time,
+    independent of Add with a key and New server), renders the script with
+    `serverscript.Input.Ready` (SSH off, `CAPROCK_JOIN_TRIES=2880`,
+    `CAPROCK_JOIN_PAUSE=30`), and posts exactly `{order_id, size, setup}`
+    to `https://caprock.dev/api/server-order` (`CAPROCK_SERVER_ORDER_URL`
+    replaces the base, for tests). caprock.dev's `503` answers `503` here
+    ("ready servers are not on sale yet"); its answer `{pay_url}` must be
+    `https://buy.stripe.com/…` or `https://checkout.stripe.com/…` with
+    `client_reference_id=server-<size>-<order id>` (Stripe keeps only
+    letters, digits, `-` and `_` there), or the order fails (`502`). Any
+    failure withdraws the key. A paid order not yet joined answers `409`;
+    an unpaid one is replaced. Answer: `{id, size, pay_url, expires_at}`,
+    `Cache-Control: no-store`, never the key or the script. The order is
+    kept in `<data dir>/server-orders.json` (0600): `{orders: [{id, size,
+    pay_url, created_at, expires_at, key?, machine?, key_lost?, remote:
+    {status, size, reason?, stops_at?}, read_at}]}`, `key` being
+    `peers.KeptJoinKey` — the rendezvous's Ed25519 seed and X25519 key, the
+    SHA-256 of the secret (never the secret) and the relay — until the
+    server joins or the key ends; at start the daemon reopens the newest
+    unexpired one (`JoinDesk.Reopen`). **`GET /v1/machines/server-orders`**
+    answers `{sizes: [{id, memory, price_usd}], orders: [{id, size, status,
+    reason?, stops_at?, machine?, created_at, expires_at, pay_url?,
+    read_error?}]}`; for each order whose last read is older than 5 s (10
+    minutes once joined or failed; never once stopped, or unpaid with its
+    key gone) it first reads `GET https://caprock.dev/api/server-order/<id>`
+    → `{status, size, reason?, stops_at?}` with `status` one of
+    `waiting_payment`, `creating`, `booting`, `running`, `failed`,
+    `stopped` (a `404` is `unknown`). `status` here is caprock.dev's,
+    except `joined` (the key joined; `machine` is the computer), `expired`
+    (never paid, key gone; such an order is dropped from the file) and
+    `key_lost` (paid, but the key stopped waiting without a join).
+    `stops_at` is unix seconds. **`DELETE /v1/machines/server-orders/{id}`**
+    withdraws an unpaid order's key and drops it, or drops a finished one;
+    `409` while a paid one is being created, booting or running; `404` for
+    no such order.
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add
@@ -1047,7 +1121,9 @@ GET /v1/setup → {"os": "windows"|"darwin"|"linux",
                  "tools": [{"id", "label", "state", "detail", "command"?}]}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
-GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "started_at"}]}
+GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "started_at"}]}
+POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
+POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
 ```
 
 - **Items**, always these four, in this order: `git`, `agent`, `link`,
@@ -1218,7 +1294,52 @@ GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "li
   the daemon answers the CLI's two questions, each once, with their
   defaults: *Authenticate Git with your GitHub credentials?* (yes) and
   *Press Enter to open github.com in your browser* (it then polls GitHub for
-  the code; the browser it opens there, if any, is that computer's).
+  the code; the browser it opens there, if any, is that computer's). For an
+  agent's run (`agent:<id>`), while it runs, `url` is the last `https://`
+  URL on its screen, its rows joined back where the 120-column terminal
+  wrapped it, cut at a space or quote and trailing punctuation; a
+  `localhost`/`127.*`/`[::1]` URL is never offered (the agent's own
+  callback). The laptop opens it on the click that started the sign-in.
+- **Tools since 2026-11-29** (ADR-113), after `gh_auth` and before
+  `bypass`: `git_identity` (*Git name and email*: `ok` with *Name <email>*
+  as its detail when the global Git config sets both — `$XDG_CONFIG_HOME/
+  git/config` or `~/.config/git/config`, then `~/.gitconfig`, includes not
+  followed; never a `command`), `glab` (*GitLab CLI*: `brew install glab`,
+  `winget install --id GLab.GLab …`, none on Linux), `glab_auth` (*Sign in
+  to GitLab*: `ok` naming the hosts the GitLab CLI holds a token or user for
+  in the first `config.yml` found — `$GLAB_CONFIG_DIR`, `$XDG_CONFIG_HOME/
+  glab-cli`, `~/Library/Application Support/glab-cli` on macOS,
+  `%AppData%\glab-cli` on Windows, `~/.config/glab-cli` — or
+  `GITLAB_TOKEN`; else `glab auth login`, typed into a shell tab like
+  `gh_auth`), and `ssh_key` (*SSH key for git*: `ok` when
+  `~/.ssh/id_ed25519.pub` exists). `POST /v1/setup/run` takes `glab` and
+  `glab_auth` too. A reader from before them shows them as rows without an
+  action, or `glab_auth` as a command.
+- **`POST /v1/setup/carry`** (ADR-113, `internal/api/carry.go`,
+  `internal/carry`) sets an item the owner's other computer brought, and
+  only that computer may call it: on the computer allowlist, and refused
+  (`403`) without a paired device of kind `machine` — this machine's own
+  clients and every phone included. 16 KiB at most, 90 s at most. `what`:
+  - `git` `{name, email}`: one line each (200 and 254 bytes, the email with
+    an `@`), set with `git config --global user.name` / `user.email`;
+  - `github` `{token, user?}`: `gh auth login --hostname github.com
+    --git-protocol https --with-token` with the token on its standard
+    input, then `gh auth setup-git --hostname github.com`;
+  - `gitlab` `{host, token, user?}`: `glab auth login --hostname <host>
+    --stdin`, the token on standard input; `host` a host name with an
+    optional port, nothing else;
+  - `ssh_key` `{}`: `ssh-keygen -q -t ed25519 -N "" -C caprock@<host> -f
+    ~/.ssh/id_ed25519` unless `~/.ssh/id_ed25519.pub` exists (a private key
+    without it is left alone and refused), then `gh ssh-key add <pub> --title
+    "Caprock <host>"` when the GitHub CLI is signed in there and `glab api
+    --hostname <h> --method POST user/keys -f title=… -f key=<pub>` for each
+    GitLab host; a forge that refuses is named in `refused`, not a failure.
+  A token is one line of 8–1024 printable bytes, never in an argument, a
+  file, a terminal, an answer or a log. `422` with the CLI's first line,
+  redacted (`internal/redact`), when it fails.
+- **`POST /v1/setup/carry/remove`** `{what: github|gitlab, host?}` (the same
+  caller rule): `gh auth logout --hostname github.com`, or `glab auth logout
+  --hostname <host>`.
 - **`caprock setup`** prints the same items, `[ok]`, `[  ]`, `[ ?]`, or `[ ·]`
   for the optional project with none, with each `detail` and `run:
   <command>`; under *Agents* each agent switched on with its state and
@@ -1287,9 +1408,24 @@ Code reads:
 ```
 
 Verified against a live session, not only against the documentation — the
-payload field is `source`, though the docs also name `startup_reason`. Any
-other source (`resume`, `clear`, `compact`, `fork`) gets `204` and the session
-starts unchanged.
+payload field is `source`, though the docs also name `startup_reason`.
+`clear` and `compact` get the preamble alone (below); any other source
+(`resume`, `fork`) gets `204` and the session starts unchanged.
+
+**The preamble** (2026-11-28, ADR-063 amended). Every reply opens with
+`store.BrainPreamble`, about 90 tokens: the session runs in Caprock, 2nd
+Brain is one shared memory across every project and agent, and before
+saying it does not know a name, product, person or earlier decision it
+searches with the MCP tools `search_memories` (every project unless
+`project` is set), `get_memory` and `search_prose`; memories may be stale.
+It goes to every `startup` session — a repository with no history gets it
+alone, and so does a session the holdout holds back (the holdout governs
+the passage and the memories, not the preamble, so the two groups still
+differ by the handoff alone) — and alone on `clear` and `compact`, which
+lost it with the rest of the context. Nothing is recorded for those two.
+Memory between sessions off, a scheduled job's session, no working
+directory, and the filesystem root, home and temp directories still get
+nothing.
 
 Bounds: 400 runes minimum (below that a passage says nothing about where the
 work stood), 1,200 maximum (Claude Code documents no cap and is reported to
@@ -1309,22 +1445,27 @@ first then newest, **at most one per source session** (so one long session
 cannot fill it), a decision already listed and a superseded memory left
 out, each `- kind: title — summary` with the summary clipped to 160 runes,
 in 700 runes. With **no passage** recent enough (none of 400 runes or more
-within 14 days), the decisions and memories go alone; nothing goes only
-when there is neither. A session started with `automation: true` is handed
+within 14 days), the decisions and memories go alone after the preamble;
+the preamble alone goes when there is neither. The two headings name the
+tools: the decisions' says to read one with `get_memory` and its `#id`, the
+memories' that `search_memories` finds more, in every project. A session started with `automation: true` is handed
 nothing at all and recorded in neither group; one in a folder excluded from
 2nd Brain is handed the passage only (§ 2nd Brain, *What is never
-read*). The whole reply is then at most 1,200 + 1,500 + 700
-runes and two headings, about 3,500. How many memories went is recorded on
+read*). The whole reply is then at most the preamble (about 520 runes),
+1,200 + 1,500 + 700 runes and two headings, about 4,100. How many memories went is recorded on
 the session (migration 0058: `ALTER TABLE sessions ADD
 COLUMN handoff_brain INTEGER NOT NULL DEFAULT 0` and `CREATE INDEX
 idx_sessions_handoff_brain ON sessions(started_at) WHERE handoff_brain >
 0`), so the 2nd Brain status can say how often agents start with its
-memories (§ 2nd Brain, `handoff`), and said on the live socket as a
+memories (§ 2nd Brain, `handoff`; since 2026-11-29 also a `brain_injections`
+row of kind `handoff` naming them, § Prompt recall, *Used*), and said on the live socket as a
 `brain` frame `{op: "handoff", session, project, memories}` (§ 2nd
 Brain, Live) so the sidebar can show them going into the session's tab.
 The length of the reply's `additionalContext`, in runes, is recorded too
 (migration 0069: `ALTER TABLE sessions ADD COLUMN handoff_runes INTEGER NOT
-NULL DEFAULT 0`; 0 when nothing was handed), so delivery can be measured.
+NULL DEFAULT 0`; 0 when nothing was handed), so delivery can be measured;
+since 2026-11-28 a `startup` reply of the preamble alone, the held-back
+group's included, is recorded too.
 
 **Measuring it.** Whenever there is anything to hand over — a passage, or,
 since 2026-10-22, 2nd Brain's decisions and memories alone — the session
@@ -1344,6 +1485,202 @@ sessions), with the handoff already on for most of them — so whether it helps
 is an open question, and only a control group answers it. The default is 0
 because a holdout makes one session in four worse on purpose, which nobody
 should get without asking.
+
+### Prompt recall
+
+Since 2026-11-28 ([ADR-111](08-decisions.md)). A main-thread
+`UserPromptSubmit` whose prompt names something 2nd Brain knows is answered
+with the memories it names, in the shape Claude Code documents for that
+event:
+
+```json
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"…"}}
+```
+
+Mirrors the SessionStart reply, whose shape was checked against a live
+session; this one was built from the hooks reference and tested against a
+fake, and **must be checked once against a real `claude`** (open item in
+`.ai/14-build-status.md`). Nothing to say is `204`, and the prompt goes as
+typed. A subagent's prompt is never asked.
+
+- **Budget.** The shim waits 400ms (`shim.promptBudget`) for the whole
+  request; the daemon records the event first, then has 150ms
+  (`daemon.recallDeadline`) to answer, or says nothing. An answer past the
+  deadline is dropped and not recorded as given. The event itself is
+  written whether or not the shim is still waiting.
+- **What is read** (`store.BrainRecallTyped`, 2026-11-29). Only what the
+  user wrote: Claude Code fires the event for blocks it injects itself too,
+  so `<system-reminder>`, `<cross-session-message …>`,
+  `<task-notification>`, a slash command's echo (`<command-name>` and its
+  kin, `<local-command-stdout>`…) and any other closed lower-case
+  hyphenated tag are cut out with what they enclose (a known one to the end
+  of the prompt when never closed). `<pasted_content>` stays: the user
+  pasted it. Nothing left is no recall.
+- **Matching** (`store.BrainRecallVocab`, no model, no close matching).
+  The first 8,000 runes of what is read are split into words and folded as
+  a search folds them (`FoldSearch`). A word, or a run of up to four words,
+  is a candidate when it is, whole, one of: a memory's keyword, its
+  project, or the name of a person, project or topic linked to it — for a
+  named entity (§ 2nd Brain, *Entities*; 2026-11-28) its title or any of
+  its aliases, in any script — and at most 25 memories carry it
+  (`BrainRecallRare`). The longest run at a position wins. A candidate
+  **triggers only as a name** (2026-11-29; every injection on the owner's
+  machine until then came from words like "runbook", "schedule", "weekly
+  limit"):
+  - *An entity's name* — a person, a project (an entity or a memory's
+    project), a named product, company or service, by title or alias —
+    triggers as written, unless every word of it is a common word written
+    plainly.
+  - *A keyword or a topic* triggers only when a word of it is written like
+    a name and is not a common word. Written like a name: letters with a
+    digit ("PC1"), mixed case ("VoxDei"), an acronym of 2–6 capitals
+    ("VAT"), or a capital first letter outside a sentence's start, in any
+    script. The common words (`store.brainRecallCommon`, about 1,700) are
+    frequent English and the jargon of writing and running software
+    ("content", "alert", "schedule", "scope", "integration", "runbook",
+    "gitlab"…): "Alert", "SCOPE" and "cross session" never trigger.
+
+  Never: the session's own project's name, a stop-word (ordinary English
+  and words of talking about code: "work", "fix", "test", "session"…), a
+  number, a single letter. A one-word name shorter than four letters needs
+  the name's shape either way. Scripts written without spaces (Japanese,
+  Chinese, Thai) never split into words here, so a name in them triggers
+  only standing alone.
+- **Vocabulary.** Built from every memory (not an entity) that may reach an
+  agent — not from a vault whose notes may not (ADR-079), not superseded —
+  and the entities linked to it, except an entity an unshared vault made.
+  Kept in the daemon's memory; rebuilt in the background at start, after a
+  `brain` frame on the live socket other than `{op: "handoff"}` (at most
+  every 5 seconds), and at least every 10 minutes. A prompt uses the
+  vocabulary there is; one before the first build gets nothing.
+- **Pick** (`store.BrainRecall`). Each memory scores the sum, over the
+  names that matched it, of the name's rarity (`log(1 + memories /
+  carrying)`) times where it matched (keyword 1, person 0.9, a named
+  product, company or service 0.9, project 0.8, topic 0.7); another project's memory ×1.5, since the handoff already gave
+  this repository's. Of the best 24 the database is asked for, a memory
+  now superseded or no longer allowed to reach agents is dropped, and one
+  scoring under half the best (`BrainRecallKeepShare`, 2026-11-29), so one
+  good hit is not padded with noise; then best first, **at most one per
+  source session, at most 3**.
+- **Text**, at most 600 runes (`BrainRecallRunes`): the header
+  (`store.BrainRecallHeader`) — from Caprock's 2nd Brain, matched to names
+  in this prompt, the user did not write it, it may be stale, read one with
+  `get_memory` and its `#id` before saying the name is unknown — then one
+  line per memory, `- #id kind (project, YYYY-MM-DD): title — summary`, the
+  date the source moment's (UTC), the summary clipped to 120 runes.
+- **Noise.** Each memory and each name at most once per session; at most 8
+  prompts per session are given anything. Two prompts of one session are
+  answered one at a time.
+- **Never**: Memory between sessions off, `settings.memory_recall` off, a
+  slash command (a prompt starting with `/`), a scheduled job's session
+  (`automation: true`), a folder excluded from 2nd Brain, the filesystem
+  root, home or temp directory, a subagent.
+- **The holdout.** A session the handoff experiment held back
+  (`sessions.handoff = 2`) is given nothing on its prompts either, so the
+  two groups still differ by 2nd Brain's memories alone. A served session,
+  and one in neither group, is given them.
+- **Recorded** in `brain_injections` (§ Prompt recall DDL): one row per
+  prompt given memories, written after the answer, off the prompt's path.
+  It is also what keeps "once per session" across a daemon restart: a
+  session seen for the first time since the start reads its rows (its
+  `prompt` rows only). Since 2026-11-29 a new session handed 2nd Brain
+  memories with its handoff (§ SessionStart handoff) has a row too, kind
+  `handoff`, `node_ids` its decisions and memories, `terms` `[]`, `runes`
+  the length of their text.
+- **Used** (since 2026-11-29; migration 0100). Each row is judged once its
+  turn is over — a prompt's at the session's next hook `turn.user`,
+  `agent.stop` or `throttle` on the main thread after it, a handoff's at
+  the first `agent.stop` or `throttle` (so the first prompt and its
+  answer) — two minutes after that, so the transcript's prose is in, or
+  six hours after the injection when the turn never ended. The extraction's
+  loop judges up to 200 rows a pass, on or off. *Used* when, between the
+  injection and that end: a call to a tool whose name holds `caprock` and
+  ends with `get_memory` asked for one of its ids (`get_memory`); a call
+  ending with `search_memories` sent a query holding one of the names that
+  brought them, or a distinctive keyword of one of the memories
+  (`search_memories`); or the agent's main-thread prose cites one as
+  `#id`, repeats four words of its title in a row (two of them
+  distinctive), or uses two of its distinctive keywords or title words
+  (`quoted`). Distinctive: at least four runes, not a stop-word, not only
+  common words (the recall's lists). Nothing the user typed in the turn
+  counts — not an id, a title run or a word — and neither do the names
+  that brought them, which every answer about the name repeats. `used` is
+  then 1 with `used_signal` the first signal in that order and `used_ids`
+  the memories it showed (`[]` when a search named a term none of the
+  memories' text carries), else 0, `''`, `[]`. Conservative on purpose: a
+  memory the agent used silently counts as unused. Counted in the 2nd
+  Brain status's `use` (§ 2nd Brain).
+- **Setting.** `GET`/`PUT /v1/settings` carry `memory_recall` (boolean, on
+  unless turned off; stored as a pointer in `config.json`, so a config
+  written before it gets it on). Settings → Memory between sessions →
+  *Bring matching memories into my prompts* says what it sends: the
+  memories go to whichever model the session uses, as the handoff's do.
+- **Counted** in the 2nd Brain status's `handoff` (§ 2nd Brain):
+  `recall_on`, `prompts_24h`, `prompt_memories_24h`, `prompts`,
+  `prompt_memories` (`prompt` rows only); and in its `use`.
+
+### 2nd Brain for every agent
+
+Since 2026-11-29 ([ADR-115](08-decisions.md)). What a session of each agent
+is given, while Memory between sessions is on, never for a scheduled job's
+session (`automation: true`); the per-prompt part also needs
+`settings.memory_recall`.
+
+- **At launch** (`agents.BrainLaunch`, built by the daemon's
+  `brainLaunch`, applied by each argv builder):
+  - *Preamble* (`store.BrainPreamble`): Codex `-c
+    developer_instructions=…`, Grok `--rules`, Hermes the environment
+    variable `HERMES_EPHEMERAL_SYSTEM_PROMPT` (with the project's
+    instructions, after any value the user's shell exports), OpenCode
+    `instructions: ["<data_dir>/brain-preamble.md"]` in
+    `OPENCODE_CONFIG_CONTENT`. Claude Code, Gemini CLI and Cursor get it
+    from a start hook (below).
+  - *MCP server* `caprock` = `<executable> mcp`, given only when the
+    agent's own config does not already start one (`mcpreg.Starts`: a
+    `caprock` entry in its user config, or for Claude Code the
+    `caprock@caprock` plugin enabled in `enabledPlugins`; a subscription's
+    configuration directory is read for Claude Code and Codex) and the
+    executable's path is stable. Claude Code
+    `--mcp-config={"mcpServers":{"caprock":{"args":["mcp"],"command":…}}}`;
+    Codex `-c mcp_servers.caprock.command="…" -c
+    mcp_servers.caprock.args=["mcp"]`; OpenCode 1 `mcp.caprock = {type:
+    "local", command: [<executable>, "mcp"], enabled: true}`, OpenCode 2
+    `mcp.servers.caprock = {type: "local", command: […]}`, in
+    `OPENCODE_CONFIG_CONTENT`, merged object into object with a value the
+    user exports. Not through a Windows `.cmd`/`.bat` shim, whose command
+    line would strip the quotes.
+  - *Gemini CLI*: `GEMINI_CLI_SYSTEM_SETTINGS_PATH=<data_dir>/gemini/
+    system-settings-<12 hex>.json`, the name a digest of the content. The
+    file is the system settings Gemini would read (the variable's file in
+    the user's shell, else `/Library/Application Support/GeminiCli/
+    settings.json`, `/etc/gemini-cli/settings.json`,
+    `C:\ProgramData\gemini-cli\settings.json`), with `hooks.SessionStart`
+    and `hooks.BeforeAgent` each given `{hooks: [{name:
+    "caprock-2nd-brain", type: "command", command: "<shim> gemini",
+    timeout: 3000}]}` appended, and `mcpServers.caprock` added unless
+    present (and unless the user's `~/.gemini/settings.json` already has
+    one). A system file that is not a JSON object, or with `hooks` or
+    `mcpServers` of another shape, gives the session no variable at all.
+- **`caprock-hook gemini`** (and `caprock hook gemini`): reads the payload,
+  POSTs it to **`POST /v1/hook/brain/{agent}`** (bearer token, as
+  `/v1/hook`) within 900ms for `SessionStart` and 400ms for anything else,
+  and prints the daemon's `200` body when it is valid JSON, otherwise
+  `{}`, always exiting 0. The route reads `session_id`, `cwd`,
+  `hook_event_name`, `prompt`, `source`; records no event; answers `204`
+  for nothing to say, `401` without the token. `{agent}` is `gemini`; any
+  other answers `204`.
+  - `SessionStart` with `source` `startup`, `clear` or absent →
+    `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<preamble>}}`,
+    by the handoff's rules for the preamble (not the filesystem root, home
+    or temp directory). `resume` → `204`.
+  - `BeforeAgent` → the same as § Prompt recall (matcher, caps, holdout,
+    `brain_injections` row) with `hookEventName: "BeforeAgent"`.
+- **Cursor** (`caprock-hook cursor`, ADR-095): `sessionStart` is the one
+  hook the shim waits on (900ms) before printing; `/v1/hook/cursor`
+  answers it `200 {"additional_context": <preamble>}` for the session the
+  shim's `X-Caprock-Session` names, else the chat's `conversation_id`, in
+  its first workspace root — `204` otherwise, and the shim then prints
+  `{}`. Every other Cursor hook is unchanged.
 
 ### Cross-site request protection
 
@@ -1577,6 +1914,7 @@ Non-browser clients are unaffected, and each in-repo client was checked against 
 ```
 GET  /v1/sessions?active=true          → SessionSummary[]
 GET  /v1/sessions?dir=<path>           → SessionSummary[] — one Projects row's sessions, each with `resume`
+GET  /v1/sessions?pid=<pid>            → SessionSummary[] — the live sessions whose agent process is that pid, newest first (`caprock mcp`'s whoami); not above 1, or with `machines=all`, is 400
 GET  /v1/sessions/{id}                 → SessionDetail (stats + last N events)
 GET  /v1/sessions/{id}/relay           → RelayBrief (the proposed first message for a relay)
 POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue an owned Claude Code session on another provider or sign-in (§ Continue on another provider)
@@ -3649,7 +3987,7 @@ GET    /v1/brain/nodes/{id}          → {node, links}
 PATCH  /v1/brain/nodes/{id}          {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}          → 204; its edges go with it
 POST   /v1/brain/links               {from, to, kind?} → 204; DELETE with {from, to} → 204
-PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?} → BrainAutoStatus; no licence needed
+PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus; no licence needed
 POST   /v1/brain/backfill            {days?, dry_run?} → BrainEstimate; 409 while off (dry run: never)
 GET    /v1/terminals                 → {terminals: [{id, name}], preferred}; terminal apps installed here, most preferred first
 GET    /v1/editors                   → {editors: [{id, name}], preferred}; editors installed here (F18), this machine only
@@ -5510,7 +5848,12 @@ WS     /v1/live "shells" frame             → {shells: [Shell]}: every running 
   folder inside the project (`projects.ProjectFor`, the longest root) gets
   `--append-system-prompt <text>`, a Codex one
   `-c developer_instructions="<text>"` (quoted as TOML), a Grok one
-  `--rules <text>`, on a start and a resume; OpenCode and Gemini ignore it. `defaults` is replaced whole by a PATCH, so a client sends the
+  `--rules <text>`, on a start and a resume; OpenCode and Gemini ignore it.
+  A Codex or Grok session also gets 2nd Brain's preamble
+  (`store.BrainPreamble`, § SessionStart handoff) after them, a blank line
+  between, while Memory between sessions is on and the start is not a
+  scheduled job's (`automation: true`); with no instructions, the preamble
+  alone. Claude Code gets the preamble from its SessionStart hook instead. `defaults` is replaced whole by a PATCH, so a client sends the
   other keys back with it (`instructionsPatch`).
 - **`defaults.setup_command`** (2026-10-11, [ADR-050](08-decisions.md)) runs in
   a worktree created for an agent being started (`POST /v1/agents` with
@@ -5850,12 +6193,13 @@ GET    /v1/inbox/{id}/files/{n}     → the n-th file's bytes, images only (thum
 
 What the sessions decided, found and left open, kept as a graph
 ([ADR-063](08-decisions.md)). Code: `internal/api/brain.go`,
-`internal/store/brain.go`, `internal/store/brainsearch.go`; DDL in § 2nd
-Brain DDL (migrations 0055, 0056) and § 2nd Brain reader DDL (migration
-0092).
+`internal/store/brain.go`, `internal/store/brainsearch.go`,
+`internal/store/brainentities.go`; DDL in § 2nd Brain DDL (migrations 0055,
+0056), § 2nd Brain reader DDL (migration 0092) and § 2nd Brain entities DDL
+(migration 0099).
 
 ```
-GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?}
+GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?, term_hits?: [{term, exact, close, near?}]}
 GET    /v1/brain/status         → {memories, manual, projects: [{project, count}], auto?, db_path?}
 GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], memories: [BrainNode], max, budget, decisions_max, decisions_budget, served?: {on, left_off_at?, holdout_pct}, excluded?}
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
@@ -5866,7 +6210,7 @@ PATCH  /v1/brain/nodes/{id}     {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}     → 204
 POST   /v1/brain/links          {from, to, kind?} → 204
 DELETE /v1/brain/links          {from, to, kind?} → 204
-PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?} → BrainAutoStatus
+PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus
 POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 ```
 
@@ -5909,8 +6253,10 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   project or is gone), most tokens first: `reads`, `tokens`, `cost_usd`,
   and `memories` — the `nodes` of the reads with status `ok`; a project
   with nothing but skipped sessions is left out. The re-tag batches
-  (*Re-tag* below) are one row of their own, `{project: "", retag: true,
-  …}`, `memories` the memories they gave keywords, never folded into the
+  (*Re-tag* below) and, since 2026-11-29, the names backfill's (*Names
+  backfill* below) are one row of their own, `{project: "", retag: true,
+  …}`, `memories` the memories they gave keywords plus the entities the
+  names batches named, never folded into the
   `""` of reads without a project; they count in `days` like a read, and
   are left out of the mean a catch-up's `days_left` is counted from. `daily_tokens` is the
   daily limit (0 in a build without the extraction). `spent_24h` is the
@@ -5941,14 +6287,19 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`db_path`** on `/v1/brain/status` — the database the memories live in, `caprock.db` in the daemon's data directory (`config.DBPath`), resolved by the daemon rather than guessed per OS by the page; the screen's *Where it's kept* shows it. Omitted when the daemon has no data directory (tests).
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
-  degree?, rank?, close?, vault?, keywords?, superseded_by?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
+  degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
+  entity_type?}`; times are unix ms. `kind` is `idea`, `decision`, `finding` or
   `question` (a memory), `note` (an Obsidian import; § Obsidian vaults), or
-  `topic`, `person` or `project` (an entity).
+  `topic`, `person` or `project` (an entity). `entity_type` (migration
+  0099) is set on an entity a read named (*Entities*, below): `person`,
+  `product`, `company`, `project` or `service`; such an entity's
+  `keywords` are its other names, in any script, and its `summary` what it
+  is.
   `title` is at most 80 runes and `summary` 400, clipped with `…` on the way
   in. `manual` is true for a node dropped in by hand; `run_id` names the
   automatic extraction's read that made it. `degree` is the number of
-  returned edges touching the node, in a graph read only; `rank` and
-  `close` are a search's (below). `keywords` are the five to eight English
+  returned edges touching the node, in a graph read only; `rank`,
+  `close` and `matched` are a search's (below). `keywords` are the five to eight English
   search keywords the extraction gave a memory, whatever language its title
   is in (migration 0069; trimmed, a comma made a space, deduplicated
   folded, at most 8 of at most 40 runes); none on an imported note, nor
@@ -5957,8 +6308,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   is the newest memory with a `supersedes` edge to this one, in the graph
   read and a node's own read; absent while it is current.
 - **`BrainEdge`** — `{from, to, kind, weight}`; `kind` is `relates`,
-  `follows`, `contradicts`, `part_of` or `supersedes` (from a newer
-  decision to the older one it replaces; migration 0069). One edge per `(from, to, kind)`;
+  `follows`, `contradicts`, `part_of`, `supersedes` (from a newer
+  decision to the older one it replaces; migration 0069) or `mentions`
+  (from a memory to a named entity it names; migration 0099). One edge per `(from, to, kind)`;
   linking an existing pair again adds its weight, capped at 10. A memory
   hangs off its project and topics with `part_of`.
 - **The graph read** returns the newest memories and imported notes that pass the filter
@@ -5979,7 +6331,17 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   words, in a synonym set make one **term** that looks for every member:
   `pr` = `prs` = `pull request` = `pull requests`; `cost` = `costs` =
   `price` = `prices` = `pricing` = `spend` = `spending`; `decision` =
-  `decisions` = `rule` = `rules`. A whitespace-separated piece that is
+  `decisions` = `rule` = `rules`. A word with Cyrillic letters also looks
+  for its Latin spelling (2026-11-28, ADR-112; `store.brainTranslit`): a
+  light transliteration — de-zhe as `j`, kha as `h`, tse as `ts`, sha as
+  `sh`, yu as `yu`, the soft and hard signs dropped — and, for a word with
+  ka, a second form with ka as `c` and ka-es as `x`, the way English
+  writes such names, each weighing as a synonym does (0.9) and none
+  shorter than 3 letters; the close pass looks for close matches of those
+  forms too. Every line of the search column carries its Cyrillic words in
+  that plain Latin form after them, so a Latin query finds a Cyrillic
+  title; the fold version went to 2 for it, and every node is re-folded
+  once on the next open. A whitespace-separated piece that is
   several words joined by punctuation (`read-only`, `project-3`) is also a
   term of its own, first, so a memory with the whole of it ranks above one
   with a part (at most 4 such). At most 8 terms. A term matches a
@@ -6010,7 +6372,15 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   newest — so `limit` keeps the best. `terms` are the folded terms with
   their synonyms and the close words that matched (at most 32), for the
   screen to mark; `close` is true when a returned memory is a close match.
-  Both, and `rank`, are absent without `q`. Measured with
+  A returned memory's `matched` (2026-11-28) is the words it matched, in
+  the terms' order: a term's own word for an exact match (a synonym's
+  counts as its word), the word in the memory for a close one (none for a
+  close match through a linked name). `term_hits` gives each term, over
+  every matching memory and not only those returned, how many have it
+  exactly and how many only close, with up to 5 of the commonest close
+  words (`near`), so a word no memory holds — `werk` finding `work` — can
+  be told from one that is there. All of these, and `rank`, are absent
+  without `q`. Measured with
   `BenchmarkBrainSearch` (2026-10-15, Apple M1 Pro, a 400-character
   summary per memory, the graph read included, before whole words and
   IDF): 1,000 memories 2–4 ms, 5,000 memories 10–14 ms for a word and
@@ -6067,7 +6437,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   spent_usd, stage, last_read?, new_today, topics,
   links, handoff, running, pending, since?, backfill_since?, last_wake?,
   next_wake?, last_error?, recent: [BrainRun], reading?, build?,
-  catch_up, retag?, agents_24h, exclude, automation_24h}`: `chosen` once
+  catch_up, retag?, names?, names_on, use, agents_24h, exclude,
+  automation_24h}`: `chosen` once
   the user has answered, `enabled` when on (only then does it read; no
   licence is looked at), `last_wake` and `next_wake` unix ms — `next_wake`
   absent while off, at or before now just after turning on or while a wake
@@ -6094,14 +6465,32 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   is on (without it no session is handed anything), then the sessions
   started in the last 24 hours, and in all, that were handed 2nd Brain
   memories with their handoff and how many (`sessions.handoff_brain`,
-  § SessionStart handoff). `agents_24h` is `[{agent, sessions, last_at}]`:
+  § SessionStart handoff); since 2026-11-28 also `recall_on` (Settings →
+  *Bring matching memories into my prompts*) and the prompts in the last 24
+  hours, and in all, that brought memories by naming them, with how many
+  (`prompts_24h`, `prompt_memories_24h`, `prompts`, `prompt_memories`;
+  `brain_injections`, § Prompt recall). `agents_24h` is `[{agent, sessions, last_at}]`:
   the agents whose sessions a read with status `ok` went through in the
   last 24 hours (`brain_runs` joined to `sessions`, re-tag batches left
   out; no agent recorded counts as `claude`), `sessions` the distinct sessions, `last_at` when the newest
   of those reads finished (unix ms), most sessions first; `[]` when none.
   `exclude` is the folders never read (*What is never read* below), `[]`
   when none; `automation_24h` the sessions started with `automation: true`
-  in the last 24 hours, skipped unread. The reader fields are *Read with*
+  in the last 24 hours, skipped unread. `names` and `names_on` are
+  *Names backfill* below; `use` is the last week's use of what 2nd Brain
+  brought sessions (§ Prompt recall, *Used*): `{since, prompt, handoff,
+  brought, used, mcp_sessions}` — `since` the window's start (7 days back,
+  unix ms); `prompt` and `handoff` each `{injections, judged, used,
+  memories, memories_used}` over the `brain_injections` rows of that kind
+  in the window (`used` the injections judged used, `memories_used` the
+  memories in their `used_ids`); `brought` and `used` the memories of both
+  kinds together; `mcp_sessions` `[{agent, sessions}]`, per agent kind the
+  sessions with a `tool.pre` in the window whose tool's name holds
+  `caprock` (any of Caprock's MCP tools, as Claude Code spells
+  `mcp__caprock__…` and other agents their own way; `internal` rows left
+  out; no agent recorded counts as `claude`), most sessions first, counted
+  at most every 10 minutes and kept in between. `use` is filled whether
+  the extraction is on or not. The reader fields are *Read with*
   below.
   `BrainRun` is `{id, session_id, from_event_id,
   through_event_id, status: ok | failed | skipped, model?, tokens_in,
@@ -6269,16 +6658,31 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   others' in ADR-103). A "user" turn that starts with a machine tag — one of a
   known list (`task-notification`, `system-reminder`, `command-name`,
   `cross-session-message`, …) or any kebab-case tag — is left out; a
-  prompt is clipped at 2,000 characters, an answer at 2,500. One read
+  prompt is clipped at 12,000 characters (2,000 until 2026-11-28, which
+  kept a sixth of a pasted document), an answer at 2,500. One read
   sends at most 24,000 characters and 400 passages,
   the oldest unread first; a session with more is read in chunks, each
   read's `through_event_id` the last passage it sent (the session's newest
   event when it sent the rest), so nothing is skipped and the next read
   goes on from there. A wake makes at most four calls, whether to four
   sessions or four chunks of one, a session's chunks back to back; the
-  rest waits for the next wake. The answer is `{memories: [{kind, title, summary, topics?,
+  rest waits for the next wake. When the chunk names, as a whole word or
+  run of up to four words, a named entity, a person or a project node —
+  by its title or an alias, never a plain topic, never the session's own
+  project, never one of fewer than 3 letters or a stop-word, never an
+  entity a vault whose notes may not reach agents made — the prompt also
+  lists, after the project's memories, up to 8 of those entities (most
+  linked memories first; `name (type; aliases) — what`) and up to 12 of
+  the newest current memories of *other* projects linked to them by
+  `part_of` or `mentions`, at most 3 per entity (`#id kind [project]:
+  title`), whose ids the answer may use in `related_ids` and
+  `contradicts_ids` — never in `supersedes` (`store.BrainCrossFor`;
+  ADR-112). The listing is not counted against the 24,000 characters.
+  The answer is `{memories: [{kind, title, summary, topics?,
   keywords, passage?, related?, contradicts?, supersedes?, related_ids?,
-  contradicts_ids?}]}`, at most eight kept: each a node with
+  contradicts_ids?}], entities?: [{name, type, aliases?, what?,
+  memories?}]}`, at most 15 memories kept (8, with "fewer is better",
+  until 2026-11-28): each a node with
   `run_id`, `manual: false`, its `keywords` (English, whatever the
   title's language; the title and summary stay in the session's) and the
   cited passage's event as its source,
@@ -6286,7 +6690,36 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   others named by index, and to the shown memories named by id
   (`related_ids`, `contradicts_ids`); a decision's `supersedes` ids become
   `supersedes` edges from it to those shown current decisions. An id the
-  read was not shown is ignored. A memory whose title is near one the
+  read was not shown is ignored. A keyword that is a proper name is asked
+  for as written in the session and, in another script, in Latin letters
+  too.
+- **Entities** (migration 0099, ADR-112). The answer's `entities`, at most
+  12 kept, are the people, products, companies, projects and services the
+  passages name — never a language, library, framework or common
+  developer tool, nor the user or the agent: the instructions say so, and
+  a short stop-list (`brain.entityStop`: `react`, `go`, `git`, `sqlite`,
+  `docker`, `claude`, `user`, …) drops what gets through. Each is `name`,
+  `type` (`person`, `product`, `company`, `project` or `service`; another
+  is left out), `aliases` (other spellings, the original script and Latin
+  letters both, short forms), `what` (one line) and `memories` (indexes of
+  memories in the same answer that mention it). It is kept even when the
+  read kept no memory. It is found, in this order, as an entity node of
+  its kind (a `person` for a person, a `project` node first for a
+  project, else a `topic`) whose normalised title is its name, a project
+  node of that title, any entity of that title, or a named entity or
+  person with any of its names among its own; else it is made — a
+  `person`, otherwise a `topic` — with `entity_type`, `what` as its
+  summary and its aliases as its keywords (cleaned as keywords are, its
+  own name left out). An existing one gains the type and the summary only
+  when it had none, and the aliases it lacked; a plain topic made a named
+  entity has no aliases before. Every memory of the answer listed in
+  `memories`, or whose title, summary or keywords hold one of the
+  entity's names as a whole word, gets a `mentions` edge to it. A named
+  entity is never removed with the last memory linked to it (a plain
+  topic or person still is). One that cannot be stored, or one in an
+  answer that does not parse, costs the read nothing else. The entities
+  are not published as `brain` frames; a screen sees them on its next
+  graph read. A memory whose title is near one the
   project already keeps — among its 300 newest — or one kept earlier in
   the same answer is left out: their folded words overlap by 0.75 or more
   (Jaccard, shared over all, at least two words each; a one-word title
@@ -6383,6 +6816,53 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   those waiting; absent otherwise. It is its own field, not a kind of
   any catch-up progress, and it adds no frame: a screen reads the status
   while the extraction runs.
+- **Names backfill** (since 2026-11-29; ADR-112, amended). The memories
+  kept before a read named entities are read again for the names they
+  hold. Reach: every memory (`idea`, `decision`, `finding`, `question`) up
+  to `meta.brain_names_upto`, the newest memory when migration 0100 ran (0
+  on a fresh database: nothing to do), that has no `mentions` edge yet.
+  Each call sends 40 of them, lowest id first, above its cursor, one per
+  line as `#id [project] kind: title — summary` (the summary clipped to 300
+  runes), after up to 8 known entities the batch's text names (as a read's
+  *Known names*), to the reader in use with its model, its own
+  instructions and `--json-schema`; the answer is `{entities: [{name,
+  type, aliases?, what?, notes}]}`, at most 30, `notes` the ids of the
+  memories that name it. Only ids the batch sent count. Each entity is
+  kept and merged exactly as a read's (*Entities* below: by name or alias,
+  the stop-list, the privacy filter), and every sent memory the answer
+  listed for it, or whose title, summary or keywords hold one of its names
+  as a whole word, gets a `mentions` edge to it. A memory of a project in
+  *What is never read* is not sent; the cursor moves past it. **When:** in
+  a wake with no session waiting, after the catch-up and the re-tag, with
+  what is left of the wake's four calls, and only while all hold — the
+  extraction is on and so is its own switch (`names_on`, `PUT
+  /v1/brain/settings {names}`, stored as `brain.names` in `config.json`,
+  on unless turned off; *Find names in older memories* in the screen's
+  settings); the daemon's local time is from 01:00 to before 06:00; no
+  session's `last_event_at` is within the last 10 minutes; and the daily
+  limit has room for a batch on top of what the reads of sessions spent on
+  their busiest day of the last 7 (`spent` + that day + 10,000 ≤
+  `daily_tokens`; for an agent that reports no tokens, `no_usage_reads` +
+  that day's such calls + 1 ≤ `daily_reads`), so a night's batches never
+  leave tomorrow's reads short. The 10,000 is an estimate of one batch,
+  not a measurement (40 memories of about 110 tokens, the measured
+  overhead of a read, an answer of about 1,500). Each batch is a
+  `brain_runs` row with `session_id` `caprock:names`, `from_event_id` and
+  `through_event_id` the first and last memory id it covered, `nodes` the
+  distinct entities it named, its tokens counted like a read's; failures
+  are retried and given up on as the re-tag's are, and a batch whose
+  memories were all excluded is recorded `skipped` (`excluded`). The
+  cursor is the highest `through_event_id` of a batch that did not fail,
+  so it resumes there after a restart and stops when nothing is left. It
+  is left out wherever the re-tag is (the reads listed, `agents_24h`,
+  `last_read`, a catch-up's mean). `names` in the status is `{done, total,
+  found, waiting?, quiet_from, quiet_to}` while the extraction is on and
+  memories wait: `total` the memories in reach that exist, `done` those
+  with nothing left to do, `found` the entities named, `waiting` why no
+  batch goes now (`off`, `night`, `busy`, `limit`; absent when one may),
+  `quiet_from` and `quiet_to` the hours (1, 6); absent otherwise. The
+  screen's tokens card says *Names: 1,240 of 5,900 memories read* and,
+  while it waits, when it goes on.
 - **Privacy filter** (`internal/redact`, `internal/store/brainredact.go`).
   A memory is handed on — the handoff, other projects' screens, `caprock
   mcp` — so a credential or payment detail in one would spread. Every
@@ -6453,7 +6933,9 @@ The oldest source supplies a note node's summary; original session memories
 retain their own summaries. Source aliases and excerpts participate in local
 search. A matching project folder groups notes; otherwise project is Obsidian.
 Only the first 4 MiB per file is read, excerpts at most 400 runes. Dot folders,
-`node_modules`, attachments and symbolic links are excluded; rooted file reads
+`node_modules`, attachments, symbolic links, every copy's subfolder
+(§ 2nd Brain copies) and any note whose frontmatter says `caprock: true` are
+excluded; rooted file reads
 refuse a link escaping the vault even if a file changed after discovery.
 A failed walk preserves previous sources; unreadable files keep their old row.
 
@@ -6486,6 +6968,86 @@ Existing reads gain:
 The schema and ownership rules are below (§ Obsidian vaults DDL). Removing an
 import preserves other sources and independent edges, including a manual or
 extracted link added after the import first claimed it.
+
+### 2nd Brain copies
+
+A copy of 2nd Brain written as Markdown into a folder the user picked,
+usually an imported vault ([ADR-117](08-decisions.md), amending ADR-079;
+[docs/obsidian.md](../docs/obsidian.md#a-copy-of-2nd-brain-in-your-vault)).
+Export, not sync: nothing in the copy is read back into 2nd Brain. Code:
+`internal/obsidian/export.go` (writing), `render.go` (the files),
+`internal/store/brainexport.go`. Machine-only routes; paired devices get
+`403`, controllers included:
+
+- `GET /v1/brain/copies` → `{copies: BrainCopy[]}`.
+- `POST /v1/brain/copies` accepts `{dir, subfolder?, personal?: bool}`,
+  switches a copy on and writes it at once. `201` → `{copy, result}`.
+  `subfolder` defaults to `Caprock 2nd Brain`; `personal` to false.
+- `PATCH /v1/brain/copies/{id}` accepts `{on?: bool, personal?: bool}`, at
+  least one → `{copy, result?}`; a copy that is on afterwards is written at
+  once and `result` says how.
+- `POST /v1/brain/copies/{id}/write` writes it now, on or not → `{copy, result}`.
+- `DELETE /v1/brain/copies/{id}` (*Remove copy*) deletes the subfolder's
+  files that are Caprock's and unchanged, the folders that leaves empty,
+  and the setting → `{removed, kept}`.
+
+`BrainCopy` is `{id, dir, subfolder, on, personal, written_at?, memories,
+kept, error?, created_at}`: `memories` the memory files after the last write,
+`kept` up to 50 `{path, why}` it left alone, `why` `edited` (Caprock's
+marker, changed since) or `not_caprock` (no marker); paths are relative to
+`dir`, slash-separated. `result` is `{memories, index, written, unchanged,
+removed, kept, ms}`. Bodies as § Obsidian vaults (8 KiB, unknown fields
+rejected). `400` for invalid JSON, an empty PATCH, a relative/non-folder
+`dir` or a `subfolder` that is not one plain folder name (no separator, no
+leading dot, unchanged by the file-name rule below); `404` unknown id; `409`
+a second copy in one `dir`; `503` without the writer. A failed write keeps
+the row with its `error` and the previous `memories` and `kept`.
+
+**The files**, under `<dir>/<subfolder>/`:
+
+- `Memories/<title> (<id>).md` for every memory (idea, decision, finding,
+  question; imported notes are not copied), except those whose project is
+  excluded from 2nd Brain and, unless `personal`, those whose session ran
+  in or under a folder labelled `personal` (§ Folder labels).
+- `Topics/`, `People/`, `Projects/<title>.md`: one index note per topic,
+  person and project a copied memory has (its `project`, or an edge to the
+  entity), listing those memories newest first.
+- Frontmatter, values as JSON (valid YAML): `caprock: true` first, then for
+  a memory `id`, `kind`, `title`, `project`, `date` (local `YYYY-MM-DD` of
+  `created_at`), `keywords`, `topics`, `people` (lists), `superseded_by`
+  (when superseded), `source_session` (when there is one); for an index note
+  `kind` (`topic`, `person`, `project`), `title`, `memories`; and last
+  `caprock_hash:`, the lowercase hex SHA-256 of the whole file without that
+  line. Body: `# title`, a *Superseded* callout linking the newer memory,
+  the summary, kind/project/topics/people/keywords lines, `## Related` with
+  each memory-to-memory edge (`Relates to`, `Replaces`, `Replaced by`,
+  `Follows`, …), and a footer saying Caprock wrote it.
+- Links are `[[<subfolder>/<dir>/<name>|<title>]]`, a partial path Obsidian
+  resolves from any depth.
+- **File names**: control characters and `< > : " / \ | ? * # ^ [ ]` become
+  spaces, spaces collapse, leading and trailing dots and spaces go, at most
+  96 bytes cut on a character boundary, `""` becomes `Untitled`, a name
+  whose part before the first dot is a reserved Windows device name (`CON`,
+  `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript forms,
+  `CONIN$`, `CONOUT$`) gets a `_` prefix. Every script is kept. Two index
+  names equal ignoring case: the later (by entity id, then project name)
+  gets ` (2)`, ` (3)`.
+
+**Ownership.** All access goes through `os.Root` on `dir`. A wanted file is
+written when absent; when present it is rewritten only if `caprock: true`
+is there and the hash matches. A file in the subfolder no memory wants is
+removed under the same rule. Anything else stays and is listed in `kept`.
+Writes go to a dot-named temporary file in the same folder, renamed over
+the target. Names are matched ignoring case, so a title that changes only
+its case replaces its file on macOS and Windows. A file whose content,
+size and modification time are what this daemon last wrote is not read
+again.
+
+**When.** Three minutes after a `brain` frame (one write for a burst;
+`handoff` frames do not count), two minutes after the daemon starts, after
+`POST`, a `PATCH` that leaves it on, and *Write now*. One write at a time.
+Copies switched off are not written. The schema is below (§ 2nd Brain
+copies DDL).
 
 ### MCP server
 
@@ -6522,7 +7084,7 @@ listener. Stdout carries the protocol and nothing else. Code:
 - **Methods.** `initialize` (answers the client's `protocolVersion` when it
   is one of `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`, else the
   first; `capabilities: {tools: {listChanged: false}}`, `serverInfo`
-  `{name: "caprock", title, version}`, `instructions`), `ping`,
+  `{name: "caprock", title, version, contract_version}`, `instructions`), `ping`,
   `tools/list`, `tools/call`; `resources/list` and `prompts/list` answer
   empty lists. A notification (no `id`) is never answered; an unknown
   method is `-32601`, an unknown tool `-32602`, a line that is not JSON
@@ -6554,30 +7116,78 @@ listener. Stdout carries the protocol and nothing else. Code:
   directory stands for itself.
 
 Every tool is annotated `readOnlyHint: true, destructiveHint: false,
-idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
+idempotentHint: true`; `openWorldHint` is true for `ci_status` and
+`project_state` (which carries the CI read) alone.
+
+- **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
+  a tool list: the machine keeps one shared 2nd Brain across every project
+  and agent; before answering that it does not know a name, product,
+  person or earlier decision, or deciding again what the user may have
+  settled, the agent calls `search_memories` (every project by default),
+  retries once in the user's language or another spelling, then
+  `search_prose`; guessing costs the user more than a search; memories may
+  be stale. Then (2026-11-29) one line on the fleet: call `fleet` first
+  when asked what is happening across projects or who needs the user,
+  `project_state` for where one project stands, `whoami` for which session
+  the agent is. The tools' descriptions say *when* to call each one.
+- **Additive only** (ADR-078, amended 2026-11-28). A tool, an argument or an
+  answer key, once shipped, is never removed, renamed, retyped or made
+  required; a rename is a new tool name beside the old one.
+  `internal/mcp/testdata/contract.json` holds every tool's name, argument
+  types, required arguments and the answer keys a call against the test
+  fixture must carry; `TestMCPContract` fails on a removal or rename and
+  passes an addition.
+- **Contract version** (ADR-116). `serverInfo.contract_version` (integer,
+  `mcp.ContractVersion`) is the version of this contract, held equal
+  to `contract.json`'s `contract_version` by `TestContractVersion`. It rises
+  only when a tool, argument or key is removed, which the rule above rules
+  out; were one ever unavoidable, it is announced first — *Deprecated* in
+  the tool's description and a `Deprecated` CHANGELOG entry — and kept for
+  at least two minor releases and at least 60 days, whichever is longer.
+  Consumers ignore keys they do not know. The public reference,
+  [docs/building-on-caprock.md](../docs/building-on-caprock.md), is
+  generated from `contract.json` (`TestIntegrationDocTools`).
+- **An unknown project.** `search_memories`, `current_decisions` and
+  `memory_topics` given a `project` 2nd Brain holds no memory of
+  (`/v1/brain/status`'s `projects`, read only when the answer is empty)
+  answer `isError: true` with *2nd Brain has no project named "X".*, *Did
+  you mean "x"?* for a case-insensitive match, up to 10 known projects,
+  most memories first, with *(+N more)*, and *Omit project to search every
+  project.* A known project with nothing that matches is an ordinary
+  empty answer.
 
 - **`search_memories`** `{query?, project?, limit? (30, at most 50)}` → `GET /v1/brain?summaries=1&q&project&limit`
   → `{total, returned, memories: [{id, kind, title, summary, project,
-  session_id, pinned, created_at, topics[], keywords[], superseded_by?}],
-  hint?}`: ranked candidates for the calling agent to judge by meaning,
-  each summary clipped to 200 runes; entities are left out, a memory's
-  `topics` are the topic entities linked to it; a superseded memory comes
-  last and names its replacement. `hint` asks the agent to rephrase and
-  search again when a query matched nothing; the tool's description says
-  the same, and that titles are often in the user's language while
-  keywords are English.
+  session_id, pinned, created_at, topics[], keywords[], superseded_by?,
+  match?, matched_words?}], term_matches?: [{term, exact, close,
+  near_words?}], hint?}`: ranked candidates for the calling agent to judge
+  by meaning, each summary clipped to 200 runes; entities are left out, a
+  memory's `topics` are the topic entities linked to it; a superseded
+  memory comes last and names its replacement. With a query, each memory's
+  `match` is `exact` or `close` (some word matched only a near spelling:
+  the daemon's `close`) and `matched_words` its `matched`; `term_matches`
+  is the daemon's `term_hits`. `hint`: with nothing matched, *No memory
+  matched. Retry once with another spelling or in the user's language,
+  then try search_prose.*; with results but a term no memory has exactly,
+  *'werk' has no exact match; results are near spellings ('work').* (or
+  *results match the other words only.* when it has no close match
+  either), each such term in turn, then *Treat as not found unless one
+  plainly fits.*
 - **`current_decisions`** `{project?, limit? (50, at most 100)}` →
   `GET /v1/brain/decisions?project=&limit=` → `{project, decisions: [{id,
-  kind, title, summary, project, created_at, keywords[]}]}`; `project`
-  defaults to the repository the server was started in.
+  kind, title, summary, project, created_at, keywords[]}], note?}`;
+  `project` defaults to the repository the server was started in. With no
+  decision, `note` says that decisions made in other projects are found
+  with `search_memories` without `project`.
 - **`get_memory`** `{id}` → `GET /v1/brain/nodes/{id}` → `{memory, links:
   [{relation, id, kind, title}]}`, at most 30 links; `relation` is the edge
   kind, `(from)` when the edge points at this memory.
 - **`memory_topics`** `{project?}` → `GET /v1/brain` and `/v1/brain/status`
   → `{memories, topics: [{title, memories}], projects: [{project, count}]}`,
   topics by linked memories, at most 60 of each. With `project`, `memories`
-  is that project's count and `projects` holds that project alone (empty
-  when it has none), not the totals for every project.
+  is that project's count and `projects` holds that project alone, not the
+  totals for every project; a project with no memory is the unknown-project
+  error above.
 - **`next_session_handoff`** `{repo?}` → `GET /v1/brain/handoff?project=`
   → `{project, current_decisions[], memories[], max_memories, handoff_on,
   left_off_at, holdout_pct, note}`.
@@ -6600,10 +7210,16 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
 - **`search_prose`** `{query, limit?}` → `GET /v1/notes?q=&limit=` →
   `{notes[]}` as above; an empty query is refused.
 - **`cost`** `{repo?, all_repos?, days? (7, at most 90)}` →
-  `GET /v1/stats/daily?days=` → `{days, project?, total: {cost_usd,
-  tokens}, by_day[], by_model[] (at most 20, by cost), by_project[] (with
-  all_repos, at most 30), note}`; a session count is not summed across
-  models (a session on two models would count twice).
+  `GET /v1/stats/daily?days=` and `GET /v1/stats/summary?range=<days>d` →
+  `{days, project?, total: {cost_usd, tokens}, by_day[], by_model[] (at
+  most 20, by cost), by_project[] (with all_repos, at most 30), note,
+  pricing_version, partial, unpriced?: {tokens, models[]}}`; a session
+  count is not summed across models (a session on two models would count
+  twice). `pricing_version` is the summary's; `partial` is true when some
+  of the tokens counted (this repository's, or every one's with
+  `all_repos`) are of a model in the summary's `unpriced.models`, whose
+  cost is 0, and `unpriced` then sums them, `(unknown)` for a turn with no
+  model. Both are left out when the summary cannot be read.
 - **`ci_status`** `{repo?}` → the repository's newest session
   (`/v1/sessions?dir=&limit=1`), then `GET /v1/sessions/{id}/ci/main` and
   `/ci` → `{project, repo, github_connected, default_branch: {branch,
@@ -6620,6 +7236,77 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` alone.
   window_min, sample, since, last, reread_tax_usd}}], running_sessions,
   note?}`; `reread_tax_usd` is the loop alert's `tax_usd`.
 
+**The Jarvis reads** (2026-11-29, ADR-078 amended): one main agent that
+sees the whole fleet. Read-only like the rest: `controllable` says where the
+*person* can type (rule 7), and nothing here can. Code:
+`internal/mcp/fleet.go`. `detail` is `short` (the default) or `long`;
+anything else is refused. `fleet` and `project_state` drop items from the
+end of their lists, each list by its share of the excess, until the
+answer's JSON is under 44 KiB, adding them to the list's `*_not_shown`
+count, so a cut falls between whole items and never in the 48 KiB clip.
+
+- **`whoami`** `{}` → `GET /v1/sessions?pid=<p>&limit=1` for each of the
+  server's parent, grandparent and great-grandparent processes, nearest
+  first (a launcher such as the plugin's `.cmd` under `cmd.exe` sits
+  between; read with gopsutil, the walk stops at pid 1 or the first parent
+  it cannot read; a row counts only when its `pid` is that pid, since a
+  daemon older than `?pid=` ignores it), then, with no match,
+  `GET /v1/sessions?dir=<root>&limit=20`
+  → `{session_id, matched_by, project, repo, cwd, agent, title, status,
+  branch, model, started_at, started_by_caprock, controllable, note?,
+  caprock_offers}`. `matched_by` is `parent_pid` (the shim reports the same
+  parent as `pid`), `directory` (the newest live session in the
+  repository: a guess, and `note` says so with the count when there are
+  several) or `none` (`session_id` `""`, `note` naming why that happens,
+  the other keys from the directory). `started_by_caprock` is `owned`;
+  `controllable` is `owned`, not ended and not `detached` (the digest's
+  rule). `caprock_offers` is one paragraph naming what the tools offer. No
+  pid is returned.
+- **`fleet`** `{project?, detail?}` → `GET /v1/jarvis` → `{generated_at,
+  headline: {live, working, waiting_you, stuck, sessions_today,
+  cost_today_usd}, needs_you: [{kind, session_id, project, title, since,
+  controllable, approval_id?, detail? (long)}], agents: [{session_id,
+  project, agent, title, state, now, waits_on_you, stuck, controllable,
+  waits_for?, plan?: {done, total, current}, dir, started_at,
+  last_activity_at, cost_today_usd (these four long)}], projects: [{name,
+  live, waiting}], project?, note?, agents_not_shown?, needs_not_shown?}`,
+  in the digest's order. `waits_for` is the title of the session's first
+  `needs_you` item. Titles, `now`, `waits_for` and `current` are clipped to
+  120 runes, `detail` to 600, `dir` to 300; at most 50 needs and 60 agents
+  (100 long). With `project`, both lists keep that project alone; a project
+  with no live session is an empty answer whose `note` names the projects
+  that have one.
+- **`project_state`** `{project?, repo?, detail?}` → `GET /v1/jarvis`,
+  `/v1/brain/decisions?project=&limit=`, `/v1/brain?project=&summaries=1&limit=200`,
+  `/v1/sessions?dir=<root>&limit=3` and the first of those with prose's
+  `/notes?limit=1`, then `ci_status`'s reads → `{project, repo, decisions:
+  [{id, title, summary?, created_at}], open_questions: [same], live_sessions:
+  [fleet's agents], needs_you: [fleet's needs], newest_passage?: {session_id,
+  at, text, fragment?}, ci?, live_not_shown?, needs_not_shown?, note?}`.
+  `project` is a name; `repo` a directory, which wins; neither, the
+  server's repository. A name's repository is a live session's directory,
+  else one of the newest 100 sessions' (`/v1/sessions?chats=exclude`);
+  none, `repo` is `""`, no passage or CI, and a `note`. Decisions 10 (30
+  long), open questions — memories of kind `question` nothing supersedes,
+  among the project's 200 newest — 5 (20 long), summaries 120 runes (200
+  long), the passage 600 (1,500 long). `ci` is short `{github_connected,
+  branch, state, failing_workflows[], pull_request?: {number, title, state,
+  checks_state}, note?, error?}` and long `ci_status`'s whole answer; its
+  failure is `ci.error`, not the tool's. A name 2nd Brain does not hold,
+  with no session and nothing found, is the unknown-project error above.
+- **`limits`** `{}` → `GET /v1/stats/limits` → `{claude?: {five_hour?,
+  seven_day?}, codex?: {five_hour?, seven_day?}, note}`, each window
+  `{used_percent, resets_at, resets_in_min?, forecast?, limit_at?,
+  observed_at?, note?}`: `used_percent` rounded to cents of a percent,
+  times RFC 3339, `resets_in_min` while the reset is ahead and otherwise a
+  `note` that the window has reset since. No window seen: only `note`.
+- **`session_plan`** `{session_id}` → `GET /v1/sessions/{id}/todos` →
+  `{session_id, items: [{text, status}], done, total, current, updated_at,
+  items_not_shown?, note?}`, at most 50 items, text 300 runes; `total`
+  leaves cancelled items out, `current` is the item in progress, else the
+  first pending one (the digest's `plan`). No list, or an unknown id: an
+  empty list and a `note`.
+
 `GET /v1/status` carries `executable` (2026-10-18): the binary the daemon
 runs from, with a Homebrew keg path (`<prefix>/Cellar/caprock/<v>/bin/caprock`)
 given as `<prefix>/bin/caprock`, which survives an upgrade; omitted when the
@@ -6630,7 +7317,9 @@ path cannot be read. Settings puts it in the MCP command when asked.
 click.
 
 - **`GET /v1/mcp/agents`** → `{executable, unstable?, agents: [{agent:
-  "claude"|"codex", name, state, command?, config?}]}`. `state` is
+  "claude"|"codex"|"gemini"|"grok"|"cursor", name, state, command?,
+  config?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
+  ADR-115). `state` is
   `not_installed` (the CLI is not found the way a spawned agent's is: the
   daemon's PATH, the login shell's, the installers' directories),
   `not_connected`, `connected`, or `different` (a `caprock` entry whose
@@ -6641,7 +7330,11 @@ click.
   read); Codex's is the `[mcp_servers.caprock]` table of `config.toml` in
   `$CODEX_HOME` or `~/.codex`, read line by line (`command = "…"`,
   `args = [ … ]`). Either override is taken from the login shell's
-  environment. A registered `command` counts as this caprock when it equals
+  environment. Gemini CLI's is `mcpServers.caprock` of
+  `~/.gemini/settings.json`, Grok Build's the `[mcp_servers.caprock]` table
+  of `~/.grok/config.toml` (read as Codex's), Cursor's `mcpServers.caprock`
+  of `~/.cursor/mcp.json`; Cursor counts as installed when `cursor-agent`
+  is found or `~/.cursor` exists. A registered `command` counts as this caprock when it equals
   `executable`, is a bare `caprock` (the copy command), or resolves through
   links to the same file. A file that cannot be read or parsed reads as
   `not_connected`. The parse is cached on the file's size and mtime.
@@ -6650,15 +7343,23 @@ click.
   `go run` build). 501 when the daemon has no registrar.
 - **`POST /v1/mcp/agents/{agent}/connect`** runs, with the login shell's
   environment, from the home directory, no stdin, a one-minute bound:
-  `claude mcp add -s user caprock -- <executable> mcp` or `codex mcp add
-  caprock -- <executable> mcp`. `different` first runs the remove below;
+  `claude mcp add -s user caprock -- <executable> mcp`, `codex mcp add
+  caprock -- <executable> mcp`, `gemini mcp add -s user caprock
+  <executable> mcp` or `grok mcp add caprock -- <executable> mcp`. Cursor
+  has no `mcp add`: its connect sets `mcpServers.caprock` to `{command:
+  <executable>, args: ["mcp"]}` in `~/.cursor/mcp.json`, every other key
+  kept in its order, the file as it was saved once as
+  `mcp.json.caprock-backup`; a file that is not a JSON object is a `502`
+  and is left alone. `different` first runs the remove below;
   `connected` runs nothing. → `200` and the agent's new status.
 - **`POST /v1/mcp/agents/{agent}/disconnect`** runs `claude mcp remove -s
-  user caprock` or `codex mcp remove caprock`; `not_connected` runs nothing.
+  user caprock`, `codex mcp remove caprock`, `gemini mcp remove -s user
+  caprock` or `grok mcp remove caprock`, and for Cursor deletes
+  `mcpServers.caprock` alone; `not_connected` runs nothing.
   → `200` and the new status.
 - **Errors** are `{error, agent}`: `403` from any paired device (a phone or
   an allowed computer: this changes the machine's agent config), `404` an
-  agent other than `claude` or `codex`, `409` not installed or an unstable
+  agent other than those five, `409` not installed or an unstable
   path, `502` the CLI failed — `error` is `<Name>: ` and the last 600
   characters of what it printed. One change runs at a time.
 
@@ -7686,6 +8387,7 @@ JSON, as the CSRF guard requires. Before the first account exists only `GET
 - `POST /v1/mail/import` — `{source, emails: [...], passwords?: {email: password}}`; adds the chosen accounts one at a time, exactly like `POST /v1/mail/accounts` (IMAP and SMTP verified first, nothing stored on refusal, password in the keychain). Each password comes from `passwords` when given (the retry after a saved one was refused), else from the source (decrypted locally, re-read fresh — it never crossed HTTP). An address Mail already has is not added twice: `ok` with `already: true`. Answers `{results: [{email, ok, error?, already?}]}`; one account failing never stops the rest. The import screen sends one address per call.
 - `GET /v1/mail/messages?view=&account=&folder=&q=&before=&before_id=&limit=&junk=` — newest first, without bodies. `view`: `inbox unread flagged sent drafts archive junk trash folder all`; `q` is a full-text query (every word a prefix) over subject, people and body. Every row carries the junk filter's verdict: `junk` (bool), `junk_score` (0–100, 50 is the threshold) and `junk_why` (comma-separated rule codes, strongest first, omitted when empty). `junk`: empty leaves flagged mail out of `inbox`, `unread` and `all` without `q` (it shows in every other view and in search), `include` keeps it, `only` lists nothing else. `cat` narrows to conversations the AI triage labelled `important`, `updates` or `newsletter`; `spam` is the union — the filter's catch or the AI's label (the screen lists the filter's first) — and `nospam` everything else (the inbox's All); anything else is ignored. Each row carries `ai: {category, reply?, summary?, model?, user?, at}` when its conversation has a label. The Spam view asks `view=inbox&cat=spam` beside `view=junk`.
 - `GET /v1/mail/messages/{id}` — one message with `body_text` and `body_html` (cleaned), fetched from the server if the background pass has not yet. `GET .../thread` — the conversation, oldest first. `GET .../part/{path}` — one attachment or inline image by IMAP part path or `cid:<id>`; `?download=1` forces an attachment disposition; served with a sandboxing CSP.
+- `POST /v1/mail/messages/{id}/unsubscribe` — `{how: "one_click" | "mailto" | "page"}` → `{unsubscribe, sender, inbox: [id]}`, on the user's confirmed click only. `GET /v1/mail/messages/{id}` (and each message of `.../thread`) carries `unsubscribe: {url?, one_click?, mailto?, subject?, body?, done?, how?}` when its header has `List-Unsubscribe` (RFC 2369: the first https target, else http, and the first `mailto:` with its `subject` and `body`, whitespace inside `<>` ignored); `one_click` is `List-Unsubscribe-Post: List-Unsubscribe=One-Click` with an https `url` (RFC 8058). The target is always the stored header's, never the request's. `one_click` sends one `POST` of `List-Unsubscribe=One-Click` (`application/x-www-form-urlencoded`, no cookies, no redirect followed, 20 s) to `url`, refused for a loopback, private, link-local, multicast or CGNAT address; a 2xx or 3xx answer is done, anything else a `502` naming the host and status. `mailto` sends the unsubscribe mail (`subject` and `body`, else `unsubscribe`) from the message's account like `POST /v1/mail/send`, filed in Sent, the address not noted as a contact. `page` sends nothing (the screen opened `url` in the browser) and only answers `inbox`. `one_click` and `mailto` store `done` (unix seconds) and `how`. `inbox` is that account's inbox messages from the same `From` address, newest first, at most 500 — what the screen offers to archive. `400` when the message names no such way or `how` is unknown; in sample mode `one_click` sends nothing.
 - `POST /v1/mail/cleanup/preview` — `{view: "junk"|"trash", account: 0|id, before: 0|unix_ms, min_score: 0..100}` returns `{ids: number[], identities: {[id]: string}}` for all matching synced messages, independent of list pagination. Spam includes server Junk plus locally flagged or AI-labelled spam in Inbox. A nonzero cutoff uses message date strictly before it, excluding unknown dates; a nonzero score requires a local junk verdict at or above that score (not a calibrated probability).
 - `POST /v1/mail/cleanup` — the same query plus the reviewed `ids` and `identities` snapshot. Identities bind each local ID to its account, folder, UIDVALIDITY and UID so reused SQLite IDs cannot select new mail. Rechecks eligibility and intersects with the snapshot, excluding newly arrived or restored mail. Spam moves to Trash, requiring MOVE or UIDPLUS to avoid broad-expunge fallbacks; Trash permanently deletes only the selected UIDs, refusing servers without UIDPLUS or IMAP4rev2 before setting deletion flags. Processes up to 200 IDs per batch. Returns `{ok:true}`, `400` for invalid scope or missing snapshot, or `502` on an operation failure; earlier batches may already have completed, so refresh before retrying.
 - `POST /v1/mail/actions` — `{ids, action, folder}`; `action`: `read unread flag unflag archive trash spam inbox move notjunk`. Archive goes to the Archive folder, else Gmail's All Mail, else a new `Archive`; trash on a message already in Trash deletes it. `notjunk` is *Not spam*: a message in a Junk folder moves to the inbox (as `inbox`), one the junk filter hid stays put with `junk` cleared (`junk_why: you-said-not-junk`); either way the classifier learns it as ham, the sender goes on the allow list (which also clears its other hidden mail), and the AI triage hears it too: a conversation it labelled `spam` takes the user's label `important`, and the sender is added to `triage_senders` so the model's later spam for them is replaced — one action clears spam from both sources, and the screen's *Not spam* (`n`) sends only this. `spam` on mail outside the Junk folder is learned as spam, takes the sender off the allow list and labels the conversation `spam` for the triage (removing the sender from `triage_senders`); `inbox` on mail in the Junk folder is learned as ham and allows the sender, like `notjunk`.
@@ -7705,8 +8407,9 @@ JSON, as the CSRF guard requires. Before the first account exists only `GET
 token), `folders`
 (name, role, `uidvalidity`, highest stored UID, counts), `messages` (envelope,
 flags, thread key, snippet, decoded text and HTML bodies, the body structure
-as JSON, and the junk filter's `junk`, `junk_score`, `junk_why` and
-`junk_hdr` — the header facts as JSON, `''` until read), `messages_fts` (FTS5
+as JSON, the junk filter's `junk`, `junk_score`, `junk_why` and
+`junk_hdr` — the header facts as JSON, `''` until read — and `list_unsub`,
+the unsubscribe facts as JSON, `''` for none), `messages_fts` (FTS5
 over subject, people, body), `settings` (also the classifier's
 `junk_learned_spam` / `junk_learned_ham` totals and the one-time
 `junk_sent_backfill` flag), `contacts` (addresses seen, weighted towards ones
@@ -7728,7 +8431,11 @@ DEFAULT 'password'`; `messages.junk INTEGER NOT NULL DEFAULT 0`,
 `messages.junk_score INTEGER NOT NULL DEFAULT 0`, `messages.junk_why TEXT NOT
 NULL DEFAULT ''`, `messages.junk_hdr TEXT NOT NULL DEFAULT ''` and
 `contacts.sent INTEGER NOT NULL DEFAULT 0` (one block; on first open
-`contacts.sent` is filled from the Sent mail already stored). No index names a
+`contacts.sent` is filled from the Sent mail already stored);
+`messages.list_unsub TEXT` (added 2026-11-29, nullable: `NULL` on a row stored
+before it, which is settled when the message is opened — as none when its
+`junk_hdr` says the header had no `List-Unsubscribe`, else by reading that one
+header again; a re-stored header fills a `NULL` and never overwrites a value). No index names a
 column added this way: `schema.sql` runs before `addedColumns`.
 
 ### Private modules (`/v1/admin`, `/x/<id>/`, `/v1/x/<id>/docs`)
@@ -9611,6 +10318,108 @@ ALTER TABLE sessions ADD COLUMN handoff_runes INTEGER NOT NULL DEFAULT 0;
 - **`handoff_runes`** — the length of a new session's handoff reply in
   runes; 0 when nothing was handed.
 
+### Prompt recall DDL (migration 0098)
+
+[0098_brain_injections.sql](../internal/store/migrations/0098_brain_injections.sql)
+(§ Prompt recall):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_injections (
+  id          INTEGER PRIMARY KEY,
+  session_id  TEXT    NOT NULL,
+  ts          INTEGER NOT NULL,
+  kind        TEXT    NOT NULL,
+  node_ids    TEXT    NOT NULL DEFAULT '[]',
+  terms       TEXT    NOT NULL DEFAULT '[]',
+  runes       INTEGER NOT NULL DEFAULT 0,
+  ms          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_brain_injections_session ON brain_injections(session_id, ts);
+CREATE INDEX IF NOT EXISTS idx_brain_injections_ts ON brain_injections(ts);
+```
+
+- One row per prompt 2nd Brain added memories to. `ts` unix ms; `kind`
+  `prompt` (a `UserPromptSubmit` reply), and since migration 0100 also
+  `handoff` (a SessionStart handoff's memories) — no CHECK, so a later
+  kind needs no rebuild; `node_ids` a JSON
+  array of `brain_nodes` ids; `terms` a JSON array of the folded names
+  that brought them; `runes` the length of the added text; `ms` how long
+  the daemon took to answer.
+- No foreign keys: a memory deleted later leaves its id in the record,
+  which says what was sent then.
+
+### 2nd Brain use and names DDL (migration 0100)
+
+[0100_brain_use_and_names.sql](../internal/store/migrations/0100_brain_use_and_names.sql)
+(§ Prompt recall, *Used*; § 2nd Brain, *Names backfill*):
+
+```sql
+ALTER TABLE brain_injections ADD COLUMN used INTEGER;
+ALTER TABLE brain_injections ADD COLUMN used_signal TEXT NOT NULL DEFAULT '';
+ALTER TABLE brain_injections ADD COLUMN used_ids TEXT NOT NULL DEFAULT '[]';
+CREATE INDEX IF NOT EXISTS idx_brain_injections_unjudged ON brain_injections(ts) WHERE used IS NULL;
+INSERT OR IGNORE INTO meta (k, v)
+  SELECT 'brain_names_upto', COALESCE(MAX(id), 0) FROM brain_nodes
+  WHERE kind IN ('idea','decision','finding','question');
+```
+
+- **`used`** — `NULL` until the injection's turn is judged, then `1` when
+  the agent used one of its memories, else `0`; **`used_signal`** how
+  (`get_memory`, `search_memories`, `quoted`, `''` when unused);
+  **`used_ids`** a JSON array of the memories used. The partial index is
+  what the judging pass reads its work from. Rows from before the
+  migration are judged like new ones.
+- **`meta.brain_names_upto`** — the newest memory id when the migration
+  ran: how far the names backfill reaches. Memories kept later were read
+  with entity extraction. `INSERT OR IGNORE`, so it is written once.
+
+### 2nd Brain entities DDL (migration 0099)
+
+[0099_brain_entities.sql](../internal/store/migrations/0099_brain_entities.sql)
+(§ 2nd Brain, *Entities*; ADR-112):
+
+```sql
+ALTER TABLE brain_nodes ADD COLUMN entity_type TEXT NOT NULL DEFAULT ''
+  CHECK (entity_type IN ('','person','product','company','project','service'));
+-- brain_edges rebuilt as 0069 did, its rows copied across, with:
+--   kind TEXT NOT NULL CHECK (kind IN ('relates','follows','contradicts','part_of','supersedes','mentions'))
+CREATE INDEX IF NOT EXISTS idx_brain_edges_dst ON brain_edges(dst);
+CREATE INDEX IF NOT EXISTS idx_brain_edges_supersedes ON brain_edges(dst) WHERE kind = 'supersedes';
+```
+
+- **`entity_type`** — what a named entity is, on a `person`, `project` or
+  `topic` node a read named; `''` on every other node. An entity with it
+  set keeps its other names (aliases) in `keywords`, which the search
+  column carries, so a search or a prompt finds it by any of them. A kind
+  change that makes the node a memory clears it.
+- **`mentions`** — an edge from a memory to a named entity it names. The
+  rebuild is the copy aside, drop, create and copy back of 0069, inside
+  the migration's transaction; nothing references `brain_edges`.
+
+### 2nd Brain copies DDL (migration 0101)
+
+[0101_brain_exports.sql](../internal/store/migrations/0101_brain_exports.sql)
+(§ 2nd Brain copies; ADR-117):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_exports (
+  id          INTEGER PRIMARY KEY,
+  dir         TEXT    NOT NULL UNIQUE,                       -- absolute, cleaned
+  subfolder   TEXT    NOT NULL DEFAULT 'Caprock 2nd Brain',  -- one folder name inside dir
+  enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  personal    INTEGER NOT NULL DEFAULT 0 CHECK (personal IN (0,1)),
+  written_at  INTEGER NOT NULL DEFAULT 0,                    -- unix ms; 0 before the first
+  memories    INTEGER NOT NULL DEFAULT 0,                    -- memory files in the copy after it
+  kept        TEXT    NOT NULL DEFAULT '[]',                 -- JSON [{path, why}] left alone by it
+  error       TEXT    NOT NULL DEFAULT '',                   -- why it failed; '' when it did not
+  created_at  INTEGER NOT NULL
+);
+```
+
+- One row per folder a copy is kept in; `enabled` is the API's `on`. The
+  files are not listed here: each carries its own marker and hash, which
+  answer "is this Caprock's and unchanged" without the database.
+
 ### Turn bounds DDL (migration 0048)
 
 ```sql
@@ -10726,6 +11535,18 @@ button: neither the daemon nor `caprock hooks install` writes it.
 ## Pricing table
 
 - Embedded JSON `pricing/pricing.json` (the spec's "ported from Caprock-python" — authored from the Anthropic pricing page in practice, [ADR-015](08-decisions.md#adr-015--pricing-source-anthropic-first-party-pricing-page-versioned-the-legacy-repo-has-no-pricingjson)); overridable by a user file (`<data_dir>/pricing.json`); `pricing_version` recorded in `meta` so historical cost is never silently recomputed — the one exception is a turn a table version lists under `corrections` (below), which is recomputed openly and logged.
+- **Format version (`schema`, since `2026-11-29.1`).** The top-level
+  integer `schema` is the file's format version; `cost.Schema` is the
+  newest the reader understands. A table without it is schema 1 (every
+  table before `2026-11-29.1`, and any user override written then). A table
+  with a higher `schema` fails to load (`cost.Parse`) rather than be half
+  read. It rises only when a field is removed or changes meaning — never for
+  a new field or a new row, which readers ignore if they do not know them —
+  and such a change follows the deprecation period of ADR-116. The file is a
+  published contract for other programs
+  ([docs/building-on-caprock.md](../docs/building-on-caprock.md)); `version`
+  (the `pricing_version`) changes with every edit of a row, note or
+  correction, as `YYYY-MM-DD.N`.
 - **Who prices what.** Four of the seven sources are priced by this table; three are not. **Cursor** records a cost per chat and model for some chats and none for others; Caprock carries Cursor's figure and leaves the rest unpriced, never priced from this table, because Cursor records one request's tokens per turn and no cache split, so the table's arithmetic over them was off by half to double against Cursor's own figures on the owner's chats ([ADR-095](08-decisions.md)). **Hermes Agent** prices its own calls and records whether a figure is the provider's or its estimate; Caprock carries it unchanged with that basis ([ADR-069](08-decisions.md)). Claude Code, Gemini, Codex and **DeepSeek Harness** report tokens and no cost, so the table does the arithmetic. **OpenCode** reports its own cost, which is carried through unchanged — two different arithmetics over the same tokens would give one session two totals. The `source` on an event is what tells a reader which produced a figure. Codex is why the table carries OpenAI rows (`gpt-5-codex`, `gpt-5.3-codex`, and the `gpt-5.6` family, read from developers.openai.com on 2026-09-06; `gpt-6-sol` and `gpt-6-luna`, read 2026-09-29; `gpt-6-astra` and `gpt-6.1-sol`, read 2026-09-30 — the over-272K long-context tier of the gpt-6 and gpt-5.6 rows is modelled since `2026-11-17.1`, see *Tiers by prompt size* below; `2026-11-17.1` also adds the older ids Codex can run, from `gpt-5.5` back to `gpt-5`, `gpt-4.1` and `o3`). `cache_write_*` is `0` on the gpt-5 rows because OpenAI did not charge for writing its cache, which is "not charged" rather than "unknown". The gpt-6 model pages bill cache writes at 1.25x input, so those rows carry it — to no effect yet: Codex reports `cache_write_input_tokens` as 0 on every gpt-6 turn observed, so written tokens arrive as plain input and the gpt-6 rows under-report by up to a quarter of that unknown share. DeepSeek Harness names `deepseek-v4-pro`, already present from the OpenCode third-party rows; its `cache_write_*` is unused because DSH reports no cache-write split.
 - **A turn whose model is not in the table is priced once the table has it.**
   It is stored with no cost and sits outside every total, counted as

@@ -122,6 +122,8 @@ export function BrainNext({ projects, initial, selected, onSelect, handoff }: {
           {handoff && handoff.on && (handoff.sessions > 0
             ? ` ${plural(handoff.sessions_24h, 'session', 'sessions')} got ${plural(handoff.memories_24h, 'memory', 'memories')} in the last 24 h, ${handoff.sessions} in all.`
             : ' None has been handed any yet.')}
+          {handoff && handoff.on && handoff.recall_on && (handoff.prompts ?? 0) > 0 &&
+            ` ${plural(handoff.prompts_24h ?? 0, 'prompt', 'prompts')} brought ${plural(handoff.prompt_memories_24h ?? 0, 'memory', 'memories')} by naming them in the last 24 h, ${handoff.prompts} in all.`}
         </p>
       )}
     </section>

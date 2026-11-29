@@ -61,12 +61,22 @@ type Config struct {
 	// ones that got it against. 0 — the default — holds nothing back: nobody's
 	// sessions get worse unless they asked to measure it.
 	MemoryHoldoutPct int `json:"memory_holdout_pct,omitempty"`
+	// MemoryRecall lets a prompt that names something 2nd Brain knows bring
+	// the memories it names into the session (ADR-111). On by default, like
+	// Memory, and nothing without it: Memory off is recall off too. A
+	// pointer, so a config written before it existed gets it.
+	MemoryRecall *bool `json:"memory_recall,omitempty"`
 	// OpenBrowser controls whether `caprock up` opens the dashboard.
 	OpenBrowser bool `json:"open_browser"`
 	// CompressToolOutput stores tool calls and their results older than a
 	// day zstd-compressed, done while idle (ADR-093). Off unless turned on;
 	// turning it off restores the rows while idle.
 	CompressToolOutput *bool `json:"compress_tool_output,omitempty"`
+	// CarrySignIns brings this computer's Git name and email and its GitHub
+	// and GitLab CLIs' sign-ins to a computer linked to it, by itself, when
+	// that computer's page opens with them missing (ADR-113); on unless
+	// turned off. Off, each is a click on that page.
+	CarrySignIns *bool `json:"carry_sign_ins,omitempty"`
 	// RetentionDays prunes events older than this many days (0 = keep forever).
 	// The database grows ~1 KB per event; set this if you run Caprock constantly.
 	RetentionDays int `json:"retention_days"`
@@ -705,6 +715,12 @@ func (c Config) MemoryOn() bool {
 	return c.Memory == nil || *c.Memory
 }
 
+// MemoryRecallOn reports whether prompts may bring matching memories; never
+// set is on (ADR-111).
+func (c Config) MemoryRecallOn() bool {
+	return c.MemoryRecall == nil || *c.MemoryRecall
+}
+
 // WindowStop is the plan-window stop's share in percent, 0 when off; never
 // chosen (nil) is off.
 func (c Config) WindowStop() int {
@@ -767,6 +783,10 @@ func (c Config) TelegramCodeOn() bool { return c.TelegramCode != nil && *c.Teleg
 // unless turned on (ADR-092).
 func (c Config) MorningSummaryOn() bool { return c.MorningSummary != nil && *c.MorningSummary }
 
+// CarrySignInsOn reports whether Git and forge sign-ins are brought to a
+// linked computer by themselves; on unless turned off (ADR-113).
+func (c Config) CarrySignInsOn() bool { return c.CarrySignIns == nil || *c.CarrySignIns }
+
 // CompressToolOutputOn reports whether older tool payloads are compressed
 // while idle; off unless turned on (ADR-093).
 func (c Config) CompressToolOutputOn() bool {
@@ -811,4 +831,12 @@ type BrainConfig struct {
 	// and their projects are left out of the handoff, search and the graph
 	// unless opened by name. Empty by default.
 	Exclude []string `json:"exclude,omitempty"`
+	// Names is whether the names backfill reads the memories kept before
+	// entity extraction for the names they hold (ADR-112, amended
+	// 2026-11-29): at night, on an idle machine, from what the day's reads
+	// left of the daily limit. nil (never chosen) is on.
+	Names *bool `json:"names,omitempty"`
 }
+
+// NamesOn reports whether the names backfill may run (on unless turned off).
+func (b BrainConfig) NamesOn() bool { return b.Names == nil || *b.Names }

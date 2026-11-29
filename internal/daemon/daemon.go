@@ -182,6 +182,12 @@ type Daemon struct {
 	headless sync.Map
 	log      *slog.Logger
 	store    *store.Store
+	// recall is prompt recall's vocabulary and sessions (recall.go).
+	recall recallState
+	// mcpReg reads and changes the agents' MCP registrations (ADR-078),
+	// for Settings and for each launch (ADR-115); made once.
+	mcpOnce sync.Once
+	mcpReg  *mcpreg.Registrar
 	// roll replaces the handoff holdout's random draw in tests.
 	roll  func() int
 	bus   *bus.Bus
@@ -345,6 +351,8 @@ type Daemon struct {
 	machines *machinesAdapter
 	// join is join keys, both sides (ADR-108).
 	join *joinAdapter
+	// orders is a ready server bought from Caprock (ADR-114, serverorder.go).
+	orders *orderAdapter
 	// talks is Talks (ADR-110): the people linked and their Talks.
 	talks      *talksAdapter
 	remoteStop context.CancelFunc
@@ -587,6 +595,11 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Live-plane subscriber: loop detector over stored events.
 	sub := d.bus.Subscribe(4096)
 	d.goBg(func() { d.observeLoops(ctx, sub) })
+	// Prompt recall's vocabulary is rebuilt when Second Brain changes
+	// (ADR-111), and built once now so the first prompts can use it.
+	brainSub := d.bus.Subscribe(256)
+	d.goBg(func() { d.watchBrainForRecall(ctx, brainSub) })
+	d.goBg(func() { d.ensureVocab(ctx, time.Now(), true) })
 	// Phone alerts (ADR-036), subscribed before any producer starts so the
 	// first Stop is not missed.
 	d.tg = d.newTelegram()
@@ -656,6 +669,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.projs.Env = func() []string { return userenv.Environ(d.log) }
 	// A project's instructions reach every Claude Code session started in it.
 	d.mgr.ProjectPrompt = d.projs.SystemPrompt
+	// 2nd Brain for every agent a session is started for (ADR-115).
+	d.mgr.Brain = d.brainLaunch
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
@@ -733,10 +748,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Hook receiver. Decide is wired unconditionally: it is a method that
 	// answers nil while no board exists, so the Stop-loop starts working the
 	// moment the task runner is turned on rather than only on the next restart.
-	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
+	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
-	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows}
+	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startPreamble}
 
 	// API.
 	// LAN access, decided before the API is built so the pairing screen has an
@@ -791,6 +806,11 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": op, "vault": id}})
 	}}
 	d.goBg(func() { vaults.Run(ctx) })
+	// Copies of 2nd Brain in the user's vaults (ADR-117): idle until one is
+	// switched on.
+	copies := d.newBrainCopies()
+	d.goBg(func() { copies.Run(ctx) })
+	d.goBg(func() { d.watchBrainForCopies(ctx, copies, d.bus.Subscribe(64)) })
 	// New project from a template (ADR-065): the person's own list, and their
 	// own gh, run only on a click.
 	var tpls *templates.Service
@@ -808,6 +828,9 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.join = &joinAdapter{d: d}
 	d.join.clearServerScripts()
 	defer d.join.close()
+	d.orders = newOrderAdapter(d)
+	d.orders.resume()
+	defer d.orders.close()
 	d.talks = newTalksAdapter(d)
 	defer d.talks.close()
 	// The daemon's own port is never shared: a share of the dashboard would
@@ -815,7 +838,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.devShare = devshare.New(devshare.Options{Log: d.log, Forbid: func(p int) bool { return p == d.port }})
 	defer d.devShare.Close()
 	d.api = api.New(api.Deps{
-		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
+		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,
 		Resources:       func(ctx context.Context) any { return d.resources(ctx) },
 		ResourceHistory: func(since int64) any { return d.resourceHistory(since) },
@@ -848,13 +871,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		AskGemini:    d.askGemini,
 		// Connect on the Second Brain screen and in Settings (ADR-078): the
 		// agents' own CLIs, found and run the way a spawned agent is.
-		MCP: &mcpreg.Registrar{
-			Exe:       stableExecutable,
-			Env:       func() []string { return userenv.Environ(d.log) },
-			CachedEnv: userenv.Cached,
-			Find:      agents.FindBinary,
-			Home:      os.UserHomeDir,
-		},
+		MCP:     d.mcpRegistrar(),
 		DataDir: d.opt.DataDir,
 		Terminals: &nativeterm.Opener{
 			DataDir:   d.opt.DataDir,
@@ -868,9 +885,9 @@ func (d *Daemon) run(ctx context.Context) error {
 		Browsers: &browser.Opener{
 			Env: func() []string { return userenv.Environ(d.log) },
 		},
-		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d},
+		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
+		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})
@@ -1945,6 +1962,7 @@ func (a *settingsAdapter) Get() api.Settings {
 		UpdateChecks:     c.UpdateChecks,
 		Memory:           c.MemoryOn(),
 		MemoryHoldoutPct: c.MemoryHoldoutPct,
+		MemoryRecall:     c.MemoryRecallOn(),
 		PlanKind:         c.PlanKind,
 		PlanLabel:        c.PlanLabel,
 		PlanUSDPerMonth:  c.PlanUSDPerMonth,
@@ -2002,6 +2020,7 @@ func (a *settingsAdapter) Get() api.Settings {
 	out.MorningSummary, out.MorningSummaryAt = c.MorningSummaryOn(), morning.NormalizeAt(c.MorningSummaryAt)
 	out.MorningSummaryLastError, out.MorningSummaryLastMs = a.d.morningState.get()
 	out.CompressToolOutput = c.CompressToolOutputOn()
+	out.CarrySignIns = c.CarrySignInsOn()
 	return out
 }
 
@@ -2055,6 +2074,8 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	memory := in.Memory
 	a.d.opt.Config.Memory = &memory
 	a.d.opt.Config.MemoryHoldoutPct = in.MemoryHoldoutPct
+	recall := in.MemoryRecall
+	a.d.opt.Config.MemoryRecall = &recall
 	a.d.opt.Config.PlanKind = in.PlanKind
 	a.d.opt.Config.PlanLabel = in.PlanLabel
 	a.d.opt.Config.PlanUSDPerMonth = in.PlanUSDPerMonth
@@ -2100,6 +2121,10 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// install that never did follows the default when it changes (ADR-093).
 	if compress := in.CompressToolOutput; a.d.opt.Config.CompressToolOutput != nil || compress != a.d.opt.Config.CompressToolOutputOn() {
 		a.d.opt.Config.CompressToolOutput = &compress
+	}
+	// Bring sign-ins: written only once someone switches it (ADR-113).
+	if bring := in.CarrySignIns; a.d.opt.Config.CarrySignIns != nil || bring != a.d.opt.Config.CarrySignInsOn() {
+		a.d.opt.Config.CarrySignIns = &bring
 	}
 	notifyApproval, notifyFinished := in.NotifyApproval, in.NotifyFinished
 	a.d.opt.Config.NotifyApproval = &notifyApproval

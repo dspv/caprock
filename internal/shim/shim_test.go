@@ -386,3 +386,47 @@ type panicReader struct{}
 func (p panicReader) Read([]byte) (int, error) {
 	panic("boom from stdin")
 }
+
+// UserPromptSubmit waits for the daemon's answer, on the shortest budget:
+// the prompt the user just sent is held until it returns. A valid reply is
+// passed through; a daemon slower than the budget is silence, well inside
+// a second (rule 3), and the prompt goes as typed.
+func TestPromptReplyReachesStdout(t *testing.T) {
+	dir := isolate(t)
+	reply := `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"From Caprock's 2nd Brain"}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, reply)
+	}))
+	defer srv.Close()
+	runtimeFor(t, dir, srv.URL)
+	if out := runShim(t, hookBody(t, "UserPromptSubmit"), 3*time.Second); out != reply {
+		t.Errorf("stdout = %q; want the reply passed through", out)
+	}
+}
+
+func TestASlowPromptReplyIsSilentWithinBudget(t *testing.T) {
+	dir := isolate(t)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-time.After(2 * time.Second):
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"late"}}`)
+	}))
+	defer srv.Close()
+	defer close(release)
+	runtimeFor(t, dir, srv.URL)
+
+	start := time.Now()
+	out := runShim(t, hookBody(t, "UserPromptSubmit"), 3*time.Second)
+	elapsed := time.Since(start)
+	if out != "" {
+		t.Errorf("printed %q after the budget; a late answer must be silence", out)
+	}
+	if elapsed < promptBudget/2 || elapsed > time.Second {
+		t.Errorf("took %s; the prompt budget is %s and rule 3 caps a hook under a second", elapsed, promptBudget)
+	}
+}

@@ -141,6 +141,21 @@ configuration. `internal/mcp/tools_test.go` reads through the actual MCP tool
 path with sharing off/on/off; a local graph read alone would not catch a
 client forgetting `agents=1`.
 
+`internal/obsidian/export_test.go` covers copies of 2nd Brain (ADR-117):
+only the subfolder is written and a note beside it is byte-identical after;
+an unchanged brain writes nothing, also for a fresh daemon; a file the user
+edited and an unmarked file in the subfolder are kept and reported, also
+where a memory's file would go; a deleted memory's unchanged file goes;
+superseded memories are marked; Personal-labelled and excluded folders stay
+out until included; *Remove copy* leaves edited and added files; the import
+ignores the subfolder and a marked note moved elsewhere; Windows-reserved,
+forbidden-character, overlong, dotted and non-Latin names; folded name
+collisions and a stable render; the marker and hash check.
+`internal/api/braincopies_test.go` covers the routes' lifecycle, errors and
+that they are machine-only; `BrainObsidianCopy.test.tsx` the switch off by
+default, the disclosure line, *Write now*, pausing, Personal, another folder
+and the confirmed removal.
+
 `ObsidianVaults.test.tsx` covers explicit consent, refresh, confirmed removal
 and recoverable errors; `BrainScreen.test.tsx` covers notes without session
 memories or automatic extraction. The headless-browser golden path imports a
@@ -175,12 +190,19 @@ running daemon or start a real coding agent.
   notifications without replies, unknown methods, malformed and oversized
   input, CRLF input and the final line without a newline, bounded output
   and credential-shaped text redaction.
-- **`internal/mcp/tools_test.go`:** all twelve tools through the real HTTP
+- **`internal/mcp/tools_test.go`:** all the tools through the real HTTP
   handlers: memory search and links, current decisions and a superseded
   memory ranked last, topics and handoff, repository-scoped
   sessions, summaries and prose, search, cost totals, missing CI data and
   loop alerts. Assertions cover selected output fields, redaction, limits
   and missing-daemon errors; the HTTP client exposes only GET.
+- **`internal/mcp/fleet_test.go`:** the five Jarvis reads: `whoami` by a
+  parent pid (a launcher between), the directory fallback when the pid is
+  unknown and nothing known at all; `fleet` short, long, one project and an
+  unknown one; `project_state` for this repository, a named project and an
+  unknown one; `limits` and `session_plan` against a fake daemon
+  (`fakeDaemon`), and a 150-agent fleet cut to the page and, with long
+  lines, between whole items under the 48 KiB cap.
 - **`cmd/caprock/mcp_test.go`:** Cobra command wiring with stdin/stdout,
   discovery through a temporary `runtime.json`, repository defaults and
   protocol-only stdout, plus the startup guidance with no daemon.

@@ -340,6 +340,15 @@ those recent CLI chats used, and the `--help` examples. **Continue** runs
 `cursor-agent --resume <chat id>` when the CLI holds that chat for that
 folder; an editor chat is continued in Cursor.
 
+## 2nd Brain
+
+With Caprock's Cursor hooks on, `sessionStart` is answered with the 2nd
+Brain preamble as `additional_context`; the shim waits for the daemon on
+that one hook and prints `{}` without an answer. `beforeSubmitPrompt`
+cannot add context, so no per-prompt recall. Connect writes
+`mcpServers.caprock` into `~/.cursor/mcp.json` (Cursor has no `mcp add`)
+([ADR-115](08-decisions.md)).
+
 ## Safety
 
 - The editor database is opened `mode=ro` with a busy timeout and one
@@ -354,7 +363,9 @@ folder; an editor chat is continued in Cursor.
   `subagentStop`, `afterShellExecution`, `afterFileEdit` and
   `afterAgentThought`. Each is answered `{}` (`{"continue":true}` for
   `beforeSubmitPrompt`), which asks Cursor for nothing: no environment, no
-  context, no follow-up. Permission hooks (`preToolUse`,
+  context, no follow-up — except `sessionStart`, which is given the 2nd
+  Brain preamble as `additional_context` while Memory between sessions is
+  on (§ 2nd Brain). Permission hooks (`preToolUse`,
   `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`,
   `subagentStart`) block the action when their answer does not parse, so a
   broken shim there would stop the user's work; they are never registered.

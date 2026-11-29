@@ -48,6 +48,13 @@ func (a *setupAdapter) SetupFacts(r *http.Request) (readiness.Inputs, error) {
 		Brew: runtime.GOOS == "darwin" && finder.Found("brew"),
 	}
 	tools.GHSignedIn = readiness.GHSignedIn(readiness.GHHosts(runtime.GOOS, home, getenv), getenv)
+	tools.GitName, tools.GitEmail = readiness.GitIdentity(home, getenv)
+	tools.GLab = finder.Found(readiness.ToolGLab)
+	tools.GLabHosts = readiness.GLabHosts(readiness.GLabConfigs(runtime.GOOS, home, getenv), getenv)
+	if k := readiness.SSHKeyPath(home); k != "" {
+		_, err := os.Stat(k + ".pub")
+		tools.SSHKey = err == nil
+	}
 	in.Tools = &tools
 	// Every built-in Caprock can start that is installed here or can be
 	// installed with one command, each with its switch (ADR-099 amendment).

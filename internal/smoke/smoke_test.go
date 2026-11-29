@@ -183,6 +183,21 @@ func (h *harness) hook(event string, extra map[string]any) {
 	if el := time.Since(start); el > 2*time.Second {
 		h.t.Fatalf("shim took %s (budget 1s + process spawn)", el)
 	}
+	// SessionStart is answered with 2nd Brain's preamble, a repository with
+	// no history included (ADR-063, amended 2026-11-28), in the shape Claude
+	// Code reads; every other hook here prints nothing.
+	if event == "SessionStart" {
+		var r struct {
+			H struct {
+				Event string `json:"hookEventName"`
+				Ctx   string `json:"additionalContext"`
+			} `json:"hookSpecificOutput"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.H.Event != "SessionStart" || !strings.Contains(r.H.Ctx, "search_memories") {
+			h.t.Fatalf("SessionStart reply %q is not the preamble (%v)", out.String(), err)
+		}
+		return
+	}
 	if out.Len() != 0 {
 		h.t.Fatalf("shim printed to stdout on %s: %q", event, out.String())
 	}

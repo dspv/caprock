@@ -205,3 +205,72 @@ func TestNoKeyWithoutAControllerIdentity(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A server bought from Caprock (ADR-114) may boot while the daemon that made
+// its key is restarting: the kept form reopens the same key on a new desk,
+// and the original key string joins through it.
+func TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce(t *testing.T) {
+	tg := newTarget(t)
+	m := open(t, t.TempDir())
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := remote.HostID(pub)
+	newDesk := func() (*peers.JoinDesk, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(context.Background())
+		d := peers.NewJoinDesk(peers.JoinOptions{
+			Relay:      func() string { return tg.set.Relay },
+			Controller: func() string { return ctrl },
+			Name:       "MacBook",
+			Pair:       m.Pair,
+			Base:       ctx,
+			ServerTTL:  peers.OrderJoinTTL,
+		})
+		return d, cancel
+	}
+	first, stop := newDesk()
+	k, kept, err := first.NewKept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !k.Server || time.Until(time.UnixMilli(kept.Expires)) < 23*time.Hour || kept.Expires != k.ExpiresAt {
+		t.Fatalf("kept key = %+v, made %+v", kept, k.JoinState)
+	}
+	// Only the hash is kept: the secret is not in the kept form.
+	jk, _ := remote.ParseJoinKey(k.Key)
+	b, _ := json.Marshal(kept)
+	if strings.Contains(string(b), k.Key) || bytesContain(kept.Hash, jk.Secret) || bytesContain(kept.Sign, jk.Secret) {
+		t.Fatalf("the kept form carries the secret: %s", b)
+	}
+	// The daemon stops: the rendezvous is gone.
+	first.Close()
+	stop()
+
+	second, stop2 := newDesk()
+	t.Cleanup(stop2)
+	t.Cleanup(second.Close)
+	st, err := second.Reopen(kept)
+	if err != nil || st.State != peers.JoinWaiting || st.ExpiresAt != kept.Expires || !st.Server {
+		t.Fatalf("reopen = %+v, %v", st, err)
+	}
+	waitDesk(t, second)
+	if _, err := peers.Join(ctx5(t), k.Key, peers.JoinWithOptions{Name: "ready-1", Link: func(context.Context, string) (string, error) {
+		return tg.link("123456"), nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := second.State(); got.State != peers.JoinJoined || got.Machine == nil {
+		t.Fatalf("after the join = %+v", got)
+	}
+
+	// An expired kept key does not open.
+	kept.Expires = time.Now().Add(-time.Minute).UnixMilli()
+	if _, err := second.Reopen(kept); !errors.Is(err, peers.ErrKeptExpired) {
+		t.Fatalf("an expired kept key: %v", err)
+	}
+}
+
+func bytesContain(b, sub []byte) bool {
+	return len(sub) > 0 && strings.Contains(string(b), string(sub))
+}

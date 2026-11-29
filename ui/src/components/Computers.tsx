@@ -39,7 +39,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errText, type PairedDevice, type RemoteState } from '@/lib/api'
-import { machineLook, machinesApi, type Machine } from '@/lib/machines'
+import { machineLook, machinesApi, orderApi, preparing, stopsOn, type Machine, type ServerOrderList } from '@/lib/machines'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
 import { fmtAgo } from '@/lib/format'
@@ -50,10 +50,11 @@ import { latestByComputer, secretNames, secretsApi, type SecretArrival } from '@
 import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
 import { MachineReadiness } from './MachineReadiness'
-import { Section } from './SettingsParts'
+import { Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { AddWithKey, JoinWithKey } from './JoinKey'
 import { NewServer } from './NewServer'
+import { ReadyServer, ServerOrderRows, orderStops, useOrdersEvent } from './ReadyServer'
 
 /** What a failed add means, for a person. */
 export function addError(e: unknown): string {
@@ -147,6 +148,18 @@ export function Computers() {
     return machinesApi.list(fresh)
   }, [check], { live: false, intervalMs: 30_000 })
   const machines = list.data ?? []
+  // Ready servers bought here (ADR-114): read every few seconds while one is
+  // on its way, so its row moves on and the server shows the moment it joins.
+  const [ordering, setOrdering] = useState(false)
+  const orders = useApi(() => orderApi.list(), [], { live: false, intervalMs: ordering ? 4000 : 60_000 })
+  const anyPreparing = (orders.data?.orders ?? []).some(preparing)
+  useEffect(() => { setOrdering(anyPreparing) }, [anyPreparing])
+  const refreshOrders = orders.refresh
+  const refreshList = list.refresh
+  const onOrdersChanged = () => { refreshOrders(); refreshList() }
+  useOrdersEvent(refreshOrders)
+  const joinedCount = (orders.data?.orders ?? []).filter((o) => o.status === 'joined').length
+  useEffect(() => { if (joinedCount > 0) refreshList() }, [joinedCount, refreshList])
   // Access from anywhere and the computers that reach this one; read fast
   // while a link is on screen, so the arriving computer shows at once.
   const [linkUp, setLinkUp] = useState(false)
@@ -183,7 +196,8 @@ export function Computers() {
               <span className="font-medium text-fg">{thisComputer()}</span>
               <span className="text-fg-muted" data-this-role>· this one · {ROLE_LABEL[role]}</span>
             </li>
-            {machines.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} />)}
+            {machines.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} stops={orderStops(orders.data?.orders, m.id)} />)}
+            <ServerOrderRows orders={orders.data?.orders ?? []} onChanged={onOrdersChanged} />
             {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
           </ul>
           {total === 0 && list.data && <div className="text-[12.5px] text-fg-faint">No other computer yet. {role === 'main' ? 'Add one below.' : 'Finish the checklist below, then start agents here from your laptop.'}</div>}
@@ -215,7 +229,7 @@ export function Computers() {
           </div>
           {info && <RelayInfo remote={pair.data?.remote} />}
           {role === 'main'
-            ? <MainSteps machines={machines} onAdded={list.refresh} />
+            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /></>
             : (
               <SetupChecklist
                 link={<LinkStep remote={pair.data?.remote} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
@@ -226,6 +240,41 @@ export function Computers() {
         </div>
       </div>
     </Section>
+  )
+}
+
+/**
+ * Bring my Git and GitHub/GitLab sign-ins to computers I link (ADR-113): on
+ * unless turned off. Named here with what it sends, always (rule 4).
+ */
+export function CarryToggle() {
+  const cfg = useApi(() => api.settings(), [], { live: false })
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const [error, setError] = useState('')
+  if (!cfg.data) return null
+  const on = picked ?? cfg.data.carry_sign_ins !== false
+  const set = async (v: boolean) => {
+    setError('')
+    setPicked(v)
+    try {
+      await api.saveSettings({ carry_sign_ins: v } as Parameters<typeof api.saveSettings>[0])
+      cfg.refresh()
+    } catch (e) {
+      setPicked(null)
+      setError(errText(e))
+    }
+  }
+  return (
+    <div className="grid gap-1" data-carry-toggle>
+      <Toggle
+        keep
+        checked={on}
+        onChange={(v) => void set(v)}
+        label="Bring my Git and GitHub/GitLab sign-ins to computers I link"
+        hint={<>When a computer you link here opens with them missing, Caprock sends it, through your end-to-end encrypted link and nowhere else: your Git name and email, and the GitHub CLI&apos;s and GitLab CLI&apos;s sign-ins on this computer (their tokens, handed to the same CLIs there), then makes an SSH key there and adds it to them. Never stored or logged by Caprock; each is removable from that computer&apos;s page. Off, each is a click there.</>}
+      />
+      {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
+    </div>
   )
 }
 
@@ -261,7 +310,7 @@ function Step({ n, done, children }: { n: number; done: boolean; children: React
 }
 
 /** On the main one: install there, paste its link, allow this one there. */
-function MainSteps({ machines, onAdded }: { machines: Machine[]; onAdded: () => void }) {
+function MainSteps({ machines, onAdded, orders, onOrdered }: { machines: Machine[]; onAdded: () => void; orders?: ServerOrderList; onOrdered: () => void }) {
   const [link, setLink] = useState('')
   const [adding, setAdding] = useState(false)
   const [addErr, setAddErr] = useState('')
@@ -289,6 +338,7 @@ function MainSteps({ machines, onAdded }: { machines: Machine[]; onAdded: () => 
   return (
     <div className="grid min-w-0 gap-3">
     <AddWithKey />
+    {orders && orders.sizes.length > 0 && <ReadyServer sizes={orders.sizes} onOrdered={onOrdered} />}
     <NewServer />
     <span className="text-[12.5px] text-fg-muted" data-steps-or>Or with a link the other computer shows:</span>
     <ol className="grid min-w-0 gap-3" data-steps="main">
@@ -500,7 +550,7 @@ function RelayInfo({ remote }: { remote?: RemoteState }) {
   )
 }
 
-function ComputerRow({ m, now, onChanged }: { m: Machine; now: number; onChanged: () => void }) {
+function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: number; onChanged: () => void; stops?: number }) {
   const look = machineLook(m)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(m.name)
@@ -554,6 +604,7 @@ function ComputerRow({ m, now, onChanged }: { m: Machine; now: number; onChanged
           {` · through ${relayHost}`}
         </span>
         {look.detail && <span className={`mt-0.5 block text-[12px] ${look.tone === 'muted' ? 'text-fg-faint' : 'text-fg-muted'}`} data-computer-detail>{look.detail}</span>}
+        {stops ? <span className="mt-0.5 block text-[12px] text-warn" data-computer-stops>A ready server: its subscription is cancelled, and it stops on {stopsOn(stops)}. Copy your work off before then.</span> : null}
         {look.reachable && m.status !== 'offline' && <MachineReadiness m={m} />}
         {err && <span role="alert" className="mt-0.5 block text-[12px] text-danger">{err}</span>}
       </span>

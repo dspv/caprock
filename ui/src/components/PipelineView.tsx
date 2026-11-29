@@ -65,7 +65,7 @@ export interface PipelineViewProps {
   onBack?: () => void
   onToast?: (text: string) => void
   worktrees?: DeckWorktree[]
-  onStartAgent?: (req: SpawnRequest, title: string) => Promise<void>
+  onStartAgent?: (req: SpawnRequest, title: string) => Promise<string | void>
   /** The repository picker, at the head of the page (screens/Pipeline.tsx). */
   picker?: ReactNode
   /** A pull request whose detail opens as the page does, or as the address names another (`&pr=`). */

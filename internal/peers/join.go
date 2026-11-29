@@ -3,6 +3,7 @@ package peers
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -173,8 +174,67 @@ func (j *JoinDesk) New() (NewJoinKey, error) { return j.open(false) }
 func (j *JoinDesk) NewServer() (NewJoinKey, error) { return j.open(true) }
 
 func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
+	nk, _, err := j.make(server)
+	return nk, err
+}
+
+// OrderJoinTTL is how long a key made for a server bought from Caprock
+// works (ADR-114): it waits while the buyer pays at Stripe and the server is
+// created, boots and installs its tools, and it survives this daemon's
+// restarts in that time (KeptJoinKey). A desk opened with ServerTTL set to it
+// holds such keys.
+const OrderJoinTTL = 24 * time.Hour
+
+// KeptJoinKey is what reopens a server key after this daemon restarts
+// (ADR-114): the rendezvous identity made for that key alone, the SHA-256 of
+// its secret (never the secret, so the key cannot be rebuilt from it), the
+// relay and when it expires. It is kept in a 0600 file in the data directory
+// until the key is spent, withdrawn or expired.
+type KeptJoinKey struct {
+	Sign   []byte `json:"sign"`
+	Static []byte `json:"static"`
+	Hash   []byte `json:"hash"`
+	Relay  string `json:"relay"`
+	// Expires is unix milliseconds.
+	Expires int64 `json:"expires"`
+}
+
+// NewKept is NewServer for a key that must outlive this daemon: the same key,
+// and what Reopen needs to open it again after a restart.
+func (j *JoinDesk) NewKept() (NewJoinKey, KeptJoinKey, error) { return j.make(true) }
+
+// ErrKeptExpired is a kept key whose time is up.
+var ErrKeptExpired = errors.New("that key has expired")
+
+// Reopen opens a kept server key again, replacing any open key, as it was:
+// the same rendezvous id, the same secret's hash, the same expiry. A server
+// that boots while this daemon was restarting finds it waiting again.
+func (j *JoinDesk) Reopen(kk KeptJoinKey) (JoinState, error) {
+	expires := time.UnixMilli(kk.Expires)
+	if !time.Now().Before(expires) {
+		return JoinState{}, ErrKeptExpired
+	}
+	if len(kk.Sign) != ed25519.SeedSize || len(kk.Hash) != sha256.Size {
+		return JoinState{}, errors.New("not a kept join key")
+	}
+	st, err := ecdh.X25519().NewPrivateKey(kk.Static)
+	if err != nil {
+		return JoinState{}, fmt.Errorf("not a kept join key: %w", err)
+	}
+	if err := remote.CheckRelayURL(kk.Relay); err != nil {
+		return JoinState{}, err
+	}
+	keys := &remote.Keys{Sign: ed25519.NewKeyFromSeed(kk.Sign), Static: st}
+	var hash [32]byte
+	copy(hash[:], kk.Hash)
+	j.start(keys, hash, kk.Relay, expires, true)
+	return j.State(), nil
+}
+
+// make makes a key and opens it; the kept form is filled for any key.
+func (j *JoinDesk) make(server bool) (NewJoinKey, KeptJoinKey, error) {
 	if j.opt.Controller == nil || j.opt.Controller() == "" {
-		return NewJoinKey{}, ErrNoIdentity
+		return NewJoinKey{}, KeptJoinKey{}, ErrNoIdentity
 	}
 	relay := remote.DefaultRelay
 	if j.opt.Relay != nil && j.opt.Relay() != "" {
@@ -182,13 +242,28 @@ func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
 	}
 	keys, jk, err := remote.MakeJoinKey(relay)
 	if err != nil {
-		return NewJoinKey{}, err
+		return NewJoinKey{}, KeptJoinKey{}, err
 	}
 	ttl := j.opt.TTL
 	if server {
 		ttl = j.opt.ServerTTL
 	}
-	k := &joinKey{hash: sha256.Sum256(jk.Secret), expires: time.Now().Add(ttl), relay: relay, server: server, state: JoinWaiting}
+	hash := sha256.Sum256(jk.Secret)
+	expires := time.Now().Add(ttl)
+	j.start(keys, hash, relay, expires, server)
+	kk := KeptJoinKey{
+		Sign:    keys.Sign.Seed(),
+		Static:  keys.Static.Bytes(),
+		Hash:    hash[:],
+		Relay:   relay,
+		Expires: expires.UnixMilli(),
+	}
+	return NewJoinKey{JoinState: j.State(), Key: jk.String()}, kk, nil
+}
+
+// start opens the rendezvous for a key, replacing any open one.
+func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires time.Time, server bool) {
+	k := &joinKey{hash: hash, expires: expires, relay: relay, server: server, state: JoinWaiting}
 	ctx, stop := context.WithDeadline(j.opt.Base, k.expires)
 	k.stop = stop
 	k.host = remote.NewHost(remote.Options{
@@ -219,8 +294,7 @@ func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
 		}
 		j.mu.Unlock()
 	}()
-	j.log.Info("a join key is open", "component", "peers", "relay", relay, "expires_in", ttl.String(), "server", server)
-	return NewJoinKey{JoinState: j.State(), Key: jk.String()}, nil
+	j.log.Info("a join key is open", "component", "peers", "relay", relay, "expires_in", time.Until(expires).Round(time.Second).String(), "server", server)
 }
 
 // State is how the open key stands.

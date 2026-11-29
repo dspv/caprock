@@ -475,3 +475,43 @@ func TestNormalizeTakesAKnownEffortFromTheMainThread(t *testing.T) {
 		t.Fatalf("non-object effort: %+v %q %v", ev, info.Effort, err)
 	}
 }
+
+// A main-thread prompt is answered with what Recall returns (ADR-111), and
+// recorded and seen by AfterMain exactly as without it; a prompt Recall has
+// nothing for is the usual 204, and a subagent's is never asked.
+func TestPromptRecallReply(t *testing.T) {
+	h, st := newHandler(t)
+	reply := []byte(`{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"x"}}`)
+	var asked []string
+	h.Recall = func(_ context.Context, p Payload) []byte {
+		asked = append(asked, p.Prompt)
+		if strings.Contains(p.Prompt, "VoxDei") {
+			return reply
+		}
+		return nil
+	}
+	var after int
+	h.AfterMain = func(ev *event.Event, _ bool) {
+		if ev.Kind == event.KindTurnUser {
+			after++
+		}
+	}
+	body := []byte(`{"session_id":"s-r","prompt_id":"p1","hook_event_name":"UserPromptSubmit","prompt":"what is VoxDei","cwd":"/home/u/caprock"}`)
+	rr := post(h, "secret", body)
+	if rr.Code != http.StatusOK || rr.Header().Get("Content-Type") != "application/json" || !bytes.Equal(rr.Body.Bytes(), reply) {
+		t.Fatalf("recall reply: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := post(h, "secret", []byte(`{"session_id":"s-r","prompt_id":"p2","hook_event_name":"UserPromptSubmit","prompt":"hello"}`)); rr.Code != http.StatusNoContent {
+		t.Fatalf("no recall: %d", rr.Code)
+	}
+	if rr := post(h, "secret", []byte(`{"session_id":"s-r","prompt_id":"p3","agent_id":"a1","hook_event_name":"UserPromptSubmit","prompt":"VoxDei"}`)); rr.Code != http.StatusNoContent {
+		t.Fatalf("a subagent's prompt was answered: %d", rr.Code)
+	}
+	if len(asked) != 2 || after != 2 {
+		t.Errorf("asked %q, AfterMain saw %d prompts", asked, after)
+	}
+	evs, err := store.ListEvents(context.Background(), st.DB(), "s-r", 0, 0)
+	if err != nil || len(evs) != 3 {
+		t.Fatalf("stored %d events, %v", len(evs), err)
+	}
+}

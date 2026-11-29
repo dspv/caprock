@@ -28,6 +28,7 @@ func (d *Daemon) newBrain() *brain.Engine {
 		Config:      func() config.BrainConfig { return d.config().Brain },
 		ClaudeFound: func() bool { return d.mgr.ClaudeBinary() != "" },
 		HandoffOn:   func() bool { return d.config().MemoryOn() },
+		RecallOn:    d.recallOn,
 		Runner:      claude,
 		Readers: map[string]brain.Runner{
 			brain.ReaderClaude: claude,
@@ -112,6 +113,10 @@ func (b *brainAdapter) Configure(_ context.Context, set api.BrainSettings) error
 	}
 	if set.Exclude != nil {
 		c.Exclude = *set.Exclude
+	}
+	if set.Names != nil {
+		v := *set.Names
+		c.Names = &v
 	}
 	cfg := d.opt.Config
 	d.cfgMu.Unlock()

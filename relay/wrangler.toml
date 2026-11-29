@@ -1,5 +1,14 @@
-# The hosted relay (ADR-058). Deploy: `npx wrangler deploy` from this folder,
-# with the route below pointing at a zone you control.
+# The relay for access from anywhere (ADR-058).
+#
+# The top level is Caprock's own deployment, relay.caprock.dev: `npx wrangler
+# deploy` from this folder, as before.
+#
+# Your own relay: `npx wrangler deploy --env selfhost`. That environment names
+# no hostname and no account: it deploys to the account you are logged in to
+# at https://caprock-relay.<your-subdomain>.workers.dev, and you point Caprock
+# at wss://caprock-relay.<your-subdomain>.workers.dev. For a domain of yours,
+# set env.selfhost's routes (below). README.md has
+# the steps and the protocol.
 name = "caprock-relay"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
@@ -9,7 +18,7 @@ name = "MACHINE"
 class_name = "Machine"
 
 # SQLite-backed objects are the ones the Workers Free plan offers. Nothing is
-# written to storage; the class only holds sockets.
+# written to storage; the class only holds sockets. Environments inherit this.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Machine"]
@@ -17,3 +26,16 @@ new_sqlite_classes = ["Machine"]
 [[routes]]
 pattern = "relay.caprock.dev"
 custom_domain = true
+
+[env.selfhost]
+name = "caprock-relay"
+workers_dev = true
+# Routes are inherited by an environment: without this line a self-hosted
+# deploy would claim Caprock's hostname. For a domain of yours, replace it with
+# routes = [{ pattern = "relay.example.com", custom_domain = true }]
+routes = []
+
+# Bindings are not inherited by an environment, so the binding is repeated.
+[[env.selfhost.durable_objects.bindings]]
+name = "MACHINE"
+class_name = "Machine"

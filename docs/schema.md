@@ -177,6 +177,41 @@ import owns. Notes are separate from agent-session memories and create no
 session, event or cost records. The full schema and ownership rules live in
 [the Obsidian contract](../.ai/03-contracts.md#obsidian-vaults-ddl-migration-0062).
 
+## Memories brought into prompts
+
+Migration 0098 adds `brain_injections`: one row per prompt that 2nd Brain
+added memories to — the session, the time, the kind (`prompt`), the memory
+ids and the names that brought them (both JSON arrays), the length of the
+added text and how long the answer took. See
+[the prompt recall contract](../.ai/03-contracts.md#prompt-recall-ddl-migration-0098).
+
+## Names 2nd Brain knows
+
+Migration 0099 adds `brain_nodes.entity_type` — `person`, `product`,
+`company`, `project` or `service` on an entity the extraction named, `''`
+otherwise; such an entity's `keywords` are its other names — and the edge
+kind `mentions`, from a memory to a named entity it names. See
+[the entities contract](../.ai/03-contracts.md#2nd-brain-entities-ddl-migration-0099).
+
+## Whether agents used what was brought, and the names backfill
+
+Migration 0100 adds `used`, `used_signal` and `used_ids` to
+`brain_injections` — `NULL` until the turn an injection went into is
+judged, then whether the agent used one of its memories, how, and which —
+and the kind `handoff` for a new session's handoff memories. It records in
+`meta.brain_names_upto` how far the names backfill reaches. See
+[the contract](../.ai/03-contracts.md#2nd-brain-use-and-names-ddl-migration-0100).
+
+## Copies of 2nd Brain in a vault
+
+Migration 0101 adds `brain_exports`: one row per folder the user asked
+Caprock to keep a Markdown copy of 2nd Brain in — the folder, the subfolder
+Caprock owns inside it, whether the copy is on and includes personal
+memories, when it was last written, how many memory files it holds, the files
+it left alone and the last error. The files themselves are not listed; each
+carries its own marker. See
+[the contract](../.ai/03-contracts.md#2nd-brain-copies-ddl-migration-0101).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a

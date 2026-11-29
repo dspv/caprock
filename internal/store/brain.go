@@ -39,6 +39,9 @@ const (
 	// EdgeSupersedes goes from a newer decision to the older one it
 	// replaces (migration 0069): the older one is no longer current.
 	EdgeSupersedes = "supersedes"
+	// EdgeMentions goes from a memory to a named entity it names
+	// (migration 0099).
+	EdgeMentions = "mentions"
 )
 
 // Limits on what one node holds: a title is a line, a summary a paragraph.
@@ -51,7 +54,7 @@ const (
 var BrainKinds = []string{BrainIdea, BrainDecision, BrainFinding, BrainQuestion, BrainNote, BrainTopic, BrainPerson, BrainProject}
 
 // BrainEdgeKinds lists every edge kind.
-var BrainEdgeKinds = []string{EdgeRelates, EdgeFollows, EdgeContradicts, EdgePartOf, EdgeSupersedes}
+var BrainEdgeKinds = []string{EdgeRelates, EdgeFollows, EdgeContradicts, EdgePartOf, EdgeSupersedes, EdgeMentions}
 
 // IsBrainKind reports whether k is a node kind.
 func IsBrainKind(k string) bool {
@@ -123,6 +126,10 @@ type BrainNode struct {
 	// away. Both are absent outside a search.
 	Rank  int  `json:"rank,omitempty"`
 	Close bool `json:"close,omitempty"`
+	// Matched is the words a search matched in it: the query's own word for
+	// an exact match (a synonym's match counts as its word), the word in the
+	// memory for a close one. Absent outside a search.
+	Matched []string `json:"matched,omitempty"`
 	// Keywords are the English keywords the extraction gave a memory
 	// (migration 0069); none for one made before them, by hand or imported.
 	Keywords BrainKeywords `json:"keywords,omitempty"`
@@ -130,6 +137,10 @@ type BrainNode struct {
 	// filled in by the graph read and a node's own read: the memory is no
 	// longer current. Absent while it is.
 	SupersededBy int64 `json:"superseded_by,omitempty"`
+	// EntityType is what a named entity is — person, product, company,
+	// project or service (migration 0099) — on an entity a read named;
+	// absent on every other node. An entity's Keywords are its aliases.
+	EntityType string `json:"entity_type,omitempty"`
 }
 
 // BrainKeywordsMax caps a memory's keywords, and BrainKeywordRunes each one.
@@ -234,10 +245,10 @@ func ClipRunes(s string, n int) string {
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
-const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords`
+const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type`
 
 func brainDest(v *BrainNode) []any {
-	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords}
+	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords, &v.EntityType}
 }
 
 func scanBrain(sc interface{ Scan(...any) error }) (BrainNode, error) {
@@ -281,6 +292,9 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 	if !IsBrainKind(v.Kind) {
 		return BrainNode{}, false, brainInvalid("unknown memory kind")
 	}
+	if v.EntityType != "" && (!IsBrainEntity(v.Kind) || !IsBrainEntityType(v.EntityType)) {
+		return BrainNode{}, false, brainInvalid("an entity type is only for an entity")
+	}
 	// Redacted before it is clipped, so a clip never leaves half a key.
 	v.Title, v.Summary, v.Keywords, _ = redactBrain(v.Title, v.Summary, v.Keywords)
 	v.Title = ClipRunes(strings.Join(strings.Fields(v.Title), " "), BrainTitleRunes)
@@ -302,10 +316,10 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 		}
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO brain_nodes
-		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.Kind, v.Title, norm, v.Summary, BrainSearchDoc(v.Title, v.Summary, v.Source.Project, v.Keywords...), v.Source.SessionID,
-		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String())
+		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String(), v.EntityType)
 	if err != nil {
 		return BrainNode{}, false, err
 	}
@@ -430,8 +444,12 @@ func UpdateBrainNode(ctx context.Context, q Querier, id int64, p BrainPatch, now
 	if extra != "" {
 		summaryDoc += "\n" + extra
 	}
-	if _, err := q.ExecContext(ctx, `UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ? WHERE id = ?`,
-		cur.Kind, cur.Title, norm, cur.Summary, BrainSearchDoc(cur.Title, summaryDoc, cur.Source.Project, cur.Keywords...), cur.Pinned, now, id); err != nil {
+	if !IsBrainEntity(cur.Kind) {
+		// A named entity made a memory is no longer an entity of any type.
+		cur.EntityType = ""
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, pinned = ?, updated_at = ?, entity_type = ? WHERE id = ?`,
+		cur.Kind, cur.Title, norm, cur.Summary, BrainSearchDoc(cur.Title, summaryDoc, cur.Source.Project, cur.Keywords...), cur.Pinned, now, cur.EntityType, id); err != nil {
 		return BrainNode{}, err
 	}
 	return GetBrainNode(ctx, q, id)
@@ -439,7 +457,8 @@ func UpdateBrainNode(ctx context.Context, q Querier, id int64, p BrainPatch, now
 
 // DeleteBrainNode removes a node and its edges. A topic or person the delete
 // leaves with no edge, and that was neither dropped by hand nor pinned, goes
-// too: it existed only to connect what was just deleted.
+// too: it existed only to connect what was just deleted. A named entity
+// (entity_type set) stays: it says what the name is.
 func DeleteBrainNode(ctx context.Context, q Querier, id int64) error {
 	var others []int64
 	rows, err := q.QueryContext(ctx, `SELECT dst FROM brain_edges WHERE src = ? UNION SELECT src FROM brain_edges WHERE dst = ?`, id, id)
@@ -470,7 +489,7 @@ func DeleteBrainNode(ctx context.Context, q Querier, id int64) error {
 		return nil
 	}
 	_, err = q.ExecContext(ctx, `DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?))
-		AND kind IN ('topic','person') AND manual = 0 AND pinned = 0
+		AND kind IN ('topic','person') AND manual = 0 AND pinned = 0 AND entity_type = ''
 		AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id)
 		AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)`, idList(others))
 	return err
@@ -528,6 +547,60 @@ type BrainGraph struct {
 	// memory is a close match. Both are absent outside a search.
 	Terms []string `json:"terms,omitempty"`
 	Close bool     `json:"close,omitempty"`
+	// TermHits says, for each of a search's terms, how many of the matched
+	// memories (all of them, not only those returned) have it exactly and
+	// how many only as a near spelling, with the commonest near words. A
+	// term no memory has exactly, beside close hits, is a word Second Brain
+	// does not know: "werk" finding "work". Absent outside a search.
+	TermHits []BrainTermHits `json:"term_hits,omitempty"`
+}
+
+// BrainTermHits is one search term's matches (BrainGraph.TermHits).
+type BrainTermHits struct {
+	Term  string   `json:"term"`
+	Exact int      `json:"exact"`
+	Close int      `json:"close"`
+	Near  []string `json:"near,omitempty"`
+}
+
+// brainTermNearMax is how many near words a term's count names.
+const brainTermNearMax = 5
+
+// brainTermHits counts each term's exact and close matches over hits.
+func brainTermHits(terms []brainTerm, hits []brainHit) []BrainTermHits {
+	out := make([]BrainTermHits, len(terms))
+	for i, t := range terms {
+		out[i].Term = t.word
+		near := map[string]int{}
+		for _, h := range hits {
+			if i >= len(h.levels) || h.levels[i] == 0 {
+				continue
+			}
+			if h.closeAt != nil && h.closeAt[i] {
+				out[i].Close++
+				if h.near[i] != "" {
+					near[h.near[i]]++
+				}
+			} else {
+				out[i].Exact++
+			}
+		}
+		ws := make([]string, 0, len(near))
+		for w := range near {
+			ws = append(ws, w)
+		}
+		slices.SortFunc(ws, func(a, b string) int {
+			if near[a] != near[b] {
+				return near[b] - near[a]
+			}
+			return strings.Compare(a, b)
+		})
+		out[i].Near = ws[:min(len(ws), brainTermNearMax)]
+		if len(out[i].Near) == 0 {
+			out[i].Near = nil
+		}
+	}
+	return out
 }
 
 // empty is a read of the whole graph: no words, project or span, and no
@@ -583,8 +656,12 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 			return g, err
 		}
 		sortBrainHits(hits)
+		qterms := brainQueryTerms(t)
 		g.Total, g.Terms = len(hits), terms
-		if mems, err = brainHitNodes(ctx, q, cols, hits[:min(len(hits), f.Limit)]); err != nil {
+		if len(qterms) > 0 {
+			g.TermHits = brainTermHits(qterms, hits)
+		}
+		if mems, err = brainHitNodes(ctx, q, cols, hits[:min(len(hits), f.Limit)], qterms); err != nil {
 			return g, err
 		}
 		for _, m := range mems {
@@ -723,8 +800,8 @@ func markBrainVaults(ctx context.Context, q Querier, nodes []BrainNode) error {
 }
 
 // brainHitNodes reads the matched memories, in the hits' order, with their
-// rank.
-func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit) ([]BrainNode, error) {
+// rank and the words they matched.
+func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit, terms []brainTerm) ([]BrainNode, error) {
 	if len(hits) == 0 {
 		return []BrainNode{}, nil
 	}
@@ -747,7 +824,7 @@ func brainHitNodes(ctx context.Context, q Querier, cols string, hits []brainHit)
 	out := make([]BrainNode, 0, len(hits))
 	for _, h := range hits {
 		if n, ok := byID[h.id]; ok {
-			n.Rank, n.Close = h.rank, h.close
+			n.Rank, n.Close, n.Matched = h.rank, h.close, h.matched(terms)
 			out = append(out, n)
 		}
 	}

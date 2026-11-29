@@ -6,18 +6,19 @@
  * once, and then the row says what it is doing until GitHub shows it done
  * (lib/prforce progressStands). .ai/21-app.md § Session deck, The actions.
  */
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { api, type CIJob, type CIRun, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { ciTone, investigateMessage, keyStep } from './ci'
 import { PROGRESS_MAX_MS, branchWorktree, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
 import { sessionTitle } from './sidebar'
+import { PipelineHostContext } from './pipelineHost'
 
 export type ForceKind = 'conflict' | 'ci' | 'rerun' | 'update'
 export const FORCE_LABEL: Record<ForceKind, string> = {
   conflict: 'Fix conflict with agent', ci: 'Fix CI with agent', rerun: 'Re-run checks', update: 'Update branch',
 }
 export const FORCE_TITLE: Record<ForceKind, string> = {
-  conflict: 'An agent merges the base in, resolves the conflicts, runs the checks and pushes: the agent on this branch when Caprock started it, else a new one in the branch’s checkout',
+  conflict: 'An agent merges the base in, resolves the conflicts, runs the checks and pushes: the agent on this branch when Caprock started it, else this session as Fix CI does, else a new one in the branch’s checkout',
   ci: 'An agent looks at this pull request’s CI — the failed job with its log, or the flaky checks — fixes it and pushes',
   rerun: 'Run the checks again on GitHub: the failed jobs, else every finished run. Needs the token’s Actions (write) permission',
   update: 'Merge the base into this branch on GitHub, as its Update branch button does. Needs the token’s Pull requests (write) permission',
@@ -56,7 +57,8 @@ export interface PRForceOptions {
   sessionId: string
   s: SessionSummary
   worktrees?: DeckWorktree[]
-  onStartAgent?: (req: SpawnRequest, title: string) => Promise<void>
+  /** Starts an agent; the started session's id, when known, ties the progress line to it. */
+  onStartAgent?: (req: SpawnRequest, title: string) => Promise<string | void>
   onToast?: (text: string) => void
   /** This device may act (a paired device that may only watch may not). */
   canControl: boolean
@@ -75,16 +77,24 @@ export function usePRForce(o: PRForceOptions) {
   const [confirm, setConfirm] = useState<{ pr: number; kind: ForceKind }>()
   const [forcing, setForcing] = useState<number>()
   const [progress, setProgressState] = useState<Record<number, PRProgress>>(() => progressOf(sessionId))
+  // The sessions the app holds, so a fix's line goes with its agent's session.
+  const listed = useContext(PipelineHostContext).sessions
+  // null: the list has it no more (closed); undefined: nothing to tell.
+  const sessionOf = (id: string): SessionSummary | null | undefined => {
+    const own = id === s.session_id && s.status ? s : undefined
+    return listed ? listed.find((x) => x.session_id === id) ?? own ?? null : own
+  }
   const setProgress = (n: number, g: PRProgress | undefined) => {
     const k = `${sessionId}:${n}`
     if (g) prProgress.set(k, g)
     else prProgress.delete(k)
     setProgressState(progressOf(sessionId))
   }
-  // A progress line goes once GitHub shows it done, or after a while.
+  // A progress line goes once GitHub shows it done, its agent's session
+  // ended or is closed, or after a while.
   const standing = (p: SessionPRLive, agents: PRAgent[], now: number): PRProgress | undefined => {
     const g = progress[p.number]
-    return g && progressStands(g, p, agents, now) ? g : undefined
+    return g && progressStands(g, p, agents, now, g.to ? sessionOf(g.to) : undefined) ? g : undefined
   }
   // While one stands, the PRs are asked sooner and the clock ticks, so it
   // goes as soon as it is done.
@@ -92,15 +102,17 @@ export function usePRForce(o: PRForceOptions) {
 
   const root = s.repo_root || s.cwd
   const agentsOf = (p: SessionPRLive) => prAgents(p.live?.branch, worktrees)
-  // Who a fix goes to: a Caprock-started agent on the branch; for CI, else
-  // the session in front as Investigate does; else a new agent in the
+  // Who a fix goes to: a Caprock-started agent on the branch; else the
+  // session in front as Investigate does — a conflict alike (owner,
+  // 2026-11-29, translated: "'fix PR' sends to the current session —
+  // conflicts should work the same way"); else a new agent in the
   // branch's checkout, or in a new worktree at the PR's head when there is
   // none or someone Caprock did not start works in it (rule 7).
-  const fixPlan = (p: SessionPRLive, kind: 'conflict' | 'ci'): FixPlan => {
+  const fixPlan = (p: SessionPRLive): FixPlan => {
     const on = agentsOf(p)
     const mine = on.find((a) => typeable(a.session))
     if (mine) return { mode: 'queue', to: mine.session }
-    if (kind === 'ci' && !why) return { mode: 'queue', to: s }
+    if (!why) return { mode: 'queue', to: s }
     const wt = branchWorktree(p.live?.branch, worktrees)
     const foreign = on.some((a) => !typeable(a.session))
     return { mode: 'spawn', wt: wt && !foreign ? wt : undefined, foreign }
@@ -115,7 +127,7 @@ export function usePRForce(o: PRForceOptions) {
       if (kind === 'rerun' && live.checks.state === 'pending') return 'The checks are still running; GitHub re-runs a run once it has finished.'
       return ''
     }
-    const plan = fixPlan(p, kind)
+    const plan = fixPlan(p)
     if (plan.mode === 'spawn' && !onStartAgent) return 'An agent cannot be started from here.'
     if (plan.mode === 'spawn' && !root) return 'This session has no folder to start an agent in.'
     return ''
@@ -128,7 +140,7 @@ export function usePRForce(o: PRForceOptions) {
       return live.checks.failed + idle > 0 ? `Re-run #${p.number}’s failed jobs on GitHub?` : `Re-run every check of #${p.number} on GitHub?`
     }
     if (kind === 'update') return `Merge ${live.base} into ${live.branch} on GitHub (Update branch)?`
-    const plan = fixPlan(p, kind)
+    const plan = fixPlan(p)
     const what = kind === 'conflict' ? `merge origin/${live.base}, resolve the conflicts, run the checks and push` : 'fix #' + p.number + '’s CI and push'
     if (plan.mode === 'queue') return `Ask ${sessionTitle(plan.to)} to ${what}?`
     const where = plan.wt ? `in ${plan.wt.path.split(/[\\/]/).pop()}` : `in a new worktree at #${p.number}’s head`
@@ -144,7 +156,7 @@ export function usePRForce(o: PRForceOptions) {
     if (kind === 'rerun') return `Re-run ${n} on GitHub?`
     if (kind === 'update') return `Update ${n}’s branch?`
     const what = kind === 'conflict' ? `resolve ${n}` : `fix ${n} CI`
-    return fixPlan(p, kind).mode === 'queue' ? `Ask to ${what}?` : `New agent to ${what}?`
+    return fixPlan(p).mode === 'queue' ? `Ask to ${what}?` : `New agent to ${what}?`
   }
   // Fix CI's message: Investigate's for the first failed job, with its log;
   // else the flaky-check one.
@@ -173,18 +185,21 @@ export function usePRForce(o: PRForceOptions) {
         await api.sessionPRUpdateBranch(sessionId, p.number)
         setProgress(p.number, { kind: 'update', text: 'updating branch…', at: Date.now(), head: live.head_sha })
       } else {
-        const plan = fixPlan(p, kind)
+        const plan = fixPlan(p)
         const fresh = plan.mode === 'spawn' && !plan.wt
-        const text = kind === 'conflict' ? fixConflictMessage(live, fresh) : await ciMessage(p, fresh)
+        const elsewhere = plan.mode === 'queue' && !!plan.to.git_branch && plan.to.git_branch !== live.branch
+        const text = kind === 'conflict' ? fixConflictMessage(live, fresh, elsewhere) : await ciMessage(p, fresh)
+        let to: string | undefined
         if (plan.mode === 'queue') {
           const res = await api.queueSend(plan.to.session_id, text)
+          to = plan.to.session_id
           onToast?.(`${res.sent ? 'Sent to' : 'Queued for'} ${sessionTitle(plan.to)}`)
         } else {
           const req: SpawnRequest = plan.wt ? { cwd: plan.wt.path, prompt: text } : { cwd: root, worktree: fixWorktreeName(p.number), worktree_pr: p.number, prompt: text }
-          await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)
+          to = (await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)) || undefined
           onToast?.(`Started an agent on #${p.number}`)
         }
-        setProgress(p.number, { kind: 'agent', text: 'agent fixing…', at: Date.now(), head: live.head_sha })
+        setProgress(p.number, { kind: 'agent', text: 'agent fixing…', at: Date.now(), head: live.head_sha, problem: kind, checks: live.checks.state, to })
       }
       onDone()
     } catch (e) {

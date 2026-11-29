@@ -37,9 +37,12 @@ func testInput() Input {
 func TestGoldenScripts(t *testing.T) {
 	unsigned := testInput()
 	unsigned.Signed, unsigned.SSHKey = false, false
+	ready := testInput()
+	ready.SSHKey, ready.Ready = false, true
 	for name, in := range map[string]Input{
 		"signed-ssh-key.sh":  testInput(),
 		"unsigned-no-ssh.sh": unsigned,
+		"ready-server.sh":    ready,
 	} {
 		got, err := Render(in)
 		if err != nil {
@@ -107,6 +110,36 @@ func TestTheScriptSaysWhatItChecks(t *testing.T) {
 	s, _ = Render(in)
 	if !strings.Contains(s, "CAPROCK_MINISIGN_KEY=''") || !strings.Contains(s, "SHA-256 only: this release's Linux archives are not signed") {
 		t.Error("an unsigned release's script does not say it checks the SHA-256 only")
+	}
+}
+
+// A ready server's script (ADR-114): no SSH, a join that waits out a laptop
+// asleep for as long as the key lives, and a header that says why.
+func TestAReadyServersScriptKeepsTryingAndKeepsNoSSH(t *testing.T) {
+	in := testInput()
+	in.SSHKey, in.Ready = false, true
+	s, err := Render(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"CAPROCK_SSH_KEY=0",
+		"CAPROCK_JOIN_TRIES=2880\nCAPROCK_JOIN_PAUSE=30\n",
+		"bought from Caprock",
+		"for 24 hours",
+		"the way in is Caprock",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the ready script lacks %q", want)
+		}
+	}
+	plain, _ := Render(testInput())
+	if !strings.Contains(plain, "CAPROCK_JOIN_TRIES=3\nCAPROCK_JOIN_PAUSE=20\n") || strings.Contains(plain, "bought from Caprock") {
+		t.Error("an ordinary script changed its join retries or header")
+	}
+	in.SSHKey = true
+	if _, err := Render(in); err == nil {
+		t.Error("a ready server's script was made with SSH kept on")
 	}
 }
 

@@ -17,6 +17,12 @@ func main() {
 		shim.RunCursor(os.Stdin, os.Stdout)
 		os.Exit(0)
 	}
+	// `caprock-hook gemini` is Gemini CLI's 2nd Brain hook (ADR-115): the
+	// daemon's answer in Gemini's shape, or {}.
+	if len(os.Args) > 1 && shim.IsBrainArg(os.Args[1]) {
+		shim.RunBrain(os.Args[1], os.Stdin, os.Stdout)
+		os.Exit(0)
+	}
 	shim.Run(os.Stdin, os.Stdout)
 	os.Exit(0)
 }

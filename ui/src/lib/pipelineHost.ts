@@ -16,7 +16,8 @@ import type { DeckWorktree } from './prforce'
 export interface PipelineHost {
   sessions?: readonly SessionSummary[]
   worktreesOf?: (sessionId: string) => DeckWorktree[] | undefined
-  onStartAgent?: (req: SpawnRequest, title: string, of: string) => Promise<void>
+  /** Starts an agent and opens its tab; resolves to the started session's id. */
+  onStartAgent?: (req: SpawnRequest, title: string, of: string) => Promise<string | void>
   onToast?: (text: string) => void
   /** Back to the tab or screen ⌘P was pressed on. */
   onBack?: () => void

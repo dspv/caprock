@@ -15,6 +15,9 @@ Codex and most other agents speak:
 - "Is CI green?" — GitHub Actions on the default branch and the open pull
   request, once GitHub is connected in Caprock.
 - "Is anything stuck?" — running sessions repeating a tool call.
+- "What is happening across my projects, and who needs me?" — every live
+  session on this computer, what it is doing and what it waits on you for,
+  so one main agent can keep an eye on all the others.
 
 It is read-only and free.
 
@@ -70,13 +73,32 @@ there it starts nothing and says on stderr to install Caprock from
 <https://caprock.dev/install>. Claude Desktop starts the server outside any
 project, so ask about a repository by name: the tools take it as `repo`.
 
+**Sessions Caprock starts already have it.** While Settings → *Memory
+between sessions* is on, a Claude Code, Codex, Gemini CLI or OpenCode
+session you start from Caprock is given the `caprock` server for that
+session alone — Claude Code with `--mcp-config`, Codex with `-c
+mcp_servers.caprock…`, Gemini CLI through a settings file of Caprock's own
+that it is pointed at, OpenCode through `OPENCODE_CONFIG_CONTENT`. Nothing
+is written to the agent's config, and nothing is added when that agent
+already has caprock (Connect, the plugin, or your own lines). Grok Build
+reads Claude Code's servers, so it has it once Claude Code is connected.
+Cursor and Hermes have no way to add a server for one session: use Connect
+or the lines below. Which agent gets what from 2nd Brain is in
+[ADR-115](../.ai/08-decisions.md).
+
 **One click.** Open 2nd Brain: the row on top, *Let your agents ask 2nd
 Brain*, has a **Connect** button for each agent installed on this computer
-(Claude Code, Codex). Settings → *Use Caprock from your agents (MCP)* has the
-same buttons. Connect runs the agent's own command for you —
-`claude mcp add -s user caprock -- <path to caprock> mcp`, or
-`codex mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
-agent's MCP servers for your user, in every project. **Disconnect** runs its
+(Claude Code, Codex, Gemini CLI, Grok Build, Cursor). Settings → *Use Caprock
+from your agents (MCP)* has the same buttons. Connect runs the agent's own
+command for you —
+`claude mcp add -s user caprock -- <path to caprock> mcp`,
+`codex mcp add caprock -- <path to caprock> mcp`,
+`gemini mcp add -s user caprock <path to caprock> mcp` or
+`grok mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
+agent's MCP servers for your user, in every project. Cursor has no such
+command, so its Connect adds a `caprock` entry to `~/.cursor/mcp.json`
+itself, keeping everything else in the file as it was (the file as it was
+is saved once beside it as `mcp.json.caprock-backup`). **Disconnect** runs its
 `mcp remove`. If the agent's config points at an older caprock (you moved or
 reinstalled it), the button reads **Update path**. Nothing happens until you
 click, the click only changes that agent's config file on this computer, and
@@ -108,6 +130,41 @@ command = "caprock"
 args = ["mcp"]
 ```
 
+**Gemini CLI:**
+
+```bash
+gemini mcp add -s user caprock caprock mcp
+```
+
+**Grok Build:**
+
+```bash
+grok mcp add caprock -- caprock mcp
+```
+
+**Cursor** — add to `~/.cursor/mcp.json` (every project, editor and CLI):
+
+```json
+{ "mcpServers": { "caprock": { "command": "caprock", "args": ["mcp"] } } }
+```
+
+**OpenCode** — in `~/.config/opencode/opencode.json`, OpenCode 2:
+
+```json
+{ "mcp": { "servers": { "caprock": { "type": "local", "command": ["caprock", "mcp"] } } } }
+```
+
+OpenCode 1 takes the server directly under `mcp`, with `"enabled": true`.
+
+**Hermes** — in `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  caprock:
+    command: "caprock"
+    args: ["mcp"]
+```
+
 **Any other MCP client:** a stdio server whose command is `caprock` and whose
 one argument is `mcp`.
 
@@ -120,7 +177,9 @@ space.
 To turn it off, uninstall the plugin, press **Disconnect**, or remove it from
 the agent yourself:
 `claude mcp remove caprock` (add `-s user` if you added it for every
-project), `codex mcp remove caprock`, or delete the lines. Nothing in
+project), `codex mcp remove caprock`, `gemini mcp remove -s user caprock`,
+`grok mcp remove caprock`, or delete the lines. A session Caprock starts
+stops getting it when Memory between sessions is off. Nothing in
 Caprock changes either way.
 
 ## The tools
@@ -143,11 +202,43 @@ another (`repo`). A linked git worktree counts as its repository.
 | `cost`                 | Spend and tokens per day and model, for this repository or all         |
 | `ci_status`            | GitHub Actions on the default branch and the open pull request         |
 | `loop_alerts`          | Running sessions repeating the same tool call                          |
+| `whoami`               | Which session the agent is, and whether Caprock controls it            |
+| `fleet`                | Every live session across projects, and what each waits on you for     |
+| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI   |
+| `limits`               | The plan's usage windows: share used, when each resets                 |
+| `session_plan`         | A session's own task list and how far it has got                       |
+
+**One agent that sees them all.** Ask the agent in one window "what is
+happening across my projects?" and it calls `fleet`: each live session's
+state (working, waiting, stuck, idle), what it is doing now, what it waits
+on you for (a permission, a question, a plan, an approval, a loop) and
+whether Caprock started it and holds its terminal. `project_state` then
+says where one project stands. `fleet` and `project_state` answer in one
+line per item unless asked for `detail: "long"`. `whoami` finds the
+agent's own session by the process that started the server, and says when
+it could only guess from the folder. These tools read; none of them can
+answer a wait or type into a session.
 
 Costs are Caprock's own figures at API list prices; on a Pro or Max plan they
 are what the same usage would cost on the API, not what you were billed.
-Memories and prose can be stale: the agent is told to check them against the
-code.
+`cost` names the pricing table it used and says `partial: true` when some of
+the tokens are of a model the table has no price for. Memories and prose can
+be stale: the agent is told to check them against the code.
+
+**What your agents are told.** The server tells every agent that 2nd Brain is
+one memory shared by all your projects, and to search it before saying it
+does not know a name, product, person or earlier decision — in every project,
+not only the one it is in. Each new Claude Code session Caprock sees gets the
+same few lines at its start (and again after `/clear` or a compaction), and a
+Codex or Grok session Caprock starts gets them with its instructions. Turning
+off *Memory between sessions* in Settings stops them.
+
+**Close matches are marked.** A search tolerates typos, so a word 2nd Brain
+does not hold still finds its near spellings — `werk` finds memories about
+`work`. Each memory says whether it matched exactly or close, and which words,
+and the answer says when a word you searched for has no exact match at all, so
+the agent can tell "not found" from "found". A project name 2nd Brain does not
+know is an error that lists the ones it does.
 
 ## What it can and cannot do
 
@@ -182,4 +273,6 @@ agent does not need restarting.
 
 The protocol and every field each tool returns are specified in
 [.ai/03-contracts.md § MCP server](../.ai/03-contracts.md#mcp-server); the
-decision is [ADR-078](../.ai/08-decisions.md).
+decision is [ADR-078](../.ai/08-decisions.md). A program of your own that calls these tools: the
+reference with every answer key and the compatibility promise is
+[Building on Caprock](building-on-caprock.md).

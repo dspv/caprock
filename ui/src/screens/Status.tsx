@@ -61,6 +61,7 @@ import { WorktreeCleanupSetting } from '@/components/WorktreeCleanupSetting'
 import { GitHubSettings } from '@/components/GitHubSettings'
 import { WindowStopSetting } from '@/components/WindowStopSetting'
 import { BrainAutoSetting } from '@/components/BrainAutoSetting'
+import { BrainObsidianCopy } from '@/components/BrainObsidianCopy'
 import { McpSetting } from '@/components/McpSetting'
 import { SharedPictures } from '@/components/SharedPictures'
 import { UpdatesSetting } from '@/components/UpdatesSetting'
@@ -293,7 +294,13 @@ function TelegramChatSection() {
 /** Second Brain built automatically (ADR-063): free for everyone, off
  *  until the user says yes (owner decision, 2026-10-14). */
 function BrainSection() {
-  return <BrainAutoSetting />
+  return (
+    <>
+      <BrainAutoSetting />
+      {/* A copy of 2nd Brain in the user's vault (ADR-117): off per folder. */}
+      <BrainObsidianCopy />
+    </>
+  )
 }
 
 /** Custom agents (ADR-046): free (owner decision, 2026-11-27: parity with
@@ -383,6 +390,14 @@ function PrivacySection() {
   )
 }
 
+/** What each agent gets from Memory between sessions (ADR-115). */
+const MEMORY_HINT =
+  'When you start Claude in a folder, it is handed the last thing a session there wrote — a few paragraphs, from the past two weeks. Quick chats are skipped. ' +
+  'Every agent is also told that 2nd Brain exists and how to search it: Claude Code and Gemini CLI when the session opens, Codex, Grok Build, Hermes and OpenCode in the instructions of a session Caprock starts, Cursor once its hooks are on (Cost).'
+const RECALL_HINT =
+  'When a prompt names a product, person, project or topic that 2nd Brain knows from a few memories, up to three of them go with that prompt — to whichever model the session uses. Each memory at most once per session. ' +
+  'Claude Code, and Gemini CLI sessions Caprock starts; the other agents have no prompt hook that can add to a prompt, so they search 2nd Brain themselves.'
+
 function MemorySection() {
   const [plan, savePlan] = usePlan()
   if (!plan) return null
@@ -395,8 +410,16 @@ function MemorySection() {
         checked={on}
         onChange={(v) => savePlan({ memory: v })}
         label="Claude knows what you did here last time"
-        hint="When you start Claude in a folder, it is handed the last thing a session there wrote — a few paragraphs, from the past two weeks. Quick chats are skipped."
+        hint={MEMORY_HINT}
       />
+      {on && (
+        <Toggle
+          checked={plan.memory_recall !== false}
+          onChange={(v) => savePlan({ memory_recall: v })}
+          label="Bring matching memories into my prompts"
+          hint={RECALL_HINT}
+        />
+      )}
       {on && (
         <Details summary="Experiments">
           <Toggle

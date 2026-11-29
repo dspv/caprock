@@ -6,6 +6,7 @@ import { prChecks } from '@/lib/ci'
 import { CheckSummary } from './CheckSummary'
 import { forgetPRProgress } from '@/lib/usePRForce'
 import { FoldCtx } from './Cockpit'
+import { PipelineHostContext } from '@/lib/pipelineHost'
 
 const now = Date.now()
 const live = (n: number, checks: object, p: object = {}) => ({ number: n, url: `https://github.com/a/b/pull/${n}`, title: `PR ${n}`, state: 'open', draft: false,
@@ -331,6 +332,52 @@ describe('the cockpit’s CI block', () => {
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
     await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
     await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('agent fixing…'))
+  })
+
+  // Owner, 2026-11-29, translated: "There was a conflict, I pressed it and a
+  // NEW session opened, whereas 'fix PR' sends to the current session" — and
+  // "it still says 'agent fixing…' although I already closed that session".
+  it('sends a conflict to the session as Fix CI does, and drops "agent fixing…" once that session ends', async () => {
+    const stats = {
+      connected: true, repo: 'a/b', fetched_at: now, read_at: now,
+      prs: [{ number: 9, url: 'https://github.com/a/b/pull/9', title: 'Fix the login', state: 'open', created_at: now - 3_600_000 }],
+      board: {
+        cards: [{ number: 9, stage: 'fix', ci: 'pass', why: 'conflict', stage_at: now - 600_000 }],
+        releases: [], flow: { counts: {}, days: 14, merged: 0, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }, ships_by: 'release',
+      },
+    }
+    const prs = { connected: true, prs: [row(9, live(9, PASSED, { title: 'Fix the login', mergeable: false, mergeable_state: 'dirty', head_sha: 'h1' }))] }
+    const posts: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      if (init?.method === 'POST') { posts.push(url); return json({ sent: true, queued: 0 }) }
+      if (url.endsWith('/ci/stats')) return json(stats)
+      if (url.endsWith('/prs')) return json(prs)
+      return new Response('', { status: 404 })
+    }))
+    const s = { session_id: 's1', owned: true, status: 'active', title: 'Login agent', cwd: '/w', repo_root: '/w', activity: { health: 'working' } }
+    const onStartAgent = vi.fn(async () => 'new')
+    const tree = (sessions: object[]) => (
+      <PipelineHostContext.Provider value={{ sessions: sessions as never, onStartAgent }}>
+        <CockpitCI sessionId="s1" s={sessions[0] as never} repoScope="/w" onOpen={() => {}} />
+      </PipelineHostContext.Provider>
+    )
+    const { rerender } = render(tree([s]))
+    const b = await waitFor(() => {
+      const x = document.querySelector<HTMLButtonElement>('[data-cockpit-ci-pr="9"] [data-cockpit-ci-action]')
+      if (!x) throw new Error('no action')
+      return x
+    })
+    expect(b).toHaveAttribute('data-cockpit-ci-action', 'conflict')
+    fireEvent.click(b)
+    expect(document.querySelector('[data-cockpit-ci-confirm-text]')).toHaveTextContent('Ask to resolve #9?')
+    await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
+    await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
+    expect(onStartAgent).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('agent fixing…'))
+    // The session is closed: its process is gone, and so is the line.
+    rerender(tree([{ ...s, status: 'ended', activity: { health: 'ended' } }]))
+    expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toBeNull()
   })
 
   // Owner, 2026-11-26: Ring drew the session's new #1078 "9 s ago" while the

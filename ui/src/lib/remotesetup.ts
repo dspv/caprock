@@ -19,6 +19,16 @@
  * state, last line and, for the GitHub sign-in, the one-time code come from
  * `GET /v1/setup/runs`. The command is always that computer's own, never
  * sent from here.
+ *
+ * Since 2026-11-29 (owner: "everything should happen by itself; fewer clicks
+ * is a better experience", translated; ADR-113) the page runs every step it
+ * can by itself — installs, Claude in Chrome's setting, and, while Settings →
+ * Computers → *Bring my Git and GitHub/GitLab sign-ins* is on, this
+ * computer's Git name and email and its GitHub and GitLab sign-ins
+ * (`POST /v1/machines/<id>/carry`, `auto`) and then an SSH key there. What
+ * only the person can do — an agent's sign-in, Claude Code's bypass warning,
+ * GitHub's device code when this computer has no sign-in to bring — is the
+ * short *Needs you* list.
  */
 import { ApiError } from './api'
 import { machineBase } from './machines'
@@ -26,7 +36,7 @@ import { shownItems, stepWord, type SetupReport } from './setup'
 
 /** A step run there (`GET /v1/setup/runs`). */
 export interface SetupRun {
-  /** `node`, `gh`, `gh_auth`, `git`, or `agent:<id>`. */
+  /** `node`, `gh`, `gh_auth`, `glab`, `glab_auth`, `git`, or `agent:<id>`. */
   key: string
   step: string
   agent?: string
@@ -36,7 +46,40 @@ export interface SetupRun {
   line?: string
   /** The GitHub CLI's one-time code, while its sign-in waits for it. */
   code?: string
+  /** The sign-in page an agent's sign-in printed there, https only. */
+  url?: string
   started_at: number
+}
+
+/** A host a forge's CLI is signed in to, and as whom. */
+export interface ForgeHost { host: string; user?: string }
+
+/** What this computer has to bring (`GET /v1/machines/<id>/carry`). Never a token. */
+export interface CarryOffer {
+  git?: { name: string; email: string }
+  github?: ForgeHost
+  gitlab: ForgeHost[]
+}
+
+/** One item brought there, as this computer keeps it. */
+export interface CarrySent {
+  what: CarryWhat
+  host?: string
+  detail: string
+  at: number
+  /** Signed out there by *Remove from <name>*: never brought again by itself. */
+  removed?: number
+  /** An automatic try's failure: not tried again by itself. */
+  error?: string
+}
+
+export type CarryWhat = 'git' | 'github' | 'gitlab' | 'ssh_key'
+
+export interface CarryState {
+  /** The Settings switch: bring them by themselves. */
+  auto: boolean
+  offer: CarryOffer
+  sent: CarrySent[]
 }
 
 /** The steps that need its own screen (Machine.setup_done). */
@@ -54,6 +97,15 @@ export type StepAction =
   | { kind: 'chrome' }
   /** Done on its own screen: marked here by hand. */
   | { kind: 'mark'; step: ScreenStep }
+  /** Brought from this computer (POST /v1/machines/<id>/carry). */
+  | { kind: 'carry'; what: CarryWhat; host?: string; word: string }
+
+/**
+ * Who does a step: `auto`, the page by itself; `you`, only the person (an
+ * agent's sign-in, the bypass warning, a device code); `click`, on its
+ * button (a sign-in to bring while bringing them by themselves is off).
+ */
+export type StepWho = 'auto' | 'you' | 'click'
 
 export interface RemoteStep {
   key: string
@@ -64,14 +116,30 @@ export interface RemoteStep {
   /** Needs the computer's own screen (the amber sub-list). */
   screen?: boolean
   run?: SetupRun
+  who: StepWho
+  /** Not counted, and behind *More*: GitLab when this computer has none, the SSH key with nothing to add it to. */
+  optional?: boolean
+  /** Steps that must be done before the page runs this one by itself. */
+  after?: string[]
+  /** What was brought for it, and how that went. */
+  sent?: CarrySent
 }
+
+/** The entry for an item brought there, if any. */
+export function sentFor(c: CarryState | undefined, what: CarryWhat, host?: string): CarrySent | undefined {
+  return c?.sent.find((x) => x.what === what && (x.host ?? '') === (host ?? (what === 'github' ? 'github.com' : '')))
+}
+
+/** Brought, and still there. */
+const broughtOK = (x: CarrySent | undefined) => !!x && !x.error && !x.removed
 
 /**
  * Every step, in the order the page lists them, from the computer's report,
- * the runs started there, and the steps marked done by hand. `runs` may be
- * absent (the sidebar counts without them).
+ * the runs started there, the steps marked done by hand, and what this
+ * computer has to bring. `runs` and `carry` may be absent (the sidebar counts
+ * without them).
  */
-export function remoteSteps(rep: SetupReport | undefined, done: readonly string[] = [], runs: readonly SetupRun[] = []): RemoteStep[] {
+export function remoteSteps(rep: SetupReport | undefined, done: readonly string[] = [], runs: readonly SetupRun[] = [], carry?: CarryState): RemoteStep[] {
   if (!rep) return []
   const byKey = new Map(runs.map((r) => [r.key, r] as const))
   const out: RemoteStep[] = []
@@ -83,11 +151,14 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
     }
     out.push(s)
   }
+  const bring = carry?.auto ? 'auto' : 'click'
   for (const it of shownItems(rep)) {
     if (it.key !== 'git') continue
     const ok = it.state === 'ok' || it.state === 'not_needed'
-    add({ key: 'git', label: 'Git', detail: it.detail, mark: ok ? 'done' : 'todo', action: !ok && it.command ? { kind: 'run', step: 'git', word: 'Install' } : undefined })
+    add({ key: 'git', label: 'Git', detail: it.detail, mark: ok ? 'done' : 'todo', who: it.command || ok ? 'auto' : 'you', action: !ok && it.command ? { kind: 'run', step: 'git', word: 'Install' } : undefined })
   }
+  const tools = rep.tools ?? []
+  const hasNode = tools.some((t) => t.id === 'node')
   for (const a of rep.agents ?? []) {
     if (!a.on) continue
     // A sign-in Caprock cannot read (Codex in the keyring) holds nothing up.
@@ -98,20 +169,81 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       label: a.label,
       detail: a.detail,
       mark: ok ? 'done' : 'todo',
+      who: signin || (!ok && !a.command) ? 'you' : 'auto',
+      // An install with npm waits for Node.js.
+      after: signin || !hasNode ? undefined : ['node'],
       action: !ok && a.command ? { kind: 'run', step: 'agent', agent: a.id, word: stepWord(a.step, a.action), signin } : undefined,
     })
   }
-  const tools = rep.tools ?? []
+  // A Caprock there from before bringing sign-ins lists no git_identity
+  // row, and could not take one: its GitHub sign-in stays the device code.
+  const offer = tools.some((t) => t.id === 'git_identity') ? carry?.offer : undefined
+  const gitlabHere = (offer?.gitlab.length ?? 0) > 0
   for (const t of tools) {
     const ok = t.state === 'ok' || t.state === 'not_needed'
-    let action: StepAction | undefined
-    if (!ok) {
-      if (t.id === 'bypass') action = { kind: 'bypass' }
-      else if (t.id === 'chrome_default') action = { kind: 'chrome' }
-      else if (t.command) action = { kind: 'run', step: t.id, word: t.id === 'gh_auth' ? 'Sign in' : 'Install' }
+    const mark: StepMark = ok ? 'done' : 'todo'
+    const install = (opt?: boolean): RemoteStep => ({
+      key: t.id, label: t.label, detail: t.detail, mark, optional: opt,
+      who: !ok && !t.command ? 'you' : 'auto',
+      action: !ok && t.command ? { kind: 'run', step: t.id, word: 'Install' } : undefined,
+    })
+    switch (t.id) {
+      case 'gh_auth': {
+        if (offer?.github && !ok) {
+          const sent = sentFor(carry, 'github')
+          const user = offer.github.user ? ` as ${offer.github.user}` : ''
+          add({ key: t.id, label: 'GitHub sign-in', detail: `This computer's: signed in${user}. Brought there through your link.`, mark, who: bring, after: ['gh'], sent,
+            action: { kind: 'carry', what: 'github', word: 'Bring from here' } })
+        } else {
+          add({ key: t.id, label: t.label, detail: t.detail, mark, who: 'you', action: !ok && t.command ? { kind: 'run', step: t.id, word: 'Sign in' } : undefined })
+        }
+        break
+      }
+      case 'git_identity': {
+        if (offer?.git && !ok) {
+          add({ key: t.id, label: t.label, detail: `${offer.git.name} <${offer.git.email}>, from this computer's Git.`, mark, who: bring, after: ['git'], sent: sentFor(carry, 'git'),
+            action: { kind: 'carry', what: 'git', word: 'Use mine' } })
+        } else {
+          add({ key: t.id, label: t.label, detail: ok ? t.detail : 'Set user.name and user.email in Git on this computer, and they are brought there.', mark, who: 'you', optional: !ok })
+        }
+        break
+      }
+      case 'glab':
+        add(install(!gitlabHere && !ok))
+        break
+      case 'glab_auth': {
+        const h = offer?.gitlab[0]
+        if (h && !ok) {
+          const user = h.user ? ` as ${h.user}` : ''
+          add({ key: t.id, label: 'GitLab sign-in', detail: `This computer's: ${h.host}${user}. Brought there through your link.`, mark, who: bring, after: ['glab'], sent: sentFor(carry, 'gitlab', h.host),
+            action: { kind: 'carry', what: 'gitlab', host: h.host, word: 'Bring from here' } })
+        } else {
+          add({ key: t.id, label: t.label, detail: t.detail, mark, who: 'click', optional: !ok,
+            action: !ok && t.command ? { kind: 'run', step: t.id, word: 'Sign in', signin: true } : undefined })
+        }
+        break
+      }
+      case 'ssh_key': {
+        // Made and added by itself once a sign-in was brought there.
+        const forge = broughtOK(sentFor(carry, 'github')) || (offer?.gitlab ?? []).some((h) => broughtOK(sentFor(carry, 'gitlab', h.host)))
+        add({ key: t.id, label: t.label, detail: t.detail, mark, who: forge && carry?.auto ? 'auto' : 'click', optional: !forge && !ok,
+          after: forge ? ['gh_auth'] : undefined, sent: sentFor(carry, 'ssh_key'),
+          action: ok ? undefined : { kind: 'carry', what: 'ssh_key', word: 'Make and add' } })
+        break
+      }
+      case 'bypass':
+        add({ key: t.id, label: t.label, detail: t.detail, mark, who: 'you', action: ok ? undefined : { kind: 'bypass' } })
+        break
+      case 'chrome_default':
+        add({ key: t.id, label: t.label, detail: t.detail, mark, who: 'auto', action: ok ? undefined : { kind: 'chrome' } })
+        break
+      default:
+        add(install())
     }
-    add({ key: t.id, label: t.label, detail: t.detail, mark: ok ? 'done' : 'todo', action })
   }
+  // The SSH key waits for whichever sign-in was brought.
+  const key = out.find((s) => s.key === 'ssh_key')
+  if (key?.after && !broughtOK(sentFor(carry, 'github'))) key.after = ['glab_auth']
   // Its own screen: only beside Claude Code there (the bypass row says it is
   // installed), whose Chrome extension and sign-ins they are.
   if (tools.some((t) => t.id === 'bypass')) {
@@ -123,6 +255,7 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       mark: marked('chrome_extension') ? 'done' : 'todo',
       action: { kind: 'mark', step: 'chrome_extension' },
       screen: true,
+      who: 'you',
     })
     add({
       key: 'site_sign_ins',
@@ -131,15 +264,33 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       mark: marked('site_sign_ins') ? 'done' : 'todo',
       action: { kind: 'mark', step: 'site_sign_ins' },
       screen: true,
+      who: 'you',
     })
   }
   return out
 }
 
-/** How many are done, of how many. */
+/**
+ * The step the page runs by itself next: the first one to do, by the page,
+ * whose prerequisites are done, not tried already on this page, not one
+ * behind *More*, and not an automatic try that failed before (`sent.error`).
+ * None while one runs.
+ */
+export function nextAuto(steps: readonly RemoteStep[], tried: ReadonlySet<string>): RemoteStep | undefined {
+  if (steps.some((s) => s.mark === 'running')) return undefined
+  const done = new Set(steps.filter((s) => s.mark === 'done').map((s) => s.key))
+  const present = new Set(steps.map((s) => s.key))
+  return steps.find((s) =>
+    s.who === 'auto' && !s.optional && s.mark === 'todo' && s.action && !tried.has(s.key) && !s.sent?.error && !s.sent?.removed &&
+    !(s.run?.state === 'finished') &&
+    (s.after ?? []).every((k) => !present.has(k) || done.has(k)))
+}
+
+/** How many are done, of how many: optional steps are not counted. */
 export function stepCounts(steps: readonly RemoteStep[]): { done: number; total: number; left: number } {
-  const done = steps.filter((s) => s.mark === 'done').length
-  return { done, total: steps.length, left: steps.length - done }
+  const counted = steps.filter((s) => !s.optional)
+  const done = counted.filter((s) => s.mark === 'done').length
+  return { done, total: counted.length, left: counted.length - done }
 }
 
 async function farJSON<T>(id: string, path: string, init?: RequestInit): Promise<T> {
@@ -192,4 +343,38 @@ export function runError(e: unknown, name: string): string {
     return `${name} refused it (${e.status}).`
   }
   return e instanceof Error ? e.message : String(e)
+}
+
+async function hereJSON<T>(path: string, init?: RequestInit): Promise<T> {
+  const write = !!init?.method && init.method !== 'GET'
+  const res = await fetch(path, { ...init, headers: { Accept: 'application/json', ...(write ? { 'Content-Type': 'application/json' } : {}) } })
+  if (!res.ok) {
+    let body: unknown
+    try { body = await res.json() } catch { /* not JSON */ }
+    throw new ApiError(res.status, `${res.status} ${res.statusText}`, body)
+  }
+  return (await res.json()) as T
+}
+
+/** What this computer can bring to computer `id`, and what it brought. */
+export function fetchCarry(id: string): Promise<CarryState> {
+  return hereJSON<CarryState>(`/v1/machines/${encodeURIComponent(id)}/carry`).then((c) => ({ ...c, offer: { ...c.offer, gitlab: c.offer?.gitlab ?? [] }, sent: c.sent ?? [] }))
+}
+
+/** Brings one item there now; `auto` is the page's own try. */
+export function carryTo(id: string, what: CarryWhat, host?: string, auto = false): Promise<{ sent: CarrySent; skipped?: boolean }> {
+  return hereJSON(`/v1/machines/${encodeURIComponent(id)}/carry`, { method: 'POST', body: JSON.stringify({ what, ...(host ? { host } : {}), ...(auto ? { auto } : {}) }) })
+}
+
+/** *Remove from <name>*: that forge's CLI signed out there. */
+export function removeCarried(id: string, what: 'github' | 'gitlab', host?: string): Promise<{ sent: CarrySent }> {
+  return hereJSON(`/v1/machines/${encodeURIComponent(id)}/carry/remove`, { method: 'POST', body: JSON.stringify({ what, ...(host ? { host } : {}) }) })
+}
+
+/** The one-line note for an item brought there, or none. */
+export function carriedNote(x: CarrySent): string | undefined {
+  if (x.error) return undefined
+  const what = x.what === 'git' ? 'Git' : x.what === 'github' ? 'GitHub' : x.what === 'gitlab' ? 'GitLab' : 'SSH key'
+  if (x.removed) return x.what === 'github' || x.what === 'gitlab' ? `${what}: signed out there` : undefined
+  return x.what === 'ssh_key' ? `${what}: ${x.detail}` : `${what}: ${x.detail}, from this computer`
 }

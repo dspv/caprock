@@ -153,7 +153,7 @@ func TestKeepLeavesARefusedProjectOut(t *testing.T) {
 	var added []store.BrainNode
 	err := e.st.WithTx(context.Background(), func(q store.Querier) error {
 		var err error
-		added, _, err = keep(context.Background(), q, 0, store.BrainCandidate{SessionID: "s1", Project: "/"}, Input{}, res.Memories, 1)
+		added, _, err = keep(context.Background(), q, 0, store.BrainCandidate{SessionID: "s1", Project: "/"}, Input{}, res.Memories, nil, 1)
 		return err
 	})
 	if err != nil || len(added) != 2 {

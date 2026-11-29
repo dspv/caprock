@@ -395,6 +395,14 @@ change, as the shared live stream does for `opencode serve`.
   `continue here` started `opencode --session <id>`, and the model call itself
   was refused by OpenCode's free tier for this version, so no cost.
 
+## 2nd Brain
+
+`OPENCODE_CONFIG_CONTENT` carries `instructions:
+["<data_dir>/brain-preamble.md"]` and, unless the user's config already
+starts it, the `caprock` server: `mcp.caprock` (with `enabled: true`) for
+OpenCode 1, `mcp.servers.caprock` for OpenCode 2. No per-prompt recall and
+no Connect ([ADR-115](08-decisions.md) says why).
+
 ## Where the database is, exactly
 
 This was the part most likely to be wrong, because it is a claim about another

@@ -171,6 +171,15 @@ the real `hermes chat --help` (`internal/agents/hermes.go`):
   sign-in. Caprock reads only whether that key is set, never its value, and
   never enters a credential.
 
+## 2nd Brain
+
+`HERMES_EPHEMERAL_SYSTEM_PROMPT` carries the project's instructions and the
+2nd Brain preamble into a session Caprock starts, after any value the
+user's shell exports (hermes-agent.nousresearch.com/docs/reference/
+environment-variables, read 2026-11-29). No per-launch MCP server and no
+per-prompt recall: both need `config.yaml`, and its `pre_llm_call` shell
+hook a one-time consent ([ADR-115](08-decisions.md)).
+
 ## Safety
 
 The database is opened `mode=ro` with a busy timeout and one connection: no

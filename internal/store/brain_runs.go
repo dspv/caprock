@@ -439,6 +439,16 @@ func BrainProjectMemories(ctx context.Context, q Querier, project string, limit 
 	return scanBrainRows(rows)
 }
 
+// BrainPreamble opens every new session's handoff, and reaches every other
+// agent's session through that CLI's own mechanism (ADR-063, amended
+// 2026-11-28; ADR-115): the agent learns it runs where one shared memory spans every
+// project, and which tools read it, before it answers that it does not know
+// a name. About 90 tokens; the tool names are the MCP server's (ADR-078).
+const BrainPreamble = "You are running in Caprock, which keeps the user's 2nd Brain: one shared memory of decisions and findings " +
+	"across every project and agent. Before saying you don't know a name, product, person or earlier decision, " +
+	"or deciding again what was settled, search it with the caprock MCP tool search_memories (all projects unless you set project), " +
+	"read one with get_memory, and find past explanations with search_prose. Memories may be stale: check them against the code."
+
 // What Second Brain adds to a new session's handoff (ADR-063), each part in
 // a budget of its own so the passage before them is never cut to make room:
 //
@@ -530,10 +540,10 @@ func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffP
 	}
 	var parts []string
 	if len(dl) > 0 {
-		parts = append(parts, "Current decisions in the user's 2nd Brain for this repository, newest first (a newer one replaces an older one it contradicts; they may be stale):"+strings.Join(dl, ""))
+		parts = append(parts, "Current decisions in the user's 2nd Brain for this repository, newest first (read one in full with get_memory and its #id; a newer one replaces an older one it contradicts; they may be stale):"+strings.Join(dl, ""))
 	}
 	if len(ml) > 0 {
-		parts = append(parts, "Also kept for this repository (decisions and findings from earlier sessions; they may be stale):"+strings.Join(ml, ""))
+		parts = append(parts, "Also kept for this repository (decisions and findings from earlier sessions; search_memories finds more, in every project; they may be stale):"+strings.Join(ml, ""))
 	}
 	p.Text = strings.Join(parts, "\n\n")
 	return p, nil

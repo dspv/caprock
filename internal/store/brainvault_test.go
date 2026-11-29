@@ -41,8 +41,10 @@ func TestMigration0062KeepsTheGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 0062's rebuild leaves brain_nodes and brain_edges as they were before
-	// 0069; 0069's own rebuild, on that graph, keeps it too.
+	// 0069; 0069's own rebuild, on that graph, keeps it too, and so does
+	// 0099's.
 	applyMigration0069Brain(t, s)
+	applyMigration0099Brain(t, s)
 	got, err := GetBrainNode(ctx, db, a.ID)
 	if err != nil || got.Title != "Use WAL" || !got.Pinned || got.Summary != "Why." {
 		t.Fatalf("node after the rebuild: %+v %v", got, err)
@@ -73,6 +75,23 @@ func TestMigration0062KeepsTheGraph(t *testing.T) {
 // applyMigration0069Brain runs migration 0069's first two parts — the
 // keywords column and the brain_edges rebuild — on a database whose brain
 // tables are in their pre-0069 shape (sessions already has its column).
+// applyMigration0099Brain runs migration 0099 again on s, as on a database
+// from before it: brain_nodes without entity_type (re-added) and
+// brain_edges rebuilt.
+func applyMigration0099Brain(t *testing.T, s *Store) {
+	t.Helper()
+	b, err := os.ReadFile("migrations/0099_brain_entities.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WithTx(context.Background(), func(q Querier) error {
+		_, err := q.ExecContext(context.Background(), string(b))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func applyMigration0069Brain(t *testing.T, s *Store) {
 	t.Helper()
 	b, err := os.ReadFile("migrations/0069_brain_find_decisions.sql")

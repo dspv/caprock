@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -148,5 +150,93 @@ func TestProjectPromptReachesCodex(t *testing.T) {
 		if strings.HasPrefix(a, "developer_instructions=") {
 			t.Errorf("argv %v has instructions with none set", l.args)
 		}
+	}
+}
+
+// The Second Brain preamble follows the project's instructions in a Codex,
+// Grok or Hermes session's own (developer_instructions, --rules,
+// HERMES_EPHEMERAL_SYSTEM_PROMPT). Claude Code and Gemini CLI get it from
+// their start hooks, so their command lines carry none; a scheduled job's
+// session gets none either (ADR-115).
+func TestPreambleReachesCodexGrokAndHermes(t *testing.T) {
+	trustTestHome(t)
+	const pre = "You are running in Caprock."
+	for _, tc := range []struct {
+		agent, project string
+		auto           bool
+		want           string
+	}{
+		{AgentCodex, "Use make.", false, "developer_instructions=" + tomlString("Use make.\n\n"+pre)},
+		{AgentCodex, "", false, "developer_instructions=" + tomlString(pre)},
+		{AgentGrok, "Use make.", false, "Use make.\n\n" + pre},
+		{AgentHermes, "Use make.", false, hermesPromptEnv + "=Use make.\n\n" + pre},
+		{AgentCodex, "", true, ""},
+		{AgentClaude, "", false, ""},
+		{AgentGemini, "", false, ""},
+	} {
+		m, _, f := newMgr(t)
+		m.ProjectPrompt = func(string) string { return tc.project }
+		m.Brain = func(string, string) BrainLaunch { return BrainLaunch{Preamble: pre} }
+		if _, err := m.Spawn(context.Background(), SpawnRequest{Cwd: t.TempDir(), Agent: tc.agent, Automation: tc.auto}); err != nil {
+			t.Fatal(err)
+		}
+		args := append(append([]string(nil), f.lastSpec.Args...), f.lastSpec.Env...)
+		has := false
+		for _, a := range args {
+			has = has || strings.Contains(a, pre)
+		}
+		switch {
+		case tc.want == "" && has:
+			t.Errorf("%s auto=%v: argv %q carries the preamble", tc.agent, tc.auto, args)
+		case tc.want != "" && !slices.Contains(args, tc.want):
+			t.Errorf("%s: argv/env %q, want %q", tc.agent, args, tc.want)
+		}
+		m.Shutdown()
+	}
+}
+
+// The caprock MCP server reaches a session for that run alone, in each
+// CLI's documented per-launch spelling (ADR-115); Gemini's travels in its
+// settings file (Env), and a scheduled job's session gets none.
+func TestMCPIsRegisteredPerLaunch(t *testing.T) {
+	trustTestHome(t)
+	const exe = "/opt/caprock/bin/caprock"
+	for _, tc := range []struct {
+		agent string
+		want  []string
+	}{
+		{AgentClaude, []string{`--mcp-config={"mcpServers":{"caprock":{"args":["mcp"],"command":"/opt/caprock/bin/caprock"}}}`}},
+		{AgentCodex, []string{`mcp_servers.caprock.command="/opt/caprock/bin/caprock"`, `mcp_servers.caprock.args=["mcp"]`}},
+		{AgentGemini, []string{"GEMINI_CLI_SYSTEM_SETTINGS_PATH=/tmp/gemini.json"}},
+	} {
+		m, _, f := newMgr(t)
+		m.Brain = func(agent, _ string) BrainLaunch {
+			bl := BrainLaunch{Preamble: "p", MCP: exe}
+			if agent == AgentGemini {
+				bl = BrainLaunch{Preamble: "p", Env: []string{"GEMINI_CLI_SYSTEM_SETTINGS_PATH=/tmp/gemini.json"}}
+			}
+			return bl
+		}
+		if _, err := m.Spawn(context.Background(), SpawnRequest{Cwd: t.TempDir(), Agent: tc.agent}); err != nil {
+			t.Fatal(err)
+		}
+		all := append(append([]string(nil), f.lastSpec.Args...), f.lastSpec.Env...)
+		for _, w := range tc.want {
+			if !slices.Contains(all, w) {
+				t.Errorf("%s: %q lacks %q", tc.agent, all, w)
+			}
+		}
+		m.Shutdown()
+		m, _, f = newMgr(t)
+		m.Brain = func(string, string) BrainLaunch { return BrainLaunch{MCP: exe} }
+		if _, err := m.Spawn(context.Background(), SpawnRequest{Cwd: t.TempDir(), Agent: tc.agent, Automation: true}); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range f.lastSpec.Args {
+			if strings.Contains(a, exe) {
+				t.Errorf("%s: a scheduled job's session got the server: %q", tc.agent, f.lastSpec.Args)
+			}
+		}
+		m.Shutdown()
 	}
 }

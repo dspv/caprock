@@ -20,7 +20,9 @@
 #     or, when it is older, NodeSource's signed repository (Debian family)
 #     or the nodejs:20 module stream (Red Hat family); Claude Code with
 #     Anthropic's own installer; Codex from npm; a headless Chromium for
-#     the agents (the distribution's, or Playwright's headless shell on Ubuntu)
+#     the agents (the distribution's, or Playwright's headless shell on Ubuntu);
+#     the GitHub CLI from GitHub's signed package repository (Fedora: the
+#     distribution's), and the GitLab CLI from its release, checked by SHA-256
 #   - Caprock 0.201.0 from its GitHub release, checked by
 #     its SHA-256 only: this release's Linux archives are not signed
 #   - as caprock: caprock hooks install, caprock service install, then
@@ -37,6 +39,11 @@ CAPROCK_SHA256_AMD64='a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
 CAPROCK_SHA256_ARM64='b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2'
 CAPROCK_MINISIGN_KEY=''
 CAPROCK_SSH_KEY=0
+GLAB_VERSION='1.128.0'
+GLAB_SHA256_AMD64='bc024819e7598b19429a199cd87f640d98b2b67416d8ad796f19e4260b57a7c7'
+GLAB_SHA256_ARM64='60d0512085a8c1be7c5ef51aa7e4ee28213444cea0376b3260707d90489199ea'
+CAPROCK_JOIN_TRIES=3
+CAPROCK_JOIN_PAUSE=20
 CAPROCK_JOIN_KEY='cj1-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkdISUpLTE1OT1A'
 
 # Read whole before it runs; no step reads standard input.
@@ -293,6 +300,38 @@ else
 	ufw status verbose
 fi
 
+step 'install the GitHub CLI and the GitLab CLI'
+# gh from GitHub's own signed repository (cli.github.com/packages, its
+# documented install): the Debian family's and EL's own are years old or
+# absent. Fedora's is current.
+if [ "$family" = redhat ]; then
+	if [ "$os_id" != fedora ]; then
+		curl -fsSL --retry 3 -o /etc/yum.repos.d/gh-cli.repo https://cli.github.com/packages/rpm/gh-cli.repo
+	fi
+	dnf -y install gh
+else
+	mkdir -p /etc/apt/keyrings
+	curl -fsSL --retry 3 -o /etc/apt/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg
+	chmod 0644 /etc/apt/keyrings/githubcli-archive-keyring.gpg
+	echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" >/etc/apt/sources.list.d/github-cli.list
+	apt_get update
+	apt_get install --no-install-recommends gh
+fi
+gh --version | head -n 1
+case "$arch" in
+amd64) glab_sha=$GLAB_SHA256_AMD64 ;;
+arm64) glab_sha=$GLAB_SHA256_ARM64 ;;
+esac
+glab_work=$(mktemp -d)
+glab_archive="glab_${GLAB_VERSION}_linux_${arch}.tar.gz"
+curl -fsSL --retry 3 -o "$glab_work/$glab_archive" "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/$GLAB_VERSION/$glab_archive"
+echo "$glab_sha  $glab_work/$glab_archive" | sha256sum -c - >/dev/null ||
+	stop "the SHA-256 of $glab_archive is not the one its release lists: the GitLab CLI was not installed"
+tar -xzf "$glab_work/$glab_archive" -C "$glab_work" bin/glab
+install -m 0755 "$glab_work/bin/glab" /usr/local/bin/glab
+rm -rf "$glab_work"
+glab --version | head -n 1
+
 step "install Claude Code with Anthropic's installer"
 if [ "${CAPROCK_SETUP_SKIP_AGENTS:-}" = 1 ]; then
 	echo 'skipped: CAPROCK_SETUP_SKIP_AGENTS=1'
@@ -330,7 +369,12 @@ if [ "$family" = redhat ]; then
 		dnf -y install epel-release dnf-plugins-core
 		dnf config-manager --set-enabled crb >/dev/null 2>&1 || true
 	fi
-	dnf -y install chromium-headless
+	# No weak dependencies: a headless shell plays no video, and on EL the
+	# codec it recommends (openh264) comes from Cisco's own mirror, which
+	# fails often enough to stop a whole setup (CI, 2026-11-29). Should that
+	# repository still fail, the install runs once more without it.
+	dnf -y --setopt=install_weak_deps=False install chromium-headless \
+		|| dnf -y --setopt=install_weak_deps=False --disablerepo='*openh264*' install chromium-headless
 	browser=$(find /usr/lib64/chromium-browser -name headless_shell -type f 2>/dev/null | head -n 1)
 elif [ "$os_id" = ubuntu ] || [ -z "$chromium_deb" ]; then
 	PLAYWRIGHT_BROWSERS_PATH=/opt/caprock-browsers npx --yes playwright@1.65.1 install --with-deps chromium-headless-shell
@@ -388,9 +432,9 @@ step 'as caprock: caprock join, with the key from the computer you work on'
 n=0
 until printf '%s\n' "$CAPROCK_JOIN_KEY" | as_caprock caprock join; do
 	n=$((n + 1))
-	[ "$n" -lt 3 ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
-	echo 'trying again in 20 s'
-	sleep 20
+	[ "$n" -lt "$CAPROCK_JOIN_TRIES" ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
+	echo "trying again in $CAPROCK_JOIN_PAUSE s"
+	sleep "$CAPROCK_JOIN_PAUSE"
 done
 
 STEP='done'

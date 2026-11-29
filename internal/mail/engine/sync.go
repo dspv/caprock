@@ -527,6 +527,7 @@ func (w *worker) messageFromFetch(ctx context.Context, a store.Account, f store.
 		if sec.Section != nil && sec.Section.Specifier == imap.PartSpecifierHeader {
 			hi = parseHeader(sec.Bytes)
 			m.JunkHdr = headerFacts(sec.Bytes)
+			m.ListUnsub = unsubFromHeader(sec.Bytes)
 		}
 	}
 	m.Subject, m.MessageID, m.InReplyTo, m.ReplyTo = hi.Subject, hi.MessageID, hi.InReplyTo, hi.ReplyTo
@@ -660,11 +661,20 @@ func (w *worker) fetchBodyBatch(ctx context.Context, c *imapclient.Client, batch
 	return nil
 }
 
-// EnsureBody fetches a message's body now if the background pass has not yet.
+// EnsureBody fetches a message's body now if the background pass has not
+// yet, and for a row stored before unsubscribe facts were kept, its header
+// once — only when the junk filter's facts say it had List-Unsubscribe.
 func (e *Engine) EnsureBody(ctx context.Context, id int64) (store.Message, error) {
 	m, err := e.st.Message(ctx, id)
-	if err != nil || m.BodyState == 1 {
+	if err != nil {
 		return m, err
+	}
+	needHeader := !m.UnsubKnown && mayHaveUnsub(m.JunkHdr)
+	if !m.UnsubKnown && !needHeader {
+		_ = e.st.SetUnsubscribe(ctx, id, "")
+	}
+	if m.BodyState == 1 && !needHeader {
+		return m, nil
 	}
 	w, err := e.worker(m.AccountID)
 	if err != nil {
@@ -678,12 +688,22 @@ func (e *Engine) EnsureBody(ctx context.Context, id int64) (store.Message, error
 		if _, err := c.Select(f.Name, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
 			return err
 		}
+		if needHeader {
+			if err := w.readUnsub(ctx, c, m); err != nil {
+				return err
+			}
+		}
+		if m.BodyState == 1 {
+			return nil
+		}
 		return w.fetchBodyBatch(ctx, c, []store.Message{m})
 	})
 	if err != nil {
 		return m, err
 	}
-	e.afterBodies(ctx, f, []store.Message{m})
+	if m.BodyState != 1 {
+		e.afterBodies(ctx, f, []store.Message{m})
+	}
 	return e.st.Message(ctx, id)
 }
 

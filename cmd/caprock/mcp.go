@@ -11,13 +11,16 @@ import (
 	"github.com/dspv/caprock/internal/version"
 )
 
-// mcpInstructions is what a client may show its model about the server.
-const mcpInstructions = "Caprock records every coding-agent session on this computer. " +
-	"Use these read-only tools to recall earlier work: search_memories, current_decisions and next_session_handoff for decisions and findings kept in 2nd Brain " +
-	"(search returns ranked candidates to judge by meaning; rephrase and retry when none fits), " +
-	"recent_sessions, session_summary and session_prose for what sessions in this repository did and wrote, search_prose to find a past explanation, " +
-	"cost for spend and tokens, ci_status for GitHub Actions, loop_alerts for sessions stuck repeating a tool call. " +
-	"Memories and prose may be stale: check them against the code before relying on them."
+// mcpInstructions is what a client may show its model about the server: a
+// standing rule first, because an agent that never searches cannot be
+// helped by a good search (ADR-078, amended 2026-11-28).
+const mcpInstructions = "You are running on a machine where Caprock keeps the user's 2nd Brain: one shared memory across every project and agent. " +
+	"Before answering that you don't know a name, product, person or earlier decision, or before deciding again something the user may have settled, " +
+	"call search_memories (it searches all projects unless project is set). If nothing fits, retry once in the user's language or another spelling, then try search_prose. " +
+	"Guessing costs the user more than a search. Memories may be stale: check them against the code. " +
+	"To see the whole fleet, call fleet first when asked what is happening across projects or who needs the user (every live session, what it does, what it waits for), " +
+	"and project_state for where one project stands; whoami says which session you are. " +
+	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, session_plan, limits, cost, ci_status, loop_alerts. All read-only."
 
 // mcpCmd is `caprock mcp`: the read-only MCP server on stdio (ADR-078). The
 // user's agent starts it — `claude mcp add caprock -- caprock mcp` — and it
@@ -28,8 +31,9 @@ func mcpCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Serve Caprock to your coding agents over MCP (stdio, read-only)",
 		Long: "Runs a Model Context Protocol server on stdin/stdout, so Claude Code, Codex or any MCP\n" +
-			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, cost per\n" +
-			"repository, CI and loop alerts. Read-only: no tool types into a session, starts or stops one,\n" +
+			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, every live\n" +
+			"session across projects and what it waits for, cost per repository, plan limits, CI and loop\n" +
+			"alerts. Read-only: no tool types into a session, starts or stops one,\n" +
 			"or changes a setting. It reads the running daemon over loopback and opens no port.\n\n" +
 			"Add it to Claude Code:  claude mcp add caprock -- caprock mcp\n" +
 			"Add it to Codex (~/.codex/config.toml):\n" +

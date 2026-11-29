@@ -164,9 +164,13 @@ case "$(basename "$0") $1 $2" in
   "claude mcp remove") printf '{"mcpServers":{}}' > "$HOME/.claude.json" ;;
   "codex mcp add") mkdir -p "$HOME/.codex"; printf '[mcp_servers.caprock]\ncommand = "%s"\nargs = ["mcp"]\n' "$5" > "$HOME/.codex/config.toml" ;;
   "codex mcp remove") printf '' > "$HOME/.codex/config.toml" ;;
+  "gemini mcp add") mkdir -p "$HOME/.gemini"; printf '{"mcpServers":{"caprock":{"command":"%s","args":["mcp"]}}}' "$6" > "$HOME/.gemini/settings.json" ;;
+  "gemini mcp remove") printf '{"mcpServers":{}}' > "$HOME/.gemini/settings.json" ;;
+  "grok mcp add") mkdir -p "$HOME/.grok"; printf '[mcp_servers.caprock]\ncommand = "%s"\nargs = ["mcp"]\n' "$5" > "$HOME/.grok/config.toml" ;;
+  "grok mcp remove") printf '' > "$HOME/.grok/config.toml" ;;
 esac
 `
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range []string{"claude", "codex", "gemini", "grok"} {
 		write(t, filepath.Join(dir, name), script)
 		if err := os.Chmod(filepath.Join(dir, name), 0o755); err != nil {
 			t.Fatal(err)
@@ -264,7 +268,7 @@ func TestConnectRefusesWhatCannotBeDone(t *testing.T) {
 	if _, err := g.Connect(context.Background(), Codex); !errors.Is(err, ErrNotInstalled) {
 		t.Errorf("not installed: %v", err)
 	}
-	if _, err := g.Connect(context.Background(), "gemini"); !errors.Is(err, ErrUnknownAgent) {
+	if _, err := g.Connect(context.Background(), "hermes"); !errors.Is(err, ErrUnknownAgent) {
 		t.Errorf("unknown: %v", err)
 	}
 	g.Exe = func() string {
@@ -272,5 +276,90 @@ func TestConnectRefusesWhatCannotBeDone(t *testing.T) {
 	}
 	if _, err := g.Connect(context.Background(), Claude); !errors.Is(err, ErrNoStablePath) {
 		t.Errorf("translocated: %v", err)
+	}
+}
+
+// Gemini CLI and Grok Build are connected through their own `mcp add`, in
+// the spellings their docs give (ADR-115).
+func TestConnectGeminiAndGrokRunTheirCLIs(t *testing.T) {
+	home := t.TempDir()
+	dir, g := fakeCLI(t, home)
+	ctx := context.Background()
+	for _, a := range []string{Gemini, Grok} {
+		if st, err := g.Connect(ctx, a); err != nil || st.State != Connected {
+			t.Fatalf("connect %s: %+v %v", a, st, err)
+		}
+		if st, err := g.Disconnect(ctx, a); err != nil || st.State != NotConnected {
+			t.Fatalf("disconnect %s: %+v %v", a, st, err)
+		}
+	}
+	if got, want := strings.Join(argv(t, dir, "gemini"), "\n"), "mcp add -s user caprock "+exe+" mcp\nmcp remove -s user caprock"; got != want {
+		t.Errorf("gemini argv:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := strings.Join(argv(t, dir, "grok"), "\n"), "mcp add caprock -- "+exe+" mcp\nmcp remove caprock"; got != want {
+		t.Errorf("grok argv:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Cursor has no `mcp add`: Connect merges one entry into ~/.cursor/mcp.json
+// and keeps every other server and key in its order; Disconnect takes the
+// entry out and nothing else.
+func TestConnectCursorMergesItsMcpJSON(t *testing.T) {
+	g, home := fixture(t)
+	ctx := context.Background()
+	if st := g.Status(Cursor); st.State != NotInstalled {
+		t.Fatalf("no ~/.cursor: %+v", st)
+	}
+	path := filepath.Join(home, ".cursor", "mcp.json")
+	orig := `{"zeta": 1, "mcpServers": {"other": {"command": "npx", "args": ["-y", "x"]}}, "alpha": true}`
+	write(t, path, orig)
+	st, err := g.Connect(ctx, Cursor)
+	if err != nil || st.State != Connected {
+		t.Fatalf("connect: %+v %v", st, err)
+	}
+	b, _ := os.ReadFile(path)
+	got := string(b)
+	if !strings.Contains(got, `"other"`) || strings.Index(got, `"zeta"`) > strings.Index(got, `"alpha"`) || !strings.Contains(got, exe) {
+		t.Fatalf("merged file:\n%s", got)
+	}
+	if bk, _ := os.ReadFile(path + ".caprock-backup"); string(bk) != orig {
+		t.Errorf("backup = %q", bk)
+	}
+	if st, err := g.Disconnect(ctx, Cursor); err != nil || st.State != NotConnected {
+		t.Fatalf("disconnect: %+v %v", st, err)
+	}
+	b, _ = os.ReadFile(path)
+	if strings.Contains(string(b), "caprock") || !strings.Contains(string(b), `"other"`) {
+		t.Fatalf("after disconnect:\n%s", b)
+	}
+	write(t, path, `[1, 2]`)
+	if _, err := g.Connect(ctx, Cursor); err == nil {
+		t.Error("a file that is not an object was rewritten")
+	}
+}
+
+// Starts tells a launch whether the agent's own config already runs a
+// caprock server — Claude Code's plugin included — in the default
+// configuration or a subscription's.
+func TestStartsSeesTheUsersOwnRegistration(t *testing.T) {
+	g, home := fixture(t)
+	if g.Starts(Claude, "") || g.Starts(Codex, "") || g.Starts(Gemini, "") {
+		t.Fatal("nothing registered, yet Starts")
+	}
+	write(t, filepath.Join(home, ".claude", "settings.json"), `{"enabledPlugins": {"caprock@caprock": true}}`)
+	if !g.Starts(Claude, "") {
+		t.Error("the plugin is not seen")
+	}
+	prof := t.TempDir()
+	if g.Starts(Claude, prof) {
+		t.Error("a profile without it reads the default's")
+	}
+	write(t, filepath.Join(prof, ".claude.json"), `{"mcpServers": {"caprock": {"command": "caprock", "args": ["mcp"]}}}`)
+	if !g.Starts(Claude, prof) {
+		t.Error("a profile's registration is not seen")
+	}
+	write(t, filepath.Join(home, ".gemini", "settings.json"), `{"mcpServers": {"caprock": {"command": "/x/caprock", "args": ["mcp"]}}}`)
+	if !g.Starts(Gemini, "") {
+		t.Error("Gemini's settings are not read")
 	}
 }

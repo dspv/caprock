@@ -1,29 +1,32 @@
 /**
  * *Set up this computer* on a linked computer's page (issue #1088; the
- * owner's pick of 2026-11-26, variant A of the mockup): every step it still
- * needs, each run there on a click (lib/remotesetup.ts).
+ * owner's pick of 2026-11-26, variant A of the mockup; made to run by itself
+ * on 2026-11-29, ADR-113): every step it still needs (lib/remotesetup.ts).
  *
- * - A line *N of M done · each step runs there when you click it* and a thin
- *   bar, then a row per step: ✓ done, ○ to do, ◐ running (with the last line
- *   it printed), its name, a muted detail, and its action at the right.
- * - **Install / Add to PATH / Sign in** run that computer's own command in a
- *   shell there. **Show output** opens that shell as a tab here (a remote tab,
- *   #1085), where anything it asks is answered. An agent's sign-in opens it
- *   at once: it asks in its terminal.
- * - **Sign in to GitHub** is the GitHub CLI's device flow: its one-time code
- *   is shown here in a dashed box with **Copy and open**, which copies it and
- *   opens github.com/login/device on this computer, on that click only; the
- *   row ticks by itself once the CLI there is signed in.
- * - **Read and accept** shows Claude Code's bypass warning (BypassConsentNote)
- *   and records the consent there (#1091).
+ * - A line *N of M done* and a thin bar. Caprock runs every step it can there
+ *   by itself, one at a time, as soon as the page shows it: Git, Node.js,
+ *   the GitHub and GitLab CLIs, an agent's install, Claude in Chrome's
+ *   setting, and — while Settings → Computers → *Bring my Git and
+ *   GitHub/GitLab sign-ins* is on — this computer's Git name and email and
+ *   its GitHub and GitLab sign-ins, then an SSH key there for git. A step
+ *   that failed says so with **Run again**; nothing is tried twice by itself.
+ * - One line per item brought there (*Git: Ada <ada@…>, from this
+ *   computer*), a GitHub or GitLab sign-in with **Remove from <name>**.
+ * - **Needs you**: what only the person can do — an agent's sign-in (one
+ *   click opens its terminal there and, once the agent prints it, the
+ *   sign-in page on this computer), Claude Code's bypass warning, GitHub's
+ *   device code when this computer has no sign-in to bring. The next one is
+ *   highlighted.
  * - **Needs <name>'s own screen**: the Chrome extension and site sign-ins,
- *   which no command can do, each with **Done there**, kept on this computer.
+ *   each with **Done there**, kept on this computer.
+ * - **More**: GitLab when this computer has none, and the SSH key with
+ *   nothing to add it to.
  *
- * Shown while something is left; then one quiet line, *Set up · all done*,
- * that opens the list again. A computer running a Caprock from before the
- * checklist shows nothing.
+ * Done steps fold into one *N done* line, the whole list folds by **Hide**,
+ * and once all is done it is one quiet line, *Set up · all done*. A computer
+ * running a Caprock from before the checklist shows nothing.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { machineBase, machinesApi, type Machine } from '@/lib/machines'
 import { fetchSetup, notThere, type SetupReport } from '@/lib/setup'
 import { useAppActions } from '@/lib/setup'
@@ -34,12 +37,18 @@ import { extProps } from '@/lib/externalLinks'
 import {
   GITHUB_DEVICE_URL,
   acceptBypassThere,
+  carriedNote,
+  carryTo,
   chromeDefaultOn,
+  fetchCarry,
   fetchRuns,
+  nextAuto,
   remoteSteps,
+  removeCarried,
   runError,
   runStep,
   stepCounts,
+  type CarrySent,
   type RemoteStep,
   type SetupRun,
 } from '@/lib/remotesetup'
@@ -58,42 +67,65 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [open, setOpen] = useState(false)
+  // Hidden while steps are left too (owner, 2026-11-29: "let it fold, and fold
+  // itself as it fills"), and the done rows sit behind one line.
+  const [hidden, setHidden] = useState(false)
+  const [showDone, setShowDone] = useState(false)
+  const [more, setMore] = useState(false)
   // A setting's answer, shown at once until a read newer than it.
   const [fresh, setFresh] = useState<{ rep: SetupReport; at: number } | undefined>(undefined)
   // Read often while a step runs there, else now and then.
   const [every, setEvery] = useState(IDLE_POLL_MS)
   const setup = useApi(() => fetchSetup(machineBase(m.id)), [m.id], { live: false, intervalMs: every })
   const runs = useApi(() => fetchRuns(m.id), [m.id], { live: false, intervalMs: every })
+  const carry = useApi(() => fetchCarry(m.id).catch(() => undefined), [m.id], { live: false, intervalMs: every })
+  // The steps this page ran by itself, each once; and the agent sign-ins
+  // clicked here, whose page opens here once the agent prints it.
+  const tried = useRef(new Set<string>())
+  const signIns = useRef(new Map<string, boolean>())
   const want = pending || (runs.data ?? []).some((r) => r.state === 'running') ? RUNNING_POLL_MS : IDLE_POLL_MS
   useEffect(() => { setEvery(want) }, [want])
   const rep = fresh && (!setup.data || setup.loadedAt < fresh.at) ? fresh.rep : setup.data
-  const steps = remoteSteps(rep, m.setup_done ?? [], runs.data ?? [])
-  // A Caprock there from before the checklist, or nothing to set up there.
-  if (setup.error && notThere(setup.error)) return null
-  if (!rep || steps.length === 0) return null
-  const { done, total, left } = stepCounts(steps)
-  // An older Caprock there lists no tools: nothing new to say once it is ready.
-  if (left === 0 && !rep.tools) return null
+  const carryState = carry.data
+  // The page waits for what it can bring before it runs anything by itself,
+  // so a sign-in to bring is not taken for one the person must do.
+  const settled = carry.loadedAt > 0 || !!carry.error
+  const steps = remoteSteps(rep, m.setup_done ?? [], runs.data ?? [], carryState)
+  // And after each step, for the reads that show where it now stands: a run
+  // just started is not yet listed as running, and the next would start
+  // beside it.
+  const [acted, setActed] = useState(0)
+  // At or after: a read can land in the same millisecond as the step that
+  // asked for it, and "after" alone then waited for the next poll, seconds
+  // away (the flaky carry test, CI 2026-11-29). A step runs once (tried), so
+  // an older read landing in that millisecond cannot start one twice.
+  const read = (at: number) => at > 0 && at >= acted
+  const caughtUp = read(setup.loadedAt) && read(runs.loadedAt) && (read(carry.loadedAt) || !!carry.error)
+  const auto = settled && !pending && caughtUp ? nextAuto(steps, tried.current) : undefined
 
-  const refresh = () => { setup.refresh(); runs.refresh() }
+  const refresh = () => { setup.refresh(); runs.refresh(); carry.refresh() }
   const act = async (s: RemoteStep, fn: () => Promise<unknown>) => {
     setPending(s.key)
     setError('')
-    try { await fn() } catch (e) { setError(runError(e, m.name)) } finally { setPending(null); refresh() }
+    try { await fn() } catch (e) { setError(runError(e, m.name)) } finally { setActed(Date.now()); setPending(null); refresh() }
   }
   const showOutput = (run: SetupRun, label: string) => {
     if (actions.openRemote) actions.openRemote(m.id, run.shell, `${label} on ${m.name}`)
     else navigate({ name: 'machine', id: m.id, session: run.shell })
   }
-  const onAction = (s: RemoteStep) => {
+  const onAction = (s: RemoteStep, byItself = false) => {
     const a = s.action
     if (!a) return
     switch (a.kind) {
       case 'run':
         void act(s, async () => {
           const run = await runStep(m.id, a.step, a.agent)
-          // An agent's sign-in asks in its terminal: open it at once.
-          if (a.signin) showOutput(run, s.label)
+          // An agent's sign-in asks in its terminal: open it at once, and
+          // its sign-in page here once it prints one.
+          if (a.signin && !byItself) {
+            signIns.current.set(run.key, false)
+            showOutput(run, s.label)
+          }
         })
         return
       case 'bypass':
@@ -105,14 +137,53 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
       case 'mark':
         void act(s, () => machinesApi.setSetupDone(m.id, [...(m.setup_done ?? []), a.step]))
         return
+      case 'carry':
+        void act(s, () => carryTo(m.id, a.what, a.host, byItself))
+        return
     }
   }
+
+  // The next step the page runs by itself, one at a time.
+  const autoKey = auto?.key
+  useEffect(() => {
+    if (!auto || !autoKey) return
+    tried.current.add(autoKey)
+    onAction(auto, true)
+    // onAction reads the latest render; the key alone decides a new run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey])
+
+  // An agent's sign-in page, opened here once, after its click.
+  const runList = runs.data ?? []
+  useEffect(() => {
+    for (const r of runList) {
+      if (r.url && signIns.current.get(r.key) === false) {
+        signIns.current.set(r.key, true)
+        openExternal(r.url)
+      }
+    }
+  }, [runList])
+
+  // A Caprock there from before the checklist, or nothing to set up there.
+  if (setup.error && notThere(setup.error)) return null
+  if (!rep || steps.length === 0) return null
+  const { done, total, left } = stepCounts(steps)
+  // An older Caprock there lists no tools: nothing new to say once it is ready.
+  if (left === 0 && !rep.tools) return null
+
   const unmark = (s: RemoteStep) => {
     if (s.action?.kind !== 'mark') return
     const step = s.action.step
     void act(s, () => machinesApi.setSetupDone(m.id, (m.setup_done ?? []).filter((k) => k !== step)))
   }
+  const remove = (x: CarrySent) => {
+    if (x.what !== 'github' && x.what !== 'gitlab') return
+    setPending(`remove:${x.what}`)
+    setError('')
+    removeCarried(m.id, x.what, x.host).catch((e) => setError(runError(e, m.name))).finally(() => { setPending(null); refresh() })
+  }
 
+  const notes = (carryState?.sent ?? []).map((x) => ({ x, line: carriedNote(x) })).filter((n) => n.line)
   if (left === 0 && !open) {
     return (
       <button type="button" onClick={() => setOpen(true)} data-remote-setup="done" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
@@ -120,40 +191,95 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
       </button>
     )
   }
-  const own = steps.filter((s) => !s.screen)
+  if (left > 0 && hidden) {
+    return (
+      <button type="button" onClick={() => setHidden(false)} data-remote-setup="folded" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
+        <span aria-hidden className="text-warn">○</span>Set up · <span className="tabular-nums">{done} of {total} done</span> · show
+      </button>
+    )
+  }
+  const counted = steps.filter((s) => !s.screen && !s.optional)
+  const needs = counted.filter((s) => s.who === 'you' && s.mark !== 'done')
+  const doneOwn = counted.filter((s) => s.mark === 'done')
+  const own = counted.filter((s) => s.who !== 'you' && (showDone || s.mark !== 'done'))
+  const shownDone = showDone ? counted.filter((s) => s.who === 'you' && s.mark === 'done') : []
+  const optional = steps.filter((s) => s.optional)
   const screen = steps.filter((s) => s.screen)
   const pct = total ? Math.round((done / total) * 100) : 0
+  const working = steps.some((s) => s.mark === 'running') || (!!pending && !pending.startsWith('remove:'))
+  const status = needs.length > 0
+    ? `${needs.length} need${needs.length === 1 ? 's' : ''} you`
+    : working ? `setting up on ${m.name}…` : 'the rest is set up by itself'
+  const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void }) => (
+    <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} next={extra?.next} onUndo={extra?.onUndo}
+      onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
+      {s.key === 'bypass' && reading && s.mark !== 'done' ? (
+        <div className="grid gap-2">
+          <BypassConsentNote button="Accept" on={m.name} />
+          <div className="flex gap-2">
+            <button type="button" className={BUTTON} disabled={pending === s.key} onClick={() => void act(s, async () => { await acceptBypassThere(m.id); setReading(false) })}>Accept</button>
+            <button type="button" className={QUIET} onClick={() => setReading(false)}>Not now</button>
+          </div>
+        </div>
+      ) : null}
+    </StepRow>
+  )
   return (
     <section aria-label="Set up this computer" data-remote-setup={left === 0 ? 'done' : 'left'} className="grid min-w-0 gap-3 rounded-[10px] border border-border bg-panel px-5 py-4">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[15px] font-semibold text-fg">Set up this computer</h2>
-        <span className="tabular-nums text-[12.5px] text-fg-muted" data-remote-setup-count>{done} of {total} done · each step runs there when you click it</span>
-        {left === 0 && <button type="button" onClick={() => setOpen(false)} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>}
+        <span className="tabular-nums text-[12.5px] text-fg-muted" data-remote-setup-count>{done} of {total} done · {status}</span>
+        <button type="button" onClick={() => (left === 0 ? setOpen(false) : setHidden(true))} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>
       </div>
       <div role="progressbar" aria-label="Set up" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-[3px] w-full overflow-hidden rounded-full bg-panel-2">
         <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${pct}%` }} />
       </div>
-      <ol className="grid min-w-0 gap-0.5">
-        {own.map((s) => (
-          <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
-            {s.key === 'bypass' && reading && s.mark !== 'done' ? (
-              <div className="grid gap-2">
-                <BypassConsentNote button="Accept" on={m.name} />
-                <div className="flex gap-2">
-                  <button type="button" className={BUTTON} disabled={pending === s.key} onClick={() => void act(s, async () => { await acceptBypassThere(m.id); setReading(false) })}>Accept</button>
-                  <button type="button" className={QUIET} onClick={() => setReading(false)}>Not now</button>
-                </div>
-              </div>
-            ) : null}
-          </StepRow>
-        ))}
-      </ol>
+      {notes.length > 0 && (
+        <ul className="grid min-w-0 gap-0.5" data-remote-setup-brought>
+          {notes.map(({ x, line }) => (
+            <li key={`${x.what}:${x.host ?? ''}`} data-brought={x.what} className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12.5px] text-fg-muted">
+              <span aria-hidden className="font-bold text-ok">✓</span>
+              <span className="min-w-0 truncate" title={line}>{line}</span>
+              {!x.removed && (x.what === 'github' || x.what === 'gitlab') && (
+                <button type="button" className="text-[12px] text-fg-faint hover:text-fg disabled:opacity-50" disabled={pending === `remove:${x.what}`} onClick={() => remove(x)}>Remove from {m.name}</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {needs.length > 0 && (
+        <div className="grid min-w-0 gap-0.5" data-remote-setup-needs>
+          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-accent">Needs you</div>
+          <ol className="grid min-w-0 gap-0.5">
+            {needs.map((s, i) => row(s, { next: i === 0 }))}
+          </ol>
+        </div>
+      )}
+      {doneOwn.length > 0 && (
+        <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} data-remote-setup-done-toggle className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
+          <span aria-hidden className="font-bold text-ok">✓</span> {doneOwn.length} done · {showDone ? 'hide' : 'show'}
+        </button>
+      )}
+      {(own.length > 0 || shownDone.length > 0) && (
+        <ol className="grid min-w-0 gap-0.5" data-remote-setup-auto>
+          {own.map((s) => row(s))}
+          {shownDone.map((s) => row(s))}
+        </ol>
+      )}
       {screen.length > 0 && (
         <div className="grid min-w-0 gap-0.5 border-t border-border pt-3">
           <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-warn" data-remote-setup-screen>Needs {m.name}&apos;s own screen</div>
           <ol className="grid min-w-0 gap-0.5">
-            {screen.map((s) => <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} onAction={() => onAction(s)} onUndo={() => unmark(s)} />)}
+            {screen.map((s) => row(s, { onUndo: () => unmark(s) }))}
           </ol>
+        </div>
+      )}
+      {optional.length > 0 && (
+        <div className="grid min-w-0 gap-0.5">
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} data-remote-setup-more className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
+            More · {optional.map((s) => s.label).join(', ')}
+          </button>
+          {more && <ol className="grid min-w-0 gap-0.5">{optional.map((s) => row(s))}</ol>}
         </div>
       )}
       {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
@@ -161,43 +287,63 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
   )
 }
 
-function StepRow({ s, name, pending, onAction, onOutput, onUndo, children }: {
+function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children }: {
   s: RemoteStep
   name: string
   pending: boolean
+  next?: boolean
   onAction: () => void
   onOutput?: () => void
   onUndo?: () => void
   children?: ReactNode
 }) {
   const run = s.run
-  const failed = s.mark === 'todo' && run?.state === 'finished'
-  const word = s.action?.kind === 'run' ? s.action.word : s.action?.kind === 'bypass' ? 'Read and accept' : s.action?.kind === 'chrome' ? 'Turn on' : 'Done there'
-  const quiet = s.action?.kind === 'mark'
-  const detail = s.mark === 'running'
-    ? (run?.code ? 'Enter the code below on GitHub, from this computer.' : run?.line || `Running on ${name}…`)
-    : failed ? `Finished, but not done yet${run?.line ? `: ${run.line}` : '.'}` : s.detail
+  const failedRun = s.mark === 'todo' && run?.state === 'finished'
+  const failedCarry = s.mark === 'todo' && !!s.sent?.error
+  const failed = failedRun || failedCarry
+  const a = s.action
+  const word = a?.kind === 'run' || a?.kind === 'carry' ? a.word : a?.kind === 'bypass' ? 'Read and accept' : a?.kind === 'chrome' ? 'Turn on' : 'Done there'
+  const quiet = a?.kind === 'mark'
+  const running = s.mark === 'running' || (pending && a?.kind === 'carry')
+  const detail = running
+    ? (run?.code ? 'Enter the code below on GitHub, from this computer.' : run?.url ? 'Sign in on the page that opened here, then finish in its terminal there.' : run?.line || `Setting up on ${name}…`)
+    : failedCarry ? `Not done: ${s.sent!.error}`
+      : failedRun ? `Finished, but not done yet${run?.line ? `: ${run.line}` : '.'}` : s.detail
+  // A step the page runs by itself shows its button only to run it again,
+  // or to bring again what was removed there.
+  const button = s.mark === 'todo' && a && !children && !pending && (s.who !== 'auto' || failed || !!s.sent?.removed)
   return (
-    <li data-remote-step={s.key} data-mark={s.mark} className="grid min-w-0 grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 py-1.5">
-      <span aria-label={s.mark === 'done' ? 'done' : s.mark === 'running' ? 'running' : 'to do'} className={`pt-[1px] text-center text-[14px] leading-[20px] ${s.mark === 'done' ? 'font-bold text-ok' : s.mark === 'running' ? 'animate-pulse text-accent' : 'text-fg-faint'}`}>
-        {s.mark === 'done' ? '✓' : s.mark === 'running' ? '◐' : '○'}
+    <li data-remote-step={s.key} data-mark={s.mark} data-next={next || undefined} className={`grid min-w-0 grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 py-1.5 ${next ? '-mx-2 rounded-[8px] bg-accent/10 px-2' : ''}`}>
+      <span aria-label={s.mark === 'done' ? 'done' : running ? 'running' : 'to do'} className={`pt-[1px] text-center text-[14px] leading-[20px] ${s.mark === 'done' ? 'font-bold text-ok' : running ? 'animate-pulse text-accent' : 'text-fg-faint'}`}>
+        {s.mark === 'done' ? '✓' : running ? '◐' : '○'}
       </span>
       <div className="grid min-w-0 gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 flex-1 basis-56">
             <span className={`text-[13.5px] ${s.mark === 'done' ? 'text-fg-muted' : 'font-medium text-fg'}`}>{s.label}</span>
-            <span className={`block truncate text-[12.5px] ${s.mark === 'running' && !run?.code ? 'mono text-fg-muted' : failed ? 'text-warn' : s.mark === 'running' ? 'text-fg-muted' : 'text-fg-faint'}`} title={detail} data-remote-step-detail>{detail}</span>
+            <span className={`block truncate text-[12.5px] ${running && !run?.code && !run?.url ? 'mono text-fg-muted' : failed ? 'text-warn' : running ? 'text-fg-muted' : 'text-fg-faint'}`} title={detail} data-remote-step-detail>{detail}</span>
           </span>
-          {onOutput && (s.mark === 'running' || failed) && <button type="button" className="shrink-0 text-[12.5px] text-accent hover:underline" onClick={onOutput}>Show output</button>}
-          {s.mark === 'todo' && s.action && !children && (
-            <button type="button" className={quiet ? QUIET : BUTTON} disabled={pending} onClick={onAction}>{pending ? '…' : failed && s.action.kind === 'run' ? 'Try again' : word}</button>
-          )}
+          {onOutput && (s.mark === 'running' || failedRun) && <button type="button" className="shrink-0 text-[12.5px] text-accent hover:underline" onClick={onOutput}>Show output</button>}
+          {button && <button type="button" className={quiet ? QUIET : BUTTON} onClick={onAction}>{failed ? 'Run again' : word}</button>}
           {s.mark === 'done' && onUndo && <button type="button" className="shrink-0 text-[12px] text-fg-faint hover:text-fg" onClick={onUndo}>Not yet</button>}
         </div>
         {s.key === 'gh_auth' && run?.code && s.mark === 'running' && <DeviceCode code={run.code} />}
+        {run?.url && s.mark === 'running' && <SignInPage url={run.url} />}
         {children}
       </div>
     </li>
+  )
+}
+
+/** The sign-in page an agent printed there, opened on this computer. */
+function SignInPage({ url }: { url: string }) {
+  let host = ''
+  try { host = new URL(url).host } catch { return null }
+  return (
+    <div data-sign-in-page className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <button type="button" className={BUTTON} {...extProps(host)} onClick={() => openExternal(url)}>Open sign-in page on this computer</button>
+      <span className="text-[12px] text-fg-faint">{host}. Paste the code it gives you into the terminal there.</span>
+    </div>
   )
 }
 

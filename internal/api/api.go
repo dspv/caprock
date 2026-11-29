@@ -72,6 +72,10 @@ type Deps struct {
 	// CursorHook serves POST /v1/hook/cursor: Cursor's hooks, forwarded by
 	// `caprock-hook cursor` (ADR-095). Nil leaves the route out.
 	CursorHook http.Handler
+	// BrainHook serves POST /v1/hook/brain/{agent}: another agent's 2nd
+	// Brain hooks — Gemini CLI's SessionStart and BeforeAgent — forwarded
+	// by `caprock-hook <agent>` (ADR-115). Nil leaves the route out.
+	BrainHook http.Handler
 	// CursorHooks reports ("" ), installs ("install") or removes
 	// ("uninstall") Caprock's entries in ~/.cursor/hooks.json — only on the
 	// user's click. Nil answers 501.
@@ -206,9 +210,15 @@ type Deps struct {
 	// Servers makes a new server's setup script with a server join key in it
 	// (ADR-109, serverscript.go). Nil answers 501.
 	Servers ServerScripts
+	// Orders is a ready server bought from Caprock (ADR-114,
+	// serverorder.go). Nil answers 501, and an empty list.
+	Orders ServerOrders
 	// Secrets is Send secrets (ADR-107, secretshare.go): what this machine
 	// can send, and where what arrives is kept. Nil answers 501.
 	Secrets SecretShare
+	// Carry brings Git and forge sign-ins to a linked computer (ADR-113,
+	// carry.go). Nil answers 501.
+	Carry Carrier
 	// DevShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087, devshare.go). Nil answers 501.
 	DevShare *devshare.Manager
@@ -221,6 +231,9 @@ type Deps struct {
 	BrainAuto BrainAuto
 	// Obsidian imports local Markdown vaults; nil without the importer.
 	Obsidian *obsidian.Service
+	// BrainCopies writes copies of 2nd Brain into folders the user picked
+	// (ADR-117); nil without it.
+	BrainCopies *obsidian.Exporter
 	// BrainHandoffState says whether a new session in a repository would be
 	// served a handoff at all — Memory between sessions on, a passage left
 	// recently enough — for GET /v1/brain/handoff. Nil in tests; the
@@ -360,6 +373,9 @@ type Settings struct {
 	// MemoryHoldoutPct holds the handoff back from this share of new sessions
 	// (0–50), to measure what it is worth. 0 holds nothing back.
 	MemoryHoldoutPct int `json:"memory_holdout_pct"`
+	// MemoryRecall lets a prompt that names something 2nd Brain knows bring
+	// the memories it names (ADR-111). On unless someone turns it off.
+	MemoryRecall bool `json:"memory_recall"`
 	// PlanKind: "" (not stated), "flat" (Pro/Max/Team seat), or "metered"
 	// (API key, Bedrock, Vertex, Enterprise usage at API rates).
 	PlanKind        string  `json:"plan_kind"`
@@ -474,7 +490,10 @@ type Settings struct {
 	MorningSummaryAt string `json:"morning_summary_at"`
 	// CompressToolOutput stores older tool payloads compressed, done while
 	// idle (ADR-093); off unless turned on.
-	CompressToolOutput      bool   `json:"compress_tool_output"`
+	CompressToolOutput bool `json:"compress_tool_output"`
+	// CarrySignIns brings Git and GitHub/GitLab sign-ins to a computer
+	// linked here by themselves (ADR-113); on unless turned off.
+	CarrySignIns            bool   `json:"carry_sign_ins"`
 	MorningSummaryLastMs    int64  `json:"morning_summary_last_sent_ms,omitempty"`
 	MorningSummaryLastError string `json:"morning_summary_last_error,omitempty"`
 	// NotifyApproval and NotifyFinished are the desktop app's OS
@@ -916,6 +935,10 @@ func New(d Deps) *Server {
 	// in the handler, and on no device's allowlist.
 	m.HandleFunc("POST /v1/machines/server-script", s.handleServerScript)
 	m.HandleFunc("POST /v1/machines/server-ssh", s.handleServerSSH)
+	// A ready server (ADR-114, serverorder.go): the same, an order holds a join key.
+	m.HandleFunc("POST /v1/machines/server-order", s.handleNewServerOrder)
+	m.HandleFunc("GET /v1/machines/server-orders", s.handleServerOrders)
+	m.HandleFunc("DELETE /v1/machines/server-orders/{id}", s.handleDropServerOrder)
 	// Send secrets (ADR-107, secretshare.go): the two sending routes are
 	// loopback only, like the rest; the receiving one is for a computer
 	// allowed here alone (computerRoutes, and the handler checks the kind).
@@ -923,6 +946,13 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/machines/{id}/secrets", s.handleSendSecrets)
 	m.HandleFunc("POST /v1/secrets/receive", s.handleReceiveSecrets)
 	m.HandleFunc("GET /v1/secrets/received", s.handleSecretsReceived)
+	// Bringing sign-ins (ADR-113, carry.go): the laptop's routes are loopback
+	// only; the receiving two are for a computer allowed here alone.
+	m.HandleFunc("GET /v1/machines/{id}/carry", s.handleCarryState)
+	m.HandleFunc("POST /v1/machines/{id}/carry", s.handleCarry)
+	m.HandleFunc("POST /v1/machines/{id}/carry/remove", s.handleCarryRemove)
+	m.HandleFunc("POST /v1/setup/carry", s.handleSetupCarry)
+	m.HandleFunc("POST /v1/setup/carry/remove", s.handleSetupCarryRemove)
 	m.HandleFunc("POST /v1/update/check", s.handleUpdateCheck)
 	m.HandleFunc("GET /v1/update/busy", s.handleUpdateBusy)
 	m.HandleFunc("POST /v1/hooks/install", s.handleInstallHooks)
@@ -998,6 +1028,9 @@ func New(d Deps) *Server {
 	}
 	if d.CursorHook != nil {
 		m.Handle("POST /v1/hook/cursor", d.CursorHook)
+	}
+	if d.BrainHook != nil {
+		m.Handle("POST /v1/hook/brain/{agent}", d.BrainHook)
 	}
 	m.HandleFunc("GET /v1/cursor/hooks", s.handleCursorHooks)
 	m.HandleFunc("POST /v1/cursor/hooks", s.handleCursorHooks)
@@ -1147,6 +1180,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("PATCH /v1/brain/vaults/{id}", s.handlePatchBrainVault)
 	m.HandleFunc("POST /v1/brain/vaults/{id}/refresh", s.handleRefreshBrainVault)
 	m.HandleFunc("DELETE /v1/brain/vaults/{id}", s.handleRemoveBrainVault)
+	m.HandleFunc("GET /v1/brain/copies", s.handleBrainCopies)
+	m.HandleFunc("POST /v1/brain/copies", s.handleAddBrainCopy)
+	m.HandleFunc("PATCH /v1/brain/copies/{id}", s.handlePatchBrainCopy)
+	m.HandleFunc("POST /v1/brain/copies/{id}/write", s.handleWriteBrainCopy)
+	m.HandleFunc("DELETE /v1/brain/copies/{id}", s.handleRemoveBrainCopy)
 	m.HandleFunc("GET /v1/brain", s.handleBrainGraph)
 	m.HandleFunc("GET /v1/brain/status", s.handleBrainStatus)
 	// Connect Caprock's MCP server to the user's agents (mcpreg.go, ADR-078).
@@ -1436,7 +1474,7 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 	}
 	if act.Health == narrate.HealthWorking && act.Background == 0 && act.BackgroundTasks == 0 && !act.FromInput && sess.Status == store.StatusIdle {
 		act.Health = narrate.HealthIdle
-		act.Phrase = "was " + act.Phrase
+		act.Phrase = narrate.IdlePhrase(act.Phrase)
 	}
 	// Turns the pricing table could not price are counted beside the cost, so
 	// a session on a model with no published price reads "unknown", not $0.00.
@@ -1744,6 +1782,44 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	if across && r.URL.Query().Get("dir") != "" {
 		s.failCode(w, http.StatusBadRequest, errors.New("dir is a folder on this machine; machines=all does not take it"))
+		return
+	}
+	// ?pid= lists the live sessions whose agent process is that pid (the
+	// shim's parent, which is also an MCP server's parent): how `caprock mcp`
+	// tells which session it serves. Usually one; a /clear leaves the
+	// replaced session on the same process until it is retired, so newest
+	// first.
+	if v := r.URL.Query().Get("pid"); v != "" {
+		if across {
+			s.failCode(w, http.StatusBadRequest, errors.New("pid is a process on this machine; machines=all does not take it"))
+			return
+		}
+		pid, err := strconv.Atoi(v)
+		if err != nil || pid <= 1 {
+			s.failCode(w, http.StatusBadRequest, errors.New("pid is a process id above 1"))
+			return
+		}
+		sessions, err := store.ListSessionsQuery(ctx, s.d.Store.DB(), store.SessionQuery{Active: true}, 500)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		out := []SessionSummary{}
+		for _, sess := range sessions {
+			if sess.PID != pid || sess.Status == store.StatusEnded {
+				continue
+			}
+			sum, _, err := s.summarize(ctx, sess)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			out = append(out, sum)
+			if limit > 0 && len(out) == limit {
+				break
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	// ?dir= lists one Projects row's sessions — an exact match on the
@@ -2215,6 +2291,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		UpdateChecks    *bool    `json:"update_checks"`
 		Memory          *bool    `json:"memory"`
 		MemoryHoldout   *int     `json:"memory_holdout_pct"`
+		MemoryRecall    *bool    `json:"memory_recall"`
 		PlanKind        *string  `json:"plan_kind"`
 		PlanLabel       *string  `json:"plan_label"`
 		PlanUSDPerMonth *float64 `json:"plan_usd_per_month"`
@@ -2253,6 +2330,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		MorningSummary *bool     `json:"morning_summary"`
 		MorningAt      *string   `json:"morning_summary_at"`
 		CompressTools  *bool     `json:"compress_tool_output"`
+		CarrySignIns   *bool     `json:"carry_sign_ins"`
 		NotifyApproval *bool     `json:"notify_approval"`
 		NotifyFinished *bool     `json:"notify_finished"`
 		// Merged, not replaced: each named prompt keeps the later time, 0 clears one, and
@@ -2278,6 +2356,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.Memory != nil {
 		in.Memory = *patch.Memory
+	}
+	if patch.MemoryRecall != nil {
+		in.MemoryRecall = *patch.MemoryRecall
 	}
 	if patch.MemoryHoldout != nil {
 		// At most half: past that the handoff is mostly off, and the few
@@ -2466,6 +2547,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.CompressTools != nil {
 		in.CompressToolOutput = *patch.CompressTools
+	}
+	if patch.CarrySignIns != nil {
+		in.CarrySignIns = *patch.CarrySignIns
 	}
 	if patch.MorningAt != nil {
 		at := strings.TrimSpace(*patch.MorningAt)
