@@ -1439,7 +1439,7 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 	}
 	if act.Health == narrate.HealthWorking && act.Background == 0 && act.BackgroundTasks == 0 && !act.FromInput && sess.Status == store.StatusIdle {
 		act.Health = narrate.HealthIdle
-		act.Phrase = "was " + act.Phrase
+		act.Phrase = narrate.IdlePhrase(act.Phrase)
 	}
 	// Turns the pricing table could not price are counted beside the cost, so
 	// a session on a model with no published price reads "unknown", not $0.00.
