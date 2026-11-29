@@ -12,6 +12,94 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.206.0] - 2026-11-29
+
+### Added
+
+- **brain:** 2nd Brain reaches every agent Caprock starts, each through its
+  own CLI's mechanism (ADR-115). The preamble now also goes to Gemini CLI
+  (its SessionStart hook), OpenCode (an instructions file), Hermes (its
+  ephemeral system prompt, which carries a project's instructions too) and
+  Cursor (its sessionStart hook, once Caprock's Cursor hooks are on). The
+  `caprock` MCP server is added for that session alone to Claude Code,
+  Codex, Gemini CLI and OpenCode sessions, without touching their config,
+  unless the agent already has it. Gemini CLI sessions also get the
+  memories a prompt names, as Claude Code's do. Connect now covers Gemini
+  CLI, Grok Build and Cursor. All of it follows Settings → Memory between
+  sessions.
+- **mcp:** Caprock is a stable base for other products:
+  `docs/building-on-caprock.md` documents the
+  MCP tools with every answer key (generated from the contract test, so it
+  cannot drift), the pricing table's fields and units, the relay, and the
+  Go packages worth vendoring. The promise: additions in any release,
+  nothing renamed or removed without being marked deprecated for at least
+  two minor releases and 60 days. `caprock mcp` now says which contract it
+  speaks (`contract_version` in its `initialize` answer), and
+  `pricing/pricing.json` carries its format version (`schema`).
+- **relay:** run your own copy of the relay on your own Cloudflare account
+  with `npx wrangler deploy --env selfhost`, which names no Caprock
+  hostname or account. `relay/README.md` now covers the deploy, pointing a
+  Caprock at it, and the full protocol, with known-answer test vectors
+  (`testdata/remote/relay-vector.json`) for another implementation to
+  check itself against.
+- **brain:** 2nd Brain reads the memories kept before it learned names for
+  the people, products, companies, projects and services they name, and
+  links each memory to them, so a name typed in a prompt brings what older
+  sessions knew. It runs by itself only at night (01:00–06:00), only while
+  no session is working, and only from what the day's reads left of the
+  daily limit, so new sessions are never read later for it; it picks up
+  where it stopped and ends when every memory is read. The tokens card shows
+  its progress (*Names: 1,240 of 5,900 memories read*); Settings → *Find
+  names in older memories*, on by default, turns it off. About 1.5 million
+  tokens for 5,900 memories, an estimate.
+- **brain:** the 2nd Brain screen says what agents did with what it brought
+  them this week — the memories prompts and new sessions were given, how
+  many the agent then used (read with `get_memory`, searched for, or quoted
+  in its answer, counted conservatively), and per agent the sessions that
+  called Caprock's tools.
+- **brain:** 2nd Brain can keep a copy of itself in your Obsidian vault.
+  Settings → *2nd Brain in Obsidian* has *Keep a copy of 2nd Brain here* for
+  each imported vault, or any folder you type, off until you switch it on.
+  Caprock then writes one Markdown note per memory into its own
+  `Caprock 2nd Brain/` folder — frontmatter for Dataview, the summary,
+  related memories, topics, people and the project as `[[links]]`, with
+  index notes for topics, people and projects — and keeps it up to date a
+  few minutes after 2nd Brain changes, or at once with *Write now*. It only
+  rewrites files it wrote that nobody changed: a note you edit, or one you
+  add to that folder, is left alone and listed, and nothing outside the
+  folder is touched. The import never reads the copy back. Memories from
+  folders labelled Personal stay out unless you include them. *Remove copy*
+  deletes only Caprock's unchanged files. Nothing leaves your computer.
+- **brain:** One 2nd Brain across your computers. The computer that linked
+  the others is the brain's home: every few minutes it sends each linked
+  computer a copy of its memories and takes back what that computer's
+  sessions learned, through your end-to-end encrypted link and nowhere
+  else. An agent on a Windows PC or a ready server now gets the laptop's
+  memories in its handoff, on a prompt that names something, and from the
+  MCP tools — answered from its own copy, so recall stays as fast; when the
+  home is offline it says so and answers from the copy as of the last sync,
+  and what it learns meanwhile goes on the next round. Obsidian notes and
+  memories from folders excluded or labelled Personal never move. The 2nd
+  Brain screen says *Home: MacBook* on the other computer and *Also
+  learning from: PC1* on the home. On by default: Settings → Computers →
+  *One 2nd Brain across my computers*, off on either computer stops it.
+- **machines:** a ready server can be paid yearly. Get a ready server has a
+  *Monthly | Yearly* switch above the two sizes: $390 or $590 a year, two
+  months free, each card showing what that comes to a month, and the button
+  names what will be charged (*Continue to payment · $390 a year*). The
+  order row says whether the server is paid monthly or yearly; its stop
+  date and the warning before it follow the subscription's own dates.
+
+### Fixed
+
+- **ci:** *Resolve conflict* now asks the session you are in, as *Fix CI*
+  does, instead of opening a new session; a new agent starts only when no
+  session can be asked. When that session's checkout is on another branch,
+  it is told to switch to the PR's branch first.
+- **ci:** *agent fixing…* no longer outlives the fix: it goes once the
+  session the fix went to has ended or been closed, or has stopped working,
+  and once the conflict is gone or the checks run again.
+
 ## [0.205.0] - 2026-11-29
 
 ### Added
