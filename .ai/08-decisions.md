@@ -10386,8 +10386,10 @@ recommend." Decided without him under his standing rule:
   `200 {"on_sale": true}` is no, and no means no banner. Nothing else asks
   on its own; opening Get a ready server by the user's click reads the
   sizes from the daemon as before (ADR-114). **This is a call to
-  caprock.dev not made on a click**, the first, so its rule 4 sentence is
-  pending the owner's wording, as ADR-114's was. The draft:
+  caprock.dev not made on a click**, the first, so its rule 4 sentence
+  needed the owner's wording, as ADR-114's did; he approved it on
+  2026-11-30 ("once a week, only when we catch sustained high load",
+  translated). The sentence:
 
 > And, only when this computer is overloaded and at most once a week, one
 > question to caprock.dev — whether ready servers are on sale — with

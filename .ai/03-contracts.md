@@ -820,7 +820,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     ask again. The site answers `{"on_sale": bool}` from its own
     `SERVERS_ENABLED`, `Cache-Control: public, max-age=10800`, and logs
     nothing of the requester (caprock-web `functions/api/server-order.ts`).
-    The rule-4 sentence for this call is pending the owner's wording.
+    The rule-4 sentence for this call is in CLAUDE.md (owner, 2026-11-30).
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

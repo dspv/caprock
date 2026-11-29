@@ -352,7 +352,7 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   three hours and logging nothing of the requester (caprock-web
   `functions/api/server-order.ts`, branch `feat/ready-server-recommend`);
   until that is deployed it answers `405`, read as not on sale. The rule-4
-  sentence for the call is pending the owner's wording.
+  sentence for the call is in CLAUDE.md (owner, 2026-11-30).
 - **Tests.** `internal/serverorder` (what is sent, the payment link held to
   Stripe and to the order, the status, the 0600 file), `internal/peers`
   (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
