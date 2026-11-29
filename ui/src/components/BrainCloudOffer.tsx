@@ -8,17 +8,29 @@
  * decided on 2026-11-29: a copy for every day of 30 and sync through the
  * cloud (today it keeps 7 days and 4 weeks, and syncs over ADR-118's link).
  *
- * - **The banner** (the edge strip, beside the Mail strip) shows when
- *   `brainCloudShown` says so: 2nd Brain holds at least
+ * Owner's verdict on the first draft (2026-11-30, translated): "the banner
+ * needs a benefit, a powerful conversion element"; "*How it works* should be
+ * a noticeable button — not the main one, but noticeable". So:
+ *
+ * - **The banner** (the edge strip, beside the Mail strip) leads with the
+ *   reader's own count — what their agents learned — and the fear (one
+ *   disk), then the benefit and the yearly price in one line. Three controls,
+ *   as the ready server's offer the owner approved (2026-11-30): *Details
+ *   and price…* (the ellipsis says it opens a dialog, not a purchase),
+ *   *Remind me later* (two weeks) and a quiet *Not now* (two months), both kept on the
+ *   daemon. The site's page is one click further, from the dialog. It shows
+ *   when `brainCloudShown` says so: 2nd Brain holds at least
  *   `BRAIN_CLOUD_MIN_MEMORIES` memories, the cloud copy is neither on nor
- *   waiting for *I saved it*, and neither answer below is still running. It
- *   holds the one offer slot (lib/nudges.ts), never on a paired device and
- *   never in the iOS app, which sells nothing (ADR-083).
- * - **Remind me later** is two weeks of silence (`brain-cloud-later`),
- *   **Not now** two months (`brain-cloud-no`); both kept on the daemon.
- * - **See how it works** opens the dialog: three lines (history, a new
- *   computer, sync), the *Monthly | Yearly* switch, the price, *Subscribe*
- *   and *Learn more*, which opens caprock.dev/brain-cloud/ in the browser.
+ *   waiting for *I saved it*, and neither answer is still running. It holds
+ *   the one offer slot (lib/nudges.ts), never on a paired device and never in
+ *   the iOS app, which sells nothing (ADR-083).
+ * - **The dialog** is big and short: the count as the headline, the bad day
+ *   and the rescue side by side, the price with its *Monthly | Yearly*
+ *   switch, *Subscribe* and an outlined *How it works*.
+ * - **The page link** carries the count in its fragment
+ *   (`#memories=1284`), which the browser never sends to a server: the page
+ *   reads it on the visitor's own screen and greets them with their number
+ *   (rule 4: nothing readable leaves the machine).
  */
 import { useState } from 'react'
 import { api, isPairedDevice, type BrainBackupStatus } from '@/lib/api'
@@ -34,8 +46,16 @@ import { UpsellDialog } from './UpsellDialog'
 /** DRAFT: the owner's prices (2026-11-29). Must match the payment link once one exists. */
 export const BRAIN_CLOUD_PRICE = { month: 4, year: 36 } as const
 
-/** The landing page *Learn more* opens. */
+/** The landing page *How it works* opens. */
 export const BRAIN_CLOUD_PAGE = 'https://caprock.dev/brain-cloud/'
+
+/**
+ * The page's address with the reader's count in the fragment, which never
+ * leaves the browser: the page greets them with their own number.
+ */
+export function brainCloudPage(memories?: number): string {
+  return memories !== undefined && Number.isInteger(memories) && memories > 0 ? `${BRAIN_CLOUD_PAGE}#memories=${memories}` : BRAIN_CLOUD_PAGE
+}
 
 /**
  * DRAFT: how much memory makes the offer worth making. A brain of a few dozen
@@ -46,7 +66,7 @@ export const BRAIN_CLOUD_PAGE = 'https://caprock.dev/brain-cloud/'
  */
 export const BRAIN_CLOUD_MIN_MEMORIES = 300
 
-/** Whether the banner may show, from 2nd Brain's count, the backup's state and the two answers. */
+/** Whether the banner may show, from 2nd Brain's count, the backup's state and the answer. */
 export function brainCloudShown(memories: number | undefined, backup: BrainBackupStatus | undefined, due: boolean): boolean {
   if (!due || memories === undefined || !backup) return false
   if (backup.on || backup.pending) return false
@@ -57,6 +77,8 @@ export function brainCloudShown(memories: number | undefined, backup: BrainBacku
 function thisOne(): string {
   return isMacPlatform() ? 'Mac' : 'computer'
 }
+
+const fmt = (n: number) => n.toLocaleString('en-US')
 
 export function BrainCloudStrip({ now = Date.now() }: { now?: number }) {
   const here = !isPairedDevice() && sellsHere()
@@ -77,49 +99,62 @@ export function BrainCloudStrip({ now = Date.now() }: { now?: number }) {
           art="cloud"
           role="region"
           label="2nd Brain Cloud"
-          title="Your 2nd Brain lives on one disk"
-          line={<><Fig>{n.toLocaleString('en-US')}</Fig> memories, only on this {thisOne()}. Keep 30 days of encrypted copies in the cloud.</>}
+          title={<>Your agents learned <Fig>{fmt(n)}</Fig> things. Keep them safe.</>}
+          line={<>They live on one disk today. 30 days of encrypted copies, every computer in sync: <b className="font-semibold text-fg">${BRAIN_CLOUD_PRICE.year / 12} a month</b>, billed yearly.</>}
           actions={<>
-            <BannerButton onClick={() => setOpen(true)} data-brain-cloud-open>See how it works</BannerButton>
+            <BannerButton onClick={() => setOpen(true)} data-brain-cloud-open>Details and price…</BannerButton>
             <BannerButton kind="ghost" onClick={() => markAnswered('brain-cloud-later', now)} title="Ask again in two weeks" data-brain-cloud-later>Remind me later</BannerButton>
             <BannerDismiss onClick={() => markAnswered('brain-cloud-no', now)} title="Hide this for two months" data-brain-cloud-no>Not now</BannerDismiss>
           </>}
         />
       )}
-      {open && <BrainCloudDialog onClose={() => setOpen(false)} />}
+      {open && <BrainCloudDialog memories={n} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-const ICONS = {
-  back: <svg width="18" height="18" viewBox="0 0 16 16"><path d="M3 3v3.5h3.5" {...stroke} /><path d="M3.4 6.4A5.5 5.5 0 1 1 2.7 9" {...stroke} /><path d="M8 5v3l2 1.5" {...stroke} /></svg>,
-  laptop: <svg width="18" height="18" viewBox="0 0 16 16"><rect x="3" y="3.5" width="10" height="7" rx="1.2" {...stroke} /><path d="M1.5 12.5h13" {...stroke} /></svg>,
-  sync: <svg width="18" height="18" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 8.5-3.5L13 6M13 2.5V6H9.5M13 8a5 5 0 0 1-8.5 3.5L3 10M3 13.5V10h3.5" {...stroke} /></svg>,
-}
-
-function lines(here: string): { icon: keyof typeof ICONS; title: string; line: string }[] {
-  return [
-    { icon: 'back', title: 'Roll back to any day', line: 'An agent wrecked your memories? Pick a day in the last 30 and they are back.' },
-    { icon: 'laptop', title: 'A new computer, all of it back', line: 'A new computer gets its whole 2nd Brain back with the recovery key.' },
-    { icon: 'sync', title: 'One brain on every computer', line: `In sync through the cloud, even when this ${here} is off.` },
-  ]
-}
-
-function Lines() {
+/** A small drawn graph: the reader's memories, as dots and links. */
+function Dots({ dim = false }: { dim?: boolean }) {
+  const pts: [number, number][] = [[14, 30], [30, 14], [44, 34], [58, 18], [70, 36], [26, 44], [52, 48]]
+  const links: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 2], [2, 6], [6, 4], [1, 3]]
   return (
-    <ul className="m-0 grid list-none gap-3 p-0" data-brain-cloud-lines>
-      {lines(thisOne()).map((l) => (
-        <li key={l.title} className="flex items-start gap-3">
-          <span aria-hidden className="mt-[1px] inline-flex h-9 w-9 flex-none items-center justify-center rounded-[10px] bg-accent/12 text-accent">{ICONS[l.icon]}</span>
-          <span className="min-w-0">
-            <b className="block text-[15px] font-semibold leading-snug text-fg">{l.title}</b>
-            <span className="block text-[13px] leading-snug text-fg-muted">{l.line}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <svg width="84" height="58" viewBox="0 0 84 58" aria-hidden className={dim ? 'text-fg-faint' : 'text-accent'}>
+      {links.map(([a, b]) => {
+        const [x1, y1] = pts[a] ?? [0, 0]
+        const [x2, y2] = pts[b] ?? [0, 0]
+        return <line key={`${a}-${b}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth="1.2" opacity="0.6" />
+      })}
+      {pts.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.4" fill="currentColor" />)}
+    </svg>
+  )
+}
+
+/** The bad day and the rescue, side by side, the same size. */
+function BeforeAfter({ memories }: { memories?: number }) {
+  const count = memories !== undefined ? fmt(memories) : 'All your'
+  return (
+    <div className="grid grid-cols-2 gap-2.5" data-brain-cloud-picture>
+      <figure className="m-0 flex flex-col rounded-[12px] border border-warn/45 bg-warn/[0.06] p-3">
+        <p className="m-0 font-mono text-[10.5px] uppercase tracking-[0.14em] text-warn">Today</p>
+        <div className="mt-1.5"><Dots dim /></div>
+        <p className="m-0 mt-1 text-[14px] font-semibold leading-snug text-fg">{count} memories</p>
+        <p className="m-0 mt-1 flex items-center gap-1.5 text-[12.5px] leading-snug text-fg-muted">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden className="flex-none text-warn"><path d="M8 2.5 14 13H2z" {...stroke} /><path d="M8 7v2.6M8 11.4v.1" {...stroke} /></svg>
+          One disk, this {thisOne()} only
+        </p>
+      </figure>
+      <figure className="m-0 flex flex-col rounded-[12px] border border-accent/55 bg-accent/[0.07] p-3">
+        <p className="m-0 font-mono text-[10.5px] uppercase tracking-[0.14em] text-accent">With 2nd Brain Cloud</p>
+        <div className="mt-1.5"><Dots /></div>
+        <p className="m-0 mt-1 text-[14px] font-semibold leading-snug text-fg">30 days of copies</p>
+        <p className="m-0 mt-1 flex items-center gap-1.5 text-[12.5px] leading-snug text-fg-muted">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden className="flex-none text-ok"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" {...stroke} /></svg>
+          Every computer, in sync
+        </p>
+      </figure>
+    </div>
   )
 }
 
@@ -149,25 +184,32 @@ export function subscribeLabel(period: Period): string {
   return period === 'year' ? `Subscribe · $${BRAIN_CLOUD_PRICE.year} a year` : `Subscribe · $${BRAIN_CLOUD_PRICE.month} a month`
 }
 
-export function BrainCloudDialog({ onClose }: { onClose: () => void }) {
+export function BrainCloudDialog({ memories, onClose }: { memories?: number; onClose: () => void }) {
   const [period, setPeriod] = useState<Period>('year')
   const perMonth = BRAIN_CLOUD_PRICE.year / 12
+  const title = memories !== undefined ? `${fmt(memories)} things your agents learned. Keep every one.` : 'Keep everything your agents learned.'
   return (
     <UpsellDialog
       label="2nd Brain Cloud"
       eyebrow="2nd Brain Cloud"
-      title="Never lose what your agents learned"
+      title={title}
       big
       onClose={onClose}
-      picture={<Lines />}
+      picture={<BeforeAfter memories={memories} />}
       actions={(
-        <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {/* DRAFT: no payment is wired; the owner approves the offer first. */}
           <button type="button" onClick={() => {}} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel" data-brain-cloud-subscribe>
             {subscribeLabel(period)}
           </button>
-          <button type="button" onClick={() => openExternal(BRAIN_CLOUD_PAGE)} className="text-[13px] text-accent hover:underline" data-brain-cloud-more {...extProps('caprock.dev/brain-cloud')}>
-            Learn more
+          <button
+            type="button"
+            onClick={() => openExternal(brainCloudPage(memories))}
+            className="shrink-0 rounded-[8px] border border-accent/55 bg-accent/[0.08] px-3.5 py-[7px] text-[13.5px] font-medium text-fg hover:bg-accent/15"
+            data-brain-cloud-more
+            {...extProps('caprock.dev/brain-cloud')}
+          >
+            How it works
           </button>
           <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
         </span>
@@ -177,11 +219,11 @@ export function BrainCloudDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-[12px] border border-border bg-panel-2 px-4 py-3" data-brain-cloud-price>
         <div className="min-w-0">
           <p className="m-0 flex items-baseline gap-1.5">
-            <span className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-fg">${period === 'year' ? BRAIN_CLOUD_PRICE.year : BRAIN_CLOUD_PRICE.month}</span>
-            <span className="text-[14px] text-fg-muted">{period === 'year' ? 'a year' : 'a month'}</span>
+            <span className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-fg">${period === 'year' ? perMonth : BRAIN_CLOUD_PRICE.month}</span>
+            <span className="text-[14px] text-fg-muted">a month</span>
           </p>
           <p className="m-0 mt-1.5 text-[12.5px] text-fg-muted">
-            {period === 'year' ? `$${perMonth} a month, billed yearly. Cancel any time.` : 'Billed monthly. Cancel any time.'}
+            {period === 'year' ? `$${BRAIN_CLOUD_PRICE.year} billed yearly. Cancel any time.` : 'Billed monthly. Cancel any time.'}
           </p>
         </div>
         <PeriodSwitch period={period} onPeriod={setPeriod} />

@@ -79,7 +79,7 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'ready-server-later': 14 * DAY,
   // *Remind me later* beside it: three days. The daemon reads this one too.
   'ready-server-soon': 3 * DAY,
-  // DRAFT (2nd Brain Cloud): Remind me later is two weeks, Not now two months.
+  // DRAFT (2nd Brain Cloud), as the ready server's: Remind me later is two weeks, Not now two months.
   'brain-cloud-later': 14 * DAY,
   'brain-cloud-no': 60 * DAY,
   // The offer survey (lib/offer.ts, ADR-062): every mark is a fact kept for
