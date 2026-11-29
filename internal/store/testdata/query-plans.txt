@@ -5,6 +5,20 @@
 SELECT COUNT(*) FROM sessions WHERE cwd = ? AND session_id != ?
     SCAN sessions
 
+## brainsync.(*Home).peerOf
+SELECT peer FROM brain_sync_peers WHERE machine = ? ORDER BY received_at DESC LIMIT 1
+    SCAN brain_sync_peers
+    USE TEMP B-TREE FOR ORDER BY
+
+## brainsync.HomeOf
+SELECT received_at, memories FROM brain_sync_peers WHERE machine = ? ORDER BY received_at DESC LIMIT 1
+    SCAN brain_sync_peers
+    USE TEMP B-TREE FOR ORDER BY
+
+## brainsync.touch
+UPDATE brain_sync_peers SET received_at = ? WHERE peer = ?
+    SEARCH brain_sync_peers USING INDEX sqlite_autoindex_brain_sync_peers_1 (peer=?)
+
 ## chatimport.Save.func1
 INSERT INTO sessions(session_id, cwd, project, model, started_at, last_event_at, worked_at, status, agent, title, prompt, native_id, chat) VALUES(?, '', '', ?, ?, ?, ?, 'ended', ?, ?, ?, ?, 1) ON CONFLICT(session_id) DO UPDATE SET model = COALESCE(NULLIF(excluded.model, ''), sessions.model), title = COALESCE(NULLIF(excluded.title, ''), sessions.title), prompt = COALESCE(NULLIF(sessions.prompt, ''), excluded.prompt), started_at = MIN(sessions.started_at, excluded.started_at), last_event_at = MAX(sessions.last_event_at, excluded.last_event_at), worked_at = MAX(sessions.worked_at, excluded.worked_at)
 
@@ -420,9 +434,45 @@ SELECT id, payload FROM events WHERE id > ? AND id <= ? AND typeof(payload) = 'b
 SELECT data FROM sqlite_dbpage WHERE pgno = ?
     SCAN sqlite_dbpage VIRTUAL TABLE INDEX 1:
 
-## store.(*Store).GetMeta, store.BrainNamesUpto
+## store.(*Store).GetMeta, store.BrainNamesUpto, store.BrainSyncID
 SELECT v FROM meta WHERE k = ?
     SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+
+## store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = excluded.weight WHERE excluded.weight > brain_edges.weight
+
+## store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_sync_peers (peer, received, received_at, memories) VALUES (?, ?, ?, ?) ON CONFLICT (peer) DO UPDATE SET received = excluded.received, received_at = excluded.received_at, memories = memories + excluded.memories
+
+## store.(*Store).ImportBrainBatch.func1
+SELECT COUNT(*) FROM brain_changes WHERE uid = ? AND deleted = 1
+    SEARCH brain_changes USING COVERING INDEX idx_brain_changes_gone (uid=?)
+
+## store.(*Store).ImportBrainBatch.func1
+SELECT id FROM brain_nodes WHERE uid = ? AND uid != ''
+    SEARCH brain_nodes USING COVERING INDEX idx_brain_nodes_uid (uid=?)
+
+## store.(*Store).ImportBrainBatch.func1
+SELECT n.id, COALESCE((SELECT MAX(c.at) FROM brain_changes c WHERE c.node_id = n.id AND c.deleted = 0), 0) FROM brain_nodes n WHERE n.uid = ? AND n.uid != ''
+    SEARCH n USING COVERING INDEX idx_brain_nodes_uid (uid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH c USING INDEX idx_brain_changes_node (node_id=?)
+
+## store.(*Store).ImportBrainBatch.func1
+UPDATE brain_changes SET at = ? WHERE node_id = ? AND deleted = 0 AND seq > ?
+    SEARCH brain_changes USING INDEX idx_brain_changes_node (node_id=? AND rowid>?)
+
+## store.(*Store).ImportBrainBatch.func1
+UPDATE brain_changes SET src = ? WHERE deleted = 1 AND seq > ?
+    SEARCH brain_changes USING INTEGER PRIMARY KEY (rowid>?)
+
+## store.(*Store).ImportBrainBatch.func1
+UPDATE brain_changes SET src = ? WHERE node_id = ? AND deleted = 0 AND seq > ?
+    SEARCH brain_changes USING INDEX idx_brain_changes_node (node_id=? AND rowid>?)
+
+## store.(*Store).ImportBrainBatch.func1
+UPDATE brain_nodes SET uid = ?, origin = ?, created_at = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.(*Store).MoveEventsStep.func1
 DELETE FROM events_legacy WHERE id >= ?
@@ -552,6 +602,10 @@ SELECT (SELECT COALESCE(MAX(CAST(v AS INTEGER)), 0) FROM meta WHERE k = 'tool_fi
     SCALAR SUBQUERY 1
         SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
 
+## store.(*syncScope).allows
+SELECT COALESCE(cwd, '') FROM sessions WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+
 ## store.ActivityBuckets
 SELECT (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), (ts - ?) / ?, COUNT(*) FROM events INDEXED BY idx_events_ts WHERE ts >= ? AND ts < ? AND kind IN ('turn.assistant', 'tool.pre') AND internal = 0 GROUP BY sid, 2
     SEARCH events USING INDEX idx_events_ts (ts>? AND ts<?)
@@ -667,6 +721,10 @@ SELECT session_id, project, cwd, repo_root, last_event_at, cursor, max_id, ended
 ## store.BrainCatchUp
 SELECT COALESCE(SUM(reads_done), 0), COALESCE(SUM(MAX(reads_total, reads_done)), 0), COALESCE(SUM(status = 'pending'), 0) FROM brain_gaps WHERE to_event_id IS NOT NULL
     SCAN brain_gaps
+
+## store.BrainChangesHead
+SELECT COALESCE(MAX(seq), 0) FROM brain_changes
+    SEARCH brain_changes
 
 ## store.BrainCostSince
 SELECT COALESCE(SUM(cost_usd), 0) FROM brain_runs WHERE finished_at >= ?
@@ -1330,6 +1388,18 @@ SELECT COALESCE(MAX(id), 0) + COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHER
     SCALAR SUBQUERY 1
         SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
 
+## store.ExportBrainChanges
+SELECT seq, node_id, uid, deleted, at, src FROM brain_changes WHERE seq > ? ORDER BY seq LIMIT ?
+    SEARCH brain_changes USING INTEGER PRIMARY KEY (rowid>?)
+
+## store.ExportBrainChanges
+SELECT src, dst, kind, weight FROM brain_edges WHERE src = ? UNION ALL SELECT src, dst, kind, weight FROM brain_edges WHERE dst = ? AND src != ?
+    COMPOUND QUERY
+        LEFT-MOST SUBQUERY
+            SEARCH brain_edges USING PRIMARY KEY (src=?)
+        UNION ALL
+            SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+
 ## store.FailTalkOutbox
 UPDATE talk_outbox SET tries = tries + 1, next_at = ?, last_error = ? WHERE talk = ? AND seq = ?
     SEARCH talk_outbox USING INDEX sqlite_autoindex_talk_outbox_1 (talk=? AND seq=?)
@@ -1383,6 +1453,10 @@ SELECT id, dir, subfolder, enabled, personal, written_at, memories, kept, error,
 ## store.GetBrainNode
 SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id = ?
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.GetBrainSyncPeer
+SELECT name, machine, received, received_at, memories FROM brain_sync_peers WHERE peer = ?
+    SEARCH brain_sync_peers USING INDEX sqlite_autoindex_brain_sync_peers_1 (peer=?)
 
 ## store.GetBrainVault
 SELECT id, name, path, agents, notes, scanned_at, scan_ms, error, created_at FROM brain_vaults WHERE id = ?
@@ -1548,9 +1622,19 @@ INSERT INTO brain_injections (session_id, ts, kind, node_ids, terms, runes, ms) 
 
 ## store.InsertBrainNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
 
 ## store.InsertBrainNoteNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, source_ts, project, manual, pinned, created_at, updated_at, vault_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
 
 ## store.InsertBrainRun
 INSERT INTO brain_runs (session_id, from_event_id, through_event_id, status, model, tokens_in, tokens_out, cost_usd, nodes, error, started_at, finished_at, gap_id, held, reader, no_usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1949,6 +2033,9 @@ SELECT 1 FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?)
 ## store.NextTelegramOutbox
 SELECT id, created_at, body, tries, last_error FROM telegram_outbox ORDER BY created_at, id LIMIT 1
     SCAN telegram_outbox USING INDEX idx_telegram_outbox_created
+
+## store.NoteBrainSyncPeer
+INSERT INTO brain_sync_peers (peer, name, machine) VALUES (?, ?, ?) ON CONFLICT (peer) DO UPDATE SET name = CASE WHEN excluded.name != '' THEN excluded.name ELSE name END, machine = CASE WHEN excluded.machine != '' THEN excluded.machine ELSE machine END
 
 ## store.OpenAssignment
 INSERT INTO task_assignments(task_id, session_id, from_ts) SELECT ?, ?, ? WHERE NOT EXISTS ( SELECT 1 FROM task_assignments WHERE task_id = ? AND session_id = ? AND to_ts IS NULL )
@@ -3527,6 +3614,10 @@ SELECT id, session_id, text, created_at, updated_at, via, undelivered_at FROM qu
 SELECT built_at, version, format, parts FROM parts_kept WHERE range_from = ?
     SEARCH parts_kept USING INTEGER PRIMARY KEY (rowid=?)
 
+## store.loadSyncNode
+SELECT id, uid, origin, kind, title, summary, keywords, entity_type, project, session_id, source_ts, manual, pinned, created_at, updated_at, vault_id FROM brain_nodes WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+
 ## store.markBrainVaults
 SELECT EXISTS (SELECT 1 FROM brain_vault_notes)
     SCAN CONSTANT ROW
@@ -4023,6 +4114,10 @@ UPDATE sessions SET status = ? WHERE session_id IN (?)
 ## store.updateStatusByID
 UPDATE sessions SET status = ? WHERE session_id IN (?,?)
     SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+
+## store.updateSyncedMemory
+UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, keywords = ?, pinned = ?, project = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.usageRows
 SELECT e.sid, COALESCE(e.model,''), COALESCE(e.agent_id,'') <> '', COALESCE(SUM(substr(e.key,1,9) IN ('cu-usage:','hm-usage:')),0), COALESCE(SUM(CASE WHEN e.source = 'cursor' AND e.cost_usd IS NOT NULL AND json_valid(e.payload) THEN json_extract(e.payload,'$.requests') END),0), COALESCE(SUM(CASE WHEN e.source = 'cursor' THEN e.cost_usd END),0) FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid AND e.ts >= ? WHERE s.last_event_at >= ? AND e.kind = 'turn.assistant' AND e.ts < ? AND s.agent IN ('cursor','hermes') AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) GROUP BY 1, 2, 3

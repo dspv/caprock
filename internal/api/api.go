@@ -219,6 +219,9 @@ type Deps struct {
 	// Carry brings Git and forge sign-ins to a linked computer (ADR-113,
 	// carry.go). Nil answers 501.
 	Carry Carrier
+	// BrainSync is one 2nd Brain across the user's linked computers
+	// (ADR-118, brainsync.go). Nil answers 501, and a status with nothing.
+	BrainSync BrainSync
 	// DevShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087, devshare.go). Nil answers 501.
 	DevShare *devshare.Manager
@@ -493,7 +496,10 @@ type Settings struct {
 	CompressToolOutput bool `json:"compress_tool_output"`
 	// CarrySignIns brings Git and GitHub/GitLab sign-ins to a computer
 	// linked here by themselves (ADR-113); on unless turned off.
-	CarrySignIns            bool   `json:"carry_sign_ins"`
+	CarrySignIns bool `json:"carry_sign_ins"`
+	// BrainShare makes 2nd Brain one memory across the user's linked
+	// computers (ADR-118); on unless turned off.
+	BrainShare              bool   `json:"brain_share"`
 	MorningSummaryLastMs    int64  `json:"morning_summary_last_sent_ms,omitempty"`
 	MorningSummaryLastError string `json:"morning_summary_last_error,omitempty"`
 	// NotifyApproval and NotifyFinished are the desktop app's OS
@@ -1187,6 +1193,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("DELETE /v1/brain/copies/{id}", s.handleRemoveBrainCopy)
 	m.HandleFunc("GET /v1/brain", s.handleBrainGraph)
 	m.HandleFunc("GET /v1/brain/status", s.handleBrainStatus)
+	// One 2nd Brain across the user's computers (ADR-118).
+	m.HandleFunc("GET /v1/brain/sync", s.handleBrainSyncStatus)
+	m.HandleFunc("POST /v1/brain/sync", s.handleBrainSync)
+	m.HandleFunc("PUT /v1/brain/sync/home", s.handleBrainSyncHome)
+	m.HandleFunc("POST /v1/brain/sync/now", s.handleBrainSyncNow)
 	// Connect Caprock's MCP server to the user's agents (mcpreg.go, ADR-078).
 	m.HandleFunc("GET /v1/mcp/agents", s.handleMCPAgents)
 	m.HandleFunc("POST /v1/mcp/agents/{agent}/connect", s.handleMCPConnect)
@@ -2331,6 +2342,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		MorningAt      *string   `json:"morning_summary_at"`
 		CompressTools  *bool     `json:"compress_tool_output"`
 		CarrySignIns   *bool     `json:"carry_sign_ins"`
+		BrainShare     *bool     `json:"brain_share"`
 		NotifyApproval *bool     `json:"notify_approval"`
 		NotifyFinished *bool     `json:"notify_finished"`
 		// Merged, not replaced: each named prompt keeps the later time, 0 clears one, and
@@ -2550,6 +2562,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.CarrySignIns != nil {
 		in.CarrySignIns = *patch.CarrySignIns
+	}
+	if patch.BrainShare != nil {
+		in.BrainShare = *patch.BrainShare
 	}
 	if patch.MorningAt != nil {
 		at := strings.TrimSpace(*patch.MorningAt)

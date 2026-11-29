@@ -66,6 +66,34 @@ not. While it is open your laptop waits for the new computer at its relay;
 only end-to-end ciphertext passes through. **Cancel** withdraws it. The
 steps below are the same thing by hand, with a link.
 
+### One 2nd Brain across your computers
+
+With Settings → Computers → *One 2nd Brain across my computers* on (the
+default, on both computers), your agents on every linked computer know what
+your laptop's 2nd Brain knows, and your laptop learns from them:
+
+- The computer that linked the others is the brain's **home**. Every few
+  minutes it sends each computer it links a copy of its memories — title,
+  summary, keywords, project, the names they mention and their links — and
+  takes back the memories that computer's own sessions produced. Through your
+  end-to-end encrypted link and nowhere else.
+- On the other computer, a new session's handoff, the memories a prompt that
+  names something brings, and the MCP tools (`search_memories` and the rest)
+  answer from that copy, as fast as on the laptop.
+- When the home is asleep or offline, the other computer answers from its
+  copy as of the last round, plus what it learned since, and says so: the 2nd
+  Brain screen reads *Home: MacBook · offline, answering from this computer's
+  copy*, and every brain tool's answer carries `brain_home` with the same.
+  What it learns meanwhile is sent on the next round; nothing is lost or
+  taken twice.
+- **Never moved:** notes from an Obsidian vault, and memories from folders
+  excluded from 2nd Brain or labelled Personal.
+- The 2nd Brain screen says *Home: <name>* on the other computer and *Also
+  learning from: <computers>* on the home. A computer that several others
+  link picks its home in Settings → Computers. To make an always-on server
+  the home, link your laptop *from* the server.
+- Turn it off on either computer and nothing moves between them.
+
 ## A ready server, from Caprock
 
 The quickest way to a computer that runs agents with your laptop closed:
@@ -476,6 +504,9 @@ faster, frees anything, or that a link is instant.
   itself.
 - Windows notifications carry no buttons (the system's plugin reports none):
   a click opens the session, whose prompt card answers it.
+- 2nd Brain across computers: unlinking two memories on one computer (an
+  undone *supersedes*) is not carried to the others; deleting or editing a
+  memory is.
 - After `caprock remote reset` on the laptop (new keys), every computer it
   reached refuses it, because its access there is bound to the old key: add
   each again with a new link.

@@ -406,6 +406,18 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   Chrome row writes its setting: every other key kept.
 - Tests: the setting written through the ordered codec.
 
+### One 2nd Brain across computers (2026-11-29, ADR-118)
+
+A ready server or any linked computer gets a copy of the laptop's 2nd Brain
+and sends back what its own sessions learn, every three minutes, through the
+same link (`POST /v1/brain/sync`, in a computer's scope; contract:
+[03-contracts.md § 2nd Brain across computers](03-contracts.md)). The laptop
+drives it because the link is one-way; the server answers recall, the
+handoff and the MCP tools from its own database. Nothing to set up: the
+switch is on by default on both sides. Proven on two real daemons through a
+relay on loopback (`machines_phase2_test.go`); not yet between a real laptop
+and a real server.
+
 ## Rule 4
 
 The draft sentence for `CLAUDE.md` rule 4, to land with P2 (not before: P1

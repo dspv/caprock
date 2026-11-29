@@ -5347,6 +5347,13 @@ under them, and may move that bot to itself — the one settings change a
 computer may make on the target, argued there. Still one-way: the target
 never calls the computer.
 
+*Amended 2026-11-29 by [ADR-118](#adr-118--one-2nd-brain-across-the-users-own-linked-computers)
+(one 2nd Brain across computers):* the controller is the brain's home and
+sends each computer it links a copy of its memories, taking back theirs,
+through this channel (`POST /v1/brain/sync`, in a computer's scope). Those
+memories are stored in SQLite on both sides; nothing else about another
+computer is. Still one-way: the target never calls the computer.
+
 ## ADR-068 — The dashboard bundle is rebuilt on master, never carried by a pull request
 
 **Date:** 2026-10-15 · **Status:** accepted (owner, 2026-10-15)
@@ -10588,3 +10595,124 @@ Copying imported notes back out.
 **Revisit if** the owner wants edits made in Obsidian to reach 2nd Brain,
 a vault on a sync service shows conflicting copies of the files, or a
 brain large enough makes the full render on every change measurable.
+
+## ADR-118 — One 2nd Brain across the user's own linked computers
+
+**Date:** 2026-11-29 · **Status:** accepted (owner approved one memory
+across his computers on 2026-11-29; the details decided without him).
+Amends [ADR-063](#adr-063--second-brain-the-sessions-decisions-and-findings-kept-as-a-graph-on-this-machine-free)
+(the brain is no longer only this machine's) and
+[ADR-067](#adr-067--your-computers-reach-each-other-through-the-same-relay-the-local-daemon-speaks-for-the-others)
+(*nothing about another computer is stored in SQLite* no longer holds for
+2nd Brain). The channel is ADR-067's, unchanged. Contract:
+[03-contracts.md § 2nd Brain across computers](03-contracts.md#2nd-brain-across-computers)
+and § 2nd Brain across computers DDL (migration 0102).
+
+**Context.** Each computer had a brain of its own. An agent on a linked
+Windows PC or a ready server (ADR-114) did not know what the Mac's brain
+knew — the "never heard of it" ADR-111 and ADR-115 set out to end, moved
+one computer over — and what the PC's sessions learned never reached the
+Mac.
+
+**The decision.**
+
+- **The controller is the home.** The computer that linked the others
+  keeps the brain; each linked computer is a reader. A link runs one way
+  (ADR-067: the target never calls the computer), so the home drives every
+  exchange — the reader never reaches it. A reader that more than one
+  computer links picks one in Settings → Computers (*This computer's
+  brain lives on*); by default the first allowed. A computer may be a home
+  to some and a reader of another (a MacBook links a Mac mini that links a
+  PC): what reaches the middle one goes on, each memory keeping its origin.
+  To make an always-on server the home, link this computer *from* the
+  server.
+- **A copy on every reader, not calls to the home.** The brief offered
+  calls from the reader to the home with a short timeout, or a local cache
+  of the home's names for the matcher. Neither fits: the reader cannot call
+  the home, and a cache of names alone recalls a name whose memories are
+  not there. Instead each reader holds the home's memories in its own
+  database (`origin` names where each came from) — so the SessionStart
+  handoff, prompt recall (ADR-111) and the MCP tools (`search_memories`,
+  `get_memory`, `current_decisions`, `next_session_handoff`,
+  `memory_topics`) answer from the local database, exactly as on the home,
+  and recall's 150 ms is never spent on a network.
+- **A round every three minutes, both ways in one request.** The home posts
+  `POST /v1/brain/sync` to each linked computer through its channel: the
+  home's changes since the cursor the reader reported, and the cursor of
+  the reader's changes it took last; the answer is the reader's next page.
+  Pages of 200 changes, at most 25 each way per round, so a first round
+  with a large brain is spread over a few rounds. Settings' *Sync now*
+  (`POST /v1/brain/sync/now`) runs one at once.
+- **The log is the queue.** `brain_changes`, kept by triggers on
+  `brain_nodes` and `brain_edges`, holds one row per node (its newest
+  change) and one per deleted memory. What a reader learns while its home
+  is asleep waits after the cursor the home last took and goes on the next
+  round; each side keeps the other's cursor (`brain_sync_peers.received`)
+  in the same transaction as the page it took in, so an answer lost after
+  the reader acted is sent again and taken once.
+- **Idempotent by a stable id.** Every node has a `uid` made once; a memory
+  keeps it on every computer. Memories match by uid and the newer content
+  wins (`changed_at`, the clock of the computer that changed it); entities
+  match by name, as a read's do (ADR-112), gaining only what they lack;
+  edges keep the larger weight; a memory deleted on any computer is deleted
+  on the others and never brought back. A change is never sent back to the
+  computer it came from.
+- **What never moves**, applied by the computer that holds it: notes from
+  an Obsidian vault (and any node a vault's import made), memories of
+  folders excluded from 2nd Brain (by project), and memories whose session
+  ran in a folder labelled Personal (ADR-091). Memories from another
+  computer were scoped there.
+- **When the home is offline**, the reader answers from its copy — the
+  home's memories as of the last round, plus everything learned there
+  since — and says so: every brain tool's answer carries `brain_home`
+  (`name`, `last_synced`, `offline`, `note`), offline after 10 minutes
+  without a round; the 2nd Brain screen reads *Home: MacBook · offline,
+  answering from this computer's copy (synced 2h ago)*.
+- **One switch, on by default, on both sides.** Settings → Computers → *One
+  2nd Brain across my computers* names what moves and what never does. Off
+  on either computer, nothing moves between them; the home's row for that
+  computer says *off*, and one that takes another home says which.
+- **The screen, minimal.** One line under 2nd Brain's tagline: *Home:
+  <name> · synced 2m ago* on a reader, *Also learning from: PC1, server*
+  on the home.
+
+**Rule 4.** Nothing new goes anywhere but the user's own linked computers,
+through the link they made, as end-to-end ciphertext the relay cannot read
+(ADR-058); nothing goes to caprock.dev. The switch says what moves.
+**Rule 7** is untouched: no process is typed into or signalled.
+
+**Cost.** One request per linked computer every three minutes while the
+home runs, which opens the channel each time (ADR-067's channels close
+after 90 s idle): an estimate, not a measurement — the relay counters in
+`GET /v1/machines` (`traffic`) show the real figure. A page of 200
+memories with their links is tens of kilobytes; the owner's brain of about
+6,000 memories is a first round of a few megabytes, spread over rounds.
+
+**Proof without the owner.** `internal/brainsync` tests a home and a reader
+on two databases through a fake link (one round makes one brain; a reader
+offline queues; a lost answer is taken once; another home or the switch
+off exchanges nothing; recall's match and read stay under 150 ms through a
+round of 1,200 memories); `internal/store` tests idempotence, newer-wins,
+deletes that stick and what never leaves; the two-daemon smoke
+(`machines_phase2_test.go`) shares a memory each way through a real relay
+on loopback and reads the home's name on the other.
+
+**Rules out:**
+
+- *The reader calling the home.* It would need the reverse of a one-way
+  link: a second pairing, or a channel the target could speak back on —
+  both a change to ADR-067's trust model for one feature.
+- *A remote search with a fallback.* Even a reachable home would put a
+  network round trip, or a timeout, in front of every prompt.
+- *A cloud copy as the meeting point.* Rule 4; and an end-to-end backup is
+  a separate decision.
+
+**Not done:** an edge removed on one computer (an undone *supersedes*, an
+unlink) stays on the others until the node is deleted; edits to a memory
+carry, an unlink does not. A future migration that rebuilds `brain_nodes`
+or `brain_edges` (as 0062, 0069 and 0099 did) must recreate the triggers.
+Two real computers (OQ-17/OQ-18's setup) have not run it.
+
+**Revisit if** the relay traffic of rounds is noticeable on the counters,
+the owner wants a server as home without linking back, unlinks that do not
+carry confuse, or a reader's copy outgrows its disk.

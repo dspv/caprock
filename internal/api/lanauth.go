@@ -734,6 +734,9 @@ var computerRoutes = map[string]bool{
 	// signed out again on its Remove; an SSH key made here for git.
 	"POST /v1/setup/carry":        true,
 	"POST /v1/setup/carry/remove": true,
+	// One 2nd Brain across the owner's computers (ADR-118): the home's
+	// round, its memories in and this computer's back, through the link.
+	"POST /v1/brain/sync": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended
 	// 2026-11-27): a computer with no bot of its own posts its messages
 	// through this machine's, takes back the presses under them, and may

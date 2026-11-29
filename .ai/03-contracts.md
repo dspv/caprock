@@ -2477,7 +2477,7 @@ POST /v1/shutdown                      → 200 (bearer-token gated; `caprock dow
 POST /v1/statusline                    → 204 (bearer-token gated) {session_id, five_hour?, seven_day?} — records rate-limit windows, then runs the plan-window stop's check
 GET  /v1/statusline/{id}               → 200 (bearer-token gated) session counters for the status line; zeros for an unknown session
 GET  /healthz                          → {status:"ok", version}
-WS   /v1/live[?since=<seq>]            → every frame is {type, seq, data} (§ Live socket, replay); first frame is {type:"hello", seq, data:{server_time, reset}}; a "session" frame carries {session, stats}; an "event_update" frame carries an Event already sent as "event", rewritten in place (same id, new payload) — today a reply's words merged into its first transcript line (store.MergeAssistantText), which with thinking on has none: a screen holding that id replaces it, anything counting events ignores the frame; when the line and its merge are written in one commit, the "event" frame already carries the merged payload and the "event_update" follows it unchanged, so a client taking both in one go must let the later replace the earlier; a "permission" frame carries {session_id, permission | null}; a "queue" frame carries an owned session's QueueView after any change (§ Queued messages); an "inbox" frame carries {id, deleted} after an item is saved or deleted (§ Inbox); a "brain" frame carries {id, op: added|changed|deleted, kind?, title?, auto?, session?, project?, run?, agent?} after 2nd Brain changes, {op: progress, phase: start|done, session?, project?, agent?, run?, added?} when an automatic read begins or ends, or {op: handoff, session, project, memories} when a new session was handed memories (§ 2nd Brain); a "project" frame carries a Project and an "op" frame an Op (§ Projects and shells); a "notify" frame an alert for the app (§ Notify frame); a "status" frame carries {session_id, kind, at} when input moved an owned session's status before any event (§ Nudges); a "devices" frame carries {} when the paired devices changed (§ Who may connect); a "machines" frame carries {id, why, session_id?} when something changed on another computer this one reaches, local only (§ Other computers); `?types=a,b` sends only those types and the housekeeping ones (§ Live socket, replay); an "admin" frame carries {} when a private module's attention was set or cleared, so a dashboard showing modules reads GET /v1/admin again (§ Private modules); a "continued" frame carries a ContinueOnResult when a session was continued on another provider or sign-in, by a button or by Caprock (auto true) — the toast and its Undo (§ Continue on another provider); a "footprint" frame carries GET /v1/footprint's answer without the orphan list when it changed, checked every 10 s while a live client is connected (§ Footprint); a "shells" frame carries {shells: [Shell]}, every running shell as GET /v1/shells answers, after a start and when the list changed, checked every 10 s while a live client is connected (§ Projects and shells)
+WS   /v1/live[?since=<seq>]            → every frame is {type, seq, data} (§ Live socket, replay); first frame is {type:"hello", seq, data:{server_time, reset}}; a "session" frame carries {session, stats}; an "event_update" frame carries an Event already sent as "event", rewritten in place (same id, new payload) — today a reply's words merged into its first transcript line (store.MergeAssistantText), which with thinking on has none: a screen holding that id replaces it, anything counting events ignores the frame; when the line and its merge are written in one commit, the "event" frame already carries the merged payload and the "event_update" follows it unchanged, so a client taking both in one go must let the later replace the earlier; a "permission" frame carries {session_id, permission | null}; a "queue" frame carries an owned session's QueueView after any change (§ Queued messages); an "inbox" frame carries {id, deleted} after an item is saved or deleted (§ Inbox); a "brain" frame carries {id, op: added|changed|deleted, kind?, title?, auto?, session?, project?, run?, agent?} after 2nd Brain changes, {op: progress, phase: start|done, session?, project?, agent?, run?, added?} when an automatic read begins or ends, or {op: handoff, session, project, memories} when a new session was handed memories (§ 2nd Brain), or {op: sync} when a round with another computer changed it (§ 2nd Brain across computers); a "project" frame carries a Project and an "op" frame an Op (§ Projects and shells); a "notify" frame an alert for the app (§ Notify frame); a "status" frame carries {session_id, kind, at} when input moved an owned session's status before any event (§ Nudges); a "devices" frame carries {} when the paired devices changed (§ Who may connect); a "machines" frame carries {id, why, session_id?} when something changed on another computer this one reaches, local only (§ Other computers); `?types=a,b` sends only those types and the housekeeping ones (§ Live socket, replay); an "admin" frame carries {} when a private module's attention was set or cleared, so a dashboard showing modules reads GET /v1/admin again (§ Private modules); a "continued" frame carries a ContinueOnResult when a session was continued on another provider or sign-in, by a button or by Caprock (auto true) — the toast and its Undo (§ Continue on another provider); a "footprint" frame carries GET /v1/footprint's answer without the orphan list when it changed, checked every 10 s while a live client is connected (§ Footprint); a "shells" frame carries {shells: [Shell]}, every running shell as GET /v1/shells answers, after a start and when the list changed, checked every 10 s while a live client is connected (§ Projects and shells)
 ```
 
 **Permission prompts** ([ADR-035](08-decisions.md)). `permission` is the
@@ -6901,6 +6901,83 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   (API keys, bot tokens, a JWT, bearer headers, labelled passwords and
   keys), and nothing else.
 
+### 2nd Brain across computers
+
+One 2nd Brain across the user's own linked computers
+([ADR-118](08-decisions.md)). Code: `internal/brainsync`,
+`internal/store/brainsync.go`, `internal/api/brainsync.go`,
+`internal/daemon/brainsync.go`; DDL in § 2nd Brain across computers DDL
+(migration 0102).
+
+```
+GET  /v1/brain/sync            → BrainSyncStatus                     this machine's own clients
+PUT  /v1/brain/sync/home       {device: "<device id>" | ""} → BrainSyncStatus   loopback only
+POST /v1/brain/sync/now        → BrainSyncStatus  (a round with every computer this one links)   loopback only
+POST /v1/brain/sync            SyncRequest → SyncResponse            a computer allowed here only (computerRoutes)
+
+BrainSyncStatus {on, self: {id, name}, home?: {device, name, last_heard?, stale, memories, picked},
+                 homes: [{device, name}], readers: [{machine, name, peer?, state, home_name?, error?, last_ok?, sent, taken}]}
+SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch}
+SyncResponse {self: {id, name}, on, home, home_name?, received, batch?: BrainSyncBatch}
+BrainSyncBatch {nodes: [BrainSyncNode], refs?: [BrainSyncNode], edges?: [{from, to, kind, weight}], deleted?: [uid], through, more?}
+BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, project?, session_id?, source_ts?, manual?, pinned?,
+               created_at, updated_at, changed_at}
+```
+
+- **Who is home.** The computer that linked the others (`machines.json`)
+  is the home of each of them and drives every round; a link runs one way
+  (ADR-067). A reader takes as home the computer allowed in its
+  `devices.json` with `kind: "machine"`, role controller, not pending,
+  first by `paired_at` — or `settings.brain_home` (`PUT
+  /v1/brain/sync/home`, `400` for a device that is not such a computer)
+  while it still is. `readers[].state`: `sharing`; `off` (its switch is
+  off); `other_home` (`home_name` says which); `old` (`404`/`405` there:
+  a Caprock from before); `offline` (the link failed); `error` (refused,
+  `error` says why).
+- **A round** (`brainsync.Home.Round`, every 3 minutes, the first 30 s
+  after start; `POST /v1/brain/sync/now` at once): the home posts `after`
+  (its cursor of the reader's changes, `brain_sync_peers.received` for
+  that peer) and no batch; the reader answers `received` (its cursor of
+  the home's changes) and its page after `after`. The home takes that page
+  in, then sends its own page after `received` in the next request, until
+  neither side has more, at most 25 pages each way per round. `after`
+  beyond a brain's newest seq (a database made anew) reads from the start.
+  A reader whose switch is off, or whose home is another computer,
+  answers `on`/`home` false and takes nothing in; `403` for a caller that
+  is not an allowed computer, `422` for a request that names no other
+  brain. The request body is at most 16 MB.
+- **A page** (`store.ExportBrainChanges`, 200 changes) carries each changed
+  node and every edge it has whose other end may leave this computer; an
+  entity at an edge's other end that did not change goes in `refs`.
+  `origin` is the 2nd Brain id of the computer a memory came from (this
+  one's own when made here). A change copied from the computer the page
+  goes to is left out (`brain_changes.src`), so nothing goes back where it
+  came from.
+- **Never in a page:** a node with `vault_id` or of kind `note`; a memory
+  whose `project` is one excluded from 2nd Brain (`brain.ExcludedProjects`
+  of `brain.exclude`), or a project entity of that name; a memory made here
+  whose session's `cwd` is under a folder labelled Personal (§ Folder
+  labels).
+- **Taking a page in** (`Store.ImportBrainBatch`, one transaction): a
+  memory by `uid` — added with its `uid`, `origin`, `created_at` and
+  `updated_at` (no event, run or vault), or replaced when its `changed_at`
+  is newer than this copy's; never when its uid was deleted here. An entity
+  by name, as a read keeps one (`BrainEntityIndex.Keep`, or the topic,
+  person or project of that title): only what it lacks is added. An edge
+  between two nodes known here, its weight the larger. A deleted uid:
+  deleted here, or remembered as deleted. The sender's cursor becomes
+  `through`. The same page twice changes nothing.
+- **On the reader's brain tools** (`caprock mcp`): `search_memories`,
+  `current_decisions`, `get_memory`, `memory_topics` and
+  `next_session_handoff` add `brain_home: {name, last_synced, offline,
+  note}` while `GET /v1/brain/sync` names a home (read once a minute);
+  `offline` after 10 minutes without a round (`brainsync.Stale`). Nothing
+  on the home or on a computer no other links.
+- **The switch** — `GET`/`PUT /v1/settings` carry `brain_share`, a bool,
+  on unless turned off, stored as a pointer in `config.json`; off, the home
+  starts no rounds and a reader answers `on: false`. The home's pick is
+  `brain_home` in `config.json`, written only by `PUT /v1/brain/sync/home`.
+
 ### Obsidian vaults
 
 Local Markdown imports in 2nd Brain ([ADR-079](08-decisions.md),
@@ -10419,6 +10496,58 @@ CREATE TABLE IF NOT EXISTS brain_exports (
 - One row per folder a copy is kept in; `enabled` is the API's `on`. The
   files are not listed here: each carries its own marker and hash, which
   answer "is this Caprock's and unchanged" without the database.
+
+### 2nd Brain across computers DDL (migration 0102)
+
+[0102_brain_one_across_computers.sql](../internal/store/migrations/0102_brain_one_across_computers.sql)
+(§ 2nd Brain across computers; ADR-118):
+
+```sql
+ALTER TABLE brain_nodes ADD COLUMN uid TEXT NOT NULL DEFAULT '';
+ALTER TABLE brain_nodes ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+UPDATE brain_nodes SET uid = lower(hex(randomblob(16))) WHERE uid = '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_brain_nodes_uid ON brain_nodes(uid) WHERE uid != '';
+INSERT OR IGNORE INTO meta (k, v) VALUES ('brain_sync_id', lower(hex(randomblob(16))));
+CREATE TABLE IF NOT EXISTS brain_changes (
+  seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+  node_id  INTEGER NOT NULL,
+  uid      TEXT    NOT NULL DEFAULT '',
+  deleted  INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0,1)),
+  at       INTEGER NOT NULL DEFAULT 0,
+  src      TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_brain_changes_node ON brain_changes(node_id);
+CREATE INDEX IF NOT EXISTS idx_brain_changes_gone ON brain_changes(uid) WHERE deleted = 1;
+INSERT INTO brain_changes (node_id, at) SELECT id, updated_at FROM brain_nodes ORDER BY id;
+-- triggers brain_changes_insert, brain_changes_update (OF kind, title, summary,
+-- pinned, keywords, entity_type, project), brain_changes_delete on brain_nodes
+-- and brain_changes_edge (AFTER INSERT) on brain_edges, as the file has them
+CREATE TABLE IF NOT EXISTS brain_sync_peers (
+  peer TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', machine TEXT NOT NULL DEFAULT '',
+  received INTEGER NOT NULL DEFAULT 0, received_at INTEGER NOT NULL DEFAULT 0, memories INTEGER NOT NULL DEFAULT 0
+);
+```
+
+- **`uid`** — a node's id on every computer, 32 hex characters, made by
+  the insert trigger for any node inserted without one; a copy keeps the
+  uid it was made with. **`origin`** — the 2nd Brain id of the computer a
+  memory came from, `''` for this one. **`meta.brain_sync_id`** — this
+  brain's own id.
+- **`brain_changes`** — one row per live node, its newest change, and one
+  per deleted memory (`deleted = 1`, with its `uid`). An insert or a change
+  to a listed column replaces the node's row with a new `seq` and `at` now;
+  a new edge replaces both nodes' rows with a new `seq`, their `at` kept;
+  deleting a memory leaves its tombstone. `at` is when the content last
+  changed (a copy keeps its origin's), `src` the brain a change was copied
+  from. Bounded by the number of nodes plus deleted memories.
+- **`brain_sync_peers`** — each other brain: `received`, the newest of its
+  `seq` taken in here, written in the transaction that took the page;
+  `received_at` when it was last heard (on a reader, from its home);
+  `machine` its id in `machines.json` or `devices.json`; `memories` how
+  many came from it.
+- **A migration that rebuilds `brain_nodes` or `brain_edges`** (as 0062,
+  0069 and 0099 did) drops these triggers with the table and must make them
+  again.
 
 ### Turn bounds DDL (migration 0048)
 
