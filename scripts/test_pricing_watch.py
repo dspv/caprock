@@ -142,7 +142,7 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual(pro.tier_prices, {"input": 4.0, "output": 18.0, "cache_read": 0.4})
 
     def test_live_table_prices_neon_and_ignores_genie(self):
-        # Issue #957: gemini-4-neon has a row since 2026-11-28.1, at the page's
+        # Issue #957: gemini-4-neon has a row since 2026-11-29.2, at the page's
         # price; genie-4 is a world-generation (video) model and is ignored.
         table = json.loads((pw.ROOT / "pricing" / "pricing.json").read_text(encoding="utf-8"))
         neon = self.m["gemini-4-neon"]
