@@ -139,7 +139,7 @@ export function SettingsNav({ root, search, frame }: { root: RefObject<HTMLEleme
   // past the menu and the titles were cut at its edge mid-letter, with no
   // ellipsis (seen in Chromium, the Windows app's engine, 2026-11-20).
   return (
-    <nav aria-label="Settings sections" style={{ top, maxHeight }} className="sticky hidden w-[224px] shrink-0 self-start overflow-y-auto xl:block">
+    <nav aria-label="Settings sections" style={{ top, maxHeight }} className="sticky hidden w-[248px] shrink-0 self-start overflow-y-auto xl:block">
       <SettingsSearchField search={search} className="mb-2" />
       {q && search.matches.length === 0 && <NothingMatches query={q} className="px-3 py-1.5" />}
       {q ? (
