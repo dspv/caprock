@@ -110,6 +110,30 @@ Caprock sells one and sets it up for you.
    in the list. Your laptop's Caprock may restart or sleep meanwhile: the
    server keeps trying to join for 24 hours.
 
+**Which size.** Both sizes are always there, side by side. After a day of
+use Caprock marks the one that fits what this computer actually carried
+over the last week — how many agents ran at once, how much memory they held
+together, how often memory ran short — as *Recommended for you*, with that
+reason in one line. The other size is still one click. Caprock reads the
+load once a minute and keeps a week of it on this computer; it goes
+nowhere.
+
+**When your Mac is overloaded.** If memory ran short on 3 or more of the
+last 7 days and no computer is linked yet, a banner at the bottom says so,
+names the size that fits and the lowest price, and offers a ready server;
+**Details and price…** opens a short dialog with the two sizes that
+continues to the same payment; its *How it works and prices compared*
+opens caprock.dev/servers. The recommended size, the most agents at once
+and the days memory ran short ride in that link's `#` part, which your
+browser keeps to itself: caprock.dev's server never receives it, and the
+page uses it only to mark the size for you. *Remind me later* hides the
+banner for three days, *Not now* for two weeks.
+Only at that moment, and at most once a week, Caprock asks caprock.dev —
+sending nothing — whether ready servers are on sale, and keeps the answer
+for the week; it never shows while they are not, or while the answer is
+unknown. Settings → Computers → *Suggest a ready server when this Mac is
+overloaded* turns it off.
+
 The server is an Ubuntu machine in the EU, set up by the same script as the
 next section's (Git, Node.js, Claude Code, Codex, a headless Chromium, a
 firewall that admits nothing inbound) with SSH off: the way in is Caprock.

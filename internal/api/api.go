@@ -503,7 +503,10 @@ type Settings struct {
 	CarrySignIns bool `json:"carry_sign_ins"`
 	// BrainShare makes 2nd Brain one memory across the user's linked
 	// computers (ADR-118); on unless turned off.
-	BrainShare              bool   `json:"brain_share"`
+	BrainShare bool `json:"brain_share"`
+	// SuggestReadyServer lets the dashboard suggest a ready server when this
+	// computer ran short of memory repeatedly (ADR-114); on unless turned off.
+	SuggestReadyServer      bool   `json:"suggest_ready_server"`
 	MorningSummaryLastMs    int64  `json:"morning_summary_last_sent_ms,omitempty"`
 	MorningSummaryLastError string `json:"morning_summary_last_error,omitempty"`
 	// NotifyApproval and NotifyFinished are the desktop app's OS
@@ -949,6 +952,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/machines/server-order", s.handleNewServerOrder)
 	m.HandleFunc("GET /v1/machines/server-orders", s.handleServerOrders)
 	m.HandleFunc("DELETE /v1/machines/server-orders/{id}", s.handleDropServerOrder)
+	m.HandleFunc("GET /v1/machines/server-advice", s.handleServerAdvice)
 	// Send secrets (ADR-107, secretshare.go): the two sending routes are
 	// loopback only, like the rest; the receiving one is for a computer
 	// allowed here alone (computerRoutes, and the handler checks the kind).
@@ -2352,6 +2356,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		CompressTools  *bool     `json:"compress_tool_output"`
 		CarrySignIns   *bool     `json:"carry_sign_ins"`
 		BrainShare     *bool     `json:"brain_share"`
+		SuggestServer  *bool     `json:"suggest_ready_server"`
 		NotifyApproval *bool     `json:"notify_approval"`
 		NotifyFinished *bool     `json:"notify_finished"`
 		// Merged, not replaced: each named prompt keeps the later time, 0 clears one, and
@@ -2568,6 +2573,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.CompressTools != nil {
 		in.CompressToolOutput = *patch.CompressTools
+	}
+	if patch.SuggestServer != nil {
+		in.SuggestReadyServer = *patch.SuggestServer
 	}
 	if patch.CarrySignIns != nil {
 		in.CarrySignIns = *patch.CarrySignIns

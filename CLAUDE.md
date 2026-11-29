@@ -79,7 +79,9 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    monthly or yearly, and the new server's setup script with a one-time key inside, keeps the
    script encrypted until the server is created and deletes it then, and is
    asked that order's progress while it is listed — never a session, file or
-   prompt ([ADR-114](.ai/08-decisions.md)).
+   prompt ([ADR-114](.ai/08-decisions.md)). And, only when this computer is
+   overloaded and at most once a week, one question to caprock.dev — whether
+   ready servers are on sale — with nothing sent ([ADR-114](.ai/08-decisions.md)).
    And 2nd Brain's backup, once the user turns it on in Settings → 2nd Brain
    and confirms they saved the recovery key made on the machine: its
    memories and links, encrypted on the machine under that key, which never

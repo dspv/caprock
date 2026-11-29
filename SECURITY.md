@@ -42,7 +42,10 @@ until you enable it, and each contacts exactly one host:
   Settings, Caprock asks caprock.dev for its progress, by that number. Your
   sessions and files never go there. The server itself is ours, on our
   hosting account: we, and the hosting company, can read what is on it, as
-  with any server you rent ([ADR-114](.ai/08-decisions.md)).
+  with any server you rent ([ADR-114](.ai/08-decisions.md)). Separately, only
+  when this computer has been short of memory on 3 of the last 7 days and
+  at most once a week, Caprock asks `caprock.dev` one plain question —
+  whether ready servers are on sale — sending nothing with it.
 - **2nd Brain's cloud backup** (Settings → 2nd Brain → *Back up 2nd Brain
   to the cloud (encrypted)*). Turning it on makes a recovery key on this
   computer, shown once and kept in the login keychain (or a 0600 file where

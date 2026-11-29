@@ -1348,6 +1348,8 @@ export interface Settings {
   carry_sign_ins?: boolean
   /** One 2nd Brain across my computers (ADR-118); on unless turned off. */
   brain_share?: boolean
+  /** Suggest a ready server when this computer ran short of memory repeatedly today (ADR-114); on unless turned off. */
+  suggest_ready_server?: boolean
   /** The desktop app's OS notifications, apart from Telegram's (WP-09):
    *  approval (every "Needs you") on unless turned off. finished is no longer
    *  read: a Done turn raises no OS notification. */

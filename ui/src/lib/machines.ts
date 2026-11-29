@@ -287,8 +287,35 @@ export interface ServerOrderMade {
   expires_at: number
 }
 
+/**
+ * `GET /v1/machines/server-advice`: which ready server fits this computer's
+ * load over the last week, measured here (ADR-114, amended 2026-11-29), and
+ * whether the overload banner may show now.
+ */
+export interface ServerAdvice {
+  stats: {
+    days: number
+    minutes: number
+    peak_agents: number
+    typical_agents: number
+    peak_agent_bytes: number
+    total?: number
+    short_times: number
+    short_minutes: number
+  }
+  /** A size's id; absent with too little history (`no_advice` says why). */
+  recommend?: string
+  reason?: string
+  no_advice?: string
+  /** The banner may show: this computer ran short of memory repeatedly today, nothing is linked, ready servers are on sale. */
+  suggest: boolean
+  suggest_reason?: string
+}
+
 export const orderApi = {
   list: () => call<ServerOrderList>('/v1/machines/server-orders'),
+  /** The recommendation and the banner's yes, from this computer's own load history. */
+  advice: () => call<ServerAdvice>('/v1/machines/server-advice'),
   /** Makes the order and its key here, registers it with caprock.dev and answers its Stripe payment link. */
   order: (size: string, period: ServerPeriod = 'month') =>
     call<ServerOrderMade>('/v1/machines/server-order', { method: 'POST', body: JSON.stringify({ size, period }) }),

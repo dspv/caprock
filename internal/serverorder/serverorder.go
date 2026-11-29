@@ -280,3 +280,31 @@ func siteError(raw []byte) string {
 	}
 	return ": " + e.Error
 }
+
+// OnSale asks caprock.dev whether ready servers are on sale: a plain GET of
+// /api/server-order — no body, no query string, no cookie, no identifier.
+// Only {"on_sale": true} with a 200 is a yes; any other answer — a site that
+// does not answer this, switched off, unreachable — is no, so a banner
+// offering a ready server never shows while they are not on sale. Asked only
+// when the banner would otherwise show (internal/daemon/serveradvice.go), at
+// most once a week.
+func OnSale(ctx context.Context, hc *http.Client, base string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/server-order", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var r struct {
+		OnSale bool `json:"on_sale"`
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+	return json.Unmarshal(raw, &r) == nil && r.OnSale
+}

@@ -325,10 +325,45 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   the button), Stripe in the browser, then a row in Connected computers
   until the server joins (`ui/src/components/ReadyServer.tsx`). What runs
   after the join is the automatic setup of `feat/seamless-remote-setup`.
+- **Which size, and when to suggest one** (owner, 2026-11-29, translated:
+  "when the Mac is heavily loaded, offer to try a server with an
+  interesting banner … and even without the banner, when someone opens Get
+  a ready server, estimate their load and costs and recommend: give a
+  choice of two, one cheaper and the one we recommend"). The daemon keeps a
+  week of this computer's load, one reading a minute in ten-minute buckets
+  (`internal/daemon/loadlog.go`, `<data dir>/load-history.json`): agents at
+  once, their memory together, minutes memory ran short. The pure
+  `serverorder.Advise` and `serverorder.Suggest` turn it into a size with a
+  one-line measured reason and the banner's yes (memory short on 3 or more
+  of the last 7 days, *Memory ran short on 4 of the last 7 days.*); the thresholds are in
+  `advice.go` and `03-contracts.md` § *Which size, and the overload
+  banner*. The screen always shows both sizes; the banner
+  (`components/ReadyServerOffer.tsx`: the benefit with the recommended
+  size, the measured reason and the price hook; **Details and price…**
+  opening a short, large dialog whose *How it works and prices compared*
+  opens `caprock.dev/servers` with the recommendation in the URL fragment;
+  *Remind me later*, *Not now*)
+  shows only while servers are on sale,
+  which the daemon asks caprock.dev with a bare `GET /api/server-order`
+  only when the banner would otherwise show and at most once a week, the
+  answer kept for 7 days in `server-on-sale.json` (the owner, 2026-11-29,
+  on a first draft's once a day: "too often"). The site answers that GET
+  with `{"on_sale": true|false}` from `SERVERS_ENABLED`, cacheable for
+  three hours and logging nothing of the requester (caprock-web
+  `functions/api/server-order.ts`, branch `feat/ready-server-recommend`);
+  until that is deployed it answers `405`, read as not on sale. The rule-4
+  sentence for the call is in CLAUDE.md (owner, 2026-11-30).
 - **Tests.** `internal/serverorder` (what is sent, the payment link held to
   Stripe and to the order, the status, the 0600 file), `internal/peers`
   (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
   `internal/api/serverorder_test.go` (the routes, no device may use them),
+  `internal/serverorder/advice_test.go` (the sizes and reasons over fixture
+  weeks, too little history, the banner's 3-of-7-days threshold, OnSale),
+  `internal/daemon/loadlog_test.go` (the buckets, the file, the gate),
+  `internal/daemon/serveradvice_test.go` (no question while not
+  overloaded, one when the banner would show, none again for 7 days and
+  across a restart, no banner on off or unknown), `ui/src/components/ReadyServerOffer.test.tsx`,
+  `ui/e2e/ready-server.spec.ts`,
   `internal/daemon/serverorder_test.go` (the status shown, when it is read
   again), the smoke test `TestAReadyServerJoinsAfterTheLaptopRestarts`
   (an order against a stand-in for caprock.dev, the daemon restarted, the

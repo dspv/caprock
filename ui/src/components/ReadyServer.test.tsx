@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { ReadyServer, ServerOrderRows, continueLabel, orderError, orderRows, orderStops, priceLine, yearlyOffered } from './ReadyServer'
-import { monthsFree, orderApi, orderLine, preparing, serverPrice, type ServerOrder, type ServerSize } from '@/lib/machines'
+import { ReadyServer, ServerOrderRows, continueLabel, firstPick, orderError, orderRows, orderStops, priceLine, yearlyOffered } from './ReadyServer'
+import { monthsFree, orderApi, orderLine, preparing, serverPrice, type ServerAdvice, type ServerOrder, type ServerSize } from '@/lib/machines'
 import { ApiError } from '@/lib/api'
 import * as nudges from '@/lib/nudges'
 
@@ -9,7 +9,12 @@ const SIZES: ServerSize[] = [{ id: '24', memory: '24 GB', price_usd: 39, year_us
 const ID = 'a'.repeat(32)
 const order = (over: Partial<ServerOrder> = {}): ServerOrder => ({ id: ID, size: '24', status: 'booting', created_at: 1, expires_at: 2, ...over })
 
+const STATS: ServerAdvice['stats'] = { days: 7, minutes: 6000, peak_agents: 8, typical_agents: 6, peak_agent_bytes: 14 * 2 ** 30, short_times: 5, short_minutes: 40 }
+const advise = (over: Partial<ServerAdvice> = {}) =>
+  vi.spyOn(orderApi, 'advice').mockResolvedValue({ stats: STATS, suggest: false, ...over })
+
 describe('Get a ready server (ADR-114)', () => {
+  beforeEach(() => { advise({ no_advice: 'Caprock has watched this Mac’s load for 5 hours; it recommends a size after a day of it.' }) })
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
@@ -30,6 +35,41 @@ describe('Get a ready server (ADR-114)', () => {
     expect(sends).toContain('caprock.dev')
     expect(sends).toContain('deletes it')
     expect(sends).toContain('never go there')
+  })
+
+  it('marks the size this computer’s week points to, with its measured reason, and keeps the other one click away', async () => {
+    const reason = 'You usually run 6–8 agents at once, they held up to 14 GB together, and this Mac ran short of memory 5 times this week: more than a 24 GB server leaves them.'
+    advise({ recommend: '48', reason })
+    const made = vi.spyOn(orderApi, 'order').mockResolvedValue({ id: ID, size: '24', pay_url: `https://buy.stripe.com/x?client_reference_id=server-24-${ID}`, expires_at: 3 })
+    vi.spyOn(nudges, 'openExternal').mockImplementation(() => {})
+    render(<ReadyServer sizes={SIZES} onOrdered={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Get a ready server' }))
+    expect((await screen.findByText(reason)).hasAttribute('data-ready-server-reason')).toBe(true)
+    const big = document.querySelector('[data-ready-server-size="48"]')!
+    expect(big.getAttribute('aria-checked')).toBe('true')
+    expect(big.textContent).toContain('Recommended for you')
+    expect(document.querySelectorAll('[data-ready-server-reco]')).toHaveLength(1)
+    // The cheaper one stays side by side, one click.
+    const small = document.querySelector('[data-ready-server-size="24"]')!
+    expect(small.textContent).toContain('$39 / month')
+    // Yearly keeps the recommended size; the other is still one click.
+    fireEvent.click(document.querySelector('[data-ready-server-period-option="year"]')!)
+    expect(big.getAttribute('aria-checked')).toBe('true')
+    expect(big.textContent).toContain('Recommended for you')
+    expect(screen.getByRole('button', { name: /^Continue to payment/ }).textContent).toBe('Continue to payment · $590 a year')
+    fireEvent.click(small)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment · $390 a year' }))
+    await screen.findByText('Finish paying on Stripe')
+    expect(made).toHaveBeenCalledWith('24', 'year')
+  })
+
+  it('recommends nothing on too little history, and says why', async () => {
+    render(<ReadyServer sizes={SIZES} onOrdered={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Get a ready server' }))
+    expect((await screen.findByText(/recommends a size after a day/)).hasAttribute('data-ready-server-no-advice')).toBe(true)
+    expect(document.querySelector('[data-ready-server-reco]')).toBeNull()
+    expect(document.querySelector('[data-ready-server-size="24"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(firstPick(SIZES, { stats: STATS, suggest: false, recommend: '96' })).toBe('24')
   })
 
   it('orders the size picked, opens Stripe and says the server joins by itself', async () => {

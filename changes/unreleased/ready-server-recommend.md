@@ -1,0 +1,4 @@
+---
+kind: Added
+---
+- **machines:** Get a ready server recommends a size from this computer's own last week — the two sizes side by side under the Monthly | Yearly switch, the one that fits marked *Recommended for you* with the measured reason ("You usually run 6–8 agents at once, they held up to 14 GB together, and this Mac ran short of memory 5 times this week"), nothing marked under a day of history. A Mac whose memory ran short on 3 or more of the last 7 days, with no computer linked, gets a banner whose *See how it works* shows the three steps and continues to the same payment; it shows only while ready servers are on sale — asked of caprock.dev only at that moment, at most once a week, sending nothing — *Remind me later* hides it for three days, *Not now* for two weeks, and Settings → Computers → *Suggest a ready server when this Mac is overloaded* turns it off.

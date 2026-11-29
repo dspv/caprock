@@ -105,3 +105,32 @@ func TestServerOrdersWithoutTheDaemonsSide(t *testing.T) {
 		t.Fatalf("order: %d", w.Code)
 	}
 }
+
+type fakeAdvisor struct{ fakeOrders }
+
+func (f *fakeAdvisor) ServerAdvice(context.Context) ServerAdvice {
+	return ServerAdvice{Advice: serverorder.Advice{Recommend: "48", Reason: "You ran up to 9 agents at once"}, Suggest: true, SuggestReason: "This Mac ran short of memory 4 times in the last day."}
+}
+
+// The advice is the daemon's, answered to the machine itself only; a build
+// without it says why there is no recommendation.
+func TestServerAdviceFromTheMachineOnly(t *testing.T) {
+	s, _, viewer, _ := pairedPhones(t, Deps{Orders: &fakeAdvisor{}})
+	w := serve(s, local("GET", "/v1/machines/server-advice", ""))
+	var adv ServerAdvice
+	if err := json.Unmarshal(w.Body.Bytes(), &adv); err != nil || w.Code != 200 || adv.Recommend != "48" || !adv.Suggest || adv.SuggestReason == "" {
+		t.Fatalf("advice: %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"recommend":"48"`) || !strings.Contains(w.Body.String(), `"stats":`) {
+		t.Fatalf("the advice is not flat: %s", w.Body)
+	}
+	if w := serve(s, fromDevice("GET", "/v1/machines/server-advice", "", viewer.Token)); w.Code != 403 && w.Code != 401 {
+		t.Fatalf("a device read the advice: %d", w.Code)
+	}
+
+	s, _, _, _ = pairedPhones(t, Deps{Orders: &fakeOrders{}})
+	w = serve(s, local("GET", "/v1/machines/server-advice", ""))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"no_advice"`) || strings.Contains(w.Body.String(), `"suggest":true`) {
+		t.Fatalf("without an advisor: %d %s", w.Code, w.Body)
+	}
+}

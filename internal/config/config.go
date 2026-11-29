@@ -86,6 +86,10 @@ type Config struct {
 	// takes as its brain's home when several reach it; "" is the first
 	// allowed of them.
 	BrainHome string `json:"brain_home,omitempty"`
+	// SuggestReadyServer lets the dashboard suggest a ready server when this
+	// computer ran short of memory repeatedly in the last day (ADR-114,
+	// amended 2026-11-29); on unless turned off.
+	SuggestReadyServer *bool `json:"suggest_ready_server,omitempty"`
 	// RetentionDays prunes events older than this many days (0 = keep forever).
 	// The database grows ~1 KB per event; set this if you run Caprock constantly.
 	RetentionDays int `json:"retention_days"`
@@ -799,6 +803,12 @@ func (c Config) CarrySignInsOn() bool { return c.CarrySignIns == nil || *c.Carry
 // BrainShareOn reports whether 2nd Brain is shared with the user's other
 // linked computers (ADR-118); on unless turned off.
 func (c Config) BrainShareOn() bool { return c.BrainShare == nil || *c.BrainShare }
+
+// SuggestReadyServerOn reports whether a ready server may be suggested when
+// this computer is overloaded; on unless turned off (ADR-114).
+func (c Config) SuggestReadyServerOn() bool {
+	return c.SuggestReadyServer == nil || *c.SuggestReadyServer
+}
 
 // CompressToolOutputOn reports whether older tool payloads are compressed
 // while idle; off unless turned on (ADR-093).
