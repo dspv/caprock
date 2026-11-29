@@ -12,6 +12,33 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.205.0] - 2026-11-29
+
+### Added
+
+- **machines:** A computer you link now sets itself up. Its page installs
+  what it can there by itself, one step at a time (Git, Node.js, the GitHub
+  and GitLab CLIs, an agent, Claude in Chrome's setting), and brings your
+  Git name and email and your GitHub and GitLab CLIs' sign-ins from this
+  computer through your end-to-end encrypted link, then makes an SSH key
+  there and adds it to those accounts. One line says what was brought, with
+  *Remove from <computer>*. What only you can do is a short *Needs you*
+  list: an agent's sign-in, whose sign-in page now opens on this computer in
+  one click, and Claude Code's bypass warning. Settings → Computers → *Bring
+  my Git and GitHub/GitLab sign-ins to computers I link* (on by default)
+  turns the bringing off. New servers get the GitHub CLI and the GitLab CLI
+  from the setup script.
+- **machines:** Get a ready server, in Settings → Computers → Add a
+  computer: pick 24 GB or 48 GB, pay on Stripe, and the server is created,
+  installs Caprock and joins this computer by itself — no address, password
+  or SSH for you to handle. A row in Connected computers says where it is
+  (paid, being created, starting, installing Caprock) until it joins, and
+  the computer's row says when it stops if the subscription is cancelled.
+  The order's key survives Caprock restarting and the laptop sleeping for
+  24 hours. On the click, caprock.dev receives the order number, the size
+  and the server's setup script, keeps the script encrypted and deletes it
+  once the server is created (ADR-114).
+
 ## [0.204.0] - 2026-11-29
 
 ### Added
