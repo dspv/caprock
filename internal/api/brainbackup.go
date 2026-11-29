@@ -46,6 +46,8 @@ type brainBackupBody struct {
 	Mode string `json:"mode"`
 	// Keep adopts the typed key for this computer's own backups.
 	Keep bool `json:"keep"`
+	// Period is subscribe's month or year.
+	Period string `json:"period"`
 }
 
 // backupFailCode is the status a backup error answers with.
@@ -56,8 +58,10 @@ func backupFailCode(err error) int {
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, brainbackup.ErrNoBackup):
 		return http.StatusNotFound
-	case errors.Is(err, brainbackup.ErrNotOpen):
+	case errors.Is(err, brainbackup.ErrNotOpen), errors.Is(err, brainbackup.ErrNotOnSale):
 		return http.StatusServiceUnavailable
+	case errors.Is(err, brainbackup.ErrNotSubscribed):
+		return http.StatusPaymentRequired
 	}
 	return http.StatusBadGateway
 }
@@ -72,6 +76,10 @@ func backupFailCode(err error) int {
 //	key      {key}: reveal the key kept here
 //	list     {key?} → the backups that key opens
 //	restore  {key?, id, mode: merge|replace, keep} → what it did
+//	subscribe {period: month|year} → {url, status}: the payment link to
+//	         open, carrying this computer's subscription hash (2nd Brain Cloud)
+//	refresh  ask caprock.dev about the subscription now → status
+//	sync     one cloud sync round now → {result, status}
 func (s *Server) handleBrainBackupAction(w http.ResponseWriter, r *http.Request) {
 	if !s.brainBackupLocal(w, r) {
 		return
@@ -146,6 +154,33 @@ func (s *Server) handleBrainBackupAction(w http.ResponseWriter, r *http.Request)
 		// The graph changed under every open screen.
 		s.publishBrain(store.BrainNode{}, "changed")
 		writeJSON(w, http.StatusOK, res)
+	case "subscribe":
+		u, err := bb.Subscribe(ctx, b.Period)
+		if err != nil {
+			code := backupFailCode(err)
+			if b.Period != "month" && b.Period != "year" {
+				code = http.StatusBadRequest
+			}
+			s.failCode(w, code, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"url": u, "status": bb.Status(ctx)})
+	case "refresh":
+		if _, err := bb.Refresh(ctx); err != nil {
+			s.failCode(w, backupFailCode(err), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bb.Status(ctx))
+	case "sync":
+		res, err := bb.SyncNow(ctx)
+		if err != nil {
+			s.failCode(w, backupFailCode(err), err)
+			return
+		}
+		if res.Added+res.Updated+res.Deleted > 0 {
+			s.publishBrain(store.BrainNode{}, "changed")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"result": res, "status": bb.Status(ctx)})
 	default:
 		s.failCode(w, http.StatusNotFound, errors.New("unknown backup action"))
 	}

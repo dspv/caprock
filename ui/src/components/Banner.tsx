@@ -250,7 +250,7 @@ function SceneBody({ scene }: { scene: Scene }) {
         </>
       )
     case 'cloud':
-      // DRAFT (2nd Brain Cloud): the lead beside a small graph tucked into a locked cloud.
+      // 2nd Brain Cloud: the lead beside a small graph tucked into a locked cloud.
       return (
         <>
           <Who who="lead" x={-8} y={10} s={0.86} />

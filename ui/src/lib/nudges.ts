@@ -40,7 +40,7 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   'share-moment': 30,
   // Above the general offers: it sets up the product, it does not sell it.
   setup: 25,
-  // DRAFT (2nd Brain Cloud): a paid offer on the reader's own memories,
+  // 2nd Brain Cloud: a paid offer on the reader's own memories,
   // below setting the product up, above a new part offered once.
   'brain-cloud': 24,
   // A new part of the product, offered once: below the offers tied to what is

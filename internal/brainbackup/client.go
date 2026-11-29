@@ -52,8 +52,18 @@ var ErrNotOpen = errors.New("cloud backup of 2nd Brain is not open on caprock.de
 // ErrNoBackup is an id the server does not have.
 var ErrNoBackup = errors.New("no such backup in the cloud")
 
+// ErrNotSubscribed is the server's 402: uploads and sync need 2nd Brain
+// Cloud, and copies of an account whose subscription ended over 30 days ago
+// are gone.
+var ErrNotSubscribed = errors.New("2nd Brain Cloud is not active for this brain, so nothing was uploaded (copies are kept 30 days after a subscription ends); subscribe in Settings → 2nd Brain")
+
+// SubHeader carries the subscription token (cloud.go) on uploads and sync.
+// The server hashes it and checks the hash is a paid subscription; it never
+// stores which account the token came with.
+const SubHeader = "X-Caprock-Brain-Cloud"
+
 // Client talks to the backup server. It sends only the account id, the
-// auth token and ciphertext.
+// auth token, the subscription token and ciphertext.
 type Client struct {
 	Base string // DefaultURL when empty (or EnvURL when set)
 	HTTP *http.Client
@@ -69,6 +79,12 @@ func (c *Client) base() string {
 	return DefaultURL
 }
 
+// api is the site's /api, the parent of the backup URL: the subscription
+// status and cloud sync live beside it.
+func (c *Client) api() string {
+	return strings.TrimSuffix(c.base(), "/brain-backup")
+}
+
 func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
@@ -76,16 +92,28 @@ func (c *Client) http() *http.Client {
 	return &http.Client{Timeout: 2 * time.Minute}
 }
 
-func (c *Client) do(ctx context.Context, d Derived, method, path string, body []byte) (*http.Response, error) {
+func (c *Client) do(ctx context.Context, d Derived, sub, method, path string, body []byte) (*http.Response, error) {
+	return c.send(ctx, d, sub, method, c.base()+"/"+d.Account+path, path != "", body)
+}
+
+// send is one request: the auth token when d has one, the subscription
+// token when sub is not "", and the server's refusals as errors. one says
+// a 404 is a missing object rather than a missing route.
+func (c *Client) send(ctx context.Context, d Derived, sub, method, url string, one bool, body []byte) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base()+"/"+d.Account+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, url, rd)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+d.Auth)
+	if d.Auth != "" {
+		req.Header.Set("Authorization", "Bearer "+d.Auth)
+	}
+	if sub != "" {
+		req.Header.Set(SubHeader, sub)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
@@ -104,7 +132,9 @@ func (c *Client) do(ctx context.Context, d Derived, method, path string, body []
 	switch {
 	case resp.StatusCode == http.StatusServiceUnavailable && e.Error == "not_enabled":
 		return nil, ErrNotOpen
-	case resp.StatusCode == http.StatusNotFound && path != "":
+	case resp.StatusCode == http.StatusPaymentRequired:
+		return nil, ErrNotSubscribed
+	case resp.StatusCode == http.StatusNotFound && one:
 		return nil, ErrNoBackup
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return nil, errors.New("caprock.dev asked to wait: too many backups in a short time; the next try is later")
@@ -118,8 +148,8 @@ func (c *Client) do(ctx context.Context, d Derived, method, path string, body []
 }
 
 // List is the account's backups, newest first.
-func (c *Client) List(ctx context.Context, d Derived) (Listing, error) {
-	resp, err := c.do(ctx, d, http.MethodGet, "", nil)
+func (c *Client) List(ctx context.Context, d Derived, sub string) (Listing, error) {
+	resp, err := c.do(ctx, d, sub, http.MethodGet, "", nil)
 	if err != nil {
 		return Listing{}, err
 	}
@@ -135,14 +165,14 @@ func (c *Client) List(ctx context.Context, d Derived) (Listing, error) {
 }
 
 // Put uploads one sealed backup under id.
-func (c *Client) Put(ctx context.Context, d Derived, id string, file []byte) error {
+func (c *Client) Put(ctx context.Context, d Derived, sub, id string, file []byte) error {
 	if !ID.MatchString(id) {
 		return fmt.Errorf("bad backup id %q", id)
 	}
 	if len(file) > MaxFile {
 		return fmt.Errorf("the backup is %d MB, more than the %d MB caprock.dev keeps for one", len(file)>>20, MaxFile>>20)
 	}
-	resp, err := c.do(ctx, d, http.MethodPut, "/"+id, file)
+	resp, err := c.do(ctx, d, sub, http.MethodPut, "/"+id, file)
 	if err != nil {
 		return err
 	}
@@ -151,14 +181,19 @@ func (c *Client) Put(ctx context.Context, d Derived, id string, file []byte) err
 }
 
 // Get downloads one sealed backup.
-func (c *Client) Get(ctx context.Context, d Derived, id string) ([]byte, error) {
+func (c *Client) Get(ctx context.Context, d Derived, sub, id string) ([]byte, error) {
 	if !ID.MatchString(id) {
 		return nil, ErrNoBackup
 	}
-	resp, err := c.do(ctx, d, http.MethodGet, "/"+id, nil)
+	resp, err := c.do(ctx, d, sub, http.MethodGet, "/"+id, nil)
 	if err != nil {
 		return nil, err
 	}
+	return readFile(resp)
+}
+
+// readFile is a downloaded file, no larger than MaxFile.
+func readFile(resp *http.Response) ([]byte, error) {
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, MaxFile+1))
 	if err != nil {
@@ -170,9 +205,10 @@ func (c *Client) Get(ctx context.Context, d Derived, id string) ([]byte, error) 
 	return b, nil
 }
 
-// DeleteAll removes every backup of the account.
+// DeleteAll removes every backup of the account, and with them its cloud
+// sync copies and its sealed subscription token.
 func (c *Client) DeleteAll(ctx context.Context, d Derived) error {
-	resp, err := c.do(ctx, d, http.MethodDelete, "", nil)
+	resp, err := c.do(ctx, d, "", http.MethodDelete, "", nil)
 	if err != nil {
 		return err
 	}

@@ -1,39 +1,34 @@
 /**
- * DRAFT, for the owner's approval only: the 2nd Brain Cloud offer (owner,
- * 2026-11-29, translated: "the program stays free; only cloud services are
- * paid", "$4 a month or $36 a year", "a banner and a modal with a link to the
- * landing page"). Nothing here is wired to payment: *Subscribe* does nothing
- * yet. Before this ships, ADR-022 and ADR-119 (which calls the backup free)
- * need their amendment, and the server must keep the promises the owner
- * decided on 2026-11-29: a copy for every day of 30 and sync through the
- * cloud (today it keeps 7 days and 4 weeks, and syncs over ADR-118's link).
- *
- * Owner's verdict on the first draft (2026-11-30, translated): "the banner
- * needs a benefit, a powerful conversion element"; "*How it works* should be
- * a noticeable button — not the main one, but noticeable". So:
+ * The 2nd Brain Cloud offer (owner, 2026-11-29, translated: "the program
+ * stays free; only cloud services are paid", "$4 a month or $36 a year", "a
+ * banner and a modal with a link to the landing page"; approved 2026-11-30).
+ * ADR-119 as amended 2026-11-30 is the decision; ADR-022 is amended the same
+ * day.
  *
  * - **The banner** (the edge strip, beside the Mail strip) leads with the
  *   reader's own count — what their agents learned — and the fear (one
  *   disk), then the benefit and the yearly price in one line. Three controls,
  *   as the ready server's offer the owner approved (2026-11-30): *Details
  *   and price…* (the ellipsis says it opens a dialog, not a purchase),
- *   *Remind me later* (two weeks) and a quiet *Not now* (two months), both kept on the
- *   daemon. The site's page is one click further, from the dialog. It shows
- *   when `brainCloudShown` says so: 2nd Brain holds at least
- *   `BRAIN_CLOUD_MIN_MEMORIES` memories, the cloud copy is neither on nor
- *   waiting for *I saved it*, and neither answer is still running. It holds
- *   the one offer slot (lib/nudges.ts), never on a paired device and never in
- *   the iOS app, which sells nothing (ADR-083).
+ *   *Remind me later* (two weeks) and a quiet *Not now* (two months), both
+ *   kept on the daemon. It shows when `brainCloudShown` says so: 2nd Brain
+ *   holds at least `BRAIN_CLOUD_MIN_MEMORIES` memories, 2nd Brain Cloud is
+ *   neither active nor awaiting a payment just made, and neither answer is
+ *   still running. It holds the one offer slot (lib/nudges.ts), never on a
+ *   paired device and never in the iOS app, which sells nothing (ADR-083).
  * - **The dialog** is big and short: the count as the headline, the bad day
  *   and the rescue side by side, the price with its *Monthly | Yearly*
- *   switch, *Subscribe* and an outlined *How it works*.
+ *   switch, *Subscribe* and an outlined *How it works*. *Subscribe* asks the
+ *   daemon for the payment link (it carries only a hash of a token made on
+ *   this computer), opens it in the browser and then asks the daemon every
+ *   few seconds, which asks caprock.dev, until the subscription is active.
  * - **The page link** carries the count in its fragment
  *   (`#memories=1284`), which the browser never sends to a server: the page
  *   reads it on the visitor's own screen and greets them with their number
  *   (rule 4: nothing readable leaves the machine).
  */
-import { useState } from 'react'
-import { api, isPairedDevice, type BrainBackupStatus } from '@/lib/api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, errText, isPairedDevice, type BrainBackupStatus } from '@/lib/api'
 import { isMacPlatform } from '@/lib/appmode'
 import { useApi } from '@/lib/useApi'
 import { markAnswered, usePromptDue } from '@/lib/prompts'
@@ -43,7 +38,7 @@ import { extProps } from '@/lib/externalLinks'
 import { Banner, BannerButton, BannerDismiss, Fig } from './Banner'
 import { UpsellDialog } from './UpsellDialog'
 
-/** DRAFT: the owner's prices (2026-11-29). Must match the payment link once one exists. */
+/** The owner's prices (2026-11-29): the Stripe payment links charge these. */
 export const BRAIN_CLOUD_PRICE = { month: 4, year: 36 } as const
 
 /** The landing page *How it works* opens. */
@@ -58,7 +53,7 @@ export function brainCloudPage(memories?: number): string {
 }
 
 /**
- * DRAFT: how much memory makes the offer worth making. A brain of a few dozen
+ * How much memory makes the offer worth making. A brain of a few dozen
  * memories loses little with the disk; a few hundred are weeks of decisions.
  * A proposal, not a measurement: the owner's brain held 6,373 nodes after
  * 45 days (measured 2026-11-29), so 300 is reached in the first days of
@@ -66,11 +61,60 @@ export function brainCloudPage(memories?: number): string {
  */
 export const BRAIN_CLOUD_MIN_MEMORIES = 300
 
-/** Whether the banner may show, from 2nd Brain's count, the backup's state and the answer. */
+/**
+ * Whether the banner may show, from 2nd Brain's count, the backup's state and
+ * the answer. A backup switched on without 2nd Brain Cloud (turned on while
+ * it was free) still gets the offer: nothing is uploaded until it is paid.
+ */
 export function brainCloudShown(memories: number | undefined, backup: BrainBackupStatus | undefined, due: boolean): boolean {
   if (!due || memories === undefined || !backup) return false
-  if (backup.on || backup.pending) return false
+  if (backup.pending || backup.cloud?.active || backup.cloud?.waiting) return false
   return memories >= BRAIN_CLOUD_MIN_MEMORIES
+}
+
+/** How often the dialog asks whether the payment arrived, and for how long. */
+export const CHECKOUT_POLL_MS = 4000
+export const CHECKOUT_POLL_FOR_MS = 15 * 60_000
+
+export type CheckoutPhase = 'idle' | 'opening' | 'waiting' | 'active'
+
+/**
+ * Subscribe and wait: the payment link from the daemon, opened in the
+ * browser, then the daemon asked every CHECKOUT_POLL_MS until caprock.dev
+ * says the subscription is active, for at most CHECKOUT_POLL_FOR_MS.
+ */
+export function useBrainCloudCheckout(onActive?: (st: BrainBackupStatus) => void) {
+  const [phase, setPhase] = useState<CheckoutPhase>('idle')
+  const [payUrl, setPayUrl] = useState('')
+  const [err, setErr] = useState('')
+  const [status, setStatus] = useState<BrainBackupStatus | null>(null)
+  const since = useRef(0)
+  const done = useRef(onActive)
+  done.current = onActive
+  const subscribe = useCallback((period: Period) => {
+    setErr('')
+    setPhase('opening')
+    api.brainCloudSubscribe(period).then((r) => {
+      setPayUrl(r.url)
+      setStatus(r.status)
+      since.current = Date.now()
+      setPhase('waiting')
+      openExternal(r.url)
+    }, (e: unknown) => { setErr(errText(e)); setPhase('idle') })
+  }, [])
+  const check = useCallback(() => api.brainCloudRefresh().then((st) => {
+    setStatus(st)
+    if (st.cloud?.active) { setPhase('active'); done.current?.(st) }
+  }, () => {}), [])
+  useEffect(() => {
+    if (phase !== 'waiting') return
+    const t = window.setInterval(() => {
+      if (Date.now() - since.current > CHECKOUT_POLL_FOR_MS) { setPhase('idle'); return }
+      void check()
+    }, CHECKOUT_POLL_MS)
+    return () => window.clearInterval(t)
+  }, [phase, check])
+  return { phase, payUrl, err, status, subscribe, check }
 }
 
 /** What the banner and the dialog call this computer. */
@@ -108,7 +152,7 @@ export function BrainCloudStrip({ now = Date.now() }: { now?: number }) {
           </>}
         />
       )}
-      {open && <BrainCloudDialog memories={n} onClose={() => setOpen(false)} />}
+      {open && <BrainCloudDialog memories={n} backupOn={!!backup.data?.on} onClose={() => { setOpen(false); backup.refresh() }} />}
     </>
   )
 }
@@ -184,10 +228,14 @@ export function subscribeLabel(period: Period): string {
   return period === 'year' ? `Subscribe · $${BRAIN_CLOUD_PRICE.year} a year` : `Subscribe · $${BRAIN_CLOUD_PRICE.month} a month`
 }
 
-export function BrainCloudDialog({ memories, onClose }: { memories?: number; onClose: () => void }) {
+export function BrainCloudDialog({ memories, backupOn = false, onClose }: { memories?: number; backupOn?: boolean; onClose: () => void }) {
   const [period, setPeriod] = useState<Period>('year')
+  const co = useBrainCloudCheckout()
   const perMonth = BRAIN_CLOUD_PRICE.year / 12
-  const title = memories !== undefined ? `${fmt(memories)} things your agents learned. Keep every one.` : 'Keep everything your agents learned.'
+  const title = co.phase === 'active'
+    ? '2nd Brain Cloud is on.'
+    : memories !== undefined ? `${fmt(memories)} things your agents learned. Keep every one.` : 'Keep everything your agents learned.'
+  const on = co.phase === 'active' ? (co.status?.on ?? backupOn) : backupOn
   return (
     <UpsellDialog
       label="2nd Brain Cloud"
@@ -196,10 +244,16 @@ export function BrainCloudDialog({ memories, onClose }: { memories?: number; onC
       big
       onClose={onClose}
       picture={<BeforeAfter memories={memories} />}
-      actions={(
+      actions={co.phase === 'active' ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-brain-cloud-active>
+          {on
+            ? <span className="text-[13.5px] text-fg">Daily encrypted copies and sync between your computers start within minutes.</span>
+            : <a href="#/settings" onClick={onClose} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel" data-brain-cloud-settings>Turn on the backup in Settings → 2nd Brain</a>}
+          <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
+        </span>
+      ) : (
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          {/* DRAFT: no payment is wired; the owner approves the offer first. */}
-          <button type="button" onClick={() => {}} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel" data-brain-cloud-subscribe>
+          <button type="button" disabled={co.phase === 'opening'} onClick={() => co.subscribe(period)} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel disabled:opacity-60" data-brain-cloud-subscribe>
             {subscribeLabel(period)}
           </button>
           <button
@@ -214,20 +268,30 @@ export function BrainCloudDialog({ memories, onClose }: { memories?: number; onC
           <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
         </span>
       )}
-      footer={<span className="text-fg-muted" data-brain-cloud-sends>End-to-end encrypted. Your key never leaves this {thisOne()}; caprock.dev keeps only ciphertext, its size and time.</span>}
+      footer={<span className="text-fg-muted" data-brain-cloud-sends>End-to-end encrypted: your key never leaves this {thisOne()}; caprock.dev keeps only ciphertext, its size and time. Stripe knows your email for billing. The backup server only checks that a subscription is paid; it never records which backups it belongs to.</span>}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-[12px] border border-border bg-panel-2 px-4 py-3" data-brain-cloud-price>
-        <div className="min-w-0">
-          <p className="m-0 flex items-baseline gap-1.5">
-            <span className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-fg">${period === 'year' ? perMonth : BRAIN_CLOUD_PRICE.month}</span>
-            <span className="text-[14px] text-fg-muted">a month</span>
-          </p>
-          <p className="m-0 mt-1.5 text-[12.5px] text-fg-muted">
-            {period === 'year' ? `$${BRAIN_CLOUD_PRICE.year} billed yearly. Cancel any time.` : 'Billed monthly. Cancel any time.'}
-          </p>
+      {co.phase === 'waiting' && (
+        <p className="m-0 rounded-[10px] border border-accent/45 bg-accent/[0.06] px-3 py-2 text-[13px] text-fg" data-brain-cloud-waiting role="status">
+          Waiting for the payment in your browser… This updates by itself.{' '}
+          {co.payUrl && <a href={co.payUrl} target="_blank" rel="noreferrer" className="text-accent underline" {...extProps('Stripe’s payment page')}>Open the payment page again</a>}
+          {' · '}<button type="button" className="text-accent underline" onClick={() => void co.check()}>Check now</button>
+        </p>
+      )}
+      {co.err && <p className="m-0 text-[13px] text-danger" data-brain-cloud-error>{co.err}</p>}
+      {co.phase !== 'active' && (
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-[12px] border border-border bg-panel-2 px-4 py-3" data-brain-cloud-price>
+          <div className="min-w-0">
+            <p className="m-0 flex items-baseline gap-1.5">
+              <span className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-fg">${period === 'year' ? perMonth : BRAIN_CLOUD_PRICE.month}</span>
+              <span className="text-[14px] text-fg-muted">a month</span>
+            </p>
+            <p className="m-0 mt-1.5 text-[12.5px] text-fg-muted">
+              {period === 'year' ? `$${BRAIN_CLOUD_PRICE.year} billed yearly. Cancel any time.` : 'Billed monthly. Cancel any time.'}
+            </p>
+          </div>
+          <PeriodSwitch period={period} onPeriod={setPeriod} />
         </div>
-        <PeriodSwitch period={period} onPeriod={setPeriod} />
-      </div>
+      )}
     </UpsellDialog>
   )
 }

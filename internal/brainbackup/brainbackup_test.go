@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -134,13 +135,27 @@ func TestSealOpensOnlyWithItsKeyAndUnchanged(t *testing.T) {
 	}
 }
 
-// fakeServer is caprock-web's brain-backup functions as the client sees
-// them: auth by the token's hash, a list, put, get and delete all.
+// fakeServer is caprock-web's brain-backup, brain-sync and brain-cloud
+// functions as the client sees them: auth by the token's hash, uploads and
+// sync gated on a paid subscription hash, reads of the sealed token open
+// to the account alone.
 type fakeServer struct {
 	mu      sync.Mutex
 	objects map[string][]byte // account/id
+	sync    map[string][]byte // account/device/from-through, account/sub
+	paid    map[string]bool   // SubHash → active
+	links   bool
 	off     bool
 	calls   []string
+}
+
+func newFake() *fakeServer {
+	return &fakeServer{objects: map[string][]byte{}, sync: map[string][]byte{}, paid: map[string]bool{}, links: true}
+}
+
+func (f *fakeServer) isPaid(r *http.Request) bool {
+	tok := r.Header.Get(SubHeader)
+	return Token.MatchString(tok) && f.paid[SubHash(tok)]
 }
 
 func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +165,23 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.off {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = io.WriteString(w, `{"error":"not_enabled"}`)
+		return
+	}
+	if r.URL.Path == "/api/brain-cloud/status" {
+		a := map[string]any{"manage_url": "https://billing.example/p/login/x", "subscription": nil, "links": nil}
+		if f.links {
+			a["links"] = map[string]string{"month": "https://buy.example/month", "year": "https://buy.example/year"}
+		}
+		if tok := r.Header.Get(SubHeader); tok != "" {
+			if p, ok := f.paid[SubHash(tok)]; ok {
+				a["subscription"] = CloudSub{Active: p, Status: map[bool]string{true: "active", false: "canceled"}[p], Period: "year", CurrentPeriodEnd: 1827532800}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(a)
+		return
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/brain-sync/"); ok {
+		f.serveSync(w, r, strings.Split(rest, "/"))
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/brain-backup/"), "/")
@@ -168,13 +200,20 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(l)
 	case len(parts) == 1 && r.Method == http.MethodDelete:
-		for k := range f.objects {
-			if strings.HasPrefix(k, account+"/") {
-				delete(f.objects, k)
+		for _, m := range []map[string][]byte{f.objects, f.sync} {
+			for k := range m {
+				if strings.HasPrefix(k, account+"/") {
+					delete(m, k)
+				}
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 	case len(parts) == 2 && r.Method == http.MethodPut:
+		if !f.isPaid(r) {
+			w.WriteHeader(http.StatusPaymentRequired)
+			_, _ = io.WriteString(w, `{"error":"subscription_required"}`)
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		f.objects[account+"/"+parts[1]] = b
 		w.WriteHeader(http.StatusCreated)
@@ -190,6 +229,91 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (f *fakeServer) serveSync(w http.ResponseWriter, r *http.Request, parts []string) {
+	account := parts[0]
+	if AccountFor(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) != account {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	sub := len(parts) == 2 && parts[1] == "sub"
+	if (!sub || r.Method != http.MethodGet) && !f.isPaid(r) {
+		w.WriteHeader(http.StatusPaymentRequired)
+		_, _ = io.WriteString(w, `{"error":"subscription_required"}`)
+		return
+	}
+	switch {
+	case len(parts) == 1 && r.Method == http.MethodGet:
+		l := SyncListing{Segments: []Segment{}}
+		for k, v := range f.sync {
+			rest, ok := strings.CutPrefix(k, account+"/")
+			if !ok || rest == "sub" {
+				continue
+			}
+			dev, name, _ := strings.Cut(rest, "/")
+			a, b, _ := strings.Cut(name, "-")
+			from, _ := strconv.ParseInt(a, 10, 64)
+			through, _ := strconv.ParseInt(b, 10, 64)
+			l.Segments = append(l.Segments, Segment{Device: dev, From: from, Through: through, Size: int64(len(v))})
+		}
+		_ = json.NewEncoder(w).Encode(l)
+	case len(parts) == 3 && r.Method == http.MethodPut:
+		b, _ := io.ReadAll(r.Body)
+		if string(b[:4]) != "CPBS" {
+			w.WriteHeader(http.StatusUnsupportedMediaType)
+			return
+		}
+		a, c, _ := strings.Cut(parts[2], "-")
+		through, _ := strconv.ParseInt(c, 10, 64)
+		if a == "0" { // a full segment drops the device's older ones
+			for k := range f.sync {
+				if rest, ok := strings.CutPrefix(k, account+"/"+parts[1]+"/"); ok {
+					_, t, _ := strings.Cut(rest, "-")
+					if n, _ := strconv.ParseInt(t, 10, 64); n <= through {
+						delete(f.sync, k)
+					}
+				}
+			}
+		}
+		f.sync[account+"/"+parts[1]+"/"+parts[2]] = b
+		w.WriteHeader(http.StatusCreated)
+	case len(parts) == 3 && r.Method == http.MethodGet:
+		b, ok := f.sync[account+"/"+parts[1]+"/"+parts[2]]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(b)
+	case sub && r.Method == http.MethodPut:
+		f.sync[account+"/sub"], _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusCreated)
+	case sub && r.Method == http.MethodGet:
+		b, ok := f.sync[account+"/sub"]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(b)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// subscribe clicks Subscribe and has the fake site take the payment.
+func subscribe(t *testing.T, s *Service, f *fakeServer) {
+	t.Helper()
+	u, err := s.Subscribe(context.Background(), "year")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := u[strings.Index(u, "client_reference_id=")+len("client_reference_id="):]
+	f.mu.Lock()
+	f.paid[strings.TrimPrefix(ref, "brain-")] = true
+	f.mu.Unlock()
+	if v, err := s.Refresh(context.Background()); err != nil || !v.Active {
+		t.Fatalf("refresh after paying: %+v %v", v, err)
+	}
+}
+
 func newService(t *testing.T, srv *httptest.Server, clock *time.Time) *Service {
 	t.Helper()
 	dir := t.TempDir()
@@ -199,7 +323,7 @@ func newService(t *testing.T, srv *httptest.Server, clock *time.Time) *Service {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	return &Service{
-		Store: st, Secret: secret.File{Path: filepath.Join(dir, Item.File)}, DataDir: dir,
+		Store: st, Secret: secret.File{Path: filepath.Join(dir, Item.File)}, SubSecret: secret.File{Path: filepath.Join(dir, CloudItem.File)}, DataDir: dir,
 		Client: &Client{Base: srv.URL + "/api/brain-backup"},
 		Now:    func() time.Time { return *clock },
 	}
@@ -214,7 +338,7 @@ func addMemory(t *testing.T, s *Service, title string) {
 
 func TestServiceBacksUpOnChangeAndRestoresElsewhere(t *testing.T) {
 	ctx := context.Background()
-	fake := &fakeServer{objects: map[string][]byte{}}
+	fake := newFake()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	clock := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
@@ -236,6 +360,14 @@ func TestServiceBacksUpOnChangeAndRestoresElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	addMemory(t, a, "The first memory")
+	// Confirmed but not subscribed: nothing goes, and it is not an error.
+	if did, err := a.backup(ctx, false); did || !errors.Is(err, errUnpaid) || len(fake.objects) != 0 {
+		t.Fatalf("backup without 2nd Brain Cloud: %v %v", did, err)
+	}
+	if _, err := a.BackupNow(ctx); !errors.Is(err, ErrNotSubscribed) {
+		t.Fatalf("back up now without 2nd Brain Cloud: %v", err)
+	}
+	subscribe(t, a, fake)
 	if did, err := a.backup(ctx, false); !did || err != nil {
 		t.Fatalf("first backup: %v %v", did, err)
 	}
@@ -321,7 +453,8 @@ func TestServiceBacksUpOnChangeAndRestoresElsewhere(t *testing.T) {
 
 func TestServiceSaysWhenTheServerIsOff(t *testing.T) {
 	ctx := context.Background()
-	fake := &fakeServer{objects: map[string][]byte{}, off: true}
+	fake := newFake()
+	fake.off = true
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	clock := time.Now()
@@ -333,11 +466,17 @@ func TestServiceSaysWhenTheServerIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	addMemory(t, s, "x")
-	if _, err := s.backup(ctx, false); !errors.Is(err, ErrNotOpen) {
-		t.Fatalf("server off: %v", err)
+	if _, err := s.Subscribe(ctx, "year"); !errors.Is(err, ErrNotOpen) {
+		t.Fatalf("subscribe with the server off: %v", err)
 	}
-	if st := s.Status(ctx); st.Error == "" {
-		t.Fatal("the failure is not in the status")
+	if _, err := s.Refresh(ctx); !errors.Is(err, ErrNotOpen) {
+		t.Fatalf("refresh with the server off: %v", err)
+	}
+	if st := s.Status(ctx); st.Cloud.Error == "" || st.Cloud.Active {
+		t.Fatalf("the failure is not in the status: %+v", st.Cloud)
+	}
+	if _, err := s.backup(ctx, false); !errors.Is(err, errUnpaid) {
+		t.Fatalf("server off, not subscribed: %v", err)
 	}
 	// Turning off and on again keeps the key: no new one is shown.
 	key, _ := s.RevealKey(ctx)

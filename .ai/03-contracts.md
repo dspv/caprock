@@ -7051,9 +7051,12 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
 ### 2nd Brain cloud backup
 
 An end-to-end encrypted copy of 2nd Brain on caprock.dev
-([ADR-119](08-decisions.md)). Free, off until the user turns it on in
-Settings → 2nd Brain and confirms the recovery key saved. Code:
-`internal/brainbackup/` (key, file, client, schedule),
+([ADR-119](08-decisions.md)). Part of 2nd Brain Cloud, the paid
+subscription (§ 2nd Brain Cloud below): off until the user turns it on in
+Settings → 2nd Brain and confirms the recovery key saved, and nothing is
+uploaded without an active subscription. Code:
+`internal/brainbackup/` (key, file, client, schedule; `cloud.go` the
+subscription, `cloudsync.go` cloud sync),
 `internal/store/brainbackup.go` (export and restore), `internal/api/brainbackup.go`;
 the server is caprock-web `functions/_lib/brainbackup.ts`. Every route is
 loopback only (`403` from a paired device, controllers included, and on no
@@ -7068,16 +7071,26 @@ POST   /v1/brain/backup/now         → BrainBackupStatus   one backup at once, 
 POST   /v1/brain/backup/key         → {key}               the key kept here
 POST   /v1/brain/backup/list        {key?} → {backups: [{id, size, uploaded}], used_bytes, max_bytes}
 POST   /v1/brain/backup/restore     {key?, id, mode: merge|replace, keep?} → {removed, added, kept, edges, skipped, before, kept_key}
-DELETE /v1/brain/backup/cloud       → BrainBackupStatus   every backup of the key deleted, then the key here
+POST   /v1/brain/backup/subscribe   {period: month|year} → {url, status}   the payment link to open (§ 2nd Brain Cloud)
+POST   /v1/brain/backup/refresh     → BrainBackupStatus   ask caprock.dev about the subscription now
+POST   /v1/brain/backup/sync        → {result: {pulled, pushed, added, updated, deleted, computers}, status}   one cloud sync round
+DELETE /v1/brain/backup/cloud       → BrainBackupStatus   every backup and sync copy of the key deleted, then the key here
 ```
 
 `BrainBackupStatus` is `{on, pending, has_key, key_where: {kind, path?,
 note?}, last_at?, last_id?, last_size?, checked_at?, error?, error_at?,
-server, min_gap_hours}`. A `key` typed for list and restore may be in any
+server, min_gap_hours, cloud}`; `cloud` is `{active, status?, period?,
+renews_at? (unix seconds), cancel_at_period_end?, ended_at?,
+restore_until?, manage_url?, on_sale, has_token, checked_at?, waiting?,
+error?, sync_at?, sync_error?, sync_computers?}`, the subscription as last
+heard and the last cloud sync round. A `key` typed for list and restore may be in any
 case, with or without dashes or spaces, O for 0 and I or L for 1; `""` is
 this computer's own. Errors: `422` a key that does not read or does not
 open the backup, or a backup from a newer Caprock; `404` an unknown id;
-`503` the server's switch off; `502` anything else from the server.
+`402` no active 2nd Brain Cloud (an upload, a sync, or reading copies of
+an account whose subscription ended over 30 days ago); `503` the server's
+switch off, or no payment links; `400` a period other than month or year;
+`502` anything else from the server.
 
 - **The recovery key.** 32 random bytes from the system's source, written
   as 52 characters of Crockford base32 and a 4-character checksum
@@ -7106,13 +7119,16 @@ open the backup, or a backup from a newer Caprock; `404` an unknown id;
   (`vault_id` set, or kind `note`), and the edges between those. Never the
   vault tables, `brain_runs`, `brain_gaps`, `brain_injections`, sessions,
   prose or events.
-- **When.** Every 15 minutes the daemon compares a fingerprint of the brain
+- **When.** Every 5 minutes (a cloud sync round, § 2nd Brain Cloud) the daemon compares a fingerprint of the brain
   (`store.BrainFingerprint`) and then the export's SHA-256 with the last
   upload's; it uploads only when they differ and the last upload is at
   least 6 hours old. Ids are the upload's UTC second, `20261129T101500Z`.
   State in `brain-backup.json` in the data directory: `{on, pending,
   last_at, last_id, last_size, last_hash, fingerprint, checked_at, error,
-  error_at}`, no key.
+  error_at, cloud: {sub?, manage_url?, on_sale?, checked_at?, waiting_at?,
+  error?, sealed_for?, sealed_acct?, adopt_at?, pushed?, pushed_for?,
+  own_segs?, sync_at?, sync_error?, computers?}}`, no key and no token.
+  Without an active subscription a due backup is skipped, not failed.
 - **Restore.** The daemon downloads and opens the backup, writes the brain
   as it is to `brain-backups/before-restore-<id>.json.gz` (gzip'd
   `BrainSnapshot`, 0600, the newest 5 kept), then in one transaction:
@@ -7126,27 +7142,93 @@ open the backup, or a backup from a newer Caprock; `404` an unknown id;
   is kept only when that event of that session is in this database;
   titles, summaries and keywords pass the same redaction and clipping as a
   new memory. `keep` with a typed key on a computer with no key of its own
-  keeps that key there and turns its backup on.
+  keeps that key there, turns its backup on and adopts the brain's sealed
+  subscription when one is paid.
 - **The server**, `https://caprock.dev/api/brain-backup` (`CAPROCK_BRAIN_BACKUP_URL`
-  replaces it for a preview or a test), `Authorization: Bearer <token>` on
-  every request:
+  replaces it for a preview or a test; the status and sync routes are its
+  siblings under the same `/api`), `Authorization: Bearer <token>` on
+  every request, and `X-Caprock-Brain-Cloud: <subscription token>` on
+  uploads, sync and while reading:
 
   ```
-  GET    /api/brain-backup/<account>        → {backups: [{id, size, uploaded}], used_bytes, max_bytes}
-  PUT    /api/brain-backup/<account>/<id>   the file → 201 {id, size, kept, dropped}
+  GET    /api/brain-backup/<account>        → {backups: [{id, size, uploaded}], used_bytes, max_bytes, paid}
+  PUT    /api/brain-backup/<account>/<id>   the file → 201 {id, size, kept, dropped}     needs a paid token
   GET    /api/brain-backup/<account>/<id>   → the file
   DELETE /api/brain-backup/<account>/<id>   → 204
-  DELETE /api/brain-backup/<account>        → 204, all of them
+  DELETE /api/brain-backup/<account>        → 204, all of them, the sync copies and the sealed token
   ```
 
-  `401` a token whose hash is not the account; `403` any request with an
-  `Origin` header; `413` over 25 MiB, or over 300 MiB for the account after
-  retention; `415` not a `CPBB` version 1 file; `429` over 24 uploads a day
-  for the account, or 120 requests an hour or 300 MiB a day from one
-  address; `503 {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is
-  exactly `1`. Each upload prunes the account to the newest backup of each
-  of its 7 most recent days and the newest of each of the 4 weeks before
-  them (Monday-started, UTC).
+  `401` a token whose hash is not the account; `402
+  {error: "subscription_required"}` an upload without a paid token, or a
+  read of an account not readable (below), whose copies are deleted then;
+  `403` any request with an `Origin` header; `413` over 25 MiB, or the
+  account over its 10 GiB abuse guard (fair use; no other size limit);
+  `415` not a `CPBB` version 1 file; `429` over 24 uploads a day for the
+  account, or 600 requests an hour or 2 GiB a day from one address; `503
+  {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is exactly `1`.
+  Each upload prunes the account to the newest backup of each of its 30
+  most recent days. An account is *readable* while a paid token is
+  presented, or a paid request touched it in the last 30 days, or its
+  newest backup is under 30 days old; one that is not is deleted on its
+  next request and by a daily sweep.
+
+### 2nd Brain Cloud
+
+The paid subscription that uploads and cloud sync need
+([ADR-119](08-decisions.md), amended 2026-11-30): $4 a month or $36 a
+year. Code: `internal/brainbackup/cloud.go` and `cloudsync.go`; the site's
+`functions/_lib/braincloud.ts`, `functions/_lib/brainsync.ts` and its
+Stripe webhook.
+
+- **The token.** 32 random bytes as 64 lowercase hex, made on Subscribe
+  when this computer has none, kept in the secret store item
+  `dev.caprock.braincloud` (file `brain-cloud-token`), never in a state
+  file, the database or the recovery key. Its hash is the first 32 hex
+  characters of SHA-256 over the 64 characters (`SubHash`; test vector: 64
+  `0` → `60e05bd1b195af2f94112fa7197a5c88`). Subscribe opens the site's
+  payment link with `client_reference_id=brain-<hash>`.
+- **The status**, asked twice a day, every tick for an hour after
+  Subscribe, and on `refresh`:
+
+  ```
+  GET /api/brain-cloud/status   [X-Caprock-Brain-Cloud: <token>]
+  → {links: {month, year} | null, manage_url, price: {month, year},
+     subscription: null | {active, status, period, current_period_end,
+                           cancel_at_period_end, ended_at, restore_until}}
+  ```
+
+  `active` is Stripe's `active` or `trialing`, or `past_due`/`unpaid` for
+  14 days after the failed invoice. The site keeps `brainsub:<hash>` and
+  `brainstripe:<subscription id>` in KV from the webhook alone, with the
+  plan, status and dates: no email, no account id.
+- **Cloud sync**, every 5 minutes while subscribed, the backup on and
+  ADR-118's switch on:
+
+  ```
+  GET    /api/brain-sync/<account>                              → {segments: [{device, from, through, size, uploaded}], sub: {size, uploaded} | null}
+  PUT    /api/brain-sync/<account>/<device>/<from>-<through>    a CPBS file → 201 {kept}
+  GET    /api/brain-sync/<account>/<device>/<from>-<through>    → the file
+  PUT    /api/brain-sync/<account>/sub                          a CPBT file → 201
+  GET    /api/brain-sync/<account>/sub                          → the file (no paid token needed while readable)
+  DELETE /api/brain-sync/<account>                              → 204
+  ```
+
+  `<device>` is the computer's 2nd Brain id (`meta.brain_sync_id`). A
+  segment is `CPBS`, version 1, algorithm 1, sealed like a backup with
+  `sync/<device>/<from>-<through>` added to the additional data; its
+  plaintext is `{format: 1, device, name, from, through, batch}`, `batch`
+  a § 2nd Brain across computers batch of that brain's `brain_changes`
+  after `from` through `through`, with ADR-118's scope and `except` empty.
+  The others take segments past their cursor for that brain
+  (`brain_sync_peers.received`) in order of `through` with
+  `ImportBrainBatch`; a brain whose newest segment is behind the cursor
+  starts over. A segment from `0` is full: the server drops the device's
+  segments through the same seq or before. A computer with 64 segments
+  uploads a full one; at most 5,000 changes a segment and 8 segments a
+  round. The server takes 64 devices an account, 256 segments a device
+  and 600 sync uploads a day. `sub` is the paid token sealed as `CPBT`
+  with `sub` in the additional data: a computer of the same key with no
+  paid subscription reads it, checks it is active and adopts it.
 
 ### Obsidian vaults
 

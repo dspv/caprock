@@ -1,14 +1,26 @@
 ---
 kind: Added
 ---
-- **brain:** Back up 2nd Brain to the cloud, end-to-end encrypted, free and
-  off until you turn it on in Settings → 2nd Brain. Turning it on makes a
+- **brain:** 2nd Brain Cloud: 30 days of daily encrypted copies of 2nd
+  Brain, and sync between your computers through the cloud even when one is
+  off, for $4 a month or $36 a year. Caprock itself stays free; only cloud
+  services are paid. A banner and a dialog offer it once 2nd Brain holds a
+  few hundred memories; *Subscribe* opens Stripe's page in your browser and
+  Settings → 2nd Brain shows *2nd Brain Cloud · yearly · renews …* with
+  *Manage billing* once it is paid. Stripe knows your email for billing.
+  The backup server only checks that a subscription is paid; it never
+  records which backups it belongs to: the payment carries only a hash of a
+  random token made on your computer. Turning the backup on makes a
   recovery key on your computer, shown once; it is kept in the Keychain and
   never sent. After a change, at most every 6 hours, the memories and links
   are encrypted (XChaCha20-Poly1305) and uploaded to caprock.dev, which
-  keeps only ciphertext: the newest of each of the last 7 days and 4 weeks.
-  Sessions, prose and Obsidian notes are never in it. *Restore 2nd Brain
-  from the cloud* takes the key on another computer, lists the backups and
-  merges one in or replaces the brain there, after saving a local copy
-  first, and a restored memory stays the same memory to your other linked
-  computers; *Delete from the cloud* removes every backup (ADR-119).
+  keeps only ciphertext: the newest of each of the last 30 days, with no
+  size limit beyond fair use. Every few minutes each computer with the same
+  key sends its changes, sealed the same way, and takes in the others',
+  merged as linked computers merge (ADR-118); a computer that restores with
+  the key uses the same subscription. Sessions, prose and Obsidian notes
+  are never in it. *Restore 2nd Brain from the cloud* takes the key on
+  another computer, lists the backups and merges one in or replaces the
+  brain there, after saving a local copy first; copies stay restorable 30
+  days after a subscription ends. *Delete from the cloud* removes every
+  copy (ADR-119).

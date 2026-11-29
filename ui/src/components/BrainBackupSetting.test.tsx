@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   list: vi.fn(),
   restore: vi.fn(),
   del: vi.fn(),
+  refresh: vi.fn(),
 }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
@@ -16,13 +17,13 @@ vi.mock('@/lib/api', async (orig) => {
     ...actual,
     api: {
       ...actual.api, brainBackup: m.status, brainBackupOn: m.on, brainBackupConfirm: m.confirm, brainBackupOff: m.off,
-      brainBackupList: m.list, brainBackupRestore: m.restore, brainBackupDelete: m.del,
+      brainBackupList: m.list, brainBackupRestore: m.restore, brainBackupDelete: m.del, brainCloudRefresh: m.refresh,
     },
   }
 })
 
 import type { BrainBackupStatus } from '@/lib/api'
-import { BrainBackupSetting, backupDisclosure, backupWhen } from './BrainBackupSetting'
+import { BrainBackupSetting, backupDisclosure, backupWhen, cloudLine } from './BrainBackupSetting'
 
 const st = (over: Partial<BrainBackupStatus> = {}): BrainBackupStatus => ({
   on: false, pending: false, has_key: false, key_where: { kind: 'keychain' }, server: 'caprock.dev', min_gap_hours: 6, ...over,
@@ -83,5 +84,44 @@ describe('2nd Brain cloud backup', () => {
     fireEvent.click(screen.getByText('Replace'))
     await waitFor(() => expect(m.restore).toHaveBeenCalledWith({ key: KEY, id: '20261129T101500Z', mode: 'replace', keep: true }))
     expect(await screen.findByText(/12 added/)).toBeTruthy()
+  })
+
+  it('names the subscription, its renewal and where billing is managed', async () => {
+    m.status.mockResolvedValue(st({ on: true, has_key: true, last_at: Date.now() - 60_000, last_size: 2048,
+      cloud: { active: true, status: 'active', period: 'year', renews_at: 1827532800, manage_url: 'https://billing.stripe.com/p/login/x', on_sale: true, has_token: true, sync_at: Date.now() - 120_000, sync_computers: 1 } }))
+    render(<BrainBackupSetting />)
+    expect(await screen.findByText('2nd Brain Cloud · yearly · renews 30 Nov 2027')).toBeTruthy()
+    expect((screen.getByText('Manage billing') as HTMLAnchorElement).href).toBe('https://billing.stripe.com/p/login/x')
+    expect(screen.getByText(/with 1 other computer\./)).toBeTruthy()
+    expect(screen.getByText('Back up now')).toBeTruthy()
+  })
+
+  it('points to the receipt when there is no billing page', async () => {
+    m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: true, period: 'month', renews_at: 1827532800, on_sale: true, has_token: true } }))
+    render(<BrainBackupSetting />)
+    expect(await screen.findByText(/Stripe’s receipt email/)).toBeTruthy()
+    expect(screen.queryByText('Manage billing')).toBeNull()
+  })
+
+  it('shows the offer instead of uploading when not subscribed', async () => {
+    m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: false, on_sale: true, has_token: false } }))
+    render(<BrainBackupSetting />)
+    expect(await screen.findByText('Subscribe…')).toBeTruthy()
+    expect(screen.getByText(/Nothing is uploaded until it is active/)).toBeTruthy()
+    expect(screen.queryByText('Back up now')).toBeNull()
+    expect(screen.queryByText(/No backup yet/)).toBeNull()
+    // Restore stays.
+    expect(screen.getByText('Restore 2nd Brain from the cloud…')).toBeTruthy()
+  })
+
+  it('says how long ended copies stay', async () => {
+    m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: false, status: 'canceled', ended_at: 1824940800, restore_until: 1827532800, on_sale: true, has_token: true } }))
+    render(<BrainBackupSetting />)
+    expect(await screen.findByText(/copies can be restored until 30 Nov 2027/)).toBeTruthy()
+  })
+
+  it('reads a cancelled or failing subscription', () => {
+    expect(cloudLine({ active: true, period: 'year', renews_at: 1827532800, cancel_at_period_end: true, on_sale: true, has_token: true })).toBe('2nd Brain Cloud · yearly · ends 30 Nov 2027')
+    expect(cloudLine({ active: true, status: 'past_due', period: 'month', renews_at: 1827532800, on_sale: true, has_token: true })).toBe('2nd Brain Cloud · monthly · payment failed, Stripe retries')
   })
 })

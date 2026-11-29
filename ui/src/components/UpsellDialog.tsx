@@ -51,7 +51,7 @@ export function UpsellDialog({ label, eyebrow, title, big = false, onClose, pict
   label: string
   eyebrow: string
   title: string
-  /** A larger headline, for an offer whose title is the whole pitch (DRAFT: 2nd Brain Cloud). */
+  /** A larger headline, for an offer whose title is the whole pitch (2nd Brain Cloud). */
   big?: boolean
   onClose: () => void
   picture: ReactNode
