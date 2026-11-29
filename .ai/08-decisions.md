@@ -10188,7 +10188,7 @@ the owner has not yet confirmed it word for word:
 > the new server's setup script with a one-time key inside, keeps the
 > script encrypted until the server is created and deletes it then, and is
 > asked that order's progress while it is listed — never a session, file or
-> prompt ([ADR-114](.ai/08-decisions.md)).
+> prompt (ADR-114).
 
 **Alternatives rejected.**
 
