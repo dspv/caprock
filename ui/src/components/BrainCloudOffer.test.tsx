@@ -21,7 +21,7 @@ describe('brainCloudShown', () => {
 
 describe('subscribeLabel', () => {
   it('names the charge', () => {
-    expect(subscribeLabel('month')).toBe('Subscribe · $5 a month')
-    expect(subscribeLabel('year')).toBe('Subscribe · $48 a year')
+    expect(subscribeLabel('month')).toBe('Subscribe · $4 a month')
+    expect(subscribeLabel('year')).toBe('Subscribe · $36 a year')
   })
 })

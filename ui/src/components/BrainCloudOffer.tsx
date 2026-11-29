@@ -1,12 +1,12 @@
 /**
  * DRAFT, for the owner's approval only: the 2nd Brain Cloud offer (owner,
  * 2026-11-29, translated: "the program stays free; only cloud services are
- * paid", "$5 a month or $48 a year", "a banner and a modal with a link to the
+ * paid", "$4 a month or $36 a year", "a banner and a modal with a link to the
  * landing page"). Nothing here is wired to payment: *Subscribe* does nothing
  * yet. Before this ships, ADR-022 and ADR-119 (which calls the backup free)
- * need their amendment, and the cloud's promises below (30 days of copies,
- * sync through the cloud) need the server to keep them: today's server keeps
- * the newest copy of each of 7 days and of 4 weeks before them.
+ * need their amendment, and the server must keep the promises the owner
+ * decided on 2026-11-29: a copy for every day of 30 and sync through the
+ * cloud (today it keeps 7 days and 4 weeks, and syncs over ADR-118's link).
  *
  * - **The banner** (the edge strip, beside the Mail strip) shows when
  *   `brainCloudShown` says so: 2nd Brain holds at least
@@ -32,7 +32,7 @@ import { Banner, BannerButton, BannerDismiss, Fig } from './Banner'
 import { UpsellDialog } from './UpsellDialog'
 
 /** DRAFT: the owner's prices (2026-11-29). Must match the payment link once one exists. */
-export const BRAIN_CLOUD_PRICE = { month: 5, year: 48 } as const
+export const BRAIN_CLOUD_PRICE = { month: 4, year: 36 } as const
 
 /** The landing page *Learn more* opens. */
 export const BRAIN_CLOUD_PAGE = 'https://caprock.dev/brain-cloud/'
@@ -102,7 +102,7 @@ const ICONS = {
 function lines(here: string): { icon: keyof typeof ICONS; title: string; line: string }[] {
   return [
     { icon: 'back', title: 'Roll back to any day', line: 'An agent wrecked your memories? Pick a day in the last 30 and they are back.' },
-    { icon: 'laptop', title: 'A new computer in a minute', line: 'Install Caprock, paste your recovery key, and your 2nd Brain is there.' },
+    { icon: 'laptop', title: 'A new computer, all of it back', line: 'A new computer gets its whole 2nd Brain back with the recovery key.' },
     { icon: 'sync', title: 'One brain on every computer', line: `In sync through the cloud, even when this ${here} is off.` },
   ]
 }
