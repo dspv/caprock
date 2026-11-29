@@ -509,7 +509,7 @@ func (t *tools) projectState(ctx context.Context, args json.RawMessage) (any, er
 	}
 
 	if root != "" {
-		passage, err := t.newestPassage(ctx, root, long)
+		passage, err := t.newestPassage(ctx, root, project, long)
 		if err != nil {
 			return nil, err
 		}
@@ -570,10 +570,24 @@ func (t *tools) rootOfProject(ctx context.Context, d digestIn, project string) (
 
 // newestPassage is the last passage a session in the repository wrote: what
 // the SessionStart handoff would quote.
-func (t *tools) newestPassage(ctx context.Context, root string, long bool) (map[string]any, error) {
+func (t *tools) newestPassage(ctx context.Context, root, project string, long bool) (map[string]any, error) {
 	var list []sessionIn
 	if err := t.c.get(ctx, "/v1/sessions", url.Values{"dir": {root}, "limit": {"3"}}, &list); err != nil {
 		return nil, err
+	}
+	// A folder outside git is matched by its stored spelling, which on
+	// Windows can differ from the normalised root (a short 8.3 name, the
+	// case of the drive); the project name finds the same sessions.
+	if len(list) == 0 && project != "" {
+		var all []sessionIn
+		if err := t.c.get(ctx, "/v1/sessions", url.Values{"chats": {"exclude"}, "limit": {"100"}}, &all); err != nil {
+			return nil, err
+		}
+		for _, s := range all {
+			if s.Project == project && len(list) < 3 {
+				list = append(list, s)
+			}
+		}
 	}
 	runes := summaryRunes
 	if long {
