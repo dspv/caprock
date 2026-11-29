@@ -80,6 +80,12 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    script encrypted until the server is created and deletes it then, and is
    asked that order's progress while it is listed — never a session, file or
    prompt ([ADR-114](.ai/08-decisions.md)).
+   And 2nd Brain's backup, once the user turns it on in Settings → 2nd Brain
+   and confirms they saved the recovery key made on the machine: its
+   memories and links, encrypted on the machine under that key, which never
+   leaves it, go to caprock.dev, which keeps only ciphertext, its size and
+   time — never sessions, prose or Obsidian notes; Delete from the cloud
+   removes every copy ([ADR-119](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

@@ -10741,3 +10741,127 @@ Two real computers (OQ-17/OQ-18's setup) have not run it.
 **Revisit if** the relay traffic of rounds is noticeable on the counters,
 the owner wants a server as home without linking back, unlinks that do not
 carry confuse, or a reader's copy outgrows its disk.
+
+## ADR-119 — 2nd Brain backs up to the cloud end-to-end encrypted, under a key made on the machine
+
+**Date:** 2026-11-29 · **Status:** accepted (the owner approved the cloud
+backup on 2026-11-29; the shape decided without him under his standing
+rule; the owner confirmed the rule 4 wording, below, on 2026-11-29).
+Written as ADR-115 and renumbered to 119 when ADR-115 to ADR-118 landed
+first. Builds on
+[ADR-063](#adr-063--second-brain-the-sessions-decisions-and-findings-kept-as-a-graph-on-this-machine-free)
+(the brain it copies) and borrows its stance from
+[ADR-058](#adr-058--a-phone-reaches-the-machine-from-anywhere-through-a-relay-that-carries-only-ciphertext)
+(a server that carries only ciphertext). Free under
+[ADR-022](#adr-022--the-licence-key-is-an-offline-string-with-an-expiry-and-nothing-more) as amended on
+2026-11-27: no licence gate. Contract: [03-contracts.md § 2nd Brain cloud
+backup](03-contracts.md). The server is caprock-web
+`functions/_lib/brainbackup.ts`, `docs/brain-backup.md`.
+
+**Context.** 2nd Brain lives in one SQLite file on one computer. A new
+laptop, a dead disk or a second machine starts it from nothing, and the
+owner's brain holds months of decisions. Earlier decisions kept in the
+brain itself set the bounds: cloud for 2nd Brain is Cloudflare R2 only,
+and only encrypted; individuals get everything free.
+
+**The decision.**
+
+- **Where.** Settings → 2nd Brain → *Back up 2nd Brain to the cloud
+  (encrypted)*, off by default. The line under the switch says what goes
+  where, always on screen (rule 4).
+- **The recovery key is made on the machine.** Turning it on makes 32
+  random bytes, shown once in the page as 56 characters in groups of four
+  (Crockford base32 and a checksum, so a typo is told from a wrong key),
+  with Copy and *I saved it*. Nothing is uploaded until that click. The key
+  is kept in the OS secret store (the login keychain on macOS, else a 0600
+  file), so the backup runs unattended and *Show recovery key* can show it
+  again on this computer. It is never sent.
+- **No account, no login.** From the key, HKDF-SHA256 derives an
+  encryption key and an auth token, and the account id is a hash of the
+  token. The server allows a request when the token hashes to the account
+  in its path, so it stores nothing about an account and has no email, no
+  password and no list of users. Losing the key loses the backups: there is
+  no reset, by construction.
+- **What goes.** The brain's memories and entities and the edges between
+  them (`brain_nodes`, `brain_edges`), compressed and sealed with
+  XChaCha20-Poly1305 under a versioned header that, with the account id, is
+  the additional data. Not Obsidian notes: the vault is the user's own
+  folder, the copy of record, which re-adding the vault reads again, and a
+  backup would carry a second, stale copy and this disk's paths. Not
+  `brain_runs`, `brain_gaps` or `brain_injections`: bookkeeping about this
+  computer's reads, not memories. Never sessions, prose or events; a memory
+  keeps only the session id and time it came from.
+- **When.** Checked every 15 minutes, uploaded only when the brain changed
+  since the last upload and that one is at least 6 hours old: at most four
+  a day, none on a day without change. An unchanged brain is never sent
+  again, which would push older versions out of what is kept.
+- **What the server keeps.** The newest backup of each of the account's 7
+  most recent days, and the newest of each of the 4 weeks before them,
+  pruned on every upload. At most 25 MiB a file and 300 MiB an account; 24
+  uploads a day an account; 120 requests an hour and 300 MiB a day from one
+  address. R2 bucket bound as `BRAIN_BACKUPS`; the switch
+  `BRAIN_BACKUP_ENABLED` is off until the owner sets it to `1`, and until
+  then every call answers `not_enabled`, which the app shows as "not open
+  yet; nothing was sent". The server sees ciphertext, sizes and times; an
+  address only as a salted hash inside a rate-limit counter.
+- **Restore.** Settings → 2nd Brain → *Restore 2nd Brain from the cloud*:
+  type the key (or use this computer's), list the backups it opens, pick
+  one, choose *merge* (add what is missing, keep everything here) or
+  *replace* (the brain here becomes the backup; Obsidian notes stay), and
+  confirm in the page. The daemon first writes the brain as it is to a
+  local file in the data directory. On a computer with no key of its own,
+  *Keep backing up this computer with this key* (on by default) carries on
+  the same account from there.
+- **With one brain across computers** ([ADR-118](#adr-118--one-2nd-brain-across-the-users-own-linked-computers)).
+  A backup carries each memory's uid and origin and the id of the brain it
+  was taken from, and a restore keeps them: merge finds a memory by uid
+  first, and a memory restored on another computer is filed under the
+  computer it came from, so a linked computer sees the same memory, not a
+  second one. Each computer backs up its own brain under its own key.
+- **Delete from the cloud.** One button, with an in-page confirm, deletes
+  every backup of the key from the server and then forgets the key here.
+  Turning the switch off only stops uploading.
+
+**Rule 4.** A new outbound call, off by default, revocable (the switch, and
+Delete from the cloud), to caprock.dev, saying under its switch what it
+sends. Added to CLAUDE.md rule 4, its copy in [00-index.md](00-index.md)
+and SECURITY.md's list of outbound calls; the owner confirmed this wording
+on 2026-11-29:
+
+> And 2nd Brain's backup, once the user turns it on in Settings → 2nd Brain
+> and confirms they saved the recovery key made on the machine: its
+> memories and links, encrypted on the machine under that key, which never
+> leaves it, go to caprock.dev, which keeps only ciphertext, its size and
+> time — never sessions, prose or Obsidian notes; Delete from the cloud
+> removes every copy (ADR-119).
+
+**Alternatives rejected.**
+
+- *A passphrase the user picks*: people pick weak ones, and the server
+  holds the ciphertext forever, so a weak passphrase is an offline attack
+  waiting to happen. A random key needs no stretching and no salt policy.
+- *24 BIP-39 words*: as strong, but a 2048-word list in the binary and in
+  the site for no gain over a checksummed base32 string that copies into a
+  password manager in one click.
+- *An email login*: a second secret to lose, a list of users on our side,
+  and a way for whoever holds the server to tie a backup to a person.
+- *Keeping the key only on paper*: the backup could not run unattended,
+  and every scheduled upload would ask for it.
+- *Backing up the whole database (store.BackupPath, the SQLite online
+  copy)*: it would carry sessions, prose and screenshots, which must never
+  leave the machine, and is gigabytes on the owner's computer.
+- *Client-side retention*: a client that stops pruning (an old version, a
+  lost machine) would grow the account without bound; the server prunes on
+  every upload.
+- *AES-256-GCM as the relay uses*: a random 96-bit nonce per file is fine
+  at this rate, but XChaCha20-Poly1305's 192-bit nonce removes the question
+  for good, and `golang.org/x/crypto` was already in the module graph.
+
+**Not done here.** Reading the brain from anywhere (a phone or the web
+opening a backup) — restore on a computer running Caprock is the only
+reader. Backing up the Obsidian vault itself. Sharing a backup between two
+people. A server-side view of anything but ciphertext, sizes and times.
+
+**Revisit if** a backup grows near 25 MiB, the owner wants the vault's
+notes in it, a reader other than a Caprock restore is asked for, or the
+rate limits refuse a real user.

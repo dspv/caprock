@@ -28,6 +28,7 @@ import (
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/board"
 	"github.com/dspv/caprock/internal/brain"
+	"github.com/dspv/caprock/internal/brainbackup"
 	"github.com/dspv/caprock/internal/browser"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/cap"
@@ -315,6 +316,8 @@ type Daemon struct {
 	cfgMu sync.RWMutex
 	// brain is Second Brain's automatic extraction.
 	brain *brain.Engine
+	// brainBackup is 2nd Brain's encrypted cloud backup (ADR-119).
+	brainBackup *brainbackup.Service
 	// hiveMu guards board, orch and opt.HiveDir/opt.RepoCwd. The task runner can
 	// be turned on after startup (POST /v1/hive), so these are written from a
 	// request goroutine while the API, the hook receiver and /v1/status read them.
@@ -800,6 +803,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// until the user turns it on.
 	d.brain = d.newBrain()
 	d.brain.Start(ctx)
+	// The cloud backup (ADR-119): its loop runs, and does nothing until the
+	// user turns it on and confirms the recovery key saved.
+	d.brainBackup = &brainbackup.Service{Store: d.store, Secret: d.secretStore(brainbackup.Item), DataDir: d.opt.DataDir, Client: &brainbackup.Client{}, Log: d.log}
+	d.goBg(func() { d.brainBackup.Run(ctx) })
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"
 		if removed {
@@ -893,7 +900,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
+		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup,
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})

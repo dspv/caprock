@@ -6988,6 +6988,106 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   starts no rounds and a reader answers `on: false`. The home's pick is
   `brain_home` in `config.json`, written only by `PUT /v1/brain/sync/home`.
 
+### 2nd Brain cloud backup
+
+An end-to-end encrypted copy of 2nd Brain on caprock.dev
+([ADR-119](08-decisions.md)). Free, off until the user turns it on in
+Settings → 2nd Brain and confirms the recovery key saved. Code:
+`internal/brainbackup/` (key, file, client, schedule),
+`internal/store/brainbackup.go` (export and restore), `internal/api/brainbackup.go`;
+the server is caprock-web `functions/_lib/brainbackup.ts`. Every route is
+loopback only (`403` from a paired device, controllers included, and on no
+allowlist):
+
+```
+GET    /v1/brain/backup             → BrainBackupStatus
+POST   /v1/brain/backup/on          → {key?, status}      key: the new recovery key, shown once; absent when a key here carries on
+POST   /v1/brain/backup/confirm     → BrainBackupStatus   "I saved it": on, first backup within minutes
+POST   /v1/brain/backup/off         → BrainBackupStatus   the key and the cloud copies stay
+POST   /v1/brain/backup/now         → BrainBackupStatus   one backup at once, changed or not
+POST   /v1/brain/backup/key         → {key}               the key kept here
+POST   /v1/brain/backup/list        {key?} → {backups: [{id, size, uploaded}], used_bytes, max_bytes}
+POST   /v1/brain/backup/restore     {key?, id, mode: merge|replace, keep?} → {removed, added, kept, edges, skipped, before, kept_key}
+DELETE /v1/brain/backup/cloud       → BrainBackupStatus   every backup of the key deleted, then the key here
+```
+
+`BrainBackupStatus` is `{on, pending, has_key, key_where: {kind, path?,
+note?}, last_at?, last_id?, last_size?, checked_at?, error?, error_at?,
+server, min_gap_hours}`. A `key` typed for list and restore may be in any
+case, with or without dashes or spaces, O for 0 and I or L for 1; `""` is
+this computer's own. Errors: `422` a key that does not read or does not
+open the backup, or a backup from a newer Caprock; `404` an unknown id;
+`503` the server's switch off; `502` anything else from the server.
+
+- **The recovery key.** 32 random bytes from the system's source, written
+  as 52 characters of Crockford base32 and a 4-character checksum
+  (SHA-256 over `caprock-brain-backup-check/v1:` and the bytes), in 14
+  groups of four. Kept in the secret store item `dev.caprock.brainbackup`
+  (the login keychain on macOS, else the 0600 file `brain-backup-key` in
+  the data directory; `CAPROCK_SECRET_STORE=file` forces the file). Never
+  sent, never logged, never in `config.json` or the database.
+- **Derived from it,** HKDF-SHA256 with salt `caprock-brain-backup/v1`:
+  info `auth` → 32 bytes, the bearer token as 64 hex; info `encrypt` → the
+  XChaCha20-Poly1305 key. The account id is the first 32 hex characters of
+  SHA-256 over `caprock-brain-backup/v1:` and the token (`AccountFor`;
+  test vector: token `00` → `027d933f1b906b2db872432ef54ddf39`).
+- **The file.** `CPBB`, version `1`, algorithm `1`, a 24-byte random nonce,
+  then XChaCha20-Poly1305 ciphertext with its tag. The additional data is
+  the 30 header bytes and the account id, so a changed header or a file
+  filed under another account does not open. The plaintext is a gzip'd
+  JSON `BrainSnapshot`: `{format: 1, created_at, brain?, nodes: [{id, uid?,
+  origin?, kind, title, summary?, session_id?, event_id?, source_ts?,
+  project?, manual?, pinned?, created_at, updated_at, keywords?,
+  entity_type?}], edges: [{from, to, kind, weight}]}`. `brain` is the 2nd
+  Brain id of the computer it was taken on (`meta.brain_sync_id`), `uid`
+  and `origin` a node's as § 2nd Brain across computers keeps them. It
+  opens to at most 256 MB.
+- **What it holds.** Every `brain_nodes` row except Obsidian notes
+  (`vault_id` set, or kind `note`), and the edges between those. Never the
+  vault tables, `brain_runs`, `brain_gaps`, `brain_injections`, sessions,
+  prose or events.
+- **When.** Every 15 minutes the daemon compares a fingerprint of the brain
+  (`store.BrainFingerprint`) and then the export's SHA-256 with the last
+  upload's; it uploads only when they differ and the last upload is at
+  least 6 hours old. Ids are the upload's UTC second, `20261129T101500Z`.
+  State in `brain-backup.json` in the data directory: `{on, pending,
+  last_at, last_id, last_size, last_hash, fingerprint, checked_at, error,
+  error_at}`, no key.
+- **Restore.** The daemon downloads and opens the backup, writes the brain
+  as it is to `brain-backups/before-restore-<id>.json.gz` (gzip'd
+  `BrainSnapshot`, 0600, the newest 5 kept), then in one transaction:
+  *replace* deletes every node a backup holds — not a vault's notes, nor a
+  memory a vault note is a source of — and writes the backup; *merge* adds
+  only what is missing, an entity matched by kind and title, a memory by
+  `uid`, else by kind, title and `created_at`, and leaves what is here as
+  it is. A node keeps its id and its `uid` when free; on another computer
+  a node with no `origin` gets the snapshot's `brain`, and one whose
+  `origin` is this computer's gets none; the run that made it is not carried; `event_id`
+  is kept only when that event of that session is in this database;
+  titles, summaries and keywords pass the same redaction and clipping as a
+  new memory. `keep` with a typed key on a computer with no key of its own
+  keeps that key there and turns its backup on.
+- **The server**, `https://caprock.dev/api/brain-backup` (`CAPROCK_BRAIN_BACKUP_URL`
+  replaces it for a preview or a test), `Authorization: Bearer <token>` on
+  every request:
+
+  ```
+  GET    /api/brain-backup/<account>        → {backups: [{id, size, uploaded}], used_bytes, max_bytes}
+  PUT    /api/brain-backup/<account>/<id>   the file → 201 {id, size, kept, dropped}
+  GET    /api/brain-backup/<account>/<id>   → the file
+  DELETE /api/brain-backup/<account>/<id>   → 204
+  DELETE /api/brain-backup/<account>        → 204, all of them
+  ```
+
+  `401` a token whose hash is not the account; `403` any request with an
+  `Origin` header; `413` over 25 MiB, or over 300 MiB for the account after
+  retention; `415` not a `CPBB` version 1 file; `429` over 24 uploads a day
+  for the account, or 120 requests an hour or 300 MiB a day from one
+  address; `503 {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is
+  exactly `1`. Each upload prunes the account to the newest backup of each
+  of its 7 most recent days and the newest of each of the 4 weeks before
+  them (Monday-started, UTC).
+
 ### Obsidian vaults
 
 Local Markdown imports in 2nd Brain ([ADR-079](08-decisions.md),

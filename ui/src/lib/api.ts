@@ -2019,6 +2019,39 @@ export interface BrainStatus {
 }
 
 /** The automatic extraction's state; absent from a daemon without it (03-contracts.md § Second Brain). */
+/** GET /v1/brain/backup: 2nd Brain's end-to-end encrypted cloud backup (ADR-119). */
+export interface BrainBackupStatus {
+  on: boolean
+  /** A recovery key was made and shown; the backup waits for "I saved it". */
+  pending: boolean
+  has_key: boolean
+  key_where: { kind?: string; path?: string; note?: string }
+  last_at?: number
+  last_id?: string
+  last_size?: number
+  checked_at?: number
+  error?: string
+  error_at?: number
+  /** The host the ciphertext goes to (caprock.dev). */
+  server: string
+  min_gap_hours: number
+}
+
+export interface BrainBackupRemote { id: string; size: number; uploaded?: string }
+
+export interface BrainBackupListing { backups: BrainBackupRemote[]; used_bytes?: number; max_bytes?: number }
+
+export interface BrainBackupRestore {
+  removed: number
+  added: number
+  kept: number
+  edges: number
+  skipped: number
+  /** The local copy of the brain taken before the restore. */
+  before: string
+  kept_key: boolean
+}
+
 export interface BrainAutoStatus {
   /** The user has answered the question; until then it never runs. */
   chosen: boolean
@@ -3283,6 +3316,18 @@ export const api = {
   unlinkBrain: (from: number, to: number, kind?: BrainEdgeKind) => post<void>('/v1/brain/links', kind ? { from, to, kind } : { from, to }, 'DELETE'),
   /** The automatic extraction: on or off and its limits (machine only). Turning it on wakes the reader at once. */
   brainSettings: (b: BrainSettings) => post<BrainAutoStatus>('/v1/brain/settings', b, 'PUT'),
+  /** The cloud backup (ADR-119): loopback only. `on` answers the new recovery key once, or none when an existing key carries on. */
+  brainBackup: () => get<BrainBackupStatus>('/v1/brain/backup'),
+  brainBackupOn: () => post<{ key?: string; status: BrainBackupStatus }>('/v1/brain/backup/on', {}),
+  brainBackupConfirm: () => post<BrainBackupStatus>('/v1/brain/backup/confirm', {}),
+  brainBackupOff: () => post<BrainBackupStatus>('/v1/brain/backup/off', {}),
+  brainBackupNow: () => post<BrainBackupStatus>('/v1/brain/backup/now', {}),
+  brainBackupKey: () => post<{ key: string }>('/v1/brain/backup/key', {}),
+  /** The backups a typed recovery key opens; "" is this computer's own key. */
+  brainBackupList: (key: string) => post<BrainBackupListing>('/v1/brain/backup/list', { key }),
+  brainBackupRestore: (b: { key: string; id: string; mode: 'merge' | 'replace'; keep: boolean }) =>
+    post<BrainBackupRestore>('/v1/brain/backup/restore', b),
+  brainBackupDelete: () => post<BrainBackupStatus>('/v1/brain/backup/cloud', {}, 'DELETE'),
   /** What reading the last `days` would take; with run, starts it (needs building on). */
   brainBackfill: (days: number, run = false) => post<BrainEstimate>('/v1/brain/backfill', { days, dry_run: !run }),
   /** The Inbox (03-contracts.md § Inbox). Saving and deleting: the machine and a controller. */
