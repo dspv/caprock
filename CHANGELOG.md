@@ -12,6 +12,45 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.204.0] - 2026-11-29
+
+### Added
+
+- **mail:** Unsubscribe, the way Apple Mail and Gmail offer it. A newsletter
+  with a `List-Unsubscribe` header shows *Unsubscribe* under the subject and
+  in the toolbar (`l`). With one-click support (RFC 8058) Caprock sends the
+  one request the header names after you confirm in the page; otherwise it
+  shows the unsubscribe mail in full, with its recipient, before sending it
+  from your account, or opens the sender's page in your browser. Nothing is
+  sent without your click, and afterwards one more click archives the rest
+  of that sender's inbox mail.
+- **mcp:** one agent can now see the whole fleet. Five new read-only tools in
+  `caprock mcp`: `fleet` lists every live session across projects, with what
+  it is doing and what it waits on you for; `project_state` shows one
+  project's current decisions, open questions, newest passage, live sessions
+  and CI; `whoami` tells the agent which session it is and whether Caprock
+  controls it; `limits` shows the plan's usage windows; `session_plan` shows
+  a session's own task list. They are short by default and take
+  `detail: "long"` for more. None of them can type into a session.
+
+### Changed
+
+- **brain:** a prompt brings 2nd Brain's memories only for a name it
+  writes — a person, product, company or project 2nd Brain knows, or a word
+  written like a name (VoxDei, Win PC1, an acronym) that is not a common
+  word. Ordinary words such as "runbook", "schedule" or "weekly limit" no
+  longer bring unrelated memories, text Claude Code inserts on its own
+  (reminders, other sessions' messages, task notices) is no longer read as
+  the user asking, and one good match is no longer padded with weak ones.
+- **machines:** a linked computer's Set up list folds: **Hide** works while steps are left, and the steps already done sit behind one "N done" line, so the list shrinks as it fills.
+
+### Fixed
+
+- **cost:** clicking the sidebar's weekly-limit bar opens Cost with Plan limits unfolded and in view, without the Teams offer above it; a fold set earlier no longer hides the limits you came to see.
+- **server:** setting up a Red Hat-family server no longer stops when Cisco's openh264 mirror is down: the headless Chromium installs without weak dependencies, and once more without that repository if it still fails.
+- **agents:** a session resumed under its own id the moment its previous run ended no longer reads as exited: the old run's cleanup left the new one's entry, state and stored exit alone.
+- **sessions:** a session idle right after its subagent reported back reads "done", not "was subagent finished"; while it carries on it reads "subagent done, continuing".
+
 ## [0.203.0] - 2026-11-28
 
 ### Added
