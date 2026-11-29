@@ -1,6 +1,14 @@
-# The phone's page for access from anywhere (ADR-058), served at m.caprock.dev:
-# static files only, no code. Build first: `cd ../../ui && npx vite build --mode remote`.
-# Deploy: `npx wrangler deploy` from this folder.
+# The phone's page for access from anywhere (ADR-058): static files only, no
+# code. Build first: `cd ../../ui && npx vite build --mode remote`.
+#
+# The top level is Caprock's own, m.caprock.dev: `npx wrangler deploy` from
+# this folder, as before.
+#
+# Your own: `npx wrangler deploy --env selfhost` serves it at
+# https://caprock-m.<your-subdomain>.workers.dev on the account you are logged
+# in to, and `caprock remote on --app https://…` points a Caprock's pairing
+# links there. Optional: Caprock's page works with any relay, since the relay
+# is named in the pairing link.
 name = "caprock-m"
 compatibility_date = "2026-09-01"
 
@@ -10,3 +18,11 @@ directory = "../../ui/dist-remote"
 [[routes]]
 pattern = "m.caprock.dev"
 custom_domain = true
+
+[env.selfhost]
+name = "caprock-m"
+workers_dev = true
+# Routes are inherited by an environment: without this line a self-hosted
+# deploy would claim Caprock's hostname. For a domain of yours, replace it with
+# routes = [{ pattern = "m.example.com", custom_domain = true }]
+routes = []

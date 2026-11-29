@@ -21,6 +21,24 @@ func TestEmbeddedParses(t *testing.T) {
 	if _, ok := tb.Lookup("claude-opus-5"); !ok {
 		t.Fatal("claude-opus-5 not found")
 	}
+	if tb.Schema != Schema {
+		t.Fatalf("embedded table is schema %d, the reader's is %d", tb.Schema, Schema)
+	}
+}
+
+// The schema field is additive: a table from before it reads as schema 1,
+// and one from a newer format is refused rather than half-read (ADR-116).
+func TestParseSchema(t *testing.T) {
+	old, err := Parse([]byte(`{"version":"t","models":[{"id":"m","input":1,"output":1}]}`))
+	if err != nil || old.Schema != 1 {
+		t.Fatalf("a table with no schema: %+v, %v", old, err)
+	}
+	if _, err := Parse([]byte(`{"schema":1,"version":"t","models":[{"id":"m","input":1,"output":1}],"a_new_field":true}`)); err != nil {
+		t.Fatalf("an unknown field must be ignored: %v", err)
+	}
+	if _, err := Parse([]byte(`{"schema":2,"version":"t","models":[{"id":"m","input":1,"output":1}]}`)); err == nil {
+		t.Fatal("a newer schema was read as this one")
+	}
 }
 
 func TestLookupPrefixAndProviderIDs(t *testing.T) {

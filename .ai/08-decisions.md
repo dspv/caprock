@@ -10381,3 +10381,86 @@ those payloads look like to hookd is not measured.
 **Revisit if** Codex documents per-launch hooks or a trust that one launch
 can give one hook, OpenCode 2 documents plugins in inline config, Grok's or
 Cursor's prompt hook learns to add context, or a real CLI drops a reply.
+
+## ADR-116 — Caprock's integration surface is a versioned contract
+
+**Date:** 2026-11-29 · **Status:** accepted (approved by the owner
+2026-11-29). *Numbered 116: ADR-115 (2nd Brain for every agent) landed
+on master first.* Amends
+[ADR-078](#adr-078--caprock-mcp-a-read-only-mcp-server-on-stdio-answered-from-the-daemons-loopback-api)
+(the MCP tools' additive rule gains a published version and a deprecation
+floor) and [ADR-015](#adr-015--pricing-source-anthropic-first-party-pricing-page-versioned-the-legacy-repo-has-no-pricingjson) (the pricing table gains a format
+version). Public guide:
+[docs/building-on-caprock.md](../docs/building-on-caprock.md); relay
+protocol: [relay/README.md](../relay/README.md); contract:
+[03-contracts.md § MCP server](03-contracts.md#mcp-server) and
+[§ Pricing table](03-contracts.md#pricing-table).
+
+**Context.** Other products want to build on Caprock rather than beside it:
+an assistant whose own agent asks Caprock about memories, decisions, cost,
+sessions and the fleet; tools that price tokens with Caprock's table; a
+vendor that runs its own copy of the relay for access from anywhere. Each
+of those already worked — `caprock mcp`, `pricing/pricing.json` and
+`caprock remote relay` were public — but nothing said which parts a
+consumer could rely on, how a breaking change would be announced, or how
+another implementation could check itself. An integrator that guesses
+builds on whatever field it saw first, and a quiet rename breaks it with
+no symptom on our side.
+
+**The decision.**
+
+- **Three contracts, each versioned.** MCP: `serverInfo.contract_version`
+  in the `initialize` answer (`mcp.ContractVersion`, equal to
+  `internal/mcp/testdata/contract.json`'s `contract_version`). Pricing
+  table: a top-level integer `schema` (`cost.Schema`); a file without one
+  is schema 1, a file with a higher one fails to load instead of being half
+  read. Relay: the Noise prologue `caprock-remote-v1`, the proof context
+  `caprock-relay-host-v1` and the handshake's `v`.
+- **The promise.** Additions — tools, optional arguments, answer keys,
+  pricing rows, optional fields, frame kinds — may come in any release, and
+  consumers must ignore what they do not know. Nothing is renamed or
+  removed without a deprecation period: marked deprecated in the tool's
+  description and under *Deprecated* in CHANGELOG.md, then kept for at
+  least two minor releases and at least 60 days, whichever is longer. The
+  version rises only at that removal. ADR-078's own rule — never remove,
+  a rename is a new name — stays the practice; this is the floor promised
+  to people outside.
+- **It cannot drift.** The guide's MCP tool reference is generated from
+  `contract.json` and `TestIntegrationDocTools` fails when they differ;
+  `TestMCPContract` already fails on a removed or retyped tool, argument or
+  key. The relay's wire is pinned by known-answer vectors,
+  `testdata/remote/relay-vector.json` (`TestRelayVector`) beside the
+  existing `noise-vector.json`, for another implementation to test against.
+- **The relay deploys without our names.** `relay/wrangler.toml` and
+  `relay/m/wrangler.toml` keep Caprock's hosted deployment at the top level
+  (unchanged, `npx wrangler deploy`) and add `[env.selfhost]` with
+  `routes = []`, so `npx wrangler deploy --env selfhost` puts it on the
+  deployer's account at its `workers.dev` name. Without `routes = []` an
+  environment inherits the top-level route and would try to claim
+  `relay.caprock.dev` (wrangler warns exactly that). The relay has no
+  secrets, variables or account id to configure.
+- **Reusable packages are named, not promised.** `internal/redact`,
+  `internal/loop` and `internal/ingest/apierror.go` are listed with how to
+  vendor them under Apache-2.0. Go's `internal/` rule means they are
+  copied, not imported, and they carry no compatibility promise: a vendored
+  copy is the vendor's.
+
+**Rejected.**
+
+- *An HTTP form of the MCP server.* It would be a port, which `caprock mcp`
+  deliberately does not open (ADR-078); a program spawns the stdio server.
+- *Semantic versioning of the pricing table's `version`.* It is a dated
+  edit counter that every reader already stores beside its costs; the
+  format question is `schema`'s.
+- *Moving the reusable packages out of `internal/` now.* That makes every
+  exported name a promise for code nobody outside has asked to import; it
+  waits for a consumer who needs a module rather than a copy.
+- *Making the Worker's top level the self-hosted one.* The owner's release
+  step deploys `relay/m` with a bare `npx wrangler deploy`; changing what
+  that does risks moving `m.caprock.dev`. The self-hoster types one flag
+  instead.
+
+**Revisit if** a consumer needs one of the reusable packages as an
+importable module, an HTTP MCP transport is asked for by a client that
+cannot spawn a process, or a deprecation is ever needed (then the
+procedure above runs for the first time and is checked against reality).

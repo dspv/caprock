@@ -6910,7 +6910,7 @@ listener. Stdout carries the protocol and nothing else. Code:
 - **Methods.** `initialize` (answers the client's `protocolVersion` when it
   is one of `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`, else the
   first; `capabilities: {tools: {listChanged: false}}`, `serverInfo`
-  `{name: "caprock", title, version}`, `instructions`), `ping`,
+  `{name: "caprock", title, version, contract_version}`, `instructions`), `ping`,
   `tools/list`, `tools/call`; `resources/list` and `prompts/list` answer
   empty lists. A notification (no `id`) is never answered; an unknown
   method is `-32601`, an unknown tool `-32602`, a line that is not JSON
@@ -6963,6 +6963,16 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` and
   types, required arguments and the answer keys a call against the test
   fixture must carry; `TestMCPContract` fails on a removal or rename and
   passes an addition.
+- **Contract version** (ADR-116). `serverInfo.contract_version` (integer,
+  `mcp.ContractVersion`) is the version of this contract, held equal
+  to `contract.json`'s `contract_version` by `TestContractVersion`. It rises
+  only when a tool, argument or key is removed, which the rule above rules
+  out; were one ever unavoidable, it is announced first — *Deprecated* in
+  the tool's description and a `Deprecated` CHANGELOG entry — and kept for
+  at least two minor releases and at least 60 days, whichever is longer.
+  Consumers ignore keys they do not know. The public reference,
+  [docs/building-on-caprock.md](../docs/building-on-caprock.md), is
+  generated from `contract.json` (`TestIntegrationDocTools`).
 - **An unknown project.** `search_memories`, `current_decisions` and
   `memory_topics` given a `project` 2nd Brain holds no memory of
   (`/v1/brain/status`'s `projects`, read only when the answer is empty)
@@ -11301,6 +11311,18 @@ button: neither the daemon nor `caprock hooks install` writes it.
 ## Pricing table
 
 - Embedded JSON `pricing/pricing.json` (the spec's "ported from Caprock-python" — authored from the Anthropic pricing page in practice, [ADR-015](08-decisions.md#adr-015--pricing-source-anthropic-first-party-pricing-page-versioned-the-legacy-repo-has-no-pricingjson)); overridable by a user file (`<data_dir>/pricing.json`); `pricing_version` recorded in `meta` so historical cost is never silently recomputed — the one exception is a turn a table version lists under `corrections` (below), which is recomputed openly and logged.
+- **Format version (`schema`, since `2026-11-29.1`).** The top-level
+  integer `schema` is the file's format version; `cost.Schema` is the
+  newest the reader understands. A table without it is schema 1 (every
+  table before `2026-11-29.1`, and any user override written then). A table
+  with a higher `schema` fails to load (`cost.Parse`) rather than be half
+  read. It rises only when a field is removed or changes meaning — never for
+  a new field or a new row, which readers ignore if they do not know them —
+  and such a change follows the deprecation period of ADR-116. The file is a
+  published contract for other programs
+  ([docs/building-on-caprock.md](../docs/building-on-caprock.md)); `version`
+  (the `pricing_version`) changes with every edit of a row, note or
+  correction, as `YYYY-MM-DD.N`.
 - **Who prices what.** Four of the seven sources are priced by this table; three are not. **Cursor** records a cost per chat and model for some chats and none for others; Caprock carries Cursor's figure and leaves the rest unpriced, never priced from this table, because Cursor records one request's tokens per turn and no cache split, so the table's arithmetic over them was off by half to double against Cursor's own figures on the owner's chats ([ADR-095](08-decisions.md)). **Hermes Agent** prices its own calls and records whether a figure is the provider's or its estimate; Caprock carries it unchanged with that basis ([ADR-069](08-decisions.md)). Claude Code, Gemini, Codex and **DeepSeek Harness** report tokens and no cost, so the table does the arithmetic. **OpenCode** reports its own cost, which is carried through unchanged — two different arithmetics over the same tokens would give one session two totals. The `source` on an event is what tells a reader which produced a figure. Codex is why the table carries OpenAI rows (`gpt-5-codex`, `gpt-5.3-codex`, and the `gpt-5.6` family, read from developers.openai.com on 2026-09-06; `gpt-6-sol` and `gpt-6-luna`, read 2026-09-29; `gpt-6-astra` and `gpt-6.1-sol`, read 2026-09-30 — the over-272K long-context tier of the gpt-6 and gpt-5.6 rows is modelled since `2026-11-17.1`, see *Tiers by prompt size* below; `2026-11-17.1` also adds the older ids Codex can run, from `gpt-5.5` back to `gpt-5`, `gpt-4.1` and `o3`). `cache_write_*` is `0` on the gpt-5 rows because OpenAI did not charge for writing its cache, which is "not charged" rather than "unknown". The gpt-6 model pages bill cache writes at 1.25x input, so those rows carry it — to no effect yet: Codex reports `cache_write_input_tokens` as 0 on every gpt-6 turn observed, so written tokens arrive as plain input and the gpt-6 rows under-report by up to a quarter of that unknown share. DeepSeek Harness names `deepseek-v4-pro`, already present from the OpenCode third-party rows; its `cache_write_*` is unused because DSH reports no cache-write split.
 - **A turn whose model is not in the table is priced once the table has it.**
   It is stored with no cost and sits outside every total, counted as

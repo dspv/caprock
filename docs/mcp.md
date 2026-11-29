@@ -273,4 +273,6 @@ agent does not need restarting.
 
 The protocol and every field each tool returns are specified in
 [.ai/03-contracts.md § MCP server](../.ai/03-contracts.md#mcp-server); the
-decision is [ADR-078](../.ai/08-decisions.md).
+decision is [ADR-078](../.ai/08-decisions.md). A program of your own that calls these tools: the
+reference with every answer key and the compatibility promise is
+[Building on Caprock](building-on-caprock.md).

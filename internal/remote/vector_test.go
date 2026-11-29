@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite testdata/remote/noise-vector.json")
+var update = flag.Bool("update", false, "rewrite testdata/remote/noise-vector.json and relay-vector.json")
 
 // noiseVector pins one NK handshake and two transport messages each way. The
 // TypeScript side (ui/src/remote/noise.test.ts) reads the same file and must

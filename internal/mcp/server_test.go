@@ -88,6 +88,11 @@ func TestProtocolHandshakeListAndCall(t *testing.T) {
 	if _, ok := init["capabilities"].(map[string]any)["tools"]; !ok {
 		t.Error("the tools capability is not declared")
 	}
+	// A consumer reads Caprock's own contract version here (ADR-116); JSON
+	// numbers decode as float64.
+	if v := init["serverInfo"].(map[string]any)["contract_version"]; v != float64(ContractVersion) {
+		t.Errorf("serverInfo.contract_version %v, want %d", v, ContractVersion)
+	}
 
 	tools := res[1]["result"].(map[string]any)["tools"].([]any)
 	if len(tools) != 2 {
