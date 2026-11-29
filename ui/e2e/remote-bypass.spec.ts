@@ -57,7 +57,7 @@ test('New agent on another computer shows its bypass warning on the first try, a
   })
   await app.open()
 
-  await page.locator(`[data-machine-rows] [data-machine-row="${WIN}"] button`).first().click()
+  await page.locator(`[data-machine-rows] [data-machine-row="${WIN}"] [data-machine-row-open]`).click()
   await page.getByRole('button', { name: 'Start an agent there' }).click()
   const sheet = page.getByRole('dialog', { name: 'New agent' })
   await expect(sheet.getByRole('combobox', { name: 'Machine', exact: true })).toHaveValue(WIN)

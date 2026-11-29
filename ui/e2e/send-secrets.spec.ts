@@ -72,7 +72,7 @@ test('Keys go to a linked computer on Send only, by name', async ({ app, page })
   await page.routeWebSocket(/\/v1\/m\//, () => {})
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
-  await page.locator(`[data-machine-rows] [data-machine-row="${WIN}"] button`).first().click()
+  await page.locator(`[data-machine-rows] [data-machine-row="${WIN}"] [data-machine-row-open]`).click()
 
   const card = page.getByRole('region', { name: 'Send secrets' })
   await expect(card).toBeVisible()

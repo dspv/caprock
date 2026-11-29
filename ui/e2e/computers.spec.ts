@@ -105,14 +105,14 @@ test('Computers: sidebar rows, All computers, a machine page with its meters, Wi
   await shoot(page, 'mac')
 
   // Windows: No figure for the processor.
-  await rows.locator(`[data-machine-row="${WIN}"] button`).first().click()
+  await rows.locator(`[data-machine-row="${WIN}"] [data-machine-row-open]`).click()
   await expect(page.locator('[data-machine-meter="cpu"]')).toContainText('No figure')
   await expect(page.locator('[data-machine-meter="cpu"]')).toContainText('Windows gives no load')
   await expect(page.locator('[data-machine-meter="cpu"] [role="meter"]')).toHaveCount(0)
   await shoot(page, 'win')
 
   // Offline: when it was seen, what it was last time, no meters, no Start.
-  await rows.locator(`[data-machine-row="${MINI}"] button`).first().click()
+  await rows.locator(`[data-machine-row="${MINI}"] [data-machine-row-open]`).click()
   await expect(page.locator('[data-machine-offline-note]')).toContainText('Offline, seen 3d ago.')
   await expect(page.locator('[data-machine-meters]')).toHaveCount(0)
   await expect(page.getByText('Nothing runs on Office Mac mini now.')).toHaveCount(0)
@@ -120,7 +120,7 @@ test('Computers: sidebar rows, All computers, a machine page with its meters, Wi
   await shoot(page, 'offline')
 
   // Back on the Mac, Start an agent there opens New agent on it.
-  await rows.locator(`[data-machine-row="${MAC}"] button`).first().click()
+  await rows.locator(`[data-machine-row="${MAC}"] [data-machine-row-open]`).click()
   await page.getByRole('button', { name: 'Start an agent there' }).click()
   const sheet = page.getByRole('dialog', { name: 'New agent' })
   await expect(sheet.getByRole('combobox', { name: 'Machine', exact: true })).toHaveValue(MAC)
