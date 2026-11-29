@@ -1375,12 +1375,28 @@ func (a *Agent) wait(m *Manager) {
 	}
 	a.subs = map[chan []byte]struct{}{}
 	a.mu.Unlock()
+	if afterDoneHook != nil {
+		afterDoneHook(a.SessionID)
+	}
 	m.mu.Lock()
-	delete(m.agents, a.SessionID)
-	followed := m.forgetFollowsLocked(a.SessionID)
+	// The id may already run again (a resume under its own id spawned the
+	// moment this one's done closed): that agent's entry, state and stored
+	// row are its own, and this cleanup leaves them alone. Deleting it made
+	// the running session read as exited (TestARunningSessionHasNoStoredExit,
+	// flaky on CI 2026-11-29).
+	replaced := m.agents[a.SessionID] != nil && m.agents[a.SessionID] != a
+	var followed []string
+	if !replaced {
+		delete(m.agents, a.SessionID)
+		followed = m.forgetFollowsLocked(a.SessionID)
+	}
 	m.mu.Unlock()
+	ids := followed
+	if !replaced {
+		ids = append([]string{a.SessionID}, followed...)
+	}
 	// A session a /clear started in the process ends with it.
-	for _, id := range append([]string{a.SessionID}, followed...) {
+	for _, id := range ids {
 		m.clearPermission(id)
 		m.forgetCalls(id)
 		m.forgetMode(id)
@@ -1594,3 +1610,7 @@ func withPreamble(prompt, preamble string) string {
 	}
 	return prompt + "\n\n" + preamble
 }
+
+// afterDoneHook, for tests only, runs between an exited agent's done closing
+// and its cleanup: the window in which the same id can run again.
+var afterDoneHook func(sessionID string)
