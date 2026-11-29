@@ -1,5 +1,6 @@
 {
-  "_doc": "The MCP tools' contract (ADR-078, amended 2026-11-28): agents and their prompts call these names with these arguments and read these keys. TestMCPContract fails when a tool, an argument or an answer key here is removed, renamed or retyped, or when an argument becomes required. Additions pass: add them here once they ship. A rename is a new tool name; the old one stays.",
+  "_doc": "The MCP tools' contract (ADR-078, amended 2026-11-28): agents and their prompts call these names with these arguments and read these keys. TestMCPContract fails when a tool, an argument or an answer key here is removed, renamed or retyped, or when an argument becomes required. Additions pass: add them here once they ship. A rename is a new tool name; the old one stays. contract_version is server.go's ContractVersion, sent in initialize's serverInfo (ADR-116); docs/building-on-caprock.md's tool reference is generated from this file (TestIntegrationDocTools).",
+  "contract_version": 1,
   "tools": {
     "search_memories": {
       "input": {"query": "string", "project": "string", "limit": "integer"},

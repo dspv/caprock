@@ -32,6 +32,14 @@ import (
 // other with the newest.
 var protocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
+// ContractVersion is the version of Caprock's own contract on top of MCP:
+// the tool names, arguments and answer keys in testdata/contract.json
+// (ADR-116). It is sent as serverInfo.contract_version. It goes up only when
+// a deprecated tool, argument or key is finally removed, never for an
+// addition, so a consumer that checks it learns about a removal before it
+// reads a key that is gone.
+const ContractVersion = 1
+
 // maxLine bounds one incoming message. Requests are small; a client that
 // sends more is broken, and the line is answered with a parse error.
 const maxLine = 4 << 20
@@ -195,7 +203,7 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 		res := map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": s.Name, "title": "Caprock", "version": s.Version},
+			"serverInfo":      map[string]any{"name": s.Name, "title": "Caprock", "version": s.Version, "contract_version": ContractVersion},
 		}
 		if s.Instructions != "" {
 			res["instructions"] = s.Instructions

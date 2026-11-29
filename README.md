@@ -393,6 +393,10 @@ into a session, start or stop one, or change a setting. The tools, what each
 returns and what is redacted are in [`docs/mcp.md`](docs/mcp.md); Settings →
 *Use Caprock from your agents* has the commands with a copy button.
 
+**Building a product on Caprock?** The MCP tools, the pricing table and the
+relay are versioned contracts with a deprecation promise:
+[`docs/building-on-caprock.md`](docs/building-on-caprock.md).
+
 ## What it is
 
 Claude Code runs in a terminal. Caprock is the app that terminal lives in,
@@ -827,7 +831,10 @@ behind TLS and point the machine at it: `caprock remote on --relay
 wss://your.relay`. The phone's page can be yours too: build it with
 `cd ui && npx vite build --mode remote`, serve `ui/dist-remote/` over https,
 and add `--app https://your.page`. `relay/` holds the hosted relay, a
-Cloudflare Worker, and `relay/m/` the hosted page at m.caprock.dev.
+Cloudflare Worker, and `relay/m/` the hosted page at m.caprock.dev; either
+deploys to your own Cloudflare account with `npx wrangler deploy --env
+selfhost`. [`relay/README.md`](relay/README.md) has the steps and the
+protocol.
 
 ### From another of your computers
 
