@@ -119,9 +119,10 @@ load once a minute and keeps a week of it on this computer; it goes
 nowhere.
 
 **When your Mac is overloaded.** If memory ran short on 3 or more of the
-last 7 days and no computer is linked yet, a banner at the bottom says so
-and offers a ready server; *See how it works* shows the three steps and the
-two sizes, continues to the same payment, and links to caprock.dev/servers
+last 7 days and no computer is linked yet, a banner at the bottom says so,
+names the size that fits and the lowest price, and offers a ready server;
+**Get a ready server** opens a short dialog with the two sizes that
+continues to the same payment, and **How it works** opens caprock.dev/servers
 for how it works and the price compared. *Remind me later* hides it for
 three days, *Not now* for two weeks.
 Only at that moment, and at most once a week, Caprock asks caprock.dev —

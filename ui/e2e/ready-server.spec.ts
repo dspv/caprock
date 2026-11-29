@@ -2,8 +2,9 @@
  * A ready server's recommendation (ADR-114, amended 2026-11-29): Settings →
  * Computers → Get a ready server shows the period switch and the two sizes
  * side by side, the one this computer's week points to marked *Recommended for you* with its
- * measured reason; the overload banner opens How it works, whose Continue
- * makes the same order. It fits a phone's width without a sideways scroll.
+ * measured reason; the overload banner names the benefit, the reason and the
+ * price, and its Get a ready server opens a dialog whose Continue makes the
+ * same order. It fits a phone's width without a sideways scroll.
  *
  * The advice, the sizes and the order are answered at the page: nothing
  * reaches caprock.dev or Stripe.
@@ -16,7 +17,7 @@ const REASON = 'You usually run 6–8 agents at once, they held up to 14 GB toge
 const json = (b: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(b) })
 
 for (const width of [1440, 390]) {
-  test(`Get a ready server at ${width} px: two sizes, the recommended one marked; the banner opens how it works`, async ({ app, page }) => {
+  test(`Get a ready server at ${width} px: two sizes, the recommended one marked; the banner opens the order`, async ({ app, page }) => {
     test.setTimeout(60_000)
     const ordered: unknown[] = []
     await page.route(/\/v1\/machines\/server-advice$/, (r) => r.fulfill(json({
@@ -34,7 +35,7 @@ for (const width of [1440, 390]) {
     await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
     await page.getByRole('radio', { name: /This is where I work/ }).click()
 
-    await page.getByRole('button', { name: 'Get a ready server' }).click()
+    await page.locator('[data-ready-server-open]').click()
     const pick = page.locator('[data-ready-server="pick"]')
     await expect(pick.locator('[data-ready-server-reason]')).toHaveText(REASON)
     const big = pick.locator('[data-ready-server-size="48"]')
@@ -45,12 +46,16 @@ for (const width of [1440, 390]) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(over).toBeLessThanOrEqual(0)
 
-    // The banner: the measured reason, How it works, the same order.
+    // The banner: the benefit, the measured reason and the price, How it works, the same order.
     const banner = page.getByRole('region', { name: 'A ready server' })
     await expect(banner).toContainText(WHY)
-    await banner.getByRole('button', { name: 'See how it works' }).click()
+    await expect(banner).toContainText('Give your agents 48 GB')
+    await expect(banner).toContainText('From $39 a month, cancel any time.')
+    await expect(banner.getByRole('button', { name: 'How it works' })).toBeVisible()
+    await banner.getByRole('button', { name: 'Get a ready server' }).click()
     const dialog = page.getByRole('dialog', { name: 'A ready server' })
-    await expect(dialog.locator('[data-ready-offer-steps] li')).toHaveCount(3)
+    await expect(dialog.locator('[data-ready-offer-points] li')).toHaveCount(3)
+    await expect(dialog.getByRole('button', { name: /How it works and prices compared/ })).toBeVisible()
     await expect(dialog.locator('[data-ready-server-size="48"]')).toContainText('Recommended for you')
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(wide).toBeLessThanOrEqual(0)

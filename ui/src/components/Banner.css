@@ -91,6 +91,12 @@
   color: var(--color-fg);
 }
 .bn-btn[data-kind="ghost"]:hover { background: color-mix(in srgb, var(--bn-tone) 10%, transparent); filter: none; }
+.bn-btn[data-kind="tint"] {
+  border: 1px solid color-mix(in srgb, var(--bn-tone) 70%, var(--color-border));
+  background: color-mix(in srgb, var(--bn-tone) 16%, var(--color-panel));
+  color: var(--bn-ink);
+}
+.bn-btn[data-kind="tint"]:hover { background: color-mix(in srgb, var(--bn-tone) 24%, var(--color-panel)); filter: none; }
 .bn-link { font-size: 12.5px; color: var(--color-fg-muted); white-space: nowrap; }
 .bn-link:hover { color: var(--color-fg); text-decoration: underline; text-underline-offset: 2px; }
 .bn-x {

@@ -10,19 +10,28 @@
  *   is on its way, Settings → Computers' *Suggest a ready server when this
  *   Mac is overloaded* is on, and caprock.dev says ready servers are on
  *   sale (the daemon's gate, `internal/daemon/serveradvice.go`). It holds the
- *   one offer slot (lib/nudges.ts) and its small line is the measured reason
- *   alone (*Memory ran short on 4 of the last 7 days.*; owner, translated:
- *   "shorten the smallest text"). *Remind me later* is three days of silence
- *   (`ready-server-soon`), *Not now* two weeks (`ready-server-later`); the
- *   daemon keeps both and meanwhile does not even ask caprock.dev.
- * - **See how it works** opens the dialog, short and large (owner,
- *   translated: "the modal must be big, clear and short"): one headline,
- *   three steps of a few words each, the *Monthly | Yearly* switch and the
- *   two sizes with the one this computer's week points to marked, one big
- *   **Continue to payment · $39 a month** (it names the charge, the same
- *   order Get a ready server makes, `useServerOrder`), and *How it works,
- *   and prices compared* opening caprock.dev/servers in the browser. What
- *   Continue sends (rule 4) is one line under a small *What is sent*.
+ *   one offer slot (lib/nudges.ts). The owner on the first draft
+ *   (2026-11-30, translated): "the banner needs some benefit, some powerful
+ *   conversion element; 'How it works' should be a noticeable button — not
+ *   the main one, but noticeable". So the title is the benefit with the size
+ *   this computer's week points to (*Give your agents 48 GB and keep this Mac
+ *   fast*), the small line is the measured pain and the price hook (*Memory
+ *   ran short on 4 of the last 7 days. From $39 a month, cancel any time.*,
+ *   the price from the daemon's sizes, never typed), **Get a ready server**
+ *   opens the dialog at the sizes, **How it works** is a tinted button that
+ *   opens caprock.dev/servers in the browser, and *Remind me later* (three
+ *   days, `ready-server-soon`) and *Not now* (two weeks,
+ *   `ready-server-later`) stay quiet text; the daemon keeps both and
+ *   meanwhile does not even ask caprock.dev.
+ * - **The dialog** is short and large (owner, translated: "the modal must be
+ *   big, clear and short"): the same benefit as the headline, the measured
+ *   reason under it, three lines that answer the doubts (nothing to set up,
+ *   runs with the lid closed, cancel any time), the *Monthly | Yearly* switch
+ *   and the two sizes with the recommended one marked, one big **Continue to
+ *   payment · $59 a month** (it names the charge, the same order Get a ready
+ *   server makes, `useServerOrder`) and under it the outlined **How it works
+ *   and prices compared**. What Continue sends (rule 4) is one line under a
+ *   small *What is sent*.
  *
  * Never on a paired device (an order is made on the machine itself) and
  * never in the iOS app, which sells nothing (ADR-083).
@@ -30,10 +39,10 @@
 import { useState } from 'react'
 import { isPairedDevice } from '@/lib/api'
 import { isMacPlatform } from '@/lib/appmode'
-import { orderApi, type ServerAdvice } from '@/lib/machines'
+import { orderApi, serverPrice, type ServerAdvice, type ServerSize } from '@/lib/machines'
 import { useApi } from '@/lib/useApi'
 import { markAnswered, usePromptDue } from '@/lib/prompts'
-import { useNudgeSlot } from '@/lib/nudges'
+import { openExternal, useNudgeSlot } from '@/lib/nudges'
 import { sellsHere } from '@/native/platform'
 import { extTitle } from '@/lib/externalLinks'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
@@ -54,6 +63,21 @@ function thisOne(): string {
   return isMacPlatform() ? 'Mac' : 'computer'
 }
 
+/**
+ * The benefit, with the size this computer's week points to: "Give your
+ * agents 48 GB and keep this Mac fast"; without a recommendation, "a server".
+ */
+export function offerTitle(advice: ServerAdvice | undefined, here: string, sentences = false): string {
+  const gb = advice?.recommend && /^\d+$/.test(advice.recommend) ? `${advice.recommend} GB` : 'a server'
+  return sentences ? `Give your agents ${gb}. Keep this ${here} fast.` : `Give your agents ${gb} and keep this ${here} fast`
+}
+
+/** "From $39 a month": the cheapest size's monthly charge, as the daemon prices it. */
+export function fromPrice(sizes: readonly ServerSize[] | undefined): string {
+  const cheapest = [...(sizes ?? [])].sort((a, b) => a.price_usd - b.price_usd)[0]
+  return cheapest ? `From ${serverPrice(cheapest, 'month').charge}` : ''
+}
+
 export function ReadyServerStrip({ now = Date.now() }: { now?: number }) {
   const here = !isPairedDevice() && sellsHere()
   const later = usePromptDue('ready-server-later', now)
@@ -64,6 +88,9 @@ export function ReadyServerStrip({ now = Date.now() }: { now?: number }) {
   useOrdersEvent(advice.refresh)
   const [open, setOpen] = useState(false)
   const mine = useNudgeSlot('ready-server', here && offerShown(advice.data, due))
+  // The sizes, for the price hook: read only while the banner is up.
+  const sizes = useApi(() => orderApi.list(), [], { live: false, active: mine })
+  const from = fromPrice(sizes.data?.sizes)
   // One place in the tree for the dialog, banner or not, so an order made
   // in it (after which the banner goes) keeps the dialog and its Stripe line.
   return (
@@ -75,10 +102,14 @@ export function ReadyServerStrip({ now = Date.now() }: { now?: number }) {
           art="server"
           role="region"
           label="A ready server"
-          title={`Your agents have outgrown this ${thisOne()}`}
-          line={advice.data?.suggest_reason}
+          title={offerTitle(advice.data, thisOne())}
+          line={<>
+            <span data-ready-offer-why>{advice.data?.suggest_reason}</span>
+            {from && <> <b className="font-semibold text-fg" data-ready-offer-from>{from}</b>, cancel any time.</>}
+          </>}
           actions={<>
-            <BannerButton onClick={() => setOpen(true)} data-ready-offer-open>See how it works</BannerButton>
+            <BannerButton onClick={() => setOpen(true)} data-ready-offer-open>Get a ready server</BannerButton>
+            <BannerButton kind="tint" onClick={() => openExternal(HOW_IT_WORKS_URL)} title={extTitle('caprock.dev')} data-ready-offer-how>How it works</BannerButton>
             <BannerDismiss onClick={() => markAnswered('ready-server-soon', now)} title="Ask again in three days" data-ready-offer-soon>Remind me later</BannerDismiss>
             <BannerDismiss onClick={() => markAnswered('ready-server-later', now)} title="Hide this for two weeks" data-ready-offer-later>Not now</BannerDismiss>
           </>}
@@ -89,21 +120,25 @@ export function ReadyServerStrip({ now = Date.now() }: { now?: number }) {
   )
 }
 
-/** The three steps, a few words each. */
-export function offerSteps(here: string): string[] {
-  return ['Pay on Stripe', `It sets itself up and joins this ${here}`, `Your agents run there; this ${here} stays light`]
+/** The three doubts the dialog answers, a few words each. */
+export function offerPoints(here: string): string[] {
+  return [
+    `Nothing to set up: it installs everything and joins this ${here} by itself`,
+    `Your agents keep working with this ${here}’s lid closed`,
+    'Cancel any time; it runs to the end of what you paid',
+  ]
 }
 
-function Steps() {
+function Points() {
   return (
-    <ol className="m-0 grid min-w-0 list-none gap-2.5 p-0" data-ready-offer-steps>
-      {offerSteps(thisOne()).map((line, i) => (
-        <li key={line} className="flex min-w-0 items-center gap-3 text-[16px] leading-snug text-fg">
-          <span aria-hidden className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-accent text-[14px] font-semibold text-panel">{i + 1}</span>
+    <ul className="m-0 grid min-w-0 list-none gap-2 p-0" data-ready-offer-points>
+      {offerPoints(thisOne()).map((line) => (
+        <li key={line} className="flex min-w-0 items-start gap-2.5 text-[15px] leading-snug text-fg">
+          <span aria-hidden className="mt-[1px] flex h-5 w-5 flex-none items-center justify-center rounded-full bg-accent/20 text-[12px] font-bold text-accent">✓</span>
           <span className="min-w-0">{line}</span>
         </li>
       ))}
-    </ol>
+    </ul>
   )
 }
 
@@ -134,8 +169,9 @@ export function ReadyServerDialog({ advice, onClose }: { advice?: ServerAdvice; 
           <div className="min-w-0">
             <p className="m-0 font-mono text-[12px] uppercase tracking-[0.14em] text-accent">Ready server</p>
             <h2 className="m-0 mt-1.5 text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-fg">
-              {pay ? 'Finish paying on Stripe' : 'Give your agents a server of their own'}
+              {pay ? 'Finish paying on Stripe' : offerTitle(advice, thisOne(), true)}
             </h2>
+            {!pay && advice?.suggest_reason && <p className="m-0 mt-2 text-[15px] text-warn" data-ready-offer-why>{advice.suggest_reason}</p>}
           </div>
           <CloseButton onClick={onClose} className="-mr-2 -mt-1 ml-auto" />
         </header>
@@ -143,19 +179,19 @@ export function ReadyServerDialog({ advice, onClose }: { advice?: ServerAdvice; 
           ? <div className="px-7 pb-6 pt-4 text-[14px]"><FinishPaying pay={pay} /></div>
           : (
             <>
-              <div className="px-7 pt-5"><Steps /></div>
+              <div className="px-7 pt-5"><Points /></div>
               <div className="grid min-w-0 gap-3 px-7 pt-6">
                 {list.error && !list.data && <span role="alert" className="text-[13px] text-danger">Could not read the sizes: {list.error.message}</span>}
                 {sizes.length > 0 && <ServerSizes sizes={sizes} advice={advice} pick={pick} onPick={setSize} period={period} onPeriod={setPeriod} yearly={yearly} large />}
                 {err && <span role="alert" className="text-[13px] text-danger">{err}</span>}
               </div>
-              <div className="grid min-w-0 gap-3 px-7 pb-5 pt-6">
+              <div className="grid min-w-0 gap-2.5 px-7 pb-6 pt-6">
                 <button type="button" onClick={() => void order(pick, period)} disabled={busy || !pick} className="w-full rounded-md bg-accent px-4 py-3 text-[16px] font-semibold text-panel disabled:opacity-50" data-ready-offer-order title={extTitle('Stripe’s payment page')}>
                   {busy ? 'Preparing the order…' : continueLabel(picked, period)}
                 </button>
-                <a href={HOW_IT_WORKS_URL} target="_blank" rel="noreferrer" title={extTitle('caprock.dev')} className="justify-self-center text-[14px] text-accent hover:underline" data-ready-offer-site>
-                  How it works, and prices compared
-                </a>
+                <button type="button" onClick={() => openExternal(HOW_IT_WORKS_URL)} title={extTitle('caprock.dev')} className="w-full rounded-md border border-accent/60 bg-accent/10 px-4 py-2.5 text-[14.5px] font-semibold text-accent hover:bg-accent/15" data-ready-offer-site>
+                  How it works and prices compared ↗
+                </button>
               </div>
             </>
           )}

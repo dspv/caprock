@@ -338,8 +338,10 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   of the last 7 days, *Memory ran short on 4 of the last 7 days.*); the thresholds are in
   `advice.go` and `03-contracts.md` § *Which size, and the overload
   banner*. The screen always shows both sizes; the banner
-  (`components/ReadyServerOffer.tsx`; its dialog is short and large and
-  links to `caprock.dev/servers` for how it works and the price compared)
+  (`components/ReadyServerOffer.tsx`: the benefit with the recommended
+  size, the measured reason and the price hook, **Get a ready server**
+  opening a short, large dialog, and a tinted **How it works** opening
+  `caprock.dev/servers` for how it works and the price compared)
   shows only while servers are on sale,
   which the daemon asks caprock.dev with a bare `GET /api/server-order`
   only when the banner would otherwise show and at most once a week, the

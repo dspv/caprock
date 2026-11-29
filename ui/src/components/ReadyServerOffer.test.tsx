@@ -1,13 +1,16 @@
 /**
- * The ready server banner (ADR-114, amended 2026-11-29): only on the daemon's
- * yes, its small line the measured reason alone; See how it works is a short,
- * large dialog: three steps, the period switch and the two sizes with the
- * recommended one marked, the same order Get a ready server makes, and the
- * site page in the browser; Remind me later is three days, Not now two weeks.
+ * The ready server banner (ADR-114, amended 2026-11-29 and 2026-11-30): only
+ * on the daemon's yes; its title the benefit with the recommended size, its
+ * small line the measured reason and the price hook; Get a ready server opens
+ * a short, large dialog (three doubts answered, the period switch and the two
+ * sizes with the recommended one marked, the same order Get a ready server
+ * makes); How it works, a tinted button in the banner and an outlined one in
+ * the dialog, opens the site page in the browser; Remind me later is three
+ * days, Not now two weeks.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { HOW_IT_WORKS_URL, ReadyServerStrip, offerShown } from './ReadyServerOffer'
+import { HOW_IT_WORKS_URL, ReadyServerStrip, fromPrice, offerShown, offerTitle } from './ReadyServerOffer'
 import { orderApi, type ServerAdvice } from '@/lib/machines'
 import { resetPrompts } from '@/lib/prompts'
 import * as nudges from '@/lib/nudges'
@@ -29,21 +32,28 @@ const settle = () => new Promise((r) => setTimeout(r, 20))
 beforeEach(() => { resetPrompts(); nudges.resetNudgeSlots(); vi.restoreAllMocks() })
 
 describe('ReadyServerStrip', () => {
-  it('names the measured reason and opens how it works, ordering the recommended size', async () => {
+  it('names the benefit, the measured reason and the price; How it works opens the site; Get a ready server orders the recommended size', async () => {
     mock(YES)
     const order = vi.spyOn(orderApi, 'order').mockResolvedValue({ id: ID, size: '48', pay_url: `https://buy.stripe.com/x?client_reference_id=server-48-${ID}`, expires_at: 1 })
     const opened = vi.spyOn(nudges, 'openExternal').mockImplementation(() => {})
     render(<ReadyServerStrip now={NOW} />)
     const banner = await screen.findByRole('region', { name: 'A ready server' })
-    expect(banner.querySelector('.bn-line')!.textContent).toBe(WHY)
+    expect(banner.querySelector('.bn-title')!.textContent).toMatch(/^Give your agents 48 GB and keep this (Mac|computer) fast$/)
+    expect(banner.querySelector('[data-ready-offer-why]')!.textContent).toBe(WHY)
+    await waitFor(() => expect(banner.querySelector('.bn-line')!.textContent).toBe(`${WHY} From $39 a month, cancel any time.`))
     expect(banner.textContent).not.toMatch(/pilot|coming soon|not built/i)
-    fireEvent.click(within(banner).getByText('See how it works'))
+    // How it works: a visible second button, the site page in the browser.
+    const how = within(banner).getByRole('button', { name: 'How it works' })
+    expect(how.getAttribute('data-kind')).toBe('tint')
+    fireEvent.click(how)
+    expect(opened).toHaveBeenCalledWith(HOW_IT_WORKS_URL)
+    fireEvent.click(within(banner).getByRole('button', { name: 'Get a ready server' }))
     const dialog = await screen.findByRole('dialog', { name: 'A ready server' })
-    expect(dialog.querySelectorAll('[data-ready-offer-steps] li')).toHaveLength(3)
-    expect(dialog.querySelector('[data-ready-offer-steps]')!.textContent).toContain('Pay on Stripe')
-    const site = within(dialog).getByRole('link', { name: 'How it works, and prices compared' })
-    expect(site.getAttribute('href')).toBe(HOW_IT_WORKS_URL)
-    expect(site.getAttribute('target')).toBe('_blank')
+    expect(dialog.querySelector('h2')!.textContent).toMatch(/^Give your agents 48 GB\. Keep this (Mac|computer) fast\.$/)
+    expect(dialog.querySelectorAll('[data-ready-offer-points] li')).toHaveLength(3)
+    expect(dialog.querySelector('[data-ready-offer-points]')!.textContent).toContain('Cancel any time')
+    fireEvent.click(within(dialog).getByRole('button', { name: /How it works and prices compared/ }))
+    expect(opened).toHaveBeenLastCalledWith(HOW_IT_WORKS_URL)
     await within(dialog).findByText('Recommended for you')
     expect(dialog.querySelector('[data-ready-server-size="48"]')!.getAttribute('aria-checked')).toBe('true')
     expect(dialog.querySelector('[data-ready-server-size="24"]')!.textContent).toContain('$39 / month')
@@ -60,7 +70,13 @@ describe('ReadyServerStrip', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue to payment · $590 a year' }))
     await within(dialog).findByText('Finish paying on Stripe')
     expect(order).toHaveBeenCalledWith('48', 'year')
-    expect(opened).toHaveBeenCalledWith(`https://buy.stripe.com/x?client_reference_id=server-48-${ID}`)
+    expect(opened).toHaveBeenLastCalledWith(`https://buy.stripe.com/x?client_reference_id=server-48-${ID}`)
+  })
+
+  it('says a server, not a size, with too little history to recommend one', () => {
+    expect(offerTitle({ ...YES, recommend: undefined }, 'Mac')).toBe('Give your agents a server and keep this Mac fast')
+    expect(fromPrice(undefined)).toBe('')
+    expect(fromPrice([{ id: '48', memory: '48 GB', price_usd: 59 }, { id: '24', memory: '24 GB', price_usd: 39 }])).toBe('From $39 a month')
   })
 
   it('says nothing without the daemon’s yes', async () => {
