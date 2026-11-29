@@ -8,4 +8,4 @@ kind: Fixed
   are priced on the next start. OpenAI's healthcare configurations and
   Google's Genie 4 world model, which no agent Caprock watches runs, are now
   skipped by the daily pricing check instead of keeping its issue open.
-  Pricing table `2026-11-28.1`.
+  Pricing table `2026-11-29.2`.
