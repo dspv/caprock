@@ -79,6 +79,20 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — unreleased: a ready server installs Caprock and joins by itself (ADR-114)
+
+Settings → Computers → Add a computer → **Get a ready server** (24 GB $39,
+48 GB $59 a month): the daemon makes an order and a 24-hour key kept across
+restarts, registers the order and its setup script with caprock.dev, and
+opens Stripe; the site's webhook creates the Contabo server with that script
+as its user data and deletes it after the create; the laptop shows the
+order's progress until the server joins, then it is an ordinary computer
+with *stops on <date>* once cancelled. The blank server by email stays only
+for a payment without an order. Built and tested end to end against
+stand-ins (smoke test with a daemon restart); the site's `SERVERS_ENABLED`
+is off, and Contabo's handling of the user data and a real order are not
+yet seen. Site half: caprock-web `feat/ready-server-invisible`.
+
 ### 2026-11-29 — 0.204.0: one agent sees the fleet, Mail unsubscribes, recall on names only
 
 A minor release. Five read-only MCP tools let one agent see every session

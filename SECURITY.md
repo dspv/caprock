@@ -34,6 +34,15 @@ until you enable it, and each contacts exactly one host:
   the post's link shows it ([ADR-086](.ai/08-decisions.md)). A shared
   picture can be removed from caprock.dev under Settings → Privacy; the
   social site may keep the preview it already fetched.
+- **A ready server** (Settings → Computers → Get a ready server). When you
+  press **Continue to payment**, `caprock.dev` receives the order's number,
+  its size and the new server's setup script, which holds a one-time key
+  for it to join this computer; caprock.dev keeps the script encrypted until
+  the server is created and deletes it then. While the order is listed in
+  Settings, Caprock asks caprock.dev for its progress, by that number. Your
+  sessions and files never go there. The server itself is ours, on our
+  hosting account: we, and the hosting company, can read what is on it, as
+  with any server you rent ([ADR-114](.ai/08-decisions.md)).
 - **The voice model** (the desktop app on Windows and Linux) is downloaded
   from `huggingface.co` only when you press **Download voice model** in
   Settings → Voice input: one public file, from the whisper.cpp project's

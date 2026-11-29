@@ -201,6 +201,86 @@ export const serverApi = {
     call<ServerScript>('/v1/machines/server-script', { method: 'POST', body: JSON.stringify({ ssh_key: sshKey }) }),
 }
 
+/** A ready server Caprock sells (ADR-114), with its Stripe price, US dollars a month. */
+export interface ServerSize {
+  id: string
+  memory: string
+  price_usd: number
+}
+
+/**
+ * One ready server ordered here, as `GET /v1/machines/server-orders` says it
+ * stands: caprock.dev's status, or `joined` once it joined, `key_lost` once
+ * its key stopped waiting before it could.
+ */
+export interface ServerOrder {
+  id: string
+  size: string
+  status: 'waiting_payment' | 'creating' | 'booting' | 'running' | 'failed' | 'stopped' | 'unknown' | 'joined' | 'expired' | 'key_lost'
+  reason?: string
+  /** Unix seconds: the subscription is cancelled and the server stops then. */
+  stops_at?: number
+  /** The computer that joined, as `GET /v1/machines` lists it. */
+  machine?: string
+  created_at: number
+  expires_at: number
+  /** The Stripe payment link, while the order waits for its payment. */
+  pay_url?: string
+  /** caprock.dev could not be read just now. */
+  read_error?: string
+}
+
+export interface ServerOrderList {
+  sizes: ServerSize[]
+  orders: ServerOrder[]
+}
+
+/** `POST /v1/machines/server-order`'s answer. Never the key or the script. */
+export interface ServerOrderMade {
+  id: string
+  size: string
+  pay_url: string
+  expires_at: number
+}
+
+export const orderApi = {
+  list: () => call<ServerOrderList>('/v1/machines/server-orders'),
+  /** Makes the order and its key here, registers it with caprock.dev and answers its Stripe payment link. */
+  order: (size: string) => call<ServerOrderMade>('/v1/machines/server-order', { method: 'POST', body: JSON.stringify({ size }) }),
+  /** Withdraws an unpaid order, or takes a finished one off the list. */
+  drop: (id: string) => call<{ dropped: boolean }>(`/v1/machines/server-orders/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
+}
+
+/** Said on window when an order was made or dropped here, so the Computers list re-reads at once. */
+export const ORDERS_EVENT = 'caprock:server-orders'
+
+/** The statuses of an order still on its way to joining: the list is read every few seconds while one is. */
+export function preparing(o: Pick<ServerOrder, 'status'>): boolean {
+  return o.status === 'waiting_payment' || o.status === 'creating' || o.status === 'booting' || o.status === 'running' || o.status === 'unknown'
+}
+
+/** What a ready server's row says while it is on its way, or after it went wrong. */
+export function orderLine(o: ServerOrder): string {
+  switch (o.status) {
+    case 'waiting_payment':
+    case 'unknown':
+      return 'Waiting for your payment: finish it on the Stripe page that opened.'
+    case 'creating': return 'Paid. Your server is being created…'
+    case 'booting': return 'Your server is starting…'
+    case 'running': return 'Your server is up and installing Caprock. It joins here by itself in a few minutes.'
+    case 'failed': return `The server could not be prepared${o.reason ? `: ${o.reason}` : ''}. We were told and will write to you.`
+    case 'stopped': return 'This server was stopped: its subscription ended.'
+    case 'key_lost': return 'This computer no longer holds the key the server joins with, so it cannot join here. Write to hi@caprock.dev and we will sort it out.'
+    case 'expired': return 'This order was never paid, and its key has expired.'
+    case 'joined': return 'Joined.'
+  }
+}
+
+/** "December 3, 2026", local time, for a unix-seconds date. */
+export function stopsOn(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+}
+
 /** The systems the setup script supports, as the screen says it (internal/serverscript). */
 export const SERVER_SYSTEMS = 'For the Debian family (Debian, Ubuntu, Kali and the systems built on them) or the Red Hat family (Fedora, Rocky Linux, AlmaLinux, CentOS Stream, RHEL)'
 

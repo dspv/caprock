@@ -1,0 +1,189 @@
+/**
+ * Get a ready server (ADR-114): beside *Add with a key* and *New server* in
+ * *Add a computer*. Caprock sells the server; nothing about connecting it is
+ * the buyer's job.
+ *
+ * - **Get a ready server** opens the panel: the two sizes with their Stripe
+ *   prices (from `GET /v1/machines/server-orders`, which names them), what
+ *   the server gets, and what this click sends to caprock.dev (rule 4).
+ * - **Continue to payment** is `POST /v1/machines/server-order`: the daemon
+ *   makes an order id and a key that lives 24 hours, registers the order
+ *   with caprock.dev and answers the Stripe payment link, which opens in the
+ *   browser. The panel then says the server shows up in Connected computers.
+ *
+ * `ServerOrderRows` are those rows: one per order on its way (paid, being
+ * created, booting, installing Caprock), or one that went wrong; once the
+ * server joins it is an ordinary computer row, with *stops on <date>* if its
+ * subscription was cancelled (`orderStops`).
+ */
+import { useEffect, useState } from 'react'
+import { errText, ApiError } from '@/lib/api'
+import { orderApi, orderLine, ORDERS_EVENT, preparing, stopsOn, type ServerOrder, type ServerSize } from '@/lib/machines'
+import { openExternal } from '@/lib/nudges'
+import { extTitle } from '@/lib/externalLinks'
+
+/** What a failed order means, for a person. */
+export function orderError(e: unknown): string {
+  if (!(e instanceof ApiError)) return errText(e)
+  const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
+  switch (e.status) {
+    case 503: return 'Ready servers are not on sale yet. New server → I’ll create it at a provider sets one up on your own account meanwhile.'
+    case 409: return msg
+    case 502: return `Could not start the order: ${msg}. Try again in a minute.`
+  }
+  return msg
+}
+
+/** "$39 a month", from the Stripe price the daemon names. */
+export function priceLine(s: ServerSize): string {
+  return `$${s.price_usd} a month`
+}
+
+export function ReadyServer({ sizes, onOrdered }: { sizes: ServerSize[]; onOrdered: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [size, setSize] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [pay, setPay] = useState('')
+  const pick = size || sizes[0]?.id || ''
+
+  const order = async () => {
+    if (!pick) return
+    setBusy(true)
+    setErr('')
+    try {
+      const made = await orderApi.order(pick)
+      setPay(made.pay_url)
+      openExternal(made.pay_url)
+      window.dispatchEvent(new Event(ORDERS_EVENT))
+      onOrdered()
+    } catch (e) {
+      setErr(orderError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const close = () => { setOpen(false); setPay(''); setErr('') }
+
+  if (!open) {
+    return (
+      <div className="grid min-w-0 gap-1.5" data-ready-server="closed">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setOpen(true)} className="shrink-0 rounded-sm border border-border-strong px-3 py-1.5 text-[13px] font-medium text-fg hover:border-accent" data-ready-server-open>
+            Get a ready server
+          </button>
+          <span className="text-[12.5px] text-fg-muted">A server from Caprock, set up and linked here by itself: you only pay.</span>
+        </span>
+      </div>
+    )
+  }
+
+  if (pay) {
+    return (
+      <div className="grid min-w-0 gap-2 rounded-md border border-border bg-panel-2 px-3 py-2.5" data-ready-server="paying">
+        <span className="text-[13px] font-medium text-fg">Finish paying on Stripe</span>
+        <span className="text-[12.5px] text-fg-muted">
+          The payment page opened in your browser{' '}
+          (<a href={pay} target="_blank" rel="noreferrer" title={extTitle('Stripe’s payment page for this order')} className="text-accent hover:underline" data-ready-server-pay>open it again</a>).
+          Once you have paid, the server appears under Connected computers, is created, installs Caprock and joins this computer by itself.
+          Your Mac or PC can sleep meanwhile: the server keeps trying to join for 24 hours.
+        </span>
+        <span><button type="button" onClick={close} className="text-[12.5px] text-fg-faint underline hover:text-fg">Close</button></span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2.5 rounded-md border border-border bg-panel-2 px-3 py-2.5" data-ready-server="pick">
+      <span className="text-[13px] font-medium text-fg">Get a ready server</span>
+      <div role="radiogroup" aria-label="Server size" className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2" data-ready-server-sizes>
+        {sizes.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            role="radio"
+            aria-checked={pick === s.id}
+            onClick={() => setSize(s.id)}
+            data-ready-server-size={s.id}
+            className={`grid min-w-0 gap-0.5 rounded-md border px-3 py-2 text-left ${pick === s.id ? 'border-accent bg-accent/10' : 'border-border hover:border-border-strong'}`}
+          >
+            <b className="font-semibold text-fg">{s.memory} of memory</b>
+            <span className="num text-[12.5px] text-fg-muted">{priceLine(s)}</span>
+          </button>
+        ))}
+      </div>
+      <span className="text-[12.5px] text-fg-muted">
+        An Ubuntu server in the EU, billed monthly. It is set up the way New server sets one up — Git, Node.js, Claude Code, Codex, a headless Chromium,
+        Caprock at this computer&apos;s version, a firewall that admits nothing inbound and no SSH login — and joins this computer by itself. Then you sign in to your agents there from here.
+      </span>
+      <span className="text-[12px] text-fg-muted" data-ready-server-sends>
+        Continue sends caprock.dev the size, an order number and the server&apos;s setup script with a one-time key inside; caprock.dev keeps the script encrypted until your server is
+        created and deletes it then. Your sessions and files never go there. Whoever runs the server — us, and the hosting company, as with any server — can read what is on it.
+      </span>
+      {err && <span role="alert" className="text-[12.5px] text-danger">{err}</span>}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <button type="button" onClick={() => void order()} disabled={busy || !pick} className="shrink-0 rounded-sm bg-accent px-3 py-1.5 text-[13px] font-medium text-panel disabled:opacity-50" data-ready-server-order {...{ title: extTitle('Stripe’s payment page') }}>
+          {busy ? 'Preparing the order…' : 'Continue to payment'}
+        </button>
+        <button type="button" onClick={close} className="text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
+      </span>
+    </div>
+  )
+}
+
+/** The stop date of the server that joined as `machine`, if its subscription was cancelled. */
+export function orderStops(orders: readonly ServerOrder[] | undefined, machine: string): number | undefined {
+  return orders?.find((o) => o.machine === machine && o.status === 'joined')?.stops_at || undefined
+}
+
+/** The orders that get a row of their own: every one but those joined (they are computer rows) and expired ones. */
+export function orderRows(orders: readonly ServerOrder[] | undefined): ServerOrder[] {
+  return (orders ?? []).filter((o) => o.status !== 'joined' && o.status !== 'expired')
+}
+
+export function ServerOrderRows({ orders, onChanged }: { orders: readonly ServerOrder[]; onChanged: () => void }) {
+  return <>{orderRows(orders).map((o) => <OrderRow key={o.id} o={o} onChanged={onChanged} />)}</>
+}
+
+function OrderRow({ o, onChanged }: { o: ServerOrder; onChanged: () => void }) {
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const going = preparing(o)
+  const unpaid = o.status === 'waiting_payment' || o.status === 'unknown'
+  const drop = async () => {
+    setBusy(true)
+    try { await orderApi.drop(o.id); onChanged() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+  }
+  const dot = going ? 'bg-warn' : o.status === 'stopped' ? 'bg-fg-faint' : 'bg-danger'
+  return (
+    <li data-server-order={o.id} data-status={o.status} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border px-3 py-2">
+      <span className="grid min-w-0 flex-1 basis-56 gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${dot} ${going ? 'animate-pulse' : ''}`} />
+          <span className="font-medium text-fg">{going ? 'Your server is being prepared' : 'Your ready server'}</span>
+          <span className="text-[12px] text-fg-muted">· {o.size} GB</span>
+        </span>
+        <span role="status" className="text-[12.5px] text-fg-muted" data-server-order-line>{orderLine(o)}</span>
+        {o.stops_at ? <span className="text-[12px] text-warn" data-server-order-stops>Stops on {stopsOn(o.stops_at)}.</span> : null}
+        {o.read_error && <span className="text-[12px] text-fg-faint">caprock.dev did not answer just now; this is what it said last.</span>}
+        {err && <span role="alert" className="text-[12px] text-danger">{err}</span>}
+      </span>
+      {unpaid && o.pay_url && (
+        <a href={o.pay_url} target="_blank" rel="noreferrer" title={extTitle('Stripe’s payment page for this order')} className="shrink-0 text-[12px] text-accent hover:underline" data-server-order-pay>Pay</a>
+      )}
+      {(unpaid || !going) && (
+        <button type="button" onClick={() => void drop()} disabled={busy} className="shrink-0 rounded-sm border border-border px-2 py-1 text-[12px] text-fg-muted disabled:opacity-50" data-server-order-drop>
+          {unpaid ? 'Cancel' : 'Dismiss'}
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** Re-reads `refresh` whenever an order is made or dropped on this page. */
+export function useOrdersEvent(refresh: () => void) {
+  useEffect(() => {
+    window.addEventListener(ORDERS_EVENT, refresh)
+    return () => window.removeEventListener(ORDERS_EVENT, refresh)
+  }, [refresh])
+}

@@ -9135,6 +9135,14 @@ and an ordinary key withdraw each other), five wrong secrets burn it, kept
 only as a hash in memory, and the laptop's Caprock must be running and
 online while it is open.
 
+*Amended 2026-11-29 — a ready server's key
+([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself)).*
+A key made for a server bought from Caprock lives 24 hours, on a desk of its
+own (it neither withdraws nor is withdrawn by the other kinds), and is kept
+across the daemon's restarts as its rendezvous identity and the secret's
+hash, in a 0600 file, until the server joins or it expires. One use and five
+wrong secrets still hold.
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the
@@ -9401,6 +9409,14 @@ open as `RISK-12`):
 **Revisit if** Anthropic's terms stop allowing a user's own sign-in on a
 hosted machine, a provider's API stops taking user data, or the owner wants
 the managed, paid server.
+
+*Amended 2026-11-29 — a ready server
+([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself)).*
+Caprock now sells a server (on its own Contabo account) and installs itself
+on it: *What this is not* and the rejected *server we run and resell* hold
+for the bring-your-own paths above, not for **Get a ready server**, whose
+setup script passes through caprock.dev sealed and is deleted after the
+create.
 
 ## ADR-110 — Talks: agents speak for two people
 
@@ -10029,3 +10045,172 @@ the CLI will not print (glab with `use_keyring`), the owner wants Claude
 Code's or Codex's sign-in carried too (their credentials sit in the macOS
 Keychain, which Caprock never reads), or a team account must not reach a
 personal server.
+
+## ADR-114 — A ready server Caprock sells installs Caprock and joins the buyer's by itself
+
+**Date:** 2026-11-29 · **Status:** accepted (the owner's ask of 2026-11-29;
+the shape decided without him under his standing rule; the rule 4 sentence
+waits for his wording, below). Amends
+[ADR-109](#adr-109--a-server-in-one-click-on-the-users-own-provider-account)
+(its *What this is not* and its rejected *server we run and resell*: Caprock
+now sells one, and installs itself on it) and
+[ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)
+(a key for such a server lives 24 hours and is kept, as a hash, across
+restarts). Replaces the resale rule of 2026-11-28 — *we email a blank
+server's address and root password, and the buyer uses I already have a
+server* — which stays only as the fallback for a payment made without an
+order. Fulfilment is on the site (caprock-web `docs/servers.md`,
+`functions/_lib/servers/`). Contract: [03-contracts.md § Other
+computers](03-contracts.md), *A ready server*. Build plan:
+[26-server.md § A ready server](26-server.md#a-ready-server).
+
+**Context.** The owner (2026-11-29, translated): "When we sell the server,
+everything must be seamless; the user should not even see this connecting
+and that crap." The resale shipped on 2026-11-28 bought the buyer a blank
+Contabo server and emailed its address and root password; the buyer then
+opened New server → *I already have a server*, typed both, and ran ssh. That
+is four screens, a password in an inbox and a terminal for a person who has
+just paid us not to do any of it.
+
+**The decision.**
+
+- **Where.** Settings → Computers → *Add a computer* → **Get a ready
+  server**, beside *Add with a key* and *New server*. Two sizes, 24 GB and
+  48 GB of memory, at their Stripe prices ($39 and $59 a month, the prices
+  the owner set on the products on 2026-11-28; `serverorder.Sizes`, the
+  one place the app holds them, read by the screen from `GET
+  /v1/machines/server-orders`).
+- **The click makes the order on the laptop.** The daemon makes an order id
+  (128 random bits) and a server key on a join desk of its own, open for
+  **24 hours** — the checkout, the create, the boot and the install all
+  happen inside it, and the laptop may sleep meanwhile. It renders New
+  server's setup script with that key inside, for a ready server: SSH
+  stopped (nobody logs in to it over SSH; the way in is Caprock), and the
+  join retried every 30 s for those 24 hours instead of three times, so a
+  laptop asleep or offline when the server boots is waited for.
+- **It registers the order with caprock.dev, then opens Stripe.** `POST
+  https://caprock.dev/api/server-order` with exactly `{order_id, size,
+  setup}`. caprock.dev keeps the script AES-256-GCM sealed under a secret
+  that is not in its store, bound to the order id, expiring by itself after
+  25 hours unpaid, and answers the Stripe payment link for the size with
+  `client_reference_id=server-<size>-<order id>`; the daemon holds that link
+  to Stripe's hosts and to this order before the screen opens it.
+  - *The script, not only the key.* The spec of the ask said `join_key`.
+    The script travels instead because it is what the server must run: the
+    laptop already writes it with the release's checksums and the signing
+    key it checks (ADR-109 P1), and a second copy of the script in the
+    site's code would drift from the product's. The key is inside it either
+    way, and the site checks the script is Caprock's ready-server script
+    (its header, one key, SSH off, the 24-hour join, the archive from
+    GitHub releases) before keeping it.
+- **The payment creates the server with that script.** The Stripe webhook
+  matches the order by its reference, creates the Contabo instance with the
+  script as cloud-init user data (a `#cloud-config` that writes it to
+  `/root/caprock-setup.sh`, runs it once as root and removes it), gives it a
+  random root password that nobody keeps (Contabo's create needs one), and
+  deletes the sealed script from its store right after the create, whether
+  the create worked or not. No email with an address or a password goes to
+  the buyer.
+- **The laptop shows the progress, then the server is a computer.** While
+  an order is on its way, Connected computers shows a row *Your server is
+  being prepared* — waiting for your payment, being created, starting, up
+  and installing Caprock — read from `GET
+  https://caprock.dev/api/server-order/<order id>` every few seconds while
+  the Computers screen is open. When the server joins with the key it is
+  just another computer: what follows (git identity, the GitHub and GitLab
+  sign-ins carried over, the agents' own sign-ins as the only Needs-you
+  items) is the automatic setup built on `feat/seamless-remote-setup`, not
+  this ADR. A failure shows a plain line (the site never passes Contabo's
+  text on) and the owner is told on Telegram.
+- **Cancel and the end stay as built** (2026-11-28): the warning email
+  three days before the stop, the stop when Stripe ends the subscription,
+  then the cancel at Contabo, never a delete. The server's row adds *stops
+  on <date>* once the subscription is set to end, from the same status.
+- **The key survives a restart.** A server that boots while the laptop's
+  Caprock is updating or the laptop rebooting must still find its key. The
+  order's key is kept in `<data dir>/server-orders.json` (0600) as
+  `peers.KeptJoinKey`: the rendezvous identity made for that key alone, the
+  SHA-256 of its secret — never the secret, so the key cannot be rebuilt
+  from the file — and the relay; the daemon reopens it at start until the
+  server joins or the 24 hours end, then drops it. This narrows ADR-108's
+  *kept only as a hash in memory* for this one kind of key: the hash is on
+  disk, beside the machine's own relay keys (`remote.json`), which are as
+  sensitive.
+- **The fallback.** A payment for a server that carries no order id (a link
+  opened by hand) gets the old path: a blank server, the address and
+  password by email, *I already have a server*. An order id whose script is
+  not there (never registered, unpaid for 25 hours, already used) buys
+  nothing and the owner is told.
+- **Off until switched on.** With the site's `SERVERS_ENABLED` off, a
+  secret missing or no payment link set for the size, the registration is
+  refused and the screen says ready servers are not on sale yet; nobody
+  pays for a server that would not be made by itself.
+
+**What caprock.dev learns.** The order id, the size, and the setup script —
+which holds the version, the release's checksums and the join key — sealed,
+from the click until the server is created. Then what Stripe and Contabo
+already tell it: the subscription, the buyer's email, the instance. Never a
+session, file, prompt or anything the buyer's agents write: the server's
+Caprock speaks only to the buyer's, through the relay, end to end encrypted
+(ADR-058). The status answer names no email, no address and no Contabo text;
+the order id, unguessable, is the only thing that reads it.
+
+**Security, in one place.**
+
+- *The join key passes through us.* Whoever reads it before it is spent can
+  link *their* computer as one the buyer's Caprock reaches, and gets nothing
+  on the buyer's computers (ADR-108's threat model). It is sealed at rest on
+  the site, deleted after the create, never in a log, Telegram line or
+  status answer, and spent within minutes of the boot.
+- *The provider keeps the user data*, and any process on the server can
+  read it from the metadata service (ADR-109's line, unchanged): by then
+  the key is spent.
+- *We run the server.* Unlike ADR-109's bring-your-own server, this one is
+  on our Contabo account: we, and Contabo as any host, can read what is on
+  it, including the agents' sign-ins written there. The screen says so
+  before the payment. Its root password is random and kept nowhere, SSH is
+  off and nothing listens inbound, so neither we nor anyone else has a way
+  in but the provider's console and its password reset.
+- *A forged registration* (someone posting a script of their own and
+  paying for it) runs that script on a server they paid for, on our
+  account: the site takes only Caprock's ready-server script downloading
+  Caprock from its GitHub releases, ten registrations per address an hour.
+
+**Rule 4.** A new outbound call, on the user's click only: registering the
+order (order id, size, the setup script) with caprock.dev, then reading that
+order's status while it is listed. The rendezvous waits at the user's own
+relay, as any join key's. CLAUDE.md rule 4 and its copy in
+[00-index.md](00-index.md) name it in this commit, in the wording below;
+the owner confirmed this wording on 2026-11-29:
+
+> And a ready server, only on the user's click in Settings → Computers →
+> Get a ready server: caprock.dev receives the order's number, its size and
+> the new server's setup script with a one-time key inside, keeps the
+> script encrypted until the server is created and deletes it then, and is
+> asked that order's progress while it is listed — never a session, file or
+> prompt (ADR-114).
+
+**Alternatives rejected.**
+
+- *The email with the address and password* (the 2026-11-28 rule): the
+  owner's point exactly; kept as the fallback only.
+- *The join key alone through the site, the script written there*: a second
+  copy of the setup script, in another language, in another repository,
+  that drifts from the product's on the first change.
+- *The server fetching its key from the site at boot*: the key would have to
+  stay on the site until the server asks, and the server would need a
+  credential to ask with; passing the key in the user data and deleting it
+  after the create keeps it there for minutes.
+- *A key valid for 60 minutes, as New server's*: a checkout left open over
+  lunch, or a create in a queue, would leave a paid server that can never
+  join.
+- *Keeping the key in memory only, as Talks' day-long keys*: a laptop
+  update during the checkout would strand a paid server.
+
+**Not done here.** What runs on the server after it joins
+(`feat/seamless-remote-setup`). Choosing the region or the image. More
+sizes. A cancel button in Caprock (the subscription is Stripe's).
+
+**Revisit if** Contabo stops running cloud-init user data, the owner wants
+the buyer to pick a region, or a second ready-server order at once is
+asked for.
