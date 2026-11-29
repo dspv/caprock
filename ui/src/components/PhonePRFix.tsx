@@ -72,7 +72,7 @@ export function PhonePRFix({ sessionId, s, why, number, initial, pull = 0 }: Pho
     sessionId, s, canControl, connected: ci?.connected ?? (initial ? true : undefined), why,
     onToast: setSaid,
     // The phone starts it as New agent does: POST /v1/agents, under home.
-    onStartAgent: async (req: SpawnRequest) => { await api.spawn(req) },
+    onStartAgent: async (req: SpawnRequest) => (await api.spawn(req)).session_id,
     runsOf: (x) => (ci?.pr?.number === x.number ? ci.ci?.runs : undefined),
     onDone: () => { clearTimeout(timer.current); timer.current = setTimeout(() => setAgain((n) => n + 1), AGAIN_MS) },
   })

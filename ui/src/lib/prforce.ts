@@ -10,6 +10,7 @@ import { ApiError, type SessionPRLive, type SessionSummary } from './api'
 import type { PullRequest } from './github'
 import type { Dot } from './sidebar'
 import { sessionTitle } from './sidebar'
+import { sessionHealth } from './sessionLabels'
 
 /** One word on the row, coloured: what stands between the PR and a merge. */
 export type PRChipWord = 'conflict' | 'behind' | 'review' | 'draft'
@@ -176,12 +177,15 @@ function pushLine(pr: Pick<PullRequest, 'branch'>, fresh: boolean): string {
 /**
  * The message Fix conflict with agent sends: merge the base in, resolve,
  * check, push. `fresh` is a new worktree at the PR's head, whose local
- * branch is not the PR's: the push names the remote branch.
+ * branch is not the PR's: the push names the remote branch. `elsewhere` is
+ * a session whose checkout is on another branch: it is told to move first.
  */
-export function fixConflictMessage(pr: Pick<PullRequest, 'number' | 'title' | 'url' | 'base' | 'branch'>, fresh = false): string {
+export function fixConflictMessage(pr: Pick<PullRequest, 'number' | 'title' | 'url' | 'base' | 'branch'>, fresh = false, elsewhere = false): string {
   const base = pr.base || 'main'
   return [
     `Pull request #${pr.number}${pr.title ? ` "${pr.title}"` : ''} (${pr.url}) has merge conflicts with ${base}.`,
+    // Sent to the session in front, whose checkout may be on another branch.
+    ...(elsewhere && pr.branch ? [`Work on its branch, ${pr.branch}: switch to the checkout that has it (git worktree list), or check it out, before merging.`] : []),
     `Fetch, then merge origin/${base} into this branch (git fetch origin && git merge origin/${base}), resolve the conflicts keeping both sides' intent, run the project's checks, and commit the merge.`,
     pushLine(pr, fresh),
   ].join('\n')
@@ -222,23 +226,49 @@ export interface PRProgress {
   at: number
   /** The head when it began: an update or the agent's push moves it. */
   head?: string
+  /** An agent's fix: what it was asked to fix. */
+  problem?: 'conflict' | 'ci'
+  /** An agent's fix: the checks' state when it was asked; a re-run changes it. */
+  checks?: string
+  /** An agent's fix: the session it went to, when known (typed into, or the one started). */
+  to?: string
 }
 
 /** How long a progress line stays at most when nothing tells it is done. */
 export const PROGRESS_MAX_MS = 4 * 60_000
 
+/** How long a fix's agent may be unlisted, or not yet at work, before its progress line goes. */
+export const AGENT_GRACE_MS = 30_000
+
 /**
  * Whether a progress line still stands: a re-run until the checks run again,
- * an update until the head moves, an agent while it works on the branch or
- * until its push moves the head; any after PROGRESS_MAX_MS.
+ * an update until the head moves; any after PROGRESS_MAX_MS. An agent's fix
+ * while the problem it was asked about is still there — the head unmoved,
+ * the conflict not gone, the checks not re-run — and its agent is alive and
+ * at work (owner, 2026-11-29, translated: "it still says 'agent fixing…'
+ * although I already closed that session"). `to` is that agent as the
+ * sessions list has it: null when it is not listed (closed), undefined when
+ * the fix did not record one or no list is at hand — then any agent on the
+ * branch at work keeps it. An unlisted or idle agent is given AGENT_GRACE_MS
+ * to show up and start.
  */
-export function progressStands(g: PRProgress, p: SessionPRLive, agents: PRAgent[], now: number): boolean {
+export function progressStands(g: PRProgress, p: SessionPRLive, agents: PRAgent[], now: number, to?: SessionSummary | null): boolean {
   if (now - g.at > PROGRESS_MAX_MS) return false
   const live = p.live
   if (!live) return true
   const moved = !!g.head && live.head_sha !== g.head
   if (g.kind === 'rerun') return live.checks.state !== 'pending' || now - g.at < 5_000
   if (g.kind === 'update') return !moved
-  // An agent: until it pushed, or it settled after having worked.
-  return !moved && (now - g.at < 30_000 || agents.some((a) => a.word === 'fixing'))
+  // An agent: until it pushed, the problem went, or its session did.
+  if (moved || live.state !== 'open') return false
+  if (g.problem === 'conflict' && !hasConflict(p)) return false
+  if (g.problem === 'ci' && g.checks !== undefined && live.checks.state !== g.checks) return false
+  const young = now - g.at < AGENT_GRACE_MS
+  if (g.to && to !== undefined) {
+    if (to === null) return young
+    if (to.status === 'ended' || to.detached) return false
+    const h = sessionHealth(to)
+    return young || h === 'working' || h === 'looping'
+  }
+  return young || agents.some((a) => a.word === 'fixing')
 }

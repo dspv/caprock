@@ -2373,6 +2373,7 @@ export function AppShell() {
       const { session_id } = await api.spawn(req)
       openTab({ kind: 'session', sessionId: session_id }, projectOfSession(of)?.project.id ?? activeProjectId, title)
       data.refresh()
+      return session_id
     },
     onToast: setToast,
     onBack: pipelineBack,
