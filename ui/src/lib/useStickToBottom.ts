@@ -14,8 +14,19 @@
  * - **A pill, not a jump.** Away from the edge, `newCount` says how many rows
  *   arrived; `jump()` goes to the edge and resumes following.
  *
+ * - **Only the reader leaves the edge.** A scroll event that finds the view
+ *   off the edge while it has not moved away from it — the box got shorter
+ *   (a keyboard rising, eased over a quarter second), a row grew between the
+ *   correction and the event — is the content's doing, not the reader's: the
+ *   view stays following and catches up. Before this, an eased keyboard left
+ *   the phone's chat 100 px short of the bottom, no longer following, and the
+ *   long reply after it was never shown (2026-11-29).
+ *
  * The correction runs from a MutationObserver, which fires after the DOM
- * changes and before the frame is painted, so a shift is never drawn.
+ * changes and before the frame is painted, so a shift is never drawn, and
+ * from a ResizeObserver on the container and on each of its rows: a row that
+ * grows by layout alone — a picture loading, a font arriving, a style that
+ * changes — changes no node the MutationObserver sees.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -69,6 +80,15 @@ export function findAnchor(el: HTMLElement): Anchor | undefined {
   return undefined
 }
 
+/**
+ * Whether a scroll of `dy` px (scrollTop now less scrollTop before) went away
+ * from the edge: up from the bottom, down from the top. Sub-pixel noise does
+ * not count.
+ */
+export function movedAway(dy: number, edge: LiveEdge): boolean {
+  return edge === 'bottom' ? dy < -0.5 : dy > 0.5
+}
+
 /** Scroll so the edge is in view. */
 export function scrollToEdge(el: HTMLElement, edge: LiveEdge): void {
   el.scrollTop = edge === 'bottom' ? el.scrollHeight : 0
@@ -85,8 +105,11 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
 
   const ref = useCallback((el: HTMLElement | null) => setNode(el), [])
 
+  /** Where the view was when last remembered: a scroll that left the edge moved from here. */
+  const lastTop = useRef(0)
   const remember = useCallback((el: HTMLElement) => {
     anchor.current = findAnchor(el)
+    lastTop.current = el.scrollTop
   }, [])
 
   useEffect(() => {
@@ -102,7 +125,11 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
 
     const onScroll = () => {
       const at = edgeDistance(node, edge) <= FOLLOW_SLACK_PX
-      if (at !== following.current) {
+      if (following.current && !at && !movedAway(node.scrollTop - lastTop.current, edge)) {
+        // Off the edge, but not by scrolling: the content or the box changed
+        // under a view that follows. Catch up instead of letting go.
+        scrollToEdge(node, edge)
+      } else if (at !== following.current) {
         following.current = at
         setAtEdge(at)
         if (!at) setLeftAt(totalRef.current)
@@ -110,7 +137,17 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
       remember(node)
     }
 
+    // The rows themselves, so one growing by layout is a change too.
+    const rows = new Set<Element>()
+    let ro: ResizeObserver | undefined
+    const watchRows = () => {
+      if (!ro) return
+      for (const r of rows) if (r.parentElement !== node) { ro.unobserve(r); rows.delete(r) }
+      for (const r of Array.from(node.children)) if (!rows.has(r)) { ro.observe(r, { box: 'border-box' }); rows.add(r) }
+    }
+
     const restore = () => {
+      watchRows()
       if (following.current) {
         scrollToEdge(node, edge)
       } else {
@@ -127,14 +164,17 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
     node.addEventListener('scroll', onScroll, { passive: true })
     const mo = new MutationObserver(restore)
     mo.observe(node, { childList: true, subtree: true, characterData: true })
-    // The container itself resizing (a window resize, a panel opening) is a
-    // change too: following stays at the edge, reading keeps its row.
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(restore) : undefined
+    // The container itself resizing (a window resize, a panel opening, the
+    // keyboard) is a change too, and so is a row resizing: following stays at
+    // the edge, reading keeps its row.
+    ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(restore) : undefined
     ro?.observe(node)
+    watchRows()
     return () => {
       node.removeEventListener('scroll', onScroll)
       mo.disconnect()
       ro?.disconnect()
+      rows.clear()
     }
   }, [node, edge, remember])
 

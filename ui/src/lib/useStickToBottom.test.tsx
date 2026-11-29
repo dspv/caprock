@@ -22,22 +22,30 @@ function List({ ids, total, edge, onStick }: { ids: number[]; total: number; edg
   )
 }
 
+/**
+ * The box's height, and px the last row grew by layout alone (no node
+ * changed): set by a test, reset before each.
+ */
+const box = { view: VIEW, grown: 0 }
 const tops = new WeakMap<HTMLElement, { v: number }>()
 function geometry(el: HTMLElement) {
   if (tops.has(el)) return
   const st = { v: 0 }
   tops.set(el, st)
-  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => VIEW })
-  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => el.children.length * ROW })
+  const height = () => el.children.length * ROW + box.grown
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => box.view })
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: height })
   Object.defineProperty(el, 'scrollTop', {
     configurable: true,
     get: () => st.v,
-    set: (v: number) => { st.v = Math.max(0, Math.min(v, el.children.length * ROW - VIEW)) },
+    set: (v: number) => { st.v = Math.max(0, Math.min(v, height() - box.view)) },
   })
 }
 
 const realRect = Element.prototype.getBoundingClientRect
 beforeEach(() => {
+  box.view = VIEW
+  box.grown = 0
   Element.prototype.getBoundingClientRect = function (this: Element) {
     const parent = this.parentElement as HTMLElement | null
     if (this instanceof HTMLElement && this.dataset.row !== undefined && parent) {
@@ -160,5 +168,84 @@ describe('useStickToBottom — a newest-first feed', () => {
     await act(async () => {})
     expect(box.scrollTop).toBe(0)
     expect(firstVisible(box).id).toBe('99')
+  })
+})
+
+/** jsdom has no ResizeObserver: one that reports a resize of the elements it watches, on demand. */
+class FakeResizeObserver {
+  static all = new Set<FakeResizeObserver>()
+  targets = new Set<Element>()
+  constructor(private cb: ResizeObserverCallback) { FakeResizeObserver.all.add(this) }
+  observe(el: Element) { this.targets.add(el) }
+  unobserve(el: Element) { this.targets.delete(el) }
+  disconnect() { this.targets.clear(); FakeResizeObserver.all.delete(this) }
+  static resized(el: Element) {
+    for (const o of FakeResizeObserver.all) if (o.targets.has(el)) o.cb([], o as unknown as ResizeObserver)
+  }
+}
+
+describe('useStickToBottom — the content changing under a view that follows', () => {
+  const real = globalThis.ResizeObserver
+  beforeEach(() => { globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver })
+  afterEach(() => { globalThis.ResizeObserver = real; FakeResizeObserver.all.clear() })
+
+  // The phone's chat in the iOS app, 2026-11-29: the keyboard rises and the
+  // chat's height eases down with it. Each step the box is followed, then the
+  // browser's scroll event for that step arrives after the next one has made
+  // the box shorter still: off the bottom, though nobody scrolled. It let go,
+  // and the long reply after it was never shown.
+  it('a scroll event from a box that got shorter does not let go', async () => {
+    let stick!: ReturnType<typeof useStickToBottom>
+    let ids = range(0, 50)
+    const view = render(<List ids={ids} total={ids.length} edge="bottom" onStick={(s) => { stick = s }} />)
+    const el = view.getByTestId('box')
+    expect(el.scrollTop).toBe(50 * ROW - VIEW)
+    box.view = VIEW - 40
+    await act(async () => { el.dispatchEvent(new Event('scroll')) })
+    expect(stick.following()).toBe(true)
+    expect(el.scrollTop).toBe(50 * ROW - box.view)
+    ids = [...ids, 50, 51]
+    view.rerender(<List ids={ids} total={ids.length} edge="bottom" onStick={(s) => { stick = s }} />)
+    await act(async () => {})
+    expect(el.scrollTop).toBe(52 * ROW - box.view)
+    expect(stick.newCount).toBe(0)
+  })
+
+  it('the reader scrolling up still lets go, and the pill counts', async () => {
+    let stick!: ReturnType<typeof useStickToBottom>
+    let ids = range(0, 50)
+    const view = render(<List ids={ids} total={ids.length} edge="bottom" onStick={(s) => { stick = s }} />)
+    const el = view.getByTestId('box')
+    await act(async () => scrollBy(el, 50 * ROW - VIEW - 30))
+    expect(stick.following()).toBe(false)
+    ids = [...ids, 50]
+    view.rerender(<List ids={ids} total={ids.length} edge="bottom" onStick={(s) => { stick = s }} />)
+    await act(async () => {})
+    expect(el.scrollTop).toBe(50 * ROW - VIEW - 30)
+    expect(stick.newCount).toBe(1)
+  })
+
+  // A reply that grows by layout alone — a picture loading, a font
+  // arriving — changes no node, so only its own size says so.
+  it('follows a row that grows by layout alone', async () => {
+    const view = render(<List ids={range(0, 50)} total={50} edge="bottom" onStick={() => {}} />)
+    const el = view.getByTestId('box')
+    const last = el.lastElementChild!
+    box.grown = 200
+    await act(async () => FakeResizeObserver.resized(last))
+    expect(el.scrollTop).toBe(50 * ROW + 200 - VIEW)
+  })
+
+  it('watches rows that arrive later, and stops watching rows that go', async () => {
+    let ids = range(0, 50)
+    const view = render(<List ids={ids} total={ids.length} edge="bottom" onStick={() => {}} />)
+    const el = view.getByTestId('box')
+    const first = el.firstElementChild!
+    ids = [...ids.slice(1), 50]
+    view.rerender(<List ids={ids} total={ids.length} edge="bottom" onStick={() => {}} />)
+    await act(async () => {})
+    const watched = [...FakeResizeObserver.all].flatMap((o) => [...o.targets])
+    expect(watched).toContain(el.lastElementChild)
+    expect(watched).not.toContain(first)
   })
 })
