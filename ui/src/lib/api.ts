@@ -1344,6 +1344,8 @@ export interface Settings {
   /** Store older tool calls and results compressed, done while idle
    *  (ADR-093); off unless turned on. */
   compress_tool_output?: boolean
+  /** Bring Git and GitHub/GitLab sign-ins to computers linked here, by themselves (ADR-113); on unless turned off. */
+  carry_sign_ins?: boolean
   /** The desktop app's OS notifications, apart from Telegram's (WP-09):
    *  approval (every "Needs you") on unless turned off. finished is no longer
    *  read: a Done turn raises no OS notification. */

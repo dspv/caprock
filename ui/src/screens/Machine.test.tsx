@@ -36,7 +36,7 @@ describe('MachineScreen — another computer’s sessions (ADR-067)', () => {
     render(<MachineScreen id={ID} joined />)
     const note = await screen.findByText(/Mac mini joined with the key/)
     const box = note.closest('[data-machine-joined]')!
-    expect(box.textContent).toContain('Nothing has run there and nothing was sent')
+    expect(box.textContent).toContain('Caprock sets it up below')
     expect(box.textContent).toContain('Send secrets')
     expect(box.querySelector('a')!.getAttribute('href')).toBe(`#/m/${ID}`)
     cleanup()

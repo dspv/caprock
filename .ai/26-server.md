@@ -39,6 +39,13 @@ image of the CI matrix:
 
 - [x] Claude Code (`claude --version` as `caprock`), Codex (`codex
   --version`), Git and Node.js 20 or newer (Playwright 1.65 needs 20), installed and running.
+- [x] The GitHub CLI (`gh --version`) from GitHub's signed package
+  repository (`cli.github.com/packages`, its documented install: the
+  `githubcli-archive-keyring.gpg` apt source on the Debian family,
+  `gh-cli.repo` on EL; Fedora's own on Fedora), and the GitLab CLI (`glab
+  --version`) from its release archive, `serverscript.GLabVersion`
+  (1.128.0, of 2026-11-03), checked against the SHA-256 of that release's
+  `checksums.txt` (read 2026-11-29; added 2026-11-29, ADR-113).
 - [x] A headless Chromium for the agents at
   `/usr/local/bin/caprock-chromium`, rendering a page: the distribution's
   `chromium` (Debian, Kali) or `chromium-headless` (Fedora; EPEL with CRB
@@ -233,6 +240,56 @@ root; ssh will ask for the password*.
   password, the daemon's command run as it is (ssh's prompt answered through
   `SSH_ASKPASS`), the whole checklist, sshd still on, and the password
   refused afterwards.
+
+### Bringing sign-ins (2026-11-29, ADR-113)
+
+The owner, 2026-11-29 (translated): "I want remote machines to set up
+seamlessly, as much as possible", then "everything should happen by
+itself; fewer clicks is a better experience". Built for every linked
+computer, a server or not:
+
+- **The page runs the checklist by itself** (`lib/remotesetup.ts`
+  `nextAuto`, `components/RemoteSetup.tsx`): one step at a time, each once
+  per open, after its prerequisites (an agent's npm install after Node.js,
+  a sign-in after its CLI, the SSH key after a sign-in), waiting for the
+  reads after each so two installs never overlap. Steps behind *More* and
+  the person's steps never run by themselves.
+- **What only the person can do** is *Needs you*: an agent's sign-in, the
+  bypass warning, GitHub's device code when the laptop has none to bring.
+  An agent's sign-in run now carries `url`, the https page it printed
+  (`signInURL`: rows joined where the 120-column terminal wrapped, never a
+  localhost callback); the laptop opens it once, on that click, and keeps
+  **Open sign-in page on this computer**.
+- **Bringing** (`internal/carry`, `internal/api/carry.go`,
+  `internal/daemon/carry.go`): the laptop's offer is read from files
+  (`readiness.GitIdentity`, `GHSignedIn` and `GHUser`, `GLabHosts`); a
+  token is read only for one send (`gh auth token`, `glab config get
+  token --host`), posted through `peers.Manager.Do` to `POST
+  /v1/setup/carry`, and handed there to `gh auth login --with-token` +
+  `gh auth setup-git`, or `glab auth login --stdin`, on standard input. The
+  Git identity is `git config --global`. The SSH key is `ssh-keygen -t
+  ed25519` there, added with `gh ssh-key add` and `glab api … user/keys`.
+  `carried.json` on the laptop keeps what went (names, the computer's line,
+  when, removed, the last automatic error) so an item is brought by itself
+  once.
+- **New checklist rows** (`readiness.BuildTools`): `git_identity`, `glab`,
+  `glab_auth`, `ssh_key`; the server script installs gh and glab.
+- **Tests.** `internal/carry` with a fake runner (argv, the token on stdin
+  only and never in argv, redacted failures, the SSH key made once, a
+  refusal named); `internal/readiness/forges_test.go` on fixture files;
+  `internal/api/carry_test.go` through two API servers (the token in no
+  answer or ledger, the automatic try skipped after a send, a failure or a
+  Remove, refused while the switch is off, the receiving route a
+  computer's alone) and the agent sign-in URL from fake wrapped output;
+  vitest for the step model and the page; `ui/e2e/remote-setup.spec.ts`
+  for the whole page. No test runs a real gh, glab, git, ssh-keygen,
+  claude or codex.
+- **Open.** A GitLab CLI that keeps its token in the system keyring
+  (`use_keyring`) may print none for `glab config get token`: the row then
+  says so and its sign-in is `glab auth login` there. Codex's `codex login`
+  prints a URL whose callback is `localhost` on the computer it runs on:
+  opened on the laptop, the last redirect cannot reach it; its device-code
+  sign-in is the fix, when its flag is read from the installed version.
 
 ### P2 — the Hetzner Cloud path
 

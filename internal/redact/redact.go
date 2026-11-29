@@ -116,6 +116,11 @@ var rules = []rule{
 	// GitHub tokens: classic, OAuth, user-to-server, server-to-server,
 	// refresh, and fine-grained.
 	{kind: KindToken, re: regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})`)},
+	// GitLab tokens by their documented prefixes (docs.gitlab.com, token
+	// overview, read 2026-11-29): personal, OAuth application secret, deploy,
+	// runner, CI/CD job, pipeline trigger, feed, incoming mail, agent, SCIM,
+	// feature flag client and user-to-server OAuth access tokens.
+	{kind: KindToken, re: regexp.MustCompile(`\b(?:glpat|gloas|gldt|glrt|glcbt|glptt|glft|glimt|glagent|glsoat|glffct|gloat)-[A-Za-z0-9_\-.]{20,}`)},
 	// Slack tokens.
 	{kind: KindToken, re: regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`), ok: hasDigit},
 	// Telegram bot tokens: the bot's id, a colon, 35 characters.

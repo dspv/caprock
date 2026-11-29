@@ -32,6 +32,10 @@ const setupRunStale = time.Hour
 // first look, or one the shell could not start.
 const setupRunQuiet = 20 * time.Second
 
+// setupCols is the width of a run's terminal: a sign-in URL longer than it
+// wraps, and signInURL joins it back.
+const setupCols = 120
+
 // setupRun is one step started here.
 type setupRun struct {
 	key, step, agent, shell, command string
@@ -57,7 +61,11 @@ type SetupRunView struct {
 	// Line is the last line it printed.
 	Line string `json:"line,omitempty"`
 	// Code is the GitHub CLI's one-time code, while its sign-in waits for it.
-	Code      string `json:"code,omitempty"`
+	Code string `json:"code,omitempty"`
+	// URL is the sign-in page an agent's sign-in printed (claude auth login,
+	// codex login), while it runs: the laptop offers it as *Open sign-in
+	// page on this computer*. https only.
+	URL       string `json:"url,omitempty"`
 	StartedAt int64  `json:"started_at"`
 }
 
@@ -91,7 +99,7 @@ func setupStepCommand(rep readiness.Report, step, agent string) string {
 				return a.Command
 			}
 		}
-	case readiness.ToolNode, readiness.ToolGH, readiness.ToolGHAuth:
+	case readiness.ToolNode, readiness.ToolGH, readiness.ToolGHAuth, readiness.ToolGLab, readiness.ToolGLabAuth:
 		for _, t := range rep.Tools {
 			if t.ID == step && t.State != readiness.OK {
 				return t.Command
@@ -116,7 +124,7 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		Step  string `json:"step"`
 		Agent string `json:"agent,omitempty"`
 	}
-	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|gh_auth|chrome_default", "agent"?: "<id>"}`) {
+	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|gh_auth|glab|glab_auth|chrome_default", "agent"?: "<id>"}`) {
 		return
 	}
 	if body.Step == readiness.ToolChrome {
@@ -165,7 +173,7 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "no home folder to run it in"})
 		return
 	}
-	sh, err := s.d.Shells.StartShell(context.WithoutCancel(r.Context()), home, 120, 32)
+	sh, err := s.d.Shells.StartShell(context.WithoutCancel(r.Context()), home, setupCols, 32)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -232,7 +240,48 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 	if run.step == readiness.ToolGHAuth && v.State == "running" {
 		v.Code = s.answerGH(run, screen, shells)
 	}
+	if run.step == readiness.KeyAgent && v.State == "running" {
+		v.URL = signInURL(screen, setupCols)
+	}
 	return v
+}
+
+// signInURL is the last https URL on the screen, its rows joined back where
+// the terminal wrapped it: a row filled to the width goes on in the next.
+// Only a URL to another host than this computer: a localhost callback is the
+// agent's own, not a page to open elsewhere.
+func signInURL(screen []string, cols int) string {
+	found := ""
+	for i := 0; i < len(screen); i++ {
+		l := strings.TrimRight(screen[i], " ")
+		at := strings.LastIndex(l, "https://")
+		if at < 0 {
+			continue
+		}
+		u := l[at:]
+		row := l
+		for utf8.RuneCountInString(row) >= cols && i+1 < len(screen) {
+			next := strings.TrimRight(screen[i+1], " ")
+			if next == "" || strings.HasPrefix(next, " ") {
+				break
+			}
+			u += next
+			row = next
+			i++
+		}
+		if end := strings.IndexAny(u, " \t\"'<>`"); end >= 0 {
+			u = u[:end]
+		}
+		u = strings.TrimRight(u, ".,);]")
+		host := strings.TrimPrefix(u, "https://")
+		host, _, _ = strings.Cut(host, "/")
+		host, _, _ = strings.Cut(host, "?")
+		if host == "" || strings.HasPrefix(host, "localhost") || strings.HasPrefix(host, "127.") || strings.HasPrefix(host, "[::1]") {
+			continue
+		}
+		found = u
+	}
+	return found
 }
 
 // ghCode is the GitHub CLI's one-time code line: "! First copy your one-time

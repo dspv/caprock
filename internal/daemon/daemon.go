@@ -876,7 +876,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		Browsers: &browser.Opener{
 			Env: func() []string { return userenv.Environ(d.log) },
 		},
-		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d},
+		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
 		Obsidian: vaults, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
 		TLDR:              d.newTLDRRunner(),
@@ -2011,6 +2011,7 @@ func (a *settingsAdapter) Get() api.Settings {
 	out.MorningSummary, out.MorningSummaryAt = c.MorningSummaryOn(), morning.NormalizeAt(c.MorningSummaryAt)
 	out.MorningSummaryLastError, out.MorningSummaryLastMs = a.d.morningState.get()
 	out.CompressToolOutput = c.CompressToolOutputOn()
+	out.CarrySignIns = c.CarrySignInsOn()
 	return out
 }
 
@@ -2111,6 +2112,10 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// install that never did follows the default when it changes (ADR-093).
 	if compress := in.CompressToolOutput; a.d.opt.Config.CompressToolOutput != nil || compress != a.d.opt.Config.CompressToolOutputOn() {
 		a.d.opt.Config.CompressToolOutput = &compress
+	}
+	// Bring sign-ins: written only once someone switches it (ADR-113).
+	if bring := in.CarrySignIns; a.d.opt.Config.CarrySignIns != nil || bring != a.d.opt.Config.CarrySignInsOn() {
+		a.d.opt.Config.CarrySignIns = &bring
 	}
 	notifyApproval, notifyFinished := in.NotifyApproval, in.NotifyFinished
 	a.d.opt.Config.NotifyApproval = &notifyApproval

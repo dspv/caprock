@@ -9923,3 +9923,96 @@ words) the stop-list misses, the per-read tokens measured from `brain_runs`
 grow far past the estimate above, a Cyrillic query still misses names its
 Latin spelling finds, or the cross-project listing leads reads to link
 unrelated memories.
+
+## ADR-113 — A linked computer sets itself up, and brings the laptop's Git and forge sign-ins
+
+**Date:** 2026-11-29 · **Status:** accepted (owner's direction: "everything
+should happen by itself; fewer clicks is a better experience", and "I want
+remote machines to set up seamlessly, as much as possible", both
+translated; the details decided without him). Amends
+[ADR-099](#adr-099--adding-a-computer-is-a-checklist-on-the-computer-that-runs-agents-and-the-laptop-reads-its-readiness)
+(its #1088 amendment: each step ran only on its click) and
+[ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)
+(*after a join, the issuer offers; nothing runs*). The channel is
+[ADR-107](#adr-107--secrets-travel-from-the-laptop-to-a-linked-computer-through-the-link-on-a-click-store-to-store)'s,
+unchanged; contract: [03-contracts.md](03-contracts.md) § Setup checklist
+and § Other computers, *Bringing sign-ins*. Build notes:
+[26-server.md](26-server.md) § Bringing sign-ins.
+
+**Context.** A server made with ADR-109's script, or any computer linked
+with a key, opened on a checklist where every step was a click: install
+Node.js, install the GitHub CLI, sign it in by device code, accept the
+bypass warning, turn Claude in Chrome on. The laptop already had Git set
+up and the GitHub CLI (often the GitLab CLI too) signed in; nothing
+carried them. GitLab was not on the list at all, and the server script did
+not install the GitHub CLI.
+
+**The decision.**
+
+- **The page sets the computer up by itself.** When a linked computer's
+  page opens with steps left — right after a join, or any later open — it
+  runs every step it can there, one at a time, each once per open: Git,
+  Node.js, the GitHub and GitLab CLIs, an agent's install, Claude in
+  Chrome's *Enabled by default*. A step that fails is said with **Run
+  again** and not tried again by itself on that page.
+- **What only the person can do is *Needs you*.** An agent's sign-in
+  (Claude Code, Codex: the agent's own flow, in a terminal there; the
+  sign-in page it prints opens on the laptop on that one click), Claude
+  Code's bypass warning (a consent, never given by itself, ADR-041), and
+  GitHub's device code when the laptop has no sign-in to bring.
+- **The laptop's Git and forge sign-ins are brought by themselves**, while
+  Settings → Computers → *Bring my Git and GitHub/GitLab sign-ins to
+  computers I link* is on — the default:
+  - the Git name and email from the laptop's global Git config, set there
+    with `git config --global`;
+  - the GitHub CLI's sign-in (`gh auth token`), handed to `gh auth login
+    --with-token` there, then `gh auth setup-git`;
+  - the GitLab CLI's, per signed-in host, self-hosted included (`glab
+    config get token --host`), handed to `glab auth login --stdin` there;
+    the GitLab rows show only when the laptop has a GitLab sign-in, else
+    behind *More*;
+  - then an SSH key made there (`~/.ssh/id_ed25519`) and added to those
+    accounts; a forge that refuses (a token without the scope) is skipped
+    and named.
+  Off, each is a button on that page. *Remove from <name>* signs that CLI
+  out there; an item removed, or one that failed by itself, is never
+  brought by itself again.
+- **How a token travels.** As ADR-107's values: the laptop's daemon reads
+  it on the page's request (the page never holds it), posts it in one
+  request through `peers.Manager.Do` — the Noise channel to that computer,
+  ciphertext to the relay — to `POST /v1/setup/carry`, which only a
+  computer allowed there may call, and that computer's daemon hands it to
+  its own CLI on standard input: never an argument, a file Caprock writes,
+  a terminal, an answer, a log line or an event; a CLI's failure is
+  redacted before it is said (`internal/redact`, with GitLab's token
+  prefixes added). The laptop keeps what it brought, names and lines only,
+  in `carried.json`.
+- **Only to the user's own linked computer.** Nothing goes anywhere the
+  user did not link: the destination is a computer they added with a key or
+  a link and Allow (ADR-067, ADR-108). CLAUDE.md rule 4 says so in one
+  sentence, beside Talks.
+- **The server script installs the GitHub CLI and the GitLab CLI** (ADR-109
+  amended): gh from GitHub's signed package repository (Fedora's own on
+  Fedora), glab from its release archive, pinned and checked by the SHA-256
+  its `checksums.txt` lists.
+- **Rule 7 is untouched.** Every command runs in a shell or a process the
+  computer's own daemon starts for it.
+
+**Threats.** A computer the user linked can read any token brought to it —
+as it can read everything an agent there does with that token; the switch
+says what goes, and *Remove from* undoes the sign-in there (the token
+itself is revoked on GitHub or GitLab). A stranger's computer is never
+linked without the user's key or Allow, and the receiving route refuses
+anything but an allowed computer.
+
+**Rejected.** Running the steps as part of `caprock join` on the new
+computer: the laptop's sign-ins live on the laptop, and the page is where
+the user sees what went. A *Set up everything* button: still a click per
+computer, and the owner asked for none. Copying the laptop's `~/.ssh` keys:
+a fresh key per computer, added to the accounts, can be revoked alone.
+
+**Revisit if** a forge's CLI starts keeping its token only in a keyring
+the CLI will not print (glab with `use_keyring`), the owner wants Claude
+Code's or Codex's sign-in carried too (their credentials sit in the macOS
+Keychain, which Caprock never reads), or a team account must not reach a
+personal server.

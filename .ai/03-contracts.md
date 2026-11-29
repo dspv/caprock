@@ -554,6 +554,37 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`GET /v1/secrets/received`** (loopback only) answers `{arrivals:
     [{from_id, from, names, at}]}`, newest first: `from_id` the sending
     computer's device id here, `at` unix ms.
+- **Bringing sign-ins** (ADR-113, `internal/api/carry.go`,
+  `internal/daemon/carry.go`, `internal/carry`). This machine's Git name and
+  email and its GitHub and GitLab CLIs' sign-ins, brought to a computer
+  through its channel — by the computer's page itself while
+  `carry_sign_ins` is on (`GET`/`PUT /v1/settings`, a bool, on unless
+  turned off, kept in `config.json` only once switched; Settings →
+  Computers), on a click otherwise. Loopback only, like every `/v1/machines` route; `501` without
+  the feature; `404` unknown computer.
+  - **`GET /v1/machines/{id}/carry`** answers `{auto, offer: {git?: {name,
+    email}, github?: {host, user?}, gitlab: [{host, user?}]}, sent: [{what,
+    host?, detail, at, removed?, error?}]}`. `offer` is read from files only
+    (the same readers as the checklist's rows); nothing is run and no token
+    read. `sent` is `carried.json` in the data directory (0600), per
+    computer id: what was brought, the line that computer answered, when,
+    when it was removed there, or the last automatic try's error. Never a
+    token.
+  - **`POST /v1/machines/{id}/carry`** `{what: git|github|gitlab|ssh_key,
+    host?, auto?}` reads that item here — the Git identity from its files;
+    `gh auth token --hostname github.com` (or `GH_TOKEN`); `glab config get
+    token --host <host>` for a host `offer` lists (or `GITLAB_TOKEN` for
+    its host) — posts it to that computer's `POST /v1/setup/carry` through
+    `peers.Manager.Do`, keeps the answer in `sent`, and answers `{sent}`.
+    With `auto` (the page's own try): `409` while `carry_sign_ins` is off,
+    and `{sent, skipped: true}` without sending when that item was brought,
+    removed or tried and failed before; an automatic failure is kept in
+    `sent.error`. Without it, the user's click, it always sends. `409` when
+    this machine has nothing for that item; `501` for a computer that
+    answers `404`/`405`; a refusal there passes through with its `error`.
+  - **`POST /v1/machines/{id}/carry/remove`** `{what: github|gitlab, host?}`
+    signs that CLI out there (`POST /v1/setup/carry/remove`) and marks the
+    entry `removed`; an item removed is never brought by itself again.
 - **Join keys** (ADR-108, `internal/remote/join.go`, `internal/peers/join.go`,
   `internal/api/join.go`, `internal/daemon/join.go`). One paste links a new
   computer to the one the user works on; every route is loopback only (`403`
@@ -1047,7 +1078,9 @@ GET /v1/setup → {"os": "windows"|"darwin"|"linux",
                  "tools": [{"id", "label", "state", "detail", "command"?}]}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
-GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "started_at"}]}
+GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "started_at"}]}
+POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
+POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
 ```
 
 - **Items**, always these four, in this order: `git`, `agent`, `link`,
@@ -1218,7 +1251,52 @@ GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "li
   the daemon answers the CLI's two questions, each once, with their
   defaults: *Authenticate Git with your GitHub credentials?* (yes) and
   *Press Enter to open github.com in your browser* (it then polls GitHub for
-  the code; the browser it opens there, if any, is that computer's).
+  the code; the browser it opens there, if any, is that computer's). For an
+  agent's run (`agent:<id>`), while it runs, `url` is the last `https://`
+  URL on its screen, its rows joined back where the 120-column terminal
+  wrapped it, cut at a space or quote and trailing punctuation; a
+  `localhost`/`127.*`/`[::1]` URL is never offered (the agent's own
+  callback). The laptop opens it on the click that started the sign-in.
+- **Tools since 2026-11-29** (ADR-113), after `gh_auth` and before
+  `bypass`: `git_identity` (*Git name and email*: `ok` with *Name <email>*
+  as its detail when the global Git config sets both — `$XDG_CONFIG_HOME/
+  git/config` or `~/.config/git/config`, then `~/.gitconfig`, includes not
+  followed; never a `command`), `glab` (*GitLab CLI*: `brew install glab`,
+  `winget install --id GLab.GLab …`, none on Linux), `glab_auth` (*Sign in
+  to GitLab*: `ok` naming the hosts the GitLab CLI holds a token or user for
+  in the first `config.yml` found — `$GLAB_CONFIG_DIR`, `$XDG_CONFIG_HOME/
+  glab-cli`, `~/Library/Application Support/glab-cli` on macOS,
+  `%AppData%\glab-cli` on Windows, `~/.config/glab-cli` — or
+  `GITLAB_TOKEN`; else `glab auth login`, typed into a shell tab like
+  `gh_auth`), and `ssh_key` (*SSH key for git*: `ok` when
+  `~/.ssh/id_ed25519.pub` exists). `POST /v1/setup/run` takes `glab` and
+  `glab_auth` too. A reader from before them shows them as rows without an
+  action, or `glab_auth` as a command.
+- **`POST /v1/setup/carry`** (ADR-113, `internal/api/carry.go`,
+  `internal/carry`) sets an item the owner's other computer brought, and
+  only that computer may call it: on the computer allowlist, and refused
+  (`403`) without a paired device of kind `machine` — this machine's own
+  clients and every phone included. 16 KiB at most, 90 s at most. `what`:
+  - `git` `{name, email}`: one line each (200 and 254 bytes, the email with
+    an `@`), set with `git config --global user.name` / `user.email`;
+  - `github` `{token, user?}`: `gh auth login --hostname github.com
+    --git-protocol https --with-token` with the token on its standard
+    input, then `gh auth setup-git --hostname github.com`;
+  - `gitlab` `{host, token, user?}`: `glab auth login --hostname <host>
+    --stdin`, the token on standard input; `host` a host name with an
+    optional port, nothing else;
+  - `ssh_key` `{}`: `ssh-keygen -q -t ed25519 -N "" -C caprock@<host> -f
+    ~/.ssh/id_ed25519` unless `~/.ssh/id_ed25519.pub` exists (a private key
+    without it is left alone and refused), then `gh ssh-key add <pub> --title
+    "Caprock <host>"` when the GitHub CLI is signed in there and `glab api
+    --hostname <h> --method POST user/keys -f title=… -f key=<pub>` for each
+    GitLab host; a forge that refuses is named in `refused`, not a failure.
+  A token is one line of 8–1024 printable bytes, never in an argument, a
+  file, a terminal, an answer or a log. `422` with the CLI's first line,
+  redacted (`internal/redact`), when it fails.
+- **`POST /v1/setup/carry/remove`** `{what: github|gitlab, host?}` (the same
+  caller rule): `gh auth logout --hostname github.com`, or `glab auth logout
+  --hostname <host>`.
 - **`caprock setup`** prints the same items, `[ok]`, `[  ]`, `[ ?]`, or `[ ·]`
   for the optional project with none, with each `detail` and `run:
   <command>`; under *Agents* each agent switched on with its state and

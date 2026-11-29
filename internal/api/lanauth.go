@@ -729,6 +729,11 @@ var computerRoutes = map[string]bool{
 	// Credentials the owner sent from that computer on a click (ADR-107):
 	// written into this one's secret store, never answered back.
 	"POST /v1/secrets/receive": true,
+	// Git name and email and GitHub/GitLab sign-ins the owner's other
+	// computer brought (ADR-113), set here through this one's own CLIs, and
+	// signed out again on its Remove; an SSH key made here for git.
+	"POST /v1/setup/carry":        true,
+	"POST /v1/setup/carry/remove": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended
 	// 2026-11-27): a computer with no bot of its own posts its messages
 	// through this machine's, takes back the presses under them, and may

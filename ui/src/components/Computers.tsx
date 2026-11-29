@@ -50,7 +50,7 @@ import { latestByComputer, secretNames, secretsApi, type SecretArrival } from '@
 import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
 import { MachineReadiness } from './MachineReadiness'
-import { Section } from './SettingsParts'
+import { Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { AddWithKey, JoinWithKey } from './JoinKey'
 import { NewServer } from './NewServer'
@@ -215,7 +215,7 @@ export function Computers() {
           </div>
           {info && <RelayInfo remote={pair.data?.remote} />}
           {role === 'main'
-            ? <MainSteps machines={machines} onAdded={list.refresh} />
+            ? <><MainSteps machines={machines} onAdded={list.refresh} /><CarryToggle /></>
             : (
               <SetupChecklist
                 link={<LinkStep remote={pair.data?.remote} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
@@ -226,6 +226,41 @@ export function Computers() {
         </div>
       </div>
     </Section>
+  )
+}
+
+/**
+ * Bring my Git and GitHub/GitLab sign-ins to computers I link (ADR-113): on
+ * unless turned off. Named here with what it sends, always (rule 4).
+ */
+export function CarryToggle() {
+  const cfg = useApi(() => api.settings(), [], { live: false })
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const [error, setError] = useState('')
+  if (!cfg.data) return null
+  const on = picked ?? cfg.data.carry_sign_ins !== false
+  const set = async (v: boolean) => {
+    setError('')
+    setPicked(v)
+    try {
+      await api.saveSettings({ carry_sign_ins: v } as Parameters<typeof api.saveSettings>[0])
+      cfg.refresh()
+    } catch (e) {
+      setPicked(null)
+      setError(errText(e))
+    }
+  }
+  return (
+    <div className="grid gap-1" data-carry-toggle>
+      <Toggle
+        keep
+        checked={on}
+        onChange={(v) => void set(v)}
+        label="Bring my Git and GitHub/GitLab sign-ins to computers I link"
+        hint={<>When a computer you link here opens with them missing, Caprock sends it, through your end-to-end encrypted link and nowhere else: your Git name and email, and the GitHub CLI&apos;s and GitLab CLI&apos;s sign-ins on this computer (their tokens, handed to the same CLIs there), then makes an SSH key there and adds it to them. Never stored or logged by Caprock; each is removable from that computer&apos;s page. Off, each is a click there.</>}
+      />
+      {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
+    </div>
   )
 }
 

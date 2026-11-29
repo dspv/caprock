@@ -37,6 +37,8 @@ async function answerComputers(page: Page) {
   ]
   const macRunning = [session('s1', 'Make the video tile show only its first frame'), session('s2', 'Pricing page: the yearly plan first')]
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
+  // This computer has nothing to bring (ADR-113).
+  await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
   await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: [
     { id: WIN, name: 'Win PC1', status: 'online', at: now, sessions: [] },
     { id: MAC, name: 'MacBook Pro', status: 'online', at: now, sessions: macRunning },

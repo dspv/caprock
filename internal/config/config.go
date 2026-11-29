@@ -72,6 +72,11 @@ type Config struct {
 	// day zstd-compressed, done while idle (ADR-093). Off unless turned on;
 	// turning it off restores the rows while idle.
 	CompressToolOutput *bool `json:"compress_tool_output,omitempty"`
+	// CarrySignIns brings this computer's Git name and email and its GitHub
+	// and GitLab CLIs' sign-ins to a computer linked to it, by itself, when
+	// that computer's page opens with them missing (ADR-113); on unless
+	// turned off. Off, each is a click on that page.
+	CarrySignIns *bool `json:"carry_sign_ins,omitempty"`
 	// RetentionDays prunes events older than this many days (0 = keep forever).
 	// The database grows ~1 KB per event; set this if you run Caprock constantly.
 	RetentionDays int `json:"retention_days"`
@@ -777,6 +782,10 @@ func (c Config) TelegramCodeOn() bool { return c.TelegramCode != nil && *c.Teleg
 // MorningSummaryOn reports whether the Morning summary is switched on; off
 // unless turned on (ADR-092).
 func (c Config) MorningSummaryOn() bool { return c.MorningSummary != nil && *c.MorningSummary }
+
+// CarrySignInsOn reports whether Git and forge sign-ins are brought to a
+// linked computer by themselves; on unless turned off (ADR-113).
+func (c Config) CarrySignInsOn() bool { return c.CarrySignIns == nil || *c.CarrySignIns }
 
 // CompressToolOutputOn reports whether older tool payloads are compressed
 // while idle; off unless turned on (ADR-093).

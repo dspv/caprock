@@ -209,6 +209,9 @@ type Deps struct {
 	// Secrets is Send secrets (ADR-107, secretshare.go): what this machine
 	// can send, and where what arrives is kept. Nil answers 501.
 	Secrets SecretShare
+	// Carry brings Git and forge sign-ins to a linked computer (ADR-113,
+	// carry.go). Nil answers 501.
+	Carry Carrier
 	// DevShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087, devshare.go). Nil answers 501.
 	DevShare *devshare.Manager
@@ -477,7 +480,10 @@ type Settings struct {
 	MorningSummaryAt string `json:"morning_summary_at"`
 	// CompressToolOutput stores older tool payloads compressed, done while
 	// idle (ADR-093); off unless turned on.
-	CompressToolOutput      bool   `json:"compress_tool_output"`
+	CompressToolOutput bool `json:"compress_tool_output"`
+	// CarrySignIns brings Git and GitHub/GitLab sign-ins to a computer
+	// linked here by themselves (ADR-113); on unless turned off.
+	CarrySignIns            bool   `json:"carry_sign_ins"`
 	MorningSummaryLastMs    int64  `json:"morning_summary_last_sent_ms,omitempty"`
 	MorningSummaryLastError string `json:"morning_summary_last_error,omitempty"`
 	// NotifyApproval and NotifyFinished are the desktop app's OS
@@ -926,6 +932,13 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/machines/{id}/secrets", s.handleSendSecrets)
 	m.HandleFunc("POST /v1/secrets/receive", s.handleReceiveSecrets)
 	m.HandleFunc("GET /v1/secrets/received", s.handleSecretsReceived)
+	// Bringing sign-ins (ADR-113, carry.go): the laptop's routes are loopback
+	// only; the receiving two are for a computer allowed here alone.
+	m.HandleFunc("GET /v1/machines/{id}/carry", s.handleCarryState)
+	m.HandleFunc("POST /v1/machines/{id}/carry", s.handleCarry)
+	m.HandleFunc("POST /v1/machines/{id}/carry/remove", s.handleCarryRemove)
+	m.HandleFunc("POST /v1/setup/carry", s.handleSetupCarry)
+	m.HandleFunc("POST /v1/setup/carry/remove", s.handleSetupCarryRemove)
 	m.HandleFunc("POST /v1/update/check", s.handleUpdateCheck)
 	m.HandleFunc("GET /v1/update/busy", s.handleUpdateBusy)
 	m.HandleFunc("POST /v1/hooks/install", s.handleInstallHooks)
@@ -2257,6 +2270,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		MorningSummary *bool     `json:"morning_summary"`
 		MorningAt      *string   `json:"morning_summary_at"`
 		CompressTools  *bool     `json:"compress_tool_output"`
+		CarrySignIns   *bool     `json:"carry_sign_ins"`
 		NotifyApproval *bool     `json:"notify_approval"`
 		NotifyFinished *bool     `json:"notify_finished"`
 		// Merged, not replaced: each named prompt keeps the later time, 0 clears one, and
@@ -2473,6 +2487,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.CompressTools != nil {
 		in.CompressToolOutput = *patch.CompressTools
+	}
+	if patch.CarrySignIns != nil {
+		in.CarrySignIns = *patch.CarrySignIns
 	}
 	if patch.MorningAt != nil {
 		at := strings.TrimSpace(*patch.MorningAt)

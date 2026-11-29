@@ -68,6 +68,12 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    artifacts and outcome cards shared, and their side's cost total unless
    switched off — never their Second Brain, sessions or files themselves;
    Remove ends the link from either side ([ADR-110](.ai/08-decisions.md)).
+   And to the user's own linked computer only, through that link as
+   end-to-end ciphertext, while Settings → Computers says so (on by
+   default): the Git name and email and the GitHub and GitLab CLIs' sign-ins
+   on the computer they work on, handed to the same CLIs there, never
+   stored or logged by Caprock, removable from that computer's page
+   ([ADR-113](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a
