@@ -358,6 +358,9 @@ type Daemon struct {
 	join *joinAdapter
 	// orders is a ready server bought from Caprock (ADR-114, serverorder.go).
 	orders *orderAdapter
+	// load is this computer's load over the last week, for the ready
+	// server's advice (loadlog.go).
+	load *loadLog
 	// talks is Talks (ADR-110): the people linked and their Talks.
 	talks      *talksAdapter
 	remoteStop context.CancelFunc
@@ -844,6 +847,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.goBg(func() { d.brainShare.home.Run(ctx) })
 	d.orders.resume()
 	defer d.orders.close()
+	d.load = openLoadLog(d.opt.DataDir)
+	d.goBg(func() { d.loadLoop(ctx) })
 	d.talks = newTalksAdapter(d)
 	defer d.talks.close()
 	// The daemon's own port is never shared: a share of the dashboard would
@@ -2035,6 +2040,7 @@ func (a *settingsAdapter) Get() api.Settings {
 	out.CompressToolOutput = c.CompressToolOutputOn()
 	out.CarrySignIns = c.CarrySignInsOn()
 	out.BrainShare = c.BrainShareOn()
+	out.SuggestReadyServer = c.SuggestReadyServerOn()
 	return out
 }
 
@@ -2143,6 +2149,10 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// One 2nd Brain across my computers: the same (ADR-118).
 	if share := in.BrainShare; a.d.opt.Config.BrainShare != nil || share != a.d.opt.Config.BrainShareOn() {
 		a.d.opt.Config.BrainShare = &share
+	}
+	// Suggest a ready server: likewise written only once switched (ADR-114).
+	if suggest := in.SuggestReadyServer; a.d.opt.Config.SuggestReadyServer != nil || suggest != a.d.opt.Config.SuggestReadyServerOn() {
+		a.d.opt.Config.SuggestReadyServer = &suggest
 	}
 	notifyApproval, notifyFinished := in.NotifyApproval, in.NotifyFinished
 	a.d.opt.Config.NotifyApproval = &notifyApproval

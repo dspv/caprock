@@ -779,6 +779,40 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     withdraws an unpaid order's key and drops it, or drops a finished one;
     `409` while a paid one is being created, booting or running; `404` for
     no such order.
+  - **Which size, and the overload banner** (ADR-114, amended 2026-11-29;
+    `internal/serverorder/advice.go`, `internal/daemon/loadlog.go`,
+    `internal/daemon/serveradvice.go`). The daemon reads this computer's
+    load once a minute — agents running (each process tree once, no shell),
+    the memory those trees hold together (the resource meter's figure when
+    its sample is under 10 s old, else its own read), the machine's memory,
+    and whether memory ran short (`serverorder.ShortMinute`: OS pressure
+    critical, swap grown 256 MiB since the minute before, or 95% in use) —
+    into 10-minute buckets kept a week in `<data dir>/load-history.json`
+    (0600, `{buckets: [{at, m, a, b, t, s}]}`: start unix ms, minutes
+    sampled, most agents, most agent bytes, total, short minutes), written
+    as each bucket closes. **`GET /v1/machines/server-advice`** (loopback
+    only, on no device's allowlist; `Cache-Control: no-store`) answers
+    `{stats: {days, minutes, peak_agents, typical_agents, peak_agent_bytes,
+    total?, short_times, short_minutes}, recommend?, reason?, no_advice?,
+    suggest, suggest_reason?}`. `recommend` is `"24"` or `"48"` with a
+    one-line `reason` naming only measured figures; with the oldest bucket
+    under 24 hours old or under 120 minutes sampled there is none and
+    `no_advice` says why. `typical_agents` is the median of each bucket's
+    most while any agent ran; `short_times` counts episodes (runs of
+    back-to-back buckets with 2 or more short minutes). `48` when the
+    agents' peak memory — taken 1.5 times when memory ran short 3 or more
+    times in the week — is over 20 GiB, or 8 or more agents ran at once;
+    otherwise `24` (thresholds chosen, not measured). `suggest` is true
+    only when, in the last 24 hours, memory ran short in 3 or more
+    episodes or for 30 minutes or more; `suggest_ready_server` (`GET`/`PUT
+    /v1/settings`, a bool, on unless turned off) is on; the prompt
+    `ready-server-later` (the settings' `prompts`) is not under 14 days
+    old; no computer is linked and no order is listed but expired or
+    stopped; and caprock.dev says ready servers are on sale — `GET
+    https://caprock.dev/api/server-order`, no body, query or identifier,
+    asked only when everything before it holds and at most once a day,
+    yes only on `200 {"on_sale": true}` (any other answer, including the
+    site's `405` until it answers this, is no).
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

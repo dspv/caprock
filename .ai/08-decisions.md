@@ -10342,6 +10342,63 @@ card — two controls for one choice. The rule-4 wording now reads *its
 size, monthly or yearly* (the owner confirmed it on 2026-11-29), as the
 screen's line says *the size, monthly or yearly*.
 
+*Amended 2026-11-29 — which size, and a banner on an overloaded Mac.* The
+owner (translated): "When the Mac is heavily loaded, offer to try a server
+with an interesting banner; a modal shows how it works and sends to
+payment, recommending a specific server by load. And even without the
+banner, when someone opens Get a ready server, estimate their load and
+costs and recommend: give a choice of two, one cheaper and the one we
+recommend." Decided without him under his standing rule:
+
+- **The data is new and stays here.** Nothing Caprock kept covered a week
+  of memory (the resource meter samples only while a dashboard is open and
+  keeps an hour in memory), so the daemon reads the load once a minute into
+  ten-minute buckets, a week of them in `load-history.json` in the data
+  directory: agents at once, their memory together, minutes memory ran
+  short. About 60 KB; read on this computer only.
+- **Both sizes, always; a mark only when measured.** Get a ready server
+  shows the two side by side, under the *Monthly | Yearly* switch, and
+  marks the one the week points to, with a one-line reason that names only
+  measured figures (rule 6); switching the period keeps the size picked.
+  The rule that picks it — 48 GB over 20 GiB of agents at their peak (half
+  again when memory ran short three or more times, the Mac having capped
+  them) or at eight agents at once — is chosen, not measured, and lives in
+  one place (`internal/serverorder/advice.go`). Under a day of history, no
+  mark.
+- **The banner needs a hard day, not a busy one**: memory short in three
+  separate episodes, or for half an hour, in the last 24 hours; no computer
+  linked and no order on its way; *Not now* not pressed in two weeks; the
+  switch Settings → Computers → *Suggest a ready server when this Mac is
+  overloaded* on (on by default, the owner's ask). It holds the one offer
+  slot like every other offer.
+- **"On sale" is the site's answer, asked rarely.** The owner's condition:
+  a banner while servers are not on sale would sell nothing. The owner,
+  2026-11-29, on a first draft that asked once a day (translated): "not
+  once a day, too often". So the daemon asks
+  `GET https://caprock.dev/api/server-order` — a plain GET: no body, no
+  query string, no cookie, no identifier — **only at the moment the banner
+  would otherwise show** (every other condition holds), and **at most once
+  a week**: the answer, *not on sale* included, is kept for 7 days in
+  `server-on-sale.json` in the data directory, and a failed request counts
+  as an answer of *unknown* for the same week. Anything but
+  `200 {"on_sale": true}` is no, and no means no banner. Nothing else asks
+  on its own; opening Get a ready server by the user's click reads the
+  sizes from the daemon as before (ADR-114). **This is a call to
+  caprock.dev not made on a click**, the first, so its rule 4 sentence is
+  pending the owner's wording, as ADR-114's was. The draft:
+
+> And, only when this computer is overloaded and at most once a week, one
+> question to caprock.dev — whether ready servers are on sale — with
+> nothing sent ([ADR-114](08-decisions.md)).
+
+**Rejected.** *A toast*: gone in seconds, and an overload is a day's
+pattern, not a moment. *Recommending from the agents' count alone*: it
+cannot tell eight small agents from three that each hold 6 GB. *A release
+flag for "on sale"*: it would say yes while the site's switch is off and
+no for a release after it is turned on. *Asking once a day* (the first
+draft): the owner's "too often". *Asking at start-up or on a timer*: a
+request with no overload to answer.
+
 ## ADR-115 — 2nd Brain reaches every agent, each through its own CLI's mechanism
 
 **Date:** 2026-11-29 · **Status:** accepted (owner's goal, translated: "it

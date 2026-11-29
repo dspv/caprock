@@ -168,3 +168,35 @@ func (s *Server) handleDropServerOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"dropped": true})
 }
+
+// ServerAdvice is GET /v1/machines/server-advice: which ready server fits
+// this computer's load over the last week (serverorder.Advise: the measured
+// stats, a size and its reason, or why none), and whether the dashboard may
+// suggest one now (Suggest, with the measured reason). Loopback only, like
+// the orders.
+type ServerAdvice struct {
+	serverorder.Advice
+	Suggest       bool   `json:"suggest"`
+	SuggestReason string `json:"suggest_reason,omitempty"`
+}
+
+// ServerAdvisor is the daemon's side of the advice.
+type ServerAdvisor interface {
+	ServerAdvice(ctx context.Context) ServerAdvice
+}
+
+func (s *Server) handleServerAdvice(w http.ResponseWriter, r *http.Request) {
+	if !isLocal(r) {
+		s.failCode(w, http.StatusForbidden, errors.New("computers are linked from the machine Caprock runs on"))
+		return
+	}
+	adv, ok := s.d.Orders.(ServerAdvisor)
+	if !ok {
+		writeJSON(w, http.StatusOK, ServerAdvice{Advice: serverorder.Advice{NoAdvice: "This build does not keep the load history a recommendation needs."}})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, adv.ServerAdvice(ctx))
+}

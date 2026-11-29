@@ -25,7 +25,7 @@ import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
 export type NudgeId =
-  | 'teams-nudge' | 'share-moment' | 'setup' | 'mail' | 'offer' | 'star'
+  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'setup' | 'mail' | 'offer' | 'star'
 
 /**
  * Who wins when several are eligible. The offer tied to something happening
@@ -34,6 +34,9 @@ export type NudgeId =
  */
 export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   'teams-nudge': 40,
+  // Answers something happening now (memory ran short today), so it ranks
+  // above the general offers.
+  'ready-server': 35,
   'share-moment': 30,
   // Above the general offers: it sets up the product, it does not sell it.
   setup: 25,
@@ -57,7 +60,7 @@ export function pickNudge(entries: { key: string; id: NudgeId; order: number }[]
 }
 
 /** The offers that sell something: never in the iOS app. */
-const SELLING: ReadonlySet<NudgeId> = new Set<NudgeId>(['teams-nudge', 'offer'])
+const SELLING: ReadonlySet<NudgeId> = new Set<NudgeId>(['teams-nudge', 'ready-server', 'offer'])
 
 const slots = new Map<string, { key: string; id: NudgeId; order: number }>()
 const listeners = new Set<() => void>()

@@ -39,6 +39,10 @@ type orderAdapter struct {
 	making   sync.Mutex
 	mu       sync.Mutex
 	watching bool
+	// sale is caprock.dev's last answer on whether ready servers are on
+	// sale, asked at saleAt (serveradvice.go).
+	sale   bool
+	saleAt time.Time
 }
 
 // orderPoll is how often the open order's key is looked at; orderRead how

@@ -27,6 +27,7 @@ export type PromptKind =
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'mail-later' | 'mail-done'
+  | 'ready-server-later'
   | OfferPromptKind
 
 /**
@@ -71,6 +72,10 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // The Mail offer: × is "not now" for a month; opening Mail answers it for good.
   'mail-later': 30 * DAY,
   'mail-done': Number.POSITIVE_INFINITY,
+  // The ready server banner (ADR-114): *Not now* is two weeks of silence.
+  // The daemon reads the same mark, so it does not even ask caprock.dev
+  // whether servers are on sale meanwhile.
+  'ready-server-later': 14 * DAY,
   // The offer survey (lib/offer.ts, ADR-062): every mark is a fact kept for
   // good — a draw, a final answer, a day it was shown.
   ...OFFER_PERIODS,

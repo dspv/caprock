@@ -83,7 +83,7 @@ export function Fig({ children, title }: { children: ReactNode; title?: string }
   return <span className="bn-fig" title={title}>{children}</span>
 }
 
-export type Scene = 'team' | 'cap' | 'window' | 'phone' | 'star' | 'update' | 'hooks' | 'done' | 'lock' | 'plan' | 'ask' | 'graph' | 'mail'
+export type Scene = 'team' | 'cap' | 'window' | 'phone' | 'star' | 'update' | 'hooks' | 'done' | 'lock' | 'plan' | 'ask' | 'graph' | 'mail' | 'server'
 
 /** A character at (x, y) in the 120x84 scene, `s` times its 80px size. */
 function Who({ who, x, y, s }: { who: Character; x: number; y: number; s: number }) {
@@ -230,6 +230,23 @@ function SceneBody({ scene }: { scene: Scene }) {
             <path d="M3 4L19 16L35 4" fill="none" stroke="var(--bn-tone)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </g>
           <path d="M100 58l8 -8M108 50h-6M108 50v6" stroke="var(--bn-ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )
+    case 'server':
+      // A crowd of agents moving off a hot laptop onto a server of their own.
+      return (
+        <>
+          <Who who="crowd" x={-6} y={14} s={0.82} />
+          <g transform="translate(84 12)">
+            <rect width="30" height="56" rx="4" fill="var(--color-panel)" stroke="var(--bn-tone)" strokeWidth="2.2" />
+            {[8, 22, 36].map((y) => (
+              <g key={y}>
+                <rect x="5" y={y} width="20" height="9" rx="2" fill="var(--color-panel-2)" stroke="var(--color-border-strong)" strokeWidth="1.2" />
+                <circle cx="21" cy={y + 4.5} r="1.8" fill="var(--bn-tone)" />
+              </g>
+            ))}
+          </g>
+          <path d="M62 40h14M71 35l5 5-5 5" fill="none" stroke="var(--bn-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )
     case 'lock':

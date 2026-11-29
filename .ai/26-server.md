@@ -325,10 +325,34 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   the button), Stripe in the browser, then a row in Connected computers
   until the server joins (`ui/src/components/ReadyServer.tsx`). What runs
   after the join is the automatic setup of `feat/seamless-remote-setup`.
+- **Which size, and when to suggest one** (owner, 2026-11-29, translated:
+  "when the Mac is heavily loaded, offer to try a server with an
+  interesting banner … and even without the banner, when someone opens Get
+  a ready server, estimate their load and costs and recommend: give a
+  choice of two, one cheaper and the one we recommend"). The daemon keeps a
+  week of this computer's load, one reading a minute in ten-minute buckets
+  (`internal/daemon/loadlog.go`, `<data dir>/load-history.json`): agents at
+  once, their memory together, minutes memory ran short. The pure
+  `serverorder.Advise` and `serverorder.Suggest` turn it into a size with a
+  one-line measured reason and the banner's yes; the thresholds are in
+  `advice.go` and `03-contracts.md` § *Which size, and the overload
+  banner*. The screen always shows both sizes; the banner
+  (`components/ReadyServerOffer.tsx`) shows only while servers are on sale,
+  which the daemon asks caprock.dev with a bare `GET /api/server-order`
+  at most once a day and only when the banner would otherwise show. **The
+  site does not answer that GET yet** (it answers `405`, read as not on
+  sale): caprock-web's `functions/_lib/servers/order.ts` needs `GET` to
+  answer `{"on_sale": true}` while `notOnSale` finds nothing for either
+  size before the banner can ever appear.
 - **Tests.** `internal/serverorder` (what is sent, the payment link held to
   Stripe and to the order, the status, the 0600 file), `internal/peers`
   (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
   `internal/api/serverorder_test.go` (the routes, no device may use them),
+  `internal/serverorder/advice_test.go` (the sizes and reasons over fixture
+  weeks, too little history, the banner's thresholds, OnSale),
+  `internal/daemon/loadlog_test.go` (the buckets, the file, the gate, one
+  question a day), `ui/src/components/ReadyServerOffer.test.tsx`,
+  `ui/e2e/ready-server.spec.ts`,
   `internal/daemon/serverorder_test.go` (the status shown, when it is read
   again), the smoke test `TestAReadyServerJoinsAfterTheLaptopRestarts`
   (an order against a stand-in for caprock.dev, the daemon restarted, the
