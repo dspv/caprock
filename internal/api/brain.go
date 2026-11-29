@@ -84,6 +84,9 @@ type BrainSettings struct {
 	Models *map[string]string `json:"models,omitempty"`
 	// DailyReads caps the calls a rolling day whose agent reports no tokens.
 	DailyReads *int `json:"daily_reads,omitempty"`
+	// Names turns the names backfill on or off (ADR-112, amended
+	// 2026-11-29); on until turned off.
+	Names *bool `json:"names,omitempty"`
 }
 
 // Limits on the settings: the daily cap a user may choose, the models the

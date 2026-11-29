@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -164,6 +165,18 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 		// Counted, so the Second Brain screen can say how often agents start
 		// with its memories (migration 0058).
 		if err := store.SetHandoffBrain(ctx, d.store.DB(), p.SessionID, n); err != nil {
+			d.log.Warn("could not record the handoff's memories", "component", "daemon", "err", err)
+		}
+		// Which memories, so whether the first turn used them can be
+		// judged (migration 0100).
+		ids := make([]int64, 0, n)
+		for _, m := range append(slices.Clone(pick.Decisions), pick.Memories...) {
+			ids = append(ids, m.ID)
+		}
+		if err := store.InsertBrainInjection(ctx, d.store.DB(), store.BrainInjection{
+			SessionID: p.SessionID, Ts: now.UnixMilli(), Kind: store.BrainInjectionHandoff,
+			NodeIDs: ids, Terms: []string{}, Runes: utf8.RuneCountInString(pick.Text),
+		}); err != nil {
 			d.log.Warn("could not record the handoff's memories", "component", "daemon", "err", err)
 		}
 		// Said on the live socket, so the sidebar can show the memories

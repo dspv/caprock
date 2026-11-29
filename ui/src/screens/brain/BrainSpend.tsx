@@ -60,8 +60,37 @@ export function retagLine(r: BrainAutoStatus['retag']): string | null {
   return `Adding keywords to older memories: ${r.done} / ${r.total}`
 }
 
+const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+/** The names backfill's line while memories wait for it, or null:
+ *  *Names: 1,240 of 5,900 memories read*, and when it runs while it waits. */
+export function namesLine(n: BrainAutoStatus['names']): string | null {
+  if (!n || n.total <= 0 || n.done >= n.total) return null
+  const line = `Names: ${n.done.toLocaleString('en-US')} of ${n.total.toLocaleString('en-US')} memories read`
+  switch (n.waiting) {
+    case 'night': return `${line}, goes on ${hour(n.quiet_from)}–${hour(n.quiet_to)}`
+    case 'busy': return `${line}, waits for the machine to be idle`
+    case 'limit': return `${line}, waits for room in the daily limit`
+    case 'off': return null
+  }
+  return line
+}
+
+/** The use line, or null before anything was brought:
+ *  *This week 2nd Brain brought 42 memories; agents used 17. Sessions that
+ *  called Caprock's tools: claude 12, codex 3.* */
+export function useLine(u: BrainAutoStatus['use']): string | null {
+  if (!u) return null
+  const mcp = u.mcp_sessions.filter((a) => a.sessions > 0)
+  if (u.brought <= 0 && mcp.length === 0) return null
+  const parts: string[] = []
+  if (u.brought > 0) parts.push(`This week 2nd Brain brought ${u.brought} ${u.brought === 1 ? 'memory' : 'memories'}; agents used ${u.used}.`)
+  if (mcp.length > 0) parts.push(`Sessions that called Caprock's tools: ${mcp.map((a) => `${a.agent} ${a.sessions}`).join(', ')}.`)
+  return parts.join(' ')
+}
+
 /** What a row of the per-project table is called. */
-export const RETAG_ROW = 'Keywords for older memories'
+export const RETAG_ROW = 'Keywords and names for older memories'
 
 /** Tokens against the limit, a thin bar; warm once the limit is reached. */
 function LimitBar({ spent, limit }: { spent: number; limit: number }) {
@@ -318,7 +347,7 @@ function ProjectTable({ projects, stacks }: { projects: Spend['projects']; stack
         {projects.map((p, i) => (
           <tr key={p.retag ? ':retag' : p.project || '-'} className="border-t border-border" data-brain-spend-project={p.retag ? undefined : p.project} data-brain-spend-retag={p.retag ? '' : undefined}>
             <td className={`truncate py-1 pr-2 ${p.retag ? 'text-fg-muted' : 'text-fg'}`}
-              title={p.retag ? 'Batches that gave memories kept before keywords existed their keywords; Memories is how many got them' : p.project}>
+              title={p.retag ? 'Batches that gave memories kept before keywords and names existed their keywords and names; Memories is how many keywords and names they added' : p.project}>
               {stacks && <Swatch slot={stacks.top.indexOf(spendKey(p))} />}
               {projectName(p)}
             </td>
@@ -413,7 +442,8 @@ export function BrainSpend({ auto }: { auto: BrainAutoStatus }) {
     return () => { live = false; stop() }
   }, [auto.spent])
   const share = spendShare(spend)
-  const catchUp = catchUpLine(auto.catch_up) ?? retagLine(auto.retag)
+  const catchUp = catchUpLine(auto.catch_up) ?? retagLine(auto.retag) ?? namesLine(auto.names)
+  const use = useLine(auto.use)
   const over = auto.daily_tokens > 0 && auto.spent >= auto.daily_tokens
   return (
     <section className="grid min-w-0 gap-2" aria-label="2nd Brain tokens" data-brain-spend>
@@ -435,6 +465,8 @@ export function BrainSpend({ auto }: { auto: BrainAutoStatus }) {
         <LimitBar spent={auto.spent} limit={auto.daily_tokens} />
         {catchUp && <span className="text-[12px] text-fg-muted" data-brain-spend-catchup>{catchUp}</span>}
       </button>
+      {use && <p className="px-1 text-[12px] leading-snug text-fg-muted" data-brain-use
+        title="Used: in the same turn the agent read one with get_memory, searched for it, or its answer quoted it">{use}</p>}
       {open && <Detail spend={spend} auto={auto} id={detailId} />}
     </section>
   )

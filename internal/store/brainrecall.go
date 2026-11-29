@@ -635,7 +635,8 @@ func BrainRecallLine(n BrainNode) string {
 	return line
 }
 
-// BrainInjection is one prompt's recall as recorded (migration 0098).
+// BrainInjection is one prompt's recall, or one handoff's memories, as
+// recorded (migrations 0098 and 0100).
 type BrainInjection struct {
 	SessionID string
 	Ts        int64
@@ -660,10 +661,11 @@ func InsertBrainInjection(ctx context.Context, q Querier, in BrainInjection) err
 
 // BrainInjectionsOf returns what a session's prompts were already given,
 // oldest first: what a daemon restarted mid-session needs to keep each
-// memory and name to once per session.
+// memory and name to once per session. The handoff's row is not a prompt's
+// and is left out.
 func BrainInjectionsOf(ctx context.Context, q Querier, sessionID string) ([]BrainInjection, error) {
 	rows, err := q.QueryContext(ctx, `SELECT session_id, ts, kind, node_ids, terms, runes, ms FROM brain_injections
-		WHERE session_id = ? ORDER BY ts, id`, sessionID)
+		WHERE session_id = ? AND kind = 'prompt' ORDER BY ts, id`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -683,10 +685,10 @@ func BrainInjectionsOf(ctx context.Context, q Querier, sessionID string) ([]Brai
 }
 
 // BrainRecalledSince counts the prompts given memories since a moment, and
-// how many memories that was in all.
+// how many memories that was in all (no handoff row).
 func BrainRecalledSince(ctx context.Context, q Querier, since int64) (prompts, memories int, err error) {
 	err = q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(json_array_length(node_ids)), 0) FROM brain_injections
-		WHERE ts >= ?`, since).Scan(&prompts, &memories)
+		WHERE ts >= ? AND kind = 'prompt'`, since).Scan(&prompts, &memories)
 	return prompts, memories, err
 }
 

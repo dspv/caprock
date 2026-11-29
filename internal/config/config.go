@@ -831,4 +831,12 @@ type BrainConfig struct {
 	// and their projects are left out of the handoff, search and the graph
 	// unless opened by name. Empty by default.
 	Exclude []string `json:"exclude,omitempty"`
+	// Names is whether the names backfill reads the memories kept before
+	// entity extraction for the names they hold (ADR-112, amended
+	// 2026-11-29): at night, on an idle machine, from what the day's reads
+	// left of the daily limit. nil (never chosen) is on.
+	Names *bool `json:"names,omitempty"`
 }
+
+// NamesOn reports whether the names backfill may run (on unless turned off).
+func (b BrainConfig) NamesOn() bool { return b.Names == nil || *b.Names }

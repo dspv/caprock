@@ -454,6 +454,12 @@ func TestAHandoffCarriesTheRepositorysSecondBrain(t *testing.T) {
 	if err != nil || sessions != 1 || memories != strings.Count(tail, "\n- ") {
 		t.Errorf("handed: %d sessions, %d memories (%v); the tail lists %d", sessions, memories, err, strings.Count(tail, "\n- "))
 	}
+	// And which, as a handoff injection, so its first turn can be judged.
+	var kind, ids string
+	if err := d.store.DB().QueryRow(`SELECT kind, node_ids FROM brain_injections WHERE session_id = 's-new'`).Scan(&kind, &ids); err != nil ||
+		kind != store.BrainInjectionHandoff || strings.Count(ids, ",")+1 != pick.Count() {
+		t.Errorf("injection %q %q (%v), want %d ids", kind, ids, err, pick.Count())
+	}
 }
 
 // A session handed Second Brain memories is said on the live socket, so the

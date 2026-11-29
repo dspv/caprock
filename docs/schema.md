@@ -193,6 +193,15 @@ otherwise; such an entity's `keywords` are its other names — and the edge
 kind `mentions`, from a memory to a named entity it names. See
 [the entities contract](../.ai/03-contracts.md#2nd-brain-entities-ddl-migration-0099).
 
+## Whether agents used what was brought, and the names backfill
+
+Migration 0100 adds `used`, `used_signal` and `used_ids` to
+`brain_injections` — `NULL` until the turn an injection went into is
+judged, then whether the agent used one of its memories, how, and which —
+and the kind `handoff` for a new session's handoff memories. It records in
+`meta.brain_names_upto` how far the names backfill reaches. See
+[the contract](../.ai/03-contracts.md#2nd-brain-use-and-names-ddl-migration-0100).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a

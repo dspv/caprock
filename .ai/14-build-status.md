@@ -101,6 +101,26 @@ or 2 inline config, Hermes's ephemeral prompt or Cursor's sessionStart
 answer. Cursor and Grok also read Claude Code's `~/.claude/settings.json`
 hooks; how Caprock's Claude Code shim behaves inside them is not measured.
 
+### 2026-11-29 — unreleased: names backfill for older memories; whether agents used what 2nd Brain brought
+
+The names backfill (ADR-112, amended): the memories up to the newest at
+migration 0100 with no `mentions` edge are sent 40 at a time for the
+entities they name (`internal/brain/names.go`, `store/brainnames.go`),
+kept and merged as a read's, with `brain_runs` rows `caprock:names` as
+its cursor; only in a wake with no session waiting, after the re-tag,
+01:00–06:00 local, no session active for 10 minutes, and with room left
+under the limit above the reads' busiest day of the week. Status
+`names`, switch `names_on` (Settings → *Find names in older memories*).
+Use (ADR-111, amended): handoff memories are `brain_injections` rows of
+kind `handoff`; every row is judged after its turn
+(`store.JudgeBrainInjections`: `get_memory` id, `search_memories` name or
+keyword, quoted answer; nothing the user typed counts); status `use`
+counts the week and, per agent, sessions that called Caprock's tools; the
+tokens card has one line for it. Tested in go test with fixtures and a
+fake reader, vitest for the lines. **Open:** not run against a real reader
+or a real brain, so the tokens per batch are the ADR's estimate and the
+quoted signal's precision is unmeasured.
+
 ### 2026-11-29 — 0.205.0: a linked computer sets itself up; a ready server joins by itself
 
 A minor release. A linked computer's page runs its installs by itself and

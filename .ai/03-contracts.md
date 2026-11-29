@@ -1457,7 +1457,8 @@ the session (migration 0058: `ALTER TABLE sessions ADD
 COLUMN handoff_brain INTEGER NOT NULL DEFAULT 0` and `CREATE INDEX
 idx_sessions_handoff_brain ON sessions(started_at) WHERE handoff_brain >
 0`), so the 2nd Brain status can say how often agents start with its
-memories (§ 2nd Brain, `handoff`), and said on the live socket as a
+memories (§ 2nd Brain, `handoff`; since 2026-11-29 also a `brain_injections`
+row of kind `handoff` naming them, § Prompt recall, *Used*), and said on the live socket as a
 `brain` frame `{op: "handoff", session, project, memories}` (§ 2nd
 Brain, Live) so the sidebar can show them going into the session's tab.
 The length of the reply's `additionalContext`, in runes, is recorded too
@@ -1581,7 +1582,34 @@ typed. A subagent's prompt is never asked.
 - **Recorded** in `brain_injections` (§ Prompt recall DDL): one row per
   prompt given memories, written after the answer, off the prompt's path.
   It is also what keeps "once per session" across a daemon restart: a
-  session seen for the first time since the start reads its rows.
+  session seen for the first time since the start reads its rows (its
+  `prompt` rows only). Since 2026-11-29 a new session handed 2nd Brain
+  memories with its handoff (§ SessionStart handoff) has a row too, kind
+  `handoff`, `node_ids` its decisions and memories, `terms` `[]`, `runes`
+  the length of their text.
+- **Used** (since 2026-11-29; migration 0100). Each row is judged once its
+  turn is over — a prompt's at the session's next hook `turn.user`,
+  `agent.stop` or `throttle` on the main thread after it, a handoff's at
+  the first `agent.stop` or `throttle` (so the first prompt and its
+  answer) — two minutes after that, so the transcript's prose is in, or
+  six hours after the injection when the turn never ended. The extraction's
+  loop judges up to 200 rows a pass, on or off. *Used* when, between the
+  injection and that end: a call to a tool whose name holds `caprock` and
+  ends with `get_memory` asked for one of its ids (`get_memory`); a call
+  ending with `search_memories` sent a query holding one of the names that
+  brought them, or a distinctive keyword of one of the memories
+  (`search_memories`); or the agent's main-thread prose cites one as
+  `#id`, repeats four words of its title in a row (two of them
+  distinctive), or uses two of its distinctive keywords or title words
+  (`quoted`). Distinctive: at least four runes, not a stop-word, not only
+  common words (the recall's lists). Nothing the user typed in the turn
+  counts — not an id, a title run or a word — and neither do the names
+  that brought them, which every answer about the name repeats. `used` is
+  then 1 with `used_signal` the first signal in that order and `used_ids`
+  the memories it showed (`[]` when a search named a term none of the
+  memories' text carries), else 0, `''`, `[]`. Conservative on purpose: a
+  memory the agent used silently counts as unused. Counted in the 2nd
+  Brain status's `use` (§ 2nd Brain).
 - **Setting.** `GET`/`PUT /v1/settings` carry `memory_recall` (boolean, on
   unless turned off; stored as a pointer in `config.json`, so a config
   written before it gets it on). Settings → Memory between sessions →
@@ -1589,7 +1617,7 @@ typed. A subagent's prompt is never asked.
   memories go to whichever model the session uses, as the handoff's do.
 - **Counted** in the 2nd Brain status's `handoff` (§ 2nd Brain):
   `recall_on`, `prompts_24h`, `prompt_memories_24h`, `prompts`,
-  `prompt_memories`.
+  `prompt_memories` (`prompt` rows only); and in its `use`.
 
 ### 2nd Brain for every agent
 
@@ -3959,7 +3987,7 @@ GET    /v1/brain/nodes/{id}          → {node, links}
 PATCH  /v1/brain/nodes/{id}          {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}          → 204; its edges go with it
 POST   /v1/brain/links               {from, to, kind?} → 204; DELETE with {from, to} → 204
-PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?} → BrainAutoStatus; no licence needed
+PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus; no licence needed
 POST   /v1/brain/backfill            {days?, dry_run?} → BrainEstimate; 409 while off (dry run: never)
 GET    /v1/terminals                 → {terminals: [{id, name}], preferred}; terminal apps installed here, most preferred first
 GET    /v1/editors                   → {editors: [{id, name}], preferred}; editors installed here (F18), this machine only
@@ -6182,7 +6210,7 @@ PATCH  /v1/brain/nodes/{id}     {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}     → 204
 POST   /v1/brain/links          {from, to, kind?} → 204
 DELETE /v1/brain/links          {from, to, kind?} → 204
-PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?} → BrainAutoStatus
+PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus
 POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 ```
 
@@ -6225,8 +6253,10 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   project or is gone), most tokens first: `reads`, `tokens`, `cost_usd`,
   and `memories` — the `nodes` of the reads with status `ok`; a project
   with nothing but skipped sessions is left out. The re-tag batches
-  (*Re-tag* below) are one row of their own, `{project: "", retag: true,
-  …}`, `memories` the memories they gave keywords, never folded into the
+  (*Re-tag* below) and, since 2026-11-29, the names backfill's (*Names
+  backfill* below) are one row of their own, `{project: "", retag: true,
+  …}`, `memories` the memories they gave keywords plus the entities the
+  names batches named, never folded into the
   `""` of reads without a project; they count in `days` like a read, and
   are left out of the mean a catch-up's `days_left` is counted from. `daily_tokens` is the
   daily limit (0 in a build without the extraction). `spent_24h` is the
@@ -6407,7 +6437,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   spent_usd, stage, last_read?, new_today, topics,
   links, handoff, running, pending, since?, backfill_since?, last_wake?,
   next_wake?, last_error?, recent: [BrainRun], reading?, build?,
-  catch_up, retag?, agents_24h, exclude, automation_24h}`: `chosen` once
+  catch_up, retag?, names?, names_on, use, agents_24h, exclude,
+  automation_24h}`: `chosen` once
   the user has answered, `enabled` when on (only then does it read; no
   licence is looked at), `last_wake` and `next_wake` unix ms — `next_wake`
   absent while off, at or before now just after turning on or while a wake
@@ -6445,7 +6476,21 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   of those reads finished (unix ms), most sessions first; `[]` when none.
   `exclude` is the folders never read (*What is never read* below), `[]`
   when none; `automation_24h` the sessions started with `automation: true`
-  in the last 24 hours, skipped unread. The reader fields are *Read with*
+  in the last 24 hours, skipped unread. `names` and `names_on` are
+  *Names backfill* below; `use` is the last week's use of what 2nd Brain
+  brought sessions (§ Prompt recall, *Used*): `{since, prompt, handoff,
+  brought, used, mcp_sessions}` — `since` the window's start (7 days back,
+  unix ms); `prompt` and `handoff` each `{injections, judged, used,
+  memories, memories_used}` over the `brain_injections` rows of that kind
+  in the window (`used` the injections judged used, `memories_used` the
+  memories in their `used_ids`); `brought` and `used` the memories of both
+  kinds together; `mcp_sessions` `[{agent, sessions}]`, per agent kind the
+  sessions with a `tool.pre` in the window whose tool's name holds
+  `caprock` (any of Caprock's MCP tools, as Claude Code spells
+  `mcp__caprock__…` and other agents their own way; `internal` rows left
+  out; no agent recorded counts as `claude`), most sessions first, counted
+  at most every 10 minutes and kept in between. `use` is filled whether
+  the extraction is on or not. The reader fields are *Read with*
   below.
   `BrainRun` is `{id, session_id, from_event_id,
   through_event_id, status: ok | failed | skipped, model?, tokens_in,
@@ -6771,6 +6816,53 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   those waiting; absent otherwise. It is its own field, not a kind of
   any catch-up progress, and it adds no frame: a screen reads the status
   while the extraction runs.
+- **Names backfill** (since 2026-11-29; ADR-112, amended). The memories
+  kept before a read named entities are read again for the names they
+  hold. Reach: every memory (`idea`, `decision`, `finding`, `question`) up
+  to `meta.brain_names_upto`, the newest memory when migration 0100 ran (0
+  on a fresh database: nothing to do), that has no `mentions` edge yet.
+  Each call sends 40 of them, lowest id first, above its cursor, one per
+  line as `#id [project] kind: title — summary` (the summary clipped to 300
+  runes), after up to 8 known entities the batch's text names (as a read's
+  *Known names*), to the reader in use with its model, its own
+  instructions and `--json-schema`; the answer is `{entities: [{name,
+  type, aliases?, what?, notes}]}`, at most 30, `notes` the ids of the
+  memories that name it. Only ids the batch sent count. Each entity is
+  kept and merged exactly as a read's (*Entities* below: by name or alias,
+  the stop-list, the privacy filter), and every sent memory the answer
+  listed for it, or whose title, summary or keywords hold one of its names
+  as a whole word, gets a `mentions` edge to it. A memory of a project in
+  *What is never read* is not sent; the cursor moves past it. **When:** in
+  a wake with no session waiting, after the catch-up and the re-tag, with
+  what is left of the wake's four calls, and only while all hold — the
+  extraction is on and so is its own switch (`names_on`, `PUT
+  /v1/brain/settings {names}`, stored as `brain.names` in `config.json`,
+  on unless turned off; *Find names in older memories* in the screen's
+  settings); the daemon's local time is from 01:00 to before 06:00; no
+  session's `last_event_at` is within the last 10 minutes; and the daily
+  limit has room for a batch on top of what the reads of sessions spent on
+  their busiest day of the last 7 (`spent` + that day + 10,000 ≤
+  `daily_tokens`; for an agent that reports no tokens, `no_usage_reads` +
+  that day's such calls + 1 ≤ `daily_reads`), so a night's batches never
+  leave tomorrow's reads short. The 10,000 is an estimate of one batch,
+  not a measurement (40 memories of about 110 tokens, the measured
+  overhead of a read, an answer of about 1,500). Each batch is a
+  `brain_runs` row with `session_id` `caprock:names`, `from_event_id` and
+  `through_event_id` the first and last memory id it covered, `nodes` the
+  distinct entities it named, its tokens counted like a read's; failures
+  are retried and given up on as the re-tag's are, and a batch whose
+  memories were all excluded is recorded `skipped` (`excluded`). The
+  cursor is the highest `through_event_id` of a batch that did not fail,
+  so it resumes there after a restart and stops when nothing is left. It
+  is left out wherever the re-tag is (the reads listed, `agents_24h`,
+  `last_read`, a catch-up's mean). `names` in the status is `{done, total,
+  found, waiting?, quiet_from, quiet_to}` while the extraction is on and
+  memories wait: `total` the memories in reach that exist, `done` those
+  with nothing left to do, `found` the entities named, `waiting` why no
+  batch goes now (`off`, `night`, `busy`, `limit`; absent when one may),
+  `quiet_from` and `quiet_to` the hours (1, 6); absent otherwise. The
+  screen's tokens card says *Names: 1,240 of 5,900 memories read* and,
+  while it waits, when it goes on.
 - **Privacy filter** (`internal/redact`, `internal/store/brainredact.go`).
   A memory is handed on — the handoff, other projects' screens, `caprock
   mcp` — so a credential or payment detail in one would spread. Every
@@ -10165,13 +10257,39 @@ CREATE INDEX IF NOT EXISTS idx_brain_injections_ts ON brain_injections(ts);
 ```
 
 - One row per prompt 2nd Brain added memories to. `ts` unix ms; `kind`
-  `prompt` (a `UserPromptSubmit` reply; the only kind so far, so no CHECK
-  that a later kind would have to rebuild the table for); `node_ids` a JSON
+  `prompt` (a `UserPromptSubmit` reply), and since migration 0100 also
+  `handoff` (a SessionStart handoff's memories) — no CHECK, so a later
+  kind needs no rebuild; `node_ids` a JSON
   array of `brain_nodes` ids; `terms` a JSON array of the folded names
   that brought them; `runes` the length of the added text; `ms` how long
   the daemon took to answer.
 - No foreign keys: a memory deleted later leaves its id in the record,
   which says what was sent then.
+
+### 2nd Brain use and names DDL (migration 0100)
+
+[0100_brain_use_and_names.sql](../internal/store/migrations/0100_brain_use_and_names.sql)
+(§ Prompt recall, *Used*; § 2nd Brain, *Names backfill*):
+
+```sql
+ALTER TABLE brain_injections ADD COLUMN used INTEGER;
+ALTER TABLE brain_injections ADD COLUMN used_signal TEXT NOT NULL DEFAULT '';
+ALTER TABLE brain_injections ADD COLUMN used_ids TEXT NOT NULL DEFAULT '[]';
+CREATE INDEX IF NOT EXISTS idx_brain_injections_unjudged ON brain_injections(ts) WHERE used IS NULL;
+INSERT OR IGNORE INTO meta (k, v)
+  SELECT 'brain_names_upto', COALESCE(MAX(id), 0) FROM brain_nodes
+  WHERE kind IN ('idea','decision','finding','question');
+```
+
+- **`used`** — `NULL` until the injection's turn is judged, then `1` when
+  the agent used one of its memories, else `0`; **`used_signal`** how
+  (`get_memory`, `search_memories`, `quoted`, `''` when unused);
+  **`used_ids`** a JSON array of the memories used. The partial index is
+  what the judging pass reads its work from. Rows from before the
+  migration are judged like new ones.
+- **`meta.brain_names_upto`** — the newest memory id when the migration
+  ran: how far the names backfill reaches. Memories kept later were read
+  with entity extraction. `INSERT OR IGNORE`, so it is written once.
 
 ### 2nd Brain entities DDL (migration 0099)
 

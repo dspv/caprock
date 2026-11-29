@@ -114,6 +114,10 @@ func (b *brainAdapter) Configure(_ context.Context, set api.BrainSettings) error
 	if set.Exclude != nil {
 		c.Exclude = *set.Exclude
 	}
+	if set.Names != nil {
+		v := *set.Names
+		c.Names = &v
+	}
 	cfg := d.opt.Config
 	d.cfgMu.Unlock()
 	if err := config.Save(d.opt.DataDir, cfg); err != nil {
