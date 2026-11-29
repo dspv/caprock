@@ -447,6 +447,13 @@ describe('2nd Brain', () => {
     expect(brainBackupLine({ ...base, on: true, last_at: now - 1000 }, now).text).toBe('Backed up just now')
     expect(brainBackupLine({ ...base, on: true, last_at: now - 3_600_000, error: 'timeout', error_at: now - 60_000 }, now)).toEqual({ text: 'Backup failed — see Settings', tone: 'warn' })
     expect(brainBackupLine({ ...base, on: true, last_at: now - 60_000, error: 'timeout', error_at: now - 3_600_000 }, now).text).toBe('Backed up 1 m ago')
+    // 2nd Brain Cloud: not subscribed, the line is the offer, whatever the switch says.
+    const unpaid = { active: false }
+    expect(brainBackupLine({ ...base, cloud: unpaid }, now)).toEqual({ text: '2nd Brain Cloud…', tone: 'quiet' })
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 60_000, cloud: unpaid }, now).text).toBe('2nd Brain Cloud…')
+    expect(brainBackupLine({ ...base, cloud: { active: false, waiting: true } }, now).text).toBe('Waiting for the payment…')
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 2 * 3_600_000, cloud: { active: true } }, now).text).toBe('Backed up 2 h ago')
+    expect(brainBackupLine({ ...base, cloud: { active: true } }, now).text).toBe('Back up…')
   })
 
   it('shows the backup on the open card: Back up… while off, Backed up 2 h ago while on, each opening Settings at the backup', async () => {
