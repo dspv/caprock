@@ -463,9 +463,9 @@ func footprintVerdicts(f *FootprintReport) []FootprintVerdict {
 	return append(warn, info...)
 }
 
-// diskLowText is the disk_low verdict, the same words the dashboard's
-// Caprock resources says (ui/src/lib/footprint.ts, the Disk is nearly full
-// row): how much is free, Caprock's largest item on the disk — its history,
+// diskLowText is the disk_low verdict, which the dashboard's Caprock
+// resources says in shorter words (ui/src/lib/footprint.ts, the Disk is
+// nearly full row): how much is free, Caprock's largest item on the disk — its history,
 // kept on purpose — and where to look. It never advises deleting the history
 // (owner, 2026-11-22): the history is kept on purpose, and the rest of the
 // disk is not Caprock's to judge.
@@ -485,9 +485,11 @@ func historyLead(d FootprintDisk) string {
 	return "Caprock's history on it is " + Bytes(uint64(d.DatabaseBytes))
 }
 
-// diskReadsHighText is the disk_reads_high verdict, in the words the
-// dashboard's Disk reads row uses: what the reads are, that they are
-// harmless, and that nothing is needed. The database reads come from the
+// diskReadsHighText is the disk_reads_high verdict for the CLI, Telegram and
+// the copied report: what the reads are, that they are harmless, and that
+// nothing is needed. The dashboard's Disk reads row says the same in shorter
+// words and builds its Details from the fields (disk_io.by_source), not from
+// this sentence (ui/src/lib/footprint.ts). The database reads come from the
 // open window's screens refreshing; while the window is hidden its polls rest
 // (ui/src/lib/visible.ts) and the reads all but stop
 // (docs/resource-usage-audit-2026-10-18.md, F16: 193 MB open, 1.8 MB closed).

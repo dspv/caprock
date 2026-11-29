@@ -185,7 +185,16 @@ describe('the panel', () => {
     expect(details.open).toBe(false)
     expect(details.textContent).toContain('pid 9214')
     expect(details.textContent).toContain('started by: a temporary folder')
-    expect(container.querySelector('[data-doctor-row="reads"]')!.textContent).toContain('1.6 GB / hour')
+    // Variant A (2026-11-29): the figure on the title line, Details a bullet list folded away.
+    const reads = container.querySelector('[data-doctor-row="reads"]')!
+    const value = reads.querySelector('[data-row-value]')!
+    expect(value.textContent).toBe('1.6 GB / hour')
+    expect(value.parentElement!.textContent).toBe('Disk reads1.6 GB / hour')
+    expect(value.className).toContain('text-warn')
+    const facts = reads.querySelector('details')!
+    expect(facts.open).toBe(false)
+    expect([...facts.querySelectorAll('[data-row-facts] li')].map((e) => e.textContent)).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)', 'A fix that reads less is on the way'])
+    expect(facts.textContent).not.toContain('re-reading its own history')
   })
 
   it('says the history size as a plain line and never warns of it, at any size (owner, 2026-11-22)', async () => {
@@ -238,7 +247,9 @@ describe('the panel', () => {
       expect(row.hasAttribute('data-warn')).toBe(true)
       expect(row.textContent).toContain('Disk is nearly full')
       expect(row.querySelector('[data-row-reason]')!.textContent).toBe("3.0 GB free of 460 GB on the disk that holds Caprock's data.")
-      expect(row.querySelector('[data-row-help]')!.textContent).toBe("Caprock's largest item there is its history, 2.1 GB: every session, kept on purpose for spend, search and 2nd Brain. Settings → Storage shows what it holds.")
+      expect(row.querySelector('[data-row-help]')!.textContent).toBe("Caprock's largest item there is its history, 2.1 GB, kept on purpose.")
+      expect(row.querySelector('[data-row-value]')!.textContent).toBe('3.0 GB free')
+      expect([...row.querySelectorAll('[data-row-facts] li')].map((e) => e.textContent)).toEqual(['The history holds every session, for spend, search and 2nd Brain', 'Caprock warns under 5.0 GB free'])
       expect(row.textContent).not.toMatch(/delete|retention/i)
       const open = row.querySelector<HTMLButtonElement>('[data-row-action="storage"]')!
       expect(open.textContent).toBe('Storage settings')

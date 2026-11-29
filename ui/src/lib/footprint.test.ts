@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { cleanupList, doctorHeadline, doctorRows, fmtBytes, footprintText, goBytes, isTestCopy, orphanFigure, plainName, safeToStop, startedFrom, warnings, type Footprint, type Orphan } from './footprint'
+import { cleanupList, doctorHeadline, doctorRows, fmtBytes, footprintText, goBytes, isTestCopy, orphanFigure, plainName, safeToStop, startedFrom, topReaderFact, warnings, type Footprint, type Orphan } from './footprint'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const fixture = (name: string) => readFileSync(join(repo, 'testdata', 'footprint', name), 'utf8')
@@ -64,18 +64,41 @@ describe('the doctor in plain words', () => {
       ['reads', 'Disk reads', undefined, true],
     ])
     const reads = rows.find((r) => r.key === 'reads')!
-    expect(reads.reason).toBe('Above the usual 500 MB an hour: Caprock re-reading its own history for the open window. Harmless to the disk; it costs a little battery and CPU.')
-    expect(reads.help).toBe('Nothing to do: it nearly stops while the window is minimized, and a fix that reads less is in progress.')
+    expect(reads.reason).toBe('Caprock re-reads its own history for the open window. Safe for the disk, costs a little battery.')
+    expect(reads.help).toBe('Nothing to do: it almost stops when the window is minimized.')
     expect(reads.action).toBeUndefined()
     expect(reads.value).toBe('1.6 GB / hour')
-    // The daemon's own sentence goes to Details, not up front.
-    expect(rows[0]!.said).toContain('beside this one')
+    // Details: facts not said above, never the daemon's sentence again.
+    expect(reads.facts).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)', 'A fix that reads less is on the way'])
+    expect(rows[0]!.facts).toEqual(['Caprock never stops another copy on its own'])
+    expect(rows.find((r) => r.key === 'terminals')!.facts).toEqual(['11 of 26 terminal holders unused', 'All terminal holders together: 260 MB'])
+    expect(rows.find((r) => r.key === 'helpers')!.facts).toEqual(['Caprock never stops these on its own', 'From a terminal: caprock doctor --stop <pid>'])
+    for (const r of rows) for (const x of r.facts ?? []) expect(r.reason).not.toContain(x)
+  })
+
+  it('names what read the most under Disk reads, from by_source (variant A, 2026-11-29)', () => {
+    const base = f()
+    const io = { ...base.disk_io!, last_hour: { read_bytes: 3.8 * 2 ** 30, write_bytes: 0, seconds: 17 * 60 }, by_source: [
+      { source: 'cursor database', read_bytes: 410 * 2 ** 20, ops: 12 },
+      { source: 'sql store.scanEventParts', read_bytes: 300 * 2 ** 20, ops: 900 },
+    ] }
+    const reads = doctorRows({ ...base, disk_io: io }).find((r) => r.key === 'reads')!
+    expect(reads.value).toBe('3.8 GB / 17 min')
+    expect(reads.facts).toEqual(['3.8 GB in 17 min (usual: under 500 MB an hour)', 'Most of it: Cursor database, 410 MB', 'A fix that reads less is on the way'])
+    expect(topReaderFact([{ source: 'sql store.LastPermissionMode', read_bytes: 7.4 * 2 ** 30, ops: 1 }])).toBe("Most of it: Caprock's history (store.LastPermissionMode), 7.4 GB")
+    expect(topReaderFact([{ source: 'transcripts claude: scan', read_bytes: 2 ** 20, ops: 1 }])).toBe('Most of it: Claude transcripts (scan), 1 MB')
+    expect(topReaderFact([{ source: 'paging (no read running)', read_bytes: 2 ** 30, ops: 0 }])).toMatch(/^Most of it \(1(\.0)? GB\): the system paging Caprock back into memory/)
+    expect(topReaderFact([{ source: 'unattributed', read_bytes: 2 ** 20, ops: 0 }])).toBe('Most of it (1 MB): read while nothing Caprock counts was running')
+    // Nothing counted, or the top row the sum of the rest: no bullet.
+    expect(topReaderFact([{ source: 'other sources', read_bytes: 2 ** 30, ops: 1 }])).toBeUndefined()
+    expect(topReaderFact([{ source: 'cursor database', read_bytes: 0, ops: 1 }])).toBeUndefined()
+    expect(topReaderFact(undefined)).toBeUndefined()
   })
 
   it('says what the disk reads mean, and what can be done (owner, 2026-11-20)', () => {
     const base = f()
     const calm = doctorRows({ ...base, verdicts: (base.verdicts ?? []).filter((v) => v.code !== 'disk_reads_high') }).find((r) => r.key === 'reads')!
-    expect([calm.reason, calm.help, calm.warn]).toEqual(['Normal for Caprock.', undefined, false])
+    expect([calm.reason, calm.help, calm.warn, calm.facts]).toEqual(['Normal for Caprock.', undefined, false, undefined])
     // The CLI's Verdict line, which the report prints, says the same.
     expect(footprintText(base)).toContain('Caprock re-reading its own history for the open window. Harmless to the disk; it costs a little battery and CPU. Nothing to do: it nearly stops while the window is minimized')
   })
@@ -104,12 +127,13 @@ describe('the doctor in plain words', () => {
     const row = doctorRows(low).find((r) => r.key === 'disk')!
     expect([row.title, row.value, row.warn]).toEqual(['Disk is nearly full', '3.0 GB free', true])
     expect(row.reason).toBe("3.0 GB free of 460 GB on the disk that holds Caprock's data.")
-    expect(row.help).toBe("Caprock's largest item there is its history, 2.0 GB: every session, kept on purpose for spend, search and 2nd Brain. Settings → Storage shows what it holds.")
+    expect(row.help).toBe("Caprock's largest item there is its history, 2.0 GB, kept on purpose.")
+    expect(row.facts).toEqual(['The history holds every session, for spend, search and 2nd Brain', 'Caprock warns under 5.0 GB free'])
     expect(row.action).toEqual({ key: 'storage', label: 'Storage settings' })
     expect(`${row.reason} ${row.help}`).not.toMatch(/delete|retention/i)
     // Pastes bigger than the history: not "largest".
     const pastes = { ...low, disk: { ...low.disk, pastes_bytes: 10 * 2 ** 30 } }
-    expect(doctorRows(pastes).find((r) => r.key === 'disk')!.help).toMatch(/^Caprock's history there is 2.0 GB:/)
+    expect(doctorRows(pastes).find((r) => r.key === 'disk')!.help).toBe("Caprock's history there is 2.0 GB, kept on purpose.")
     // The report says the volume on the Disk heading.
     expect(footprintText(base)).toContain('Disk (2.2 GB in the data directory; 120.0 GB free of 460.4 GB on its disk)')
   })
