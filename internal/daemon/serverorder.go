@@ -40,9 +40,12 @@ type orderAdapter struct {
 	mu       sync.Mutex
 	watching bool
 	// sale is caprock.dev's last answer on whether ready servers are on
-	// sale, asked at saleAt (serveradvice.go).
-	sale   bool
-	saleAt time.Time
+	// sale, asked at saleAt, kept in dataDir's SaleFile; saleRead says the
+	// file was read (serveradvice.go).
+	dataDir  string
+	sale     bool
+	saleAt   time.Time
+	saleRead bool
 }
 
 // orderPoll is how often the open order's key is looked at; orderRead how
@@ -56,10 +59,11 @@ var (
 
 func newOrderAdapter(d *Daemon) *orderAdapter {
 	return &orderAdapter{
-		d:     d,
-		store: serverorder.Open(d.opt.DataDir),
-		hc:    &http.Client{Timeout: 15 * time.Second},
-		base:  serverorder.Base(),
+		d:       d,
+		store:   serverorder.Open(d.opt.DataDir),
+		hc:      &http.Client{Timeout: 15 * time.Second},
+		base:    serverorder.Base(),
+		dataDir: d.opt.DataDir,
 	}
 }
 

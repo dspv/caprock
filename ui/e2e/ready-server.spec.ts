@@ -1,7 +1,7 @@
 /**
  * A ready server's recommendation (ADR-114, amended 2026-11-29): Settings →
- * Computers → Get a ready server shows the two sizes side by side, the one
- * this computer's week points to marked *Recommended for you* with its
+ * Computers → Get a ready server shows the period switch and the two sizes
+ * side by side, the one this computer's week points to marked *Recommended for you* with its
  * measured reason; the overload banner opens How it works, whose Continue
  * makes the same order. It fits a phone's width without a sideways scroll.
  *
@@ -23,7 +23,7 @@ for (const width of [1440, 390]) {
       stats: { days: 7, minutes: 9000, peak_agents: 8, typical_agents: 6, peak_agent_bytes: 14 * 2 ** 30, short_times: 5, short_minutes: 40 },
       recommend: '48', reason: REASON, suggest: true, suggest_reason: WHY,
     })))
-    await page.route(/\/v1\/machines\/server-orders$/, (r) => r.fulfill(json({ sizes: [{ id: '24', memory: '24 GB', price_usd: 39 }, { id: '48', memory: '48 GB', price_usd: 59 }], orders: [] })))
+    await page.route(/\/v1\/machines\/server-orders$/, (r) => r.fulfill(json({ sizes: [{ id: '24', memory: '24 GB', price_usd: 39, year_usd: 390 }, { id: '48', memory: '48 GB', price_usd: 59, year_usd: 590 }], orders: [] })))
     await page.route(/\/v1\/machines\/server-order$/, (r) => {
       ordered.push(r.request().postDataJSON())
       return r.fulfill(json({ id: ID, size: '48', pay_url: `https://buy.stripe.com/test?client_reference_id=server-48-${ID}`, expires_at: Date.now() + 86_400_000 }))
@@ -40,7 +40,7 @@ for (const width of [1440, 390]) {
     const big = pick.locator('[data-ready-server-size="48"]')
     await expect(big).toContainText('Recommended for you')
     await expect(big).toHaveAttribute('aria-checked', 'true')
-    await expect(pick.locator('[data-ready-server-size="24"]')).toContainText('$39 a month')
+    await expect(pick.locator('[data-ready-server-size="24"]')).toContainText('$39 / month')
     await expect(page.getByText('Suggest a ready server when this', { exact: false })).toBeVisible()
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(over).toBeLessThanOrEqual(0)
@@ -54,8 +54,11 @@ for (const width of [1440, 390]) {
     await expect(dialog.locator('[data-ready-server-size="48"]')).toContainText('Recommended for you')
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(wide).toBeLessThanOrEqual(0)
-    await dialog.getByRole('button', { name: 'Continue to payment' }).click()
+    // Yearly keeps the recommended size; the button names the year's charge.
+    await dialog.locator('[data-ready-server-period-option="year"]').click()
+    await expect(dialog.locator('[data-ready-server-size="48"]')).toHaveAttribute('aria-checked', 'true')
+    await dialog.getByRole('button', { name: 'Continue to payment · $590 a year' }).click()
     await expect(dialog.getByText('Finish paying on Stripe')).toBeVisible()
-    expect(ordered).toEqual([{ size: '48' }])
+    expect(ordered).toEqual([{ size: '48', period: 'year' }])
   })
 }

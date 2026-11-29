@@ -503,7 +503,7 @@ type Settings struct {
 	CarrySignIns bool `json:"carry_sign_ins"`
 	// BrainShare makes 2nd Brain one memory across the user's linked
 	// computers (ADR-118); on unless turned off.
-	BrainShare              bool   `json:"brain_share"`
+	BrainShare bool `json:"brain_share"`
 	// SuggestReadyServer lets the dashboard suggest a ready server when this
 	// computer ran short of memory repeatedly (ADR-114); on unless turned off.
 	SuggestReadyServer      bool   `json:"suggest_ready_server"`

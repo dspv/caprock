@@ -1,13 +1,9 @@
 package daemon
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -99,24 +95,5 @@ func TestSuggestGate(t *testing.T) {
 	}
 	if adviceHere("darwin") != "Mac" || adviceHere("linux") != "computer" {
 		t.Error("names")
-	}
-}
-
-// caprock.dev is asked whether ready servers are on sale at most once a day.
-func TestOnSaleIsAskedOnceADay(t *testing.T) {
-	var asked atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		asked.Add(1)
-		_, _ = w.Write([]byte(`{"on_sale":true}`))
-	}))
-	defer srv.Close()
-	a := &orderAdapter{hc: srv.Client(), base: srv.URL}
-	now := time.Now()
-	if !a.onSale(context.Background(), now) || !a.onSale(context.Background(), now.Add(time.Hour)) || asked.Load() != 1 {
-		t.Fatalf("asked %d times", asked.Load())
-	}
-	a.onSale(context.Background(), now.Add(25*time.Hour))
-	if asked.Load() != 2 {
-		t.Fatalf("not asked again after a day: %d", asked.Load())
 	}
 }

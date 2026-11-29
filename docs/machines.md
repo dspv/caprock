@@ -122,9 +122,10 @@ nowhere.
 last day and no computer is linked yet, a banner at the bottom says so and
 offers a ready server; *See how it works* shows the three steps and the two
 sizes and continues to the same payment. *Not now* hides it for two weeks.
-Before it shows, Caprock asks caprock.dev — at most once a day, sending
-nothing — whether ready servers are on sale; it never shows while they are
-not. Settings → Computers → *Suggest a ready server when this Mac is
+Only at that moment, and at most once a week, Caprock asks caprock.dev —
+sending nothing — whether ready servers are on sale, and keeps the answer
+for the week; it never shows while they are not, or while the answer is
+unknown. Settings → Computers → *Suggest a ready server when this Mac is
 overloaded* turns it off.
 
 The server is an Ubuntu machine in the EU, set up by the same script as the

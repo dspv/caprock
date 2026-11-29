@@ -281,12 +281,13 @@ func siteError(raw []byte) string {
 	return ": " + e.Error
 }
 
-// OnSale asks caprock.dev whether ready servers are on sale: GET
-// /api/server-order, no body, no query, no identifier. Only {"on_sale": true}
-// with a 200 is a yes; any other answer — a site that does not answer this
-// yet (405), switched off, unreachable — is no, so a banner offering a ready
-// server never shows while they are not on sale. Asked only when the banner
-// would otherwise show (internal/daemon/serveradvice.go), at most once a day.
+// OnSale asks caprock.dev whether ready servers are on sale: a plain GET of
+// /api/server-order — no body, no query string, no cookie, no identifier.
+// Only {"on_sale": true} with a 200 is a yes; any other answer — a site that
+// does not answer this, switched off, unreachable — is no, so a banner
+// offering a ready server never shows while they are not on sale. Asked only
+// when the banner would otherwise show (internal/daemon/serveradvice.go), at
+// most once a week.
 func OnSale(ctx context.Context, hc *http.Client, base string) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/server-order", nil)
 	if err != nil {

@@ -803,6 +803,7 @@ func (c Config) CarrySignInsOn() bool { return c.CarrySignIns == nil || *c.Carry
 // BrainShareOn reports whether 2nd Brain is shared with the user's other
 // linked computers (ADR-118); on unless turned off.
 func (c Config) BrainShareOn() bool { return c.BrainShare == nil || *c.BrainShare }
+
 // SuggestReadyServerOn reports whether a ready server may be suggested when
 // this computer is overloaded; on unless turned off (ADR-114).
 func (c Config) SuggestReadyServerOn() bool {

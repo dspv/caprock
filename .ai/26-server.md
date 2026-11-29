@@ -339,19 +339,24 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   banner*. The screen always shows both sizes; the banner
   (`components/ReadyServerOffer.tsx`) shows only while servers are on sale,
   which the daemon asks caprock.dev with a bare `GET /api/server-order`
-  at most once a day and only when the banner would otherwise show. **The
-  site does not answer that GET yet** (it answers `405`, read as not on
-  sale): caprock-web's `functions/_lib/servers/order.ts` needs `GET` to
-  answer `{"on_sale": true}` while `notOnSale` finds nothing for either
-  size before the banner can ever appear.
+  only when the banner would otherwise show and at most once a week, the
+  answer kept for 7 days in `server-on-sale.json` (the owner, 2026-11-29,
+  on a first draft's once a day: "too often"). The site answers that GET
+  with `{"on_sale": true|false}` from `SERVERS_ENABLED`, cacheable for
+  three hours and logging nothing of the requester (caprock-web
+  `functions/api/server-order.ts`, branch `feat/ready-server-recommend`);
+  until that is deployed it answers `405`, read as not on sale. The rule-4
+  sentence for the call is pending the owner's wording.
 - **Tests.** `internal/serverorder` (what is sent, the payment link held to
   Stripe and to the order, the status, the 0600 file), `internal/peers`
   (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
   `internal/api/serverorder_test.go` (the routes, no device may use them),
   `internal/serverorder/advice_test.go` (the sizes and reasons over fixture
   weeks, too little history, the banner's thresholds, OnSale),
-  `internal/daemon/loadlog_test.go` (the buckets, the file, the gate, one
-  question a day), `ui/src/components/ReadyServerOffer.test.tsx`,
+  `internal/daemon/loadlog_test.go` (the buckets, the file, the gate),
+  `internal/daemon/serveradvice_test.go` (no question while not
+  overloaded, one when the banner would show, none again for 7 days and
+  across a restart, no banner on off or unknown), `ui/src/components/ReadyServerOffer.test.tsx`,
   `ui/e2e/ready-server.spec.ts`,
   `internal/daemon/serverorder_test.go` (the status shown, when it is read
   again), the smoke test `TestAReadyServerJoinsAfterTheLaptopRestarts`

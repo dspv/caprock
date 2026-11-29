@@ -808,11 +808,17 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     /v1/settings`, a bool, on unless turned off) is on; the prompt
     `ready-server-later` (the settings' `prompts`) is not under 14 days
     old; no computer is linked and no order is listed but expired or
-    stopped; and caprock.dev says ready servers are on sale — `GET
-    https://caprock.dev/api/server-order`, no body, query or identifier,
-    asked only when everything before it holds and at most once a day,
-    yes only on `200 {"on_sale": true}` (any other answer, including the
-    site's `405` until it answers this, is no).
+    stopped; and caprock.dev says ready servers are on sale — a plain `GET
+    https://caprock.dev/api/server-order` (no body, query string, cookie
+    or identifier), asked only when everything before it holds and at
+    most once a week, yes only on `200 {"on_sale": true}`; any other
+    answer, a failed request included, is no. The answer and when it was
+    asked are kept for 7 days in `<data dir>/server-on-sale.json`
+    (`{"on_sale": bool, "asked_at": unix_ms}`, 0600), so a restart does not
+    ask again. The site answers `{"on_sale": bool}` from its own
+    `SERVERS_ENABLED`, `Cache-Control: public, max-age=10800`, and logs
+    nothing of the requester (caprock-web `functions/api/server-order.ts`).
+    The rule-4 sentence for this call is pending the owner's wording.
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

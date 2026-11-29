@@ -310,7 +310,7 @@ export function SuggestServerToggle() {
         checked={on}
         onChange={(v) => void set(v)}
         label={`Suggest a ready server when this ${here} is overloaded`}
-        hint={<>When this {here} ran short of memory again and again in the last day and no computer is linked here, a banner says so and offers a ready server. Caprock watches the load here, once a minute, and keeps a week of it on this {here}; only then does it ask caprock.dev, at most once a day and sending nothing, whether ready servers are on sale.</>}
+        hint={<>When this {here} ran short of memory again and again in the last day and no computer is linked here, a banner says so and offers a ready server. Caprock watches the load here, once a minute, and keeps a week of it on this {here}; only then does it ask caprock.dev, at most once a week and sending nothing, whether ready servers are on sale.</>}
       />
       {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
     </div>
