@@ -79,8 +79,14 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
-### 2026-11-29 — unreleased: a ready server installs Caprock and joins by itself (ADR-114)
+### 2026-11-29 — 0.205.0: a linked computer sets itself up; a ready server joins by itself
 
+A minor release. A linked computer's page runs its installs by itself and
+brings this Mac's Git name and email and GitHub and GitLab CLI sign-ins over
+the end-to-end link, on by default in Settings → Computers and removable there
+(ADR-113); the server script adds the GitHub and GitLab CLIs; agent sign-ins
+and the bypass consent are the only clicks left. And a ready server
+(ADR-114):
 Settings → Computers → Add a computer → **Get a ready server** (24 GB $39,
 48 GB $59 a month): the daemon makes an order and a 24-hour key kept across
 restarts, registers the order and its setup script with caprock.dev, and
