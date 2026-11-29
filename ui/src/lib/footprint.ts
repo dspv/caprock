@@ -29,6 +29,14 @@ export interface IOWindow {
   seconds: number
 }
 
+/** One row of `disk_io.by_source`: `sql store.scanEventParts`, `cursor database`, `unattributed`, … */
+export interface ReadSource {
+  source: string
+  read_bytes: number
+  logical_bytes?: number
+  ops: number
+}
+
 export interface FootprintVerdict {
   level: 'ok' | 'warn'
   code: string
@@ -118,6 +126,8 @@ export interface Footprint {
     last_minute?: IOWindow
     last_hour?: IOWindow
     since_start?: IOWindow
+    /** `last_hour`'s reads by what ran when they were made, largest first (03-contracts.md § Footprint); absent from a daemon before 2026-11-21. */
+    by_source?: ReadSource[] | null
     error?: string
   }
   duplicates: {
@@ -457,16 +467,21 @@ export interface DoctorRow {
   stoppable: Orphan[]
   /** The processes behind it, for Details: from the scan, or the duplicates when the scan has not landed. */
   procs: { pid: number; mem_bytes: number; cpu_pct?: number; started_at?: number; exe?: string; cmd?: string; data_dir?: string; data_dir_gone?: boolean; why?: string; label?: string }[]
-  /** The daemon's own sentence, for Details. */
-  said?: string
+  /**
+   * Details' bullets: short facts the title, reason and help do not already
+   * say — a threshold, the largest reader, a folder — built from the report's
+   * fields, never a paraphrase of the reason. The daemon's own sentence stays
+   * in the copied report and the CLI.
+   */
+  facts?: string[]
 }
 
 /*
  * Disk reads and Disk is nearly full say what they mean for the person and
  * what they can do (owner, 2026-11-20, translated: "it's not clear what to do
- * with this — can anything be done or not?"). `caprock doctor` says the same
- * in its Verdict lines (internal/daemon/footprint.go, diskReadsHighText and
- * diskLowText).
+ * with this — can anything be done or not?"). `caprock doctor` says it in
+ * longer sentences in its Verdict lines (internal/daemon/footprint.go,
+ * diskReadsHighText and diskLowText), which the copied report keeps.
  *
  * The reads are the open window's screens refreshing from the database; while
  * the window is hidden its polls rest (lib/visible.ts) and the reads all but
@@ -477,11 +492,14 @@ export interface DoctorRow {
  * A low disk under it is: the daemon warns under 5 GiB free on the data
  * directory's volume, and the row names the history as Caprock's share of it
  * without advising to delete it.
+ *
+ * Each row reads in three seconds (owner approved variant A, 2026-11-29): the
+ * title with its figure on the same line, one or two short sentences of what
+ * it is and what to do, and Details folded — a few bullets of facts not said
+ * above it, built from the report's fields.
  */
-export function readsReason(over?: string): string {
-  return `Above the usual ${over ?? '500 MB'} an hour: Caprock re-reading its own history for the open window. Harmless to the disk; it costs a little battery and CPU.`
-}
-export const READS_HELP = 'Nothing to do: it nearly stops while the window is minimized, and a fix that reads less is in progress.'
+export const READS_REASON = 'Caprock re-reads its own history for the open window. Safe for the disk, costs a little battery.'
+export const READS_HELP = 'Nothing to do: it almost stops when the window is minimized.'
 
 /** Disk is nearly full: how much is free, then Caprock's history on it, kept on purpose. */
 export function diskLowReason(f: Footprint): string {
@@ -492,7 +510,52 @@ export function diskLowReason(f: Footprint): string {
 export function diskLowHelp(f: Footprint): string {
   const d = f.disk
   const largest = d.database_bytes >= Math.max(d.pastes_bytes, d.logs_bytes, d.binaries_bytes, d.other_bytes)
-  return `${largest ? "Caprock's largest item there is its history," : "Caprock's history there is"} ${fmtBytes(d.database_bytes)}: every session, kept on purpose for spend, search and 2nd Brain. Settings → Storage shows what it holds.`
+  return `${largest ? "Caprock's largest item there is its history," : "Caprock's history there is"} ${fmtBytes(d.database_bytes)}, kept on purpose.`
+}
+
+/** The threshold a daemon's sentence names, "(over 500 MB)" or "(under 5.0 GB)"; undefined when it names none. */
+function threshold(text: string | undefined, word: 'over' | 'under'): string | undefined {
+  return new RegExp(`\\(${word} ([0-9.]+ [KMG]?B)\\)`).exec(text ?? '')?.[1]
+}
+
+const AGENTS: Record<string, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', hermes: 'Hermes', gemini: 'Gemini' }
+const agentName = (s: string) => AGENTS[s] ?? s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * What read the most in the hour, as Details' bullet says it: "Most of it:
+ * Cursor database, 410 MB". Undefined when nothing was counted or the top row
+ * is the sum of the rest (`other sources`). The names are
+ * internal/diskio's (03-contracts.md § Footprint, `disk_io.by_source`).
+ */
+export function topReaderFact(by: ReadSource[] | null | undefined): string | undefined {
+  const top = by?.[0]
+  if (!top || top.read_bytes <= 0 || top.source === 'other sources') return undefined
+  const size = fmtBytes(top.read_bytes)
+  const n = top.source
+  if (n === 'unattributed') return `Most of it (${size}): read while nothing Caprock counts was running`
+  if (n.startsWith('paging')) return `Most of it (${size}): the system paging Caprock back into memory; this computer is short of memory`
+  let name = n
+  const sql = /^sql (.+)$/.exec(n)
+  const tr = /^transcripts (\S+)(?:: (.+))?$/.exec(n)
+  const db = /^(\S+) database$/.exec(n)
+  if (sql) name = `Caprock's history (${sql[1]})`
+  else if (tr) name = `${agentName(tr[1]!)} transcripts${tr[2] ? ` (${tr[2]})` : ''}`
+  else if (db) name = `${agentName(db[1]!)} database`
+  else if (n === 'dashboard files') name = 'Dashboard files'
+  return `Most of it: ${name}, ${size}`
+}
+
+const STRAY_FACTS = ['Caprock never stops these on its own', 'From a terminal: caprock doctor --stop <pid>']
+
+/** Unused terminals' Details: how many of all, their memory, and the ones left alone. */
+function terminalFacts(h: Footprint['memory']['hosts']): string[] | undefined {
+  if (h.orphans <= 0) return undefined
+  const kept = h.orphans - h.reapable
+  return [
+    `${h.orphans} of ${h.count} terminal ${h.count === 1 ? 'holder' : 'holders'} unused`,
+    `All terminal holders together: ${fmtBytes(h.mem_bytes)}`,
+    ...(kept > 0 ? [`${kept} still ${kept === 1 ? 'runs' : 'run'} an agent or a command and ${kept === 1 ? 'is' : 'are'} left alone`] : []),
+  ]
 }
 
 /** The rows, problems first, in the order a person would act on them. */
@@ -505,7 +568,7 @@ export function doctorRows(f: Footprint): DoctorRow[] {
   const rows: DoctorRow[] = []
 
   if (verdict('daemon_not_running')) {
-    rows.push({ key: 'daemon', title: 'Caprock is not running', reason: 'Start it from the desktop app or with caprock up.', warn: true, stoppable: [], procs: [], said: verdict('daemon_not_running')!.text })
+    rows.push({ key: 'daemon', title: 'Caprock is not running', reason: 'Start it from the desktop app or with caprock up.', warn: true, stoppable: [], procs: [], facts: f.data_dir ? [`Data folder: ${f.data_dir}`] : undefined })
   }
 
   // Other daemons: from the scan when it is in (with what Stop needs), else the duplicates.
@@ -523,13 +586,13 @@ export function doctorRows(f: Footprint): DoctorRow[] {
       warn: isWarn('duplicate_daemon'),
       stoppable: daemons,
       procs: copies,
-      said: verdict('duplicate_daemon')?.text,
+      facts: verdict('duplicate_daemon') ? ['Caprock never stops another copy on its own'] : undefined,
     })
   }
 
   const apps = f.duplicates.apps ?? []
   if (apps.length > 1) {
-    rows.push({ key: 'apps', title: 'The desktop app is open twice', count: apps.length, reason: 'Quit all but one.', value: fmtBytes(mem(apps)), warn: isWarn('duplicate_app'), stoppable: [], procs: apps, said: verdict('duplicate_app')?.text })
+    rows.push({ key: 'apps', title: 'The desktop app is open twice', count: apps.length, reason: 'Quit all but one.', value: fmtBytes(mem(apps)), warn: isWarn('duplicate_app'), stoppable: [], procs: apps })
   }
 
   const holders = of('caprock_holder')
@@ -545,7 +608,7 @@ export function doctorRows(f: Footprint): DoctorRow[] {
       warn: isWarn('orphans'),
       stoppable: holders,
       procs: holders,
-      said: verdict('orphans')?.text,
+      facts: terminalFacts(h),
     })
   }
 
@@ -579,13 +642,13 @@ export function doctorRows(f: Footprint): DoctorRow[] {
   }
   const helpers = of('mcp_server', 'claude_child')
   if (helpers.length) {
-    rows.push({ key: 'helpers', title: 'Leftover helpers', count: helpers.length, reason: 'Servers left running by finished agent sessions.', value: fmtBytes(mem(helpers)), warn: strayWarn && helpers.some((o) => o.kind === 'mcp_server'), stoppable: helpers, procs: helpers, said: verdict('stray_processes')?.text })
+    rows.push({ key: 'helpers', title: 'Leftover helpers', count: helpers.length, reason: 'Servers left running by finished agent sessions.', value: fmtBytes(mem(helpers)), warn: strayWarn && helpers.some((o) => o.kind === 'mcp_server'), stoppable: helpers, procs: helpers, facts: verdict('stray_processes') ? STRAY_FACTS : undefined })
   }
   // Before the scan lands: the strip's counts, so the row is not missing for ten seconds.
   if (!f.orphans?.scanned && f.orphans && f.orphans.count > 0) {
     const k = f.orphans.by_kind ?? {}
     const n = (k.claude ?? 0) + (k.codex ?? 0) + (k.mcp_server ?? 0) + (k.claude_child ?? 0) + (k.caprock_other ?? 0) + (k.caprock_old_holder ?? 0)
-    if (n) rows.push({ key: 'helpers', title: 'Leftover processes', count: n, reason: 'Left running by finished sessions. Looking at them now…', warn: strayWarn, stoppable: [], procs: [], said: verdict('stray_processes')?.text })
+    if (n) rows.push({ key: 'helpers', title: 'Leftover processes', count: n, reason: 'Left running by finished sessions. Looking at them now…', warn: strayWarn, stoppable: [], procs: [], facts: verdict('stray_processes') ? STRAY_FACTS : undefined })
   }
 
   const io = f.disk_io?.last_hour
@@ -593,25 +656,33 @@ export function doctorRows(f: Footprint): DoctorRow[] {
     const high = isWarn('disk_reads_high')
     const span = io.seconds >= 3540 ? 'hour' : `${Math.max(1, Math.round(io.seconds / 60))} min`
     // The daemon's own threshold, as its sentence says it: "(over 500 MB)".
-    const over = /\(over ([0-9.]+ [KMG]?B)\)/.exec(verdict('disk_reads_high')?.text ?? '')?.[1]
+    const over = threshold(verdict('disk_reads_high')?.text, 'over') ?? '500 MB'
+    const top = topReaderFact(f.disk_io?.by_source)
     rows.push({
       key: 'reads',
       title: 'Disk reads',
-      reason: high ? readsReason(over) : 'Normal for Caprock.',
+      reason: high ? READS_REASON : 'Normal for Caprock.',
       help: high ? READS_HELP : undefined,
       value: `${fmtBytes(io.read_bytes)} / ${span}`,
-      warn: high, stoppable: [], procs: [], said: verdict('disk_reads_high')?.text,
+      warn: high, stoppable: [], procs: [],
+      facts: high ? [
+        `${fmtBytes(io.read_bytes)} in ${span === 'hour' ? 'the last hour' : span} (usual: under ${over} an hour)`,
+        ...(top ? [top] : []),
+        'A fix that reads less is on the way',
+      ] : undefined,
     })
   }
   if (verdict('disk_low')) {
     rows.push({
       key: 'disk', title: 'Disk is nearly full',
       reason: diskLowReason(f), help: diskLowHelp(f), action: { key: 'storage', label: 'Storage settings' },
-      value: `${fmtBytes(Math.max(f.disk.volume_free_bytes ?? 0, 0))} free`, warn: isWarn('disk_low'), stoppable: [], procs: [], said: verdict('disk_low')!.text,
+      value: `${fmtBytes(Math.max(f.disk.volume_free_bytes ?? 0, 0))} free`, warn: isWarn('disk_low'), stoppable: [], procs: [],
+      facts: ['The history holds every session, for spend, search and 2nd Brain', `Caprock warns under ${threshold(verdict('disk_low')!.text, 'under') ?? '5.0 GB'} free`],
     })
   }
   if (verdict('wal_large')) {
-    rows.push({ key: 'wal', title: 'A database file has grown', reason: 'Caprock folds it back on its own within minutes.', value: fmtBytes(f.disk.wal_bytes), warn: isWarn('wal_large'), stoppable: [], procs: [], said: verdict('wal_large')!.text })
+    rows.push({ key: 'wal', title: 'A database file has grown', reason: 'Caprock folds it back on its own within minutes.', value: fmtBytes(f.disk.wal_bytes), warn: isWarn('wal_large'), stoppable: [], procs: [],
+      facts: [`File: caprock.db-wal (usual: under ${threshold(verdict('wal_large')!.text, 'over') ?? '256 MB'})`] })
   }
   // A warning this build does not know: the daemon's sentence as it is. A retired one is not shown.
   const known = new Set(['ok', 'daemon_not_running', 'duplicate_daemon', 'duplicate_app', 'orphans', 'stray_processes', 'disk_reads_high', 'disk_low', 'wal_large', 'other_install_holders'])

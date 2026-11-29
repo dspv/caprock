@@ -137,9 +137,9 @@ type Confirming = { at: DoctorRowKey; items: Orphan[] }
  * The panel above the strip: `caprock doctor` in the window, in plain words
  * (owner, 2026-10-15: "nothing is understandable"). One verdict line; when
  * anything can be freed safely, Free up memory (FreeUpMemory.tsx, the memory
- * popover's too); a row per kind of problem with a
- * short line of why, then its size and Stop on a separate line; pids, paths and the daemon's own
- * sentences under each row's Details; the memory and disk breakdown behind
+ * popover's too); a row per kind of problem, its size on the title line, a
+ * short line of why, and Stop on a line of its own; pids, paths and a few
+ * bullets of facts under each row's Details; the memory and disk breakdown behind
  * *Show breakdown*. Nothing is stopped without the confirmation, which lists
  * every process with its own checkbox (ADR-059).
  */
@@ -290,7 +290,7 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
   )
 }
 
-/** One row: title and reason, then a larger value and Stop; technical details stay folded. */
+/** One row: title with its value on the right, the reason, then Stop; technical details stay folded. */
 function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
   r: DoctorRow
   at: number
@@ -299,7 +299,8 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
   onStop: () => void
   children?: ReactNode
 }) {
-  const hasDetails = r.procs.length > 0 || Boolean(r.said)
+  const facts = r.facts ?? []
+  const hasDetails = r.procs.length > 0 || facts.length > 0
   const close = useContext(ClosePanel)
   const act = r.action && (() => {
     close?.()
@@ -310,18 +311,21 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
       <div className="flex items-start gap-2">
         <span aria-hidden className={`mt-[8px] h-[7px] w-[7px] shrink-0 rounded-full ${r.warn ? 'bg-warn' : 'bg-[var(--app-hairline-strong)]'}`} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium leading-[21px] text-fg">
-            {r.title}{r.count !== undefined && <span className="num font-normal text-fg-muted"> ({r.count})</span>}
-          </p>
+          {/* The figure on the title line, right-aligned (owner's variant A, 2026-11-29). */}
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 text-[15px] font-medium leading-[21px] text-fg">
+              {r.title}{r.count !== undefined && <span className="num font-normal text-fg-muted"> ({r.count})</span>}
+            </p>
+            {r.value && <span data-row-value className={`num shrink-0 whitespace-nowrap text-[15px] font-medium leading-[21px] ${(r.key === 'reads' || r.key === 'disk') && r.warn ? 'text-warn' : 'text-fg'}`}>{r.value}</span>}
+          </div>
           {r.reason && <p data-row-reason className="mt-1 text-[14px] leading-[20px] text-fg-muted">{r.reason}</p>}
           {r.help && <p data-row-help className="mt-1 text-[14px] leading-[20px] text-fg">{r.help}</p>}
         </div>
       </div>
-      {(r.value || canStop || act) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pl-[15px]">
-          {r.value && <span className={`num text-[18px] font-medium ${(r.key === 'reads' || r.key === 'disk') && r.warn ? 'text-warn' : 'text-fg'}`}>{r.value}</span>}
-          {act && <button type="button" data-row-action={r.action!.key} onClick={act} className={`${SMALL} ml-auto`}>{r.action!.label}</button>}
-          {canStop && <button type="button" data-row-stop disabled={busy} onClick={onStop} aria-label={`Stop: ${r.title}`} className={`${SMALL} ml-auto`}>Stop…</button>}
+      {(canStop || act) && (
+        <div className="flex flex-wrap items-center justify-end gap-2 pl-[15px]">
+          {act && <button type="button" data-row-action={r.action!.key} onClick={act} className={SMALL}>{r.action!.label}</button>}
+          {canStop && <button type="button" data-row-stop disabled={busy} onClick={onStop} aria-label={`Stop: ${r.title}`} className={SMALL}>Stop…</button>}
         </div>
       )}
       {hasDetails && (
@@ -329,7 +333,12 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[13px] text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
             <span aria-hidden className="inline-block text-[9px] transition-transform group-open:rotate-90">›</span>Details
           </summary>
-          <div className="mt-1 flex flex-col gap-1.5 rounded-[6px] bg-[var(--app-hairline)] px-2 py-1.5 font-mono text-[12px] leading-[18px] text-fg-muted">
+          {facts.length > 0 && (
+            <ul data-row-facts className="mt-1 flex list-disc flex-col gap-0.5 pl-[18px] text-[13px] leading-[19px] text-fg-muted marker:text-fg-faint">
+              {facts.map((x) => <li key={x}>{x}</li>)}
+            </ul>
+          )}
+          {r.procs.length > 0 && <div className="mt-1 flex flex-col gap-1.5 rounded-[6px] bg-[var(--app-hairline)] px-2 py-1.5 font-mono text-[12px] leading-[18px] text-fg-muted">
             {r.procs.map((p) => {
               const from = startedFrom(p.data_dir, p.exe)
               return (
@@ -343,8 +352,7 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
                 </div>
               )
             })}
-            {r.said && <p className="font-sans text-[13px]">{r.said}</p>}
-          </div>
+          </div>}
         </details>
       )}
       {children}
