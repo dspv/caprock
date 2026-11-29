@@ -166,6 +166,14 @@ reads. Ownership, limits and refresh semantics are in
 [03-contracts.md § Obsidian vaults](03-contracts.md#obsidian-vaults), rationale
 in [ADR-079](08-decisions.md).
 
+The same package writes copies of 2nd Brain into folders the user switched
+on (`export.go`, `render.go`; [ADR-117](08-decisions.md)): a render of every
+memory and its index notes from three statements, then writes through
+`os.Root` into one subfolder, only of files that carry Caprock's marker and
+an unchanged hash. The daemon pokes it on every `brain` frame and it writes
+three minutes later; the import skips the copies' subfolders.
+[03-contracts.md § 2nd Brain copies](03-contracts.md#2nd-brain-copies).
+
 ### Agents reading Caprock over MCP
 
 `caprock mcp` (`cmd/caprock/mcp.go`, `internal/mcp`) is a separate stdio

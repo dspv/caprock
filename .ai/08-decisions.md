@@ -6531,7 +6531,11 @@ paused implementation already supplies parsing, source tracking and migration
 
 - Import a user-chosen absolute folder on this machine, reading Markdown
   only. Never write into a vault, follow a symlink out of it, read attachments
-  or call a model to import it. Sources keep their own excerpts.
+  or call a model to import it. Sources keep their own excerpts. *Amended
+  2026-11-29 by [ADR-117](#adr-117--caprock-writes-a-copy-of-2nd-brain-into-the-users-vault-only-into-its-own-subfolder-only-when-switched-on):
+  the import still writes nothing, but a copy of 2nd Brain may be written
+  into a subfolder Caprock owns when the user switches it on; the import
+  skips it.*
 - A filename or alias matching an existing memory or note adds a source,
   preserving the existing memory's summary. Otherwise create kind `note`.
   Wikilinks are graph links, tags are topics, matching project folders group
@@ -10521,3 +10525,66 @@ no symptom on our side.
 importable module, an HTTP MCP transport is asked for by a client that
 cannot spawn a process, or a deprecation is ever needed (then the
 procedure above runs for the first time and is checked against reality).
+
+## ADR-117 — Caprock writes a copy of 2nd Brain into the user's vault, only into its own subfolder, only when switched on
+
+**Date:** 2026-11-29 · **Status:** accepted (owner, 2026-11-29: "Write 2nd
+Brain into my Obsidian vault"). Amends [ADR-079](#adr-079--obsidian-vaults-are-local-read-only-sources-in-second-brain-sharing-with-agents-is-per-vault-and-off-by-default),
+whose "never write into a vault" now reads "never write a note of the
+user's". Contract: [03-contracts.md § 2nd Brain copies](03-contracts.md#2nd-brain-copies);
+user guide: [docs/obsidian.md](../docs/obsidian.md#a-copy-of-2nd-brain-in-your-vault).
+
+**Context.** The owner reads and links his notes in Obsidian and wants 2nd
+Brain there too, beside them, without opening Caprock. ADR-079 kept the
+vault read-only and rejected two-way sync because it would write personal
+files. A one-way copy that writes only files Caprock owns gives him the
+graph in Obsidian without that risk.
+
+**Decision.**
+
+- **Export, not sync.** Per folder — an imported vault's, or one the user
+  types — a switch *Keep a copy of 2nd Brain here*, off by default. On,
+  Caprock writes one subfolder it owns (default `Caprock 2nd Brain/`): a
+  Markdown file per memory (idea, decision, finding, question; imported
+  notes are already the user's files and are not copied), with frontmatter
+  (id, kind, title, project, date, keywords, topics, people,
+  superseded_by, source_session), the title, the summary, and the related
+  memories, topics, people and project as `[[wikilinks]]`; one index note
+  per topic, person and project.
+- **Only its own files.** Nothing outside the subfolder is opened for
+  writing; file access goes through `os.Root` on the chosen folder. Every
+  file Caprock writes carries `caprock: true` and `caprock_hash:`, the
+  SHA-256 of the file without that line. Inside the subfolder a file is
+  rewritten or removed only when it has the marker and its hash still
+  matches; a file without the marker, or one the user edited, is left
+  alone and listed. A deleted memory's file goes under the same rule; a
+  superseded memory's file stays, marked.
+- **No loop.** The import skips every copy's subfolder, and any note whose
+  frontmatter says `caprock: true` wherever it is: a copy never comes back
+  in as Obsidian notes.
+- **Incremental, atomic, cheap.** Written three minutes after 2nd Brain
+  changes (one write for a burst), two minutes after the daemon starts, and
+  on *Write now*. A file whose content, size and time are what this daemon
+  last wrote is not read; a changed one is written to a temporary file and
+  renamed over. File names are stable and safe on every OS: the characters
+  Windows refuses and the ones that break a wikilink become spaces, no
+  leading or trailing dot or space, at most 96 bytes, reserved Windows
+  names prefixed, every script kept; a memory's name ends in its id.
+- **Personal stays out** unless the user includes it per copy: memories
+  from sessions in folders labelled Personal (ADR-091), and always those
+  of folders excluded from 2nd Brain. Agent sharing (ADR-079) does not
+  apply: the copy is the user's own, on the same disk.
+- **Remove copy** deletes only marked, unchanged files and the folders that
+  leaves empty, after an in-page confirm, and forgets the setting.
+- Machine-only routes; nothing leaves the computer (rule 4 is untouched).
+
+**Not chosen.** Two-way sync (edits in the copy flowing back into 2nd
+Brain): a conflict policy nobody asked for, and the first write of a
+personal file. Writing beside the user's notes or into one big file. A
+manifest table of written files: the marker and hash in each file answer
+"is this mine and unchanged" without one, and survive a database reset.
+Copying imported notes back out.
+
+**Revisit if** the owner wants edits made in Obsidian to reach 2nd Brain,
+a vault on a sync service shows conflicting copies of the files, or a
+brain large enough makes the full render on every change measurable.

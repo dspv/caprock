@@ -1204,6 +1204,10 @@ SELECT COALESCE(SUM(cost_usd), 0), COUNT(DISTINCT sid) FROM events INDEXED BY id
     USE TEMP B-TREE FOR count(DISTINCT)
     SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)
 
+## store.DeleteBrainExport
+DELETE FROM brain_exports WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)
+
 ## store.DeleteBrainNode, store.SyncBrainNoteNode
 DELETE FROM brain_nodes WHERE id = ?
     SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
@@ -1372,6 +1376,10 @@ SELECT COALESCE(NULLIF(agent,''),'claude'), COALESCE(subscription,''), MIN(start
 DELETE FROM shared_cards WHERE id = ?
     SEARCH shared_cards USING PRIMARY KEY (id=?)
 
+## store.GetBrainExport
+SELECT id, dir, subfolder, enabled, personal, written_at, memories, kept, error, created_at FROM brain_exports WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)
+
 ## store.GetBrainNode
 SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id = ?
     SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
@@ -1527,6 +1535,13 @@ UPDATE sessions SET owned = 1, worktree = COALESCE(NULLIF(worktree, ''), (SELECT
 
 ## store.InsertAttempt
 INSERT OR REPLACE INTO attempts (session_id, group_id, n, total, base, base_commit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+
+## store.InsertBrainExport
+INSERT INTO brain_exports (dir, subfolder, personal, created_at) VALUES (?, ?, ?, ?)
+
+## store.InsertBrainExport
+SELECT id FROM brain_exports WHERE dir = ?
+    SEARCH brain_exports USING COVERING INDEX sqlite_autoindex_brain_exports_1 (dir=?)
 
 ## store.InsertBrainInjection
 INSERT INTO brain_injections (session_id, ts, kind, node_ids, terms, runes, ms) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1684,6 +1699,10 @@ UPDATE events SET msg_id = ? WHERE sid = (SELECT sid FROM sessions WHERE session
     SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
     SCALAR SUBQUERY 1
         SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+
+## store.ListBrainExports
+SELECT id, dir, subfolder, enabled, personal, written_at, memories, kept, error, created_at FROM brain_exports ORDER BY id
+    SCAN brain_exports
 
 ## store.ListBrainVaults
 SELECT id, name, path, agents, notes, scanned_at, scan_ms, error, created_at FROM brain_vaults ORDER BY id
@@ -2068,6 +2087,19 @@ SELECT ts, used_percentage, resets_at FROM rate_limit_history WHERE window = ? A
 SELECT window, ts, used_percentage, resets_at FROM rate_limit_latest WHERE substr(window, 1, length(?)) = ? ORDER BY window
     SCAN rate_limit_latest USING INDEX sqlite_autoindex_rate_limit_latest_1
 
+## store.ReadBrainExport
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
+
+## store.ReadBrainExport
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type, COALESCE(s.cwd, '') FROM brain_nodes n LEFT JOIN sessions s ON s.session_id = n.session_id WHERE n.kind IN ('idea','decision','finding','question') ORDER BY n.id
+    SCAN n
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+
+## store.ReadBrainExport, store.ReadBrainGraph
+SELECT src, dst, kind, weight FROM brain_edges
+    SCAN brain_edges
+
 ## store.ReadBrainGraph
 SELECT COUNT(*) FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project')
     SCAN n
@@ -2186,10 +2218,6 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
     SCAN n
     USE TEMP B-TREE FOR ORDER BY
 
-## store.ReadBrainGraph
-SELECT src, dst, kind, weight FROM brain_edges
-    SCAN brain_edges
-
 ## store.ReadEventsGen
 SELECT COALESCE((SELECT gen FROM session_gen WHERE session_id = ?1), 0), COALESCE((SELECT MAX(id) FROM events INDEXED BY idx_events_session_id WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?1)), 0)
     SCAN CONSTANT ROW
@@ -2240,6 +2268,10 @@ SELECT session_id FROM sessions WHERE owned = 1 AND last_event_at >= ?
 SELECT repo_root, session_id, MAX(last_event_at) FROM sessions WHERE COALESCE(repo_root, '') <> '' AND last_event_at >= ? GROUP BY repo_root ORDER BY 3 DESC LIMIT ?
     SCAN sessions USING INDEX idx_sessions_repo_branch
     USE TEMP B-TREE FOR ORDER BY
+
+## store.RecordBrainExport
+UPDATE brain_exports SET memories = ?, kept = ?, error = '', written_at = ? WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.RecordBrainVaultScan
 UPDATE brain_vaults SET error = ?, scanned_at = ?, scan_ms = ? WHERE id = ?
@@ -2571,6 +2603,10 @@ UPDATE sessions SET api_resume_state = ?, api_resume_tries = ?, api_resume_for =
 ## store.SetAttemptTotal
 UPDATE attempts SET total = ? WHERE group_id = ?
     SEARCH attempts USING INDEX idx_attempts_group (group_id=?)
+
+## store.SetBrainExport
+UPDATE brain_exports SET enabled = COALESCE(?, enabled), personal = COALESCE(?, personal) WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.SetBrainKeywords
 UPDATE brain_nodes SET keywords = ?, search = ? WHERE id = ? AND keywords = ''

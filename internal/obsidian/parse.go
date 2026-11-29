@@ -1,8 +1,10 @@
 // Package obsidian imports an Obsidian vault into Second Brain (ADR-079;
 // 03-contracts.md § Obsidian vaults). It reads Markdown files on this
-// machine and never writes into the vault: a note becomes a node, its
+// machine and never writes a note of the user's: a note becomes a node, its
 // [[links]] edges, its #tags topics. The importer makes no network or model
-// calls; sharing imported content with agents is a separate opt-in.
+// calls; sharing imported content with agents is a separate opt-in. The
+// one thing it writes is a copy of 2nd Brain, into a subfolder of its own,
+// when the user switches that on (export.go, ADR-117).
 package obsidian
 
 import (
@@ -35,6 +37,10 @@ type Note struct {
 	// one paragraph and clipped (ExcerptRunes): what Second Brain shows as
 	// the note's summary.
 	Excerpt string
+	// Caprock is a note Caprock wrote: its frontmatter says `caprock: true`
+	// (a copy of 2nd Brain, ADR-117). The import leaves it out, so a copy
+	// never comes back in as notes.
+	Caprock bool
 }
 
 // ExcerptRunes is how much of a note's body is kept: Second Brain's summary
@@ -64,6 +70,9 @@ func Parse(rel string, data []byte) Note {
 	aliases := newSet()
 	if fm != "" {
 		props := frontmatter(fm)
+		for _, v := range props["caprock"] {
+			n.Caprock = n.Caprock || strings.EqualFold(v, "true")
+		}
 		for _, k := range []string{"aliases", "alias"} {
 			for _, a := range props[k] {
 				aliases.add(strings.ToLower(a), a)

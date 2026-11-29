@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -209,9 +210,10 @@ type file struct {
 }
 
 // Walk lists a vault's Markdown notes: every .md file under root, outside
-// folders whose name starts with a dot (.obsidian, .trash, .git) and
-// node_modules, not following links. Attachments are never opened.
-func Walk(ctx context.Context, root string) ([]file, error) {
+// folders whose name starts with a dot (.obsidian, .trash, .git),
+// node_modules and the skip folders (absolute: a copy of 2nd Brain Caprock
+// writes, ADR-117), not following links. Attachments are never opened.
+func Walk(ctx context.Context, root string, skip ...string) ([]file, error) {
 	var out []file
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -228,7 +230,7 @@ func Walk(ctx context.Context, root string) ([]file, error) {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if p != root && (strings.HasPrefix(name, ".") || name == "node_modules") {
+			if p != root && (strings.HasPrefix(name, ".") || name == "node_modules" || samePathAny(p, skip)) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -371,7 +373,7 @@ func (s *Service) scan(ctx context.Context, v store.BrainVault, force bool) (Res
 	start := s.now()
 	var r Result
 	db := s.Store.DB()
-	files, err := Walk(ctx, v.Path)
+	files, err := Walk(ctx, v.Path, copyFolders(ctx, db)...)
 	elapsed := func() int64 { return s.now().Sub(start).Milliseconds() }
 	if err != nil {
 		msg := err.Error()
@@ -414,7 +416,15 @@ func (s *Service) scan(ctx context.Context, v store.BrainVault, force bool) (Res
 			continue
 		}
 		r.Read++
-		changed = append(changed, parsed{f: f, note: Parse(f.rel, data)})
+		note := Parse(f.rel, data)
+		if note.Caprock {
+			// Caprock's own copy of 2nd Brain, moved out of its folder or
+			// in a folder Walk does not know: never a note (ADR-117).
+			delete(onDisk, f.rel)
+			r.Notes--
+			continue
+		}
+		changed = append(changed, parsed{f: f, note: note})
 	}
 	var gone []store.BrainVaultNote
 	for _, row := range rows {
@@ -646,4 +656,33 @@ func topicFor(ctx context.Context, q store.Querier, vaultID int64, tag string, n
 		return 0, nil
 	}
 	return store.EnsureBrainVaultEntity(ctx, q, vaultID, store.BrainTopic, tag, now)
+}
+
+// copyFolders is the subfolders copies of 2nd Brain are written in: the
+// import skips the ones inside a vault, so a copy never comes back in
+// (ADR-117). A failed read skips nothing; the marker in each file still
+// keeps it out.
+func copyFolders(ctx context.Context, q store.Querier) []string {
+	list, err := store.ListBrainExports(ctx, q)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range list {
+		out = append(out, filepath.Join(e.Dir, e.Subfolder))
+	}
+	return out
+}
+
+// samePathAny reports whether p is one of paths, compared as the disk
+// compares names: folded on macOS and Windows.
+func samePathAny(p string, paths []string) bool {
+	p = filepath.Clean(p)
+	for _, q := range paths {
+		q = filepath.Clean(q)
+		if p == q || (runtime.GOOS != "linux" && strings.EqualFold(p, q)) {
+			return true
+		}
+	}
+	return false
 }

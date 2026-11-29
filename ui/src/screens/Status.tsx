@@ -61,6 +61,7 @@ import { WorktreeCleanupSetting } from '@/components/WorktreeCleanupSetting'
 import { GitHubSettings } from '@/components/GitHubSettings'
 import { WindowStopSetting } from '@/components/WindowStopSetting'
 import { BrainAutoSetting } from '@/components/BrainAutoSetting'
+import { BrainObsidianCopy } from '@/components/BrainObsidianCopy'
 import { McpSetting } from '@/components/McpSetting'
 import { SharedPictures } from '@/components/SharedPictures'
 import { UpdatesSetting } from '@/components/UpdatesSetting'
@@ -293,7 +294,13 @@ function TelegramChatSection() {
 /** Second Brain built automatically (ADR-063): free for everyone, off
  *  until the user says yes (owner decision, 2026-10-14). */
 function BrainSection() {
-  return <BrainAutoSetting />
+  return (
+    <>
+      <BrainAutoSetting />
+      {/* A copy of 2nd Brain in the user's vault (ADR-117): off per folder. */}
+      <BrainObsidianCopy />
+    </>
+  )
 }
 
 /** Custom agents (ADR-046): free (owner decision, 2026-11-27: parity with
