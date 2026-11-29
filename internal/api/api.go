@@ -1749,6 +1749,44 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		s.failCode(w, http.StatusBadRequest, errors.New("dir is a folder on this machine; machines=all does not take it"))
 		return
 	}
+	// ?pid= lists the live sessions whose agent process is that pid (the
+	// shim's parent, which is also an MCP server's parent): how `caprock mcp`
+	// tells which session it serves. Usually one; a /clear leaves the
+	// replaced session on the same process until it is retired, so newest
+	// first.
+	if v := r.URL.Query().Get("pid"); v != "" {
+		if across {
+			s.failCode(w, http.StatusBadRequest, errors.New("pid is a process on this machine; machines=all does not take it"))
+			return
+		}
+		pid, err := strconv.Atoi(v)
+		if err != nil || pid <= 1 {
+			s.failCode(w, http.StatusBadRequest, errors.New("pid is a process id above 1"))
+			return
+		}
+		sessions, err := store.ListSessionsQuery(ctx, s.d.Store.DB(), store.SessionQuery{Active: true}, 500)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		out := []SessionSummary{}
+		for _, sess := range sessions {
+			if sess.PID != pid || sess.Status == store.StatusEnded {
+				continue
+			}
+			sum, _, err := s.summarize(ctx, sess)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			out = append(out, sum)
+			if limit > 0 && len(out) == limit {
+				break
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	// ?dir= lists one Projects row's sessions — an exact match on the
 	// directory the row is keyed on, not a search (see ListSessionsInDir).
 	if dir := r.URL.Query().Get("dir"); dir != "" {

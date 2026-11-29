@@ -40,7 +40,7 @@ const (
 // Tools is what `caprock mcp` offers. cwd is the directory the agent started
 // the server in: the repository a tool means when it is not given one.
 func Tools(c *Client, cwd string) []Tool {
-	t := &tools{c: c, cwd: cwd, now: time.Now}
+	t := &tools{c: c, cwd: cwd, now: time.Now, parents: ancestors}
 	return t.list()
 }
 
@@ -48,6 +48,9 @@ type tools struct {
 	c   *Client
 	cwd string
 	now func() time.Time
+	// parents is the processes above the server, nearest first: whoami
+	// matches them against the sessions' agent pids.
+	parents func() []int
 }
 
 // --- schema helpers ---
@@ -75,7 +78,7 @@ const repoDesc = "A directory inside the repository; defaults to the directory t
 
 func (t *tools) list() []Tool {
 	limit := intArg(fmt.Sprintf("How many to return (default %d, at most %d).", defaultLimit, maxLimit), maxLimit)
-	return []Tool{
+	return append([]Tool{
 		{
 			Name:  "search_memories",
 			Title: "Search 2nd Brain",
@@ -193,7 +196,7 @@ func (t *tools) list() []Tool {
 			Schema:      obj(map[string]any{}),
 			Call:        t.loopAlerts,
 		},
-	}
+	}, t.jarvisTools()...)
 }
 
 // --- arguments ---

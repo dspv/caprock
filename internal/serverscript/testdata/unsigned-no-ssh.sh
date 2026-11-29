@@ -330,7 +330,12 @@ if [ "$family" = redhat ]; then
 		dnf -y install epel-release dnf-plugins-core
 		dnf config-manager --set-enabled crb >/dev/null 2>&1 || true
 	fi
-	dnf -y install chromium-headless
+	# No weak dependencies: a headless shell plays no video, and on EL the
+	# codec it recommends (openh264) comes from Cisco's own mirror, which
+	# fails often enough to stop a whole setup (CI, 2026-11-29). Should that
+	# repository still fail, the install runs once more without it.
+	dnf -y --setopt=install_weak_deps=False install chromium-headless \
+		|| dnf -y --setopt=install_weak_deps=False --disablerepo='*openh264*' install chromium-headless
 	browser=$(find /usr/lib64/chromium-browser -name headless_shell -type f 2>/dev/null | head -n 1)
 elif [ "$os_id" = ubuntu ] || [ -z "$chromium_deb" ]; then
 	PLAYWRIGHT_BROWSERS_PATH=/opt/caprock-browsers npx --yes playwright@1.65.1 install --with-deps chromium-headless-shell

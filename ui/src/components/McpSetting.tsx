@@ -30,6 +30,11 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['cost', 'spend and tokens per day and model'],
   ['ci_status', 'GitHub Actions, once GitHub is connected here'],
   ['loop_alerts', 'running sessions repeating a tool call'],
+  ['whoami', 'which session the agent is, and what Caprock offers it'],
+  ['fleet', 'every live session across projects, and what it waits for'],
+  ['project_state', 'one project: decisions, open questions, live sessions, CI'],
+  ['limits', 'the plan windows: used, when they reset'],
+  ['session_plan', "a session's own task list"],
 ]
 
 /** A path as one shell word: double-quoted when it holds a space or a quote.

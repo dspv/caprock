@@ -28,9 +28,25 @@ import (
 type fixture struct {
 	st      *store.Store
 	srv     *httptest.Server
+	c       *Client
 	repo    string // a directory inside the repository
 	project string
 	tools   map[string]Tool
+}
+
+// fixturePID is the agent process of the fixture's s-new: the parent its
+// tools report, so whoami finds s-new.
+const fixturePID = 4242
+
+// toolsWith is the fixture's tools started in cwd under the given parent
+// processes.
+func (f *fixture) toolsWith(cwd string, parents ...int) map[string]Tool {
+	tl := &tools{c: f.c, cwd: cwd, now: time.Now, parents: func() []int { return parents }}
+	out := map[string]Tool{}
+	for _, x := range tl.list() {
+		out[x.Name] = x
+	}
+	return out
 }
 
 // leakedKey is a credential-shaped string planted in prose; no tool may
@@ -71,6 +87,9 @@ func newFixture(t *testing.T) *fixture {
 	mustUpsert("s-old", sub, "Refactor the router", ms-3_600_000)
 	mustUpsert("s-new", root, "Fix the login flow", ms)
 	mustUpsert("s-other", other, "Unrelated work", ms)
+	if err := store.UpsertSession(ctx, db, "s-new", store.SessionPatch{PID: fixturePID}); err != nil {
+		t.Fatal(err)
+	}
 
 	prose := func(id, key, text string, at int64) {
 		t.Helper()
@@ -123,10 +142,8 @@ func newFixture(t *testing.T) *fixture {
 	}))
 	t.Cleanup(srv.Close)
 	c := &Client{Base: func() (string, error) { return srv.URL, nil }}
-	f := &fixture{st: st, srv: srv, repo: sub, project: project, tools: map[string]Tool{}}
-	for _, tl := range Tools(c, sub) {
-		f.tools[tl.Name] = tl
-	}
+	f := &fixture{st: st, srv: srv, c: c, repo: sub, project: project}
+	f.tools = f.toolsWith(sub, fixturePID)
 	return f
 }
 
@@ -143,7 +160,13 @@ func mustJSON(t *testing.T, v any) []byte {
 // the size cap), as an agent would see it, and decodes the JSON text.
 func (f *fixture) call(t *testing.T, name string, args any) (map[string]any, string) {
 	t.Helper()
-	tl, ok := f.tools[name]
+	return callTool(t, f.tools, name, args)
+}
+
+// callTool is fixture.call over any set of tools.
+func callTool(t *testing.T, ts map[string]Tool, name string, args any) (map[string]any, string) {
+	t.Helper()
+	tl, ok := ts[name]
 	if !ok {
 		t.Fatalf("no tool %q", name)
 	}
@@ -165,8 +188,8 @@ func (f *fixture) call(t *testing.T, name string, args any) (map[string]any, str
 
 func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
 	f := newFixture(t)
-	if len(f.tools) != 12 {
-		t.Errorf("%d tools, want 12", len(f.tools))
+	if len(f.tools) != 17 {
+		t.Errorf("%d tools, want 17", len(f.tools))
 	}
 	for name, tl := range f.tools {
 		if tl.Description == "" || tl.Schema["type"] != "object" {
