@@ -53,6 +53,9 @@ describe('the messages', () => {
     expect(m).toMatch(/git merge origin\/master/)
     expect(m).toMatch(/Push to the pull request's branch, feat\/x\./)
     expect(fixConflictMessage({ number: 9, title: '', url: 'u', base: 'main', branch: 'feat/x' }, true)).toMatch(/git push origin HEAD:feat\/x$/)
+    expect(m).not.toMatch(/Work on its branch/)
+    // Sent to the session in front on another branch: told to move first.
+    expect(fixConflictMessage({ number: 9, title: '', url: 'u', base: 'main', branch: 'feat/x' }, false, true)).toMatch(/\nWork on its branch, feat\/x: .*\nFetch, then merge/)
     expect(fixCIMessage({ number: 9, title: 'Add x', url: 'u', branch: 'feat/x' })).toMatch(/^Look at the CI of pull request #9 "Add x" \(u\/checks\)\./)
   })
   it('names the permission GitHub asked for', () => {
@@ -82,6 +85,30 @@ describe('progressStands', () => {
     expect(progressStands(g, pr(), working, t + 90_000)).toBe(true)
     expect(progressStands(g, pr(), [], t + 90_000)).toBe(false)
     expect(progressStands(g, pr({ head_sha: 'h2' }), working, t + 90_000)).toBe(false)
+  })
+})
+
+describe('progressStands, an agent fix tied to its session and its problem', () => {
+  const t = 1_000_000
+  const CONFLICT = { mergeable: false, mergeable_state: 'dirty' }
+  const g = { kind: 'agent' as const, text: '', at: t, head: 'h1', problem: 'conflict' as const, checks: 'pass', to: 'a' }
+  it('stands while the session it went to works, and goes when that session ended or is closed', () => {
+    const p = pr(CONFLICT)
+    expect(progressStands(g, p, [], t + 90_000, sess({ activity: { health: 'working' } } as never))).toBe(true)
+    expect(progressStands(g, p, [], t + 5_000, sess({ status: 'ended' }))).toBe(false)
+    expect(progressStands(g, p, [], t + 5_000, sess({ detached: true } as never))).toBe(false)
+    // Not listed any more: gone once the start has had its grace.
+    expect(progressStands(g, p, [], t + 5_000, null)).toBe(true)
+    expect(progressStands(g, p, [], t + 60_000, null)).toBe(false)
+    // Alive but no longer at work: the turn ended without a push.
+    expect(progressStands(g, p, [], t + 60_000, sess({ activity: { health: 'done' } } as never))).toBe(false)
+  })
+  it('goes when the conflict is gone or the checks were re-run', () => {
+    const working = sess({ activity: { health: 'working' } } as never)
+    expect(progressStands(g, pr({ mergeable: true, mergeable_state: 'clean' }), [], t + 10_000, working)).toBe(false)
+    const ci = { ...g, problem: 'ci' as const, checks: 'fail' }
+    expect(progressStands(ci, pr({ checks: { state: 'fail', passed: 0, failed: 1, pending: 0, items: [] } }), [], t + 10_000, working)).toBe(true)
+    expect(progressStands(ci, pr({ checks: { state: 'pending', passed: 0, failed: 0, pending: 1, items: [] } }), [], t + 10_000, working)).toBe(false)
   })
 })
 

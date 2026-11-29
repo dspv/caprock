@@ -749,11 +749,17 @@ One window, three regions:
     asks first, in the row — the sentence, *Confirm*, *Cancel* (Esc), never
     a modal — then the row says what it does (*agent fixing…*, *re-running
     5 jobs…*, *updating branch…*) until GitHub shows it done (the checks
-    running again, the head moving) or four minutes pass. From the Mac
+    running again, the head moving, the conflict gone) or four minutes
+    pass; *agent fixing…* also goes once the session the fix went to ended,
+    is no longer listed, or stopped working after a 30-second grace (owner,
+    2026-11-29: it outlived the agent session he had closed). From the Mac
     only: a paired device that may only watch has them disabled with the
     reason. A fix goes to the Caprock-started agent on the branch as a
-    queued message (ADR-053's queue); Fix CI otherwise goes to the session
-    in front as Investigate does; else a new agent starts in the branch's
+    queued message (ADR-053's queue); a fix, conflict or CI alike (owner,
+    2026-11-29: a conflict opened a new session where Fix CI asked the
+    current one), otherwise goes to the session in front as Investigate
+    does, a conflict told to move to the PR's branch first when that
+    session's checkout is on another; else a new agent starts in the branch's
     checkout, or in a new worktree `pr-N-fix` at the PR's head
     (`worktree_pr`) when there is none or an agent Caprock did not start
     works in it — rule 7: nothing is typed into a process Caprock did not
