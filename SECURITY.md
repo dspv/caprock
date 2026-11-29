@@ -36,7 +36,7 @@ until you enable it, and each contacts exactly one host:
   social site may keep the preview it already fetched.
 - **A ready server** (Settings → Computers → Get a ready server). When you
   press **Continue to payment**, `caprock.dev` receives the order's number,
-  its size and the new server's setup script, which holds a one-time key
+  its size, monthly or yearly, and the new server's setup script, which holds a one-time key
   for it to join this computer; caprock.dev keeps the script encrypted until
   the server is created and deletes it then. While the order is listed in
   Settings, Caprock asks caprock.dev for its progress, by that number. Your
