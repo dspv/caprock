@@ -110,10 +110,10 @@ export function readFaces(auto: BrainAutoStatus | undefined): ReadFace[] {
   return out.slice(0, 4)
 }
 
-/** A face's tooltip, in plain words: *Codex: 2 sessions read in the last 24 hours · reading “Fix login” now*. */
+/** A face's tooltip, in plain words: *Codex: 2 sessions read into 2nd Brain in the last 24 hours · reading “Fix login” now*. */
 export function faceWords(f: ReadFace): string {
   const name = agentName(f.agent)
-  const parts = f.sessions > 0 ? [`${f.sessions} ${f.sessions === 1 ? 'session' : 'sessions'} read in the last 24 hours`] : []
+  const parts = f.sessions > 0 ? [`${f.sessions} ${f.sessions === 1 ? 'session' : 'sessions'} read into 2nd Brain in the last 24 hours`] : []
   if (f.now) parts.push(f.reading ? `reading “${f.reading}” now` : 'reading a session now')
   return `${name}: ${parts.join(' · ')}`
 }

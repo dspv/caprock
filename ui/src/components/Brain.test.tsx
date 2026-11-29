@@ -10,19 +10,20 @@ const m = vi.hoisted(() => ({
   backfill: vi.fn(),
   handoff: vi.fn(async (project: string) => ({ project, memories: [], max: 5, budget: 700 })),
   glance: vi.fn((): Promise<unknown> => Promise.resolve({ agents: [], display: {} })),
+  backup: vi.fn((): Promise<unknown> => Promise.resolve({ on: false, pending: false, has_key: false, key_where: {}, server: 'caprock.dev', min_gap_hours: 6 })),
 }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
   return {
     ...actual,
-    api: { ...actual.api, dropBrain: m.drop, brainStatus: m.status, brain: m.brain, brainNode: m.node, brainSettings: m.settings, brainBackfill: m.backfill, brainHandoff: m.handoff, glance: m.glance },
+    api: { ...actual.api, dropBrain: m.drop, brainStatus: m.status, brain: m.brain, brainNode: m.node, brainSettings: m.settings, brainBackfill: m.backfill, brainHandoff: m.handoff, glance: m.glance, brainBackup: m.backup },
   }
 })
 
 import { ApiError, type BrainAutoStatus, type BrainNode, type BrainStatus } from '@/lib/api'
 import { BrainCaptureHost } from './BrainCapture'
 import { BrainDropButton } from './BrainDrop'
-import { brainMode, openBrainCapture } from '@/lib/brain'
+import { brainBackupLine, brainMode, brainRowMark, builtWhen, openBrainCapture } from '@/lib/brain'
 import { BrainScreen } from '@/screens/brain/BrainScreen'
 import { BrainAutoSetting } from './BrainAutoSetting'
 import { BrainSidebar } from './BrainSidebar'
@@ -275,8 +276,11 @@ describe('2nd Brain', () => {
     const row = await waitFor(() => { const r = document.querySelector('[data-brain-row]'); expect(r).not.toBeNull(); return r! })
     expect(localStorage.getItem('caprock.app.brain-fold')).toBeNull()
     expect(document.querySelector('[data-brain-graph="mini"]')).toBeNull()
-    expect(row.querySelector('[data-brain-mode]')!.textContent).toBe('2nd Brain · Up to date · 4')
+    // *2nd Brain* and a check, never the mode cut short; the words are its tooltip.
+    expect(row.querySelector('[data-brain-mode]')!.textContent).toBe('2nd Brain')
+    expect(row.querySelector('[data-brain-row-mark]')).toHaveAttribute('data-brain-row-mark', 'ok')
     expect(row.querySelector('[data-brain-mode]')).toHaveAttribute('title', '2nd Brain · Up to date · 4 memories')
+    expect(row.querySelector('.truncate')).toBeNull()
     expect(row.querySelector('[data-brain-mode]')).toHaveClass('text-fg-muted')
     expect(row.querySelector('[data-brain-glyph]')).toHaveAttribute('data-brain-glyph', 'still')
     expect(row.querySelector('.brain-glyph-reading, .brain-live-dot')).toBeNull()
@@ -293,7 +297,7 @@ describe('2nd Brain', () => {
     expect(screen.getByRole('heading', { name: '2nd Brain' })).toBeTruthy()
     const line = document.querySelector('[data-brain-card] [data-brain-mode]')!
     expect(line.textContent).toBe('Up to date')
-    expect(line.parentElement!.textContent).toMatch(/· updated/)
+    expect(line.closest('[data-brain-status-line]')!.textContent).toMatch(/· updated/)
     fireEvent.click(screen.getByRole('button', { name: 'Fold 2nd Brain' }))
     expect(localStorage.getItem('caprock.app.brain-fold')).toBe('closed')
     expect(document.querySelector('[data-brain-graph="mini"]')).toBeNull()
@@ -365,7 +369,7 @@ describe('2nd Brain', () => {
     render(<BrainSidebar onOpen={vi.fn()} />)
     const faces = await waitFor(() => { const f = document.querySelectorAll('[data-brain-face-item]'); expect(f).toHaveLength(2); return [...f] })
     expect(faces.map((f) => f.querySelector('[data-brain-face-count]')?.textContent)).toEqual(['6', '2'])
-    expect(faces[0]).toHaveAttribute('title', 'Claude Code: 6 sessions read in the last 24 hours · reading “Mail sign-in recovery” now')
+    expect(faces[0]).toHaveAttribute('title', 'Claude Code: 6 sessions read into 2nd Brain in the last 24 hours · reading “Mail sign-in recovery” now')
     expect(document.querySelector('[data-brain-face="claude"]')).toHaveAttribute('data-lit')
     expect(document.querySelector('[data-brain-face="codex"]')).not.toHaveAttribute('data-lit')
     expect(document.querySelector('[data-brain-face="gemini"]')).toBeNull()
@@ -384,15 +388,92 @@ describe('2nd Brain', () => {
     localStorage.setItem('caprock.app.brain-fold', 'open') // unfolded by this viewer
     render(<BrainSidebar onOpen={vi.fn()} />)
     await screen.findByText('Reading acme-api…')
-    expect(screen.getByText('· 12 of 41')).toBeTruthy()
+    expect(document.querySelector('[data-brain-status-after]')!.textContent).toBe('12\u00a0of\u00a041')
     expect(document.querySelector('[data-brain-sidebar-live] [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('27')
     fireEvent.click(screen.getByRole('button', { name: 'Fold 2nd Brain' }))
     // Folded while it reads: what it does, and the glyph is the one thing that moves.
     const row = document.querySelector('[data-brain-row]')!
-    expect(row.querySelector('[data-brain-mode]')!.textContent).toBe('Building · 12 of 41')
+    expect(row.querySelector('[data-brain-mode]')!.textContent).toBe('2nd Brain12/41')
+    expect(row.querySelector('[data-brain-row-mark]')!.textContent).toBe('12/41')
     expect(row.querySelector('[data-brain-mode]')!.getAttribute('title')).toBe('Building · reading session 12 of 41 — Fix the flaky cache test')
     expect(row.querySelector('[data-brain-row-bar]')!.getAttribute('aria-valuenow')).toBe('27')
     expect(row.querySelector('[data-brain-glyph]')).toHaveClass('brain-glyph-reading')
+  })
+
+  // Owner, 2026-11-30: "Up to d… · last built 29 Nov …" and "2nd Brain ·
+  // Up to d…" — both cut, nothing understandable.
+  it('keeps the open card’s line whole: Up to date · built 29 Nov, 23:10, wrapping instead of cut', async () => {
+    const now = new Date(2026, 10, 30, 9, 0).getTime()
+    const lastRead = new Date(2026, 10, 29, 23, 10).getTime()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    try {
+      m.status.mockResolvedValue(status({ memories: 4, manual: 0, auto: auto({ pending: 0, last_read: lastRead }) }))
+      m.brain.mockResolvedValue({ nodes: [node({ id: 1 })], edges: [], total: 1 })
+      localStorage.setItem('caprock.app.brain-fold', 'open')
+      render(<BrainSidebar onOpen={vi.fn()} />)
+      const line = await waitFor(() => { const l = document.querySelector('[data-brain-status-line]'); expect(l).not.toBeNull(); return l! })
+      expect(line.textContent!.replace(/\u00a0/g, ' ')).toBe('Up to date · built 29 Nov, 23:10')
+      // It breaks only after "Up to date ·": the when is held together.
+      expect(document.querySelector('[data-brain-status-after]')!.textContent).toBe('built\u00a029\u00a0Nov,\u00a023:10')
+      expect(document.querySelector('[data-brain-status] .truncate')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says when it built in whole words: today the time, another day the day and the time', () => {
+    const now = new Date(2026, 10, 30, 9, 0).getTime()
+    expect(builtWhen(new Date(2026, 10, 30, 8, 5).getTime(), now)).toBe('built 08:05')
+    expect(builtWhen(new Date(2026, 10, 29, 23, 10).getTime(), now)).toBe('built 29 Nov, 23:10')
+    expect(builtWhen(new Date(2025, 11, 31, 7, 0).getTime(), now)).toBe('built 31 Dec 2025, 07:00')
+  })
+
+  it('marks the folded row instead of naming the mode: how far, a check, a quiet dot, a warning dot', () => {
+    expect(brainRowMark('Reading acme-api', true, 12, 41)).toEqual({ kind: 'progress', text: '12/41' })
+    expect(brainRowMark('3 sessions to read', true, 0, 0)).toEqual({ kind: 'busy' })
+    expect(brainRowMark('Up to date', false, 0, 0)).toEqual({ kind: 'ok' })
+    for (const mode of ['Paused', 'Not started', 'Kept by hand', 'Obsidian']) expect(brainRowMark(mode, false, 0, 0)).toEqual({ kind: 'off' })
+    for (const mode of ['Limit reached', 'Codex failing', 'Needs an agent']) expect(brainRowMark(mode, false, 0, 0)).toEqual({ kind: 'warn' })
+  })
+
+  it('words the backup line for each state, with no price', () => {
+    const now = Date.now()
+    const base = { on: false, pending: false }
+    expect(brainBackupLine(base, now)).toEqual({ text: 'Back up…', tone: 'quiet' })
+    expect(brainBackupLine({ ...base, pending: true }, now).text).toBe('Finish the backup…')
+    expect(brainBackupLine({ ...base, on: true }, now)).toEqual({ text: 'Backup on · first copy soon', tone: 'ok' })
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 2 * 3_600_000 }, now)).toEqual({ text: 'Backed up 2 h ago', tone: 'ok' })
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 1000 }, now).text).toBe('Backed up just now')
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 3_600_000, error: 'timeout', error_at: now - 60_000 }, now)).toEqual({ text: 'Backup failed — see Settings', tone: 'warn' })
+    expect(brainBackupLine({ ...base, on: true, last_at: now - 60_000, error: 'timeout', error_at: now - 3_600_000 }, now).text).toBe('Backed up 1 m ago')
+  })
+
+  it('shows the backup on the open card: Back up… while off, Backed up 2 h ago while on, each opening Settings at the backup', async () => {
+    m.status.mockResolvedValue(status({ memories: 4, manual: 0, auto: auto({ pending: 0 }) }))
+    m.brain.mockResolvedValue({ nodes: [node({ id: 1 })], edges: [], total: 1 })
+    localStorage.setItem('caprock.app.brain-fold', 'open')
+    const onOpen = vi.fn()
+    const { unmount } = render(<BrainSidebar onOpen={onOpen} />)
+    const off = await screen.findByRole('button', { name: 'Back up…' })
+    expect(document.querySelector('[data-brain-backup-line]')).toHaveAttribute('data-brain-backup-line', 'off')
+    expect(document.querySelector('[data-brain-sidebar]')!.textContent).not.toMatch(/\$|price|Premium|subscri/i)
+    fireEvent.click(off)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(onOpen).toHaveBeenCalledWith('#/settings/brain')
+    unmount()
+    m.backup.mockResolvedValueOnce({ on: true, pending: false, has_key: true, key_where: {}, server: 'caprock.dev', min_gap_hours: 6, last_at: Date.now() - 2 * 3_600_000 })
+    render(<BrainSidebar onOpen={onOpen} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Backed up 2 h ago' }))
+    expect(onOpen).toHaveBeenLastCalledWith('#/settings/brain')
+    // Folded, there is no backup line, and nothing is read for it.
+    cleanup()
+    m.backup.mockClear()
+    localStorage.setItem('caprock.app.brain-fold', 'closed')
+    render(<BrainSidebar onOpen={onOpen} />)
+    await waitFor(() => expect(document.querySelector('[data-brain-row]')).not.toBeNull())
+    expect(document.querySelector('[data-brain-backup-line]')).toBeNull()
+    expect(m.backup).not.toHaveBeenCalled()
   })
 
   it('names each mode in words: paused, needs Claude Code, sessions to read, linking, limit reached', () => {

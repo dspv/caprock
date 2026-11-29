@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, errText, type BrainBackupListing, type BrainBackupStatus } from '@/lib/api'
 import { fmtAgo, fmtBytes } from '@/lib/format'
 import { Toggle } from '@/components/SettingsParts'
+import { BRAIN_BACKUP } from '@/components/Pairing'
 
 /** What turning it on sends, and where (rule 4). */
 export function backupDisclosure(server: string, gapHours: number): string {
@@ -71,7 +72,7 @@ export function BrainBackupSetting() {
   const checked = st.on || (st.pending && !!fresh)
 
   return (
-    <div className="grid gap-2.5 border-t border-[var(--app-hairline)] pt-3" data-brain-backup>
+    <div id={BRAIN_BACKUP} className="scroll-mt-[var(--settings-top,4rem)] grid gap-2.5 border-t border-[var(--app-hairline)] pt-3" data-brain-backup>
       <Toggle
         checked={checked}
         onChange={toggle}

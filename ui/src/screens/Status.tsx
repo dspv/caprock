@@ -31,7 +31,7 @@ import { PlanOptions, usePlan } from '@/components/PlanPicker'
 import { AccountPlans, planText } from '@/components/AccountPlan'
 import { subscriptionsFor, useSubscriptionList } from '@/components/SubscriptionPicker'
 import { Computers } from '@/components/Computers'
-import { Pairing, revealWhenDrawn, settingsSectionId } from '@/components/Pairing'
+import { Pairing, revealWhenDrawn, settingsSectionId, settingsSectionInner } from '@/components/Pairing'
 import { PhoneAlerts } from '@/components/PhoneAlerts'
 import { AdminKeyStatus } from '@/components/AdminKeyStatus'
 import { TelegramChat } from '@/components/TelegramChat'
@@ -114,7 +114,7 @@ function SettingsHeading({ onClose, explain, onExplain }: { onClose: () => void;
 /**
  * #/settings/phone and #/settings/telegram: once the page has drawn, bring
  * that section into view, unfolded and lit for a moment (Pairing's
- * revealSection). Only scrolls: a link never shows a pairing code, which
+ * revealSection); #/settings/brain then scrolls on to its backup. Only scrolls: a link never shows a pairing code, which
  * turns network access on — that takes a click (openSettingsSection).
  */
 function useSectionLink(ready: boolean) {
@@ -127,7 +127,7 @@ function useSectionLink(ready: boolean) {
   const route = parseHash(hash)
   const section = route.name === 'settings' ? route.section : undefined
   useEffect(() => {
-    if (ready && section) revealWhenDrawn(settingsSectionId(section))
+    if (ready && section) revealWhenDrawn(settingsSectionId(section), settingsSectionInner(section))
   }, [ready, section])
 }
 

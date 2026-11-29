@@ -154,8 +154,8 @@ describe('readFaces', () => {
       reading: { session_id: 's', agent: 'codex', title: 'Fix login', started_at: 1, passages: 3 } as BrainAutoStatus['reading'],
     }))
     expect(faces.map((f) => [f.agent, f.now])).toEqual([['claude', false], ['codex', true]])
-    expect(faceWords(faces[0]!)).toBe('Claude Code: 6 sessions read in the last 24 hours')
-    expect(faceWords(faces[1]!)).toBe('Codex: 2 sessions read in the last 24 hours · reading “Fix login” now')
+    expect(faceWords(faces[0]!)).toBe('Claude Code: 6 sessions read into 2nd Brain in the last 24 hours')
+    expect(faceWords(faces[1]!)).toBe('Codex: 2 sessions read into 2nd Brain in the last 24 hours · reading “Fix login” now')
   })
   it('adds the agent being read when it was not read before today', () => {
     const faces = readFaces(auto({ agents_24h: [], reading: { session_id: 's', agent: 'gemini', started_at: 1, passages: 1 } as BrainAutoStatus['reading'] }))

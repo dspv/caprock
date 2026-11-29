@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, errText, type BrainAutoStatus, type BrainDrop, type BrainFilterQuery, type BrainGraph, type BrainKind, type BrainNode, type BrainStage, type BrainStatus } from './api'
-import { fmtWhen } from './format'
+import { fmtAgo, fmtWhen } from './format'
 import { live } from './live'
 import { everyWhileVisible } from './visible'
 
@@ -316,6 +316,53 @@ export function clockOrDay(ms: number, now = Date.now()): string {
   const d = new Date(ms)
   if (d.toDateString() === new Date(now).toDateString()) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   return fmtWhen(ms, now)
+}
+
+/**
+ * When it last built, for the sidebar card's line: "built 23:10" today, else
+ * "built 29 Nov, 23:10". The day and the time are both whole words, so the
+ * line can wrap between them instead of being cut (owner, 2026-11-30:
+ * "Up to d… · last built 29 Nov …" said nothing).
+ */
+export function builtWhen(ms: number, now = Date.now()): string {
+  const d = new Date(ms)
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date(now).toDateString()) return `built ${time}`
+  const sameYear = d.getFullYear() === new Date(now).getFullYear()
+  const day = d.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  return `built ${day}, ${time}`
+}
+
+/**
+ * The folded sidebar row's mark after *2nd Brain*, in place of the mode in
+ * words, which did not fit beside the faces (owner, 2026-11-30: "2nd Brain ·
+ * Up to d…"): how far while it builds ("12/41"), a check when it is up to
+ * date, a quiet dot when it is off or kept by hand, a warning dot when it
+ * needs something. The words are the row's tooltip.
+ */
+export type BrainRowMark = { kind: 'progress'; text: string } | { kind: 'busy' } | { kind: 'ok' } | { kind: 'off' } | { kind: 'warn' }
+
+export function brainRowMark(mode: string, active: boolean, n: number, m: number): BrainRowMark {
+  if (active) return m > 0 ? { kind: 'progress', text: `${n}/${m}` } : { kind: 'busy' }
+  if (mode === 'Up to date') return { kind: 'ok' }
+  if (mode === 'Paused' || mode === 'Not started' || mode === 'Kept by hand' || mode === 'Obsidian') return { kind: 'off' }
+  return { kind: 'warn' }
+}
+
+/**
+ * The open card's backup line (ADR-119), from GET /v1/brain/backup: off, a
+ * quiet *Back up…*; on, when the last copy was made; a failed try newer than
+ * the last copy says so. Every state is a link to Settings → 2nd Brain.
+ */
+export function brainBackupLine(st: { on: boolean; pending: boolean; last_at?: number; error?: string; error_at?: number }, now = Date.now()): { text: string; tone: 'quiet' | 'ok' | 'warn' } {
+  if (st.on) {
+    if (st.error && st.error_at && (!st.last_at || st.error_at > st.last_at)) return { text: 'Backup failed — see Settings', tone: 'warn' }
+    if (!st.last_at) return { text: 'Backup on · first copy soon', tone: 'ok' }
+    const ago = fmtAgo(st.last_at, now)
+    return { text: ago === 'now' ? 'Backed up just now' : `Backed up ${ago.replace(/^(\d+)([smhd]) ago$/, '$1 $2 ago')}`, tone: 'ok' }
+  }
+  if (st.pending) return { text: 'Finish the backup…', tone: 'quiet' }
+  return { text: 'Back up…', tone: 'quiet' }
 }
 
 /**
