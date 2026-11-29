@@ -203,9 +203,13 @@ func (a *orderAdapter) settle() bool {
 // NewServerOrder makes an order: the release to install read first, then the
 // key, the script, and the registration at caprock.dev, which answers the
 // payment link. A failure at any step withdraws the key.
-func (a *orderAdapter) NewServerOrder(ctx context.Context, size string) (api.ServerOrderMade, error) {
+func (a *orderAdapter) NewServerOrder(ctx context.Context, size, period string) (api.ServerOrderMade, error) {
 	if _, ok := serverorder.SizeByID(size); !ok {
 		return api.ServerOrderMade{}, fmt.Errorf("no ready server of size %q", size)
+	}
+	period = serverorder.PeriodOr(period)
+	if !serverorder.ValidPeriod(period) {
+		return api.ServerOrderMade{}, fmt.Errorf("no ready server paid by the %q", period)
 	}
 	a.making.Lock()
 	defer a.making.Unlock()
@@ -253,7 +257,7 @@ func (a *orderAdapter) NewServerOrder(ctx context.Context, size string) (api.Ser
 		a.mgr().Withdraw()
 		return api.ServerOrderMade{}, err
 	}
-	pay, err := serverorder.Register(ctx, a.hc, a.base, id, size, script)
+	pay, err := serverorder.Register(ctx, a.hc, a.base, id, size, period, script)
 	if err != nil {
 		a.mgr().Withdraw()
 		return api.ServerOrderMade{}, err
@@ -267,8 +271,8 @@ func (a *orderAdapter) NewServerOrder(ctx context.Context, size string) (api.Ser
 			}
 		}
 		return append(out, serverorder.Order{
-			ID: id, Size: size, PayURL: pay, CreatedAt: now, ExpiresAt: k.ExpiresAt, Key: &kept,
-			Remote: serverorder.Remote{Status: serverorder.WaitingPayment, Size: size}, ReadAt: now,
+			ID: id, Size: size, Period: period, PayURL: pay, CreatedAt: now, ExpiresAt: k.ExpiresAt, Key: &kept,
+			Remote: serverorder.Remote{Status: serverorder.WaitingPayment, Size: size, Period: period}, ReadAt: now,
 		})
 	})
 	if err != nil {
@@ -276,8 +280,8 @@ func (a *orderAdapter) NewServerOrder(ctx context.Context, size string) (api.Ser
 		return api.ServerOrderMade{}, err
 	}
 	a.watch()
-	a.d.log.Info("a ready server was ordered", "component", "peers", "size", size, "version", rel.Version, "signed", rel.Signed)
-	return api.ServerOrderMade{ID: id, Size: size, PayURL: pay, ExpiresAt: k.ExpiresAt}, nil
+	a.d.log.Info("a ready server was ordered", "component", "peers", "size", size, "period", period, "version", rel.Version, "signed", rel.Signed)
+	return api.ServerOrderMade{ID: id, Size: size, Period: period, PayURL: pay, ExpiresAt: k.ExpiresAt}, nil
 }
 
 // ServerOrders lists the orders, each with caprock.dev's answer refreshed when
@@ -379,11 +383,20 @@ func stale(o serverorder.Order, now time.Time) bool {
 	return now.Sub(time.UnixMilli(o.ReadAt)) >= every
 }
 
+// orderPeriod is how often the order is paid: what the subscription says
+// once caprock.dev has read it, else what was chosen here, else monthly.
+func orderPeriod(o serverorder.Order) string {
+	if serverorder.ValidPeriod(o.Remote.Period) {
+		return o.Remote.Period
+	}
+	return serverorder.PeriodOr(o.Period)
+}
+
 // orderView is an order as the screen shows it: caprock.dev's status, unless
 // this computer knows better — the server joined, or the key is gone.
 func orderView(o serverorder.Order) api.ServerOrderView {
 	v := api.ServerOrderView{
-		ID: o.ID, Size: o.Size, Status: o.Remote.Status, Reason: o.Remote.Reason, StopsAt: o.Remote.StopsAt,
+		ID: o.ID, Size: o.Size, Period: orderPeriod(o), Status: o.Remote.Status, Reason: o.Remote.Reason, StopsAt: o.Remote.StopsAt,
 		Machine: o.Machine, CreatedAt: o.CreatedAt, ExpiresAt: o.ExpiresAt,
 	}
 	switch {

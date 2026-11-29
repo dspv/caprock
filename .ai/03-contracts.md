@@ -730,36 +730,46 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **A ready server** (ADR-114, `internal/serverorder`,
     `internal/api/serverorder.go`, `internal/daemon/serverorder.go`; all
     three routes loopback only, on no device's allowlist).
-    **`POST /v1/machines/server-order {size}`**, `size` `"24"` or `"48"`
-    (`400` otherwise; `501` without the feature): reads the release as
+    **`POST /v1/machines/server-order {size, period?}`**, `size` `"24"` or
+    `"48"`, `period` `"month"` (also when absent) or `"year"` (`400`
+    otherwise; `501` without the feature): reads the release as
     `server-script` does (`502` on failure, no key opened), makes an order
     id (16 random bytes, hex) and a server key on a join desk of its own
     open for **24 hours** (`peers.OrderJoinTTL`; one order key at a time,
     independent of Add with a key and New server), renders the script with
     `serverscript.Input.Ready` (SSH off, `CAPROCK_JOIN_TRIES=2880`,
-    `CAPROCK_JOIN_PAUSE=30`), and posts exactly `{order_id, size, setup}`
-    to `https://caprock.dev/api/server-order` (`CAPROCK_SERVER_ORDER_URL`
+    `CAPROCK_JOIN_PAUSE=30`), and posts exactly `{order_id, size, period,
+    setup}` to `https://caprock.dev/api/server-order` (`CAPROCK_SERVER_ORDER_URL`
     replaces the base, for tests). caprock.dev's `503` answers `503` here
-    ("ready servers are not on sale yet"); its answer `{pay_url}` must be
+    ("ready servers are not on sale yet", also when that period has no
+    payment link); its answer `{order_id, period, pay_url}` (`pay_url` the
+    size's monthly or yearly link) must be
     `https://buy.stripe.com/…` or `https://checkout.stripe.com/…` with
-    `client_reference_id=server-<size>-<order id>` (Stripe keeps only
+    `client_reference_id=server-<size>-<order id>`, the same for both
+    periods (the site keeps the period with the order; Stripe keeps only
     letters, digits, `-` and `_` there), or the order fails (`502`). Any
     failure withdraws the key. A paid order not yet joined answers `409`;
-    an unpaid one is replaced. Answer: `{id, size, pay_url, expires_at}`,
+    an unpaid one is replaced. Answer: `{id, size, period, pay_url,
+    expires_at}`,
     `Cache-Control: no-store`, never the key or the script. The order is
     kept in `<data dir>/server-orders.json` (0600): `{orders: [{id, size,
-    pay_url, created_at, expires_at, key?, machine?, key_lost?, remote:
-    {status, size, reason?, stops_at?}, read_at}]}`, `key` being
+    period?, pay_url, created_at, expires_at, key?, machine?, key_lost?,
+    remote: {status, size, period?, reason?, stops_at?}, read_at}]}`
+    (`period` absent: an order from before yearly, monthly), `key` being
     `peers.KeptJoinKey` — the rendezvous's Ed25519 seed and X25519 key, the
     SHA-256 of the secret (never the secret) and the relay — until the
     server joins or the key ends; at start the daemon reopens the newest
     unexpired one (`JoinDesk.Reopen`). **`GET /v1/machines/server-orders`**
-    answers `{sizes: [{id, memory, price_usd}], orders: [{id, size, status,
-    reason?, stops_at?, machine?, created_at, expires_at, pay_url?,
-    read_error?}]}`; for each order whose last read is older than 5 s (10
+    answers `{sizes: [{id, memory, price_usd, year_usd}], orders: [{id,
+    size, period, status, reason?, stops_at?, machine?, created_at,
+    expires_at, pay_url?, read_error?}]}` (`price_usd` a month, `year_usd`
+    a year; an order's `period` is caprock.dev's word once it has one, else
+    the one chosen, else `month`); for each order whose last read is older than 5 s (10
     minutes once joined or failed; never once stopped, or unpaid with its
     key gone) it first reads `GET https://caprock.dev/api/server-order/<id>`
-    → `{status, size, reason?, stops_at?}` with `status` one of
+    → `{status, size, period, reason?, stops_at?}` (`period` `month` or
+    `year`, the subscription's own interval once Stripe has sent it) with
+    `status` one of
     `waiting_payment`, `creating`, `booting`, `running`, `failed`,
     `stopped` (a `404` is `unknown`). `status` here is caprock.dev's,
     except `joined` (the key joined; `machine` is the computer), `expired`

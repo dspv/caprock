@@ -11,16 +11,18 @@ import (
 
 type fakeOrders struct {
 	sizes   []string
+	periods []string
 	dropped []string
 	err     error
 }
 
-func (f *fakeOrders) NewServerOrder(_ context.Context, size string) (ServerOrderMade, error) {
+func (f *fakeOrders) NewServerOrder(_ context.Context, size, period string) (ServerOrderMade, error) {
 	f.sizes = append(f.sizes, size)
+	f.periods = append(f.periods, period)
 	if f.err != nil {
 		return ServerOrderMade{}, f.err
 	}
-	return ServerOrderMade{ID: strings.Repeat("a", 32), Size: size, PayURL: "https://buy.stripe.com/x?client_reference_id=server-" + size + "-" + strings.Repeat("a", 32), ExpiresAt: 1}, nil
+	return ServerOrderMade{ID: strings.Repeat("a", 32), Size: size, Period: period, PayURL: "https://buy.stripe.com/x?client_reference_id=server-" + size + "-" + strings.Repeat("a", 32), ExpiresAt: 1}, nil
 }
 
 func (f *fakeOrders) ServerOrders(context.Context) (ServerOrderList, error) {
@@ -46,12 +48,18 @@ func TestServerOrderFromTheMachineOnly(t *testing.T) {
 	if strings.Contains(w.Body.String(), "cj1-") {
 		t.Fatalf("the answer carries a key: %s", w.Body)
 	}
-	for _, body := range []string{`{"size":"16"}`, `{}`, "not json"} {
+	if w := serve(s, local("POST", "/v1/machines/server-order", `{"size":"24","period":"year"}`)); w.Code != 200 || !strings.Contains(w.Body.String(), `"period":"year"`) {
+		t.Fatalf("yearly: %d %s", w.Code, w.Body)
+	}
+	if strings.Join(fo.periods, ",") != "month,year" {
+		t.Fatalf("periods = %v: a body without one is not monthly", fo.periods)
+	}
+	for _, body := range []string{`{"size":"16"}`, `{}`, "not json", `{"size":"24","period":"week"}`} {
 		if w := serve(s, local("POST", "/v1/machines/server-order", body)); w.Code != 400 {
 			t.Fatalf("%s: %d", body, w.Code)
 		}
 	}
-	if len(fo.sizes) != 1 {
+	if len(fo.sizes) != 2 {
 		t.Fatalf("a refused body reached the daemon: %v", fo.sizes)
 	}
 	fo.err = serverorder.ErrNotOnSale
@@ -90,7 +98,7 @@ func TestServerOrderFromTheMachineOnly(t *testing.T) {
 func TestServerOrdersWithoutTheDaemonsSide(t *testing.T) {
 	s, _, _, _ := pairedPhones(t, Deps{})
 	w := serve(s, local("GET", "/v1/machines/server-orders", ""))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"orders":[]`) || !strings.Contains(w.Body.String(), `"price_usd":39`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"orders":[]`) || !strings.Contains(w.Body.String(), `"price_usd":39`) || !strings.Contains(w.Body.String(), `"year_usd":390`) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if w := serve(s, local("POST", "/v1/machines/server-order", `{"size":"24"}`)); w.Code != 501 {

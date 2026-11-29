@@ -10290,6 +10290,31 @@ sizes. A cancel button in Caprock (the subscription is Stripe's).
 the buyer to pick a region, or a second ready-server order at once is
 asked for.
 
+**Amended 2026-11-29: paid monthly or yearly.** Owner, 2026-11-29
+(translated): "Add the annual tariff — the main thing is that it is
+beautiful, convenient and clear." Each size has a yearly Stripe price on the
+same product, created 2026-11-29: $390 and $590, two months free against $39
+and $59 a month. The screen has a *Monthly | Yearly* switch above the two
+sizes (Monthly first), each card says the period's price (*$390 / year*,
+under it *$32.50 a month · 2 months free*), and the button names the charge
+(*Continue to payment · $390 a year*). The order carries `period`
+(`month` | `year`, absent = `month`); caprock.dev answers the size's
+yearly payment link for a year. The reference stays
+`server-<size>-<order id>` for both: the site keeps the period with the
+order, so an order from before this and a link sent by hand read as they
+always did, and the webhook, which only needs the product, is unchanged.
+The status answers `period`, the subscription's own interval once Stripe
+has said it. Nothing counted months before: the stop date and the 3-day
+warning come from the subscription's cancel date or `current_period_end`,
+and a past-due one gets Stripe's retry window, so a year is served in full
+as a month was. The prices live once, in `serverorder.Sizes`; the per-month
+figure and the months free are worked out from them. Contabo is still
+bought monthly for a yearly customer; buying its 12-month term is a later
+cost optimisation. *Rejected:* `server-24y-<id>` references — a second
+grammar to parse for a fact the order already holds; a yearly switch per
+card — two controls for one choice. The rule-4 wording's *its size* is
+unchanged; the screen's line says *the size, monthly or yearly*.
+
 ## ADR-115 — 2nd Brain reaches every agent, each through its own CLI's mechanism
 
 **Date:** 2026-11-29 · **Status:** accepted (owner's goal, translated: "it

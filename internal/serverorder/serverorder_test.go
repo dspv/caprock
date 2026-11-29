@@ -40,7 +40,7 @@ func TestRegisterSendsTheOrderAndNothingElse(t *testing.T) {
 	srv, seen := site(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"pay_url": "https://buy.stripe.com/abc?client_reference_id=" + Reference("24", id)})
 	})
-	pay, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", script)
+	pay, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", Monthly, script)
 	if err != nil || !strings.HasPrefix(pay, "https://buy.stripe.com/abc") {
 		t.Fatalf("register = %q, %v", pay, err)
 	}
@@ -49,8 +49,35 @@ func TestRegisterSendsTheOrderAndNothingElse(t *testing.T) {
 	}
 	var body map[string]any
 	_ = json.Unmarshal([]byte(strings.SplitN((*seen)[0], " ", 3)[2]), &body)
-	if len(body) != 3 || body["order_id"] != id || body["size"] != "24" || body["setup"] != script {
+	if len(body) != 4 || body["order_id"] != id || body["size"] != "24" || body["period"] != Monthly || body["setup"] != script {
 		t.Fatalf("body = %v", body)
+	}
+}
+
+// A yearly order goes with period "year" and the same reference: caprock.dev
+// keeps the period with the order, so the link's reference never changed.
+func TestRegisterAYearlyOrder(t *testing.T) {
+	id, _ := NewID()
+	srv, seen := site(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"period": "year", "pay_url": "https://buy.stripe.com/yearly?client_reference_id=" + Reference("48", id)})
+	})
+	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "48", Yearly, script); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains((*seen)[0], `"period":"year"`) {
+		t.Fatalf("sent %s", (*seen)[0])
+	}
+	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "48", "week", script); err == nil || len(*seen) != 1 {
+		t.Error("a period not sold was sent")
+	}
+	if PeriodOr("") != Monthly || PeriodOr(Yearly) != Yearly {
+		t.Error("an order kept before yearly is not monthly")
+	}
+	for _, s := range Sizes {
+		// Two months free, as the screen says (ADR-114, 2026-11-29).
+		if s.YearUSD != 10*s.PriceUSD {
+			t.Errorf("%s: $%d a year is not ten months of $%d", s.ID, s.YearUSD, s.PriceUSD)
+		}
 	}
 }
 
@@ -65,7 +92,7 @@ func TestRegisterRefusesAPaymentLinkThatIsNotThisOrdersAtStripe(t *testing.T) {
 		srv, _ := site(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
 			_ = json.NewEncoder(w).Encode(map[string]string{"pay_url": pay})
 		})
-		if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", script); err == nil {
+		if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", Monthly, script); err == nil {
 			t.Errorf("%s was taken", pay)
 		}
 	}
@@ -80,21 +107,21 @@ func TestRegisterSaysNotOnSaleAndNeverEchoesTheScript(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error":"not_on_sale"}`))
 	})
-	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", script); !errors.Is(err, ErrNotOnSale) {
+	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "24", Monthly, script); !errors.Is(err, ErrNotOnSale) {
 		t.Fatalf("503: %v", err)
 	}
 	srv2, _ := site(t, func(w http.ResponseWriter, _ *http.Request, b []byte) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write(append([]byte(`{"error":"bad `), append(b, []byte(`"}`)...)...))
 	})
-	_, err := Register(context.Background(), srv2.Client(), srv2.URL, id, "24", script)
+	_, err := Register(context.Background(), srv2.Client(), srv2.URL, id, "24", Monthly, script)
 	if err == nil || strings.Contains(err.Error(), "cj1-") {
 		t.Fatalf("400: %v", err)
 	}
-	if _, err := Register(context.Background(), srv.Client(), srv.URL, "nope", "24", script); err == nil {
+	if _, err := Register(context.Background(), srv.Client(), srv.URL, "nope", "24", Monthly, script); err == nil {
 		t.Error("a bad id was sent")
 	}
-	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "16", script); err == nil {
+	if _, err := Register(context.Background(), srv.Client(), srv.URL, id, "16", Monthly, script); err == nil {
 		t.Error("a size not sold was sent")
 	}
 }
@@ -103,13 +130,13 @@ func TestReadTheStatus(t *testing.T) {
 	id, _ := NewID()
 	srv, _ := site(t, func(w http.ResponseWriter, r *http.Request, _ []byte) {
 		if r.URL.Path == "/api/server-order/"+id {
-			_, _ = w.Write([]byte(`{"status":"running","size":"24","stops_at":1800000000}`))
+			_, _ = w.Write([]byte(`{"status":"running","size":"24","period":"year","stops_at":1800000000}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
 	})
 	r, err := Read(context.Background(), srv.Client(), srv.URL, id)
-	if err != nil || r.Status != Running || r.StopsAt != 1800000000 {
+	if err != nil || r.Status != Running || r.StopsAt != 1800000000 || r.Period != Yearly {
 		t.Fatalf("read = %+v, %v", r, err)
 	}
 	other, _ := NewID()

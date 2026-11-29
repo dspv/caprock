@@ -20,6 +20,9 @@ const File = "server-orders.json"
 type Order struct {
 	ID   string `json:"id"`
 	Size string `json:"size"`
+	// Period is "month" or "year", as the buyer chose; absent on an order
+	// kept before yearly existed, which was monthly (PeriodOr).
+	Period string `json:"period,omitempty"`
 	// PayURL is the order's Stripe payment link, to open again until it is paid.
 	PayURL string `json:"pay_url,omitempty"`
 	// CreatedAt and ExpiresAt are unix milliseconds; ExpiresAt is the key's.
