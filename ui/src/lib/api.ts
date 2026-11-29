@@ -1950,6 +1950,21 @@ export interface BrainVault {
  id: number; name: string; path: string; agents: boolean; notes: number
  scanned_at?: number; scan_ms: number; error?: string; created_at: number
 }
+
+/** A file a copy of 2nd Brain left alone: edited by the user since Caprock wrote it, or never Caprock's (ADR-117). */
+export interface BrainCopyKept { path: string; why: 'edited' | 'not_caprock' }
+
+/** A copy of 2nd Brain kept as Markdown in a folder the user picked (ADR-117). */
+export interface BrainCopy {
+  id: number; dir: string; subfolder: string; on: boolean; personal: boolean
+  written_at?: number; memories: number; kept: BrainCopyKept[]; error?: string; created_at: number
+}
+
+/** What one write of a copy did. */
+export interface BrainCopyResult {
+  memories: number; index: number; written: number; unchanged: number; removed: number
+  kept: BrainCopyKept[]; ms: number
+}
 export interface BrainNoteSource {
  vault_id: number; vault: string; path: string; title: string; aliases?: string[]; excerpt: string; mtime: number
 }
@@ -3214,6 +3229,13 @@ export const api = {
   patchBrainVault: (id: number, agents: boolean) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}`, { agents }, 'PATCH'),
   refreshBrainVault: (id: number) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}/refresh`, {}),
   removeBrainVault: (id: number) => post<void>(`/v1/brain/vaults/${id}`, {}, 'DELETE'),
+  brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),
+  addBrainCopy: (dir: string, subfolder = '', personal = false) =>
+    post<{ copy: BrainCopy; result: BrainCopyResult }>('/v1/brain/copies', { dir, subfolder, personal }),
+  patchBrainCopy: (id: number, patch: { on?: boolean; personal?: boolean }) =>
+    post<{ copy: BrainCopy; result?: BrainCopyResult }>(`/v1/brain/copies/${id}`, patch, 'PATCH'),
+  writeBrainCopy: (id: number) => post<{ copy: BrainCopy; result: BrainCopyResult }>(`/v1/brain/copies/${id}/write`, {}),
+  removeBrainCopy: (id: number) => post<{ removed: number; kept: BrainCopyKept[] }>(`/v1/brain/copies/${id}`, {}, 'DELETE'),
   brainStatus: () => get<BrainStatus>('/v1/brain/status'),
   /** What the reads spent over the last `days` local days (1–90). */
   brainSpend: (days = 14) => get<BrainSpend>(`/v1/brain/spend?days=${days}`),

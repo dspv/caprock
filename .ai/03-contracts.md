@@ -6933,7 +6933,9 @@ The oldest source supplies a note node's summary; original session memories
 retain their own summaries. Source aliases and excerpts participate in local
 search. A matching project folder groups notes; otherwise project is Obsidian.
 Only the first 4 MiB per file is read, excerpts at most 400 runes. Dot folders,
-`node_modules`, attachments and symbolic links are excluded; rooted file reads
+`node_modules`, attachments, symbolic links, every copy's subfolder
+(§ 2nd Brain copies) and any note whose frontmatter says `caprock: true` are
+excluded; rooted file reads
 refuse a link escaping the vault even if a file changed after discovery.
 A failed walk preserves previous sources; unreadable files keep their old row.
 
@@ -6966,6 +6968,86 @@ Existing reads gain:
 The schema and ownership rules are below (§ Obsidian vaults DDL). Removing an
 import preserves other sources and independent edges, including a manual or
 extracted link added after the import first claimed it.
+
+### 2nd Brain copies
+
+A copy of 2nd Brain written as Markdown into a folder the user picked,
+usually an imported vault ([ADR-117](08-decisions.md), amending ADR-079;
+[docs/obsidian.md](../docs/obsidian.md#a-copy-of-2nd-brain-in-your-vault)).
+Export, not sync: nothing in the copy is read back into 2nd Brain. Code:
+`internal/obsidian/export.go` (writing), `render.go` (the files),
+`internal/store/brainexport.go`. Machine-only routes; paired devices get
+`403`, controllers included:
+
+- `GET /v1/brain/copies` → `{copies: BrainCopy[]}`.
+- `POST /v1/brain/copies` accepts `{dir, subfolder?, personal?: bool}`,
+  switches a copy on and writes it at once. `201` → `{copy, result}`.
+  `subfolder` defaults to `Caprock 2nd Brain`; `personal` to false.
+- `PATCH /v1/brain/copies/{id}` accepts `{on?: bool, personal?: bool}`, at
+  least one → `{copy, result?}`; a copy that is on afterwards is written at
+  once and `result` says how.
+- `POST /v1/brain/copies/{id}/write` writes it now, on or not → `{copy, result}`.
+- `DELETE /v1/brain/copies/{id}` (*Remove copy*) deletes the subfolder's
+  files that are Caprock's and unchanged, the folders that leaves empty,
+  and the setting → `{removed, kept}`.
+
+`BrainCopy` is `{id, dir, subfolder, on, personal, written_at?, memories,
+kept, error?, created_at}`: `memories` the memory files after the last write,
+`kept` up to 50 `{path, why}` it left alone, `why` `edited` (Caprock's
+marker, changed since) or `not_caprock` (no marker); paths are relative to
+`dir`, slash-separated. `result` is `{memories, index, written, unchanged,
+removed, kept, ms}`. Bodies as § Obsidian vaults (8 KiB, unknown fields
+rejected). `400` for invalid JSON, an empty PATCH, a relative/non-folder
+`dir` or a `subfolder` that is not one plain folder name (no separator, no
+leading dot, unchanged by the file-name rule below); `404` unknown id; `409`
+a second copy in one `dir`; `503` without the writer. A failed write keeps
+the row with its `error` and the previous `memories` and `kept`.
+
+**The files**, under `<dir>/<subfolder>/`:
+
+- `Memories/<title> (<id>).md` for every memory (idea, decision, finding,
+  question; imported notes are not copied), except those whose project is
+  excluded from 2nd Brain and, unless `personal`, those whose session ran
+  in or under a folder labelled `personal` (§ Folder labels).
+- `Topics/`, `People/`, `Projects/<title>.md`: one index note per topic,
+  person and project a copied memory has (its `project`, or an edge to the
+  entity), listing those memories newest first.
+- Frontmatter, values as JSON (valid YAML): `caprock: true` first, then for
+  a memory `id`, `kind`, `title`, `project`, `date` (local `YYYY-MM-DD` of
+  `created_at`), `keywords`, `topics`, `people` (lists), `superseded_by`
+  (when superseded), `source_session` (when there is one); for an index note
+  `kind` (`topic`, `person`, `project`), `title`, `memories`; and last
+  `caprock_hash:`, the lowercase hex SHA-256 of the whole file without that
+  line. Body: `# title`, a *Superseded* callout linking the newer memory,
+  the summary, kind/project/topics/people/keywords lines, `## Related` with
+  each memory-to-memory edge (`Relates to`, `Replaces`, `Replaced by`,
+  `Follows`, …), and a footer saying Caprock wrote it.
+- Links are `[[<subfolder>/<dir>/<name>|<title>]]`, a partial path Obsidian
+  resolves from any depth.
+- **File names**: control characters and `< > : " / \ | ? * # ^ [ ]` become
+  spaces, spaces collapse, leading and trailing dots and spaces go, at most
+  96 bytes cut on a character boundary, `""` becomes `Untitled`, a name
+  whose part before the first dot is a reserved Windows device name (`CON`,
+  `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript forms,
+  `CONIN$`, `CONOUT$`) gets a `_` prefix. Every script is kept. Two index
+  names equal ignoring case: the later (by entity id, then project name)
+  gets ` (2)`, ` (3)`.
+
+**Ownership.** All access goes through `os.Root` on `dir`. A wanted file is
+written when absent; when present it is rewritten only if `caprock: true`
+is there and the hash matches. A file in the subfolder no memory wants is
+removed under the same rule. Anything else stays and is listed in `kept`.
+Writes go to a dot-named temporary file in the same folder, renamed over
+the target. Names are matched ignoring case, so a title that changes only
+its case replaces its file on macOS and Windows. A file whose content,
+size and modification time are what this daemon last wrote is not read
+again.
+
+**When.** Three minutes after a `brain` frame (one write for a burst;
+`handoff` frames do not count), two minutes after the daemon starts, after
+`POST`, a `PATCH` that leaves it on, and *Write now*. One write at a time.
+Copies switched off are not written. The schema is below (§ 2nd Brain
+copies DDL).
 
 ### MCP server
 
@@ -10313,6 +10395,30 @@ CREATE INDEX IF NOT EXISTS idx_brain_edges_supersedes ON brain_edges(dst) WHERE 
 - **`mentions`** — an edge from a memory to a named entity it names. The
   rebuild is the copy aside, drop, create and copy back of 0069, inside
   the migration's transaction; nothing references `brain_edges`.
+
+### 2nd Brain copies DDL (migration 0101)
+
+[0101_brain_exports.sql](../internal/store/migrations/0101_brain_exports.sql)
+(§ 2nd Brain copies; ADR-117):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_exports (
+  id          INTEGER PRIMARY KEY,
+  dir         TEXT    NOT NULL UNIQUE,                       -- absolute, cleaned
+  subfolder   TEXT    NOT NULL DEFAULT 'Caprock 2nd Brain',  -- one folder name inside dir
+  enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  personal    INTEGER NOT NULL DEFAULT 0 CHECK (personal IN (0,1)),
+  written_at  INTEGER NOT NULL DEFAULT 0,                    -- unix ms; 0 before the first
+  memories    INTEGER NOT NULL DEFAULT 0,                    -- memory files in the copy after it
+  kept        TEXT    NOT NULL DEFAULT '[]',                 -- JSON [{path, why}] left alone by it
+  error       TEXT    NOT NULL DEFAULT '',                   -- why it failed; '' when it did not
+  created_at  INTEGER NOT NULL
+);
+```
+
+- One row per folder a copy is kept in; `enabled` is the API's `on`. The
+  files are not listed here: each carries its own marker and hash, which
+  answer "is this Caprock's and unchanged" without the database.
 
 ### Turn bounds DDL (migration 0048)
 

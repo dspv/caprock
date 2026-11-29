@@ -806,6 +806,11 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": op, "vault": id}})
 	}}
 	d.goBg(func() { vaults.Run(ctx) })
+	// Copies of 2nd Brain in the user's vaults (ADR-117): idle until one is
+	// switched on.
+	copies := d.newBrainCopies()
+	d.goBg(func() { copies.Run(ctx) })
+	d.goBg(func() { d.watchBrainForCopies(ctx, copies, d.bus.Subscribe(64)) })
 	// New project from a template (ADR-065): the person's own list, and their
 	// own gh, run only on a click.
 	var tpls *templates.Service
@@ -882,7 +887,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
+		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})

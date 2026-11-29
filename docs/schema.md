@@ -202,6 +202,16 @@ and the kind `handoff` for a new session's handoff memories. It records in
 `meta.brain_names_upto` how far the names backfill reaches. See
 [the contract](../.ai/03-contracts.md#2nd-brain-use-and-names-ddl-migration-0100).
 
+## Copies of 2nd Brain in a vault
+
+Migration 0101 adds `brain_exports`: one row per folder the user asked
+Caprock to keep a Markdown copy of 2nd Brain in — the folder, the subfolder
+Caprock owns inside it, whether the copy is on and includes personal
+memories, when it was last written, how many memory files it holds, the files
+it left alone and the last error. The files themselves are not listed; each
+carries its own marker. See
+[the contract](../.ai/03-contracts.md#2nd-brain-copies-ddl-migration-0101).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a

@@ -231,6 +231,9 @@ type Deps struct {
 	BrainAuto BrainAuto
 	// Obsidian imports local Markdown vaults; nil without the importer.
 	Obsidian *obsidian.Service
+	// BrainCopies writes copies of 2nd Brain into folders the user picked
+	// (ADR-117); nil without it.
+	BrainCopies *obsidian.Exporter
 	// BrainHandoffState says whether a new session in a repository would be
 	// served a handoff at all — Memory between sessions on, a passage left
 	// recently enough — for GET /v1/brain/handoff. Nil in tests; the
@@ -1177,6 +1180,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("PATCH /v1/brain/vaults/{id}", s.handlePatchBrainVault)
 	m.HandleFunc("POST /v1/brain/vaults/{id}/refresh", s.handleRefreshBrainVault)
 	m.HandleFunc("DELETE /v1/brain/vaults/{id}", s.handleRemoveBrainVault)
+	m.HandleFunc("GET /v1/brain/copies", s.handleBrainCopies)
+	m.HandleFunc("POST /v1/brain/copies", s.handleAddBrainCopy)
+	m.HandleFunc("PATCH /v1/brain/copies/{id}", s.handlePatchBrainCopy)
+	m.HandleFunc("POST /v1/brain/copies/{id}/write", s.handleWriteBrainCopy)
+	m.HandleFunc("DELETE /v1/brain/copies/{id}", s.handleRemoveBrainCopy)
 	m.HandleFunc("GET /v1/brain", s.handleBrainGraph)
 	m.HandleFunc("GET /v1/brain/status", s.handleBrainStatus)
 	// Connect Caprock's MCP server to the user's agents (mcpreg.go, ADR-078).
