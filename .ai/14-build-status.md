@@ -79,6 +79,19 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — 0.204.0: one agent sees the fleet, Mail unsubscribes, recall on names only
+
+A minor release. Five read-only MCP tools let one agent see every session
+across projects: whoami, fleet, project_state, limits and session_plan.
+Caprock Mail offers Unsubscribe on a mailing list's letter, one-click where
+the sender supports it, only on the user's click and after an in-page confirm.
+Prompt recall fires on names only and never on text the harness injected, and
+drops a memory far weaker than the best. The sidebar's weekly-limit bar lands
+on open Plan limits; a linked computer's Set up list folds its done steps; a
+session idle after its subagent reads "done". A session resumed under its own
+id the moment its previous run ended no longer reads as exited, and a Red Hat
+server's setup no longer stops when Cisco's openh264 mirror is down.
+
 ### 2026-11-28 — 0.203.0: Second Brain reaches every session
 
 A minor release. Every Claude Code session now starts with a short note that it
