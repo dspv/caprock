@@ -201,11 +201,52 @@ export const serverApi = {
     call<ServerScript>('/v1/machines/server-script', { method: 'POST', body: JSON.stringify({ ssh_key: sshKey }) }),
 }
 
-/** A ready server Caprock sells (ADR-114), with its Stripe price, US dollars a month. */
+/**
+ * A ready server Caprock sells (ADR-114), with its Stripe prices in US
+ * dollars: `price_usd` a month, `year_usd` a year. The daemon names them
+ * (`serverorder.Sizes`, the one place the app states them, sourced from
+ * Stripe: monthly 2026-11-28, yearly 2026-11-29); nothing here writes a price.
+ */
 export interface ServerSize {
   id: string
   memory: string
   price_usd: number
+  /** Absent from a daemon before yearly: then only monthly is offered. */
+  year_usd?: number
+}
+
+/** How often a ready server is paid. */
+export type ServerPeriod = 'month' | 'year'
+
+/** "$32.50": dollars with cents, or none when whole. */
+function usd(n: number): string {
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`
+}
+
+/**
+ * What a size costs paid `period`, in the screen's words: the price as the
+ * card's headline ("$390 / year"), the line under it for a year ("$32.50 a
+ * month · 2 months free", both worked out from the two Stripe prices), and
+ * what Continue charges ("$390 a year").
+ */
+export function serverPrice(s: ServerSize, period: ServerPeriod): { price: string; under?: string; charge: string } {
+  if (period === 'year' && s.year_usd) {
+    const monthly = Math.round((s.year_usd / 12) * 100) / 100
+    const free = Math.round((12 * s.price_usd - s.year_usd) / s.price_usd)
+    return {
+      price: `${usd(s.year_usd)} / year`,
+      under: `${usd(monthly)} a month${free > 0 ? ` · ${free} month${free === 1 ? '' : 's'} free` : ''}`,
+      charge: `${usd(s.year_usd)} a year`,
+    }
+  }
+  return { price: `${usd(s.price_usd)} / month`, charge: `${usd(s.price_usd)} a month` }
+}
+
+/** Months a year saves against twelve monthly payments, across the sizes (the switch's tag), or 0. */
+export function monthsFree(sizes: readonly ServerSize[]): number {
+  const free = sizes.map((s) => (s.year_usd ? Math.round((12 * s.price_usd - s.year_usd) / s.price_usd) : 0))
+  const first = free[0] ?? 0
+  return free.every((n) => n === first) ? Math.max(0, first) : 0
 }
 
 /**
@@ -216,6 +257,8 @@ export interface ServerSize {
 export interface ServerOrder {
   id: string
   size: string
+  /** How often it is paid; a daemon before yearly sends none (monthly). */
+  period?: ServerPeriod
   status: 'waiting_payment' | 'creating' | 'booting' | 'running' | 'failed' | 'stopped' | 'unknown' | 'joined' | 'expired' | 'key_lost'
   reason?: string
   /** Unix seconds: the subscription is cancelled and the server stops then. */
@@ -239,6 +282,7 @@ export interface ServerOrderList {
 export interface ServerOrderMade {
   id: string
   size: string
+  period?: ServerPeriod
   pay_url: string
   expires_at: number
 }
@@ -246,7 +290,8 @@ export interface ServerOrderMade {
 export const orderApi = {
   list: () => call<ServerOrderList>('/v1/machines/server-orders'),
   /** Makes the order and its key here, registers it with caprock.dev and answers its Stripe payment link. */
-  order: (size: string) => call<ServerOrderMade>('/v1/machines/server-order', { method: 'POST', body: JSON.stringify({ size }) }),
+  order: (size: string, period: ServerPeriod = 'month') =>
+    call<ServerOrderMade>('/v1/machines/server-order', { method: 'POST', body: JSON.stringify({ size, period }) }),
   /** Withdraws an unpaid order, or takes a finished one off the list. */
   drop: (id: string) => call<{ dropped: boolean }>(`/v1/machines/server-orders/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
 }

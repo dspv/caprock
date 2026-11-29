@@ -6,8 +6,8 @@
 // On the user's click (Settings → Computers → Add a computer → Get a ready
 // server) the daemon makes an order id and a server key that lives 24 hours
 // (peers.OrderJoinTTL), renders the setup script with that key inside, and
-// registers the order with caprock.dev (Register): the order id, the size
-// and the script, nothing else. caprock.dev keeps the script sealed until the
+// registers the order with caprock.dev (Register): the order id, the size,
+// how often it is paid (monthly or yearly) and the script, nothing else. caprock.dev keeps the script sealed until the
 // server is created and deletes it then. It answers the Stripe payment link
 // for that order, which the screen opens. Afterwards the daemon reads the
 // order's status (Read) while the Computers screen shows it: whether it is
@@ -40,18 +40,39 @@ type Size struct {
 	ID string `json:"id"`
 	// Memory is what the screen names the size by.
 	Memory string `json:"memory"`
-	// PriceUSD is the Stripe price, US dollars a month.
+	// PriceUSD is the monthly Stripe price, US dollars a month.
 	PriceUSD int `json:"price_usd"`
+	// YearUSD is the yearly Stripe price, US dollars a year.
+	YearUSD int `json:"year_usd"`
 }
 
-// Sizes are the two ready servers and their prices: the Stripe prices of the
-// products "Caprock Server — 24 GB" (prod_Vi0ETgAutCfxdn) and "Caprock
-// Server — 48 GB" (prod_Vi0FcXDgNS1GIS), monthly, set by the owner on
-// 2026-11-28 (ADR-114; caprock-web docs/servers.md). A change of price in
-// Stripe changes these in the same commit as the docs that state them.
+// Sizes are the two ready servers and their prices, the one place the app
+// states them: the Stripe prices of the products "Caprock Server — 24 GB"
+// (prod_Vi0ETgAutCfxdn) and "Caprock Server — 48 GB" (prod_Vi0FcXDgNS1GIS).
+// Monthly, $39 and $59, set by the owner on 2026-11-28; yearly, $390 and
+// $590 (two months free), created in Stripe on 2026-11-29 (ADR-114;
+// caprock-web docs/servers.md). A change of price in Stripe changes these in
+// the same commit as the docs that state them.
 var Sizes = []Size{
-	{ID: "24", Memory: "24 GB", PriceUSD: 39},
-	{ID: "48", Memory: "48 GB", PriceUSD: 59},
+	{ID: "24", Memory: "24 GB", PriceUSD: 39, YearUSD: 390},
+	{ID: "48", Memory: "48 GB", PriceUSD: 59, YearUSD: 590},
+}
+
+// How often a ready server is paid: the payment link caprock.dev answers.
+const (
+	Monthly = "month"
+	Yearly  = "year"
+)
+
+// ValidPeriod says p is Monthly or Yearly.
+func ValidPeriod(p string) bool { return p == Monthly || p == Yearly }
+
+// PeriodOr is p, or Monthly for "" (an order kept before yearly existed).
+func PeriodOr(p string) string {
+	if p == "" {
+		return Monthly
+	}
+	return p
 }
 
 // SizeByID is the size an id names.
@@ -95,7 +116,8 @@ func NewID() (string, error) {
 func ValidID(id string) bool { return idRe.MatchString(id) }
 
 // Reference is the payment link's client_reference_id for an order:
-// "server-24-<id>". Stripe takes letters, digits, "-" and "_" there, up to
+// "server-24-<id>", monthly or yearly alike: caprock.dev keeps the period
+// with the order, so the reference never changed. Stripe takes letters, digits, "-" and "_" there, up to
 // 200 characters, and silently drops anything else (so no ".").
 func Reference(size, id string) string { return "server-" + size + "-" + id }
 
@@ -114,6 +136,9 @@ const (
 type Remote struct {
 	Status string `json:"status"`
 	Size   string `json:"size,omitempty"`
+	// Period is "month" or "year": the subscription's own interval once
+	// Stripe has said it. A site from before yearly sends none.
+	Period string `json:"period,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	// StopsAt is unix seconds: the subscription is cancelled and the server
 	// stops then.
@@ -123,7 +148,7 @@ type Remote struct {
 // Errors the screen tells apart.
 var (
 	// ErrNotOnSale is caprock.dev not taking orders: switched off, or no
-	// payment link for that size.
+	// payment link for that size and period.
 	ErrNotOnSale = errors.New("ready servers are not on sale yet")
 	// ErrUnreachable is caprock.dev not answering.
 	ErrUnreachable = errors.New("could not reach caprock.dev")
@@ -133,6 +158,7 @@ var (
 type registration struct {
 	OrderID string `json:"order_id"`
 	Size    string `json:"size"`
+	Period  string `json:"period"`
 	Setup   string `json:"setup"`
 }
 
@@ -157,16 +183,20 @@ func CheckPayURL(raw, size, id string) error {
 	return nil
 }
 
-// Register sends {order_id, size, setup} to caprock.dev and answers the
-// order's Stripe payment link. The error never carries the script.
-func Register(ctx context.Context, hc *http.Client, base, id, size, setup string) (string, error) {
+// Register sends {order_id, size, period, setup} to caprock.dev and answers
+// the order's Stripe payment link, monthly or yearly as period says. The
+// error never carries the script.
+func Register(ctx context.Context, hc *http.Client, base, id, size, period, setup string) (string, error) {
 	if !ValidID(id) {
 		return "", errors.New("not an order id")
 	}
 	if _, ok := SizeByID(size); !ok {
 		return "", fmt.Errorf("no ready server of size %q", size)
 	}
-	body, err := json.Marshal(registration{OrderID: id, Size: size, Setup: setup})
+	if !ValidPeriod(period) {
+		return "", fmt.Errorf("no ready server paid by the %q", period)
+	}
+	body, err := json.Marshal(registration{OrderID: id, Size: size, Period: period, Setup: setup})
 	if err != nil {
 		return "", err
 	}
@@ -227,6 +257,9 @@ func Read(ctx context.Context, hc *http.Client, base, id string) (Remote, error)
 	case WaitingPayment, Creating, Booting, Running, Failed, Stopped, Unknown:
 	default:
 		r.Status = Unknown
+	}
+	if r.Period != "" && !ValidPeriod(r.Period) {
+		r.Period = ""
 	}
 	if len(r.Reason) > 300 {
 		r.Reason = r.Reason[:300]

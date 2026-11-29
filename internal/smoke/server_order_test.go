@@ -22,7 +22,7 @@ import (
 
 // ADR-114 end to end, short of Stripe and a provider: the computer the user
 // works on orders a ready server from a stand-in for caprock.dev, which
-// receives the order id, the size and the setup script and nothing else, and
+// receives the order id, the size, the period and the setup script and nothing else, and
 // answers a Stripe payment link for that order. The daemon then restarts —
 // a laptop updated or rebooted while the buyer pays — and the new computer
 // still joins with the key inside the script, as cloud-init would run it.
@@ -115,7 +115,7 @@ func TestAReadyServerJoinsAfterTheLaptopRestarts(t *testing.T) {
 	mu.Lock()
 	sent := reg
 	mu.Unlock()
-	if len(sent) != 3 || sent["order_id"] != made.ID || sent["size"] != "24" || !strings.HasPrefix(sent["setup"], "#!/bin/sh\n") {
+	if len(sent) != 4 || sent["order_id"] != made.ID || sent["size"] != "24" || sent["period"] != "month" || !strings.HasPrefix(sent["setup"], "#!/bin/sh\n") {
 		t.Fatalf("caprock.dev received %v keys: %v", len(sent), sent["order_id"])
 	}
 	script := sent["setup"]

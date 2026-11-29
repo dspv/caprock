@@ -72,9 +72,10 @@ The quickest way to a computer that runs agents with your laptop closed:
 Caprock sells one and sets it up for you.
 
 1. **On your laptop:** Settings → Computers → *This is where I work* →
-   **Get a ready server**. Pick 24 GB or 48 GB of memory ($39 or $59 a
-   month) and press **Continue to payment**: Stripe's page opens in your
-   browser.
+   **Get a ready server**. Pick *Monthly* or *Yearly* (two months free),
+   then 24 GB or 48 GB of memory — $39 or $59 a month, or $390 or $590 a
+   year — and press **Continue to payment**, which names the charge:
+   Stripe's page opens in your browser.
 2. **Pay.** That is all. Back in Settings → Computers, a row *Your server is
    being prepared* says where it is — paid, being created, starting,
    installing Caprock — and once the server joins it is an ordinary computer
@@ -88,7 +89,8 @@ Its root password was random and is kept nowhere. You sign in to your agents
 there from your laptop once it has joined.
 
 What leaves your laptop, and only on that click: caprock.dev receives the
-order's number, the size and the server's setup script, which holds a
+order's number, the size, whether you pay monthly or yearly, and the
+server's setup script, which holds a
 one-time key; it keeps the script encrypted until the server is created and
 deletes it then. While the order is listed, Caprock asks caprock.dev how it
 is going. Your sessions and files never go there. The server runs on our

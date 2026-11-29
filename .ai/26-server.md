@@ -298,7 +298,8 @@ Decided in [ADR-114](08-decisions.md#adr-114--a-ready-server-caprock-sells-insta
 (caprock-web `docs/servers.md`) with the setup script the buyer's Caprock
 wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
 
-- **The laptop's side** is `internal/serverorder` (sizes and prices, the
+- **The laptop's side** is `internal/serverorder` (sizes and their monthly
+  and yearly prices, the
   caprock.dev client, the 0600 order file) and
   `internal/daemon/serverorder.go` (a join desk of its own whose keys live
   24 hours, `peers.OrderJoinTTL`, kept across restarts as
@@ -311,9 +312,17 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   `client_reference_id=server-<size>-<order id>`, creates the Contabo
   instance with the script inside a `#cloud-config` user data, keeps no
   root password, emails nobody, and deletes the script after the create;
-  `GET /api/server-order/<id>` answers the progress and the stop date.
-- **The screen**: Add a computer → **Get a ready server** (two sizes, the
-  Stripe prices), Stripe in the browser, then a row in Connected computers
+  `GET /api/server-order/<id>` answers the progress, the period and the stop
+  date.
+- **Monthly or yearly** (amended 2026-11-29): $39 / $59 a month or $390 /
+  $590 a year, two months free; the order names `period`, the site opens
+  that period's payment link with the same reference. Stops and the 3-day
+  warning come from the subscription's own dates, whatever its length.
+  Contabo stays monthly for a yearly customer; its 12-month term is a later
+  cost optimisation.
+- **The screen**: Add a computer → **Get a ready server** (a *Monthly |
+  Yearly* switch, two sizes with that period's Stripe price, the charge on
+  the button), Stripe in the browser, then a row in Connected computers
   until the server joins (`ui/src/components/ReadyServer.tsx`). What runs
   after the join is the automatic setup of `feat/seamless-remote-setup`.
 - **Tests.** `internal/serverorder` (what is sent, the payment link held to
@@ -324,7 +333,9 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   again), the smoke test `TestAReadyServerJoinsAfterTheLaptopRestarts`
   (an order against a stand-in for caprock.dev, the daemon restarted, the
   join with the key from the script, the row reading joined, the key in no
-  log or file), `ui/src/components/ReadyServer.test.tsx`, and caprock-web
+  log or file), `ui/src/components/ReadyServer.test.tsx`,
+  `ui/e2e/ready-server-yearly.spec.ts` (the period switch at 1440 and 390 px,
+  the order sent with its period), and caprock-web
   `tests/servers/order.test.ts`.
 - **Not yet seen working:** Contabo running the `#cloud-config` user data
   (its documentation shows only such examples and names no size limit; the

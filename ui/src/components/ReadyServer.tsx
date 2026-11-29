@@ -3,10 +3,14 @@
  * *Add a computer*. Caprock sells the server; nothing about connecting it is
  * the buyer's job.
  *
- * - **Get a ready server** opens the panel: the two sizes with their Stripe
- *   prices (from `GET /v1/machines/server-orders`, which names them), what
- *   the server gets, and what this click sends to caprock.dev (rule 4).
- * - **Continue to payment** is `POST /v1/machines/server-order`: the daemon
+ * - **Get a ready server** opens the panel: a *Monthly | Yearly* switch
+ *   (Monthly first; Yearly is two months free), the two sizes with their
+ *   Stripe prices for that period (from `GET /v1/machines/server-orders`,
+ *   which names them: "$39 / month", or "$390 / year" over "$32.50 a month ·
+ *   2 months free"), what the server gets, and what this click sends to
+ *   caprock.dev (rule 4).
+ * - **Continue to payment · $390 a year** (it names what will be charged) is
+ *   `POST /v1/machines/server-order {size, period}`: the daemon
  *   makes an order id and a key that lives 24 hours, registers the order
  *   with caprock.dev and answers the Stripe payment link, which opens in the
  *   browser. The panel then says the server shows up in Connected computers.
@@ -18,7 +22,7 @@
  */
 import { useEffect, useState } from 'react'
 import { errText, ApiError } from '@/lib/api'
-import { orderApi, orderLine, ORDERS_EVENT, preparing, stopsOn, type ServerOrder, type ServerSize } from '@/lib/machines'
+import { monthsFree, orderApi, orderLine, ORDERS_EVENT, preparing, serverPrice, stopsOn, type ServerOrder, type ServerPeriod, type ServerSize } from '@/lib/machines'
 import { openExternal } from '@/lib/nudges'
 import { extTitle } from '@/lib/externalLinks'
 
@@ -36,23 +40,72 @@ export function orderError(e: unknown): string {
 
 /** "$39 a month", from the Stripe price the daemon names. */
 export function priceLine(s: ServerSize): string {
-  return `$${s.price_usd} a month`
+  return serverPrice(s, 'month').charge
+}
+
+/** Yearly is offered when the daemon names a yearly price for every size. */
+export function yearlyOffered(sizes: readonly ServerSize[]): boolean {
+  return sizes.length > 0 && sizes.every((s) => !!s.year_usd)
+}
+
+/** *Monthly | Yearly*, above the two sizes; Yearly carries what it saves. */
+export function PeriodSwitch({ period, onPeriod, free }: { period: ServerPeriod; onPeriod: (p: ServerPeriod) => void; free: number }) {
+  return (
+    <div role="radiogroup" aria-label="Billing period" className="inline-flex w-fit min-w-0 max-w-full rounded-md border border-border bg-panel p-0.5 text-[12.5px]" data-ready-server-period>
+      {(['month', 'year'] as const).map((p) => (
+        <button
+          key={p}
+          type="button"
+          role="radio"
+          aria-checked={period === p}
+          onClick={() => onPeriod(p)}
+          data-ready-server-period-option={p}
+          className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-3 py-1 ${period === p ? 'bg-accent/15 font-medium text-fg' : 'text-fg-muted hover:text-fg'}`}
+        >
+          {p === 'month' ? 'Monthly' : 'Yearly'}
+          {p === 'year' && free > 0 && (
+            <span className="rounded-full bg-accent/20 px-1.5 py-[1px] text-[10.5px] font-semibold text-accent" data-ready-server-free>{free} months free</span>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** A size's price on its card: the headline, and for a year what it comes to a month. */
+export function SizePrice({ s, period }: { s: ServerSize; period: ServerPeriod }) {
+  const p = serverPrice(s, period)
+  return (
+    <span className="grid min-w-0" data-ready-server-price>
+      <span className="num text-[14px] font-semibold text-fg">{p.price}</span>
+      {p.under && <span className="num text-[12px] text-fg-muted">{p.under}</span>}
+    </span>
+  )
+}
+
+/** "Continue to payment · $390 a year": the button names what will be charged. */
+export function continueLabel(s: ServerSize | undefined, period: ServerPeriod): string {
+  return s ? `Continue to payment · ${serverPrice(s, period).charge}` : 'Continue to payment'
 }
 
 export function ReadyServer({ sizes, onOrdered }: { sizes: ServerSize[]; onOrdered: () => void }) {
   const [open, setOpen] = useState(false)
   const [size, setSize] = useState('')
+  const [chosen, setPeriod] = useState<ServerPeriod>('month')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [pay, setPay] = useState('')
   const pick = size || sizes[0]?.id || ''
+  const yearly = yearlyOffered(sizes)
+  const period: ServerPeriod = yearly ? chosen : 'month'
+  const picked = sizes.find((s) => s.id === pick)
 
   const order = async () => {
     if (!pick) return
     setBusy(true)
     setErr('')
     try {
-      const made = await orderApi.order(pick)
+      const made = await orderApi.order(pick, period)
       setPay(made.pay_url)
       openExternal(made.pay_url)
       window.dispatchEvent(new Event(ORDERS_EVENT))
@@ -96,6 +149,7 @@ export function ReadyServer({ sizes, onOrdered }: { sizes: ServerSize[]; onOrder
   return (
     <div className="grid min-w-0 gap-2.5 rounded-md border border-border bg-panel-2 px-3 py-2.5" data-ready-server="pick">
       <span className="text-[13px] font-medium text-fg">Get a ready server</span>
+      {yearly && <PeriodSwitch period={period} onPeriod={setPeriod} free={monthsFree(sizes)} />}
       <div role="radiogroup" aria-label="Server size" className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2" data-ready-server-sizes>
         {sizes.map((s) => (
           <button
@@ -108,22 +162,22 @@ export function ReadyServer({ sizes, onOrdered }: { sizes: ServerSize[]; onOrder
             className={`grid min-w-0 gap-0.5 rounded-md border px-3 py-2 text-left ${pick === s.id ? 'border-accent bg-accent/10' : 'border-border hover:border-border-strong'}`}
           >
             <b className="font-semibold text-fg">{s.memory} of memory</b>
-            <span className="num text-[12.5px] text-fg-muted">{priceLine(s)}</span>
+            <SizePrice s={s} period={period} />
           </button>
         ))}
       </div>
       <span className="text-[12.5px] text-fg-muted">
-        An Ubuntu server in the EU, billed monthly. It is set up the way New server sets one up — Git, Node.js, Claude Code, Codex, a headless Chromium,
+        An Ubuntu server in the EU, billed {period === 'year' ? 'once a year' : 'monthly'}. It is set up the way New server sets one up — Git, Node.js, Claude Code, Codex, a headless Chromium,
         Caprock at this computer&apos;s version, a firewall that admits nothing inbound and no SSH login — and joins this computer by itself. Then you sign in to your agents there from here.
       </span>
       <span className="text-[12px] text-fg-muted" data-ready-server-sends>
-        Continue sends caprock.dev the size, an order number and the server&apos;s setup script with a one-time key inside; caprock.dev keeps the script encrypted until your server is
+        Continue sends caprock.dev the size, monthly or yearly, an order number and the server&apos;s setup script with a one-time key inside; caprock.dev keeps the script encrypted until your server is
         created and deletes it then. Your sessions and files never go there. Whoever runs the server — us, and the hosting company, as with any server — can read what is on it.
       </span>
       {err && <span role="alert" className="text-[12.5px] text-danger">{err}</span>}
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" onClick={() => void order()} disabled={busy || !pick} className="shrink-0 rounded-sm bg-accent px-3 py-1.5 text-[13px] font-medium text-panel disabled:opacity-50" data-ready-server-order {...{ title: extTitle('Stripe’s payment page') }}>
-          {busy ? 'Preparing the order…' : 'Continue to payment'}
+          {busy ? 'Preparing the order…' : continueLabel(picked, period)}
         </button>
         <button type="button" onClick={close} className="text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
       </span>
@@ -161,7 +215,7 @@ function OrderRow({ o, onChanged }: { o: ServerOrder; onChanged: () => void }) {
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${dot} ${going ? 'animate-pulse' : ''}`} />
           <span className="font-medium text-fg">{going ? 'Your server is being prepared' : 'Your ready server'}</span>
-          <span className="text-[12px] text-fg-muted">· {o.size} GB</span>
+          <span className="text-[12px] text-fg-muted">· {o.size} GB · {o.period === 'year' ? 'yearly' : 'monthly'}</span>
         </span>
         <span role="status" className="text-[12.5px] text-fg-muted" data-server-order-line>{orderLine(o)}</span>
         {o.stops_at ? <span className="text-[12px] text-warn" data-server-order-stops>Stops on {stopsOn(o.stops_at)}.</span> : null}

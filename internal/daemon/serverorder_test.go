@@ -32,6 +32,19 @@ func TestAnOrdersStatusOnScreen(t *testing.T) {
 	if v := orderView(serverorder.Order{Machine: "m1", Remote: serverorder.Remote{Status: serverorder.Running, StopsAt: 5}}); v.StopsAt != 5 || v.Machine != "m1" {
 		t.Errorf("a joined order loses its stop date: %+v", v)
 	}
+	// How often it is paid: the subscription's word, else the choice here, else monthly.
+	for _, c := range []struct {
+		o    serverorder.Order
+		want string
+	}{
+		{serverorder.Order{Key: key}, serverorder.Monthly},
+		{serverorder.Order{Key: key, Period: serverorder.Yearly}, serverorder.Yearly},
+		{serverorder.Order{Key: key, Period: serverorder.Monthly, Remote: serverorder.Remote{Period: serverorder.Yearly}}, serverorder.Yearly},
+	} {
+		if got := orderView(c.o).Period; got != c.want {
+			t.Errorf("%+v: period %q, want %q", c.o, got, c.want)
+		}
+	}
 }
 
 // caprock.dev is asked often while a server is being prepared, rarely once it

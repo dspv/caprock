@@ -11,7 +11,8 @@ import (
 )
 
 // A ready server (ADR-114): Settings → Computers → Add a computer → Get a
-// ready server. POST /v1/machines/server-order {size} makes an order here —
+// ready server. POST /v1/machines/server-order {size, period} makes an order
+// here, paid monthly or yearly —
 // an order id, a server key that lives 24 hours and survives restarts, the
 // setup script with that key inside — registers it with caprock.dev and
 // answers the Stripe payment link the screen opens. GET
@@ -24,12 +25,15 @@ import (
 // ServerOrderRequest is POST /v1/machines/server-order's body.
 type ServerOrderRequest struct {
 	Size string `json:"size"`
+	// Period is "month" or "year"; empty is "month".
+	Period string `json:"period,omitempty"`
 }
 
 // ServerOrderMade is its answer: never the key or the script.
 type ServerOrderMade struct {
 	ID        string `json:"id"`
 	Size      string `json:"size"`
+	Period    string `json:"period"`
 	PayURL    string `json:"pay_url"`
 	ExpiresAt int64  `json:"expires_at"`
 }
@@ -38,6 +42,8 @@ type ServerOrderMade struct {
 type ServerOrderView struct {
 	ID   string `json:"id"`
 	Size string `json:"size"`
+	// Period is "month" or "year": how often it is paid.
+	Period string `json:"period"`
 	// Status is caprock.dev's (serverorder.WaitingPayment … Stopped), or
 	// "joined" once the server joined here, "expired" for an order never
 	// paid whose key ran out, "key_lost" for a paid one whose key stopped
@@ -64,7 +70,7 @@ type ServerOrderList struct {
 
 // ServerOrders is the daemon's side.
 type ServerOrders interface {
-	NewServerOrder(ctx context.Context, size string) (ServerOrderMade, error)
+	NewServerOrder(ctx context.Context, size, period string) (ServerOrderMade, error)
 	ServerOrders(ctx context.Context) (ServerOrderList, error)
 	DropServerOrder(id string) error
 }
@@ -91,17 +97,19 @@ func (s *Server) handleNewServerOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req ServerOrderRequest
+	const want = `send {"size": "24" | "48", "period": "month" | "year"}`
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
-		s.failCode(w, http.StatusBadRequest, errors.New(`send {"size": "24" | "48"}`))
+		s.failCode(w, http.StatusBadRequest, errors.New(want))
 		return
 	}
-	if _, ok := serverorder.SizeByID(req.Size); !ok {
-		s.failCode(w, http.StatusBadRequest, errors.New(`send {"size": "24" | "48"}`))
+	req.Period = serverorder.PeriodOr(req.Period)
+	if _, ok := serverorder.SizeByID(req.Size); !ok || !serverorder.ValidPeriod(req.Period) {
+		s.failCode(w, http.StatusBadRequest, errors.New(want))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), serverOrderWait)
 	defer cancel()
-	out, err := s.d.Orders.NewServerOrder(ctx, req.Size)
+	out, err := s.d.Orders.NewServerOrder(ctx, req.Size, req.Period)
 	if err != nil {
 		code := http.StatusBadGateway
 		switch {
