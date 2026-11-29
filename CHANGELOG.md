@@ -12,6 +12,16 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.206.1] - 2026-11-29
+
+### Fixed
+
+- **cost:** a tap on the plan-limit bar, on the computer or the phone, lands on Plan limits with Claude Code's limits at the top every time — a second tap no longer brings back the place you last scrolled to, Codex's limits with Claude's above the view — and the landing holds while the list of sign-ins loads, unless you start scrolling.
+- **phone:** the chat follows a long reply to its last line again. With the
+  keyboard up in the iOS app the chat stopped following and stayed above the
+  new text; now only your own scrolling up stops it, and a reply that grows
+  as a picture or font loads is followed too.
+
 ## [0.206.0] - 2026-11-29
 
 ### Added

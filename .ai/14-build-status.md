@@ -79,6 +79,15 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — 0.206.1: the phone chat follows a long reply, limits land on Claude
+
+A patch release. The chat follows a long reply to its last line again: in
+the iOS app the chat's height eases as the keyboard rises, a late scroll event
+read that as the reader leaving the bottom, and every later reply stayed below
+the screen; now only a scroll that moved up leaves it, and a row growing by
+layout alone is followed. Every tap on the plan limits lands on Plan limits
+with Claude's figures in view, not only the first one.
+
 ### 2026-11-29 — 0.206.0: 2nd Brain in every agent and on every computer, yearly servers
 
 A minor release. 2nd Brain reaches every agent through its own CLI's
