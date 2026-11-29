@@ -219,6 +219,9 @@ type Agent struct {
 	// refusal watches a Codex session's output for a refused model
 	// (codexrefusal.go); touched only by pump.
 	refusal refusalWatch
+	// perm reads a Claude Code session's screen for permission dialogs no
+	// hook reported (permscreen.go).
+	perm permWatch
 }
 
 // Manager owns the set of running agents.
@@ -956,6 +959,7 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		return nil
 	})
 
+	m.watchPermissions(a)
 	go a.pump(m.OnOutput)
 	go a.wait(m)
 	if typed != "" {
@@ -1313,6 +1317,7 @@ func (a *Agent) pump(onOutput func(string)) {
 			copy(chunk, buf[:n])
 			a.ring.write(chunk)
 			a.watchRefusal(chunk)
+			a.watchPermScreen(chunk)
 			if a.setupDone != nil && a.sawSetupMarker(chunk) {
 				// What is drawn next is the agent's: "ready" is measured
 				// from here, not from the setup's last line.

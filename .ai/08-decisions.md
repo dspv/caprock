@@ -1717,6 +1717,32 @@ being the last thing on the screen; or if a hook or the screen ever says which
 of several queued dialogs is in front — then the one in front can have its
 buttons back.
 
+*Amended 2026-11-29 (owner: "sometimes permissions are not mirrored by the
+card"):* **the screen is a second source, and the main thread's end no longer
+clears a subagent's prompt.** In a bypass session a background subagent's
+Bash call hit Claude Code's shell-parsing safety check (*Claude Code can't be
+sure it read this command the way the shell will, so it can't rule out a
+dangerous removal*), which asks even under `--dangerously-skip-permissions`.
+The subagent's row said *waiting on you* — its newest event was the
+`permission.prompt` — but there was no card: the prompt was dropped by the
+main thread's `Stop`, which cleared every prompt, a background subagent's
+still on the screen included. Now:
+
+- **The main thread's `Stop` and next prompt clear its own prompts.** A
+  subagent's is kept and checked against the screen: it goes when a read
+  finds no menu.
+- **A dialog no hook reported is read off the screen** of a Claude Code
+  session Caprock started: a *Do you want to proceed?* question over a menu
+  with a plain *Yes* and a *No* at the bottom, while nothing is queued,
+  becomes a prompt marked `from_screen` (who asks unknown; the card says it
+  was read off the terminal). Reads are scheduled by output carrying
+  `proceed?` — the word the line draws whole, though Ink writes it word by
+  word — at most every 400 ms, and by any output while such a prompt is
+  outstanding, so a session with no dialog is never replayed. A
+  `PermissionRequest` replaces it; it is never stored. This is the screen
+  reading the first paragraph ruled out as the *source* of a card; it stays
+  the fallback, since the hook still names the call and who asks.
+
 ---
 
 ## ADR-036 — A phone hears that a session needs it through the owner's own Telegram bot

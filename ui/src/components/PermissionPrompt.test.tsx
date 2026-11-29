@@ -42,6 +42,27 @@ describe('a permission prompt', () => {
     for (const name of ['Yes', 'Yes, and don’t ask again', 'No']) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 
+  it('shows a dialog read off the terminal — the safety check bypass still asks — with Yes and No that answer it', async () => {
+    const check = {
+      id: 'p2', tool: 'Bash', since: '', from_screen: true,
+      detail: "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a\ndangerous removal. Read the command, and don't go ahead if you can't tell what it does.",
+    }
+    h.permission.mockResolvedValue({ permission: check })
+    render(<PermissionPrompt sessionId="s1" />)
+    expect(await screen.findByText(/can't rule out a\s+dangerous removal/)).toBeTruthy()
+    expect(screen.getByText(/Read off the terminal/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /don’t ask again/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    await waitFor(() => expect(h.answer).toHaveBeenCalledWith('s1', 'p2', 'allow'))
+  })
+
+  it('says only that Claude Code asks when the dialog read off the terminal names no tool', async () => {
+    h.permission.mockResolvedValue({ permission: { id: 'p3', tool: '', detail: 'Something to approve', since: '', from_screen: true } })
+    render(<PermissionPrompt sessionId="s1" />)
+    expect(await screen.findByText('Claude Code asks')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'No' })).toBeTruthy()
+  })
+
   it('hides a prompt that no longer waits, typing nothing', async () => {
     render(<PermissionPrompt sessionId="s1" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Hide this prompt' }))

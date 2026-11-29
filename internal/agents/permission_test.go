@@ -366,7 +366,14 @@ func TestQueuedPromptsAreClearedByWhatAnswersThem(t *testing.T) {
 		{"another subagent's stop", func(m *Manager) {
 			m.ObserveHook(HookSignal{SessionID: "fixed-session-id", Event: "SubagentStop", AgentID: "sub-2"})
 		}, "Bash,Write"},
-		{"Stop", func(m *Manager) { m.ObserveHook(HookSignal{SessionID: "fixed-session-id", Event: "Stop"}) }, ""},
+		// The main thread's Stop answers its own prompt; the subagent's is
+		// left for the screen to settle (permscreen_test.go).
+		{"Stop", func(m *Manager) { m.ObserveHook(HookSignal{SessionID: "fixed-session-id", Event: "Stop"}) }, "Write"},
+		{"Stop, then a screen with no menu", func(m *Manager) {
+			m.ObserveHook(HookSignal{SessionID: "fixed-session-id", Event: "Stop"})
+			a, _ := m.Get("fixed-session-id")
+			m.scanPermScreen(a)
+		}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mk(t)
