@@ -19,7 +19,12 @@ package agents
 //     real TTY, so the first message starts the chat rather than ending it.
 //
 // Hermes has no flag that appends to its system prompt (it reads AGENTS.md
-// in the folder itself), so a project's instructions are not passed.
+// in the folder itself). Its environment does: HERMES_EPHEMERAL_SYSTEM_PROMPT,
+// "Ephemeral system prompt injected at API-call time (never persisted to
+// sessions)" (hermes-agent.nousresearch.com/docs/reference/
+// environment-variables, read 2026-11-29). The project's instructions and
+// the 2nd Brain preamble go there (ADR-115), after any the user exports
+// (withEnv).
 func hermesLaunch(in launchInput) (launch, error) {
 	l := launch{sessionID: in.SessionID, args: []string{"chat"}}
 	if in.Resume != "" {
@@ -40,9 +45,15 @@ func hermesLaunch(in launchInput) (launch, error) {
 	if in.Mode == "bypassPermissions" {
 		l.args = append(l.args, "--yolo")
 	}
+	if in.SystemPrompt != "" {
+		l.env = append(l.env, hermesPromptEnv+"="+in.SystemPrompt)
+	}
 	l.args = append(l.args, in.Extra...)
 	if p := promptArg(in); p != "" {
 		l.args = append(l.args, "-q", p)
 	}
 	return l, nil
 }
+
+// hermesPromptEnv is Hermes's per-process system prompt variable.
+const hermesPromptEnv = "HERMES_EPHEMERAL_SYSTEM_PROMPT"

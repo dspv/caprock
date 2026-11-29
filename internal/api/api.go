@@ -72,6 +72,10 @@ type Deps struct {
 	// CursorHook serves POST /v1/hook/cursor: Cursor's hooks, forwarded by
 	// `caprock-hook cursor` (ADR-095). Nil leaves the route out.
 	CursorHook http.Handler
+	// BrainHook serves POST /v1/hook/brain/{agent}: another agent's 2nd
+	// Brain hooks — Gemini CLI's SessionStart and BeforeAgent — forwarded
+	// by `caprock-hook <agent>` (ADR-115). Nil leaves the route out.
+	BrainHook http.Handler
 	// CursorHooks reports ("" ), installs ("install") or removes
 	// ("uninstall") Caprock's entries in ~/.cursor/hooks.json — only on the
 	// user's click. Nil answers 501.
@@ -1021,6 +1025,9 @@ func New(d Deps) *Server {
 	}
 	if d.CursorHook != nil {
 		m.Handle("POST /v1/hook/cursor", d.CursorHook)
+	}
+	if d.BrainHook != nil {
+		m.Handle("POST /v1/hook/brain/{agent}", d.BrainHook)
 	}
 	m.HandleFunc("GET /v1/cursor/hooks", s.handleCursorHooks)
 	m.HandleFunc("POST /v1/cursor/hooks", s.handleCursorHooks)

@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -294,5 +296,70 @@ func TestABriefThroughABatchShimIsOneLine(t *testing.T) {
 	}
 	if !isBatch(`C:\npm\codex.CMD`) || isBatch("/usr/bin/codex") {
 		t.Error("isBatch")
+	}
+}
+
+// OpenCode takes 2nd Brain as config for one process (ADR-115): the
+// preamble file in "instructions", the server under "mcp" by name in 1 and
+// under "mcp.servers" in 2, merged over the user's own inline config.
+func TestOpenCodeGetsTheBrainAsInlineConfig(t *testing.T) {
+	in := launchInput{SessionID: "s", MCP: "/opt/caprock", PreambleFile: "/data/brain-preamble.md"}
+	cfgOf := func(l launch) map[string]any {
+		for _, kv := range l.env {
+			if v, ok := strings.CutPrefix(kv, "OPENCODE_CONFIG_CONTENT="); ok {
+				var m map[string]any
+				if err := json.Unmarshal([]byte(v), &m); err != nil {
+					t.Fatal(err)
+				}
+				return m
+			}
+		}
+		t.Fatalf("no inline config in %q", l.env)
+		return nil
+	}
+	l1, err := opencodeLaunch(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1 := cfgOf(l1)
+	if got := fmt.Sprint(c1["instructions"]); got != "[/data/brain-preamble.md]" {
+		t.Errorf("v1 instructions %s", got)
+	}
+	if got := fmt.Sprint(c1["mcp"]); got != "map[caprock:map[command:[/opt/caprock mcp] enabled:true type:local]]" {
+		t.Errorf("v1 mcp %s", got)
+	}
+	in.OpenCodeMajor = 2
+	l2, err := opencodeLaunch(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(cfgOf(l2)["mcp"]); got != "map[servers:map[caprock:map[command:[/opt/caprock mcp] type:local]]]" {
+		t.Errorf("v2 mcp %s", got)
+	}
+	// The user's own inline servers stay beside Caprock's.
+	env := withEnv([]string{`OPENCODE_CONFIG_CONTENT={"mcp":{"mine":{"type":"local","command":["x"]}}}`}, l1.env)
+	joined := strings.Join(env, "\n")
+	if !strings.Contains(joined, `"mine"`) || !strings.Contains(joined, `"caprock"`) {
+		t.Errorf("merged %q", env)
+	}
+	// Nothing to give: no inline config at all for OpenCode 1.
+	l0, _ := opencodeLaunch(launchInput{SessionID: "s"})
+	for _, kv := range l0.env {
+		if strings.HasPrefix(kv, "OPENCODE_CONFIG_CONTENT=") {
+			t.Errorf("empty launch carries %q", kv)
+		}
+	}
+}
+
+// Hermes's ephemeral system prompt the user exports stays, with Caprock's
+// after it.
+func TestHermesPromptKeepsTheUsersOwn(t *testing.T) {
+	env := withEnv([]string{hermesPromptEnv + "=Be terse."}, []string{hermesPromptEnv + "=Caprock."})
+	if !slices.Contains(env, hermesPromptEnv+"=Be terse.\n\nCaprock.") {
+		t.Errorf("env %q", env)
+	}
+	env = withEnv(nil, []string{hermesPromptEnv + "=Caprock."})
+	if !slices.Contains(env, hermesPromptEnv+"=Caprock.") {
+		t.Errorf("env %q", env)
 	}
 }

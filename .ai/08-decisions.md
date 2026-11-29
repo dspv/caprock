@@ -4713,6 +4713,10 @@ a repository with no history, a held-back session, or a session after
   instructions (`developer_instructions`, `--rules`; ADR-031, ADR-046):
   they have no SessionStart hook. Claude Code gets it from the hook alone.
   Other agents' flags for this were not verified, so they get none.
+  (Amended 2026-11-29 by
+  [ADR-115](#adr-115--2nd-brain-reaches-every-agent-each-through-its-own-clis-mechanism):
+  Gemini CLI, OpenCode, Hermes and Cursor get it too, each through its own
+  documented mechanism.)
 - **Still nothing** with Memory between sessions off, for a scheduled job's
   session, or in the filesystem root, home or temp directory.
 
@@ -9833,7 +9837,10 @@ leaves the machine that the session's own model call would not carry.
 - *A model deciding what is relevant.* Latency in front of every prompt,
   and a prompt read by a second model.
 - *Codex, Grok and the other agents.* They have no prompt hook Caprock
-  answers; they keep the preamble alone.
+  answers; they keep the preamble alone. (Amended 2026-11-29 by
+  [ADR-115](#adr-115--2nd-brain-reaches-every-agent-each-through-its-own-clis-mechanism):
+  Gemini CLI sessions Caprock starts get recall from its BeforeAgent hook;
+  the rest still have no hook that can add context.)
 - *A frame on the live socket per injection.* No screen shows it yet; the
   status counts are enough to see it working.
 
@@ -10214,3 +10221,163 @@ sizes. A cancel button in Caprock (the subscription is Stripe's).
 **Revisit if** Contabo stops running cloud-init user data, the owner wants
 the buyer to pick a region, or a second ready-server order at once is
 asked for.
+
+## ADR-115 — 2nd Brain reaches every agent, each through its own CLI's mechanism
+
+**Date:** 2026-11-29 · **Status:** accepted (owner's goal, translated: "it
+must be mixed into all agent sessions whatever LLM they run on — a
+universal tool")
+
+**Context.** Until now only Claude Code got all of 2nd Brain: the preamble
+and handoff at SessionStart (ADR-063), memories on a prompt that names
+something (ADR-111), and the MCP tools if the user pressed Connect
+(ADR-078). Codex and Grok got the preamble in their instructions; Gemini
+CLI, Cursor, OpenCode and Hermes got nothing, and the preamble told Codex
+and Grok to call tools their session might not have.
+
+**Decision.** Each part of 2nd Brain goes to each agent through the one
+mechanism that agent's own documentation gives for it, read on 2026-11-29;
+where none is documented, that part is not given and the gap is named.
+Three parts, one switch: all of it follows *Memory between sessions*, the
+per-prompt memories also *Bring matching memories into my prompts*, and a
+scheduled job's session gets none of it.
+
+| Agent       | Preamble                          | Memories on a prompt | MCP for the session  | Connect      |
+| ----------- | --------------------------------- | -------------------- | -------------------- | ------------ |
+| Claude Code | SessionStart hook                 | UserPromptSubmit     | `--mcp-config`       | `claude mcp` |
+| Codex       | `developer_instructions`          | no                   | `-c mcp_servers.*`   | `codex mcp`  |
+| Gemini CLI  | SessionStart hook                 | BeforeAgent hook     | system settings file | `gemini mcp` |
+| OpenCode    | `instructions` file               | no                   | inline config        | no           |
+| Grok Build  | `--rules`                         | no                   | reads Claude Code's  | `grok mcp`   |
+| Hermes      | `HERMES_EPHEMERAL_SYSTEM_PROMPT`  | no                   | no                   | no           |
+| Cursor      | sessionStart `additional_context` | no                   | no                   | `mcp.json`   |
+
+Claude Code on DeepSeek or Kimi is Claude Code (ADR-048): its profile's
+settings carry the same hooks, so it gets the Claude Code row. DeepSeek
+Harness is observed, never started (20-deepseek.md), so it gets nothing.
+
+**Per agent, the mechanism and its source:**
+
+- **Claude Code.** Unchanged hooks (ADR-063, ADR-111). New: a session
+  Caprock starts is given `--mcp-config=<json>` with one `caprock` server —
+  "Load MCP servers from JSON files or strings (space-separated)",
+  code.claude.com/docs/en/cli-reference — in the `=` form, because the
+  option is variadic like `--add-dir`. Never `--strict-mcp-config`, so the
+  user's servers stay. Not given when the user's config already starts
+  caprock: a `caprock` entry in the `.claude.json` that session reads, or
+  this repository's plugin enabled in its `settings.json`
+  (`enabledPlugins["caprock@caprock"]`) — the plugin's server is named
+  `plugin:caprock:caprock` and Claude Code would start both. Where an
+  `--mcp-config` server ranks against a same-named scoped one is not
+  documented, which is why a registered one is not shadowed.
+- **Codex.** Preamble as before. New: `-c mcp_servers.caprock.command="…"
+  -c mcp_servers.caprock.args=["mcp"]` — "Keys can use dot notation to set
+  nested values", values "parsed as TOML"
+  (learn.chatgpt.com/docs/config-file/config-advanced, which
+  developers.openai.com/codex now redirects to). Codex does have
+  UserPromptSubmit and SessionStart hooks that add context (stable since
+  0.124.0, learn.chatgpt.com/docs/hooks), but *not built*: registering one
+  per launch through `-c hooks…` is not documented, and Codex skips any hook
+  the user has not trusted in `/hooks` — the only per-launch way past that,
+  `--dangerously-bypass-hook-trust`, also runs every untrusted hook a
+  repository carries, which Caprock will not do to a user.
+- **Gemini CLI.** Its settings files merge, and the system file's path is
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH` (geminicli.com/docs/reference/
+  configuration). A session Caprock starts is pointed at a file in the data
+  directory that is the machine's own system settings (that variable's file
+  if the user's shell sets it, else the platform's default path) with two
+  hooks and the server added: `SessionStart` and `BeforeAgent` run
+  `<shim> gemini` (geminicli.com/docs/hooks/reference: BeforeAgent "Fires
+  after a user submits a prompt, but before the agent begins planning";
+  `hookSpecificOutput.additionalContext` "is appended to the prompt for this
+  turn only"; SessionStart's "Injected as the first turn in history"), and
+  `mcpServers.caprock` unless the copy already has one. Gemini concatenates
+  hook lists and merges `mcpServers` by name across files (its
+  `settingsSchema.ts`), so the user's own still run. A system file Caprock
+  cannot parse is not stood in for: that session starts as before.
+  `hookEventName` in the reply is in Gemini's source types, not its docs.
+- **OpenCode.** Through `OPENCODE_CONFIG_CONTENT`, "Inline json config
+  content", which ranks above the user's and project config and below
+  managed settings, merged object into object with any the user exports:
+  `instructions: [<data>/brain-preamble.md]` and the server — under
+  `mcp.caprock` with `enabled: true` for OpenCode 1, under
+  `mcp.servers.caprock` for OpenCode 2, which moved servers there and
+  replaced `enabled` (opencode.ai/docs/mcp-servers; the repository's v1
+  docs). An absolute instructions path is read in 2 (its
+  `config/plugin/instruction.ts`); in 1 only "paths and glob patterns" is
+  documented. No prompt recall: OpenCode 1's `chat.message` plugin hook
+  does not run in 2, and loading 2's `prompt` hook per launch through
+  inline config is not documented. Connect is not offered: 1's `mcp add`
+  is interactive, 2's `mcp remove` spelling is not documented, and the
+  config file is JSONC, whose comments a rewrite would lose.
+- **Grok Build.** Preamble through `--rules`, "Extra rules appended to the
+  system prompt" (docs.x.ai/build/cli/reference). No per-launch MCP flag
+  exists; Grok "also loads MCP configurations from `~/.claude.json`"
+  (docs.x.ai/build/features/mcp-servers), so Claude Code's Connect reaches
+  it, and Connect runs `grok mcp add caprock -- <caprock> mcp` (status read
+  from `~/.grok/config.toml`'s `[mcp_servers.caprock]`). Its
+  UserPromptSubmit hook is passive ("For passive events, stdout is
+  ignored", docs.x.ai/build/features/hooks): no recall.
+- **Hermes.** `HERMES_EPHEMERAL_SYSTEM_PROMPT`, "Ephemeral system prompt
+  injected at API-call time (never persisted to sessions)"
+  (hermes-agent.nousresearch.com/docs/reference/environment-variables),
+  carries the project's instructions and the preamble — the first way
+  Caprock has to give Hermes a project's instructions at all — after any
+  the user exports. Its `pre_llm_call` shell hook can add context, but only
+  from `config.yaml` and after a one-time consent per command
+  (docs/user-guide/features/hooks): not built. No per-launch MCP flag;
+  `hermes mcp add` exists but runs tool discovery, which was not verified
+  to work without a terminal, so Connect is not offered and docs/mcp.md
+  gives the `config.yaml` lines.
+- **Cursor.** No flag adds instructions or a server (cursor.com/docs/cli/
+  reference/parameters). When the user has turned Caprock's Cursor hooks
+  on (ADR-095), `sessionStart` — which "can set up session-specific
+  environment variables or inject additional context", fire-and-forget —
+  is answered `{"additional_context": <preamble>}`: the shim waits for the
+  daemon on that one hook (the budget of any other, under a second) and
+  prints `{}` when it does not answer. `beforeSubmitPrompt` can only
+  continue or block (cursor.com/docs/hooks): no recall. Cursor has no `mcp
+  add` (cursor.com/docs/cli/mcp: list, list-tools, login, enable,
+  disable), so its Connect merges `mcpServers.caprock` into the documented
+  `~/.cursor/mcp.json` — other keys kept in their order, the original saved
+  once beside it as `mcp.json.caprock-backup`, a file that is not a JSON
+  object left alone — and Disconnect removes that key alone.
+
+**The chat composer does not add memories (point 3 of the brief).** For a
+session whose CLI has no prompt hook, Caprock could append the recall block
+to the text it types when the person sends from its chat field. Not done:
+the block would become the user's own words in the agent's transcript —
+shown in the terminal as typed, replayed on every resume, read by Caprock's
+prose search and session titles, and read by 2nd Brain's extraction, which
+would then store the recalled memories again as something the user said.
+ADR-111 rests on the session asking its own hook; typing memories into the
+prompt is a different act. Those agents get the preamble and the tools, and
+search themselves.
+
+**Rule 3, 4, 7.** The new shim path (`caprock-hook gemini`) prints the
+daemon's JSON or `{}` and exits 0 within its budget on every path. Nothing
+leaves the machine that the session's own model call would not carry, as
+for ADR-111; the files Caprock writes are its own, in its data directory,
+except Cursor's `mcp.json`, written only on the user's Connect. Nothing is
+typed into any process.
+
+**Rules out:**
+
+- *Editing the user's config for a per-launch need* (Gemini's
+  `settings.json`, Codex's `config.toml`): every CLI above that has a
+  per-process mechanism is given 2nd Brain through it.
+- *`GEMINI_SYSTEM_MD`*: "a full replacement, not a merge" of Gemini's own
+  system prompt.
+- *`--dangerously-bypass-hook-trust` for Codex*: see above.
+
+**Open items** (`.ai/14-build-status.md`): every reply shape above was built
+from the docs and tested against fakes; none has been checked against the
+real CLI. Cursor also loads Claude Code's own hooks from
+`~/.claude/settings.json` by default (cursor.com/docs/reference/
+third-party-hooks) and Grok reads them too (docs.x.ai/build/features/hooks),
+so Caprock's Claude Code shim may already fire inside their sessions; what
+those payloads look like to hookd is not measured.
+
+**Revisit if** Codex documents per-launch hooks or a trust that one launch
+can give one hook, OpenCode 2 documents plugins in inline config, Grok's or
+Cursor's prompt hook learns to add context, or a real CLI drops a reply.

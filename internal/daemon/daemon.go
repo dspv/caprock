@@ -184,6 +184,10 @@ type Daemon struct {
 	store    *store.Store
 	// recall is prompt recall's vocabulary and sessions (recall.go).
 	recall recallState
+	// mcpReg reads and changes the agents' MCP registrations (ADR-078),
+	// for Settings and for each launch (ADR-115); made once.
+	mcpOnce sync.Once
+	mcpReg  *mcpreg.Registrar
 	// roll replaces the handoff holdout's random draw in tests.
 	roll  func() int
 	bus   *bus.Bus
@@ -665,7 +669,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.projs.Env = func() []string { return userenv.Environ(d.log) }
 	// A project's instructions reach every Claude Code session started in it.
 	d.mgr.ProjectPrompt = d.projs.SystemPrompt
-	d.mgr.Preamble = d.sessionPreamble
+	// 2nd Brain for every agent a session is started for (ADR-115).
+	d.mgr.Brain = d.brainLaunch
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
@@ -746,7 +751,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
-	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows}
+	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startPreamble}
 
 	// API.
 	// LAN access, decided before the API is built so the pairing screen has an
@@ -828,7 +833,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.devShare = devshare.New(devshare.Options{Log: d.log, Forbid: func(p int) bool { return p == d.port }})
 	defer d.devShare.Close()
 	d.api = api.New(api.Deps{
-		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
+		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,
 		Resources:       func(ctx context.Context) any { return d.resources(ctx) },
 		ResourceHistory: func(since int64) any { return d.resourceHistory(since) },
@@ -861,13 +866,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		AskGemini:    d.askGemini,
 		// Connect on the Second Brain screen and in Settings (ADR-078): the
 		// agents' own CLIs, found and run the way a spawned agent is.
-		MCP: &mcpreg.Registrar{
-			Exe:       stableExecutable,
-			Env:       func() []string { return userenv.Environ(d.log) },
-			CachedEnv: userenv.Cached,
-			Find:      agents.FindBinary,
-			Home:      os.UserHomeDir,
-		},
+		MCP:     d.mcpRegistrar(),
 		DataDir: d.opt.DataDir,
 		Terminals: &nativeterm.Opener{
 			DataDir:   d.opt.DataDir,

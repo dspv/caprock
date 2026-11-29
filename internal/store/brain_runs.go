@@ -439,9 +439,9 @@ func BrainProjectMemories(ctx context.Context, q Querier, project string, limit 
 	return scanBrainRows(rows)
 }
 
-// BrainPreamble opens every new session's handoff, and is appended to the
-// instructions of a Codex or Grok session Caprock starts (ADR-063, amended
-// 2026-11-28): the agent learns it runs where one shared memory spans every
+// BrainPreamble opens every new session's handoff, and reaches every other
+// agent's session through that CLI's own mechanism (ADR-063, amended
+// 2026-11-28; ADR-115): the agent learns it runs where one shared memory spans every
 // project, and which tools read it, before it answers that it does not know
 // a name. About 90 tokens; the tool names are the MCP server's (ADR-078).
 const BrainPreamble = "You are running in Caprock, which keeps the user's 2nd Brain: one shared memory of decisions and findings " +

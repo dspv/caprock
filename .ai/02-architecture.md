@@ -185,7 +185,12 @@ supplies the stable binary path for installations without `caprock` on PATH.
 Registering the server is the agent's own CLI, run by the daemon
 (`internal/mcpreg`) only when the user clicks Connect on the machine: status
 is read from the agents' config files, `mcp add` / `mcp remove` run with the
-login shell's environment through `hidewin`.
+login shell's environment through `hidewin` (Cursor, which has none, gets one
+merged entry in `~/.cursor/mcp.json`). A session Caprock starts is also given
+the server, and the 2nd Brain preamble, for that run alone through each CLI's
+own per-launch mechanism, and Gemini CLI's sessions answer their hooks
+through `caprock-hook gemini` (ADR-115, `agents.BrainLaunch`,
+`internal/daemon/brainlaunch.go`, `brainhook.go`).
 The repository is also a Claude Code plugin marketplace
 (`.claude-plugin/marketplace.json`) with one plugin, `plugins/caprock/`,
 whose manifest declares the same server. Claude Code starts it through
@@ -456,7 +461,7 @@ what and how many bytes it freed, and is listed in the footprint's `actions`
 cmd/caprock/          # daemon + CLI (up/down/status/hooks/tasks/statusline/service/version …, hidden `hook` fallback shim)
 cmd/caprock-hook/     # the shim binary (thin main over internal/shim)
 cmd/caprock-pty-host/ # the terminal holder on its own (thin main over internal/ptyhost; ADR-033)
-internal/shim/        # shim logic: stdin → POST, silent, Stop request-response
+internal/shim/        # shim logic: stdin → POST, silent, Stop request-response; `cursor` and `gemini` answer those agents
 internal/statusline/  # `caprock statusline`: Claude Code status JSON → one-line render + best-effort rate-limit POST; `--rich` adds the daemon's session counters under a hard budget
 internal/codex/       # OpenAI Codex: rollout-transcript parser + poller (read-only, priced by our own table)
 internal/service/     # `caprock service`: autostart via launchd / systemd user unit / Startup folder

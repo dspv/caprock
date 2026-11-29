@@ -3,6 +3,7 @@ package shim
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -37,7 +38,10 @@ func cursorReply(event string) string {
 // RunCursor is one Cursor hook invocation. Its first act is to print the
 // neutral reply, so Cursor has its answer whatever happens next; then it
 // forwards the payload to the daemon within the same budget as a Claude
-// Code hook, and every failure is silent (rule 3).
+// Code hook, and every failure is silent (rule 3). sessionStart is the one
+// exception: the daemon may answer it with the 2nd Brain preamble
+// (ADR-115), so its reply is printed once the daemon has answered, or the
+// neutral one when it has not within the budget.
 func RunCursor(stdin io.Reader, stdout io.Writer) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -49,7 +53,13 @@ func RunCursor(stdin io.Reader, stdout io.Writer) {
 	if err == nil && len(body) > 0 {
 		name = hookEventName(body)
 	}
-	_, _ = fmt.Fprintln(stdout, cursorReply(name))
+	waits := name == "sessionStart"
+	reply := cursorReply(name)
+	if !waits {
+		_, _ = fmt.Fprintln(stdout, reply)
+	} else {
+		defer func() { _, _ = fmt.Fprintln(stdout, reply) }()
+	}
 	if err != nil || len(body) == 0 {
 		return
 	}
@@ -84,5 +94,12 @@ func RunCursor(stdin io.Reader, stdout io.Writer) {
 		debugf("cursor post: %v", err)
 		return
 	}
-	_ = resp.Body.Close()
+	defer resp.Body.Close()
+	if !waits || resp.StatusCode != http.StatusOK {
+		return
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err == nil && json.Valid(b) && len(bytes.TrimSpace(b)) > 0 {
+		reply = string(bytes.TrimSpace(b))
+	}
 }

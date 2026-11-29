@@ -85,7 +85,11 @@ type HookPayload struct {
 //
 // sessionStart's reply could set environment variables and add context, and
 // subagentStop's and stop's could send a follow-up message; {} does none of
-// it. The observational ones added for the CLI's chats (sessionStart,
+// it — except that sessionStart is given the 2nd Brain preamble as
+// additional_context, "Additional context to add to the conversation's
+// initial system context" (cursor.com/docs/hooks, read 2026-11-29), while
+// Memory between sessions is on (ADR-115). It is fire-and-forget: Cursor
+// does not wait on it to create the session. The observational ones added for the CLI's chats (sessionStart,
 // sessionEnd, subagentStop, afterShellExecution, afterFileEdit,
 // afterAgentThought) are documented as fire-and-forget or decide nothing
 // (cursor.com/docs/agent/hooks, read 2026-11-17).
@@ -131,6 +135,10 @@ type HookHandler struct {
 	Editor func(id string) bool
 	Link   *sessionlink.Linker
 	Now    func() time.Time
+	// Preamble is the 2nd Brain preamble for a chat opening in cwd under
+	// Caprock session sid ("" for none), given as sessionStart's
+	// additional_context (ADR-115). Nil gives nothing.
+	Preamble func(ctx context.Context, sid, cwd string) string
 
 	mu sync.Mutex
 	// thoughts holds afterAgentThought's duration_ms per generation, by a
@@ -180,8 +188,27 @@ func (h *HookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
-	if err := h.handle(ctx, p, r.Header.Get("X-Caprock-Session"), now); err != nil {
+	spawned := r.Header.Get("X-Caprock-Session")
+	if err := h.handle(ctx, p, spawned, now); err != nil {
 		log.Warn("cursor hook not recorded", "component", "cursor", "event", p.Event, "err", err)
+	}
+	if p.Event == "sessionStart" && h.Preamble != nil {
+		sid := spawned
+		if sid == "" {
+			sid = p.ConversationID
+		}
+		cwd := p.Cwd
+		if len(p.WorkspaceRoots) > 0 && p.WorkspaceRoots[0] != "" {
+			cwd = p.WorkspaceRoots[0]
+		}
+		if text := h.Preamble(r.Context(), sid, cwd); text != "" {
+			b, err := json.Marshal(map[string]string{"additional_context": text})
+			if err == nil {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(b)
+				return
+			}
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -200,9 +200,9 @@ func handoffReply(body string) []byte {
 	return reply
 }
 
-// sessionPreamble is what a Codex or Grok session Caprock starts has added
-// to its instructions: the handoff's preamble, while Memory between sessions
-// is on. Claude Code gets it from its SessionStart hook instead.
+// sessionPreamble is the 2nd Brain preamble every agent's session is given
+// one way or another (brainLaunch, startPreamble; ADR-115), while Memory
+// between sessions is on. Claude Code gets it from its SessionStart hook.
 func (d *Daemon) sessionPreamble() string {
 	d.cfgMu.RLock()
 	on := d.opt.Config.MemoryOn()
