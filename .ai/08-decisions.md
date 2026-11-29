@@ -10312,8 +10312,9 @@ figure and the months free are worked out from them. Contabo is still
 bought monthly for a yearly customer; buying its 12-month term is a later
 cost optimisation. *Rejected:* `server-24y-<id>` references — a second
 grammar to parse for a fact the order already holds; a yearly switch per
-card — two controls for one choice. The rule-4 wording's *its size* is
-unchanged; the screen's line says *the size, monthly or yearly*.
+card — two controls for one choice. The rule-4 wording now reads *its
+size, monthly or yearly* (the owner confirmed it on 2026-11-29), as the
+screen's line says *the size, monthly or yearly*.
 
 ## ADR-115 — 2nd Brain reaches every agent, each through its own CLI's mechanism
 
