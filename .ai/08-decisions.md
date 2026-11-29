@@ -10181,7 +10181,7 @@ order (order id, size, the setup script) with caprock.dev, then reading that
 order's status while it is listed. The rendezvous waits at the user's own
 relay, as any join key's. CLAUDE.md rule 4 and its copy in
 [00-index.md](00-index.md) name it in this commit, in the wording below;
-the owner has not yet confirmed it word for word:
+the owner confirmed this wording on 2026-11-29:
 
 > And a ready server, only on the user's click in Settings → Computers →
 > Get a ready server: caprock.dev receives the order's number, its size and
