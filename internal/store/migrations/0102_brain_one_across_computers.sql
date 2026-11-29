@@ -10,8 +10,9 @@ ALTER TABLE brain_nodes ADD COLUMN origin TEXT NOT NULL DEFAULT '';
 UPDATE brain_nodes SET uid = lower(hex(randomblob(16))) WHERE uid = '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_brain_nodes_uid ON brain_nodes(uid) WHERE uid != '';
 
--- 2. This brain's own id, told to the computers it shares with.
-INSERT OR IGNORE INTO meta (k, v) VALUES ('brain_sync_id', lower(hex(randomblob(16))));
+-- 2. This brain's own id, told to the computers it shares with, is made on
+-- first use by store.BrainSyncID, not here: a migration stays deterministic
+-- (two databases built from the same rows must compare equal).
 
 -- 3. brain_changes: what changed, in order — one row per live node (its
 --    newest change) and one per deleted memory (deleted = 1, with its uid).

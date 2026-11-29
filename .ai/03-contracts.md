@@ -10507,7 +10507,6 @@ ALTER TABLE brain_nodes ADD COLUMN uid TEXT NOT NULL DEFAULT '';
 ALTER TABLE brain_nodes ADD COLUMN origin TEXT NOT NULL DEFAULT '';
 UPDATE brain_nodes SET uid = lower(hex(randomblob(16))) WHERE uid = '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_brain_nodes_uid ON brain_nodes(uid) WHERE uid != '';
-INSERT OR IGNORE INTO meta (k, v) VALUES ('brain_sync_id', lower(hex(randomblob(16))));
 CREATE TABLE IF NOT EXISTS brain_changes (
   seq      INTEGER PRIMARY KEY AUTOINCREMENT,
   node_id  INTEGER NOT NULL,
@@ -10532,7 +10531,8 @@ CREATE TABLE IF NOT EXISTS brain_sync_peers (
   the insert trigger for any node inserted without one; a copy keeps the
   uid it was made with. **`origin`** — the 2nd Brain id of the computer a
   memory came from, `''` for this one. **`meta.brain_sync_id`** — this
-  brain's own id.
+  brain's own id, made on first use by `store.BrainSyncID`, never by the
+  migration, which stays deterministic.
 - **`brain_changes`** — one row per live node, its newest change, and one
   per deleted memory (`deleted = 1`, with its `uid`). An insert or a change
   to a listed column replaces the node's row with a new `seq` and `at` now;

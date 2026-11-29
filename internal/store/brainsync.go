@@ -92,8 +92,8 @@ type BrainSyncPeer struct {
 	Memories   int    `json:"memories"`
 }
 
-// BrainSyncID is this brain's id among the user's computers, made by
-// migration 0102 (or here, for a database that somehow lost it).
+// BrainSyncID is this brain's id among the user's computers, made here on
+// first use (migration 0102 leaves it out to stay deterministic).
 func BrainSyncID(ctx context.Context, q Querier) (string, error) {
 	var id string
 	err := q.QueryRowContext(ctx, `SELECT v FROM meta WHERE k = ?`, MetaBrainSyncID).Scan(&id)
