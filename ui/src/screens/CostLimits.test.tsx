@@ -4,10 +4,12 @@
  * nothing at all — the same shape as the spawn button that hid the dialog
  * explaining itself.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Settings, Summary } from '@/lib/api'
 import { PANEL_FOLDS_KEY, resetPanelFolds } from '@/components/ui'
+import { ScreenShown } from '@/lib/refresh'
+import { askLanding } from '@/lib/screenPlace'
 
 const state = vi.hoisted(() => ({ summary: undefined as Partial<Summary> | undefined }))
 
@@ -60,6 +62,49 @@ describe('plan limits panel', () => {
     expect(JSON.parse(localStorage.getItem(PANEL_FOLDS_KEY) ?? '[]')).not.toContain('plan-limits')
     localStorage.removeItem(PANEL_FOLDS_KEY)
     resetPanelFolds()
+  })
+
+  it('lands on the limits on every tap, not only the first', async () => {
+    // Cost stays mounted behind other screens, so a second tap on the plan bar
+    // left its section unchanged and the screen kept the place the reader had
+    // scrolled to — Codex's limits, Claude's above the view (2026-11-29).
+    const into = vi.fn()
+    const was = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = into
+    try {
+      state.summary = summary({ rate_limits: { seven_day: { used_percentage: 77, resets_at: 0 } } })
+      const view = render(<ScreenShown.Provider value><CostScreen section="limits" /></ScreenShown.Provider>)
+      await waitFor(() => expect(into).toHaveBeenCalled())
+      const landedOn = () => (into.mock.contexts.at(-1) as Element | undefined)?.id
+      expect(landedOn()).toBe('plan-limits')
+      expect(into).toHaveBeenLastCalledWith({ block: 'start' })
+
+      // Hidden behind Home and shown again by a tab switch: its place stays.
+      view.rerender(<ScreenShown.Provider value={false}><CostScreen section="limits" /></ScreenShown.Provider>)
+      view.rerender(<ScreenShown.Provider value><CostScreen section="limits" /></ScreenShown.Provider>)
+      into.mockClear()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(into).not.toHaveBeenCalled()
+
+      // A tap from Home: the hash moves to the limits, the screen shows.
+      view.rerender(<ScreenShown.Provider value={false}><CostScreen section="limits" /></ScreenShown.Provider>)
+      location.hash = '#/cost?section=limits'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      await new Promise((r) => setTimeout(r, 50))
+      // Not while hidden: a hidden screen has no place to land on.
+      expect(into).not.toHaveBeenCalled()
+      view.rerender(<ScreenShown.Provider value><CostScreen section="limits" /></ScreenShown.Provider>)
+      await waitFor(() => expect(into).toHaveBeenCalled())
+
+      // A tap on the bar while Cost is in front: the hash does not change.
+      into.mockClear()
+      act(() => askLanding())
+      await waitFor(() => expect(into).toHaveBeenCalled())
+      expect(landedOn()).toBe('plan-limits')
+    } finally {
+      Element.prototype.scrollIntoView = was
+      location.hash = ''
+    }
   })
 
   it('shows the windows when there is state', async () => {

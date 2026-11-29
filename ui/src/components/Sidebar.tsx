@@ -102,6 +102,7 @@ import { MachineRows } from './MachineRows'
 import { BrainSidebar } from './BrainSidebar'
 import { JARVIS_KEY, keys, revealClass } from '@/lib/appkeys'
 import { loadRowOrders, ROW_ORDER_EVENT, saveRowOrder, type RowOrders } from '@/lib/rowOrder'
+import { askLanding } from '@/lib/screenPlace'
 
 /** Project ids hidden by hand, with when: this browser's. An older plain list of ids still reads. */
 export const HIDDEN_KEY = 'caprock.app.hidden-projects'
@@ -777,7 +778,7 @@ export function Sidebar(props: SidebarProps) {
           now={now}
           loaded={props.loaded ?? true}
           onSpend={() => props.onRoute!('#/cost')}
-          onWindows={() => props.onRoute!('#/cost?section=limits')}
+          onWindows={() => { props.onRoute!('#/cost?section=limits'); askLanding() }}
           onRunning={() => props.onRoute!('#/home')}
           onWaiting={firstWaiting ? () => props.onOpenInbox(firstWaiting) : undefined}
           onHide={() => setTodayCard({ hidden: true })}

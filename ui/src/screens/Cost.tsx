@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { api, isPairedDevice, type DailyStat } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { ScreenShown } from '@/lib/refresh'
+import { landOn, onLandingAsked } from '@/lib/screenPlace'
 import { cacheLevel } from '@/lib/cachelevel'
 import { fmtModel, fmtPct, fmtTokens, fmtTokensShort, fmtUSD, fmtUSDWhole } from '@/lib/format'
 import { volumeCount, volumeLine } from '@/lib/perRequest'
@@ -66,14 +68,26 @@ export function CostScreen({ section }: { section?: string } = {}) {
   // Arriving from the plan-limit alert: bring its explanation into view once
   // there is something to show, rather than leaving the reader at the top.
   // The loop alert's "Set a spending cap…" lands on the cap the same way.
+  // On every tap, not only the first: this screen is kept mounted, so a later
+  // tap from Home left its section unchanged and put back wherever the reader
+  // had scrolled — Codex's limits, Claude's above the view (owner,
+  // 2026-11-29). A landing waits for the screen to be in front and settles as
+  // the sign-ins and panels load (lib/screenPlace.ts landOn).
+  const shown = useContext(ScreenShown)
+  const [asked, setAsked] = useState(0)
+  const pending = useRef(false)
+  const landed = useRef<string | undefined | null>(null)
+  useEffect(() => onLandingAsked(() => { pending.current = true; setAsked((n) => n + 1) }), [])
   useEffect(() => {
-    if (!s) return
+    if (section !== landed.current) { landed.current = section; pending.current = true }
+    if (!s || !shown || !pending.current) return
+    pending.current = false
     const id = section === 'limits' ? 'plan-limits' : section === 'cap' ? 'spend-cap' : ''
     // A link that names the limits opens them: a remembered fold would
     // otherwise land the reader on a closed row under the Teams offer.
     if (section === 'limits') openPanel('plan-limits')
-    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }))
-  }, [section, !!s])
+    if (id) return landOn(id)
+  }, [section, !!s, shown, asked])
   // Before anything has been captured the API returns Go zero values, so this
   // screen rendered a board of $0.00 / 0 with a warn-toned "0% hit rate" — a
   // fault light for a cache that has never been used.
