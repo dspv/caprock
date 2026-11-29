@@ -105,9 +105,19 @@ export function PermissionPrompt({ sessionId, keys = true, pageKeys = true, onOp
         * viewport, fixed bars included (owner's phone, 2026-10-19). */}
       <div className="flex items-start justify-between gap-2">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
-          <p className="text-[13px] text-fg">
-            <Asker p={prompt} /> wants to {toolKind(prompt.tool) === 'run' ? 'run' : 'use'} <span className="mono font-medium">{prompt.tool}</span>
-          </p>
+          {prompt.from_screen && !prompt.tool ? (
+            <p className="text-[13px] text-fg">Claude Code asks</p>
+          ) : (
+            <p className="text-[13px] text-fg">
+              <Asker p={prompt} /> wants to {toolKind(prompt.tool) === 'run' ? 'run' : 'use'} <span className="mono font-medium">{prompt.tool}</span>
+            </p>
+          )}
+          {/* A dialog no hook reported (the safety check that asks even in
+              bypass): its text is read off the terminal, and who asks is not
+              known — a subagent's looks the same. */}
+          {prompt.from_screen && (
+            <p className="text-[11.5px] text-fg-muted">Read off the terminal: no hook reported this dialog, so it may be a subagent asking.</p>
+          )}
           {prompt.agent_id && (
             <p className="text-[11.5px] text-fg-muted">Not the main thread: a subagent of this session asks, in the same terminal.</p>
           )}

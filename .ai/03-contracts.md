@@ -2515,10 +2515,28 @@ or Ctrl+C (all of them), its own call's `PostToolUse` (by `tool_use_id`, which
 `PermissionRequest` does not carry and is taken from the newest `PreToolUse`
 by the same agent with the same tool and input; else the same agent, tool and
 input), its subagent's `SubagentStop`, the main thread's next
-`UserPromptSubmit` or `Stop`, `SessionEnd`, or the process exiting; each
-change is a `permission` frame. The prompts are stored, and a session
+`UserPromptSubmit` or `Stop` (for the main thread's own prompts; a subagent's
+outlives them — a background subagent asks after the main turn ended — and
+goes when the screen shows no menu), `SessionEnd`, or the process exiting;
+each change is a `permission` frame. The prompts are stored, and a session
 reattached after a daemon restart is waiting on them again under the same ids
 (migrations 0039, 0042, 0043).
+
+**A dialog no hook reports is read off the screen** (amended 2026-11-29). In
+a Claude Code session Caprock started, output carrying `proceed?` schedules
+one read of the screen 400 ms later (and any output does while a prompt
+settled by the screen is outstanding): a `Do you want to proceed?` question
+directly above a permission menu with a plain *Yes* and a *No*, at the bottom
+of the screen, with no prompt queued, becomes a prompt with `from_screen:
+true` — `tool` `Bash` when the dialog is headed *Bash command* or its text
+speaks of a command or the shell, else `""`; `detail` the dialog's text above
+the question; no `agent_id`, since who asks is not on the screen. Claude
+Code's shell-parsing safety check (*Claude Code can't be sure it read this
+command the way the shell will…*), which asks even under
+`--dangerously-skip-permissions`, is the case that needed it. It is answered
+like any other (the key is read off the same menu), goes when a read finds
+no menu, is replaced by a `PermissionRequest` that arrives for it, and is
+never stored. A session Caprock did not start is never read this way.
 
 `/v1/sessions/{id}/notes` and `/v1/notes` return `AssistantNote[]` — `{event_id, session_id, project, ts, model, text, fragment}` — the prose Claude wrote, as opposed to the tool calls it made. Three rules are baked into the query rather than left to callers. **Subagent sidechains are excluded** (`agent_id = ''` and `payload.sidechain IS NOT 1`): about 45% of assistant turns are subagent chatter, so an unfiltered "what did Claude say" answers with a subagent's words roughly half the time. **`fragment` marks a note shorter than 240 runes** — mid-thought asides like "Let me check that" — so a caller can avoid presenting one as a session's conclusion; ~60% of all notes are legitimately short, so the flag qualifies a *final* note and must never be used to hide prose. **Search matches Claude's prose OR the prompt that produced it** — people remember their own question ("the SSO thing") far better than Claude's phrasing of the answer, so searching only the reply misses how memory works. Only the nearest preceding `turn.user` within a short event window counts, or every reply in an exchange would match rather than the passage that answers it; the row returned is always Claude's reply. "Preceding" is in time within the reply's own session — `(ts, id)` order, the prompt inside the reply's last 60 events there — not in event id: an id is when Caprock stored a row, and a prompt imported after its replies (OpenCode's history, a transcript read after its hooks) sits after them by id. Measured on a copy of the owner's database (2026-10-01): under the id window none of 3,048 OpenCode replies had a question, and 24 Claude Code replies matched a prompt older than the one they answered; in time order 2,878 OpenCode replies have one and Claude Code replies with a prompt in the window went from 17,679 to 17,773 of 31,521 (363 fell out of the window's edge, 457 came in). The search reads `idx_events_prose` (§ Prose search DDL), never a payload it does not return, in two steps: the replies whose own text matches, newest first up to the page; then the replies found by their prompt — over the span newer than that page's oldest reply when the text filled a page (a reply found by its prompt can only displace text matches newer than that), else over all of history but only in the sessions where some prompt matches at all, a set read once from the prompts. The page is the newest `limit` of both together, so paging by `before` is unchanged. That set is read from each prompt row's stored JSON when the search is printable ASCII without `"`, `\`, `/`, `<`, `>` or `&` — characters JSON writers may escape — and from the prompt read out of it otherwise; the stored form holds such a search verbatim, so it finds every prompt the read-out text would, at 80 ms against 300 ms over the owner's 23,610 prompts (2026-11-18). The prompt's text is `payload.prompt` (Claude Code, Gemini, OpenCode) or `payload.text` (DeepSeek Harness), read through one `COALESCE`; reading only `prompt` left every DeepSeek question unsearchable. **Wildcards are escaped**, so a query containing `%` or `_` matches literally; the corpus is one developer's own sessions, so a scan is cheap and avoids an FTS table that would need rebuilding for historical rows.
 
@@ -3980,7 +3998,7 @@ GET    /v1/sessions/{id}/compaction  → CompactionView; the session's last comp
 GET    /v1/stats/compactions         ?range= | ?from=&to= → CompactionPeriod; a period's compactions: count, estimated cost, saved, net (§ Compact context)
 POST   /v1/agents/{id}/compact       → {sent, queued?, queue: QueueView}; /compact typed into an owned Claude Code session now or when its turn ends; 409 not owned, not Claude Code, or compacting already
 POST   /v1/agents/{id}/signal        {action: pause|resume|kill|end} → 204 (owned PTYs only; end = SIGTERM, SIGKILL after 5s)
-GET    /v1/agents/{id}/permission    → {permission: {id, tool, detail, always?, since, queued?, agent_id?, agent_type?, waiting?} | null}; the oldest prompt an owned session waits on, queued = how many more are outstanding, waiting = all of them when two or more
+GET    /v1/agents/{id}/permission    → {permission: {id, tool, detail, always?, since, queued?, agent_id?, agent_type?, waiting?, from_screen?} | null}; the oldest prompt an owned session waits on, queued = how many more are outstanding, waiting = all of them when two or more, from_screen = read off the terminal (no hook reported it)
 POST   /v1/agents/{id}/permission    {id, choice: allow|always|deny|dismiss} → 204; 409 when that prompt is not the oldest outstanding, or no permission menu is on screen at all (the prompt is dropped); 422 {error} when the menu on screen has no such option, or more than one prompt is outstanding (nothing typed); dismiss types nothing and drops that prompt, any of them
 WS     /v1/agents/{id}/term          bidirectional stream (xterm.js): binary = keystrokes, text = control; snapshot on connect, closes on exit; subprotocol caprock.term.v2 [?since=&client=] = protocol v2
 POST   /v1/paste                     {name, type, data:base64} → {path}; writes a pasted or dropped file so Claude Code can read it

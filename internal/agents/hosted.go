@@ -139,6 +139,7 @@ func (m *Manager) adopt(rec ptyhost.Record, sess ptyman.Session, kind, worktree 
 }
 
 func (m *Manager) run(a *Agent, hostVersion string) {
+	m.watchPermissions(a)
 	go a.pump(m.OnOutput)
 	go a.wait(m)
 	m.log.Info("reattached owned session", "component", "agents", "session_id", a.SessionID, "agent", a.Kind, "pid", a.sess.PID(), "host_version", hostVersion)

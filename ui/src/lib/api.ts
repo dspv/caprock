@@ -3969,6 +3969,9 @@ export interface Permission {
   /** Every outstanding prompt, oldest first, when there is more than one.
    * Which the terminal shows is unknown then, so no key answers any of them. */
   waiting?: Permission[]
+  /** Read off the session's terminal: a dialog no hook reported, such as the
+   * safety check Claude Code shows even in bypass. Who asks is not known. */
+  from_screen?: boolean
 }
 
 /** `dismiss` types nothing: it takes away the card of a prompt settled where no hook saw it. */

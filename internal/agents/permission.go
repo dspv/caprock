@@ -44,8 +44,16 @@ import (
 // terminal that answers a menu (Enter or a digit answers the only one; Esc or
 // Ctrl+C rejects and interrupts, and clears them all), the tool's own
 // PostToolUse, a subagent's SubagentStop for its prompts, the main thread's
-// next prompt or Stop, or the session ending. Arrow keys do not clear it —
-// moving through the menu is not answering it.
+// next prompt or Stop for the main thread's own, or the session ending. A
+// subagent's prompt outlives the main thread's Stop — a background subagent
+// asks after the main turn ended — and goes when the screen shows no menu
+// (permscreen.go). Arrow keys do not clear it — moving through the menu is
+// not answering it.
+//
+// **Read off the screen when no hook says.** A dialog drawn with no
+// PermissionRequest behind it — the shell-parsing safety check that fires
+// even in bypass — is read off the screen of the session Caprock started and
+// queued as a prompt marked FromScreen (permscreen.go).
 //
 // **One outstanding, or none answered from here** (amended 2026-10-09).
 // Subagents running in parallel ask at once, and which of their dialogs the
@@ -85,7 +93,15 @@ type Permission struct {
 	// Waiting is every outstanding prompt, oldest first and this one
 	// included, when there is more than one; no button answers any of them.
 	Waiting []Permission `json:"waiting,omitempty"`
+	// FromScreen is set on a prompt read off the session's screen, for a
+	// dialog no hook reported (permscreen.go): who asks and which call are
+	// not known, only what the dialog says. It goes when its menu does.
+	FromScreen bool `json:"from_screen,omitempty"`
 
+	// checkScreen is set on a subagent's prompt the main thread's Stop or
+	// next prompt did not answer: a background subagent still asks, so it
+	// goes only when the screen shows no menu.
+	checkScreen bool
 	// input is the tool input, compacted, to recognise the PostToolUse that
 	// shows the prompt was answered in the terminal.
 	input string
@@ -160,6 +176,8 @@ func (m *Manager) ObserveHook(sig HookSignal) {
 			if p.toolUseID == "" {
 				p.toolUseID = m.resolveToolUse(sig.SessionID, p)
 			}
+			// The hook names the dialog a screen read stood in for.
+			m.dropOnly(sig.SessionID, func(q *Permission, _ bool) bool { return q.FromScreen })
 			m.addPermission(sig.SessionID, p)
 		}
 	case "PostToolUse", "PostToolUseFailure":
@@ -179,7 +197,12 @@ func (m *Manager) ObserveHook(sig HookSignal) {
 		}
 	case "UserPromptSubmit", "Stop":
 		if sig.AgentID == "" {
-			m.clearPermission(sig.SessionID)
+			// The main thread's own prompts are answered; a background
+			// subagent's may still be on the screen, which settles them
+			// (permscreen.go). Clearing them all lost the card of a
+			// subagent still asking (owner, 2026-11-29).
+			m.dropPermissions(sig.SessionID, func(p *Permission, _ bool) bool { return p.AgentID == "" && !p.FromScreen })
+			m.checkAgainstScreen(sig.SessionID)
 		}
 	case "SessionEnd":
 		m.clearPermission(sig.SessionID)
@@ -612,6 +635,9 @@ func (m *Manager) persistPermission(sessionID string) {
 	m.permMu.Lock()
 	var rows []store.PendingPermission
 	for _, p := range m.perms[sessionID] {
+		if p.FromScreen {
+			continue // the next screen read says whether it is there
+		}
 		rows = append(rows, storedPermission(sessionID, p))
 	}
 	m.permMu.Unlock()
@@ -622,6 +648,9 @@ func (m *Manager) persistPermission(sessionID string) {
 
 // savePermission stores one new prompt. The caller holds persistMu.
 func (m *Manager) savePermission(sessionID string, p *Permission) {
+	if p.FromScreen {
+		return // never stored: see persistPermission
+	}
 	row := storedPermission(sessionID, p)
 	m.writePermissions(func(ctx context.Context, q store.Querier) error {
 		return store.SavePendingPermission(ctx, q, row)

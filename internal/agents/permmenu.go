@@ -90,6 +90,13 @@ func readMenuMarked(screen []string) ([]menuOption, int, bool) {
 	for i, l := range screen {
 		rows[i] = trimFrame(l)
 	}
+	opts, markedN, _, ok := findMenu(rows)
+	return opts, markedN, ok
+}
+
+// findMenu is readMenuMarked on rows with their frames trimmed, also saying
+// the row the menu's first option is on.
+func findMenu(rows []string) ([]menuOption, int, int, bool) {
 	marked, markedN := -1, 0
 	for i := len(rows) - 1; i >= 0; i-- {
 		if m := optionLine.FindStringSubmatch(rows[i]); m != nil && m[2] != "" {
@@ -99,7 +106,7 @@ func readMenuMarked(screen []string) ([]menuOption, int, bool) {
 		}
 	}
 	if marked < 0 {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
 	// The block is the run of non-blank rows around the marked option.
 	first, last := marked, marked
@@ -139,7 +146,7 @@ func readMenuMarked(screen []string) ([]menuOption, int, bool) {
 		break
 	}
 	if len(opts) < 2 || end < marked {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
 	// A dialog is the last thing drawn: below it there is a footer ("Esc to
 	// cancel") and little else. A menu with output under it is one that was
@@ -151,12 +158,12 @@ func readMenuMarked(screen []string) ([]menuOption, int, bool) {
 		}
 	}
 	if below > maxBelowMenu {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
 	hasNo := false
 	for i, o := range opts {
 		if o.n != i+1 {
-			return nil, 0, false
+			return nil, 0, 0, false
 		}
 		o.text = strings.Join(strings.Fields(o.text), " ")
 		opts[i] = o
@@ -165,9 +172,9 @@ func readMenuMarked(screen []string) ([]menuOption, int, bool) {
 		}
 	}
 	if !hasNo {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
-	return opts, markedN, true
+	return opts, markedN, start, true
 }
 
 // startsWithWord reports whether text begins with word as a whole word.
