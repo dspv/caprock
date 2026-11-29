@@ -8,9 +8,17 @@
  *   (`#/m`); each computer on two lines — a status dot, its name and how many
  *   run there in an accent badge, then *macOS · 36 GB · 2 running* (its setup
  *   check and resource report, lib/machinespec.ts) or *offline · seen 3d
- *   ago*, greyed — and under it the sessions running there, each tagged by
- *   that computer: a row opens the session through `/v1/m/{id}/…`
- *   (#/m/<id>/session/<sid>, screens/Machine).
+ *   ago*, greyed — and under it the sessions running there: a row opens the
+ *   session through `/v1/m/{id}/…` (#/m/<id>/session/<sid>, screens/Machine).
+ *   Under their own computer they carry no computer chip — the group says
+ *   where they run (owner, 2026-11-29); the chip stays where a remote
+ *   session sits outside it (tabs, Recently closed, MachineTag).
+ *
+ * A computer with sessions folds them under its row with the chevron at its
+ * left, as a project does (owner, 2026-11-29, translated: "I want convenient
+ * folding in Computers"); folded, the row keeps its count or *N needs you*.
+ * Unfolded by default; the folded ids are kept in this browser
+ * (`MACHINE_FOLDS_KEY`). The row itself still opens the computer's page.
  *
  * A computer's row has the sidebar's row menu (right-click, Shift+F10 or the
  * context-menu key): **Open** and **Rename**, renamed in place with `PATCH
@@ -36,6 +44,22 @@ import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
 /** How many of a computer's running sessions the sidebar lists; the rest are a click away. */
 export const MACHINE_ROWS_MAX = 6
 
+/** The ids of the computers whose sessions are folded under their row; absent, all unfolded. */
+export const MACHINE_FOLDS_KEY = 'caprock.app.machine-folds'
+
+function loadFolds(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(MACHINE_FOLDS_KEY) ?? 'null') as unknown
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveFolds(ids: ReadonlySet<string>) {
+  try { localStorage.setItem(MACHINE_FOLDS_KEY, JSON.stringify([...ids])) } catch { /* a private window: for this page only */ }
+}
+
 export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
   onOpen: (hash: string) => void
   onSettingsSection?: (section: SettingsSection) => void
@@ -45,6 +69,14 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
   const machines = list.data
   const sessions = useMachineSessions(machines)
   const route = useRoute()
+  const [folds, setFolds] = useState(loadFolds)
+  const toggleFold = (id: string) => {
+    const next = new Set(folds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setFolds(next)
+    saveFolds(next)
+  }
   if (!machines) return null
   if (machines.length === 0) {
     return (
@@ -80,14 +112,14 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
       </div>
       <ul className="grid grid-cols-1 gap-px">
         {machines.map((m) => (
-          <MachineRow key={m.id} m={m} read={sessions.get(m.id)} onOpen={onOpen} activeMachine={at?.id === m.id && !at.session} activeSession={at?.id === m.id ? at.session : undefined} />
+          <MachineRow key={m.id} m={m} read={sessions.get(m.id)} onOpen={onOpen} folded={folds.has(m.id)} onFold={() => toggleFold(m.id)} activeMachine={at?.id === m.id && !at.session} activeSession={at?.id === m.id ? at.session : undefined} />
         ))}
       </ul>
     </div>
   )
 }
 
-function MachineRow({ m, read, onOpen, activeMachine, activeSession }: { m: Machine; read?: MachineSessions; onOpen: (hash: string) => void; activeMachine: boolean; activeSession?: string }) {
+function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSession }: { m: Machine; read?: MachineSessions; onOpen: (hash: string) => void; folded: boolean; onFold: () => void; activeMachine: boolean; activeSession?: string }) {
   const now = useNow(60_000)
   // One word for how it stands, the same as its page and its card say
   // (machineState): online or offline is the channel's, never a failed read's.
@@ -115,10 +147,29 @@ function MachineRow({ m, read, onOpen, activeMachine, activeSession }: { m: Mach
     if (!n || n === m.name) { setName(m.name); return }
     try { await machinesApi.rename(m.id, n); setErr('') } catch (e) { setErr(errText(e)); setName(m.name) }
   }
+  const foldable = running.length > 0
+  const open = foldable && !folded
   return (
-    <li data-machine-row={m.id}>
+    <li data-machine-row={m.id} className="relative">
+      {/* The chevron folds its sessions under the row, as a project's does; the row still opens its page. */}
+      {foldable && !renaming && (
+        <button
+          type="button"
+          data-machine-fold
+          aria-label={`${folded ? 'Unfold' : 'Fold'} ${m.name}`}
+          title={folded ? `Unfold: list the sessions on ${m.name}` : `Fold: one line, what runs on ${m.name} keeps running`}
+          aria-expanded={open}
+          aria-controls={open ? `machine-sessions-${m.id}` : undefined}
+          onClick={onFold}
+          className="absolute left-0 top-[2px] z-[1] flex h-[24px] w-[20px] items-center justify-center rounded-[5px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg"
+        >
+          <svg width="11" height="11" viewBox="0 0 10 10" aria-hidden className={`transition-transform duration-100 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
+            <path d="M3.5 2 7 5 3.5 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
       {renaming ? (
-        <div className="flex h-[32px] items-center gap-2 pl-2.5 pr-2">
+        <div className="flex h-[32px] items-center gap-2 pl-[22px] pr-2">
           <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />
           <input
             autoFocus
@@ -151,7 +202,7 @@ function MachineRow({ m, read, onOpen, activeMachine, activeSession }: { m: Mach
         }}
         onClick={() => onOpen(`#/m/${m.id}`)}
         title={look.detail ? `${m.name}: ${look.label}. ${look.detail}` : `${m.name}: its sessions`}
-        className={`app-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[7px] py-1 pl-2.5 pr-2 text-left ${activeMachine ? 'app-row-selected' : ''}`}
+        className={`app-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[7px] py-1 pl-[22px] pr-2 text-left ${activeMachine ? 'app-row-selected' : ''}`}
       >
         <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />
         <span className={`min-w-0 truncate text-[13px] ${st.offline ? 'text-fg-faint' : 'text-fg'}`}>{m.name}</span>
@@ -162,15 +213,15 @@ function MachineRow({ m, read, onOpen, activeMachine, activeSession }: { m: Mach
         <span className={`tabular-nums col-start-2 col-end-4 min-w-0 truncate text-[11.5px] ${state ? 'text-fg-muted' : 'text-fg-faint'}`} data-machine-row-line {...(state || st.offline ? { 'data-machine-row-state': '' } : {})}>{line}</span>
       </button>
       )}
-      {err && <div role="alert" className="pl-[22px] pr-2 text-[11px] text-danger">{err}</div>}
+      {err && <div role="alert" className="pl-[37px] pr-2 text-[11px] text-danger">{err}</div>}
       {menu && (
         <MenuBox at={menu} label={`${m.name} menu`} onClose={() => setMenu(null)}>
           <MenuItem icon={<ExternalIcon size={13} />} label="Open" onClick={() => { setMenu(null); onOpen(`#/m/${m.id}`) }} />
           <MenuItem icon={<PencilIcon size={13} />} label="Rename" onClick={() => { setMenu(null); setName(m.name); setRenaming(true) }} />
         </MenuBox>
       )}
-      {running.length > 0 && (
-        <ul className="grid grid-cols-1 gap-px" aria-label={`Sessions on ${m.name}`}>
+      {open && (
+        <ul id={`machine-sessions-${m.id}`} className="grid grid-cols-1 gap-px" aria-label={`Sessions on ${m.name}`}>
           {running.slice(0, MACHINE_ROWS_MAX).map((s) => {
             const title = s.name || s.title || s.project || 'session'
             const active = activeSession === s.session_id
@@ -186,19 +237,18 @@ function MachineRow({ m, read, onOpen, activeMachine, activeSession }: { m: Mach
                   aria-current={active ? 'true' : undefined}
                   onClick={() => onOpen(`#/m/${m.id}/session/${encodeURIComponent(s.session_id)}`)}
                   title={`${title} — on ${m.name}, in ${s.cwd}${why ? ` · needs you: ${why}` : ''}`}
-                  className={`app-row flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[7px] pl-[22px] pr-2 text-left text-[12.5px] ${active ? 'app-row-selected' : ''}`}
+                  className={`app-row flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[7px] pl-[37px] pr-2 text-left text-[12.5px] ${active ? 'app-row-selected' : ''}`}
                 >
                   <span aria-hidden className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${waits ? 'bg-warn app-ring' : s.status === 'active' ? 'bg-ok' : 'bg-fg-faint'}`} />
+                  {/* No computer chip: the group above says where it runs. */}
                   <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
-                  {/* The tag: which computer it runs on, so it never reads as this one's. */}
-                  <span className="max-w-[40%] shrink-0 truncate rounded-[4px] border border-[var(--app-hairline-strong)] px-1 text-[10.5px] text-fg-faint" data-machine-tag>{m.name}</span>
                 </button>
               </li>
             )
           })}
           {running.length > MACHINE_ROWS_MAX && (
             <li>
-              <button type="button" data-nav-row onClick={() => onOpen(`#/m/${m.id}`)} className="flex h-[24px] w-full items-center rounded-[6px] pl-[22px] pr-2 text-left text-[11.5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted">
+              <button type="button" data-nav-row onClick={() => onOpen(`#/m/${m.id}`)} className="flex h-[24px] w-full items-center rounded-[6px] pl-[37px] pr-2 text-left text-[11.5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted">
                 {running.length - MACHINE_ROWS_MAX} more on {m.name}
               </button>
             </li>

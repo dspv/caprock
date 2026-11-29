@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MachineRows } from './MachineRows'
+import { MACHINE_FOLDS_KEY, MachineRows } from './MachineRows'
 import { type SessionSummary } from '@/lib/api'
 import { machinesApi, type Machine } from '@/lib/machines'
 import { clearShared } from '@/lib/refresh'
@@ -28,14 +28,17 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     expect(onSettingsSection).toHaveBeenCalledWith('computers')
   })
 
-  it('lists each computer and the sessions running there, tagged by it', async () => {
+  it('lists each computer and the sessions running there, with no computer chip under their own computer', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
     const all = vi.spyOn(machinesApi, 'allSessions').mockResolvedValue([{ id: ID, name: 'Mac mini', status: 'online', at: 1, sessions: [session('s1', 'Fix the build'), { ...session('s2', 'Old'), status: 'ended' }] }])
     const onOpen = vi.fn()
     render(<MachineRows onOpen={onOpen} dashboardActive={false} />)
     const row = await screen.findByRole('button', { name: /Fix the build/ })
     expect(all).toHaveBeenCalled()
-    expect(row.querySelector('[data-machine-tag]')?.textContent).toBe('Mac mini')
+    // The group says where it runs (owner, 2026-11-29): no "Mac mini" chip on each row.
+    expect(row.querySelector('[data-machine-tag]')).toBeNull()
+    expect(row.textContent).toBe('Fix the build')
+    expect(row.getAttribute('title')).toContain('on Mac mini')
     expect(screen.queryByText('Old')).toBeNull()
     fireEvent.click(row)
     expect(onOpen).toHaveBeenCalledWith(`#/m/${ID}/session/s1`)
@@ -132,6 +135,48 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     expect(document.querySelector('[data-machine-row-count]')?.textContent).toBe('2')
     fireEvent.click(screen.getByRole('button', { name: 'All 1' }))
     expect(onOpen).toHaveBeenCalledWith('#/m')
+  })
+
+  // Owner, 2026-11-29 (translated): "I want convenient folding in Computers".
+  it('folds a computer’s sessions under its row with the chevron, keeps the count, and remembers it', async () => {
+    vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
+    vi.spyOn(machinesApi, 'allSessions').mockResolvedValue([{ id: ID, name: 'Mac mini', status: 'online', at: 1, sessions: [session('s1', 'One'), session('s2', 'Two')] }])
+    const onOpen = vi.fn()
+    render(<MachineRows onOpen={onOpen} dashboardActive={false} />)
+    await screen.findByRole('button', { name: /^One/ })
+    // Unfolded by default, as before.
+    const fold = screen.getByRole('button', { name: 'Fold Mac mini' })
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(fold)
+    expect(screen.queryByRole('button', { name: /^One/ })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sessions on Mac mini' })).toBeNull()
+    expect(document.querySelector('[data-machine-row-count]')?.textContent).toBe('2')
+    const unfold = screen.getByRole('button', { name: 'Unfold Mac mini' })
+    expect(unfold.getAttribute('aria-expanded')).toBe('false')
+    // The chevron folds; it never opens the computer's page.
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem(MACHINE_FOLDS_KEY)!)).toEqual([ID])
+
+    // A reload reads it back folded.
+    cleanup()
+    clearShared()
+    render(<MachineRows onOpen={onOpen} dashboardActive={false} />)
+    await screen.findByRole('button', { name: 'Unfold Mac mini' })
+    expect(screen.queryByRole('button', { name: /^One/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Unfold Mac mini' }))
+    expect(screen.getByRole('button', { name: /^One/ })).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem(MACHINE_FOLDS_KEY)!)).toEqual([])
+    // The row itself still opens the computer's page.
+    fireEvent.click(screen.getByRole('button', { name: /^Mac mini/ }))
+    expect(onOpen).toHaveBeenCalledWith(`#/m/${ID}`)
+  })
+
+  it('has no chevron while nothing runs there', async () => {
+    vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
+    vi.spyOn(machinesApi, 'allSessions').mockResolvedValue([{ id: ID, name: 'Mac mini', status: 'online', at: 1, sessions: [] }])
+    render(<MachineRows onOpen={vi.fn()} dashboardActive={false} />)
+    await screen.findByRole('button', { name: /^Mac mini/ })
+    expect(document.querySelector('[data-machine-fold]')).toBeNull()
   })
 
   it('greys an offline computer and says when it was last seen, with no badge', async () => {
