@@ -50,6 +50,8 @@ test('Add with a key: the key once, then the joined computer opens with its step
   })
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
   await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: machines.length ? [{ id: WIN, name: 'Win PC1', status: 'online', at: now, sessions: [] }] : [] })))
+  // This computer has nothing to bring (ADR-113).
+  await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
   await page.route(/\/v1\/machines\/secrets$/, (r) => r.fulfill(json({ secrets: [{ name: 'deepseek', label: 'DeepSeek key', set: true }] })))
   await page.route(/\/v1\/secrets\/received$/, (r) => r.fulfill(json({ arrivals: [] })))
   await page.route(/\/v1\/m\/[^/]+\//, (r) => {
@@ -68,6 +70,8 @@ test('Add with a key: the key once, then the joined computer opens with its step
       }))
     }
     if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 16, mem_total: 32 * 2 ** 30, mem_available: 18 * 2 ** 30 } }))
+    // A step the page runs there by itself: started, and still running.
+    if (p === '/v1/setup/run') return r.fulfill(json({ key: 'git', step: 'git', shell: 'sh-1', state: 'running', started_at: now }))
     return r.fulfill(json({ error: 'not in this test' }, 404))
   })
   await page.routeWebSocket(/\/v1\/m\//, () => {})
@@ -93,15 +97,16 @@ test('Add with a key: the key once, then the joined computer opens with its step
   await expect(page).toHaveURL(new RegExp(`#/m/${WIN}\\?joined=1$`), { timeout: 10_000 })
   const note = page.locator('[data-machine-joined]')
   await expect(note).toContainText('Win PC1 joined with the key.')
-  await expect(note).toContainText('Nothing has run there and nothing was sent')
+  await expect(note).toContainText('Caprock sets it up below')
   await expect(page.getByRole('region', { name: 'Set up this computer' })).toBeVisible()
   const secrets = page.getByRole('region', { name: 'Send secrets' })
   await expect(secrets).toBeVisible()
   await expect(secrets.getByRole('checkbox', { name: /DeepSeek key/ })).not.toBeChecked()
   await shoot(page, 'joined')
-  // Offered, not done: no step ran there and nothing was sent.
-  await page.waitForTimeout(1000)
-  expect(ran).toEqual([])
+  // Set up by itself, one step at a time (ADR-113): Git's install, then
+  // Claude Code's (the runs list here never shows them), ran there; nothing
+  // was sent.
+  await expect.poll(() => ran).toEqual(['/v1/setup/run', '/v1/setup/run'])
   await note.getByRole('link', { name: 'Dismiss' }).click()
   await expect(note).toBeHidden()
 })

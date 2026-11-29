@@ -30,10 +30,10 @@ func TestToolsOnAFreshWindowsPC(t *testing.T) {
 			t.Errorf("%s: %s %q", x.ID, x.State, x.Detail)
 		}
 	}
-	if got := strings.Join(ids, ","); got != "node,gh,gh_auth,bypass,chrome_default" {
+	if got := strings.Join(ids, ","); got != "node,gh,gh_auth,git_identity,glab,glab_auth,ssh_key,bypass,chrome_default" {
 		t.Fatalf("order %s", got)
 	}
-	for _, id := range []string{ToolNode, ToolGH} {
+	for _, id := range []string{ToolNode, ToolGH, ToolGLab} {
 		c := tool(t, ts, id).Command
 		if !strings.HasPrefix(c, "winget install --id ") || !strings.Contains(c, "--accept-source-agreements") || !strings.Contains(c, "--accept-package-agreements") {
 			t.Errorf("%s: %q", id, c)
@@ -50,7 +50,8 @@ func TestToolsOnAFreshWindowsPC(t *testing.T) {
 }
 
 func TestToolsDone(t *testing.T) {
-	ts := BuildTools("darwin", ToolFacts{Node: true, GH: true, GHSignedIn: true, Claude: true, Bypass: true, Chrome: true})
+	ts := BuildTools("darwin", ToolFacts{Node: true, GH: true, GHSignedIn: true, Claude: true, Bypass: true, Chrome: true,
+		GitName: "Ada", GitEmail: "ada@example.com", GLab: true, GLabHosts: []ForgeHost{{Host: "gitlab.com"}}, SSHKey: true})
 	for _, x := range ts {
 		if x.State != OK || x.Command != "" {
 			t.Errorf("%s: %s %q", x.ID, x.State, x.Command)
@@ -62,7 +63,7 @@ func TestToolsDone(t *testing.T) {
 // its two rows are left out.
 func TestGHSignInAndNoClaude(t *testing.T) {
 	ts := BuildTools("linux", ToolFacts{GH: true, Node: true})
-	if len(ts) != 3 {
+	if len(ts) != 7 {
 		t.Fatalf("%d tools: %+v", len(ts), ts)
 	}
 	if c := tool(t, ts, ToolGHAuth).Command; c != GHLogin || !strings.Contains(c, "--web") {
@@ -100,7 +101,7 @@ func TestToolsAreNotItems(t *testing.T) {
 	}
 	in.Tools = &ToolFacts{Claude: true}
 	r := Build(in)
-	if !r.Ready() || len(r.Tools) != 5 {
+	if !r.Ready() || len(r.Tools) != 9 {
 		t.Fatalf("with facts: ready %v, %d tools", r.Ready(), len(r.Tools))
 	}
 	for _, it := range r.Items {
@@ -190,5 +191,31 @@ func TestGHHostsAndSignIn(t *testing.T) {
 	}
 	if !GHSignedIn(hosts, none) {
 		t.Fatal("github.com host not read")
+	}
+}
+
+// The git rows: the identity names who commits, GitLab's sign-in is glab's
+// own once it is installed, and the SSH key row is done once the key is.
+func TestGitAndGitLabRows(t *testing.T) {
+	ts := BuildTools("linux", ToolFacts{GLab: true, GitName: "Ada"})
+	if x := tool(t, ts, ToolGitIdentity); x.State != Missing || x.Command != "" {
+		t.Errorf("identity with no email %+v", x)
+	}
+	if x := tool(t, ts, ToolGLabAuth); x.Command != GLabLogin {
+		t.Errorf("glab sign-in %+v", x)
+	}
+	if c := tool(t, BuildTools("darwin", ToolFacts{Brew: true}), ToolGLab).Command; c != "brew install glab" {
+		t.Errorf("mac glab %q", c)
+	}
+	ts = BuildTools("linux", ToolFacts{GLab: true, GitName: "Ada", GitEmail: "a@x.io", SSHKey: true,
+		GLabHosts: []ForgeHost{{Host: "gitlab.com"}, {Host: "git.example.org"}}})
+	if x := tool(t, ts, ToolGitIdentity); x.State != OK || x.Detail != "Ada <a@x.io>" {
+		t.Errorf("identity %+v", x)
+	}
+	if x := tool(t, ts, ToolGLabAuth); x.State != OK || !strings.Contains(x.Detail, "git.example.org") {
+		t.Errorf("glab signed in %+v", x)
+	}
+	if x := tool(t, ts, ToolSSHKey); x.State != OK {
+		t.Errorf("ssh key %+v", x)
 	}
 }

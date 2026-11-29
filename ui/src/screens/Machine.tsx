@@ -129,7 +129,7 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
       </header>
       {/* Just joined with a key made here (ADR-108): what is left is offered, nothing runs. */}
       {joined && <JoinedNote m={m} online={st.online} />}
-      {/* What it still needs, each step run there on a click (#1088). */}
+      {/* What it still needs, run there by itself where it can (#1088, ADR-113). */}
       {st.online && <RemoteSetup m={m} />}
       {/* Keys copied there on a click, through the link (ADR-107, #1095). */}
       {st.online && <SendSecrets m={m} />}
@@ -183,8 +183,8 @@ function JoinedNote({ m, online }: { m: Machine; online: boolean }) {
         <b className="font-semibold text-fg">✓ {m.name} joined with the key.</b>{' '}
         <span className="text-fg-muted">
           {online
-            ? 'Nothing has run there and nothing was sent. Below: what it still needs, each step run there when you click it, and Send secrets, which sends only what you tick.'
-            : `Nothing has run there and nothing was sent. Its steps and Send secrets show here once ${m.name} is online.`}
+            ? 'Caprock sets it up below: what it can by itself, one step at a time, then what needs you. Send secrets sends only what you tick.'
+            : `Its setup starts here once ${m.name} is online. Send secrets sends only what you tick.`}
         </span>
       </span>
       <a href={href({ name: 'machine', id: m.id })} className="shrink-0 text-[12.5px] text-fg-muted hover:text-fg">Dismiss</a>

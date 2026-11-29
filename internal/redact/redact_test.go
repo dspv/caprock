@@ -19,6 +19,8 @@ func TestTextRedactsWhatItShould(t *testing.T) {
 		{"google", "AIzaSyD-FAKEfake012" + "3456789abcdefghijklm is the maps key", KindAPIKey, "AIzaSyD"},
 		{"github classic", "push with ghp_FAKE0123456789abcdefghijklmnopqrstuv", KindToken, "ghp_FAKE"},
 		{"github fine-grained", "github_pat_11FAKE0000_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH", KindToken, "github_pat_11"},
+		{"gitlab personal", "glab auth login --token glpat-" + "FAKEfake0123456789abcdEF", KindToken, "FAKEfake0123"},
+		{"gitlab runner", "runner glrt-" + "FAKE_fake-0123456789abcd", KindToken, "FAKE_fake"},
 		{"slack", "xoxb-1234567890-0987654321-FAKEfakeFAKE", KindToken, "xoxb-12345"},
 		{"telegram bot", "bot token 1234567890:AAFakeFakeFa" + "keFakeFakeFakeFakeFake1 works", KindToken, "AAFakeFake"},
 		{"jwt", "Authorization: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U", KindToken, "eyJhbGci"},

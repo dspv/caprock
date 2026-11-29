@@ -52,6 +52,8 @@ for (const [os, command] of Object.entries(SPELLINGS)) {
       })
       await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
       await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: machines.length ? [{ id: SRV, name: 'my-vps', status: 'online', at: now, sessions: [] }] : [] })))
+      // This computer has nothing to bring (ADR-113).
+      await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
       await page.route(/\/v1\/machines\/secrets$/, (r) => r.fulfill(json({ secrets: [] })))
       await page.route(/\/v1\/secrets\/received$/, (r) => r.fulfill(json({ arrivals: [] })))
       await page.route(/\/v1\/m\/[^/]+\//, (r) => {

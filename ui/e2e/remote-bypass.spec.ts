@@ -21,6 +21,8 @@ test('New agent on another computer shows its bypass warning on the first try, a
   const machines = [{ id: WIN, name: 'Win PC1', relay: 'wss://relay.invalid', added_at: now, status: 'online', kind: 'machine', role: 'controller', version: '0.198.0', last_seen: now, streams: 0 }]
   const asked: string[] = []
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
+  // This computer has nothing to bring (ADR-113).
+  await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
   // Picking Bypass is kept as this machine's preference once the start is
   // sent (useInitialMode). Answered here: written to the shared stand, it
   // made every later spec's plain start a Bypass one, refused for want of

@@ -23,6 +23,15 @@ const (
 	// ToolGHAuth is the GitHub CLI's sign-in, by device flow: the code is
 	// shown on the laptop (GET /v1/setup/runs).
 	ToolGHAuth = "gh_auth"
+	// ToolGitIdentity is the global Git name and email: brought from the
+	// laptop (POST /v1/setup/carry), never typed.
+	ToolGitIdentity = "git_identity"
+	// ToolGLab and ToolGLabAuth are the GitLab CLI and its sign-in.
+	ToolGLab     = "glab"
+	ToolGLabAuth = "glab_auth"
+	// ToolSSHKey is an Ed25519 key for git, made there and added to the
+	// forges signed in there (POST /v1/setup/carry, ssh_key).
+	ToolSSHKey = "ssh_key"
 	// ToolBypass is Claude Code's one-time bypass warning, accepted with
 	// POST /v1/claude/bypass-consent (ADR-041).
 	ToolBypass = "bypass"
@@ -58,6 +67,14 @@ type ToolFacts struct {
 	Bypass bool
 	// Chrome: claudeInChromeDefaultEnabled is true (hooks.ChromeDefault).
 	Chrome bool
+	// GitName and GitEmail are the global Git identity (GitIdentity).
+	GitName, GitEmail string
+	// GLab: the GitLab CLI is installed; GLabHosts the hosts it is signed
+	// in to (GLabHosts).
+	GLab      bool
+	GLabHosts []ForgeHost
+	// SSHKey: ~/.ssh/id_ed25519.pub exists (SSHKeyPath).
+	SSHKey bool
 }
 
 // The winget packages: the ids in the winget-pkgs repository
@@ -67,7 +84,13 @@ type ToolFacts struct {
 const (
 	wingetNode = "winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements"
 	wingetGH   = "winget install --id GitHub.cli -e --source winget --accept-package-agreements --accept-source-agreements"
+	// manifests/g/GLab/GLab, read 2026-11-29.
+	wingetGLab = "winget install --id GLab.GLab -e --source winget --accept-package-agreements --accept-source-agreements"
 )
+
+// GLabLogin is the GitLab CLI's own sign-in, typed into a shell tab there:
+// it asks for the host and a token or a browser sign-in in that terminal.
+const GLabLogin = "glab auth login"
 
 // GHLogin signs the GitHub CLI in by device flow: --web asks for no token,
 // --hostname and --git-protocol skip the two questions they answer. gh then
@@ -85,6 +108,8 @@ func ToolInstall(goos, id string, brew bool) string {
 			return wingetNode
 		case ToolGH:
 			return wingetGH
+		case ToolGLab:
+			return wingetGLab
 		}
 	case "darwin":
 		if !brew {
@@ -95,6 +120,8 @@ func ToolInstall(goos, id string, brew bool) string {
 			return "brew install node"
 		case ToolGH:
 			return "brew install gh"
+		case ToolGLab:
+			return "brew install glab"
 		}
 	}
 	return ""
@@ -121,6 +148,38 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 		auth.Detail = "By a one-time code you enter on GitHub from this computer; Git there uses the same sign-in."
 	}
 	out = append(out, auth)
+	id := Tool{ID: ToolGitIdentity, Label: "Git name and email"}
+	if f.GitName != "" && f.GitEmail != "" {
+		id.State, id.Detail = OK, f.GitName+" <"+f.GitEmail+">"
+	} else {
+		id.State, id.Detail = Missing, "Commits there need a name and an email: brought from this computer's Git."
+	}
+	out = append(out, id)
+	out = append(out, installTool(goos, ToolGLab, "GitLab CLI", f.GLab, f.Brew,
+		"Agents open merge requests with it.",
+		"its release archive, gitlab.com/gitlab-org/cli/-/releases (a server set up with Caprock's script has it)"))
+	gl := Tool{ID: ToolGLabAuth, Label: "Sign in to GitLab"}
+	switch {
+	case len(f.GLabHosts) > 0:
+		hosts := make([]string, 0, len(f.GLabHosts))
+		for _, h := range f.GLabHosts {
+			hosts = append(hosts, h.Host)
+		}
+		gl.State, gl.Detail = OK, "Signed in to "+strings.Join(hosts, ", ")+"."
+	case !f.GLab:
+		gl.State, gl.Detail = Missing, "Install the GitLab CLI first."
+	default:
+		gl.State, gl.Command = Missing, GLabLogin
+		gl.Detail = "In a terminal there: the host, then a token or a browser sign-in."
+	}
+	out = append(out, gl)
+	key := Tool{ID: ToolSSHKey, Label: "SSH key for git"}
+	if f.SSHKey {
+		key.State, key.Detail = OK, "~/.ssh/id_ed25519 is there."
+	} else {
+		key.State, key.Detail = Missing, "An Ed25519 key made there and added to GitHub or GitLab, for git over SSH."
+	}
+	out = append(out, key)
 	if !f.Claude {
 		return out
 	}
@@ -153,6 +212,8 @@ func installTool(goos, id, label string, found, brew bool, why, linux string) To
 		t.Detail = why + " Install runs Homebrew there."
 	case goos == "darwin":
 		t.Detail = why + " Install Homebrew there first (brew.sh), then it installs from here."
+	case id == ToolGLab:
+		t.Detail = why + " Install it there from " + linux + "."
 	default:
 		t.Detail = why + " Install it there with the package manager: " + linux + "."
 	}
@@ -183,6 +244,7 @@ func (f ToolFinder) Found(id string) bool {
 	if id == ToolNode {
 		bin = "node"
 	}
+
 	names := []string{bin}
 	dirs := append([]string(nil), f.Dirs...)
 	switch f.GOOS {
@@ -194,6 +256,8 @@ func (f ToolFinder) Found(id string) bool {
 			sub = []string{"nodejs"}
 		case ToolGH:
 			sub = []string{"GitHub CLI"}
+		case ToolGLab:
+			sub = []string{"glab"}
 		}
 		for _, base := range []string{env("ProgramFiles"), env("ProgramW6432"), env("ProgramFiles(x86)")} {
 			for _, s := range sub {
