@@ -31,6 +31,7 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { StarStrip } from '@/components/StarStrip'
 import { MailStrip } from '@/components/MailStrip'
 import { ReadyServerStrip } from '@/components/ReadyServerOffer'
+import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { SetupStrip } from '@/components/SetupStrip'
 import { ShareMoment } from '@/components/Nudges'
@@ -212,6 +213,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         * at a time (lib/nudges.ts). The share toast floats bottom-right. */}
       {!immersive && !phoneHome && <SetupStrip app={app} />}
       {!immersive && !phoneHome && <ReadyServerStrip />}
+      {!immersive && !phoneHome && <BrainCloudStrip />}
       {!immersive && !phoneHome && <MailStrip />}
       {!immersive && !phoneHome && <OfferStrip />}
       {!immersive && !phoneHome && <StarStrip app={app} />}

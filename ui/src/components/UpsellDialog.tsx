@@ -47,10 +47,12 @@ export function useDialogFocus() {
   return panel
 }
 
-export function UpsellDialog({ label, eyebrow, title, onClose, picture, children, actions, footer }: {
+export function UpsellDialog({ label, eyebrow, title, big = false, onClose, picture, children, actions, footer }: {
   label: string
   eyebrow: string
   title: string
+  /** A larger headline, for an offer whose title is the whole pitch (DRAFT: 2nd Brain Cloud). */
+  big?: boolean
   onClose: () => void
   picture: ReactNode
   children: ReactNode
@@ -74,7 +76,7 @@ export function UpsellDialog({ label, eyebrow, title, onClose, picture, children
         <header className="flex items-start gap-3 px-5 pt-4">
           <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent">{eyebrow}</p>
-            <h2 className="mt-1 text-[19px] font-semibold leading-snug tracking-[-0.01em] text-fg">{title}</h2>
+            <h2 className={`mt-1 font-semibold text-fg ${big ? 'text-[26px] leading-[1.15] tracking-[-0.025em]' : 'text-[19px] leading-snug tracking-[-0.01em]'}`}>{title}</h2>
           </div>
           <CloseButton onClick={onClose} className="-mr-2 -mt-1 ml-auto" />
         </header>

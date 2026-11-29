@@ -28,6 +28,7 @@ export type PromptKind =
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'mail-later' | 'mail-done'
   | 'ready-server-later' | 'ready-server-soon'
+  | 'brain-cloud-later' | 'brain-cloud-no'
   | OfferPromptKind
 
 /**
@@ -78,6 +79,9 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'ready-server-later': 14 * DAY,
   // *Remind me later* beside it: three days. The daemon reads this one too.
   'ready-server-soon': 3 * DAY,
+  // DRAFT (2nd Brain Cloud): Remind me later is two weeks, Not now two months.
+  'brain-cloud-later': 14 * DAY,
+  'brain-cloud-no': 60 * DAY,
   // The offer survey (lib/offer.ts, ADR-062): every mark is a fact kept for
   // good — a draw, a final answer, a day it was shown.
   ...OFFER_PERIODS,
