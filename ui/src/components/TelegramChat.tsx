@@ -28,7 +28,7 @@ export function TelegramChat() {
   }
 
   return (
-    <Section title="Talk to your agents from Telegram">
+    <Section title="Chat from Telegram">
       <p className="text-[12px] leading-relaxed text-fg-muted">
         Reply to a session's message in Telegram and Caprock types it in and presses Enter; the answer comes back in the
         same chat as soon as the turn ends. Approve and Deny appear under a question, read off the session's own screen
