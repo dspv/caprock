@@ -95,7 +95,12 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
   // just started is not yet listed as running, and the next would start
   // beside it.
   const [acted, setActed] = useState(0)
-  const caughtUp = setup.loadedAt > acted && runs.loadedAt > acted && (carry.loadedAt > acted || !!carry.error)
+  // At or after: a read can land in the same millisecond as the step that
+  // asked for it, and "after" alone then waited for the next poll, seconds
+  // away (the flaky carry test, CI 2026-11-29). A step runs once (tried), so
+  // an older read landing in that millisecond cannot start one twice.
+  const read = (at: number) => at > 0 && at >= acted
+  const caughtUp = read(setup.loadedAt) && read(runs.loadedAt) && (read(carry.loadedAt) || !!carry.error)
   const auto = settled && !pending && caughtUp ? nextAuto(steps, tried.current) : undefined
 
   const refresh = () => { setup.refresh(); runs.refresh(); carry.refresh() }
