@@ -12,6 +12,23 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.207.0] - 2026-11-29
+
+### Added
+
+- **sidebar:** each computer under Computers folds its running sessions with a chevron at its left, as a project does — folded, only the computer's row stays, with its count or "N needs you" — and the choice is remembered per computer in this browser. Sessions listed under their own computer no longer repeat its name in a chip beside each one; a remote session's tab and its Recently closed row keep the chip.
+- **brain:** Back up 2nd Brain to the cloud, end-to-end encrypted, free and
+  off until you turn it on in Settings → 2nd Brain. Turning it on makes a
+  recovery key on your computer, shown once; it is kept in the Keychain and
+  never sent. After a change, at most every 6 hours, the memories and links
+  are encrypted (XChaCha20-Poly1305) and uploaded to caprock.dev, which
+  keeps only ciphertext: the newest of each of the last 7 days and 4 weeks.
+  Sessions, prose and Obsidian notes are never in it. *Restore 2nd Brain
+  from the cloud* takes the key on another computer, lists the backups and
+  merges one in or replaces the brain there, after saving a local copy
+  first, and a restored memory stays the same memory to your other linked
+  computers; *Delete from the cloud* removes every backup (ADR-119).
+
 ## [0.206.1] - 2026-11-29
 
 ### Fixed

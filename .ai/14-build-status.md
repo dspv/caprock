@@ -79,6 +79,16 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — 0.207.0: 2nd Brain's encrypted cloud backup, fold a computer in the sidebar
+
+A minor release. 2nd Brain can be backed up to caprock.dev from Settings →
+2nd Brain, encrypted on the machine under a recovery key that never leaves
+it; caprock.dev keeps only the ciphertext, its size and time, and Delete
+from the cloud removes every copy (ADR-119). A restore keeps each memory's
+id and origin, so a linked computer does not see it twice. In the sidebar a
+computer's sessions fold under a chevron, remembered per computer, and a
+session listed under its own computer no longer repeats the computer's name.
+
 ### 2026-11-29 — 0.206.1: the phone chat follows a long reply, limits land on Claude
 
 A patch release. The chat follows a long reply to its last line again: in
