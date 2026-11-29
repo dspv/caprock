@@ -21,7 +21,7 @@
  * goes to Home at its top (`goHomeTop`).
  */
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { href, type Route } from './router'
+import { href, parseHash, type Route } from './router'
 
 /** The dashboard screens kept mounted once opened, by route name. */
 export const KEPT_SCREENS: readonly Route['name'][] = ['now', 'jarvis', 'work', 'cost', 'history', 'week', 'pipeline', 'notes', 'tasks']
@@ -103,4 +103,76 @@ export function useScrollPlace(key: string, shown: boolean, scroller: () => HTML
       window.removeEventListener(HOME_TOP_EVENT, onHome)
     }
   }, [])
+}
+
+/**
+ * A link that lands on a part of a screen (#/cost?section=limits) has to land
+ * on every tap, not only the first. Cost is a kept screen: once it had shown
+ * the limits its section never changed again, so a later tap from Home or the
+ * phone home put back wherever the reader had scrolled to — Codex's limits,
+ * with Claude's above the view (owner, 2026-11-29). A tap asks again here.
+ */
+export const LAND_EVENT = 'caprock:land'
+
+/** Asks the screen in front to land on its section again: a tap on a link to where it already is. */
+export function askLanding(): void {
+  window.dispatchEvent(new Event(LAND_EVENT))
+}
+
+/**
+ * Calls `fn` whenever a landing is asked: `askLanding`, or the hash moving to
+ * a Cost link that names a section (a link from another screen). Returns the
+ * unsubscribe.
+ */
+export function onLandingAsked(fn: () => void): () => void {
+  const onHash = () => {
+    const r = parseHash(location.hash)
+    if (r.name === 'cost' && r.section) fn()
+  }
+  window.addEventListener(LAND_EVENT, fn)
+  window.addEventListener('hashchange', onHash)
+  return () => {
+    window.removeEventListener(LAND_EVENT, fn)
+    window.removeEventListener('hashchange', onHash)
+  }
+}
+
+/** What a reader does to scroll or move on: any of it ends a landing's settling. */
+const READER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+
+/**
+ * Brings the element `id` to the top of its scroller, and keeps it there while
+ * the screen settles: what loads after the first frame (the list of sign-ins,
+ * a panel above) moves it, and a landing made once drifted with it. Each
+ * resize of it or its screen puts it back, for `ms` or until the reader
+ * scrolls, taps or presses a key — a landing never fights a reader. Returns
+ * the cancel.
+ */
+export function landOn(id: string, ms = 3000): () => void {
+  let done = false
+  let frame = 0
+  const go = () => {
+    frame = 0
+    if (!done) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  }
+  const soon = () => { if (!done && !frame) frame = requestAnimationFrame(go) }
+  const el = document.getElementById(id)
+  const ro = typeof ResizeObserver === 'undefined' || !el ? undefined : new ResizeObserver(soon)
+  // The element (what loads inside it) and its screen (what loads above it).
+  if (el && ro) {
+    ro.observe(el)
+    if (el.parentElement) ro.observe(el.parentElement)
+  }
+  const stop = () => {
+    if (done) return
+    done = true
+    if (frame) cancelAnimationFrame(frame)
+    ro?.disconnect()
+    clearTimeout(timer)
+    for (const e of READER_INPUT) window.removeEventListener(e, stop, true)
+  }
+  for (const e of READER_INPUT) window.addEventListener(e, stop, { capture: true, passive: true })
+  const timer = setTimeout(stop, ms)
+  soon()
+  return stop
 }
