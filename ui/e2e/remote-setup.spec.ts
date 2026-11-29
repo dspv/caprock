@@ -134,7 +134,7 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
   // The sidebar says how many are left: Node, the sign-in, the warning, Chrome, the extension.
   const row = page.locator(`[data-machine-rows] [data-machine-row="${WIN}"]`)
   await expect(row.locator('[data-machine-row-setup]')).toHaveText('5 to set up')
-  await row.locator('button').first().click()
+  await row.locator('[data-machine-row-open]').click()
 
   // Node.js: run there by itself as the page opens, the row says the last line.
   const section = page.getByRole('region', { name: 'Set up this computer' })
@@ -154,7 +154,7 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
   // added to GitHub, Chrome's setting on. The GitLab CLI waits behind More.
   runs.node!.state = 'finished'
   tool('node').state = 'ok'
-  await row.locator('button').first().click()
+  await row.locator('[data-machine-row-open]').click()
   await expect.poll(() => asked, { timeout: 20_000 }).toEqual(['run node', 'carry github (by itself)', 'carry git (by itself)', 'carry ssh_key (by itself)', 'run chrome_default'])
   const brought = section.locator('[data-remote-setup-brought]')
   await expect(brought).toContainText('GitHub: signed in to github.com as octo, from this computer')

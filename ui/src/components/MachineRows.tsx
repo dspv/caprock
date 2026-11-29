@@ -190,6 +190,7 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
       <button
         type="button"
         data-nav-row
+        data-machine-row-open
         aria-current={activeMachine ? 'true' : undefined}
         aria-haspopup="menu"
         onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }}
