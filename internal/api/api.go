@@ -26,6 +26,7 @@ import (
 	"github.com/dspv/caprock/internal/agentcat"
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/brain"
+	"github.com/dspv/caprock/internal/brainbackup"
 	"github.com/dspv/caprock/internal/bus"
 	capguard "github.com/dspv/caprock/internal/cap"
 	"github.com/dspv/caprock/internal/codex"
@@ -232,6 +233,9 @@ type Deps struct {
 	// BrainAuto is Second Brain's automatic extraction (ADR-063). Nil in
 	// builds or tests without it; the graph and manual drops work either way.
 	BrainAuto BrainAuto
+	// BrainBackup is 2nd Brain's end-to-end encrypted cloud backup (ADR-119,
+	// brainbackup.go). Nil answers 501.
+	BrainBackup *brainbackup.Service
 	// Obsidian imports local Markdown vaults; nil without the importer.
 	Obsidian *obsidian.Service
 	// BrainCopies writes copies of 2nd Brain into folders the user picked
@@ -1213,6 +1217,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("DELETE /v1/brain/links", s.handleBrainLink)
 	m.HandleFunc("PUT /v1/brain/settings", s.handleBrainSettings)
 	m.HandleFunc("POST /v1/brain/backfill", s.handleBrainBackfill)
+	// The cloud backup (ADR-119, brainbackup.go): loopback only, in the
+	// handler, and on no device's allowlist.
+	m.HandleFunc("GET /v1/brain/backup", s.handleBrainBackup)
+	m.HandleFunc("POST /v1/brain/backup/{action}", s.handleBrainBackupAction)
+	m.HandleFunc("DELETE /v1/brain/backup/cloud", s.handleBrainBackupDelete)
 	// AI;DR (tldr.go, ADR-072): one answer squeezed by the user's own claude.
 	m.HandleFunc("POST /v1/events/{id}/tldr", s.handleEventTLDR)
 	// A video a prompt names, for the chat's tile (video.go).

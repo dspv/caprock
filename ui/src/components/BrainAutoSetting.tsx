@@ -15,6 +15,7 @@ import { api, type BrainAutoStatus, type BrainEstimate, type BrainSettings } fro
 import { brainArrivalsSetting, brainDisclosure, brainFailureReason, brainRunOutcome, READER_LABELS, readerName, readerProblem, setBrainArrivals, useBrainStatus } from '@/lib/brain'
 import { fmtAgo, fmtTokens } from '@/lib/format'
 import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
+import { BrainBackupSetting } from '@/components/BrainBackupSetting'
 
 /** The daily limits offered, in tokens; the default is the middle one. */
 const LIMITS = [100_000, 300_000, 1_000_000]
@@ -71,6 +72,7 @@ export function BrainAutoSetting() {
       {err &&<p className="text-[12.5px] text-danger">{err}</p>}
       <Backfill on={auto.on} />
       {auto.recent.length > 0 && <Recent auto={auto} />}
+      <BrainBackupSetting />
     </Section>
   )
 }

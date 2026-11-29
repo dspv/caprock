@@ -43,6 +43,19 @@ until you enable it, and each contacts exactly one host:
   sessions and files never go there. The server itself is ours, on our
   hosting account: we, and the hosting company, can read what is on it, as
   with any server you rent ([ADR-114](.ai/08-decisions.md)).
+- **2nd Brain's cloud backup** (Settings → 2nd Brain → *Back up 2nd Brain
+  to the cloud (encrypted)*). Turning it on makes a recovery key on this
+  computer, shown once and kept in the login keychain (or a 0600 file where
+  there is none); nothing is uploaded until you confirm you saved it. Then,
+  after a change and at most every 6 hours, `caprock.dev` receives the
+  brain's memories and links encrypted with XChaCha20-Poly1305 under a key
+  derived from the recovery key, which is never sent. caprock.dev sees
+  ciphertext, its size and time, and an account id that is a hash of a
+  token derived from the same key: no email, no login, nothing that names
+  you. Sessions, prose and Obsidian notes are never in a backup. Without
+  the recovery key nobody, Caprock included, can read or restore one, and
+  a lost key cannot be reset. *Delete from the cloud* removes every backup
+  and the key on this computer ([ADR-119](.ai/08-decisions.md)).
 - **The voice model** (the desktop app on Windows and Linux) is downloaded
   from `huggingface.co` only when you press **Download voice model** in
   Settings → Voice input: one public file, from the whisper.cpp project's

@@ -434,7 +434,7 @@ SELECT id, payload FROM events WHERE id > ? AND id <= ? AND typeof(payload) = 'b
 SELECT data FROM sqlite_dbpage WHERE pgno = ?
     SCAN sqlite_dbpage VIRTUAL TABLE INDEX 1:
 
-## store.(*Store).GetMeta, store.BrainNamesUpto, store.BrainSyncID
+## store.(*Store).GetMeta, store.(*Store).RestoreBrain.func1, store.BrainNamesUpto, store.BrainSyncID, store.SnapshotBrain
 SELECT v FROM meta WHERE k = ?
     SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
 
@@ -448,7 +448,7 @@ INSERT INTO brain_sync_peers (peer, received, received_at, memories) VALUES (?, 
 SELECT COUNT(*) FROM brain_changes WHERE uid = ? AND deleted = 1
     SEARCH brain_changes USING COVERING INDEX idx_brain_changes_gone (uid=?)
 
-## store.(*Store).ImportBrainBatch.func1
+## store.(*Store).ImportBrainBatch.func1, store.restoreBrainNode
 SELECT id FROM brain_nodes WHERE uid = ? AND uid != ''
     SEARCH brain_nodes USING COVERING INDEX idx_brain_nodes_uid (uid=?)
 
@@ -512,6 +512,20 @@ SELECT COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = ?), 0), COALESCE(
         SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
     SCALAR SUBQUERY 2
         SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+
+## store.(*Store).RestoreBrain.func1
+DELETE FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' AND NOT EXISTS (SELECT 1 FROM brain_vault_notes v WHERE v.node_id = brain_nodes.id)
+    SCAN brain_nodes
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+
+## store.(*Store).RestoreBrain.func1
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = MAX(weight, excluded.weight)
 
 ## store.(*Store).ToolFieldsStep
 SELECT id, kind, COALESCE(tool, ''), (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events WHERE id > ? AND id <= ? AND kind IN ('tool.pre', 'tool.post')
@@ -768,7 +782,7 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
 
-## store.BrainEntityByNorm, store.InsertBrainNode
+## store.BrainEntityByNorm, store.InsertBrainNode, store.restoreBrainNode
 SELECT id FROM brain_nodes WHERE kind = ? AND norm = ?
     SCAN brain_nodes
 
@@ -786,6 +800,14 @@ SELECT COUNT(*), COALESCE(MAX(finished_at), 0) FROM brain_runs WHERE session_id 
     SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=? AND id>?)
     SCALAR SUBQUERY 1
         SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=?)
+
+## store.BrainFingerprint
+SELECT COUNT(*), COALESCE(MAX(created_at), 0), COALESCE(SUM(weight), 0) FROM brain_edges
+    SCAN brain_edges
+
+## store.BrainFingerprint
+SELECT COUNT(*), COALESCE(MAX(updated_at), 0), COALESCE(SUM(id), 0) FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note'
+    SCAN brain_nodes
 
 ## store.BrainGapTokensPerRead
 SELECT AVG(tokens_in + tokens_out) FROM brain_runs WHERE gap_id IS NOT NULL AND status = 'ok'
@@ -2815,6 +2837,16 @@ UPDATE sessions SET title = ? WHERE session_id = ? AND title != ?
 SELECT id, url, image, delete_token, bytes, at FROM shared_cards ORDER BY at DESC
     SCAN shared_cards USING INDEX idx_shared_cards_at
 
+## store.SnapshotBrain
+SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e JOIN brain_nodes a ON a.id = e.src JOIN brain_nodes b ON b.id = e.dst WHERE a.vault_id IS NULL AND a.kind != 'note' AND b.vault_id IS NULL AND b.kind != 'note' ORDER BY e.src, e.dst, e.kind
+    SCAN e
+    SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH b USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.SnapshotBrain
+SELECT id, uid, origin, kind, title, summary, session_id, COALESCE(event_id, 0), source_ts, project, manual, pinned, created_at, updated_at, keywords, entity_type FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' ORDER BY id
+    SCAN brain_nodes
+
 ## store.SpendByBranch
 SELECT s.git_branch, COUNT(*), COALESCE(GROUP_CONCAT(DISTINCT COALESCE(NULLIF(s.agent,''),'claude')),''), COALESCE(SUM(st.cost_usd),0), COALESCE(MAX(s.last_event_at),0) FROM sessions s LEFT JOIN session_stats st ON st.session_id = s.session_id WHERE s.repo_root = ? AND s.git_branch IS NOT NULL AND s.git_branch <> '' GROUP BY s.git_branch
     SEARCH s USING INDEX idx_sessions_repo_branch (repo_root=? AND git_branch>?)
@@ -3891,6 +3923,30 @@ SELECT session_id, url FROM session_prs WHERE (opened_at > 0 OR merged_at > 0) A
 ## store.recordedDrives
 SELECT session_id, url FROM session_prs WHERE (opened_at > 0 OR merged_at > 0) AND session_id IN (?,?)
     SEARCH session_prs USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)
+
+## store.restoreBrainNode
+INSERT INTO brain_nodes (id, uid, origin, kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+
+## store.restoreBrainNode
+SELECT 1 FROM brain_nodes WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.restoreBrainNode
+SELECT 1 FROM brain_nodes WHERE uid = ? AND uid != ''
+    SEARCH brain_nodes USING COVERING INDEX idx_brain_nodes_uid (uid=?)
+
+## store.restoreBrainNode
+SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND created_at = ? LIMIT 1
+    SEARCH brain_nodes USING INDEX idx_brain_nodes_created (created_at=?)
+
+## store.restoreBrainNode
+UPDATE brain_nodes SET entity_type = ? WHERE id = ? AND entity_type = ''
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.runFiles
 SELECT p FROM ( SELECT COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input.file_path'), json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input.notebook_path'), '') AS p, MIN(ts) AS first FROM events INDEXED BY idx_events_attr_work WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'tool.pre' AND ts >= ? AND ts <= ? AND internal = 0 AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit') GROUP BY 1 ) WHERE p <> '' ORDER BY first, p
