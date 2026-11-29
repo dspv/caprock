@@ -79,6 +79,18 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — 0.206.0: 2nd Brain in every agent and on every computer, yearly servers
+
+A minor release. 2nd Brain reaches every agent through its own CLI's
+mechanism, whatever the model, and one 2nd Brain is shared across the user's
+own linked computers. Older memories get their names filled in at night, and
+Caprock records whether an agent used what 2nd Brain brought. A copy of 2nd
+Brain can be written into an Obsidian vault, one way, into its own folder.
+Caprock's integration surface is now a versioned contract (ADR-116). A ready
+server can be paid yearly, two months free. Resolve conflict on the CI board
+asks the session it belongs to, as Fix CI does, and "agent fixing…" goes with
+that session.
+
 ### 2026-11-29 — unreleased: one 2nd Brain across the user's computers (ADR-118)
 
 The computer that linked the others is the brain's home; every 3 minutes
