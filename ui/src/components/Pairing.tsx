@@ -68,7 +68,16 @@ export const COMPUTERS_SECTION = 'settings-computers'
 /** Settings → Voice input (components/VoiceInputSetting.tsx, ADR-104): the voice model on Windows and Linux. */
 export const VOICE_SECTION = 'settings-voice-input'
 
-const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, voice: VOICE_SECTION }
+/** Settings → 2nd Brain (BrainAutoSetting); the id its title gave it before it had one, so a saved fold still applies. */
+export const BRAIN_SECTION = 'settings-2nd-brain'
+
+/** The backup inside it (BrainBackupSetting, ADR-119): where the sidebar card's *Back up…* lands. */
+export const BRAIN_BACKUP = 'settings-brain-backup'
+
+const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION }
+
+/** A part inside a section a link scrolls to once the section is unfolded: #/settings/brain is its backup. */
+const SECTION_INNER: Partial<Record<SettingsSection, string>> = { brain: BRAIN_BACKUP }
 
 // Set by a click that means "show me the code" (the sidebar's *phone*, the
 // palette); read once by the phone section, mounted or not yet. Never set by
@@ -95,7 +104,8 @@ export function openSettingsSection(section: SettingsSection, opts: { showCode?:
     codeOnArrival = true
     window.dispatchEvent(new Event(CODE_EVENT))
   }
-  openSettingsAt(SECTION_IDS[section], `#/settings/${section}`)
+  location.hash = `#/settings/${section}`
+  revealWhenDrawn(SECTION_IDS[section], SECTION_INNER[section])
 }
 
 /** The palette's *Open Caprock on your phone*: the section, with a code. */
@@ -108,20 +118,42 @@ export function settingsSectionId(section: SettingsSection): string {
   return SECTION_IDS[section]
 }
 
+/** The element id inside that section a link scrolls to, if it names one. */
+export function settingsSectionInner(section: SettingsSection): string | undefined {
+  return SECTION_INNER[section]
+}
+
 /** Open Settings and bring the section with this id into view once it has rendered. */
 export function openSettingsAt(id: string, hash = '#/settings'): void {
   location.hash = hash
   revealWhenDrawn(id)
 }
 
-/** Reveal the section with this id as soon as it is on the page (up to a second). */
-export function revealWhenDrawn(id: string): void {
+/**
+ * Reveal the section with this id as soon as it is on the page (up to a
+ * second); with `inner`, then scroll that part of it into view, drawn once
+ * the section unfolds.
+ */
+export function revealWhenDrawn(id: string, inner?: string): void {
   let tries = 0
   const look = () => {
     // The page can be gone before the section renders (a test's teardown).
     if (typeof document === 'undefined') return
     const el = document.getElementById(id)
-    if (el) revealSection(el)
+    if (el) {
+      revealSection(el)
+      if (inner) scrollWhenDrawn(inner)
+    } else if (++tries < 40) setTimeout(look, 25)
+  }
+  setTimeout(look, 0)
+}
+
+function scrollWhenDrawn(id: string): void {
+  let tries = 0
+  const look = () => {
+    if (typeof document === 'undefined') return
+    const el = document.getElementById(id)
+    if (el) el.scrollIntoView?.({ block: 'start' })
     else if (++tries < 40) setTimeout(look, 25)
   }
   setTimeout(look, 0)

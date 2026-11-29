@@ -16,6 +16,7 @@ import { brainArrivalsSetting, brainDisclosure, brainFailureReason, brainRunOutc
 import { fmtAgo, fmtTokens } from '@/lib/format'
 import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
 import { BrainBackupSetting } from '@/components/BrainBackupSetting'
+import { BRAIN_SECTION } from '@/components/Pairing'
 
 /** The daily limits offered, in tokens; the default is the middle one. */
 const LIMITS = [100_000, 300_000, 1_000_000]
@@ -40,6 +41,7 @@ export function BrainAutoSetting() {
   const limit = LIMITS.includes(auto.daily_tokens) ? auto.daily_tokens : LIMITS[1]
   return (
     <Section
+      id={BRAIN_SECTION}
       title="2nd Brain"
       aside={
         <span className={`text-[12px] ${auto.enabled ? 'text-accent' : 'text-fg-faint'}`}>

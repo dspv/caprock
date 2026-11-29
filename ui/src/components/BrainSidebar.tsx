@@ -17,14 +17,19 @@
  * then draws nothing until something changes: zero frames at rest, none
  * while the window is hidden. Under it, one quiet line of what it is doing,
  * from the daemon: "Reading acme-api… · 12 of 48", "3 sessions to read",
- * "Up to date · last built 14:02", "Paused", with a thin bar while it
- * builds. Before anything is kept it is the living brain (BrainOrb, `calm`)
- * instead, as the screen's card is.
+ * "Up to date · built 29 Nov, 23:10", "Paused", with a thin bar while it
+ * builds — never cut, wrapping to a second line if it must (owner,
+ * 2026-11-30: "Up to d… · last built 29 Nov …" said nothing). Under that,
+ * the backup (ADR-119) as one quiet link to Settings → 2nd Brain: *Back
+ * up…* while it is off, *Backed up 2 h ago* while it is on. Before anything
+ * is kept it is the living brain (BrainOrb, `calm`) instead, as the
+ * screen's card is.
  *
  * Folded, it is one row: the glyph (a small brain of dots and links,
- * BrainGlyph) and that same mode in words, with the count — what it does
- * now first (owner, 2026-10-15: "what it is doing right now matters more
- * than the numbers"). The chevron folds and unfolds it, remembered in this
+ * BrainGlyph), *2nd Brain* and a mark for the mode — *12/48* while it
+ * builds, a check when up to date, a dot otherwise — with the mode and the
+ * count in words in its tooltip (owner, 2026-11-30: beside the faces the
+ * words were cut to "Up to d…"). The chevron folds and unfolds it, remembered in this
  * browser; unfolding it folds a private module's row below it, and the
  * other way round (lib/sidebarAccordion).
  *
@@ -41,9 +46,8 @@
  *
  * Folded by default (owner, 2026-10-15, translated: "compact but
  * interactive, not grabbing attention"): one quiet row in muted colours — a
- * small static glyph and the mode in words, *2nd Brain · Up to date ·
- * 140*, the figure bare so the row fits whole, or while it builds *Building · 12 of 48* (the session
- * being read of all in reach) over a 2px bar. The glyph is the only thing that
+ * small static glyph, *2nd Brain* and its mark, or while it builds *2nd
+ * Brain 12/48* (the session being read of all in reach) over a 2px bar. The glyph is the only thing that
  * moves, a slow pulse, and only while a read actually runs. The row lights up a
  * little on hover, in place; a click opens the screen; the chevron unfolds
  * the picture upward, so it points up while folded and down while open.
@@ -67,12 +71,13 @@
  * new session leave the glyph for its tab.
  *
  * The faces on the folded row are the agents whose sessions were read in
- * the last 24 hours (readFaces); the one being read now glows softly, and
- * each says so in plain words on hover.
+ * the last 24 hours (readFaces), each with its count of sessions read; the
+ * one being read now glows softly, and each says so in plain words on hover
+ * (*Claude Code: 16 sessions read into 2nd Brain in the last 24 hours*).
  */
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import type { BrainAutoStatus } from '@/lib/api'
-import { brainActivity, brainMode, brainState, buildFigures, clockOrDay, isBuilding, isEntity, useBrainGraph, useBrainLanded, useBrainStatus } from '@/lib/brain'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { api, type BrainAutoStatus, type BrainBackupStatus } from '@/lib/api'
+import { brainActivity, brainBackupLine, brainMode, brainRowMark, brainState, buildFigures, builtWhen, isBuilding, isEntity, useBrainGraph, useBrainLanded, useBrainStatus, type BrainRowMark } from '@/lib/brain'
 import { fmtAgo } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { agentsLine, BRAIN_HEADLINE, BrainHero, faceWords, FreePill, readFaces, useAgentsUsed, type ReadFace } from './BrainAgents'
@@ -128,18 +133,15 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const building = isBuilding(auto)
   // Actually reading right now, not just with sessions queued: the glyph's pulse.
   const reading = active && !!(auto?.reading || auto?.running)
-  // The folded row's words: while it builds, *Building · 12 of 48* (the
-  // session being read of all in reach) over a thin bar; else the name, the
-  // mode and the count — the memories as a bare figure, so the row fits a
-  // narrow sidebar whole (owner-approved mockup, 2026-11-23); the words are
-  // in its tooltip.
+  // The folded row: *2nd Brain* and a mark — while it builds the session
+  // being read of all in reach (*12/48*) over a thin bar, a check when up to
+  // date, a dot otherwise (brainRowMark). The mode and the count in words
+  // are its tooltip: beside the faces, *2nd Brain · Up to date · 140* was cut
+  // to "Up to d…" at the sidebar's 260px (owner, 2026-11-30).
   const notes = status.notes ? `${status.notes} ${status.notes === 1 ? 'note' : 'notes'}` : ''
-  const count = [status.memories > 0 ? String(status.memories) : '', notes].filter(Boolean).join(' · ')
   const countWords = [status.memories > 0 ? `${status.memories} ${status.memories === 1 ? 'memory' : 'memories'}` : '', notes].filter(Boolean).join(' · ')
   const state = brainState(auto, now)
-  const rowText = active
-    ? (state.m > 0 ? `Building · ${state.n} of ${state.m}` : `${mode}…`)
-    : ['2nd Brain', mode, count].filter(Boolean).join(' · ')
+  const mark = brainRowMark(mode, active, state.n, state.m)
   const rowTitle = active ? `${state.word} · ${state.detail}${auto?.reading?.title ? ` — ${auto.reading.title}` : ''}` : ['2nd Brain', mode, countWords].filter(Boolean).join(' · ')
   const banner = status.memories === 0 && !status.notes && !auto?.on
   const go = () => onOpen('#/brain')
@@ -205,7 +207,12 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
           <div className="relative flex h-[30px] min-w-0 shrink-0 items-center gap-1.5 px-1.5" data-brain-row>
             <h2 className="sr-only">2nd Brain</h2>
             <span className={`flex shrink-0 text-fg-faint ${reading ? 'brain-glyph-reading' : ''}`} data-brain-glyph={reading ? 'reading' : 'still'}><BrainGlyph size={14} /></span>
-            <span className="min-w-0 flex-1 truncate text-[12px] text-fg-muted" data-brain-mode title={rowTitle}>{rowText}</span>
+            {/* *2nd Brain* and a mark, never the mode in words: beside the
+              * faces those were cut to "Up to d…" (owner, 2026-11-30). */}
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-fg-muted" data-brain-mode title={rowTitle}>
+              <span className="shrink-0 whitespace-nowrap">2nd Brain</span>
+              <RowMark mark={mark} />
+            </span>
             {faces.length > 0 && <ReadFaces faces={faces} />}
             {chevron}
             {building && state.share !== null && (
@@ -253,6 +260,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
                 />
               )}
               <StatusLine auto={auto} mode={mode} metric={metric} active={active} building={building} count={status.memories} newest={memories[0]?.created_at} now={now} dot={dot} />
+              <BackupLine now={now} count={status.memories} onOpen={onOpen} />
             </div>
           )
         )}
@@ -299,18 +307,24 @@ function StatusLine({ auto, mode, metric, active, building, count, newest, now, 
   const share = f?.share ?? 0
   // Working: the mode, then how far. Up to date: when it last built (the
   // newest read that kept something), else when a memory last landed
-  // ("Up to date · last built 14:02"). Otherwise the mode, then the count.
+  // ("Up to date · built 29 Nov, 23:10"). Otherwise the mode, then the count.
+  // Nothing is cut: the line wraps between its words, to two lines if it
+  // must (owner, 2026-11-30: "Up to d… · last built 29 Nov …").
   const idle = mode === 'Up to date' && count > 0
   const lead = active ? `${mode}…` : mode
   const after = active
     ? (f && f.sessions > 0 ? `${Math.min(f.read + (auto?.reading ? 1 : 0), f.sessions)} of ${f.sessions}` : '')
-    : idle ? (auto?.last_read ? `last built ${clockOrDay(auto.last_read, now)}` : newest ? `updated ${fmtAgo(newest, now)}` : metric) : metric
+    : idle ? (auto?.last_read ? builtWhen(auto.last_read, now) : newest ? `updated ${fmtAgo(newest, now)}` : metric) : metric
   return (
     <div className="grid min-w-0 shrink-0 gap-1 px-1.5" data-brain-status data-brain-sidebar-live={building ? '' : undefined}>
-      <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] leading-snug">
-        {dot}
-        <span className="min-w-0 shrink truncate text-fg" data-brain-mode title={auto?.reading?.title}>{lead}</span>
-        {after && <span className="num min-w-0 shrink-[2] truncate text-[11.5px] text-fg-muted">· {after}</span>}
+      {/* Running text, not a row of boxes: it breaks at the one space after
+        * "Up to date ·", so the when ("built 29 Nov, 23:10", held together)
+        * moves whole to a second line instead of losing its end. */}
+      <p className="min-w-0 text-[12.5px] leading-snug [overflow-wrap:anywhere]" data-brain-status-line>
+        <span className="mr-1.5 inline-flex align-middle">{dot}</span>
+        <span className="text-fg" data-brain-mode title={auto?.reading?.title}>{lead}</span>
+        {after && <span className="text-fg-muted">{' ·'}</span>}
+        {after && <> <span className="num text-[11.5px] text-fg-muted" data-brain-status-after>{after.replace(/ /g, ' ')}</span></>}
       </p>
       {building && (
         <div className="h-[3px] overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-fg-muted)_18%,transparent)]"
@@ -318,6 +332,59 @@ function StatusLine({ auto, mode, metric, active, building, count, newest, now, 
           <div className="brain-live-bar h-full rounded-full bg-accent transition-[width] duration-700 motion-reduce:transition-none" style={{ width: `${Math.round(share * 100)}%` }} />
         </div>
       )}
+    </div>
+  )
+}
+
+/** The folded row's mark after *2nd Brain* (brainRowMark). */
+function RowMark({ mark }: { mark: BrainRowMark }) {
+  switch (mark.kind) {
+    case 'progress':
+      return <span className="num shrink-0 whitespace-nowrap text-[11.5px]" data-brain-row-mark="progress">{mark.text}</span>
+    case 'busy':
+      return <span className="shrink-0" aria-hidden data-brain-row-mark="busy">…</span>
+    case 'ok':
+      return (
+        <svg viewBox="0 0 12 12" className="h-[11px] w-[11px] shrink-0 text-accent/80" aria-hidden data-brain-row-mark="ok">
+          <path d="M2.5 6.4 5 8.8 9.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'warn':
+      return <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-warn" aria-hidden data-brain-row-mark="warn" />
+    default:
+      return <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-fg-faint" aria-hidden data-brain-row-mark="off" />
+  }
+}
+
+/**
+ * The open card's backup line (ADR-119): *Back up…* while it is off, *Backed
+ * up 2 h ago* while it is on — one quiet link to Settings → 2nd Brain, at the
+ * backup (#/settings/brain). Read when the card opens and again when the
+ * count of memories changes (a change is what a backup follows); no poll.
+ * Nothing while the status is unknown, or from a daemon without it.
+ */
+function BackupLine({ now, count, onOpen }: { now: number; count: number; onOpen: (hash: string) => void }) {
+  const [st, setSt] = useState<BrainBackupStatus | null>(null)
+  useEffect(() => {
+    let live = true
+    Promise.resolve()
+      .then(() => api.brainBackup())
+      .then((v) => { if (live) setSt(v) }, () => { /* an older daemon: no line */ })
+    return () => { live = false }
+  }, [count])
+  if (!st) return null
+  const line = brainBackupLine(st, now)
+  const tone = line.tone === 'warn' ? 'text-warn' : line.tone === 'ok' ? 'text-fg-muted' : 'text-fg-faint'
+  return (
+    <div className="px-1.5" data-brain-backup-line={st.on ? 'on' : 'off'}>
+      <button
+        type="button"
+        onClick={own(() => onOpen('#/settings/brain'))}
+        title={st.on ? 'Encrypted cloud backup of 2nd Brain: open its settings' : 'Back up 2nd Brain to the cloud, encrypted: open its settings'}
+        className={`text-left text-[11.5px] leading-snug hover:text-fg hover:underline ${tone}`}
+      >
+        {line.text}
+      </button>
     </div>
   )
 }
