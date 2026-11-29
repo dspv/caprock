@@ -32,6 +32,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPairedDevice, type BrainNode } from '@/lib/api'
 import { McpConnectRow } from '@/components/McpConnect'
+import { BrainShareLine } from '@/components/BrainShare'
 import { BRAIN_TAGLINE, isBuilding, isEntity, KIND_COLOR, KIND_LABEL, openBrainCapture, useBrainGraph, useBrainStatus } from '@/lib/brain'
 import { matchRanges } from '@/lib/brainsearch'
 import { fmtAgo } from '@/lib/format'
@@ -147,6 +148,7 @@ export function BrainScreen({ node }: { node?: number }) {
             <BrainGlyph size={20} className="shrink-0 text-accent" /> 2nd Brain
           </h1>
           <p className="text-[13px] text-fg-muted" data-brain-tagline>{BRAIN_TAGLINE}</p>
+          <BrainShareLine />
         </div>
         {owner && <button type="button" onClick={() => setVaultsOpen(true)}
           className="h-[30px] rounded-[7px] border border-border px-2.5 text-[12.5px] text-fg-muted hover:text-fg">Import from Obsidian…</button>}

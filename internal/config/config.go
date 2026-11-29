@@ -77,6 +77,15 @@ type Config struct {
 	// that computer's page opens with them missing (ADR-113); on unless
 	// turned off. Off, each is a click on that page.
 	CarrySignIns *bool `json:"carry_sign_ins,omitempty"`
+	// BrainShare makes 2nd Brain one memory across the user's own linked
+	// computers (ADR-118): this computer's memories go to its home, or, on
+	// the home, the home's go to the computers it links, through the link.
+	// On unless turned off; off on either side, nothing moves between them.
+	BrainShare *bool `json:"brain_share,omitempty"`
+	// BrainHome is the device id (devices.json) of the computer this one
+	// takes as its brain's home when several reach it; "" is the first
+	// allowed of them.
+	BrainHome string `json:"brain_home,omitempty"`
 	// RetentionDays prunes events older than this many days (0 = keep forever).
 	// The database grows ~1 KB per event; set this if you run Caprock constantly.
 	RetentionDays int `json:"retention_days"`
@@ -786,6 +795,10 @@ func (c Config) MorningSummaryOn() bool { return c.MorningSummary != nil && *c.M
 // CarrySignInsOn reports whether Git and forge sign-ins are brought to a
 // linked computer by themselves; on unless turned off (ADR-113).
 func (c Config) CarrySignInsOn() bool { return c.CarrySignIns == nil || *c.CarrySignIns }
+
+// BrainShareOn reports whether 2nd Brain is shared with the user's other
+// linked computers (ADR-118); on unless turned off.
+func (c Config) BrainShareOn() bool { return c.BrainShare == nil || *c.BrainShare }
 
 // CompressToolOutputOn reports whether older tool payloads are compressed
 // while idle; off unless turned on (ADR-093).

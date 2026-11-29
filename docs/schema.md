@@ -212,6 +212,17 @@ it left alone and the last error. The files themselves are not listed; each
 carries its own marker. See
 [the contract](../.ai/03-contracts.md#2nd-brain-copies-ddl-migration-0101).
 
+## One 2nd Brain across computers
+
+Migration 0102 adds `brain_nodes.uid` — a node's id on every computer — and
+`brain_nodes.origin`, the 2nd Brain id of the computer a memory came from
+(`''` for this one), and keeps this brain's own id in `meta.brain_sync_id`.
+`brain_changes`, kept by triggers on `brain_nodes` and `brain_edges`, holds
+each live node's newest change and one row per deleted memory;
+`brain_sync_peers` records, per other brain, how far its changes have been
+taken in, when it was last heard and how many memories came from it. See
+[the contract](../.ai/03-contracts.md#2nd-brain-across-computers-ddl-migration-0102).
+
 ## Compatibility
 
 The column sets are a contract. A new column is added at the end of a table; a

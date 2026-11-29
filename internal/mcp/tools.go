@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dspv/caprock/internal/store"
@@ -41,7 +42,78 @@ const (
 // the server in: the repository a tool means when it is not given one.
 func Tools(c *Client, cwd string) []Tool {
 	t := &tools{c: c, cwd: cwd, now: time.Now, parents: ancestors}
-	return t.list()
+	list := t.list()
+	for i := range list {
+		if brainTools[list[i].Name] {
+			list[i].Call = t.withHome(list[i].Call)
+		}
+	}
+	return list
+}
+
+// brainTools answer from 2nd Brain; on a computer whose brain's home is
+// another (ADR-118) each answer says so.
+var brainTools = map[string]bool{"search_memories": true, "current_decisions": true, "get_memory": true, "memory_topics": true, "next_session_handoff": true}
+
+// homeCache is how long the server keeps the brain's home's state.
+const homeCache = time.Minute
+
+// brainHomeNote is the home's state as a tool answer carries it.
+type brainHomeNote struct {
+	Name       string `json:"name"`
+	LastSynced string `json:"last_synced,omitempty"`
+	Offline    bool   `json:"offline"`
+	Note       string `json:"note"`
+}
+
+// homeNote is what a brain tool's answer says of the home: nil on the home
+// itself, on a computer no other reaches, with sharing off, or when the
+// daemon cannot say.
+func (t *tools) homeNote(ctx context.Context) *brainHomeNote {
+	t.homeMu.Lock()
+	defer t.homeMu.Unlock()
+	if !t.homeAt.IsZero() && t.now().Sub(t.homeAt) < homeCache {
+		return t.home
+	}
+	var st struct {
+		On   bool `json:"on"`
+		Home *struct {
+			Name      string `json:"name"`
+			LastHeard int64  `json:"last_heard"`
+			Stale     bool   `json:"stale"`
+		} `json:"home"`
+	}
+	t.homeAt, t.home = t.now(), nil
+	if err := t.c.get(ctx, "/v1/brain/sync", nil, &st); err != nil || !st.On || st.Home == nil {
+		return nil
+	}
+	h := &brainHomeNote{Name: st.Home.Name, LastSynced: when(st.Home.LastHeard), Offline: st.Home.Stale}
+	switch {
+	case st.Home.LastHeard == 0:
+		h.Note = "2nd Brain's home is " + h.Name + ", which has not reached this computer yet: these answers are from this computer's memories alone."
+	case h.Offline:
+		h.Note = "2nd Brain's home, " + h.Name + ", is offline: these answers are from this computer's copy as of " + h.LastSynced + ", plus what was learned here since."
+	default:
+		h.Note = "One 2nd Brain across the user's computers: this computer holds a copy of " + h.Name + "'s, synced " + h.LastSynced + "."
+	}
+	t.home = h
+	return h
+}
+
+// withHome adds the home's state to a brain tool's answer on a reader.
+func (t *tools) withHome(call func(context.Context, json.RawMessage) (any, error)) func(context.Context, json.RawMessage) (any, error) {
+	return func(ctx context.Context, args json.RawMessage) (any, error) {
+		out, err := call(ctx, args)
+		if err != nil {
+			return out, err
+		}
+		if m, ok := out.(map[string]any); ok {
+			if h := t.homeNote(ctx); h != nil {
+				m["brain_home"] = h
+			}
+		}
+		return out, nil
+	}
 }
 
 type tools struct {
@@ -51,6 +123,10 @@ type tools struct {
 	// parents is the processes above the server, nearest first: whoami
 	// matches them against the sessions' agent pids.
 	parents func() []int
+
+	homeMu sync.Mutex
+	homeAt time.Time
+	home   *brainHomeNote
 }
 
 // --- schema helpers ---

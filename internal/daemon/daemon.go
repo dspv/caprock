@@ -349,6 +349,8 @@ type Daemon struct {
 	remoteHost *remote.Host
 	// machines are the other computers this one reaches (ADR-067).
 	machines *machinesAdapter
+	// brainShare is one 2nd Brain across computers (ADR-118).
+	brainShare *brainShare
 	// join is join keys, both sides (ADR-108).
 	join *joinAdapter
 	// orders is a ready server bought from Caprock (ADR-114, serverorder.go).
@@ -829,6 +831,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.join.clearServerScripts()
 	defer d.join.close()
 	d.orders = newOrderAdapter(d)
+	// One 2nd Brain across the user's computers (ADR-118): a round with
+	// each computer this one links, every few minutes.
+	d.brainShare = d.newBrainShare()
+	d.goBg(func() { d.brainShare.home.Run(ctx) })
 	d.orders.resume()
 	defer d.orders.close()
 	d.talks = newTalksAdapter(d)
@@ -885,7 +891,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		Browsers: &browser.Opener{
 			Env: func() []string { return userenv.Environ(d.log) },
 		},
-		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
+		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
 		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
 		TLDR:              d.newTLDRRunner(),
@@ -2021,6 +2027,7 @@ func (a *settingsAdapter) Get() api.Settings {
 	out.MorningSummaryLastError, out.MorningSummaryLastMs = a.d.morningState.get()
 	out.CompressToolOutput = c.CompressToolOutputOn()
 	out.CarrySignIns = c.CarrySignInsOn()
+	out.BrainShare = c.BrainShareOn()
 	return out
 }
 
@@ -2125,6 +2132,10 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// Bring sign-ins: written only once someone switches it (ADR-113).
 	if bring := in.CarrySignIns; a.d.opt.Config.CarrySignIns != nil || bring != a.d.opt.Config.CarrySignInsOn() {
 		a.d.opt.Config.CarrySignIns = &bring
+	}
+	// One 2nd Brain across my computers: the same (ADR-118).
+	if share := in.BrainShare; a.d.opt.Config.BrainShare != nil || share != a.d.opt.Config.BrainShareOn() {
+		a.d.opt.Config.BrainShare = &share
 	}
 	notifyApproval, notifyFinished := in.NotifyApproval, in.NotifyFinished
 	a.d.opt.Config.NotifyApproval = &notifyApproval

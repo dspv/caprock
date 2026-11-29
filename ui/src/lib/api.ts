@@ -1346,6 +1346,8 @@ export interface Settings {
   compress_tool_output?: boolean
   /** Bring Git and GitHub/GitLab sign-ins to computers linked here, by themselves (ADR-113); on unless turned off. */
   carry_sign_ins?: boolean
+  /** One 2nd Brain across my computers (ADR-118); on unless turned off. */
+  brain_share?: boolean
   /** The desktop app's OS notifications, apart from Telegram's (WP-09):
    *  approval (every "Needs you") on unless turned off. finished is no longer
    *  read: a Done turn raises no OS notification. */
@@ -1984,6 +1986,28 @@ export interface McpAgents {
   unstable?: string
   agents: McpAgent[]
 }
+/** One 2nd Brain across the user's computers (ADR-118; GET /v1/brain/sync). */
+export interface BrainSyncStatus {
+  on: boolean
+  self: { id: string; name: string }
+  /** This computer's home, when another computer reaches it. */
+  home?: { device: string; name: string; last_heard?: number; stale: boolean; memories: number; picked: boolean }
+  /** The computers that reach this one; any may be the home. */
+  homes: { device: string; name: string }[]
+  /** The computers this one links: the home's side. */
+  readers: {
+    machine: string
+    name: string
+    peer?: string
+    state: 'sharing' | 'off' | 'other_home' | 'old' | 'offline' | 'error'
+    home_name?: string
+    error?: string
+    last_ok?: number
+    sent: number
+    taken: number
+  }[]
+}
+
 export interface BrainStatus {
   notes?: number
   memories: number
@@ -3237,6 +3261,12 @@ export const api = {
   writeBrainCopy: (id: number) => post<{ copy: BrainCopy; result: BrainCopyResult }>(`/v1/brain/copies/${id}/write`, {}),
   removeBrainCopy: (id: number) => post<{ removed: number; kept: BrainCopyKept[] }>(`/v1/brain/copies/${id}`, {}, 'DELETE'),
   brainStatus: () => get<BrainStatus>('/v1/brain/status'),
+  /** One 2nd Brain across the user's computers (ADR-118): this computer's home and the computers it shares with. */
+  brainSync: () => get<BrainSyncStatus>('/v1/brain/sync'),
+  /** Pick the computer this one takes as its brain's home; '' is the first allowed. */
+  setBrainHome: (device: string) => post<BrainSyncStatus>('/v1/brain/sync/home', { device }, 'PUT'),
+  /** A round with every computer this one links, now. */
+  brainSyncNow: () => post<BrainSyncStatus>('/v1/brain/sync/now', {}),
   /** What the reads spent over the last `days` local days (1–90). */
   brainSpend: (days = 14) => get<BrainSpend>(`/v1/brain/spend?days=${days}`),
   mcpAgents: () => get<McpAgents>('/v1/mcp/agents'),

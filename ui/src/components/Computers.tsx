@@ -49,6 +49,7 @@ import { live } from '@/lib/live'
 import { latestByComputer, secretNames, secretsApi, type SecretArrival } from '@/lib/secretshare'
 import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
+import { BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
 import { Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
@@ -229,7 +230,7 @@ export function Computers() {
           </div>
           {info && <RelayInfo remote={pair.data?.remote} />}
           {role === 'main'
-            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /></>
+            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /><BrainShareToggle /></>
             : (
               <SetupChecklist
                 link={<LinkStep remote={pair.data?.remote} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
@@ -237,6 +238,7 @@ export function Computers() {
                 fallback={<SecondarySteps remote={pair.data?.remote} devices={pair.data?.devices} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
               />
             )}
+          {role !== 'main' && <BrainShareToggle />}
         </div>
       </div>
     </Section>

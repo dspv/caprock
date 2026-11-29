@@ -79,6 +79,24 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — unreleased: one 2nd Brain across the user's computers (ADR-118)
+
+The computer that linked the others is the brain's home; every 3 minutes
+it posts `POST /v1/brain/sync` to each computer it links through the
+existing link, sending its changes and taking theirs (`internal/brainsync`).
+Every node has a `uid`; `brain_changes` (triggers, migration 0102) is the
+ordered log and the queue; each side keeps the other's cursor in
+`brain_sync_peers`. Readers answer recall, the handoff and the MCP tools
+from their own copy (the tools add `brain_home`, offline after 10 min).
+Settings → Computers → *One 2nd Brain across my computers* (on); the 2nd
+Brain screen's *Home: …* / *Also learning from: …* line. Proven by unit
+tests (fake link, offline queue, lost answer, recall under 150 ms during a
+1,200-memory round) and by the two-daemon smoke through a relay.
+
+**Open:** not run between two real computers; an unlink does not carry;
+the relay cost of a round every 3 minutes is an estimate until the
+`traffic` counters are read on a real pair.
+
 ### 2026-11-29 — unreleased: 2nd Brain reaches every agent (ADR-115)
 
 Each agent Caprock starts gets the 2nd Brain preamble and the `caprock` MCP

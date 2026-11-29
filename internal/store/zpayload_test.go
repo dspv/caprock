@@ -513,7 +513,13 @@ func TestMigration0080IsTheFence(t *testing.T) {
 	if _, err := st.DB().Exec(`ALTER TABLE session_exits DROP COLUMN unexpected`); err != nil { // 0086
 		t.Fatal(err)
 	}
-	for _, q := range []string{ // 0091, whose triggers name the column
+	for _, q := range []string{
+		// 0102, first: its triggers name columns the others drop
+		`DROP TRIGGER brain_changes_insert`, `DROP TRIGGER brain_changes_update`, `DROP TRIGGER brain_changes_delete`,
+		`DROP TRIGGER brain_changes_edge`, `DROP INDEX idx_brain_nodes_uid`, `ALTER TABLE brain_nodes DROP COLUMN uid`,
+		`ALTER TABLE brain_nodes DROP COLUMN origin`, `DROP TABLE brain_changes`, `DROP TABLE brain_sync_peers`,
+		`DELETE FROM meta WHERE k = 'brain_sync_id'`,
+		// 0091, whose triggers name the column
 		`DROP TRIGGER events_gen_update`, `DROP TRIGGER events_gen_delete`, `ALTER TABLE session_gen DROP COLUMN calls_gen`,
 		// 0092
 		`DROP INDEX idx_brain_runs_reader`, `ALTER TABLE brain_runs DROP COLUMN reader`, `ALTER TABLE brain_runs DROP COLUMN no_usage`,

@@ -147,6 +147,51 @@ func TestLaptopDrivesTheHomeMachine(t *testing.T) {
 	}
 	t.Logf("paired and allowed after %v", time.Since(started).Round(time.Millisecond))
 
+	// One 2nd Brain across the two (ADR-118): the laptop linked home, so the
+	// laptop is the brain's home. A memory made on each reaches the other on
+	// one round, and home names the laptop as its home.
+	post(t, lBase+"/v1/brain/nodes", `{"title":"Laptop decided VoxDei ships on Fridays","kind":"decision"}`)
+	post(t, hBase+"/v1/brain/nodes", `{"title":"Home found the PC build needs CGO off","kind":"finding"}`)
+	var round struct {
+		Readers []struct {
+			Machine string `json:"machine"`
+			State   string `json:"state"`
+			Sent    int    `json:"sent"`
+			Taken   int    `json:"taken"`
+		} `json:"readers"`
+	}
+	if code := callJSON(t, "POST", lBase+"/v1/brain/sync/now", `{}`, &round); code != 200 || len(round.Readers) != 1 ||
+		round.Readers[0].State != "sharing" || round.Readers[0].Sent < 1 || round.Readers[0].Taken < 1 {
+		t.Fatalf("2nd Brain round: %d %+v\n%s", code, round, logs())
+	}
+	hasTitle := func(base, title string) bool {
+		var g struct {
+			Nodes []struct {
+				Title string `json:"title"`
+			} `json:"nodes"`
+		}
+		callJSON(t, "GET", base+"/v1/brain?q="+urlQuery(title), "", &g)
+		for _, n := range g.Nodes {
+			if n.Title == title {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasTitle(hBase, "Laptop decided VoxDei ships on Fridays") || !hasTitle(lBase, "Home found the PC build needs CGO off") {
+		t.Fatalf("the two brains are not one after a round\n%s", logs())
+	}
+	var homeSees struct {
+		Home *struct {
+			Name  string `json:"name"`
+			Stale bool   `json:"stale"`
+		} `json:"home"`
+	}
+	if code := callJSON(t, "GET", hBase+"/v1/brain/sync", "", &homeSees); code != 200 || homeSees.Home == nil || homeSees.Home.Stale {
+		t.Fatalf("home does not name its brain's home: %d %+v", code, homeSees.Home)
+	}
+	t.Logf("2nd Brain shared after %v", time.Since(started).Round(time.Millisecond))
+
 	// The one list: home answers, with nothing running yet.
 	if got := machineSessionsOf(t, lBase, mid); got.Status != "online" || string(got.Sessions) != "[]" {
 		t.Fatalf("home's sessions before a start: %+v (%s)", got, got.Sessions)

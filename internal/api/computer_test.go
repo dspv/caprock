@@ -40,6 +40,8 @@ var computerMayAlso = map[string]bool{
 	"POST /v1/secrets/receive": true,
 	// Git and forge sign-ins the owner's other computer brought (ADR-113).
 	"POST /v1/setup/carry": true, "POST /v1/setup/carry/remove": true,
+	// One 2nd Brain across the owner's computers: the home's round (ADR-118).
+	"POST /v1/brain/sync": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
 	"GET /v1/telegram/hub": true, "POST /v1/telegram/hub/messages": true, "GET /v1/telegram/hub/presses": true,
 	"POST /v1/telegram/hub/results": true, "POST /v1/telegram/hub/handover": true,
@@ -58,6 +60,8 @@ var neverAComputer = []string{
 	"GET /v1/machines/secrets", "POST /v1/machines/{id}/secrets", "GET /v1/secrets/received",
 	// Bringing sign-ins (ADR-113): the sending side is the machine's own.
 	"GET /v1/machines/{id}/carry", "POST /v1/machines/{id}/carry", "POST /v1/machines/{id}/carry/remove",
+	// The brain's home is this computer's own pick (ADR-118).
+	"PUT /v1/brain/sync/home", "POST /v1/brain/sync/now",
 	// Join keys (ADR-108): a computer that could mint one could add controllers here.
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
 	// A server's setup script holds a join key (ADR-109).
@@ -436,6 +440,31 @@ func TestAComputersTokenIsBoundToItsKey(t *testing.T) {
 	for _, d := range saved {
 		if d.ID == mac.ID && d.Key != "key-A" {
 			t.Fatalf("devices.json holds key %q, want key-A", d.Key)
+		}
+	}
+}
+
+// POST /v1/brain/sync answers a computer allowed here and nobody else: not
+// this machine's own clients, not a phone (ADR-118).
+func TestBrainSyncOnlyFromAComputer(t *testing.T) {
+	s, ps, _, _ := pairedPhones(t, Deps{})
+	allowed := pairedComputer(t, ps, "MacBook", true)
+	for _, tc := range []struct {
+		name string
+		r    *http.Request
+		want int
+	}{
+		{"loopback", httptest.NewRequest(http.MethodPost, "/v1/brain/sync", strings.NewReader(`{}`)), http.StatusForbidden},
+		{"computer, no sharing in this build", phoneRequest("POST /v1/brain/sync", allowed.Token), http.StatusNotImplemented},
+	} {
+		if tc.name == "loopback" {
+			tc.r.RemoteAddr, tc.r.Host = "127.0.0.1:5000", "127.0.0.1:22776"
+		}
+		tc.r.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, tc.r)
+		if rec.Code != tc.want {
+			t.Errorf("%s: %d, want %d (%s)", tc.name, rec.Code, tc.want, rec.Body.String())
 		}
 	}
 }

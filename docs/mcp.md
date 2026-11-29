@@ -233,6 +233,13 @@ same few lines at its start (and again after `/clear` or a compaction), and a
 Codex or Grok session Caprock starts gets them with its instructions. Turning
 off *Memory between sessions* in Settings stops them.
 
+**On a computer whose brain lives on another.** With *One 2nd Brain across
+my computers* on, a computer you linked from your laptop holds a copy of the
+laptop's 2nd Brain and answers the brain tools from it. Their answers then
+carry `brain_home` — the home's `name`, `last_synced`, `offline` and a `note`
+— so the agent knows whose memories it reads and, when the home has been
+offline for over 10 minutes, that they are as of the last sync.
+
 **Close matches are marked.** A search tolerates typos, so a word 2nd Brain
 does not hold still finds its near spellings — `werk` finds memories about
 `work`. Each memory says whether it matched exactly or close, and which words,

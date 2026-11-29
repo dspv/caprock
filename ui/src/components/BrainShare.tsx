@@ -1,0 +1,96 @@
+/**
+ * One 2nd Brain across the user's computers (ADR-118). The computer that
+ * linked the others is the brain's home; the others are readers that keep a
+ * copy and send back what their sessions learned, through the link.
+ *
+ * - `BrainShareLine`: one line under 2nd Brain's tagline — *Home: MacBook*
+ *   on a reader, *Also learning from: PC1, server* on the home.
+ * - `BrainShareToggle`: Settings → Computers, the switch that names what
+ *   moves (rule 4), and the home's pick when more than one computer reaches
+ *   this one.
+ */
+import { useState } from 'react'
+import { api, errText, isPairedDevice, type BrainSyncStatus } from '@/lib/api'
+import { useApi } from '@/lib/useApi'
+import { useNow } from '@/lib/useNow'
+import { fmtAgo } from '@/lib/format'
+import { Toggle } from './SettingsParts'
+
+/** The line's words, or '' for nothing to say. */
+export function brainShareLine(st: BrainSyncStatus | undefined, now: number): string {
+  if (!st?.on) return ''
+  if (st.home) {
+    const h = st.home
+    if (!h.last_heard) return `Home: ${h.name} · not reached yet, this computer's memories only`
+    if (h.stale) return `Home: ${h.name} · offline, answering from this computer's copy (synced ${fmtAgo(h.last_heard, now)})`
+    return `Home: ${h.name} · synced ${fmtAgo(h.last_heard, now)}`
+  }
+  const names = st.readers.filter((r) => r.state === 'sharing').map((r) => r.name)
+  if (names.length === 0) return ''
+  return `Also learning from: ${names.join(', ')}`
+}
+
+export function BrainShareLine() {
+  const owner = !isPairedDevice()
+  const st = useApi(() => api.brainSync(), [], { active: owner, intervalMs: 60_000 })
+  const now = useNow(30_000)
+  const line = owner ? brainShareLine(st.data, now) : ''
+  if (!line) return null
+  return <p className="text-[12.5px] text-fg-muted" data-brain-share-line>{line}</p>
+}
+
+export function BrainShareToggle() {
+  const cfg = useApi(() => api.settings(), [], { live: false })
+  const st = useApi(() => api.brainSync(), [], { live: false })
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const [error, setError] = useState('')
+  if (!cfg.data) return null
+  const on = picked ?? cfg.data.brain_share !== false
+  const set = async (v: boolean) => {
+    setError('')
+    setPicked(v)
+    try {
+      await api.saveSettings({ brain_share: v } as Parameters<typeof api.saveSettings>[0])
+      cfg.refresh()
+      st.refresh()
+    } catch (e) {
+      setPicked(null)
+      setError(errText(e))
+    }
+  }
+  const homes = st.data?.homes ?? []
+  const pickHome = async (device: string) => {
+    setError('')
+    try {
+      await api.setBrainHome(device)
+      st.refresh()
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+  return (
+    <div className="grid gap-1" data-brain-share-toggle>
+      <Toggle
+        keep
+        checked={on}
+        onChange={(v) => void set(v)}
+        label="One 2nd Brain across my computers"
+        hint={<>The computer that linked the others keeps the brain; each linked computer gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce, through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. Off on either computer, nothing moves between them.</>}
+      />
+      {on && homes.length > 1 && (
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-fg-muted" data-brain-home-pick>
+          This computer&apos;s brain lives on
+          <select
+            className="h-[28px] rounded-[6px] border border-border bg-panel px-1.5 text-fg"
+            value={st.data?.home?.picked ? st.data.home.device : ''}
+            onChange={(e) => void pickHome(e.target.value)}
+          >
+            <option value="">{homes[0]!.name} (the first linked)</option>
+            {homes.slice(1).map((h) => <option key={h.device} value={h.device}>{h.name}</option>)}
+          </select>
+        </label>
+      )}
+      {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
+    </div>
+  )
+}
