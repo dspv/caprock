@@ -108,50 +108,57 @@ func TestAdviseReadsOnlyTheLastWeek(t *testing.T) {
 	}
 }
 
-// The banner's thresholds: three episodes in a day, or half an hour short.
-func TestSuggestNeedsRepeatedShortMemoryInTheLastDay(t *testing.T) {
-	quiet := week(2, func(int, time.Time) LoadBucket { return LoadBucket{Minutes: 10, Agents: 5, AgentBytes: 12 * gib} })
-	if ok, why := Suggest(quiet, adviceNow, "Mac"); ok || why != "" {
+// The banner's threshold: memory short on 3 or more of the last 7 days.
+func TestSuggestNeedsShortMemoryOnThreeOfTheLastSevenDays(t *testing.T) {
+	quiet := week(7, func(int, time.Time) LoadBucket { return LoadBucket{Minutes: 10, Agents: 5, AgentBytes: 12 * gib} })
+	if ok, why := Suggest(quiet, adviceNow); ok || why != "" {
 		t.Fatalf("quiet: %v %q", ok, why)
 	}
-	episodes := func(n int, short int) []LoadBucket {
-		return week(1, func(i int, at time.Time) LoadBucket {
+	// One episode of `short` minutes on each of the first n of the last
+	// seven days.
+	days := func(n, short int) []LoadBucket {
+		return week(7, func(i int, at time.Time) LoadBucket {
 			b := LoadBucket{Minutes: 10, Agents: 7, AgentBytes: 13 * gib}
-			if i%20 == 5 && i/20 < n {
+			if i%144 == 72 && i/144 < n {
 				b.Short = short
 			}
 			return b
 		})
 	}
-	if ok, _ := Suggest(episodes(2, 3), adviceNow, "Mac"); ok {
-		t.Fatal("two episodes, six minutes: suggested")
+	if ok, _ := Suggest(days(2, 10), adviceNow); ok {
+		t.Fatal("two days: suggested")
 	}
-	ok, why := Suggest(episodes(3, 2), adviceNow, "Mac")
-	if !ok || why != "This Mac ran short of memory 3 times in the last day, with up to 7 agents running." {
+	ok, why := Suggest(days(3, 2), adviceNow)
+	if !ok || why != "Memory ran short on 3 of the last 7 days." {
 		t.Fatalf("three: %v %q", ok, why)
 	}
-	// One short minute per bucket is not an episode, however many.
-	if ok, _ := Suggest(episodes(6, 1), adviceNow, "Mac"); ok {
+	if n := ShortDays(days(4, 2), adviceNow); n != 4 {
+		t.Fatalf("four days: %d", n)
+	}
+	if _, why := Suggest(days(7, 5), adviceNow); why != "Memory ran short on 7 of the last 7 days." {
+		t.Fatalf("seven: %q", why)
+	}
+	// One short minute per bucket is not an episode, however many days.
+	if ok, _ := Suggest(days(7, 1), adviceNow); ok {
 		t.Fatal("single short minutes: suggested")
 	}
-	// One long stall: half an hour short in a row is one episode, enough.
-	long := week(1, func(i int, at time.Time) LoadBucket {
-		b := LoadBucket{Minutes: 10, Agents: 1, AgentBytes: 3 * gib}
-		if i >= 40 && i < 43 {
-			b.Short = 10
+	// Many episodes on one day are one day.
+	oneDay := week(1, func(i int, at time.Time) LoadBucket {
+		b := LoadBucket{Minutes: 10, Agents: 7}
+		if i%20 == 5 {
+			b.Short = 5
 		}
 		return b
 	})
-	ok, why = Suggest(long, adviceNow, "computer")
-	if !ok || why != "This computer ran short of memory for 30 minutes in the last day." {
-		t.Fatalf("long: %v %q", ok, why)
+	if ok, _ := Suggest(oneDay, adviceNow); ok || ShortDays(oneDay, adviceNow) != 1 {
+		t.Fatal("one bad day: suggested")
 	}
-	// Short two days ago, quiet since: no.
-	old := episodes(5, 5)
+	// Short eight or more days ago: not counted.
+	old := days(5, 5)
 	for i := range old {
-		old[i].At -= (36 * time.Hour).Milliseconds()
+		old[i].At -= (8 * 24 * time.Hour).Milliseconds()
 	}
-	if ok, _ := Suggest(old, adviceNow, "Mac"); ok {
+	if ok, _ := Suggest(old, adviceNow); ok {
 		t.Fatal("old episodes: suggested")
 	}
 }

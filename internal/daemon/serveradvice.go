@@ -16,12 +16,14 @@ import (
 // Which ready server fits this computer, and whether to suggest one
 // (GET /v1/machines/server-advice; ADR-114, amended 2026-11-29): the advice
 // is serverorder.Advise over this computer's load history (loadlog.go); the
-// banner's yes is serverorder.Suggest over its last day, and only when
+// banner's yes is serverorder.Suggest over its last week (memory short on 3
+// or more of the last 7 days), and only when
 //
 //   - Settings → Computers → *Suggest a ready server when this Mac is
 //     overloaded* is on (it is unless turned off),
-//   - its *Not now* was not pressed in the last 14 days (the prompt
-//     ReadyServerLater, kept with the dashboard's other answers),
+//   - its *Not now* was not pressed in the last 14 days, nor *Remind me
+//     later* in the last 3 (the prompts ReadyServerLater and
+//     ReadyServerSoon, kept with the dashboard's other answers),
 //   - no computer is linked here and no ready server is on its way, and
 //   - caprock.dev says ready servers are on sale (serverorder.OnSale).
 //
@@ -34,11 +36,14 @@ import (
 // asks on its own; everything else is read on this computer and stays here.
 // The rule-4 sentence for this call is pending the owner's wording.
 
-// ReadyServerLater is the prompt *Not now* records (ui/src/lib/prompts.ts),
-// and suggestQuiet how long it keeps the banner away.
+// ReadyServerLater is the prompt *Not now* records and ReadyServerSoon the
+// one *Remind me later* records (ui/src/lib/prompts.ts); suggestQuiet and
+// suggestSoon how long each keeps the banner away.
 const (
 	ReadyServerLater = "ready-server-later"
+	ReadyServerSoon  = "ready-server-soon"
 	suggestQuiet     = 14 * 24 * time.Hour
+	suggestSoon      = 3 * 24 * time.Hour
 )
 
 // SaleFile keeps caprock.dev's last answer on whether ready servers are on
@@ -56,13 +61,14 @@ type saleAnswer struct {
 }
 
 // suggestGate is everything but the load and the sale that must hold for the
-// banner: the switch on, Not now not pressed within suggestQuiet, no computer
-// linked and no order on its way.
-func suggestGate(on bool, laterMs int64, linked, ordering int, now time.Time) bool {
+// banner: the switch on, Not now not pressed within suggestQuiet nor Remind
+// me later within suggestSoon, no computer linked and no order on its way.
+func suggestGate(on bool, laterMs, soonMs int64, linked, ordering int, now time.Time) bool {
 	if !on || linked > 0 || ordering > 0 {
 		return false
 	}
-	return laterMs <= 0 || now.Sub(time.UnixMilli(laterMs)) >= suggestQuiet
+	quiet := func(ms int64, d time.Duration) bool { return ms > 0 && now.Sub(time.UnixMilli(ms)) < d }
+	return !quiet(laterMs, suggestQuiet) && !quiet(soonMs, suggestSoon)
 }
 
 // adviceHere is what the reasons call this computer.
@@ -89,14 +95,14 @@ func (a *orderAdapter) gateOpen(now time.Time) bool {
 			}
 		}
 	}
-	return suggestGate(cfg.SuggestReadyServerOn(), cfg.Prompts[ReadyServerLater], len(a.d.machines.List()), ordering, now)
+	return suggestGate(cfg.SuggestReadyServerOn(), cfg.Prompts[ReadyServerLater], cfg.Prompts[ReadyServerSoon], len(a.d.machines.List()), ordering, now)
 }
 
 // advise is ServerAdvice over the given load and gate: the sale is asked
 // only when the load and the gate both say the banner would show.
 func (a *orderAdapter) advise(ctx context.Context, now time.Time, here string, buckets []serverorder.LoadBucket, gate func(time.Time) bool) api.ServerAdvice {
 	out := api.ServerAdvice{Advice: serverorder.Advise(buckets, now, here)}
-	ok, why := serverorder.Suggest(buckets, now, here)
+	ok, why := serverorder.Suggest(buckets, now)
 	if !ok || !gate(now) || !a.onSale(ctx, now) {
 		return out
 	}

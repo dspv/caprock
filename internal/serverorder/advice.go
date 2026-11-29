@@ -54,13 +54,12 @@ const (
 	// two in ten minutes is a computer that stays short.
 	shortBucket = 2
 
-	// The banner (Suggest): in the last suggestWindow, suggestEpisodes
-	// episodes or suggestMinutes short minutes in all. Chosen: three times
-	// in a day is "repeatedly", and half an hour short is one long stall
-	// that counts as much.
-	suggestWindow   = 24 * time.Hour
-	suggestEpisodes = 3
-	suggestMinutes  = 30
+	// The banner (Suggest): memory ran short, at least one episode, on
+	// suggestDays or more of the last suggestWindow, counted as 24-hour days
+	// back from now. Chosen (owner approved 2026-11-29): one bad day is a
+	// big build, three days in a week is a computer that is too small.
+	suggestWindow = 7
+	suggestDays   = 3
 
 	// The 48 GB server is recommended when the agents' peak with headroom
 	// is over agentRoom24 (a 24 GB server less about 4 GiB for the system,
@@ -259,20 +258,29 @@ func reason(s LoadStats, big bool, here string) string {
 	return line + ": 24 GB holds that with room to spare."
 }
 
-// Suggest says whether this computer was overloaded enough in the last day
-// to suggest a ready server, and the measured reason in words; here names
-// the computer, as in Advise.
-func Suggest(buckets []LoadBucket, now time.Time, here string) (bool, string) {
-	s := Stats(buckets, now.Add(-suggestWindow), now)
-	if s.ShortTimes < suggestEpisodes && s.ShortMinutes < suggestMinutes {
+// Suggest says whether this computer was overloaded enough in the last week
+// to suggest a ready server, and the measured reason in words: "Memory ran
+// short on 4 of the last 7 days."
+func Suggest(buckets []LoadBucket, now time.Time) (bool, string) {
+	n := ShortDays(buckets, now)
+	if n < suggestDays {
 		return false, ""
 	}
-	short := fmt.Sprintf("ran short of memory %s in the last day", times(s.ShortTimes))
-	if s.ShortTimes < suggestEpisodes {
-		short = fmt.Sprintf("ran short of memory for %s in the last day", plural(s.ShortMinutes, "minute"))
+	return true, fmt.Sprintf("Memory ran short on %d of the last %d days.", n, suggestWindow)
+}
+
+// ShortDays is on how many of the last suggestWindow days, each the 24 hours
+// ending a whole number of days before now, memory ran short at least once:
+// a bucket with shortBucket or more short minutes.
+func ShortDays(buckets []LoadBucket, now time.Time) int {
+	day := (24 * time.Hour).Milliseconds()
+	end := now.UnixMilli()
+	seen := map[int64]bool{}
+	for _, b := range within(buckets, now.Add(-suggestWindow*24*time.Hour).UnixMilli()) {
+		if b.Short < shortBucket || b.At > end {
+			continue
+		}
+		seen[(end-b.At)/day] = true
 	}
-	if s.PeakAgents > 1 {
-		return true, fmt.Sprintf("This %s %s, with up to %d agents running.", here, short, s.PeakAgents)
-	}
-	return true, fmt.Sprintf("This %s %s.", here, short)
+	return len(seen)
 }

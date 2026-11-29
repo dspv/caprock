@@ -118,10 +118,12 @@ reason in one line. The other size is still one click. Caprock reads the
 load once a minute and keeps a week of it on this computer; it goes
 nowhere.
 
-**When your Mac is overloaded.** If memory ran short again and again in the
-last day and no computer is linked yet, a banner at the bottom says so and
-offers a ready server; *See how it works* shows the three steps and the two
-sizes and continues to the same payment. *Not now* hides it for two weeks.
+**When your Mac is overloaded.** If memory ran short on 3 or more of the
+last 7 days and no computer is linked yet, a banner at the bottom says so
+and offers a ready server; *See how it works* shows the three steps and the
+two sizes, continues to the same payment, and links to caprock.dev/servers
+for how it works and the price compared. *Remind me later* hides it for
+three days, *Not now* for two weeks.
 Only at that moment, and at most once a week, Caprock asks caprock.dev —
 sending nothing — whether ready servers are on sale, and keeps the answer
 for the week; it never shows while they are not, or while the answer is

@@ -70,26 +70,29 @@ func TestSwapGrewSinceTheMinuteBefore(t *testing.T) {
 	}
 }
 
-// The banner's gate besides the load: the switch, Not now for 14 days, no
-// computer linked and no order on its way.
+// The banner's gate besides the load: the switch, Not now for 14 days,
+// Remind me later for 3, no computer linked and no order on its way.
 func TestSuggestGate(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	day := func(n int) int64 { return now.Add(-time.Duration(n) * 24 * time.Hour).UnixMilli() }
 	for _, c := range []struct {
 		name             string
 		on               bool
-		later            int64
+		later, soon      int64
 		linked, ordering int
 		want             bool
 	}{
-		{"on, never dismissed", true, 0, 0, 0, true},
-		{"switched off", false, 0, 0, 0, false},
-		{"Not now 3 days ago", true, day(3), 0, 0, false},
-		{"Not now 15 days ago", true, day(15), 0, 0, true},
-		{"a computer is linked", true, 0, 1, 0, false},
-		{"an order on its way", true, 0, 0, 1, false},
+		{"on, never dismissed", true, 0, 0, 0, 0, true},
+		{"switched off", false, 0, 0, 0, 0, false},
+		{"Not now 3 days ago", true, day(3), 0, 0, 0, false},
+		{"Not now 15 days ago", true, day(15), 0, 0, 0, true},
+		{"Remind me later 2 days ago", true, 0, day(2), 0, 0, false},
+		{"Remind me later 4 days ago", true, 0, day(4), 0, 0, true},
+		{"Remind me later 4 days ago, Not now 5", true, day(5), day(4), 0, 0, false},
+		{"a computer is linked", true, 0, 0, 1, 0, false},
+		{"an order on its way", true, 0, 0, 0, 1, false},
 	} {
-		if got := suggestGate(c.on, c.later, c.linked, c.ordering, now); got != c.want {
+		if got := suggestGate(c.on, c.later, c.soon, c.linked, c.ordering, now); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}

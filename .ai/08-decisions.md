@@ -10365,9 +10365,11 @@ recommend." Decided without him under his standing rule:
   them) or at eight agents at once — is chosen, not measured, and lives in
   one place (`internal/serverorder/advice.go`). Under a day of history, no
   mark.
-- **The banner needs a hard day, not a busy one**: memory short in three
-  separate episodes, or for half an hour, in the last 24 hours; no computer
-  linked and no order on its way; *Not now* not pressed in two weeks; the
+- **The banner needs a hard week, not one busy day** (owner approved,
+  2026-11-29; the first draft's three episodes in one day would fire on a
+  single heavy build day): memory short, at least one episode, on 3 or more
+  of the last 7 days; no computer linked and no order on its way; *Not
+  now* not pressed in two weeks and *Remind me later* not in three; the
   switch Settings → Computers → *Suggest a ready server when this Mac is
   overloaded* on (on by default, the owner's ask). It holds the one offer
   slot like every other offer.

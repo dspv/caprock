@@ -1,12 +1,13 @@
 /**
  * The ready server banner (ADR-114, amended 2026-11-29): only on the daemon's
- * yes, naming the measured reason; See how it works is three steps, the
- * period switch and the two sizes with the recommended one marked, and the same order Get a ready
- * server makes; Not now is two weeks of silence.
+ * yes, its small line the measured reason alone; See how it works is a short,
+ * large dialog: three steps, the period switch and the two sizes with the
+ * recommended one marked, the same order Get a ready server makes, and the
+ * site page in the browser; Remind me later is three days, Not now two weeks.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ReadyServerStrip, offerShown } from './ReadyServerOffer'
+import { HOW_IT_WORKS_URL, ReadyServerStrip, offerShown } from './ReadyServerOffer'
 import { orderApi, type ServerAdvice } from '@/lib/machines'
 import { resetPrompts } from '@/lib/prompts'
 import * as nudges from '@/lib/nudges'
@@ -14,7 +15,7 @@ import * as nudges from '@/lib/nudges'
 const NOW = Date.parse('2026-11-29T12:00:00Z')
 const DAY = 24 * 60 * 60 * 1000
 const ID = 'b'.repeat(32)
-const WHY = 'This Mac ran short of memory 4 times in the last day, with up to 7 agents running.'
+const WHY = 'Memory ran short on 4 of the last 7 days.'
 const STATS: ServerAdvice['stats'] = { days: 7, minutes: 6000, peak_agents: 7, typical_agents: 5, peak_agent_bytes: 13 * 2 ** 30, short_times: 6, short_minutes: 41 }
 const YES: ServerAdvice = { stats: STATS, recommend: '48', reason: 'You usually run 5–7 agents at once …', suggest: true, suggest_reason: WHY }
 
@@ -34,16 +35,23 @@ describe('ReadyServerStrip', () => {
     const opened = vi.spyOn(nudges, 'openExternal').mockImplementation(() => {})
     render(<ReadyServerStrip now={NOW} />)
     const banner = await screen.findByRole('region', { name: 'A ready server' })
-    expect(banner.textContent).toContain(WHY)
+    expect(banner.querySelector('.bn-line')!.textContent).toBe(WHY)
     expect(banner.textContent).not.toMatch(/pilot|coming soon|not built/i)
     fireEvent.click(within(banner).getByText('See how it works'))
     const dialog = await screen.findByRole('dialog', { name: 'A ready server' })
     expect(dialog.querySelectorAll('[data-ready-offer-steps] li')).toHaveLength(3)
-    expect(dialog.querySelector('[data-ready-offer-why]')!.textContent).toBe(WHY)
+    expect(dialog.querySelector('[data-ready-offer-steps]')!.textContent).toContain('Pay on Stripe')
+    const site = within(dialog).getByRole('link', { name: 'How it works, and prices compared' })
+    expect(site.getAttribute('href')).toBe(HOW_IT_WORKS_URL)
+    expect(site.getAttribute('target')).toBe('_blank')
     await within(dialog).findByText('Recommended for you')
     expect(dialog.querySelector('[data-ready-server-size="48"]')!.getAttribute('aria-checked')).toBe('true')
     expect(dialog.querySelector('[data-ready-server-size="24"]')!.textContent).toContain('$39 / month')
-    expect(dialog.querySelector('[data-ready-offer-sends]')!.textContent).toContain('caprock.dev')
+    const sends = dialog.querySelector('[data-ready-offer-sends]')!
+    expect(sends.tagName).toBe('DETAILS')
+    expect(sends.querySelector('summary')!.textContent).toBe('What is sent')
+    expect(sends.textContent).toMatch(/caprock\.dev the size, monthly or yearly, an order number and the server’s setup script/)
+    expect(sends.textContent).toContain('Your sessions and files never go there')
     expect(within(dialog).getByRole('button', { name: /^Continue to payment/ }).textContent).toBe('Continue to payment · $59 a month')
     // Yearly keeps the recommended size picked, and the button names the year's charge.
     fireEvent.click(dialog.querySelector('[data-ready-server-period-option="year"]')!)
@@ -75,6 +83,19 @@ describe('ReadyServerStrip', () => {
     expect(later.container.textContent).toBe('')
     later.unmount()
     render(<ReadyServerStrip now={NOW + 15 * DAY} />)
+    expect(await screen.findByRole('region', { name: 'A ready server' })).toBeTruthy()
+  })
+
+  it('stays away for three days once Remind me later is pressed', async () => {
+    mock(YES)
+    const first = render(<ReadyServerStrip now={NOW} />)
+    fireEvent.click(await screen.findByText('Remind me later'))
+    first.unmount()
+    const soon = render(<ReadyServerStrip now={NOW + 2 * DAY} />)
+    await settle()
+    expect(soon.container.textContent).toBe('')
+    soon.unmount()
+    render(<ReadyServerStrip now={NOW + 4 * DAY} />)
     expect(await screen.findByRole('region', { name: 'A ready server' })).toBeTruthy()
   })
 })

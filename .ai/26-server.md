@@ -334,10 +334,13 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   (`internal/daemon/loadlog.go`, `<data dir>/load-history.json`): agents at
   once, their memory together, minutes memory ran short. The pure
   `serverorder.Advise` and `serverorder.Suggest` turn it into a size with a
-  one-line measured reason and the banner's yes; the thresholds are in
+  one-line measured reason and the banner's yes (memory short on 3 or more
+  of the last 7 days, *Memory ran short on 4 of the last 7 days.*); the thresholds are in
   `advice.go` and `03-contracts.md` § *Which size, and the overload
   banner*. The screen always shows both sizes; the banner
-  (`components/ReadyServerOffer.tsx`) shows only while servers are on sale,
+  (`components/ReadyServerOffer.tsx`; its dialog is short and large and
+  links to `caprock.dev/servers` for how it works and the price compared)
+  shows only while servers are on sale,
   which the daemon asks caprock.dev with a bare `GET /api/server-order`
   only when the banner would otherwise show and at most once a week, the
   answer kept for 7 days in `server-on-sale.json` (the owner, 2026-11-29,
@@ -352,7 +355,7 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
   `internal/api/serverorder_test.go` (the routes, no device may use them),
   `internal/serverorder/advice_test.go` (the sizes and reasons over fixture
-  weeks, too little history, the banner's thresholds, OnSale),
+  weeks, too little history, the banner's 3-of-7-days threshold, OnSale),
   `internal/daemon/loadlog_test.go` (the buckets, the file, the gate),
   `internal/daemon/serveradvice_test.go` (no question while not
   overloaded, one when the banner would show, none again for 7 days and

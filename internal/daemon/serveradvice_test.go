@@ -32,14 +32,14 @@ func saleSite(t *testing.T, status int, body string) (*httptest.Server, *atomic.
 	return srv, &asked
 }
 
-// shortDay is a last day in which this computer ran short of memory in five
-// separate episodes; calmDay one in which it never did.
+// shortDay is a last week in which this computer ran short of memory on
+// five of its seven days (one episode each); calm one in which it never did.
 func shortDay(now time.Time, short bool) []serverorder.LoadBucket {
 	var out []serverorder.LoadBucket
-	start := now.Add(-24 * time.Hour).Truncate(serverorder.BucketSpan)
+	start := now.Add(-7 * 24 * time.Hour).Truncate(serverorder.BucketSpan).Add(serverorder.BucketSpan)
 	for i, at := 0, start; at.Before(now); i, at = i+1, at.Add(serverorder.BucketSpan) {
 		b := serverorder.LoadBucket{At: at.UnixMilli(), Minutes: 10, Agents: 6, AgentBytes: 12 << 30, Total: 16 << 30}
-		if short && i%30 == 5 {
+		if short && i%144 == 70 && i/144 < 5 {
 			b.Short = 4
 		}
 		out = append(out, b)

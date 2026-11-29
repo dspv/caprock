@@ -803,11 +803,13 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     agents' peak memory — taken 1.5 times when memory ran short 3 or more
     times in the week — is over 20 GiB, or 8 or more agents ran at once;
     otherwise `24` (thresholds chosen, not measured). `suggest` is true
-    only when, in the last 24 hours, memory ran short in 3 or more
-    episodes or for 30 minutes or more; `suggest_ready_server` (`GET`/`PUT
+    only when memory ran short — at least one episode — on 3 or more of
+    the last 7 days, each day the 24 hours ending a whole number of days
+    before now, and `suggest_reason` then says *Memory ran short on N of
+    the last 7 days.*; `suggest_ready_server` (`GET`/`PUT
     /v1/settings`, a bool, on unless turned off) is on; the prompt
-    `ready-server-later` (the settings' `prompts`) is not under 14 days
-    old; no computer is linked and no order is listed but expired or
+    `ready-server-later` (the settings' `prompts`, *Not now*) is not under
+    14 days old nor `ready-server-soon` (*Remind me later*) under 3; no computer is linked and no order is listed but expired or
     stopped; and caprock.dev says ready servers are on sale — a plain `GET
     https://caprock.dev/api/server-order` (no body, query string, cookie
     or identifier), asked only when everything before it holds and at

@@ -52,9 +52,9 @@ export function yearlyOffered(sizes: readonly ServerSize[]): boolean {
 }
 
 /** *Monthly | Yearly*, above the two sizes; Yearly carries what it saves. */
-export function PeriodSwitch({ period, onPeriod, free }: { period: ServerPeriod; onPeriod: (p: ServerPeriod) => void; free: number }) {
+export function PeriodSwitch({ period, onPeriod, free, large = false }: { period: ServerPeriod; onPeriod: (p: ServerPeriod) => void; free: number; large?: boolean }) {
   return (
-    <div role="radiogroup" aria-label="Billing period" className="inline-flex w-fit min-w-0 max-w-full rounded-md border border-border bg-panel p-0.5 text-[12.5px]" data-ready-server-period>
+    <div role="radiogroup" aria-label="Billing period" className={`inline-flex w-fit min-w-0 max-w-full rounded-md border border-border bg-panel p-0.5 ${large ? 'text-[14px]' : 'text-[12.5px]'}`} data-ready-server-period>
       {(['month', 'year'] as const).map((p) => (
         <button
           key={p}
@@ -63,7 +63,7 @@ export function PeriodSwitch({ period, onPeriod, free }: { period: ServerPeriod;
           aria-checked={period === p}
           onClick={() => onPeriod(p)}
           data-ready-server-period-option={p}
-          className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-3 py-1 ${period === p ? 'bg-accent/15 font-medium text-fg' : 'text-fg-muted hover:text-fg'}`}
+          className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] ${large ? 'px-4 py-1.5' : 'px-3 py-1'} ${period === p ? 'bg-accent/15 font-medium text-fg' : 'text-fg-muted hover:text-fg'}`}
         >
           {p === 'month' ? 'Monthly' : 'Yearly'}
           {p === 'year' && free > 0 && (
@@ -76,12 +76,12 @@ export function PeriodSwitch({ period, onPeriod, free }: { period: ServerPeriod;
 }
 
 /** A size's price on its card: the headline, and for a year what it comes to a month. */
-export function SizePrice({ s, period }: { s: ServerSize; period: ServerPeriod }) {
+export function SizePrice({ s, period, large = false }: { s: ServerSize; period: ServerPeriod; large?: boolean }) {
   const p = serverPrice(s, period)
   return (
     <span className="grid min-w-0" data-ready-server-price>
-      <span className="num text-[14px] font-semibold text-fg">{p.price}</span>
-      {p.under && <span className="num text-[12px] text-fg-muted">{p.under}</span>}
+      <span className={`num font-semibold text-fg ${large ? 'text-[24px] leading-tight tracking-[-0.01em]' : 'text-[14px]'}`}>{p.price}</span>
+      {p.under && <span className={`num text-fg-muted ${large ? 'text-[13px]' : 'text-[12px]'}`}>{p.under}</span>}
     </span>
   )
 }
@@ -110,7 +110,7 @@ export function usePeriod(sizes: readonly ServerSize[]) {
  * line that says why. The other size is always one click, and switching the
  * period keeps the size picked.
  */
-export function ServerSizes({ sizes, advice, pick, onPick, period, onPeriod, yearly }: {
+export function ServerSizes({ sizes, advice, pick, onPick, period, onPeriod, yearly, large = false }: {
   sizes: ServerSize[]
   advice?: ServerAdvice
   pick: string
@@ -118,11 +118,13 @@ export function ServerSizes({ sizes, advice, pick, onPick, period, onPeriod, yea
   period: ServerPeriod
   onPeriod: (p: ServerPeriod) => void
   yearly: boolean
+  /** The short offer dialog: bigger type, and no reason line under the sizes. */
+  large?: boolean
 }) {
   const reco = advice?.recommend
   return (
-    <div className="grid min-w-0 gap-2">
-      {yearly && <PeriodSwitch period={period} onPeriod={onPeriod} free={monthsFree(sizes)} />}
+    <div className={`grid min-w-0 ${large ? 'gap-3' : 'gap-2'}`}>
+      {yearly && <PeriodSwitch period={period} onPeriod={onPeriod} free={monthsFree(sizes)} large={large} />}
       <div role="radiogroup" aria-label="Server size" className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2" data-ready-server-sizes>
         {sizes.map((s) => (
           <button
@@ -133,17 +135,17 @@ export function ServerSizes({ sizes, advice, pick, onPick, period, onPeriod, yea
             onClick={() => onPick(s.id)}
             data-ready-server-size={s.id}
             data-recommended={reco === s.id || undefined}
-            className={`grid min-w-0 gap-0.5 rounded-md border px-3 py-2 text-left ${pick === s.id ? 'border-accent bg-accent/10' : 'border-border hover:border-border-strong'}`}
+            className={`grid min-w-0 rounded-md border text-left ${large ? 'gap-1 border-2 px-4 py-3' : 'gap-0.5 px-3 py-2'} ${pick === s.id ? 'border-accent bg-accent/10' : 'border-border hover:border-border-strong'}`}
           >
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              <b className="font-semibold text-fg">{s.memory} of memory</b>
+              <b className={`font-semibold text-fg ${large ? 'text-[15px]' : ''}`}>{s.memory} of memory</b>
               {reco === s.id && <span className="rounded-full bg-accent px-1.5 py-[1px] text-[10.5px] font-semibold uppercase tracking-[0.06em] text-panel" data-ready-server-reco>Recommended for you</span>}
             </span>
-            <SizePrice s={s} period={period} />
+            <SizePrice s={s} period={period} large={large} />
           </button>
         ))}
       </div>
-      {advice && (reco && advice.reason
+      {advice && !large && (reco && advice.reason
         ? <span className="text-[12.5px] text-fg" data-ready-server-reason>{advice.reason}</span>
         : advice.no_advice ? <span className="text-[12px] text-fg-faint" data-ready-server-no-advice>{advice.no_advice}</span> : null)}
     </div>

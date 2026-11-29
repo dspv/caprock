@@ -11,7 +11,7 @@
 import { expect, test } from './fixtures'
 
 const ID = 'c'.repeat(32)
-const WHY = 'This Mac ran short of memory 4 times in the last day, with up to 7 agents running.'
+const WHY = 'Memory ran short on 4 of the last 7 days.'
 const REASON = 'You usually run 6–8 agents at once, they held up to 14 GB together, and this Mac ran short of memory 5 times this week: more than a 24 GB server leaves them.'
 const json = (b: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(b) })
 

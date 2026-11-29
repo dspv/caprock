@@ -27,7 +27,7 @@ export type PromptKind =
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'mail-later' | 'mail-done'
-  | 'ready-server-later'
+  | 'ready-server-later' | 'ready-server-soon'
   | OfferPromptKind
 
 /**
@@ -76,6 +76,8 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // The daemon reads the same mark, so it does not even ask caprock.dev
   // whether servers are on sale meanwhile.
   'ready-server-later': 14 * DAY,
+  // *Remind me later* beside it: three days. The daemon reads this one too.
+  'ready-server-soon': 3 * DAY,
   // The offer survey (lib/offer.ts, ADR-062): every mark is a fact kept for
   // good — a draw, a final answer, a day it was shown.
   ...OFFER_PERIODS,
