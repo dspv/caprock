@@ -2556,6 +2556,16 @@ Now — obeys one rule: **the content never moves under someone reading it.**
   it.
 - **A pill, not a jump.** Scrolled up while output arrives, a "↓ N new" pill
   appears; tapping it jumps to the bottom and resumes following.
+- **Only the reader leaves the bottom.** A scroll event that finds a following
+  view off the bottom when the view has not moved up — the box got shorter, a
+  row grew — is the content's doing: the view stays following and catches up.
+  Changes are seen by a MutationObserver and by a ResizeObserver on the box
+  and on each of its rows (border box), so a row that grows by layout alone (a
+  picture loading, a font arriving) is followed too. Before this (2026-11-29),
+  the phone chat's height easing with the iOS keyboard left it about 100 px
+  short of the bottom, no longer following, and a long reply after that never
+  scrolled into view; `ui/e2e/phone-chat-follows.spec.ts` is the check, at
+  390 px in Chromium and WebKit.
 - **Streaming is cheap.** Token streams are batched to one update per animation
   frame and appended to one node; finished messages are frozen; off-screen
   messages use `content-visibility: auto`. No layout work in a gesture
