@@ -41,6 +41,8 @@ CAPROCK_SSH_KEY=1
 GLAB_VERSION='1.128.0'
 GLAB_SHA256_AMD64='bc024819e7598b19429a199cd87f640d98b2b67416d8ad796f19e4260b57a7c7'
 GLAB_SHA256_ARM64='60d0512085a8c1be7c5ef51aa7e4ee28213444cea0376b3260707d90489199ea'
+CAPROCK_JOIN_TRIES=3
+CAPROCK_JOIN_PAUSE=20
 CAPROCK_JOIN_KEY='cj1-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkdISUpLTE1OT1A'
 
 # Read whole before it runs; no step reads standard input.
@@ -429,9 +431,9 @@ step 'as caprock: caprock join, with the key from the computer you work on'
 n=0
 until printf '%s\n' "$CAPROCK_JOIN_KEY" | as_caprock caprock join; do
 	n=$((n + 1))
-	[ "$n" -lt 3 ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
-	echo 'trying again in 20 s'
-	sleep 20
+	[ "$n" -lt "$CAPROCK_JOIN_TRIES" ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
+	echo "trying again in $CAPROCK_JOIN_PAUSE s"
+	sleep "$CAPROCK_JOIN_PAUSE"
 done
 
 STEP='done'

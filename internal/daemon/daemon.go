@@ -347,6 +347,8 @@ type Daemon struct {
 	machines *machinesAdapter
 	// join is join keys, both sides (ADR-108).
 	join *joinAdapter
+	// orders is a ready server bought from Caprock (ADR-114, serverorder.go).
+	orders *orderAdapter
 	// talks is Talks (ADR-110): the people linked and their Talks.
 	talks      *talksAdapter
 	remoteStop context.CancelFunc
@@ -816,6 +818,9 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.join = &joinAdapter{d: d}
 	d.join.clearServerScripts()
 	defer d.join.close()
+	d.orders = newOrderAdapter(d)
+	d.orders.resume()
+	defer d.orders.close()
 	d.talks = newTalksAdapter(d)
 	defer d.talks.close()
 	// The daemon's own port is never shared: a share of the dashboard would
@@ -876,7 +881,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		Browsers: &browser.Opener{
 			Env: func() []string { return userenv.Environ(d.log) },
 		},
-		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
+		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d),
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
 		Obsidian: vaults, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain},
 		TLDR:              d.newTLDRRunner(),

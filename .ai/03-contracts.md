@@ -701,7 +701,8 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     `/usr/local/bin` and `caprock version` checked; then as `caprock`
     `caprock hooks install`, `caprock service install`, a wait for the
     daemon, and `caprock join` with the key on standard input (three tries,
-    20 s apart). `release.yml`'s `linux-sign` job signs the Linux archives.
+    20 s apart; `CAPROCK_JOIN_TRIES` and `CAPROCK_JOIN_PAUSE` in the
+    values, 2880 tries 30 s apart for a ready server, below). `release.yml`'s `linux-sign` job signs the Linux archives.
     The steps after the values are one `{ … } </dev/null` group: `sh -s`
     reads them whole before running any, and none reads standard input.
   - **`POST /v1/machines/server-ssh {address, user, port?}`** (ADR-109,
@@ -726,6 +727,48 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     tab in, the command typed and not run. The daemon removes the file once
     the key is no longer `waiting` or `joining` (looked at every 5 s), and
     every file in that directory at start.
+  - **A ready server** (ADR-114, `internal/serverorder`,
+    `internal/api/serverorder.go`, `internal/daemon/serverorder.go`; all
+    three routes loopback only, on no device's allowlist).
+    **`POST /v1/machines/server-order {size}`**, `size` `"24"` or `"48"`
+    (`400` otherwise; `501` without the feature): reads the release as
+    `server-script` does (`502` on failure, no key opened), makes an order
+    id (16 random bytes, hex) and a server key on a join desk of its own
+    open for **24 hours** (`peers.OrderJoinTTL`; one order key at a time,
+    independent of Add with a key and New server), renders the script with
+    `serverscript.Input.Ready` (SSH off, `CAPROCK_JOIN_TRIES=2880`,
+    `CAPROCK_JOIN_PAUSE=30`), and posts exactly `{order_id, size, setup}`
+    to `https://caprock.dev/api/server-order` (`CAPROCK_SERVER_ORDER_URL`
+    replaces the base, for tests). caprock.dev's `503` answers `503` here
+    ("ready servers are not on sale yet"); its answer `{pay_url}` must be
+    `https://buy.stripe.com/…` or `https://checkout.stripe.com/…` with
+    `client_reference_id=server-<size>-<order id>` (Stripe keeps only
+    letters, digits, `-` and `_` there), or the order fails (`502`). Any
+    failure withdraws the key. A paid order not yet joined answers `409`;
+    an unpaid one is replaced. Answer: `{id, size, pay_url, expires_at}`,
+    `Cache-Control: no-store`, never the key or the script. The order is
+    kept in `<data dir>/server-orders.json` (0600): `{orders: [{id, size,
+    pay_url, created_at, expires_at, key?, machine?, key_lost?, remote:
+    {status, size, reason?, stops_at?}, read_at}]}`, `key` being
+    `peers.KeptJoinKey` — the rendezvous's Ed25519 seed and X25519 key, the
+    SHA-256 of the secret (never the secret) and the relay — until the
+    server joins or the key ends; at start the daemon reopens the newest
+    unexpired one (`JoinDesk.Reopen`). **`GET /v1/machines/server-orders`**
+    answers `{sizes: [{id, memory, price_usd}], orders: [{id, size, status,
+    reason?, stops_at?, machine?, created_at, expires_at, pay_url?,
+    read_error?}]}`; for each order whose last read is older than 5 s (10
+    minutes once joined or failed; never once stopped, or unpaid with its
+    key gone) it first reads `GET https://caprock.dev/api/server-order/<id>`
+    → `{status, size, reason?, stops_at?}` with `status` one of
+    `waiting_payment`, `creating`, `booting`, `running`, `failed`,
+    `stopped` (a `404` is `unknown`). `status` here is caprock.dev's,
+    except `joined` (the key joined; `machine` is the computer), `expired`
+    (never paid, key gone; such an order is dropped from the file) and
+    `key_lost` (paid, but the key stopped waiting without a join).
+    `stops_at` is unix seconds. **`DELETE /v1/machines/server-orders/{id}`**
+    withdraws an unpaid order's key and drops it, or drops a finished one;
+    `409` while a paid one is being created, booting or running; `404` for
+    no such order.
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

@@ -64,7 +64,22 @@ type Input struct {
 	SSHKey bool
 	// Base overrides ReleaseBase, for tests that serve the archive locally.
 	Base string
+	// Ready says the script is for a server bought from Caprock (ADR-114):
+	// cloud-init runs it on a server created for the buyer, its key lives 24
+	// hours and survives the laptop's restarts, so the join keeps trying
+	// every 30 s for that long — through a laptop asleep or offline — instead
+	// of three times. SSHKey is false for it: nobody logs in over SSH.
+	Ready bool
 }
+
+// Join retries: an ordinary script tries three times, 20 s apart; a ready
+// server's for as long as its key can live (peers.OrderJoinTTL).
+const (
+	joinTries      = 3
+	joinPause      = 20
+	readyJoinTries = 24 * 60 * 2
+	readyJoinPause = 30
+)
 
 var (
 	versionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
@@ -117,6 +132,15 @@ func Render(in Input) (string, error) {
 	fmt.Fprintf(&b, "GLAB_VERSION='%s'\n", GLabVersion)
 	fmt.Fprintf(&b, "GLAB_SHA256_AMD64='%s'\n", GLabSHA256AMD64)
 	fmt.Fprintf(&b, "GLAB_SHA256_ARM64='%s'\n", GLabSHA256ARM64)
+	tries, pause := joinTries, joinPause
+	if in.Ready {
+		if in.SSHKey {
+			return "", errors.New("a ready server keeps no SSH login")
+		}
+		tries, pause = readyJoinTries, readyJoinPause
+	}
+	fmt.Fprintf(&b, "CAPROCK_JOIN_TRIES=%d\n", tries)
+	fmt.Fprintf(&b, "CAPROCK_JOIN_PAUSE=%d\n", pause)
 	fmt.Fprintf(&b, "CAPROCK_JOIN_KEY='%s'\n", key)
 	// One group, read whole before any of it runs, with nothing on its
 	// standard input: run as ssh … 'sh -s' < script (I already have a
@@ -143,12 +167,25 @@ func header(in Input) string {
 	if !in.SSHKey {
 		ssh = "SSH stopped and disabled (no SSH key was expected); the\n#     provider's web console is the way in"
 	}
+	use := `# Paste it whole as the new server's user data (Hetzner Cloud: Cloud config;
+# DigitalOcean: User data; any provider that runs cloud-init), or run it once
+# as root over SSH: sudo sh caprock-setup.sh`
+	key := `# The key works once, for 60 minutes from when it was made, and carries no
+# token or credential. Keep Caprock running and online on the computer that
+# made it until this server joins.`
+	if in.Ready {
+		ssh = "SSH stopped and disabled: the way in is Caprock, through\n#     its relay"
+		use = `# Made for a server bought from Caprock (ADR-114): cloud-init runs it once
+# as root when the server first boots. Its root password was random and is
+# kept nowhere.`
+		key = `# The key works once, for 24 hours from when it was made, and carries no
+# token or credential. The join tries every 30 s until the computer that
+# made it is running and online.`
+	}
 	return `#!/bin/sh
 # Caprock server setup (ADR-109), made by Caprock on the computer you work on.
 #
-# Paste it whole as the new server's user data (Hetzner Cloud: Cloud config;
-# DigitalOcean: User data; any provider that runs cloud-init), or run it once
-# as root over SSH: sudo sh caprock-setup.sh
+` + use + `
 #
 # For the Debian family (Debian, Ubuntu, Kali and the systems built on them)
 # and the Red Hat family (Fedora, Rocky Linux, AlmaLinux, CentOS Stream,
@@ -172,9 +209,7 @@ func header(in Input) string {
 #   - as caprock: caprock hooks install, caprock service install, then
 #     caprock join with the key below
 #
-# The key works once, for 60 minutes from when it was made, and carries no
-# token or credential. Keep Caprock running and online on the computer that
-# made it until this server joins.
+` + key + `
 `
 }
 
@@ -565,9 +600,9 @@ step 'as caprock: caprock join, with the key from the computer you work on'
 n=0
 until printf '%s\n' "$CAPROCK_JOIN_KEY" | as_caprock caprock join; do
 	n=$((n + 1))
-	[ "$n" -lt 3 ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
-	echo 'trying again in 20 s'
-	sleep 20
+	[ "$n" -lt "$CAPROCK_JOIN_TRIES" ] || stop 'could not join: make a new script on the computer you work on, or run caprock join there with a new key'
+	echo "trying again in $CAPROCK_JOIN_PAUSE s"
+	sleep "$CAPROCK_JOIN_PAUSE"
 done
 
 STEP='done'

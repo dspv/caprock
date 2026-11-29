@@ -206,6 +206,9 @@ type Deps struct {
 	// Servers makes a new server's setup script with a server join key in it
 	// (ADR-109, serverscript.go). Nil answers 501.
 	Servers ServerScripts
+	// Orders is a ready server bought from Caprock (ADR-114,
+	// serverorder.go). Nil answers 501, and an empty list.
+	Orders ServerOrders
 	// Secrets is Send secrets (ADR-107, secretshare.go): what this machine
 	// can send, and where what arrives is kept. Nil answers 501.
 	Secrets SecretShare
@@ -925,6 +928,10 @@ func New(d Deps) *Server {
 	// in the handler, and on no device's allowlist.
 	m.HandleFunc("POST /v1/machines/server-script", s.handleServerScript)
 	m.HandleFunc("POST /v1/machines/server-ssh", s.handleServerSSH)
+	// A ready server (ADR-114, serverorder.go): the same, an order holds a join key.
+	m.HandleFunc("POST /v1/machines/server-order", s.handleNewServerOrder)
+	m.HandleFunc("GET /v1/machines/server-orders", s.handleServerOrders)
+	m.HandleFunc("DELETE /v1/machines/server-orders/{id}", s.handleDropServerOrder)
 	// Send secrets (ADR-107, secretshare.go): the two sending routes are
 	// loopback only, like the rest; the receiving one is for a computer
 	// allowed here alone (computerRoutes, and the handler checks the kind).

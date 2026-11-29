@@ -62,6 +62,8 @@ var neverAComputer = []string{
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
 	// A server's setup script holds a join key (ADR-109).
 	"POST /v1/machines/server-script", "POST /v1/machines/server-ssh",
+	// A ready server's order holds one too (ADR-114).
+	"POST /v1/machines/server-order", "GET /v1/machines/server-orders", "DELETE /v1/machines/server-orders/{id}",
 }
 
 // pairedComputer adds to ps a computer that redeemed a code for one and,

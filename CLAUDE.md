@@ -74,6 +74,12 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    on the computer they work on, handed to the same CLIs there, never
    stored or logged by Caprock, removable from that computer's page
    ([ADR-113](.ai/08-decisions.md)).
+   And a ready server, only on the user's click in Settings → Computers →
+   Get a ready server: caprock.dev receives the order's number, its size and
+   the new server's setup script with a one-time key inside, keeps the
+   script encrypted until the server is created and deletes it then, and is
+   asked that order's progress while it is listed — never a session, file or
+   prompt ([ADR-114](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

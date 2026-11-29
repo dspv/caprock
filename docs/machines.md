@@ -66,6 +66,36 @@ not. While it is open your laptop waits for the new computer at its relay;
 only end-to-end ciphertext passes through. **Cancel** withdraws it. The
 steps below are the same thing by hand, with a link.
 
+## A ready server, from Caprock
+
+The quickest way to a computer that runs agents with your laptop closed:
+Caprock sells one and sets it up for you.
+
+1. **On your laptop:** Settings → Computers → *This is where I work* →
+   **Get a ready server**. Pick 24 GB or 48 GB of memory ($39 or $59 a
+   month) and press **Continue to payment**: Stripe's page opens in your
+   browser.
+2. **Pay.** That is all. Back in Settings → Computers, a row *Your server is
+   being prepared* says where it is — paid, being created, starting,
+   installing Caprock — and once the server joins it is an ordinary computer
+   in the list. Your laptop's Caprock may restart or sleep meanwhile: the
+   server keeps trying to join for 24 hours.
+
+The server is an Ubuntu machine in the EU, set up by the same script as the
+next section's (Git, Node.js, Claude Code, Codex, a headless Chromium, a
+firewall that admits nothing inbound) with SSH off: the way in is Caprock.
+Its root password was random and is kept nowhere. You sign in to your agents
+there from your laptop once it has joined.
+
+What leaves your laptop, and only on that click: caprock.dev receives the
+order's number, the size and the server's setup script, which holds a
+one-time key; it keeps the script encrypted until the server is created and
+deletes it then. While the order is listed, Caprock asks caprock.dev how it
+is going. Your sessions and files never go there. The server runs on our
+hosting account, so we and the hosting company can read what is on it, as
+with any rented server. If the subscription is cancelled, the computer's row
+says on which date it stops; you get an email three days before.
+
 ## A new server, with a script
 
 A server you rent on your own provider account — so agents keep working

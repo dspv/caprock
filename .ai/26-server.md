@@ -1,6 +1,6 @@
 # A server in one click
 
-**Status: accepted 2026-11-28; P1 and I already have a server built (2026-11-28), P2–P4 not.** The decision is
+**Status: accepted 2026-11-28; P1 and I already have a server built (2026-11-28), a ready server built (2026-11-29, ADR-114, the site's switch off), P2–P4 not.** The decision is
 [ADR-109](08-decisions.md#adr-109--a-server-in-one-click-on-the-users-own-provider-account);
 this file is its build plan. The server is the user's own, rented on their
 own provider account; Caprock writes its setup script, optionally calls the
@@ -290,6 +290,47 @@ computer, a server or not:
   prints a URL whose callback is `localhost` on the computer it runs on:
   opened on the laptop, the last redirect cannot reach it; its device-code
   sign-in is the fix, when its flag is read from the installed version.
+
+### A ready server
+
+Decided in [ADR-114](08-decisions.md#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself)
+(2026-11-29): a server Caprock sells, created by the site's fulfilment
+(caprock-web `docs/servers.md`) with the setup script the buyer's Caprock
+wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
+
+- **The laptop's side** is `internal/serverorder` (sizes and prices, the
+  caprock.dev client, the 0600 order file) and
+  `internal/daemon/serverorder.go` (a join desk of its own whose keys live
+  24 hours, `peers.OrderJoinTTL`, kept across restarts as
+  `peers.KeptJoinKey` and reopened at start with `JoinDesk.Reopen`). The
+  script is P1's with `serverscript.Input.Ready`: SSH off, the join tried
+  every 30 s for 24 hours. Routes: `03-contracts.md` § Join keys, *A ready
+  server*.
+- **The site's side**: `POST /api/server-order` keeps the script sealed
+  (bound to the order id, 25 hours unpaid); the Stripe webhook matches
+  `client_reference_id=server-<size>-<order id>`, creates the Contabo
+  instance with the script inside a `#cloud-config` user data, keeps no
+  root password, emails nobody, and deletes the script after the create;
+  `GET /api/server-order/<id>` answers the progress and the stop date.
+- **The screen**: Add a computer → **Get a ready server** (two sizes, the
+  Stripe prices), Stripe in the browser, then a row in Connected computers
+  until the server joins (`ui/src/components/ReadyServer.tsx`). What runs
+  after the join is the automatic setup of `feat/seamless-remote-setup`.
+- **Tests.** `internal/serverorder` (what is sent, the payment link held to
+  Stripe and to the order, the status, the 0600 file), `internal/peers`
+  (`TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce`),
+  `internal/api/serverorder_test.go` (the routes, no device may use them),
+  `internal/daemon/serverorder_test.go` (the status shown, when it is read
+  again), the smoke test `TestAReadyServerJoinsAfterTheLaptopRestarts`
+  (an order against a stand-in for caprock.dev, the daemon restarted, the
+  join with the key from the script, the row reading joined, the key in no
+  log or file), `ui/src/components/ReadyServer.test.tsx`, and caprock-web
+  `tests/servers/order.test.ts`.
+- **Not yet seen working:** Contabo running the `#cloud-config` user data
+  (its documentation shows only such examples and names no size limit; the
+  script is about 16 KB), the whole order with real Stripe and Contabo, and
+  the container test with the ready shape (`servercontainer` runs P1's
+  shapes; the ready script differs only in its join retries and header).
 
 ### P2 — the Hetzner Cloud path
 
