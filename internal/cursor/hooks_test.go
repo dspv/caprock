@@ -202,3 +202,34 @@ func TestPaths(t *testing.T) {
 		t.Error("a remote folder is no folder of this machine's")
 	}
 }
+
+// sessionStart is answered with the 2nd Brain preamble as
+// additional_context, for the Caprock session the shim named or the chat
+// itself, in the chat's workspace (ADR-115); every other hook is still 204.
+func TestSessionStartCarriesThePreamble(t *testing.T) {
+	hh := newHarness(t)
+	var asked []string
+	h := &HookHandler{Token: "tok", Recorder: hh.in.rec, Preamble: func(_ context.Context, sid, cwd string) string {
+		asked = append(asked, sid+" "+cwd)
+		return "You are running in Caprock."
+	}}
+	body := `{"conversation_id":"cli-9","session_id":"cli-9","hook_event_name":"sessionStart","workspace_roots":["/work/api"]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/hook/cursor", bytes.NewBufferString(body))
+	req.Header.Set("Authorization", "Bearer tok")
+	req.Header.Set("X-Caprock-Session", "cap-1")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || rr.Body.String() != `{"additional_context":"You are running in Caprock."}` {
+		t.Fatalf("%d %s", rr.Code, rr.Body.String())
+	}
+	if len(asked) != 1 || asked[0] != "cap-1 /work/api" {
+		t.Errorf("asked %q", asked)
+	}
+	if code := post(t, h, `{"conversation_id":"cli-9","hook_event_name":"beforeSubmitPrompt","prompt":"hi"}`, ""); code != http.StatusNoContent {
+		t.Errorf("beforeSubmitPrompt: %d", code)
+	}
+	h.Preamble = func(context.Context, string, string) string { return "" }
+	if code := post(t, h, body, ""); code != http.StatusNoContent {
+		t.Errorf("nothing to say: %d", code)
+	}
+}

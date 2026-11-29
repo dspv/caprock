@@ -79,6 +79,28 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-29 — unreleased: 2nd Brain reaches every agent (ADR-115)
+
+Each agent Caprock starts gets the 2nd Brain preamble and the `caprock` MCP
+server through its own documented per-launch mechanism: Claude Code
+`--mcp-config`, Codex `-c mcp_servers.caprock…`, Gemini CLI a system
+settings file of Caprock's own (with SessionStart and BeforeAgent hooks,
+so Gemini also gets prompt recall), OpenCode `OPENCODE_CONFIG_CONTENT`
+(preamble as an instructions file), Hermes `HERMES_EPHEMERAL_SYSTEM_PROMPT`
+(which also carries a project's instructions now), Grok `--rules`, Cursor
+its `sessionStart` hook's `additional_context` once its hooks are on.
+Connect also covers Gemini CLI, Grok Build and Cursor (`~/.cursor/mcp.json`,
+merged). The chat composer does not add memories to typed text (ADR-115
+says why). Codex, OpenCode, Grok, Hermes and Cursor get no per-prompt
+recall: no documented per-launch hook that can add context.
+
+**Open:** every new reply shape and flag was built from the CLIs' docs
+(read 2026-11-29) and tested against fakes; none was run against a real
+`claude --mcp-config`, Codex `-c mcp_servers`, Gemini CLI hooks, OpenCode 1
+or 2 inline config, Hermes's ephemeral prompt or Cursor's sessionStart
+answer. Cursor and Grok also read Claude Code's `~/.claude/settings.json`
+hooks; how Caprock's Claude Code shim behaves inside them is not measured.
+
 ### 2026-11-29 — 0.205.0: a linked computer sets itself up; a ready server joins by itself
 
 A minor release. A linked computer's page runs its installs by itself and

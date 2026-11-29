@@ -186,22 +186,34 @@ func (d *Daemon) recallOn() bool {
 // promptRecall answers a main-thread UserPromptSubmit. An empty reply means
 // "say nothing": the prompt goes exactly as typed.
 func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
-	if d.store == nil || p.SessionID == "" || !d.recallOn() {
+	text := d.recallText(ctx, p)
+	if text == "" {
 		return nil
+	}
+	return promptRecallReply(text)
+}
+
+// recallText is what a prompt brings from 2nd Brain, or "" for nothing:
+// the same matcher, caps and record for every agent whose prompt hook can
+// add context (ADR-111, ADR-115). Only p's SessionID, Cwd and Prompt are
+// read. A non-empty answer is recorded as given.
+func (d *Daemon) recallText(ctx context.Context, p hookd.Payload) string {
+	if d.store == nil || p.SessionID == "" || !d.recallOn() {
+		return ""
 	}
 	// A slash command is an instruction to Claude Code, not to the model.
 	if strings.HasPrefix(strings.TrimSpace(p.Prompt), "/") {
-		return nil
+		return ""
 	}
 	// Only what the user wrote: Claude Code also fires this event for the
 	// blocks it injects itself (a reminder, another session's message, a
 	// task's notice), and a name in those is not the user asking.
 	prompt := store.BrainRecallTyped(p.Prompt)
 	if prompt == "" {
-		return nil
+		return ""
 	}
 	if store.NotAProject(p.Cwd) || d.brainExcludedFolder(p.Cwd) {
-		return nil
+		return ""
 	}
 	project := store.ProjectFromCwd(p.Cwd)
 	start := time.Now()
@@ -213,7 +225,7 @@ func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
 	}
 	vocab := d.ensureVocab(ctx, now, false)
 	if vocab == nil {
-		return nil
+		return ""
 	}
 	s := d.recall.session(p.SessionID, now)
 	// One prompt of a session at a time: two typed at once must not both
@@ -223,32 +235,28 @@ func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
 	if !s.loaded {
 		if err := d.loadRecallSession(ctx, s, p.SessionID); err != nil {
 			d.log.Warn("prompt recall session lookup failed", "component", "daemon", "err", err)
-			return nil
+			return ""
 		}
 		s.loaded = true
 	}
 	if s.blocked || s.n >= recallMaxPerSession {
-		return nil
+		return ""
 	}
 	m := vocab.Match(store.BrainRecallAsk{Prompt: prompt, Project: project, UsedTerms: s.terms, UsedNodes: s.nodes})
 	if len(m.Terms) == 0 {
-		return nil
+		return ""
 	}
 	pick, err := store.BrainRecall(ctx, d.store.DB(), m, project)
 	if err != nil {
 		if ctx.Err() == nil {
 			d.log.Warn("prompt recall failed", "component", "daemon", "err", err)
 		}
-		return nil
+		return ""
 	}
 	// Past the deadline the shim may be gone, and an answer it did not wait
 	// for must not count as given.
 	if pick.Text == "" || ctx.Err() != nil {
-		return nil
-	}
-	reply := promptRecallReply(pick.Text)
-	if reply == nil {
-		return nil
+		return ""
 	}
 	s.n++
 	ids := make([]int64, len(pick.Memories))
@@ -277,7 +285,7 @@ func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
 	} else {
 		go write()
 	}
-	return reply
+	return pick.Text
 }
 
 // loadRecallSession reads, once per session, whether it may be given

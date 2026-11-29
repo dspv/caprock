@@ -714,6 +714,10 @@ func hookCmd() *cobra.Command {
 				shim.RunCursor(cmd.InOrStdin(), cmd.OutOrStdout())
 				return
 			}
+			if len(args) > 0 && shim.IsBrainArg(args[0]) {
+				shim.RunBrain(args[0], cmd.InOrStdin(), cmd.OutOrStdout())
+				return
+			}
 			shim.Run(cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}

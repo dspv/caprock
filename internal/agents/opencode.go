@@ -231,6 +231,7 @@ func opencodeV2Launch(in launchInput) (launch, error) {
 	case "bypassPermissions":
 		l.args = append(l.args, "--auto")
 	}
+	opencodeBrain(cfg, in, 2)
 	if len(cfg) > 0 {
 		b, _ := json.Marshal(cfg)
 		l.env = append(l.env, "OPENCODE_CONFIG_CONTENT="+string(b))
@@ -357,7 +358,8 @@ const runEnterDelay = 80 * time.Millisecond
 // leave the child to pick — with one exception: OPENCODE_CONFIG_CONTENT the
 // user already exports is merged with Caprock's, Caprock's keys winning, so a
 // model chosen in the dialog does not throw away the rest of their inline
-// config.
+// config. And HERMES_EPHEMERAL_SYSTEM_PROMPT the user exports is kept, with
+// Caprock's after it.
 func withEnv(base, extra []string) []string {
 	set := map[string]string{}
 	for _, kv := range extra {
@@ -378,8 +380,12 @@ func withEnv(base, extra []string) []string {
 			out = append(out, kv)
 			continue
 		}
-		if k == "OPENCODE_CONFIG_CONTENT" {
+		switch {
+		case k == "OPENCODE_CONFIG_CONTENT":
 			set[k] = mergeJSON(kv[i+1:], v)
+		case k == hermesPromptEnv && strings.TrimSpace(kv[i+1:]) != "":
+			// The user's own ephemeral prompt stays; Caprock's follows it.
+			set[k] = kv[i+1:] + "\n\n" + v
 		}
 	}
 	for _, kv := range extra {
@@ -399,12 +405,48 @@ func mergeJSON(base, over string) string {
 	if json.Unmarshal([]byte(base), &b) != nil || json.Unmarshal([]byte(over), &o) != nil || b == nil {
 		return over
 	}
-	for k, v := range o {
-		b[k] = v
-	}
+	mergeInto(b, o)
 	out, err := json.Marshal(b)
 	if err != nil {
 		return over
 	}
 	return string(out)
+}
+
+// mergeInto lays over's keys onto base, object into object, so the user's
+// own inline "mcp" servers stay beside Caprock's.
+func mergeInto(base, over map[string]any) {
+	for k, v := range over {
+		bo, bok := base[k].(map[string]any)
+		oo, ook := v.(map[string]any)
+		if bok && ook {
+			mergeInto(bo, oo)
+			continue
+		}
+		base[k] = v
+	}
+}
+
+// opencodeBrain adds 2nd Brain to an OpenCode config for one process
+// (ADR-115): the preamble file as an instruction, and the caprock MCP
+// server — under "mcp" by name in OpenCode 1, under "mcp.servers" in
+// OpenCode 2, without "enabled", which 2 replaced with "disabled"
+// (opencode.ai/docs/mcp-servers and the repository's v1 docs, read
+// 2026-11-29). Instructions are "paths and glob patterns to instruction
+// files" in both; an absolute path is read as one (2's
+// config/plugin/instruction.ts).
+func opencodeBrain(cfg map[string]any, in launchInput, major int) {
+	if in.PreambleFile != "" {
+		cfg["instructions"] = []string{in.PreambleFile}
+	}
+	if in.MCP == "" {
+		return
+	}
+	srv := map[string]any{"type": "local", "command": []string{in.MCP, "mcp"}}
+	if major >= 2 {
+		cfg["mcp"] = map[string]any{"servers": map[string]any{"caprock": srv}}
+		return
+	}
+	srv["enabled"] = true
+	cfg["mcp"] = map[string]any{"caprock": srv}
 }

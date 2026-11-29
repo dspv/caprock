@@ -73,13 +73,32 @@ there it starts nothing and says on stderr to install Caprock from
 <https://caprock.dev/install>. Claude Desktop starts the server outside any
 project, so ask about a repository by name: the tools take it as `repo`.
 
+**Sessions Caprock starts already have it.** While Settings → *Memory
+between sessions* is on, a Claude Code, Codex, Gemini CLI or OpenCode
+session you start from Caprock is given the `caprock` server for that
+session alone — Claude Code with `--mcp-config`, Codex with `-c
+mcp_servers.caprock…`, Gemini CLI through a settings file of Caprock's own
+that it is pointed at, OpenCode through `OPENCODE_CONFIG_CONTENT`. Nothing
+is written to the agent's config, and nothing is added when that agent
+already has caprock (Connect, the plugin, or your own lines). Grok Build
+reads Claude Code's servers, so it has it once Claude Code is connected.
+Cursor and Hermes have no way to add a server for one session: use Connect
+or the lines below. Which agent gets what from 2nd Brain is in
+[ADR-115](../.ai/08-decisions.md).
+
 **One click.** Open 2nd Brain: the row on top, *Let your agents ask 2nd
 Brain*, has a **Connect** button for each agent installed on this computer
-(Claude Code, Codex). Settings → *Use Caprock from your agents (MCP)* has the
-same buttons. Connect runs the agent's own command for you —
-`claude mcp add -s user caprock -- <path to caprock> mcp`, or
-`codex mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
-agent's MCP servers for your user, in every project. **Disconnect** runs its
+(Claude Code, Codex, Gemini CLI, Grok Build, Cursor). Settings → *Use Caprock
+from your agents (MCP)* has the same buttons. Connect runs the agent's own
+command for you —
+`claude mcp add -s user caprock -- <path to caprock> mcp`,
+`codex mcp add caprock -- <path to caprock> mcp`,
+`gemini mcp add -s user caprock <path to caprock> mcp` or
+`grok mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
+agent's MCP servers for your user, in every project. Cursor has no such
+command, so its Connect adds a `caprock` entry to `~/.cursor/mcp.json`
+itself, keeping everything else in the file as it was (the file as it was
+is saved once beside it as `mcp.json.caprock-backup`). **Disconnect** runs its
 `mcp remove`. If the agent's config points at an older caprock (you moved or
 reinstalled it), the button reads **Update path**. Nothing happens until you
 click, the click only changes that agent's config file on this computer, and
@@ -111,6 +130,41 @@ command = "caprock"
 args = ["mcp"]
 ```
 
+**Gemini CLI:**
+
+```bash
+gemini mcp add -s user caprock caprock mcp
+```
+
+**Grok Build:**
+
+```bash
+grok mcp add caprock -- caprock mcp
+```
+
+**Cursor** — add to `~/.cursor/mcp.json` (every project, editor and CLI):
+
+```json
+{ "mcpServers": { "caprock": { "command": "caprock", "args": ["mcp"] } } }
+```
+
+**OpenCode** — in `~/.config/opencode/opencode.json`, OpenCode 2:
+
+```json
+{ "mcp": { "servers": { "caprock": { "type": "local", "command": ["caprock", "mcp"] } } } }
+```
+
+OpenCode 1 takes the server directly under `mcp`, with `"enabled": true`.
+
+**Hermes** — in `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  caprock:
+    command: "caprock"
+    args: ["mcp"]
+```
+
 **Any other MCP client:** a stdio server whose command is `caprock` and whose
 one argument is `mcp`.
 
@@ -123,7 +177,9 @@ space.
 To turn it off, uninstall the plugin, press **Disconnect**, or remove it from
 the agent yourself:
 `claude mcp remove caprock` (add `-s user` if you added it for every
-project), `codex mcp remove caprock`, or delete the lines. Nothing in
+project), `codex mcp remove caprock`, `gemini mcp remove -s user caprock`,
+`grok mcp remove caprock`, or delete the lines. A session Caprock starts
+stops getting it when Memory between sessions is off. Nothing in
 Caprock changes either way.
 
 ## The tools

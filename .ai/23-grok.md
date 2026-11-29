@@ -56,6 +56,14 @@ credentials (auto-managed)") exists or `XAI_API_KEY` is set. Otherwise it
 offers `grok login` (a `grok --help` subcommand). It is a hint, not a block:
 the TUI signs in on its first start.
 
+## 2nd Brain
+
+The preamble goes after the project's instructions in `--rules`. There is
+no per-launch MCP flag; Grok reads `~/.claude.json`'s servers, and Connect
+runs `grok mcp add caprock -- <caprock> mcp` (status from
+`~/.grok/config.toml`). Its prompt hook is passive, so no recall
+([ADR-115](08-decisions.md); docs.x.ai/build, read 2026-11-29).
+
 ## Not built, and why
 
 - **Observation.** Sessions are written to

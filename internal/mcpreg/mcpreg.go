@@ -4,9 +4,13 @@
 //
 // Nothing here ever runs on its own. Status is a read of the agent's own
 // config file; Connect and Disconnect run the agent's own CLI — `claude mcp
-// add -s user …`, `codex mcp add …` — so the agent writes its config the way
-// it always does, and a format change on its side cannot be corrupted by a
-// writer on ours.
+// add -s user …`, `codex mcp add …`, `gemini mcp add -s user …`, `grok mcp
+// add …` — so the agent writes its config the way it always does, and a
+// format change on its side cannot be corrupted by a writer on ours. Cursor
+// has no `mcp add` (cursor.com/docs/cli/mcp, read 2026-11-29: list,
+// list-tools, login, enable, disable), so its Connect merges one entry into
+// the documented ~/.cursor/mcp.json, keeping every other key in its order
+// (ADR-115).
 //
 // Why the status reads the file instead of asking `claude mcp get caprock`:
 // that command starts Node (about a second) and then health-checks the server
@@ -30,20 +34,25 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/hooks"
 )
 
 // The agents Caprock can register itself with.
 const (
 	Claude = "claude"
 	Codex  = "codex"
+	Gemini = "gemini"
+	Grok   = "grok"
+	Cursor = "cursor"
 )
 
 // Agents is the order the screens list them in.
-var Agents = []string{Claude, Codex}
+var Agents = []string{Claude, Codex, Gemini, Grok, Cursor}
 
 // Name is the name the screens use for each agent.
-var Name = map[string]string{Claude: "Claude Code", Codex: "Codex"}
+var Name = map[string]string{Claude: "Claude Code", Codex: "Codex", Gemini: "Gemini CLI", Grok: "Grok Build", Cursor: "Cursor"}
 
 // ServerName is the name Caprock registers under.
 const ServerName = "caprock"
@@ -69,7 +78,7 @@ type Status struct {
 }
 
 // ErrUnknownAgent is a Connect or Disconnect for an agent not in Agents.
-var ErrUnknownAgent = errors.New("unknown agent: want claude or codex")
+var ErrUnknownAgent = errors.New("unknown agent: want claude, codex, gemini, grok or cursor")
 
 // ErrNotInstalled is a Connect for an agent whose CLI is not on this machine.
 var ErrNotInstalled = errors.New("not installed on this machine")
@@ -170,7 +179,7 @@ func (g *Registrar) Statuses() []Status {
 // Status reports one agent's registration.
 func (g *Registrar) Status(agent string) Status {
 	st := Status{Agent: agent, Name: Name[agent]}
-	if g.Find(agent) == "" {
+	if !g.installed(agent) {
 		st.State = NotInstalled
 		return st
 	}
@@ -213,13 +222,43 @@ func (g *Registrar) matches(s *server) bool {
 	return errA == nil && errB == nil && a == b
 }
 
+// installed reports whether the agent is on this machine: its CLI for every
+// agent, and for Cursor its CLI (`cursor-agent`) or its ~/.cursor folder,
+// whose mcp.json the editor and the CLI both read.
+func (g *Registrar) installed(agent string) bool {
+	if agent != Cursor {
+		return g.Find(agent) != ""
+	}
+	if g.Find("cursor-agent") != "" {
+		return true
+	}
+	home, err := g.Home()
+	if err != nil || home == "" {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(home, ".cursor"))
+	return err == nil && fi.IsDir()
+}
+
 // configPath is where the agent keeps its user-scope MCP servers, honouring
 // the override each agent documents (CLAUDE_CONFIG_DIR, CODEX_HOME) as the
 // user's shell sets it, since that is the environment Connect runs the CLI in.
+//
+//   - Gemini CLI: ~/.gemini/settings.json, `mcpServers` (`gemini mcp add -s
+//     user` writes there; geminicli.com/docs/tools/mcp-server).
+//   - Grok Build: ~/.grok/config.toml, [mcp_servers.<name>]
+//     (docs.x.ai/build/features/mcp-servers).
+//   - Cursor: ~/.cursor/mcp.json, `mcpServers` (cursor.com/docs/cli/mcp).
 func (g *Registrar) configPath(agent string) string {
 	home, _ := g.Home()
 	env := g.CachedEnv()
 	switch agent {
+	case Gemini:
+		return filepath.Join(home, ".gemini", "settings.json")
+	case Grok:
+		return filepath.Join(home, ".grok", "config.toml")
+	case Cursor:
+		return filepath.Join(home, ".cursor", "mcp.json")
 	case Claude:
 		if d := envValue(env, "CLAUDE_CONFIG_DIR"); d != "" {
 			return filepath.Join(d, ".claude.json")
@@ -262,17 +301,18 @@ func (g *Registrar) read(agent, path string) *server {
 		return nil
 	}
 	var srv *server
-	if agent == Claude {
-		srv = parseClaude(b)
-	} else {
+	if agent == Codex || agent == Grok {
 		srv = parseCodex(b)
+	} else {
+		srv = parseClaude(b)
 	}
 	g.cache.Store(path, cachedRead{mod: fi.ModTime(), size: fi.Size(), srv: srv})
 	return srv
 }
 
 // parseClaude finds mcpServers.caprock at the top level of .claude.json: the
-// user scope. Project-scoped entries (under "projects") are not read: Connect
+// user scope. Gemini CLI's settings.json and Cursor's mcp.json keep their
+// servers under the same key in the same shape. Project-scoped entries (under "projects") are not read: Connect
 // registers for the user, and that is what the status is about.
 func parseClaude(b []byte) *server {
 	var cfg struct {
@@ -429,6 +469,12 @@ func (g *Registrar) Connect(ctx context.Context, agent string) (Status, error) {
 	if err != nil {
 		return st, err
 	}
+	if agent == Cursor {
+		if err := g.writeCursor(exe); err != nil {
+			return g.Status(agent), err
+		}
+		return g.Status(agent), nil
+	}
 	if st.State == Different {
 		if err := g.run(ctx, agent, RemoveArgs(agent)); err != nil {
 			return g.Status(agent), err
@@ -452,26 +498,90 @@ func (g *Registrar) Disconnect(ctx context.Context, agent string) (Status, error
 	if st.State == NotInstalled || st.State == NotConnected {
 		return st, nil
 	}
+	if agent == Cursor {
+		if err := g.writeCursor(""); err != nil {
+			return g.Status(agent), err
+		}
+		return g.Status(agent), nil
+	}
 	if err := g.run(ctx, agent, RemoveArgs(agent)); err != nil {
 		return g.Status(agent), err
 	}
 	return g.Status(agent), nil
 }
 
-// AddArgs is the argv after the agent's CLI that registers exe.
+// AddArgs is the argv after the agent's CLI that registers exe. Gemini
+// CLI's is `gemini mcp add [options] <name> <commandOrUrl> [args...]`, its
+// scope "project" unless -s user; Grok's is Codex's spelling
+// (docs.x.ai/build/features/mcp-servers: `grok mcp add filesystem -- npx …`).
 func AddArgs(agent, exe string) []string {
-	if agent == Claude {
+	switch agent {
+	case Claude:
 		return []string{"mcp", "add", "-s", "user", ServerName, "--", exe, "mcp"}
+	case Gemini:
+		return []string{"mcp", "add", "-s", "user", ServerName, exe, "mcp"}
 	}
 	return []string{"mcp", "add", ServerName, "--", exe, "mcp"}
 }
 
 // RemoveArgs is the argv after the agent's CLI that removes the registration.
 func RemoveArgs(agent string) []string {
-	if agent == Claude {
+	if agent == Claude || agent == Gemini {
 		return []string{"mcp", "remove", "-s", "user", ServerName}
 	}
 	return []string{"mcp", "remove", ServerName}
+}
+
+// Starts reports whether the agent's own user config already starts a
+// caprock MCP server — registered by Connect, by hand, or for Claude Code
+// by Caprock's plugin — read from configDir for a subscription's Claude
+// Code or Codex (ADR-048), "" for the default. A session Caprock starts is
+// then given no second one (ADR-115): the plugin's server has another name
+// than `caprock`, and Claude Code would start both.
+func (g *Registrar) Starts(agent, configDir string) bool {
+	path := g.configPath(agent)
+	settings := ""
+	if configDir != "" {
+		switch agent {
+		case Claude:
+			path, settings = filepath.Join(configDir, ".claude.json"), filepath.Join(configDir, "settings.json")
+		case Codex:
+			path = filepath.Join(configDir, "config.toml")
+		}
+	}
+	if path != "" && g.read(agent, path) != nil {
+		return true
+	}
+	if agent != Claude {
+		return false
+	}
+	if settings == "" {
+		dir := envValue(g.CachedEnv(), "CLAUDE_CONFIG_DIR")
+		if dir == "" {
+			home, _ := g.Home()
+			dir = filepath.Join(home, ".claude")
+		}
+		settings = filepath.Join(dir, "settings.json")
+	}
+	return pluginEnabled(settings)
+}
+
+// pluginEnabled reports whether Claude Code's settings at path enable this
+// repository's plugin, `caprock@caprock` (docs/mcp.md § Turn it on), in
+// enabledPlugins.
+func pluginEnabled(path string) bool {
+	b, err := os.ReadFile(path) //nolint:gosec // Claude Code's own settings, at the path it documents
+	if err != nil {
+		return false
+	}
+	var cfg struct {
+		EnabledPlugins map[string]any `json:"enabledPlugins"`
+	}
+	if json.Unmarshal(b, &cfg) != nil {
+		return false
+	}
+	on, _ := cfg.EnabledPlugins["caprock@caprock"].(bool)
+	return on
 }
 
 // run starts the agent's CLI with args in the user's environment, from their
@@ -516,4 +626,71 @@ func clip(s string) string {
 		return s
 	}
 	return "…" + s[len(s)-most:]
+}
+
+// writeCursor sets mcpServers.caprock in Cursor's ~/.cursor/mcp.json to
+// start exe, or removes it when exe is "". Every other key stays as it was,
+// in its order; a file that is not a JSON object is left alone with an
+// error. The first change saves the file as it was beside it
+// (mcp.json.caprock-backup), once.
+func (g *Registrar) writeCursor(exe string) error {
+	path := g.configPath(Cursor)
+	root := hooks.NewObject()
+	b, err := os.ReadFile(path) //nolint:gosec // Cursor's own config, at the path it documents
+	switch {
+	case err == nil:
+		v, perr := hooks.ParseOrdered(b)
+		o, ok := v.(*hooks.Object)
+		if perr != nil || !ok {
+			return &CLIError{Agent: Cursor, Err: fmt.Errorf("%s is not a JSON object; fix it or add caprock by hand", path)}
+		}
+		root = o
+		if bk := path + ".caprock-backup"; !exists(bk) {
+			if err := os.WriteFile(bk, b, 0o600); err != nil {
+				return err
+			}
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	case exe == "":
+		return nil
+	}
+	ms, _ := root.Get("mcpServers")
+	servers, ok := ms.(*hooks.Object)
+	if ms != nil && !ok {
+		return &CLIError{Agent: Cursor, Err: fmt.Errorf("mcpServers in %s is not an object", path)}
+	}
+	if servers == nil {
+		servers = hooks.NewObject()
+	}
+	if exe == "" {
+		servers.Delete(ServerName)
+	} else {
+		srv := hooks.NewObject()
+		srv.Set("command", exe)
+		srv.Set("args", []any{"mcp"})
+		servers.Set(ServerName, srv)
+	}
+	root.Set("mcpServers", servers)
+	out, err := hooks.MarshalIndent(root)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	mode := os.FileMode(0o644)
+	if fi, err := os.Stat(path); err == nil {
+		mode = fi.Mode().Perm()
+	}
+	if err := config.WriteFileAtomic(path, out, mode); err != nil {
+		return err
+	}
+	g.cache.Clear()
+	return nil
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }

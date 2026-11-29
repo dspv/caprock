@@ -10,7 +10,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
 - Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
-- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Every other event is fire-and-forget; a miss on any budget is silence and exit 0.
+- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
 - Why a shim binary rather than Claude Code's native `type: "http"` hook: [ADR-009](08-decisions.md#adr-009--hook-transport-is-the-caprock-hook-shim-binary-not-claude-codes-native-http-hook-type).
 
 ### Hook payload (what the shim forwards, verbatim)
@@ -1590,6 +1590,69 @@ typed. A subagent's prompt is never asked.
 - **Counted** in the 2nd Brain status's `handoff` (§ 2nd Brain):
   `recall_on`, `prompts_24h`, `prompt_memories_24h`, `prompts`,
   `prompt_memories`.
+
+### 2nd Brain for every agent
+
+Since 2026-11-29 ([ADR-115](08-decisions.md)). What a session of each agent
+is given, while Memory between sessions is on, never for a scheduled job's
+session (`automation: true`); the per-prompt part also needs
+`settings.memory_recall`.
+
+- **At launch** (`agents.BrainLaunch`, built by the daemon's
+  `brainLaunch`, applied by each argv builder):
+  - *Preamble* (`store.BrainPreamble`): Codex `-c
+    developer_instructions=…`, Grok `--rules`, Hermes the environment
+    variable `HERMES_EPHEMERAL_SYSTEM_PROMPT` (with the project's
+    instructions, after any value the user's shell exports), OpenCode
+    `instructions: ["<data_dir>/brain-preamble.md"]` in
+    `OPENCODE_CONFIG_CONTENT`. Claude Code, Gemini CLI and Cursor get it
+    from a start hook (below).
+  - *MCP server* `caprock` = `<executable> mcp`, given only when the
+    agent's own config does not already start one (`mcpreg.Starts`: a
+    `caprock` entry in its user config, or for Claude Code the
+    `caprock@caprock` plugin enabled in `enabledPlugins`; a subscription's
+    configuration directory is read for Claude Code and Codex) and the
+    executable's path is stable. Claude Code
+    `--mcp-config={"mcpServers":{"caprock":{"args":["mcp"],"command":…}}}`;
+    Codex `-c mcp_servers.caprock.command="…" -c
+    mcp_servers.caprock.args=["mcp"]`; OpenCode 1 `mcp.caprock = {type:
+    "local", command: [<executable>, "mcp"], enabled: true}`, OpenCode 2
+    `mcp.servers.caprock = {type: "local", command: […]}`, in
+    `OPENCODE_CONFIG_CONTENT`, merged object into object with a value the
+    user exports. Not through a Windows `.cmd`/`.bat` shim, whose command
+    line would strip the quotes.
+  - *Gemini CLI*: `GEMINI_CLI_SYSTEM_SETTINGS_PATH=<data_dir>/gemini/
+    system-settings-<12 hex>.json`, the name a digest of the content. The
+    file is the system settings Gemini would read (the variable's file in
+    the user's shell, else `/Library/Application Support/GeminiCli/
+    settings.json`, `/etc/gemini-cli/settings.json`,
+    `C:\ProgramData\gemini-cli\settings.json`), with `hooks.SessionStart`
+    and `hooks.BeforeAgent` each given `{hooks: [{name:
+    "caprock-2nd-brain", type: "command", command: "<shim> gemini",
+    timeout: 3000}]}` appended, and `mcpServers.caprock` added unless
+    present (and unless the user's `~/.gemini/settings.json` already has
+    one). A system file that is not a JSON object, or with `hooks` or
+    `mcpServers` of another shape, gives the session no variable at all.
+- **`caprock-hook gemini`** (and `caprock hook gemini`): reads the payload,
+  POSTs it to **`POST /v1/hook/brain/{agent}`** (bearer token, as
+  `/v1/hook`) within 900ms for `SessionStart` and 400ms for anything else,
+  and prints the daemon's `200` body when it is valid JSON, otherwise
+  `{}`, always exiting 0. The route reads `session_id`, `cwd`,
+  `hook_event_name`, `prompt`, `source`; records no event; answers `204`
+  for nothing to say, `401` without the token. `{agent}` is `gemini`; any
+  other answers `204`.
+  - `SessionStart` with `source` `startup`, `clear` or absent →
+    `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<preamble>}}`,
+    by the handoff's rules for the preamble (not the filesystem root, home
+    or temp directory). `resume` → `204`.
+  - `BeforeAgent` → the same as § Prompt recall (matcher, caps, holdout,
+    `brain_injections` row) with `hookEventName: "BeforeAgent"`.
+- **Cursor** (`caprock-hook cursor`, ADR-095): `sessionStart` is the one
+  hook the shim waits on (900ms) before printing; `/v1/hook/cursor`
+  answers it `200 {"additional_context": <preamble>}` for the session the
+  shim's `X-Caprock-Session` names, else the chat's `conversation_id`, in
+  its first workspace root — `204` otherwise, and the shim then prints
+  `{}`. Every other Cursor hook is unchanged.
 
 ### Cross-site request protection
 
@@ -7070,7 +7133,9 @@ path cannot be read. Settings puts it in the MCP command when asked.
 click.
 
 - **`GET /v1/mcp/agents`** → `{executable, unstable?, agents: [{agent:
-  "claude"|"codex", name, state, command?, config?}]}`. `state` is
+  "claude"|"codex"|"gemini"|"grok"|"cursor", name, state, command?,
+  config?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
+  ADR-115). `state` is
   `not_installed` (the CLI is not found the way a spawned agent's is: the
   daemon's PATH, the login shell's, the installers' directories),
   `not_connected`, `connected`, or `different` (a `caprock` entry whose
@@ -7081,7 +7146,11 @@ click.
   read); Codex's is the `[mcp_servers.caprock]` table of `config.toml` in
   `$CODEX_HOME` or `~/.codex`, read line by line (`command = "…"`,
   `args = [ … ]`). Either override is taken from the login shell's
-  environment. A registered `command` counts as this caprock when it equals
+  environment. Gemini CLI's is `mcpServers.caprock` of
+  `~/.gemini/settings.json`, Grok Build's the `[mcp_servers.caprock]` table
+  of `~/.grok/config.toml` (read as Codex's), Cursor's `mcpServers.caprock`
+  of `~/.cursor/mcp.json`; Cursor counts as installed when `cursor-agent`
+  is found or `~/.cursor` exists. A registered `command` counts as this caprock when it equals
   `executable`, is a bare `caprock` (the copy command), or resolves through
   links to the same file. A file that cannot be read or parsed reads as
   `not_connected`. The parse is cached on the file's size and mtime.
@@ -7090,15 +7159,23 @@ click.
   `go run` build). 501 when the daemon has no registrar.
 - **`POST /v1/mcp/agents/{agent}/connect`** runs, with the login shell's
   environment, from the home directory, no stdin, a one-minute bound:
-  `claude mcp add -s user caprock -- <executable> mcp` or `codex mcp add
-  caprock -- <executable> mcp`. `different` first runs the remove below;
+  `claude mcp add -s user caprock -- <executable> mcp`, `codex mcp add
+  caprock -- <executable> mcp`, `gemini mcp add -s user caprock
+  <executable> mcp` or `grok mcp add caprock -- <executable> mcp`. Cursor
+  has no `mcp add`: its connect sets `mcpServers.caprock` to `{command:
+  <executable>, args: ["mcp"]}` in `~/.cursor/mcp.json`, every other key
+  kept in its order, the file as it was saved once as
+  `mcp.json.caprock-backup`; a file that is not a JSON object is a `502`
+  and is left alone. `different` first runs the remove below;
   `connected` runs nothing. → `200` and the agent's new status.
 - **`POST /v1/mcp/agents/{agent}/disconnect`** runs `claude mcp remove -s
-  user caprock` or `codex mcp remove caprock`; `not_connected` runs nothing.
+  user caprock`, `codex mcp remove caprock`, `gemini mcp remove -s user
+  caprock` or `grok mcp remove caprock`, and for Cursor deletes
+  `mcpServers.caprock` alone; `not_connected` runs nothing.
   → `200` and the new status.
 - **Errors** are `{error, agent}`: `403` from any paired device (a phone or
   an allowed computer: this changes the machine's agent config), `404` an
-  agent other than `claude` or `codex`, `409` not installed or an unstable
+  agent other than those five, `409` not installed or an unstable
   path, `502` the CLI failed — `error` is `<Name>: ` and the last 600
   characters of what it printed. One change runs at a time.
 

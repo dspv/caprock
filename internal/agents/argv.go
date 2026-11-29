@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -65,6 +66,16 @@ type launchInput struct {
 	// Now is the clock a new OpenCode 2 session id is stamped from; zero
 	// means the wall clock.
 	Now time.Time
+	// MCP is the caprock binary this run registers as its `caprock` MCP
+	// server, through the CLI's own per-launch mechanism, so 2nd Brain's
+	// tools are there without a line in the user's config (ADR-115); ""
+	// registers nothing — Memory between sessions off, a scheduled job, or
+	// the user's own config already starts it.
+	MCP string
+	// PreambleFile is a file holding the 2nd Brain preamble, for a CLI that
+	// takes instructions as a file rather than as text (OpenCode's
+	// `instructions`); "" for none.
+	PreambleFile string
 }
 
 // now is in.Now, or the wall clock.
@@ -164,6 +175,13 @@ func claudeLaunch(in launchInput) (launch, error) {
 	if in.SystemPrompt != "" {
 		l.args = append(l.args, "--append-system-prompt", in.SystemPrompt)
 	}
+	// `--mcp-config <configs...>`: "Load MCP servers from JSON files or
+	// strings (space-separated)" (code.claude.com/docs/en/cli-reference,
+	// read 2026-11-29). Variadic like --add-dir, so the = form, one value.
+	// It adds to the user's servers; --strict-mcp-config is never passed.
+	if in.MCP != "" {
+		l.args = append(l.args, "--mcp-config="+mcpServersJSON(in.MCP))
+	}
 	l.args = append(l.args, in.Extra...)
 	// `claude [options] [prompt]`: a positional prompt starts the interactive
 	// session with it already sent.
@@ -235,6 +253,13 @@ func codexLaunch(in launchInput) (launch, error) {
 	// included). AGENTS.md in the repository still applies beside it.
 	if in.SystemPrompt != "" {
 		l.args = append(l.args, "-c", "developer_instructions="+tomlString(in.SystemPrompt))
+	}
+	// The caprock MCP server for this run only: `-c key=value` takes a
+	// dotted path and a TOML value, and [mcp_servers.<id>] takes command
+	// and args (developers.openai.com/codex/config-reference, read
+	// 2026-11-29). Nothing is written to config.toml.
+	if in.MCP != "" {
+		l.args = append(l.args, "-c", "mcp_servers.caprock.command="+tomlString(in.MCP), "-c", `mcp_servers.caprock.args=["mcp"]`)
 	}
 	if in.Model != "" {
 		l.args = append(l.args, "-m", in.Model)
@@ -356,12 +381,30 @@ func opencodeLaunch(in launchInput) (launch, error) {
 	case "acceptEdits":
 		l.env = append(l.env, `OPENCODE_PERMISSION={"bash":"ask"}`)
 	}
+	// OPENCODE_CONFIG_CONTENT, "Inline json config content", merged over
+	// the user's config (the repository's v1 config docs, read 2026-11-29).
+	cfg := map[string]any{}
+	opencodeBrain(cfg, in, 1)
+	if len(cfg) > 0 {
+		b, _ := json.Marshal(cfg)
+		l.env = append(l.env, "OPENCODE_CONFIG_CONTENT="+string(b))
+	}
 	l.args = append(l.args, in.Extra...)
 	// --prompt: "prompt to use", sent when the TUI opens.
 	if p := promptArg(in); p != "" {
 		l.args = append(l.args, "--prompt", p)
 	}
 	return l, nil
+}
+
+// mcpServersJSON is the {"mcpServers": …} object that starts exe's MCP
+// server as `caprock`, the shape Claude Code's .mcp.json and --mcp-config
+// take (and Cursor's mcp.json, Gemini CLI's settings).
+func mcpServersJSON(exe string) string {
+	b, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{
+		"caprock": map[string]any{"command": exe, "args": []string{"mcp"}},
+	}})
+	return string(b)
 }
 
 // promptArg is the first message as one argument, or "" when there is none or

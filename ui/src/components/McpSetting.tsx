@@ -37,6 +37,11 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['session_plan', "a session's own task list"],
 ]
 
+/** Which sessions get the server without Connect (ADR-115). */
+export const MCP_AT_LAUNCH =
+  'A Claude Code, Codex, Gemini CLI or OpenCode session Caprock starts gets it for that session alone while Memory between sessions is on, ' +
+  'unless that agent already has it: nothing is written to its config. Grok Build reads Claude Code’s, Cursor and Hermes only their own, so for those use Connect or add it yourself.'
+
 /** A path as one shell word: double-quoted when it holds a space or a quote.
  *  Backslashes are left alone: inside double quotes a POSIX shell keeps one
  *  that precedes an ordinary character, and PowerShell and cmd keep them all,
@@ -73,6 +78,9 @@ export function McpSetting({ executable }: { executable?: string }) {
         on; text shaped like a key or token is replaced with [redacted]. It opens no port: it reads this Caprock while it runs.
       </p>
       <McpConnectList />
+      <p data-keep data-mcp-launch className="text-[12px] leading-relaxed text-fg-muted">
+        {MCP_AT_LAUNCH}
+      </p>
       <p data-help className="text-[12px] text-fg-muted">Or add it yourself:</p>
       <div className="grid gap-1.5">
         <span className="text-[14px] text-fg">Claude Code</span>
