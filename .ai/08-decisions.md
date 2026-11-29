@@ -9881,6 +9881,30 @@ are missed often, a real `claude` drops the
 reply, the 150ms deadline is missed often on a large brain (`ms`), or a
 user asks for recall in another agent.
 
+**Amended 2026-11-29: whether agents used it.** Delivery was measured;
+use was not, so nothing said whether recall or the handoff's memories
+helped (owner's ask). Every injection is now judged once its turn is over
+(migration 0100; contract: [03-contracts.md § Prompt recall](03-contracts.md#prompt-recall),
+*Used*): used when, in that turn, the agent called `get_memory` for one of
+its ids, `search_memories` for one of the names that brought it or a
+distinctive keyword of one, or its answer cites one as `#id`, repeats four
+words of its title in a row, or uses two of its distinctive words. The
+handoff's memories are now `brain_injections` rows too (kind `handoff`),
+judged on the session's first turn. The status counts the week: memories
+brought, memories used, and per agent kind the sessions that called any of
+Caprock's MCP tools. The 2nd Brain screen says it in one line.
+
+- **Conservative.** Nothing the user typed counts, nor the name that
+  triggered recall, which every answer about it repeats; common words never
+  do. A memory the model used without echoing it counts as unused, so the
+  figure is a floor, not an estimate of helpfulness.
+- **No model judges it.** The same reason as the matching: a second model
+  reading every turn costs tokens and latency for a number.
+
+**Revisit if:** a sample of judged rows shows used memories marked unused
+often (the floor is far below the truth), or the quoted signal fires on
+answers that did not use the memory.
+
 ## ADR-112 — 2nd Brain remembers names, keeps long pastes, and finds a Cyrillic query's Latin keywords
 
 **Date:** 2026-11-28 · **Status:** accepted (owner's goal; design from a review)
@@ -9959,6 +9983,39 @@ words) the stop-list misses, the per-read tokens measured from `brain_runs`
 grow far past the estimate above, a Cyrillic query still misses names its
 Latin spelling finds, or the cross-project listing leads reads to link
 unrelated memories.
+
+**Amended 2026-11-29: the names backfill runs by itself, at night.** The
+owner said yes to backfilling entities from existing memories, which the
+decision above ruled out for now: about 5,900 memories on his machine
+predate entity extraction, so 2nd Brain knew about 20 names. Contract:
+[03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain), *Names backfill*,
+and § 2nd Brain use and names DDL (migration 0100).
+
+- **The re-tag's machinery.** Batches of 40 memories (title and summary),
+  lowest id first, a `brain_runs` cursor of their own (`caprock:names`) so
+  it resumes after a restart and stops when done; the entities are kept and
+  merged exactly as a read's, with `mentions` edges. Reach: the memories up
+  to the newest at migration 0100 that have no `mentions` edge yet.
+- **It never starves live reads.** Only after the reads, the catch-up and
+  the re-tag in a wake; only from 01:00 to before 06:00 local; only when no
+  session did anything for 10 minutes; and only while the daily limit has
+  room for a batch on top of the reads' busiest day of the last week, so
+  what it spends tonight still leaves tomorrow's reads their usual share of
+  the rolling 24 hours.
+- **On by default**, with its own switch (*Find names in older memories*),
+  behind the extraction's own: off when the extraction is off.
+
+**Token spend, an estimate, not a measurement.** One batch is estimated at
+about 10,000 tokens (40 memories of about 110 tokens, the measured overhead
+of a read, an answer of about 1,500), so 5,900 memories take about 148
+batches, roughly 1.5 million tokens in all. At the default limit of 300,000
+a day, with reads of sessions spending about 100,000 a day, a night has room
+for about 100,000 — roughly two to three weeks of nights. The measured
+figure is what `brain_runs` will show; the status shows progress
+(*Names: 1,240 of 5,900 memories read*).
+
+**Revisit if:** the measured tokens per batch differ far from the estimate,
+the entities it finds are mostly noise, or it is still running a month on.
 
 ## ADR-113 — A linked computer sets itself up, and brings the laptop's Git and forge sign-ins
 

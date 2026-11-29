@@ -2046,6 +2046,16 @@ export interface BrainAutoStatus {
   /** The re-tag of memories without keywords, while some wait and it is on:
    * `done` given keywords, `total` that plus those waiting. */
   retag?: { done: number; total: number }
+  /** The names backfill (ADR-112, amended 2026-11-29) while memories wait
+   *  for it and the extraction is on: `done` of `total` memories read for
+   *  names, `found` the entities named, `waiting` why it is not running now
+   *  (`off`, `night`, `busy`, `limit`; absent when it may). It runs between
+   *  `quiet_from` and `quiet_to`, local hours. */
+  names?: BrainNames
+  /** Settings → Find names in older memories; on unless turned off. Absent from an older daemon. */
+  names_on?: boolean
+  /** The last week's use of what 2nd Brain brought sessions. Absent from an older daemon. */
+  use?: BrainUse
   /** Folders whose sessions are never read (Settings → Second Brain); their
    *  projects are left out of the graph, search and the handoff unless opened
    *  by name. `[]` when none; absent from an older daemon. */
@@ -2053,6 +2063,30 @@ export interface BrainAutoStatus {
   /** Sessions started with `automation: true` in the last 24 hours, which
    *  were skipped unread. Absent from an older daemon. */
   automation_24h?: number
+}
+
+/** The names backfill's progress (03-contracts.md § 2nd Brain, *Names backfill*). */
+export interface BrainNames {
+  done: number
+  total: number
+  found: number
+  waiting?: 'off' | 'night' | 'busy' | 'limit' | string
+  quiet_from: number
+  quiet_to: number
+}
+
+/** One kind of injection over the window: how many went, were judged, were used, and their memories. */
+export interface BrainUseKind { injections: number; judged: number; used: number; memories: number; memories_used: number }
+
+/** What prompt recall and the handoff brought in the last 7 days and how
+ *  much agents used, and per agent the sessions that called Caprock's tools. */
+export interface BrainUse {
+  since: number
+  prompt: BrainUseKind
+  handoff: BrainUseKind
+  brought: number
+  used: number
+  mcp_sessions: { agent: string; sessions: number }[]
 }
 
 /** What a catch-up is reading: `backfill` the sessions from before the yes
@@ -2212,6 +2246,8 @@ export interface BrainSettings {
   models?: Partial<Record<Exclude<BrainReaderId, 'claude'>, string>>
   /** The daily limit of reads whose agent reports no tokens. */
   daily_reads?: number
+  /** The names backfill on or off. */
+  names?: boolean
 }
 
 /** What POST /v1/brain/nodes takes: text (or a title), or an assistant note by its event id. */

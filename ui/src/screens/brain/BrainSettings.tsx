@@ -1,7 +1,7 @@
 /**
  * Second Brain's settings on its own screen: one small gear, *Settings*, and
- * a popover with the three things there are — on or off, the model, the
- * daily limit. The same PUT /v1/brain/settings as Settings → Second Brain;
+ * a popover with the four things there are — on or off, the names
+ * backfill, the model, the daily limit. The same PUT /v1/brain/settings as Settings → Second Brain;
  * Escape or a click outside closes it.
  */
 import { BrainWhere } from '@/components/BrainWhere'
@@ -59,6 +59,11 @@ export function BrainSettings({ auto, dbPath, onChanged }: { auto: BrainAutoStat
           <label className="flex items-center justify-between gap-2 text-[13.5px] text-fg">
             Build automatically
             <input type="checkbox" role="switch" checked={auto.on} onChange={(e) => save({ auto: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent)]" />
+          </label>
+          <label className="flex items-center justify-between gap-2 text-[13.5px] text-fg" title="At night, on an idle machine, from what the day's reads left of the daily limit">
+            Find names in older memories
+            <input type="checkbox" role="switch" checked={auto.names_on ?? true} onChange={(e) => save({ names: e.target.checked })} data-brain-names-switch
+              className="h-4 w-4 accent-[var(--color-accent)]" />
           </label>
           <Seg label="Model" value={model} options={MODELS} onPick={(v) => save({ model: v })} />
           <Seg label="Daily limit" value={limit} options={LIMITS.map((v) => [v, tokensShort(v)] as [number, string])} onPick={(v) => save({ daily_tokens: v })} />

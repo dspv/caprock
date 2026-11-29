@@ -91,6 +91,10 @@ type Engine struct {
 	stopped chan struct{}
 	// cur is the reader the running wake reads with; picked as it starts.
 	cur *Pick
+	// mcp is the last count of sessions that called Caprock's tools, made
+	// at mcpAt (use.go).
+	mcp   []store.BrainMCPAgent
+	mcpAt time.Time
 }
 
 // Wait blocks until the loop Start began has returned, after its context
@@ -151,6 +155,7 @@ func (e *Engine) Start(ctx context.Context) {
 			case <-t.C:
 			case <-kick:
 			}
+			e.JudgeUse(ctx)
 			n, err := e.Wake(ctx)
 			if err != nil && ctx.Err() == nil {
 				e.log().Warn("second brain: a wake failed", "component", "brain", "err", err)
@@ -198,7 +203,8 @@ func (e *Engine) Kick() {
 
 // Wake reads up to Batch sessions, if the extraction may run, and returns
 // how many calls it made. With no session waiting it re-tags memories that
-// have no keywords instead (retag.go). One wake at a time.
+// have no keywords instead (retag.go), then, at night on an idle machine,
+// reads older memories for names (names.go). One wake at a time.
 func (e *Engine) Wake(ctx context.Context) (int, error) {
 	// A read while migration 0073's move runs would move a session's cursor
 	// past its older turns before they are back.
@@ -251,7 +257,11 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 			return read, err
 		}
 		tagged, err := e.retag(ctx, e.batch()-read)
-		return read + tagged, err
+		if err != nil || read+tagged >= e.batch() {
+			return read + tagged, err
+		}
+		named, err := e.names(ctx, e.batch()-read-tagged)
+		return read + tagged + named, err
 	}
 	read := 0
 	for _, c := range cands {
@@ -1096,6 +1106,12 @@ type Status struct {
 	// Retag is the re-tag's progress while memories without keywords wait
 	// for it and it is on.
 	Retag *Retag `json:"retag,omitempty"`
+	// Names is the names backfill's progress while memories wait for it and
+	// the extraction is on (names.go); NamesOn its own switch.
+	Names   *Names `json:"names,omitempty"`
+	NamesOn bool   `json:"names_on"`
+	// Use is the last week's use of what 2nd Brain brought sessions (use.go).
+	Use Use `json:"use"`
 	// Exclude is the folders whose sessions are never read (Settings →
 	// Second Brain), in the store's path form; [] when none.
 	Exclude []string `json:"exclude"`
@@ -1336,7 +1352,10 @@ func (e *Engine) Status(ctx context.Context) Status {
 			st.CatchUp = cu
 		}
 		st.Retag = e.retagStatus(ctx)
+		st.Names = e.namesStatus(ctx)
 	}
+	st.NamesOn = c.NamesOn()
+	st.Use = e.useStatus(ctx)
 	if runs, err := store.LastBrainRuns(ctx, e.Store.DB(), 5); err == nil {
 		st.Recent = runs
 	}

@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async (orig) => {
 
 import type { BrainAutoStatus, BrainSpend as Spend } from '@/lib/api'
 import { dayName } from '@/components/BarChart'
-import { BrainSpend, catchUpLine, gridLabel, RETAG_ROW, retagLine, rowShares, spendShare, spendStacks, spendTop, TOP_ROWS } from './BrainSpend'
+import { BrainSpend, catchUpLine, gridLabel, namesLine, RETAG_ROW, retagLine, rowShares, spendShare, spendStacks, spendTop, TOP_ROWS, useLine } from './BrainSpend'
 
 const auto = (over: Partial<BrainAutoStatus> = {}): BrainAutoStatus => ({
   chosen: true, on: true, enabled: true, claude_found: true, model: 'haiku', daily_tokens: 300_000, spent: 84_000, running: false, pending: 0, recent: [], ...over,
@@ -75,6 +75,33 @@ describe('what 2nd Brain spends', () => {
     expect(retagLine({ done: 0, total: 7 })).toBe('Adding keywords to older memories: 0 / 7')
   })
 
+  it('says the names backfill after the re-tag, and when it goes on while it waits', () => {
+    m.spend.mockResolvedValue(spend())
+    const names = { done: 1240, total: 5900, found: 310, quiet_from: 1, quiet_to: 6 }
+    const { rerender } = render(<BrainSpend auto={auto({ catch_up: null, names })} />)
+    expect(document.querySelector('[data-brain-spend-catchup]')!.textContent).toBe('Names: 1,240 of 5,900 memories read')
+    rerender(<BrainSpend auto={auto({ catch_up: null, retag: { done: 0, total: 7 }, names })} />)
+    expect(document.querySelector('[data-brain-spend-catchup]')!.textContent).toBe('Adding keywords to older memories: 0 / 7')
+    expect(namesLine({ ...names, waiting: 'night' })).toBe('Names: 1,240 of 5,900 memories read, goes on 01:00–06:00')
+    expect(namesLine({ ...names, waiting: 'limit' })).toBe('Names: 1,240 of 5,900 memories read, waits for room in the daily limit')
+    expect(namesLine({ ...names, waiting: 'off' })).toBeNull()
+    expect(namesLine({ ...names, done: 5900 })).toBeNull()
+    expect(namesLine(undefined)).toBeNull()
+  })
+
+  it('says what agents used of what 2nd Brain brought this week, and who called its tools', () => {
+    m.spend.mockResolvedValue(spend())
+    const kind = { injections: 0, judged: 0, used: 0, memories: 0, memories_used: 0 }
+    const use = { since: 0, prompt: kind, handoff: kind, brought: 42, used: 17, mcp_sessions: [{ agent: 'claude', sessions: 12 }, { agent: 'codex', sessions: 3 }] }
+    const { rerender } = render(<BrainSpend auto={auto({ use })} />)
+    expect(document.querySelector('[data-brain-use]')!.textContent)
+      .toBe("This week 2nd Brain brought 42 memories; agents used 17. Sessions that called Caprock's tools: claude 12, codex 3.")
+    rerender(<BrainSpend auto={auto({ use: { ...use, brought: 0, used: 0, mcp_sessions: [] } })} />)
+    expect(document.querySelector('[data-brain-use]')).toBeNull()
+    expect(useLine({ ...use, brought: 1, used: 0, mcp_sessions: [] })).toBe('This week 2nd Brain brought 1 memory; agents used 0.')
+    expect(useLine(undefined)).toBeNull()
+  })
+
   it('shows the re-tag batches as one labelled row, never as a project', async () => {
     m.spend.mockResolvedValue(spend({ projects: [
       { project: 'acme-api', reads: 12, tokens: 60_000, cost_usd: 0.06, memories: 31 },
@@ -87,7 +114,7 @@ describe('what 2nd Brain spends', () => {
     fireEvent.click(document.querySelector<HTMLButtonElement>('[data-brain-spend-more]')!)
     const rows = Array.from(document.querySelectorAll('[data-brain-spend-projects] tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent))
     expect(rows).toEqual([['acme-api', '12', '60.0k', '', '31'], [RETAG_ROW, '3', '30.0k', '', '120'], ['No project', '2', '24.0k', '', '3']])
-    expect(RETAG_ROW).toBe('Keywords for older memories')
+    expect(RETAG_ROW).toBe('Keywords and names for older memories')
     expect(document.querySelectorAll('[data-brain-spend-retag]')).toHaveLength(1)
   })
 
