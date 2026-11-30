@@ -10972,7 +10972,11 @@ rate limits refuse a real user.
 2026-11-29, translated: "the program is free; only cloud services are
 paid"; $4 a month or $36 a year, no free tier, no trial, no bonuses; the
 offer and its privacy line approved 2026-11-30). **Status:** built; the
-rule 4 sentence below is pending the owner's wording. Contract:
+rule 4 sentence below approved by the owner 2026-11-30 ("OK — what matters
+is that caprock.dev keeps only ciphertext and deletes it 30 days after the
+subscription ends, safely", translated), which made deleting fail-safe:
+never on a store's doubt, and not before 30 days after the period paid
+for. Contract:
 [03-contracts.md § 2nd Brain cloud backup](03-contracts.md) and § 2nd Brain
 Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
 `functions/_lib/brainsync.ts` and `functions/_lib/braincloud.ts`.
@@ -11018,7 +11022,7 @@ Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
   subscription, renewal, cancellation, end and failed payment: the plan,
   the price and Stripe's subscription id — no email, no account.
 
-**Rule 4,** pending the owner's wording, replacing the backup's sentence:
+**Rule 4,** approved by the owner 2026-11-30, replacing the backup's sentence:
 
 > And 2nd Brain Cloud, the paid cloud service, once the user subscribes
 > and confirms they saved the recovery key made on the machine: 2nd
