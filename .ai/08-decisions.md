@@ -1754,7 +1754,10 @@ still on the screen included. Now:
   into the menu — is the one just answered, still on the screen until
   Claude Code redraws after the key: a read finds a new dialog only when
   `proceed?` was drawn after that answer (2026-11-30; on Windows the read
-  raced the redraw and brought an answered prompt back).
+  raced the redraw and brought an answered prompt back). The pty-host's
+  replay of the screen after a reattach counts as already seen: a dialog in
+  it was answered before a crash or restored from the store, never new
+  (2026-11-30, a crash right after an answer brought its card back).
 
 ---
 
