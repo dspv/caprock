@@ -48,7 +48,7 @@ export type Route =
   | { name: 'talk'; id: string }
   // A private module the admin key opens (ADR-076): its page at /x/<id>/.
   // `to` is a route inside the module's own page ("#review/42"), from an
-  // item its sidebar row lists (ModuleRows): #/x/<id>?to=%23review%2F42.
+  // item its sidebar button lists (ModuleButtons): #/x/<id>?to=%23review%2F42.
   | { name: 'module'; id: string; to?: string }
   // Another computer this one reaches (ADR-067): its sessions, or one of
   // them — the Session view and terminal through /v1/m/{id}/… (screens/Machine).

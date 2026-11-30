@@ -291,7 +291,7 @@ describe('the right panel’s folded Release line', () => {
     const job = (name: string, status: string, conclusion?: string) => ({ id: 1, run_id: 1, name, status, conclusion, labels: [], steps: [] })
     const ci = (state: 'running' | 'fail' | 'pass', created: number, jobs: ReturnType<typeof job>[]) => ({ repo: 'o/r', head_sha: 'a1f2189d0000', branch: 'master', state, runs: [{ id: 1, name: 'ci', status: state === 'running' ? 'in_progress' : 'completed', created_at: created, jobs }], runner_ms: 0, by_os: [], at: T })
     expect(mainChecks(ci('running', T, [job('lint', 'completed', 'success'), job('go', 'in_progress')]), { since: T - H })).toEqual({ branch: 'master', state: 'running', done: 1, total: 2, failed: [],
-      jobs: [{ name: 'lint', state: 'pass' }, { name: 'go', state: 'running' }], sha: 'a1f2189' })
+      jobs: [{ name: 'lint', state: 'pass' }, { name: 'go', state: 'running' }], sha: 'a1f2189', head: 'a1f2189d0000' })
     expect(mainChecks(ci('fail', T, [job('e2e', 'completed', 'failure')]))).toMatchObject({ state: 'fail', failed: ['e2e'] })
     expect(mainChecks(ci('pass', T, [job('lint', 'completed', 'success')]))).toBeUndefined()
     // Runs listed from before the newest merge are an older commit's.

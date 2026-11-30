@@ -1622,7 +1622,7 @@ export function AppShell() {
       case 'settings': onSettings(); break
       case 'feedback': setFeedbackAt(currentScreen(location.hash, true)); break
       case 'mail': onMail(); break
-      // A private module's screen on the dashboard (ADR-076, ModuleRows).
+      // A private module's screen on the dashboard (ADR-076, ModuleButtons).
       case 'module': { const m = moduleAt(c.index); if (m) onRoute(`#/x/${m.id}`); break }
       case 'zoom': stepUiScale(c.step); break
       // Every open terminal and chat field at once, and remembered (lib/termprefs).

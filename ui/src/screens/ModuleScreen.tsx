@@ -30,8 +30,8 @@ function useThemeFollow(frame: React.RefObject<HTMLIFrameElement | null>, on: bo
 }
 
 /**
- * `to` is a route inside the module's page, from an item its sidebar row
- * lists (ModuleRows): on the machine it is the frame's fragment, so the page
+ * `to` is a route inside the module's page, from an item its sidebar button
+ * lists (ModuleButtons): on the machine it is the frame's fragment, so the page
  * sees a hashchange; in a phone's frame, whose fragment cannot be set, it is
  * posted as a `caprock:route` message on load and on every change.
  */

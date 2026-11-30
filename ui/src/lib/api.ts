@@ -3050,6 +3050,8 @@ export const api = {
   sessionCIRelease: (id: string) => get<SessionRepoCI>(`/v1/sessions/${encodeURIComponent(id)}/ci/release`).then(listedJobs),
   /** The newest run of each workflow on the session's repository's default branch (the CI cell's Main view). */
   sessionCIMain: (id: string) => get<SessionRepoCI>(`/v1/sessions/${encodeURIComponent(id)}/ci/main`).then(listedJobs),
+  /** Re-run the default branch's failed jobs on commit sha (the Release section's Re-run beside *master failed*). */
+  sessionCIMainRerun: (id: string, sha: string) => post<{ ok: boolean; mode: 'failed'; runs: number; jobs: number }>(`/v1/sessions/${encodeURIComponent(id)}/ci/main/rerun`, { sha }),
   /** The Pipeline page: the repository's pull requests and its figures over 14 days. Asked only while the tab is shown.
    *  `fresh` composes it now, the pull request list read again unless it is a few seconds old: the cockpit asks it once
    *  for a pull request the session just opened that the list does not have yet. */

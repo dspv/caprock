@@ -6289,6 +6289,18 @@ screen; a module's attention anywhere but its own sidebar row (no badge on
 the project list, Home or the Dock), or an item opening anything but the
 module.
 
+**Amended 2026-11-30: a module is a button beside Settings, not a row.** The
+owner, of a screenshot where 2nd Brain's card ran onto the *Ops ⇧⌘1* row
+under it (translated): *"look how crooked this renders"*, *"Ops should move
+somewhere"*. Each module is now a small square button at the end of the
+sidebar footer's Settings row — its initial on an accent tile, *Ops · ⇧⌘1*
+(Ctrl+Alt+Shift+1 off macOS) in its tooltip, marked while its screen is in
+front — and a column of the folded footer. What waits in it stays inside its
+own control: a count on the button's corner, and with items named a click
+lists them in a small menu above the button, each opening the module at its
+route. The accordion with 2nd Brain went with the row. Still no badge
+anywhere else (04-ui.md § Private modules).
+
 ## ADR-077 — A project of chosen repositories: no folder of its own, the first one is home
 
 **Date:** 2026-10-18 · **Status:** accepted (owner, 2026-10-18, translated: "I

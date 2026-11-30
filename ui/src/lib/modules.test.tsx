@@ -1,13 +1,14 @@
 /**
  * Private modules (ADR-076): nothing is drawn without a valid admin key; with
- * one, each installed module gets a sidebar row and a route; Settings names a
- * stored key and the modules it opens, with no field to paste one into.
+ * one, each installed module gets a square button beside Settings and a
+ * route; Settings names a stored key and the modules it opens, with no field
+ * to paste one into.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BRAIN_FOLD_KEY, MODULE_FOLD_KEY, setBrainFold } from './sidebarAccordion'
 import { href, parseHash } from './router'
-import { ModuleRows } from '@/components/ModuleRows'
+import { moduleKeyLabel, moduleTitle } from '@/components/ModuleButtons'
+import { SidebarFooter } from '@/components/SidebarFooter'
 import { AdminKeyStatus } from '@/components/AdminKeyStatus'
 import type { AdminState, ModuleAttention } from './api'
 
@@ -28,6 +29,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
+
+/** The sidebar's footer, open or folded, with modules on. */
+function footer(onModule: (hash: string) => void, folded = false) {
+  return render(<SidebarFooter folded={folded} onToggleFold={() => {}} dashboardActive={false} onDashboard={() => {}} onSettings={() => {}} onModule={onModule} moduleActive />)
+}
 
 describe('the module route', () => {
   it('reads #/x/<id> and writes it back; anything that is not an id is Home', () => {
@@ -52,74 +58,55 @@ const ops = (attention?: ModuleAttention): AdminState => ({
 const two = { count: 2, updated_at: Date.now(), items: [{ label: 'Review PR 42', href: '#review/42' }, { label: 'Approve deploy', href: '#deploy' }] }
 
 describe('what waits in a module', () => {
-  it('draws no informer at 0: the row is as it always was', async () => {
+  it('draws no badge at 0: the button is as it always is', async () => {
     stubFetch(ops({ count: 0, items: [], updated_at: Date.now() }))
-    render(<ModuleRows onOpen={vi.fn()} dashboardActive />)
-    const row = await screen.findByRole('button', { name: /Ops/ })
-    expect(document.querySelector('[data-module-attention]')).toBeNull()
-    expect(document.querySelector('[data-module-chip]')).toBeNull()
-    expect(row).toHaveClass('h-[32px]', 'border')
+    footer(vi.fn())
+    const b = await screen.findByRole('button', { name: 'Ops' })
+    expect(b.querySelector('[data-module-attention]')).toBeNull()
+    expect(b).not.toHaveAttribute('aria-haspopup')
   })
 
   it('draws none for a report over a day old', async () => {
     stubFetch(ops({ ...two, updated_at: Date.now() - 25 * 3600_000 }))
-    render(<ModuleRows onOpen={vi.fn()} dashboardActive />)
-    await screen.findByRole('button', { name: /Ops/ })
+    footer(vi.fn())
+    await screen.findByRole('button', { name: 'Ops' })
     expect(document.querySelector('[data-module-attention]')).toBeNull()
   })
 
-  it('shows a small count inside the row, and unfolds into the items, each opening its route', async () => {
+  it('shows the count on the button’s corner, and a click lists the items, each opening its route', async () => {
     stubFetch(ops(two))
     const onOpen = vi.fn()
-    render(<ModuleRows onOpen={onOpen} dashboardActive />)
-    const info = await screen.findByRole('button', { name: '2 waiting in Ops' })
-    expect(info.textContent).toBe('2 waiting')
-    expect(info).toHaveClass('text-warn')
-    expect(info.closest('[data-module-chip="ops"]')).not.toBeNull()
-    expect(info).toHaveAttribute('aria-expanded', 'false')
-    expect(document.querySelector('[data-module-items]')).toBeNull()
-
-    fireEvent.click(info)
-    // Under a loaded CI runner a second read can redraw the row between the
-    // find and the click; wait for the unfolded state instead of assuming it.
-    await waitFor(() => expect(screen.getByRole('button', { name: '2 waiting in Ops' })).toHaveAttribute('aria-expanded', 'true'))
-    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-module-item]'))
-    expect(items.map((b) => b.textContent)).toEqual(['Review PR 42', 'Approve deploy'])
-    fireEvent.click(items[0]!)
+    footer(onOpen)
+    const b = await screen.findByRole('button', { name: 'Ops, 2 waiting' })
+    expect(b.querySelector('[data-module-attention]')!.textContent).toBe('2')
+    expect(b.querySelector('[data-module-attention]')).toHaveClass('bg-warn')
+    expect(b.title).toMatch(/^Ops · .+ · 2 waiting$/)
+    expect(b).toHaveAttribute('aria-haspopup', 'menu')
+    fireEvent.click(b)
+    const menu = await screen.findByRole('menu', { name: '2 waiting in Ops' })
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items.map((i) => i.textContent?.replace(/⇧⌘1|Ctrl\+Alt\+Shift\+1/, ''))).toEqual(['OOpen Ops', 'Review PR 42', 'Approve deploy'])
+    fireEvent.click(items[1]!)
     expect(onOpen).toHaveBeenCalledWith('#/x/ops?to=%23review%2F42')
-    // The row itself still opens the module.
-    fireEvent.click(screen.getByRole('button', { name: /^Ops/ }))
+    // *Open Ops* opens the module itself.
+    fireEvent.click(b)
+    fireEvent.click((await screen.findAllByRole('menuitem'))[0]!)
     expect(onOpen).toHaveBeenLastCalledWith('#/x/ops')
   })
 
-  it('opens the module from the informer when nothing is named', async () => {
+  it('opens the module from the button when nothing is named', async () => {
     stubFetch(ops({ count: 3, items: [], updated_at: Date.now() }))
     const onOpen = vi.fn()
-    render(<ModuleRows onOpen={onOpen} dashboardActive />)
-    fireEvent.click(await screen.findByRole('button', { name: '3 waiting in Ops' }))
+    footer(onOpen)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ops, 3 waiting' }))
     expect(onOpen).toHaveBeenCalledWith('#/x/ops')
-    expect(document.querySelector('[data-module-items]')).toBeNull()
-  })
-
-  it('is an accordion with 2nd Brain: unfolding one folds the other, kept in this browser', async () => {
-    localStorage.setItem(BRAIN_FOLD_KEY, 'open')
-    stubFetch(ops(two))
-    render(<ModuleRows onOpen={vi.fn()} dashboardActive />)
-    fireEvent.click(await screen.findByRole('button', { name: '2 waiting in Ops' }))
-    await waitFor(() => expect(document.querySelector('[data-module-items]')).not.toBeNull())
-    expect(localStorage.getItem(BRAIN_FOLD_KEY)).toBe('closed')
-    expect(localStorage.getItem(MODULE_FOLD_KEY)).toBe('ops')
-
-    act(() => setBrainFold(true))
-    expect(document.querySelector('[data-module-items]')).toBeNull()
-    expect(localStorage.getItem(MODULE_FOLD_KEY)).toBeNull()
-    expect(screen.getByRole('button', { name: '2 waiting in Ops' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('asks for the admin state again on an admin frame', async () => {
     const calls = stubFetch(ops())
-    render(<ModuleRows onOpen={vi.fn()} dashboardActive />)
-    await screen.findByRole('button', { name: /Ops/ })
+    footer(vi.fn())
+    await screen.findByRole('button', { name: 'Ops' })
     const before = calls.filter((c) => c.url === '/v1/admin').length
     const { live } = await import('./live')
     act(() => { live.handle({ type: 'admin', data: {} }) })
@@ -127,23 +114,61 @@ describe('what waits in a module', () => {
   })
 })
 
-describe('the sidebar rows', () => {
-  it('draws nothing without a key', async () => {
+describe('the module buttons', () => {
+  it('draws nothing without a key: the Settings row is as it was', async () => {
     const calls = stubFetch({ admin: false })
-    const { container } = render(<ModuleRows onOpen={vi.fn()} dashboardActive />)
+    footer(vi.fn())
     await waitFor(() => expect(calls.some((c) => c.url === '/v1/admin')).toBe(true))
-    expect(container.innerHTML).toBe('')
+    expect(document.querySelector('[data-module-button]')).toBeNull()
+    expect(document.querySelector('[data-module-rows]')).toBeNull()
   })
 
-  it('draws a row per installed module the key opens, and opens its route', async () => {
+  // Owner, 2026-11-30, translated: "Ops should move somewhere" — a row of its
+  // own under 2nd Brain was where the card's lines ran over it.
+  it('puts each module in the Settings row as a square with its initial, never a row of its own, and opens its route', async () => {
     stubFetch({ admin: true, modules: ['alpha'], installed: [{ id: 'alpha', name: 'Alpha', url: '/x/alpha/' }] })
     const onOpen = vi.fn()
-    render(<ModuleRows onOpen={onOpen} dashboardActive />)
-    const row = await screen.findByRole('button', { name: /Alpha/ })
-    // Its key is drawn on the row: ⇧⌘1 on a Mac, Ctrl+Alt+Shift+1 elsewhere.
-    expect(row.querySelector('[data-key-chip]')?.textContent).toMatch(/^(⇧⌘1|Ctrl\+Alt\+Shift\+1)$/)
-    fireEvent.click(row)
+    footer(onOpen)
+    const b = await screen.findByRole('button', { name: 'Alpha' })
+    expect(b.closest('[data-settings-line]')).not.toBeNull()
+    expect(b).toHaveClass('h-[32px]', 'w-[32px]')
+    expect(b.textContent).toBe('A')
+    // Its key in the tooltip: ⇧⌘1 on a Mac, Ctrl+Alt+Shift+1 elsewhere.
+    expect(b.title).toMatch(/^Alpha · (⇧⌘1|Ctrl\+Alt\+Shift\+1)$/)
+    fireEvent.click(b)
     expect(onOpen).toHaveBeenCalledWith('#/x/alpha')
+  })
+
+  it('is a column of the folded row too, after the theme', async () => {
+    stubFetch(ops())
+    footer(vi.fn(), true)
+    const b = await screen.findByRole('button', { name: 'Ops' })
+    expect(b.closest('[data-key-slot]')).not.toBeNull()
+    const slots = [...document.querySelectorAll('[data-key-slot]')]
+    expect(slots.at(-1)!.contains(b)).toBe(true)
+  })
+
+  it('marks the module in front', async () => {
+    stubFetch(ops())
+    window.location.hash = '#/x/ops'
+    try {
+      footer(vi.fn())
+      expect(await screen.findByRole('button', { name: 'Ops' })).toHaveAttribute('aria-current', 'true')
+    } finally {
+      window.location.hash = ''
+    }
+  })
+
+  // Rule 12: the key spelled for every OS in the same change.
+  it('spells the key for each OS: ⇧⌘1 on a Mac, Ctrl+Alt+Shift+1 on Windows and Linux; macOS’s screenshot keys say so', () => {
+    const m = { id: 'ops', name: 'Ops', url: '/x/ops/' }
+    expect(moduleKeyLabel(0, true)).toBe('⇧⌘1')
+    expect(moduleKeyLabel(0, false)).toBe('Ctrl+Alt+Shift+1')
+    expect(moduleTitle(m, 0, undefined, true)).toBe('Ops · ⇧⌘1')
+    expect(moduleTitle(m, 0, undefined, false)).toBe('Ops · Ctrl+Alt+Shift+1')
+    expect(moduleKeyLabel(2, true)).toBe('')
+    expect(moduleTitle(m, 2, undefined, true)).toMatch(/^Ops \(⇧⌘3 is taken by macOS screenshots/)
+    expect(moduleTitle(m, 2, undefined, false)).toBe('Ops · Ctrl+Alt+Shift+3')
   })
 })
 

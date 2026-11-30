@@ -859,6 +859,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/sessions/{id}/ci/jobs/{job}/log", s.handleSessionCILog)
 	m.HandleFunc("GET /v1/sessions/{id}/ci/release", s.handleSessionCIRepo("release"))
 	m.HandleFunc("GET /v1/sessions/{id}/ci/main", s.handleSessionCIRepo("main"))
+	m.HandleFunc("POST /v1/sessions/{id}/ci/main/rerun", s.handleSessionCIMainRerun)
 	m.HandleFunc("GET /v1/sessions/{id}/ci/stats", s.handleSessionCIStats)
 	m.HandleFunc("GET /v1/sessions/{id}/ci/costliest", s.handleSessionCostliest)
 	m.HandleFunc("GET /v1/notes", s.handleSearchNotes)

@@ -1,0 +1,221 @@
+/**
+ * The one action beside *master failed* in the Release section (owner,
+ * 2026-11-30, translated: "master checks failed — maybe add a Fix like we
+ * have in CI, a button or a link?"): Fix on a real failure, Re-run on jobs
+ * GitHub gave no machine, nothing while running, queued or green; each asks
+ * once, then says what it is doing, never twice for one failing commit.
+ */
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionSummary, SpawnRequest } from '@/lib/api'
+import { forgetDeckAnswers, writeDeck } from '@/lib/deckCache'
+import { forgetMainProgress, mainAction, mainFixMessage, mainProgressStands, mainWorktreeName, MAIN_FIX_MAX_MS } from '@/lib/mainfix'
+import { mainChecks } from '@/lib/releasestatus'
+import { PipelineHostContext, type PipelineHost } from '@/lib/pipelineHost'
+import { FoldCtx } from './Cockpit'
+import { CockpitRelease, workRepoKey } from './ReleasePlan'
+
+const now = Date.now()
+const SPEND = { cost_usd: 0, sessions: 0, live: 0, agents: [] }
+const FLOW = { counts: {}, days: 14, merged: 1, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }
+const ROOT = '/w/app'
+const HEAD = 'a1f2189d4c0ffee0000000000000000000000000'
+const rel = (tag: string, ago: number) => ({ tag, published_at: now - ago, assets: 23, prs: [], cost_usd: 0, sessions: 0 })
+const job = (id: number, name: string, status: string, conclusion?: string, more: object = {}) => ({ id, run_id: 1, name, status, conclusion, labels: [], steps: [], ...more })
+type Job = ReturnType<typeof job>
+const mainCI = (state: string, jobs: Job[], head = HEAD) => ({ repo: 'acme/app', head_sha: head, branch: 'master', state,
+  runs: [{ id: 1, name: 'ci', status: state === 'running' ? 'in_progress' : 'completed', conclusion: state === 'running' ? undefined : 'failure', html_url: 'https://github.com/acme/app/actions/runs/1', created_at: now - 590_000, jobs }],
+  runner_ms: 0, by_os: [], at: now })
+const FAILED = [job(1, 'lint', 'completed', 'success'), job(2, 'race (windows-latest)', 'completed', 'failure', { html_url: 'https://github.com/acme/app/actions/runs/1/job/2' }), job(3, 'e2e', 'completed', 'failure')]
+const NORUNNER = [job(1, 'lint', 'completed', 'success'), job(5, 'go (macos-latest)', 'completed', 'failure', { no_runner: true })]
+
+function seed(state: string, jobs: Job[], head = HEAD) {
+  writeDeck(`stats:${ROOT}`, { connected: true, repo: 'acme/app', fetched_at: now, read_at: now,
+    prs: [{ number: 1031, url: 'https://github.com/acme/app/pull/1031', title: 'fix: a thing', state: 'merged', created_at: now - 7_200_000, merged_at: now - 600_000 }],
+    board: { cards: [{ number: 1031, stage: 'merged', spend: SPEND }], releases: [rel('v0.190.0', 86_400_000)], flow: FLOW, ships_by: 'release', default_branch: 'master' } })
+  writeDeck(workRepoKey(ROOT), { root: ROOT, name: 'app', remote: 'acme/app', via_session: 's1', live: 1, tags: { last: { name: 'v0.190.0', at: now - 3_600_000 }, gaps: 0 },
+    unreleased: { ref: 'origin/master', items: ['a'], count: 1, kinds: { Fixed: 1 } } })
+  writeDeck(`main:${ROOT}`, { connected: true, repo: 'acme/app', branch: 'master', ci: mainCI(state, jobs, head) })
+}
+
+const asked: { url: string; body?: string }[] = []
+beforeEach(() => {
+  asked.length = 0
+  forgetMainProgress()
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    asked.push({ url, body: typeof init?.body === 'string' ? init.body : undefined })
+    const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } }))
+    if (url.includes('/ci/main/rerun')) return ok({ ok: true, mode: 'failed', runs: 1, jobs: 1 })
+    if (url.includes('/ci/jobs/2/log')) return ok({ lines: ['--- FAIL: TestRace (0.02s)', '    race detected'] })
+    // Everything else: never answers; what is drawn is what was kept.
+    return new Promise<Response>(() => {})
+  }))
+})
+afterEach(() => { forgetDeckAnswers(); forgetMainProgress(); localStorage.clear(); vi.unstubAllGlobals() })
+
+function draw(host: PipelineHost = {}) {
+  return render(
+    <PipelineHostContext.Provider value={host}>
+      <FoldCtx.Provider value={{ full: true, toggle: () => {} }}>
+        <CockpitRelease sessionId="s1" repoRoot={ROOT} />
+      </FoldCtx.Provider>
+    </PipelineHostContext.Provider>,
+  )
+}
+const words = () => document.querySelector('[data-release-stage-words]')!
+const action = () => document.querySelector<HTMLButtonElement>('[data-release-main-action]')
+
+describe('the action beside master failed', () => {
+  it('offers Fix on a real failure: asks once, starts a new agent in a worktree from master, then says fixing…', async () => {
+    seed('fail', FAILED)
+    const started: SpawnRequest[] = []
+    const onStartAgent = vi.fn(async (req: SpawnRequest) => { started.push(req); return 'fixer' })
+    const sessions: SessionSummary[] = [{ session_id: 'fixer', status: 'active' } as SessionSummary]
+    const host: PipelineHost = { onStartAgent, sessions, onToast: vi.fn() }
+    const { unmount } = draw(host)
+    expect(words().querySelector('[data-checks-lead]')).toHaveTextContent(/^master failed$/)
+    const fix = action()!
+    expect(fix).toHaveAttribute('data-release-main-action', 'fix')
+    expect(fix).toHaveTextContent(/^Fix$/)
+    expect(fix).toBeEnabled()
+    expect(fix.getAttribute('title')).toMatch(/^Start a new agent in a worktree from origin\/master to find why master’s checks failed on a1f2189 \(race \(windows-latest\), e2e\), fix it on a new branch and open a pull request\. It never pushes to master\.$/)
+    // After the squares and the count, at the right of their line.
+    expect(fix.previousElementSibling).toHaveAttribute('data-checks-count')
+    fireEvent.click(fix)
+    const ask = document.querySelector('[data-release-main-confirm="fix"]')!
+    expect(ask).toHaveTextContent(/^Fix master\?ConfirmCancel$/)
+    // Asking, the question takes the squares' and the count's room.
+    expect(words().querySelector('[data-check-squares]')).toBeNull()
+    expect(words().querySelector('[data-checks-count]')).toBeNull()
+    // Escape on Cancel cancels; nothing was started.
+    fireEvent.keyDown(ask.querySelectorAll('button')[1]!, { key: 'Escape' })
+    expect(document.querySelector('[data-release-main-confirm]')).toBeNull()
+    expect(onStartAgent).not.toHaveBeenCalled()
+    fireEvent.click(action()!)
+    const yes = document.querySelector<HTMLButtonElement>('[data-release-main-confirm-yes]')!
+    expect(document.activeElement).toBe(yes)
+    await act(async () => { fireEvent.click(yes) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^fixing…$/))
+    expect(onStartAgent).toHaveBeenCalledTimes(1)
+    const req = started[0]!
+    expect(req).toMatchObject({ cwd: ROOT, worktree: 'fix-master-a1f2189', worktree_base: 'master', worktree_pull: true })
+    expect(req.worktree_pr).toBeUndefined()
+    // Investigate's message: the failed job, its link, the end of its log; then every failed job, the commit and the task.
+    expect(req.prompt).toMatch(/^CI failed on master at a1f2189 \(https:\/\/github\.com\/acme\/app\/actions\/runs\/1\)\.\nWorkflow: ci · job: race \(windows-latest\)\nJob: https:\/\/github\.com\/acme\/app\/actions\/runs\/1\/job\/2/)
+    expect(req.prompt).toContain('race detected')
+    expect(req.prompt).toContain(`Failed on master at ${HEAD} (https://github.com/acme/app/commit/${HEAD}): race (windows-latest), e2e.`)
+    expect(req.prompt).toMatch(/fix it on a new branch \(not master\).*open a pull request against master\. Do not push to master\.$/)
+    expect(asked.some((a) => a.url.includes('/ci/jobs/2/log?view=main'))).toBe(true)
+    // Never twice for one failing commit: a remount still says fixing…, with no Fix.
+    unmount()
+    const again = draw(host)
+    expect(document.querySelector('[data-release-main-progress="fix"]')).not.toBeNull()
+    expect(action()).toBeNull()
+    // Its agent's session ended: Fix is offered again.
+    again.rerender(
+      <PipelineHostContext.Provider value={{ ...host, sessions: [{ session_id: 'fixer', status: 'ended' } as SessionSummary] }}>
+        <FoldCtx.Provider value={{ full: true, toggle: () => {} }}>
+          <CockpitRelease sessionId="s1" repoRoot={ROOT} />
+        </FoldCtx.Provider>
+      </PipelineHostContext.Provider>,
+    )
+    expect(document.querySelector('[data-release-main-progress]')).toBeNull()
+    expect(action()).toHaveAttribute('data-release-main-action', 'fix')
+  })
+
+  it('offers Re-run when no job failed but GitHub gave one no machine, then says re-running…', async () => {
+    seed('no_runner', NORUNNER)
+    draw({ onStartAgent: vi.fn() })
+    expect(words().querySelector('[data-checks-lead]')).toHaveTextContent(/^master not run$/)
+    expect(words()).toHaveClass('text-warn')
+    const rerun = action()!
+    expect(rerun).toHaveAttribute('data-release-main-action', 'rerun')
+    expect(rerun).toHaveTextContent(/^Re-run$/)
+    expect(rerun).toHaveClass('text-norunner')
+    expect(rerun.getAttribute('title')).toMatch(/GitHub did not give this job a machine.*go \(macos-latest\)/s)
+    fireEvent.click(rerun)
+    expect(document.querySelector('[data-release-main-confirm="rerun"]')).toHaveTextContent(/^Re-run\?ConfirmCancel$/)
+    await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="rerun"]')).toHaveTextContent(/^re-running…$/))
+    const post = asked.find((a) => a.url.endsWith('/v1/sessions/s1/ci/main/rerun'))!
+    expect(JSON.parse(post.body!)).toEqual({ sha: HEAD })
+  })
+
+  it('a failure with a job given no machine too is a Fix', () => {
+    seed('fail', [...FAILED, job(9, 'go (macos-latest)', 'completed', 'failure', { no_runner: true })])
+    draw({ onStartAgent: vi.fn() })
+    expect(action()).toHaveAttribute('data-release-main-action', 'fix')
+  })
+
+  it('offers nothing while the checks run, and none on green', () => {
+    seed('running', [job(1, 'lint', 'completed', 'success'), job(2, 'go', 'in_progress')])
+    const { unmount } = draw({ onStartAgent: vi.fn() })
+    expect(words().querySelector('[data-checks-lead]')).toHaveTextContent(/^master checks$/)
+    expect(action()).toBeNull()
+    unmount()
+    forgetDeckAnswers()
+    seed('pass', [job(1, 'lint', 'completed', 'success')])
+    draw({ onStartAgent: vi.fn() })
+    expect(document.querySelector('[data-release-stage-words] [data-checks-lead]')).toBeNull()
+    expect(action()).toBeNull()
+  })
+
+  it('disables Fix with the reason where no agent can be started', () => {
+    seed('fail', FAILED)
+    draw({})
+    expect(action()).toBeDisabled()
+    expect(action()).toHaveAttribute('title', 'An agent cannot be started from here.')
+  })
+
+  it('a new commit on master is a new fix: the one before does not stand for it', async () => {
+    seed('fail', FAILED)
+    const host: PipelineHost = { onStartAgent: vi.fn(async () => 'fixer'), sessions: [{ session_id: 'fixer', status: 'active' } as SessionSummary] }
+    const { unmount } = draw(host)
+    fireEvent.click(action()!)
+    await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress]')).not.toBeNull())
+    unmount()
+    forgetDeckAnswers()
+    seed('fail', FAILED, 'b2e3f40' + HEAD.slice(7))
+    draw(host)
+    expect(action()).toHaveAttribute('data-release-main-action', 'fix')
+  })
+})
+
+describe('lib/mainfix', () => {
+  const m = (state: string, jobs: Job[]) => mainChecks(mainCI(state, jobs) as never)
+  it('picks the action from the checks', () => {
+    expect(mainAction(m('fail', FAILED))).toBe('fix')
+    expect(mainAction(m('no_runner', NORUNNER))).toBe('rerun')
+    expect(mainAction(m('running', [job(2, 'go', 'in_progress')]))).toBeUndefined()
+    expect(mainAction(m('pass', [job(1, 'lint', 'completed', 'success')]))).toBeUndefined()
+    expect(mainAction(undefined)).toBeUndefined()
+    // A failed run with no job listed: still a failure.
+    expect(mainAction(m('fail', []))).toBe('fix')
+  })
+
+  it('names a second fix of one commit apart, and keeps a branch name safe', () => {
+    expect(mainWorktreeName('master', HEAD)).toBe('fix-master-a1f2189')
+    expect(mainWorktreeName('master', HEAD, 2)).toBe('fix-master-a1f2189-2')
+    expect(mainWorktreeName('release/2026 q4', HEAD)).toBe('fix-release-2026-q4-a1f2189')
+  })
+
+  it('says a fix until its session ends, or for a while when nothing lists the sessions', () => {
+    const g = { kind: 'fix' as const, at: now, to: 'x' }
+    expect(mainProgressStands(g, now + 60_000, { session_id: 'x', status: 'active' } as SessionSummary)).toBe(true)
+    expect(mainProgressStands(g, now + 60_000, { session_id: 'x', status: 'ended' } as SessionSummary)).toBe(false)
+    expect(mainProgressStands(g, now + 10_000, null)).toBe(true)
+    expect(mainProgressStands(g, now + 60_000, null)).toBe(false)
+    expect(mainProgressStands(g, now + 60_000, undefined)).toBe(true)
+    expect(mainProgressStands(g, now + MAIN_FIX_MAX_MS + 1, undefined)).toBe(false)
+    expect(mainProgressStands({ kind: 'rerun', at: now }, now + 60_000)).toBe(true)
+    expect(mainProgressStands({ kind: 'rerun', at: now }, now + 5 * 60_000)).toBe(false)
+  })
+
+  it('writes the fix message with no job listed: the run, the commit and the task', () => {
+    const text = mainFixMessage({ branch: 'main', head: HEAD, runs: mainCI('fail', []).runs as never })
+    expect(text).toMatch(/^CI failed on main at a1f2189/)
+    expect(text).toContain(`Failed on main at ${HEAD}: ci.`)
+    expect(text).toMatch(/Do not push to main\.$/)
+  })
+})
