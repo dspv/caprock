@@ -138,7 +138,7 @@ func TestTwoPeopleTalkThroughTheirAgents(t *testing.T) {
 	if held.Hold != "redaction" || !strings.Contains(held.DraftCaught, "never-share") || strings.Contains(strings.ToLower(held.DraftRedacted), "pelican") || held.StartedBy != "them" {
 		t.Fatalf("Ana's hold: %+v", held)
 	}
-	if v := getTalk(t, dBase, talk.ID); v.countFrom("them") != 0 {
+	if v := getTalk(t, dBase, talk.ID); v.theirMessages() != 0 {
 		t.Fatalf("Dima received a held message: %+v", v)
 	}
 	if code := callJSON(t, "POST", aBase+"/v1/talks/"+talk.ID+"/held/send", `{}`, nil); code != 200 {
@@ -147,7 +147,7 @@ func TestTwoPeopleTalkThroughTheirAgents(t *testing.T) {
 
 	// Turns go both ways until Dima's cap: 3 messages each.
 	dv := waitTalkState(t, dBase, talk.ID, func(v talkView) bool { return v.State == "held" }, "Dima's cap", logs)
-	if dv.Hold != "cap" || dv.Sent != 3 || dv.countFrom("them") != 3 || dv.TheirCost == nil {
+	if dv.Hold != "cap" || dv.Sent != 3 || dv.theirMessages() != 3 || dv.TheirCost == nil {
 		t.Fatalf("Dima at his cap: %+v", dv)
 	}
 	av := waitTalkState(t, aBase, talk.ID, func(v talkView) bool { return v.Sent == 3 && v.Waiting == 0 }, "Ana's third", logs)
@@ -268,7 +268,7 @@ func TestTwoPeopleTalkThroughTheirAgents(t *testing.T) {
 	}
 	d3 := waitTalkState(t, dBase, talk3.ID, func(v talkView) bool { return v.State == "finished" && v.Waiting == 0 }, "the talk with the old side, finished", logs)
 	a3 := waitTalkState(t, aBase, talk3.ID, func(v talkView) bool { return v.State == "finished" && v.Waiting == 0 }, "the old side, finished", logs)
-	if d3.TheirCaps != "none" || len(d3.Cards) != 0 || len(a3.Cards) != 0 || d3.countFrom("them") != 1 || a3.countFrom("them") != 1 {
+	if d3.TheirCaps != "none" || len(d3.Cards) != 0 || len(a3.Cards) != 0 || d3.theirMessages() != 1 || a3.theirMessages() != 1 {
 		t.Fatalf("toward the old side: Dima %+v, Ana %+v", d3, a3)
 	}
 	for _, v := range []talkView{d3, a3} {
@@ -388,10 +388,11 @@ type talkCard struct {
 	Text           string `json:"text"`
 }
 
-func (v talkView) countFrom(side string) int {
+// theirMessages counts the messages the other side's agent or person sent.
+func (v talkView) theirMessages() int {
 	n := 0
 	for _, e := range v.Transcript {
-		if e.Side == side && e.Envelope.Kind == "message" {
+		if e.Side == "them" && e.Envelope.Kind == "message" {
 			n++
 		}
 	}
