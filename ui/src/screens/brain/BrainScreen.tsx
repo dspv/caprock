@@ -15,7 +15,9 @@
  *   - on top, what it spends (BrainSpend): today's tokens of the daily
  *     limit, their share of all Claude tokens, a catch-up's progress, and
  *     the last 14 days one click away;
- *   - one status line (BrainStrip), its details folded under it;
+ *   - one status line (BrainStrip), its details folded under it; the
+ *     backup's line (BrainBackupLine) under the header's tagline, since
+ *     2026-11-30 here and no longer on the sidebar's card;
  *   - in the middle, **What your next session gets** (BrainNext): the
  *     memories a new session in a repository is handed, then **Recent
  *     memories** — search, a project, a span, the list;
@@ -33,6 +35,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPairedDevice, type BrainNode } from '@/lib/api'
 import { McpConnectRow } from '@/components/McpConnect'
 import { BrainShareLine } from '@/components/BrainShare'
+import { BrainBackupLine } from '@/components/BrainBackupLine'
 import { BRAIN_TAGLINE, isBuilding, isEntity, KIND_COLOR, KIND_LABEL, openBrainCapture, useBrainGraph, useBrainStatus } from '@/lib/brain'
 import { matchRanges } from '@/lib/brainsearch'
 import { fmtAgo } from '@/lib/format'
@@ -149,6 +152,8 @@ export function BrainScreen({ node }: { node?: number }) {
           </h1>
           <p className="text-[13px] text-fg-muted" data-brain-tagline>{BRAIN_TAGLINE}</p>
           <BrainShareLine />
+          {/* The backup, here since 2026-11-30: the sidebar card says only the count. */}
+          {owner && phase !== 'loading' && phase !== 'start' && <BrainBackupLine now={now} count={status?.memories ?? 0} />}
         </div>
         {owner && <button type="button" onClick={() => setVaultsOpen(true)}
           className="h-[30px] rounded-[7px] border border-border px-2.5 text-[12.5px] text-fg-muted hover:text-fg">Import from Obsidian…</button>}

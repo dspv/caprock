@@ -350,7 +350,26 @@ export function brainRowMark(mode: string, active: boolean, n: number, m: number
 }
 
 /**
- * The open card's backup line (ADR-119), from GET /v1/brain/backup. Without
+ * What the open sidebar card says under its count, when anything: only a
+ * mode that waits on the user — no agent to read with, or the agent failing
+ * — never one that sorts itself out (owner, 2026-11-30, translated: "that
+ * limit shows nothing useful"). *Limit reached* resumes on its own the next
+ * day, so it is the screen's to say, not the card's.
+ */
+export function brainNeed(mode: string): string | null {
+  if (mode === 'Needs Claude Code' || mode === 'Needs an agent' || / failing$/.test(mode)) return mode
+  return null
+}
+
+/** The open sidebar card's one figure: *6,462 memories*, or the notes when only notes are kept. */
+export function brainCountLine(memories: number, notes = 0): string {
+  const n = (v: number) => v.toLocaleString('en-US')
+  if (memories > 0 || notes === 0) return `${n(memories)} ${memories === 1 ? 'memory' : 'memories'}`
+  return `${n(notes)} ${notes === 1 ? 'note' : 'notes'}`
+}
+
+/**
+ * The backup line (ADR-119) on the 2nd Brain screen's header, from GET /v1/brain/backup. Without
  * 2nd Brain Cloud (ADR-119 amended 2026-11-30) nothing uploads, so the line
  * is the offer, *2nd Brain Cloud…*, or *Waiting for the payment…* after
  * Subscribe. Subscribed: off, a quiet *Back up…*; on, when the last copy was
