@@ -116,7 +116,11 @@ test.describe('the status strip load group', () => {
       await stubLoad(page, alpha.id, orphans, orphans > 0)
       await page.setViewportSize({ width: 1440, height: 800 })
       await app.open()
-      await app.openSession('alpha')
+      // The tab in front is all the strip needs; the terminal's own output is
+      // not waited for (on CI the fake claude's first line could miss the
+      // poll's window under the socket proxy above, 2026-11-30).
+      await app.row(alpha.name).first().click()
+      await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
       const strip = page.locator('[data-status-strip]')
       const group = strip.locator('[data-strip-load]')
       await expect(group.locator('[data-session-load]')).toBeVisible()
