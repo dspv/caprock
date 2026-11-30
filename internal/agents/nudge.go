@@ -30,6 +30,9 @@ func (m *Manager) typedInput(a *Agent, data []byte) {
 	at := m.now()
 	a.TouchIO(time.Now())
 	t := m.typedIntoMenu(a.Current(), data)
+	if t.answered {
+		a.noteAnswered()
+	}
 	switch {
 	case t.interrupted:
 		m.noteNudge(a, narrate.NudgeRejected, at)

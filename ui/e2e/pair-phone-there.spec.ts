@@ -39,6 +39,10 @@ test('A phone code comes from the linked server on the click, and the phone land
   let phones: unknown[] = []
   const remote = () => ({ enabled: true, status: 'online', phones: phones.length, relay: 'wss://relay.invalid', app: 'https://m.caprock.dev', host_id: 'srvhost', link: `https://m.caprock.dev/#/r/srvhost${code ? `?code=${code}` : ''}` })
 
+  // This page's empty tab strip must not become the stand's latest report:
+  // the phone home's Continue mirrors it (GET /v1/tabs), and phone.spec,
+  // which runs next, found no row to open a menu on (CI on PR #1168).
+  await page.route(/\/v1\/tabs$/, (r) => r.request().method() === 'PUT' ? r.fulfill({ status: 204 }) : r.fallback())
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
   await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
   await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: [{ id: SRV, name: 'Hetzner box', status: 'online', at: now, sessions: [] }] })))

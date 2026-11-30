@@ -71,6 +71,32 @@ type permWatch struct {
 	// scan reads the screen; nil leaves the session unwatched (a shell, a
 	// non-Claude agent).
 	scan func()
+	// answeredAt is the session's output offset when a prompt was last
+	// answered — a button, Telegram or a key typed into its menu — or 0.
+	// The dialog stays on the screen until Claude Code redraws after the
+	// key, so a read in that moment finds the very dialog just answered; a
+	// dialog is new only if "proceed?" was drawn after this offset.
+	answeredAt atomic.Uint64
+}
+
+// noteAnswered records that a prompt of this session was just answered,
+// before the key that answers it is written.
+func (a *Agent) noteAnswered() {
+	a.perm.answeredAt.Store(a.ring.r.Total())
+}
+
+// drawnSinceAnswer reports whether a dialog was drawn after the last answer:
+// "proceed?" in the output since then, or more output than the ring keeps.
+func (a *Agent) drawnSinceAnswer() bool {
+	at := a.perm.answeredAt.Load()
+	if at == 0 {
+		return true
+	}
+	since, ok := a.ring.r.Since(at)
+	if !ok {
+		return true
+	}
+	return bytes.Contains(since, permHint)
 }
 
 // watchPermScreen looks at one chunk of output. Only pump calls it.
@@ -246,7 +272,9 @@ func (m *Manager) scanPermScreen(a *Agent) {
 	m.permMu.Lock()
 	queued := len(m.perms[id]) > 0
 	m.permMu.Unlock()
-	if !queued {
+	// A dialog drawn before the last answer is the one answered, still on
+	// the screen until Claude Code redraws: not a new prompt.
+	if !queued && a.drawnSinceAnswer() {
 		if sp, ok := readScreenPrompt(screen); ok {
 			m.addPermission(id, newScreenPermission(sp))
 		}

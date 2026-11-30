@@ -395,6 +395,7 @@ func (m *Manager) AnswerPermission(sessionID, id string, choice PermissionChoice
 		// where no hook reported it — it timed out, or a check denied it —
 		// and the card is all that is left of it. It goes, as if answered.
 		m.log.Info("a permission answer found no menu on the screen; dropping the prompt", "component", "agents", "session_id", sessionID)
+		a.noteAnswered()
 		m.permMu.Lock()
 		if q := m.perms[sessionID]; len(q) > 0 && q[0].ID == id {
 			m.popLocked(sessionID)
@@ -426,6 +427,7 @@ func (m *Manager) AnswerPermission(sessionID, id string, choice PermissionChoice
 	m.popLocked(sessionID)
 	head, _ := m.headLocked(sessionID)
 	m.permMu.Unlock()
+	a.noteAnswered()
 	m.notifyPermission(sessionID, head)
 	_, err = a.sess.Write([]byte(key))
 	if err == nil {

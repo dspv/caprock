@@ -165,6 +165,38 @@ func TestASubagentsPromptOutlivesTheMainThreadsStop(t *testing.T) {
 	}
 }
 
+// A prompt answered with a button leaves its dialog on the screen until
+// Claude Code redraws after the key; a read in that moment must not bring
+// the same dialog back as a new card (CI on Windows, PR #1168: Approve from
+// Telegram, then "permission prompt present = true"). A dialog drawn after
+// the answer is new and gets one.
+func TestTheDialogJustAnsweredIsNotReadBackAsANewPrompt(t *testing.T) {
+	m, f, _ := spawnOwned(t)
+	show(t, m, bashRuleMenu)
+	m.ObserveHook(signalFrom(t, "fixed-session-id", bashRule))
+	p, ok := m.PendingPermission("fixed-session-id")
+	if !ok || p.FromScreen {
+		t.Fatalf("got %+v, %v", p, ok)
+	}
+	if err := m.AnswerPermission("fixed-session-id", p.ID, PermissionAllow); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.session.typed(); got != "1" {
+		t.Fatalf("typed %q, want 1", got)
+	}
+	// The screen has not changed yet: the answered dialog is still up.
+	scan(t, m)
+	if p, ok := m.PendingPermission("fixed-session-id"); ok {
+		t.Fatalf("the answered dialog came back as a prompt: %+v", p)
+	}
+	// Claude Code asks again, a dialog no hook reports.
+	show(t, m, safetyCheckScreen)
+	scan(t, m)
+	if p, ok := m.PendingPermission("fixed-session-id"); !ok || !p.FromScreen {
+		t.Fatalf("a new dialog after the answer got no card: %+v, %v", p, ok)
+	}
+}
+
 // Rows read off the screen are never stored: after a restart the ring starts
 // mid-frame, and the next read says what is there.
 func TestAScreenPromptIsNotStored(t *testing.T) {
