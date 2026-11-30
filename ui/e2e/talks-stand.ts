@@ -100,7 +100,7 @@ export async function startPair(): Promise<Pair> {
       const pageURL = `http://127.0.0.1:${pport}`
       const plog = openSync(path.join(root, 'preview.log'), 'a')
       const pv = spawn(path.join(UI_DIR, 'node_modules', '.bin', 'vite'),
-        ['preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(pport), '--strictPort'],
+        ['preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(pport), '--strictPort', '--bypass-lock'],
         { cwd: UI_DIR, env: { ...process.env, CAPROCK_DAEMON_URL: daemonURL }, stdio: ['ignore', plog, plog] })
       closeSync(plog)
       procs.push(pv)
