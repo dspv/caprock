@@ -350,6 +350,8 @@ describe('where it is drawn', () => {
     render(<CockpitRelease sessionId="s1" repoRoot="/w/caprock" />)
     const region = await screen.findByRole('region', { name: 'Release' })
     expect(await within(region).findByRole('heading', { name: 'Next release 0.118.0' })).toBeInTheDocument()
+    // The entries behind one folded row (owner, 2026-11-30): opened, they are there.
+    fireEvent.click(region.querySelector('[data-release-notes-toggle]')!)
     expect(region.querySelectorAll('[data-release-entry]').length).toBeGreaterThan(0)
     expect(h.work).toBe(1)
     vi.useFakeTimers()
@@ -391,7 +393,10 @@ describe('where it is drawn', () => {
     expect(plan.firstElementChild).toHaveAttribute('data-release-group', 'head')
     expect(plan.firstElementChild!.lastElementChild).toHaveAttribute('data-release-strip')
     expect(region.querySelector('[data-release-head]')).toHaveTextContent(/^Next release 0\.117\.5·patch · fixes only·last release (\d+[mhd] ago|just now)$/)
-    // Grouped by kind in Keep a Changelog order, each in its own words.
+    // Grouped by kind in Keep a Changelog order, each in its own words,
+    // behind one folded row with the counts (owner, 2026-11-30).
+    expect(region.querySelector('[data-release-notes-counts]')).toHaveTextContent(/^1 changed · 2 fixed$/)
+    fireEvent.click(region.querySelector('[data-release-notes-toggle]')!)
     const kinds = [...region.querySelectorAll('[data-release-kind]')]
     expect(kinds.map((k) => k.querySelector('h5')!.textContent)).toEqual(['Changed', 'Fixed'])
     expect([...kinds[1]!.querySelectorAll('li')].map((e) => e.textContent)).toEqual(['•merged already, on the default branch.', '•PR from another repo no longer shows as this one’s'])

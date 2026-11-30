@@ -734,7 +734,7 @@ function useReleasePRChecks(sessionId: string, repoRoot: string | undefined, n: 
  * age — or *Releasing 0.183.1*, *0.183.1 released · 5 min ago*, *Nothing
  * new since v0.183.0 · 8h ago*) over the stage dots with the status in
  * words beside them (none while nothing is new); the entries grouped by kind in their own
- * words; then the batch pull request (the release vehicle the daemon names,
+ * words, behind one folded *What’s in it* row with the counts (2026-11-30); then the batch pull request (the release vehicle the daemon names,
  * never an ordinary feature pull request) as one *via* line and *Not in it yet*,
  * folded: pushed branches with no pull request and other open pull
  * requests. The pull request and agent rows of
@@ -1184,7 +1184,10 @@ function NotesHead({ head: h }: { head: NotesHeading }) {
 }
 
 /**
- * The entries under their kinds, in capitals with how many, each kind folding
+ * The entries behind one folded row, *▸ What’s in it 1 added · 1 changed ·
+ * 3 fixed*, folded until the viewer opens it, remembered per viewer (owner,
+ * 2026-11-30, translated: "collapse Added/Changed/Fixed under one toggle").
+ * Opened, the entries under their kinds, in capitals with how many, each kind folding
  * on its heading (remembered per viewer), each entry one line behind a dot,
  * whole on hover. Owner, 2026-11-20 (translated): "a lot of text … I'd like
  * to see how many fixes there are, and bullets beside them".
@@ -1196,11 +1199,34 @@ function NotesHead({ head: h }: { head: NotesHeading }) {
  * wherever each word ended.
  */
 function ReleaseNotes({ entries }: { entries: readonly WorkEntry[] }) {
+  // usePanelFold keeps the keys a viewer folded; here the key's presence means shown, so the default is folded.
+  const [folded, toggle] = usePanelFold(NOTES_FOLD)
+  const groups = groupNotes(entries)
+  const counts = notesCounts(groups)
   return (
-    <div data-release-entries className="grid min-w-0 grid-cols-[12px_auto_auto_minmax(0,1fr)] gap-x-1.5 gap-y-1.5">
-      {groupNotes(entries).map((g) => <NotesKind key={g.kind} kind={g.kind} entries={g.entries} />)}
+    <div data-release-notes-fold className="grid min-w-0 gap-y-1.5">
+      <button type="button" data-release-notes-toggle aria-expanded={!folded} onClick={toggle}
+        title={folded ? 'Show what is in this release' : 'Fold what is in this release'}
+        className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-left text-[11.5px] text-fg-muted outline-none hover:bg-[var(--app-row-hover)] hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+        <Chevron open={!folded} />
+        <span className="shrink-0 text-fg">What’s in it</span>
+        <span data-release-notes-counts className="min-w-0 truncate tabular-nums text-fg-faint">{counts}</span>
+      </button>
+      {!folded && (
+        <div data-release-entries className="grid min-w-0 grid-cols-[12px_auto_auto_minmax(0,1fr)] gap-x-1.5 gap-y-1.5">
+          {groups.map((g) => <NotesKind key={g.kind} kind={g.kind} entries={g.entries} />)}
+        </div>
+      )}
     </div>
   )
+}
+
+/** The viewer's open notes, kept under usePanelFold: present means shown (owner, 2026-11-30: folded by default). */
+const NOTES_FOLD = 'release-notes-shown'
+
+/** *1 added · 1 changed · 3 fixed*: the kinds present, in their order, lower case. */
+function notesCounts(groups: readonly { kind: string; entries: readonly unknown[] }[]): string {
+  return groups.filter((g) => g.entries.length > 0).map((g) => `${g.entries.length} ${g.kind.toLowerCase()}`).join(' · ')
 }
 
 function NotesKind({ kind, entries }: { kind: string; entries: readonly WorkEntry[] }) {

@@ -5,11 +5,12 @@
  * request rows' pills, and one line for the last release. Reads nothing
  * itself.
  */
-import { STATUS_TEXT, stageWords, stripStages, TONE_STATE, type BatchPR, type MainChecks, type ReleaseStatus, type StatusTone, type StripKey, type StripStage } from '@/lib/releasestatus'
+import { STATUS_TEXT, stageWords, stripStages, TONE_STATE, type BatchPR, type CheckSquare, type MainChecks, type ReleaseStatus, type StatusTone, type StripKey, type StripStage } from '@/lib/releasestatus'
 import type { BoardCard } from '@/lib/prboard'
 import { fmtAgo } from '@/lib/format'
 import { openExternal } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { JourneyPills } from './Journey'
 
 const BUMP_PILL: Record<NonNullable<ReleaseStatus['bump']>, string> = {
@@ -165,9 +166,73 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
         {version && s.version && <span className="num mr-2 font-semibold text-fg">{s.version}</span>}
         {href && w.key === 'merged'
           ? <a data-release-stage-words href={href} title={wordsTitle} className={`tabular-nums no-underline hover:underline ${wordsTone}`}>{w.text}</a>
-          : <span data-release-stage-words title={wordsTitle} className={`tabular-nums ${wordsTone}`}>{current && (w.tone === 'active' || w.detailOnly) && w.detail ? w.detail : w.text}</span>}
+          : current && w.checks && w.detail
+            // The checks as squares (owner, 2026-11-30): the words, one
+            // square a job, the count; the sentence on hover and for a
+            // screen reader.
+            ? <span data-release-stage-words data-release-checks title={[w.detail, wordsTitle].filter(Boolean).join('\n')}
+              className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap tabular-nums ${wordsTone}`}>
+              <span className="sr-only">{w.detail}</span>
+              <span aria-hidden data-checks-lead className="shrink-0">{w.checks.lead}</span>
+              <CheckSquares jobs={w.checks.jobs} />
+              <span aria-hidden data-checks-count className="num shrink-0">{w.checks.done}/{w.checks.total}</span>
+            </span>
+            : <span data-release-stage-words title={wordsTitle} className={`tabular-nums ${wordsTone}`}>{current && (w.tone === 'active' || w.detailOnly) && w.detail ? w.detail : w.text}</span>}
       </p>}
     </div>
+  )
+}
+
+const SQUARE: Record<CheckSquare['state'], string> = {
+  pass: 'bg-ok',
+  skipped: 'bg-ok',
+  running: 'bg-warn release-step-pulse',
+  queued: 'border border-border-strong',
+  fail: 'bg-danger',
+  norunner: 'check-square-norunner',
+}
+
+const SQUARE_WORD: Record<CheckSquare['state'], string> = { pass: 'passed', skipped: 'skipped', running: 'running', queued: 'queued', fail: 'failed', norunner: 'no runner' }
+
+/**
+ * One 7px square per check job, in the jobs' own order so none moves as they
+ * finish (owner, 2026-11-30, translated: "status squares like a progress bar
+ * for the checks"): green passed or skipped, amber and breathing running
+ * (still under reduced motion), a grey frame queued, red failed, grey
+ * stripes given no machine. Each names its job and state on hover. They
+ * never wrap: where 2px gaps would clip one the gaps close to 1px, and more
+ * than fit even then are clipped at the right, the count beside them kept.
+ */
+export function CheckSquares({ jobs }: { jobs: readonly CheckSquare[] }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  // Where 2px gaps would clip a square, the gaps close to 1px first.
+  const [tight, setTight] = useState(false)
+  const n = jobs.length
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const line = el.parentElement
+      if (!line) return
+      // The line's room less its other parts in flow (the words, the count) and the gaps between them.
+      const others = [...line.children].filter((c): c is HTMLElement => c !== el && c instanceof HTMLElement && getComputedStyle(c).position !== 'absolute')
+      const gap = parseFloat(getComputedStyle(line).columnGap) || 0
+      const room = line.clientWidth - others.reduce((w, c) => w + c.offsetWidth, 0) - gap * others.length
+      if (room > 0) setTight(n * 7 + (n - 1) * 2 > room + 0.5)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    if (el.parentElement) ro.observe(el.parentElement)
+    return () => ro.disconnect()
+  }, [n])
+  return (
+    <span ref={ref} data-check-squares data-check-squares-tight={tight ? '' : undefined} className={`flex h-[7px] min-w-0 shrink overflow-hidden ${tight ? 'gap-px' : 'gap-[2px]'}`}>
+      {jobs.map((j, i) => (
+        <i key={i} data-check-square={j.state} title={`${j.name} · ${SQUARE_WORD[j.state]}`}
+          className={`box-border block size-[7px] shrink-0 rounded-[1.5px] ${SQUARE[j.state]}`} />
+      ))}
+    </span>
   )
 }
 

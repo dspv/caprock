@@ -98,8 +98,10 @@ describe('the release status’s stages', () => {
 
   it('reads a pull request’s live checks as every CI view counts them', () => {
     const live = { state: 'pending' as const, passed: 1, failed: 1, pending: 2, items: [
-      { name: 'lint', state: 'pass' as const }, { name: 'e2e', state: 'fail' as const }, { name: 'go (macos)', state: 'pending' as const }, { name: 'go (windows)', state: 'pending' as const }] }
-    expect(checksRead(9, live)).toEqual({ number: 9, state: 'running', done: 2, total: 4, failed: ['e2e'] })
+      { name: 'lint', state: 'pass' as const }, { name: 'e2e', state: 'fail' as const }, { name: 'go (macos)', state: 'pending' as const, status: 'in_progress' }, { name: 'go (windows)', state: 'pending' as const }] }
+    // Every check as a square, in the order GitHub listed them (owner, 2026-11-30): none moves as they finish.
+    expect(checksRead(9, live)).toEqual({ number: 9, state: 'running', done: 2, total: 4, failed: ['e2e'], jobs: [
+      { name: 'lint', state: 'pass' }, { name: 'e2e', state: 'fail' }, { name: 'go (macos)', state: 'running' }, { name: 'go (windows)', state: 'queued' }] })
     expect(checksRead(9, { ...live, state: 'none', items: [] })).toEqual({ number: 9, state: 'none', done: 0, total: 0 })
     expect(checksRead(9, undefined)).toBeUndefined()
   })
@@ -261,18 +263,35 @@ describe('the right panel’s folded Release line', () => {
   // master's checks ran; a release waits for them.
   it('says the default branch’s checks running or failed in place of not started', () => {
     const s = releaseStatus(base({ lastTag: { name: 'v0.190.0', at: T - 5 * H }, unreleased: pending({ Fixed: 1 }, 1), releases: [rel('v0.190.0', T - 5 * H, 23)] }))
-    const running: MainChecks = { branch: 'master', state: 'running', done: 12, total: 17, failed: [], sha: 'a1f2189' }
+    const running: MainChecks = { branch: 'master', state: 'running', done: 12, total: 17, failed: [], jobs: [], sha: 'a1f2189' }
     expect(fold(s, { waiting: 1, main: running })).toMatchObject({ kind: 'waiting', text: '0.190.1 · master checks running · 12 of 17 · 1 change', tone: 'waiting' })
     expect(fold(s, { waiting: 1, main: running }).title).toMatch(/master’s checks on a1f2189 are running \(12 of 17 jobs finished\)\. Nothing read says whether a release is queued\./)
-    const failed: MainChecks = { branch: 'master', state: 'fail', done: 17, total: 17, failed: ['go (windows-latest)'] }
+    const failed: MainChecks = { branch: 'master', state: 'fail', done: 17, total: 17, failed: ['go (windows-latest)'], jobs: [] }
     expect(fold(s, { waiting: 1, main: failed })).toMatchObject({ kind: 'stopped', text: '0.190.1 · master checks failed · 1 change', tone: 'fail' })
     expect(fold(s, { waiting: 1, main: failed }).title).toMatch(/failed \(go \(windows-latest\)\)/)
+  })
+
+  // Owner, 2026-11-30 (translated): "status squares like a progress bar for
+  // the checks" — the words beside the dots carry each job for its square.
+  it('hands the strip the checks as squares: the words before them, every job, the count', () => {
+    const s = releaseStatus(base({ lastTag: { name: 'v0.190.0', at: T - 5 * H }, unreleased: pending({ Fixed: 1 }, 1), releases: [rel('v0.190.0', T - 5 * H, 23)] }))
+    const jobs = [{ name: 'lint', state: 'pass' as const }, { name: 'go (windows)', state: 'running' as const }, { name: 'e2e', state: 'queued' as const }]
+    const words = (main: MainChecks) => stageWords(s, stripStages(s), { now: T, main })
+    expect(words({ branch: 'master', state: 'running', done: 1, total: 3, failed: [], jobs })?.checks).toEqual({ lead: 'master checks', jobs, done: 1, total: 3 })
+    expect(words({ branch: 'master', state: 'fail', done: 3, total: 3, failed: ['e2e'], jobs })?.checks?.lead).toBe('master failed')
+    // No job listed: the words alone, as before.
+    expect(words({ branch: 'master', state: 'running', done: 0, total: 0, failed: [], jobs: [] })?.checks).toBeUndefined()
+    // The release pull request's own checks, read with their jobs.
+    const input = { lastTag: { name: 'v0.182.4', at: T - 5 * H }, unreleased: pending({ Added: 1 }, 1), releases: [rel('v0.182.4', T - 5 * H, 23)], prs: [pr(942, 'chore(release): 0.183.0')] }
+    const r = releaseStatus(base({ ...input, checks: { number: 942, state: 'running', done: 1, total: 3, jobs } }))
+    expect(stageWords(r, stripStages(r), { now: T })).toMatchObject({ detail: '#942 checks running · 1 of 3', checks: { lead: '#942 checks', jobs, done: 1, total: 3 } })
   })
 
   it('reads the default branch’s checks only while they run or failed, and only of a commit after the newest merge', () => {
     const job = (name: string, status: string, conclusion?: string) => ({ id: 1, run_id: 1, name, status, conclusion, labels: [], steps: [] })
     const ci = (state: 'running' | 'fail' | 'pass', created: number, jobs: ReturnType<typeof job>[]) => ({ repo: 'o/r', head_sha: 'a1f2189d0000', branch: 'master', state, runs: [{ id: 1, name: 'ci', status: state === 'running' ? 'in_progress' : 'completed', created_at: created, jobs }], runner_ms: 0, by_os: [], at: T })
-    expect(mainChecks(ci('running', T, [job('lint', 'completed', 'success'), job('go', 'in_progress')]), { since: T - H })).toEqual({ branch: 'master', state: 'running', done: 1, total: 2, failed: [], sha: 'a1f2189' })
+    expect(mainChecks(ci('running', T, [job('lint', 'completed', 'success'), job('go', 'in_progress')]), { since: T - H })).toEqual({ branch: 'master', state: 'running', done: 1, total: 2, failed: [],
+      jobs: [{ name: 'lint', state: 'pass' }, { name: 'go', state: 'running' }], sha: 'a1f2189' })
     expect(mainChecks(ci('fail', T, [job('e2e', 'completed', 'failure')]))).toMatchObject({ state: 'fail', failed: ['e2e'] })
     expect(mainChecks(ci('pass', T, [job('lint', 'completed', 'success')]))).toBeUndefined()
     // Runs listed from before the newest merge are an older commit's.

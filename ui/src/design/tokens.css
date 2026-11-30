@@ -747,6 +747,14 @@ html[data-page-hidden] *, html[data-page-hidden] *::before, html[data-page-hidde
   .release-step-pulse { animation: none; }
 }
 
+/* A check job GitHub never gave a machine, as a square beside the release's
+ * words (components/ReleaseStatus.tsx CheckSquares): grey stripes in a grey
+ * frame, neither passed nor failed. */
+.check-square-norunner {
+  border: 1px solid var(--color-border-strong);
+  background-image: repeating-linear-gradient(135deg, var(--color-fg-faint) 0 1px, transparent 1px 3px);
+}
+
 /* A release just out: small squares burst once from the folded line's
  * green pill (components/ReleasePlan.tsx ReleasedPill), then are gone. */
 .release-burst i {
