@@ -54,7 +54,11 @@ func (s *side) settings() Settings {
 }
 
 // pair makes two sides that deliver to each other in process.
-func pair(t *testing.T) (*side, *side) {
+func pair(t *testing.T) (*side, *side) { return pairCaps(t, nil, nil) }
+
+// pairCaps is pair with what each side reads (Options.Caps): an empty
+// slice is a Caprock from before the outcome card.
+func pairCaps(t *testing.T, aCaps, bCaps []string) (*side, *side) {
 	t.Helper()
 	a, b := &side{id: "key-A"}, &side{id: "key-B"}
 	for _, s := range []*side{a, b} {
@@ -65,7 +69,7 @@ func pair(t *testing.T) (*side, *side) {
 		t.Cleanup(func() { _ = st.Close() })
 		s.st = st
 	}
-	mk := func(me, other *side, otherName string) {
+	mk := func(me, other *side, otherName string, caps []string) {
 		me.eng = New(Options{
 			DB: me.st.DB(),
 			Agent: AgentFunc(func(_ context.Context, tn Turn) (Answer, error) {
@@ -115,10 +119,11 @@ func pair(t *testing.T) (*side, *side) {
 				me.mu.Unlock()
 			},
 			Retry: 20 * time.Millisecond,
+			Caps:  caps,
 		})
 	}
-	mk(a, b, "Bea")
-	mk(b, a, "Ari")
+	mk(a, b, "Bea", aCaps)
+	mk(b, a, "Ari", bCaps)
 	ctx, cancel := context.WithCancel(context.Background())
 	a.eng.Start(ctx)
 	b.eng.Start(ctx)

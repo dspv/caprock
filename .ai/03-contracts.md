@@ -995,11 +995,13 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   `bound: true`. A controller whose keys are reset (`caprock remote
   reset`) is refused by every computer it had reached and pairs again.
 
-**Talks (ADR-110, P1; [27-talks.md](27-talks.md)).** Two people
+**Talks (ADR-110, P1 and P2's outcome card; [27-talks.md](27-talks.md)).** Two people
 link their Caprocks once; a Talk is one goal between this side's agent and
-the other's. Code: `internal/talks` (the engine, the guard, the turn),
-`internal/api/talks.go`, `internal/daemon/talks.go`, `internal/store/talks.go`;
-the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
+the other's. Code: `internal/talks` (the engine, the guard, the turn, the
+outcome card in `outcome.go`), `internal/api/talks.go`,
+`internal/api/talks_outcome.go`, `internal/daemon/talks.go`,
+`internal/store/talks.go`; the screens `ui/src/screens/Talks.tsx`,
+`ui/src/components/TalkOutcomeCard.tsx`, `ui/src/components/TalksSetting.tsx`,
 `ui/src/lib/talks.ts`.
 
 - **Who reaches what.** Invite, accept, `PATCH`/`DELETE
@@ -1008,8 +1010,8 @@ the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
   /v1/talks/{id}` and `GET /v1/talks/people` (a viewer), and with control
   starts a Talk with a person already linked and answers one: `POST
   /v1/talks`, `/messages`, `held/send|edit|drop`, `continue`, `accept`,
-  `end` (`pairedDeviceRoutes`, `controllerRoutes`). A person reaches none of
-  them (`403`).
+  `end`, `outcome`, `outcome/accept`, `outcome/keep` (`pairedDeviceRoutes`,
+  `controllerRoutes`). A person reaches none of them (`403`).
 
 - **The person link.** Another person's Caprock is a paired device of
   `kind: "person"`, role `talk` (`pairing.KindPerson`, `RoleTalk`): only a
@@ -1079,7 +1081,8 @@ the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
   It answers the Talk row (§ Talks DDL): `{id, person, person_name, goal,
   started_by, state, hold?, ended_by?, brief, agent?, model?, max_messages,
   max_usd, sent, cost_usd, their_cost_usd?, draft?, draft_redacted?,
-  draft_caught?, draft_done?, note?, last_error?, created_at, updated_at}`.
+  draft_caught?, draft_done?, note?, last_error?, their_caps?, created_at,
+  updated_at}`.
   **`GET /v1/talks`** → `{talks}`, newest change first, at most 500;
   **`GET /v1/talks/{id}`** adds `transcript` (every envelope, both sides,
   in the order stored: `{talk, side, seq, kind, hash, how?, caught?,
@@ -1100,8 +1103,9 @@ the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
   Personal left out) and the transcript go in the prompt, each transcript
   line a JSON object `{from: you|owner|them|partner, text}`, so the other
   side's text is data and cannot close its quote. The answer's shape is
-  `talks.TurnSchema`: `{message, note, sources, done, needs_owner}`; only
-  `message` can leave. Before a turn a cap reached (`sent >=
+  `talks.TurnSchema`: `{message, note, sources, done, needs_owner,
+  outcome?}`; only `message` and `outcome` (a card, below) can leave, both
+  through the guard. Before a turn a cap reached (`sent >=
   max_messages` or `cost_usd >= max_usd`) holds the Talk (`cap`); a
   failed turn holds it (`error`); `needs_owner` holds the message; the
   guard — `internal/redact` plus the never-share terms, case-folded — holds
@@ -1128,9 +1132,83 @@ the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
   cap reached grows by the default again) or a failed turn; **`accept`**
   starts an `invited` Talk; **`end`** ends it and tells the other side.
   `409` when the Talk is not in a state that allows it.
-- **The envelope** (`talks.Envelope`): `{v: 1, kind: message|human|state,
-  talk, seq, prev, author: {kind: agent|person, name, agent?, model?,
-  edited?}, body, state?: open|ended, done?, cost_usd?, at}`. `seq` counts
+- **The outcome card (P2).** A version of the card is an `outcome`
+  envelope whose `outcome` is `{version, decision, open?: [line],
+  actions?: [{who, what, by?}], sources?: [line]}` (a decision of at most
+  2,000 runes; at most 20 of each list, each line 500 runes, `who` and `by`
+  80); `version` is one past the highest either side holds, at most
+  1,000,000, and a received one more than 1,000 past this side's next is
+  `400` (so a peer cannot push this side's numbers past what it reads). An
+  `outcome` envelope is measured as it would travel (JSON, multi-byte text
+  and escapes counted) against `talks.MaxEnvelope` (32 KiB + 8 KiB, what
+  the inbox takes): a longer one is never queued — an agent's card is
+  dropped, its message goes and its next turn is told; a person's is
+  `400` *too long to send*. A person's
+  Accept is an `accept` envelope whose `accepts` is the hash of the
+  `outcome` envelope accepted. Both move no turn and run nothing on the
+  receiving side; a card received is quoted to that side's agent like a
+  line of the transcript. Per version, `accepted_by_me` and
+  `accepted_by_them` come from the side of the `accept` envelope, so one
+  side never accepts for the other; `agreed` is both; the `current`
+  version is the highest, ties broken by the greater hash, so both sides
+  pick the same; a new version starts with no Accept. An agent proposes a
+  card with its message (`outcome` in its answer): the card goes through
+  the guard with it and is sent first, so the other side's turn reads it;
+  a hit in either holds both (`draft_outcome` keeps the card as it would
+  leave); a card with the current version's words makes no new version;
+  **held/send** sends both, **held/edit** sends the owner's text and drops
+  the card, **held/drop** drops both. **`POST
+  /v1/talks/{id}/outcome {decision, open?, actions?, sources?}`** is this
+  side's person proposing a version (a first card or an edit): through the
+  guard first, caught is `422` and nothing is sent; `400` with no
+  decision; `409` in an `invited` or `ended` Talk. It answers the card.
+  **`POST /v1/talks/{id}/outcome/accept {hash}`** accepts the current
+  version for this side: `409` for one that is not current or that this
+  side already accepted, or in an `ended` Talk. **`POST
+  /v1/talks/{id}/outcome/keep {hash}`** files one version in this
+  machine's 2nd Brain (title the decision; summary who proposed it, the
+  person, the goal, `#/talks/<id>`, the version, whether agreed, who does
+  what and the open points; linked to the topic *Talks*) and answers
+  `{node, created}`; nothing is sent to the other side. A version this side
+  proposed is a `decision`, `manual`; one the partner proposed is not
+  `manual` and names them (a `mentions` link to the person), a `decision`
+  once both agreed it and an `idea` until then — never filed as the
+  owner's own. **`GET
+  /v1/talks/{id}`** adds `cards` (every version, oldest first: `{side, seq,
+  hash, version, author, outcome, at, current, accepted_by_me,
+  accepted_by_them, agreed, text}`, `text` the plain text **Copy for
+  Slack** copies) and `draft_outcome` while a card is held. Each new
+  version from the other side, and each one this side's agent sends,
+  publishes a `notify` frame, kind `talk_outcome`, `route` `#/talks/<id>`,
+  and goes to Telegram as a hold does: who proposed it and its version,
+  never its words.
+- **What the other side reads (P2).** Every envelope carries `caps`, what
+  its sender reads beyond P1's envelopes — `["outcome"]` from this
+  version — and every inbox answer (`200 {have, state, caps}`, `409 {error,
+  have, state, caps}`, and `GET /v1/talks/inbox/{talk}`) says the same of
+  the side answering. A Caprock from before the outcome card sends and
+  answers none. Each side records per Talk what the other said, as the Talk
+  row's `their_caps`: absent while not known, `outcome`, or `none`. **No
+  `outcome` or `accept` envelope is ever queued toward `none`**, so nothing
+  waits behind one an older Caprock would refuse: an agent's card is
+  dropped there (its message goes as before), the turn is told the other
+  side cannot receive cards (`Turn.NoCards`), and a person's card or Accept
+  is `409` *their Caprock does not read outcome cards yet: it must be
+  updated first*. While `their_caps` is not known (a Talk's first
+  envelopes not yet answered), an agent's card is kept (`pending_outcome`)
+  and sent once the other side says `outcome`, dropped if it says nothing;
+  a person's is `409` until it is known. A kept card meets the guard again
+  when it is sent, with the never-share list as it is then: a hit holds the
+  card on its own (`draft_outcome`, the Talk's state unchanged, a hold
+  notification naming what was caught), and **held/send** sends it as it
+  would leave, **held/drop** drops it. `CAPROCK_TALKS_CAPS=none` in a
+  daemon's environment makes it answer as a Caprock from before the card —
+  a test knob for the two-daemon smoke.
+- **The envelope** (`talks.Envelope`): `{v: 1, kind:
+  message|human|state|outcome|accept, talk, seq, prev, author: {kind:
+  agent|person, name, agent?, model?, edited?}, body, state?: open|ended,
+  done?, cost_usd?, outcome?, accepts?, caps?, at}`; `outcome` only on an
+  `outcome` envelope and `accepts` only on an `accept`, or it is `400`. `seq` counts
   the sender's envelopes in a Talk from 1, `prev` is the hash of its
   previous one; `cost_usd` is the sender's total, while `share_cost` is
   on. Its JSON is stored on both sides byte for byte as sent (`raw`), and
@@ -1150,7 +1228,8 @@ the screens `ui/src/screens/Talks.tsx`, `ui/src/components/TalksSetting.tsx`,
 - **`/v1/live`.** `{type: "talks", data: {id, why}}` (to this machine's
   clients and the owner's paired devices, never a person) says a Talk
   changed: `why` one of `started`, `sent`, `received`, `delivered`,
-  `held`, `dropped`, `continued`, `accepted`, `ended`, `offline`.
+  `held`, `dropped`, `continued`, `accepted`, `ended`, `offline`,
+  `outcome`.
 
 **The way back to a paired phone (2026-10-15).** `GET /v1/pair/state`
 carries `telegram: true` when a Telegram bot and chat are set up.
@@ -11521,6 +11600,21 @@ CREATE TABLE IF NOT EXISTS talk_outbox (
   PRIMARY KEY (talk, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_talk_outbox_next ON talk_outbox(next_at);
+```
+
+**Migration 0103 (P2, the outcome card).** A card's versions and Accepts are
+envelopes (`kind` `outcome` and `accept`), so they need no table.
+`draft_outcome` is the one card held with a held message, as it would leave
+(the guard's placeholders in place of what it caught), as JSON; `''` when
+none. It is never sent until the owner sends the hold. `their_caps` is what
+the other side's Caprock said it reads (`''` not yet known, `outcome`,
+`none`); `pending_outcome` an agent's card kept while that is not known
+(JSON), sent or dropped once it is.
+
+```sql
+ALTER TABLE talks ADD COLUMN draft_outcome TEXT NOT NULL DEFAULT '';
+ALTER TABLE talks ADD COLUMN their_caps TEXT NOT NULL DEFAULT '';
+ALTER TABLE talks ADD COLUMN pending_outcome TEXT NOT NULL DEFAULT '';
 ```
 
 ### Kept parts DDL (migration 0093)

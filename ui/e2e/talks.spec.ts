@@ -121,6 +121,26 @@ test('two people: linked in five actions, a Talk in two, a hold answered, what l
     await shoot(d.page, 'left')
     await d.page.keyboard.press('Escape')
 
+    // --- the outcome card: Dima writes one, each side accepts for itself, agreed on both
+    await d.page.getByRole('button', { name: 'More' }).click()
+    await d.page.locator('[data-talk-new-outcome]').click()
+    await d.page.locator('[data-outcome-edit-decision]').fill('Launch call on Thursday at 4pm')
+    await d.page.locator('[data-outcome-edit-actions]').fill('Dima: send the invite (by Wednesday)')
+    await d.page.locator('[data-outcome-propose]').click()
+    await expect(d.page.locator('[data-outcome="proposed"]')).toContainText('Launch call on Thursday at 4pm')
+    await expect(a.page.locator('[data-outcome="proposed"]')).toContainText('send the invite', { timeout: 20_000 })
+    await expect(a.page.locator('[data-outcome-status]')).toHaveText('Not accepted yet by either of you')
+    await d.page.locator('[data-outcome-accept]').click()
+    await expect(d.page.locator('[data-outcome-status]')).toHaveText('You accepted · waiting for Ana')
+    await expect(a.page.locator('[data-outcome-status]')).toHaveText('Dima accepted · waiting for you', { timeout: 20_000 })
+    await shoot(a.page, 'outcome')
+    await a.page.locator('[data-outcome-accept]').click()
+    await expect(a.page.locator('[data-outcome="agreed"]')).toBeVisible()
+    await expect(d.page.locator('[data-outcome="agreed"]')).toBeVisible({ timeout: 20_000 })
+    await a.page.locator('[data-outcome-keep]').click()
+    await expect(a.page.getByRole('button', { name: 'Kept in 2nd Brain' })).toBeVisible()
+    await shoot(d.page, 'outcome-agreed')
+
     // --- a linked pair: a second Talk in at most two actions
     await d.page.goto(`${pair.dima.pageURL}/#/talks`)
     await expect(d.page.locator('[data-person="Ana"]')).toBeVisible()

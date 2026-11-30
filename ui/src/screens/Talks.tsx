@@ -12,6 +12,10 @@
  *   Edit, Drop; Continue and End at a cap or a failed turn; Accept for one
  *   they started), a field to type into it, and *What left this machine*:
  *   every message this side sent, exactly as it left.
+ * - **The outcome card** (components/TalkOutcomeCard): the current version
+ *   under the transcript with Accept, Edit, Copy for Slack and Keep in 2nd
+ *   Brain; a new one from the header's ⋯. A card held with a message shows
+ *   in the hold card as it would leave.
  *
  * Trusted pairs are the point: a linked person is two actions from a Talk
  * (Talk, then the goal and Enter), a new one five (Invite, they paste and
@@ -19,7 +23,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errText, isPairedDevice } from '@/lib/api'
-import { caughtText, fmtTalkUSD, howText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, talksApi, voiceOf, type Talk, type TalkEntry, type TalkInvite, type TalkPerson, type TalkView } from '@/lib/talks'
+import { cardsBlocked, caughtText, fmtTalkUSD, howText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, talksApi, voiceOf, type Talk, type TalkEntry, type TalkInvite, type TalkPerson, type TalkView } from '@/lib/talks'
 import { href, navigate } from '@/lib/router'
 import { useApi } from '@/lib/useApi'
 import { useCanControl } from '@/lib/useCanControl'
@@ -31,6 +35,7 @@ import { fmtAgo } from '@/lib/format'
 import { ChatSheet } from '@/components/ChatStart'
 import { ChatIcon, ChevronIcon, CopyIcon, ListIcon, MoreIcon, SendIcon } from '@/components/AppIcons'
 import { Prose } from '@/components/Prose'
+import { OutcomeBody, TalkOutcomeCard, proposedBy } from '@/components/TalkOutcomeCard'
 import { Empty } from '@/components/ui'
 
 /** Reads again whenever the daemon says a Talk changed (the `talks` frame), and every few seconds besides. */
@@ -290,6 +295,7 @@ export function TalkScreen({ id }: { id: string }) {
   const view = useApi(() => talksApi.get(id), [id], { intervalMs: 2500 })
   useTalkFrames(() => { view.refresh() }, id)
   const [sheet, setSheet] = useState<null | 'log' | 'more'>(null)
+  const [composing, setComposing] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, false)
@@ -330,6 +336,9 @@ export function TalkScreen({ id }: { id: string }) {
         {error && <p role="alert" className="shrink-0 px-3 py-1.5 text-[13px] text-danger">{error}</p>}
         {!v ? <p className="px-3 py-4 text-[14px] text-fg-muted">Reading the Talk…</p> : (
           <Transcript v={v} now={now} phone={phone}>
+            {v.their_caps === 'none' && <p className="py-1 text-center text-[12.5px] text-fg-faint" data-talk-cards-blocked>{cardsBlocked(v)}</p>}
+            <TalkOutcomeCard talk={id} cards={v.cards ?? []} partner={v.person_name} canControl={canControl && !ended}
+              compose={composing} onComposeDone={() => setComposing(false)} onChanged={view.refresh} />
             <HoldCard v={v} canControl={canControl} busy={busy} act={act} />
           </Transcript>
         )}
@@ -342,6 +351,15 @@ export function TalkScreen({ id }: { id: string }) {
       {sheet === 'more' && v && (
         <ChatSheet title={`Talk with ${name}`} onClose={() => setSheet(null)}>
           <div className="grid gap-2">
+            {v.state !== 'invited' && !(v.cards ?? []).some((c) => c.current) && cardsBlocked(v) !== '' && (
+              <p className="text-[13px] leading-snug text-fg-muted" data-talk-cards-blocked>{cardsBlocked(v)}</p>
+            )}
+            {v.state !== 'invited' && !(v.cards ?? []).some((c) => c.current) && cardsBlocked(v) === '' && (
+              <button type="button" data-talk-new-outcome className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-4 text-left text-[16px] font-medium text-fg"
+                onClick={() => { setComposing(true); setSheet(null) }}>
+                Write an outcome card
+              </button>
+            )}
             <button type="button" data-talk-end disabled={busy} className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-4 text-left text-[16px] font-medium text-danger disabled:opacity-60"
               onClick={() => void act(() => talksApi.end(id)).then(() => setSheet(null))}>
               End this Talk — on both sides
@@ -384,6 +402,7 @@ function Transcript({ v, now, phone, children }: { v: TalkView; now: number; pho
   }, [n, v.state, stuck])
   const name = v.person_name || 'They'
   const shown = v.transcript.filter((e) => e.kind !== 'state' || e.envelope.state === 'ended')
+  const versionOf = new Map((v.cards ?? []).map((c) => [c.hash, c.version]))
   return (
     <div ref={box} onScroll={(e) => { const el = e.currentTarget; setStuck(el.scrollHeight - el.scrollTop - el.clientHeight < 80) }}
       className="min-h-0 flex-1 overflow-y-auto px-[max(12px,calc((100%-780px)/2))] py-3" data-talk-transcript>
@@ -392,7 +411,9 @@ function Transcript({ v, now, phone, children }: { v: TalkView; now: number; pho
       </p>
       {shown.map((e) => e.kind === 'state'
         ? <p key={`${e.side}-${e.seq}`} className="py-1 text-center text-[12.5px] text-fg-faint">{e.side === 'me' ? 'You' : name} ended the Talk</p>
-        : <TalkMessage key={`${e.side}-${e.seq}`} e={e} partner={v.person_name} phone={phone} />)}
+        : e.kind === 'outcome' || e.kind === 'accept'
+          ? <p key={`${e.side}-${e.seq}`} className="py-1 text-center text-[12.5px] text-fg-faint" data-talk-card-line>{cardLine(e, v.person_name, versionOf)}</p>
+          : <TalkMessage key={`${e.side}-${e.seq}`} e={e} partner={v.person_name} phone={phone} />)}
       {v.state === 'my_turn' && <p className="py-2 text-[13px] text-fg-faint" data-talk-writing>Your agent is writing…</p>}
       {v.state === 'waiting' && <p className="py-2 text-[13px] text-fg-faint">{v.offline ? `${name}'s Caprock is offline. ${v.waiting === 1 ? 'Your message goes' : `${v.waiting} messages go`} when it is back.` : `Waiting for ${name}'s agent…`}</p>}
       {v.state === 'finished' && <p className="py-2 text-center text-[13px] text-fg-muted" data-talk-finished>Both agents are done.{v.note ? '' : ' Type to carry it on.'}</p>}
@@ -400,6 +421,14 @@ function Transcript({ v, now, phone, children }: { v: TalkView; now: number; pho
       {children}
     </div>
   )
+}
+
+/** An outcome or accept envelope as one quiet line of the transcript. */
+function cardLine(e: TalkEntry, partner: string, versionOf: Map<string, number>): string {
+  const name = partner || 'They'
+  if (e.kind === 'accept') return `${e.side === 'me' ? 'You' : name} accepted version ${versionOf.get(e.envelope.accepts ?? '') ?? '?'} of the outcome card`
+  const who = proposedBy({ side: e.side, author: e.envelope.author }, partner)
+  return `${who.charAt(0).toUpperCase()}${who.slice(1)} proposed version ${e.envelope.outcome?.version ?? '?'} of the outcome card`
 }
 
 function TalkMessage({ e, partner, phone }: { e: TalkEntry; partner: string; phone: boolean }) {
@@ -433,6 +462,25 @@ function HoldCard({ v, canControl, busy, act }: { v: TalkView; canControl: boole
       </Card>
     )
   }
+  if (v.state !== 'held' && v.draft_outcome) {
+    // A card held on its own: kept until their Caprock answered, then
+    // caught by the never-share list. The Talk goes on meanwhile.
+    return (
+      <Card title="Held: your agent's outcome card names something on your never-share list" kind="card">
+        {v.draft_caught && <p className="text-[13px] text-fg-muted">Caught: {caughtText(v.draft_caught)}. Send sends it as below, with that part taken out.</p>}
+        <div className="rounded-[10px] border border-border bg-bg px-3 py-2" data-held-outcome>
+          <span className="mb-1 block text-[11.5px] text-fg-faint">As it would leave</span>
+          <OutcomeBody o={v.draft_outcome} />
+        </div>
+        {canControl && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={PRIMARY} disabled={busy} onClick={() => void act(() => talksApi.sendHeld(v.id))} data-hold-send>Send</button>
+            <button type="button" className={QUIET} disabled={busy} onClick={() => void act(() => talksApi.dropHeld(v.id))} data-hold-drop>Drop</button>
+          </div>
+        )}
+      </Card>
+    )
+  }
   if (v.state !== 'held') return null
   if (v.hold === 'cap' || v.hold === 'error') {
     return (
@@ -458,10 +506,18 @@ function HoldCard({ v, canControl, busy, act }: { v: TalkView; canControl: boole
       {asks && v.note && <p className="text-[13.5px] text-fg"><span className="text-fg-muted">To you only:</span> {v.note}</p>}
       {!asks && v.draft_caught && <p className="text-[13px] text-fg-muted">Caught: {caughtText(v.draft_caught)}. Send sends it as below, with that part taken out.</p>}
       {editing === null ? (
-        <div className="rounded-[10px] border border-border bg-bg px-3 py-2 text-[14px] text-fg [overflow-wrap:anywhere]" data-held-text>
-          <span className="mb-0.5 block text-[11.5px] text-fg-faint">As it would leave</span>
-          <span className="whitespace-pre-wrap">{leaving}</span>
-        </div>
+        <>
+          <div className="rounded-[10px] border border-border bg-bg px-3 py-2 text-[14px] text-fg [overflow-wrap:anywhere]" data-held-text>
+            <span className="mb-0.5 block text-[11.5px] text-fg-faint">As it would leave</span>
+            <span className="whitespace-pre-wrap">{leaving}</span>
+          </div>
+          {v.draft_outcome && (
+            <div className="rounded-[10px] border border-border bg-bg px-3 py-2" data-held-outcome>
+              <span className="mb-1 block text-[11.5px] text-fg-faint">With an outcome card, as it would leave (Send sends it too)</span>
+              <OutcomeBody o={v.draft_outcome} />
+            </div>
+          )}
+        </>
       ) : (
         <textarea autoFocus value={editing} onChange={(e) => setEditing(e.target.value)} rows={4} aria-label="Your version" className="w-full rounded-[10px] border border-accent bg-bg px-3 py-2 text-[15px] text-fg outline-none" data-held-edit />
       )}
@@ -481,7 +537,7 @@ function HoldCard({ v, canControl, busy, act }: { v: TalkView; canControl: boole
           )}
         </div>
       )}
-      <p className="text-[12px] text-fg-faint">Drop: nothing leaves, and your agent takes its turn again.</p>
+      <p className="text-[12px] text-fg-faint">Drop: nothing leaves, and your agent takes its turn again.{v.draft_outcome ? ' Edit sends your words without the card; propose your own card after.' : ''}</p>
     </Card>
   )
 }
@@ -520,6 +576,17 @@ function TalkComposer({ id, name, phone, onSent }: { id: string; name: string; p
   )
 }
 
+/** One of this side's envelopes in What left, word for word. */
+function leftText(e: TalkEntry, v: TalkView): string {
+  if (e.kind === 'state') return e.envelope.state === 'ended' ? 'Ended' : `Opened: ${e.envelope.body || v.goal}`
+  if (e.kind === 'outcome') return (v.cards ?? []).find((c) => c.hash === e.hash)?.text ?? `Outcome card version ${e.envelope.outcome?.version ?? '?'}: ${e.envelope.outcome?.decision ?? ''}`
+  if (e.kind === 'accept') {
+    const c = (v.cards ?? []).find((x) => x.hash === e.envelope.accepts)
+    return `Accepted the outcome card${c ? `, version ${c.version}` : ''}`
+  }
+  return e.envelope.body
+}
+
 /** What left this machine: every message this side sent, exactly as it left, and how. */
 function LeftLog({ v, onClose }: { v: TalkView; onClose: () => void }) {
   const mine = v.transcript.filter((e) => e.side === 'me')
@@ -537,12 +604,12 @@ function LeftLog({ v, onClose }: { v: TalkView; onClose: () => void }) {
               <span className="flex flex-wrap gap-x-2 text-[11.5px] text-fg-faint">
                 <span className="num">#{e.seq}</span>
                 <span>{new Date(e.at).toLocaleString()}</span>
-                <span>{e.kind === 'state' ? 'the Talk’s state' : howText(e.how)}</span>
+                <span>{e.kind === 'state' ? 'the Talk’s state' : e.kind === 'accept' ? 'your Accept' : howText(e.how)}</span>
                 {e.caught && <span className="text-warn">caught: {caughtText(e.caught)}</span>}
                 {e.cost_usd ? <span>{fmtTalkUSD(e.cost_usd)}</span> : null}
                 <span>{e.delivered_at ? `taken by ${name}` : 'waiting to go'}</span>
               </span>
-              <span className="whitespace-pre-wrap text-[13.5px] text-fg [overflow-wrap:anywhere]">{e.kind === 'state' ? (e.envelope.state === 'ended' ? 'Ended' : `Opened: ${e.envelope.body || v.goal}`) : e.envelope.body}</span>
+              <span className="whitespace-pre-wrap text-[13.5px] text-fg [overflow-wrap:anywhere]">{leftText(e, v)}</span>
             </li>
           ))}
         </ol>

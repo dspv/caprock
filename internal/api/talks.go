@@ -374,11 +374,13 @@ func (s *Server) talkFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNoTalk), errors.Is(err, talks.ErrNoPerson):
 		s.failCode(w, http.StatusNotFound, err)
-	case errors.Is(err, talks.ErrGoal):
+	case errors.Is(err, talks.ErrGoal), errors.Is(err, talks.ErrCard), errors.Is(err, talks.ErrCardTooBig):
 		s.failCode(w, http.StatusBadRequest, err)
 	case errors.Is(err, talks.ErrCaught):
 		s.failCode(w, http.StatusUnprocessableEntity, err)
-	case errors.Is(err, talks.ErrNotHeld), errors.Is(err, talks.ErrState), errors.Is(err, talks.ErrEnded), errors.Is(err, talks.ErrTooMany):
+	case errors.Is(err, talks.ErrNotHeld), errors.Is(err, talks.ErrState), errors.Is(err, talks.ErrEnded), errors.Is(err, talks.ErrTooMany),
+		errors.Is(err, talks.ErrStale), errors.Is(err, talks.ErrAccepted),
+		errors.Is(err, talks.ErrOldPeer), errors.Is(err, talks.ErrPeerUnknown):
 		s.failCode(w, http.StatusConflict, err)
 	default:
 		s.fail(w, err)
@@ -477,7 +479,7 @@ func (s *Server) handleTalkInbox(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, got)
 	case errors.Is(err, talks.ErrOutOfOrder):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "have": got.Have, "state": got.State})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "have": got.Have, "state": got.State, "caps": got.Caps})
 	case errors.Is(err, talks.ErrBadEnvelope):
 		s.failCode(w, http.StatusBadRequest, err)
 	case errors.Is(err, talks.ErrNotYours), errors.Is(err, talks.ErrNoPerson):

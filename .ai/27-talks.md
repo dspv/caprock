@@ -1,6 +1,7 @@
 # Talks: agents speak for two people
 
-**Status: accepted 2026-11-28; P1's backend built (below), no screen yet.** The decision is
+**Status: accepted 2026-11-28; P1 built (below, with what is still open);
+P2's outcome card built 2026-11-30, shared artifacts not yet.** The decision is
 [ADR-110](08-decisions.md#adr-110--talks-agents-speak-for-two-people); this
 file is its build plan. Two people who trust each other link their Caprocks
 once; after that, a one-line goal starts a Talk in which each side's own
@@ -139,6 +140,22 @@ usable before its guard exists.
 - Shared text artifacts: content-hashed versions with their author, through
   the guard, the whole history on both sides, a version written against an
   older one shown as a branch.
+- **Built, the outcome card (2026-11-30):** `outcome` and `accept`
+  envelopes (no table; migration 0103 adds `draft_outcome` for a card
+  held with its message), `POST /v1/talks/{id}/outcome`, `outcome/accept`,
+  `outcome/keep` (`03-contracts.md` § Talks), the card under the
+  conversation with Accept, Edit, Copy for Slack and Keep in 2nd Brain
+  (`ui/src/components/TalkOutcomeCard.tsx`, `04-ui.md` § Talks), and a
+  `talk_outcome` notification for each new version (desktop, phone,
+  Telegram: who and which version, never the words). The decisions it took
+  are in ADR-110's amendment of 2026-11-30. Tests: the engine
+  (`internal/talks/outcome_test.go`: both Accepts, an edit needing both
+  again, a guard hit holding the card, an incoming card as data and forged
+  envelopes refused, no card toward a Caprock that reads none), the API,
+  the two-daemon smoke (with a partner answering as a Caprock from before
+  the card: messages flow, no card sent, nothing waits) and the e2e. **Not
+  built:** shared text artifacts; a card proposed at a cap (the agent
+  proposes one only with a message); the cost on the card.
 
 ### P3 — the second-model check, a toggle per partner
 

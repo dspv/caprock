@@ -173,7 +173,8 @@ func retagAnswer(in string) {
 // the goal when the transcript is empty, else a reply that repeats the
 // last line's first 80 characters — so a term in one side's message comes
 // back in the other's, which is how the smoke test meets the guard. The
-// prompt holding FAKETALK_DONE sets done, FAKETALK_OWNER needs_owner. Each
+// prompt holding FAKETALK_DONE sets done, FAKETALK_OWNER needs_owner, and
+// FAKETALK_OUTCOME an outcome card with each side's first message. Each
 // turn reports $0.01.
 func talkAnswer(in string) {
 	goal := ""
@@ -192,12 +193,12 @@ func talkAnswer(in string) {
 		}
 	}
 	msg := "Opening: " + goal
+	mine := 0
 	if len(lines) > 0 {
 		last := []rune(lines[len(lines)-1].Text)
 		if len(last) > 80 {
 			last = last[:80]
 		}
-		mine := 0
 		for _, l := range lines {
 			if l.From == "you" {
 				mine++
@@ -205,16 +206,25 @@ func talkAnswer(in string) {
 		}
 		msg = fmt.Sprintf("Reply %d to: %s", mine+1, string(last))
 	}
+	answer := map[string]any{
+		"message": msg, "note": "fake note, never sent", "sources": []string{},
+		"done": strings.Contains(in, "FAKETALK_DONE"), "needs_owner": strings.Contains(in, "FAKETALK_OWNER"),
+	}
+	if strings.Contains(in, "FAKETALK_OUTCOME") && mine == 0 {
+		// An outcome card with this side's first message, its decision the
+		// message itself, so a term in it meets the guard as the message does.
+		answer["outcome"] = map[string]any{
+			"decision": "Card: " + msg, "open": []string{"the date"},
+			"actions": []map[string]string{{"who": "both", "what": "confirm", "by": "Friday"}}, "sources": []string{},
+		}
+	}
 	out := map[string]any{
 		"type": "result", "subtype": "success", "is_error": false,
-		"result": "",
-		"structured_output": map[string]any{
-			"message": msg, "note": "fake note, never sent", "sources": []string{},
-			"done": strings.Contains(in, "FAKETALK_DONE"), "needs_owner": strings.Contains(in, "FAKETALK_OWNER"),
-		},
-		"total_cost_usd": 0.01,
-		"usage":          map[string]int{"input_tokens": len(in) / 4, "output_tokens": 30, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
-		"modelUsage":     map[string]any{"fake-claude": map[string]int{}},
+		"result":            "",
+		"structured_output": answer,
+		"total_cost_usd":    0.01,
+		"usage":             map[string]int{"input_tokens": len(in) / 4, "output_tokens": 30, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
+		"modelUsage":        map[string]any{"fake-claude": map[string]int{}},
 	}
 	b, _ := json.Marshal(out)
 	fmt.Println(string(b))

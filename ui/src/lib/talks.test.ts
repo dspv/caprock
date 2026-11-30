@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caughtText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, voiceOf, type TalkEntry } from './talks'
+import { cardsBlocked, caughtText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, voiceOf, type TalkEntry } from './talks'
 import { href, parseHash } from './router'
 import { notifyRoute } from './shell'
 
@@ -11,6 +11,14 @@ function entry(side: 'me' | 'them', kind: TalkEntry['kind'], author: Partial<Tal
     envelope: { v: 1, kind, talk: 't', seq: 1, prev: '', body: 'hi', at: 0, author: { kind: kind === 'human' ? 'person' : 'agent', name: '', ...author } },
   }
 }
+
+describe('outcome cards toward their Caprock', () => {
+  it('says plainly when their Caprock must update, and nothing when cards go', () => {
+    expect(cardsBlocked({ their_caps: 'none', person_name: 'Ana' })).toMatch(/^Ana's Caprock does not read outcome cards yet: they need to update Caprock/)
+    expect(cardsBlocked({ their_caps: 'outcome', person_name: 'Ana' })).toBe('')
+    expect(cardsBlocked({ person_name: '' })).toBe('Outcome cards can go once their Caprock has answered.')
+  })
+})
 
 describe('Talks', () => {
   it('reads the key from the whole link, or the key alone', () => {

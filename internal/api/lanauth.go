@@ -505,20 +505,25 @@ var controllerRoutes = map[string]bool{
 	"POST /v1/talks/{id}/continue":  true,
 	"POST /v1/talks/{id}/accept":    true,
 	"POST /v1/talks/{id}/end":       true,
-	"POST /v1/agents":               true, // start or continue a session; narrowed further in handleSpawn
-	"GET /v1/agents/models":         true, // the start form's model list
-	"GET /v1/agents/catalog":        true, // the start form's agents and their models
-	"GET /v1/subscriptions":         true, // the start form's subscription picker (ADR-048)
-	"GET /v1/recent-dirs":           true, // the start form's project list
-	"GET /v1/browse":                true, // the start form's folder picker, rooted inside home (handleBrowse)
-	"GET /v1/browse/repos":          true, // the project search, same root (handleLocalRepos)
-	"GET /v1/browse/stat":           true, // the start form's "exists / will be created", same root (handleBrowseStat)
-	"GET /v1/sessions/{id}/relay":   true, // the brief a relay offers, to read before starting it
-	"GET /v1/agents/{id}/term":      true, // the terminal: output, and typing
-	"GET /v1/agents/{id}/exit":      true, // why its program ended at once, for the terminal's tab
-	"POST /v1/agents/{id}/input":    true,
-	"POST /v1/agents/{id}/signal":   true, // pause, resume, stop
-	"POST /v1/paste":                true, // a photo or file from the phone, typed in as its path
+	// The outcome card (P2): propose or edit a version, accept the current
+	// one, keep one in this machine's 2nd Brain.
+	"POST /v1/talks/{id}/outcome":        true,
+	"POST /v1/talks/{id}/outcome/accept": true,
+	"POST /v1/talks/{id}/outcome/keep":   true,
+	"POST /v1/agents":                    true, // start or continue a session; narrowed further in handleSpawn
+	"GET /v1/agents/models":              true, // the start form's model list
+	"GET /v1/agents/catalog":             true, // the start form's agents and their models
+	"GET /v1/subscriptions":              true, // the start form's subscription picker (ADR-048)
+	"GET /v1/recent-dirs":                true, // the start form's project list
+	"GET /v1/browse":                     true, // the start form's folder picker, rooted inside home (handleBrowse)
+	"GET /v1/browse/repos":               true, // the project search, same root (handleLocalRepos)
+	"GET /v1/browse/stat":                true, // the start form's "exists / will be created", same root (handleBrowseStat)
+	"GET /v1/sessions/{id}/relay":        true, // the brief a relay offers, to read before starting it
+	"GET /v1/agents/{id}/term":           true, // the terminal: output, and typing
+	"GET /v1/agents/{id}/exit":           true, // why its program ended at once, for the terminal's tab
+	"POST /v1/agents/{id}/input":         true,
+	"POST /v1/agents/{id}/signal":        true, // pause, resume, stop
+	"POST /v1/paste":                     true, // a photo or file from the phone, typed in as its path
 	// The Inbox: save a note, a link or a photo for later, and delete one
 	// (03-contracts.md § Inbox). Nothing in it is typed anywhere until the
 	// user starts a chat from it.

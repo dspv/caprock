@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -91,7 +92,8 @@ func (a *talksAdapter) open() {
 		Changed: func(id, why string) {
 			d.bus.Publish(bus.Frame{Type: bus.FrameTalks, Data: map[string]string{"id": id, "why": why}})
 		},
-		Log: d.log,
+		Log:  d.log,
+		Caps: talkCaps(),
 	})
 	base := d.baseCtx
 	if base == nil {
@@ -100,6 +102,17 @@ func (a *talksAdapter) open() {
 	ctx, stop := context.WithCancel(base)
 	a.stop = stop
 	a.eng.Start(ctx)
+}
+
+// talkCaps is what this side's Talks read: every capability this version
+// has (nil), unless CAPROCK_TALKS_CAPS=none makes it answer as a Caprock
+// from before the outcome card — a test knob for the two-daemon smoke, so
+// a partner on an older version can be stood up without an old binary.
+func talkCaps() []string {
+	if os.Getenv("CAPROCK_TALKS_CAPS") == "none" {
+		return []string{}
+	}
+	return nil
 }
 
 // start opens the engine at daemon start when anyone is linked, so Talks
@@ -195,15 +208,20 @@ func (a *talksAdapter) deliver(ctx context.Context, person string, body []byte) 
 	return res.StatusCode, b, nil
 }
 
-// notify is a hold's notification: on the app and the phone, as every
-// notify frame is, and in the owner's Telegram chat when a bot is set up
-// and not muted (ADR-047: the destination the owner already chose). Its text
-// names the person and why, never the message.
+// notify is a hold's notification, or a new outcome card's: on the app and
+// the phone, as every notify frame is, and in the owner's Telegram chat when
+// a bot is set up and not muted (ADR-047: the destination the owner already
+// chose). Its text names the person and why (or the card's version), never
+// the message or the card.
 func (a *talksAdapter) notify(n talks.Notice) {
 	d := a.d
+	kind := "talk_hold"
+	if n.Hold == talks.HoldOutcome {
+		kind = "talk_outcome"
+	}
 	d.bus.Publish(bus.Frame{Type: bus.FrameNotify, Data: alerts.Notification{
 		ID:    fmt.Sprintf("talk-%s-%d", n.Talk, time.Now().UnixNano()),
-		Kind:  "talk_hold",
+		Kind:  kind,
 		Title: n.Title,
 		Body:  n.Body,
 		Route: "#/talks/" + n.Talk,

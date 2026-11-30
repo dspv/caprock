@@ -52,6 +52,10 @@ const (
 const (
 	// MaxBody is the longest message, in bytes.
 	MaxBody = 32 << 10
+	// MaxEnvelope is the longest envelope a Caprock takes, in bytes as it
+	// travels (JSON); a longer one is refused there (400) and would wait in
+	// the outbox with the rest of its Talk behind it, so none is queued.
+	MaxEnvelope = MaxBody + 8<<10
 	// MaxGoal is the longest goal, in runes.
 	MaxGoal = 500
 	// maxTerms and maxTermRunes bound the never-share terms.
@@ -101,8 +105,8 @@ const (
 	ByThem = "them"
 )
 
-// The kinds of envelope this version sends (ADR-110 lists the rest:
-// artifact, outcome, accept come with P2).
+// The kinds of envelope this version sends besides the outcome card's
+// (outcome.go: KindOutcome, KindAccept); ADR-110's artifact comes later.
 const (
 	KindMessage = "message"
 	KindHuman   = "human"
@@ -160,6 +164,14 @@ type Envelope struct {
 	// CostUSD is the sender's cost total for this Talk, when shared: their
 	// claim, shown as theirs.
 	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Outcome is a KindOutcome envelope's card version (outcome.go).
+	Outcome *Outcome `json:"outcome,omitempty"`
+	// Accepts is a KindAccept envelope's: the hash of the outcome envelope
+	// whose version the sender's person accepted.
+	Accepts string `json:"accepts,omitempty"`
+	// Caps are what the sender reads beyond P1's envelopes (CapOutcome);
+	// a Caprock from before the outcome card sends none.
+	Caps []string `json:"caps,omitempty"`
 	// At is the sender's clock, unix ms.
 	At int64 `json:"at"`
 }

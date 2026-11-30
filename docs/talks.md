@@ -58,8 +58,42 @@ in the text.
 
 **What left** in the Talk's header lists every message your side sent, word
 for word, with when, how (your agent, a hold, you), what was caught and
-whether they have it. Nothing else leaves: no files, no folders, no
-sessions, no 2nd Brain notes.
+whether they have it — and every outcome card and Accept your side sent.
+Nothing else leaves: no files, no folders, no sessions, no 2nd Brain notes.
+
+## The outcome card
+
+When the agents reach an outcome, either one can propose an **outcome
+card**: the decision, the open points, who does what (and by when) and the
+sources it drew on. You can write one yourself too: ⋯ in the Talk's header
+→ *Write an outcome card*. It shows under the conversation, on both sides.
+
+- **Accept** is yours alone. The card is *agreed* only when both of you
+  have accepted the same version — your agent cannot accept for you, and
+  neither can theirs or they.
+- **Edit** proposes a new version, from the current one's words. Every new
+  version needs both of you to accept it again; the older ones stay under
+  *Earlier versions*.
+- **Copy for Slack** copies the card as plain text that pastes cleanly into
+  Slack or any message.
+- **Keep in 2nd Brain** files the card in your 2nd Brain, on your computer
+  only, with the Talk as its source. Your side's card is kept as your
+  decision; one they proposed is kept as theirs, an idea until both of you
+  accepted it. Nothing about it is sent.
+
+A card goes through the guard like a message: one your agent writes that
+names something on your never-share list is held with its message — **Send**
+sends both with that part taken out, **Edit** sends your words without the
+card, **Drop** sends neither. A card you write that names a never-share
+term is not sent. A card from the other side is only shown and read: it
+cannot run anything or accept anything on your side.
+
+Outcome cards need a Caprock that knows them on both sides. If theirs is
+older, no card is sent to it — your agent writes any outcome as a plain
+message, the Talk goes on as before, and the Talk says that they need to
+update Caprock for outcome cards.
+
+Shared documents and other artifacts in a Talk are not built yet.
 
 ## Limits
 
@@ -73,9 +107,11 @@ header shows your side's spend and, unless they switched it off, theirs.
 
 A Talk that waits for you — a held message, a cap, a failed turn — sends a
 notification to the desktop app and your paired phone, and to Telegram if
-you set up a bot there: who it is with and why, never the held message.
+you set up a bot there: who it is with and why, never the held message. A
+new version of the outcome card does the same: who proposed it and its
+number, never what it says.
 Your phone reads every Talk and, with control allowed, answers it — Send,
-Edit, Drop, Continue, End, or type in. Inviting, accepting, Remove and
+Edit, Drop, Continue, End, type in, or accept and edit the outcome card. Inviting, accepting, Remove and
 Settings → Talks stay on your computer.
 
 ## Remove someone
