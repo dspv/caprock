@@ -18,6 +18,7 @@ import (
 	"github.com/dspv/caprock/internal/cost"
 	"github.com/dspv/caprock/internal/hooks"
 	"github.com/dspv/caprock/internal/loop"
+	"github.com/dspv/caprock/internal/mcpreg"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
 )
@@ -273,5 +274,28 @@ func TestSubscriptionsMakeDefaultAndPlans(t *testing.T) {
 	}
 	if d.config().DefaultSubscription != nil {
 		t.Fatalf("default kept for a removed subscription: %v", d.config().DefaultSubscription)
+	}
+}
+
+// Adding a Claude Code subscription offers it the caprock MCP entry (the
+// registrar decides whether the user's own has it); a Codex one is not.
+func TestSubscriptionAddOffersCaprockMCP(t *testing.T) {
+	d := subsDaemon(t)
+	var got []mcpreg.Profile
+	d.subMCP = func(p mcpreg.Profile) { got = append(got, p) }
+	a := &subsAdapter{d: d}
+	ctx := context.Background()
+	work, err := a.Add(ctx, "claude", "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Add(ctx, "codex", "Team"); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != work.ID || got[0].Label != "Work" || got[0].Dir != subs.Dir(d.opt.DataDir, work.ID) {
+		t.Fatalf("offered %+v", got)
+	}
+	if ps := d.claudeProfiles(); len(ps) != 1 || ps[0].ID != work.ID {
+		t.Fatalf("claudeProfiles = %+v", ps)
 	}
 }

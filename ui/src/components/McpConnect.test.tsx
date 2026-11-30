@@ -95,6 +95,22 @@ describe('Connect your agents to Caprock (MCP)', () => {
     expect(screen.getByText('/opt/homebrew/bin/caprock')).toBeInTheDocument()
   })
 
+  it('offers the subscriptions Claude Code’s own connect has not reached, and says what goes there', async () => {
+    const own = (state: 'connected' | 'not_connected') => ({
+      ...claude('connected', '/opt/homebrew/bin/caprock mcp'),
+      subscriptions: [{ id: 'a1', label: 'Work', state }],
+    })
+    m.list.mockResolvedValue(list(own('not_connected')))
+    m.connect.mockResolvedValue(own('connected'))
+    render(<McpConnectRow />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Work' }))
+    await waitFor(() => expect(m.connect).toHaveBeenCalledWith('claude'))
+    expect(await screen.findByText('and Work')).toBeInTheDocument()
+    expect(screen.getByText(/each subscription from Settings → Subscriptions — that one entry, nothing else from your config/)).toBeInTheDocument()
+    expect(needsConnect([own('not_connected')])).toBe(true)
+    expect(needsConnect([own('connected')])).toBe(false)
+  })
+
   it('names both agents in the line when both are there', () => {
     expect(connectLine(['Claude Code', 'Codex'])).toMatch(/^Connect adds Caprock to Claude Code and Codex’s MCP servers for your user/)
   })

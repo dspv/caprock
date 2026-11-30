@@ -7682,8 +7682,12 @@ click.
 
 - **`GET /v1/mcp/agents`** → `{executable, unstable?, agents: [{agent:
   "claude"|"codex"|"gemini"|"grok"|"cursor", name, state, command?,
-  config?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
-  ADR-115). `state` is
+  config?, subscriptions?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
+  ADR-115). `subscriptions` (Claude Code only, since 2026-11-30, ADR-078
+  amended) is `[{id, label, state}]`, one per added Claude Code
+  subscription whose directory exists, `state` read the same way from
+  `<data dir>/profiles/<id>/.claude.json` (`not_connected`, `connected`,
+  `different`); omitted when there are none. `state` is
   `not_installed` (the CLI is not found the way a spawned agent's is: the
   daemon's PATH, the login shell's, the installers' directories),
   `not_connected`, `connected`, or `different` (a `caprock` entry whose
@@ -7715,11 +7719,22 @@ click.
   kept in its order, the file as it was saved once as
   `mcp.json.caprock-backup`; a file that is not a JSON object is a `502`
   and is left alone. `different` first runs the remove below;
-  `connected` runs nothing. → `200` and the agent's new status.
+  `connected` runs nothing. For Claude Code it then runs the same add
+  (after a remove for `different`) once per subscription in
+  `subscriptions` that is not `connected`, with `CLAUDE_CONFIG_DIR` set to
+  its directory — also when the user's own is already `connected`. Only
+  the `caprock` entry; nothing else of the user's config goes into a
+  profile. A subscription that fails is a `502` whose `error` starts
+  `subscription <label>: `. → `200` and the agent's new status.
+  Adding a Claude Code subscription (`POST /v1/subscriptions`) runs that
+  per-subscription add for the new directory, in the background, only when
+  the user's own Claude Code reads `connected`.
 - **`POST /v1/mcp/agents/{agent}/disconnect`** runs `claude mcp remove -s
   user caprock`, `codex mcp remove caprock`, `gemini mcp remove -s user
   caprock` or `grok mcp remove caprock`, and for Cursor deletes
-  `mcpServers.caprock` alone; `not_connected` runs nothing.
+  `mcpServers.caprock` alone; `not_connected` runs nothing. For Claude
+  Code the remove also runs in every subscription not `not_connected`,
+  whatever the user's own state.
   → `200` and the new status.
 - **Errors** are `{error, agent}`: `403` from any paired device (a phone or
   an allowed computer: this changes the machine's agent config), `404` an

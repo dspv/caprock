@@ -2994,7 +2994,12 @@ Keychain, and that is the owner's to do.
   would otherwise be invisible. The user's acceptance of the bypass warning
   is carried over (ADR-041: it is the user's consent, not an account's).
   Nothing else is copied: settings, plugins and MCP servers start at the
-  agent's defaults, and the page says so.
+  agent's defaults, and the page says so. One exception since 2026-11-30
+  (ADR-078 amended): while the user's own Claude Code has Caprock's
+  `caprock` MCP server connected, Connect, Disconnect and adding a
+  subscription register or remove that one entry in each Claude Code
+  directory too, by `claude mcp add`/`remove` with `CLAUDE_CONFIG_DIR`
+  pointing there — still no other server, permission, hook or secret.
 - **A session runs on the one picked**, in New agent and Quick chat, shown
   only when an agent has more than one, remembered per project. The daemon
   sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME`; the request names an id, never a
@@ -6556,6 +6561,41 @@ open questions, the newest passage, live sessions and CI for one project),
 `project_state` in one line. Writing — answering a wait, typing into a
 session — is not in this step: a write tool still gets its own decision,
 and `controllable` only says where the person could.
+
+**Amended 2026-11-30: added Claude Code subscriptions get it too.** A
+session on a subscription from Settings → Subscriptions (ADR-048) runs on
+its own config directory, `<data dir>/profiles/<id>`, whose `.claude.json`
+held no `caprock` entry, so outside a launch that carries the server itself
+(ADR-115) it had no 2nd Brain while the user's own sign-in did.
+
+- **The same CLI, pointed at the profile.** Connect for Claude Code, after
+  the user's own registration, runs `claude mcp add -s user caprock --
+  <executable> mcp` once per added Claude Code subscription not yet
+  connected, with `CLAUDE_CONFIG_DIR` set to that subscription's directory
+  (a stale entry is removed first, as for the user's own). Disconnect runs
+  `claude mcp remove -s user caprock` in every subscription that has an
+  entry, whether or not the user's own does. Connect on a user's own
+  registration that is already connected still catches up the
+  subscriptions that lack it, so *Connect Work* on the row brings an older
+  subscription along.
+- **Adding a subscription follows the user's own.** When a Claude Code
+  subscription is added and the user's own Claude Code reads as
+  `connected`, the same add runs for the new directory, in the background
+  of that click; a failure is logged, and Connect retries it. A status of
+  anything else adds nothing.
+- **Still only on a click.** Nothing runs at daemon start-up, on upgrade or
+  when a subscription's directory is re-prepared: the clicks are Connect,
+  Disconnect and Add subscription. A removed subscription's directory is
+  not made again by a registration.
+- **One entry, nothing else copied.** The profile gets the `caprock` entry
+  the CLI writes, and nothing from the user's own config: no other MCP
+  servers, permissions, hooks, environment or secrets. A user who wants
+  another server on a subscription adds it there with that subscription's
+  `CLAUDE_CONFIG_DIR`.
+- **Status per subscription** is read the same way, from each profile's
+  `.claude.json`, and shown beside Claude Code's *Connected ✓*. Codex
+  subscriptions are not followed yet.
+- **Rule 4** is unchanged: a file on this machine changes; nothing is sent.
 
 **Revisit if:** an agent needs to write into Second Brain from a session
 (a `remember` tool), a client that only speaks HTTP matters, or the SDK

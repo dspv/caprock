@@ -1,12 +1,15 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/mcpreg"
+	"github.com/dspv/caprock/internal/subs"
 	"github.com/dspv/caprock/internal/userenv"
 )
 
@@ -20,9 +23,46 @@ func (d *Daemon) mcpRegistrar() *mcpreg.Registrar {
 			CachedEnv: userenv.Cached,
 			Find:      agents.FindBinary,
 			Home:      os.UserHomeDir,
+			Profiles:  d.claudeProfiles,
 		}
 	})
 	return d.mcpReg
+}
+
+// claudeProfiles is the added Claude Code subscriptions, whose directories
+// Connect and Disconnect for Claude Code follow (ADR-048, ADR-078).
+func (d *Daemon) claudeProfiles() []mcpreg.Profile {
+	var out []mcpreg.Profile
+	for _, s := range d.config().Subscriptions {
+		if s.Agent == subs.AgentClaude {
+			out = append(out, mcpreg.Profile{ID: s.ID, Label: s.Label, Dir: subs.Dir(d.opt.DataDir, s.ID)})
+		}
+	}
+	return out
+}
+
+// connectSubMCP registers caprock in a just-added Claude Code subscription's
+// directory when the user's own Claude Code has it connected: the same
+// `claude mcp add -s user`, with CLAUDE_CONFIG_DIR pointing there. Only
+// that entry; nothing else of the user's config is copied. It runs in the
+// background of the Add click, so a slow CLI does not hold the reply; a
+// failure is logged and the user's Connect in Settings → 2nd Brain retries.
+func (d *Daemon) connectSubMCP(p mcpreg.Profile) {
+	base := d.baseCtx
+	if base == nil {
+		base = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(base, 2*time.Minute)
+		defer cancel()
+		did, err := d.mcpRegistrar().ConnectSubscription(ctx, p)
+		switch {
+		case err != nil:
+			d.log.Warn("could not connect 2nd Brain to a new subscription", "component", "subs", "subscription", p.ID, "err", err)
+		case did:
+			d.log.Info("connected 2nd Brain to a new subscription", "component", "subs", "subscription", p.ID)
+		}
+	}()
 }
 
 // brainLaunch is what 2nd Brain gives a session of agent that Caprock

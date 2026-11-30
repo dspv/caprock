@@ -105,6 +105,15 @@ click, the click only changes that agent's config file on this computer, and
 it is not offered on a paired phone. If the agent's command fails, its
 message is shown under the button.
 
+**Your other Claude Code subscriptions.** A subscription added in Settings →
+Subscriptions keeps its own Claude Code folder. Connect for Claude Code runs
+the same `claude mcp add` in each of them too (with `CLAUDE_CONFIG_DIR`
+pointing at that folder), Disconnect removes it there, and a subscription you
+add while Claude Code is connected gets it at once. Only the `caprock` entry
+goes in: your other MCP servers, permissions, hooks and secrets are not
+copied. The row shows *Connected ✓ and Work*, or a *Connect Work* button for
+a subscription that does not have it yet.
+
 **By hand** — the same thing, or for another client.
 
 **Claude Code** — in the project you want it in:
