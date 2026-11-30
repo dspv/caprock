@@ -142,7 +142,8 @@ export function KeepAwakeIndicator() {
           <CoffeeIcon size={12} />
           {holding && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-[5px] w-[5px] rounded-full bg-ok" />}
         </span>
-        {off ? 'awake off' : holding ? 'awake' : 'may sleep'}
+        {/* Under 820 px the cup alone, its colour and dot still saying it (StatusStrip). */}
+        <span className="max-[819px]:hidden">{off ? 'awake off' : holding ? 'awake' : 'may sleep'}</span>
       </button>
       {open && <KeepAwakePopover status={s} onClose={() => setOpen(false)} onChanged={st.refresh} />}
     </span>

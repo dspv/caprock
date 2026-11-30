@@ -79,18 +79,28 @@ async function strip(f: Footprint, owner = true) {
 }
 
 describe('the status figure', () => {
-  it('says memory then disk, muted while nothing warns', async () => {
-    const { button } = await strip(healthy())
-    expect(button.textContent).toBe('caprock 1.0 GB·2.2 GB')
+  // A bare second figure read as a second memory figure (owner, 2026-11-30): the disk is named.
+  it('says memory then disk, the disk named, muted while nothing warns', async () => {
+    const { button, container } = await strip(healthy())
+    expect(button.textContent).toBe('caprock 1.0 GB disk 2.2 GB')
     expect(button.className).toContain('text-fg-muted')
     expect(button.className).not.toContain('text-warn')
     expect(button.querySelector('[data-warn-dot]')).toBeNull()
+    expect(container.querySelector('[data-orphan-figure]')).toBeNull()
+    expect(button.closest('[data-strip-seg]')).not.toBeNull()
   })
 
-  it('counts the orphans on the strip, and says their memory in the doctor', async () => {
+  it('counts the orphans in a chip of their own that opens the doctor, and says their memory there', async () => {
     const { button, container } = await strip(warned())
-    expect(button.querySelector('[data-orphan-figure]')!.textContent).toBe('4 orphans')
+    const chip = container.querySelector<HTMLButtonElement>('button[data-orphan-figure]')!
+    expect(chip.textContent).toBe('4 orphans')
+    expect(button.contains(chip)).toBe(false)
+    expect(chip.title).toContain('Orphans: 4 · 325 MB')
     expect(button.getAttribute('title')).toContain('Orphans: 4 · 325 MB')
+    fireEvent.click(chip)
+    expect(container.querySelector('[data-footprint-panel]')).not.toBeNull()
+    fireEvent.click(chip)
+    expect(container.querySelector('[data-footprint-panel]')).toBeNull()
     fireEvent.click(button)
     expect(container.querySelector('[data-orphan-summary]')!.textContent).toBe('4 processes to review · 325 MB')
     // Details: the command line, credentials hidden, and the CPU when there is a rate.
@@ -107,6 +117,14 @@ describe('the status figure', () => {
     expect(button.querySelector('[data-disk-figure]')).toBeNull()
     expect(button.title).toContain('2.2 GB on disk')
     expect(button.querySelector('[data-warn-dot]')).not.toBeNull()
+  })
+
+  it('keeps the orphans chip in a narrow window, where the disk goes', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    const { container } = await strip(warned())
+    expect(container.querySelector('[data-orphan-figure]')!.textContent).toBe('4 orphans')
+    // Under 820 px the whole segment hides only when there is no chip to keep.
+    expect(container.querySelector('[data-strip-seg]')!.className).not.toContain('max-[819px]:hidden')
   })
 
   it('follows the footprint frames on the live socket, not a 10 s poll', async () => {

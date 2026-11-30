@@ -620,6 +620,22 @@ html[data-page-hidden] *, html[data-page-hidden] *::before, html[data-page-hidde
 /* No spinners longer than 300ms — a staleness dot instead. */
 .stale-dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-warn); display: inline-block; }
 
+/* The status strip's load group (StatusStrip.tsx): a short hairline before
+ * every segment that has one drawn before it, so a segment that draws
+ * nothing never leaves a stray divider (owner, 2026-11-30: the right side
+ * read as one run of text). */
+@layer components {
+  [data-strip-seg] ~ [data-strip-seg]::before {
+    content: '';
+    flex: none;
+    align-self: center;
+    width: 1px;
+    height: 12px;
+    margin-right: 10px;
+    background: var(--app-hairline-strong);
+  }
+}
+
 /* In `@layer components`: unlayered, its width: 100% beat every width utility
  * beside it (`input w-28` stretched the spend cap's field across the panel). */
 @layer components {

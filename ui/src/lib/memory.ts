@@ -109,6 +109,15 @@ export function machineName(m: MachineMemory): string {
   return m.label === 'Mac' ? 'Your Mac' : 'This computer'
 }
 
+/**
+ * The status strip's name for the machine: "This Mac" on macOS, "This
+ * computer" everywhere else. A bare "Linux 9.1/16 GB" or "Windows …" read as
+ * the OS's figure, not this machine's (2026-11-30).
+ */
+export function stripMachineName(m: MachineMemory): string {
+  return m.label === 'Mac' ? 'This Mac' : 'This computer'
+}
+
 /** The popover's header for each level. */
 export function memoryHeadline(m: MachineMemory): string {
   const who = machineName(m)

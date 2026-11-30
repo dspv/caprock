@@ -89,18 +89,30 @@ describe('the strip item', () => {
     expect(document.querySelector('[data-memory-minibar] span')!.className).toContain('bg-ok')
   })
 
-  it('names the OS off a Mac', () => {
-    act(() => resetResourcesForTest(frame(mem('normal', { label: 'Linux' }))))
-    render(<MemoryBar owner />)
-    expect(bar()!.textContent).toContain('Linux 9.1/16 GB')
+  // A bare "Linux 9.1/16 GB" read as the OS's figure (2026-11-30): off a Mac it is "This computer".
+  it('says "This computer" off a Mac, on every other OS', () => {
+    for (const label of ['Linux', 'Windows', 'Memory']) {
+      act(() => resetResourcesForTest(frame(mem('normal', { label }))))
+      const r = render(<MemoryBar owner />)
+      expect(bar()!.textContent).toContain('This computer 9.1/16 GB')
+      expect(bar()!.textContent).not.toContain(label)
+      r.unmount()
+    }
   })
 
-  it('tight: amber, with what the agents hold', () => {
+  it('is a segment of the strip whose name a narrow window drops first', () => {
+    act(() => resetResourcesForTest(frame(mem('normal'))))
+    render(<MemoryBar owner />)
+    expect(bar()!.closest('[data-strip-seg]')).not.toBeNull()
+    expect(document.querySelector('[data-machine-label]')!.className).toContain('max-[1099px]:hidden')
+  })
+
+  it('tight: amber, with what all the agents hold', () => {
     act(() => resetResourcesForTest(frame(mem('tight', { used: 14 * GB }))))
     render(<MemoryBar owner />)
     expect(bar()!.dataset.memoryBar).toBe('tight')
     expect(bar()!.className).toContain('text-warn')
-    expect(bar()!.textContent).toContain('agents 6.2 GB')
+    expect(bar()!.textContent).toContain('all agents 6.2 GB')
     expect(document.querySelector('[data-memory-minibar] span')!.className).toContain('bg-warn')
   })
 
