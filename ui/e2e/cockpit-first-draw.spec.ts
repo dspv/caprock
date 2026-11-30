@@ -705,9 +705,11 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
   await page.keyboard.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(sec.locator('[data-release-kind]')).toHaveCount(3)
-  // The fold's chevron sits over the kinds' chevrons.
-  const xs = await sec.evaluate((s) => [s.querySelector('[data-release-notes-toggle] svg')!, ...s.querySelectorAll('[data-release-kind] > button > svg')].map((e) => Math.round(e.getBoundingClientRect().left)))
-  expect(new Set(xs).size, `chevrons at ${xs.join(', ')}`).toBe(1)
+  // The fold's chevron sits over the kinds' chevrons, to the pixel: on CI's
+  // headless shell a sub-pixel left edge rounds to 1136 for one and 1137 for
+  // the others (2026-11-30), so a one-pixel spread is the same column.
+  const xs = await sec.evaluate((s) => [s.querySelector('[data-release-notes-toggle] svg')!, ...s.querySelectorAll('[data-release-kind] > button > svg')].map((e) => e.getBoundingClientRect().left))
+  expect(Math.max(...xs) - Math.min(...xs), `chevrons at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
   await toggle.blur()
   await shoot('notes-open')
 })
