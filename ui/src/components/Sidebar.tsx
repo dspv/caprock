@@ -97,7 +97,6 @@ import { ShareDialog, ShareGlyph } from './Share'
 import { createPortal } from 'react-dom'
 import { SidebarFooter } from './SidebarFooter'
 import { CaprockMark, ChatIcon, EyeIcon, ListIcon, FolderIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon, SparkIcon, TerminalIcon } from './AppIcons'
-import { ModuleRows } from './ModuleRows'
 import { MachineRows } from './MachineRows'
 import { BrainSidebar } from './BrainSidebar'
 import { JARVIS_KEY, keys, revealClass } from '@/lib/appkeys'
@@ -768,9 +767,6 @@ export function Sidebar(props: SidebarProps) {
         * Its orb sparks for the sessions working now, from this model. */}
       {props.onRoute && <BrainSidebar onOpen={props.onRoute} working={today.working} />}
 
-      {/* Private modules an admin key opens (ADR-076); nothing without one. */}
-      {props.onRoute && <ModuleRows onOpen={props.onRoute} dashboardActive={props.dashboardActive && !props.mailActive && !props.pipelineActive} />}
-
       {/* Today as one thin line above the footer, with its × (mockup V1). */}
       {props.onRoute && !todayCard.hidden && (
         <TodayLine
@@ -797,6 +793,10 @@ export function Sidebar(props: SidebarProps) {
         onSettingsSection={props.onSettingsSection}
         onPipeline={props.onPipeline}
         pipelineActive={props.pipelineActive}
+        // Private modules an admin key opens (ADR-076), as square buttons
+        // beside Settings; nothing without one.
+        onModule={props.onRoute}
+        moduleActive={props.dashboardActive && !props.mailActive && !props.pipelineActive}
       />
       {actionsAt && (
         <MenuBox at={actionsAt} label="More actions" width={240} onClose={() => setActionsAt(null)}>

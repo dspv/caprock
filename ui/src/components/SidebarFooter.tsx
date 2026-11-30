@@ -20,6 +20,12 @@
  *
  * Collapsed, the block is one row of icons, the same actions and the way back.
  *
+ * Private modules (ADR-076) are square buttons at the end of the Settings
+ * row — the initial on its accent tile, *Ops · ⇧⌘1* in the tooltip — and
+ * columns after the theme in the folded row (components/ModuleButtons). They
+ * were full rows above the brain card's neighbour until 2026-11-30 (owner,
+ * translated: "Ops should move somewhere"). With no module, nothing changes.
+ *
  * Its keys are named after what they open (owner, 2026-10-15, translated:
  * "bind shortcuts to the names"): Dashboard ⌘D (⌘0 still works), Pipeline
  * ⌘P (⇧⌘B before), the theme ⌥⌘P, which opens the picker from this button.
@@ -58,6 +64,8 @@ import { FEEDBACK_KEY, FeedbackButton } from './Feedback'
 import { CompressHintIcon, CompressHintRow } from './CompressHint'
 import { useCompressHint, type CompressOffer } from '@/lib/compressHint'
 import { ChevronIcon, PipelineIcon, DashboardIcon, MailIcon, MoonIcon, SettingsIcon, SunIcon } from './AppIcons'
+import { ModuleButton, moduleKeyLabel, useModuleList } from './ModuleButtons'
+import type { ModuleInfo } from '@/lib/api'
 
 export interface SidebarFooterProps {
   /** Folded to one row of icons; remembered by the sidebar. */
@@ -76,6 +84,10 @@ export interface SidebarFooterProps {
   onPipeline?: () => void
   /** The Pipeline tab is in front. */
   pipelineActive?: boolean
+  /** Opens a private module's route (ADR-076); absent, no module buttons. */
+  onModule?: (hash: string) => void
+  /** The dashboard is in front, so a module's route there is its page. */
+  moduleActive?: boolean
 }
 
 /** Mail's key, in macOS spelling; `keys()` writes it for this OS. */
@@ -137,7 +149,8 @@ export function SidebarFooter(props: SidebarFooterProps) {
   const toPhone = () => (props.onSettingsSection ? props.onSettingsSection('phone') : props.onSettings?.())
   const hasBar = !!props.onPipeline
   const offer = useCompressHint()
-  if (props.folded) return <FoldedFooter {...props} offer={offer} />
+  const { mods, activeId } = useModuleList(!!props.moduleActive)
+  if (props.folded) return <FoldedFooter {...props} offer={offer} mods={props.onModule ? mods : []} activeId={activeId} />
   const split = splitModeRow() && hasBar
   return (
     <div data-sidebar-footer className="app-sidebar-footer grid shrink-0 grid-cols-[minmax(0,1fr)] gap-1.5 px-2 py-2">
@@ -189,10 +202,22 @@ export function SidebarFooter(props: SidebarFooterProps) {
         * phone and Telegram are"). Buttons beside the row's button, never
         * inside it: a button in a button is invalid and one swallows the
         * other's click. */}
-      {props.onSettings && <SettingsRow onPhone={toPhone} onSettingsSection={props.onSettingsSection} />}
+      {/* Private modules (ADR-076) as square buttons at the end of the
+        * Settings row, never rows of their own (owner, 2026-11-30). */}
+      {(props.onSettings || (props.onModule && mods.length > 0)) && (
+        <div className="flex min-w-0 items-center gap-1" data-settings-line>
+          {props.onSettings && <div className="min-w-0 flex-1"><SettingsRow onPhone={toPhone} onSettingsSection={props.onSettingsSection} /></div>}
+          {props.onModule && mods.map((m, i) => (
+            <ModuleButton key={m.id} m={m} index={i} active={activeId === m.id} onOpen={props.onModule!} className={MODULE_SQUARE} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
+
+/** A module's square in the open footer: 32px, outlined like the rows beside it. */
+const MODULE_SQUARE = 'flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] border border-[var(--app-hairline-strong)] hover:bg-[var(--app-row-hover)] aria-[current=true]:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
 
 /** The class a key chip takes: drawn, or left out unseen but still measurable. */
 function chipClass(fits: boolean): string {
@@ -252,7 +277,7 @@ function SettingsRow({ onPhone, onSettingsSection }: { onPhone: () => void; onSe
  * On a Mac a column is as wide as its chip; the ones that do not fit are
  * left out, the widest first, and a row with none left draws no key line.
  */
-function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer }) {
+function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer; mods: ModuleInfo[]; activeId?: string }) {
   const toPhone = () => (props.onSettingsSection ? props.onSettingsSection('phone') : props.onSettings?.())
   const hasBar = !!props.onPipeline
   const chips = foldedKeys()
@@ -270,6 +295,11 @@ function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer }) {
     ...(hasBar ? [{ key: keys(PIPELINE_KEY), node: <PipelineButton active={props.pipelineActive} onClick={props.onPipeline!} className={ICON} /> }] : []),
     // ⌥⌘P opens its picker. Opening rightwards: from here a leftward picker left the window.
     { key: keys(THEME_KEY), node: <ThemeButton className={ICON} boxClassName="w-full" align="left" /> },
+    // Private modules (ADR-076), each its initial, after the theme.
+    ...props.mods.map((m, i) => ({
+      key: moduleKeyLabel(i) || undefined,
+      node: <ModuleButton m={m} index={i} active={props.activeId === m.id} onOpen={props.onModule!} className={`${ICON} aria-[current=true]:text-accent`} />,
+    })),
   ]
   const split = chips === 'prefixed' ? sharedModifiers(slots.map((s) => s.key ?? '')) : null
   const prefix = split?.prefix ?? ''

@@ -15,33 +15,32 @@
  * lands flashes at its place in the accent (with *Show memories moving* on,
  * never under reduced motion). The canvas settles off screen, fades in and
  * then draws nothing until something changes: zero frames at rest, none
- * while the window is hidden. Under it, one quiet line of what it is doing,
- * from the daemon: "Reading acme-api… · 12 of 48", "3 sessions to read",
- * "Up to date · built 29 Nov, 23:10", "Paused", with a thin bar while it
- * builds — never cut, wrapping to a second line if it must (owner,
- * 2026-11-30: "Up to d… · last built 29 Nov …" said nothing). Under that,
- * the backup (ADR-119) as one quiet link to Settings → 2nd Brain: *Back
- * up…* while it is off, *Backed up 2 h ago* while it is on. Before anything
- * is kept it is the living brain (BrainOrb, `calm`) instead, as the
- * screen's card is.
+ * while the window is hidden. Under it, one figure, *6,462 memories*
+ * (brainCountLine), and nothing else — unless something waits on the user:
+ * then one short warn line, *Needs an agent* or *Codex failing* (brainNeed),
+ * and a click, like anywhere on the card, opens the screen to fix it (owner,
+ * 2026-11-30, translated: "that limit shows nothing useful"). The build's
+ * progress, *Limit reached* and the backup are said on the screen: until
+ * 2026-11-30 the card carried them too, and its lines ran onto the row
+ * below it. Before anything is kept it is the living brain (BrainOrb,
+ * `calm`) instead, as the screen's card is.
  *
  * Folded, it is one row: the glyph (a small brain of dots and links,
  * BrainGlyph), *2nd Brain* and a mark for the mode — *12/48* while it
  * builds, a check when up to date, a dot otherwise — with the mode and the
  * count in words in its tooltip (owner, 2026-11-30: beside the faces the
  * words were cut to "Up to d…"). The chevron folds and unfolds it, remembered in this
- * browser; unfolding it folds a private module's row below it, and the
- * other way round (lib/sidebarAccordion).
+ * browser (lib/sidebarAccordion).
  *
  * It sits under the list, above the sidebar's footer, never inside the
  * list's scroll (owner, 2026-10-15: with a long list of sessions the status
  * line under the picture was cut off by the footer). When the list and the
  * card do not both fit, the card gives way first — it shrinks twenty times
  * as readily as the list (`shrink-[20]`), and inside it only the picture
- * does, from 120px down to 64px — and the list scrolls above it; the status
- * line never shrinks and is always whole. In a window under 640px tall the
+ * does, from 120px down to 64px — and the list scrolls above it; the count
+ * never shrinks and is always whole. In a window under 640px tall the
  * picture is not drawn at all (`[@media(max-height:640px)]`), so the heading
- * and the line are all the card takes and the list keeps its room. The
+ * and the count are all the card takes and the list keeps its room. The
  * off-and-empty banner, taller, scrolls inside its own share instead.
  *
  * Folded by default (owner, 2026-10-15, translated: "compact but
@@ -75,10 +74,9 @@
  * one being read now glows softly, and each says so in plain words on hover
  * (*Claude Code: 16 sessions read into 2nd Brain in the last 24 hours*).
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { api, type BrainAutoStatus, type BrainBackupStatus } from '@/lib/api'
-import { brainActivity, brainBackupLine, brainMode, brainRowMark, brainState, buildFigures, builtWhen, isBuilding, isEntity, useBrainGraph, useBrainLanded, useBrainStatus, type BrainRowMark } from '@/lib/brain'
-import { fmtAgo } from '@/lib/format'
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import type { BrainAutoStatus } from '@/lib/api'
+import { brainActivity, brainCountLine, brainMode, brainNeed, brainRowMark, brainState, isBuilding, isEntity, useBrainGraph, useBrainLanded, useBrainStatus, type BrainRowMark } from '@/lib/brain'
 import { useNow } from '@/lib/useNow'
 import { agentsLine, BRAIN_HEADLINE, BrainHero, faceWords, FreePill, readFaces, useAgentsUsed, type ReadFace } from './BrainAgents'
 import { Body, characterFor } from './Characters'
@@ -105,8 +103,7 @@ function own(fn: () => void) {
 
 export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) => void; working?: number }) {
   const { status } = useBrainStatus()
-  // Kept in this browser, and an accordion with a module's row below
-  // (lib/sidebarAccordion): unfolding this folds that.
+  // Kept in this browser (lib/sidebarAccordion).
   const fold = useBrainFold()
   const [how, setHow] = useState(false)
   // Where a thought arriving lands (BrainArrivals).
@@ -144,6 +141,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const mark = brainRowMark(mode, active, state.n, state.m)
   const rowTitle = active ? `${state.word} · ${state.detail}${auto?.reading?.title ? ` — ${auto.reading.title}` : ''}` : ['2nd Brain', mode, countWords].filter(Boolean).join(' · ')
   const banner = status.memories === 0 && !status.notes && !auto?.on
+  const need = brainNeed(mode)
   const go = () => onOpen('#/brain')
   const onKey = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return
@@ -165,8 +163,6 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
       </span>
     </button>
   )
-  // A still dot: in the sidebar only the folded row's glyph moves.
-  const dot = <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${active ? 'bg-accent/70' : auto?.on ? 'bg-accent/45' : 'bg-fg-faint'}`} aria-hidden />
   const howLink = (
     <button type="button" onClick={own(() => setHow(true))} className="px-1.5 text-[12px] text-fg-muted hover:text-fg hover:underline">
       How it works
@@ -175,10 +171,13 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   return (
     // Under the list and above the footer, never in the list's scroll. It
     // gives way before the list does, down to a floor that still holds the
-    // heading, a 64px orb and the whole status line (or a scrolled banner);
-    // folded it is one row and does not shrink at all.
+    // heading, a 64px picture, the count and a need (or a scrolled banner);
+    // folded it is one row and does not shrink at all. Nothing in it is
+    // ever drawn outside it (`overflow-hidden`): until 2026-11-30 its lines
+    // ran past that floor onto the row below (owner, translated: "look how
+    // crooked this renders").
     <section
-      className={`flex shrink-[20] flex-col border-t border-[var(--app-hairline)] px-2 pb-1 pt-1 ${open ? (banner ? 'min-h-[140px]' : 'min-h-[136px] [@media(max-height:640px)]:min-h-[64px]') : ''}`}
+      className={`flex flex-col overflow-hidden border-t border-[var(--app-hairline)] px-2 pb-1 pt-1 ${open ? `shrink-[20] ${banner ? 'min-h-[140px]' : need ? 'min-h-[156px] [@media(max-height:640px)]:min-h-[88px]' : 'min-h-[136px] [@media(max-height:640px)]:min-h-[66px]'}` : 'shrink-0'}`}
       aria-label="2nd Brain"
       data-brain-sidebar
       data-brain-fold={open ? 'open' : 'closed'}
@@ -259,8 +258,22 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
                   ariaLabel={`2nd Brain: ${mode}`}
                 />
               )}
-              <StatusLine auto={auto} mode={mode} metric={metric} active={active} building={building} count={status.memories} newest={memories[0]?.created_at} now={now} dot={dot} />
-              <BackupLine now={now} count={status.memories} onOpen={onOpen} />
+              {/* One figure, and a need only when one waits on the user
+                * (owner, 2026-11-30): the build's progress, the daily
+                * limit and the backup are the screen's to say. */}
+              <p className="min-w-0 shrink-0 px-1.5 text-[12.5px] leading-snug text-fg" data-brain-count-line>
+                {(() => {
+                  // The figure in the numbers' face, the word in the text's.
+                  const [figure, ...word] = brainCountLine(status.memories, status.notes ?? 0).split(' ')
+                  return <><span className="num font-medium">{figure}</span> <span className="text-fg-muted">{word.join(' ')}</span></>
+                })()}
+              </p>
+              {need && (
+                <p className="flex min-w-0 shrink-0 items-center gap-1.5 px-1.5 text-[11.5px] leading-snug text-warn" data-brain-need title={`${need}: open 2nd Brain to fix it`}>
+                  <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-warn" aria-hidden />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{need}</span>
+                </p>
+              )}
             </div>
           )
         )}
@@ -299,43 +312,6 @@ function ReadFaces({ faces }: { faces: ReadFace[] }) {
   )
 }
 
-/** The one quiet line under the orb: the mode, a figure, and a thin bar while it builds. */
-function StatusLine({ auto, mode, metric, active, building, count, newest, now, dot }: {
-  auto?: BrainAutoStatus; mode: string; metric: string; active: boolean; building: boolean; count: number; newest?: number; now: number; dot: ReactNode
-}) {
-  const f = building ? buildFigures(auto) : null
-  const share = f?.share ?? 0
-  // Working: the mode, then how far. Up to date: when it last built (the
-  // newest read that kept something), else when a memory last landed
-  // ("Up to date · built 29 Nov, 23:10"). Otherwise the mode, then the count.
-  // Nothing is cut: the line wraps between its words, to two lines if it
-  // must (owner, 2026-11-30: "Up to d… · last built 29 Nov …").
-  const idle = mode === 'Up to date' && count > 0
-  const lead = active ? `${mode}…` : mode
-  const after = active
-    ? (f && f.sessions > 0 ? `${Math.min(f.read + (auto?.reading ? 1 : 0), f.sessions)} of ${f.sessions}` : '')
-    : idle ? (auto?.last_read ? builtWhen(auto.last_read, now) : newest ? `updated ${fmtAgo(newest, now)}` : metric) : metric
-  return (
-    <div className="grid min-w-0 shrink-0 gap-1 px-1.5" data-brain-status data-brain-sidebar-live={building ? '' : undefined}>
-      {/* Running text, not a row of boxes: it breaks at the one space after
-        * "Up to date ·", so the when ("built 29 Nov, 23:10", held together)
-        * moves whole to a second line instead of losing its end. */}
-      <p className="min-w-0 text-[12.5px] leading-snug [overflow-wrap:anywhere]" data-brain-status-line>
-        <span className="mr-1.5 inline-flex align-middle">{dot}</span>
-        <span className="text-fg" data-brain-mode title={auto?.reading?.title}>{lead}</span>
-        {after && <span className="text-fg-muted">{' ·'}</span>}
-        {after && <> <span className="num text-[11.5px] text-fg-muted" data-brain-status-after>{after.replace(/ /g, ' ')}</span></>}
-      </p>
-      {building && (
-        <div className="h-[3px] overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-fg-muted)_18%,transparent)]"
-          role="progressbar" aria-label="Sessions read" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
-          <div className="brain-live-bar h-full rounded-full bg-accent transition-[width] duration-700 motion-reduce:transition-none" style={{ width: `${Math.round(share * 100)}%` }} />
-        </div>
-      )}
-    </div>
-  )
-}
-
 /** The folded row's mark after *2nd Brain* (brainRowMark). */
 function RowMark({ mark }: { mark: BrainRowMark }) {
   switch (mark.kind) {
@@ -354,41 +330,6 @@ function RowMark({ mark }: { mark: BrainRowMark }) {
     default:
       return <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-fg-faint" aria-hidden data-brain-row-mark="off" />
   }
-}
-
-/**
- * The open card's backup line (ADR-119): *2nd Brain Cloud…* without the
- * subscription, *Back up…* while it is off, *Backed up 2 h ago* while it is on — one quiet link to Settings → 2nd Brain, at the
- * backup (#/settings/brain). Read when the card opens and again when the
- * count of memories changes (a change is what a backup follows); no poll.
- * Nothing while the status is unknown, or from a daemon without it.
- */
-function BackupLine({ now, count, onOpen }: { now: number; count: number; onOpen: (hash: string) => void }) {
-  const [st, setSt] = useState<BrainBackupStatus | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.resolve()
-      .then(() => api.brainBackup())
-      .then((v) => { if (live) setSt(v) }, () => { /* an older daemon: no line */ })
-    return () => { live = false }
-  }, [count])
-  if (!st) return null
-  const line = brainBackupLine(st, now)
-  const tone = line.tone === 'warn' ? 'text-warn' : line.tone === 'ok' ? 'text-fg-muted' : 'text-fg-faint'
-  return (
-    <div className="px-1.5" data-brain-backup-line={st.on && (!st.cloud || st.cloud.active) ? 'on' : 'off'}>
-      <button
-        type="button"
-        onClick={own(() => onOpen('#/settings/brain'))}
-        title={st.cloud && !st.cloud.active
-          ? '2nd Brain Cloud: daily encrypted copies and sync between your computers. Open its settings'
-          : st.on ? 'Encrypted cloud backup of 2nd Brain: open its settings' : 'Back up 2nd Brain to the cloud, encrypted: open its settings'}
-        className={`text-left text-[11.5px] leading-snug hover:text-fg hover:underline ${tone}`}
-      >
-        {line.text}
-      </button>
-    </div>
-  )
 }
 
 /**
