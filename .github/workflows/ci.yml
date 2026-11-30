@@ -401,7 +401,13 @@ jobs:
           go-version-file: go.mod
           cache: false
       # No Go cache: the spike compiles one package tree, and restoring the
-      # daemon's cache took longer on Windows than compiling it.
+      # daemon's cache took longer on Windows than compiling it. Without a
+      # cache every run downloads its modules, and one proxy.golang.org
+      # stream error ("INTERNAL_ERROR; received from peer", PR #1177) failed
+      # the job before any test ran; the download gets three tries.
+      - name: modules
+        shell: bash
+        run: for i in 1 2 3; do go mod download && exit 0; echo "go mod download failed (try $i)"; sleep 10; done; exit 1
       - name: spike
         run: go test -count=1 -v -tags ptyspike ./internal/ptyman/...
 
