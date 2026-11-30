@@ -165,6 +165,9 @@ type Envelope struct {
 	// Accepts is a KindAccept envelope's: the hash of the outcome envelope
 	// whose version the sender's person accepted.
 	Accepts string `json:"accepts,omitempty"`
+	// Caps are what the sender reads beyond P1's envelopes (CapOutcome);
+	// a Caprock from before the outcome card sends none.
+	Caps []string `json:"caps,omitempty"`
 	// At is the sender's clock, unix ms.
 	At int64 `json:"at"`
 }

@@ -31,8 +31,8 @@ func TestTheOutcomeCardButtons(t *testing.T) {
 	s, ps, _, _ := pairedPhones(t, Deps{Store: st, Talks: &fakeTalks{eng: eng}})
 	ana := pairedPerson(t, ps, "Ana", "key-ana")
 
-	open, _ := json.Marshal(talks.Envelope{V: 1, Kind: talks.KindState, State: talks.EnvOpen, Talk: "t_1", Seq: 1, Body: "Pick a date"})
-	card, _ := json.Marshal(talks.Envelope{V: 1, Kind: talks.KindOutcome, Talk: "t_1", Seq: 2, Prev: talks.Hash(open),
+	open, _ := json.Marshal(talks.Envelope{V: 1, Kind: talks.KindState, State: talks.EnvOpen, Talk: "t_1", Seq: 1, Body: "Pick a date", Caps: []string{talks.CapOutcome}})
+	card, _ := json.Marshal(talks.Envelope{V: 1, Kind: talks.KindOutcome, Talk: "t_1", Seq: 2, Prev: talks.Hash(open), Caps: []string{talks.CapOutcome},
 		Outcome: &talks.Outcome{Version: 1, Decision: "Launch on the 3rd", Actions: []talks.Action{{Who: "Ana", What: "book the room", By: "Friday"}}}})
 	for _, env := range [][]byte{open, card} {
 		r := fromDevice("POST", "/v1/talks/inbox", `{"envelope":`+string(env)+`}`, ana.Token)

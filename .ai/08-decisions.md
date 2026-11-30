@@ -9889,10 +9889,16 @@ decision above:
   matching the hold's.
 - **Keep in 2nd Brain** files a `decision` memory on this machine with the
   Talk's address in its summary and the topic *Talks*; nothing is sent.
-- **Both sides need a Caprock that reads cards.** An older one refuses the
-  envelope and it waits in the outbox until that side updates; the Talk's
-  later envelopes wait behind it. Talks shipped two days earlier to a pair
-  who update together, so no fallback was built.
+- **A card goes only to a Caprock that said it reads cards.** Each
+  envelope and each answer to one carries `caps` (`outcome` from this
+  version); a Caprock from before the card carries none. An envelope it
+  refused would wait in the outbox with the rest of the Talk behind it, so
+  toward it no card or Accept is ever queued: the agent's card is dropped
+  and its message goes, the agent is told the other side cannot receive
+  cards, and the person is told their partner must update. While the other
+  side has not answered yet, an agent's card is kept and sent once it says
+  it reads cards. What it reads is recorded per Talk, not per person, so a
+  partner who goes back to an older version is never sent one either.
 
 ---
 

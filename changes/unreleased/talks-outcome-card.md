@@ -11,4 +11,5 @@ kind: Added
   never-share guard like a message (one your agent writes that names a
   term is held with its message), and each new version notifies you —
   in Telegram too — with who proposed it and its number, never its words.
-  Both sides need this version for cards to reach each other.
+  With a partner on an older Caprock no card is sent and the Talk goes on
+  as before; the Talk says they need to update for outcome cards.

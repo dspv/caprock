@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -91,7 +92,8 @@ func (a *talksAdapter) open() {
 		Changed: func(id, why string) {
 			d.bus.Publish(bus.Frame{Type: bus.FrameTalks, Data: map[string]string{"id": id, "why": why}})
 		},
-		Log: d.log,
+		Log:  d.log,
+		Caps: talkCaps(),
 	})
 	base := d.baseCtx
 	if base == nil {
@@ -100,6 +102,17 @@ func (a *talksAdapter) open() {
 	ctx, stop := context.WithCancel(base)
 	a.stop = stop
 	a.eng.Start(ctx)
+}
+
+// talkCaps is what this side's Talks read: every capability this version
+// has (nil), unless CAPROCK_TALKS_CAPS=none makes it answer as a Caprock
+// from before the outcome card — a test knob for the two-daemon smoke, so
+// a partner on an older version can be stood up without an old binary.
+func talkCaps() []string {
+	if os.Getenv("CAPROCK_TALKS_CAPS") == "none" {
+		return []string{}
+	}
+	return nil
 }
 
 // start opens the engine at daemon start when anyone is linked, so Talks

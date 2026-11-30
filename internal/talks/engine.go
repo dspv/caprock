@@ -69,6 +69,11 @@ type Options struct {
 	Now     func() time.Time
 	// Retry overrides how long a failed delivery waits first, for tests.
 	Retry time.Duration
+	// Caps are what this side reads beyond P1's envelopes, told to the
+	// other side on every envelope and every answer (outcome.go); nil is
+	// every capability this version has, an empty slice none (a Caprock
+	// from before the outcome card, for tests).
+	Caps []string
 }
 
 // Engine runs the Talks of this side.
@@ -96,6 +101,9 @@ func New(opt Options) *Engine {
 	}
 	if opt.Retry <= 0 {
 		opt.Retry = 5 * time.Second
+	}
+	if opt.Caps == nil {
+		opt.Caps = []string{CapOutcome}
 	}
 	return &Engine{opt: opt, log: opt.Log, running: map[string]bool{}, wake: make(chan struct{}, 1), base: context.Background()}
 }
@@ -275,6 +283,9 @@ func (e *Engine) sendTx(ctx context.Context, q store.Querier, t *store.Talk, env
 		return store.TalkEnvelope{}, err
 	}
 	env.V, env.Talk, env.Seq, env.Prev, env.At = 1, t.ID, 1, "", e.now()
+	if len(e.opt.Caps) > 0 {
+		env.Caps = e.opt.Caps
+	}
 	if ok {
 		env.Seq, env.Prev = last.Seq+1, last.Hash
 	}
@@ -364,7 +375,10 @@ func (e *Engine) turn(ctx context.Context, id string) {
 	// leave.
 	var card *Outcome
 	cardJSON := ""
-	if ans.Outcome != nil {
+	if ans.Outcome != nil && t.TheirCaps == theirsNone {
+		// Their Caprock reads no card: none goes, and none holds the message.
+		e.log.Info("a talk card was not sent: the other side's Caprock does not read outcome cards", "component", "talks", "talk", id)
+	} else if ans.Outcome != nil {
 		if o := ans.Outcome.Clean(); o.Decision != "" {
 			ro, cc := GuardOutcome(o, set.NeverShare)
 			caught.Add(cc)
@@ -395,7 +409,7 @@ func (e *Engine) turn(ctx context.Context, id string) {
 			// message starts reads it.
 			if card != nil {
 				var err error
-				if proposed, err = e.sendOutcomeTx(ctx, q, t, *card, Author{Kind: "agent", Name: set.Name, Agent: ans.Agent, Model: ans.Model}, HowAuto, ""); err != nil {
+				if proposed, err = e.offerCardTx(ctx, q, t, *card, Author{Kind: "agent", Name: set.Name, Agent: ans.Agent, Model: ans.Model}, HowAuto, ""); err != nil {
 					return err
 				}
 			}
@@ -504,7 +518,8 @@ func (e *Engine) buildTurn(ctx context.Context, t store.Talk, set Settings) (Tur
 	if err != nil {
 		return Turn{}, err
 	}
-	turn := Turn{Goal: t.Goal, Brief: t.Brief, OwnerName: set.Name, PartnerName: t.PersonName, Steer: t.Steer, Agent: t.Agent, Model: t.Model}
+	turn := Turn{Goal: t.Goal, Brief: t.Brief, OwnerName: set.Name, PartnerName: t.PersonName, Steer: t.Steer, Agent: t.Agent, Model: t.Model,
+		NoCards: t.TheirCaps == theirsNone || !e.readsCards()}
 	if set.Agent != "" {
 		turn.Agent, turn.Model = set.Agent, set.Model
 	}
@@ -600,7 +615,7 @@ func (e *Engine) SendHeld(ctx context.Context, id string) (store.Talk, error) {
 		if t.DraftOutcome != "" && json.Unmarshal([]byte(t.DraftOutcome), &o) == nil && o.Clean().Decision != "" {
 			set := e.opt.Settings()
 			var err error
-			if proposed, err = e.sendOutcomeTx(ctx, q, t, o, Author{Kind: "agent", Name: set.Name, Agent: t.Agent, Model: t.Model}, HowFromHold, t.DraftCaught); err != nil {
+			if proposed, err = e.offerCardTx(ctx, q, t, o, Author{Kind: "agent", Name: set.Name, Agent: t.Agent, Model: t.Model}, HowFromHold, t.DraftCaught); err != nil {
 				return err
 			}
 		}
@@ -768,11 +783,21 @@ func (e *Engine) PersonGone(ctx context.Context, person, by string) error {
 type Received struct {
 	Have  int64  `json:"have"`
 	State string `json:"state,omitempty"`
+	// Caps are what this side reads (Options.Caps); a Caprock from before
+	// the outcome card answers none.
+	Caps []string `json:"caps,omitempty"`
 }
 
 // Receive takes one envelope from person, the relay key its channel proved.
 // Delivery is at least once, so an envelope already held answers as taken.
+// Every answer says what this side reads.
 func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Received, error) {
+	got, err := e.receive(ctx, person, raw)
+	got.Caps = e.capsTold()
+	return got, err
+}
+
+func (e *Engine) receive(ctx context.Context, person string, raw []byte) (Received, error) {
 	p, ok := e.opt.People(person)
 	if !ok {
 		return Received{}, ErrNoPerson
@@ -786,6 +811,15 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 		if env.Outcome != nil || env.Accepts != "" {
 			return Received{}, ErrBadEnvelope
 		}
+	case KindOutcome, KindAccept:
+		if !e.readsCards() {
+			return Received{}, ErrBadEnvelope // as a Caprock from before the card answers
+		}
+	default:
+		return Received{}, ErrBadEnvelope
+	}
+	switch env.Kind {
+	case KindMessage, KindHuman, KindState:
 	case KindOutcome:
 		// A card version: data, bounded, with a decision.
 		if env.Outcome == nil || env.Outcome.Version < 1 || env.Outcome.Version > maxVersion || env.Outcome.Clean().Decision == "" || env.Accepts != "" {
@@ -878,6 +912,12 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 		c := *env.CostUSD
 		t.TheirCostUSD = &c
 	}
+	// What the sender reads, from its envelope: none said is a Caprock
+	// from before the outcome card.
+	proposed, err := e.learnCapsTx(ctx, tx, &t, env.Caps)
+	if err != nil {
+		return Received{}, err
+	}
 	run := false
 	switch {
 	case env.Kind == KindOutcome || env.Kind == KindAccept:
@@ -914,6 +954,10 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 		return Received{}, err
 	}
 	e.changed(t.ID, "received")
+	if proposed > 0 {
+		e.wakeOutbox()
+		e.cardNotice(t.ID, proposed, ByMe)
+	}
 	if env.Kind == KindOutcome {
 		e.changed(t.ID, "outcome")
 		if t.State != StateEnded {
@@ -938,7 +982,7 @@ func (e *Engine) Delivery(ctx context.Context, person, id string) (Received, err
 	if err != nil {
 		return Received{}, err
 	}
-	return Received{Have: last.Seq, State: t.State}, nil
+	return Received{Have: last.Seq, State: t.State, Caps: e.capsTold()}, nil
 }
 
 func (e *Engine) wakeOutbox() {
@@ -998,11 +1042,13 @@ func (e *Engine) deliverOne(ctx context.Context, r store.TalkOutboxRow) bool {
 	cancel()
 	if err == nil && status == 200 {
 		_ = store.MarkTalkDelivered(ctx, e.opt.DB, r.Talk, r.Seq, e.now())
+		e.answered(ctx, r.Talk, answer)
 		e.changed(r.Talk, "delivered")
 		return true
 	}
 	if err == nil && status == 409 {
 		var got Received
+		e.answered(ctx, r.Talk, answer)
 		if json.Unmarshal(answer, &got) == nil && got.Have >= r.Seq {
 			_ = store.MarkTalkDelivered(ctx, e.opt.DB, r.Talk, r.Seq, e.now())
 			return true

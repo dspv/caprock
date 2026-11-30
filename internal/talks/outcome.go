@@ -32,6 +32,27 @@ const (
 	KindAccept  = "accept"
 )
 
+// CapOutcome is the capability to read outcome and accept envelopes. Each
+// side tells the other what it reads on every envelope (Envelope.Caps) and
+// in every answer to one (Received.Caps); a Caprock from before the card
+// tells nothing, and is sent no card: an envelope it refuses would wait in
+// the outbox and every later one of the Talk behind it.
+const CapOutcome = "outcome"
+
+// What this side knows the other reads (store.Talk.TheirCaps).
+const (
+	theirsUnknown = ""
+	theirsCards   = "outcome"
+	theirsNone    = "none"
+)
+
+// ErrOldPeer is a card or an Accept toward a Caprock that reads none.
+var ErrOldPeer = errors.New("their Caprock does not read outcome cards yet: it must be updated first")
+
+// ErrPeerUnknown is a card before the other side's Caprock said what it
+// reads.
+var ErrPeerUnknown = errors.New("their Caprock has not said yet whether it reads outcome cards: try again once it has answered")
+
 // HoldOutcome is not a hold: it is a Notice's kind for a new card (ADR-110:
 // notifications for a hold and for an outcome card).
 const HoldOutcome = "outcome"
@@ -339,6 +360,9 @@ func (e *Engine) ProposeOutcome(ctx context.Context, id string, o Outcome) (Card
 		if t.State == StateInvited {
 			return ErrState
 		}
+		if err := e.cardsGo(*t); err != nil {
+			return err
+		}
 		var err error
 		version, err = e.sendOutcomeTx(ctx, q, t, o, e.person(set), HowTyped, "")
 		return err
@@ -358,6 +382,9 @@ func (e *Engine) AcceptOutcome(ctx context.Context, id, hash string) (Card, erro
 	_, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
 		if t.State == StateEnded {
 			return ErrEnded
+		}
+		if err := e.cardsGo(*t); err != nil {
+			return err
 		}
 		envs, err := store.TalkEnvelopes(ctx, q, t.ID)
 		if err != nil {
@@ -402,4 +429,129 @@ func (e *Engine) card(ctx context.Context, id string, match func(Card) bool) (Ca
 		}
 	}
 	return Card{}, ErrStale
+}
+
+// readsCards says this side reads outcome cards (Options.Caps).
+func (e *Engine) readsCards() bool {
+	for _, x := range e.opt.Caps {
+		if x == CapOutcome {
+			return true
+		}
+	}
+	return false
+}
+
+// capsTold is what this side tells the other it reads; nil for none.
+func (e *Engine) capsTold() []string {
+	if len(e.opt.Caps) == 0 {
+		return nil
+	}
+	return e.opt.Caps
+}
+
+// cardsGo refuses a person's card or Accept toward a Caprock that reads
+// none, or one that has not said yet.
+func (e *Engine) cardsGo(t store.Talk) error {
+	switch {
+	case !e.readsCards() || t.TheirCaps == theirsNone:
+		return ErrOldPeer
+	case t.TheirCaps != theirsCards:
+		return ErrPeerUnknown
+	}
+	return nil
+}
+
+// pendingCard is an agent's card kept while the other side's Caprock has
+// not said yet whether it reads cards (store.Talk.PendingOutcome).
+type pendingCard struct {
+	Outcome Outcome `json:"outcome"`
+	Author  Author  `json:"author"`
+	How     string  `json:"how"`
+	Caught  string  `json:"caught,omitempty"`
+}
+
+// offerCardTx sends an agent's card when the other side reads cards, keeps
+// it while that is not known yet, and drops it toward a Caprock that reads
+// none — so no envelope it would refuse ever waits in the outbox. It
+// returns the version sent, 0 for none.
+func (e *Engine) offerCardTx(ctx context.Context, q store.Querier, t *store.Talk, o Outcome, a Author, how, caught string) (int, error) {
+	if !e.readsCards() {
+		return 0, nil
+	}
+	switch t.TheirCaps {
+	case theirsCards:
+		return e.sendOutcomeTx(ctx, q, t, o, a, how, caught)
+	case theirsNone:
+		e.log.Info("a talk card was not sent: the other side's Caprock does not read outcome cards", "component", "talks", "talk", t.ID)
+		return 0, nil
+	}
+	b, err := json.Marshal(pendingCard{Outcome: o.Clean(), Author: a, How: how, Caught: caught})
+	if err != nil {
+		return 0, err
+	}
+	t.PendingOutcome = string(b)
+	return 0, nil
+}
+
+// learnCapsTx records what the other side said it reads, and sends or
+// drops the card kept while that was not known. It returns the version
+// sent, 0 for none; the caller saves t and wakes the outbox.
+func (e *Engine) learnCapsTx(ctx context.Context, q store.Querier, t *store.Talk, caps []string) (int, error) {
+	theirs := theirsNone
+	for _, c := range caps {
+		if c == CapOutcome {
+			theirs = theirsCards
+		}
+	}
+	if t.TheirCaps == theirs {
+		return 0, nil
+	}
+	t.TheirCaps = theirs
+	pending := t.PendingOutcome
+	t.PendingOutcome = ""
+	if pending == "" || theirs != theirsCards || t.State == StateEnded {
+		return 0, nil
+	}
+	var p pendingCard
+	_ = json.Unmarshal([]byte(pending), &p) // an unreadable kept card has no decision, and is dropped
+	if p.Outcome.Clean().Decision == "" {
+		return 0, nil
+	}
+	return e.sendOutcomeTx(ctx, q, t, p.Outcome, p.Author, p.How, p.Caught)
+}
+
+// answered reads what the other side said it reads from its answer to a
+// delivery.
+func (e *Engine) answered(ctx context.Context, id string, answer []byte) {
+	var got Received
+	if json.Unmarshal(answer, &got) != nil {
+		return
+	}
+	if t, err := store.GetTalk(ctx, e.opt.DB, id); err != nil || t.TheirCaps == theirsOf(got.Caps) {
+		return
+	}
+	proposed := 0
+	_, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
+		var err error
+		proposed, err = e.learnCapsTx(ctx, q, t, got.Caps)
+		return err
+	})
+	if err != nil {
+		e.log.Warn("could not record what the other side reads", "component", "talks", "talk", id, "err", err)
+		return
+	}
+	e.changed(id, "caps")
+	if proposed > 0 {
+		e.wakeOutbox()
+		e.cardNotice(id, proposed, ByMe)
+	}
+}
+
+func theirsOf(caps []string) string {
+	for _, c := range caps {
+		if c == CapOutcome {
+			return theirsCards
+		}
+	}
+	return theirsNone
 }

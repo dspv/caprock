@@ -151,7 +151,9 @@ usable before its guard exists.
   are in ADR-110's amendment of 2026-11-30. Tests: the engine
   (`internal/talks/outcome_test.go`: both Accepts, an edit needing both
   again, a guard hit holding the card, an incoming card as data and forged
-  envelopes refused), the API, the two-daemon smoke and the e2e. **Not
+  envelopes refused, no card toward a Caprock that reads none), the API,
+  the two-daemon smoke (with a partner answering as a Caprock from before
+  the card: messages flow, no card sent, nothing waits) and the e2e. **Not
   built:** shared text artifacts; a card proposed at a cap (the agent
   proposes one only with a message); the cost on the card.
 

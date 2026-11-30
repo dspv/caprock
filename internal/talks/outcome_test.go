@@ -95,11 +95,14 @@ func TestAnAgentsCardIsAgreedOnlyWhenBothAccept(t *testing.T) {
 			t.Fatalf("%s was told %+v", s.id, s.told())
 		}
 	}
-	// B's agent read the card as the other side's data.
-	waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent == 1 }, "B's turn")
-	b.mu.Lock()
-	tn := b.turns[0]
-	b.mu.Unlock()
+	// B's agent reads the card as the other side's data. (A's first card
+	// may follow its message: A learns that B reads cards from B's answer
+	// to its first envelope, so B's next turn is the one that reads it.)
+	bt := waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent == 1 }, "B's turn")
+	tn, err := b.eng.buildTurn(ctx, bt, b.settings())
+	if err != nil {
+		t.Fatal(err)
+	}
 	quoted := false
 	for _, l := range tn.Transcript {
 		quoted = quoted || (l.From == "them" && strings.Contains(l.Text, "Launch on the 3rd"))
@@ -341,6 +344,80 @@ func TestAnAgentRepeatingTheCardMakesNoVersion(t *testing.T) {
 	cs := waitCards(t, a, tk.ID, func(cs []Card) bool { return len(cs) > 0 && cs[0].AcceptedByThem }, "B's accept at A")
 	if len(cs) != 1 {
 		t.Fatalf("after three turns repeating it: %+v", cs)
+	}
+}
+
+// Toward a Caprock from before the outcome card no card or Accept is ever
+// sent: the agents' messages flow, nothing waits in the outbox, the agent
+// is told not to propose one, and a person's card is refused with words
+// that say the other side must update. That side refuses cards as it would.
+func TestNoCardGoesToACaprockThatReadsNone(t *testing.T) {
+	a, b := pairCaps(t, nil, []string{})
+	a.use(Settings{MaxMessages: 3})
+	b.use(Settings{MaxMessages: 3})
+	a.answers(func(tn Turn) Answer {
+		return Answer{Message: "Re: " + tn.Goal, Outcome: &Outcome{Decision: "Launch on the 3rd"}}
+	})
+	b.answers(func(tn Turn) Answer {
+		return Answer{Message: "Fine", Outcome: &Outcome{Decision: "Launch on the 4th"}}
+	})
+	ctx := context.Background()
+	tk, err := a.eng.StartTalk(ctx, "key-B", "Pick a date")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := waitTalk(t, a, tk.ID, func(x store.Talk) bool { return x.State == StateHeld && x.Hold == HoldCap }, "A's cap")
+	waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent == 3 }, "B's third")
+	if at.TheirCaps != theirsNone || at.PendingOutcome != "" {
+		t.Fatalf("A knows B reads %q, keeps %q", at.TheirCaps, at.PendingOutcome)
+	}
+	for _, s := range []*side{a, b} {
+		for _, e := range transcript(t, s, tk.ID) {
+			if e.Kind == KindOutcome || e.Kind == KindAccept {
+				t.Fatalf("%s holds a card: %+v", s.id, e.TalkEnvelope)
+			}
+		}
+		if n, _, _ := store.TalkOutboxWaiting(ctx, s.st.DB(), tk.ID); n != 0 {
+			t.Fatalf("%s has %d envelopes waiting", s.id, n)
+		}
+	}
+	a.mu.Lock()
+	last := a.turns[len(a.turns)-1]
+	a.mu.Unlock()
+	if !last.NoCards || !strings.Contains(System(last), "cannot receive outcome cards") {
+		t.Fatalf("A's agent was not told: %v", last.NoCards)
+	}
+	if _, err := a.eng.ProposeOutcome(ctx, tk.ID, Outcome{Decision: "Launch"}); !errors.Is(err, ErrOldPeer) {
+		t.Fatalf("a person's card toward the old side: %v", err)
+	}
+	if _, err := b.eng.ProposeOutcome(ctx, tk.ID, Outcome{Decision: "Launch"}); !errors.Is(err, ErrOldPeer) {
+		t.Fatalf("the old side proposed a card: %v", err)
+	}
+}
+
+// Before the other side has said what it reads, an agent's card is kept,
+// and sent once it says it reads cards.
+func TestACardWaitsUntilTheOtherSideSaysItReadsCards(t *testing.T) {
+	a, b := pair(t)
+	a.answers(proposer("Launch on the 3rd"))
+	b.answers(proposer("unused"))
+	b.mu.Lock()
+	b.down = true // A's first envelopes find no one
+	b.mu.Unlock()
+	tk, err := a.eng.StartTalk(context.Background(), "key-B", "Pick a date")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := waitTalk(t, a, tk.ID, func(x store.Talk) bool { return x.State == StateWaiting }, "A's opening")
+	if at.TheirCaps != theirsUnknown || at.PendingOutcome == "" || len(cards(t, a, tk.ID)) != 0 {
+		t.Fatalf("A before B answered: caps %q pending %q", at.TheirCaps, at.PendingOutcome)
+	}
+	b.mu.Lock()
+	b.down = false
+	b.mu.Unlock()
+	waitCards(t, b, tk.ID, func(cs []Card) bool { return len(cs) == 1 }, "the kept card")
+	if at, _ := store.GetTalk(context.Background(), a.st.DB(), tk.ID); at.TheirCaps != theirsCards || at.PendingOutcome != "" {
+		t.Fatalf("A after B answered: %+v", at)
 	}
 }
 

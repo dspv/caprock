@@ -47,6 +47,9 @@ type Turn struct {
 	// Agent and Model are the owner's choice; "" is the default.
 	Agent string
 	Model string
+	// NoCards says the other side's Caprock reads no outcome card: the
+	// turn is told not to propose one.
+	NoCards bool
 }
 
 // Answer is one turn's structured answer and what it cost.
@@ -108,7 +111,11 @@ func System(t Turn) string {
 	b.WriteString("- Draw only on the grounding your owner's Caprock gave you, and cite what you used in sources.\n")
 	b.WriteString("- Put anything for your owner alone in note; it is never sent.\n")
 	b.WriteString("- Set done when the goal is met or you have nothing to add; set needs_owner when your owner must decide before you go on.\n")
-	b.WriteString("- When the two of you have reached an outcome, or a new one replaces the card in the transcript, you may add outcome: the decision, the open points, who does what (who, what, by when) and the sources. It is a proposal: it leaves like your message, and only the two people can accept it. Leave outcome out otherwise.\n")
+	if t.NoCards {
+		b.WriteString("- The other side's Caprock cannot receive outcome cards until it is updated: do not add outcome; put an outcome in your message as plain text.\n")
+	} else {
+		b.WriteString("- When the two of you have reached an outcome, or a new one replaces the card in the transcript, you may add outcome: the decision, the open points, who does what (who, what, by when) and the sources. It is a proposal: it leaves like your message, and only the two people can accept it. Leave outcome out otherwise.\n")
+	}
 	b.WriteString("- Write in the language of the goal unless the transcript settled another.\n\n")
 	b.WriteString("Your owner's brief:\n")
 	b.WriteString(nameOr(strings.TrimSpace(t.Brief), DefaultBrief))

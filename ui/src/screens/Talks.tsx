@@ -23,7 +23,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errText, isPairedDevice } from '@/lib/api'
-import { caughtText, fmtTalkUSD, howText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, talksApi, voiceOf, type Talk, type TalkEntry, type TalkInvite, type TalkPerson, type TalkView } from '@/lib/talks'
+import { cardsBlocked, caughtText, fmtTalkUSD, howText, inviteKeyOf, looksLikeInvite, needsMe, stateLine, talksApi, voiceOf, type Talk, type TalkEntry, type TalkInvite, type TalkPerson, type TalkView } from '@/lib/talks'
 import { href, navigate } from '@/lib/router'
 import { useApi } from '@/lib/useApi'
 import { useCanControl } from '@/lib/useCanControl'
@@ -336,6 +336,7 @@ export function TalkScreen({ id }: { id: string }) {
         {error && <p role="alert" className="shrink-0 px-3 py-1.5 text-[13px] text-danger">{error}</p>}
         {!v ? <p className="px-3 py-4 text-[14px] text-fg-muted">Reading the Talk…</p> : (
           <Transcript v={v} now={now} phone={phone}>
+            {v.their_caps === 'none' && <p className="py-1 text-center text-[12.5px] text-fg-faint" data-talk-cards-blocked>{cardsBlocked(v)}</p>}
             <TalkOutcomeCard talk={id} cards={v.cards ?? []} partner={v.person_name} canControl={canControl && !ended}
               compose={composing} onComposeDone={() => setComposing(false)} onChanged={view.refresh} />
             <HoldCard v={v} canControl={canControl} busy={busy} act={act} />
@@ -350,7 +351,10 @@ export function TalkScreen({ id }: { id: string }) {
       {sheet === 'more' && v && (
         <ChatSheet title={`Talk with ${name}`} onClose={() => setSheet(null)}>
           <div className="grid gap-2">
-            {v.state !== 'invited' && !(v.cards ?? []).some((c) => c.current) && (
+            {v.state !== 'invited' && !(v.cards ?? []).some((c) => c.current) && cardsBlocked(v) !== '' && (
+              <p className="text-[13px] leading-snug text-fg-muted" data-talk-cards-blocked>{cardsBlocked(v)}</p>
+            )}
+            {v.state !== 'invited' && !(v.cards ?? []).some((c) => c.current) && cardsBlocked(v) === '' && (
               <button type="button" data-talk-new-outcome className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-4 text-left text-[16px] font-medium text-fg"
                 onClick={() => { setComposing(true); setSheet(null) }}>
                 Write an outcome card

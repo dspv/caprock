@@ -38,6 +38,8 @@ export interface Talk {
   draft_done?: boolean
   /** The agent's last private note to its owner: never sent. */
   note?: string
+  /** What their Caprock said it reads: absent not known yet, `outcome` cards, `none` a Caprock from before them. */
+  their_caps?: '' | 'outcome' | 'none'
   last_error?: string
   created_at: number
   updated_at: number
@@ -238,6 +240,14 @@ export function stateLine(tk: Pick<Talk, 'state' | 'hold' | 'ended_by' | 'person
     case 'finished': return 'both agents are done'
     case 'ended': return tk.ended_by === 'them' ? `ended by ${who}` : 'ended by you'
   }
+}
+
+/** Why outcome cards cannot go in this Talk, or '' when they can. */
+export function cardsBlocked(tk: Pick<Talk, 'their_caps' | 'person_name'>): string {
+  const whose = tk.person_name ? `${tk.person_name}'s` : 'Their'
+  if (tk.their_caps === 'none') return `${whose} Caprock does not read outcome cards yet: they need to update Caprock. Until then your agent writes any outcome as a plain message.`
+  if (tk.their_caps !== 'outcome') return `Outcome cards can go once ${tk.person_name ? whose : 'their'} Caprock has answered.`
+  return ''
 }
 
 /** Whether a Talk waits on this side's owner. */

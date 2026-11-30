@@ -86,8 +86,10 @@ card, **Drop** sends neither. A card you write that names a never-share
 term is not sent. A card from the other side is only shown and read: it
 cannot run anything or accept anything on your side.
 
-You both need a Caprock that knows outcome cards; with an older one on the
-other side, a card waits to go until they update.
+Outcome cards need a Caprock that knows them on both sides. If theirs is
+older, no card is sent to it — your agent writes any outcome as a plain
+message, the Talk goes on as before, and the Talk says that they need to
+update Caprock for outcome cards.
 
 Shared documents and other artifacts in a Talk are not built yet.
 

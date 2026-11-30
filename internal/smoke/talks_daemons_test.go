@@ -255,6 +255,36 @@ func TestTwoPeopleTalkThroughTheirAgents(t *testing.T) {
 		}
 	}
 
+	// A partner on a Caprock from before the outcome card: Ana's daemon
+	// comes back answering as one. Both agents propose cards in a third
+	// Talk; none is sent, the messages flow to the end, nothing waits.
+	ana.stop(t, true)
+	ana = startBinary(t, caprock, append(append([]string{}, aEnv...), "CAPROCK_TALKS_CAPS=none"), aPort, aData, "ana (old)")
+	var talk3 struct {
+		ID string `json:"id"`
+	}
+	if code := callJSON(t, "POST", dBase+"/v1/talks", `{"person":`+strconv.Quote(anaID)+`,"goal":"Agree the agenda FAKETALK_OUTCOME FAKETALK_DONE"}`, &talk3); code != 200 {
+		t.Fatalf("start a talk with the old side: %d%s", code, logs())
+	}
+	d3 := waitTalkState(t, dBase, talk3.ID, func(v talkView) bool { return v.State == "finished" && v.Waiting == 0 }, "the talk with the old side, finished", logs)
+	a3 := waitTalkState(t, aBase, talk3.ID, func(v talkView) bool { return v.State == "finished" && v.Waiting == 0 }, "the old side, finished", logs)
+	if d3.TheirCaps != "none" || len(d3.Cards) != 0 || len(a3.Cards) != 0 || d3.countFrom("them") != 1 || a3.countFrom("them") != 1 {
+		t.Fatalf("toward the old side: Dima %+v, Ana %+v", d3, a3)
+	}
+	for _, v := range []talkView{d3, a3} {
+		for _, e := range v.Transcript {
+			if e.Envelope.Kind == "outcome" || e.Envelope.Kind == "accept" {
+				t.Fatalf("a card reached a transcript: %+v", e)
+			}
+		}
+	}
+	var refused struct {
+		Error string `json:"error"`
+	}
+	if code := callJSON(t, "POST", dBase+"/v1/talks/"+talk3.ID+"/outcome", `{"decision":"Agenda agreed"}`, &refused); code != http.StatusConflict || !strings.Contains(refused.Error, "must be updated") {
+		t.Fatalf("a card toward the old side: %d %+v", code, refused)
+	}
+
 	// Ana's person token on Dima's Caprock: the inbox and nothing else.
 	m := personManager(t, aData, root)
 	if code := doJSON(t, m, dimaThere.ID, "GET", "/v1/sessions", "", nil); code != http.StatusForbidden {
@@ -323,6 +353,7 @@ type talkView struct {
 	DraftCaught   string          `json:"draft_caught"`
 	Waiting       int             `json:"waiting"`
 	DraftOutcome  json.RawMessage `json:"draft_outcome"`
+	TheirCaps     string          `json:"their_caps"`
 	Cards         []talkCard      `json:"cards"`
 	Transcript    []struct {
 		Side     string `json:"side"`

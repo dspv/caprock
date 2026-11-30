@@ -1081,7 +1081,8 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   It answers the Talk row (§ Talks DDL): `{id, person, person_name, goal,
   started_by, state, hold?, ended_by?, brief, agent?, model?, max_messages,
   max_usd, sent, cost_usd, their_cost_usd?, draft?, draft_redacted?,
-  draft_caught?, draft_done?, note?, last_error?, created_at, updated_at}`.
+  draft_caught?, draft_done?, note?, last_error?, their_caps?, created_at,
+  updated_at}`.
   **`GET /v1/talks`** → `{talks}`, newest change first, at most 500;
   **`GET /v1/talks/{id}`** adds `transcript` (every envelope, both sides,
   in the order stored: `{talk, side, seq, kind, hash, how?, caught?,
@@ -1168,13 +1169,29 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   version from the other side, and each one this side's agent sends,
   publishes a `notify` frame, kind `talk_outcome`, `route` `#/talks/<id>`,
   and goes to Telegram as a hold does: who proposed it and its version,
-  never its words. Both sides need a Caprock that reads cards: an older
-  one answers `400` and the envelope waits in the outbox until it is
-  updated.
+  never its words.
+- **What the other side reads (P2).** Every envelope carries `caps`, what
+  its sender reads beyond P1's envelopes — `["outcome"]` from this
+  version — and every inbox answer (`200 {have, state, caps}`, `409 {error,
+  have, state, caps}`, and `GET /v1/talks/inbox/{talk}`) says the same of
+  the side answering. A Caprock from before the outcome card sends and
+  answers none. Each side records per Talk what the other said, as the Talk
+  row's `their_caps`: absent while not known, `outcome`, or `none`. **No
+  `outcome` or `accept` envelope is ever queued toward `none`**, so nothing
+  waits behind one an older Caprock would refuse: an agent's card is
+  dropped there (its message goes as before), the turn is told the other
+  side cannot receive cards (`Turn.NoCards`), and a person's card or Accept
+  is `409` *their Caprock does not read outcome cards yet: it must be
+  updated first*. While `their_caps` is not known (a Talk's first
+  envelopes not yet answered), an agent's card is kept (`pending_outcome`)
+  and sent once the other side says `outcome`, dropped if it says nothing;
+  a person's is `409` until it is known. `CAPROCK_TALKS_CAPS=none` in a
+  daemon's environment makes it answer as a Caprock from before the card —
+  a test knob for the two-daemon smoke.
 - **The envelope** (`talks.Envelope`): `{v: 1, kind:
   message|human|state|outcome|accept, talk, seq, prev, author: {kind:
   agent|person, name, agent?, model?, edited?}, body, state?: open|ended,
-  done?, cost_usd?, outcome?, accepts?, at}`; `outcome` only on an
+  done?, cost_usd?, outcome?, accepts?, caps?, at}`; `outcome` only on an
   `outcome` envelope and `accepts` only on an `accept`, or it is `400`. `seq` counts
   the sender's envelopes in a Talk from 1, `prev` is the hash of its
   previous one; `cost_usd` is the sender's total, while `share_cost` is
@@ -11573,10 +11590,15 @@ CREATE INDEX IF NOT EXISTS idx_talk_outbox_next ON talk_outbox(next_at);
 envelopes (`kind` `outcome` and `accept`), so they need no table.
 `draft_outcome` is the one card held with a held message, as it would leave
 (the guard's placeholders in place of what it caught), as JSON; `''` when
-none. It is never sent until the owner sends the hold.
+none. It is never sent until the owner sends the hold. `their_caps` is what
+the other side's Caprock said it reads (`''` not yet known, `outcome`,
+`none`); `pending_outcome` an agent's card kept while that is not known
+(JSON), sent or dropped once it is.
 
 ```sql
 ALTER TABLE talks ADD COLUMN draft_outcome TEXT NOT NULL DEFAULT '';
+ALTER TABLE talks ADD COLUMN their_caps TEXT NOT NULL DEFAULT '';
+ALTER TABLE talks ADD COLUMN pending_outcome TEXT NOT NULL DEFAULT '';
 ```
 
 ### Kept parts DDL (migration 0093)

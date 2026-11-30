@@ -45,6 +45,12 @@ type Talk struct {
 	// DraftOutcome is the outcome card held with the message, as it would
 	// leave (JSON, migration 0103); internal/talks reads it.
 	DraftOutcome string `json:"-"`
+	// TheirCaps is what the other side's Caprock said it reads: "" not
+	// yet known, "outcome" the outcome card, "none" nothing beyond P1's
+	// envelopes (migration 0103). PendingOutcome is an agent's card kept
+	// while it is not known (JSON); internal/talks reads both.
+	TheirCaps      string `json:"their_caps,omitempty"`
+	PendingOutcome string `json:"-"`
 	// Note is the agent's last private note to its owner: never sent.
 	Note string `json:"note,omitempty"`
 	// Steer is what the next turn is told first (a dropped draft's reason).
@@ -81,7 +87,7 @@ type TalkOutboxRow struct {
 
 const talkCols = `id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model,
 	max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done,
-	note, steer, last_error, created_at, updated_at, draft_outcome`
+	note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome`
 
 func scanTalk(sc interface{ Scan(...any) error }) (Talk, error) {
 	var t Talk
@@ -89,7 +95,7 @@ func scanTalk(sc interface{ Scan(...any) error }) (Talk, error) {
 	var done int
 	err := sc.Scan(&t.ID, &t.Person, &t.PersonName, &t.Goal, &t.StartedBy, &t.State, &t.Hold, &t.EndedBy, &t.Brief,
 		&t.Agent, &t.Model, &t.MaxMessages, &t.MaxUSD, &t.Sent, &t.CostUSD, &their, &t.Draft, &t.DraftRedacted,
-		&t.DraftCaught, &done, &t.Note, &t.Steer, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.DraftOutcome)
+		&t.DraftCaught, &done, &t.Note, &t.Steer, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.DraftOutcome, &t.TheirCaps, &t.PendingOutcome)
 	if their.Valid {
 		v := their.Float64
 		t.TheirCostUSD = &v
@@ -103,10 +109,10 @@ var ErrNoTalk = errors.New("no such talk")
 
 // InsertTalk adds a Talk.
 func InsertTalk(ctx context.Context, q Querier, t Talk) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO talks (`+talkCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := q.ExecContext(ctx, `INSERT INTO talks (`+talkCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ID, t.Person, t.PersonName, t.Goal, t.StartedBy, t.State, t.Hold, t.EndedBy, t.Brief, t.Agent, t.Model,
 		t.MaxMessages, t.MaxUSD, t.Sent, t.CostUSD, t.TheirCostUSD, t.Draft, t.DraftRedacted, t.DraftCaught, boolInt(t.DraftDone),
-		t.Note, t.Steer, t.LastError, t.CreatedAt, t.UpdatedAt, t.DraftOutcome)
+		t.Note, t.Steer, t.LastError, t.CreatedAt, t.UpdatedAt, t.DraftOutcome, t.TheirCaps, t.PendingOutcome)
 	return err
 }
 
@@ -115,10 +121,10 @@ func SaveTalk(ctx context.Context, q Querier, t Talk) error {
 	res, err := q.ExecContext(ctx, `UPDATE talks SET person_name = ?, goal = ?, state = ?, hold = ?, ended_by = ?, brief = ?,
 		agent = ?, model = ?, max_messages = ?, max_usd = ?, sent = ?, cost_usd = ?, their_cost_usd = ?, draft = ?,
 		draft_redacted = ?, draft_caught = ?, draft_done = ?, note = ?, steer = ?, last_error = ?, updated_at = ?,
-		draft_outcome = ? WHERE id = ?`,
+		draft_outcome = ?, their_caps = ?, pending_outcome = ? WHERE id = ?`,
 		t.PersonName, t.Goal, t.State, t.Hold, t.EndedBy, t.Brief, t.Agent, t.Model, t.MaxMessages, t.MaxUSD, t.Sent,
 		t.CostUSD, t.TheirCostUSD, t.Draft, t.DraftRedacted, t.DraftCaught, boolInt(t.DraftDone), t.Note, t.Steer,
-		t.LastError, t.UpdatedAt, t.DraftOutcome, t.ID)
+		t.LastError, t.UpdatedAt, t.DraftOutcome, t.TheirCaps, t.PendingOutcome, t.ID)
 	if err != nil {
 		return err
 	}

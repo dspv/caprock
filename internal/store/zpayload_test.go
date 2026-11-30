@@ -535,7 +535,8 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`ALTER TABLE brain_injections DROP COLUMN used_signal`, `ALTER TABLE brain_injections DROP COLUMN used_ids`,
 		`DELETE FROM meta WHERE k = 'brain_names_upto'`,
 		// 0103
-		`ALTER TABLE talks DROP COLUMN draft_outcome`,
+		`ALTER TABLE talks DROP COLUMN draft_outcome`, `ALTER TABLE talks DROP COLUMN their_caps`,
+		`ALTER TABLE talks DROP COLUMN pending_outcome`,
 	} {
 		if _, err := st.DB().Exec(q); err != nil {
 			t.Fatal(err)
