@@ -83,9 +83,12 @@ type Engine struct {
 
 	mu      sync.Mutex
 	running map[string]bool
-	wake    chan struct{}
-	base    context.Context
-	wg      sync.WaitGroup
+	// heldCard are Talks whose kept card the guard held while sending it,
+	// for noticeHeldCards once their transaction is done.
+	heldCard []string
+	wake     chan struct{}
+	base     context.Context
+	wg       sync.WaitGroup
 }
 
 // New makes an engine; Start runs its loops.
@@ -301,6 +304,10 @@ func (e *Engine) sendTx(ctx context.Context, q store.Querier, t *store.Talk, env
 	if err != nil {
 		return store.TalkEnvelope{}, err
 	}
+	if env.Kind == KindOutcome && len(raw) > MaxEnvelope {
+		// Measured as it would travel: escaping and multi-byte text count.
+		return store.TalkEnvelope{}, ErrCardTooBig
+	}
 	row := store.TalkEnvelope{Talk: t.ID, Side: store.TalkSideMe, Seq: env.Seq, Kind: env.Kind, Hash: Hash(raw), Raw: string(raw),
 		How: how, Caught: caught, CostUSD: cost, At: env.At}
 	if err := store.InsertTalkEnvelope(ctx, q, row); err != nil {
@@ -434,8 +441,14 @@ func (e *Engine) sendMessage(ctx context.Context, q store.Querier, t *store.Talk
 	if _, err := e.sendTx(ctx, q, t, Envelope{Kind: KindMessage, Body: body, Done: done, Author: a}, how, caught, cost); err != nil {
 		return err
 	}
+	// A card held on its own (cardHeld) outlives the messages after it.
+	keep, keepCaught := "", ""
+	if cardHeld(*t) {
+		keep, keepCaught = t.DraftOutcome, t.DraftCaught
+	}
 	t.State, t.Hold = StateWaiting, ""
 	clearDraft(t)
+	t.DraftOutcome, t.DraftCaught = keep, keepCaught
 	if done {
 		last, ok, err := store.LastTalkEnvelope(ctx, q, t.ID, store.TalkSideThem)
 		if err != nil {
@@ -602,6 +615,11 @@ func (e *Engine) Say(ctx context.Context, id, text string) (store.Talk, error) {
 func (e *Engine) SendHeld(ctx context.Context, id string) (store.Talk, error) {
 	proposed := 0
 	t, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
+		if cardHeld(*t) {
+			var err error
+			proposed, err = e.sendHeldCardTx(ctx, q, t)
+			return err
+		}
 		if t.State != StateHeld || (t.Hold != HoldRedaction && t.Hold != HoldNeedsOwner) {
 			return ErrNotHeld
 		}
@@ -660,7 +678,13 @@ func (e *Engine) EditHeld(ctx context.Context, id, text string) (store.Talk, err
 // DropHeld throws a held message away: the agent is told it was not sent
 // and why, and writes again.
 func (e *Engine) DropHeld(ctx context.Context, id string) (store.Talk, error) {
+	cardOnly := false
 	t, err := e.update(ctx, id, func(_ store.Querier, t *store.Talk) error {
+		if cardHeld(*t) {
+			cardOnly = true
+			t.DraftOutcome, t.DraftCaught = "", ""
+			return nil
+		}
 		if t.State != StateHeld || (t.Hold != HoldRedaction && t.Hold != HoldNeedsOwner) {
 			return ErrNotHeld
 		}
@@ -677,7 +701,9 @@ func (e *Engine) DropHeld(ctx context.Context, id string) (store.Talk, error) {
 		return t, err
 	}
 	e.changed(id, "dropped")
-	e.kick(id)
+	if !cardOnly {
+		e.kick(id)
+	}
 	return t, nil
 }
 
@@ -803,7 +829,7 @@ func (e *Engine) receive(ctx context.Context, person string, raw []byte) (Receiv
 		return Received{}, ErrNoPerson
 	}
 	var env Envelope
-	if len(raw) > MaxBody+8<<10 || json.Unmarshal(raw, &env) != nil || env.V != 1 || env.Talk == "" || len(env.Talk) > 64 || env.Seq < 1 {
+	if len(raw) > MaxEnvelope || json.Unmarshal(raw, &env) != nil || env.V != 1 || env.Talk == "" || len(env.Talk) > 64 || env.Seq < 1 {
 		return Received{}, ErrBadEnvelope
 	}
 	switch env.Kind {
@@ -890,6 +916,17 @@ func (e *Engine) receive(ctx context.Context, person string, raw []byte) (Receiv
 	if env.Seq != wantSeq || env.Prev != wantPrev {
 		return Received{Have: last.Seq, State: t.State}, ErrOutOfOrder
 	}
+	if env.Kind == KindOutcome {
+		// A version far past what this side holds is refused: taken, it
+		// would push this side's next one past what that side reads.
+		envs, err := store.TalkEnvelopes(ctx, tx, t.ID)
+		if err != nil {
+			return Received{}, err
+		}
+		if env.Outcome.Version > nextVersion(envs)+maxVersionJump {
+			return Received{}, ErrBadEnvelope
+		}
+	}
 	if env.Kind == KindAccept {
 		// An Accept names a card version this Talk holds, or it is refused.
 		envs, err := store.TalkEnvelopes(ctx, tx, t.ID)
@@ -954,6 +991,7 @@ func (e *Engine) receive(ctx context.Context, person string, raw []byte) (Receiv
 		return Received{}, err
 	}
 	e.changed(t.ID, "received")
+	e.noticeHeldCards()
 	if proposed > 0 {
 		e.wakeOutbox()
 		e.cardNotice(t.ID, proposed, ByMe)

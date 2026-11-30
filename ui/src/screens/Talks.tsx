@@ -462,6 +462,25 @@ function HoldCard({ v, canControl, busy, act }: { v: TalkView; canControl: boole
       </Card>
     )
   }
+  if (v.state !== 'held' && v.draft_outcome) {
+    // A card held on its own: kept until their Caprock answered, then
+    // caught by the never-share list. The Talk goes on meanwhile.
+    return (
+      <Card title="Held: your agent's outcome card names something on your never-share list" kind="card">
+        {v.draft_caught && <p className="text-[13px] text-fg-muted">Caught: {caughtText(v.draft_caught)}. Send sends it as below, with that part taken out.</p>}
+        <div className="rounded-[10px] border border-border bg-bg px-3 py-2" data-held-outcome>
+          <span className="mb-1 block text-[11.5px] text-fg-faint">As it would leave</span>
+          <OutcomeBody o={v.draft_outcome} />
+        </div>
+        {canControl && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={PRIMARY} disabled={busy} onClick={() => void act(() => talksApi.sendHeld(v.id))} data-hold-send>Send</button>
+            <button type="button" className={QUIET} disabled={busy} onClick={() => void act(() => talksApi.dropHeld(v.id))} data-hold-drop>Drop</button>
+          </div>
+        )}
+      </Card>
+    )
+  }
   if (v.state !== 'held') return null
   if (v.hold === 'cap' || v.hold === 'error') {
     return (

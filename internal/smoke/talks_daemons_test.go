@@ -236,7 +236,7 @@ func TestTwoPeopleTalkThroughTheirAgents(t *testing.T) {
 			Title string `json:"title"`
 		} `json:"node"`
 	}
-	if code := callJSON(t, "POST", aBase+"/v1/talks/"+talk2.ID+"/outcome/keep", `{"hash":"`+v3.Hash+`"}`, &kept); code != 200 || kept.Node.Kind != "decision" || kept.Node.Title != "Ship on the Quokka date" {
+	if code := callJSON(t, "POST", aBase+"/v1/talks/"+talk2.ID+"/outcome/keep", `{"hash":"`+v3.Hash+`"}`, &kept); code != 200 || kept.Node.Kind != "idea" || kept.Node.Title != "Ship on the Quokka date" {
 		t.Fatalf("keep: %d %+v", code, kept)
 	}
 	var graph json.RawMessage

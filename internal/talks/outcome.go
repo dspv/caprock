@@ -66,7 +66,14 @@ const (
 	// maxVersion bounds a version number received, so one past it never
 	// overflows.
 	maxVersion = 1_000_000
+	// maxVersionJump is how far past the next version this side would
+	// number a received one may be.
+	maxVersionJump = 1000
 )
+
+// ErrCardTooBig is a card whose envelope would be longer than the other
+// side takes (MaxEnvelope).
+var ErrCardTooBig = errors.New("that outcome card is too long to send: shorten it")
 
 // ErrCard is a card with no decision.
 var ErrCard = errors.New("an outcome card needs a decision")
@@ -309,6 +316,9 @@ func (e *Engine) sendOutcomeTx(ctx context.Context, q store.Querier, t *store.Ta
 		return 0, nil
 	}
 	o.Version = nextVersion(envs)
+	if o.Version > maxVersion {
+		return 0, ErrCard
+	}
 	if _, err := e.sendTx(ctx, q, t, Envelope{Kind: KindOutcome, Outcome: &o, Author: a}, how, caught, 0); err != nil {
 		return 0, err
 	}
@@ -348,9 +358,6 @@ func (e *Engine) ProposeOutcome(ctx context.Context, id string, o Outcome) (Card
 	set := e.opt.Settings()
 	if _, caught := GuardOutcome(o, set.NeverShare); caught.Total() > 0 {
 		return Card{}, fmt.Errorf("%w: %s", ErrCaught, caught.String())
-	}
-	if raw, _ := json.Marshal(o); len(raw) > MaxBody {
-		return Card{}, ErrCard
 	}
 	version := 0
 	_, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
@@ -480,7 +487,12 @@ func (e *Engine) offerCardTx(ctx context.Context, q store.Querier, t *store.Talk
 	}
 	switch t.TheirCaps {
 	case theirsCards:
-		return e.sendOutcomeTx(ctx, q, t, o, a, how, caught)
+		v, err := e.sendOutcomeTx(ctx, q, t, o, a, how, caught)
+		if errors.Is(err, ErrCardTooBig) {
+			e.cardTooBig(t)
+			return 0, nil
+		}
+		return v, err
 	case theirsNone:
 		e.log.Info("a talk card was not sent: the other side's Caprock does not read outcome cards", "component", "talks", "talk", t.ID)
 		return 0, nil
@@ -517,7 +529,53 @@ func (e *Engine) learnCapsTx(ctx context.Context, q store.Querier, t *store.Talk
 	if p.Outcome.Clean().Decision == "" {
 		return 0, nil
 	}
-	return e.sendOutcomeTx(ctx, q, t, p.Outcome, p.Author, p.How, p.Caught)
+	// The guard again, with the never-share list as it is now: a hit holds
+	// the card on its own, as it would leave, for the owner to send or drop.
+	if red, caught := GuardOutcome(p.Outcome.Clean(), e.opt.Settings().NeverShare); caught.Total() > 0 {
+		b, _ := json.Marshal(red)
+		t.DraftOutcome, t.DraftCaught = string(b), caught.String()
+		e.mu.Lock()
+		e.heldCard = append(e.heldCard, t.ID)
+		e.mu.Unlock()
+		return 0, nil
+	}
+	v, err := e.sendOutcomeTx(ctx, q, t, p.Outcome, p.Author, p.How, p.Caught)
+	if errors.Is(err, ErrCardTooBig) {
+		e.cardTooBig(t)
+		return 0, nil
+	}
+	return v, err
+}
+
+// cardHeld is a card held on its own: one kept while the other side's
+// reads were not known, which the guard caught when it was finally sent.
+// The Talk goes on; held/send sends the card as it would leave, held/drop
+// drops it.
+func cardHeld(t store.Talk) bool {
+	return t.State != StateHeld && t.DraftOutcome != ""
+}
+
+// sendHeldCardTx sends a card held on its own, as it would leave.
+func (e *Engine) sendHeldCardTx(ctx context.Context, q store.Querier, t *store.Talk) (int, error) {
+	var o Outcome
+	card, caught := t.DraftOutcome, t.DraftCaught
+	t.DraftOutcome, t.DraftCaught = "", ""
+	_ = json.Unmarshal([]byte(card), &o) // an unreadable held card has no decision, and is dropped
+	if o.Clean().Decision == "" {
+		return 0, nil
+	}
+	if err := e.cardsGo(*t); err != nil {
+		return 0, err
+	}
+	set := e.opt.Settings()
+	return e.sendOutcomeTx(ctx, q, t, o, Author{Kind: "agent", Name: set.Name, Agent: t.Agent, Model: t.Model}, HowFromHold, caught)
+}
+
+// cardTooBig drops a card too long to travel and tells the agent on its
+// next turn; its message still goes.
+func (e *Engine) cardTooBig(t *store.Talk) {
+	e.log.Info("a talk card was too long to send and was dropped", "component", "talks", "talk", t.ID)
+	t.Steer = "your last outcome card was too long to send and was not sent; your message went. If you propose one again, keep it short."
 }
 
 // answered reads what the other side said it reads from its answer to a
@@ -544,6 +602,29 @@ func (e *Engine) answered(ctx context.Context, id string, answer []byte) {
 	if proposed > 0 {
 		e.wakeOutbox()
 		e.cardNotice(id, proposed, ByMe)
+	}
+	e.noticeHeldCards()
+}
+
+// noticeHeldCards tells the owner of each card the guard held on its own
+// since the last call: the person and what was caught, never the card.
+func (e *Engine) noticeHeldCards() {
+	e.mu.Lock()
+	ids := e.heldCard
+	e.heldCard = nil
+	e.mu.Unlock()
+	for _, id := range ids {
+		t, err := store.GetTalk(context.Background(), e.opt.DB, id)
+		if err != nil || !cardHeld(t) {
+			continue
+		}
+		e.log.Info("a talk card is held for its owner", "component", "talks", "talk", id, "caught", t.DraftCaught)
+		e.changed(id, "held")
+		if e.opt.Notify != nil {
+			who := nameOr(t.PersonName, "your partner")
+			e.opt.Notify(Notice{Talk: id, Person: t.Person, Hold: HoldRedaction, Title: "Talk with " + who + " is waiting for you",
+				Body: "An outcome card your agent proposed was held: it holds " + strings.ReplaceAll(strings.ReplaceAll(t.DraftCaught, "_", " "), "=", ": ") + ". Send it redacted or drop it."})
+		}
 	}
 }
 

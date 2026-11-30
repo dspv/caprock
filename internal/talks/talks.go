@@ -52,6 +52,10 @@ const (
 const (
 	// MaxBody is the longest message, in bytes.
 	MaxBody = 32 << 10
+	// MaxEnvelope is the longest envelope a Caprock takes, in bytes as it
+	// travels (JSON); a longer one is refused there (400) and would wait in
+	// the outbox with the rest of its Talk behind it, so none is queued.
+	MaxEnvelope = MaxBody + 8<<10
 	// MaxGoal is the longest goal, in runes.
 	MaxGoal = 500
 	// maxTerms and maxTermRunes bound the never-share terms.

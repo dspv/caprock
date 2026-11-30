@@ -9899,6 +9899,15 @@ decision above:
   side has not answered yet, an agent's card is kept and sent once it says
   it reads cards. What it reads is recorded per Talk, not per person, so a
   partner who goes back to an older version is never sent one either.
+- **Nothing a card does can wedge the outbox** (review of 2026-11-30): a
+  card's envelope is measured as it would travel and never queued past
+  what the other side takes (the agent's card is dropped, its message goes,
+  the agent is told); a received version far past this side's next is
+  refused, so a peer cannot push this side's numbering past what it reads;
+  a card kept until the other side answered meets the guard again when it
+  is sent, and a hit holds that card on its own.
+- **Keep in 2nd Brain files a partner's card as theirs**: not manual, the
+  partner named as its author, an idea until both agreed it.
 
 ---
 

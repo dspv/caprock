@@ -1136,7 +1136,14 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   envelope whose `outcome` is `{version, decision, open?: [line],
   actions?: [{who, what, by?}], sources?: [line]}` (a decision of at most
   2,000 runes; at most 20 of each list, each line 500 runes, `who` and `by`
-  80); `version` is one past the highest either side holds. A person's
+  80); `version` is one past the highest either side holds, at most
+  1,000,000, and a received one more than 1,000 past this side's next is
+  `400` (so a peer cannot push this side's numbers past what it reads). An
+  `outcome` envelope is measured as it would travel (JSON, multi-byte text
+  and escapes counted) against `talks.MaxEnvelope` (32 KiB + 8 KiB, what
+  the inbox takes): a longer one is never queued — an agent's card is
+  dropped, its message goes and its next turn is told; a person's is
+  `400` *too long to send*. A person's
   Accept is an `accept` envelope whose `accepts` is the hash of the
   `outcome` envelope accepted. Both move no turn and run nothing on the
   receiving side; a card received is quoted to that side's agent like a
@@ -1148,8 +1155,9 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   card with its message (`outcome` in its answer): the card goes through
   the guard with it and is sent first, so the other side's turn reads it;
   a hit in either holds both (`draft_outcome` keeps the card as it would
-  leave); a card with the current version's words makes no new version, **held/send** sends both, **held/edit** sends the owner's text
-  and drops the card, **held/drop** drops both. **`POST
+  leave); a card with the current version's words makes no new version;
+  **held/send** sends both, **held/edit** sends the owner's text and drops
+  the card, **held/drop** drops both. **`POST
   /v1/talks/{id}/outcome {decision, open?, actions?, sources?}`** is this
   side's person proposing a version (a first card or an edit): through the
   guard first, caught is `422` and nothing is sent; `400` with no
@@ -1158,10 +1166,14 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   version for this side: `409` for one that is not current or that this
   side already accepted, or in an `ended` Talk. **`POST
   /v1/talks/{id}/outcome/keep {hash}`** files one version in this
-  machine's 2nd Brain as a `decision` (title the decision; summary the
+  machine's 2nd Brain (title the decision; summary who proposed it, the
   person, the goal, `#/talks/<id>`, the version, whether agreed, who does
   what and the open points; linked to the topic *Talks*) and answers
-  `{node, created}`; nothing is sent to the other side. **`GET
+  `{node, created}`; nothing is sent to the other side. A version this side
+  proposed is a `decision`, `manual`; one the partner proposed is not
+  `manual` and names them (a `mentions` link to the person), a `decision`
+  once both agreed it and an `idea` until then — never filed as the
+  owner's own. **`GET
   /v1/talks/{id}`** adds `cards` (every version, oldest first: `{side, seq,
   hash, version, author, outcome, at, current, accepted_by_me,
   accepted_by_them, agreed, text}`, `text` the plain text **Copy for
@@ -1185,7 +1197,11 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   updated first*. While `their_caps` is not known (a Talk's first
   envelopes not yet answered), an agent's card is kept (`pending_outcome`)
   and sent once the other side says `outcome`, dropped if it says nothing;
-  a person's is `409` until it is known. `CAPROCK_TALKS_CAPS=none` in a
+  a person's is `409` until it is known. A kept card meets the guard again
+  when it is sent, with the never-share list as it is then: a hit holds the
+  card on its own (`draft_outcome`, the Talk's state unchanged, a hold
+  notification naming what was caught), and **held/send** sends it as it
+  would leave, **held/drop** drops it. `CAPROCK_TALKS_CAPS=none` in a
   daemon's environment makes it answer as a Caprock from before the card —
   a test knob for the two-daemon smoke.
 - **The envelope** (`talks.Envelope`): `{v: 1, kind:

@@ -374,7 +374,7 @@ func (s *Server) talkFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNoTalk), errors.Is(err, talks.ErrNoPerson):
 		s.failCode(w, http.StatusNotFound, err)
-	case errors.Is(err, talks.ErrGoal), errors.Is(err, talks.ErrCard):
+	case errors.Is(err, talks.ErrGoal), errors.Is(err, talks.ErrCard), errors.Is(err, talks.ErrCardTooBig):
 		s.failCode(w, http.StatusBadRequest, err)
 	case errors.Is(err, talks.ErrCaught):
 		s.failCode(w, http.StatusUnprocessableEntity, err)

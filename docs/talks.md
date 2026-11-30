@@ -76,8 +76,10 @@ sources it drew on. You can write one yourself too: ⋯ in the Talk's header
   *Earlier versions*.
 - **Copy for Slack** copies the card as plain text that pastes cleanly into
   Slack or any message.
-- **Keep in 2nd Brain** files the card as a decision in your 2nd Brain, on
-  your computer only, with the Talk as its source. Nothing about it is sent.
+- **Keep in 2nd Brain** files the card in your 2nd Brain, on your computer
+  only, with the Talk as its source. Your side's card is kept as your
+  decision; one they proposed is kept as theirs, an idea until both of you
+  accepted it. Nothing about it is sent.
 
 A card goes through the guard like a message: one your agent writes that
 names something on your never-share list is held with its message — **Send**

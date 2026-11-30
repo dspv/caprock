@@ -24,7 +24,7 @@ func (s *Server) handleTalkOutcome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var o talks.Outcome
-	if err := readBody(w, r, talks.MaxBody+4<<10, &o); err != nil {
+	if err := readBody(w, r, 256<<10, &o); err != nil { // the engine measures the card as it travels
 		s.failCode(w, http.StatusBadRequest, errors.New(`send {"decision": "…", "open": ["…"], "actions": [{"who", "what", "by"}], "sources": ["…"]}`))
 		return
 	}
@@ -97,7 +97,18 @@ func (s *Server) handleTalkOutcomeKeep(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return store.LinkBrain(ctx, q, out.ID, tid, store.EdgePartOf, 1, now)
+		if err := store.LinkBrain(ctx, q, out.ID, tid, store.EdgePartOf, 1, now); err != nil {
+			return err
+		}
+		if c.Side == store.TalkSideMe || t.PersonName == "" {
+			return nil
+		}
+		// A card the partner proposed names them, its author.
+		pid, err := store.EnsureBrainEntity(ctx, q, store.BrainPerson, t.PersonName, store.BrainSource{}, false, 0, now)
+		if err != nil {
+			return err
+		}
+		return store.LinkBrain(ctx, q, out.ID, pid, store.EdgeMentions, 1, now)
 	})
 	if err != nil {
 		s.brainErr(w, err)
@@ -109,10 +120,13 @@ func (s *Server) handleTalkOutcomeKeep(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"node": out, "created": created})
 }
 
-// talkCardMemory is a card version as a 2nd Brain decision: the decision
-// as its title, and in its summary the Talk it came from (the person, the
-// goal, its address in Caprock), the version and whether both agreed, then
-// who does what and the open points.
+// talkCardMemory is a card version as a 2nd Brain memory: the decision as
+// its title, and in its summary who proposed it, the Talk it came from (the
+// person, the goal, its address in Caprock), the version and whether both
+// agreed, then who does what and the open points. A card this side
+// proposed is the owner's own (manual); one the partner proposed is not —
+// it is filed as their proposal, an idea until both agreed it, never as a
+// decision the owner wrote.
 func talkCardMemory(c talks.Card, t store.Talk) store.BrainNode {
 	who := t.PersonName
 	if who == "" {
@@ -122,8 +136,22 @@ func talkCardMemory(c talks.Card, t store.Talk) store.BrainNode {
 	if c.Agreed {
 		state = "agreed by both"
 	}
+	mine := c.Side == store.TalkSideMe
+	author := "you"
+	switch {
+	case mine && c.Author.Kind == "agent":
+		author = "your agent"
+	case !mine && c.Author.Kind == "agent":
+		author = who + "'s agent"
+	case !mine:
+		author = who
+	}
+	kind := store.BrainDecision
+	if !mine && !c.Agreed {
+		kind = store.BrainIdea
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "From the Talk with %s about %q (#/talks/%s), outcome card version %d, %s.", who, t.Goal, t.ID, c.Version, state)
+	fmt.Fprintf(&b, "Proposed by %s in the Talk with %s about %q (#/talks/%s), outcome card version %d, %s.", author, who, t.Goal, t.ID, c.Version, state)
 	for _, a := range c.Outcome.Actions {
 		b.WriteString(" ")
 		if a.Who != "" {
@@ -138,5 +166,5 @@ func talkCardMemory(c talks.Card, t store.Talk) store.BrainNode {
 	if len(c.Outcome.Open) > 0 {
 		b.WriteString(" Open: " + strings.Join(c.Outcome.Open, "; ") + ".")
 	}
-	return store.BrainNode{Kind: store.BrainDecision, Title: c.Outcome.Decision, Summary: b.String(), Manual: true}
+	return store.BrainNode{Kind: kind, Title: c.Outcome.Decision, Summary: b.String(), Manual: mine}
 }

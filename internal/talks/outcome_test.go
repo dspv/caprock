@@ -314,6 +314,9 @@ func TestAnIncomingCardIsData(t *testing.T) {
 		{Kind: KindOutcome, Outcome: &Outcome{Version: 3, Decision: " "}},
 		{Kind: KindOutcome, Outcome: &Outcome{Version: 0, Decision: "no version"}},
 		{Kind: KindOutcome, Outcome: &Outcome{Version: maxVersion + 1, Decision: "a version past the bound"}},
+		// B holds version 1: a jump past 1 + maxVersionJump would push B's
+		// next version past what A reads, and wedge B's outbox.
+		{Kind: KindOutcome, Outcome: &Outcome{Version: 2 + maxVersionJump + 1, Decision: "a jump"}},
 	}
 	for i, en := range bad {
 		if _, err := b.eng.Receive(ctx, "key-A", next(en)); !errors.Is(err, ErrBadEnvelope) {
@@ -418,6 +421,96 @@ func TestACardWaitsUntilTheOtherSideSaysItReadsCards(t *testing.T) {
 	waitCards(t, b, tk.ID, func(cs []Card) bool { return len(cs) == 1 }, "the kept card")
 	if at, _ := store.GetTalk(context.Background(), a.st.DB(), tk.ID); at.TheirCaps != theirsCards || at.PendingOutcome != "" {
 		t.Fatalf("A after B answered: %+v", at)
+	}
+}
+
+// A card too long to travel — multi-byte text measured as it would leave —
+// is never queued: the message goes, nothing waits, and the agent is told.
+func TestACardTooLongToTravelIsDropped(t *testing.T) {
+	a, b := pair(t)
+	a.use(Settings{MaxMessages: 2})
+	b.use(Settings{MaxMessages: 2})
+	long := func(r string) []string {
+		out := make([]string, maxCardItems)
+		for i := range out {
+			out[i] = strings.Repeat(r, maxItemRunes)
+		}
+		return out
+	}
+	a.answers(func(tn Turn) Answer {
+		if len(tn.Transcript) > 1 {
+			return Answer{Message: "Second", Done: true}
+		}
+		return Answer{Message: "First", Outcome: &Outcome{Decision: strings.Repeat("決", maxDecisionRunes), Open: long("開"), Sources: long("源")}}
+	})
+	b.answers(func(tn Turn) Answer { return Answer{Message: "Ok"} })
+	ctx := context.Background()
+	tk, err := a.eng.StartTalk(ctx, "key-B", "Pick a date")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first card may wait for B's answer before it is measured; either
+	// way it never goes, and A's second turn is told.
+	waitTalk(t, a, tk.ID, func(x store.Talk) bool { return x.Sent == 2 }, "A's second message")
+	waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent >= 1 }, "B's answer")
+	for _, s := range []*side{a, b} {
+		if cs := cards(t, s, tk.ID); len(cs) != 0 {
+			t.Fatalf("%s holds a card", s.id)
+		}
+	}
+	waitTalk(t, a, tk.ID, func(x store.Talk) bool {
+		n, _, _ := store.TalkOutboxWaiting(ctx, a.st.DB(), tk.ID)
+		return n == 0
+	}, "A's outbox empty")
+	a.mu.Lock()
+	second := a.turns[1]
+	a.mu.Unlock()
+	if !strings.Contains(second.Steer, "too long") {
+		t.Fatalf("A's agent was not told: %q", second.Steer)
+	}
+}
+
+// A card kept while the other side had not answered meets the guard again
+// when it is finally sent: a term added since holds it on its own, the Talk
+// goes on, and Send sends it as it would leave.
+func TestAKeptCardMeetsTheGuardWhenItIsSent(t *testing.T) {
+	a, b := pair(t)
+	a.answers(proposer("Launch with Pelican"))
+	b.answers(proposer("unused"))
+	b.mu.Lock()
+	b.down = true
+	b.mu.Unlock()
+	ctx := context.Background()
+	tk, err := a.eng.StartTalk(ctx, "key-B", "Pick a date")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTalk(t, a, tk.ID, func(x store.Talk) bool { return x.PendingOutcome != "" }, "the kept card")
+	a.use(Settings{NeverShare: []string{"pelican"}})
+	b.mu.Lock()
+	b.down = false
+	b.mu.Unlock()
+	at := waitTalk(t, a, tk.ID, func(x store.Talk) bool { return x.DraftOutcome != "" }, "the card held on its own")
+	if at.State == StateHeld || strings.Contains(strings.ToLower(at.DraftOutcome), "pelican") || at.PendingOutcome != "" {
+		t.Fatalf("A: %+v", at)
+	}
+	held := false
+	for _, n := range a.told() {
+		held = held || (n.Hold == HoldRedaction && strings.Contains(n.Body, "outcome card") && !strings.Contains(strings.ToLower(n.Body), "pelican"))
+	}
+	if !held {
+		t.Fatalf("A was told %+v", a.told())
+	}
+	waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent == 1 }, "B's answer: the Talk goes on")
+	if cs := cards(t, b, tk.ID); len(cs) != 0 {
+		t.Fatalf("B received the held card: %+v", cs)
+	}
+	if _, err := a.eng.SendHeld(ctx, tk.ID); err != nil {
+		t.Fatal(err)
+	}
+	bc := waitCards(t, b, tk.ID, func(cs []Card) bool { return len(cs) == 1 }, "the card sent from its hold")
+	if strings.Contains(strings.ToLower(bc[0].Outcome.Decision), "pelican") || !strings.Contains(bc[0].Outcome.Decision, redact.Placeholder(KindNeverShare)) {
+		t.Fatalf("B received %q", bc[0].Outcome.Decision)
 	}
 }
 
