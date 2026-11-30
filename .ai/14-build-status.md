@@ -79,6 +79,21 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-01 — 0.208.0: outcome cards in Talks, Fix beside master failed, a calmer sidebar and status bar
+
+A minor release. A Talk can end in an outcome card — the decision, open
+points, who does what and the sources — agreed only when both sides accept
+the same version, with Copy for Slack and Keep in 2nd Brain. Sessions on an
+added Claude Code subscription get the `caprock` MCP server. Beside *master
+failed* the Release section offers Fix (an agent on a new branch, never the
+default branch) or Re-run when GitHub gave a job no machine; its notes fold
+behind one row and its checks are drawn as one square per job. The sidebar's
+2nd Brain card is the graph and one number, private modules are buttons
+beside Settings, and the status bar's load figures are labelled groups at
+the right. Fixed: an answered permission dialog coming back after a restart,
+the plan's week reset wording, Gemini 4 Neon pricing, and `caprock join`
+with text that is not a key.
+
 ### 2026-11-30 — 0.207.0: 2nd Brain Cloud, ready server recommendations, a phone for a linked computer
 
 A minor release. 2nd Brain Cloud, the paid cloud service ($4 a month or
