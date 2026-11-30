@@ -425,8 +425,19 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   2026-11-28):
   - *Pair your phone with this server too*: the laptop asks the server's
     daemon for an ordinary phone pairing code (never a computer code, never
-    above the phone's role, offered during setup only) and draws its QR;
-    the phone lands in the server's device list, which the laptop shows.
+    above the phone's role) and draws its QR; the phone lands in the
+    server's device list, which the laptop shows. **Built 2026-11-30, and
+    not during setup only:** a card on every linked computer's page (a
+    ready server or any other) while the link is up, because the
+    caprock.dev/servers FAQ tells buyers *Pair the phone with the server as
+    well to follow the server's agents* (live since 2026-11-30), so it has
+    to work after setup too (owner). The server still refuses it unless the
+    request comes over the authenticated computer link from a computer
+    allowed there with the controller role — the highest a device has; its
+    own clients use Settings → Phone, and a phone of either role is refused
+    (`GET /v1/pair/phones`, `POST`/`DELETE /v1/pair/phones/code`;
+    [03-contracts.md § Who may connect](03-contracts.md),
+    `internal/api/pairphone.go`).
   - *Move the Telegram bot here*: the bot token crosses the link as Send
     secrets carries a value, the server starts polling, and the laptop stops
     polling and switches to *Send through <server>* (ADR-047, #1100) in the
@@ -439,7 +450,8 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
 - Tests: the readiness reads on fixtures of each file and command output;
   the sign-in path with a fake `claude` that prints a URL and waits for a
   code; nothing of the credential in any answer; the phone code is a phone
-  code with the phone's role and is refused outside setup; the bot move
+  code with the phone's role and is refused to anything but an allowed
+  computer of the controller role through its link; the bot move
   leaves exactly one poller, and a failed move leaves the laptop polling;
   *Update Caprock there* types and never presses Enter.
 

@@ -9,7 +9,7 @@
  */
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, noPhonesThere, test } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 const GiB = 2 ** 30
@@ -62,6 +62,7 @@ async function answerComputers(page: Page) {
     u.pathname = u.pathname.replace(/^\/v1\/m\/[^/]+/, '')
     return r.continue({ url: u.toString() })
   })
+  await noPhonesThere(page)
 }
 
 async function shoot(page: Page, name: string) {

@@ -598,7 +598,7 @@ export function BigStep({ n, title, children }: { n: number; title: string; chil
   )
 }
 
-function CodeView({
+export function CodeView({
   remote,
   address,
   code,

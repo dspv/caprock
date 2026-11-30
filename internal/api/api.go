@@ -900,6 +900,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/pair/lan", s.handleSetLAN)
 	m.HandleFunc("POST /v1/pair/remote", s.handleSetRemote)
 	m.HandleFunc("POST /v1/pair/send-link", s.handlePairSendLink)
+	// A phone code asked by the owner's other computer, through its link
+	// (OQ-33, pairphone.go): computer scope only, refused to everyone else.
+	m.HandleFunc("GET /v1/pair/phones", s.handlePhonesHere)
+	m.HandleFunc("POST /v1/pair/phones/code", s.handlePhoneCodeForComputer)
+	m.HandleFunc("DELETE /v1/pair/phones/code", s.handleClearPhoneCodeForComputer)
 	// A dev server on a phone (ADR-087, devshare.go): loopback only, on no
 	// device's allowlist.
 	m.HandleFunc("GET /v1/devshare", s.handleDevShares)

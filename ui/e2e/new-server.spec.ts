@@ -7,7 +7,7 @@
  * The script route and the join are answered at the page: nothing reaches
  * GitHub or a relay, and the shared stand's daemon makes no key.
  */
-import { expect, test } from './fixtures'
+import { expect, test, noPhonesThere } from './fixtures'
 
 const SRV = 'srv1000000000000000000000000000000000000000AB'
 const SCRIPT = [
@@ -53,6 +53,7 @@ for (const width of [1440, 390]) {
       if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 8, mem_total: 16 * 2 ** 30, mem_available: 12 * 2 ** 30 } }))
       return r.fulfill(json({ error: 'not in this test' }, 404))
     })
+    await noPhonesThere(page)
     await page.routeWebSocket(/\/v1\/m\//, () => {})
     await page.setViewportSize({ width, height: 900 })
     await app.open()

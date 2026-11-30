@@ -1750,6 +1750,11 @@ still on the screen included. Now:
   `PermissionRequest` replaces it; it is never stored. This is the screen
   reading the first paragraph ruled out as the *source* of a card; it stays
   the fallback, since the hook still names the call and who asks.
+  A dialog drawn before the last answer — a button, Telegram or a key typed
+  into the menu — is the one just answered, still on the screen until
+  Claude Code redraws after the key: a read finds a new dialog only when
+  `proceed?` was drawn after that answer (2026-11-30; on Windows the read
+  raced the redraw and brought an answered prompt back).
 
 ---
 

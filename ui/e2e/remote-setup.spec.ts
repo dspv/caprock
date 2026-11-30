@@ -17,7 +17,7 @@
  */
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test, noPhonesThere } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 const WIN = 'winPC1000000000000000000000000000000000000AB'
@@ -127,6 +127,7 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
     return r.continue({ url: u.toString() })
   })
   // Its live socket and the shell's terminal: accepted, quiet.
+  await noPhonesThere(page)
   await page.routeWebSocket(/\/v1\/m\//, () => {})
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()

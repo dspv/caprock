@@ -38,6 +38,8 @@ var computerMayAlso = map[string]bool{
 	"GET /v1/projects/{id}/cleanup": true, "POST /v1/projects/{id}/cleanup": true, "POST /v1/projects/{id}/cleanup/restore": true,
 	"GET /v1/projects/scan": true, "POST /v1/projects/merge": true, "POST /v1/projects/{id}/split": true,
 	"POST /v1/secrets/receive": true,
+	// A phone code asked from the owner's other computer (OQ-33).
+	"GET /v1/pair/phones": true, "POST /v1/pair/phones/code": true, "DELETE /v1/pair/phones/code": true,
 	// Git and forge sign-ins the owner's other computer brought (ADR-113).
 	"POST /v1/setup/carry": true, "POST /v1/setup/carry/remove": true,
 	// One 2nd Brain across the owner's computers: the home's round (ADR-118).

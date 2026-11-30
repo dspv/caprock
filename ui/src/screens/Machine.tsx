@@ -34,6 +34,7 @@ import { basename, fmtAgo } from '@/lib/format'
 import { Empty, Skeleton } from '@/components/ui'
 import { RemoteSetup } from '@/components/RemoteSetup'
 import { SendSecrets } from '@/components/SendSecrets'
+import { PairPhoneThere } from '@/components/PairPhoneThere'
 
 export function MachineScreen({ id, session, tab, joined }: { id: string; session?: string; tab?: string; joined?: boolean }) {
   const list = useMachines()
@@ -133,6 +134,8 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
       {st.online && <RemoteSetup m={m} />}
       {/* Keys copied there on a click, through the link (ADR-107, #1095). */}
       {st.online && <SendSecrets m={m} />}
+      {/* A phone code asked from it through the link, its QR drawn here (OQ-33). */}
+      {st.online && <PairPhoneThere m={m} />}
       {!failure?.status && look.detail && look.tone !== 'ok' && look.tone !== 'muted' && <p className="text-[13px] text-fg-muted">{look.detail}</p>}
       {sessions.error && (
         <p role="alert" className="text-[13px] text-danger" data-machine-error={failure?.status ?? 'error'} title={failure?.error}>

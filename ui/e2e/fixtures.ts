@@ -79,6 +79,20 @@ export class App {
  * ends is turned into a shell by the app (AppShell's exit handling), so close
  * the page first, or stop that shell too (`shellIds` before and after).
  */
+/**
+ * A linked computer with no phone paired and no phone code live, for a spec
+ * that opens a computer's page (its *Pair your phone with it too* card asks
+ * `/v1/m/<id>/v1/pair/phones`, OQ-33). Registered after the spec's own
+ * `/v1/m/` catch-all, so it answers first.
+ */
+export async function noPhonesThere(page: Page): Promise<void> {
+  await page.route(/\/v1\/m\/[^/]+\/v1\/pair\/phones$/, (r) => r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ devices: [], remote: { enabled: true, status: 'online', phones: 0, relay: 'wss://relay.invalid', app: 'https://m.caprock.dev', link: 'https://m.caprock.dev/#/r/host' } }),
+  }))
+}
+
 export async function stopAgent(daemonURL: string, id: string): Promise<void> {
   await fetch(`${daemonURL}/v1/agents/${id}/signal`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }),

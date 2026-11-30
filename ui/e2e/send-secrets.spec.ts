@@ -12,7 +12,7 @@
  */
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test, noPhonesThere } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 
@@ -69,6 +69,7 @@ test('Keys go to a linked computer on Send only, by name', async ({ app, page })
     if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 16, mem_total: 32 * 2 ** 30, mem_available: 18 * 2 ** 30 } }))
     return r.fulfill(json({ error: 'not in this test' }, 404))
   })
+  await noPhonesThere(page)
   await page.routeWebSocket(/\/v1\/m\//, () => {})
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()

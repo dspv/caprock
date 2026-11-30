@@ -554,6 +554,29 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`GET /v1/secrets/received`** (loopback only) answers `{arrivals:
     [{from_id, from, names, at}]}`, newest first: `from_id` the sending
     computer's device id here, `at` unix ms.
+- **A phone code from a linked computer** (OQ-33 in `26-server.md`,
+  `internal/api/pairphone.go`). The owner's laptop asks a computer it
+  reaches, through `/v1/m/{id}/…`, for an ordinary phone code there, and
+  draws its QR; the phone pairs with that computer through its relay. All
+  three routes are on the computer allowlist and refused (`403`) without a
+  paired device of kind `machine`, allowed (not pending), with the
+  controller role — this machine's own clients (they use `POST
+  /v1/pair/code`) and every phone included.
+  - **`GET /v1/pair/phones`** answers `{devices, code?, code_role?,
+    expires_in_sec?, remote?}`: the phones paired there (kind phone only,
+    never a computer or a person), the live code only when it pairs a
+    phone, and `remote` as `GET /v1/pair/state` has it, its `link`
+    carrying that code. `409` without network access.
+  - **`POST /v1/pair/phones/code`** `{role: "viewer"|"controller"}` (no
+    body is a viewer) issues a phone code — never a computer's, whatever
+    the body says — and answers `{code, role, expires_in_sec, remote}`.
+    `400` for any other role; `409` while access from anywhere is off
+    there (nothing is turned on) or a computer's or a person's code is
+    live there (it is never replaced). Logged with the asking computer.
+  - **`DELETE /v1/pair/phones/code`** withdraws the live code when it is a
+    phone's and answers `{cleared}`; a computer's or a person's stays.
+  - A Caprock from before answers `404`, and the laptop says *update
+    Caprock there first*.
 - **Bringing sign-ins** (ADR-113, `internal/api/carry.go`,
   `internal/daemon/carry.go`, `internal/carry`). This machine's Git name and
   email and its GitHub and GitLab CLIs' sign-ins, brought to a computer
