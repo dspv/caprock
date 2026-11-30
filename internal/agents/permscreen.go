@@ -105,6 +105,16 @@ func (a *Agent) watchPermScreen(chunk []byte) {
 	if w.scan == nil {
 		return
 	}
+	// After a reattach the pty-host first replays the screen as it was. A
+	// dialog in that replay was drawn before this daemon: one answered before
+	// a crash (still on the screen until Claude Code redraws), or one restored
+	// from the store (restorePermission). Neither is new, so the replay counts
+	// as seen. Without this, a crash right after an answer brought the
+	// answered dialog back as a card (TestOwnedSessionSurvivesDaemonRestart,
+	// 2026-11-30).
+	if time.Now().UnixNano() < a.quietUntil {
+		w.answeredAt.Store(a.ring.r.Total())
+	}
 	hint := bytes.Contains(chunk, permHint)
 	if !hint && len(w.tail) > 0 {
 		joined := append(append([]byte(nil), w.tail...), chunk[:min(len(chunk), len(permHint))]...)
