@@ -144,7 +144,7 @@ export function BrainCloudStrip({ now = Date.now() }: { now?: number }) {
           role="region"
           label="2nd Brain Cloud"
           title={<>Your agents learned <Fig>{fmt(n)}</Fig> things. Keep them safe.</>}
-          line={<>They live on one disk today. 30 days of encrypted copies, every computer in sync: <b className="font-semibold text-fg">${BRAIN_CLOUD_PRICE.year / 12} a month</b>, billed yearly.</>}
+          line={<>They live on one disk today. 30 days of encrypted copies, every computer in sync, <b className="font-semibold text-fg">from ${BRAIN_CLOUD_PRICE.year / 12} a month</b>.</>}
           actions={<>
             <BannerButton onClick={() => setOpen(true)} data-brain-cloud-open>Details and price…</BannerButton>
             <BannerButton kind="ghost" onClick={() => markAnswered('brain-cloud-later', now)} title="Ask again in two weeks" data-brain-cloud-later>Remind me later</BannerButton>
@@ -268,7 +268,14 @@ export function BrainCloudDialog({ memories, backupOn = false, onClose }: { memo
           <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
         </span>
       )}
-      footer={<span className="text-fg-muted" data-brain-cloud-sends>End-to-end encrypted: your key never leaves this {thisOne()}; caprock.dev keeps only ciphertext, its size and time. Stripe knows your email for billing. The backup server only checks that a subscription is paid; it never records which backups it belongs to. Sync and cloud copies work while you&apos;re subscribed. If you cancel, your copies stay in the cloud for at least 30 days.</span>}
+      footer={
+        <ul className="m-0 list-disc space-y-0.5 pl-4 text-fg-muted" data-brain-cloud-sends>
+          <li>Encrypted on this {thisOne()}; the key never leaves it.</li>
+          <li>caprock.dev keeps only ciphertext and never links it to your payment.</li>
+          <li>Stripe knows your email, for billing only.</li>
+          <li>Cancel any time; your copies stay at least 30 days.</li>
+        </ul>
+      }
     >
       {co.phase === 'waiting' && (
         <p className="m-0 rounded-[10px] border border-accent/45 bg-accent/[0.06] px-3 py-2 text-[13px] text-fg" data-brain-cloud-waiting role="status">
