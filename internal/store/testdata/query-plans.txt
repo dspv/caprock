@@ -1546,7 +1546,7 @@ SELECT turns, tool_calls, files_touched, tokens_in, tokens_out, cache_read, cach
     SEARCH session_stats USING INDEX sqlite_autoindex_session_stats_1 (session_id=?)
 
 ## store.GetTalk
-SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at FROM talks WHERE id = ?
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks WHERE id = ?
     SEARCH talks USING INDEX sqlite_autoindex_talks_1 (id=?)
 
 ## store.GetTalkEnvelope
@@ -1702,7 +1702,7 @@ UPDATE projects SET archived_at = NULL WHERE root = ?
 INSERT INTO saved_prompts (kind, name, text, project_id, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 
 ## store.InsertTalk
-INSERT INTO talks (id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+INSERT INTO talks (id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 
 ## store.InsertTalkEnvelope
 INSERT INTO talk_envelopes (talk, side, seq, kind, hash, raw, how, caught, cost_usd, at, delivered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
@@ -1965,7 +1965,7 @@ SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), C
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListTalks
-SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at FROM talks ORDER BY updated_at DESC, id LIMIT ?
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks ORDER BY updated_at DESC, id LIMIT ?
     SCAN talks USING INDEX idx_talks_updated
     USE TEMP B-TREE FOR LAST TERM OF ORDER BY
 
@@ -2618,7 +2618,7 @@ UPDATE compaction_stats SET model = ?, post_tokens = ?, warm = ?, est_cost_usd =
 INSERT INTO pending_permissions(session_id, prompt_id, tool, detail, always, since, input, tool_use_id, agent_id, agent_type) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, prompt_id) DO UPDATE SET tool = excluded.tool, detail = excluded.detail, always = excluded.always, since = excluded.since, input = excluded.input, tool_use_id = excluded.tool_use_id, agent_id = excluded.agent_id, agent_type = excluded.agent_type
 
 ## store.SaveTalk
-UPDATE talks SET person_name = ?, goal = ?, state = ?, hold = ?, ended_by = ?, brief = ?, agent = ?, model = ?, max_messages = ?, max_usd = ?, sent = ?, cost_usd = ?, their_cost_usd = ?, draft = ?, draft_redacted = ?, draft_caught = ?, draft_done = ?, note = ?, steer = ?, last_error = ?, updated_at = ? WHERE id = ?
+UPDATE talks SET person_name = ?, goal = ?, state = ?, hold = ?, ended_by = ?, brief = ?, agent = ?, model = ?, max_messages = ?, max_usd = ?, sent = ?, cost_usd = ?, their_cost_usd = ?, draft = ?, draft_redacted = ?, draft_caught = ?, draft_done = ?, note = ?, steer = ?, last_error = ?, updated_at = ?, draft_outcome = ?, their_caps = ?, pending_outcome = ? WHERE id = ?
     SEARCH talks USING INDEX sqlite_autoindex_talks_1 (id=?)
 
 ## store.ScrubBrainSecrets
@@ -3073,11 +3073,11 @@ SELECT COUNT(*), MAX(last_error) FROM talk_outbox WHERE talk = ?
     SEARCH talk_outbox USING INDEX sqlite_autoindex_talk_outbox_1 (talk=?)
 
 ## store.TalksWith
-SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at FROM talks WHERE person = ? AND state IN (?,?,?,?)
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks WHERE person = ? AND state IN (?,?,?,?)
     SEARCH talks USING INDEX idx_talks_person (person=? AND state=?)
 
 ## store.TalksWith
-SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at FROM talks WHERE person = ? AND state IN (?,?,?,?,?)
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks WHERE person = ? AND state IN (?,?,?,?,?)
     SEARCH talks USING INDEX idx_talks_person (person=? AND state=?)
 
 ## store.TaskSessions
