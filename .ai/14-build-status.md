@@ -79,6 +79,22 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-11-30 — 0.207.0: 2nd Brain Cloud, ready server recommendations, a phone for a linked computer
+
+A minor release. 2nd Brain Cloud, the paid cloud service ($4 a month or
+$36 a year), keeps 30 days of daily copies of 2nd Brain and syncs it between
+the user's computers, encrypted on the machine under a recovery key that
+never leaves it; caprock.dev keeps only ciphertext and checks a paid
+subscription by a token's hash, keeps the copies at least 30 and at most 90
+days after a subscription ends, and Delete from the cloud removes every copy
+(ADR-119). Get a ready server recommends a size from this Mac's last week,
+and an overloaded Mac gets a banner whose *Details and price…* opens a short
+dialog (ADR-114). A phone can be paired with a linked computer from that
+computer's page. An answered permission card no longer flashes back, a
+dialog with no hook gets its card from the screen, a computer's sessions fold
+in the sidebar, and the 2nd Brain card, the resources panel and the settings
+menu read without cut words.
+
 ### 2026-11-29 — 0.206.1: the phone chat follows a long reply, limits land on Claude
 
 A patch release. The chat follows a long reply to its last line again: in
