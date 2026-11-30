@@ -13,6 +13,7 @@ import (
 
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/peers"
+	"github.com/dspv/caprock/internal/remote"
 )
 
 // Join keys from a terminal (ADR-108).
@@ -49,6 +50,11 @@ func joinCmd() *cobra.Command {
 			}
 			if key == "" {
 				return errors.New("no key: run `caprock join <key>` with the key the other computer shows")
+			}
+			// Text that is no key is refused here, before "Joining…" says a
+			// relay is being reached: nothing is switched on for it.
+			if _, err := remote.ParseJoinKey(key); err != nil {
+				return fmt.Errorf("could not join: %w", err)
 			}
 			rt, err := runningDaemon()
 			if err != nil {

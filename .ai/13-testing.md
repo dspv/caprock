@@ -346,11 +346,40 @@ tests that pass by skipping the interesting case.
 | Unit                       | `go test ./...`                | `make test`, CI on 3 OSes          |
 | Race detector              | `make pr-check`                | Before a PR, changed packages only |
 | Smoke (real daemon)        | `go test -tags smoke ./...`    | `make smoke`, `make check`         |
+| Join with a key            | `make smoke` (below)           | CI, its own step on 3 OSes         |
 | PTY spike (real processes) | `go test -tags ptyspike ./...` | CI, informational job              |
 | UI                         | `npm test` in `ui/`            | `make test`, CI                    |
 | Everything (the gate)      | `make check`                   | Locally before every push          |
 | Query plans                | `make plans`                   | CI, Ubuntu leg of the go job       |
 | Performance budgets        | `bench/run-macos.sh` (per OS)  | By hand, on a quiet machine; WP-16 |
+
+The join check is how a new computer joining with one key (ADR-108) is
+proved on Windows without a person at a Windows PC. The go job runs it as
+its own step, *join a new computer with a key*, on every pull request that
+touches code, on Ubuntu, macOS and the Windows `checks` shard, before the
+rest of the smoke (which skips it). `internal/smoke/join_key_test.go` starts
+a relay on loopback and two real daemons, each with its own throwaway home,
+data directory and, on Windows, `APPDATA` and `LOCALAPPDATA`; neither has
+a fake `claude` built for it, and the new computer starts with access from
+anywhere off and no relay chosen. It then runs the built `caprock` binary
+and checks:
+
+- **Not a key:** text that is no key is refused before anything is switched
+  on, and `caprock join` does not claim to be joining.
+- **The join:** `caprock join <key>` succeeds and says what it did and what
+  is next; the main computer lists the new one, online, with no Allow
+  pressed.
+- **Refusals:** the spent key and an expired one are refused, each saying
+  to make a new key; a key with a mistyped secret is refused by the
+  computer that made it, which says it did not accept it. An expired key is
+  stood in for by a withdrawn one, which ends the rendezvous the same way.
+- **No leak:** no key, and no secret inside one, appears in either daemon's
+  log, in any `caprock join` output, or in any file under either home or
+  data directory.
+
+It took 3–5 seconds on a Mac (2026-11-30), plus building `caprock`. What it cannot prove: two real computers on
+two networks, the hosted relay, and an installer run (winget, PowerShell
+execution policy, the firewall), which stay manual.
 
 The query plan check keeps every statement on its index. CI's Ubuntu leg
 records each statement its `go test` runs, outside test files, then explains
