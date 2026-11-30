@@ -7191,9 +7191,12 @@ switch off, or no payment links; `400` a period other than month or year;
   {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is exactly `1`.
   Each upload prunes the account to the newest backup of each of its 30
   most recent days. An account is *readable* while a paid token is
-  presented, or a paid request touched it in the last 30 days, or its
-  newest backup is under 30 days old; one that is not is deleted on its
-  next request and by a daily sweep.
+  presented, or until 30 days after the later of its last paid request and
+  the period that request paid for, or while its newest backup is under 30
+  days old; one that is not is deleted on its next request and by a daily
+  sweep. Deleting is only on certainty: when the site cannot read whether a
+  subscription is paid it answers `503 {error: "try_again"}` and deletes
+  nothing (owner, 2026-11-30).
 
 ### 2nd Brain Cloud
 

@@ -489,3 +489,20 @@ func TestServiceSaysWhenTheServerIsOff(t *testing.T) {
 		t.Fatal("turning on again changed the key")
 	}
 }
+
+// The site answers 503 try_again when it cannot read whether a subscription
+// is paid (owner, 2026-11-30: deleting must be safe). That is a moment's
+// trouble, never "not subscribed".
+func TestTryAgainIsNotNotSubscribed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, `{"error":"try_again"}`)
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL + "/api/brain-backup"}
+	d := Derived{Account: strings.Repeat("a", 32), Auth: strings.Repeat("b", 64)}
+	_, err := c.List(context.Background(), d, strings.Repeat("c", 64))
+	if err == nil || errors.Is(err, ErrNotSubscribed) || errors.Is(err, ErrNotOpen) || !strings.Contains(err.Error(), "could not check the subscription") {
+		t.Fatalf("err = %v", err)
+	}
+}

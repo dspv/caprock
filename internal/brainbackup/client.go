@@ -132,6 +132,10 @@ func (c *Client) send(ctx context.Context, d Derived, sub, method, url string, o
 	switch {
 	case resp.StatusCode == http.StatusServiceUnavailable && e.Error == "not_enabled":
 		return nil, ErrNotOpen
+	case resp.StatusCode == http.StatusServiceUnavailable && e.Error == "try_again":
+		// caprock.dev could not check the subscription just now; it deletes
+		// and refuses nothing on doubt, and the next round tries again.
+		return nil, errors.New("caprock.dev could not check the subscription just now; the next try is in a few minutes")
 	case resp.StatusCode == http.StatusPaymentRequired:
 		return nil, ErrNotSubscribed
 	case resp.StatusCode == http.StatusNotFound && one:
