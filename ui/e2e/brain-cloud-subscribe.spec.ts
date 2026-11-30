@@ -31,7 +31,7 @@ test('Subscribe opens the payment link, waits, and turns 2nd Brain Cloud on', as
   const dialog = page.getByRole('dialog', { name: '2nd Brain Cloud' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('it never records which backups it belongs to')
-  await expect(dialog).toContainText('If you stop paying, your copies stay in the cloud for 6 months, then are deleted from the cloud only.')
+  await expect(dialog).toContainText('If it ends, sync stops and the cloud copies are kept for at least 30 days, then deleted from the cloud only.')
   await dialog.getByRole('button', { name: 'Subscribe · $36 a year' }).click()
   await expect(dialog.locator('[data-brain-cloud-waiting]')).toBeVisible()
 

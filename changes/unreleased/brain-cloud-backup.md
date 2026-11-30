@@ -21,9 +21,10 @@ kind: Added
   the key uses the same subscription. Sessions, prose and Obsidian notes
   are never in it. *Restore 2nd Brain from the cloud* takes the key on
   another computer, lists the backups and merges one in or replaces the
-  brain there, after saving a local copy first. If you stop paying, your
-  copies stay in the cloud for 6 months, restorable all that time, and
-  Settings shows until which date; then they are deleted from the cloud
-  only, and your computers keep all of 2nd Brain. Uploads and sync need
-  an active subscription. *Delete from the cloud* removes every
+  brain there, after saving a local copy first. To keep your copies in the
+  cloud and the sync between computers, the subscription must stay paid.
+  If it ends, sync stops and the cloud copies are kept for at least 30
+  days (at most 90), restorable all that time, with Settings showing the
+  30-day date; then they are deleted from the cloud only, and your
+  computers keep all of 2nd Brain. *Delete from the cloud* removes every
   copy (ADR-119).

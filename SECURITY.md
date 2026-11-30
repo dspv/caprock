@@ -71,9 +71,9 @@ until you enable it, and each contacts exactly one host:
   token derived from the same key: no email, no login, nothing that names
   you. Sessions, prose and Obsidian notes are never in it. Without the
   recovery key nobody, Caprock included, can read or restore it, and a
-  lost key cannot be reset. Copies stay readable 6 months (180 days) after
-  a subscription ends and are then deleted from the cloud only (your
-  computers keep all of 2nd Brain); *Delete from the cloud* removes
+  lost key cannot be reset. If the subscription ends, sync stops and the
+  copies stay readable at least 30 days and at most 90 days, then are
+  deleted from the cloud only (your computers keep all of 2nd Brain); *Delete from the cloud* removes
   every copy at any time ([ADR-119](.ai/08-decisions.md)).
 - **The voice model** (the desktop app on Windows and Linux) is downloaded
   from `huggingface.co` only when you press **Download voice model** in

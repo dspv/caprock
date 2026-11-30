@@ -79,8 +79,17 @@ type CloudSub struct {
 	CurrentPeriodEnd  int64  `json:"current_period_end"` // unix seconds, 0 unknown
 	CancelAtPeriodEnd bool   `json:"cancel_at_period_end"`
 	EndedAt           int64  `json:"ended_at"`
-	RestoreUntil      int64  `json:"restore_until"`
+	// RestoreUntil is the server's real date, ended_at + 90 days; users are
+	// promised RestorePromisedUntil, ended_at + 30 days (ADR-119, amended
+	// 2026-11-30: promise the minimum).
+	RestoreUntil         int64 `json:"restore_until"`
+	RestorePromisedUntil int64 `json:"restore_promised_until"`
 }
+
+// PromiseAfterEnd is how long after a subscription ends users are promised
+// their cloud copies stay restorable: at least 30 days. The server keeps
+// them up to 90 (caprock-web functions/_lib/braincloud.ts).
+const PromiseAfterEnd = 30 * 24 * time.Hour
 
 // CloudAnswer is GET /api/brain-cloud/status.
 type CloudAnswer struct {
@@ -115,11 +124,13 @@ type CloudView struct {
 	Period string `json:"period,omitempty"`
 	// RenewsAt is the end of the paid period, unix seconds: the renewal
 	// date, or the last day when CancelAtPeriodEnd.
-	RenewsAt          int64  `json:"renews_at,omitempty"`
-	CancelAtPeriodEnd bool   `json:"cancel_at_period_end,omitempty"`
-	EndedAt           int64  `json:"ended_at,omitempty"`
-	RestoreUntil      int64  `json:"restore_until,omitempty"`
-	ManageURL         string `json:"manage_url,omitempty"`
+	RenewsAt          int64 `json:"renews_at,omitempty"`
+	CancelAtPeriodEnd bool  `json:"cancel_at_period_end,omitempty"`
+	EndedAt           int64 `json:"ended_at,omitempty"`
+	RestoreUntil      int64 `json:"restore_until,omitempty"`
+	// RestorePromisedUntil is the date the app shows: ended_at + 30 days.
+	RestorePromisedUntil int64  `json:"restore_promised_until,omitempty"`
+	ManageURL            string `json:"manage_url,omitempty"`
 	// OnSale says the site has payment links to open.
 	OnSale    bool  `json:"on_sale"`
 	HasToken  bool  `json:"has_token"`
@@ -185,7 +196,10 @@ func (s *Service) cloudView(st state, hasToken bool) CloudView {
 	if c.Sub != nil {
 		v.Active, v.Status, v.Period = c.Sub.Active, c.Sub.Status, c.Sub.Period
 		v.RenewsAt, v.CancelAtPeriodEnd = c.Sub.CurrentPeriodEnd, c.Sub.CancelAtPeriodEnd
-		v.EndedAt, v.RestoreUntil = c.Sub.EndedAt, c.Sub.RestoreUntil
+		v.EndedAt, v.RestoreUntil, v.RestorePromisedUntil = c.Sub.EndedAt, c.Sub.RestoreUntil, c.Sub.RestorePromisedUntil
+		if v.RestorePromisedUntil == 0 && v.EndedAt > 0 {
+			v.RestorePromisedUntil = v.EndedAt + int64(PromiseAfterEnd/time.Second)
+		}
 	}
 	v.Waiting = !v.Active && c.WaitingAt > 0 && s.now().Sub(time.UnixMilli(c.WaitingAt)) < WaitFor
 	return v

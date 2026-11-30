@@ -2051,8 +2051,10 @@ export interface BrainCloudStatus {
   renews_at?: number
   cancel_at_period_end?: boolean
   ended_at?: number
-  /** Copies can be restored until then, unix seconds, after it ended: ended_at + 180 days (6 months); then they are deleted from the cloud only. */
+  /** The server's real date, unix seconds: ended_at + 90 days, then the copies are deleted from the cloud only. Never shown: users are promised restore_promised_until. */
   restore_until?: number
+  /** The date the app shows, unix seconds: ended_at + 30 days, the minimum promised (ADR-119, amended 2026-11-30). */
+  restore_promised_until?: number
   /** Stripe's customer portal, when the site has one. */
   manage_url?: string
   on_sale: boolean
