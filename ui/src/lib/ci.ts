@@ -318,14 +318,19 @@ export function jobNodes(runs: CIRun[], now: number): PipeNode[] {
   })))
 }
 
+/** One PR check's state as every CI view draws it; a pending one runs once its run says so. */
+export function checkTone(c: Pick<PRCheck, 'state' | 'status' | 'no_runner'>): CITone {
+  return c.state === 'pass' ? 'pass' : c.state === 'fail' ? (c.no_runner ? 'norunner' : 'fail') : c.state === 'skipped' ? 'skipped'
+    : c.status === 'in_progress' ? 'running' : 'queued'
+}
+
 /** The circles of a PR's checks, in the order they started; a pending one runs once its run says so.
  *  With the PR's runs read, each Actions check carries its job's OS and the step it failed at. */
 export function checkNodes(items: PRCheck[], now: number, runs?: CIRun[]): PipeNode[] {
   const jobs = new Map<number, CIJob>()
   for (const r of runs ?? []) for (const j of r.jobs) jobs.set(j.id, j)
   return startOrder(items, (c) => c.started_at).map((c, i) => {
-    const tone: CITone = c.state === 'pass' ? 'pass' : c.state === 'fail' ? (c.no_runner ? 'norunner' : 'fail') : c.state === 'skipped' ? 'skipped'
-      : c.status === 'in_progress' ? 'running' : 'queued'
+    const tone = checkTone(c)
     const ms = c.started_at ? Math.max(0, (c.completed_at || (tone === 'running' ? now : 0)) - c.started_at) : undefined
     const job = c.job_id ? jobs.get(c.job_id) : undefined
     const step = job && tone === 'fail' ? keyStep(job)?.name : undefined

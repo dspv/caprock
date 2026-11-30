@@ -28,7 +28,7 @@
  */
 import type { CIState, ReleaseCI, WorkRepo } from './api'
 import type { BranchPR } from './branches'
-import { checkCounts } from './ci'
+import { checkCounts, checkTone, ciTone, type CITone } from './ci'
 import type { PullRequest } from './github'
 import type { JourneyPillStep } from './journey'
 import { AGENT_COST_NOTE, costText, type BoardCard, type BoardRelease } from './prboard'
@@ -91,6 +91,18 @@ export interface PRChecksRead {
   total: number
   /** The failed checks' names, at most three. */
   failed?: string[]
+  /** Every check in the order GitHub lists them, for the squares beside the words (CheckSquares). */
+  jobs?: CheckSquare[]
+}
+
+/**
+ * One check job as a square beside the release's words (owner, 2026-11-30,
+ * translated: "status squares like a progress bar for the checks"): its name
+ * and state, in the jobs' own order so a square never moves as they finish.
+ */
+export interface CheckSquare {
+  name: string
+  state: CITone
 }
 
 const CHECKS_STATE: Record<PullRequest['checks']['state'], PRChecksRead['state']> = { pending: 'running', fail: 'fail', pass: 'pass', none: 'none', no_runner: 'no_runner' }
@@ -105,7 +117,8 @@ export function checksRead(number: number, checks: PullRequest['checks'] | undef
   if (!checks || !state) return undefined
   const c = checkCounts(checks.items)
   const failed = checks.items.filter((x) => x.state === 'fail').map((x) => x.name).slice(0, 3)
-  return { number, state, done: c.total - c.running - c.queued, total: c.total, ...(failed.length ? { failed } : {}) }
+  const jobs = checks.items.map((x): CheckSquare => ({ name: x.name, state: checkTone(x) }))
+  return { number, state, done: c.total - c.running - c.queued, total: c.total, ...(failed.length ? { failed } : {}), ...(jobs.length ? { jobs } : {}) }
 }
 
 /** "v0.126.0" → "0.126.0"; undefined for a tag that is not x.y.z. */
@@ -533,6 +546,25 @@ export interface StageWords {
   title?: string
   /** The strip beside the dots says the detail alone, the heading above naming the version (*master checks running · 12 of 17*): the lead with it was cut at the cockpit's width. */
   detailOnly?: boolean
+  /**
+   * The checks the detail counts, one square each (owner, 2026-11-30): the
+   * strip draws *master checks* or *#1080 checks*, the squares, then *19/20*
+   * in place of the detail's words, which stay its hover and its name.
+   */
+  checks?: StageChecks
+}
+
+/** The checks behind *master checks running · 19 of 20* or *#1080 checks running · 6 of 16*, as squares. */
+export interface StageChecks {
+  /**
+   * The words before the squares: *master checks*, *#1080 checks*; *master
+   * failed* when they failed — *master checks failed* clipped three of twenty
+   * squares at the cockpit's 324px.
+   */
+  lead: string
+  jobs: CheckSquare[]
+  done: number
+  total: number
 }
 
 /** The OS groups in the order the hover names them. */
@@ -570,6 +602,8 @@ export interface MainChecks {
   total: number
   /** The failed jobs' names, at most three. */
   failed: string[]
+  /** Every job, run by run in the order listed, for the squares beside the words. */
+  jobs: CheckSquare[]
   /** The commit, short. */
   sha?: string
 }
@@ -592,7 +626,7 @@ export function mainChecks(ci: CIState | undefined, o: { branch?: string; since?
   return {
     branch: o.branch || ci.branch || 'the default branch', state: ci.state,
     done: jobs.filter((j) => j.status === 'completed').length, total: jobs.length,
-    failed: failed.slice(0, 3), sha: ci.head_sha ? ci.head_sha.slice(0, 7) : undefined,
+    failed: failed.slice(0, 3), jobs: jobs.map((j) => ({ name: j.name, state: ciTone(j) })), sha: ci.head_sha ? ci.head_sha.slice(0, 7) : undefined,
   }
 }
 
@@ -657,7 +691,9 @@ export function stageWords(s: ReleaseStatus, strip: readonly StripStage[], o: { 
           // The version alone leads the folded line: *Ready to release
           // 0.190.1* left no room for the checks at the cockpit's width.
           const m = mainWords(o.main, vv)
-          return { ...say(o.main.state === 'fail' ? 'fail' : 'waiting', 'Ready to release', v ?? 'Next release', m.detail, m.title), detailOnly: true }
+          const jobs = o.main.jobs
+          const checks = jobs.length ? { checks: { lead: o.main.state === 'fail' ? `${o.main.branch} failed` : `${o.main.branch} checks`, jobs, done: o.main.done, total: o.main.total } } : {}
+          return { ...say(o.main.state === 'fail' ? 'fail' : 'waiting', 'Ready to release', v ?? 'Next release', m.detail, m.title), detailOnly: true, ...checks }
         }
         return say('idle', 'Ready to release', ready, 'not started',
           `Nothing is running. The changes are merged; ${vv} starts when someone opens its release pull request (a title like “chore(release): ${v ?? 'x.y.z'}”).`)
@@ -679,7 +715,10 @@ export function stageWords(s: ReleaseStatus, strip: readonly StripStage[], o: { 
         const names = WORDS_OS.filter((w) => os.some((y) => y.os === w.os)).map((w) => w.label).join(', ')
         const passed = os.filter((y) => y.state === 'pass').length
         const sys = os.length ? `\n${passed} of ${os.length} ${os.length === 1 ? 'system' : 'systems'} (${names}) passed.` : ''
-        if (read?.total) return say('active', 'Releasing', releasing, `#${n} checks running · ${read.done} of ${read.total}`, `Release pull request ${ci.title}${sys}`)
+        if (read?.total) {
+          const w = say('active', 'Releasing', releasing, `#${n} checks running · ${read.done} of ${read.total}`, `Release pull request ${ci.title}${sys}`)
+          return read.jobs?.length ? { ...w, checks: { lead: `#${n} checks`, jobs: read.jobs, done: read.done, total: read.total } } : w
+        }
         if (!os.length) return say('active', 'Releasing', releasing, 'checks running', `Release pull request ${ci.title}`)
         // Owner, 2026-11-19: a bare *CI 1/3* read like a count of checks; it counts operating systems.
         const title = `Release pull request #${n}: ${passed} of ${os.length} ${os.length === 1 ? 'system' : 'systems'} (${names}) passed${passed < os.length ? '; the rest are running' : ''}.`

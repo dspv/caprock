@@ -475,7 +475,8 @@ test('the unfolded Release section keeps its stepper on one row and inside the e
   const os = [{ os: 'linux', state: 'pass', checks: 4 }, { os: 'macos', state: 'running', checks: 4 }, { os: 'windows', state: 'running', checks: 4 }]
   const cases = [
     // Its own checks counted, as the CI section counts them (#1082): RUNNING is 8 done of 11.
-    { name: 'release-pr', words: /^#942 checks running · 8 of 11$/,
+    // The sentence for a screen reader, then the words and count beside the squares (2026-11-30).
+    { name: 'release-pr', words: /^#942 checks running · 8 of 11#942 checks8\/11$/,
       stats: statsOf([pr(942, 'chore(release): 0.183.0', 'open'), pr(940, 'feat: a batch', 'merged', 1_800_000)], [{ ...card(942, 'open', 'running'), os }, card(940, 'merged')], [rel('v0.182.4', 86_400_000, 23)]) },
     { name: 'waiting', words: /^Waiting for #941 · ready to merge$/,
       stats: statsOf([pr(941, 'feat: the next batch with a title long enough to fill the line', 'open')], [card(941, 'ready', 'pass')], [rel('v0.182.4', 86_400_000, 23)]), onPR: true },
@@ -511,6 +512,8 @@ test('the unfolded Release section keeps its stepper on one row and inside the e
   })
   await page.addInitScript(() => {
     localStorage.setItem('caprock.app.cockpit-looks', JSON.stringify({ ci: 'compact', release: 'full', changes: 'compact', processes: 'compact', tasks: 'compact', now: 'compact', tools: 'compact' }))
+    // The notes opened (folded by default since 2026-11-30): the kinds' rows are measured below.
+    localStorage.setItem('caprock.panel.folds', JSON.stringify(['release-notes-shown']))
   })
   await app.open()
   const alpha = app.session('alpha')
@@ -586,6 +589,127 @@ test('the unfolded Release section keeps its stepper on one row and inside the e
       if (shotsDir) await inspector.locator('[data-section-frame="release"]').screenshot({ path: path.join(shotsDir, `release-dots-${k.name}-${w}.png`) })
     }
   }
+})
+
+// Owner, 2026-11-30 (translated): "status squares like a progress bar for the
+// checks" and "collapse Added/Changed/Fixed under one toggle". Master's checks
+// after a merge, one square a job on one row with the count kept at every
+// width, the notes folded until opened; photographed light and dark.
+test('the checks as squares on one row, the count kept; the notes behind one fold', async ({ app, page }) => {
+  test.setTimeout(90_000)
+  const NAMES = ['lint', 'vet', 'docs', 'ui typecheck', 'ui test', 'e2e (headless shell)', 'smoke', 'go (ubuntu-latest)', 'go (macos-latest)', 'go (windows-latest)',
+    'race (ubuntu-latest)', 'race (macos-latest)', 'race (windows-latest)', 'build (linux)', 'build (darwin)', 'build (windows)', 'app (macos)', 'app (windows)', 'app (linux)', 'codeql']
+  const job = (i: number, status: string, conclusion?: string) => ({ id: i + 1, run_id: 1, name: NAMES[i]!, status, conclusion, labels: [], steps: [] })
+  const cases = {
+    running: { state: 'running', jobs: NAMES.map((_, i) => (i === 9 ? job(i, 'in_progress') : job(i, 'completed', 'success'))) },
+    failed: { state: 'fail', jobs: NAMES.map((_, i) => (i === 12 ? job(i, 'completed', 'failure') : job(i, 'completed', 'success'))) },
+  }
+  let c: keyof typeof cases = 'running'
+  const merged = Date.now() - 600_000
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/stats$/, (r) => r.fulfill(json({ ...statsOf([pr(1031, 'fix(cursor): no zero cost', 'merged', 600_000)], [card(1031, 'merged')], [rel('v0.190.0', 86_400_000, 23)]),
+    board: { ...board([card(1031, 'merged')], [rel('v0.190.0', 86_400_000, 23)]), default_branch: 'master' } })))
+  await page.route(/\/v1\/sessions\/[^/]+\/prs$/, (r) => r.fulfill(json({ connected: true, fetched_at: now, prs: [] })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/release$/, (r) => r.fulfill(json({ connected: true, repo: 'acme/app', fetched_at: now, release: { repo: 'acme/app', state: 'none', at: now } })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/main$/, (r) => r.fulfill(json({ connected: true, repo: 'acme/app', branch: 'master', fetched_at: Date.now(),
+    ci: { repo: 'acme/app', head_sha: 'a1f2189d', branch: 'master', state: cases[c].state, runs: [{ id: 1, name: 'ci', status: cases[c].state === 'running' ? 'in_progress' : 'completed', created_at: merged + 30_000, jobs: cases[c].jobs }], runner_ms: 0, by_os: [], at: Date.now() } })))
+  await page.route(/\/v1\/work$/, async (r) => {
+    const res = await r.fetch()
+    const w = await res.json() as { repos?: { root: string; remote?: string; unreleased?: object; tags?: object }[] }
+    const kinds = ['Added', 'Changed', 'Fixed', 'Fixed', 'Fixed']
+    for (const x of w.repos ?? []) {
+      x.remote = 'acme/app'
+      x.tags = { last: { name: 'v0.190.0', at: now - 86_400_000 }, gaps: 0 }
+      x.unreleased = { ref: 'origin/master', items: kinds.map((_, i) => `e${i}`), count: 5, kinds: { Added: 1, Changed: 1, Fixed: 3 },
+        entries: kinds.map((kind, i) => ({ text: `Entry ${i}: what changed, written for a person reading the release notes`, scope: 'ui', kind, source: 'master' })) }
+    }
+    await r.fulfill({ response: res, json: w })
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('caprock.app.cockpit-looks', JSON.stringify({ ci: 'compact', release: 'full', changes: 'compact', processes: 'compact', tasks: 'compact', now: 'compact', tools: 'compact' }))
+  })
+  await app.open()
+  const alpha = app.session('alpha')
+  await app.openSession('alpha').catch(async () => { await app.row(alpha.name).first().click() })
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  const sec = inspector.locator('section[aria-label="Release"]')
+  const frame = inspector.locator('[data-section-frame="release"]')
+  const shoot = async (name: string) => {
+    if (!shotsDir) return
+    for (const theme of ['light', 'dark'] as const) {
+      // Held still, so the running square is its full colour, not mid-breath.
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+      await page.waitForTimeout(150)
+      await frame.scrollIntoViewIfNeeded()
+      await frame.screenshot({ path: path.join(shotsDir, `release-${name}-${theme}.png`) })
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
+  for (const k of ['running', 'failed'] as const) {
+    c = k
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.includes('deck:')) localStorage.removeItem(key) })
+    await page.reload()
+    await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
+    const words = sec.locator('[data-release-stage-words]')
+    await expect(words).toHaveAttribute('data-release-checks')
+    await expect(words.locator('[data-checks-count]')).toHaveText(k === 'running' ? '19/20' : '20/20')
+    await expect(words.locator('[data-checks-lead]')).toHaveText(k === 'running' ? 'master checks' : 'master failed')
+    await expect(words.locator('[data-check-square]')).toHaveCount(20)
+    await expect(words.locator('[data-check-square="running"]')).toHaveCount(k === 'running' ? 1 : 0)
+    await expect(words.locator('[data-check-square="fail"]')).toHaveCount(k === 'failed' ? 1 : 0)
+    for (const w of [280, 300, 324, 360]) {
+      await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
+      await page.waitForTimeout(150)
+      const m = await words.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const row = el.querySelector<HTMLElement>('[data-check-squares]')!.getBoundingClientRect()
+        const count = el.querySelector<HTMLElement>('[data-checks-count]')!.getBoundingClientRect()
+        const sec = el.closest('section')!.getBoundingClientRect()
+        const squares = [...el.querySelectorAll<HTMLElement>('[data-check-square]')].map((s) => s.getBoundingClientRect())
+        return { h: box.height, rowH: row.height, rowRight: row.right, countLeft: count.left, countRight: count.right, countW: count.width, secRight: sec.right,
+          tops: new Set(squares.map((s) => Math.round(s.top))).size, shown: squares.filter((s) => s.right <= row.right + 0.5).length, size: squares[0]!.width }
+      })
+      expect(m.tops, `${k} at ${w}px: one row of squares`).toBe(1)
+      expect(m.rowH, `${k} at ${w}px: the squares never wrap`).toBeLessThanOrEqual(7.5)
+      expect(m.size, `${k} at ${w}px: a square keeps its size`).toBeCloseTo(7, 0)
+      expect(m.countW, `${k} at ${w}px: the count is drawn`).toBeGreaterThan(10)
+      expect(m.countRight, `${k} at ${w}px: the count inside the section`).toBeLessThanOrEqual(m.secRight + 0.5)
+      expect(m.countLeft, `${k} at ${w}px: the count after the squares`).toBeGreaterThanOrEqual(m.rowRight)
+      expect(m.h, `${k} at ${w}px: one line`).toBeLessThanOrEqual(17)
+      // At the cockpit's own width every one of twenty squares is on view.
+      if (w >= 324) expect(m.shown, `${k} at ${w}px: every square shown`).toBe(20)
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
+    await page.waitForTimeout(150)
+    if (k === 'running') {
+      // The running square breathes, and holds still under reduced motion.
+      const anim = () => words.locator('[data-check-square="running"]').evaluate((e) => getComputedStyle(e).animationName)
+      expect(await anim()).toBe('releaseStepPulse')
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      expect(await anim()).toBe('none')
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(words.locator('[data-check-square]').nth(9)).toHaveAttribute('title', 'go (windows-latest) · running')
+    } else {
+      await expect(words.locator('[data-check-square]').nth(12)).toHaveAttribute('title', 'race (windows-latest) · failed')
+    }
+    await shoot(`checks-${k}`)
+  }
+  // The notes: folded by default, one row with the counts; opened, the kinds.
+  const toggle = sec.locator('[data-release-notes-toggle]')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toHaveText(/^What’s in it\s*1 added · 1 changed · 3 fixed$/)
+  await expect(sec.locator('[data-release-kind]')).toHaveCount(0)
+  expect((await toggle.boundingBox())!.height, 'the notes row is one line').toBeLessThan(24)
+  await shoot('notes-folded')
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(sec.locator('[data-release-kind]')).toHaveCount(3)
+  // The fold's chevron sits over the kinds' chevrons.
+  const xs = await sec.evaluate((s) => [s.querySelector('[data-release-notes-toggle] svg')!, ...s.querySelectorAll('[data-release-kind] > button > svg')].map((e) => Math.round(e.getBoundingClientRect().left)))
+  expect(new Set(xs).size, `chevrons at ${xs.join(', ')}`).toBe(1)
+  await toggle.blur()
+  await shoot('notes-open')
 })
 
 // Owner, 2026-11-20, on the cockpit at ~330 px (translated): the Fix CI
