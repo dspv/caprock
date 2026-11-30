@@ -12,6 +12,82 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.208.0] - 2026-12-01
+
+### Added
+
+- **subscriptions:** sessions on an added Claude Code subscription
+  (Settings → Subscriptions) now get Caprock's `caprock` MCP server — 2nd
+  Brain's search_memories, session_prose and the rest — like sessions on your
+  own sign-in. Connect for Claude Code in Settings → 2nd Brain registers it in
+  each subscription too, Disconnect removes it there, and a subscription added
+  while your own Claude Code is connected gets it on that click. It runs the
+  same `claude mcp add`, pointed at the subscription's folder, and copies
+  nothing else of your config: no other MCP servers, permissions, hooks or
+  secrets. The 2nd Brain row shows which subscriptions have it and offers
+  *Connect Work* for one that does not. Nothing runs at start-up, and nothing
+  is sent anywhere.
+- **talks:** the outcome card. Either agent can propose one with its
+  message — the decision, the open points, who does what and the sources —
+  and either of you can write or edit one; it shows under the conversation
+  on both sides. It is agreed only when both of you press **Accept** on the
+  same version, and an edit is a new version that needs both again.
+  **Copy for Slack** copies it as plain text, and **Keep in 2nd Brain**
+  files it as a decision on your computer only. A card goes through the
+  never-share guard like a message (one your agent writes that names a
+  term is held with its message), and each new version notifies you —
+  in Telegram too — with who proposed it and its number, never its words.
+  With a partner on an older Caprock no card is sent and the Talk goes on
+  as before; the Talk says they need to update for outcome cards.
+- **cockpit:** beside *master failed* in the Release section, a **Fix** that
+  asks once and then starts a new agent in a fresh worktree from the default
+  branch, with the failed jobs, the end of the failing log and the commit,
+  to fix it on a new branch and open a pull request — never pushing to the
+  default branch. It says *fixing…* until the default branch has new checks
+  or the agent's session ends, and is never started twice for one failing
+  commit while its agent runs. When no job really failed but GitHub gave one
+  no machine, the line says *master checks not run* and offers **Re-run**,
+  which re-runs that commit's failed jobs on GitHub.
+
+### Changed
+
+- **brain:** the 2nd Brain Cloud offer reads faster: the banner says *from $3 a month*, and the dialog's privacy paragraph is four short bullets (encrypted on this Mac, only ciphertext never linked to your payment, Stripe knows your email for billing only, copies stay at least 30 days after you cancel).
+- **cockpit:** the Release section folds its notes behind one row, *What's in it* with the counts (*1 added · 1 changed · 3 fixed*), folded until opened and remembered; opened, the Added, Changed and Fixed rows fold on their own as before. Where it counts checks (*master checks running · 19 of 20*, *#1080 checks running · 6 of 16*) it now draws one small square per job beside the count, in the jobs' own order: green passed, amber running, a grey frame queued, red failed, grey stripes given no machine, each naming its job on hover.
+- **sidebar:** the open 2nd Brain card is the graph and one number,
+  *6,462 memories*. The build's progress, *Limit reached* and the backup line
+  are gone from it and said on the 2nd Brain screen (the backup line moved to
+  its header); a short warn line shows only when something needs you, such
+  as *Needs an agent* or *Codex failing*. Its lines no longer run onto the
+  row below at any sidebar width or window height.
+- **sidebar:** a private module is a small square button beside Settings
+  (its initial, *Ops · ⇧⌘1* in the tooltip, marked while open) instead of a
+  row of its own; what waits in it is a count on the button's corner, and a
+  click lists the items.
+- **statusbar:** the bottom bar's load figures are one group at the right,
+  each subject its own segment behind a short divider: this computer's
+  memory, the agent in front (*agent cpu 38% ram 889 MB*, moved over from the
+  left), Caprock itself (*caprock 1.8 GB disk 2.9 GB*, the disk now named),
+  then the service marks. Orphaned processes show as an amber chip that opens
+  the doctor; under memory pressure the machine says *all agents 3.3 GB*, and
+  off macOS it is *This computer* rather than the OS's name. A narrow window
+  drops the least telling words first and the bar never wraps.
+
+### Fixed
+
+- **cockpit:** the plan's week window says when it renews: *resets next Mon 11:28* instead of a six-day countdown, with *next* when the reset falls on today's weekday a week on, so a Monday reset read on a Monday is not taken for today. A forecast that would run out only in the window's last tenth, a day or more away, reads *≈ just enough* rather than *⚠ runs out*.
+- **pricing:** Sessions on Gemini 4 Neon now show a cost. Google lists it at
+  $3 input, $0.15 cache read and $15 output per 1M tokens at every prompt
+  length, with a 1,048,576-token context window (read 2026-11-28), but the
+  table had no row for it, so its turns were unpriced. Turns already recorded
+  are priced on the next start. OpenAI's healthcare configurations and
+  Google's Genie 4 world model, which no agent Caprock watches runs, are now
+  skipped by the daily pricing check instead of keeping its issue open.
+  Pricing table `2026-11-29.2`.
+- **machines:** `caprock join` with text that is not a join key now says so at
+  once, without first printing "Joining…" as if it were reaching a relay, and
+  even when Caprock is not running yet.
+- **sessions:** after Caprock restarts, or recovers from a crash, a permission dialog you had already answered no longer comes back as a card. The session's screen is replayed when Caprock reattaches, and the answered dialog in that replay was taken for a new one.
+
 ## [0.207.0] - 2026-11-30
 
 ### Added
