@@ -12,6 +12,91 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.207.0] - 2026-11-30
+
+### Added
+
+- **sidebar:** each computer under Computers folds its running sessions with a chevron at its left, as a project does — folded, only the computer's row stays, with its count or "N needs you" — and the choice is remembered per computer in this browser. Sessions listed under their own computer no longer repeat its name in a chip beside each one; a remote session's tab and its Recently closed row keep the chip.
+- **brain:** 2nd Brain Cloud: 30 days of daily encrypted copies of 2nd
+  Brain, and sync between your computers through the cloud even when one is
+  off, for $4 a month or $36 a year. Caprock itself stays free; only cloud
+  services are paid. A banner and a dialog offer it once 2nd Brain holds a
+  few hundred memories; *Subscribe* opens Stripe's page in your browser and
+  Settings → 2nd Brain shows *2nd Brain Cloud · yearly · renews …* with
+  *Manage billing* once it is paid. Stripe knows your email for billing.
+  The backup server only checks that a subscription is paid; it never
+  records which backups it belongs to: the payment carries only a hash of a
+  random token made on your computer. Turning the backup on makes a
+  recovery key on your computer, shown once; it is kept in the Keychain and
+  never sent. After a change, at most every 6 hours, the memories and links
+  are encrypted (XChaCha20-Poly1305) and uploaded to caprock.dev, which
+  keeps only ciphertext: the newest of each of the last 30 days, with no
+  size limit beyond fair use. Every few minutes each computer with the same
+  key sends its changes, sealed the same way, and takes in the others',
+  merged as linked computers merge (ADR-118); a computer that restores with
+  the key uses the same subscription. Sessions, prose and Obsidian notes
+  are never in it. *Restore 2nd Brain from the cloud* takes the key on
+  another computer, lists the backups and merges one in or replaces the
+  brain there, after saving a local copy first. Sync and cloud copies work
+  while you're subscribed. If you cancel, your copies stay in the cloud
+  for at least 30 days. *Delete from the cloud* removes every
+  copy (ADR-119).
+- **machines:** the ready server banner sells: its title is the benefit with
+  the size this Mac's week points to ("Give your agents 48 GB and keep this
+  Mac fast"), its small line the measured reason and the price ("Memory ran
+  short on 4 of the last 7 days. From $39 a month, cancel any time."), and
+  its three controls are **Details and price…**, *Remind me later* (three
+  days) and *Not now* (two weeks). Details and price… opens a short, large
+  dialog: the same benefit, three doubts answered (nothing to set up, runs
+  with the lid closed, cancel any time), the two sizes with the recommended
+  one marked, the Monthly | Yearly switch, one big Continue, and an
+  outlined *How it works and prices compared*, which opens
+  caprock.dev/servers with your recommendation in the link's `#` part
+  (never sent to caprock.dev's server). What Continue sends is under a
+  small *What is sent*.
+- **machines:** Get a ready server recommends a size from this computer's own last week — the two sizes side by side under the Monthly | Yearly switch, the one that fits marked *Recommended for you* with the measured reason ("You usually run 6–8 agents at once, they held up to 14 GB together, and this Mac ran short of memory 5 times this week"), nothing marked under a day of history. A Mac whose memory ran short on 3 or more of the last 7 days, with no computer linked, gets the ready server banner; it shows only while ready servers are on sale — asked of caprock.dev only at that moment, at most once a week, sending nothing — and Settings → Computers → *Suggest a ready server when this Mac is overloaded* turns it off.
+- **machines:** Pair your phone with a linked computer too. A ready server's
+  page, or any linked computer's, has **Connect a phone to <name>**: your
+  laptop asks that computer, through the end-to-end link, for an ordinary
+  phone code and shows its QR, and the phone then appears in that computer's
+  list, shown on the same card. The computer gives a phone code only to a
+  computer you allowed there, and never a code that links a computer.
+
+### Changed
+
+- **resources:** every row of Caprock resources reads at a glance: its figure
+  sits on the title line on the right, the reason is one or two short
+  sentences, and Details is folded into a few bullets of facts the row does not
+  already say. Disk reads now reads "Caprock re-reads its own history for the
+  open window. Safe for the disk, costs a little battery.", and its Details
+  name how much was read against the usual, and what read the most (for
+  example the Cursor database) when the daemon measured it.
+
+### Fixed
+
+- **sessions:** a permission dialog in a session Caprock started gets its Yes/No
+  card again when no hook kept it there. A background subagent's prompt was
+  cleared by the main thread's turn ending while its dialog was still on the
+  screen, and Claude Code's shell-parsing safety check ("can't rule out a
+  dangerous removal"), which asks even in bypass, could show with no card. A
+  subagent's prompt now stays until the screen shows no menu, and a "Do you
+  want to proceed?" dialog with nothing queued is read off the terminal into a
+  card that says so; Yes and No answer it as any other.
+- **settings:** the settings menu is wider, so "Saved prompts and commands" is no longer cut, and the Telegram chat section is called *Chat from Telegram*.
+- **sidebar:** The 2nd Brain card no longer cuts its words. Open, its line
+  reads *Up to date · built 29 Nov, 23:10* in full, moving the time to a
+  second line rather than cutting it; folded, the row is *2nd Brain* with a
+  check (or how far it is while it builds, or a dot when it is paused or
+  needs something), the words in its tooltip, beside the faces whose counts
+  now say on hover that they are sessions read into 2nd Brain in the last
+  24 hours. The open card also shows the encrypted cloud backup: *Back up…*
+  while it is off, *Backed up 2 h ago* while it is on, each opening
+  Settings → 2nd Brain at the backup.
+- **sessions:** A permission card you just answered — Yes or No on the card,
+  from Telegram or the phone — no longer comes back for a moment. The answered
+  dialog stays on the terminal until Claude Code redraws, and a read of the
+  screen in that instant took it for a new one.
+
 ## [0.206.1] - 2026-11-29
 
 ### Fixed
