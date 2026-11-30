@@ -657,7 +657,7 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
     await expect(words.locator('[data-check-square]')).toHaveCount(20)
     await expect(words.locator('[data-check-square="running"]')).toHaveCount(k === 'running' ? 1 : 0)
     await expect(words.locator('[data-check-square="fail"]')).toHaveCount(k === 'failed' ? 1 : 0)
-    for (const w of [280, 300, 324, 360]) {
+    for (const w of [280, 300, 324, 360, 460]) {
       await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
       await page.waitForTimeout(150)
       const m = await words.evaluate((el) => {
@@ -666,9 +666,16 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
         const count = el.querySelector<HTMLElement>('[data-checks-count]')!.getBoundingClientRect()
         const sec = el.closest('section')!.getBoundingClientRect()
         const squares = [...el.querySelectorAll<HTMLElement>('[data-check-square]')].map((s) => s.getBoundingClientRect())
+        // Failed, the Fix beside them (2026-11-30): after the count, inside the section.
+        const act = el.querySelector<HTMLElement>('[data-release-main-action]')?.getBoundingClientRect()
         return { h: box.height, rowH: row.height, rowRight: row.right, countLeft: count.left, countRight: count.right, countW: count.width, secRight: sec.right,
-          tops: new Set(squares.map((s) => Math.round(s.top))).size, shown: squares.filter((s) => s.right <= row.right + 0.5).length, size: squares[0]!.width }
+          tops: new Set(squares.map((s) => Math.round(s.top))).size, shown: squares.filter((s) => s.right <= row.right + 0.5).length, size: squares[0]!.width,
+          actLeft: act?.left, actRight: act?.right }
       })
+      if (k === 'failed') {
+        expect(m.actLeft, `failed at ${w}px: Fix after the count`).toBeGreaterThanOrEqual(m.countRight)
+        expect(m.actRight, `failed at ${w}px: Fix inside the section`).toBeLessThanOrEqual(m.secRight + 0.5)
+      } else expect(m.actLeft, 'running: no action').toBeUndefined()
       expect(m.tops, `${k} at ${w}px: one row of squares`).toBe(1)
       expect(m.rowH, `${k} at ${w}px: the squares never wrap`).toBeLessThanOrEqual(7.5)
       expect(m.size, `${k} at ${w}px: a square keeps its size`).toBeCloseTo(7, 0)
@@ -676,8 +683,10 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
       expect(m.countRight, `${k} at ${w}px: the count inside the section`).toBeLessThanOrEqual(m.secRight + 0.5)
       expect(m.countLeft, `${k} at ${w}px: the count after the squares`).toBeGreaterThanOrEqual(m.rowRight)
       expect(m.h, `${k} at ${w}px: one line`).toBeLessThanOrEqual(17)
-      // At the cockpit's own width every one of twenty squares is on view.
-      if (w >= 324) expect(m.shown, `${k} at ${w}px: every square shown`).toBe(20)
+      // At the cockpit's own width every one of twenty squares is on view;
+      // with the Fix beside them (2026-11-30), from 360 px — at 324 the last
+      // two are clipped, the count kept.
+      if (w >= (k === 'failed' ? 360 : 324)) expect(m.shown, `${k} at ${w}px: every square shown`).toBe(20)
     }
     await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
     await page.waitForTimeout(150)
@@ -712,6 +721,154 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
   expect(Math.max(...xs) - Math.min(...xs), `chevrons at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
   await toggle.blur()
   await shoot('notes-open')
+})
+
+// Owner, 2026-11-30 (translated): "master checks failed — maybe add a Fix
+// like we have in CI, a button or a link?". Beside *master failed* a Fix
+// that asks once and then says fixing…; beside *master not run* (a job
+// GitHub gave no machine) a Re-run. One line, inside the section, from 280
+// to 460 px, asking too; photographed light and dark.
+test('beside master failed: Fix asks once and says fixing…; a job given no machine gets Re-run', async ({ app, page }) => {
+  test.setTimeout(120_000)
+  const NAMES = ['lint', 'vet', 'docs', 'ui typecheck', 'ui test', 'e2e (headless shell)', 'smoke', 'go (ubuntu-latest)', 'go (macos-latest)', 'go (windows-latest)',
+    'race (ubuntu-latest)', 'race (macos-latest)', 'race (windows-latest)', 'build (linux)', 'build (darwin)', 'build (windows)', 'app (macos)', 'app (windows)', 'app (linux)', 'codeql']
+  const job = (i: number, status: string, conclusion?: string, more: object = {}) => ({ id: i + 1, run_id: 1, name: NAMES[i]!, status, conclusion, labels: [], steps: [], ...more })
+  // Two commits of master: the first's checks failed, the next's had a job GitHub gave no machine.
+  const cases = {
+    failed: { head: 'a1f2189d4c0ffee0000000000000000000000000', state: 'fail', jobs: NAMES.map((_, i) => (i === 12 ? job(i, 'completed', 'failure') : job(i, 'completed', 'success'))) },
+    norunner: { head: 'b2e3f40a5d1ce0000000000000000000000000ff', state: 'no_runner', jobs: NAMES.map((_, i) => (i === 8 ? job(i, 'completed', 'failure', { no_runner: true }) : job(i, 'completed', 'success'))) },
+  }
+  let c: keyof typeof cases = 'failed'
+  const merged = Date.now() - 600_000
+  const alpha = app.session('alpha')
+  const spawned: { worktree?: string; worktree_base?: string; worktree_pull?: boolean; prompt?: string }[] = []
+  const reruns: { sha?: string }[] = []
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/stats$/, (r) => r.fulfill(json({ ...statsOf([pr(1031, 'fix(cursor): no zero cost', 'merged', 600_000)], [card(1031, 'merged')], [rel('v0.190.0', 86_400_000, 23)]),
+    board: { ...board([card(1031, 'merged')], [rel('v0.190.0', 86_400_000, 23)]), default_branch: 'master' } })))
+  await page.route(/\/v1\/sessions\/[^/]+\/prs$/, (r) => r.fulfill(json({ connected: true, fetched_at: now, prs: [] })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/release$/, (r) => r.fulfill(json({ connected: true, repo: 'acme/app', fetched_at: now, release: { repo: 'acme/app', state: 'none', at: now } })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/main$/, (r) => r.fulfill(json({ connected: true, repo: 'acme/app', branch: 'master', fetched_at: Date.now(),
+    ci: { repo: 'acme/app', head_sha: cases[c].head, branch: 'master', state: cases[c].state, runs: [{ id: 1, name: 'ci', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/acme/app/actions/runs/1', created_at: merged + 30_000, jobs: cases[c].jobs }], runner_ms: 0, by_os: [], at: Date.now() } })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/jobs\/\d+\/log/, (r) => r.fulfill(json({ lines: ['--- FAIL: TestRace (0.02s)', '    race detected'] })))
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/main\/rerun$/, (r) => { reruns.push(r.request().postDataJSON() as { sha?: string }); return r.fulfill(json({ ok: true, mode: 'failed', runs: 1, jobs: 1 })) })
+  // The fix's agent: no real agent starts (rule 7, the stand's fake claude
+  // stays alone); the answer names the session already open, so its tab
+  // stays in front and its Release section says fixing….
+  await page.route(/\/v1\/agents$/, (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    spawned.push(r.request().postDataJSON() as (typeof spawned)[number])
+    return r.fulfill(json({ session_id: alpha.id, cwd: alpha.cwd }))
+  })
+  await page.route(/\/v1\/work$/, async (r) => {
+    const res = await r.fetch()
+    const w = await res.json() as { repos?: { root: string; remote?: string; unreleased?: object; tags?: object }[] }
+    for (const x of w.repos ?? []) {
+      x.remote = 'acme/app'
+      x.tags = { last: { name: 'v0.190.0', at: now - 86_400_000 }, gaps: 0 }
+      x.unreleased = { ref: 'origin/master', items: ['e0'], count: 1, kinds: { Fixed: 1 }, entries: [{ text: 'Entry 0', scope: 'ui', kind: 'Fixed', source: 'master' }] }
+    }
+    await r.fulfill({ response: res, json: w })
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('caprock.app.cockpit-looks', JSON.stringify({ ci: 'compact', release: 'full', changes: 'compact', processes: 'compact', tasks: 'compact', now: 'compact', tools: 'compact' }))
+  })
+  await app.open()
+  await app.openSession('alpha').catch(async () => { await app.row(alpha.name).first().click() })
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  const sec = inspector.locator('section[aria-label="Release"]')
+  const frame = inspector.locator('[data-section-frame="release"]')
+  const words = sec.locator('[data-release-stage-words]')
+  const shoot = async (name: string) => {
+    if (!shotsDir) return
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+      await page.waitForTimeout(150)
+      await frame.scrollIntoViewIfNeeded()
+      await frame.screenshot({ path: path.join(shotsDir, `master-${name}-${theme}.png`) })
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
+  // One line inside the section at every width, the action at its right.
+  const fits = async (label: string, sel: string) => {
+    for (const w of [280, 300, 324, 360, 400, 460]) {
+      await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
+      await page.waitForTimeout(150)
+      const m = await words.evaluate((el, s) => {
+        const box = el.getBoundingClientRect()
+        const act = el.querySelector<HTMLElement>(s)!.getBoundingClientRect()
+        const sec = el.closest('section')!.getBoundingClientRect()
+        const lead = el.querySelector<HTMLElement>('[data-checks-lead]')!.getBoundingClientRect()
+        const count = el.querySelector<HTMLElement>('[data-checks-count]')?.getBoundingClientRect()
+        const cut = [...el.querySelectorAll<HTMLElement>('*')].filter((e) => e.offsetWidth > 0 && e.children.length === 0 && e.scrollWidth > e.clientWidth + 1 && !e.hasAttribute('data-check-square') && !e.classList.contains('sr-only')).map((e) => e.textContent)
+        return { h: box.height, actRight: act.right, actLeft: act.left, actW: act.width, actTop: act.top, leadTop: lead.top, secRight: sec.right, countRight: count?.right, cut }
+      }, sel)
+      expect(m.h, `${label} at ${w}px: one line`).toBeLessThanOrEqual(17)
+      expect(m.actW, `${label} at ${w}px: the action is drawn`).toBeGreaterThan(10)
+      expect(m.actRight, `${label} at ${w}px: the action inside the section`).toBeLessThanOrEqual(m.secRight + 0.5)
+      expect(Math.abs(m.actTop - m.leadTop), `${label} at ${w}px: on the words' line`).toBeLessThanOrEqual(6)
+      if (m.countRight !== undefined) expect(m.actLeft, `${label} at ${w}px: after the count`).toBeGreaterThanOrEqual(m.countRight)
+      expect(m.cut, `${label} at ${w}px: no word cut`).toEqual([])
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
+    await page.waitForTimeout(150)
+  }
+
+  // master failed: Fix.
+  await expect(words.locator('[data-checks-lead]')).toHaveText('master failed')
+  const fix = words.locator('[data-release-main-action="fix"]')
+  await expect(fix).toHaveText('Fix')
+  await expect(fix).toBeEnabled()
+  await expect(fix).toHaveAttribute('title', /^Start a new agent in a worktree from origin\/master to find why master’s checks failed on a1f2189 \(race \(windows-latest\)\), fix it on a new branch and open a pull request\. It never pushes to master\.$/)
+  await fits('Fix', '[data-release-main-action]')
+  await shoot('fix')
+  // Keyboard: focus, Enter asks; Escape on Cancel cancels.
+  await fix.focus()
+  await page.keyboard.press('Enter')
+  const ask = words.locator('[data-release-main-confirm="fix"]')
+  await expect(ask).toBeVisible()
+  await expect(ask).toContainText('Fix master?')
+  await expect(words.locator('[data-release-main-confirm-yes]')).toBeFocused()
+  await fits('Fix master?', '[data-release-main-confirm]')
+  await shoot('fix-confirm')
+  await ask.getByRole('button', { name: 'Cancel' }).focus()
+  await page.keyboard.press('Escape')
+  await expect(ask).toHaveCount(0)
+  expect(spawned).toHaveLength(0)
+  await fix.click()
+  await words.locator('[data-release-main-confirm-yes]').click()
+  await expect(words.locator('[data-release-main-progress="fix"]')).toHaveText('fixing…')
+  expect(spawned).toHaveLength(1)
+  expect(spawned[0]).toMatchObject({ worktree: 'fix-master-a1f2189', worktree_base: 'master', worktree_pull: true })
+  expect(spawned[0]!.prompt).toContain('race detected')
+  expect(spawned[0]!.prompt).toMatch(/Do not push to master\.$/)
+  await fits('fixing…', '[data-release-main-progress]')
+  await shoot('fixing')
+  // Never twice for one failing commit: a reload still says fixing….
+  await page.reload()
+  await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
+  await expect(words.locator('[data-release-main-progress="fix"]')).toHaveText('fixing…')
+  await expect(words.locator('[data-release-main-action]')).toHaveCount(0)
+
+  // master not run: Re-run.
+  c = 'norunner'
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.includes('deck:')) localStorage.removeItem(key) })
+  await page.reload()
+  await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
+  await expect(words.locator('[data-checks-lead]')).toHaveText('master not run')
+  const rerun = words.locator('[data-release-main-action="rerun"]')
+  await expect(rerun).toHaveText('Re-run')
+  await expect(rerun).toHaveAttribute('title', /no machine.*go \(macos-latest\)/s)
+  await fits('Re-run', '[data-release-main-action]')
+  await shoot('rerun')
+  await rerun.click()
+  await expect(words.locator('[data-release-main-confirm="rerun"]')).toContainText('Re-run?')
+  await fits('Re-run?', '[data-release-main-confirm]')
+  await shoot('rerun-confirm')
+  await words.locator('[data-release-main-confirm-yes]').click()
+  await expect(words.locator('[data-release-main-progress="rerun"]')).toHaveText('re-running…')
+  expect(reruns).toEqual([{ sha: cases.norunner.head }])
+  await shoot('rerunning')
 })
 
 // Owner, 2026-11-20, on the cockpit at ~330 px (translated): the Fix CI

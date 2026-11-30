@@ -710,8 +710,11 @@ var computerRoutes = map[string]bool{
 	"GET /v1/sessions/{id}/branches":                    true,
 	"GET /v1/sessions/{id}/ci/release":                  true,
 	"GET /v1/sessions/{id}/ci/main":                     true,
-	"GET /v1/sessions/{id}/ci/stats":                    true,
-	"GET /v1/sessions/{id}/ci/costliest":                true,
+	// The Release section's Re-run beside *master failed* (2026-11-30):
+	// that commit's failed jobs on GitHub, as a pull request's Re-run.
+	"POST /v1/sessions/{id}/ci/main/rerun": true,
+	"GET /v1/sessions/{id}/ci/stats":       true,
+	"GET /v1/sessions/{id}/ci/costliest":   true,
 	// A project's branches, copies and their clean-up, and its repositories.
 	"GET /v1/projects/{id}/branches":         true,
 	"GET /v1/projects/{id}/copies":           true,
