@@ -729,6 +729,12 @@ var computerRoutes = map[string]bool{
 	// Credentials the owner sent from that computer on a click (ADR-107):
 	// written into this one's secret store, never answered back.
 	"POST /v1/secrets/receive": true,
+	// A phone code for this computer, its phones and Cancel, asked from the
+	// owner's other computer (OQ-33, pairphone.go): a phone code only, with
+	// a phone's role, drawn as a QR there. A phone never reaches these.
+	"GET /v1/pair/phones":         true,
+	"POST /v1/pair/phones/code":   true,
+	"DELETE /v1/pair/phones/code": true,
 	// Git name and email and GitHub/GitLab sign-ins the owner's other
 	// computer brought (ADR-113), set here through this one's own CLIs, and
 	// signed out again on its Remove; an SSH key made here for git.

@@ -36,6 +36,22 @@ Linking computers is free and not counted.
    Claude Code's bypass warning. **Send secrets** sends only the keys you
    tick.
 
+### Pair your phone with that computer too
+
+To follow a server's agents from your phone while your laptop sleeps, open
+that computer's page on your laptop (Settings → Computers → **Open**) and
+press **Connect a phone to <name>** under *Pair your phone with <name> too*.
+Your laptop asks that computer, through your end-to-end encrypted link, for
+an ordinary phone code and shows its QR; scan it with your phone's camera.
+The phone then connects to that computer directly, and the card lists it
+under *Phones paired with <name>*.
+
+It works any time the link is up, not only during setup. The code is a
+phone's, view only or able to control sessions as the tick says, never one
+that links a computer. The computer gives one only to a computer you
+allowed there; removing a phone, or giving it control later, is done on
+that computer's own Settings → Phone.
+
 ### Your Git and GitHub/GitLab sign-ins come with you
 
 With Settings → Computers → *Bring my Git and GitHub/GitLab sign-ins to

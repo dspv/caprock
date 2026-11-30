@@ -19,7 +19,7 @@
  */
 import path from 'node:path'
 import type { FrameLocator, Locator, Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test, noPhonesThere } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 const WIN = 'winPC1000000000000000000000000000000000000AB'
@@ -58,6 +58,7 @@ async function answerWindowsPC(page: Page, sid: string) {
     return r.continue({ url: u.toString() })
   })
   // Its live socket and terminal: accepted, quiet.
+  await noPhonesThere(page)
   await page.routeWebSocket(/\/v1\/m\//, () => {})
 }
 

@@ -10,7 +10,7 @@
  * With CAPROCK_SHOTS_DIR set it photographs the sheet.
  */
 import path from 'node:path'
-import { expect, test } from './fixtures'
+import { expect, noPhonesThere, test } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 const WIN = 'winPC1000000000000000000000000000000000000AB'
@@ -55,6 +55,7 @@ test('New agent on another computer shows its bypass warning on the first try, a
     u.pathname = p
     return r.continue({ url: u.toString() })
   })
+  await noPhonesThere(page)
   await app.open()
 
   await page.locator(`[data-machine-rows] [data-machine-row="${WIN}"] [data-machine-row-open]`).click()

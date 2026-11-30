@@ -15,7 +15,7 @@
  */
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test, noPhonesThere } from './fixtures'
 
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 const WIN = 'winPC1000000000000000000000000000000000000AB'
@@ -74,6 +74,7 @@ test('Add with a key: the key once, then the joined computer opens with its step
     if (p === '/v1/setup/run') return r.fulfill(json({ key: 'git', step: 'git', shell: 'sh-1', state: 'running', started_at: now }))
     return r.fulfill(json({ error: 'not in this test' }, 404))
   })
+  await noPhonesThere(page)
   await page.routeWebSocket(/\/v1\/m\//, () => {})
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()

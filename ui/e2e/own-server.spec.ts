@@ -12,7 +12,7 @@
  * stand's own, real, in a stand session's folder: the command is read back
  * from its terminal, never run, and the shell is stopped at the end.
  */
-import { expect, shellIds, stopAgent, test } from './fixtures'
+import { expect, shellIds, stopAgent, test, noPhonesThere } from './fixtures'
 
 const SRV = 'srv2000000000000000000000000000000000000000CD'
 const SPELLINGS: Record<string, string> = {
@@ -64,6 +64,7 @@ for (const [os, command] of Object.entries(SPELLINGS)) {
         if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 8, mem_total: 16 * 2 ** 30, mem_available: 12 * 2 ** 30 } }))
         return r.fulfill(json({ error: 'not in this test' }, 404))
       })
+      await noPhonesThere(page)
       await page.routeWebSocket(/\/v1\/m\//, () => {})
       const before = new Set(await shellIds(stand.daemonURL))
       await page.setViewportSize({ width, height: 900 })
