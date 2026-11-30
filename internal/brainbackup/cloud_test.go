@@ -139,6 +139,24 @@ func TestAnEndedSubscriptionStopsUploads(t *testing.T) {
 	}
 }
 
+// The app shows the promised date, ended_at + 30 days, even when the site
+// does not send it; the site's own restore_until (90 days) passes through.
+func TestCloudViewPromisesThirtyDays(t *testing.T) {
+	s := &Service{}
+	ended := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC).Unix()
+	v := s.cloudView(state{Cloud: cloudState{Sub: &CloudSub{Status: "canceled", EndedAt: ended, RestoreUntil: ended + 90*86400}}}, true)
+	if v.RestorePromisedUntil != ended+30*86400 || v.RestoreUntil != ended+90*86400 {
+		t.Fatalf("view: %+v", v)
+	}
+	v = s.cloudView(state{Cloud: cloudState{Sub: &CloudSub{Status: "canceled", EndedAt: ended, RestorePromisedUntil: ended + 31*86400}}}, true)
+	if v.RestorePromisedUntil != ended+31*86400 {
+		t.Fatalf("the site's date: %+v", v)
+	}
+	if v = s.cloudView(state{Cloud: cloudState{Sub: &CloudSub{Active: true}}}, true); v.RestorePromisedUntil != 0 {
+		t.Fatalf("active: %+v", v)
+	}
+}
+
 func uidOf(t *testing.T, s *Service, title string) string {
 	t.Helper()
 	var uid string

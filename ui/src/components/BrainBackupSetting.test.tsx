@@ -42,6 +42,7 @@ describe('2nd Brain cloud backup', () => {
     expect(screen.getByText(/receives only ciphertext/)).toBeTruthy()
     expect(backupDisclosure('caprock.dev', 6)).toMatch(/never leaves this computer/)
     expect(backupDisclosure('caprock.dev', 6)).toMatch(/Sessions, prose and Obsidian notes are never in it/)
+    expect(backupDisclosure('caprock.dev', 6)).toMatch(/Sync and cloud copies work while you're subscribed\. If you cancel, your copies stay in the cloud for at least 30 days\./)
   })
 
   it('shows the new key once and uploads only after I saved it', async () => {
@@ -115,9 +116,11 @@ describe('2nd Brain cloud backup', () => {
   })
 
   it('says how long ended copies stay', async () => {
-    m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: false, status: 'canceled', ended_at: 1824940800, restore_until: 1827532800, on_sale: true, has_token: true } }))
+    m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: false, status: 'canceled', ended_at: 1824940800, restore_until: 1832716800, restore_promised_until: 1827532800, on_sale: true, has_token: true } }))
     render(<BrainBackupSetting />)
-    expect(await screen.findByText(/copies can be restored until 30 Nov 2027/)).toBeTruthy()
+    // The promised date (ended_at + 30 days), never the server's own 90-day restore_until.
+    expect(await screen.findByText(/2nd Brain Cloud ended\. Sync stopped; your cloud copies stay until at least 30 Nov 2027\. Subscribe again to keep them\. This computer keeps everything\./)).toBeTruthy()
+    expect(screen.queryByText(/2028/)).toBeNull()
   })
 
   it('reads a cancelled or failing subscription', () => {

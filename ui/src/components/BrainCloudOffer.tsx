@@ -268,7 +268,7 @@ export function BrainCloudDialog({ memories, backupOn = false, onClose }: { memo
           <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
         </span>
       )}
-      footer={<span className="text-fg-muted" data-brain-cloud-sends>End-to-end encrypted: your key never leaves this {thisOne()}; caprock.dev keeps only ciphertext, its size and time. Stripe knows your email for billing. The backup server only checks that a subscription is paid; it never records which backups it belongs to.</span>}
+      footer={<span className="text-fg-muted" data-brain-cloud-sends>End-to-end encrypted: your key never leaves this {thisOne()}; caprock.dev keeps only ciphertext, its size and time. Stripe knows your email for billing. The backup server only checks that a subscription is paid; it never records which backups it belongs to. Sync and cloud copies work while you&apos;re subscribed. If you cancel, your copies stay in the cloud for at least 30 days.</span>}
     >
       {co.phase === 'waiting' && (
         <p className="m-0 rounded-[10px] border border-accent/45 bg-accent/[0.06] px-3 py-2 text-[13px] text-fg" data-brain-cloud-waiting role="status">

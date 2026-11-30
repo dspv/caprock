@@ -88,8 +88,9 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    Brain's memories and links — a copy a day, kept 30 days, and the changes
    each of the user's computers passes the others through it — encrypted on
    the machine under that key, which never leaves it, go to caprock.dev,
-   which keeps only ciphertext, its size and time, and deletes it 30 days
-   after the subscription ends — never sessions, prose or Obsidian notes.
+   which keeps only ciphertext, its size and time, and keeps it at least 30
+   days and at most 90 days after the subscription ends, then deletes it
+   from the cloud — never sessions, prose or Obsidian notes.
    Each upload carries a random subscription token made on the machine:
    caprock.dev checks by its hash that a subscription is paid and never
    records which copies it pays for; Stripe knows the buyer's email for

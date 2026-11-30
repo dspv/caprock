@@ -7104,14 +7104,15 @@ DELETE /v1/brain/backup/cloud       → BrainBackupStatus   every backup and syn
 note?}, last_at?, last_id?, last_size?, checked_at?, error?, error_at?,
 server, min_gap_hours, cloud}`; `cloud` is `{active, status?, period?,
 renews_at? (unix seconds), cancel_at_period_end?, ended_at?,
-restore_until?, manage_url?, on_sale, has_token, checked_at?, waiting?,
+restore_until?, restore_promised_until?, manage_url?, on_sale, has_token, checked_at?, waiting?,
 error?, sync_at?, sync_error?, sync_computers?}`, the subscription as last
 heard and the last cloud sync round. A `key` typed for list and restore may be in any
 case, with or without dashes or spaces, O for 0 and I or L for 1; `""` is
 this computer's own. Errors: `422` a key that does not read or does not
 open the backup, or a backup from a newer Caprock; `404` an unknown id;
 `402` no active 2nd Brain Cloud (an upload, a sync, or reading copies of
-an account whose subscription ended over 30 days ago); `503` the server's
+an account whose subscription ended over 90 days ago; at least 30 are
+promised); `503` the server's
 switch off, or no payment links; `400` a period other than month or year;
 `502` anything else from the server.
 
@@ -7191,9 +7192,14 @@ switch off, or no payment links; `400` a period other than month or year;
   {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is exactly `1`.
   Each upload prunes the account to the newest backup of each of its 30
   most recent days. An account is *readable* while a paid token is
-  presented, or a paid request touched it in the last 30 days, or its
-  newest backup is under 30 days old; one that is not is deleted on its
-  next request and by a daily sweep.
+  presented, or until 90 days after the later of its last paid request and
+  the period that request paid for, or while its newest backup is under 90
+  days old (owner, 2026-11-30; users are promised at least 30 days, and
+  every place that describes deletion says at most 90); one that is not is deleted
+  from the cloud — never from the user's computers — on its next request
+  and by a daily sweep. Deleting is only on certainty: when the site cannot read whether a
+  subscription is paid it answers `503 {error: "try_again"}` and deletes
+  nothing (owner, 2026-11-30).
 
 ### 2nd Brain Cloud
 
@@ -7221,7 +7227,13 @@ Stripe webhook.
   ```
 
   `active` is Stripe's `active` or `trialing`, or `past_due`/`unpaid` for
-  14 days after the failed invoice. The site keeps `brainsub:<hash>` and
+  14 days after the failed invoice. `restore_until` is `ended_at` + 90
+  days, the server's real date until which the copies can still be listed
+  and restored (never uploaded to); `restore_promised_until` is `ended_at`
+  + 30 days, the minimum promised and the date the app shows. Both are `0`
+  while the subscription has not ended. The daemon's `cloud` passes both
+  through and fills `restore_promised_until` from `ended_at` when the site
+  leaves it out. The site keeps `brainsub:<hash>` and
   `brainstripe:<subscription id>` in KV from the webhook alone, with the
   plan, status and dates: no email, no account id.
 - **Cloud sync**, every 5 minutes while subscribed, the backup on and

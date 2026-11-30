@@ -10972,7 +10972,11 @@ rate limits refuse a real user.
 2026-11-29, translated: "the program is free; only cloud services are
 paid"; $4 a month or $36 a year, no free tier, no trial, no bonuses; the
 offer and its privacy line approved 2026-11-30). **Status:** built; the
-rule 4 sentence below is pending the owner's wording. Contract:
+rule 4 sentence below approved by the owner 2026-11-30 ("OK — what matters
+is that caprock.dev keeps only ciphertext and deletes it 30 days after the
+subscription ends, safely", translated), which made deleting fail-safe:
+never on a store's doubt, and not before 30 days after the period paid
+for — 90 days since the amendments of the same day below. Contract:
 [03-contracts.md § 2nd Brain cloud backup](03-contracts.md) and § 2nd Brain
 Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
 `functions/_lib/brainsync.ts` and `functions/_lib/braincloud.ts`.
@@ -11011,28 +11015,67 @@ Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
   server drops its older ones. ADR-118's direct sync is unchanged, and its
   switch stops both.
 - **When it ends.** Copies stay readable (list, restore, adopting the
-  subscription) for 30 days after the last paid request on the account,
-  then the server deletes them, lazily on the next request and in a daily
-  sweep. Delete from the cloud stays allowed at any time.
+  subscription) for 90 days after the later of the last paid request on
+  the account and the period it paid for, then the server deletes them
+  from the cloud only — the user's computers keep all of 2nd
+  Brain — lazily on the next request and in a daily sweep. Uploads and
+  sync need an active subscription throughout. Delete from the cloud stays
+  allowed at any time. Users are promised at least 30 days. (Was 30 days
+  until the amendments below.)
 - **The owner hears of money, not people.** A Telegram line on each new
   subscription, renewal, cancellation, end and failed payment: the plan,
   the price and Stripe's subscription id — no email, no account.
 
-**Rule 4,** pending the owner's wording, replacing the backup's sentence:
+**Rule 4,** approved by the owner 2026-11-30, replacing the backup's sentence:
 
 > And 2nd Brain Cloud, the paid cloud service, once the user subscribes
 > and confirms they saved the recovery key made on the machine: 2nd
 > Brain's memories and links — a copy a day, kept 30 days, and the changes
 > each of the user's computers passes the others through it — encrypted on
 > the machine under that key, which never leaves it, go to caprock.dev,
-> which keeps only ciphertext, its size and time, and deletes it 30 days
-> after the subscription ends — never sessions, prose or Obsidian notes.
+> which keeps only ciphertext, its size and time, and keeps it at least 30
+> days and at most 90 days after the subscription ends, then deletes it
+> from the cloud — never sessions, prose or Obsidian notes.
 > Each upload carries a random subscription token made on the machine:
 > caprock.dev checks by its hash that a subscription is paid and never
 > records which copies it pays for; Stripe knows the buyer's email for
 > billing, and the owner is told of each purchase and cancellation by plan
 > and price only. Delete from the cloud removes every copy
 > ([ADR-119](08-decisions.md)).
+
+**Amended 2026-11-30: copies are kept 90 days after a subscription ends,
+and users are promised at least 30.** The owner first decided (2026-11-30,
+translated: "if a person stops paying for the cloud sync, DO NOT delete —
+keep it at least 6 months; the user can be told it will then be deleted
+from the cloud only"), then changed it the same day (translated: "not 6
+months, three; and to the user we say that to not lose the data in the
+cloud and for sync to work they need to pay… keep three months but tell the
+user thirty days, just in case, leave a margin"). So:
+
+- **The server keeps 90 days.** The site's `KEEP_AFTER_MS` (the paid mark
+  and the newest object's age) and `READ_AFTER_END_S` (the status view's
+  `restore_until`, the real server date, used internally) are 90 days after
+  the later of the last paid request and the period it paid for. All that
+  time the copies can be listed and restored; then they are deleted from
+  the cloud only, and the user's computers keep all of 2nd Brain. Uploads
+  and sync still need an active subscription, the 30 daily copies a paid
+  account keeps are unchanged, and deleting stays fail-safe.
+- **Users are promised the minimum.** The app, the offer and the FAQ say
+  *at least 30 days*: the status view's `restore_promised_until` is
+  `ended_at` + 30 days and is the date Settings shows. They also say that
+  the subscription must stay paid to keep the copies in the cloud and the
+  sync, and that sync stops when it ends.
+- **Every place that describes deletion states the maximum.** The privacy
+  page, SECURITY.md, rule 4, the contracts and the site's docs say *at
+  least 30 days and at most 90 days after the subscription ends, then
+  deleted from the cloud*. So no line ever says something untrue: 30 is a
+  floor the server always meets, and 90 is the ceiling it never passes.
+
+The rule 4 sentence above was changed the same day from "deletes it 30 days
+after the subscription ends" to "keeps it at least 30 days and at most 90
+days after the subscription ends, then deletes it from the cloud". The owner
+approved the sentence on 2026-11-30, and the change is his own decision, so
+it needs no new approval.
 
 **Not done:** the subscription moves between computers only through the
 cloud (the sealed token), not over ADR-118's link; a computer with a key of
