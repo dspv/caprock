@@ -29,7 +29,7 @@ import type { BrainCloudStatus } from '@/lib/api'
 /** What turning it on sends, and where (rule 4). */
 export function backupDisclosure(server: string, gapHours: number): string {
   const host = server || 'caprock.dev'
-  return `When on, with 2nd Brain Cloud, 2nd Brain's memories and links are encrypted on this computer and uploaded to ${host}: after a change, at most once every ${gapHours || 6} hours, and it keeps the newest of each of the last 30 days; every few minutes the changes your other computers with this key made are taken in, and this one's sent, encrypted the same way. ${host} receives only ciphertext, its size and the time; the recovery key never leaves this computer, so nobody, Caprock included, can read a backup without it. Sessions, prose and Obsidian notes are never in it. To keep your copies in the cloud and the sync between computers, the subscription must stay paid. If it ends, sync stops and the cloud copies are kept for at least 30 days, then deleted from the cloud only.`
+  return `When on, with 2nd Brain Cloud, 2nd Brain's memories and links are encrypted on this computer and uploaded to ${host}: after a change, at most once every ${gapHours || 6} hours, and it keeps the newest of each of the last 30 days; every few minutes the changes your other computers with this key made are taken in, and this one's sent, encrypted the same way. ${host} receives only ciphertext, its size and the time; the recovery key never leaves this computer, so nobody, Caprock included, can read a backup without it. Sessions, prose and Obsidian notes are never in it. Sync and cloud copies work while you're subscribed. If you cancel, your copies stay in the cloud for at least 30 days.`
 }
 
 /** 1827878400 as "30 Nov 2027", the same on every screen. */
@@ -81,7 +81,7 @@ function CloudBlock({ st, onChanged }: { st: BrainBackupStatus; onChanged: () =>
         <>
           <p className="text-[13.5px] text-fg">
             {c.ended_at
-              ? <>2nd Brain Cloud ended, and sync between your computers stopped. Your cloud copies are kept for at least 30 days{c.restore_promised_until ? <>, until {cloudDate(c.restore_promised_until)}</> : null}, so you can restore them; subscribe again to keep them and the sync. Only the cloud copies go; this computer keeps all of 2nd Brain.</>
+              ? <>2nd Brain Cloud ended. Sync stopped; your cloud copies stay {c.restore_promised_until ? <>until at least {cloudDate(c.restore_promised_until)}</> : 'for at least 30 days'}. Subscribe again to keep them. This computer keeps everything.</>
               : <>Copies of 2nd Brain for each of the last 30 days, and sync between your computers through the cloud: 2nd Brain Cloud, ${BRAIN_CLOUD_PRICE.month} a month or ${BRAIN_CLOUD_PRICE.year} a year. {st.on ? 'Nothing is uploaded until it is active.' : ''}</>}
           </p>
           <div><button type="button" className={primary} onClick={() => setOpen(true)} data-brain-cloud-open-settings>Subscribe…</button></div>

@@ -89,6 +89,6 @@ describe('Subscribe', () => {
   it('carries the privacy line', () => {
     render(<BrainCloudDialog onClose={() => {}} />)
     expect(screen.getByText(/Stripe knows your email for billing\. The backup server only checks that a subscription is paid; it never records which backups it belongs to\./)).toBeTruthy()
-    expect(screen.getByText(/To keep your copies in the cloud and the sync between computers, the subscription must stay paid\. If it ends, sync stops and the cloud copies are kept for at least 30 days, then deleted from the cloud only\./)).toBeTruthy()
+    expect(screen.getByText(/Sync and cloud copies work while you're subscribed\. If you cancel, your copies stay in the cloud for at least 30 days\./)).toBeTruthy()
   })
 })
