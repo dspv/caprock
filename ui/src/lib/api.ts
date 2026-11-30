@@ -2051,7 +2051,7 @@ export interface BrainCloudStatus {
   renews_at?: number
   cancel_at_period_end?: boolean
   ended_at?: number
-  /** Copies can be restored until then, unix seconds, after it ended. */
+  /** Copies can be restored until then, unix seconds, after it ended: ended_at + 180 days (6 months); then they are deleted from the cloud only. */
   restore_until?: number
   /** Stripe's customer portal, when the site has one. */
   manage_url?: string

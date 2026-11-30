@@ -7111,7 +7111,7 @@ case, with or without dashes or spaces, O for 0 and I or L for 1; `""` is
 this computer's own. Errors: `422` a key that does not read or does not
 open the backup, or a backup from a newer Caprock; `404` an unknown id;
 `402` no active 2nd Brain Cloud (an upload, a sync, or reading copies of
-an account whose subscription ended over 30 days ago); `503` the server's
+an account whose subscription ended over 180 days ago); `503` the server's
 switch off, or no payment links; `400` a period other than month or year;
 `502` anything else from the server.
 
@@ -7191,10 +7191,11 @@ switch off, or no payment links; `400` a period other than month or year;
   {error: "not_enabled"}` until `BRAIN_BACKUP_ENABLED` is exactly `1`.
   Each upload prunes the account to the newest backup of each of its 30
   most recent days. An account is *readable* while a paid token is
-  presented, or until 30 days after the later of its last paid request and
-  the period that request paid for, or while its newest backup is under 30
-  days old; one that is not is deleted on its next request and by a daily
-  sweep. Deleting is only on certainty: when the site cannot read whether a
+  presented, or until 180 days (6 months) after the later of its last paid
+  request and the period that request paid for, or while its newest backup
+  is under 180 days old (owner, 2026-11-30); one that is not is deleted
+  from the cloud — never from the user's computers — on its next request
+  and by a daily sweep. Deleting is only on certainty: when the site cannot read whether a
   subscription is paid it answers `503 {error: "try_again"}` and deletes
   nothing (owner, 2026-11-30).
 
@@ -7224,7 +7225,9 @@ Stripe webhook.
   ```
 
   `active` is Stripe's `active` or `trialing`, or `past_due`/`unpaid` for
-  14 days after the failed invoice. The site keeps `brainsub:<hash>` and
+  14 days after the failed invoice. `restore_until` is `ended_at` + 180
+  days (6 months), `0` while the subscription has not ended: the date until
+  which the copies can still be listed and restored, never uploaded to. The site keeps `brainsub:<hash>` and
   `brainstripe:<subscription id>` in KV from the webhook alone, with the
   plan, status and dates: no email, no account id.
 - **Cloud sync**, every 5 minutes while subscribed, the backup on and

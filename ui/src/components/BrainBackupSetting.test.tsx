@@ -42,6 +42,7 @@ describe('2nd Brain cloud backup', () => {
     expect(screen.getByText(/receives only ciphertext/)).toBeTruthy()
     expect(backupDisclosure('caprock.dev', 6)).toMatch(/never leaves this computer/)
     expect(backupDisclosure('caprock.dev', 6)).toMatch(/Sessions, prose and Obsidian notes are never in it/)
+    expect(backupDisclosure('caprock.dev', 6)).toMatch(/If the subscription ends, the copies stay in the cloud for 6 months, then are deleted from the cloud only\./)
   })
 
   it('shows the new key once and uploads only after I saved it', async () => {
@@ -117,7 +118,7 @@ describe('2nd Brain cloud backup', () => {
   it('says how long ended copies stay', async () => {
     m.status.mockResolvedValue(st({ on: true, has_key: true, cloud: { active: false, status: 'canceled', ended_at: 1824940800, restore_until: 1827532800, on_sale: true, has_token: true } }))
     render(<BrainBackupSetting />)
-    expect(await screen.findByText(/copies can be restored until 30 Nov 2027/)).toBeTruthy()
+    expect(await screen.findByText(/Your copies stay in the cloud until 30 Nov 2027, so you can restore them\. Then they are deleted from the cloud only; this computer keeps all of 2nd Brain\./)).toBeTruthy()
   })
 
   it('reads a cancelled or failing subscription', () => {

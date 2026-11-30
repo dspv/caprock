@@ -53,9 +53,9 @@ var ErrNotOpen = errors.New("cloud backup of 2nd Brain is not open on caprock.de
 var ErrNoBackup = errors.New("no such backup in the cloud")
 
 // ErrNotSubscribed is the server's 402: uploads and sync need 2nd Brain
-// Cloud, and copies of an account whose subscription ended over 30 days ago
-// are gone.
-var ErrNotSubscribed = errors.New("2nd Brain Cloud is not active for this brain, so nothing was uploaded (copies are kept 30 days after a subscription ends); subscribe in Settings → 2nd Brain")
+// Cloud, and copies of an account whose subscription ended over 180 days
+// (6 months) ago are gone from the cloud.
+var ErrNotSubscribed = errors.New("2nd Brain Cloud is not active for this brain, so nothing was uploaded (copies are kept 6 months after a subscription ends, then deleted from the cloud only); subscribe in Settings → 2nd Brain")
 
 // SubHeader carries the subscription token (cloud.go) on uploads and sync.
 // The server hashes it and checks the hash is a paid subscription; it never
