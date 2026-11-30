@@ -302,9 +302,20 @@ jobs:
         run: |
           mkdir -p bin
           go build -trimpath -ldflags "-s -w -X github.com/dspv/caprock/internal/version.Version=${GITHUB_SHA::7}" -o bin/ ./cmd/...
-      - name: smoke (Phase 0 DoD scenario)
+      # A brand-new computer joins with one key (ADR-108), its own step so a
+      # red one names itself: two real daemons in throwaway homes (and, on
+      # Windows, their own APPDATA), a relay on loopback, the real `caprock
+      # join`; single use, refused keys, and no key in any log or file
+      # (internal/smoke/join_key_test.go). Verbose, so the log shows what the
+      # CLI said. The smoke step below skips it rather than run it twice.
+      - name: join a new computer with a key
         if: ${{ !matrix.part || matrix.part == 'checks' }}
-        run: go test -count=1 -tags smoke ./internal/smoke/... ./internal/board/...
+        shell: bash
+        run: go test -count=1 -v -tags smoke -run '^TestTwoDaemonsJoinWithAKey$' ./internal/smoke/
+      - name: smoke (Phase 0 DoD scenario)
+        if: ${{ !cancelled() && (!matrix.part || matrix.part == 'checks') }}
+        shell: bash
+        run: go test -count=1 -tags smoke -skip '^TestTwoDaemonsJoinWithAKey$' ./internal/smoke/... ./internal/board/...
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
         if: ${{ !matrix.part || matrix.part == 'checks' }}
         with:
