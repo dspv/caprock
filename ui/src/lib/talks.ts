@@ -51,9 +51,44 @@ export interface TalkAuthor {
   edited?: boolean
 }
 
+/** One line of who does what on an outcome card. */
+export interface TalkAction {
+  who: string
+  what: string
+  by?: string
+}
+
+/** One version of a Talk's outcome card, as it travels (P2). */
+export interface TalkOutcome {
+  version: number
+  decision: string
+  open?: string[]
+  actions?: TalkAction[]
+  sources?: string[]
+}
+
+/** One version of the card as GET /v1/talks/{id} lists it: whose, and each side's Accept. */
+export interface TalkCard {
+  side: 'me' | 'them'
+  seq: number
+  hash: string
+  version: number
+  author: TalkAuthor
+  outcome: TalkOutcome
+  at: number
+  /** The version people accept now. */
+  current: boolean
+  accepted_by_me: boolean
+  accepted_by_them: boolean
+  /** Both people accepted this very version. */
+  agreed: boolean
+  /** Plain text for Copy for Slack. */
+  text: string
+}
+
 export interface TalkEnvelope {
   v: number
-  kind: 'message' | 'human' | 'state'
+  kind: 'message' | 'human' | 'state' | 'outcome' | 'accept'
   talk: string
   seq: number
   prev: string
@@ -62,6 +97,9 @@ export interface TalkEnvelope {
   state?: 'open' | 'ended'
   done?: boolean
   cost_usd?: number
+  /** An outcome envelope's card version; an accept envelope's hash of the version accepted. */
+  outcome?: TalkOutcome
+  accepts?: string
   at: number
 }
 
@@ -86,6 +124,10 @@ export interface TalkView extends Talk {
   /** This side's envelopes the other side has not taken yet, and why while any wait. */
   waiting: number
   offline?: string
+  /** Every version of the outcome card, oldest first. */
+  cards?: TalkCard[]
+  /** The card held with a held message, as it would leave. */
+  draft_outcome?: TalkOutcome
 }
 
 /** A person linked for Talks (GET /v1/talks/people). */
@@ -147,6 +189,9 @@ export const talksApi = {
   carryOn: (id: string) => postJSON<Talk>(`${t(id)}/continue`, {}),
   accept: (id: string) => postJSON<Talk>(`${t(id)}/accept`, {}),
   end: (id: string) => postJSON<Talk>(`${t(id)}/end`, {}),
+  proposeOutcome: (id: string, o: Omit<TalkOutcome, 'version'>) => postJSON<TalkCard>(`${t(id)}/outcome`, o),
+  acceptOutcome: (id: string, hash: string) => postJSON<TalkCard>(`${t(id)}/outcome/accept`, { hash }),
+  keepOutcome: (id: string, hash: string) => postJSON<{ node: { id: number }; created: boolean }>(`${t(id)}/outcome/keep`, { hash }),
   people: () => getJSON<{ people: TalkPerson[] }>('/v1/talks/people').then((r) => r.people ?? []),
   setPerson: (id: string, patch: { name?: string; let_start?: boolean }) => postJSON<{ people: TalkPerson[] }>(`/v1/talks/people/${encodeURIComponent(id)}`, patch, 'PATCH'),
   remove: (id: string) => postJSON<{ removed: boolean }>(`/v1/talks/people/${encodeURIComponent(id)}`, {}, 'DELETE'),

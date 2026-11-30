@@ -9520,6 +9520,7 @@ decided and done without his OK; reshaped the same day on two of his words,
 translated: approving each message "is unrealistic", and "this is for people
 who really trust each other; we need to start somewhere — it must be super
 convenient to use". Open questions decided the same day except two, below).
+**Amended:** 2026-11-30 (how the outcome card is built, at the end).
 Builds on
 [ADR-058](#adr-058--a-phone-reaches-the-machine-from-anywhere-through-a-relay-that-carries-only-ciphertext)
 (the relay, Noise end to end),
@@ -9858,6 +9859,40 @@ agent argued into a worse outcome).
 **Revisit if** a pair's Talks leak in ordinary use with the check off, a
 partner needs to talk to a non-Caprock agent, the friction counts above are
 missed, or the owner wants Talks to run while both sides are offline.
+
+**Amended 2026-11-30: how the outcome card is built** (P2's first part;
+shared artifacts still to come). Decided while building it, within the
+decision above:
+
+- **A version and an Accept are envelopes**, kinds `outcome` and `accept`,
+  in each sender's own hash chain: no new table, both sides hold every
+  version byte for byte, and *What left* lists them like messages. An
+  Accept names the hash of the version it accepts, and counts only for the
+  side whose envelope carries it — so neither agent, nor the other person,
+  can accept for anyone.
+- **The current version is the highest number, ties broken by the greater
+  hash**, so two versions proposed at once resolve the same way on both
+  sides without a round trip. A new version starts with no Accept; the
+  person who proposes or edits one accepts it with their own click too, so
+  *agreed* always means two presses on the same text.
+- **An agent proposes a card only with a message**, through the guard with
+  it, and the card goes first so the other side's next turn reads it. A hit
+  in either holds both; the hold keeps the card only as it would leave. An
+  agent that repeats the current card's words makes no new version, so it
+  cannot wipe the Accepts by restating it.
+  **Edit** on such a hold sends the owner's words and drops the card (the
+  owner can write their own), so nothing leaves that the owner did not see
+  in its final form.
+- **A card received is data**: it moves no turn, runs no turn and accepts
+  nothing; this side's agent reads it quoted, like any line.
+- **Notifications name who and which version**, never the card's words,
+  matching the hold's.
+- **Keep in 2nd Brain** files a `decision` memory on this machine with the
+  Talk's address in its summary and the topic *Talks*; nothing is sent.
+- **Both sides need a Caprock that reads cards.** An older one refuses the
+  envelope and it waits in the outbox until that side updates; the Talk's
+  later envelopes wait behind it. Talks shipped two days earlier to a pair
+  who update together, so no fallback was built.
 
 ---
 

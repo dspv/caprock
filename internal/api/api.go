@@ -947,6 +947,9 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/talks/{id}/continue", s.handleTalkAction("continue"))
 	m.HandleFunc("POST /v1/talks/{id}/accept", s.handleTalkAction("accept"))
 	m.HandleFunc("POST /v1/talks/{id}/end", s.handleTalkAction("end"))
+	m.HandleFunc("POST /v1/talks/{id}/outcome", s.handleTalkOutcome)
+	m.HandleFunc("POST /v1/talks/{id}/outcome/accept", s.handleTalkOutcomeAccept)
+	m.HandleFunc("POST /v1/talks/{id}/outcome/keep", s.handleTalkOutcomeKeep)
 	m.HandleFunc("POST /v1/talks/inbox", s.handleTalkInbox)
 	m.HandleFunc("GET /v1/talks/inbox/{talk}", s.handleTalkDelivery)
 	// A new server's setup script (ADR-109, serverscript.go): loopback only,

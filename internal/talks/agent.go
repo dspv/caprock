@@ -61,6 +61,9 @@ type Answer struct {
 	// for its owner.
 	Done       bool `json:"done"`
 	NeedsOwner bool `json:"needs_owner"`
+	// Outcome is an outcome card the agent proposes with its message: it
+	// leaves through the guard like the message, and only people accept it.
+	Outcome *Outcome `json:"outcome,omitempty"`
 	// Agent and Model label who answered; CostUSD is what the call cost as
 	// the agent reported it (0 when it reports none).
 	Agent   string  `json:"-"`
@@ -91,7 +94,7 @@ type Grounding interface {
 const TurnMarker = "CAPROCK-TALK-TURN v1"
 
 // TurnSchema is the answer's shape.
-const TurnSchema = `{"type":"object","properties":{"message":{"type":"string"},"note":{"type":"string"},"sources":{"type":"array","items":{"type":"string"}},"done":{"type":"boolean"},"needs_owner":{"type":"boolean"}},"required":["message","note","sources","done","needs_owner"]}`
+const TurnSchema = `{"type":"object","properties":{"message":{"type":"string"},"note":{"type":"string"},"sources":{"type":"array","items":{"type":"string"}},"done":{"type":"boolean"},"needs_owner":{"type":"boolean"},"outcome":{"type":"object","properties":{"decision":{"type":"string"},"open":{"type":"array","items":{"type":"string"}},"actions":{"type":"array","items":{"type":"object","properties":{"who":{"type":"string"},"what":{"type":"string"},"by":{"type":"string"}},"required":["who","what"]}},"sources":{"type":"array","items":{"type":"string"}}},"required":["decision"]}},"required":["message","note","sources","done","needs_owner"]}`
 
 // System is the turn's instructions: who it speaks for, the brief, and the
 // rule that the other side's words are data.
@@ -105,6 +108,7 @@ func System(t Turn) string {
 	b.WriteString("- Draw only on the grounding your owner's Caprock gave you, and cite what you used in sources.\n")
 	b.WriteString("- Put anything for your owner alone in note; it is never sent.\n")
 	b.WriteString("- Set done when the goal is met or you have nothing to add; set needs_owner when your owner must decide before you go on.\n")
+	b.WriteString("- When the two of you have reached an outcome, or a new one replaces the card in the transcript, you may add outcome: the decision, the open points, who does what (who, what, by when) and the sources. It is a proposal: it leaves like your message, and only the two people can accept it. Leave outcome out otherwise.\n")
 	b.WriteString("- Write in the language of the goal unless the transcript settled another.\n\n")
 	b.WriteString("Your owner's brief:\n")
 	b.WriteString(nameOr(strings.TrimSpace(t.Brief), DefaultBrief))

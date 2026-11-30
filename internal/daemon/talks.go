@@ -195,15 +195,20 @@ func (a *talksAdapter) deliver(ctx context.Context, person string, body []byte) 
 	return res.StatusCode, b, nil
 }
 
-// notify is a hold's notification: on the app and the phone, as every
-// notify frame is, and in the owner's Telegram chat when a bot is set up
-// and not muted (ADR-047: the destination the owner already chose). Its text
-// names the person and why, never the message.
+// notify is a hold's notification, or a new outcome card's: on the app and
+// the phone, as every notify frame is, and in the owner's Telegram chat when
+// a bot is set up and not muted (ADR-047: the destination the owner already
+// chose). Its text names the person and why (or the card's version), never
+// the message or the card.
 func (a *talksAdapter) notify(n talks.Notice) {
 	d := a.d
+	kind := "talk_hold"
+	if n.Hold == talks.HoldOutcome {
+		kind = "talk_outcome"
+	}
 	d.bus.Publish(bus.Frame{Type: bus.FrameNotify, Data: alerts.Notification{
 		ID:    fmt.Sprintf("talk-%s-%d", n.Talk, time.Now().UnixNano()),
-		Kind:  "talk_hold",
+		Kind:  kind,
 		Title: n.Title,
 		Body:  n.Body,
 		Route: "#/talks/" + n.Talk,

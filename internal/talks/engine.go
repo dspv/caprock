@@ -138,6 +138,10 @@ type View struct {
 	// taken, and Offline the last delivery failure's words while any wait.
 	Waiting int    `json:"waiting"`
 	Offline string `json:"offline,omitempty"`
+	// Cards are every version of the outcome card, oldest first; DraftCard
+	// is the card held with a held message, as it would leave.
+	Cards     []Card   `json:"cards"`
+	DraftCard *Outcome `json:"draft_outcome,omitempty"`
 }
 
 // Entry is one envelope in a View.
@@ -167,6 +171,13 @@ func (e *Engine) Get(ctx context.Context, id string) (View, error) {
 		var en Envelope
 		_ = json.Unmarshal([]byte(env.Raw), &en)
 		v.Transcript = append(v.Transcript, Entry{Side: env.Side, TalkEnvelope: env, Envelope: en})
+	}
+	v.Cards = cardsOf(envs, t.Goal)
+	if t.DraftOutcome != "" {
+		var o Outcome
+		if json.Unmarshal([]byte(t.DraftOutcome), &o) == nil {
+			v.DraftCard = &o
+		}
 	}
 	v.Waiting, v.Offline, _ = store.TalkOutboxWaiting(ctx, e.opt.DB, id)
 	if v.Waiting == 0 {
@@ -320,7 +331,7 @@ func (e *Engine) turn(ctx context.Context, id string) {
 		return
 	}
 	if t.Sent >= t.MaxMessages || t.CostUSD >= t.MaxUSD {
-		e.hold(ctx, id, HoldCap, "", "", "", false, 0, "")
+		e.hold(ctx, id, HoldCap, held{})
 		return
 	}
 	set := e.opt.Settings()
@@ -330,7 +341,7 @@ func (e *Engine) turn(ctx context.Context, id string) {
 		return
 	}
 	if e.opt.Agent == nil {
-		e.hold(ctx, id, HoldError, "", "", "", false, 0, ErrNoAgent.Error())
+		e.hold(ctx, id, HoldError, held{errText: ErrNoAgent.Error()})
 		return
 	}
 	ans, err := e.opt.Agent.Turn(ctx, turn)
@@ -339,21 +350,38 @@ func (e *Engine) turn(ctx context.Context, id string) {
 			return // the daemon stopping: the turn runs again at start
 		}
 		e.log.Info("a talk turn failed", "component", "talks", "talk", id, "err", err)
-		e.hold(ctx, id, HoldError, "", "", "", false, 0, err.Error())
+		e.hold(ctx, id, HoldError, held{errText: err.Error()})
 		return
 	}
 	msg := strings.TrimSpace(ans.Message)
 	if msg == "" && !ans.Done && !ans.NeedsOwner {
-		e.hold(ctx, id, HoldError, "", "", "", false, ans.CostUSD, "the agent answered with no message")
+		e.hold(ctx, id, HoldError, held{cost: ans.CostUSD, errText: "the agent answered with no message"})
 		return
 	}
 	red, caught := Guard(msg, set.NeverShare)
+	// A card proposed with the message goes through the same guard; a hit
+	// in either holds both, and the hold keeps the card only as it would
+	// leave.
+	var card *Outcome
+	cardJSON := ""
+	if ans.Outcome != nil {
+		if o := ans.Outcome.Clean(); o.Decision != "" {
+			ro, cc := GuardOutcome(o, set.NeverShare)
+			caught.Add(cc)
+			card = &o
+			b, _ := json.Marshal(ro)
+			cardJSON = string(b)
+		}
+	}
+	note := ans.Note
+	h := held{draft: msg, redacted: red, caught: caught.String(), done: ans.Done, cost: ans.CostUSD, note: &note, card: cardJSON}
 	switch {
 	case ans.NeedsOwner:
-		e.hold(ctx, id, HoldNeedsOwner, msg, red, caught.String(), ans.Done, ans.CostUSD, "", ans.Note)
+		e.hold(ctx, id, HoldNeedsOwner, h)
 	case caught.Total() > 0:
-		e.hold(ctx, id, HoldRedaction, msg, red, caught.String(), ans.Done, ans.CostUSD, "", ans.Note)
+		e.hold(ctx, id, HoldRedaction, h)
 	default:
+		proposed := 0
 		_, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
 			t.CostUSD += ans.CostUSD
 			t.Note, t.Steer, t.LastError = ans.Note, "", ""
@@ -363,6 +391,14 @@ func (e *Engine) turn(ctx context.Context, id string) {
 			if t.State != StateMyTurn {
 				return nil // ended while the turn ran: the cost is kept, nothing goes
 			}
+			// The card goes first, so the other side's turn that the
+			// message starts reads it.
+			if card != nil {
+				var err error
+				if proposed, err = e.sendOutcomeTx(ctx, q, t, *card, Author{Kind: "agent", Name: set.Name, Agent: ans.Agent, Model: ans.Model}, HowAuto, ""); err != nil {
+					return err
+				}
+			}
 			return e.sendMessage(ctx, q, t, msg, HowAuto, "", ans.Done, ans.CostUSD, ans.Agent, ans.Model, false)
 		})
 		if err != nil {
@@ -371,6 +407,9 @@ func (e *Engine) turn(ctx context.Context, id string) {
 		}
 		e.wakeOutbox()
 		e.changed(id, "sent")
+		if proposed > 0 {
+			e.cardNotice(id, proposed, ByMe)
+		}
 	}
 }
 
@@ -382,7 +421,7 @@ func (e *Engine) sendMessage(ctx context.Context, q store.Querier, t *store.Talk
 		return err
 	}
 	t.State, t.Hold = StateWaiting, ""
-	t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = "", "", "", false
+	clearDraft(t)
 	if done {
 		last, ok, err := store.LastTalkEnvelope(ctx, q, t.ID, store.TalkSideThem)
 		if err != nil {
@@ -400,26 +439,43 @@ func envDone(e store.TalkEnvelope) bool {
 	return json.Unmarshal([]byte(e.Raw), &en) == nil && en.Done
 }
 
+// held is what a hold keeps: the draft as written and as it would leave,
+// what was caught, the turn's cost and error, the agent's note (nil keeps
+// the last) and the card proposed with the draft, as it would leave (JSON).
+type held struct {
+	draft, redacted, caught string
+	done                    bool
+	cost                    float64
+	errText                 string
+	note                    *string
+	card                    string
+}
+
+// clearDraft forgets what a hold kept.
+func clearDraft(t *store.Talk) {
+	t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone, t.DraftOutcome = "", "", "", false, ""
+}
+
 // hold stops a Talk for its owner, with the draft when there is one, and
 // tells the owner.
-func (e *Engine) hold(ctx context.Context, id, why, draft, redacted, caught string, done bool, cost float64, errText string, note ...string) {
+func (e *Engine) hold(ctx context.Context, id, why string, h held) {
 	t, err := e.update(ctx, id, func(_ store.Querier, t *store.Talk) error {
-		t.CostUSD += cost
+		t.CostUSD += h.cost
 		if t.State != StateMyTurn {
 			return nil
 		}
 		t.State, t.Hold = StateHeld, why
-		t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = draft, redacted, caught, done
-		t.LastError = errText
-		if len(note) > 0 {
-			t.Note = note[0]
+		t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone, t.DraftOutcome = h.draft, h.redacted, h.caught, h.done, h.card
+		t.LastError = h.errText
+		if h.note != nil {
+			t.Note = *h.note
 		}
 		return nil
 	})
 	if err != nil || t.State != StateHeld || t.Hold != why {
 		return
 	}
-	e.log.Info("a talk is held for its owner", "component", "talks", "talk", id, "hold", why, "caught", caught)
+	e.log.Info("a talk is held for its owner", "component", "talks", "talk", id, "hold", why, "caught", h.caught, "card", h.card != "")
 	e.changed(id, "held")
 	if e.opt.Notify != nil {
 		e.opt.Notify(noticeFor(t))
@@ -452,21 +508,38 @@ func (e *Engine) buildTurn(ctx context.Context, t store.Talk, set Settings) (Tur
 	if set.Agent != "" {
 		turn.Agent, turn.Model = set.Agent, set.Model
 	}
+	versions := map[string]int{}
+	for _, c := range cardsOf(envs, "") {
+		versions[c.Hash] = c.Version
+	}
 	for _, env := range envs {
 		var en Envelope
-		if json.Unmarshal([]byte(env.Raw), &en) != nil || en.Kind == KindState || strings.TrimSpace(en.Body) == "" {
+		if json.Unmarshal([]byte(env.Raw), &en) != nil || en.Kind == KindState {
 			continue
 		}
+		text := en.Body
+		switch {
+		case en.Kind == KindOutcome && en.Outcome != nil:
+			// A card is quoted like any line: data, whoever proposed it.
+			o := en.Outcome.Clean()
+			text = o.Text(fmt.Sprintf("Proposed outcome card, version %d:", o.Version))
+		case en.Kind == KindAccept:
+			text = fmt.Sprintf("Accepted outcome card version %d.", versions[en.Accepts])
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		person := en.Kind == KindHuman || en.Kind == KindAccept || (en.Kind == KindOutcome && en.Author.Kind == "person")
 		from := "you"
 		switch {
-		case env.Side == store.TalkSideThem && en.Kind == KindHuman:
+		case env.Side == store.TalkSideThem && person:
 			from = "partner"
 		case env.Side == store.TalkSideThem:
 			from = "them"
-		case en.Kind == KindHuman:
+		case person:
 			from = "owner"
 		}
-		turn.Transcript = append(turn.Transcript, Line{From: from, Text: en.Body})
+		turn.Transcript = append(turn.Transcript, Line{From: from, Text: text})
 	}
 	if e.opt.Ground != nil {
 		turn.Grounding, turn.Sources = e.opt.Ground.Ground(ctx, t.Goal)
@@ -512,6 +585,7 @@ func (e *Engine) Say(ctx context.Context, id, text string) (store.Talk, error) {
 // SendHeld sends a held message as it would leave: with every value the
 // guard caught replaced by its placeholder.
 func (e *Engine) SendHeld(ctx context.Context, id string) (store.Talk, error) {
+	proposed := 0
 	t, err := e.update(ctx, id, func(q store.Querier, t *store.Talk) error {
 		if t.State != StateHeld || (t.Hold != HoldRedaction && t.Hold != HoldNeedsOwner) {
 			return ErrNotHeld
@@ -520,6 +594,16 @@ func (e *Engine) SendHeld(ctx context.Context, id string) (store.Talk, error) {
 		if body == "" {
 			body = t.Draft
 		}
+		// The card first, as in a turn; one that no longer reads goes
+		// nowhere.
+		var o Outcome
+		if t.DraftOutcome != "" && json.Unmarshal([]byte(t.DraftOutcome), &o) == nil && o.Clean().Decision != "" {
+			set := e.opt.Settings()
+			var err error
+			if proposed, err = e.sendOutcomeTx(ctx, q, t, o, Author{Kind: "agent", Name: set.Name, Agent: t.Agent, Model: t.Model}, HowFromHold, t.DraftCaught); err != nil {
+				return err
+			}
+		}
 		return e.sendMessage(ctx, q, t, body, HowFromHold, t.DraftCaught, t.DraftDone, 0, t.Agent, t.Model, false)
 	})
 	if err != nil {
@@ -527,6 +611,9 @@ func (e *Engine) SendHeld(ctx context.Context, id string) (store.Talk, error) {
 	}
 	e.wakeOutbox()
 	e.changed(id, "sent")
+	if proposed > 0 {
+		e.changed(id, "outcome")
+	}
 	return t, nil
 }
 
@@ -568,7 +655,7 @@ func (e *Engine) DropHeld(ctx context.Context, id string) (store.Talk, error) {
 		}
 		t.Steer = "your last draft was not sent, because " + why + ". Write it again without that, or set done."
 		t.State, t.Hold = StateMyTurn, ""
-		t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = "", "", "", false
+		clearDraft(t)
 		return nil
 	})
 	if err != nil {
@@ -639,7 +726,7 @@ func (e *Engine) End(ctx context.Context, id string) (store.Talk, error) {
 			return ErrEnded
 		}
 		t.State, t.Hold, t.EndedBy = StateEnded, "", ByMe
-		t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = "", "", "", false
+		clearDraft(t)
 		_, err := e.sendTx(ctx, q, t, Envelope{Kind: KindState, State: EnvEnded, Author: e.person(e.opt.Settings())}, HowTyped, "", 0)
 		return err
 	})
@@ -662,7 +749,7 @@ func (e *Engine) PersonGone(ctx context.Context, person, by string) error {
 	for _, t := range list {
 		if _, err := e.update(ctx, t.ID, func(_ store.Querier, t *store.Talk) error {
 			t.State, t.Hold, t.EndedBy = StateEnded, "", by
-			t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = "", "", "", false
+			clearDraft(t)
 			return nil
 		}); err != nil {
 			return err
@@ -696,6 +783,18 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 	}
 	switch env.Kind {
 	case KindMessage, KindHuman, KindState:
+		if env.Outcome != nil || env.Accepts != "" {
+			return Received{}, ErrBadEnvelope
+		}
+	case KindOutcome:
+		// A card version: data, bounded, with a decision.
+		if env.Outcome == nil || env.Outcome.Version < 1 || env.Outcome.Version > maxVersion || env.Outcome.Clean().Decision == "" || env.Accepts != "" {
+			return Received{}, ErrBadEnvelope
+		}
+	case KindAccept:
+		if env.Accepts == "" || len(env.Accepts) != 64 || env.Outcome != nil {
+			return Received{}, ErrBadEnvelope
+		}
 	default:
 		return Received{}, ErrBadEnvelope
 	}
@@ -757,6 +856,20 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 	if env.Seq != wantSeq || env.Prev != wantPrev {
 		return Received{Have: last.Seq, State: t.State}, ErrOutOfOrder
 	}
+	if env.Kind == KindAccept {
+		// An Accept names a card version this Talk holds, or it is refused.
+		envs, err := store.TalkEnvelopes(ctx, tx, t.ID)
+		if err != nil {
+			return Received{}, err
+		}
+		found := false
+		for _, c := range cardsOf(envs, "") {
+			found = found || c.Hash == env.Accepts
+		}
+		if !found {
+			return Received{}, ErrBadEnvelope
+		}
+	}
 	if err := store.InsertTalkEnvelope(ctx, tx, store.TalkEnvelope{Talk: t.ID, Side: store.TalkSideThem, Seq: env.Seq, Kind: env.Kind,
 		Hash: h, Raw: string(raw), At: e.now()}); err != nil {
 		return Received{}, err
@@ -767,10 +880,13 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 	}
 	run := false
 	switch {
+	case env.Kind == KindOutcome || env.Kind == KindAccept:
+		// A card or a person's Accept: data for this side's people. It moves
+		// no turn, runs nothing and accepts nothing here.
 	case env.Kind == KindState && env.State == EnvEnded:
 		if t.State != StateEnded {
 			t.State, t.Hold, t.EndedBy = StateEnded, "", ByThem
-			t.Draft, t.DraftRedacted, t.DraftCaught, t.DraftDone = "", "", "", false
+			clearDraft(&t)
 		}
 	case env.Kind == KindState:
 		// The goal, received with the Talk above.
@@ -798,6 +914,13 @@ func (e *Engine) Receive(ctx context.Context, person string, raw []byte) (Receiv
 		return Received{}, err
 	}
 	e.changed(t.ID, "received")
+	if env.Kind == KindOutcome {
+		e.changed(t.ID, "outcome")
+		if t.State != StateEnded {
+			// An ended Talk keeps what arrives, and pings no one for it.
+			e.cardNotice(t.ID, env.Outcome.Version, ByThem)
+		}
+	}
 	if run {
 		e.kick(t.ID)
 	}

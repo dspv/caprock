@@ -101,8 +101,8 @@ const (
 	ByThem = "them"
 )
 
-// The kinds of envelope this version sends (ADR-110 lists the rest:
-// artifact, outcome, accept come with P2).
+// The kinds of envelope this version sends besides the outcome card's
+// (outcome.go: KindOutcome, KindAccept); ADR-110's artifact comes later.
 const (
 	KindMessage = "message"
 	KindHuman   = "human"
@@ -160,6 +160,11 @@ type Envelope struct {
 	// CostUSD is the sender's cost total for this Talk, when shared: their
 	// claim, shown as theirs.
 	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Outcome is a KindOutcome envelope's card version (outcome.go).
+	Outcome *Outcome `json:"outcome,omitempty"`
+	// Accepts is a KindAccept envelope's: the hash of the outcome envelope
+	// whose version the sender's person accepted.
+	Accepts string `json:"accepts,omitempty"`
 	// At is the sender's clock, unix ms.
 	At int64 `json:"at"`
 }
