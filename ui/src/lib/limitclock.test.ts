@@ -15,4 +15,8 @@ describe('resetClock', () => {
     const r = resetClock(at(23, 9, 0), at(20, 19, 54))
     expect(r).toBe(`${new Date(at(23, 9, 0)).toLocaleDateString([], { weekday: 'short' })} ${hm(9, 0)}`)
   })
+  it('says next for the same weekday a week ahead, so a Monday reset read on a Monday is not today', () => {
+    const r = resetClock(at(30, 10, 10) + 7 * 86_400_000, at(30, 15, 28))
+    expect(r).toBe(`next ${new Date(at(30, 10, 10) + 7 * 86_400_000).toLocaleDateString([], { weekday: 'short' })} ${hm(10, 10)}`)
+  })
 })

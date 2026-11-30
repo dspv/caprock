@@ -27,7 +27,7 @@ import { PlanChip } from './PlanPicker'
 import { setLook, useLooks } from '@/lib/cockpitlooks'
 import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, setOrder, useSectionOrder, type CockpitSection } from '@/lib/cockpitorder'
 import { useSessionPlan, windowsOf, type SessionPlan } from './AccountPlan'
-import { WINDOW_MS, pace } from '@/lib/pace'
+import { WINDOW_MS, isTight, pace } from '@/lib/pace'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
 import { everyWhileVisible } from '@/lib/visible'
@@ -1870,6 +1870,7 @@ function WindowBar({ label, w, lenMs, now, source, forecasts }: { label: string;
   const { stale } = readWindow(w, now)
   const p = pace(w, lenMs, now, { forecasts, stale })
   const [more, setMore] = useState(false)
+  const tight = isTight(p, lenMs, now)
   const tone = p.verdict === 'out' ? (p.urgent ? 'danger' : 'warn') : p.pct > 85 ? 'danger' : 'ok'
   const ink = tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-fg'
   const observed = w.observed_at ? ` · read ${fmtAgo(w.observed_at, now)}` : ''
@@ -1891,9 +1892,13 @@ function WindowBar({ label, w, lenMs, now, source, forecasts }: { label: string;
         title={stale ? `${source} has not refreshed this window recently` : 'Click for the exact time and the forecast'}>
         {stale ? <span className="text-fg-faint">not reported lately{observed}</span> : (
           <>
-            <span className="text-fg-muted">resets in <span className="num text-fg">{countdown(p.resetMs - now)}</span></span>
+            {/* Over a day away the moment says when, not a countdown (owner, 2026-11-30, translated: "I don't understand when it renews"). */}
+            {p.resetMs - now > 86_400_000
+              ? <span className="text-fg-muted">resets <span className="num text-fg">{resetClock(p.resetMs, now)}</span></span>
+              : <span className="text-fg-muted">resets in <span className="num text-fg">{countdown(p.resetMs - now)}</span></span>}
             {p.verdict === 'ok' && <span data-verdict="ok" className="font-medium text-ok">✓ enough</span>}
-            {p.verdict === 'out' && <span data-verdict="out" className={`font-medium ${p.urgent ? 'text-danger' : 'text-warn'}`}>⚠ runs out {p.outAt ? resetClock(p.outAt, now) : 'now'}</span>}
+            {p.verdict === 'out' && tight && <span data-verdict="tight" className="font-medium text-warn">≈ just enough</span>}
+            {p.verdict === 'out' && !tight && <span data-verdict="out" className={`font-medium ${p.urgent ? 'text-danger' : 'text-warn'}`}>⚠ runs out {p.outAt ? resetClock(p.outAt, now) : 'now'}</span>}
           </>
         )}
       </button>
