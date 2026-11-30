@@ -2087,6 +2087,7 @@ GET  /v1/sessions/{id}/ci              → SessionCI — the deck's CI cell: Act
 GET  /v1/sessions/{id}/ci/jobs/{job}/log → CILog — the lines around a failed job's error, on demand (?view=pr|release|main)
 GET  /v1/sessions/{id}/ci/release      → SessionRepoCI — the repository's newest release build, with an estimate
 GET  /v1/sessions/{id}/ci/main         → SessionRepoCI — the newest run of each workflow on the default branch
+POST /v1/sessions/{id}/ci/main/rerun {sha} → {ok, mode, runs, jobs} — re-run the default branch's failed jobs on that commit on GitHub (the machine, a computer)
 GET  /v1/sessions/{id}/ci/stats        → SessionCIStats — the Pipeline: the repository's PRs and its figures over 14 days
 GET  /v1/sessions/{id}/branches        → SessionBranches — the repository's branches with PRs and Caprock spend (§ Session branches)
 GET  /v1/repos/activity                → ReposActivity — Now's Repos section: each listed repository with a live session, from git and kept GitHub answers
@@ -4554,6 +4555,26 @@ the paired-device lists. The one exception is opt-in: with *Rerun jobs
 GitHub never ran* on, the daemon sends the same `rerun-failed-jobs` itself
 for a run whose only non-passing jobs got no runner, once per run (§ Rerun
 jobs GitHub never ran).
+
+**`POST /v1/sessions/{id}/ci/main/rerun`** `{sha}` → `{ok, mode, runs,
+jobs}` (2026-11-30): the Release section's *Re-run* beside *master failed*
+when no job really failed but GitHub gave one no machine (04-ui § The
+default branch's Fix). The session's repository and default branch are
+resolved as `…/ci/main` resolves them (`sessionRepo`, `defaultBranch`);
+`github.RerunMain` reads `github.MainCI` and asks `POST
+/repos/{o}/{r}/actions/runs/{id}/rerun-failed-jobs` for each finished run
+of commit `sha` that did not pass — never a whole run (`mode` is always
+`"failed"`), never another commit's. A missing `sha` is 400 `kind:
+"invalid"`; a folder that is not a GitHub repository is 409 `kind:
+"state"` with its `reason`; no failed run of that commit (the default
+branch moved on, or it passed) is 409 `kind: "state"` in words. The kept
+default-branch, release and commit answers that hold a re-run run are
+dropped (`forgetRepoCI`) so the next poll shows them queued. Refusals and
+permissions as `…/prs/{number}/rerun` above. The machine's and a paired
+computer's (`computerRoutes`), never a phone's: the Release section that
+offers it reads `…/ci/main`, a computer's too. The *Fix* beside it adds no
+route: it starts an agent with `POST /v1/agents` (`worktree`,
+`worktree_base` = the default branch, `worktree_pull`), as New agent does.
 
 **`GET /v1/sessions/{id}/ci`** (`?pr=N` optional) → `SessionCI` `{connected,
 pr?, ci?, error?, fetched_at, refreshing?}`: the session deck's CI cell. `pr` `{number, url, title?,

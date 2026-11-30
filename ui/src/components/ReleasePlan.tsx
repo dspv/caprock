@@ -55,6 +55,9 @@ import { PipelineHostContext } from '@/lib/pipelineHost'
 import { href } from '@/lib/router'
 import { openSession } from '@/lib/sessionJump'
 import { TerminalIcon } from './AppIcons'
+import { MainFixAction } from './MainFixAction'
+import { useMainFix } from '@/lib/mainfix'
+import { useCanControl } from '@/lib/useCanControl'
 
 export interface ReleasePlanProps {
   plan: ReleasePlanData
@@ -798,10 +801,18 @@ export function CockpitRelease({ sessionId, repoRoot }: { sessionId: string; rep
   const ready = status.phase === 'pre' && !status.pr && !!(repo?.unreleased?.count || merged)
   const lastMerge = useMemo(() => Math.max(0, ...(stats.d?.prs ?? []).filter((p) => p.state === 'merged' && (!p.base || !board?.default_branch || p.base === board.default_branch)).map((p) => p.merged_at ?? 0)), [stats.d?.prs, board?.default_branch])
   const keptMain = useDeckAnswer<SessionRepoCI>(repoRoot ? `main:${repoRoot}` : '')
-  const askMain = ready && !!repoRoot && (Date.now() - lastMerge < MAIN_ASK_MS || keptMain.d?.ci?.state === 'running')
-  const [mainRead] = usePoll<SessionRepoCI>(askMain, `cockpit-main:${sessionId}`, () => api.sessionCIMain(sessionId), (d) => d.ci?.state === 'running', CI_RUNNING_MS, repoRoot ? `main:${repoRoot}` : undefined, keepMainCI)
+  // After a Re-run or a Fix beside *master failed* the default branch is
+  // asked again (at the running pace while its checks run), so the line
+  // moves on when GitHub shows them.
+  const [actedAt, setActedAt] = useState(0)
+  const askMain = ready && !!repoRoot && (Date.now() - lastMerge < MAIN_ASK_MS || keptMain.d?.ci?.state === 'running' || Date.now() - actedAt < MAIN_ASK_MS)
+  const [mainRead] = usePoll<SessionRepoCI>(askMain, `cockpit-main:${sessionId}:${actedAt}`, () => api.sessionCIMain(sessionId), (d) => d.ci?.state === 'running', CI_RUNNING_MS, repoRoot ? `main:${repoRoot}` : undefined, keepMainCI)
   const mainAnswer = mainRead ?? keptMain.d
   const main = useMemo(() => (ready ? mainChecks(mainAnswer?.ci, { branch: board?.default_branch ?? mainAnswer?.branch, since: lastMerge || undefined }) : undefined), [ready, mainAnswer, board?.default_branch, lastMerge])
+  // The one action beside *master failed* (lib/mainfix): Fix, or Re-run on
+  // jobs GitHub gave no machine.
+  const canControl = useCanControl()
+  const mainFix = useMainFix({ sessionId, root: repoRoot, repo: mainAnswer?.repo, main, ci: mainAnswer?.ci, connected: mainAnswer?.connected, canControl, onDone: () => setActedAt(Date.now()) })
   if (!plan) return null
   const n = plan.rows.length
   const merge = plan.ships === 'merge'
@@ -879,7 +890,9 @@ export function CockpitRelease({ sessionId, repoRoot }: { sessionId: string; rep
               tagged={repo?.tags?.last && repo.tags.last.name === status.last?.tag ? repo.tags.last.at : undefined} kept={keptText ? `${keptText}, being read again` : undefined} />
             : <NotesHead head={head} />}
           {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now}
-            href={wordsHref} kept={keptText ? `${keptText}, being read again` : undefined} />}
+            href={wordsHref} kept={keptText ? `${keptText}, being read again` : undefined}
+            action={words?.checks && main && mainFix.action ? <MainFixAction f={mainFix} now={Date.now()} /> : undefined}
+            actionWide={!!mainFix.action && mainFix.confirm === mainFix.action && !mainFix.standing(Date.now())} />}
           {hint && hintRows.length > 0 && <NextHintLine hint={hint} rows={hintRows} root={plan.root} waited={waitedInRows ? waited : undefined} />}
         </div>
         {entries.length > 0 && (

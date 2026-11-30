@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dspv/caprock/internal/gitremote"
@@ -110,5 +112,65 @@ func TestSessionCIReleaseAndMain(t *testing.T) {
 	}
 	if w := call(t, s, machine, "", "GET", "/v1/sessions/nobody/ci/release", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("no session: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The Release section's Re-run beside *master failed*: the failed jobs of
+// the default branch's runs on the commit asked, from the machine (and a
+// paired computer), never a phone; a sha is needed, a folder that is not a
+// GitHub repository is refused with its reason, and a commit the branch
+// moved past is refused in words.
+func TestSessionCIMainRerun(t *testing.T) {
+	var mu sync.Mutex
+	var posted []string
+	s, _, controller, _, _, _ := githubServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/repos/ada/repo/actions/runs/29/rerun-failed-jobs" {
+			mu.Lock()
+			posted = append(posted, r.URL.Path)
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		repoCIRoutes(w, r)
+	})
+	ctx := context.Background()
+	for id, dir := range map[string]string{"s1": "/work/repo", "s2": "/work/plain"} {
+		if err := store.UpsertSession(ctx, s.d.Store.DB(), id, store.SessionPatch{Cwd: dir, Agent: "claude", StartedAt: 1000, LastEventAt: 2000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.repos.lookup = func(_ context.Context, dir string) (gitremote.Repo, bool) {
+		if dir == "/work/repo" {
+			return gitremote.Repo{Root: dir, URL: "https://github.com/ada/repo"}, true
+		}
+		return gitremote.Repo{Root: dir}, false
+	}
+	const path = "/v1/sessions/s1/ci/main/rerun"
+	if w := call(t, s, machine, "", "POST", path, `{"sha":"s29"}`); w.Code != http.StatusConflict {
+		t.Fatalf("not connected: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", "/v1/github/connect", `{"source":"token","token":"ghp_good"}`); w.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, testPhone, controller, "POST", path, `{"sha":"s29"}`); w.Code != http.StatusForbidden {
+		t.Fatalf("a phone re-ran master: %d", w.Code)
+	}
+	if w := call(t, s, machine, "", "POST", path, `{}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("no sha: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", "/v1/sessions/s2/ci/main/rerun", `{"sha":"s29"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no_repo") {
+		t.Fatalf("no repo: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", path, `{"sha":"s99"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "moved on") {
+		t.Fatalf("an old commit: %d %s", w.Code, w.Body.String())
+	}
+	w := call(t, s, machine, "", "POST", path, `{"sha":"s29"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"failed"`) || !strings.Contains(w.Body.String(), `"jobs":1`) {
+		t.Fatalf("rerun: %d %s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(posted) != 1 {
+		t.Fatalf("GitHub was asked %v", posted)
 	}
 }

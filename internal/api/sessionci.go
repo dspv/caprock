@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -293,6 +295,45 @@ func (s *Server) composeSessionCIRepo(ctx context.Context, view, id string, conn
 		}
 	}
 	return out, nil
+}
+
+// handleSessionCIMainRerun is POST /v1/sessions/{id}/ci/main/rerun {sha}:
+// the Release section's Re-run beside *master failed* when GitHub gave a job
+// no machine (owner, 2026-11-30) — the failed jobs of the default branch's
+// newest runs on that commit, as the pull request rows' Re-run does for a
+// pull request (github.RerunMain). A write to the user's own repository with
+// their own token, on a confirmed click; it runs nothing here.
+func (s *Server) handleSessionCIMainRerun(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	var body struct {
+		SHA string `json:"sha"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&body); err != nil || body.SHA == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Re-running the default branch's checks: say which commit (sha).", "kind": github.KindInvalid})
+		return
+	}
+	var out SessionRepoCI
+	repo, local, ok, err := s.sessionRepo(ctx, r.PathValue("id"), &out)
+	if err != nil {
+		s.notFoundOrFail(w, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "Re-running the default branch's checks: this session's folder is not a GitHub repository.", "kind": github.KindState, "reason": out.Reason})
+		return
+	}
+	branch, e := s.defaultBranch(ctx, repo, local)
+	if e != nil {
+		githubFail(w, e)
+		return
+	}
+	res, e := s.d.GitHub.RerunMain(ctx, repo, branch, body.SHA)
+	if e != nil {
+		githubFail(w, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": res.Mode, "runs": res.Runs, "jobs": res.Jobs})
 }
 
 // ciRunsOf is the runs the CI cell shows for this session in one view (pr,

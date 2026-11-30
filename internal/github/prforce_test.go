@@ -101,6 +101,58 @@ func TestRerunChecksAllWhenNoneFailed(t *testing.T) {
 	}
 }
 
+// The Release section's Re-run beside *master failed*: the failed jobs of
+// the default branch's runs on the commit the line showed, never a passing
+// run, never a whole run, and a commit the branch moved past is refused.
+func TestRerunMain(t *testing.T) {
+	x := newFixture(t)
+	repo := Repo{Owner: "ada", Name: "caprock"}
+	if _, e := x.s.RerunMain(context.Background(), repo, "main", "shamain"); e == nil || e.Kind != KindNotConnected {
+		t.Fatalf("want not connected, got %v", e)
+	}
+	if _, e := x.s.RerunMain(context.Background(), repo, "main", ""); e == nil || e.Kind != KindInvalid {
+		t.Fatalf("no sha: %v", e)
+	}
+	x.connect(t)
+	x.f.failWith("GET /repos/ada/caprock/actions/runs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"workflow_runs": []any{
+			wfRun(50, 1, "CI", "push", "main", "completed", "failure", "2026-10-06T11:50:00Z", "2026-10-06T11:59:00Z"),
+			wfRun(48, 3, "Docs", "push", "main", "completed", "success", "2026-10-06T10:40:00Z", "2026-10-06T10:41:00Z"),
+		}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/actions/runs/50/jobs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"jobs": []any{forceJob(500, 50, "lint", "success"), forceJob(501, 50, "go (macos-latest)", "failure")}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/actions/runs/48/jobs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"jobs": []any{forceJob(480, 48, "docs", "success")}})
+	})
+	asked := 0
+	x.f.failWith("POST /repos/ada/caprock/actions/runs/50/rerun-failed-jobs", func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		w.WriteHeader(201)
+	})
+	got, e := x.s.RerunMain(context.Background(), repo, "main", "shamain")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if got.Mode != "failed" || got.Runs != 1 || got.Jobs != 1 || asked != 1 {
+		t.Fatalf("%+v, %d asked", got, asked)
+	}
+	if p := posts(x, "POST /repos/ada/caprock/actions/runs/48"); len(p) != 0 {
+		t.Fatalf("the passing run was re-run: %v", p)
+	}
+	if p := posts(x, "POST /repos/ada/caprock/actions/runs/50/rerun "); len(p) != 0 {
+		t.Fatalf("a whole run was re-run: %v", p)
+	}
+	// Another commit than the branch's newest: refused in words, nothing asked.
+	if _, e := x.s.RerunMain(context.Background(), repo, "main", "0ld5ha1"); e == nil || e.Kind != KindState || !strings.Contains(e.Message, "moved on") {
+		t.Fatalf("an old commit: %v", e)
+	}
+	if asked != 1 {
+		t.Fatalf("an old commit was re-run: %d", asked)
+	}
+}
+
 // A token that may not write Actions gets the permission named, and the
 // health line is not marked: a read-only token is not a broken connection.
 func TestRerunChecksMissingPermission(t *testing.T) {

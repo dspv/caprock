@@ -121,6 +121,58 @@ func (s *Service) RerunChecks(ctx context.Context, repo Repo, sha string) (Rerun
 	return out, nil
 }
 
+// RerunMain re-runs the failed jobs of the default branch's newest runs
+// (MainCI) on commit sha — the Release section's Re-run beside *master
+// failed* when GitHub gave a job no machine (owner, 2026-11-30). Only the
+// finished runs of that commit that did not pass are asked
+// (…/rerun-failed-jobs); never a whole run, never another commit's: a sha
+// the default branch has moved past is refused in words, so a click on a
+// line read minutes ago re-runs nothing the user did not see.
+func (s *Service) RerunMain(ctx context.Context, repo Repo, branch, sha string) (Rerun, *Error) {
+	s.init()
+	const doing = "Re-running the default branch's checks"
+	if sha == "" || branch == "" || !namePart.MatchString(repo.Owner) || !namePart.MatchString(repo.Name) {
+		return Rerun{}, errorf(KindInvalid, doing, "No repository, branch or commit to re-run the checks of.")
+	}
+	if _, _, e := s.token(ctx, doing); e != nil {
+		return Rerun{}, e
+	}
+	ci, e := s.MainCI(ctx, repo, branch)
+	if e != nil {
+		return Rerun{}, e
+	}
+	out := Rerun{Mode: "failed"}
+	var pick []CIRun
+	for _, r := range ci.Runs {
+		if r.HeadSHA == sha && failedRun(r) {
+			pick = append(pick, r)
+		}
+	}
+	if len(pick) == 0 {
+		if ci.HeadSHA != "" && !strings.HasPrefix(ci.HeadSHA, sha) && !strings.HasPrefix(sha, ci.HeadSHA) {
+			return Rerun{}, errorf(KindState, doing, "The default branch has moved on from %s; its newest checks are of %s.", short(sha), short(ci.HeadSHA))
+		}
+		return Rerun{}, errorf(KindState, doing, "No finished run of %s on %s failed: nothing to re-run.", short(sha), branch)
+	}
+	for _, r := range pick {
+		if ce := s.rerunFailedJobs(ctx, repo, r.ID); ce != nil {
+			if out.Runs > 0 {
+				ce.Message = fmt.Sprintf("%d of %d runs were re-run; then: %s", out.Runs, len(pick), ce.Message)
+			}
+			s.forgetRepoCI(repo, r.ID)
+			return out, ce
+		}
+		out.Runs++
+		for _, j := range r.Jobs {
+			if failedJob(j) {
+				out.Jobs++
+			}
+		}
+		s.forgetRepoCI(repo, r.ID)
+	}
+	return out, nil
+}
+
 // UpdateBranch brings a pull request's branch up to date with its base, the
 // way GitHub's own "Update branch" button does (PUT …/pulls/{n}/update-branch,
 // a merge commit of the base into the head). expectedHead guards against a

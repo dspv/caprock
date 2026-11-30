@@ -596,16 +596,19 @@ export interface BatchPR {
 export interface MainChecks {
   /** The default branch's name: "master". */
   branch: string
-  state: 'running' | 'fail'
+  /** norunner: no job failed, but GitHub gave one or more no machine (CIState `no_runner`). */
+  state: 'running' | 'fail' | 'norunner'
   /** Jobs finished and listed, over every workflow's newest run; 0 of 0 while none is listed. */
   done: number
   total: number
-  /** The failed jobs' names, at most three. */
+  /** The failed jobs' names, at most three; with `norunner`, the jobs GitHub gave no machine. */
   failed: string[]
   /** Every job, run by run in the order listed, for the squares beside the words. */
   jobs: CheckSquare[]
   /** The commit, short. */
   sha?: string
+  /** The commit, whole: what the Fix and Re-run beside *master failed* act on (lib/mainfix). */
+  head?: string
 }
 
 /**
@@ -615,18 +618,22 @@ export interface MainChecks {
  * the merge's own not listed yet, and say nothing of it.
  */
 export function mainChecks(ci: CIState | undefined, o: { branch?: string; since?: number } = {}): MainChecks | undefined {
-  if (!ci || (ci.state !== 'running' && ci.state !== 'fail') || !ci.runs.length) return undefined
+  if (!ci || (ci.state !== 'running' && ci.state !== 'fail' && ci.state !== 'no_runner') || !ci.runs.length) return undefined
   const newest = Math.max(...ci.runs.map((r) => r.created_at ?? r.started_at ?? 0))
   if (o.since && newest && newest < o.since) return undefined
   const jobs = ci.runs.flatMap((r) => r.jobs)
-  const failed = jobs.filter((j) => j.status === 'completed' && (j.conclusion === 'failure' || j.conclusion === 'timed_out')).map((j) => j.name)
-  if (ci.state === 'fail' && !failed.length) {
+  const state = ci.state === 'no_runner' ? 'norunner' : ci.state
+  // A job GitHub gave no machine is not a failure (lib/ci ciTone): named
+  // apart, as the squares draw it.
+  const failed = jobs.filter((j) => ciTone(j) === (state === 'norunner' ? 'norunner' : 'fail')).map((j) => j.name)
+  if (state === 'fail' && !failed.length) {
     for (const r of ci.runs) if (r.conclusion === 'failure' || r.conclusion === 'timed_out') failed.push(r.name)
   }
   return {
-    branch: o.branch || ci.branch || 'the default branch', state: ci.state,
+    branch: o.branch || ci.branch || 'the default branch', state,
     done: jobs.filter((j) => j.status === 'completed').length, total: jobs.length,
     failed: failed.slice(0, 3), jobs: jobs.map((j) => ({ name: j.name, state: ciTone(j) })), sha: ci.head_sha ? ci.head_sha.slice(0, 7) : undefined,
+    ...(ci.head_sha ? { head: ci.head_sha } : {}),
   }
 }
 
@@ -636,6 +643,10 @@ function mainWords(m: MainChecks, vv: string): { detail: string; title: string }
   if (m.state === 'fail') {
     return { detail: `${m.branch} checks failed`,
       title: `Nothing has started ${vv}: the changes are merged, and ${m.branch}’s checks${on} failed${m.failed.length ? ` (${m.failed.join(', ')})` : ''}.` }
+  }
+  if (m.state === 'norunner') {
+    return { detail: `${m.branch} checks not run`,
+      title: `Nothing has started ${vv}: the changes are merged, and GitHub gave ${m.failed.length === 1 ? 'a job' : 'jobs'} of ${m.branch}’s checks${on} no machine${m.failed.length ? ` (${m.failed.join(', ')})` : ''}: the code was not tested. Re-run ${m.failed.length === 1 ? 'it' : 'them'}.` }
   }
   return { detail: `${m.branch} checks running${m.total ? ` · ${m.done} of ${m.total}` : ''}`,
     title: `Nothing has started ${vv} yet: the changes are merged, and ${m.branch}’s checks${on} are running${m.total ? ` (${m.done} of ${m.total} jobs finished)` : ''}. Nothing read says whether a release is queued.` }
@@ -692,7 +703,8 @@ export function stageWords(s: ReleaseStatus, strip: readonly StripStage[], o: { 
           // 0.190.1* left no room for the checks at the cockpit's width.
           const m = mainWords(o.main, vv)
           const jobs = o.main.jobs
-          const checks = jobs.length ? { checks: { lead: o.main.state === 'fail' ? `${o.main.branch} failed` : `${o.main.branch} checks`, jobs, done: o.main.done, total: o.main.total } } : {}
+          const lead = o.main.state === 'fail' ? `${o.main.branch} failed` : o.main.state === 'norunner' ? `${o.main.branch} not run` : `${o.main.branch} checks`
+          const checks = jobs.length ? { checks: { lead, jobs, done: o.main.done, total: o.main.total } } : {}
           return { ...say(o.main.state === 'fail' ? 'fail' : 'waiting', 'Ready to release', v ?? 'Next release', m.detail, m.title), detailOnly: true, ...checks }
         }
         return say('idle', 'Ready to release', ready, 'not started',
