@@ -127,7 +127,7 @@ test('a phone that loses its network says so, large, reconnects by itself, and o
   try {
     await startRelay()
     const plog = openSync(path.join(stand.dir, 'preview-remote.log'), 'a')
-    preview = spawn(vite, ['preview', '--outDir', out, '--host', '127.0.0.1', '--port', String(pport), '--strictPort'],
+    preview = spawn(vite, ['preview', '--outDir', out, '--host', '127.0.0.1', '--port', String(pport), '--strictPort', '--bypass-lock'],
       { cwd: UI_DIR, env: { ...process.env, CAPROCK_DAEMON_URL: stand.daemonURL }, stdio: ['ignore', plog, plog] })
     closeSync(plog)
     await until('the phone page is served', 20_000, async () => (await fetch(`${pageURL}/favicon.svg`)).ok)

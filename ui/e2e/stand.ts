@@ -153,8 +153,10 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
     const pport = await freePort()
     const pageURL = `http://127.0.0.1:${pport}`
     const plog = openSync(path.join(dir, 'preview.log'), 'a')
+    // --bypass-lock: since Vite 8.4 a second preview of one project refuses to
+    // start, and a spec may start its own stand beside the shared one.
     preview = spawn(path.join(UI_DIR, 'node_modules', '.bin', 'vite'),
-      ['preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(pport), '--strictPort'],
+      ['preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(pport), '--strictPort', '--bypass-lock'],
       { cwd: UI_DIR, env: { ...process.env, CAPROCK_DAEMON_URL: daemonURL }, stdio: ['ignore', plog, plog] })
     closeSync(plog)
     const pv = preview
