@@ -11037,6 +11037,8 @@ Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
   stores the token beside an account. The privacy line, the owner's: *Stripe
   knows your email for billing. The backup server only checks that a
   subscription is paid; it never records which backups it belongs to.*
+  The offer dialog says it shorter since 2026-11-30: *caprock.dev keeps only
+  ciphertext and never links it to your payment.*
 - **One subscription per 2nd Brain.** The paid token is also kept in the
   account sealed under the recovery key (`CPBT`), so the user's other
   computers with the same key, and a new laptop restoring from it, adopt
