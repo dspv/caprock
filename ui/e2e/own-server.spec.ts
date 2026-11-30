@@ -95,6 +95,10 @@ for (const [os, command] of Object.entries(SPELLINGS)) {
         // Read from the terminal where one is drawn: a phone's width shows
         // the tab without the terminal's rows in this page.
         if (width > 600) await app.waitTerm(sh, 'root@203.0.113.7')
+        // The tab opens, and takes the view, a moment after the shell
+        // exists: leaving for Settings before that lost the race on CI at
+        // 390 px (the tab took the view back, no waiting panel found).
+        await expect(app.tabs.getByRole('tab', { name: /^Shell/, selected: true })).toBeVisible()
 
         // Back in Settings, in the same page: the wait is still there.
         await page.evaluate(() => { window.location.hash = '#/settings/computers' })
