@@ -3,8 +3,9 @@
  * owner-approved mockup, 2026-10-22). A user's Mac froze with agents holding
  * all its memory while the strip said only what the agent in front used.
  *
- * - **Normal**: "Mac 9.1/16 GB" and a small green bar.
- * - **Tight** (the OS warns, or 85% is in use): amber, and how much the
+ * - **Normal**: "This Mac 9.1/16 GB" ("This computer" off macOS) and a small
+ *   green bar.
+ * - **Tight** (the OS warns, or 85% is in use): amber, and how much all the
  *   agents hold.
  * - **Critical** (the OS says critical, or swap is growing): red, "Memory
  *   low", and a ›.
@@ -24,7 +25,7 @@ import { api, errText, type SessionSummary } from '@/lib/api'
 import { fmtMem, onResources, useMachineMemory } from '@/lib/resources'
 import { sessionTitle } from '@/lib/sidebar'
 import {
-  agentStateText, beyondUsedNote, fmtUsedOf, heavyLine, heavyText, levelReason, memoryHeadline, memoryParts, partsBeyondUsed, restartFresh, usedPct, VM_NOTE,
+  agentStateText, beyondUsedNote, fmtUsedOf, heavyLine, heavyText, levelReason, memoryHeadline, memoryParts, partsBeyondUsed, restartFresh, stripMachineName, usedPct, VM_NOTE,
   type MachineMemory, type MemoryAgent, type MemoryReport,
 } from '@/lib/memory'
 import { CloseIcon } from './AppIcons'
@@ -77,7 +78,7 @@ export function MemoryBar({ owner, front, sessions, onOpenSession }: {
     'Click for who holds it.',
   ].filter(Boolean).join('\n')
   return (
-    <span ref={box} className="relative inline-flex">
+    <span ref={box} data-strip-seg className="relative inline-flex items-center gap-2.5">
       <button type="button" data-memory-bar={m.level} aria-haspopup="dialog" aria-expanded={open} title={title}
         onClick={() => setOpen((o) => !o)}
         className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-accent ${TONE[m.level].text}`}>
@@ -85,14 +86,18 @@ export function MemoryBar({ owner, front, sessions, onOpenSession }: {
           <>
             <span className="font-medium">Memory low</span>
             <MiniBar m={m} />
-            <span>agents <span className="num">{fmtMem(m.agents)}</span></span>
+            <span className="ml-1">all agents <span className="num">{fmtMem(m.agents)}</span></span>
             <span aria-hidden>›</span>
           </>
         ) : (
           <>
-            <span>{m.label === 'Mac' ? 'This Mac' : m.label} <span className={`num ${m.level === 'normal' ? 'text-fg' : ''}`}>{fmtUsedOf(m.used, m.total)}</span></span>
+            {/* The first words a narrow window drops; the tooltip still names it. */}
+            <span data-machine-label className="max-[1099px]:hidden">{stripMachineName(m)}</span>{' '}
+            <span className={`num ${m.level === 'normal' ? 'text-fg' : ''}`}>{fmtUsedOf(m.used, m.total)}</span>
             <MiniBar m={m} />
-            {m.level === 'tight' && <span>agents <span className="num">{fmtMem(m.agents)}</span></span>}
+            {/* Every agent's memory, not the one in front's (its own segment).
+              * Under 760 px the amber bar says it alone; the tooltip and the card carry the figure. */}
+            {m.level === 'tight' && <span className="ml-1 max-[759px]:hidden">all agents <span className="num">{fmtMem(m.agents)}</span></span>}
           </>
         )}
       </button>

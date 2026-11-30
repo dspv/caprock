@@ -1,7 +1,8 @@
 /**
  * The status strip along the bottom of the app (.ai/21-app.md § What the user
- * sees): service things only — the connection, the plan limits, the
- * machine's and Caprock's load, the terminal in front, a mark while Caprock
+ * sees): service things only — the connection and the plan limits at the
+ * left; at the right the load group (this computer, the agent in front,
+ * Caprock itself), then the terminal in front, a mark while Caprock
  * keeps the computer awake, the update, the plan and the version. Read-only.
  * The plan limits show only while the sidebar is closed: open, its Today
  * strip carries them, and the same figures twice on one screen read as two.
@@ -58,37 +59,50 @@ export function StatusStrip({ summary, pane, session, front, version, figures = 
     term,
   ].filter(Boolean).join('\n')
   return (
-    <footer className="flex h-[26px] shrink-0 items-center gap-4 border-t border-[var(--app-hairline)] bg-[var(--app-chrome-bg)] px-3 text-[11.5px] text-fg-muted">
-      <ConnectionState link={link} heardAt={live.heardAt} onReconnect={() => live.reconnectNow()} />
-      {five && <Limit label="5h" pct={five.used_percentage} />}
-      {seven && <Limit label="7d" pct={seven.used_percentage} />}
-      {/* The session in front: its processes' CPU and memory only. Its model,
-        * context, next-call price and cost, and today's spend, left the strip
-        * (owner, 2026-10-23: the bottom bar holds service things; the cockpit
-        * carries those figures). */}
-      {session && <SessionLoad sessionId={session.session_id} sessions={sessions} onOpenSession={onOpenSession} />}
-      <span className="ml-auto flex shrink-0 items-center gap-4">
-        {/* Caprock's own memory and disk, always: whether a slow machine
-          * is Caprock is a question with or without a session in front. */}
+    <footer data-status-strip className="flex h-[26px] min-w-0 shrink-0 items-center gap-4 whitespace-nowrap border-t border-[var(--app-hairline)] bg-[var(--app-chrome-bg)] px-3 text-[11.5px] text-fg-muted">
+      <span className="flex min-w-0 items-center gap-4 overflow-hidden">
+        <ConnectionState link={link} heardAt={live.heardAt} onReconnect={() => live.reconnectNow()} />
+        {five && <Limit label="5h" pct={five.used_percentage} />}
+        {seven && <Limit label="7d" pct={seven.used_percentage} />}
+      </span>
+      {/* The load group (owner, 2026-11-30, translated: "it doesn't separate
+        * visually at all"): one segment per subject — this computer, the
+        * agent in front, Caprock itself — then the service marks, each
+        * segment after the first behind a short hairline (tokens.css,
+        * `[data-strip-seg]`). Labels muted, figures in the ink, tabular.
+        * Narrower windows drop the least telling words first (§ Status strip
+        * in 04-ui.md); the strip never wraps. Nothing here clips: the
+        * service marks' popovers hang above it. The left side gives way
+        * instead (min-w-0, clipped). */}
+      <span data-strip-load className="ml-auto flex shrink-0 items-center gap-2.5">
         {/* The machine's memory, always: a Mac froze with agents holding
           * all of it while the strip said only the front agent's share. */}
         <MemoryBar owner={!isPairedDevice()} front={front} sessions={sessions} onOpenSession={onOpenSession} />
+        {/* The session in front: its processes' CPU and memory only, beside
+          * the machine's (owner, 2026-11-30: it sat alone at the left). Its
+          * model, context, next-call price and cost, and today's spend, left
+          * the strip (owner, 2026-10-23: the cockpit carries those). */}
+        {session && <SessionLoad sessionId={session.session_id} sessions={sessions} onOpenSession={onOpenSession} />}
+        {/* Caprock's own memory and disk, always: whether a slow machine
+          * is Caprock is a question with or without a session in front. */}
         <CaprockFootprint owner={!isPairedDevice()} front={front} sessions={sessions} />
-        {pane && pane.status !== 'live' && (
-          <span title="The terminal in front">{pane.status}</span>
-        )}
-        {/* Only while Watch GitHub Status is ticked and GitHub reports an incident. */}
-        <GitHubStatusDot />
-        {/* The setup strip folded by its ×: "0 of 2", a click unfolds it. */}
-        <SetupChip />
-        {/* Compression's progress, the offer to pack and the pack's own bar
-          * (ADR-093, amended 2026-11-07); absent with nothing to say. */}
-        <DbWorkIndicator />
-        {/* Only while the daemon holds the machine awake (ADR-049). */}
-        <KeepAwakeIndicator />
-        <StaleUiPill />
-        <AppUpdateNotice />
-        {shown && <VersionPanel shown={shown} title={versionTitle} status={status} onStatus={setStatus} />}
+        <span data-strip-seg className="flex items-center gap-2.5">
+          {pane && pane.status !== 'live' && (
+            <span title="The terminal in front">{pane.status}</span>
+          )}
+          {/* Only while Watch GitHub Status is ticked and GitHub reports an incident. */}
+          <GitHubStatusDot />
+          {/* The setup strip folded by its ×: "0 of 2", a click unfolds it. */}
+          <SetupChip />
+          {/* Compression's progress, the offer to pack and the pack's own bar
+            * (ADR-093, amended 2026-11-07); absent with nothing to say. */}
+          <DbWorkIndicator />
+          {/* Only while the daemon holds the machine awake (ADR-049). */}
+          <KeepAwakeIndicator />
+          <StaleUiPill />
+          <AppUpdateNotice />
+          {shown && <VersionPanel shown={shown} title={versionTitle} status={status} onStatus={setStatus} />}
+        </span>
       </span>
     </footer>
   )

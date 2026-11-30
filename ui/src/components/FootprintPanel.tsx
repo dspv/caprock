@@ -1,6 +1,6 @@
 /**
- * Caprock's own cost on the status strip — *caprock 1.0 GB · 2.2 GB*, memory
- * then disk — and the doctor a click opens: one verdict line, Free up memory, a row
+ * Caprock's own cost on the status strip — *caprock 1.0 GB disk 2.2 GB*, memory
+ * then disk, and a *2 orphans* chip while any — and the doctor a click opens: one verdict line, Free up memory, a row
  * per kind of problem in plain words, and what the memory and disk are spent
  * on behind the breakdown. The
  * owner asked (2026-10-13, translated): show the memory Caprock takes and
@@ -26,7 +26,9 @@ import { FreeUpMemory } from './FreeUpMemory'
  * the disk figure moves to the tooltip and the panel. Measured 2026-10-13: an
  * agent tab in front with the sidebar closed needs about 1,250 px for the
  * session's figures and "caprock 1.1 GB · 2.2 GB" side by side; narrower,
- * the session's figures were the part cut off.
+ * the session's figures were the part cut off. Since 2026-11-30 the session's
+ * figures sit in the same load group, and narrower windows drop more words
+ * by CSS (StatusStrip.tsx; .ai/04-ui.md § Status strip).
  */
 export const NARROW_STRIP_PX = 1250
 
@@ -91,33 +93,47 @@ export function CaprockFootprint({ owner, front, sessions }: { owner: boolean; f
     const c = rep.caprock
     const mem = c.daemon.mem_bytes + (c.app?.mem_bytes ?? 0) + (c.webview?.mem_bytes ?? 0) + c.hosts.mem_bytes
     return (
-      <span data-caprock-load className="inline-flex items-center gap-1.5 whitespace-nowrap text-fg-muted" title={`Caprock itself: ${fmtMem(mem)} memory`}>
-        caprock <span className="num">{fmtMem(mem)}</span>
+      <span data-strip-seg className="inline-flex items-center max-[819px]:hidden">
+        <span data-caprock-load className="inline-flex items-center gap-1.5 whitespace-nowrap text-fg-muted" title={`Caprock itself: ${fmtMem(mem)} memory`}>
+          caprock <span className="num text-fg">{fmtMem(mem)}</span>
+        </span>
       </span>
     )
   }
   const warn = warnings(f).length > 0
   const orphans = orphanFigure(f.orphans, true)
+  // The figures in the ink while all is well; the whole segment in the
+  // warning colour, one accent, while a verdict warns.
+  const ink = warn ? '' : 'text-fg'
   return (
-    <span ref={box} className="relative inline-flex">
+    // Under 820 px the memory and disk go, an orphans chip stays: the
+    // segment then holds nothing without one.
+    <span ref={box} data-strip-seg className={`relative inline-flex items-center gap-2.5 ${orphans ? '' : 'max-[819px]:hidden'}`}>
       <button type="button" data-caprock-load data-warn={warn || undefined} aria-expanded={open} aria-haspopup="dialog"
         onClick={() => setOpen((o) => !o)} title={open ? undefined : footprintTitle(f)}
-        className={`inline-flex items-center gap-1.5 whitespace-nowrap ${warn ? 'text-warn' : 'text-fg-muted hover:text-fg'}`}>
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-accent max-[819px]:hidden ${warn ? 'text-warn' : 'text-fg-muted hover:text-fg'}`}>
         {warn && <span aria-hidden data-warn-dot className="h-[6px] w-[6px] rounded-full bg-warn" />}
-        caprock <span className="num">{fmtMem(f.memory.total_mem_bytes)}</span>
+        caprock <span className={`num ${ink}`}>{fmtMem(f.memory.total_mem_bytes)}</span>
+        {/* The disk said as disk (owner, 2026-11-30: a bare "2.9 GB" after the
+          * memory read as a second memory figure). */}
         {!narrow && (
           <>
-            <span aria-hidden className="opacity-60">·</span>
-            <span data-disk-figure className="num">{fmtBytes(f.disk.total_bytes)}</span>
-            {orphans && (
-              <>
-                <span aria-hidden className="opacity-60">·</span>
-                <span data-orphan-figure className="num">{orphans}</span>
-              </>
-            )}
+            {' '}<span className={`ml-1 ${warn ? '' : 'text-fg-faint'}`}>disk</span>{' '}
+            <span data-disk-figure className={`num ${ink}`}>{fmtBytes(f.disk.total_bytes)}</span>
           </>
         )}
       </button>
+      {/* Leftover processes, a chip of their own: a thing to act on, not a
+        * figure. Opens the same doctor, which lists them. */}
+      {orphans && (
+        <button type="button" data-orphan-figure aria-expanded={open} aria-haspopup="dialog"
+          onClick={() => setOpen((o) => !o)}
+          title={open ? undefined : `${orphanFigure(f.orphans)} — processes that look abandoned. Click to review them.`}
+          className="num inline-flex h-[18px] items-center gap-1 whitespace-nowrap rounded-full border border-warn/40 bg-warn/10 px-2 text-[11px] text-warn outline-none hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-accent">
+          <span aria-hidden className="h-[5px] w-[5px] rounded-full bg-warn" />
+          {orphans}
+        </button>
+      )}
       {open && <FootprintPanel f={f} owner={owner} front={front} sessions={sessions} onCheck={fp.refresh} onClose={() => setOpen(false)} />}
     </span>
   )

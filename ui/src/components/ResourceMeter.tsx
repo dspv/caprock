@@ -76,7 +76,7 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
     'Hover or click for the last hour.',
   ].filter(Boolean).join('\n')
   return (
-    <>
+    <span data-strip-seg className="inline-flex items-center gap-2.5">
       <button ref={anchor} type="button" data-session-load aria-haspopup="dialog" aria-expanded={open}
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-accent"
         title={title}
@@ -85,9 +85,15 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
         onBlur={(e) => { if (!pinned && !(e.relatedTarget as Element | null)?.closest?.('[data-resource-popover]')) hide() }}
         onClick={() => { if (pinned) close(); else { setPinned(true); show(0) } }}>
         {/* Said in words (owner, 2026-10-12: "is the second one memory, and is
-          * it Caprock's or everything?"): it is the session's, and it is RAM. */}
-        agent cpu <span className={`num ${r.hot ? 'text-warn' : 'text-fg'}`}>{fmtCPU(r.cpu_pct, r.warm)}</span>
-        {' '}ram <span className="num text-fg">{fmtMem(r.mem_bytes)}</span>
+          * it Caprock's or everything?"): it is the session's, and it is RAM.
+          * The segment's name muted, cpu and ram fainter, the figures in the
+          * ink; a narrow window drops cpu and ram first, since "42%" and
+          * "889 MB" still say which is which. */}
+        <span>agent</span>{' '}
+        <span className="text-fg-faint max-[959px]:hidden">cpu</span>{' '}
+        <span className={`num ${r.hot ? 'text-warn' : 'text-fg'}`}>{fmtCPU(r.cpu_pct, r.warm)}</span>{' '}
+        <span className="ml-1 text-fg-faint max-[959px]:hidden">ram</span>{' '}
+        <span className="num text-fg max-[959px]:ml-1">{fmtMem(r.mem_bytes)}</span>
       </button>
       {open && (
         <ResourcePopover sessionId={sessionId} sessions={sessions} anchor={anchor} onOpenSession={onOpenSession}
@@ -101,7 +107,7 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
           }}
           onEnter={() => window.clearTimeout(timer.current)} onLeave={hide} />
       )}
-    </>
+    </span>
   )
 }
 
