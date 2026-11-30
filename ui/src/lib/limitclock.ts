@@ -12,7 +12,8 @@ export function countdown(ms: number): string {
 }
 
 /**
- * "15:20" today, "tomorrow 17:11" the next day, "Tue 14:00" further away.
+ * "15:20" today, "tomorrow 17:11" the next day, "Tue 14:00" further away,
+ * "next Mon 10:10" a week or more ahead.
  * Only a moment on today's date goes without its day: "out at 17:11" read
  * at 19:54 looked like a time already past when it meant tomorrow (owner,
  * 2026-11-20, translated: "the dates don't add up").
@@ -24,5 +25,9 @@ export function resetClock(resetMs: number, now: number): string {
   const days = Math.round((day(at) - day(new Date(now))) / 86_400_000)
   if (days <= 0) return time
   if (days === 1) return `tomorrow ${time}`
-  return `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`
+  // A week's window resets on the weekday it started: "Mon 10:10" read on a
+  // Monday looked like today (owner, 2026-11-30, translated: "today is
+  // Monday … better 'next Monday'").
+  const wd = at.toLocaleDateString([], { weekday: 'short' })
+  return days >= 7 ? `next ${wd} ${time}` : `${wd} ${time}`
 }

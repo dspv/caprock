@@ -34,3 +34,13 @@ export function pace(w: RateWindow, lenMs: number, now: number, opts: { forecast
   }
   return { pct, elapsed, resetMs, verdict: pct >= 100 ? 'out' : 'ok', urgent: pct >= 100 }
 }
+
+/**
+ * Out only in the window's last tenth, a day or more from now: the pace just
+ * misses the reset, so it reads *just enough* rather than an alarm. "Runs out
+ * Mon 10:10" an hour before a Mon 11:28 reset, beside another session's
+ * *enough*, read as a contradiction (owner, 2026-11-30).
+ */
+export function isTight(p: Pace, lenMs: number, now: number): boolean {
+  return p.verdict === 'out' && !!p.outAt && p.resetMs - p.outAt < lenMs / 10 && p.outAt - now > 86_400_000
+}
