@@ -158,10 +158,13 @@ func fakeCLI(t *testing.T, home string) (string, *Registrar) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 echo "$@" >> "` + dir + `/$(basename "$0").argv"
+echo "${CLAUDE_CONFIG_DIR:-default}" >> "` + dir + `/$(basename "$0").dirs"
 if [ -n "$FAKE_FAIL" ]; then echo "Error: $FAKE_FAIL" >&2; exit 1; fi
+if [ -n "$FAKE_FAIL_IN" ] && [ "$CLAUDE_CONFIG_DIR" = "$FAKE_FAIL_IN" ]; then echo "Error: profile broken" >&2; exit 1; fi
+cfg="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
 case "$(basename "$0") $1 $2" in
-  "claude mcp add") printf '{"mcpServers":{"caprock":{"command":"%s","args":["mcp"]}}}' "$7" > "$HOME/.claude.json" ;;
-  "claude mcp remove") printf '{"mcpServers":{}}' > "$HOME/.claude.json" ;;
+  "claude mcp add") mkdir -p "$(dirname "$cfg")"; printf '{"mcpServers":{"caprock":{"command":"%s","args":["mcp"]}}}' "$7" > "$cfg" ;;
+  "claude mcp remove") printf '{"mcpServers":{}}' > "$cfg" ;;
   "codex mcp add") mkdir -p "$HOME/.codex"; printf '[mcp_servers.caprock]\ncommand = "%s"\nargs = ["mcp"]\n' "$5" > "$HOME/.codex/config.toml" ;;
   "codex mcp remove") printf '' > "$HOME/.codex/config.toml" ;;
   "gemini mcp add") mkdir -p "$HOME/.gemini"; printf '{"mcpServers":{"caprock":{"command":"%s","args":["mcp"]}}}' "$6" > "$HOME/.gemini/settings.json" ;;
@@ -361,5 +364,168 @@ func TestStartsSeesTheUsersOwnRegistration(t *testing.T) {
 	write(t, filepath.Join(home, ".gemini", "settings.json"), `{"mcpServers": {"caprock": {"command": "/x/caprock", "args": ["mcp"]}}}`)
 	if !g.Starts(Gemini, "") {
 		t.Error("Gemini's settings are not read")
+	}
+}
+
+// profilesFixture gives the fake-CLI Registrar two Claude Code subscriptions
+// whose directories exist and one whose directory was removed.
+func profilesFixture(t *testing.T, g *Registrar) (work, home2 Profile) {
+	t.Helper()
+	root := t.TempDir()
+	work = Profile{ID: "a1", Label: "Work", Dir: filepath.Join(root, "a1")}
+	home2 = Profile{ID: "b2", Label: "Home", Dir: filepath.Join(root, "b2")}
+	gone := Profile{ID: "c3", Label: "Gone", Dir: filepath.Join(root, "c3")}
+	for _, p := range []Profile{work, home2} {
+		write(t, filepath.Join(p.Dir, "settings.json"), `{"hooks": {}}`)
+	}
+	g.Profiles = func() []Profile { return []Profile{work, home2, gone} }
+	return work, home2
+}
+
+// dirs is the CLAUDE_CONFIG_DIR of each fake `claude` run, "default" when
+// unset.
+func dirs(t *testing.T, dir string) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "claude.dirs"))
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func subStates(st Status) map[string]string {
+	out := map[string]string{}
+	for _, s := range st.Subscriptions {
+		out[s.Label] = s.State
+	}
+	return out
+}
+
+// Connect for Claude Code gives each added subscription the same entry, by
+// the same CLI with CLAUDE_CONFIG_DIR pointing at its directory; Disconnect
+// takes it out of every one. A removed subscription's directory is not made
+// again.
+func TestConnectFollowsClaudeSubscriptions(t *testing.T) {
+	home := t.TempDir()
+	dir, g := fakeCLI(t, home)
+	work, home2 := profilesFixture(t, g)
+	ctx := context.Background()
+
+	st := g.Status(Claude)
+	if got := subStates(st); len(got) != 2 || got["Work"] != NotConnected || got["Home"] != NotConnected {
+		t.Fatalf("before: %+v", st.Subscriptions)
+	}
+	st, err := g.Connect(ctx, Claude)
+	if err != nil || st.State != Connected {
+		t.Fatalf("connect: %+v %v", st, err)
+	}
+	if got := subStates(st); got["Work"] != Connected || got["Home"] != Connected {
+		t.Fatalf("after connect: %+v", st.Subscriptions)
+	}
+	if got, want := strings.Join(dirs(t, dir), "\n"), "default\n"+work.Dir+"\n"+home2.Dir; got != want {
+		t.Errorf("config dirs:\n%s\nwant:\n%s", got, want)
+	}
+	if exists(filepath.Join(filepath.Dir(work.Dir), "c3")) {
+		t.Error("a removed subscription's directory was made again")
+	}
+	// Only the caprock entry lands in a profile: the CLI wrote it, and the
+	// user's own config was never read into it.
+	b, _ := os.ReadFile(filepath.Join(work.Dir, ".claude.json"))
+	if !strings.Contains(string(b), `"caprock"`) {
+		t.Fatalf("profile config: %s", b)
+	}
+	st, err = g.Disconnect(ctx, Claude)
+	if err != nil || st.State != NotConnected {
+		t.Fatalf("disconnect: %+v %v", st, err)
+	}
+	if got := subStates(st); got["Work"] != NotConnected || got["Home"] != NotConnected {
+		t.Fatalf("after disconnect: %+v", st.Subscriptions)
+	}
+	if n := len(argv(t, dir, "claude")); n != 6 {
+		t.Errorf("claude ran %d times, want 6: %q", n, argv(t, dir, "claude"))
+	}
+}
+
+// Already connected on the user's own sign-in, Connect still brings a
+// subscription that lacks the entry (or has a stale one) up to date, and
+// runs nothing for the user's own.
+func TestConnectWhenConnectedCatchesSubscriptionsUp(t *testing.T) {
+	home := t.TempDir()
+	dir, g := fakeCLI(t, home)
+	work, home2 := profilesFixture(t, g)
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"caprock":{"command":"`+exe+`","args":["mcp"]}}}`)
+	write(t, filepath.Join(home2.Dir, ".claude.json"), `{"mcpServers":{"caprock":{"command":"/old/caprock","args":["mcp"]}}}`)
+	st, err := g.Connect(context.Background(), Claude)
+	if err != nil || st.State != Connected || subStates(st)["Home"] != Connected || subStates(st)["Work"] != Connected {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if got, want := strings.Join(dirs(t, dir), "\n"), work.Dir+"\n"+home2.Dir+"\n"+home2.Dir; got != want {
+		t.Errorf("config dirs:\n%s\nwant:\n%s", got, want)
+	}
+	// Everything connected: nothing runs.
+	before := len(argv(t, dir, "claude"))
+	if _, err := g.Connect(context.Background(), Claude); err != nil || len(argv(t, dir, "claude")) != before {
+		t.Fatalf("a second connect ran the CLI: %v", err)
+	}
+}
+
+// Disconnect clears a subscription's entry even when the user's own Claude
+// Code has none.
+func TestDisconnectClearsSubscriptionsAlone(t *testing.T) {
+	home := t.TempDir()
+	dir, g := fakeCLI(t, home)
+	work, _ := profilesFixture(t, g)
+	write(t, filepath.Join(work.Dir, ".claude.json"), `{"mcpServers":{"caprock":{"command":"`+exe+`","args":["mcp"]}}}`)
+	st, err := g.Disconnect(context.Background(), Claude)
+	if err != nil || subStates(st)["Work"] != NotConnected {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if got := dirs(t, dir); len(got) != 1 || got[0] != work.Dir {
+		t.Fatalf("dirs = %q", got)
+	}
+}
+
+// A subscription whose CLI run fails is named in the error, which keeps
+// the CLI's output; the user's own sign-in is connected all the same.
+func TestConnectNamesTheSubscriptionThatFailed(t *testing.T) {
+	home := t.TempDir()
+	_, g := fakeCLI(t, home)
+	work, _ := profilesFixture(t, g)
+	g.Env = func() []string { return append(os.Environ(), "HOME="+home, "FAKE_FAIL_IN="+work.Dir) }
+	st, err := g.Connect(context.Background(), Claude)
+	var cli *CLIError
+	if !errors.As(err, &cli) || !strings.Contains(err.Error(), "subscription Work") || !strings.Contains(err.Error(), "profile broken") {
+		t.Fatalf("err = %v", err)
+	}
+	if st.State != Connected || subStates(st)["Work"] != NotConnected || subStates(st)["Home"] != Connected {
+		t.Fatalf("status: %+v", st)
+	}
+}
+
+// A new subscription is connected only when the user's own Claude Code is.
+func TestConnectSubscriptionFollowsTheUsersOwn(t *testing.T) {
+	home := t.TempDir()
+	dir, g := fakeCLI(t, home)
+	work, _ := profilesFixture(t, g)
+	ctx := context.Background()
+	if did, err := g.ConnectSubscription(ctx, work); did || err != nil || argv(t, dir, "claude") != nil {
+		t.Fatalf("not connected on the user's own, yet: %v %v", did, err)
+	}
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"caprock":{"command":"`+exe+`","args":["mcp"]}}}`)
+	if did, err := g.ConnectSubscription(ctx, work); !did || err != nil {
+		t.Fatalf("connect: %v %v", did, err)
+	}
+	if got := dirs(t, dir); len(got) != 1 || got[0] != work.Dir {
+		t.Fatalf("dirs = %q", got)
+	}
+	if did, err := g.ConnectSubscription(ctx, work); did || err != nil {
+		t.Fatalf("already connected ran again: %v %v", did, err)
+	}
+}
+
+func TestWithEnvReplaces(t *testing.T) {
+	got := withEnv([]string{"A=1", "CLAUDE_CONFIG_DIR=/x", "B=2", "CLAUDE_CONFIG_DIR=/y"}, "CLAUDE_CONFIG_DIR", "/p")
+	if strings.Join(got, " ") != "A=1 B=2 CLAUDE_CONFIG_DIR=/p" {
+		t.Fatalf("got %q", got)
 	}
 }

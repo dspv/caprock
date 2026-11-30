@@ -1980,6 +1980,8 @@ export interface McpAgent {
   /** What the agent's config starts, when caprock is registered. */
   command?: string
   config?: string
+  /** Claude Code only: each added subscription's own registration (ADR-048). Connect and Disconnect follow them. */
+  subscriptions?: { id: string; label: string; state: 'not_connected' | 'connected' | 'different' }[]
 }
 export interface McpAgents {
   /** The caprock path Connect registers. */

@@ -75,6 +75,25 @@ type Status struct {
 	Command string `json:"command,omitempty"`
 	// Config is the file the status was read from.
 	Config string `json:"config,omitempty"`
+	// Subscriptions is, for Claude Code, each added subscription's own
+	// registration (ADR-048): Connect and Disconnect follow them.
+	Subscriptions []SubStatus `json:"subscriptions,omitempty"`
+}
+
+// Profile is one added Claude Code subscription: its config directory,
+// <data dir>/profiles/<id> (ADR-048).
+type Profile struct {
+	ID    string
+	Label string
+	Dir   string
+}
+
+// SubStatus is whether one subscription's Claude Code starts this caprock:
+// NotConnected, Connected or Different, read from <dir>/.claude.json.
+type SubStatus struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	State string `json:"state"`
 }
 
 // ErrUnknownAgent is a Connect or Disconnect for an agent not in Agents.
@@ -120,6 +139,10 @@ type Registrar struct {
 	Find func(name string) string
 	// Home is the user's home directory.
 	Home func() (string, error)
+	// Profiles lists the added Claude Code subscriptions, whose config
+	// directories Connect and Disconnect for Claude Code change too. May be
+	// nil.
+	Profiles func() []Profile
 	// Timeout bounds one CLI run; 0 is a minute.
 	Timeout time.Duration
 
@@ -185,6 +208,9 @@ func (g *Registrar) Status(agent string) Status {
 	}
 	path := g.configPath(agent)
 	st.Config = path
+	if agent == Claude {
+		st.Subscriptions = g.subStatuses()
+	}
 	srv := g.read(agent, path)
 	if srv == nil {
 		st.State = NotConnected
@@ -451,7 +477,10 @@ func tomlStrings(v string) []string {
 
 // Connect registers this caprock with the agent, for the user (every
 // project). Already connected is a no-op; a registration that starts another
-// command is removed first, then added again with this one.
+// command is removed first, then added again with this one. For Claude Code
+// each added subscription not yet connected is then given the same entry in
+// its own config directory (ADR-048) — that entry and nothing else from the
+// user's config.
 func (g *Registrar) Connect(ctx context.Context, agent string) (Status, error) {
 	if _, ok := Name[agent]; !ok {
 		return Status{}, ErrUnknownAgent
@@ -463,7 +492,9 @@ func (g *Registrar) Connect(ctx context.Context, agent string) (Status, error) {
 	case NotInstalled:
 		return st, fmt.Errorf("%s is %w", Name[agent], ErrNotInstalled)
 	case Connected:
-		return st, nil
+		if !subsBehind(st.Subscriptions) {
+			return st, nil
+		}
 	}
 	exe, err := g.Executable()
 	if err != nil {
@@ -475,19 +506,117 @@ func (g *Registrar) Connect(ctx context.Context, agent string) (Status, error) {
 		}
 		return g.Status(agent), nil
 	}
-	if st.State == Different {
-		if err := g.run(ctx, agent, RemoveArgs(agent)); err != nil {
+	if st.State != Connected {
+		if st.State == Different {
+			if err := g.run(ctx, agent, RemoveArgs(agent), ""); err != nil {
+				return g.Status(agent), err
+			}
+		}
+		if err := g.run(ctx, agent, AddArgs(agent, exe), ""); err != nil {
 			return g.Status(agent), err
 		}
 	}
-	if err := g.run(ctx, agent, AddArgs(agent, exe)); err != nil {
-		return g.Status(agent), err
+	if agent == Claude {
+		var errs []error
+		for _, p := range g.profiles() {
+			if err := g.connectProfile(ctx, p, exe); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if err := errors.Join(errs...); err != nil {
+			return g.Status(agent), err
+		}
 	}
 	return g.Status(agent), nil
 }
 
+// ConnectSubscription gives one just-added Claude Code subscription the
+// caprock entry when the user's own Claude Code has it connected, and does
+// nothing otherwise. It reports whether it registered one. It runs on the
+// user's click that added the subscription, never on its own.
+func (g *Registrar) ConnectSubscription(ctx context.Context, p Profile) (bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Status(Claude).State != Connected {
+		return false, nil
+	}
+	exe, err := g.Executable()
+	if err != nil {
+		return false, err
+	}
+	if g.profileState(p.Dir) == Connected {
+		return false, nil
+	}
+	return true, g.connectProfile(ctx, p, exe)
+}
+
+// subsBehind reports whether a subscription does not start this caprock.
+func subsBehind(list []SubStatus) bool {
+	for _, s := range list {
+		if s.State != Connected {
+			return true
+		}
+	}
+	return false
+}
+
+// profiles is the added Claude Code subscriptions whose directory exists:
+// a removed one is not brought back by a registration.
+func (g *Registrar) profiles() []Profile {
+	if g.Profiles == nil {
+		return nil
+	}
+	var out []Profile
+	for _, p := range g.Profiles() {
+		if p.Dir != "" && exists(p.Dir) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (g *Registrar) subStatuses() []SubStatus {
+	var out []SubStatus
+	for _, p := range g.profiles() {
+		out = append(out, SubStatus{ID: p.ID, Label: p.Label, State: g.profileState(p.Dir)})
+	}
+	return out
+}
+
+// profileState reads a subscription's own user-scope registration.
+func (g *Registrar) profileState(dir string) string {
+	srv := g.read(Claude, filepath.Join(dir, ".claude.json"))
+	switch {
+	case srv == nil:
+		return NotConnected
+	case g.matches(srv):
+		return Connected
+	}
+	return Different
+}
+
+// connectProfile runs `claude mcp add -s user caprock -- <exe> mcp` with
+// CLAUDE_CONFIG_DIR set to the subscription's directory, removing a stale
+// entry first.
+func (g *Registrar) connectProfile(ctx context.Context, p Profile, exe string) error {
+	st := g.profileState(p.Dir)
+	if st == Connected {
+		return nil
+	}
+	if st == Different {
+		if err := g.run(ctx, Claude, RemoveArgs(Claude), p.Dir); err != nil {
+			return fmt.Errorf("subscription %s: %w", p.Label, err)
+		}
+	}
+	if err := g.run(ctx, Claude, AddArgs(Claude, exe), p.Dir); err != nil {
+		return fmt.Errorf("subscription %s: %w", p.Label, err)
+	}
+	return nil
+}
+
 // Disconnect removes the caprock registration from the agent's user config.
-// Not registered is a no-op.
+// Not registered is a no-op. For Claude Code it is removed from every added
+// subscription's directory too, whether or not the user's own has it.
 func (g *Registrar) Disconnect(ctx context.Context, agent string) (Status, error) {
 	if _, ok := Name[agent]; !ok {
 		return Status{}, ErrUnknownAgent
@@ -495,8 +624,25 @@ func (g *Registrar) Disconnect(ctx context.Context, agent string) (Status, error
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	st := g.Status(agent)
-	if st.State == NotInstalled || st.State == NotConnected {
+	if st.State == NotInstalled {
 		return st, nil
+	}
+	if agent == Claude {
+		var errs []error
+		for _, p := range g.profiles() {
+			if g.profileState(p.Dir) == NotConnected {
+				continue
+			}
+			if err := g.run(ctx, Claude, RemoveArgs(Claude), p.Dir); err != nil {
+				errs = append(errs, fmt.Errorf("subscription %s: %w", p.Label, err))
+			}
+		}
+		if err := errors.Join(errs...); err != nil {
+			return g.Status(agent), err
+		}
+	}
+	if st.State == NotConnected {
+		return g.Status(agent), nil
 	}
 	if agent == Cursor {
 		if err := g.writeCursor(""); err != nil {
@@ -504,7 +650,7 @@ func (g *Registrar) Disconnect(ctx context.Context, agent string) (Status, error
 		}
 		return g.Status(agent), nil
 	}
-	if err := g.run(ctx, agent, RemoveArgs(agent)); err != nil {
+	if err := g.run(ctx, agent, RemoveArgs(agent), ""); err != nil {
 		return g.Status(agent), err
 	}
 	return g.Status(agent), nil
@@ -586,8 +732,10 @@ func pluginEnabled(path string) bool {
 
 // run starts the agent's CLI with args in the user's environment, from their
 // home directory (a user-scope change must not depend on where the daemon was
-// started), with no input, and returns what it printed on failure.
-func (g *Registrar) run(ctx context.Context, agent string, args []string) error {
+// started), with no input, and returns what it printed on failure. A
+// configDir runs Claude Code on a subscription's directory: CLAUDE_CONFIG_DIR
+// replaced, the rest of the environment as it is.
+func (g *Registrar) run(ctx context.Context, agent string, args []string, configDir string) error {
 	bin := g.Find(agent)
 	if bin == "" {
 		return fmt.Errorf("%s is %w", Name[agent], ErrNotInstalled)
@@ -600,6 +748,9 @@ func (g *Registrar) run(ctx context.Context, agent string, args []string) error 
 	defer cancel()
 	cmd := hidewin.CommandContext(ctx, bin, args...)
 	cmd.Env = g.Env()
+	if configDir != "" {
+		cmd.Env = withEnv(cmd.Env, "CLAUDE_CONFIG_DIR", configDir)
+	}
 	if home, err := g.Home(); err == nil && home != "" {
 		cmd.Dir = home
 	}
@@ -615,6 +766,18 @@ func (g *Registrar) run(ctx context.Context, agent string, args []string) error 
 	// cache even on a file system with a coarse modification time.
 	g.cache.Clear()
 	return nil
+}
+
+// withEnv is env with key set to value, every earlier setting of key dropped.
+func withEnv(env []string, key, value string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		if k, _, ok := strings.Cut(kv, "="); ok && k == key {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, key+"="+value)
 }
 
 // clip keeps the last part of a CLI's output: the error is at the end, and a

@@ -28,9 +28,22 @@ export function useMcpAgents() {
 }
 
 /** What a Connect click does, said plainly next to the button. */
-export function connectLine(names: string[]): string {
+export function connectLine(names: string[], withSubscriptions = false): string {
   const who = names.length ? names.join(' and ') : 'your agent'
-  return `Connect adds Caprock to ${who}’s MCP servers for your user; Disconnect removes it. It changes a config file on this machine; Caprock sends nothing anywhere.`
+  const subs = withSubscriptions
+    ? ' For Claude Code it does the same in each subscription from Settings → Subscriptions — that one entry, nothing else from your config.'
+    : ''
+  return `Connect adds Caprock to ${who}’s MCP servers for your user; Disconnect removes it.${subs} It changes a config file on this machine; Caprock sends nothing anywhere.`
+}
+
+/** The added subscriptions that do not start this caprock yet. */
+function subsBehind(agent: McpAgent) {
+  return (agent.subscriptions ?? []).filter((s) => s.state !== 'connected')
+}
+
+/** Whether any agent carries subscriptions, for the line under the buttons. */
+function hasSubscriptions(agents: McpAgent[]) {
+  return agents.some((a) => a.state !== 'not_installed' && (a.subscriptions?.length ?? 0) > 0)
 }
 
 /** The button, or the state, for one agent. */
@@ -51,10 +64,23 @@ export function McpAgentAction({ agent, onChange, compact = false }: { agent: Mc
     case 'not_installed':
       action = <span className="text-[12px] text-fg-muted">not installed</span>
       break
-    case 'connected':
+    case 'connected': {
+      const subs = agent.subscriptions ?? []
+      const behind = subsBehind(agent)
       action = (
         <>
           <span className="text-[12px] text-ok" data-mcp-connected>Connected ✓</span>
+          {subs.length > 0 && behind.length === 0 && (
+            <span className="text-[12px] text-fg-muted" title={subs.map((s) => s.label).join(', ')} data-mcp-subs>
+              and {subs.length === 1 ? subs[0]?.label : `${subs.length} subscriptions`}
+            </span>
+          )}
+          {behind.length > 0 && (
+            <button type="button" disabled={!!busy} onClick={() => run('connect')} data-mcp-subs-behind
+              className={`${btn} border-accent text-fg hover:bg-panel-2`}>
+              {busy === 'connect' ? 'Connecting…' : `Connect ${behind.length === 1 ? behind[0]?.label : `${behind.length} subscriptions`}`}
+            </button>
+          )}
           <button type="button" disabled={!!busy} onClick={() => run('disconnect')}
             className="text-[12px] text-fg-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50">
             {busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
@@ -62,6 +88,7 @@ export function McpAgentAction({ agent, onChange, compact = false }: { agent: Mc
         </>
       )
       break
+    }
     case 'different':
       action = (
         <button type="button" disabled={!!busy} onClick={() => run('connect')} title={agent.command ? `Now starts: ${agent.command}` : undefined}
@@ -88,9 +115,9 @@ export function McpAgentAction({ agent, onChange, compact = false }: { agent: Mc
   )
 }
 
-/** Whether the Second Brain row has anything to offer: an installed agent not connected. */
+/** Whether the Second Brain row has anything to offer: an installed agent not connected, or a connected one with a subscription that is not. */
 export function needsConnect(agents: McpAgent[] | undefined): boolean {
-  return (agents ?? []).some((a) => a.state === 'not_connected' || a.state === 'different')
+  return (agents ?? []).some((a) => a.state === 'not_connected' || a.state === 'different' || (a.state === 'connected' && subsBehind(a).length > 0))
 }
 
 /** The row on top of the Second Brain screen. */
@@ -111,7 +138,7 @@ export function McpConnectRow() {
         ))}
       </div>
       <p className="text-[12px] leading-relaxed text-fg-muted" data-mcp-connect-line>
-        {connectLine(installed.map((a) => a.name))}
+        {connectLine(installed.map((a) => a.name), hasSubscriptions(installed))}
         {data.unstable && <> <span className="text-warn">{data.unstable}</span></>}
       </p>
     </section>
@@ -126,7 +153,7 @@ export function McpConnectList() {
     <div className="grid gap-1" data-mcp-connect-list>
       {data.agents.map((a) => <McpAgentAction key={a.agent} agent={a} onChange={setAgent} />)}
       <p data-keep className="text-[12px] leading-relaxed text-fg-muted">
-        {connectLine(data.agents.filter((a) => a.state !== 'not_installed').map((a) => a.name))}
+        {connectLine(data.agents.filter((a) => a.state !== 'not_installed').map((a) => a.name), hasSubscriptions(data.agents))}
         {data.executable && <> It registers <span className="mono break-all">{data.executable}</span>.</>}
         {data.unstable && <> <span className="text-warn">{data.unstable}</span></>}
       </p>

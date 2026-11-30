@@ -189,6 +189,10 @@ type Daemon struct {
 	// for Settings and for each launch (ADR-115); made once.
 	mcpOnce sync.Once
 	mcpReg  *mcpreg.Registrar
+	// subMCP gives a just-added Claude Code subscription the caprock MCP
+	// entry when the user's own has it (ADR-048, ADR-078); nil in tests
+	// that build a Daemon by hand, so none of them runs an agent's CLI.
+	subMCP func(mcpreg.Profile)
 	// roll replaces the handoff holdout's random draw in tests.
 	roll  func() int
 	bus   *bus.Bus
@@ -486,6 +490,7 @@ func newDaemon(ctx context.Context, opt Options) (*Daemon, error) {
 	det := loop.New(opt.Config.LoopK, time.Duration(opt.Config.LoopTMinutes)*time.Minute)
 	d := &Daemon{opt: opt, log: log, store: st, bus: b, table: table, rec: rec, det: det, alerts: map[string]*loop.Alert{}, start: time.Now(), upd: update.New(), res: newResourceMeter(), whole: make(chan struct{})}
 	d.io, d.unlock, d.actions = newIORing(d.start), unlock, newActionLog()
+	d.subMCP = d.connectSubMCP
 	rec.OnWrite = d.writes.want
 	ok = true
 	return d, nil

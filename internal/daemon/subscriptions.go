@@ -19,6 +19,7 @@ import (
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/hooks"
 	"github.com/dspv/caprock/internal/ingest"
+	"github.com/dspv/caprock/internal/mcpreg"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
 	"github.com/dspv/caprock/internal/userenv"
@@ -533,6 +534,9 @@ func (a *subsAdapter) Add(ctx context.Context, agent, label string) (api.Subscri
 		return api.Subscription{}, fmt.Errorf("prepare the directory: %w", err)
 	}
 	d.startSubIngest(sub)
+	if agent == subs.AgentClaude && d.subMCP != nil {
+		d.subMCP(mcpreg.Profile{ID: id, Label: label, Dir: subs.Dir(d.opt.DataDir, id)})
+	}
 	d.log.Info("added a subscription", "component", "subs", "subscription", id, "agent", agent)
 	return a.view(ctx, sub, subs.ProfilePaths(agent, subs.Dir(d.opt.DataDir, id)), nil, nil), nil
 }
