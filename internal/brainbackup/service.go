@@ -31,10 +31,11 @@ const StateFile = "brain-backup.json"
 // The schedule: the brain is looked at every Tick, and a backup is made
 // when it changed since the last one and that one is at least MinGap old.
 // So a day with changes gets at most four backups, and the server keeps the
-// newest of each day (ADR-119). An unchanged brain is not uploaded again,
-// which would push older versions out of what the server keeps.
+// newest of each of the last 30 days (ADR-119). An unchanged brain is not
+// uploaded again. The same tick runs a cloud sync round (cloudsync.go).
+// Both need 2nd Brain Cloud (cloud.go).
 const (
-	DefaultTick   = 15 * time.Minute
+	DefaultTick   = 5 * time.Minute
 	DefaultMinGap = 6 * time.Hour
 	firstLook     = 2 * time.Minute
 )
@@ -56,6 +57,9 @@ type state struct {
 	CheckedAt   int64  `json:"checked_at,omitempty"`
 	Error       string `json:"error,omitempty"`
 	ErrorAt     int64  `json:"error_at,omitempty"`
+	// Cloud is 2nd Brain Cloud: the subscription as last heard and cloud
+	// sync's cursor. Never the token.
+	Cloud cloudState `json:"cloud"`
 }
 
 // Status is GET /v1/brain/backup.
@@ -75,6 +79,8 @@ type Status struct {
 	Server string `json:"server"`
 	// MinGapHours is the shortest time between two backups.
 	MinGapHours int `json:"min_gap_hours"`
+	// Cloud is 2nd Brain Cloud, which uploads and cloud sync need.
+	Cloud CloudView `json:"cloud"`
 }
 
 // Service runs the backup.
@@ -87,6 +93,15 @@ type Service struct {
 	Now     func() time.Time
 	Tick    time.Duration // DefaultTick when 0
 	MinGap  time.Duration // DefaultMinGap when 0
+	// SubSecret keeps the 2nd Brain Cloud subscription token (CloudItem).
+	SubSecret secret.Store
+	// Cloud sync: what never leaves this computer (ADR-118's scope), ADR-118's
+	// switch (nil is on), this computer's name, and a call after a round
+	// changed the brain.
+	Scope   func() store.BrainSyncScope
+	ShareOn func() bool
+	Name    func() string
+	Changed func()
 
 	mu   sync.Mutex // the state file
 	work sync.Mutex // one backup, restore or delete at a time
@@ -182,10 +197,12 @@ func (s *Service) Status(ctx context.Context) Status {
 	st := s.load()
 	s.mu.Unlock()
 	_, has, _ := s.key(ctx)
+	tok, _ := s.token(ctx)
 	return Status{
 		On: st.On, Pending: st.Pending, HasKey: has, KeyWhere: secret.Locate(s.Secret),
 		LastAt: st.LastAt, LastID: st.LastID, LastSize: st.LastSize, CheckedAt: st.CheckedAt,
 		Error: st.Error, ErrorAt: st.ErrorAt, Server: s.server(), MinGapHours: int(s.minGap() / time.Hour),
+		Cloud: s.cloudView(st, tok != ""),
 	}
 }
 
@@ -280,18 +297,40 @@ func (s *Service) Run(ctx context.Context) {
 		case <-t.C:
 		case <-s.kicker():
 		}
-		if _, err := s.backup(ctx, false); err != nil && !errors.Is(err, errOff) && ctx.Err() == nil {
-			s.log().Info("brain backup", "err", err)
-		}
+		s.round(ctx)
 		t.Reset(tick)
 	}
 }
 
 var errOff = errors.New("the cloud backup of 2nd Brain is off")
 
+// errUnpaid is a backup due without 2nd Brain Cloud: not uploaded, and not
+// an error to show; Settings shows the offer.
+var errUnpaid = errors.New("2nd Brain Cloud is not active")
+
+// round is one tick: the subscription when due, a subscription another
+// computer of this brain sealed, the token sealed for the others, a cloud
+// sync round and the backup when due.
+func (s *Service) round(ctx context.Context) {
+	s.refreshDue(ctx)
+	s.adoptDue(ctx)
+	if err := s.sealToken(ctx); err != nil && ctx.Err() == nil {
+		s.log().Info("brain cloud: seal token", "err", err)
+	}
+	if _, err := s.SyncRound(ctx); err != nil && !errors.Is(err, errNoSync) && ctx.Err() == nil {
+		s.log().Info("brain cloud sync", "err", err)
+	}
+	if _, err := s.backup(ctx, false); err != nil && !errors.Is(err, errOff) && !errors.Is(err, errUnpaid) && ctx.Err() == nil {
+		s.log().Info("brain backup", "err", err)
+	}
+}
+
 // BackupNow makes a backup at once, changed or not, gap or not.
 func (s *Service) BackupNow(ctx context.Context) (Status, error) {
 	_, err := s.backup(ctx, true)
+	if errors.Is(err, errUnpaid) {
+		err = ErrNotSubscribed
+	}
 	return s.Status(ctx), err
 }
 
@@ -311,6 +350,10 @@ func (s *Service) backup(ctx context.Context, force bool) (bool, error) {
 	st := s.load()
 	if !st.On || st.Pending {
 		return false, errOff
+	}
+	tok, paid := s.paid(ctx)
+	if !paid {
+		return false, errUnpaid
 	}
 	now := s.now()
 	if !force && st.LastAt > 0 && now.Sub(time.UnixMilli(st.LastAt)) < s.minGap() {
@@ -346,7 +389,10 @@ func (s *Service) backup(ctx context.Context, force bool) (bool, error) {
 		return false, s.fail(now, err)
 	}
 	id := IDFor(now)
-	if err := s.Client.Put(ctx, d, id, file); err != nil {
+	if err := s.Client.Put(ctx, d, tok, id, file); err != nil {
+		if errors.Is(err, ErrNotSubscribed) {
+			s.lapsed()
+		}
 		return false, s.fail(now, err)
 	}
 	err = s.update(func(st *state) {
@@ -383,7 +429,8 @@ func (s *Service) List(ctx context.Context, typed string) (Listing, error) {
 	if err != nil {
 		return Listing{}, err
 	}
-	l, err := s.Client.List(ctx, k.Derive())
+	tok, _ := s.token(ctx)
+	l, err := s.Client.List(ctx, k.Derive(), tok)
 	if err != nil {
 		return l, err
 	}
@@ -413,7 +460,8 @@ func (s *Service) Restore(ctx context.Context, typed, id string, replace, keep b
 	s.work.Lock()
 	defer s.work.Unlock()
 	d := k.Derive()
-	file, err := s.Client.Get(ctx, d, id)
+	tok, _ := s.token(ctx)
+	file, err := s.Client.Get(ctx, d, tok, id)
 	if err != nil {
 		return res, err
 	}
@@ -436,7 +484,11 @@ func (s *Service) Restore(ctx context.Context, typed, id string, replace, keep b
 		if _, has, err := s.key(ctx); err == nil && !has {
 			if err := s.Secret.Set(ctx, k.String()); err == nil {
 				res.KeptKey = true
-				_ = s.update(func(st *state) { *st = state{On: true} })
+				_ = s.update(func(st *state) { *st = state{On: true, Cloud: st.Cloud.billing()} })
+				// The brain's subscription, when another computer sealed one.
+				if err := s.adopt(ctx, d, true); err != nil {
+					s.log().Info("brain cloud: adopt after restore", "err", err)
+				}
 				s.Kick()
 			}
 		}
@@ -498,6 +550,7 @@ func (s *Service) DeleteCloud(ctx context.Context) error {
 	if err := s.Secret.Delete(ctx); err != nil {
 		return fmt.Errorf("the backups were deleted, but the key could not be removed from this computer: %w", err)
 	}
-	err = s.update(func(st *state) { *st = state{} })
+	// The subscription stays: it is paid for this computer, not the key.
+	err = s.update(func(st *state) { *st = state{Cloud: st.Cloud.billing()} })
 	return err
 }

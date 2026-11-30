@@ -808,7 +808,13 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.brain.Start(ctx)
 	// The cloud backup (ADR-119): its loop runs, and does nothing until the
 	// user turns it on and confirms the recovery key saved.
-	d.brainBackup = &brainbackup.Service{Store: d.store, Secret: d.secretStore(brainbackup.Item), DataDir: d.opt.DataDir, Client: &brainbackup.Client{}, Log: d.log}
+	d.brainBackup = &brainbackup.Service{
+		Store: d.store, Secret: d.secretStore(brainbackup.Item), SubSecret: d.secretStore(brainbackup.CloudItem),
+		DataDir: d.opt.DataDir, Client: &brainbackup.Client{}, Log: d.log,
+		// 2nd Brain Cloud sync: ADR-118's scope and switch.
+		Scope: d.brainSyncScope, ShareOn: d.brainShareOn, Name: machineName,
+		Changed: func() { d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "sync"}}) },
+	}
 	d.goBg(func() { d.brainBackup.Run(ctx) })
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"

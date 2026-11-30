@@ -437,6 +437,14 @@ the weekly report's delivery — is enforced by that infrastructure and needs no
 key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
 already draws.
 
+**Amended 2026-11-30: only cloud services are paid** (owner decision
+2026-11-29). Caprock is free for one person, all of it; only cloud services
+are paid — the ready server ([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself))
+and 2nd Brain Cloud ([ADR-119](#adr-119--2nd-brain-backs-up-to-the-cloud-end-to-end-encrypted-under-a-key-made-on-the-machine),
+amended 2026-11-30). Neither needs a licence key: Stripe's payment and the
+site's check of it are the gate. The amendment of 2026-11-27 below stands
+for everything that runs on the user's own machine.
+
 **Amended 2026-11-27: no paid plan for individuals.** The owner (translated):
 "nobody paid, I gave everyone keys free; good time." Caprock is free for one
 person, all of it: the daily spend cap, the plan-window pause, the weekly
@@ -10842,7 +10850,8 @@ first. Builds on
 [ADR-058](#adr-058--a-phone-reaches-the-machine-from-anywhere-through-a-relay-that-carries-only-ciphertext)
 (a server that carries only ciphertext). Free under
 [ADR-022](#adr-022--the-licence-key-is-an-offline-string-with-an-expiry-and-nothing-more) as amended on
-2026-11-27: no licence gate. Contract: [03-contracts.md § 2nd Brain cloud
+2026-11-27: no licence gate — superseded by the amendment of 2026-11-30
+at the end (2nd Brain Cloud, paid). Contract: [03-contracts.md § 2nd Brain cloud
 backup](03-contracts.md). The server is caprock-web
 `functions/_lib/brainbackup.ts`, `docs/brain-backup.md`.
 
@@ -10953,3 +10962,73 @@ people. A server-side view of anything but ciphertext, sizes and times.
 **Revisit if** a backup grows near 25 MiB, the owner wants the vault's
 notes in it, a reader other than a Caprock restore is asked for, or the
 rate limits refuse a real user.
+
+**Amended 2026-11-30: 2nd Brain Cloud, a paid subscription** (owner,
+2026-11-29, translated: "the program is free; only cloud services are
+paid"; $4 a month or $36 a year, no free tier, no trial, no bonuses; the
+offer and its privacy line approved 2026-11-30). **Status:** built; the
+rule 4 sentence below is pending the owner's wording. Contract:
+[03-contracts.md § 2nd Brain cloud backup](03-contracts.md) and § 2nd Brain
+Cloud. The server is caprock-web `functions/_lib/brainbackup.ts`,
+`functions/_lib/brainsync.ts` and `functions/_lib/braincloud.ts`.
+
+- **Paid, not free.** Uploads and cloud sync need an active subscription;
+  without one the switch, the key and Restore stay, and Settings shows the
+  offer where the backup's last upload would be. ADR-022's *free for one
+  person, all of it* is amended the same day: only cloud services are paid.
+- **Payment never learns which backups it pays for.** Subscribe makes a
+  random subscription token on the machine (32 bytes, hex), kept in the
+  secret store item `dev.caprock.braincloud`, apart from the recovery key,
+  and opens Stripe's payment link with `client_reference_id=brain-<the
+  first 32 hex of SHA-256 over the token>`. The site's webhook keeps only
+  that hash, the plan, its status and its period end in KV — no email, no
+  account id. Every upload and sync request carries the token in
+  `X-Caprock-Brain-Cloud`; the server hashes it, checks it is paid (with
+  Stripe's 14-day retry window as grace on a failed payment) and never
+  stores the token beside an account. The privacy line, the owner's: *Stripe
+  knows your email for billing. The backup server only checks that a
+  subscription is paid; it never records which backups it belongs to.*
+- **One subscription per 2nd Brain.** The paid token is also kept in the
+  account sealed under the recovery key (`CPBT`), so the user's other
+  computers with the same key, and a new laptop restoring from it, adopt
+  it; the server cannot read it.
+- **30 days of daily copies.** The server keeps the newest backup of each
+  of the account's 30 most recent days (the weeks tier is gone), so the
+  user can roll back to any day of the last 30. **No size limit, fair use:**
+  the 300 MiB account cap is gone; a 10 GiB abuse guard per account and
+  25 MiB per upload remain.
+- **Sync through the cloud, as well as the link.** Each computer of the
+  same account uploads ADR-118's batches of its changes, sealed (`CPBS`),
+  and takes in the others' past ADR-118's own cursor with ADR-118's merge
+  rules (uid, newer `changed_at` wins, deletes stick, the same scope), so
+  two computers that are never on together stay one brain. A round every
+  five minutes; a computer with 64 segments uploads a full one and the
+  server drops its older ones. ADR-118's direct sync is unchanged, and its
+  switch stops both.
+- **When it ends.** Copies stay readable (list, restore, adopting the
+  subscription) for 30 days after the last paid request on the account,
+  then the server deletes them, lazily on the next request and in a daily
+  sweep. Delete from the cloud stays allowed at any time.
+- **The owner hears of money, not people.** A Telegram line on each new
+  subscription, renewal, cancellation, end and failed payment: the plan,
+  the price and Stripe's subscription id — no email, no account.
+
+**Rule 4,** pending the owner's wording, replacing the backup's sentence:
+
+> And 2nd Brain Cloud, the paid cloud service, once the user subscribes
+> and confirms they saved the recovery key made on the machine: 2nd
+> Brain's memories and links — a copy a day, kept 30 days, and the changes
+> each of the user's computers passes the others through it — encrypted on
+> the machine under that key, which never leaves it, go to caprock.dev,
+> which keeps only ciphertext, its size and time, and deletes it 30 days
+> after the subscription ends — never sessions, prose or Obsidian notes.
+> Each upload carries a random subscription token made on the machine:
+> caprock.dev checks by its hash that a subscription is paid and never
+> records which copies it pays for; Stripe knows the buyer's email for
+> billing, and the owner is told of each purchase and cancellation by plan
+> and price only. Delete from the cloud removes every copy
+> ([ADR-119](08-decisions.md)).
+
+**Not done:** the subscription moves between computers only through the
+cloud (the sealed token), not over ADR-118's link; a computer with a key of
+its own and its own paid token does not merge two subscriptions.

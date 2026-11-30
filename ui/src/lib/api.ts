@@ -2037,6 +2037,34 @@ export interface BrainBackupStatus {
   /** The host the ciphertext goes to (caprock.dev). */
   server: string
   min_gap_hours: number
+  /** 2nd Brain Cloud, which uploads and cloud sync need; absent from an older daemon. */
+  cloud?: BrainCloudStatus
+}
+
+/** 2nd Brain Cloud, the paid subscription, as the daemon last heard it from caprock.dev (ADR-119, amended 2026-11-30). */
+export interface BrainCloudStatus {
+  active: boolean
+  /** Stripe's word: active, past_due, canceled… */
+  status?: string
+  period?: 'month' | 'year' | ''
+  /** The end of the paid period, unix seconds: the renewal, or the last day when cancel_at_period_end. */
+  renews_at?: number
+  cancel_at_period_end?: boolean
+  ended_at?: number
+  /** Copies can be restored until then, unix seconds, after it ended. */
+  restore_until?: number
+  /** Stripe's customer portal, when the site has one. */
+  manage_url?: string
+  on_sale: boolean
+  has_token: boolean
+  checked_at?: number
+  /** Subscribe was clicked within the hour and the payment has not arrived. */
+  waiting?: boolean
+  error?: string
+  sync_at?: number
+  sync_error?: string
+  /** The other computers of this brain seen in the cloud. */
+  sync_computers?: number
 }
 
 export interface BrainBackupRemote { id: string; size: number; uploaded?: string }
@@ -3330,6 +3358,11 @@ export const api = {
   brainBackupRestore: (b: { key: string; id: string; mode: 'merge' | 'replace'; keep: boolean }) =>
     post<BrainBackupRestore>('/v1/brain/backup/restore', b),
   brainBackupDelete: () => post<BrainBackupStatus>('/v1/brain/backup/cloud', {}, 'DELETE'),
+  /** 2nd Brain Cloud: the payment link to open, carrying this computer's subscription hash. */
+  brainCloudSubscribe: (period: 'month' | 'year') => post<{ url: string; status: BrainBackupStatus }>('/v1/brain/backup/subscribe', { period }),
+  /** Asks caprock.dev about the subscription now. */
+  brainCloudRefresh: () => post<BrainBackupStatus>('/v1/brain/backup/refresh', {}),
+  brainCloudSync: () => post<{ status: BrainBackupStatus }>('/v1/brain/backup/sync', {}),
   /** What reading the last `days` would take; with run, starts it (needs building on). */
   brainBackfill: (days: number, run = false) => post<BrainEstimate>('/v1/brain/backfill', { days, dry_run: !run }),
   /** The Inbox (03-contracts.md § Inbox). Saving and deleting: the machine and a controller. */

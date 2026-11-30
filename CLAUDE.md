@@ -8,8 +8,9 @@ Caprock is a local, open-source mission control for Claude Code: a single static
 the 3-OS CI matrix; Orchestrate = hive, tasks board, Stop-loop, orchestrator
 agent, verification-before-done, approvals. The Phase 2 tag gate — a
 real-`claude` unattended run with hooks — passed. Caprock is free for one
-person, all of it, with no licence key; the team tier is the only paid product
-([ADR-022](.ai/08-decisions.md), amended 2026-11-27). Which version is current is what `git
+person, all of it, with no licence key; only cloud services are paid — the
+ready server and 2nd Brain Cloud — and the team tier
+([ADR-022](.ai/08-decisions.md), amended 2026-11-27 and 2026-11-30). Which version is current is what `git
 describe`, the releases page and `CHANGELOG.md` answer — rule 9 below is why
 this line does not. See `.ai/14-build-status.md`.
 
@@ -82,12 +83,19 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    prompt ([ADR-114](.ai/08-decisions.md)). And, only when this computer is
    overloaded and at most once a week, one question to caprock.dev — whether
    ready servers are on sale — with nothing sent ([ADR-114](.ai/08-decisions.md)).
-   And 2nd Brain's backup, once the user turns it on in Settings → 2nd Brain
-   and confirms they saved the recovery key made on the machine: its
-   memories and links, encrypted on the machine under that key, which never
-   leaves it, go to caprock.dev, which keeps only ciphertext, its size and
-   time — never sessions, prose or Obsidian notes; Delete from the cloud
-   removes every copy ([ADR-119](.ai/08-decisions.md)).
+   And 2nd Brain Cloud, the paid cloud service, once the user subscribes
+   and confirms they saved the recovery key made on the machine: 2nd
+   Brain's memories and links — a copy a day, kept 30 days, and the changes
+   each of the user's computers passes the others through it — encrypted on
+   the machine under that key, which never leaves it, go to caprock.dev,
+   which keeps only ciphertext, its size and time, and deletes it 30 days
+   after the subscription ends — never sessions, prose or Obsidian notes.
+   Each upload carries a random subscription token made on the machine:
+   caprock.dev checks by its hash that a subscription is paid and never
+   records which copies it pays for; Stripe knows the buyer's email for
+   billing, and the owner is told of each purchase and cancellation by plan
+   and price only. Delete from the cloud removes every copy
+   ([ADR-119](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

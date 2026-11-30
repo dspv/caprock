@@ -114,6 +114,11 @@ stand per run, started by `ui/e2e/stand.ts`, and torn down after it:
   port, `--no-hooks --no-open`, update checks, notifications and keep-awake
   off, and a `PATH` whose `claude` is `testdata/fakeclaude` (built into the
   stand). Two projects under the temp `HOME`, one fake session each.
+- **caprock.dev's 2nd Brain Cloud routes** are `ui/e2e/fake-site.ts`, a
+  loopback server the stand starts and points the daemon at
+  (`CAPROCK_BRAIN_BACKUP_URL`): the subscription status with test payment
+  links, `402` for anything else, and `POST /__e2e/pay {hash}` for the test
+  to play Stripe (`brain-cloud-subscribe.spec.ts`).
 - **The page** is this checkout's `ui/`, built with `vite build --outDir` into
   the stand (about 3 s) and served by `vite preview`, whose proxy points at the
   stand's daemon (`CAPROCK_DAEMON_URL`, `ui/vite.config.ts`). The binary's

@@ -83,6 +83,7 @@ import { openCaprockDoctor } from '@/components/FootprintPanel'
 import { StarStrip } from '@/components/StarStrip'
 import { MailStrip } from '@/components/MailStrip'
 import { ReadyServerStrip } from '@/components/ReadyServerOffer'
+import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { BrainGlyph } from '@/components/BrainDrop'
@@ -2726,6 +2727,7 @@ export function AppShell() {
       {workspaceShown && numberedTabs(ws.tabs).length > 0 && <KeysHint isMac={isMac} onAllKeys={() => setSheet({ kind: 'keys' })} />}
       <SetupStrip app />
       <ReadyServerStrip />
+      <BrainCloudStrip />
       <MailStrip />
       {/* A survey question, never while a session waits on a permission prompt (ADR-062). */}
       <OfferStrip busy={data.permissions.size > 0} />

@@ -350,11 +350,18 @@ export function brainRowMark(mode: string, active: boolean, n: number, m: number
 }
 
 /**
- * The open card's backup line (ADR-119), from GET /v1/brain/backup: off, a
- * quiet *Back up…*; on, when the last copy was made; a failed try newer than
- * the last copy says so. Every state is a link to Settings → 2nd Brain.
+ * The open card's backup line (ADR-119), from GET /v1/brain/backup. Without
+ * 2nd Brain Cloud (ADR-119 amended 2026-11-30) nothing uploads, so the line
+ * is the offer, *2nd Brain Cloud…*, or *Waiting for the payment…* after
+ * Subscribe. Subscribed: off, a quiet *Back up…*; on, when the last copy was
+ * made; a failed try newer than the last copy says so. Every state is a link
+ * to Settings → 2nd Brain. A daemon that reports no `cloud` gets the lines
+ * it had.
  */
-export function brainBackupLine(st: { on: boolean; pending: boolean; last_at?: number; error?: string; error_at?: number }, now = Date.now()): { text: string; tone: 'quiet' | 'ok' | 'warn' } {
+export function brainBackupLine(st: { on: boolean; pending: boolean; last_at?: number; error?: string; error_at?: number; cloud?: { active: boolean; waiting?: boolean } }, now = Date.now()): { text: string; tone: 'quiet' | 'ok' | 'warn' } {
+  if (st.cloud && !st.cloud.active) {
+    return { text: st.cloud.waiting ? 'Waiting for the payment…' : '2nd Brain Cloud…', tone: 'quiet' }
+  }
   if (st.on) {
     if (st.error && st.error_at && (!st.last_at || st.error_at > st.last_at)) return { text: 'Backup failed — see Settings', tone: 'warn' }
     if (!st.last_at) return { text: 'Backup on · first copy soon', tone: 'ok' }

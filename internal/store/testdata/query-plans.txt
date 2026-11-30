@@ -439,6 +439,12 @@ SELECT v FROM meta WHERE k = ?
     SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
 
 ## store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_changes (node_id, uid, deleted, at) SELECT 0, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM brain_changes WHERE uid = ? AND deleted = 1)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH brain_changes USING COVERING INDEX idx_brain_changes_gone (uid=?)
+
+## store.(*Store).ImportBrainBatch.func1
 INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = excluded.weight WHERE excluded.weight > brain_edges.weight
 
 ## store.(*Store).ImportBrainBatch.func1

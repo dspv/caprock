@@ -357,8 +357,8 @@ function RowMark({ mark }: { mark: BrainRowMark }) {
 }
 
 /**
- * The open card's backup line (ADR-119): *Back up…* while it is off, *Backed
- * up 2 h ago* while it is on — one quiet link to Settings → 2nd Brain, at the
+ * The open card's backup line (ADR-119): *2nd Brain Cloud…* without the
+ * subscription, *Back up…* while it is off, *Backed up 2 h ago* while it is on — one quiet link to Settings → 2nd Brain, at the
  * backup (#/settings/brain). Read when the card opens and again when the
  * count of memories changes (a change is what a backup follows); no poll.
  * Nothing while the status is unknown, or from a daemon without it.
@@ -376,11 +376,13 @@ function BackupLine({ now, count, onOpen }: { now: number; count: number; onOpen
   const line = brainBackupLine(st, now)
   const tone = line.tone === 'warn' ? 'text-warn' : line.tone === 'ok' ? 'text-fg-muted' : 'text-fg-faint'
   return (
-    <div className="px-1.5" data-brain-backup-line={st.on ? 'on' : 'off'}>
+    <div className="px-1.5" data-brain-backup-line={st.on && (!st.cloud || st.cloud.active) ? 'on' : 'off'}>
       <button
         type="button"
         onClick={own(() => onOpen('#/settings/brain'))}
-        title={st.on ? 'Encrypted cloud backup of 2nd Brain: open its settings' : 'Back up 2nd Brain to the cloud, encrypted: open its settings'}
+        title={st.cloud && !st.cloud.active
+          ? '2nd Brain Cloud: daily encrypted copies and sync between your computers. Open its settings'
+          : st.on ? 'Encrypted cloud backup of 2nd Brain: open its settings' : 'Back up 2nd Brain to the cloud, encrypted: open its settings'}
         className={`text-left text-[11.5px] leading-snug hover:text-fg hover:underline ${tone}`}
       >
         {line.text}

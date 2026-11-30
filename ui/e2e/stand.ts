@@ -7,7 +7,8 @@
  * - the daemon runs under `env -i`: its own HOME, data directory, TMPDIR and
  *   service label, CAPROCK_SECRET_STORE=file (no keychain, no OS dialog), a
  *   PATH whose `claude` is testdata/fakeclaude, a free loopback port, no
- *   hooks, no browser, no update check, notifications and keep-awake off;
+ *   hooks, no browser, no update check, notifications and keep-awake off,
+ *   and caprock.dev's 2nd Brain Cloud routes answered by e2e/fake-site.ts;
  * - the page is this checkout's ui/ built into the temp directory and served
  *   by `vite preview`, which proxies /v1 to that daemon. internal/api/dist is
  *   never written (master rebuilds it, ADR-068), so a branch tests its own UI
@@ -21,6 +22,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { startFakeSite } from './fake-site'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const UI_DIR = path.resolve(HERE, '..')
@@ -33,6 +35,8 @@ export interface StandState {
   pageURL: string
   daemonPid: number
   previewPid: number
+  /** The fake caprock.dev the daemon's 2nd Brain Cloud calls reach (e2e/fake-site.ts). */
+  siteURL: string
   /** The fake sessions, in the order they were started. */
   sessions: { id: string; cwd: string; name: string }[]
 }
@@ -100,7 +104,9 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
 
   let daemon: ChildProcess | undefined
   let preview: ChildProcess | undefined
+  let site: Awaited<ReturnType<typeof startFakeSite>> | undefined
   const stop = async () => {
+    await site?.close()
     for (const p of [preview, daemon]) {
       if (p && alive(p)) {
         p.kill('SIGTERM')
@@ -128,8 +134,10 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
     }))
     writeFileSync(path.join(data, 'app-hotkey.json'), '{"accelerator": null}')
 
+    site = await startFakeSite()
     // env -i: nothing of the caller's environment reaches the daemon.
     const env = {
+      CAPROCK_BRAIN_BACKUP_URL: `${site.url}/api/brain-backup`,
       HOME: home, USERPROFILE: home, TMPDIR: tmp, CAPROCK_DATA_DIR: data,
       CAPROCK_SECRET_STORE: 'file', CAPROCK_SERVICE_LABEL: 'dev.caprock.e2e',
       PATH: [bin, '/usr/bin', '/bin'].join(path.delimiter), LANG: 'en_US.UTF-8', TERM: 'xterm-256color',
@@ -178,7 +186,7 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
       sessions.push({ id: body.session_id, cwd, name: title })
     }
 
-    const state: StandState = { dir, daemonURL, pageURL, daemonPid: daemon.pid!, previewPid: preview.pid!, sessions }
+    const state: StandState = { dir, daemonURL, pageURL, daemonPid: daemon.pid!, previewPid: preview.pid!, siteURL: site.url, sessions }
     writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state, null, 2))
     return { state, stop }
   } catch (err) {

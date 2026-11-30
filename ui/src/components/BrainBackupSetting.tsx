@@ -1,6 +1,10 @@
 /**
  * Settings → 2nd Brain → *Back up 2nd Brain to the cloud (encrypted)*
- * (ADR-119). Free, off until the user turns it on.
+ * (ADR-119). Off until the user turns it on, and nothing is uploaded
+ * without 2nd Brain Cloud, the paid subscription (ADR-119 as amended
+ * 2026-11-30): its line heads the block — *2nd Brain Cloud · yearly ·
+ * renews 30 Nov 2027* with *Manage billing* — or, when it is not active,
+ * the offer takes the place of the backup's last upload and *Back up now*.
  *
  * Turning it on makes a recovery key on this computer and shows it here once,
  * with Copy and *I saved it*; nothing is uploaded before that click. The key
@@ -18,10 +22,74 @@ import { api, errText, type BrainBackupListing, type BrainBackupStatus } from '@
 import { fmtAgo, fmtBytes } from '@/lib/format'
 import { Toggle } from '@/components/SettingsParts'
 import { BRAIN_BACKUP } from '@/components/Pairing'
+import { BrainCloudDialog, BRAIN_CLOUD_PRICE } from '@/components/BrainCloudOffer'
+import { extProps } from '@/lib/externalLinks'
+import type { BrainCloudStatus } from '@/lib/api'
 
 /** What turning it on sends, and where (rule 4). */
 export function backupDisclosure(server: string, gapHours: number): string {
-  return `When on, 2nd Brain's memories and links are encrypted on this computer and uploaded to ${server || 'caprock.dev'}: after a change, at most once every ${gapHours || 6} hours, and it keeps the newest of each of the last 7 days and of 4 weeks before. ${server || 'caprock.dev'} receives only ciphertext, its size and the time; the recovery key never leaves this computer, so nobody, Caprock included, can read a backup without it. Sessions, prose and Obsidian notes are never in it.`
+  const host = server || 'caprock.dev'
+  return `When on, with 2nd Brain Cloud, 2nd Brain's memories and links are encrypted on this computer and uploaded to ${host}: after a change, at most once every ${gapHours || 6} hours, and it keeps the newest of each of the last 30 days; every few minutes the changes your other computers with this key made are taken in, and this one's sent, encrypted the same way. ${host} receives only ciphertext, its size and the time; the recovery key never leaves this computer, so nobody, Caprock included, can read a backup without it. Sessions, prose and Obsidian notes are never in it.`
+}
+
+/** 1827878400 as "30 Nov 2027", the same on every screen. */
+export function cloudDate(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+/** "2nd Brain Cloud · yearly · renews 30 Nov 2027", or how it ends. */
+export function cloudLine(c: BrainCloudStatus): string {
+  const parts = ['2nd Brain Cloud']
+  if (c.period === 'year') parts.push('yearly')
+  if (c.period === 'month') parts.push('monthly')
+  if (c.status === 'past_due' || c.status === 'unpaid') parts.push('payment failed, Stripe retries')
+  else if (c.renews_at) parts.push(`${c.cancel_at_period_end ? 'ends' : 'renews'} ${cloudDate(c.renews_at)}`)
+  return parts.join(' · ')
+}
+
+/** The subscription's block: active, awaited, ended, or the offer. */
+function CloudBlock({ st, onChanged }: { st: BrainBackupStatus; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const c = st.cloud
+  if (!c) return null
+  if (c.active) {
+    return (
+      <div className="grid gap-1" data-brain-cloud-sub>
+        <p className="text-[13.5px] font-medium text-fg" data-brain-cloud-line>{cloudLine(c)}</p>
+        {/* Billing is a fact, not an explanation: shown with explanations off. */}
+        <p className="text-[12.5px] text-fg-muted" data-keep>
+          {c.manage_url
+            ? <a href={c.manage_url} target="_blank" rel="noreferrer" className="text-accent underline" data-brain-cloud-manage {...extProps('Stripe’s billing page')}>Manage billing</a>
+            : <span data-brain-cloud-receipt>Manage billing from the link in Stripe’s receipt email.</span>}
+          {st.on && c.sync_at ? <> · Synced through the cloud {fmtAgo(c.sync_at)}{c.sync_computers ? `, with ${c.sync_computers} other computer${c.sync_computers === 1 ? '' : 's'}` : ''}.</> : null}
+        </p>
+        {c.sync_error && st.on && <p className="text-[12.5px] text-warn" data-brain-cloud-sync-error>The last cloud sync failed: {c.sync_error}</p>}
+        {!st.on && !st.pending && <p className="text-[12.5px] text-fg-muted" data-keep>Turn the backup on below to make your recovery key: copies and sync start once you saved it.</p>}
+      </div>
+    )
+  }
+  const check = () => { setBusy(true); api.brainCloudRefresh().then(onChanged, onChanged).finally(() => setBusy(false)) }
+  return (
+    <div className="grid gap-2 rounded-[9px] border border-accent/45 bg-accent/[0.05] p-3" data-brain-cloud-offer>
+      {c.waiting ? (
+        <p className="text-[13.5px] text-fg" role="status" data-brain-cloud-waiting>
+          Waiting for the payment in your browser…{' '}
+          <button type="button" className="text-accent underline" disabled={busy} onClick={check}>Check now</button>
+        </p>
+      ) : (
+        <>
+          <p className="text-[13.5px] text-fg">
+            {c.ended_at
+              ? <>2nd Brain Cloud ended{c.restore_until ? <>: copies can be restored until {cloudDate(c.restore_until)}, then they are deleted</> : null}. Subscribe again to keep them.</>
+              : <>Copies of 2nd Brain for each of the last 30 days, and sync between your computers through the cloud: 2nd Brain Cloud, ${BRAIN_CLOUD_PRICE.month} a month or ${BRAIN_CLOUD_PRICE.year} a year. {st.on ? 'Nothing is uploaded until it is active.' : ''}</>}
+          </p>
+          <div><button type="button" className={primary} onClick={() => setOpen(true)} data-brain-cloud-open-settings>Subscribe…</button></div>
+        </>
+      )}
+      {open && <BrainCloudDialog backupOn={st.on} onClose={() => { setOpen(false); onChanged() }} />}
+    </div>
+  )
 }
 
 /** 20261129T101500Z as a local date and time. */
@@ -73,6 +141,7 @@ export function BrainBackupSetting() {
 
   return (
     <div id={BRAIN_BACKUP} className="scroll-mt-[var(--settings-top,4rem)] grid gap-2.5 border-t border-[var(--app-hairline)] pt-3" data-brain-backup>
+      <CloudBlock st={st} onChanged={load} />
       <Toggle
         checked={checked}
         onChange={toggle}
@@ -96,7 +165,7 @@ export function BrainBackupSetting() {
       {st.pending && !fresh && (
         <p className="text-[12.5px] text-fg-muted">A recovery key was made but not confirmed as saved, so nothing was uploaded. Turn the backup on again for a new key.</p>
       )}
-      {st.on && (
+      {st.on && (!st.cloud || st.cloud.active) && (
         <div className="grid gap-2">
           <p className="text-[13px] text-fg-muted" data-backup-last>
             {st.last_at ? <>Last backup {fmtAgo(st.last_at)}, {fmtBytes(st.last_size)} encrypted.</> : 'No backup yet: the first is made within a few minutes.'}
@@ -115,7 +184,7 @@ export function BrainBackupSetting() {
       {st.has_key && !st.pending && (
         askDelete ? (
           <div className="grid gap-2 rounded-[9px] border border-danger/50 p-3" data-backup-delete-confirm>
-            <p className="text-[13.5px] text-fg">Delete every backup of this key from {st.server}, and forget the key on this computer? The brain here stays. This cannot be undone.</p>
+            <p className="text-[13.5px] text-fg">Delete every backup and sync copy of this key from {st.server}, and forget the key on this computer? The brain here stays, and so does the subscription. This cannot be undone.</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={`${btn} border-danger text-danger`} disabled={busy}
                 onClick={() => void run(api.brainBackupDelete(), () => { setAskDelete(false); setShown('') })}>Delete from the cloud</button>

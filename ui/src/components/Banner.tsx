@@ -83,7 +83,7 @@ export function Fig({ children, title }: { children: ReactNode; title?: string }
   return <span className="bn-fig" title={title}>{children}</span>
 }
 
-export type Scene = 'team' | 'cap' | 'window' | 'phone' | 'star' | 'update' | 'hooks' | 'done' | 'lock' | 'plan' | 'ask' | 'graph' | 'mail' | 'server'
+export type Scene = 'team' | 'cap' | 'window' | 'phone' | 'star' | 'update' | 'hooks' | 'done' | 'lock' | 'plan' | 'ask' | 'graph' | 'mail' | 'server' | 'cloud'
 
 /** A character at (x, y) in the 120x84 scene, `s` times its 80px size. */
 function Who({ who, x, y, s }: { who: Character; x: number; y: number; s: number }) {
@@ -247,6 +247,20 @@ function SceneBody({ scene }: { scene: Scene }) {
             ))}
           </g>
           <path d="M62 40h14M71 35l5 5-5 5" fill="none" stroke="var(--bn-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )
+    case 'cloud':
+      // 2nd Brain Cloud: the lead beside a small graph tucked into a locked cloud.
+      return (
+        <>
+          <Who who="lead" x={-8} y={10} s={0.86} />
+          <path d="M72 50a10 10 0 0 1 3-19.5A14 14 0 0 1 101 27a11 11 0 0 1 9 23z" fill="var(--color-panel)" stroke="var(--bn-tone)" strokeWidth="2.2" strokeLinejoin="round" />
+          <g stroke="var(--bn-tone)" strokeWidth="1.4" opacity="0.75"><path d="M84 42L92 34L100 42M92 34V44" /></g>
+          {[[84, 42], [92, 34], [100, 42]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.6" fill="var(--bn-tone)" />)}
+          <g transform="translate(106 58)">
+            <path d="M-4.5 -2.5V-5.5a4.5 4.5 0 0 1 9 0V-2.5" stroke="var(--bn-ink)" strokeWidth="2.2" fill="none" />
+            <rect x="-7.5" y="-2.5" width="15" height="12" rx="3" fill="var(--bn-tone)" />
+          </g>
         </>
       )
     case 'lock':

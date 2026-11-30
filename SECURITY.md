@@ -46,19 +46,34 @@ until you enable it, and each contacts exactly one host:
   when this computer has been short of memory on 3 of the last 7 days and
   at most once a week, Caprock asks `caprock.dev` one plain question —
   whether ready servers are on sale — sending nothing with it.
-- **2nd Brain's cloud backup** (Settings → 2nd Brain → *Back up 2nd Brain
-  to the cloud (encrypted)*). Turning it on makes a recovery key on this
-  computer, shown once and kept in the login keychain (or a 0600 file where
-  there is none); nothing is uploaded until you confirm you saved it. Then,
-  after a change and at most every 6 hours, `caprock.dev` receives the
-  brain's memories and links encrypted with XChaCha20-Poly1305 under a key
-  derived from the recovery key, which is never sent. caprock.dev sees
+- **2nd Brain Cloud** (paid: Settings → 2nd Brain, or the offer's
+  *Subscribe*). Subscribing makes a random subscription token on this
+  computer, kept in the login keychain (or a 0600 file), apart from the
+  recovery key, and opens Stripe's payment page with only the first 32 hex
+  characters of the token's SHA-256 as the reference. Stripe knows your
+  email for billing. The backup server only checks that a subscription is
+  paid; it never records which backups it belongs to: the site's records
+  hold that hash, the plan and its dates, and nothing else, and each upload
+  carries the token, which the server hashes and checks and does not keep.
+  The owner gets a Telegram line on each purchase, renewal, cancellation
+  and failed payment with the plan and price only. Then the backup itself:
+  turning it on makes a recovery key on this computer, shown once and kept
+  in the login keychain (or a 0600 file where there is none); nothing is
+  uploaded until you confirm you saved it. After a change and at most
+  every 6 hours, `caprock.dev` receives the brain's memories and links
+  encrypted with XChaCha20-Poly1305 under a key derived from the recovery
+  key, which is never sent, and keeps a copy for each of the last 30 days.
+  Every few minutes each of your computers with the same key uploads its
+  changes, sealed the same way, and takes in the others', so they stay one
+  brain even when one is off; the paid token is kept there too, sealed, so
+  your other computers use the same subscription. caprock.dev sees
   ciphertext, its size and time, and an account id that is a hash of a
   token derived from the same key: no email, no login, nothing that names
-  you. Sessions, prose and Obsidian notes are never in a backup. Without
-  the recovery key nobody, Caprock included, can read or restore one, and
-  a lost key cannot be reset. *Delete from the cloud* removes every backup
-  and the key on this computer ([ADR-119](.ai/08-decisions.md)).
+  you. Sessions, prose and Obsidian notes are never in it. Without the
+  recovery key nobody, Caprock included, can read or restore it, and a
+  lost key cannot be reset. Copies stay readable 30 days after a
+  subscription ends and are then deleted; *Delete from the cloud* removes
+  every copy at any time ([ADR-119](.ai/08-decisions.md)).
 - **The voice model** (the desktop app on Windows and Linux) is downloaded
   from `huggingface.co` only when you press **Download voice model** in
   Settings → Voice input: one public file, from the whisper.cpp project's
