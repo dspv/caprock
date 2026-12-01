@@ -4,6 +4,14 @@
 questions — written before any code so the shape is argued once rather than
 discovered halfway through. Nothing here has shipped.
 
+**Update 2026-12-01: the laptop side is being built** ([ADR-120](08-decisions.md)).
+`caprock team join|preview|status|leave` and the reporter in `internal/team`,
+inert until a computer joins; the contract is `teamapi`
+([03-contracts.md § Teams channel](03-contracts.md#teams-channel)). The
+server is a separate, closed product. Where this page and ADR-120 differ,
+ADR-120 holds: no activity phrase is sent, and enrolment trades the team
+token for a per-machine secret.
+
 **Public copy is different, by owner decision (2026-09-30).** Every public
 surface — caprock.dev, `/teams`, `/pricing`, `/press`, README — presents the team view as
 the product: no "pilot", no "not built", no "coming soon", no "mockup". This

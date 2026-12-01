@@ -53,11 +53,17 @@ func mcpCmd() *cobra.Command {
 func runMCP(ctx context.Context, cmd *cobra.Command) error {
 	cwd, _ := os.Getwd()
 	client := &mcp.Client{Base: mcp.RuntimeBase(config.DataDir)}
+	tools, instr := mcp.Tools(client, cwd), mcpInstructions
+	if dd, err := config.DataDir(); err == nil {
+		if extra := teamMCPTools(dd, cwd); len(extra) > 0 {
+			tools, instr = append(tools, extra...), instr+teamMCPInstructions
+		}
+	}
 	srv := &mcp.Server{
 		Name:         "caprock",
 		Version:      version.Version,
-		Instructions: mcpInstructions,
-		Tools:        mcp.Tools(client, cwd),
+		Instructions: instr,
+		Tools:        tools,
 	}
 	return srv.Serve(ctx, cmd.InOrStdin(), cmd.OutOrStdout())
 }

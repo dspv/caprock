@@ -391,6 +391,29 @@ func (s *Server) handleBrainDecisions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"project": project, "decisions": decs})
 }
 
+// handleBrainDictation answers the names the iPhone app's dictation is told
+// to expect (03-contracts.md § 2nd Brain, *Names for dictation*): the named
+// entities and people, `project`'s first, at most `limit` (40, at most
+// 100), none of a project that is never read. A read; it writes nothing.
+func (s *Server) handleBrainDictation(w http.ResponseWriter, r *http.Request) {
+	qv := r.URL.Query()
+	limit := store.BrainDictationDefault
+	if v := qv.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.failCode(w, http.StatusBadRequest, errors.New("limit is a positive number"))
+			return
+		}
+		limit = n
+	}
+	names, err := store.BrainDictationNames(r.Context(), s.d.Store.DB(), strings.TrimSpace(qv.Get("project")), limit, s.brainExcluded())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"names": names})
+}
+
 // brainID reads {id}; ok is false once it has answered.
 func brainID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

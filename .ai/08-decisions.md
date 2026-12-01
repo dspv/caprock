@@ -11231,6 +11231,138 @@ it needs no new approval.
 cloud (the sealed token), not over ADR-118's link; a computer with a key of
 its own and its own paid token does not merge two subscriptions.
 
+## ADR-120 — Caprock Teams on the laptop: inert until joined, counters up, a contract the server pins
+
+**Date:** 2026-12-01 · **Status:** accepted (owner, 2026-12-01: the team
+channel's shape, *receive* on at joining, no activity phrase in the first
+version, and the rule 4 sentence below — first approved with "each of the
+last four hideable or left out", which was wrong for the machine id, and
+approved again as below the same day). Follows
+[ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
+(self-hosted, no content by construction, no SSO or roles first) and
+[ADR-088](#adr-088--positioning-the-ledger-of-agent-work-the-team-view-counts-work-units-not-people-by-default)
+(work units, not people). Contract: [03-contracts.md § Teams channel](03-contracts.md#teams-channel).
+Code: `teamapi` (the contract), `internal/team`, `cmd/caprock/team.go`.
+
+**Context.** The owner (2026-12-01, translated) asked for the team version
+built for real, on top of open-source Caprock as an add-on that never breaks
+it — and: "the main thing is that it concerns ONLY Teams, and that this is
+clear." The Caprock Teams server is a separate, closed product; this ADR
+records the half that lives here: what the laptop runs, sends and shows.
+
+**The decision.**
+
+- **Inert until joined.** Nothing of Teams runs, shows or calls out until
+  `caprock team join <server>` stores an enrolment (`team.json` in the data
+  directory). No screen, Settings row, banner or background task exists for
+  a computer that has not joined; `team.Controller` starts the reporter only
+  while `team.Enrolled` is true. The dashboard's routes (`/v1/team…`) answer
+  404 until then, and `/v1/status` carries `teams` only after joining, which
+  is what makes Settings show its **Teams** section. One loopback route,
+  `POST /v1/team/reload`, answers only the local CLI's token: `caprock team
+  join` and `leave` call it so the daemon starts or stops reporting without a
+  restart, and on a computer that never joined it starts nothing.
+  `internal/team/inert_test.go` and `internal/api/team_test.go` hold it.
+  Every command, screen, log line and error says *Teams*.
+- **Joining is a command, not a screen.** `caprock team join` takes the
+  server address and the team token (or a join link carrying both), asks
+  the server's `hello`, shows what the first report would send and asks
+  before sending anything. The token is traded once for a per-machine secret
+  kept in the login keychain (else a 0600 file). `caprock team preview`
+  prints the next report byte for byte (`--last`: the last one accepted);
+  `caprock team status`, `set`, `exclude`, `include` and `leave` do the rest.
+- **The laptop always calls; the server never does.** HTTPS to the address
+  the user gave (plain http only to localhost), optional company CA file,
+  never through caprock.dev or its relay. The server answers with data and
+  its capabilities, never a setting: every switch and exclusion is on the
+  laptop, so a server cannot widen what leaves.
+- **What goes up: counters and named identifiers.** Per session, model and
+  UTC hour: turns, token counts by type, cost at list price, unpriced turns,
+  re-read cost; the session id and times; the repository's web URL, the
+  branch, the folder's base name (never its path), the Git `user.email`, and
+  a random id made at joining for this team only — not the relay identity,
+  the 2nd Brain id or a hardware id. Branch and folder can be hashed (salted
+  with that id), the email left out, repositories or folders excluded;
+  folders labelled Personal (ADR-091) are never reported. The first report
+  reaches back five weeks, which Team week compares against; after that, a
+  round every five minutes re-sends each (session, hour) that gained a turn,
+  in full, and the server replaces it, so a late turn is counted once.
+- **No field for content.** The upward types in `teamapi` carry no prompt,
+  reply, tool input or output, command, file or commit message, and no
+  activity phrase (it is built from tool input). `teamapi/fields_test.go`
+  compares every upward field with an allowlist and fails on a new one until
+  the allowlist, SECURITY.md and the contract all name it.
+- **Commits and loops, rebuilt from what is on disk.** A bucket carries the
+  hashes of the commits its session's author made in that hour (`git log
+  --all --no-merges --author=<git email>` in the repository, by commit time;
+  nothing when the email is unknown) and the loops that began in it — tool
+  name, calls, and the calls' re-read tax, the figure the live alert shows.
+  The live alerts live only in the daemon's memory, so the loops are
+  replayed from the stored tool calls by the detector's own rule
+  (`store.SessionLoops`): `caprock team preview` must show what a round
+  sends, and both read only the database and git.
+- **One versioned contract, both directions of compatibility.** `teamapi`
+  is a public, dependency-free package; the server imports it at a pinned
+  version. Paths carry the major (`/team/v1/…`); an optional field is a new
+  minor that both sides ignore when unknown; a server keeps answering an
+  older major while any machine reports it. A laptop shows and uses only the
+  features `hello` announces. Caprock never imports the server.
+- **Coming down: team rules (contract 1.1, built 2026-12-01).** While
+  *Receive* is on (on at joining, refusable there), each round asks
+  `GET /team/v1/rules` with the last version as an ETag and keeps the answer
+  in `team-rules.json` (0600), cut to the laptop's own limits whatever the
+  server sends. They are given to agents at session start — Claude Code's
+  SessionStart (startup, /clear, compaction), Gemini CLI's and Cursor's start
+  hooks, the system prompt of Codex, Grok and Hermes sessions Caprock starts
+  — in the repositories each rule names (all, when it names none), never in
+  an excluded one, under a cap of 2,000 runes of whole rules; the rest are
+  named as left out and the `team_rules` MCP tool, registered only on a
+  computer in a team, lists them all. They are their own opt-in, so they
+  reach agents with Memory between sessions off. Which rules each session
+  was given is kept on the laptop (`team-rules-given.json`, newest 500).
+  Never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
+  (ADR-119); Receive off removes them, and leave deletes both files.
+  Approved team memories, and a memory going up on the user's click after
+  the screen shows its text, are not built yet.
+
+**Rule 4.** A new outbound destination the user turns on. The sentence, as
+in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and
+[06-engineering-rules.md](06-engineering-rules.md):
+
+> And a Caprock Teams server, once the user enrols this computer in it
+> with the address and token their team gave them: per session and hour,
+> the agent, model, tokens, cost, re-reads and loop alerts by tool name,
+> with the repository remote, branch, folder name, commit hashes, a random
+> id made for this team and the Git email — the branch and folder name sent
+> hashed, the email left out, or a repository excluded, when the user
+> chooses — sent directly to that server, never to caprock.dev; and, only
+> on the user's click for each one, a memory they chose to propose to the
+> team, after the screen shows its text. Never prompts, replies, tool input
+> or output, commands, files or commit messages. From the server come the
+> team's rules and approved memories, given to agents here while that
+> switch is on; `caprock team leave` stops both and removes them from this
+> computer (ADR-120).
+
+**Rules out:** a Teams screen or Settings row before joining (a solo user
+would see a team product); the relay or caprock.dev as the meeting point;
+one payload type with optional text fields; the server choosing the cadence,
+fields or exclusions; the relay identity or 2nd Brain id as the machine id.
+
+- **Settings → Teams, after joining.** The team and server, last report and
+  last error; the switches (report, hashed branch and folder names, email
+  left out, receive) each saying what it sends; repositories and folders
+  never reported; *What the next report sends* with the exact JSON; *Leave
+  this team…* with an in-page confirm.
+
+**Not done:** rewritten turns (a repricing, a merge) are re-sent only when
+their hour also gains a new turn; two sessions of one author working the
+same repository in the same hour both list that hour's commits (the server
+joins by hash, so a commit is counted once there).
+
+**Revisit if** a security review rejects an identifier in the report, a
+team asks to join from the dashboard, or the five-minute round shows on a
+server's load.
+
 ## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
 
 **Date:** 2026-12-01 · **Status:** accepted (the owner approved the feature

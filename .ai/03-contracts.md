@@ -6404,6 +6404,7 @@ GET    /v1/brain/status         → {memories, manual, projects: [{project, coun
 GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], memories: [BrainNode], max, budget, decisions_max, decisions_budget, served?: {on, left_off_at?, holdout_pct}, excluded?}
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
 GET    /v1/brain/decisions      ?project=&limit= → {project, decisions: [BrainNode]}
+GET    /v1/brain/dictation      ?project=&limit= → {names: [{name, type, uses, here?}]}
 GET    /v1/brain/conflicts      ?state=open|resolved|dismissed|all&limit= → {conflicts: [BrainConflict], open}
 POST   /v1/brain/conflicts/{id} {action: "keep", keep} | {action: "dismiss", note?} → {conflict: BrainConflict}
 POST   /v1/brain/nodes          {text?, title?, summary?, kind?, event_id?, session_id?, project?, topics?: [string], pinned?} → {node, created}
@@ -6487,6 +6488,20 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   search ranks a superseded memory after every current one, and the
   graph read and a node's own read name its replacement
   (`superseded_by`).
+- **Names for dictation** (`/v1/brain/dictation`, 2026-12-01; code:
+  `internal/store/braindictation.go`). The names the iPhone app's
+  dictation is told to expect (04-ui.md § The iOS app, *Words it
+  expects*): every named entity (`entity_type` set) and every `person`
+  node, never a plain topic, never one an import made from a vault whose
+  notes may not reach agents, never one whose own `project` is in *What is
+  never read*. `type` is the `entity_type`, `person` for a person no read
+  typed; `uses` counts the memories (`idea`, `decision`, `finding`,
+  `question`, `note`) with a `mentions` or `part_of` edge to it; `here` is
+  true when one of those memories, or the entity itself, is `project`'s.
+  Ordered `here` first, then `uses`, then the most recently changed; at
+  most `limit` (40 by default, at most 100; not a positive number is
+  `400`). `project` is optional and exact. A read, open to a paired device
+  (viewer or controller); it writes nothing.
 - **Conflicts** (migration 0104; ADR-063, amended 2026-12-01). A read
   supersedes only what it was told the session changed; two current
   decisions that clash and nobody marked both stay current. So after each
@@ -12157,6 +12172,97 @@ together.
   `\t \n \r \\`, so one line is one row; CSV is RFC 4180; times are RFC 3339
   UTC with milliseconds, and an unknown value is empty (TSV/CSV) or `null`.
 - **`--out` files are created 0600**, like the database they are read from.
+
+## Teams channel
+
+The messages a computer joined to a Caprock Teams server exchanges with it
+([ADR-120](08-decisions.md)). The Go types in `teamapi/teamapi.go` are the
+definition; this section says how they are used. Example payloads, which
+the server decodes too: `teamapi/testdata/*.json`.
+
+**Version.** Contract **1.1**: `teamapi.Major` 1, `teamapi.Minor` 1 (1.1
+added rules). Every
+path carries the major; every report and enrolment carries both. An added
+optional field raises the minor and is ignored by a side that does not know
+it. A removed field or a changed meaning is a new major; a server answers
+every major any of its machines still reports.
+
+**Endpoints**, under the base URL the user joined with (https; http only to
+localhost). Every body is JSON; every non-2xx answer is
+`{code, message}` with `code` one of `bad_token`, `revoked`,
+`unsupported_major`, `bad_request`.
+
+```text
+GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
+POST /team/v1/enrol   EnrolRequest {token, machine_id, status} → {machine_secret, team}           no auth; 403 bad_token
+POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
+POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
+GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
+```
+
+**Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
+reserved for later minors: `memories`, `proposals`. A laptop uses only what
+`hello` lists, except `rules`, which it asks for each round while Receive is
+on and takes a 404 as "not offered" (one GET, nothing sent up).
+
+**`rules[]`** — `id`, `title`, `text`, `repos` (web URLs; empty: every
+repository), `author`, `revision`, `updated_at` (unix ms). The laptop keeps
+at most 200 rules, titles to 120 and texts to 4,000 runes, 50 repositories
+per rule (`teamapi.MaxRule*`), whatever the server sends.
+
+**`status`** — `caprock_version`, `major`, `minor`, `os`, `hidden` (which of
+`email`, `branch`, `dir` are hidden) and `excluded` (how many exclusions,
+not which).
+
+**`buckets[]`** — one per session, model and UTC hour, keyed on the server
+by (machine, `session_id`, `hour`, `model`); a bucket sent again replaces
+the stored one. `hour` is unix seconds at the hour's start;
+`session_start`/`session_last_event` are unix ms. Counters: `turns`,
+`tokens_in`, `tokens_out`, `cache_read`, `cache_write`, `cost_usd` (list
+price, the laptop's table), `unpriced_turns` (turns with tokens and no
+price), `reread_usd` (cache-read tokens at the model's cache-read rate) and
+`reread_unpriced` (cache-read tokens of a model with no price). Names:
+`agent`, `model`, `repo` (web URL, credentials stripped), `branch`, `dir`
+(base name only), `email` (git `user.email`). A hidden `branch` or `dir` is
+`h:` and 12 hex characters of SHA-256 over machine id, NUL, value.
+`commits`: the hashes of commits the session's author (git `user.email`)
+made in this hour, by commit time, across all branches, merges left out;
+empty when the email is unknown. `loops[]`: each loop that began in this
+hour — `tool`, `calls` and `cost_usd`, the calls' re-read tax at cache-read
+rates (the live alert's figure, not "what the loop cost"; 0 when unpriced),
+replayed from stored `tool.pre` events with the detector's `loop_k` and
+`loop_t_minutes` (`store.SessionLoops`). Both attach to the hour's first
+bucket by model.
+
+**How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,
+`internal = 0`) with `events.id` above the cursor in `team.json` name the
+(session, hour) pairs that changed; each pair is aggregated again in full
+from `events` and sent; the cursor moves to the highest `events.id` read
+once every page is accepted. The first round reaches back 35 days. Sessions
+under a folder labelled `personal` (`folder_labels`, longest prefix) and
+under an excluded repository URL or folder are left out and counted in the
+preview.
+
+**The daemon's Teams routes** (dashboard, loopback; 404 until joined):
+`GET /v1/team` → `team.View` (`team`, `server`, `joined_at`, `report`,
+`receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
+`last_error`, `running`, `rules`, `rules_at`; never the secret); `PUT /v1/team` with any of
+`report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
+`GET /v1/team/preview` → `{summary: {buckets, sessions, repos, cost_usd,
+first_hour, last_hour, commits, loops, skipped}, pages}`, `pages` exactly as
+a round would send them; `POST /v1/team/leave {keep_server_data?}` →
+`{left, server_deleted, server_error?}`. `POST /v1/team/reload`, Bearer with
+`runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
+`teams` (the same `team.View`) only on a computer that joined.
+
+**On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`,
+`ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,
+`hide_dir`, `exclude`, `cursor`, `last_sent`, `last_error`. The machine
+secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
+(0600). `team-last-sent.json`: the pages last accepted. `team-rules.json`
+(0600): `version`, `fetched_at`, `rules`. `team-rules-given.json` (0600):
+per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
+500. `caprock team leave` calls `/leave` and deletes them all.
 
 ## Statusline
 

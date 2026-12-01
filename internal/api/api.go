@@ -52,6 +52,7 @@ import (
 	"github.com/dspv/caprock/internal/projects"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
+	"github.com/dspv/caprock/internal/team"
 	"github.com/dspv/caprock/internal/templates"
 	"github.com/dspv/caprock/internal/update"
 )
@@ -264,6 +265,9 @@ type Deps struct {
 	Token string
 	// Shutdown is invoked by POST /v1/shutdown (caprock down).
 	Shutdown func()
+	// Team is Caprock Teams (ADR-120): its routes answer 404 until this
+	// computer joins. Nil in tests that do not need it.
+	Team *team.Controller
 	// AskGemini answers one prompt on the user's own key and records what it
 	// cost. nil ⇒ the endpoint returns 501. See ADR-023.
 	AskGemini func(ctx context.Context, model, prompt string) (any, error)
@@ -1223,6 +1227,8 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/brain/handoff", s.handleBrainHandoff)
 	m.HandleFunc("GET /v1/brain/spend", s.handleBrainSpend)
 	m.HandleFunc("GET /v1/brain/decisions", s.handleBrainDecisions)
+	// The names the iPhone app's dictation expects (brain.go).
+	m.HandleFunc("GET /v1/brain/dictation", s.handleBrainDictation)
 	// Conflicting decisions (brainconflicts.go): the list, and resolving one.
 	m.HandleFunc("GET /v1/brain/conflicts", s.handleBrainConflicts)
 	m.HandleFunc("POST /v1/brain/conflicts/{id}", s.handleBrainConflictAction)
@@ -1247,6 +1253,11 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/shells", s.handleStartShell)
 	m.HandleFunc("GET /v1/shells", s.handleShells)
 	m.HandleFunc("POST /v1/shutdown", s.handleShutdown)
+	m.HandleFunc("GET /v1/team", s.handleTeam)
+	m.HandleFunc("PUT /v1/team", s.handleTeamPatch)
+	m.HandleFunc("GET /v1/team/preview", s.handleTeamPreview)
+	m.HandleFunc("POST /v1/team/leave", s.handleTeamLeave)
+	m.HandleFunc("POST /v1/team/reload", s.handleTeamReload)
 	m.HandleFunc("POST /v1/statusline", s.handleStatusline)
 	m.HandleFunc("GET /v1/statusline/{id}", s.handleStatuslineStats)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
