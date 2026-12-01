@@ -1,1 +1,0 @@
-import{kn as e}from"./index-D4pCE06D.js";var t=e(),n=(0,t.createContext)(null);function r(){return(0,t.useContext)(n)}export{r as n,n as t};
