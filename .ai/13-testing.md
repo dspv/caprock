@@ -441,3 +441,18 @@ causes turned several unrelated PRs red. These rules stop them:
   header) both edited `Cockpit.tsx`, `ChatView.tsx` and `lib/outgoing.ts`
   while #1206 did too, and #1201 conflicted with master on a `Cockpit.tsx`
   import line.
+- **Small changes ship as one batch PR; features ship alone.** Copy fixes,
+  removed controls, key hints, small layout tweaks and other nits each live on
+  their own branch, pushed without a PR, and are then collected into one PR
+  titled `chore: batch — …`, one commit per change. A feature, or anything that
+  touches the schema, a contract, pricing or CI, gets its own PR. Push to an
+  open PR once, when it is complete. Why: CI runs only on a push to a branch
+  with an open PR and on a push to master, never on a commit or on a branch
+  without a PR, and a full run is about 15–20 minutes on three operating
+  systems. Five nits in five PRs cost five full runs and five merges, and each
+  merge moves master under the other open PRs (the conflicts above). One batch
+  costs one run and one merge. A push to an open PR cancels its running CI and
+  starts over: the 2026-11-17..12-01 audit counted 13 runs cancelled that way.
+  A feature stays alone so it can be reverted and bisected on its own. The
+  cost of a batch is that one failing test holds every change in it, which
+  the root-fix rule above keeps rare.
