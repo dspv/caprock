@@ -135,8 +135,8 @@ export type AppCommand =
   | { kind: 'tab'; index: number }
   /** The next or previous row under the project in front (⌥⌘↓ ⌥⌘↑). */
   | { kind: 'session'; delta: 1 | -1 }
-  /** The next or previous project in the sidebar (⌥⌘→ ⌥⌘←). */
-  | { kind: 'step-project'; delta: 1 | -1 }
+  /** The tab after or before the one in front, in the strip as drawn, round the end (⌥⌘→ ⌥⌘←). */
+  | { kind: 'step-tab'; delta: 1 | -1 }
   | { kind: 'split'; direction: 'row' | 'column' }
   | { kind: 'next-pane' }
   | { kind: 'prev-pane' }
@@ -242,8 +242,12 @@ function arrowCommand(k: string): AppCommand | null {
   switch (k) {
     case '↓': return { kind: 'session', delta: 1 }
     case '↑': return { kind: 'session', delta: -1 }
-    case '→': return { kind: 'step-project', delta: 1 }
-    case '←': return { kind: 'step-project', delta: -1 }
+    // Every tab in the strip, as drawn: agents, shells, files, pages and the
+    // pinned Dashboard, Pipeline and Mail. Until 2026-12-01 these stepped the
+    // projects, and the owner read it as a tab switch that skipped his
+    // terminals (translated: "it only moves between sessions").
+    case '→': return { kind: 'step-tab', delta: 1 }
+    case '←': return { kind: 'step-tab', delta: -1 }
     default: return null
   }
 }
@@ -255,7 +259,7 @@ function digitCommand(k: string): AppCommand | null {
 
 /** Whether a command is one of the arrow chords, which a text field keeps. */
 export function isArrowCommand(c: AppCommand): boolean {
-  return c.kind === 'session' || c.kind === 'step-project'
+  return c.kind === 'session' || c.kind === 'step-tab'
 }
 
 /**
@@ -672,7 +676,7 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   ['⇧⌘H', 'Add to 2nd Brain: keep a line of your own'],
   ['⌘1–8, ⌘9', 'The Nth tab, in the order opened, as its badge says; ⌘9 the last'],
   ['⌥⌘↓, ⌥⌘↑', 'Next and previous session of the project in front'],
-  ['⌥⌘→, ⌥⌘←', 'Next and previous project'],
+  ['⌥⌘→, ⌥⌘←', 'Next and previous tab in the strip, shells and the Dashboard among them, round the end'],
   ['⌥⇧↑, ⌥⇧↓', 'Move the focused session row up or down in the sidebar or the Live pulse, or a right panel section by its grip'],
   ['⌃Tab, ⇧⌘[ ]', 'Next and previous tab'],
   [BROWSER_TAB_KEYS, 'In a browser tab (beta): the tab before and after, outside a text field'],
