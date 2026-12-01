@@ -15,10 +15,12 @@
  *   order — the way to find it all.
  *
  * Moves skip sections that show nothing for this session, so every press
- * visibly moves one. The order is kept per viewer (lib/cockpitorder).
+ * visibly moves one. The order is kept per session once changed there,
+ * else the viewer's global one (lib/inspectorlayout, lib/cockpitorder).
  */
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { DEFAULT_ORDER, SECTION_NAMES, dropIndex, dropSection, isDefaultOrder, moveSectionTo, setOrder, stepSection, type CockpitSection } from '@/lib/cockpitorder'
+import { DEFAULT_ORDER, SECTION_NAMES, dropIndex, dropSection, isDefaultOrder, moveSectionTo, stepSection, type CockpitSection } from '@/lib/cockpitorder'
+import { setPanelOrder, useLayoutSession } from '@/lib/inspectorlayout'
 import { isRowMoveKey, keys } from '@/lib/appkeys'
 import { isMacPlatform } from '@/lib/appmode'
 import { MenuBox, MenuItem, MenuSeparator, type MenuAt } from './RowMenu'
@@ -28,6 +30,9 @@ const DRAG_PX = 4
 
 export function SectionFrames({ order, sections }: { order: readonly CockpitSection[]; sections: Record<CockpitSection, ReactNode> }) {
   const shown = order.filter((id) => sections[id] != null && sections[id] !== false)
+  // The session the panel is drawn for: a move goes to its own order (lib/inspectorlayout).
+  const layoutId = useLayoutSession()
+  const setOrder = (next: readonly CockpitSection[]) => setPanelOrder(layoutId, next)
   const box = useRef<HTMLDivElement>(null)
   // The grip to focus again once a keyboard move has re-ordered the frames.
   const refocus = useRef<CockpitSection | null>(null)

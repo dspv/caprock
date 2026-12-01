@@ -306,9 +306,14 @@ export function resetSpendPrefsForTest(): void {
   picks.clear()
 }
 
+export function subscribeSpendPrefs(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
 export function useSpendPrefs(): SpendPrefs {
   return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => { listeners.delete(fn) } },
+    subscribeSpendPrefs,
     getSpendPrefs,
     getSpendPrefs,
   )

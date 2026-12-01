@@ -21,8 +21,8 @@ import { contextSize } from '@/lib/gaps'
 import { GapMark } from './GapMark'
 import { isUnpricedTurn } from '@/lib/sessionCost'
 import { useNow } from '@/lib/useNow'
-import { setLook, useLooks } from '@/lib/cockpitlooks'
-import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, setOrder, useSectionOrder, type CockpitSection } from '@/lib/cockpitorder'
+import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, type CockpitSection } from '@/lib/cockpitorder'
+import { setPanelLook, setPanelOrder, setPanelSpend, useLayoutSession, useOwnLayout, usePanelLooks, usePanelOrder, usePanelSpend, resetPanelLayout, makeDefaultLayout } from '@/lib/inspectorlayout'
 import { useSubscriptionList } from './SubscriptionPicker'
 import { hasSubscriptions } from '@/lib/subscriptions'
 import { planRows } from '@/lib/planRows'
@@ -30,7 +30,7 @@ import { PlanLimitRows } from './PlanLimitRows'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
 import { everyWhileVisible } from '@/lib/visible'
-import { CHART_METRICS, HEADLINES, chartNote, costText, METRICS, SCOPE_NAMES, SPEND_SCOPES, WINDOW_NAMES, chartTotal, chartValueText, foldedFigures, isWholeSession, metricTitle, metricValue, shownGap, periodChip, pickHero, pickSlot, rangeFigures, setSpendPrefs, setSpendScope, setSpendWindow, shownPick, shownSlots, spendFigures, spendLabel, useSpendPick, useSpendPrefs, windowFigures, windowPhrase, windowStart, windowsFor, withGaps, type ChartMetric, type Metric, type PeriodFigures, type RangeWindow, type SpendBar, type SpendFigures, type SpendPick, type SpendScope, type SpendView } from '@/lib/spendview'
+import { CHART_METRICS, HEADLINES, chartNote, costText, METRICS, SCOPE_NAMES, SPEND_SCOPES, WINDOW_NAMES, chartTotal, chartValueText, foldedFigures, isWholeSession, metricTitle, metricValue, shownGap, periodChip, pickHero, pickSlot, rangeFigures, setSpendScope, setSpendWindow, shownPick, shownSlots, spendFigures, spendLabel, useSpendPick, windowFigures, windowPhrase, windowStart, windowsFor, withGaps, type ChartMetric, type Metric, type PeriodFigures, type RangeWindow, type SpendBar, type SpendFigures, type SpendPick, type SpendScope, type SpendView } from '@/lib/spendview'
 import { UsualDelta } from './HeroUsual'
 import { paceOf, versus, type Usual } from '@/lib/usual'
 import { agentName } from './Characters'
@@ -207,7 +207,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   // read after it ended too, so a finished batch stays where it was.
   const codexBatches = useCodexRuns(sessionId, (s.agent ?? 'claude') === 'claude', state !== 'ended')
   // A chip opens its subagent's entry in Now, unfolding Now if it was folded.
-  const openFromChip = (id: string) => { setLook('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
+  const set = usePanelSet()
+  const openFromChip = (id: string) => { set.look('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
   const running = state === 'working' || state === 'looping' ? runningTool(runs, now) : undefined
   // Plan limits: a thin row per subscription that ran a session this week,
   // the one this session runs on first (owner, 2026-12-01; lib/planRows.ts).
@@ -232,7 +233,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   // what interests them"), or by a section's own grip — drag, ⌥⇧↑ ⌥⇧↓,
   // its menu (SectionFrames; owner, 2026-10-15). The agent's own block
   // stays on top.
-  const order = useSectionOrder()
+  const order = usePanelOrder()
   const [arranging, setArranging] = useState(false)
   const sections: Record<CockpitSection, ReactNode> = {
     now: (
@@ -279,8 +280,25 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
  * changes from a stray click or a drag on a heading, only here.
  */
 function ArrangeButton({ onArrange }: { onArrange: () => void }) {
+  const id = useLayoutSession()
+  const own = useOwnLayout()
+  const quiet = 'rounded-[5px] px-1 text-[11px] leading-[16px] text-fg-faint outline-none hover:bg-panel-2 hover:text-fg-muted focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]'
   return (
-    <div className="flex justify-end">
+    <div className="flex flex-wrap items-center justify-end gap-x-1.5">
+      {/* Only while this session has a layout of its own (lib/inspectorlayout):
+        * nothing to reset or to make the default otherwise. */}
+      {own && id && (
+        <>
+          <button type="button" data-layout-reset onClick={() => resetPanelLayout(id)} aria-label="Reset to default layout"
+            title="This session's panel has its own folds, order and views. Reset to default layout" className={quiet}>
+            Reset layout
+          </button>
+          <button type="button" data-layout-default onClick={() => makeDefaultLayout(id)}
+            title="Use this session's layout for every session without one of its own" className={`${quiet} mr-auto`}>
+            Make default
+          </button>
+        </>
+      )}
       <button type="button" onClick={onArrange} data-arrange-open title="Change the order of the cockpit's sections"
         className="flex items-center gap-1 rounded-[5px] px-1 text-[11px] leading-[16px] text-fg-faint outline-none hover:bg-panel-2 hover:text-fg-muted focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
         <svg aria-hidden width="11" height="11" viewBox="0 0 12 12" className="shrink-0">
@@ -301,6 +319,7 @@ function ArrangeButton({ onArrange }: { onArrange: () => void }) {
  */
 function ArrangeSections({ order, onDone }: { order: readonly CockpitSection[]; onDone: () => void }) {
   const box = useRef<HTMLElement>(null)
+  const set = usePanelSet()
   // The button to give the focus back to after a move re-orders the list.
   const refocus = useRef<{ id: CockpitSection; by: -1 | 1 } | null>(null)
   useLayoutEffect(() => {
@@ -317,7 +336,7 @@ function ArrangeSections({ order, onDone }: { order: readonly CockpitSection[]; 
   }, [])
   const move = (id: CockpitSection, by: -1 | 1) => {
     refocus.current = { id, by }
-    setOrder(moveSection(order, id, by))
+    set.order(moveSection(order, id, by))
   }
   const btn = 'grid h-[22px] w-[24px] place-items-center rounded-[5px] text-[12px] text-fg-muted outline-none hover:bg-panel-2 hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-30 disabled:hover:bg-transparent'
   return (
@@ -325,7 +344,7 @@ function ArrangeSections({ order, onDone }: { order: readonly CockpitSection[]; 
       onKeyDown={(e) => { if (e.code === 'Escape') { e.preventDefault(); onDone() } }}>
       <div className="flex items-baseline gap-2">
         <h4 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-faint">Arrange sections</h4>
-        <span className="ml-auto text-[11px] text-fg-faint">kept for you on this computer</span>
+        <span className="ml-auto text-[11px] text-fg-faint">kept for this session</span>
       </div>
       <ol aria-label="Section order" className="grid">
         {order.map((id, i) => (
@@ -338,7 +357,7 @@ function ArrangeSections({ order, onDone }: { order: readonly CockpitSection[]; 
         ))}
       </ol>
       <div className="flex items-center gap-2">
-        <button type="button" disabled={isDefaultOrder(order)} onClick={() => setOrder(DEFAULT_ORDER)}
+        <button type="button" disabled={isDefaultOrder(order)} onClick={() => set.order(DEFAULT_ORDER)}
           className="rounded-[5px] px-1 text-[11.5px] text-fg-muted outline-none hover:bg-panel-2 hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-40 disabled:hover:bg-transparent">
           Reset to default order
         </button>
@@ -351,6 +370,20 @@ function ArrangeSections({ order, onDone }: { order: readonly CockpitSection[]; 
   )
 }
 
+/**
+ * The layout setters of the panel this is drawn in: a change goes to the
+ * session's own layout, made from the global one on the first change
+ * (lib/inspectorlayout).
+ */
+function usePanelSet() {
+  const id = useLayoutSession()
+  return useMemo(() => ({
+    look: (section: Parameters<typeof setPanelLook>[1], look: Parameters<typeof setPanelLook>[2]) => setPanelLook(id, section, look),
+    order: (order: readonly CockpitSection[]) => setPanelOrder(id, order),
+    spend: (patch: Parameters<typeof setPanelSpend>[1]) => setPanelSpend(id, patch),
+  }), [id])
+}
+
 /** A section the cockpit folds for it: its SectionLabel becomes the chevron that folds it (exported for tests). */
 export const FoldCtx = createContext<{ full: boolean; toggle: () => void } | null>(null)
 
@@ -360,12 +393,14 @@ export const FoldCtx = createContext<{ full: boolean; toggle: () => void } | nul
  * chevron button, and folded, everything under the label row is hidden by
  * `[data-folded]` in tokens.css, so the figures the label carries at its
  * right (*3 of 7 done*, *4 min ago*, *12% · 210 MB*) are its one line.
- * Kept per viewer with the other looks (lib/cockpitlooks).
+ * Kept with the other looks: the session's own once changed there, else the
+ * viewer's (lib/inspectorlayout, lib/cockpitlooks).
  */
 function Foldable({ id, children }: { id: 'now' | 'tasks' | 'changes' | 'ci' | 'release' | 'processes'; children: ReactNode }) {
-  const looks = useLooks()
+  const looks = usePanelLooks()
+  const set = usePanelSet()
   const full = looks[id] === 'full'
-  const ctx = useMemo(() => ({ full, toggle: () => setLook(id, full ? 'compact' : 'full') }), [id, full])
+  const ctx = useMemo(() => ({ full, toggle: () => set.look(id, full ? 'compact' : 'full') }), [id, full, set])
   return (
     <FoldCtx.Provider value={ctx}>
       <div data-fold={id} data-folded={full ? undefined : ''} className="grid min-w-0 grid-cols-[minmax(0,1fr)]">{children}</div>
@@ -789,7 +824,8 @@ function HeroMenu({ slot, hero, figures, label, end, onPick }: { slot: number; h
  * its menu opening leftwards.
  */
 function HeadlineFigure({ figures, usual, end }: { figures: SpendFigures; usual?: Usual; end?: boolean }) {
-  const { hero } = useSpendPrefs()
+  const { hero } = usePanelSpend()
+  const set = usePanelSet()
   const headline = hero[0]!
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -798,7 +834,7 @@ function HeadlineFigure({ figures, usual, end }: { figures: SpendFigures; usual?
   useMenuDismiss(open, box, () => setOpen(false))
   const value = headline === 'cost' ? costText(figures, tweened) : metricValue(headline, figures)
   const [num, unit] = value.endsWith('/h') ? [value.slice(0, -2), '/h'] : [value, '']
-  const choose = (m: Metric) => { setSpendPrefs({ hero: pickHero(hero, 0, m) }); setOpen(false) }
+  const choose = (m: Metric) => { set.spend({ hero: pickHero(hero, 0, m) }); setOpen(false) }
   const vs = versus(headline, figures, usual)
   const days = usual?.days ?? 30
   const gap = shownGap(headline, figures)
@@ -839,11 +875,12 @@ function HeadlineFigure({ figures, usual, end }: { figures: SpendFigures; usual?
  * viewer.
  */
 function HeroSecondaries({ figures, end }: { figures: SpendFigures; end?: boolean }) {
-  const { hero } = useSpendPrefs()
+  const { hero } = usePanelSpend()
+  const set = usePanelSet()
   const [open, setOpen] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useMenuDismiss(open !== null, box, () => setOpen(null))
-  const choose = (i: number, m: Metric) => { setSpendPrefs({ hero: pickHero(hero, i, m) }); setOpen(null) }
+  const choose = (i: number, m: Metric) => { set.spend({ hero: pickHero(hero, i, m) }); setOpen(null) }
   return (
     <div ref={box} className={`relative -ml-1 flex flex-wrap items-baseline gap-x-0.5 ${end ? '@[280px]:-mr-1 @[280px]:ml-0 @[280px]:justify-end' : ''}`}>
       {[1, 2].map((i) => {
@@ -892,7 +929,8 @@ function HeroSecondaries({ figures, end }: { figures: SpendFigures; end?: boolea
  * session, never one of the figures beside the agent again.
  */
 function Spend({ s, sessionId, events, now, figures, summary }: { s: SessionSummary; sessionId: string; events: readonly Event[]; now: number; figures: SpendFigures; summary?: Summary }) {
-  const { folded, hero, view, slots, chartBy } = useSpendPrefs()
+  const { folded, hero, view, slots, chartBy } = usePanelSpend()
+  const set = usePanelSet()
   const made = useSpendPick(sessionId)
   const pick = shownPick(made)
   const whole = isWholeSession(pick)
@@ -936,7 +974,7 @@ function Spend({ s, sessionId, events, now, figures, summary }: { s: SessionSumm
       {/* One line from 280px: the period and Chart | Numbers at the right,
         * their paddings narrower under 300px; the title gives way first. */}
       <div data-spend-head className="flex min-w-0 items-center justify-end gap-x-1.5 @max-[300px]:gap-x-1">
-        <button type="button" aria-expanded={!folded} onClick={() => setSpendPrefs({ folded: !folded })}
+        <button type="button" aria-expanded={!folded} onClick={() => set.spend({ folded: !folded })}
           aria-label={folded ? `Spend ${foldedFigures(chartBy, pf).map((f) => (foldWord(f.id) ? `${f.value} ${foldWord(f.id)}` : f.value)).join(' · ')}` : undefined}
           title={folded ? `Show the spend details · ${label}` : 'Fold the spend details'}
           className={`-ml-1 flex min-w-[56px] flex-1 items-center gap-1.5 rounded-[6px] px-1 text-left outline-none hover:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${folded ? 'min-w-0 py-1' : 'py-0.5'}`}>
@@ -954,7 +992,7 @@ function Spend({ s, sessionId, events, now, figures, summary }: { s: SessionSumm
             <Segmented label={`Period: ${label}`} value={pick.window} spoken dense
               options={windowsFor(pick.scope).map((w) => [w, WINDOW_NAMES[w].short, WINDOW_NAMES[w].long] as const)}
               onPick={(w) => setSpendWindow(sessionId, w)} />
-            <Segmented label="Spend view" value={view} options={VIEW_OPTIONS} dense onPick={(v) => setSpendPrefs({ view: v })} />
+            <Segmented label="Spend view" value={view} options={VIEW_OPTIONS} dense onPick={(v) => set.spend({ view: v })} />
           </span>
         )}
       </div>
@@ -1010,6 +1048,7 @@ function WhoseMenu({ pick, label, onPick }: { pick: SpendPick; label: string; on
  * in the hero's own style (*$1,320.49 cost ▾*). Remembered per viewer.
  */
 function ChartChooser({ metric, figures }: { metric: ChartMetric; figures: PeriodFigures }) {
+  const set = usePanelSet()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   useMenuDismiss(open, box, () => setOpen(false))
@@ -1026,7 +1065,7 @@ function ChartChooser({ metric, figures }: { metric: ChartMetric; figures: Perio
           className="absolute inset-x-0 top-full z-30 mt-1 grid gap-0.5 rounded-[9px] border border-border-strong bg-panel p-1.5 shadow-lg">
           {CHART_METRICS.map((m) => (
             <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === metric}
-              onClick={() => { setSpendPrefs({ chartBy: m.id }); setOpen(false) }} title={m.hint}
+              onClick={() => { set.spend({ chartBy: m.id }); setOpen(false) }} title={m.hint}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-[6px] px-2 py-1.5 text-left outline-none hover:bg-panel-2 focus-visible:bg-panel-2 aria-checked:bg-accent/10">
               <span className={`truncate text-[13px] text-fg ${m.id === metric ? 'font-semibold' : ''}`}>{m.name}</span>
               <span className="num inline-flex items-center text-[12px] text-fg-muted" title={shownGap(m.id, figures)}>{chartValueText(m.id, chartTotal(m.id, figures))}{shownGap(m.id, figures) && <GapMark why={shownGap(m.id, figures)!} decorative className="ml-1" />}</span>
@@ -1108,11 +1147,12 @@ const VIEW_OPTIONS = [
  * in a third of the cockpit); its exact value is its title and spoken name.
  */
 function SpendNumbers({ pick, hero, slots, figures, label }: { pick: SpendPick; hero: readonly Metric[]; slots: readonly Metric[]; figures: PeriodFigures; label: string }) {
+  const set = usePanelSet()
   const shown = shownSlots(slots, pick, hero)
   const [open, setOpen] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useMenuDismiss(open !== null, box, () => setOpen(null))
-  const choose = (i: number, m: Metric) => { setSpendPrefs({ slots: pickSlot(shown, i, m) }); setOpen(null) }
+  const choose = (i: number, m: Metric) => { set.spend({ slots: pickSlot(shown, i, m) }); setOpen(null) }
   const when = label.toLowerCase()
   return (
     <div ref={box} data-spend-numbers className="relative grid min-w-0 grid-cols-[minmax(0,1fr)]">
@@ -1211,9 +1251,10 @@ function LookLabel({ name, full, onToggle, children }: { name: string; full: boo
  * measures it; while one runs, stripes and *Compacting · 0:16* (CompactContext).
  */
 function ContextMeter({ s }: { s: SessionSummary }) {
-  const { context: look } = useLooks()
+  const { context: look } = usePanelLooks()
+  const set = usePanelSet()
   const full = look === 'full'
-  const toggle = () => setLook('context', full ? 'compact' : 'full')
+  const toggle = () => set.look('context', full ? 'compact' : 'full')
   const compact = useCompact(s)
   const ctx = s.context
   if (!ctx) {
@@ -1888,7 +1929,8 @@ function groupTitle(g: ToolGroup, now: number): string {
  * on its label to one line, the newest call, like Context and Plan.
  */
 function Timeline({ runs, total, now, cwd }: { runs: ToolRun[]; total?: number; now: number; cwd?: string }) {
-  const { tools: look } = useLooks()
+  const { tools: look } = usePanelLooks()
+  const set = usePanelSet()
   const groups = useMemo(() => toolGroups(runs, TIMELINE_ROWS, cwd), [runs, cwd])
   const failed = groups.reduce((n, g) => n + (g.run.failed ? g.count : 0), 0)
   const scope = typeof total === 'number' && total > 0
@@ -1899,7 +1941,7 @@ function Timeline({ runs, total, now, cwd }: { runs: ToolRun[]; total?: number; 
     const how = g ? outcomeOf(g.run, now) : undefined
     return (
       <section aria-label="Recent tool calls" data-look="compact" className="flex min-w-0 items-center gap-2">
-        <LookLabel name="Recent tools" full={false} onToggle={() => setLook('tools', 'full')} />
+        <LookLabel name="Recent tools" full={false} onToggle={() => set.look('tools', 'full')} />
         {g && how ? (
           <span data-fold-summary className="flex min-w-0 flex-1 items-baseline justify-end gap-1.5 whitespace-nowrap text-[11.5px]" title={groupTitle(g, now)}>
             <span className="min-w-0 truncate text-fg-muted">{toolName(g.run.tool)}{g.target && <span className="mono ml-1 text-[11px] text-fg-faint">{g.target}</span>}</span>
@@ -1913,7 +1955,7 @@ function Timeline({ runs, total, now, cwd }: { runs: ToolRun[]; total?: number; 
   return (
     <section aria-label="Recent tool calls" data-look="full" className="grid gap-2">
       <div className="flex min-w-0 items-center gap-2">
-        <LookLabel name="Recent tools" full onToggle={() => setLook('tools', 'compact')} />
+        <LookLabel name="Recent tools" full onToggle={() => set.look('tools', 'compact')} />
         <span className="ml-auto flex items-baseline gap-2 text-[11.5px]">
           {failed > 0 && <span data-tools-failed className="num text-danger" title="Failed calls among the rows below">{failed} failed</span>}
           {scope}

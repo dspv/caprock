@@ -211,6 +211,17 @@ export function saveCockpitCIView(v: CockpitCIView): void {
   try { localStorage.setItem(COCKPIT_CI_KEY, v) } catch { /* kept for this page only */ }
 }
 
+/** The PRs view's height: taller once expanded (*Expand*). */
+const COCKPIT_CI_TALL_KEY = 'caprock.cockpit.pipeline.tall'
+
+export function readCockpitCITall(): boolean {
+  try { return localStorage.getItem(COCKPIT_CI_TALL_KEY) === '1' } catch { return false }
+}
+
+export function saveCockpitCITall(v: boolean): void {
+  try { localStorage.setItem(COCKPIT_CI_TALL_KEY, v ? '1' : '0') } catch { /* kept for this page only */ }
+}
+
 /** Whole minutes, at least 1: "about 6 min". */
 function mins(ms: number): number {
   return Math.max(1, Math.round(ms / 60_000))
