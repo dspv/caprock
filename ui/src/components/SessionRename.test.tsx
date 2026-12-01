@@ -59,7 +59,7 @@ function Workspace({ initial, tabs: first }: { initial: SessionSummary[]; tabs: 
       <Sidebar
         model={model} source="api" activeProjectId="alpha" dashboardActive={false} tabs={tabs} tabLabels={labels}
         activeTabId={tabs[0]?.id} onActivateTab={vi.fn()} onCloseTab={vi.fn()} onCloseProjectTabs={vi.fn()} onOpenLive={vi.fn()}
-        onSelectProject={vi.fn()} onOpenInbox={vi.fn()} onNewAgent={vi.fn()} onNewShell={vi.fn()} onAddProject={vi.fn()}
+        onSelectProject={vi.fn()} onNewAgent={vi.fn()} onNewShell={vi.fn()} onAddProject={vi.fn()}
         onDashboard={vi.fn()} onPalette={vi.fn()}
       />
     </>

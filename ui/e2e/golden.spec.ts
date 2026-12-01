@@ -16,7 +16,8 @@ test('the dashboard and the app workspace load with no console errors', async ({
   for (const s of app.stand.sessions) await expect(page.locator(`a[href="#/session/${s.id}"]`).first()).toBeVisible()
   await app.open()
   await expect(app.sidebar.getByRole('group', { name: 'Running, no tab' })).toBeVisible()
-  await expect(app.sidebar.getByRole('button', { name: /agents? running/ })).toContainText('2')
+  // Both stand sessions are listed there (the Today line's running count went 2026-12-01).
+  for (const s of app.stand.sessions) await expect(app.row(s.name).first()).toBeVisible()
 })
 
 test('a session appears in the sidebar and its tab opens on its terminal', async ({ app }) => {

@@ -38,7 +38,6 @@ function props(sessions: SessionSummary[], tabs: Tab[], extra: Partial<SidebarPr
     onCloseTab: vi.fn(),
     onOpenLive: vi.fn(),
     onSelectProject: vi.fn(),
-    onOpenInbox: vi.fn(),
     onNewAgent: vi.fn(),
     onNewShell: vi.fn(),
     onAddProject: vi.fn(),

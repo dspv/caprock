@@ -11,7 +11,7 @@
  * The month is the summary from the 1st at local midnight (range `Nd`, N the
  * day of the month), Claude Code only, because the plan stated is the Claude
  * plan; the price is the one the user stated. Both are known or the multiple
- * is not said (rule 6). Not in the sidebar's Today line, which has no room.
+ * is not said (rule 6).
  */
 import { api, type Settings } from '@/lib/api'
 import { useApi } from '@/lib/useApi'

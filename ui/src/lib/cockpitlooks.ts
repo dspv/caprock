@@ -3,7 +3,9 @@
  * *compact*, one line each high in the cockpit, or *full*, the meter and
  * the window bars with their lines. Compact until a viewer opens one
  * (owner, 2026-10-14, translated: "make it compact or like now; plan and
- * limits too, two versions").
+ * limits too, two versions"). Since 2026-12-01 Plan limits has one look,
+ * a thin row per subscription (components/PlanLimitRows.tsx); its `limits`
+ * key is still read and kept, so a stored choice parses, and switches nothing.
  *
  * Every other section folds the same way, on the same chevron: *compact*
  * is its heading alone with the one line of figures it carries at its

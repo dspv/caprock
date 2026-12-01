@@ -1,7 +1,9 @@
 /**
- * The sidebar's Today strip (.ai/21-app.md § What the user sees): the day's
- * spend, how many agents run and how many wait on you, and the Claude plan
- * windows — the glance at the top of the app's left side.
+ * The sidebar's day at a glance (.ai/21-app.md § What the user sees): the
+ * day's spend, how many agents run and how many wait on you, and the Claude
+ * plan windows. The sidebar reads what runs and waits from it (the Open
+ * count, 2nd Brain's orb); the Today line that drew the rest is gone since
+ * 2026-12-01, the plan windows being the inspector's Plan limits rows.
  *
  * Pure, over figures the workspace already holds: the day's summary (the one
  * the status strip and the cockpit read) and the sidebar's model. A figure

@@ -9,6 +9,7 @@ import { TabProject, TabStrip, TerminalStack } from './TerminalTabs'
 import type { Tab } from '@/lib/tabs'
 import type { SessionSummary } from '@/lib/api'
 import { setComposerEnabled } from '@/lib/composer'
+import { TAB_COLORS } from '@/lib/tabcolors'
 
 // These read the labels in their macOS spelling; lib/appkeys.test.ts covers
 // Windows and Linux.
@@ -265,7 +266,11 @@ describe('a file tab', () => {
     // No dots (owner, 2026-10-14, translated: "the indicators tell me nothing at all").
     expect(one.querySelector('[data-project-dot], [role="img"]')).toBeNull()
     expect(one.querySelector('[data-tab-project]')!.textContent).toBe('caprock')
-    expect((one.querySelector('[data-tab-project]') as HTMLElement).style.color).not.toBe('')
+    // Two projects, two colours of the palette (lib/tabcolors.ts).
+    const hueOf = (el: HTMLElement) => (el.querySelector('[data-tab-project]') as HTMLElement).style.getPropertyValue('--tab-project-h')
+    expect(hueOf(one)).not.toBe('')
+    expect(one.querySelector('[data-tab-project]')!.getAttribute('data-tab-color')).not.toBe(solo.querySelector('[data-tab-project]')!.getAttribute('data-tab-color'))
+    expect(hueOf(one)).not.toBe(hueOf(solo))
     expect(one.getAttribute('aria-label')).toBe('Shell 1 · caprock')
     expect(solo.getAttribute('aria-label')).toBe('Shell 1 · caprock-web')
     // No agent mark on the tab; it is named in the tooltip.
@@ -599,7 +604,7 @@ describe("a tab's project name", () => {
   it('scrolls on hover only when its text is wider than its box, by exactly the hidden part', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(150)
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(60)
-    const { unmount } = render(<TabProject name="payments-service-gateway" hue={120} />)
+    const { unmount } = render(<TabProject name="payments-service-gateway" color={TAB_COLORS[2]!} />)
     const cut = document.querySelector('[data-tab-project]') as HTMLElement
     expect(cut.hasAttribute('data-overflow')).toBe(true)
     expect(cut.style.getPropertyValue('--tab-project-shift')).toBe('90px')
@@ -607,7 +612,7 @@ describe("a tab's project name", () => {
     unmount()
 
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(40)
-    render(<TabProject name="atlas" hue={120} />)
+    render(<TabProject name="atlas" color={TAB_COLORS[2]!} />)
     const whole = document.querySelector('[data-tab-project]') as HTMLElement
     expect(whole.hasAttribute('data-overflow')).toBe(false)
     expect(whole.style.getPropertyValue('--tab-project-shift')).toBe('0px')

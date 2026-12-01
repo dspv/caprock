@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROJECT_OPEN_KEY } from './ProjectRow'
 import { tabKey } from '@/lib/appkeys'
 import type { Project } from '@/lib/projects'
-import type { SessionSummary, Summary } from '@/lib/api'
+import type { SessionSummary } from '@/lib/api'
 import { buildSidebar } from '@/lib/sidebar'
 import { tabLabels } from '@/lib/tablabels'
 import type { Tab } from '@/lib/tabs'
@@ -39,7 +39,6 @@ function renderSidebar(extra: Partial<SidebarProps> = {}) {
     activeProjectId: '',
     dashboardActive: true,
     onSelectProject: vi.fn(),
-    onOpenInbox: vi.fn(),
     onNewAgent: vi.fn(),
     onNewShell: vi.fn(),
     onAddProject: vi.fn(),
@@ -350,28 +349,6 @@ describe('the sidebar', () => {
     expect(alpha.querySelector('[data-project-summary]')).toHaveTextContent('1 running')
     expect(within(alpha).queryByLabelText(/today/)).toBeNull()
     expect(beta.querySelector('[data-project-summary]')).toBeNull()
-  })
-
-  it('ends with the Today line above the footer, each figure a way in', () => {
-    const onRoute = vi.fn()
-    const summary = { cost_usd: 48.2, rate_limits: { five_hour: { used_percentage: 62, resets_at: Date.now() / 1000 + 3600 } } } as unknown as Summary
-    const { props } = renderSidebar({ onRoute, summary, loaded: true })
-    const today = screen.getByRole('region', { name: 'Today' })
-    // Below the list, just above the footer: not at the top any more.
-    expect(today.nextElementSibling).toHaveClass('app-sidebar-footer')
-    expect(today).toHaveTextContent('5-hour limit62%')
-    fireEvent.click(within(today).getByRole('button', { name: /5-hour window 62% used/ }))
-    expect(onRoute).toHaveBeenLastCalledWith('#/cost?section=limits')
-    // Nothing waits: no waiting figure at all.
-    expect(today.querySelector('[data-today-waiting]')).toBeNull()
-    expect(props.onOpenInbox).not.toHaveBeenCalled()
-  })
-
-  it('shows a dash for spend until the summary answers, and no window without a plan', () => {
-    renderSidebar({ onRoute: vi.fn(), loaded: false })
-    const today = screen.getByRole('region', { name: 'Today' })
-    expect(within(today).getByRole('button', { name: /Spent today.*not known yet/ })).toHaveTextContent('— today')
-    expect(within(today).queryByRole('meter')).toBeNull()
   })
 
   it('has no Waiting on you block: a session waiting now is marked on its own row, one put down more than 12h ago is not', () => {
