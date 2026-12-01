@@ -42,6 +42,11 @@ type ContinueOnResult struct {
 	SameConversation bool `json:"same_conversation"`
 	// StoppedOriginal says Caprock ended ContinuedFrom's process.
 	StoppedOriginal bool `json:"stopped_original"`
+	// LeftRunning says ContinuedFrom was not Caprock's and still runs: it
+	// was copied and resumed elsewhere, and never stopped, signalled or
+	// typed into (rule 7). Since 2026-12-01; before, such a session was
+	// refused with 409.
+	LeftRunning bool `json:"left_running,omitempty"`
 	// Auto marks a move Caprock made by itself (limit_action "auto").
 	Auto bool `json:"auto,omitempty"`
 	// ReturnAt is when an automatic move goes back to From (unix ms):
@@ -53,8 +58,6 @@ type ContinueOnResult struct {
 
 // Errors a SessionContinuer returns, mapped to statuses by the handler.
 var (
-	// ErrContinueNotOwned: Caprock did not start the session (rule 7).
-	ErrContinueNotOwned = errors.New("this session was not started by Caprock, so Caprock cannot stop it to continue it elsewhere; continue it from its own terminal")
 	// ErrContinueNotFound: no such session.
 	ErrContinueNotFound = errors.New("no such session")
 )
@@ -99,8 +102,6 @@ func (s *Server) handleContinueOn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 	case errors.Is(err, ErrContinueNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-	case errors.Is(err, ErrContinueNotOwned):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.As(err, &refusal):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": refusal.Msg})
 	default:

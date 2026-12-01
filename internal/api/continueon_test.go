@@ -64,7 +64,6 @@ func TestContinueOnEndpoint(t *testing.T) {
 		t.Fatal("a device's request reached the daemon")
 	}
 	for err, want := range map[error]int{
-		ErrContinueNotOwned:                 http.StatusConflict,
 		ErrContinueNotFound:                 http.StatusNotFound,
 		ContinueRefusal{Msg: "no Kimi key"}: http.StatusBadRequest,
 	} {
