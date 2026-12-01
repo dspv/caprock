@@ -4502,7 +4502,12 @@ directory's checkout (`last_at` = the session's last event), and up to
 three other checkouts holding the files it edited lately (the newest 50 of
 `session_files`, each file's checkout found by the `.git` above it,
 `store.CheckoutTop`, no git process; `last_at` = that file's `last_ts`).
-Each is matched in **its own repository's** kept list, wherever the
+A checkout is one checkout however its path is spelled: both sides are
+resolved (`filepath.EvalSymlinks`: a symbolic link, macOS's `/var` for
+`/private/var`, a Windows 8.3 short name such as `RUNNER~1`) and compared
+with either separator, the drive letter's case and, on macOS and Windows,
+all case ignored (`dirKey`), so the session's own checkout written another
+way never takes one of the three places. Each is matched in **its own repository's** kept list, wherever the
 checkout lives — so a found one may be of another repository than the
 session's directory; the right panel labels it with that repository's name.
 A checkout's branch names an open pull request, or one merged in the last
