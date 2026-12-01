@@ -1,6 +1,6 @@
 -- callers: store.CountOpenBrainConflicts
 SELECT COUNT(*) FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes')
-    SCAN c USING INDEX idx_brain_conflicts_open
+    SCAN c USING INDEX idx_brain_conflicts_turn
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
     CORRELATED SCALAR SUBQUERY 2

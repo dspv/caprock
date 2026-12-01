@@ -1,0 +1,4 @@
+-- callers: store.RuleBrainConflict
+SELECT DISTINCT dst, kind FROM brain_edges WHERE src IN (?, ?) AND kind IN ('part_of', 'mentions')
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    USE TEMP B-TREE FOR DISTINCT

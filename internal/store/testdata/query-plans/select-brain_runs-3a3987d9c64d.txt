@@ -1,6 +1,0 @@
--- callers: store.BrainSpendByProject
-SELECT COALESCE(s.project, '') AS p, r.session_id IN (?, ?, ?) AS rt, SUM(r.status != 'skipped'), SUM(r.tokens_in + r.tokens_out), SUM(r.cost_usd), SUM(CASE WHEN r.status = 'ok' THEN r.nodes ELSE 0 END) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? GROUP BY p, rt HAVING SUM(r.status != 'skipped') > 0 ORDER BY 4 DESC, 3 DESC, p
-    SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
-    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
-    USE TEMP B-TREE FOR GROUP BY
-    USE TEMP B-TREE FOR ORDER BY

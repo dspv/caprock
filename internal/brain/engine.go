@@ -107,6 +107,12 @@ type Engine struct {
 	// at mcpAt (use.go).
 	mcp   []store.BrainMCPAgent
 	mcpAt time.Time
+
+	// used is the old decisions waiting for a check on use (conflictuse.go),
+	// each with when it was first used, unix ms; its own lock, so a use
+	// never waits for a wake.
+	usedMu sync.Mutex
+	used   map[int64]int64
 }
 
 // Wait blocks until the loop Start began has returned, after its context
@@ -262,6 +268,14 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 	if err == nil && ctx.Err() == nil {
 		if _, cerr := e.checkConflicts(ctx); cerr != nil && ctx.Err() == nil {
 			e.log().Warn("second brain: the conflict check failed", "component", "brain", "err", cerr)
+		}
+		// The old decisions used since (conflictuse.go): only when the wake
+		// had calls to spare, so nothing waits to be read, and only from
+		// what the daily limit leaves.
+		if ctx.Err() == nil && n < e.batch() {
+			if _, cerr := e.checkOnUse(ctx); cerr != nil && ctx.Err() == nil {
+				e.log().Warn("second brain: the conflict check on use failed", "component", "brain", "err", cerr)
+			}
 		}
 	}
 	return n, err

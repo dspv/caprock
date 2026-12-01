@@ -1,0 +1,2 @@
+-- callers: store.RecordBrainConflictCheck
+INSERT INTO brain_conflict_checks (a, b, a_updated, b_updated, checked_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (a, b) DO UPDATE SET a_updated = excluded.a_updated, b_updated = excluded.b_updated, checked_at = excluded.checked_at

@@ -9,6 +9,7 @@ import (
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/brain"
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/userenv"
 )
 
@@ -134,6 +135,13 @@ func (b *brainAdapter) Configure(_ context.Context, set api.BrainSettings) error
 	}
 	return nil
 }
+
+func (b *brainAdapter) DraftRule(ctx context.Context, c store.BrainConflict) api.BrainRuleDraft {
+	d := b.eng.DraftRule(ctx, c)
+	return api.BrainRuleDraft{Title: d.Title, Summary: d.Summary, Drafted: d.Drafted, Why: d.Why}
+}
+
+func (b *brainAdapter) MemoriesUsed(nodes []store.BrainNode) { b.eng.MemoriesUsed(nodes) }
 
 func (b *brainAdapter) ExcludedProjects() []string {
 	return brain.ExcludedProjects(b.d.config().Brain.Exclude)

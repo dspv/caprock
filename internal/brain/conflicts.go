@@ -228,8 +228,20 @@ func (e *Engine) checkConflicts(ctx context.Context) (did bool, err error) {
 		return true, nil
 	}
 	run.Status = store.BrainRunOK
+	if err := e.keepVerdicts(ctx, run, pairs, verdicts, nil); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+// keepVerdicts records a check that answered — its run, and each pair's
+// verdict: same and updates supersede the older, contradicts with a reason
+// opens a conflict, in line at usedAt(pair) (nil: when found) — and every
+// pair answered as checked (store.RecordBrainConflictCheck), in one
+// transaction; then says so on the live socket.
+func (e *Engine) keepVerdicts(ctx context.Context, run store.BrainRun, pairs []ConflictPair, verdicts map[int]conflictVerdict, usedAt func(ConflictPair) int64) error {
 	found, superseded := 0, []int64{}
-	err = e.Store.WithTx(ctx, func(q store.Querier) error {
+	err := e.Store.WithTx(ctx, func(q store.Querier) error {
 		id, err := store.InsertBrainRun(ctx, q, run)
 		if err != nil {
 			return err
@@ -239,6 +251,9 @@ func (e *Engine) checkConflicts(ctx context.Context) (did bool, err error) {
 			v, ok := verdicts[i+1]
 			if !ok {
 				continue
+			}
+			if err := store.RecordBrainConflictCheck(ctx, q, p.Newer, p.Older, now); err != nil {
+				return err
 			}
 			switch v.Class {
 			case ConflictSame, ConflictUpdates:
@@ -255,7 +270,11 @@ func (e *Engine) checkConflicts(ctx context.Context) (did bool, err error) {
 				if strings.TrimSpace(v.Reason) == "" {
 					continue
 				}
-				added, err := store.AddBrainConflict(ctx, q, p.Newer.ID, p.Older.ID, v.Reason, id, now)
+				at := now
+				if usedAt != nil {
+					at = usedAt(p)
+				}
+				added, err := store.AddBrainConflictUsed(ctx, q, p.Newer.ID, p.Older.ID, v.Reason, id, now, at)
 				if err != nil && !errors.Is(err, store.ErrBrainInvalid) {
 					return err
 				}
@@ -267,16 +286,16 @@ func (e *Engine) checkConflicts(ctx context.Context) (did bool, err error) {
 		return store.SetBrainRunNodes(ctx, q, id, found)
 	})
 	if err != nil {
-		return true, err
+		return err
 	}
 	if e.Bus != nil {
 		for _, id := range superseded {
 			e.Bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"id": id, "op": "changed"}})
 		}
 		if found > 0 {
-			open, _ := store.CountOpenBrainConflicts(ctx, db)
+			open, _ := store.CountOpenBrainConflicts(ctx, e.Store.DB())
 			e.Bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "conflicts", "open": open}})
 		}
 	}
-	return true, nil
+	return nil
 }
