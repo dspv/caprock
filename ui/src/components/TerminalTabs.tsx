@@ -35,6 +35,7 @@ import { LimitStrip } from './LimitStrip'
 import { ApiErrorStrip } from './ApiErrorStrip'
 import { atLimit } from '@/lib/continueOn'
 import { voiceTab } from '@/lib/termvoice'
+import { TAB_COLORS, TabColorAllocator, type TabColor } from '@/lib/tabcolors'
 
 /** The pinned Dashboard tab: the dashboard's screens, in the strip with the terminals. */
 export interface DashboardTab {
@@ -61,13 +62,15 @@ export function mailStripKey(isMac = isMacPlatform()): string {
 }
 
 /**
- * A project's mark on its tabs: a hue from its id, muted, so tabs of one
- * project share a colour without the strip turning into a rainbow.
+ * Which project's colour a tab wears, by the key lib/tabcolors.ts hands
+ * colours out by: its project id, or `<machine>/<folder>` for a session on
+ * another computer. None for a tab that shows no project name (a file, a
+ * quick chat, a browser tab, a tab with no project).
  */
-export function projectHue(projectId: string): number {
-  let h = 0
-  for (let i = 0; i < projectId.length; i++) h = (h * 31 + projectId.charCodeAt(i)) >>> 0
-  return h % 360
+function colorKey(t: Tab, label: TabLabel | undefined, project: string | undefined): string | undefined {
+  if (label?.page !== undefined) return undefined
+  if (label?.machine !== undefined) return label.folder ? `${label.machine}/${label.folder}` : undefined
+  return label?.file === undefined && !label?.chat && project !== undefined ? t.projectId : undefined
 }
 
 export interface TabStripProps {
@@ -131,7 +134,7 @@ const PROJECT_SCROLL_PX_S = 40
  * own box (`data-overflow`, tokens.css) — never wider, so nothing in the
  * strip moves; with reduced motion it stays cut and the tooltip names it.
  */
-export function TabProject({ name, hue }: { name: string; hue: number }) {
+export function TabProject({ name, color }: { name: string; color: TabColor }) {
   const box = useRef<HTMLSpanElement>(null)
   const text = useRef<HTMLSpanElement>(null)
   const [hidden, setHidden] = useState(0)
@@ -153,13 +156,15 @@ export function TabProject({ name, hue }: { name: string; hue: number }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [name])
+  // Only the hue is the project's; lightness and chroma are the ground's
+  // (tokens.css), so the name reads the same on a light or a dark tab.
   const style = {
-    color: `hsl(${hue} 42% 50%)`,
+    '--tab-project-h': color.hue,
     '--tab-project-shift': `${hidden}px`,
     '--tab-project-time': `${Math.max(1.2, hidden / PROJECT_SCROLL_PX_S).toFixed(2)}s`,
   } as CSSProperties
   return (
-    <span ref={box} data-tab-project data-overflow={hidden > 0 || undefined} data-gone={gone || undefined} aria-hidden className={`min-w-0 shrink-[4] truncate text-[11px] ${gone ? 'invisible' : ''}`} style={style}>
+    <span ref={box} data-tab-project data-tab-color={color.name} data-overflow={hidden > 0 || undefined} data-gone={gone || undefined} aria-hidden className={`min-w-0 shrink-[4] truncate text-[11px] ${gone ? 'invisible' : ''}`} style={style}>
       <span ref={text}>{name}</span>
     </span>
   )
@@ -188,6 +193,13 @@ function overStrip(strip: HTMLElement | null, x: number, y: number): boolean {
 export function TabStrip(props: TabStripProps) {
   const { tabs, activeTabId } = props
   const labels = props.labels ?? tabLabels(tabs, props.sessions, props.permissions, () => undefined)
+  // Each project's colour: one of ten, none repeated while ten or fewer
+  // projects are on the strip, and kept by a project for as long as it is
+  // there (lib/tabcolors.ts).
+  const [allocator] = useState(() => new TabColorAllocator())
+  const colorKeys = tabs.flatMap((t) => colorKey(t, labels.get(t.id), props.projectName?.(t.projectId)) ?? []).join('\n')
+  const colors = useMemo(() => allocator.assign(colorKeys ? colorKeys.split('\n') : []), [allocator, colorKeys])
+  const colorOf = (key: string): TabColor => TAB_COLORS[colors.get(key) ?? 0]!
   // Reordered by pointer events, not HTML5 drag and drop: in the desktop app
   // the shell's native drop handler takes every drag over the window (so a
   // dropped file arrives with its real path), and the page never sees a
@@ -558,8 +570,8 @@ export function TabStrip(props: TabStripProps) {
                 * sidebar rows carry it, in place of a project (issue #1085). */}
               {/* Its folder there first, as a project is named here, then the tag. */}
               {label?.machine !== undefined
-                ? <>{label.folder && <TabProject name={label.folder} hue={projectHue(`${label.machine}/${label.folder}`)} />}<MachineTag name={label.machine} /></>
-                : named && <TabProject name={project} hue={projectHue(t.projectId)} />}
+                ? <>{label.folder && <TabProject name={label.folder} color={colorOf(`${label.machine}/${label.folder}`)} />}<MachineTag name={label.machine} /></>
+                : named && <TabProject name={project} color={colorOf(t.projectId)} />}
               {file === undefined && <HotMark sessionId={s?.session_id} />}
               {/* The jump key and the × share one slot at the right end, so
                 * nothing moves the title: the key at rest, the × on hover.
