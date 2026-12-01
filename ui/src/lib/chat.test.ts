@@ -243,3 +243,24 @@ describe('a message forwarded from Telegram (ADR-081)', () => {
     expect(msgs[1]).not.toHaveProperty('via')
   })
 })
+
+describe('toMessages: a message taken in mid-turn', () => {
+  // Claude Code records it as a queued_command attachment, a turn.user marked
+  // queued (ingest); a version that ran its UserPromptSubmit hook at the
+  // Enter recorded the same words already in that turn.
+  it('is shown where it was taken in, once in its turn, and again in a later turn', () => {
+    const queued = (id: number, prompt: string) => ev(id, { source: 'transcript', payload: { prompt, queued: true } })
+    const msgs = toMessages([
+      ev(1, { payload: { prompt: 'run the build' } }),
+      ev(2, { kind: 'turn.assistant', payload: { text: 'Running it.' } }),
+      queued(3, 'also run the tests'),
+      ev(4, { payload: { prompt: 'and  lint' } }),
+      queued(5, 'and lint'),
+      ev(6, { kind: 'agent.stop', payload: {} }),
+      queued(7, 'and lint'),
+    ])
+    expect(msgs.map((m) => [m.kind, m.text])).toEqual([
+      ['user', 'run the build'], ['assistant', 'Running it.'], ['user', 'also run the tests'], ['user', 'and  lint'], ['user', 'and lint'],
+    ])
+  })
+})

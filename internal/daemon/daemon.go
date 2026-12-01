@@ -33,6 +33,7 @@ import (
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/cap"
 	"github.com/dspv/caprock/internal/codex"
+	"github.com/dspv/caprock/internal/codexexec"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/contexttax"
 	"github.com/dspv/caprock/internal/cost"
@@ -229,6 +230,9 @@ type Daemon struct {
 	// link joins a Codex or OpenCode session Caprock started to the id the
 	// agent gives it (internal/sessionlink).
 	link *sessionlink.Linker
+	// execLink links a `codex exec` run to the Claude Code session that
+	// started it (ADR-121, internal/codexexec).
+	execLink *codexexec.Linker
 	// dsIn reads DeepSeek Harness session transcripts. Like Codex it is a
 	// read-only file import — DSH writes a zstd JSONL transcript per session and
 	// Caprock reads it, so there is nothing to install and no config to rewrite.
@@ -629,6 +633,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Codex models a session was refused on are remembered here.
 	codex.SetStateDir(d.opt.DataDir)
 	d.link = sessionlink.New(d.store, d.log)
+	d.execLink = codexexec.New(d.store.DB(), d.log)
 	// Resolve the login-shell environment sessions are started with now, so
 	// the first one the user starts does not wait on their shell profile.
 	userenv.EnsureProcessLocale()
@@ -3032,6 +3037,7 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	in := codex.NewIngester(dirs, d.rec, d.log, 5*time.Second)
 	in.Link = d.link
 	in.OnTurnDone = d.endDone.codexDone
+	in.OnExec = d.execLink.Observe
 	d.cxIn = in
 	go func() {
 		if err := in.Run(ctx); err != nil && ctx.Err() == nil {

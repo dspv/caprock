@@ -351,7 +351,18 @@ export function toMessages(events: readonly Event[], opts: { ended?: boolean } =
     results.set(use, { text: resultText(p.tool_response), failed: p.is_error === true, exitCode })
   })
   const out: ChatMessage[] = []
+  // The prompts of the turn so far, spacing folded: a message Claude Code
+  // took into the running turn is recorded as a queued_command attachment
+  // (`queued: true`), and a version that ran its UserPromptSubmit hook at
+  // the Enter recorded the same words already — one message, shown once.
+  let turnPrompts = new Set<string>()
   events.forEach((e, k) => {
+    if (isStop(e)) turnPrompts = new Set()
+    if (isPrompt(e)) {
+      const words = textOf(e).replace(/\s+/g, ' ').trim()
+      if (payloadOf(e).queued === true && turnPrompts.has(words)) return
+      turnPrompts.add(words)
+    }
     if (!isMessageEvent(e)) return
     if (e.kind === 'tool.pre') {
       const p = payloadOf(e)

@@ -859,7 +859,16 @@ type BrainConfig struct {
 	// 2026-11-29): at night, on an idle machine, from what the day's reads
 	// left of the daily limit. nil (never chosen) is on.
 	Names *bool `json:"names,omitempty"`
+	// ReadOlder lets the reads go on past the recent window
+	// (brain.RecentWindow) to the older unread sessions in reach, newest
+	// first, within the same daily limit (ADR-063, amended 2026-12-01). nil
+	// (never chosen) is off: only sessions that ended in the window are read.
+	ReadOlder *bool `json:"read_older,omitempty"`
 }
 
 // NamesOn reports whether the names backfill may run (on unless turned off).
 func (b BrainConfig) NamesOn() bool { return b.Names == nil || *b.Names }
+
+// ReadOlderOn reports whether sessions older than the recent window are read
+// too (off unless turned on).
+func (b BrainConfig) ReadOlderOn() bool { return b.ReadOlder != nil && *b.ReadOlder }

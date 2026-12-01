@@ -1,0 +1,118 @@
+package codex
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+const (
+	execDoneFixture   = "../../testdata/codex/rollout-exec-done.jsonl"
+	execFailedFixture = "../../testdata/codex/rollout-exec-failed.jsonl"
+)
+
+// A `codex exec` run's file says how it ended (ADR-121): done with a final
+// answer; failed after an error with no answer.
+func TestExecRunEnd(t *testing.T) {
+	t.Parallel()
+	done, err := ParseFile(execDoneFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !IsExec(done.Originator) || IsTUI(done.Originator) {
+		t.Fatalf("originator %q", done.Originator)
+	}
+	if done.End.Outcome != RunDone || !done.End.At.Equal(time.Date(2026, 12, 1, 10, 43, 4, 0, time.UTC)) {
+		t.Fatalf("done: %+v", done.End)
+	}
+	if done.FirstPrompt != "Translate in/chunk-01.md into Portuguese and write out/chunk-01.md" {
+		t.Fatalf("prompt %q", done.FirstPrompt)
+	}
+	if !done.LastAt.Equal(done.End.At) {
+		t.Fatalf("last %v", done.LastAt)
+	}
+	failed, err := ParseFile(execFailedFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed.End.Outcome != RunFailed {
+		t.Fatalf("failed: %+v", failed.End)
+	}
+
+	// Cut before its task_complete, a run is still running.
+	b, err := os.ReadFile(execDoneFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	p := filepath.Join(t.TempDir(), "rollout-running.jsonl")
+	if err := os.WriteFile(p, bytes.Join(lines[:7], nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	running, err := ParseFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if running.End.Outcome != "" {
+		t.Fatalf("running: %+v", running.End)
+	}
+
+	// An aborted request, or one completed with no answer, failed.
+	for name, tail := range map[string]string{
+		"aborted":   `{"timestamp":"2026-12-01T10:44:00Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"t1"}}`,
+		"no answer": `{"timestamp":"2026-12-01T10:44:00Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t1"}}`,
+	} {
+		q := filepath.Join(t.TempDir(), "rollout-"+name+".jsonl")
+		body := append(bytes.Join(lines[:4], nil), []byte(tail+"\n")...)
+		if err := os.WriteFile(q, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ParseFile(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.End.Outcome != RunFailed {
+			t.Fatalf("%s: %+v", name, s.End)
+		}
+	}
+}
+
+// The importer tells OnExec about every read of an exec run's file, read
+// incrementally too, and about nothing else.
+func TestIngestTellsExecRuns(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var got []ExecRun
+	h.in.OnExec = func(_ context.Context, r ExecRun) { got = append(got, r) }
+
+	b, err := os.ReadFile(execDoneFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	sub := filepath.Join(h.dir, "2026", "12", "01")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(sub, "rollout-exec.jsonl")
+	if err := os.WriteFile(p, bytes.Join(lines[:7], nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.putFile(chatFixture, "rollout-chat.jsonl") // a TUI session: not told
+	h.poll()
+	if len(got) != 1 || got[0].SessionID != "01a230c0-0000-7000-8000-000000000001" || got[0].End.Outcome != "" ||
+		got[0].Cwd != "/Users/dev/site/.work/w1" || got[0].Prompt == "" {
+		t.Fatalf("first read: %+v", got)
+	}
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A different size is enough for the importer to read it again.
+	h.poll()
+	if len(got) != 2 || got[1].End.Outcome != RunDone || got[1].Prompt != got[0].Prompt || !got[1].StartedAt.Equal(got[0].StartedAt) {
+		t.Fatalf("second read: %+v", got)
+	}
+}

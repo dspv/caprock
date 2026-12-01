@@ -14,7 +14,7 @@
  *
  * With PHONE_QUEUE_SHOTS set to a folder, the states are saved there.
  */
-import { mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { devices, type Browser, type Page } from '@playwright/test'
 import { expect, stopAgent, test } from './fixtures'
@@ -197,6 +197,85 @@ for (const size of SIZES) {
     }
   })
 }
+
+// The two gaps #1191 left (2026-12-01): a message Claude Code takes into the
+// running turn is recorded only as a queued_command attachment in the
+// transcript — no user line, maybe no hook — and the bubble used to vanish 15 s
+// after the Stop with nothing in its place; one no record ever carries now
+// ends as a clear state, read back from the daemon's database after a reload.
+test('taken in mid-turn, the transcript\'s record replaces the bubble; one never recorded ends as Sent — not shown in the transcript (390×844)', async ({ browser, stand }) => {
+  test.setTimeout(120_000)
+  const size = SIZES[0]
+  const { id, hook } = await startSession(stand, 'e2e phone mid-turn')
+  const cwd = stand.sessions[0]!.cwd
+  const dir = path.join(stand.dir, 'home', '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))
+  const transcript = path.join(dir, `${id}.jsonl`)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(transcript, '')
+  const line = { isSidechain: false, userType: 'external', entrypoint: 'cli', cwd, sessionId: id, version: '2.1.333' }
+  const write = (o: Record<string, unknown>) => appendFileSync(transcript, `${JSON.stringify({ ...line, timestamp: new Date().toISOString(), ...o })}\n`)
+  const ctx = await phone(browser, size)
+  try {
+    await hook({ hook_event_name: 'SessionStart', source: 'startup', transcript_path: transcript })
+    // The hook first, then the transcript's line, as Claude Code writes them:
+    // both are keyed prompt:p1, and the first stored is the one kept.
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Refactor the parser', prompt_id: 'p1', transcript_path: transcript })
+    write({ type: 'user', uuid: 'u-1', parentUuid: null, promptId: 'p1', message: { role: 'user', content: 'Refactor the parser' } })
+    const page = await ctx.newPage()
+    await page.addInitScript(() => { localStorage.setItem('caprock.phone.installHint', '1') })
+    await page.goto(`${stand.pageURL}/#/session/${encodeURIComponent(id)}?tab=chat`)
+    const log = page.getByRole('log')
+    await expect(log.getByText('Refactor the parser')).toBeVisible({ timeout: 20_000 })
+    const field = page.getByRole('textbox', { name: 'Type to the session' })
+    const out = log.locator('[data-outgoing]')
+    // The daemon reads the turn from the hooks it has stored: wait until it
+    // reads what the spec posted before a send depends on it.
+    const waitingIs = (w: string) => expect.poll(async () => ((await (await fetch(`${stand.daemonURL}/v1/agents/${id}/queue`)).json()) as { waiting: string }).waiting, { timeout: 20_000 }).toBe(w)
+
+    // Held by the daemon, then typed in at the Stop: Claude Code is in a
+    // turn the hooks did not show, and takes it into that turn.
+    await waitingIs('turn')
+    await field.click()
+    await field.fill('also check the logs')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(log.locator('[data-queued-id]')).toContainText('also check the logs', { timeout: 5000 })
+    await hook({ hook_event_name: 'Stop', transcript_path: transcript })
+    await expect(out).toContainText('also check the logs')
+    write({ type: 'queue-operation', operation: 'enqueue', content: 'also check the logs' })
+    write({ type: 'queue-operation', operation: 'dequeue' })
+    write({ type: 'attachment', uuid: 'at-1', parentUuid: 'u-1', attachment: { type: 'queued_command', prompt: 'also check the logs', source_uuid: 'q-1', commandMode: 'prompt', origin: { kind: 'human' } } })
+    // The record is the message now, once; the bubble gave way to it.
+    await expect(out).toHaveCount(0, { timeout: 30_000 })
+    await expect(log.getByText('also check the logs')).toHaveCount(1)
+    await hook({ hook_event_name: 'Stop', transcript_path: transcript })
+
+    // Typed in at the prompt, and its turn ends with no record of it at all.
+    await waitingIs('')
+    await field.click()
+    await field.fill('and bump the version')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(out).toContainText('and bump the version')
+    await hook({ hook_event_name: 'Stop', transcript_path: transcript })
+    const lost = log.locator('[data-outgoing="unrecorded"]')
+    await expect(lost).toContainText('Sent — not shown in the transcript', { timeout: 30_000 })
+    await shot(page, `unrecorded-${size.width}.png`)
+    // Kept by the daemon: a reload draws it again, the same way.
+    await page.reload()
+    await expect(log.getByText('Refactor the parser')).toBeVisible({ timeout: 20_000 })
+    await expect(lost).toContainText('and bump the version')
+    await expect(lost).toContainText('Sent — not shown in the transcript')
+    // Dismiss puts it away, for a reload too.
+    await lost.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(out).toHaveCount(0)
+    await page.reload()
+    await expect(log.getByText('Refactor the parser')).toBeVisible({ timeout: 20_000 })
+    await expect(out).toHaveCount(0)
+    expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(size.width)
+  } finally {
+    await ctx.close()
+    await stopAgent(stand.daemonURL, id)
+  }
+})
 
 test('the queued and failed bubbles in the dark (390×844)', async ({ browser, stand }) => {
   test.skip(!shots, 'pictures only: PHONE_QUEUE_SHOTS')

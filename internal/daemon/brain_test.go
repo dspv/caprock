@@ -96,8 +96,48 @@ func TestBrainReaderSettingsAreKept(t *testing.T) {
 	if held["cursor"] != "sonnet-4" {
 		t.Error("a config handed out before was written under its reader")
 	}
+	if c.ReadOlderOn() {
+		t.Error("older sessions are read only once asked for")
+	}
+	yes, no := true, false
+	if err := b.Configure(ctx, api.BrainSettings{ReadOlder: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, err := config.Load(d.opt.DataDir); err != nil || !loaded.Brain.ReadOlderOn() {
+		t.Errorf("read_older not kept: %+v %v", loaded.Brain, err)
+	}
+	if err := b.Configure(ctx, api.BrainSettings{ReadOlder: &no}); err != nil || d.config().Brain.ReadOlderOn() {
+		t.Errorf("read_older not turned off: %v", err)
+	}
 	loaded, err := config.Load(d.opt.DataDir)
 	if err != nil || loaded.Brain.Models["codex"] != "gpt-5-mini" || loaded.Brain.DailyReads != 60 {
 		t.Errorf("saved: %+v %v", loaded.Brain, err)
+	}
+}
+
+// A backfill within the recent window leaves the older sessions unread;
+// one asked for past it, after its estimate, is the opt-in to them too
+// (ADR-063, amended 2026-12-01).
+func TestBrainBackfillPastTheWindowReadsOlderToo(t *testing.T) {
+	d := &Daemon{log: quietLog(), store: memStore(t), bus: bus.New(), opt: Options{DataDir: t.TempDir()}}
+	eng := &brain.Engine{Store: d.store, Bus: d.bus, Log: d.log, Config: func() config.BrainConfig { return d.config().Brain }}
+	b := &brainAdapter{d: d, eng: eng}
+	ctx := context.Background()
+	yes := true
+	if err := b.Configure(ctx, api.BrainSettings{Auto: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	days := int(brain.RecentWindow / (24 * time.Hour))
+	if err := b.Backfill(ctx, days); err != nil {
+		t.Fatal(err)
+	}
+	if c := d.config().Brain; c.BackfillSince == 0 || c.ReadOlderOn() {
+		t.Fatalf("a backfill of the window: %+v", c)
+	}
+	if err := b.Backfill(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	if !d.config().Brain.ReadOlderOn() {
+		t.Error("30 days asked for, yet the older sessions are left")
 	}
 }

@@ -141,6 +141,43 @@ type Session struct {
 	// record). For a session a person started it equals ID; for a subagent it
 	// names the subagent, and its event keys carry it (see subagentKey).
 	ThreadID string
+	// FirstPrompt is the first message the person (or the program running
+	// `codex exec`) sent, kept on the header so a file read incrementally
+	// still knows it. A `codex exec` run's retry is a second run with the
+	// same one (ADR-121).
+	FirstPrompt string
+	// LastAt is the newest record's timestamp.
+	LastAt time.Time
+	// End is how the newest request ended, read for `codex exec` runs
+	// (ADR-121): zero while it runs.
+	End RunEnd
+}
+
+// Originator values a `codex exec` run writes: the non-interactive CLI a
+// script or another agent starts (ADR-121).
+const OriginatorExec = "codex_exec"
+
+// IsExec reports whether a rollout was written by `codex exec`.
+func IsExec(originator string) bool { return originator == OriginatorExec }
+
+// Run outcomes (RunEnd.Outcome).
+const (
+	// RunDone is a request Codex completed with a final answer: its
+	// `task_complete` carries a `last_agent_message`, or the request wrote
+	// prose.
+	RunDone = "done"
+	// RunFailed is a request that ended without one: a `turn_aborted`, an
+	// `error` event, or a `task_complete` with no answer at all.
+	RunFailed = "failed"
+)
+
+// RunEnd is how the newest request in a file ended.
+type RunEnd struct {
+	// Outcome is RunDone or RunFailed; "" while the request runs or before
+	// one started.
+	Outcome string
+	// At is the record that ended it.
+	At time.Time
 }
 
 // Turn is one assistant turn's token usage, already reduced to a delta.
@@ -351,6 +388,9 @@ type eventKind struct {
 	// field of another shape on any other kind would fail the whole record.
 	Message json.RawMessage `json:"message"`
 	Item    json.RawMessage `json:"item"`
+	// LastAgentMessage is a `task_complete`'s final answer (null when the
+	// request ended without one), decoded only for that kind.
+	LastAgentMessage json.RawMessage `json:"last_agent_message"`
 }
 
 // userItem is the part of an `item_completed` item read here: a `UserMessage`
