@@ -719,8 +719,16 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
   // the others (2026-11-30), so a one-pixel spread is the same column. The
   // fold's chevron is measured once its 150 ms turn has ended: mid-turn a
   // rotated square's box is wider, its left edge 2px out (CI, 2026-11-30).
-  await expect.poll(() => sec.evaluate((s) => s.querySelector('[data-release-notes-toggle] svg')!.getAnimations().length)).toBe(0)
-  const xs = await sec.evaluate((s) => [s.querySelector('[data-release-notes-toggle] svg')!, ...s.querySelectorAll('[data-release-kind] > button > svg')].map((e) => e.getBoundingClientRect().left))
+  // "No animations" alone let a measure through mid-turn three times on a
+  // loaded runner, so the end is read from the geometry itself: a 12 px
+  // square's box is 12 px wide only at a quarter turn, and wider at any
+  // angle between.
+  const chevrons = () => sec.evaluate((s) => [s.querySelector('[data-release-notes-toggle] svg')!, ...s.querySelectorAll('[data-release-kind] > button > svg')].map((e) => {
+    const b = e.getBoundingClientRect()
+    return { left: b.left, w: b.width, still: e.getAnimations().length === 0 }
+  }))
+  await expect.poll(async () => (await chevrons()).every((c) => c.still && Math.abs(c.w - 12) < 0.05)).toBe(true)
+  const xs = (await chevrons()).map((c) => c.left)
   expect(Math.max(...xs) - Math.min(...xs), `chevrons at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
   await toggle.blur()
   await shoot('notes-open')

@@ -38,8 +38,9 @@ test('an agent typed into a shell: its cockpit in the inspector, named in the cl
   let fake = 0
 
   await app.open()
-  // Its ready line is gone from alpha's screen once redraw.spec.ts has run
-  // (CI, 2026-11-20): opened by its row then, as the other specs after it do.
+  // Its ready line could be gone from alpha's screen when redraw.spec.ts
+  // drove alpha (CI, 2026-11-20; it runs its own sessions since 2026-12-01):
+  // opened by its row then, as the other specs after it do.
   await app.openSession('alpha').catch(async () => { await app.row(stand.sessions[0]!.name).first().click() })
   const before = new Set((await shells()).map((s) => s.id))
   await app.chord('t')
