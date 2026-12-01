@@ -414,6 +414,16 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   Caprock omits an absent or ended five-hour window and drops an implausible
   one; a live 0% window with a plausible reset would still be drawn. Decided
   by: one status-line payload from an Ultra account, read on a real session.
+- `OQ-37` — **How much does a Team seat allow in a week?** The Team plan has
+  two seats, Standard and Premium. Anthropic publishes the per-session
+  allowance as a multiple of Pro (1.25x for Standard, 6.25x for Premium;
+  https://support.claude.com/en/articles/12004354, updated 2026-10-16, and
+  https://support.claude.com/en/articles/11845131, updated 2026-10-30, both
+  read 2026-12-01) and says weekly limits exist, but not the weekly
+  multiple. Caprock shows no multiple for either seat: the status line's
+  `five_hour` and `seven_day` percentages (sent for Team, measured
+  2026-12-01) are the only usage figures it draws. Decided by: Anthropic
+  publishing the weekly figure, with a source and a date.
 - `OQ-24` — **What may an iOS push carry?** Push on iOS goes through APNs
   and through a Caprock sender that holds the APNs key (ADR-083), so under
   rule 4 nothing readable may be in it. Two ways, not yet decided:

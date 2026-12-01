@@ -7,7 +7,7 @@
  * click from being changed, and it is stored locally like everything else.
  *
  * The distinction that matters is not Pro-vs-Max but **flat vs metered**:
- *  - flat (Pro / Max / a Team seat): usage priced at API list is an
+ *  - flat (Pro / Max / Ultra / a Team seat): usage priced at API list is an
  *    *equivalent*, and comparing it to the fee says something real.
  *  - metered (API key, Bedrock, Vertex, Enterprise usage at API rates): the
  *    API-list figure IS roughly the bill. Framing it as a saving would be a
@@ -18,7 +18,6 @@ import { api, type Settings, type Subscription } from '@/lib/api'
 import { fmtUSD } from '@/lib/format'
 
 /** The common flat plans, as published by Anthropic (claude.com/pricing, read
- *  2026-10-03: a Team standard seat is $25 billed monthly, $20 annually; read
  *  2026-11-03: Max $100, Ultra $200). Max was "Max 5×" and Ultra "Max 20×"
  *  until the end of October 2026; a plan stored under an old name is read
  *  back under the new one (config.CurrentPlanLabel). The user can type any
@@ -27,7 +26,13 @@ export const PLAN_PRESETS: readonly { label: string; kind: 'flat' | 'metered'; u
   { label: 'Pro', kind: 'flat', usd: 20, note: '$20/mo' },
   { label: 'Max', kind: 'flat', usd: 100, note: '$100/mo' },
   { label: 'Ultra', kind: 'flat', usd: 200, note: '$200/mo' },
-  { label: 'Team seat', kind: 'flat', usd: 25, note: '$25/seat/mo' },
+  // The Team plan's two seats (claude.com/pricing and support.claude.com
+  // 9266767, read 2026-12-01; US prices, before tax): Standard $25 per member
+  // a month billed monthly, $20 billed annually; Premium $125 monthly, $100
+  // annually. Claude Code is in both. Caprock's picker wrote "Team seat" at
+  // $25 until then; that reads back as Team Standard.
+  { label: 'Team Standard', kind: 'flat', usd: 25, note: '$25/mo · $20/mo yearly' },
+  { label: 'Team Premium', kind: 'flat', usd: 125, note: '$125/mo · $100/mo yearly' },
   { label: 'API / Bedrock', kind: 'metered', usd: 0, note: 'billed per token' },
 ]
 

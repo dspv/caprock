@@ -34,6 +34,8 @@ describe('plan limits in plain words', () => {
   it('names the plan the user picked, and never guesses one', () => {
     expect(planName({ plan_kind: 'flat', plan_label: 'Max' } as Settings)).toBe('Claude Max')
     expect(planName({ plan_kind: 'flat', plan_label: 'Ultra' } as Settings)).toBe('Claude Ultra')
+    expect(planName({ plan_kind: 'flat', plan_label: 'Team Premium' } as Settings)).toBe('Claude Team Premium')
+    expect(planName({ plan_kind: 'flat', plan_label: 'Team Standard' } as Settings)).toBe('Claude Team Standard')
     expect(planName({ plan_kind: 'metered', plan_label: 'API / Bedrock' } as Settings)).toBe('Claude Code')
     expect(planName(undefined)).toBe('Claude Code')
   })

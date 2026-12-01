@@ -79,6 +79,19 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-01 — the Team plan's two seats (next release)
+
+The plan picker's single *Team seat* ($25) is two presets, *Team Standard*
+($25 a month, $20 billed annually) and *Team Premium* ($125, $100 annually),
+from claude.com/pricing and the help centre, read 2026-12-01; Claude Code is
+in both. A *Team seat* at $25 stored before reads back as *Team Standard*.
+The plan question under a hero cost has a fifth choice, *Team*, that opens
+the two seats; Plan limits' heading names a Team plan (*Claude Team
+Premium*); Settings search finds Plan by *team* and *seat*. A Team seat's
+status line sends `five_hour` and `seven_day` (measured 2026-12-01). The
+weekly allowance of either seat is unpublished, so no multiple is shown
+(`OQ-37`).
+
 ### 2026-12-01 — 0.209.0: move a conversation to another subscription, 2nd Brain conflicts, Caprock Teams, Codex workers
 
 A minor release. The inspector names the session's subscription beside its

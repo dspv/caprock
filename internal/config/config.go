@@ -96,19 +96,19 @@ type Config struct {
 	// Billing describes how the user actually pays for Claude Code, so the
 	// dashboard can say something true about what their usage is worth.
 	//
-	// Caprock cannot detect this and never guesses: Claude Code does not report
+	// Caprock never guesses: Claude Code's status line does not report
 	// the plan, and inferring one from usage would be an invented number
 	// (engineering rule 6). The user states it; we store it locally.
 	//
 	// PlanKind is one of:
 	//   ""           not stated — no comparison is shown
-	//   "flat"       a flat subscription (Pro/Max/Team seat): usage priced at
+	//   "flat"       a flat subscription (Pro/Max/Ultra/Team): usage priced at
 	//                API list is an equivalent, and comparing it to the fee is
 	//                meaningful
 	//   "metered"    API key, Bedrock, Vertex, or Enterprise usage billed at
 	//                API rates: the API-list figure IS approximately the bill,
 	//                so it must never be framed as a saving
-	// PlanLabel is the user's own words for the plan ("Max", "Team seat").
+	// PlanLabel is the user's own words for the plan ("Max", "Team Premium").
 	// PlanUSDPerMonth is what they pay per month for one seat; 0 = not stated.
 	// UpdateChecks enables the one outbound call Caprock makes: asking GitHub
 	// for the latest release tag. Off by default and asked for once — see

@@ -1,0 +1,128 @@
+"""Tests for scripts/rerun-no-runner.sh against recorded jobs-API answers.
+
+    python3 -m unittest discover -s scripts -p 'test_*.py'   (make test-scripts)
+
+The fixtures in testdata/rerun-no-runner/ are `gh api --paginate
+repos/dspv/caprock/actions/runs/{id}/attempts/1/jobs?per_page=100`, saved on
+2026-12-01:
+
+- macos-no-runner.json: run 46745510265, only `pty spike (macos-latest)`
+  cancelled with zero steps after 15 minutes waiting.
+- macos-no-runner-two-jobs.json: run 46736408604, `go (macos-latest)` and
+  `pty spike (macos-latest)` the same way.
+- real-failure.json: run 46697422827, two macOS jobs without a runner plus
+  `go test rest (windows-latest)` failed after 17 steps (and `ci verdict`).
+- windows-no-runner.json: macos-no-runner.json with the cancelled job renamed
+  `go test rest (windows-latest)` and labelled `windows-latest` (made with jq;
+  GitHub has not starved a Windows job in the period recorded).
+"""
+
+import os
+import pathlib
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+SCRIPT = HERE / "rerun-no-runner.sh"
+FIXTURES = HERE.parent / "testdata" / "rerun-no-runner"
+
+BASH = shutil.which("bash")
+JQ = shutil.which("jq")
+
+
+def decide(fixture, attempt, **env):
+    path = fixture if os.path.isabs(str(fixture)) else FIXTURES / fixture
+    run_env = dict(os.environ)
+    run_env.pop("RERUN_MAX_ATTEMPT", None)
+    run_env.pop("RERUN_MIN_WAIT", None)
+    run_env.update({k: str(v) for k, v in env.items()})
+    p = subprocess.run([BASH, str(SCRIPT), str(path), str(attempt)],
+                       capture_output=True, text=True, env=run_env, check=False)
+    return p.returncode, p.stdout
+
+
+@unittest.skipUnless(BASH and JQ, "needs bash and jq")
+class RerunNoRunnerTest(unittest.TestCase):
+    def assertDecision(self, out, want):
+        self.assertEqual(out.splitlines()[0], "decision=" + want, out)
+
+    def test_macos_without_a_runner_is_rerun(self):
+        code, out = decide("macos-no-runner.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "rerun")
+        self.assertIn("pty spike (macos-latest) (cancelled, 0 steps, waited 902s)", out)
+        self.assertNotIn("keep the run red", out)
+
+    def test_two_macos_jobs_without_a_runner_are_rerun(self):
+        code, out = decide("macos-no-runner-two-jobs.json", 2)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "rerun")
+        self.assertIn("go (macos-latest)", out)
+        self.assertIn("attempt 3", out)
+
+    def test_a_real_failure_is_never_rerun(self):
+        code, out = decide("real-failure.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("go test rest (windows-latest) (failure, 17 steps, not macOS)", out)
+        self.assertIn("stays red", out)
+
+    def test_attempt_three_is_not_rerun(self):
+        code, out = decide("macos-no-runner.json", 3)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("already re-run 2 times", out)
+
+    def test_windows_without_a_runner_is_not_excused(self):
+        # CLAUDE.md rule 2: a Windows job is never excused.
+        code, out = decide("windows-no-runner.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("go test rest (windows-latest) (cancelled, 0 steps, not macOS)", out)
+
+    def test_a_short_wait_is_someone_cancelling(self):
+        code, out = decide("macos-no-runner.json", 1, RERUN_MIN_WAIT=3600)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("more likely cancelled by someone", out)
+
+    def test_pages_concatenated_by_paginate(self):
+        # `gh api --paginate` writes one JSON object a page, back to back.
+        with tempfile.TemporaryDirectory() as d:
+            both = pathlib.Path(d) / "pages.json"
+            both.write_text((FIXTURES / "real-failure.json").read_text(encoding="utf-8")
+                            + "\n"
+                            + (FIXTURES / "macos-no-runner.json").read_text(encoding="utf-8"),
+                            encoding="utf-8")
+            code, out = decide(both, 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+
+    def test_a_green_run_has_nothing_to_rerun(self):
+        with tempfile.TemporaryDirectory() as d:
+            green = pathlib.Path(d) / "green.json"
+            green.write_text('{"total_count":1,"jobs":[{"name":"ui","conclusion":"success",'
+                             '"steps":[{"name":"x"}],"labels":["ubuntu-latest"]}]}',
+                             encoding="utf-8")
+            code, out = decide(green, 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("nothing to re-run", out)
+
+    def test_unreadable_input_decides_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = pathlib.Path(d) / "bad.json"
+            bad.write_text("not json", encoding="utf-8")
+            code, out = decide(bad, 1)
+        self.assertEqual(code, 2)
+        self.assertNotIn("decision=rerun", out)
+
+    def test_usage(self):
+        code, _ = decide("macos-no-runner.json", "x")
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

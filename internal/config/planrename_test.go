@@ -21,6 +21,12 @@ func TestCurrentPlanLabel(t *testing.T) {
 		{"metered", "Max 20×", 200, "Max 20×"},
 		{"flat", "Pro", 20, "Pro"},
 		{"flat", "Ultra", 200, "Ultra"},
+		// The picker's one "Team seat" preset became Team Standard and Team
+		// Premium (2026-12-01); $25 was the Standard seat billed monthly.
+		{"flat", "Team seat", 25, "Team Standard"},
+		{"flat", "Team seat", 20, "Team seat"}, // an annual price the user typed: their words
+		{"metered", "Team seat", 25, "Team seat"},
+		{"flat", "Team Premium", 125, "Team Premium"},
 		{"", "", 0, ""},
 	}
 	for _, c := range cases {
@@ -36,7 +42,8 @@ func TestLoadRenamesOldPlanPresets(t *testing.T) {
 	  "subscriptions":[
 	    {"id":"work","label":"Work","agent":"claude","plan":{"kind":"flat","label":"Max 5×","usd_per_month":100}},
 	    {"id":"home","label":"Home","agent":"claude","plan":{"kind":"flat","label":"My Max 20×","usd_per_month":200}},
-	    {"id":"none","label":"None","agent":"claude"}
+	    {"id":"none","label":"None","agent":"claude"},
+	    {"id":"team","label":"Team","agent":"claude","plan":{"kind":"flat","label":"Team seat","usd_per_month":25}}
 	  ]}`
 	if err := os.WriteFile(ConfigPath(dir), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -56,5 +63,8 @@ func TestLoadRenamesOldPlanPresets(t *testing.T) {
 	}
 	if cfg.Subscriptions[2].Plan != nil {
 		t.Errorf("a subscription with no plan gained one: %+v", cfg.Subscriptions[2].Plan)
+	}
+	if got := cfg.Subscriptions[3].Plan; got.Label != "Team Standard" || got.USDPerMonth != 25 {
+		t.Errorf("team plan = %q at %v, want Team Standard at 25", got.Label, got.USDPerMonth)
 	}
 }
