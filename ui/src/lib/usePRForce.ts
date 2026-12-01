@@ -244,8 +244,8 @@ export function usePRForce(o: PRForceOptions) {
         } else {
           const req: SpawnRequest = plan.wt ? { cwd: plan.wt.path, prompt: text } : { cwd: root, worktree: fixWorktreeName(p.number), worktree_pr: p.number, prompt: text }
           const to = (await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)) || undefined
-          setProgress(p.number, { ...base, text: 'Sent to a new agent', to, name: 'a new agent' })
-          onToast?.(`#${p.number}: started an agent to ${kind === 'conflict' ? 'resolve the conflict' : 'fix the CI'}`)
+          setProgress(p.number, { ...base, text: 'agent fixing…', to, name: 'a new agent' })
+          onToast?.(`Started an agent on #${p.number}`)
         }
       }
       onDone()

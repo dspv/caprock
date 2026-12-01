@@ -8,7 +8,7 @@
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type SessionPRLive, type SessionSummary } from './api'
+import { api, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { forgetAppSends, onAppSend, originOf, type AppSendEvent } from './appSend'
 import type { PullRequest } from './github'
 import { forgetPRProgress, usePRForce, type PRForceOptions } from './usePRForce'
@@ -52,6 +52,18 @@ describe('usePRForce: where a fix goes', () => {
     expect(send).not.toHaveBeenCalled()
     expect(result.current.failedOf(1201)).toBe('Fix conflict with agent: An agent cannot be started from here.')
     expect(onToast).toHaveBeenCalledWith('Fix conflict with agent: An agent cannot be started from here.')
+  })
+
+  it('no session to ask: starts one agent and says so, "Started an agent on #N"', async () => {
+    const send = vi.spyOn(api, 'queueSend')
+    const onStartAgent = vi.fn(async (_req: SpawnRequest, _title: string) => 'new-1')
+    const { result, onToast } = kitWith({ why: 'Caprock did not start this session, so it never types into it.', onStartAgent })
+    await act(async () => { await result.current.force(pr(), 'conflict') })
+    expect(send).not.toHaveBeenCalled()
+    expect(onStartAgent).toHaveBeenCalledTimes(1)
+    expect(onStartAgent.mock.calls[0]![0]).toMatchObject({ worktree: 'pr-1201-fix', worktree_pr: 1201 })
+    expect(onToast).toHaveBeenCalledWith('Started an agent on #1201')
+    expect(result.current.standing(pr(), [], Date.now())?.text).toBe('agent fixing…')
   })
 
   it('a refused send says why in the row', async () => {
