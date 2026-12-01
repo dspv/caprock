@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 0
+const Minor = 1
 
 // Paths, under the server's base URL.
 const (
@@ -29,6 +29,7 @@ const (
 	PathEnrol  = "/team/v1/enrol"
 	PathReport = "/team/v1/report"
 	PathLeave  = "/team/v1/leave"
+	PathRules  = "/team/v1/rules" // minor 1: team rules come down
 )
 
 // Features a server may announce in Hello. A laptop shows and uses only what
@@ -36,7 +37,7 @@ const (
 const (
 	FeatureUsage     = "usage"     // POST /team/v1/report
 	FeatureLeave     = "leave"     // POST /team/v1/leave deletes this machine's rows
-	FeatureRules     = "rules"     // team rules come down (not in contract 1.0)
+	FeatureRules     = "rules"     // GET /team/v1/rules (contract 1.1)
 	FeatureMemories  = "memories"  // approved team memories come down (not in 1.0)
 	FeatureProposals = "proposals" // a memory may be proposed on a click (not in 1.0)
 )
@@ -164,3 +165,31 @@ const (
 
 // MaxBuckets is the most buckets one report may carry; a laptop pages above it.
 const MaxBuckets = 500
+
+// RulesResponse is GET /team/v1/rules, Authorization: Bearer <machine secret>
+// (contract 1.1). The server answers 304 when If-None-Match carries the
+// current Version. Rules come down; nothing about them goes up.
+type RulesResponse struct {
+	Version string `json:"version"` // changes whenever any rule changes
+	Rules   []Rule `json:"rules"`
+}
+
+// Rule is one team rule: text an agent is given at session start, in the
+// repositories its scope names (all of the team's when Repos is empty).
+type Rule struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Text      string   `json:"text"`
+	Repos     []string `json:"repos,omitempty"` // repository web URLs; empty: every repository
+	Author    string   `json:"author,omitempty"`
+	Revision  int      `json:"revision"`   // grows with each edit of this rule
+	UpdatedAt int64    `json:"updated_at"` // unix ms
+}
+
+// Limits a laptop enforces on what comes down, whatever the server sends.
+const (
+	MaxRules         = 200
+	MaxRuleTitle     = 120
+	MaxRuleText      = 4000
+	MaxRuleRepoCount = 50
+)
