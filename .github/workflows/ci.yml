@@ -760,8 +760,11 @@ jobs:
   # when any failed. One exception: a macOS job GitHub never gave a runner
   # (cancelled with no step run: "not acquired by Runner of type hosted even
   # after multiple attempts") is a warning here, not a failure, because it
-  # says nothing about the code. The job itself still shows as cancelled and
-  # the run's own conclusion follows it; this check is what a merge waits
+  # says nothing about the code. It reads the jobs API's `conclusion`
+  # ("cancelled") and step count (0), never `gh pr checks`' text, which
+  # calls the same job "fail" (PR #1209's run 46678290480, 2026-12-01). The
+  # job itself still shows as cancelled or failed and the run's own
+  # conclusion follows it; this check is what a merge waits
   # on, and what branch protection should require if it is ever turned on
   # (one name that always reports, rather than matrix legs that may be
   # skipped). A Windows or Linux job cancelled the same way still fails it.

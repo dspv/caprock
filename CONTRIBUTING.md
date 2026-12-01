@@ -79,7 +79,7 @@ Go file, a Go file that says `darwin`, the PTY layer, `go.mod`, the build or
 the app (the list is in `.ai/10-infrastructure.md` § CI); `master`, the nightly
 run and a run by hand always run them. `ci verdict` is the check that says
 whether a run is green: a macOS job GitHub never found a runner for shows as
-cancelled but does not fail it.
+cancelled (`fail` in `gh pr checks`) but does not fail it.
 A pull request that touches only `CHANGELOG.md`, `changes/` or `.ai/` docs (bar
 `.ai/07-orchestrator.md`, which a test reads) — a release pull request —
 skips every code job and runs the docs checks alone.
