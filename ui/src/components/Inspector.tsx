@@ -27,7 +27,6 @@ import { agentName } from './Projects'
 import { PermissionPrompt } from './PermissionPrompt'
 import { StatusDot } from './ProjectRow'
 import { SubscriptionTag } from './SubscriptionPicker'
-import { RelayMenu } from './RelayDialog'
 import { branchLabel } from '@/lib/sessionLabels'
 import { dotOf, sessionTitle } from '@/lib/sidebar'
 import { isQuickChat } from '@/lib/quickchat'
@@ -165,17 +164,14 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
                 Runs in {shell.name} <span className="text-fg-faint">· started at its prompt</span>
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
-              {/* A running session never changes account; with more than one,
-                * a new session on another picks the work up (ADR-048). */}
-              {s.cwd && <RelayMenu sessionID={sessionId} agent={s.agent} subscription={s.subscription} accountsOnly />}
-              {onCompare && s.attempts && s.attempts > 1 && (
-                <p className="text-[12px] text-fg-muted">
-                  Attempt {s.attempt} of {s.attempts} ·{' '}
-                  <button type="button" onClick={onCompare} className="text-accent underline-offset-2 hover:underline">Compare</button>
-                </p>
-              )}
-            </div>
+            {/* Continue on another account is the subscription's ▾ after the
+              * name, and Plan limits' rows (components/AccountSwitch). */}
+            {onCompare && s.attempts && s.attempts > 1 && (
+              <p className="text-[12px] text-fg-muted">
+                Attempt {s.attempt} of {s.attempts} ·{' '}
+                <button type="button" onClick={onCompare} className="text-accent underline-offset-2 hover:underline">Compare</button>
+              </p>
+            )}
             {showPrompt && <PermissionPrompt sessionId={sessionId} />}
           </>}
           hasPermission={hasPermission}

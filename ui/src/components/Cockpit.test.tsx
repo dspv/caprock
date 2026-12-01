@@ -45,6 +45,7 @@ vi.mock('@/lib/api', async (orig) => {
       compact: async (id: string) => { h.compacted.push(id); return { sent: true, queue: { session_id: id, messages: [], waiting: 'turn' } } },
       sessionCalls: async () => h.calls,
       subscriptions: async () => { if (!h.subs) throw new Error('no subscriptions'); return h.subs },
+      relayBrief: async (id: string) => ({ session_id: id, agent: 'claude', cwd: '/w', cwd_exists: true, prs: [], text: 'Carry on with the login bug.' }),
       overlap: async () => h.overlap,
       summary: async (range: string) => {
         h.summaryAsked.push(range)
@@ -178,7 +179,7 @@ describe('the agent cockpit', () => {
     const rows = within(plan).getAllByRole('listitem')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('data-current', 'true')
-    expect(rows[0]).toHaveTextContent(/Claude Code· this session59%/)
+    expect(rows[0]).toHaveTextContent(/Claude Codenow59%/)
     expect(within(plan).getByRole('link', { name: 'Open plan limits' })).toHaveAttribute('href', '#/cost?section=limits')
   })
 
@@ -208,6 +209,96 @@ describe('the agent cockpit', () => {
     expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
     expect(rows[2]).toHaveTextContent(/^Codex/)
     expect(rows[1]).toHaveAccessibleName(/7 days: 38 sessions/)
+  })
+
+  // Owner, 2026-12-01 (translated: "variant C, because I want to always see
+  // which subscription I'm on"): the subscription after the name, its ▾ the
+  // way onto another account; Plan limits' other Claude Code rows offer
+  // Continue here (variant 2). Both open the relay's dialog.
+  describe('the subscription after the name, and Continue here', () => {
+    const win = (window: 'five_hour' | 'seven_day', used: number) => ({ window, used_percentage: used, resets_at: Math.round(now / 1000) + 3600, observed_at: now })
+    const sub = (agent: 'claude' | 'codex', id: string, label: string, sessions: number) =>
+      ({ id, agent, label, default: id === 'default', dir: '', signed_in: true, login_command: '', windows: [win('five_hour', 38), win('seven_day', 21)], sessions_7d: sessions, cost_7d_usd: 0, running: 0 })
+    const twoClaude = () => ({
+      home: '/h',
+      agents: [
+        { agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [sub('claude', 'default', 'Dspv', 38), sub('claude', 'zen', 'Zen', 9)] },
+        { agent: 'codex', label: 'Codex', installed: true, subscriptions: [sub('codex', 'default', 'Own sign-in', 45)] },
+      ],
+    })
+    afterEach(() => { localStorage.removeItem('caprock.device.token') })
+
+    it('names the subscription after the title, and its ▾ lists the sign-ins with the current one ticked', async () => {
+      h.subs = twoClaude()
+      show(agent())
+      const head = document.querySelector('[data-hero-head]') as HTMLElement
+      const button = await within(head).findByRole('button', { name: /On Dspv/ })
+      expect(button).toHaveTextContent('· Dspv▾')
+      // In the title's group, after the title: the title ellipsizes, the name never.
+      const group = head.querySelector('[data-hero-title]')!
+      expect(group.firstElementChild?.tagName).toBe('H3')
+      expect(group.firstElementChild).toHaveClass('truncate')
+      expect(button).toHaveClass('shrink-0')
+      // No longer on the model chip, nor a row of its own.
+      expect(document.querySelector('[data-hero-model]')).not.toHaveTextContent('Dspv')
+      expect(screen.queryByRole('button', { name: /Continue on another account…/ })).toBeNull()
+      fireEvent.click(button)
+      const menu = screen.getByRole('menu', { name: 'Continue on another account' })
+      const items = within(menu).getAllByRole('menuitemradio')
+      expect(items.map((i) => i.textContent)).toEqual(['Zen62% left', 'Dspvnow✓'])
+      expect(items[1]).toHaveAttribute('aria-checked', 'true')
+      fireEvent.keyDown(menu, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.click(button)
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      expect(await screen.findByRole('dialog', { name: 'Continue in Claude Code · Zen' })).toBeInTheDocument()
+    })
+
+    it('offers Continue here on the other Claude Code row only, never Codex’s or its own', async () => {
+      h.subs = twoClaude()
+      show(agent({ subscription: 'zen' }))
+      const plan = await screen.findByRole('region', { name: 'Plan limits' })
+      await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
+      const rows = within(plan).getAllByRole('listitem')
+      expect(rows.map((r) => r.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'claude:default', 'codex:default'])
+      expect(rows[0]!.querySelector('[data-plan-now]')).toHaveTextContent('now')
+      expect(rows.map((r) => !!r.querySelector('[data-plan-continue]'))).toEqual([false, true, false])
+      // The percent stays, for when the row is not hovered or focused.
+      expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
+      const go = within(rows[1]!).getByRole('button', { name: 'Continue on Dspv' })
+      expect(go).toHaveTextContent('Continue here →')
+      fireEvent.click(go)
+      expect(await screen.findByRole('dialog', { name: 'Continue in Claude Code · Dspv' })).toBeInTheDocument()
+    })
+
+    it('offers nothing on a Codex session’s Claude rows', async () => {
+      h.subs = twoClaude()
+      show(agent({ agent: 'codex', model: 'gpt-5', model_display: 'GPT-5' }))
+      const plan = await screen.findByRole('region', { name: 'Plan limits' })
+      await waitFor(() => expect(within(plan).getAllByRole('listitem').length).toBeGreaterThan(1))
+      expect(plan.querySelector('[data-plan-continue]')).toBeNull()
+    })
+
+    it('on a paired device, the name without ▾ and no Continue here', async () => {
+      localStorage.setItem('caprock.device.token', 'tok')
+      h.subs = twoClaude()
+      show(agent())
+      const head = document.querySelector('[data-hero-head]') as HTMLElement
+      await waitFor(() => expect(head.querySelector('[data-hero-account]')).toHaveTextContent('· Dspv'))
+      expect(head.querySelector('[data-hero-account]')?.tagName).toBe('SPAN')
+      expect(head.querySelector('[data-hero-account]')).not.toHaveTextContent('▾')
+      const plan = await screen.findByRole('region', { name: 'Plan limits' })
+      await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
+      expect(plan.querySelector('[data-plan-continue]')).toBeNull()
+    })
+
+    it('says nothing after the name when the agent has one sign-in', async () => {
+      h.subs = { home: '/h', agents: [{ agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [sub('claude', 'default', 'Dspv', 38)] }] }
+      show(agent())
+      await screen.findByRole('region', { name: 'Plan limits' })
+      await waitFor(() => expect(within(screen.getByRole('region', { name: 'Plan limits' })).getAllByRole('listitem')).toHaveLength(1))
+      expect(document.querySelector('[data-hero-account]')).toBeNull()
+    })
   })
 
   it('switches each section between compact and full on its label, and remembers it', () => {
@@ -492,7 +583,7 @@ describe('the agent cockpit', () => {
       const head = document.querySelector('[data-hero-head]') as HTMLElement
       expect(within(head).getByRole('status')).toHaveTextContent('Working')
       expect(head.querySelector('[data-hero-mode]')).toBeInTheDocument()
-      expect(document.querySelector('[data-hero-started]')).toHaveTextContent('uptime 1h')
+      expect(document.querySelector('[data-hero-started]')).toHaveTextContent('Up 1h')
       const strip = await screen.findByRole('group', { name: 'Subagents' })
       expect(strip).toHaveAttribute('data-compact', 'true')
       expect(Array.from(strip.querySelectorAll('[data-chip-group]')).map((g) => g.querySelectorAll('button').length)).toEqual([5, 5, 5, 5, 3])
@@ -524,7 +615,7 @@ describe('the agent cockpit', () => {
       expect(within(document.querySelector<HTMLElement>('.cockpit-hero')!).queryByText('Claude Code')).toBeNull()
       expect(document.querySelector('[data-hero-model]')).toHaveTextContent('Opus 5.5')
       expect(document.querySelector('[data-hero-context] .text-warn')).toHaveTextContent('62%')
-      expect(document.querySelector('[data-hero-started]')).toHaveTextContent('uptime 6d')
+      expect(document.querySelector('[data-hero-started]')).toHaveTextContent('Up 6d')
       const grid = await screen.findByRole('group', { name: 'Subagents' })
       expect(grid.querySelectorAll('[data-matrix-face]')).toHaveLength(3)
       // No types, no "N subagents" words in the picture.

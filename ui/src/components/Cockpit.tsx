@@ -39,7 +39,7 @@ import { matrixRoom, subagentFace, useSubagentLook } from '@/lib/subagentfaces'
 import { useFaceDefault } from '@/lib/faces'
 import { PickableFace, SessionCharacter } from './SessionFace'
 import { AgentGlyph } from './AgentMarks'
-import { SubscriptionTag } from './SubscriptionPicker'
+import { HeroAccount, useAccountRelay } from './AccountSwitch'
 import { TodoBlock } from './SessionTodos'
 import { PermissionModeChip } from './PermissionModeChip'
 import { KindIcon } from './KindIcon'
@@ -172,6 +172,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const withPlans = hasSubscriptions(s.agent ?? 'claude')
   const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
   const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
+  const relay = useAccountRelay(sessionId, s, subsAll)
   const calls = useMemo(() => callsFromEvents(main), [main])
   const unpricedModels = useMemo(() => [...new Set(main.filter(isUnpricedTurn).map((e) => e.model ?? '').filter(Boolean))], [main])
   const figures = spendFigures(s, calls, unpricedModels)
@@ -207,7 +208,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} /> : null,
+    limits: limitRows.length > 0 ? <>{relay.dialog}<PlanLimitRows rows={limitRows} now={now} offers={relay.offers} onContinue={relay.start} /></> : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,
@@ -417,9 +418,14 @@ function useLeadWrapped(lead: RefObject<HTMLSpanElement | null>): boolean {
  * The top of the Agent panel: the session as a dense informer (owner,
  * 2026-10-29, translated: "the middle doesn't fit, and a lot of valuable
  * space is wasted there — it needs a super-efficient informer"; V2 of the
- * mockups). Nothing in it is cut: a row that does not fit wraps.
+ * mockups). Nothing in it is cut but a long name: a row that does not fit
+ * wraps.
  *
- * - **The name row**: the session's name, the project only when it is
+ * - **The name row**: the session's name, then its subscription, muted —
+ *   "caprock · Dspv ▾", a button opening Continue on another account
+ *   (AccountSwitch; owner, 2026-12-01, translated: "variant C, because I
+ *   want to always see which subscription I'm on"); the name ellipsizes
+ *   before the subscription is ever cut. Then the project only when it is
  *   not the name, and a branch off the default; at the right the state (dot
  *   and word, how long ago when idle) and the permission mode. In a narrow
  *   inspector the state moves under the name. In the chips and the strip the
@@ -440,8 +446,8 @@ function useLeadWrapped(lead: RefObject<HTMLSpanElement | null>): boolean {
  *   peak 4* beside them; or the strip, one line of faces and a sparkline.
  *   Nothing when the session had no subagent.
  * - **The configuration** as small chips: the model, its reasoning effort
- *   when a hook named one ("Opus 5.5 · high") and its account, how
- *   full the context is (a bar and the percent), when it started. What the
+ *   when a hook named one ("Opus 5.5 · high"), how full the context is
+ *   (a bar and the percent), when it started ("Up 39d"). What the
  *   daemon does not report is left out.
  */
 function Hero({ s, sessionId, state, asking, now, background, subs, permission, figures, usual, onChip, title, place, extra }: { s: SessionSummary; sessionId: string; state: CockpitState; asking: boolean; now: number; background: number; subs?: SubagentsNow; permission?: Permission | null; figures: SpendFigures; usual?: Usual; onChip: (id: string) => void; title?: string; place?: HeroPlace; extra?: ReactNode }) {
@@ -502,9 +508,14 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
       <div className="cockpit-hero grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-2" data-state={state}>
         <div data-hero-head className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {!matrix && mark(false)}
-          {title && (
-            <h3 className="min-w-0 break-words text-[14.5px] font-semibold leading-[20px] tracking-[-0.01em] text-fg" title={title}>{title}</h3>
-          )}
+          {/* The subscription right after the name, never cut: the name
+            * ellipsizes first (owner, 2026-12-01, variant C). */}
+          <span data-hero-title className="flex min-w-0 max-w-full items-baseline gap-1 empty:hidden">
+            {title && (
+              <h3 className="min-w-0 truncate text-[14.5px] font-semibold leading-[20px] tracking-[-0.01em] text-fg" title={title}>{title}</h3>
+            )}
+            <HeroAccount s={s} sessionId={sessionId} />
+          </span>
           {place && (project || place.branch) && (
             <span data-hero-place className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[12px] leading-[20px]" title={place.path}
               aria-label={`Project ${place.project}${place.branch ? `, branch ${place.branch}` : ''}`}>
@@ -570,16 +581,16 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
             {model ? (
               <span data-hero-model className={HERO_CHIP}>
                 <span className="font-semibold text-fg">{model}{effort ? <span data-hero-effort className="font-normal text-fg-muted" aria-label={`${effort} reasoning effort`}> · {effort}</span> : null}</span>
-                <SubscriptionTag id={s.subscription} agent={agent} className="text-[11px] font-normal text-fg-muted" />
               </span>
             ) : effort ? (
               <span data-hero-effort className={HERO_CHIP} aria-label={`${effort} reasoning effort`}>{effort} effort</span>
             ) : null}
             {s.context ? <ContextChip pct={s.context.pct} /> : null}
             {s.started_at > 0 && state !== 'ended' && (
-              // "uptime 8d", not "started 8d ago": short enough to stay on the
-              // model and context row's line (owner, 2026-10-31).
-              <span data-hero-started className={HERO_CHIP} title={`Started ${new Date(s.started_at).toLocaleString()}`}>uptime {fmtAgo(s.started_at, now).replace(/ ago$/, '').replace(/^now$/, '0s')}</span>
+              // "Up 8d", not "started 8d ago" or "uptime 8d": short enough to
+              // keep the chips on one line at 280px (owner, 2026-10-31, and
+              // 2026-12-01 with the subscription moved to the name row).
+              <span data-hero-started className={HERO_CHIP} title={`Started ${new Date(s.started_at).toLocaleString()}`}>Up {fmtAgo(s.started_at, now).replace(/ ago$/, '').replace(/^now$/, '0s')}</span>
             )}
           </div>
         )}
