@@ -353,10 +353,18 @@ tests that pass by skipping the interesting case.
 | Query plans                | `make plans`                   | CI, Ubuntu leg of the go job       |
 | Performance budgets        | `bench/run-macos.sh` (per OS)  | By hand, on a quiet machine; WP-16 |
 
+"CI on 3 OSes" means Ubuntu and Windows on every pull request that touches
+code, and macOS on a push to `master`, the nightly run, a run by hand, and a
+pull request that touches what a Mac builds or runs differently (the list is
+in [10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)). A
+macOS job GitHub never gave a runner fails nothing: `ci verdict`, the run's
+one pass/fail check, excuses it with a warning, and master's next run
+covers it.
+
 The join check is how a new computer joining with one key (ADR-108) is
 proved on Windows without a person at a Windows PC. The go job runs it as
 its own step, *join a new computer with a key*, on every pull request that
-touches code, on Ubuntu, macOS and the Windows `checks` shard, before the
+touches code, on Ubuntu, the Windows `checks` shard and (as above) macOS, before the
 rest of the smoke (which skips it). `internal/smoke/join_key_test.go` starts
 a relay on loopback and two real daemons, each with its own throwaway home,
 data directory and, on Windows, `APPDATA` and `LOCALAPPDATA`; neither has
