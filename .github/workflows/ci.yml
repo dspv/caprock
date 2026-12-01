@@ -9,6 +9,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   # By hand: everything, the server container test included.
   workflow_dispatch:
+  # Nightly on master: everything, as by hand, so the macOS legs a pull
+  # request skipped (see `changes`) run at least once a day even on a day
+  # with no merge.
+  schedule:
+    - cron: "41 2 * * *"
 
 # A new push to a pull request cancels the run it supersedes. A push to master
 # never cancels: every master commit gets its full run, and that run is what
@@ -35,6 +40,23 @@ jobs:
   # checks the files, master's push runs everything after the merge, and the
   # tag's own release.yml verify re-checks the commit before anything ships.
   # .ai/07-orchestrator.md is not docs-only: a Go test reads it.
+  #
+  # `macos` is false for a pull request that touches nothing macOS builds or
+  # runs differently, and then the macOS legs of `go` and `pty spike` are left
+  # out of their matrices (the `app` job's macOS leg follows `app`, which
+  # implies `macos`). GitHub's macOS arm64 runners are scarce: over 14 days
+  # (2026-11-17 to 2026-12-01) 37 runs went red and 14 were re-run only because
+  # a macOS job was "not acquired by Runner of type hosted even after multiple
+  # attempts", while our own macOS tests almost never failed. A push to
+  # master, the nightly schedule and a run by hand always run macOS, so a
+  # darwin-only break the filter missed shows on master the same day. A
+  # pull request runs macOS when it touches: app/ or anything `app` names; a
+  # Go file named _darwin, _unix, _bsd or _other (the build-tagged files that
+  # compile on a Mac and not on Linux); a changed Go file whose text says
+  # "darwin" (a build tag or a runtime.GOOS branch); internal/ptyman/ and
+  # internal/ptyhost/ (the PTY layer and the pty spike); testdata/fakeclaude/;
+  # go.mod, go.sum, .golangci.yml, the Makefile, ci.yml; and the macOS
+  # bundle, signing and .dmg scripts.
   changes:
     if: ${{ !github.event.pull_request.draft }}
     name: changes
@@ -45,12 +67,14 @@ jobs:
     outputs:
       app: ${{ steps.files.outputs.app }}
       code: ${{ steps.files.outputs.code }}
+      macos: ${{ steps.files.outputs.macos }}
       server: ${{ steps.files.outputs.server }}
     steps:
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
         run: |
           # server: the setup script in Ubuntu and Debian containers (server-container),
@@ -65,10 +89,10 @@ jobs:
               && ! grep -qE "$server_re" <<<"$pushed"; then
               server=false
             fi
-            printf 'app=true\ncode=true\nserver=%s\n' "$server" | tee -a "$GITHUB_OUTPUT"; exit 0
+            printf 'app=true\ncode=true\nmacos=true\nserver=%s\n' "$server" | tee -a "$GITHUB_OUTPUT"; exit 0
           fi
           if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
-            echo "could not list the PR's files: running everything"; printf 'app=true\ncode=true\nserver=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            echo "could not list the PR's files: running everything"; printf 'app=true\ncode=true\nmacos=true\nserver=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           server=false
           if grep -qE "$server_re" <<<"$files"; then server=true; fi
@@ -83,6 +107,29 @@ jobs:
           fi
           echo "app=$app" | tee -a "$GITHUB_OUTPUT"
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+          # macos: what a Mac builds or runs differently (see above). Any
+          # doubt, a file that cannot be read or more Go files than are worth
+          # reading one by one, runs macOS.
+          macos=false
+          mac_re='^(app/|\.cargo/|Makefile$|go\.(mod|sum)$|\.golangci\.yml$|\.github/workflows/ci\.yml$|internal/ptyman/|internal/ptyhost/|testdata/fakeclaude/|scripts/(app-[a-z-]+\.sh|check-app-[a-z]+\.sh|macos-[a-z-]+\.sh|terminal-helper\.sh|dmg[_-][a-z_-]+\.py)$)|_(darwin|unix|bsd|other)(_test)?\.go$'
+          if [ "$app" = true ] || grep -qE "$mac_re" <<<"$files"; then
+            macos=true
+          else
+            gofiles=$(grep -E '\.go$' <<<"$files" || true)
+            if [ "$(grep -c . <<<"$gofiles")" -gt 80 ]; then
+              macos=true
+            else
+              while IFS= read -r f; do
+                [ -n "$f" ] || continue
+                # A file the PR deletes has no text at its head: macOS runs.
+                if ! body=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$f?ref=$HEAD_SHA"); then
+                  echo "could not read $f at the PR's head: running macOS"; macos=true; break
+                fi
+                if grep -q darwin <<<"$body"; then echo "$f says darwin"; macos=true; break; fi
+              done <<<"$gofiles"
+            fi
+          fi
+          echo "macos=$macos" | tee -a "$GITHUB_OUTPUT"
 
   # A pull request never carries internal/api/dist (ADR-068). The built
   # dashboard is content-hashed, so any two PRs that rebuilt it conflicted
@@ -228,12 +275,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     name: ${{ matrix.label && format('go {0}', matrix.label) || 'go' }} (${{ matrix.os }})
+    # Ubuntu and macOS are the base matrix so that `exclude` can drop the macOS
+    # leg when `changes` says macos=false ('none' matches nothing); the three
+    # Windows legs are includes, each its own job as before (an include that
+    # matches no base combination is added as a new one, and a later include
+    # never merges into it).
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest]
+        exclude:
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
         include:
-          - os: ubuntu-latest
-          - os: macos-latest
           - os: windows-latest
             part: checks
             label: lint+smoke
@@ -413,6 +466,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # The macOS leg only when `changes` says macos (always off a pull request).
+        exclude:
+          - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "0"
@@ -699,3 +755,49 @@ jobs:
       - name: universal app, cache only
         if: steps.lookup.outputs.cache-hit != 'true'
         run: scripts/app-release.sh v0.0.0 --warm-cache
+
+  # The run's one verdict: green when every job passed or was skipped, red
+  # when any failed. One exception: a macOS job GitHub never gave a runner
+  # (cancelled with no step run: "not acquired by Runner of type hosted even
+  # after multiple attempts") is a warning here, not a failure, because it
+  # says nothing about the code. It reads the jobs API's `conclusion`
+  # ("cancelled") and step count (0), never `gh pr checks`' text, which
+  # calls the same job "fail" (PR #1209's run 46678290480, 2026-12-01). The
+  # job itself still shows as cancelled or failed and the run's own
+  # conclusion follows it; this check is what a merge waits
+  # on, and what branch protection should require if it is ever turned on
+  # (one name that always reports, rather than matrix legs that may be
+  # skipped). A Windows or Linux job cancelled the same way still fails it.
+  # `pty spike` is informational (ADR-006): reported, never failing.
+  verdict:
+    if: ${{ always() && !github.event.pull_request.draft }}
+    needs: [changes, no-dist, ui, e2e, go, server-container, pty-spike, make-windows, app, app-release-cache]
+    name: ci verdict
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: every job passed, macOS runner shortage excused
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name != "ci verdict") | [.name, (.conclusion // "none"), ((.steps // []) | length), ((.labels // []) | join(","))] | @tsv')
+          bad=0
+          while IFS=$'\t' read -r name conclusion steps labels; do
+            [ -n "$name" ] || continue
+            case "$conclusion" in
+              success|skipped|neutral) echo "ok       $name ($conclusion)"; continue ;;
+            esac
+            if [[ "$name" == "pty spike "* ]]; then
+              echo "::warning title=$name::$conclusion (informational, ADR-006)"; continue
+            fi
+            if [ "$conclusion" = cancelled ] && [ "$steps" = 0 ] && [[ ",$labels," == *,macos-* ]]; then
+              echo "::warning title=$name: no macOS runner::GitHub never gave this job a runner; it ran nothing and is excused. Real macOS coverage: master's push and the nightly run."
+              continue
+            fi
+            echo "::error title=$name::$conclusion"; bad=1
+          done <<<"$jobs"
+          exit "$bad"
