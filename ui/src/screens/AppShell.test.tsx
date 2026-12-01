@@ -177,22 +177,20 @@ describe('the app workspace', () => {
     expect(within(waitingRow('Waiting one')).getByText('waiting')).toBeInTheDocument()
     const projects = [...document.querySelectorAll('[data-project-row]')].map((b) => b.querySelector('span.truncate')?.textContent)
     expect(projects.sort()).toEqual(['app', 'other'])
-    // The plan window, in the sidebar's Today line (alone since 2026-11-27);
-    // the status strip leaves it out while the sidebar shows it, and today's
-    // spend is in neither.
-    const today = screen.getByRole('region', { name: 'Today' })
-    expect(await within(today).findByText('40%')).toBeInTheDocument()
-    expect(within(today).queryByText('$1.25')).toBeNull()
+    // No Today line in the sidebar since 2026-12-01: the plan windows are the
+    // inspector's Plan limits rows, and the status strip leaves them out while
+    // the sidebar is open; today's spend is in neither.
+    expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
+    expect(within(document.querySelector('[aria-label="Projects"]')!).queryByText(/Weekly limit|5-hour limit/)).toBeNull()
     expect(within(document.querySelector('footer')!).queryByText('40%')).toBeNull()
     expect(within(document.querySelector('footer')!).queryByText('$1.25')).toBeNull()
     // A project's row: its one-word summary, what needs you first (2026-11-05).
     expect([...document.querySelectorAll('[data-project-summary]')].map((e) => e.textContent)).toContain('1 needs you')
-    // With the sidebar closed the status strip carries the limits again, but
-    // never the spend: it holds service things only (owner, 2026-10-23).
+    // With the sidebar closed the status strip carries the limits, but never
+    // the spend: it holds service things only (owner, 2026-10-23).
     await act(() => { fireEvent.keyDown(window, { key: '\\', code: 'Backslash', metaKey: true }) })
-    expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
     expect(within(document.querySelector('footer')!).queryByText('$1.25')).toBeNull()
-    expect(within(document.querySelector('footer')!).getByText('40%')).toBeInTheDocument()
+    expect(await within(document.querySelector('footer')!).findByText('40%')).toBeInTheDocument()
   })
 
   it('tells the desktop shell it lays out around the title bar itself, and stops saying so when gone', async () => {

@@ -12,7 +12,7 @@
  * figure an agent does not report is left out rather than drawn as a zero.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, type BackgroundTask, type Event, type Permission, type RateWindow, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
+import { api, type BackgroundTask, type Event, type Permission, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
 import { usePermission } from './PermissionPrompt'
 import { live } from '@/lib/live'
 import { useSessionEvents } from '@/lib/sessionEvents'
@@ -21,13 +21,12 @@ import { contextSize } from '@/lib/gaps'
 import { GapMark } from './GapMark'
 import { isUnpricedTurn } from '@/lib/sessionCost'
 import { useNow } from '@/lib/useNow'
-import { countdown, resetClock } from '@/lib/limitclock'
-import { readWindow } from './PlanLimits'
-import { PlanChip } from './PlanPicker'
 import { setLook, useLooks } from '@/lib/cockpitlooks'
 import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, setOrder, useSectionOrder, type CockpitSection } from '@/lib/cockpitorder'
-import { useSessionPlan, windowsOf, type SessionPlan } from './AccountPlan'
-import { WINDOW_MS, isTight, pace } from '@/lib/pace'
+import { useSubscriptionList } from './SubscriptionPicker'
+import { hasSubscriptions } from '@/lib/subscriptions'
+import { planRows } from '@/lib/planRows'
+import { PlanLimitRows } from './PlanLimitRows'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
 import { everyWhileVisible } from '@/lib/visible'
@@ -166,10 +165,13 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   // A chip opens its subagent's entry in Now, unfolding Now if it was folded.
   const openFromChip = (id: string) => { setLook('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
   const running = state === 'working' || state === 'looping' ? runningTool(runs, now) : undefined
-  // A session on one of the user's subscriptions shows that account's
-  // windows and plan; the day's summary carries the own sign-in's.
-  const acct = useSessionPlan(s.agent, s.subscription)
-  const plan = s.subscription ? windowsOf(acct.account) : planWindowsFor(s.agent, summary)
+  // Plan limits: a thin row per subscription that ran a session this week,
+  // the one this session runs on first (owner, 2026-12-01; lib/planRows.ts).
+  // Read again every minute while shown; until the list answers, the day's
+  // summary carries the own sign-in's windows as this session's one row.
+  const withPlans = hasSubscriptions(s.agent ?? 'claude')
+  const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
+  const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
   const calls = useMemo(() => callsFromEvents(main), [main])
   const unpricedModels = useMemo(() => [...new Set(main.filter(isUnpricedTurn).map((e) => e.model ?? '').filter(Boolean))], [main])
   const figures = spendFigures(s, calls, unpricedModels)
@@ -205,7 +207,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: plan ? <PlanWindows limits={plan} agent={s.agent} now={now} acct={acct} /> : null,
+    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} /> : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,
@@ -1780,135 +1782,6 @@ function LoopWarning({ s, now }: { s: SessionSummary; now: number }) {
   const hidden = useLoopHidden()
   if (!s.loop || hidden(s.loop)) return null
   return <LoopAlertCard alert={s.loop} project="" owned={s.owned} now={now} onDismiss={() => live.dismissAlert(s.session_id)} />
-}
-
-/**
- * The plan's 5-hour and weekly windows. Compact: one line, *5h ▮ 12% ·
- * 05:40  Week ▮ 24% · Mon 13:00*, each with a tiny bar, the reset times
- * cut first when the line is narrow, never wrapped. Full: the plan chip and
- * a WindowBar per window. Switched on the label, remembered per viewer.
- */
-function PlanWindows({ limits, agent, now, acct }: { limits: NonNullable<Summary['rate_limits']>; agent?: string; now: number; acct: SessionPlan }) {
-  const source = acct.account && !acct.account.default ? `${agent === 'codex' ? 'Codex' : 'Claude Code'} (${acct.account.label})` : agent === 'codex' ? 'Codex' : 'Claude Code'
-  const { plan, save: savePlan } = acct
-  const { limits: look } = useLooks()
-  const full = look === 'full'
-  const toggle = () => setLook('limits', full ? 'compact' : 'full')
-  const forecasts = agent !== 'codex'
-  if (!full) {
-    return (
-      <section aria-label="Plan limits" data-look="compact" className="@container flex min-w-0 items-center gap-2">
-        <LookLabel name="Plan limits" full={false} onToggle={toggle}>Plan</LookLabel>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2.5">
-          {limits.five_hour && <WindowInline label="5h" name="5 hours" w={limits.five_hour} lenMs={WINDOW_MS.five_hour} now={now} source={source} forecasts={forecasts} />}
-          {limits.seven_day && <WindowInline label="Week" name="Week" w={limits.seven_day} lenMs={WINDOW_MS.seven_day} now={now} source={source} forecasts={forecasts} />}
-        </div>
-      </section>
-    )
-  }
-  return (
-    <section aria-label="Plan limits" data-look="full" className="grid gap-2.5">
-      {/* Which plan these are — and a click to correct it (owner, 2026-10-11:
-        * "and you can confirm the plan there: is it really this one?"). */}
-      <div className="flex items-center gap-2">
-        <LookLabel name="Plan limits" full onToggle={toggle}>Plan</LookLabel>
-        <div className="ml-auto flex items-baseline gap-2 text-[11.5px]">
-          {agent === 'codex' ? <span className="text-fg-faint">{acct.account && !acct.account.default ? acct.account.label : 'all Codex sessions'}</span> : <PlanChip plan={plan} onSave={savePlan} account={acct.account} />}
-        </div>
-      </div>
-      {limits.five_hour && <WindowBar label="5 hours" w={limits.five_hour} lenMs={WINDOW_MS.five_hour} now={now} source={source} forecasts={forecasts} />}
-      {limits.seven_day && <WindowBar label="Week" w={limits.seven_day} lenMs={WINDOW_MS.seven_day} now={now} source={source} forecasts={forecasts} />}
-    </section>
-  )
-}
-
-/**
- * One window in the compact line: its short name, a tiny bar, the
- * percentage in its tone (amber or red when it runs out before the reset,
- * as the full bar), and when it resets — the part that gives way when
- * narrow: a weekly reset reads as its weekday alone under 22rem, then cuts.
- */
-function weekday(ms: number): string {
-  return new Date(ms).toLocaleDateString([], { weekday: 'short' })
-}
-
-function WindowInline({ label, name, w, lenMs, now, source, forecasts }: { label: string; name: string; w: RateWindow; lenMs: number; now: number; source: string; forecasts: boolean }) {
-  const { stale } = readWindow(w, now)
-  const p = pace(w, lenMs, now, { forecasts, stale })
-  const clock = resetClock(p.resetMs, now)
-  const long = p.resetMs - now > 24 * 3600 * 1000
-  const tone = p.verdict === 'out' ? (p.urgent ? 'danger' : 'warn') : p.pct > 85 ? 'danger' : 'ok'
-  const ink = stale ? 'text-fg-faint' : tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-fg'
-  const title = stale
-    ? `${name}: ${p.pct}% · ${source} has not refreshed this window recently`
-    : `${name}: ${p.pct}% used · resets ${resetClock(p.resetMs, now)}${p.verdict === 'out' ? ` · out ${p.outAt ? `at ${resetClock(p.outAt, now)}` : 'now'}` : ''}`
-  return (
-    <span data-window={name} title={title} className="flex min-w-0 items-center gap-1 text-[11.5px]">
-      <span className="shrink-0 text-fg-muted">{label}</span>
-      <span aria-hidden className="cockpit-track relative h-[5px] w-[20px] shrink-0 overflow-hidden rounded-full">
-        <span className="cockpit-fill block h-full rounded-full" data-tone={tone === 'ok' ? 'accent' : tone} style={{ width: `${Math.max(4, Math.min(100, p.pct))}%` }} />
-      </span>
-      <span className={`num shrink-0 font-medium ${ink}`}>{p.pct}%</span>
-      {/* The reset clock gives way first: a weekday alone in a narrow panel, cut after that. */}
-      {!stale && (
-        <span className="num min-w-0 truncate text-fg-faint">
-          {long ? <><span className="@[22rem]:hidden">{weekday(p.resetMs)}</span><span className="hidden @[22rem]:inline">{clock}</span></> : clock}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/**
- * One window at a glance: the bar, a tick where an even pace would be by
- * the clock (fill past it = spending faster than time passes), the percentage
- * large, and one line — when it resets and whether it lasts. Green *enough*,
- * amber *runs out tomorrow 17:11*, red when that is under half an hour away; a click
- * shows the exact reset time and the forecast in words.
- */
-function WindowBar({ label, w, lenMs, now, source, forecasts }: { label: string; w: RateWindow; lenMs: number; now: number; source: string; forecasts: boolean }) {
-  const { stale } = readWindow(w, now)
-  const p = pace(w, lenMs, now, { forecasts, stale })
-  const [more, setMore] = useState(false)
-  const tight = isTight(p, lenMs, now)
-  const tone = p.verdict === 'out' ? (p.urgent ? 'danger' : 'warn') : p.pct > 85 ? 'danger' : 'ok'
-  const ink = tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-fg'
-  const observed = w.observed_at ? ` · read ${fmtAgo(w.observed_at, now)}` : ''
-  return (
-    <div className="grid gap-1" data-window={label}>
-      <div className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-2.5">
-        <span className="text-[12.5px] text-fg-muted">{label}</span>
-        <div className="cockpit-track relative h-[8px] overflow-visible rounded-full" role="meter" aria-label={`${label} window used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct}>
-          <div className="cockpit-fill h-full rounded-full" data-tone={tone === 'ok' ? 'accent' : tone} style={{ width: `${Math.max(1.5, Math.min(100, p.pct))}%` }} />
-          {!stale && (
-            <span aria-hidden data-pace-tick title={`Even pace: ${Math.round(p.elapsed)}% of the window has passed`}
-              className="absolute -top-[3px] h-[14px] w-[2px] rounded-full bg-fg" style={{ left: `calc(${p.elapsed}% - 1px)` }} />
-          )}
-        </div>
-        <span className={`num text-right text-[15px] font-semibold ${ink}`}>{p.pct}%</span>
-      </div>
-      <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more}
-        className="ml-[66px] flex flex-wrap items-baseline gap-x-2 text-left text-[12.5px]"
-        title={stale ? `${source} has not refreshed this window recently` : 'Click for the exact time and the forecast'}>
-        {stale ? <span className="text-fg-faint">not reported lately{observed}</span> : (
-          <>
-            {/* Over a day away the moment says when, not a countdown (owner, 2026-11-30, translated: "I don't understand when it renews"). */}
-            {p.resetMs - now > 86_400_000
-              ? <span className="text-fg-muted">resets <span className="num text-fg">{resetClock(p.resetMs, now)}</span></span>
-              : <span className="text-fg-muted">resets in <span className="num text-fg">{countdown(p.resetMs - now)}</span></span>}
-            {p.verdict === 'ok' && <span data-verdict="ok" className="font-medium text-ok">✓ enough</span>}
-            {p.verdict === 'out' && tight && <span data-verdict="tight" className="font-medium text-warn">≈ just enough</span>}
-            {p.verdict === 'out' && !tight && <span data-verdict="out" className={`font-medium ${p.urgent ? 'text-danger' : 'text-warn'}`}>⚠ runs out {p.outAt ? resetClock(p.outAt, now) : 'now'}</span>}
-          </>
-        )}
-      </button>
-      {more && !stale && (
-        <p className="ml-[66px] text-[11.5px] leading-relaxed text-fg-faint">
-          Resets {resetClock(p.resetMs, now)}{observed}. {w.forecast ? `At this pace: ${w.forecast.replace(/^~/, 'about ')}.` : forecasts ? 'At this pace it lasts until the reset.' : `${source} limits are not forecast.`} The tick is where an even pace would be.
-        </p>
-      )}
-    </div>
-  )
 }
 
 /** A tool's name as the list writes it: an MCP tool as *server·tool*. */

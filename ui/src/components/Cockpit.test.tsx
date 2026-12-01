@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   compaction: { session_id: 's1', running: false, queued: false } as CompactionView,
   compacted: [] as string[],
   calls: [] as unknown[],
+  subs: undefined as unknown,
 }))
 
 vi.mock('@/lib/api', async (orig) => {
@@ -43,6 +44,7 @@ vi.mock('@/lib/api', async (orig) => {
       compaction: async () => h.compaction,
       compact: async (id: string) => { h.compacted.push(id); return { sent: true, queue: { session_id: id, messages: [], waiting: 'turn' } } },
       sessionCalls: async () => h.calls,
+      subscriptions: async () => { if (!h.subs) throw new Error('no subscriptions'); return h.subs },
       overlap: async () => h.overlap,
       summary: async (range: string) => {
         h.summaryAsked.push(range)
@@ -84,6 +86,7 @@ beforeEach(() => {
   h.compaction = { session_id: 's1', running: false, queued: false }
   h.compacted = []
   h.calls = []
+  h.subs = undefined
   h.summaries = {}
   h.summaryAsked = []
 })
@@ -136,7 +139,6 @@ function entries(section: HTMLElement): HTMLElement[] {
 describe('the agent cockpit', () => {
   it('reads the session’s cost, context, the call running now and the recent calls', async () => {
     setLook('context', 'full')
-    setLook('limits', 'full')
     show(agent())
     expect(screen.getByRole('heading', { name: 'Agent' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Working')
@@ -152,9 +154,6 @@ describe('the agent cockpit', () => {
     expect(within(nowCard).getByText('session.go')).toBeInTheDocument()
     showNumbers()
     expect(lastCallOffered()).toHaveTextContent('$0.07')
-    expect(screen.getByRole('meter', { name: '5 hours window used' })).toHaveAttribute('aria-valuenow', '41')
-    // One line: when it resets, and whether it lasts (owner, 2026-10-11).
-    expect(document.querySelector('[data-window="5 hours"]')?.textContent).toMatch(/resets in/)
     expect(await screen.findByText('1 file')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -173,29 +172,52 @@ describe('the agent cockpit', () => {
     expect(within(ctx).getByRole('meter', { name: 'Context used' })).toHaveAttribute('aria-valuenow', '62')
     expect(ctx).toHaveTextContent('62% · 124.0k / 200.0k')
     expect(ctx).not.toHaveTextContent('re-reads')
+    // Before the subscription list answers (here it never does), the day's
+    // windows are this session's one row: 59% left of the 5-hour window.
     const plan = screen.getByRole('region', { name: 'Plan limits' })
-    expect(plan).toHaveAttribute('data-look', 'compact')
-    // The reset an hour on is "tomorrow 00:47" when this runs after 23:00.
-    expect(plan.querySelector('[data-window="5 hours"]')).toHaveTextContent(/^5h41%(\d|tomorrow \d)/)
-    expect(plan).not.toHaveTextContent('resets in')
-    expect(within(plan).queryByRole('meter')).toBeNull()
+    const rows = within(plan).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveAttribute('data-current', 'true')
+    expect(rows[0]).toHaveTextContent(/Claude Code· this session59%/)
+    expect(within(plan).getByRole('link', { name: 'Open plan limits' })).toHaveAttribute('href', '#/cost?section=limits')
+  })
+
+  // Owner, 2026-12-01 (translated: "agreed on every point"): one thin row per
+  // subscription used this week, this session's first, the rest in order.
+  it('lists a row per subscription used in seven days, this session’s first and marked', async () => {
+    const win = (window: 'five_hour' | 'seven_day', used: number) => ({ window, used_percentage: used, resets_at: Math.round(now / 1000) + 3600, observed_at: now })
+    const sub = (agent: 'claude' | 'codex', id: string, label: string, sessions: number, windows: ReturnType<typeof win>[]) =>
+      ({ id, agent, label, default: id === 'default', dir: '', signed_in: true, login_command: '', windows, sessions_7d: sessions, cost_7d_usd: 0, running: 0 })
+    h.subs = {
+      home: '/h',
+      agents: [
+        { agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [sub('claude', 'default', 'Own sign-in', 38, [win('five_hour', 38), win('seven_day', 21)]), sub('claude', 'zen', 'Zen', 9, [win('five_hour', 66), win('seven_day', 29)]), sub('claude', 'old', 'Old', 0, [])] },
+        { agent: 'codex', label: 'Codex', installed: true, subscriptions: [sub('codex', 'default', 'Own sign-in', 45, [win('seven_day', 45)])] },
+      ],
+    }
+    show(agent({ subscription: 'zen' }))
+    const plan = await screen.findByRole('region', { name: 'Plan limits' })
+    await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
+    const rows = within(plan).getAllByRole('listitem')
+    expect(rows.map((r) => r.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'claude:default', 'codex:default'])
+    expect(rows[0]).toHaveAttribute('data-current', 'true')
+    expect(rows[1]).not.toHaveAttribute('data-current')
+    // The tighter window's left, in amber at 40% or less.
+    expect(rows[0]!.querySelector('[data-plan-left]')).toHaveTextContent('34%')
+    expect(rows[0]!.querySelector('[data-plan-left]')!.className).toContain('text-warn')
+    expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
+    expect(rows[2]).toHaveTextContent(/^Codex/)
+    expect(rows[1]).toHaveAccessibleName(/7 days: 38 sessions/)
   })
 
   it('switches each section between compact and full on its label, and remembers it', () => {
     const { unmount } = show(agent())
     const ctx = () => screen.getByRole('region', { name: 'Context' })
-    const plan = () => screen.getByRole('region', { name: 'Plan limits' })
     const ctxLabel = within(ctx()).getByRole('button', { name: 'Context' })
     expect(ctxLabel).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(ctxLabel)
     expect(ctx()).toHaveAttribute('data-look', 'full')
     expect(ctx()).toHaveTextContent('re-reads it for $0.03')
-    expect(plan()).toHaveAttribute('data-look', 'compact')
-    fireEvent.click(within(plan()).getByRole('button', { name: 'Plan' }))
-    expect(plan()).toHaveAttribute('data-look', 'full')
-    expect(within(plan()).getByRole('meter', { name: '5 hours window used' })).toHaveAttribute('aria-valuenow', '41')
-    expect(plan().querySelector('[data-window="5 hours"]')?.textContent).toMatch(/resets in/)
-    expect(JSON.parse(localStorage.getItem(LOOKS_KEY)!)).toMatchObject({ context: 'full', limits: 'full', tools: 'full' })
     // A fresh page reads the choice back.
     unmount()
     resetLooksForTest()
@@ -203,7 +225,6 @@ describe('the agent cockpit', () => {
     expect(ctx()).toHaveAttribute('data-look', 'full')
     fireEvent.click(within(ctx()).getByRole('button', { name: 'Context' }))
     expect(ctx()).toHaveAttribute('data-look', 'compact')
-    expect(plan()).toHaveAttribute('data-look', 'full')
   })
 
   it('falls back to compact when the stored looks are broken', () => {
@@ -215,7 +236,6 @@ describe('the agent cockpit', () => {
     expect(getLooks()).toMatchObject({ context: 'compact', limits: 'full', tools: 'full' })
     show(agent())
     expect(screen.getByRole('region', { name: 'Context' })).toHaveAttribute('data-look', 'compact')
-    expect(screen.getByRole('region', { name: 'Plan limits' })).toHaveAttribute('data-look', 'full')
   })
 
   it('warns of a loop only when there is one', () => {
@@ -500,7 +520,8 @@ describe('the agent cockpit', () => {
       expect(document.querySelector('.cockpit-portrait [data-hero-agent]')).toBeInTheDocument()
       expect(document.querySelector('[data-hero-head] [data-hero-agent]')).toBeNull()
       expect(document.querySelector('[data-hero-pics] [data-hero-agent]')).toBeInTheDocument()
-      expect(screen.queryByText('Claude Code')).toBeNull()
+      // Not in words on the hero (the Plan limits row names its subscription).
+      expect(within(document.querySelector<HTMLElement>('.cockpit-hero')!).queryByText('Claude Code')).toBeNull()
       expect(document.querySelector('[data-hero-model]')).toHaveTextContent('Opus 5.5')
       expect(document.querySelector('[data-hero-context] .text-warn')).toHaveTextContent('62%')
       expect(document.querySelector('[data-hero-started]')).toHaveTextContent('uptime 6d')

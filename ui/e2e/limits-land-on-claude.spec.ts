@@ -1,5 +1,6 @@
 /**
- * A tap on the plan-limit bar lands with Claude's limits at the top of the
+ * A tap on a way into the plan limits (the inspector's Plan limits › on the
+ * desktop since 2026-12-01, the phone home's line) lands with Claude's limits at the top of the
  * view (owner, 2026-11-29, translated: "it takes me to the block and there I
  * see Codex's limits; to see Claude's I have to scroll"). Several Claude and
  * Codex sign-ins are stubbed at the page, the list answering late as the
@@ -93,30 +94,27 @@ function claudeOnTop(at: Awaited<ReturnType<typeof landing>>, what: string) {
   expect(at.claude, `${what}: Claude's limits are not at the top (${JSON.stringify(at)})`).toBeLessThan(160)
 }
 
-const BAR = /window \d+% used\. Opens plan limits\./
+/** The inspector's Plan limits ›, beside a session: since 2026-12-01 the desktop's way in (the sidebar's bar is gone). */
+const openLimits = (page: Page) => page.getByRole('region', { name: 'Plan limits' }).getByRole('link', { name: 'Open plan limits' })
 
-test('the desktop bar lands on Claude: the first tap, from Home again, and on Cost itself', async ({ app, page }) => {
+test('the inspector’s › lands on Claude: the first tap, and again from the session', async ({ app, page }) => {
   await stub(page)
   await app.open()
-  const bar = page.getByRole('button', { name: BAR })
-  await bar.click()
+  const s = await app.openSession('alpha')
+  await openLimits(page).click()
   claudeOnTop(await landing(page), 'first tap')
-  // Read on to Codex, leave for Home, come back by the bar.
+  // Read on to Codex, go back to the session, and tap again.
   await readOnToCodex(page)
-  await page.evaluate(() => { location.hash = '#/home' })
-  await page.waitForTimeout(300)
-  await bar.click()
-  claudeOnTop(await landing(page), 'a tap from Home')
-  // On Cost already, read on and tap the bar again: the hash does not change.
-  await readOnToCodex(page)
-  await bar.click()
-  claudeOnTop(await landing(page), 'a tap on Cost')
+  await app.tabs.getByRole('tab', { name: new RegExp(`^${s.name}`) }).click()
+  await openLimits(page).click()
+  claudeOnTop(await landing(page), 'a tap from the session again')
 })
 
 test('the landing gives way to a reader who scrolls before the list arrives', async ({ app, page }) => {
   await stub(page)
   await app.open()
-  await page.getByRole('button', { name: BAR }).click()
+  await app.openSession('alpha')
+  await openLimits(page).click()
   await expect(page.locator('#plan-limits')).toBeVisible()
   // The sign-ins answer 900 ms late; the reader scrolls on before that.
   await page.mouse.move(900, 500)
