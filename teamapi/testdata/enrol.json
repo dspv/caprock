@@ -1,0 +1,10 @@
+{
+  "token": "ct_example_team_token",
+  "machine_id": "3f1c9a7e5b2d4c6e8a0b1c2d3e4f5a6b",
+  "status": {
+    "caprock_version": "0.209.0",
+    "major": 1,
+    "minor": 0,
+    "os": "darwin"
+  }
+}

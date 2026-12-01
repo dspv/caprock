@@ -9,7 +9,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CostHeroSub, PLAN_ASK_CHOICES, PLAN_ASK_KEY, hasPlanWindows } from './PlanAsk'
 import { timesWhatYouPay, monthRange } from './PlanMonth'
-import { TodayLine } from './TodayLine'
 import type { RateLimits, Settings } from '@/lib/api'
 
 const paired = vi.hoisted(() => ({ on: false }))
@@ -142,20 +141,5 @@ describe('this month against the plan', () => {
   it('starts on the 1st of the month', () => {
     expect(monthRange(new Date(2026, 10, 22))).toBe('22d')
     expect(monthRange(new Date(2026, 11, 1))).toBe('1d')
-  })
-})
-
-describe('the sidebar Today line', () => {
-  const today = { spend: 29.14, agents: 1, working: 0, waiting: 0, windows: [] }
-  const line = (p?: Settings) => render(<TodayLine today={today} loaded now={0} onSpend={vi.fn()} onWindows={vi.fn()} onRunning={vi.fn()} plan={p} />)
-
-  it('names a flat plan’s spend as covered work, not money spent', () => {
-    line(plan({ plan_kind: 'flat', plan_label: 'Pro', plan_usd_per_month: 20 }))
-    expect(screen.getByRole('button', { name: /^Work at API prices today, every agent: \$29\.14\. Claude Code work is covered by your Pro plan\./ })).toBeInTheDocument()
-  })
-
-  it('keeps "Spent today" for a metered or unstated plan', () => {
-    line(plan({ plan_kind: 'metered' }))
-    expect(screen.getByRole('button', { name: /^Spent today, every agent: \$29\.14/ })).toBeInTheDocument()
   })
 })

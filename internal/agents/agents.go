@@ -282,6 +282,11 @@ type Manager struct {
 	// the default. Never asked for a scheduled job's session. Set by the
 	// daemon; nil gives nothing.
 	Brain func(agent, configDir string) BrainLaunch
+	// TeamRules returns Caprock Teams' rules for a session started in cwd
+	// (ADR-120), "" outside a team. Codex, Grok and Hermes take them in their
+	// system prompt; the hook-driven agents get them from their start hooks.
+	// Not tied to Memory between sessions. Set by the daemon; nil gives none.
+	TeamRules func(cwd string) string
 	// ProjectRepos returns the other member repositories of the multi-repo
 	// project a directory is in (projects' OtherRepos, ADR-055): a Claude
 	// Code or Codex session started there gets each as --add-dir, a Gemini
@@ -735,6 +740,9 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		// OpenCode as an instructions file.
 		if agent == AgentCodex || agent == AgentGrok || agent == AgentHermes {
 			in.SystemPrompt = withPreamble(in.SystemPrompt, brain.Preamble)
+			if m.TeamRules != nil {
+				in.SystemPrompt = withPreamble(in.SystemPrompt, m.TeamRules(cwd))
+			}
 		}
 		in.PreambleFile = brain.PreambleFile
 		// A JSON or TOML value through a Windows batch shim's cmd.exe line

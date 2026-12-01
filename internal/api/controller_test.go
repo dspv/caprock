@@ -37,6 +37,7 @@ var viewerMay = map[string]bool{
 	"GET /v1/sessions/{id}/notes": true, "GET /v1/sessions/{id}/diff": true, "GET /v1/notes": true,
 	"GET /v1/sessions/{id}/subagents":         true, // what the session's subagents are doing; the events already say it
 	"GET /v1/sessions/{id}/subagents/{agent}": true, // one subagent opened; its events already say it
+	"GET /v1/sessions/{id}/codex-runs":        true, // the Codex exec runs it drove (ADR-121), beside its subagents
 	"GET /v1/sessions/{id}/calls":             true, // the priced model calls; the events already say them
 	"GET /v1/sessions/{id}/todos":             true, // the agent's own task list; the events already say it
 	"GET /v1/stats/limits":                    true, // the plan windows the summary already carries
@@ -53,7 +54,7 @@ var viewerMay = map[string]bool{
 	"GET /v1/inbox": true, "GET /v1/inbox/{id}/files/{n}": true, // the Inbox and its thumbnails
 	"GET /v1/tabs":  true,                                                                    // the computer's open tabs, which the phone home's Continue mirrors
 	"GET /v1/chats": true, "GET /v1/chats/{id}/files": true, "GET /v1/chats/{id}/file": true, // Chats and their files (ADR-071)
-	"GET /v1/brain": true, "GET /v1/brain/status": true, "GET /v1/brain/handoff": true, "GET /v1/brain/spend": true, "GET /v1/brain/decisions": true, "GET /v1/brain/nodes/{id}": true, "GET /v1/brain/conflicts": true, // Second Brain, read-only (ADR-063)
+	"GET /v1/brain": true, "GET /v1/brain/status": true, "GET /v1/brain/handoff": true, "GET /v1/brain/spend": true, "GET /v1/brain/decisions": true, "GET /v1/brain/dictation": true, "GET /v1/brain/nodes/{id}": true, "GET /v1/brain/conflicts": true, // Second Brain, read-only (ADR-063)
 	"GET /v1/projects": true, "GET /v1/projects/ops": true, "GET /v1/projects/{id}/worktrees": true, "GET /v1/projects/{id}/repos": true,
 	"GET /v1/projects/{id}/changes": true, "GET /v1/projects/{id}/changes/diff": true,
 	"GET /v1/repos/activity":         true, // Now's Repos section: counts from git and from GitHub answers already kept

@@ -12,7 +12,7 @@
  * figure an agent does not report is left out rather than drawn as a zero.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, type BackgroundTask, type Event, type Permission, type RateWindow, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
+import { api, type BackgroundTask, type CodexBatch, type Event, type Permission, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
 import { usePermission } from './PermissionPrompt'
 import { live } from '@/lib/live'
 import { useSessionEvents } from '@/lib/sessionEvents'
@@ -21,13 +21,12 @@ import { contextSize } from '@/lib/gaps'
 import { GapMark } from './GapMark'
 import { isUnpricedTurn } from '@/lib/sessionCost'
 import { useNow } from '@/lib/useNow'
-import { countdown, resetClock } from '@/lib/limitclock'
-import { readWindow } from './PlanLimits'
-import { PlanChip } from './PlanPicker'
 import { setLook, useLooks } from '@/lib/cockpitlooks'
 import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, setOrder, useSectionOrder, type CockpitSection } from '@/lib/cockpitorder'
-import { useSessionPlan, windowsOf, type SessionPlan } from './AccountPlan'
-import { WINDOW_MS, isTight, pace } from '@/lib/pace'
+import { useSubscriptionList } from './SubscriptionPicker'
+import { hasSubscriptions } from '@/lib/subscriptions'
+import { planRows } from '@/lib/planRows'
+import { PlanLimitRows } from './PlanLimitRows'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
 import { everyWhileVisible } from '@/lib/visible'
@@ -40,6 +39,9 @@ import { matrixRoom, subagentFace, useSubagentLook } from '@/lib/subagentfaces'
 import { useFaceDefault } from '@/lib/faces'
 import { PickableFace, SessionCharacter } from './SessionFace'
 import { AgentGlyph } from './AgentMarks'
+import { Chevron, Segmented } from './NowParts'
+import { CodexBatchEntry } from './CodexBatch'
+import { placeBatches } from '@/lib/codexBatch'
 import { SubscriptionTag } from './SubscriptionPicker'
 import { TodoBlock } from './SessionTodos'
 import { PermissionModeChip } from './PermissionModeChip'
@@ -65,6 +67,8 @@ const SUBAGENT_ROWS = 5
 /** How many finished subagents "+N finished", opened, asks the daemon for. */
 const FINISHED_OPEN = 30
 /** The subagent list is read again at most this often while their events stream in. */
+export { Chevron }
+
 const SUBAGENTS_THROTTLE_MS = 2_000
 /** …and this often regardless, so a finished or silent one drops off. */
 const SUBAGENTS_POLL_MS = 20_000
@@ -106,6 +110,41 @@ export function useSubagents(sessionId: string, enabled: boolean, recent = 0, ho
   }, [sessionId, enabled])
   return enabled ? data : undefined
 }
+
+/** How often the `codex exec` runs are read: while one works, while the session lives, and after. */
+const CODEX_RUNS_RUNNING_MS = 5_000
+const CODEX_RUNS_LIVE_MS = 15_000
+const CODEX_RUNS_IDLE_MS = 60_000
+
+/**
+ * The `codex exec` runs the session started, in batches (`/codex-runs`,
+ * ADR-121): read on open, then every five seconds while one works — the
+ * daemon reads their files that often — every fifteen while the session
+ * lives (a first run shows up within that), and every minute after it
+ * ended, while the window is shown. One indexed read of a small table.
+ */
+export function useCodexRuns(sessionId: string, enabled: boolean, live: boolean): CodexBatch[] {
+  const [data, setData] = useState<{ id: string; batches: CodexBatch[] } | undefined>(undefined)
+  const running = !!data?.batches.some((b) => b.running > 0)
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    const read = () => {
+      api.codexRuns(sessionId)
+        .then((r) => { if (alive && r && Array.isArray(r.batches)) setData({ id: sessionId, batches: r.batches }) })
+        .catch(() => { /* an older daemon: no rows */ })
+    }
+    read()
+    const stop = everyWhileVisible(read, running ? CODEX_RUNS_RUNNING_MS : live ? CODEX_RUNS_LIVE_MS : CODEX_RUNS_IDLE_MS)
+    return () => { alive = false; stop() }
+  }, [sessionId, enabled, running, live])
+  return enabled && data?.id === sessionId ? data.batches : NO_BATCHES
+}
+
+const NO_BATCHES: CodexBatch[] = []
+
+/** What NowAgents is given when the session has no subagent read, only Codex runs. */
+const NO_SUBAGENTS: SubagentsNow = { working: [], finished: 0, recent: [] }
 
 /** The cockpit's subagent read (useSubagents), handed to the Release section so it reads nothing again. */
 export const SessionSubagents = createContext<SubagentsNow | undefined>(undefined)
@@ -163,13 +202,19 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const [reveal, setReveal] = useState(0)
   // Claude Code is the agent with subagents Caprock hears from.
   const subs = useSubagents(sessionId, state !== 'ended' && (s.agent ?? 'claude') === 'claude', allFinished ? FINISHED_OPEN : 0, true)
+  // The `codex exec` workers it drove (ADR-121), drawn among its subagents;
+  // read after it ended too, so a finished batch stays where it was.
+  const codexBatches = useCodexRuns(sessionId, (s.agent ?? 'claude') === 'claude', state !== 'ended')
   // A chip opens its subagent's entry in Now, unfolding Now if it was folded.
   const openFromChip = (id: string) => { setLook('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
   const running = state === 'working' || state === 'looping' ? runningTool(runs, now) : undefined
-  // A session on one of the user's subscriptions shows that account's
-  // windows and plan; the day's summary carries the own sign-in's.
-  const acct = useSessionPlan(s.agent, s.subscription)
-  const plan = s.subscription ? windowsOf(acct.account) : planWindowsFor(s.agent, summary)
+  // Plan limits: a thin row per subscription that ran a session this week,
+  // the one this session runs on first (owner, 2026-12-01; lib/planRows.ts).
+  // Read again every minute while shown; until the list answers, the day's
+  // summary carries the own sign-in's windows as this session's one row.
+  const withPlans = hasSubscriptions(s.agent ?? 'claude')
+  const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
+  const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
   const calls = useMemo(() => callsFromEvents(main), [main])
   const unpricedModels = useMemo(() => [...new Set(main.filter(isUnpricedTurn).map((e) => e.model ?? '').filter(Boolean))], [main])
   const figures = spendFigures(s, calls, unpricedModels)
@@ -193,8 +238,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
         <Foldable id="now">
           <NowDoing s={s} state={state} running={running} last={runs[runs.length - 1]} permission={permission} background={backgroundAgents(s) + backgroundTasks(s)} now={now}
             listed={subs?.working.map((a) => a.agent_id)}
-            agents={subs && (subs.working.length > 0 || (subs.recent?.length ?? 0) > 0) ? (
-              <NowAgents key={sessionId} subs={subs} permission={permission} now={now} sessionId={sessionId}
+            agents={(subs && (subs.working.length > 0 || (subs.recent?.length ?? 0) > 0)) || codexBatches.length > 0 ? (
+              <NowAgents key={sessionId} subs={subs ?? NO_SUBAGENTS} codex={codexBatches} permission={permission} now={now} sessionId={sessionId}
                 background={backgroundAgents(s) > 0 && state === 'working'} cardSays={backgroundTasks(s) > 0} focus={openSub} reveal={reveal}
                 allFinished={allFinished} onAllFinished={setAllFinished} />
             ) : null}
@@ -205,7 +250,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: plan ? <PlanWindows limits={plan} agent={s.agent} now={now} acct={acct} /> : null,
+    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} /> : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,
@@ -1101,35 +1146,6 @@ function SpendNumbers({ pick, hero, slots, figures, label }: { pick: SpendPick; 
   )
 }
 
-/** A disclosure's mark: pointing right when closed, down when open. */
-export function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className={`shrink-0 text-fg-muted transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
-      <path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/**
- * A small segmented choice: toggle buttons in one hairline frame, the picked
- * one filled. An option's third field names it on hover, and for a screen
- * reader when its face is not a word — or, with `spoken`, always: a short
- * face (*all*, *7d*) is read by its full name.
- */
-function Segmented<T extends string>({ label, value, options, onPick, spoken, dense }: { label: string; value: T; options: readonly (readonly [T, ReactNode, string?])[]; onPick: (v: T) => void; spoken?: boolean; dense?: boolean }) {
-  return (
-    <div role="group" aria-label={label} className="flex shrink-0 items-center rounded-[6px] border border-[var(--app-hairline)] p-px">
-      {options.map(([id, name, title]) => (
-        <button key={id} type="button" aria-pressed={id === value} onClick={() => onPick(id)}
-          aria-label={typeof name === 'string' && !spoken ? undefined : title} title={title}
-          className={`grid h-[18px] place-items-center rounded-[5px] px-1.5 text-[11px] leading-[16px] ${dense ? '@max-[300px]:px-1' : ''} outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${id === value ? 'bg-panel-2 font-medium text-fg' : 'text-fg-muted hover:text-fg'}`}>
-          {name}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** How often a 7d or 30d summary (or today's, when the window does not hold one) is read while shown. */
 const PERIOD_SUMMARY_MS = 30_000
 
@@ -1399,9 +1415,17 @@ function BackgroundList({ items, now }: { items: readonly BackgroundTask[]; now:
  * and *N done* for a finished one) and brings it into view. *Show all*,
  * under the tree when it holds some back, lists every working subagent and
  * up to 30 finished (what *+N more working* and *+N finished* did).
+ *
+ * The `codex exec` runs the session drove (ADR-121) are one more branch:
+ * each batch a *Codex × N* row (CodexBatchEntry) under the subagent that
+ * started it, or at the tree's root for the main thread's and a subagent's
+ * the tree no longer lists. A session with batches and no subagents still
+ * gets the tree, headed *Codex runs*.
  */
-function NowAgents({ subs, permission, now, sessionId, background, cardSays, focus, reveal, allFinished, onAllFinished }: {
+function NowAgents({ subs, codex, permission, now, sessionId, background, cardSays, focus, reveal, allFinished, onAllFinished }: {
   subs: SubagentsNow
+  /** The session's `codex exec` batches (useCodexRuns), oldest first. */
+  codex: readonly CodexBatch[]
   permission?: Permission | null
   now: number
   sessionId: string
@@ -1421,12 +1445,18 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
   const seen = useRef({ session: sessionId, starts: new Map<string, number>() })
   if (seen.current.session !== sessionId) seen.current = { session: sessionId, starts: new Map() }
   const tree = buildSubagentTree(subs, seen.current.starts)
+  const listed = new Set<string>()
+  const walk = (ns: readonly TreeNode[]) => { for (const n of ns) { listed.add(n.agent_id); walk(n.children) } }
+  walk(tree.working)
+  walk(tree.done)
+  const batches = placeBatches(codex, listed)
+  const codexRunning = codex.some((b) => b.running > 0)
   // null: the default, open while any works; a click sets it for the session.
   const [head, setHead] = useState<boolean | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const [doneOpen, setDoneOpen] = useState(false)
   const [allWorking, setAllWorking] = useState(false)
-  const open = head ?? tree.count > 0
+  const open = head ?? (tree.count > 0 || codexRunning)
   const id = `now-agents-${sessionId}`
   const toggle = (agent: string) => setOpened((s) => {
     const next = new Set(s)
@@ -1452,16 +1482,17 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
   const working = allWorking ? tree.working : tree.working.slice(0, SUBAGENT_ROWS)
   const held = tree.working.length - working.length + (allFinished ? 0 : tree.doneCount - tree.done.length)
   const whole = allWorking || allFinished
+  const codexRuns = codex.reduce((s, b) => s + b.count, 0)
   const label = tree.count > 0
     ? `${background ? 'Background agents' : 'Subagents'} · ${tree.count}`
-    : `Subagents · ${tree.doneCount} done`
+    : tree.doneCount > 0 || codex.length === 0 ? `Subagents · ${tree.doneCount} done` : `Codex runs · ${codexRuns}`
   const figures = [
     tree.cost !== undefined ? fmtUSD(tree.cost) : '',
     tree.since !== undefined ? fmtRun(Math.max(0, now - tree.since)) : '',
   ].filter(Boolean).join(' · ')
   const entry = (n: TreeNode, depth: number) => (
     <AgentEntry key={n.agent_id} n={n} depth={depth} view={view} fields={fields} permission={permission} now={now} sessionId={sessionId}
-      opened={opened} onToggle={toggle} />
+      opened={opened} onToggle={toggle} batches={batches.byAgent} />
   )
   const doneTitle = tree.doneCount === 1 && tree.done[0] ? ` · ${tree.done[0].d?.description || tree.done[0].d?.agent_type || 'subagent'}` : ''
   const doneFig = tree.doneCost !== undefined ? fmtUSD(tree.doneCost) : ''
@@ -1471,7 +1502,7 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
       <button type="button" data-agents-head aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setHead(!open)}
         title={[label, background ? 'Claude Code picks the session up when they finish' : '', subs.cost_usd !== undefined ? `What every subagent of this session has cost over its whole life: ${fmtUSD(subs.cost_usd)}` : ''].filter(Boolean).join(' — ')}
         className="cockpit-now flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]"
-        data-state={tree.count > 0 ? 'working' : 'idle'}>
+        data-state={tree.count > 0 || codexRunning ? 'working' : 'idle'}>
         <Chevron open={open} />
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-[12.5px] font-medium text-fg">{label}</span>
@@ -1482,6 +1513,7 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
       {open && (
         <ul id={id} aria-label="Subagents" className={`grid min-w-0 ${view === 'cards' ? 'gap-1' : 'gap-px'}`}>
           {working.map((n) => entry(n, 0))}
+          {batches.root.map((b) => <CodexBatchEntry key={b.id} b={b} now={now} />)}
           {showDone && (
             <li data-agents-done data-open={doneOpen ? 'true' : undefined}
               className={view === 'cards' ? 'grid min-w-0 rounded-[8px] border border-dashed border-[var(--app-hairline)]' : 'grid min-w-0'}>
@@ -1525,7 +1557,7 @@ const GUIDE = 'ml-[11px] grid min-w-0 border-l border-[var(--app-hairline)] pl-2
  * dense row; opened, its newest calls and its own subagents under a guide
  * line, recursively.
  */
-function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened, onToggle }: {
+function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened, onToggle, batches }: {
   n: TreeNode
   depth: number
   view: NowView
@@ -1535,6 +1567,8 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
   sessionId: string
   opened: ReadonlySet<string>
   onToggle: (id: string) => void
+  /** The Codex batches by the subagent that started them (placeBatches). */
+  batches: ReadonlyMap<string, CodexBatch[]>
 }) {
   const [detail, setDetail] = useState(false)
   const isOpen = opened.has(n.agent_id)
@@ -1553,11 +1587,17 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         <ul aria-label="Its subagents" className={`grid min-w-0 ${view === 'cards' ? 'gap-1' : 'gap-px'}`}>
           {n.children.map((c) => (
             <AgentEntry key={c.agent_id} n={c} depth={depth + 1} view={view} fields={fields} permission={permission} now={now} sessionId={sessionId}
-              opened={opened} onToggle={onToggle} />
+              opened={opened} onToggle={onToggle} batches={batches} />
           ))}
         </ul>
       )}
     </div>
+  )
+  const own = batches.get(n.agent_id) ?? []
+  const workers = own.length > 0 && (
+    <ul aria-label="Its Codex runs" data-codex-of={n.agent_id} className={`${GUIDE} gap-px ${view === 'cards' && depth === 0 ? 'mb-1.5 mr-1.5' : 'mb-0.5'}`}>
+      {own.map((b) => <CodexBatchEntry key={b.id} b={b} now={now} />)}
+    </ul>
   )
   if (view === 'cards') {
     return (
@@ -1565,6 +1605,7 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         className={`grid min-w-0 rounded-[8px] border ${n.d && !isOpen ? 'border-transparent' : 'border-[var(--app-hairline)]'}`}>
         <SubagentRow item={n} waiting={waiting} now={now} fields={fields} open={isOpen} panel={panel} onToggle={() => onToggle(n.agent_id)} />
         {inside}
+        {workers}
       </li>
     )
   }
@@ -1592,6 +1633,7 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         <span className="num shrink-0 text-[11px] text-fg-muted">{d ? <DoneMark d={d} className="mr-1" /> : null}{fig}</span>
       </button>
       {inside}
+      {workers}
     </li>
   )
 }
@@ -1780,135 +1822,6 @@ function LoopWarning({ s, now }: { s: SessionSummary; now: number }) {
   const hidden = useLoopHidden()
   if (!s.loop || hidden(s.loop)) return null
   return <LoopAlertCard alert={s.loop} project="" owned={s.owned} now={now} onDismiss={() => live.dismissAlert(s.session_id)} />
-}
-
-/**
- * The plan's 5-hour and weekly windows. Compact: one line, *5h ▮ 12% ·
- * 05:40  Week ▮ 24% · Mon 13:00*, each with a tiny bar, the reset times
- * cut first when the line is narrow, never wrapped. Full: the plan chip and
- * a WindowBar per window. Switched on the label, remembered per viewer.
- */
-function PlanWindows({ limits, agent, now, acct }: { limits: NonNullable<Summary['rate_limits']>; agent?: string; now: number; acct: SessionPlan }) {
-  const source = acct.account && !acct.account.default ? `${agent === 'codex' ? 'Codex' : 'Claude Code'} (${acct.account.label})` : agent === 'codex' ? 'Codex' : 'Claude Code'
-  const { plan, save: savePlan } = acct
-  const { limits: look } = useLooks()
-  const full = look === 'full'
-  const toggle = () => setLook('limits', full ? 'compact' : 'full')
-  const forecasts = agent !== 'codex'
-  if (!full) {
-    return (
-      <section aria-label="Plan limits" data-look="compact" className="@container flex min-w-0 items-center gap-2">
-        <LookLabel name="Plan limits" full={false} onToggle={toggle}>Plan</LookLabel>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2.5">
-          {limits.five_hour && <WindowInline label="5h" name="5 hours" w={limits.five_hour} lenMs={WINDOW_MS.five_hour} now={now} source={source} forecasts={forecasts} />}
-          {limits.seven_day && <WindowInline label="Week" name="Week" w={limits.seven_day} lenMs={WINDOW_MS.seven_day} now={now} source={source} forecasts={forecasts} />}
-        </div>
-      </section>
-    )
-  }
-  return (
-    <section aria-label="Plan limits" data-look="full" className="grid gap-2.5">
-      {/* Which plan these are — and a click to correct it (owner, 2026-10-11:
-        * "and you can confirm the plan there: is it really this one?"). */}
-      <div className="flex items-center gap-2">
-        <LookLabel name="Plan limits" full onToggle={toggle}>Plan</LookLabel>
-        <div className="ml-auto flex items-baseline gap-2 text-[11.5px]">
-          {agent === 'codex' ? <span className="text-fg-faint">{acct.account && !acct.account.default ? acct.account.label : 'all Codex sessions'}</span> : <PlanChip plan={plan} onSave={savePlan} account={acct.account} />}
-        </div>
-      </div>
-      {limits.five_hour && <WindowBar label="5 hours" w={limits.five_hour} lenMs={WINDOW_MS.five_hour} now={now} source={source} forecasts={forecasts} />}
-      {limits.seven_day && <WindowBar label="Week" w={limits.seven_day} lenMs={WINDOW_MS.seven_day} now={now} source={source} forecasts={forecasts} />}
-    </section>
-  )
-}
-
-/**
- * One window in the compact line: its short name, a tiny bar, the
- * percentage in its tone (amber or red when it runs out before the reset,
- * as the full bar), and when it resets — the part that gives way when
- * narrow: a weekly reset reads as its weekday alone under 22rem, then cuts.
- */
-function weekday(ms: number): string {
-  return new Date(ms).toLocaleDateString([], { weekday: 'short' })
-}
-
-function WindowInline({ label, name, w, lenMs, now, source, forecasts }: { label: string; name: string; w: RateWindow; lenMs: number; now: number; source: string; forecasts: boolean }) {
-  const { stale } = readWindow(w, now)
-  const p = pace(w, lenMs, now, { forecasts, stale })
-  const clock = resetClock(p.resetMs, now)
-  const long = p.resetMs - now > 24 * 3600 * 1000
-  const tone = p.verdict === 'out' ? (p.urgent ? 'danger' : 'warn') : p.pct > 85 ? 'danger' : 'ok'
-  const ink = stale ? 'text-fg-faint' : tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-fg'
-  const title = stale
-    ? `${name}: ${p.pct}% · ${source} has not refreshed this window recently`
-    : `${name}: ${p.pct}% used · resets ${resetClock(p.resetMs, now)}${p.verdict === 'out' ? ` · out ${p.outAt ? `at ${resetClock(p.outAt, now)}` : 'now'}` : ''}`
-  return (
-    <span data-window={name} title={title} className="flex min-w-0 items-center gap-1 text-[11.5px]">
-      <span className="shrink-0 text-fg-muted">{label}</span>
-      <span aria-hidden className="cockpit-track relative h-[5px] w-[20px] shrink-0 overflow-hidden rounded-full">
-        <span className="cockpit-fill block h-full rounded-full" data-tone={tone === 'ok' ? 'accent' : tone} style={{ width: `${Math.max(4, Math.min(100, p.pct))}%` }} />
-      </span>
-      <span className={`num shrink-0 font-medium ${ink}`}>{p.pct}%</span>
-      {/* The reset clock gives way first: a weekday alone in a narrow panel, cut after that. */}
-      {!stale && (
-        <span className="num min-w-0 truncate text-fg-faint">
-          {long ? <><span className="@[22rem]:hidden">{weekday(p.resetMs)}</span><span className="hidden @[22rem]:inline">{clock}</span></> : clock}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/**
- * One window at a glance: the bar, a tick where an even pace would be by
- * the clock (fill past it = spending faster than time passes), the percentage
- * large, and one line — when it resets and whether it lasts. Green *enough*,
- * amber *runs out tomorrow 17:11*, red when that is under half an hour away; a click
- * shows the exact reset time and the forecast in words.
- */
-function WindowBar({ label, w, lenMs, now, source, forecasts }: { label: string; w: RateWindow; lenMs: number; now: number; source: string; forecasts: boolean }) {
-  const { stale } = readWindow(w, now)
-  const p = pace(w, lenMs, now, { forecasts, stale })
-  const [more, setMore] = useState(false)
-  const tight = isTight(p, lenMs, now)
-  const tone = p.verdict === 'out' ? (p.urgent ? 'danger' : 'warn') : p.pct > 85 ? 'danger' : 'ok'
-  const ink = tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-fg'
-  const observed = w.observed_at ? ` · read ${fmtAgo(w.observed_at, now)}` : ''
-  return (
-    <div className="grid gap-1" data-window={label}>
-      <div className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-2.5">
-        <span className="text-[12.5px] text-fg-muted">{label}</span>
-        <div className="cockpit-track relative h-[8px] overflow-visible rounded-full" role="meter" aria-label={`${label} window used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct}>
-          <div className="cockpit-fill h-full rounded-full" data-tone={tone === 'ok' ? 'accent' : tone} style={{ width: `${Math.max(1.5, Math.min(100, p.pct))}%` }} />
-          {!stale && (
-            <span aria-hidden data-pace-tick title={`Even pace: ${Math.round(p.elapsed)}% of the window has passed`}
-              className="absolute -top-[3px] h-[14px] w-[2px] rounded-full bg-fg" style={{ left: `calc(${p.elapsed}% - 1px)` }} />
-          )}
-        </div>
-        <span className={`num text-right text-[15px] font-semibold ${ink}`}>{p.pct}%</span>
-      </div>
-      <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more}
-        className="ml-[66px] flex flex-wrap items-baseline gap-x-2 text-left text-[12.5px]"
-        title={stale ? `${source} has not refreshed this window recently` : 'Click for the exact time and the forecast'}>
-        {stale ? <span className="text-fg-faint">not reported lately{observed}</span> : (
-          <>
-            {/* Over a day away the moment says when, not a countdown (owner, 2026-11-30, translated: "I don't understand when it renews"). */}
-            {p.resetMs - now > 86_400_000
-              ? <span className="text-fg-muted">resets <span className="num text-fg">{resetClock(p.resetMs, now)}</span></span>
-              : <span className="text-fg-muted">resets in <span className="num text-fg">{countdown(p.resetMs - now)}</span></span>}
-            {p.verdict === 'ok' && <span data-verdict="ok" className="font-medium text-ok">✓ enough</span>}
-            {p.verdict === 'out' && tight && <span data-verdict="tight" className="font-medium text-warn">≈ just enough</span>}
-            {p.verdict === 'out' && !tight && <span data-verdict="out" className={`font-medium ${p.urgent ? 'text-danger' : 'text-warn'}`}>⚠ runs out {p.outAt ? resetClock(p.outAt, now) : 'now'}</span>}
-          </>
-        )}
-      </button>
-      {more && !stale && (
-        <p className="ml-[66px] text-[11.5px] leading-relaxed text-fg-faint">
-          Resets {resetClock(p.resetMs, now)}{observed}. {w.forecast ? `At this pace: ${w.forecast.replace(/^~/, 'about ')}.` : forecasts ? 'At this pace it lasts until the reset.' : `${source} limits are not forecast.`} The tick is where an even pace would be.
-        </p>
-      )}
-    </div>
-  )
 }
 
 /** A tool's name as the list writes it: an MCP tool as *server·tool*. */

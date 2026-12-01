@@ -522,26 +522,18 @@ One window, three regions:
   `.claude/worktrees` (§ contracts, `/v1/recent-dirs`). Keys, shown on the
   buttons: ⌘↩ Add / Create / Clone from anywhere in the sheet, Esc Cancel,
   ⌘1 ⌘2 ⌘3 the modes, ⌘B Recent ⇄ Browse (Ctrl off macOS).
-- **Today line** (owner, 2026-10-08: "useful data on the left too",
-  translated; one thin line above the footer since 2026-11-05, mockup V1,
-  [04-ui.md](04-ui.md) § Sidebar). Today's spend across every agent, agents
-  running, what waits on you when anything does, and the fuller of Claude
-  Code's 5-hour and weekly windows as a short bar and its %. Until
-  2026-11-05 it was a card under *New agent* with both windows as bars and
-  their reset times. Every figure is one the workspace
-  already holds — `summary.cost_usd` and `rate_limits` from the day's
-  summary the status strip and cockpit read (`planWindowsFor('claude')`,
-  `readWindow`'s staleness rule and the cockpit's tone thresholds), the
-  counts from the sidebar model (`agents`, `working`, the Inbox's non-stale
-  items). Spend is a dash until the summary answers; no plan windows, no
-  bar. Clicks: spend → `#/cost`, the window → `#/cost?section=limits`,
-  *running* → `#/now`, *waiting* → the first Inbox item. Code:
-  `components/TodayLine.tsx`, `lib/today.ts`. While the sidebar is open
-  the status strip drops its plan windows, so the same figures are never
-  on screen twice; the strip never shows the spend (owner, 2026-10-23). Its
-  × hides it; Settings → Appearance or the sidebar's ⋯ shows it again
-  (a user, 2026-10-15; `lib/todayCard.ts`, [04-ui.md](04-ui.md) §
-  Sidebar).
+- **No Today line** (owner, 2026-12-01, translated: "agreed on every
+  point"; [04-ui.md](04-ui.md) § The app workspace). The thin line above
+  the footer — from 2026-11-27 the plan's *Weekly limit* bar alone, before
+  that today's spend, agents running and what waits — is gone, with its ×,
+  its Settings → Appearance toggle and the ⋯ menu's *Show the Today line*.
+  2nd Brain sits on the footer and has its height. The plan windows are the
+  inspector's Plan limits rows, one per subscription used in seven days
+  (`components/PlanLimitRows.tsx`, `lib/planRows.ts`); spend is on Home and
+  Cost; what waits is on its row, the Jarvis row's count and ⌘J. While the
+  sidebar is open the status strip still drops its plan windows, and it
+  never shows the spend (owner, 2026-10-23). `lib/today.ts` still sums
+  what runs and waits for the sidebar (the Jarvis count, 2nd Brain's orb).
 - **Project menu** (owner, same day: "a way to hide or close projects";
   the hover-only eye was not found). The row's ⋯ — on hover or focus — a
   right-click on the row, or
@@ -913,8 +905,9 @@ One window, three regions:
   an ended one in a new tab, *Open* a running one. The sidebar is for what
   runs; this is the way back to what ended.
 - **Status strip (bottom).** Service things only. Connection state, plan
-  limits (5-hour and 7-day) while the sidebar is hidden (its Today line
-  carries them otherwise), with an agent in front what its processes use (*agent
+  limits (5-hour and 7-day) while the sidebar is hidden (the inspector's
+  Plan limits rows carry them; the sidebar has no plan line since
+  2026-12-01), with an agent in front what its processes use (*agent
   cpu 8.1% ram 413 MB*, which opens the last hour's CPU and memory charts
   and who uses the most, [04-ui.md § Status strip](04-ui.md)), what Caprock
   itself costs this computer — *caprock

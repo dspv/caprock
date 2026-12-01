@@ -17,6 +17,7 @@
  * browser), storage and the install details. Settings and pairing change on
  * the machine Caprock runs on (ADR-029), and the daemon refuses them anyway.
  */
+import { TeamsSetting } from '@/components/TeamsSetting'
 import { TalksSetting } from '@/components/TalksSetting'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ThemePicker } from '@/components/ThemePicker'
@@ -41,7 +42,6 @@ import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
 import { GlobalHotkey } from '@/components/GlobalHotkey'
 import { isAppMode, isMacPlatform, isTauri } from '@/lib/appmode'
 import { useSidebarMode, type SidebarMode } from '@/lib/sidebarMode'
-import { useTodayCard } from '@/lib/todayCard'
 import { UI_SCALES, setUiScale, useUiScale, type UiScale } from '@/lib/uiscale'
 import { TerminalSettings } from '@/components/TerminalSettings'
 import { BrowserSetting } from '@/components/BrowserSetting'
@@ -177,6 +177,9 @@ export function StatusScreen() {
       {/* The other computers this one reaches (ADR-067): the sidebar's
         * "+ Add a machine" and #/settings/computers land here. */}
       {owner && <Computers />}
+      {/* Caprock Teams (ADR-120): only on a computer that joined a Teams
+        * server; a solo install never sees this section. */}
+      {owner && s.teams && <TeamsSetting />}
       {/* Talks (ADR-110): the people you talk with through your agents. */}
       {owner && <TalksSetting />}
       {/* After the phone and Telegram, in the desktop app what you change
@@ -316,7 +319,6 @@ function AppearanceSection() {
       <ThemePicker size="cards" />
       {isTauri() && <InterfaceSize />}
       <SidebarModeSetting />
-      <TodayCardSetting />
       <FaceDefaultSetting />
       <p className="text-[12px] text-fg-muted">Saved in this browser only.</p>
     </Section>
@@ -341,18 +343,6 @@ function SidebarModeSetting() {
   )
 }
 
-/** The sidebar's Today line, hidden by its × and brought back here or from the sidebar's ⋯ (lib/todayCard.ts). */
-function TodayCardSetting() {
-  const [card, setCard] = useTodayCard()
-  return (
-    <Toggle
-      checked={!card.hidden}
-      onChange={(v) => setCard({ hidden: !v })}
-      label="Today line in the sidebar"
-      hint="Today's spend, what runs and the fuller plan window, one thin line above Dashboard. Hidden, what waits on you still shows as the amber needs you on its row."
-    />
-  )
-}
 
 /** The desktop app's zoom; a browser has its own (lib/uiscale). */
 function InterfaceSize() {

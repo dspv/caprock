@@ -68,32 +68,52 @@ describe('LoopAlertCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/never types into it/)
   })
 
-  it('shows the message first, then queues it into that session', async () => {
+  // Owner, 2026-12-01 (translated): no box of unreadable text — ask once,
+  // the way Fix CI does, and send on Confirm.
+  it('asks once, no textarea, and Confirm sends the heads-up once', async () => {
     render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
-    const box = screen.getByRole('textbox', { name: 'Message to the agent' }) as HTMLTextAreaElement
-    expect(box.value).toBe(tellAgentMessage(a))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('alert').querySelector('textarea')).toBeNull()
+    expect(screen.getByText('Tell the agent?')).toHaveAttribute('title', tellAgentMessage(a))
+    const yes = screen.getByRole('button', { name: 'Confirm' })
+    expect(document.activeElement).toBe(yes)
     expect(h.sent).toHaveLength(0)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send to the agent' })) })
+    await act(async () => { fireEvent.click(yes) })
     expect(h.sent).toEqual([['s1', tellAgentMessage(a)]])
     expect(screen.getByRole('status')).toHaveTextContent('Will send when it finishes this turn')
+    // The question closes and focus goes back to the button.
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tell the agent' }))
   })
 
-  it('sends what was edited', async () => {
+  it('says when it went straight in', async () => {
     h.answer = { sent: true }
     render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the agent' }), { target: { value: '[Caprock] try the cache' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send to the agent' })) })
-    expect(h.sent).toEqual([['s1', '[Caprock] try the cache']])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })) })
+    expect(h.sent).toHaveLength(1)
     expect(screen.getByRole('status')).toHaveTextContent('Sent to the agent')
+  })
+
+  it('Cancel and Esc send nothing', () => {
+    render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Confirm' }), { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(h.sent).toHaveLength(0)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('says when the queue refused it', async () => {
     h.answer = new Error('409 Conflict')
     render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send to the agent' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })) })
+    expect(h.sent).toHaveLength(1)
     expect(screen.getByRole('status')).toHaveTextContent('Not sent: 409 Conflict')
   })
 
@@ -101,7 +121,7 @@ describe('LoopAlertCard', () => {
     h.waiting = 'permission'
     render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send to the agent' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })) })
     expect(screen.getByRole('status')).toHaveTextContent('Will send once the permission prompt is answered')
     expect(sentLabel(false, 'turn')).toBe('Will send when it finishes this turn')
     expect(sentLabel(false, 'question')).toBe('Will send once its question is answered')
@@ -109,7 +129,7 @@ describe('LoopAlertCard', () => {
   })
 
   // The 2026-10-17 report: "Tell agent", then Dismiss, and the text was in
-  // the chat unsent. Dismiss never sends — not an open draft, not twice.
+  // the chat unsent. Dismiss never sends — not after a cancel, not twice.
   it('dismiss never sends', async () => {
     const first = render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
@@ -121,10 +141,11 @@ describe('LoopAlertCard', () => {
     resetLoopMutesForTest()
     render(<LoopAlertCard alert={a} project="caprock" owned now={now} openHref="#/session/s1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Tell the agent' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send to the agent' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })) })
     fireEvent.click(screen.getByRole('button', { name: /^Dismiss$/ }))
     expect(h.sent).toHaveLength(1)
   })
+
 
   it('dismiss puts it away and tells the caller', () => {
     const onDismiss = vi.fn()

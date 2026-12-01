@@ -328,6 +328,7 @@ var pairedDeviceRoutes = map[string]bool{
 	"GET /v1/sessions/{id}/events":            true,
 	"GET /v1/sessions/{id}/subagents":         true,
 	"GET /v1/sessions/{id}/subagents/{agent}": true,
+	"GET /v1/sessions/{id}/codex-runs":        true,
 	"GET /v1/sessions/{id}/calls":             true,
 	"GET /v1/sessions/{id}/notes":             true,
 	"GET /v1/sessions/{id}/todos":             true,
@@ -372,6 +373,7 @@ var pairedDeviceRoutes = map[string]bool{
 	"GET /v1/brain/handoff":                   true,
 	"GET /v1/brain/spend":                     true, // what the reads spent, per day and project
 	"GET /v1/brain/decisions":                 true,
+	"GET /v1/brain/dictation":                 true, // the names the phone's dictation expects; a read
 	"GET /v1/brain/conflicts":                 true, // conflicting decisions; resolving them is the machine's
 	"GET /v1/brain/nodes/{id}":                true,
 

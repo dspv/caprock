@@ -685,12 +685,13 @@ others. Installing it: [install-app.md](install-app.md).
 - **A loop alert.** When an agent runs the same thing over and over, a red
   card says so in one sentence — *caprock ran the same command 5 times in
   3 minutes (python3 …/p2e.py)*, the whole command on hover — on Now, in
-  the cockpit and on the session's page. **Tell the agent** shows a short
-  message first, marked *[Caprock]* and signed as sent by Caprock's loop
-  alert, not by you; edit it or click **Send to the agent** and it goes
-  into that session's queue, typed in when the turn ends like any queued
-  message, and the card says *Sent to the agent* or *Will send when it
-  finishes this turn*. It is offered only on sessions Caprock started: one you started
+  the cockpit and on the session's page. **Tell the agent** asks once,
+  *Tell the agent? Confirm · Cancel*, the way Fix CI does; **Confirm**
+  sends a short heads-up, marked *[Caprock]* and signed as sent by
+  Caprock's loop alert, not by you (the exact words on hover), into that
+  session's queue, typed in when the turn ends like any queued message,
+  and the card says *Sent to the agent* or *Will send when it
+  finishes this turn* — or *Not sent:* and why. It is offered only on sessions Caprock started: one you started
   in your own terminal gets **Open session** instead, because Caprock never
   types into it. **Dismiss** puts the card away until the loop starts
   again, and never sends anything; its ▾ menu has *Don't warn about this command again in this

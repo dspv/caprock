@@ -31,10 +31,10 @@ export function useSubscriptionsChanged(refresh: () => void): void {
   }, [refresh])
 }
 
-/** The daemon's list, fetched once; empty on a daemon that predates it, or
- *  while `wanted` is false. */
-export function useSubscriptionList(wanted = true): { all: Subscription[]; loaded: boolean; refresh: () => void } {
-  const res = useApi(() => (wanted ? api.subscriptions() : Promise.resolve(undefined)), [wanted], { live: false })
+/** The daemon's list, fetched once (or every `intervalMs` while shown);
+ *  empty on a daemon that predates it, or while `wanted` is false. */
+export function useSubscriptionList(wanted = true, intervalMs = 0): { all: Subscription[]; loaded: boolean; refresh: () => void } {
+  const res = useApi(() => (wanted ? api.subscriptions() : Promise.resolve(undefined)), [wanted], { live: false, intervalMs })
   const all = useMemo(() => res.data?.agents.flatMap((a) => a.subscriptions) ?? [], [res.data])
   const refresh = res.refresh
   useSubscriptionsChanged(useMemo(() => () => refresh?.(), [refresh]))

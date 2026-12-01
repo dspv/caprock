@@ -119,7 +119,7 @@ export function tellAgentMessage(a: LoopAlert): string {
 }
 
 /**
- * What the card says once "Send to the agent" went through. Sent means the
+ * What the card says once "Tell the agent" was confirmed and went through. Sent means the
  * daemon typed it in and pressed Enter — and once more if the prompt still
  * held the text a moment later (ADR-053, 2026-10-17 amendment). Otherwise it
  * waits in the session's queue, and the card says what for.

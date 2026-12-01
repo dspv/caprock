@@ -33,6 +33,7 @@ import (
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/cap"
 	"github.com/dspv/caprock/internal/codex"
+	"github.com/dspv/caprock/internal/codexexec"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/contexttax"
 	"github.com/dspv/caprock/internal/cost"
@@ -72,6 +73,7 @@ import (
 	"github.com/dspv/caprock/internal/sessionlink"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
+	"github.com/dspv/caprock/internal/team"
 	"github.com/dspv/caprock/internal/telegram"
 	"github.com/dspv/caprock/internal/templates"
 	"github.com/dspv/caprock/internal/termbuf"
@@ -197,6 +199,7 @@ type Daemon struct {
 	roll  func() int
 	bus   *bus.Bus
 	table *cost.Table
+	team  *team.Controller // Caprock Teams (ADR-120); idle unless enrolled
 	rec   *rollup.Recorder
 	// report holds the weekly report's last outcome, so a message that never
 	// arrived can be explained on the settings screen instead of being an
@@ -227,6 +230,9 @@ type Daemon struct {
 	// link joins a Codex or OpenCode session Caprock started to the id the
 	// agent gives it (internal/sessionlink).
 	link *sessionlink.Linker
+	// execLink links a `codex exec` run to the Claude Code session that
+	// started it (ADR-121, internal/codexexec).
+	execLink *codexexec.Linker
 	// dsIn reads DeepSeek Harness session transcripts. Like Codex it is a
 	// read-only file import — DSH writes a zstd JSONL transcript per session and
 	// Caprock reads it, so there is nothing to install and no config to rewrite.
@@ -627,6 +633,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Codex models a session was refused on are remembered here.
 	codex.SetStateDir(d.opt.DataDir)
 	d.link = sessionlink.New(d.store, d.log)
+	d.execLink = codexexec.New(d.store.DB(), d.log)
 	// Resolve the login-shell environment sessions are started with now, so
 	// the first one the user starts does not wait on their shell profile.
 	userenv.EnsureProcessLocale()
@@ -684,6 +691,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.mgr.ProjectPrompt = d.projs.SystemPrompt
 	// 2nd Brain for every agent a session is started for (ADR-115).
 	d.mgr.Brain = d.brainLaunch
+	d.mgr.TeamRules = func(cwd string) string { return d.teamRules(context.Background(), "", cwd) }
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
@@ -764,7 +772,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
-	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startPreamble}
+	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startContext}
 
 	// API.
 	// LAN access, decided before the API is built so the pairing screen has an
@@ -821,6 +829,13 @@ func (d *Daemon) run(ctx context.Context) error {
 		Changed: func() { d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "sync"}}) },
 	}
 	d.goBg(func() { d.brainBackup.Run(ctx) })
+	// Caprock Teams (ADR-120): the reporter runs only on a computer enrolled
+	// with `caprock team join`; join and leave reach it through
+	// POST /v1/team/reload. Without team.json nothing of Teams runs.
+	d.team = &team.Controller{DataDir: d.opt.DataDir, Store: d.store, Table: d.table, Secret: d.secretStore(team.SecretItem),
+		Version: d.opt.Version, Log: d.log, LoopK: d.opt.Config.LoopK, LoopWindow: time.Duration(d.opt.Config.LoopTMinutes) * time.Minute,
+		Go: d.goBg}
+	d.team.Start(ctx)
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"
 		if removed {
@@ -894,7 +909,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
-		Token: rt.Token, Shutdown: cancel, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
+		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
 		ModuleNotify: moduleNotifier{d: d},
 		AskGemini:    d.askGemini,
@@ -1733,9 +1748,12 @@ type Status struct {
 	// that survives an upgrade (stableExecutable): what Settings → Use
 	// Caprock from your agents puts in the MCP command when `caprock` is not
 	// on the PATH (ADR-078).
-	Executable string        `json:"executable,omitempty"`
-	Pricing    PricingStatus `json:"pricing"`
-	Ingest     *ingest.Stats `json:"ingest,omitempty"`
+	Executable string `json:"executable,omitempty"`
+	// Teams is present only on a computer that joined a Caprock Teams
+	// server (ADR-120); the dashboard shows its Teams section from it.
+	Teams   *team.View    `json:"teams,omitempty"`
+	Pricing PricingStatus `json:"pricing"`
+	Ingest  *ingest.Stats `json:"ingest,omitempty"`
 	// IngestError is the terminal error that stopped transcript ingest, when
 	// one happened (a read-only ~/.claude, a vanished transcript root). Empty
 	// while ingest is running. Without it the daemon looked healthy while
@@ -1931,6 +1949,11 @@ func (d *Daemon) status(ctx context.Context) any {
 	d.mu.Unlock()
 	st.RetentionDays = d.config().RetentionDays
 	st.CompressOffer = d.compressOffer()
+	if d.team != nil {
+		if v, err := d.team.View(ctx); err == nil {
+			st.Teams = &v
+		}
+	}
 	return st
 }
 
@@ -3014,6 +3037,7 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	in := codex.NewIngester(dirs, d.rec, d.log, 5*time.Second)
 	in.Link = d.link
 	in.OnTurnDone = d.endDone.codexDone
+	in.OnExec = d.execLink.Observe
 	d.cxIn = in
 	go func() {
 		if err := in.Run(ctx); err != nil && ctx.Err() == nil {

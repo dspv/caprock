@@ -104,6 +104,35 @@ describe('dictation in the iOS app', () => {
     expect(onEnd).toHaveBeenCalledWith(undefined)
   })
 
+  it('tells the recogniser the words to expect, on every start', async () => {
+    const { SpeechRecognition } = await import('@capgo/capacitor-speech-recognition')
+    const start = vi.mocked(SpeechRecognition.start)
+    start.mockClear()
+    const words = Array.from({ length: 120 }, (_, i) => `word${i}`)
+    startNativeDictation({ lang: 'en-US', onText: vi.fn(), onEnd: vi.fn(), vocabulary: async () => ['Caprock', ' ', ...words] })
+    await settle()
+    const opts = start.mock.calls[0]![0]!
+    expect(opts).toMatchObject({ addPunctuation: true, useOnDeviceRecognition: true, preferLegacyRecognizer: true })
+    expect(opts.contextualStrings![0]).toBe('Caprock')
+    expect(opts.contextualStrings).toHaveLength(100)
+    expect(opts.contextualStrings!.every((p) => p.trim() !== '')).toBe(true)
+    // A run that ended by itself starts again with the same list.
+    plugin.listeners.listeningState!({ state: 'stopped' })
+    partial('heard')
+    await settle()
+    expect(start.mock.calls[1]![0]!.contextualStrings).toEqual(opts.contextualStrings)
+  })
+
+  it('dictates without a list when there is none, or it fails', async () => {
+    const { SpeechRecognition } = await import('@capgo/capacitor-speech-recognition')
+    const start = vi.mocked(SpeechRecognition.start)
+    start.mockClear()
+    startNativeDictation({ lang: 'en-US', onText: vi.fn(), onEnd: vi.fn(), vocabulary: async () => { throw new Error('offline') } })
+    await settle()
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(start.mock.calls[0]![0]).not.toHaveProperty('contextualStrings')
+  })
+
   it('never wipes the words shown with an empty result', async () => {
     const { onText } = await dictate()
     partial('Keep this')

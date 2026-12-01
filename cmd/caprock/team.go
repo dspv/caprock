@@ -1,0 +1,536 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/cost"
+	"github.com/dspv/caprock/internal/export"
+	"github.com/dspv/caprock/internal/secret"
+	"github.com/dspv/caprock/internal/team"
+	"github.com/dspv/caprock/internal/version"
+	"github.com/dspv/caprock/teamapi"
+	"github.com/spf13/cobra"
+)
+
+// teamCmd is Caprock Teams on the laptop (ADR-120). It is the only way in:
+// no screen, setting or banner of Teams exists until `caprock team join` has
+// run, and every line it prints says Teams.
+func teamCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "team",
+		Short: "Teams: join this computer to your team's Caprock Teams server",
+		Long: "Caprock Teams — for teams that run their own Caprock Teams server.\n\n" +
+			"Nothing here runs until you join. Once joined, this computer sends that\n" +
+			"server usage counters per session and hour (agent, model, tokens, cost,\n" +
+			"re-reads, commit hashes, loops by tool name) with the repository, branch,\n" +
+			"folder name and Git email —\n" +
+			"never prompts, replies, tool input or output, commands, files or commit\n" +
+			"messages. `caprock team preview` prints exactly what the next report sends.",
+		RunE: func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
+	}
+	cmd.AddCommand(teamJoinCmd(), teamPreviewCmd(), teamStatusCmd(), teamSetCmd(), teamExcludeCmd(), teamIncludeCmd(), teamRulesCmd(), teamLeaveCmd())
+	return cmd
+}
+
+func teamSecret(dir string) secret.Store {
+	return secret.Default(dir, team.SecretItem, secret.UserHome(context.Background()))
+}
+
+// teamBatch builds the next report from the database, read-only — the same
+// function the daemon sends with.
+func teamBatch(ctx context.Context, dir string, st team.State) (team.Batch, error) {
+	path := config.DBPath(dir)
+	if _, err := os.Stat(path); err != nil {
+		return team.Batch{}, nil // no database yet: nothing to send
+	}
+	db, err := export.OpenReadOnly(path)
+	if err != nil {
+		return team.Batch{}, err
+	}
+	defer db.Close()
+	tb, err := cost.Load(config.PricingPath(dir))
+	if err != nil {
+		return team.Batch{}, err
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return team.Batch{}, err
+	}
+	return team.Build(ctx, db, team.Params{Table: tb, Git: team.RealGit(), LoopK: cfg.LoopK,
+		LoopWindow: time.Duration(cfg.LoopTMinutes) * time.Minute, Now: time.Now()}, st)
+}
+
+// summarize says in words what a batch holds.
+func summarize(w io.Writer, b team.Batch) {
+	if len(b.Buckets) == 0 {
+		fmt.Fprintln(w, "  Nothing new to send.")
+	} else {
+		sessions := map[string]bool{}
+		repos := map[string]bool{}
+		var first, last int64
+		var usd float64
+		for i, bk := range b.Buckets {
+			sessions[bk.SessionID] = true
+			if bk.Repo != "" {
+				repos[bk.Repo] = true
+			}
+			if i == 0 || bk.Hour < first {
+				first = bk.Hour
+			}
+			if bk.Hour > last {
+				last = bk.Hour
+			}
+			usd += bk.CostUSD
+		}
+		fmt.Fprintf(w, "  %d hourly buckets from %d sessions in %d repositories, %s to %s, $%.2f at list price.\n",
+			len(b.Buckets), len(sessions), len(repos),
+			time.Unix(first, 0).Format("2006-01-02"), time.Unix(last, 0).Format("2006-01-02"), usd)
+		var names []string
+		for r := range repos {
+			names = append(names, r)
+		}
+		sort.Strings(names)
+		for _, r := range names {
+			fmt.Fprintf(w, "    %s\n", r)
+		}
+	}
+	if b.Skipped.Personal > 0 {
+		fmt.Fprintf(w, "  Left out: %d sessions in folders labelled Personal.\n", b.Skipped.Personal)
+	}
+	if b.Skipped.Excluded > 0 {
+		fmt.Fprintf(w, "  Left out: %d sessions in repositories or folders you excluded.\n", b.Skipped.Excluded)
+	}
+}
+
+const teamNever = "Never sent: prompts, replies, tool input or output, commands, files, commit messages."
+
+func teamJoinCmd() *cobra.Command {
+	var token, caFile string
+	var noReport, noReceive, hideEmail, hideBranch, hideDir, yes bool
+	var exclude []string
+	cmd := &cobra.Command{
+		Use:   "join <server-address>",
+		Short: "Teams: join this computer to a Caprock Teams server",
+		Long: "Join this computer to the Caprock Teams server your team runs. The\n" +
+			"address and token come from your team's admin; a join link\n" +
+			"(https://teams.example.com/#<token>) carries both.\n\n" +
+			"Before anything is sent, this shows what the first report would hold\n" +
+			"and asks. The first report reaches back five weeks.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			out := cmd.OutOrStdout()
+			raw := args[0]
+			if base, frag, ok := strings.Cut(raw, "#"); ok {
+				raw = base
+				if token == "" {
+					token = frag
+				}
+			}
+			dir, err := config.EnsureDataDir()
+			if err != nil {
+				return err
+			}
+			if old, err := team.Load(dir); err == nil {
+				return fmt.Errorf("teams: this computer already joined %s (%s); run `caprock team leave` first", old.Team, old.Server)
+			}
+			c, err := team.NewClient(raw, caFile, "")
+			if err != nil {
+				return err
+			}
+			hello, err := c.Hello(ctx)
+			if err != nil {
+				return fmt.Errorf("teams: could not reach %s: %w", c.Base, err)
+			}
+			if hello.Product != "caprock-teams" || !team.Speaks(hello, teamapi.FeatureUsage) {
+				return fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major)
+			}
+			if token == "" {
+				fmt.Fprint(out, "Team token: ")
+				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+				token = strings.TrimSpace(line)
+			}
+			if token == "" {
+				return errors.New("teams: a team token is needed; ask your team's admin")
+			}
+
+			st := team.State{
+				Server: c.Base, Team: hello.Team, MachineID: team.NewMachineID(), CAFile: caFile,
+				Report: !noReport, Receive: !noReceive,
+				HideEmail: hideEmail, HideBranch: hideBranch, HideDir: hideDir, Exclude: exclude,
+			}
+			fmt.Fprintf(out, "Teams: joining %q at %s.\n\n", hello.Team, c.Base)
+			if st.Report {
+				b, err := teamBatch(ctx, dir, st)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintln(out, "The first report would send:")
+				summarize(out, b)
+				fmt.Fprintln(out, "  Per bucket: agent, model, tokens, cost, re-reads, commit hashes, loops by tool name, repository, branch, folder name, Git email.")
+				fmt.Fprintln(out, "  "+teamNever)
+				fmt.Fprintln(out, "  See every byte: caprock team preview")
+			} else {
+				fmt.Fprintln(out, "Reporting: off. Nothing will be sent until you turn it on.")
+			}
+			if st.Receive {
+				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules; turn off: caprock team set receive off).")
+			}
+			if !yes {
+				fmt.Fprint(out, "\nJoin and start reporting? [y/N] ")
+				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+					fmt.Fprintln(out, "Not joined. Nothing was sent.")
+					return nil
+				}
+			}
+			resp, err := c.Enrol(ctx, teamapi.EnrolRequest{Token: token, MachineID: st.MachineID, Status: team.StatusOf(st, version.Version)})
+			if err != nil {
+				return fmt.Errorf("teams: the server refused to enrol this computer: %w", err)
+			}
+			if resp.Team != "" {
+				st.Team = resp.Team
+			}
+			st.JoinedAt = time.Now().UnixMilli()
+			if err := teamSecret(dir).Set(ctx, resp.MachineSecret); err != nil {
+				return err
+			}
+			if err := team.Save(dir, st); err != nil {
+				return err
+			}
+			if reloadDaemon() {
+				fmt.Fprintf(out, "Teams: joined %q. Caprock starts reporting within a minute.\n", st.Team)
+			} else {
+				fmt.Fprintf(out, "Teams: joined %q. Caprock reports once it runs (caprock up).\n", st.Team)
+			}
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&token, "token", "", "the team token (asked for when not given)")
+	f.StringVar(&caFile, "ca-file", "", "a PEM file with your company's CA, for a server on an internal certificate")
+	f.BoolVar(&noReport, "no-report", false, "join without sending usage reports")
+	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules")
+	f.BoolVar(&hideEmail, "hide-email", false, "leave the Git email out")
+	f.BoolVar(&hideBranch, "hide-branch", false, "send branch names hashed")
+	f.BoolVar(&hideDir, "hide-dir", false, "send folder names hashed")
+	f.StringArrayVar(&exclude, "exclude", nil, "a repository URL or folder never reported (repeatable)")
+	f.BoolVar(&yes, "yes", false, "do not ask before joining")
+	return cmd
+}
+
+func teamPreviewCmd() *cobra.Command {
+	var last bool
+	cmd := &cobra.Command{
+		Use:   "preview",
+		Short: "Teams: print exactly what the next report sends",
+		Long: "Print the next report this computer would send its Caprock Teams server,\n" +
+			"as the JSON that goes over the wire (indented here for reading). With\n" +
+			"--last, the last report the server accepted.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, err := config.DataDir()
+			if err != nil {
+				return err
+			}
+			st, err := team.Load(dir)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if last {
+				b, err := os.ReadFile(dir + string(os.PathSeparator) + team.LastSentFile)
+				if errors.Is(err, os.ErrNotExist) {
+					fmt.Fprintln(cmd.ErrOrStderr(), "Teams: nothing has been sent yet.")
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				_, err = out.Write(b)
+				return err
+			}
+			b, err := teamBatch(cmd.Context(), dir, st)
+			if err != nil {
+				return err
+			}
+			pages := team.Pages(st, b, version.Version)
+			if pages == nil {
+				pages = []teamapi.UsageReport{}
+			}
+			enc := json.NewEncoder(out)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(pages); err != nil {
+				return err
+			}
+			summarize(cmd.ErrOrStderr(), b)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&last, "last", false, "show the last report the server accepted")
+	return cmd
+}
+
+func teamStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Teams: which server this computer reports to, and how it went",
+		RunE:  func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
+	}
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+func teamStatus(out io.Writer) error {
+	dir, err := config.DataDir()
+	if err != nil {
+		return err
+	}
+	st, err := team.Load(dir)
+	if errors.Is(err, team.ErrNotEnrolled) {
+		fmt.Fprintln(out, "Teams: this computer has not joined a Caprock Teams server. Nothing of Teams runs.")
+		fmt.Fprintln(out, "To join: caprock team join <server-address>")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Teams: %s at %s\n", st.Team, st.Server)
+	fmt.Fprintf(out, "  Joined:     %s\n", time.UnixMilli(st.JoinedAt).Format("2006-01-02 15:04"))
+	fmt.Fprintf(out, "  Report:     %s\n", onOff(st.Report))
+	fmt.Fprintf(out, "  Receive:    %s\n", onOff(st.Receive))
+	if rs, err := team.LoadRules(dir); err == nil && st.Receive {
+		fmt.Fprintf(out, "  Rules:      %d\n", len(rs.Rules))
+	}
+	fmt.Fprintf(out, "  Hidden:     email %s, branch %s, folder %s\n", onOff(st.HideEmail), onOff(st.HideBranch), onOff(st.HideDir))
+	for _, e := range st.Exclude {
+		fmt.Fprintf(out, "  Excluded:   %s\n", e)
+	}
+	if st.LastSent > 0 {
+		fmt.Fprintf(out, "  Last sent:  %s\n", time.UnixMilli(st.LastSent).Format("2006-01-02 15:04"))
+	} else {
+		fmt.Fprintln(out, "  Last sent:  never")
+	}
+	if st.LastErr != "" {
+		fmt.Fprintf(out, "  Last error: %s\n", st.LastErr)
+	}
+	return nil
+}
+
+func updateTeam(fn func(*team.State) error) error {
+	dir, err := config.DataDir()
+	if err != nil {
+		return err
+	}
+	st, err := team.Load(dir)
+	if err != nil {
+		return err
+	}
+	if err := fn(&st); err != nil {
+		return err
+	}
+	return team.Save(dir, st)
+}
+
+func teamSetCmd() *cobra.Command {
+	keys := []string{"report", "receive", "hide-email", "hide-branch", "hide-dir"}
+	return &cobra.Command{
+		Use:   "set <" + strings.Join(keys, "|") + "> <on|off>",
+		Short: "Teams: turn a switch on or off",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var v bool
+			switch args[1] {
+			case "on":
+				v = true
+			case "off":
+			default:
+				return fmt.Errorf("teams: %q is not on or off", args[1])
+			}
+			if !slices.Contains(keys, args[0]) {
+				return fmt.Errorf("teams: no switch %q (one of %s)", args[0], strings.Join(keys, ", "))
+			}
+			err := updateTeam(func(s *team.State) error {
+				switch args[0] {
+				case "report":
+					s.Report = v
+				case "receive":
+					s.Receive = v
+				case "hide-email":
+					s.HideEmail = v
+				case "hide-branch":
+					s.HideBranch = v
+				case "hide-dir":
+					s.HideDir = v
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Teams: %s %s. It applies from the next report; one already sent is not changed.\n", args[0], args[1])
+			return nil
+		},
+	}
+}
+
+func teamExcludeCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "exclude <repository-url-or-folder>",
+		Short: "Teams: never report a repository or folder",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			err := updateTeam(func(s *team.State) error {
+				if !slices.Contains(s.Exclude, args[0]) {
+					s.Exclude = append(s.Exclude, args[0])
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Teams: %s will not be reported from the next report on.\n", args[0])
+			return nil
+		},
+	}
+}
+
+func teamIncludeCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "include <repository-url-or-folder>",
+		Short: "Teams: report a repository or folder you excluded",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			err := updateTeam(func(s *team.State) error {
+				s.Exclude = slices.DeleteFunc(s.Exclude, func(e string) bool { return e == args[0] })
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Teams: %s is reported again from the next report on.\n", args[0])
+			return nil
+		},
+	}
+}
+
+func teamLeaveCmd() *cobra.Command {
+	var keepServer bool
+	cmd := &cobra.Command{
+		Use:   "leave",
+		Short: "Teams: stop reporting, forget the server, ask it to delete this computer's data",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			out := cmd.OutOrStdout()
+			dir, err := config.DataDir()
+			if err != nil {
+				return err
+			}
+			st, err := team.Load(dir)
+			if err != nil {
+				return err
+			}
+			serverErr, err := team.Leave(ctx, dir, teamSecret(dir), keepServer, nil)
+			if err != nil {
+				return err
+			}
+			switch {
+			case keepServer:
+			case serverErr != nil:
+				fmt.Fprintf(out, "Teams: the server could not be asked to delete this computer's data (%v).\nAsk your team's admin to remove it.\n", serverErr)
+			default:
+				fmt.Fprintln(out, "Teams: the server deleted this computer's data.")
+			}
+			reloadDaemon()
+			fmt.Fprintf(out, "Teams: left %q. Nothing of Teams runs on this computer now.\n", st.Team)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&keepServer, "keep-server-data", false, "leave without asking the server to delete this computer's data")
+	return cmd
+}
+
+// reloadDaemon tells a running daemon that the enrolment changed, so it
+// starts or stops reporting without a restart. It reports whether a daemon
+// answered; with none running, the next start reads team.json anyway.
+func reloadDaemon() bool {
+	dir, err := config.DataDir()
+	if err != nil {
+		return false
+	}
+	rt, err := config.ReadRuntime(dir)
+	if err != nil || !daemonAlive(rt) {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/v1/team/reload", rt.Port), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+rt.Token)
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+func teamRulesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "rules",
+		Short: "Teams: the rules your team's admin set, as agents on this computer are given them",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			out := cmd.OutOrStdout()
+			dir, err := config.DataDir()
+			if err != nil {
+				return err
+			}
+			st, err := team.Load(dir)
+			if errors.Is(err, team.ErrNotEnrolled) {
+				fmt.Fprintln(out, "Teams: this computer has not joined a Caprock Teams server.")
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if !st.Receive {
+				fmt.Fprintln(out, "Team rules are off on this computer. Turn them on: caprock team set receive on")
+				return nil
+			}
+			rs, err := team.LoadRules(dir)
+			if err != nil {
+				return err
+			}
+			if len(rs.Rules) == 0 {
+				fmt.Fprintf(out, "%s has sent no rules yet.\n", st.Team)
+				return nil
+			}
+			fmt.Fprintf(out, "%d rules from %s, taken %s:\n", len(rs.Rules), st.Team, time.UnixMilli(rs.FetchedAt).Format("2006-01-02 15:04"))
+			for _, r := range rs.Rules {
+				scope := "every repository"
+				if len(r.Repos) > 0 {
+					scope = strings.Join(r.Repos, ", ")
+				}
+				fmt.Fprintf(out, "\n%s (%s)\n  %s\n", r.Title, scope, strings.ReplaceAll(r.Text, "\n", "\n  "))
+			}
+			return nil
+		},
+	}
+}

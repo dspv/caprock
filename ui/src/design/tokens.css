@@ -1016,6 +1016,21 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
  * the tab never changes size (owner, 2026-10-14, translated: "at least scroll
  * inside on hover"). The text turns inline-block only then, because a
  * transform needs a box and an ellipsis hides a whole inline-block. */
+/* Its colour: the hue is the project's (lib/tabcolors.ts, ten of them, none
+ * repeated on the strip), the lightness and chroma the ground's, the same for
+ * all ten so none shouts. Checked on every palette's tab, at rest and behind:
+ * the dark pair clears 5.9:1, the light pair 4.6:1 (Paper is the tightest),
+ * and all ten stay inside sRGB at each (teal sets the chroma ceiling). The
+ * tab in front is the terminal slab, which takes its own pair below. */
+:root {
+  --tab-project-l: 0.74;
+  --tab-project-c: 0.125;
+}
+[data-theme="light"] {
+  --tab-project-l: 0.48;
+  --tab-project-c: 0.084;
+}
+[data-tab-project] { color: oklch(var(--tab-project-l) var(--tab-project-c) var(--tab-project-h, 80)); }
 @keyframes tab-project-scroll {
   0%, 12% { transform: translateX(0); }
   88%, 100% { transform: translateX(calc(-1 * var(--tab-project-shift, 0px))); }
@@ -1298,6 +1313,8 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   --app-hairline: rgba(232, 230, 226, 0.09);
   --app-hairline-strong: rgba(232, 230, 226, 0.17);
   --app-row-hover: rgba(232, 230, 226, 0.06);
+  --tab-project-l: 0.74;
+  --tab-project-c: 0.125;
 }
 /* The tab strip's hairline is painted under the tabs rather than as a border,
  * so the tab in front, opaque, covers it and opens into what it shows. Its
@@ -1379,6 +1396,8 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   --app-hairline: rgba(36, 33, 28, 0.1);
   --app-hairline-strong: rgba(36, 33, 28, 0.18);
   --app-row-hover: rgba(36, 33, 28, 0.06);
+  --tab-project-l: 0.48;
+  --tab-project-c: 0.084;
 }
 
 /* The composer under an agent's terminal (components/Composer.tsx): a box

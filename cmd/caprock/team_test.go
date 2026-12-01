@@ -1,0 +1,166 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/secret"
+	"github.com/dspv/caprock/internal/team"
+	"github.com/dspv/caprock/teamapi"
+)
+
+type fakeTeams struct {
+	mu     sync.Mutex
+	enrols []teamapi.EnrolRequest
+	leaves int
+}
+
+func (f *fakeTeams) server(t *testing.T) *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc(teamapi.PathHello, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(teamapi.Hello{Product: "caprock-teams", Team: "Platform", Majors: []int{1}, Features: []string{teamapi.FeatureUsage, teamapi.FeatureLeave}})
+	})
+	mux.HandleFunc(teamapi.PathEnrol, func(w http.ResponseWriter, r *http.Request) {
+		var req teamapi.EnrolRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		f.mu.Lock()
+		f.enrols = append(f.enrols, req)
+		f.mu.Unlock()
+		if req.Token != "good" {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(teamapi.Error{Code: teamapi.CodeBadToken, Message: "unknown team token"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(teamapi.EnrolResponse{MachineSecret: "s3cret", Team: "Platform"})
+	})
+	mux.HandleFunc(teamapi.PathLeave, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer s3cret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.mu.Lock()
+		f.leaves++
+		f.mu.Unlock()
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func teamEnv(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv(config.EnvDataDir, dir)
+	t.Setenv(secret.EnvStore, "file") // never the real keychain
+	return dir
+}
+
+func TestTeamStatusWhenNotJoinedSaysNothingRuns(t *testing.T) {
+	teamEnv(t)
+	out, err := runCLI(t, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "has not joined") || !strings.Contains(out, "Nothing of Teams runs") {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestTeamJoinPreviewLeave(t *testing.T) {
+	dir := teamEnv(t)
+	f := &fakeTeams{}
+	srv := f.server(t)
+
+	out, err := runCLI(t, "team", "join", srv.URL+"/#good", "--yes", "--hide-email")
+	if err != nil {
+		t.Fatalf("join: %v\n%s", err, out)
+	}
+	for _, want := range []string{"Teams: joining \"Platform\"", "Never sent: prompts", "joined \"Platform\""} {
+		if !strings.Contains(out, want) {
+			t.Errorf("join output lacks %q:\n%s", want, out)
+		}
+	}
+	st, err := team.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Report || !st.Receive || !st.HideEmail || len(st.MachineID) != 32 || st.Server != srv.URL {
+		t.Errorf("state = %+v", st)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, team.StateFile))
+	if strings.Contains(string(raw), "s3cret") {
+		t.Error("the machine secret was written into team.json")
+	}
+	if got, _ := (secret.File{Path: filepath.Join(dir, team.SecretItem.File)}).Get(t.Context()); got != "s3cret" {
+		t.Errorf("secret = %q", got)
+	}
+	if len(f.enrols) != 1 || f.enrols[0].MachineID != st.MachineID {
+		t.Errorf("enrols = %+v", f.enrols)
+	}
+
+	out, err = runCLI(t, "team", "preview")
+	if err != nil || !strings.Contains(out, "[]") {
+		t.Errorf("preview on an empty computer: %v %q", err, out)
+	}
+
+	out, err = runCLI(t, "team", "join", srv.URL+"/#good", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "already joined") {
+		t.Errorf("second join: %v %q", err, out)
+	}
+
+	out, err = runCLI(t, "team", "leave")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.leaves != 1 || team.Enrolled(dir) {
+		t.Errorf("leave: server calls %d, still enrolled %v\n%s", f.leaves, team.Enrolled(dir), out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, team.SecretItem.File)); !os.IsNotExist(err) {
+		t.Errorf("secret left behind: %v", err)
+	}
+}
+
+func TestTeamJoinRefusedTokenLeavesNothing(t *testing.T) {
+	dir := teamEnv(t)
+	srv := (&fakeTeams{}).server(t)
+	_, err := runCLI(t, "team", "join", srv.URL, "--token", "bad", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "unknown team token") {
+		t.Fatalf("err = %v", err)
+	}
+	if team.Enrolled(dir) {
+		t.Error("a refused enrolment left this computer enrolled")
+	}
+}
+
+func TestTeamJoinRefusesPlainHTTPToAnotherHost(t *testing.T) {
+	teamEnv(t)
+	_, err := runCLI(t, "team", "join", "http://teams.example.com", "--token", "x", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTeamJoinAnswerNoSendsNothing(t *testing.T) {
+	dir := teamEnv(t)
+	f := &fakeTeams{}
+	srv := f.server(t)
+	root := newRoot()
+	var out strings.Builder
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetIn(strings.NewReader("n\n"))
+	root.SetArgs([]string{"team", "join", srv.URL, "--token", "good"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.enrols) != 0 || team.Enrolled(dir) || !strings.Contains(out.String(), "Nothing was sent") {
+		t.Errorf("enrols %d, enrolled %v, out %q", len(f.enrols), team.Enrolled(dir), out.String())
+	}
+}
