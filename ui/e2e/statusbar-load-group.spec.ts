@@ -128,8 +128,10 @@ test.describe('the status strip load group', () => {
 
       // In the load group, in order: this computer, the agent, Caprock, the service marks.
       const order = await group.evaluate((g) => [...g.querySelectorAll(':scope > [data-strip-seg]')].map((e) =>
-        e.querySelector('[data-memory-bar]') ? 'machine' : e.querySelector('[data-session-load]') ? 'agent' : e.querySelector('[data-caprock-load]') ? 'caprock' : 'service'))
-      expect(order).toEqual(['machine', 'agent', 'caprock', 'service'])
+        e.querySelector('[data-memory-bar]') ? 'machine' : e.querySelector('[data-session-load]') ? 'agent' : e.querySelector('[data-caprock-load]') ? 'caprock' : e.hasAttribute('data-strip-version') ? 'version' : 'service'))
+      // The version is a segment of its own after the service marks (owner,
+      // 2026-12-01: "awake and the version should be split the same way").
+      expect(order).toEqual(['machine', 'agent', 'caprock', 'service', 'version'])
       // Every label says what its number is.
       const wide = await stripFits(page)
       expect(wide.text).toContain('This Mac 13.3/16 GB')

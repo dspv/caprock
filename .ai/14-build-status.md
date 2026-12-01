@@ -92,6 +92,27 @@ status line sends `five_hour` and `seven_day` (measured 2026-12-01). The
 weekly allowance of either seat is unpublished, so no multiple is shown
 (`OQ-37`).
 
+### 2026-12-01 — 0.209.0: move a conversation to another subscription, 2nd Brain conflicts, Caprock Teams, Codex workers
+
+A minor release. The inspector names the session's subscription beside its
+name and moves the same conversation, with its full history, to another
+Claude Code sign-in from there or from a Plan limits row (Codex from a
+summary); voice, language and other personal settings follow you to every
+added sign-in, which fixes hold-Space dictation there. 2nd Brain reads only
+the last 14 days by default, catches decisions that contradict each other,
+and settles them with Keep A, Keep B or a drafted new rule, checking older
+decisions when they are used. Caprock Teams joins a computer to a team's own
+server. Codex exec workers a session drives show in Now's subagent tree.
+The plan limits moved to the right panel, one line per subscription. Fix
+beside *master failed*, Fix CI and Resolve conflict ask the session in front
+and show the message in its chat. The phone keeps a message sent mid-turn
+in the chat and dictation on the iPhone learns your words. Also: distinct
+tab colours, ⌥⌘← → through every tab, keys on the close-agent question, the
+version as its own status-strip segment, the quick-reply row removed.
+CI: one golden file per query plan, macOS legs only on PRs that touch macOS
+code with a `ci verdict` check, and the recurring flaky tests fixed at the
+root (CLAUDE.md rule 13).
+
 ### 2026-12-01 — 0.208.0: outcome cards in Talks, Fix beside master failed, a calmer sidebar and status bar
 
 A minor release. A Talk can end in an outcome card — the decision, open

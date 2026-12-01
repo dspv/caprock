@@ -19,6 +19,7 @@
  * inspector already reads for the session in front.
  */
 import type { RateLimits, Subscription, SubscriptionWindow } from './api'
+import { resetClock } from './limitclock'
 import { leftPct, reopened, signIns } from './subscriptions'
 
 /** Calm, amber at 40% left or less, red under 15%: Plan limits' own thresholds. */
@@ -90,6 +91,68 @@ function toRow(s: Subscription, current: boolean, nowSec: number, sessions7d: nu
     key: `${s.agent}:${s.id}`, agent: s.agent as 'claude' | 'codex', id: s.id, name: rowName(s), account: s.account || undefined,
     current, five, week, tight, reopenedWin, sessions7d,
   }
+}
+
+/**
+ * The narrowest Plan limits section, in px, whose rows keep the tighter
+ * window's reset clock beside the percent. One line a row (owner,
+ * 2026-12-01, translated: "shorten this a little in height without losing
+ * information"): the name, the 5h and week bars, the percent and, with room,
+ * the reset muted after it. Narrower — a 280 px inspector leaves the section
+ * 248 px — the reset goes first and stays in the tooltip; the percent never
+ * does. The widest reset ("tomorrow 01:40 PM") still fits at this width.
+ */
+export const RESET_ROOM = 350
+
+/** What a row's end says: the figure, and the reset clock when there is room. */
+export interface RowEnd {
+  /** "62%", "reopened 11:40" or "—". */
+  figure: string
+  /** The tighter window's reset, muted after the figure; absent when it gave way. */
+  reset?: string
+}
+
+/**
+ * The end of a row at a section `width` (px; 0 or absent: not measured, so
+ * all of it). The reset is the tighter window's — the one whose percent is
+ * shown — and gives way first.
+ */
+export function rowEnd(r: PlanRow, now: number, width?: number): RowEnd {
+  if (r.tight) {
+    const reset = r.tight.resetsAt ? resetClock(r.tight.resetsAt * 1000, now) : ''
+    const room = !width || width >= RESET_ROOM
+    return { figure: `${r.tight.left}%`, ...(reset && room ? { reset } : {}) }
+  }
+  if (r.reopenedWin) return { figure: `reopened ${resetClock(r.reopenedWin.resetsAt * 1000, now)}` }
+  return { figure: '—' }
+}
+
+/** The row's line as read left to right: "Claude Code now 5h week 62% · 13:40". */
+export function rowText(r: PlanRow, now: number, width?: number): string {
+  const end = rowEnd(r, now, width)
+  return [r.name, r.current ? 'now' : '', '5h', 'week', end.figure, end.reset ? `· ${end.reset}` : ''].filter(Boolean).join(' ')
+}
+
+/** "5-hour 62% left, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */
+export function windowWords(name: string, w: RowWindow | undefined, now: number): string {
+  if (!w) return `${name} not reported`
+  const at = w.resetsAt ? resetClock(w.resetsAt * 1000, now) : ''
+  if (w.reopened) return `${name} reopened${at ? ` ${at}` : ''}`
+  return `${name} ${w.left}% left${at ? `, resets ${at}` : ''}`
+}
+
+/**
+ * The row's tooltip, in full words, a line each: the sign-in's account,
+ * each window's percent left and its reset, the week's sessions — so the
+ * reset a narrow row leaves out is never lost.
+ */
+export function rowTitle(r: PlanRow, now: number): string {
+  return [
+    r.account ?? '',
+    windowWords('5-hour', r.five, now),
+    windowWords('weekly', r.week, now),
+    r.sessions7d !== undefined ? `7 days: ${r.sessions7d} ${r.sessions7d === 1 ? 'session' : 'sessions'}` : '',
+  ].filter(Boolean).join('\n')
 }
 
 /** The session in front: its agent and the subscription it runs on ("" or absent: the own sign-in). */

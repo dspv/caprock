@@ -18,6 +18,7 @@ export function Sheet({
   footer,
   width = 520,
   label,
+  closeKeyHint,
 }: {
   title?: ReactNode
   onClose: () => void
@@ -25,6 +26,12 @@ export function Sheet({
   footer?: ReactNode
   width?: number
   label: string
+  /**
+   * The key that closes the sheet, drawn as a chip just left of the × (the
+   * close-agent question's Esc). A sheet without a title then leaves its
+   * first row `SHEET_CLOSE_KEY_ROOM`, not `SHEET_CLOSE_ROOM`.
+   */
+  closeKeyHint?: string
 }) {
   const panel = useRef<HTMLDivElement>(null)
   // Escape and the backdrop read the latest onClose (components/Dialog.tsx),
@@ -66,7 +73,13 @@ export function Sheet({
         {title ? (
           <div className="flex shrink-0 items-center gap-3 border-b border-[var(--app-hairline)] py-2 pl-5 pr-2.5">
             <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-fg">{title}</h2>
-            <CloseButton onClick={onClose} />
+            {closeKeyHint && <KeyChip>{closeKeyHint}</KeyChip>}
+            <CloseButton onClick={onClose} title={closeKeyHint ? `Close (${closeKeyHint})` : undefined} />
+          </div>
+        ) : closeKeyHint ? (
+          <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5" data-sheet-close-key>
+            <KeyChip>{closeKeyHint}</KeyChip>
+            <CloseButton onClick={onClose} title={`Close (${closeKeyHint})`} />
           </div>
         ) : (
           // A sheet without a title (the palette, the file picker, a
@@ -94,6 +107,8 @@ export function Sheet({
 
 /** Right padding for the first row of a sheet without a title, clear of its ×. */
 export const SHEET_CLOSE_ROOM = 'pr-12'
+/** The same with a `closeKeyHint` chip beside the × (44px wide on a phone). */
+export const SHEET_CLOSE_KEY_ROOM = 'pr-[96px] max-sm:pr-[110px]'
 
 /** The sheet's buttons: one primary, the rest quiet. `keyHint` is the key
  * that presses it, shown on the button as a chip big enough to read (owner,

@@ -9,7 +9,7 @@
  * local tab's own, read from there:
  *
  * - the pane is TerminalStack with the one session in it — the live
- *   terminal first, with the composer, the quick replies, the limit and API
+ *   terminal first, with the composer, the limit and API
  *   error strips exactly as on a tab here (components/TerminalTabs.tsx);
  * - the chat is ChatView over the terminal, the terminal still mounted under
  *   it, as AppShell draws it;

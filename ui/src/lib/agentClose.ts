@@ -15,6 +15,7 @@
  * planAgentClose).
  */
 import { useEffect, useState } from 'react'
+import type { KeyLike } from './appkeys'
 
 export type AgentClose = 'ask' | 'keep' | 'end'
 
@@ -68,6 +69,30 @@ function useStored<T>(load: () => T, save: (v: T) => void, key: string): [T, (v:
     }
   }, [load, key])
   return [v, (next: T) => { setV(next); save(next) }]
+}
+
+/**
+ * The keys of the question before closing a working agent's tab
+ * (CloseAgentChoice), written the macOS way; `keys()` spells them per OS
+ * (owner, 2026-12-01, translated: "noticeable keyboard shortcuts"). Keep it
+ * running is Return (Enter), the default; Stop it is a deliberate chord,
+ * ⌘⌫ (Ctrl+Backspace off macOS), since stopping is the heavier choice; Esc
+ * cancels, as the × does.
+ */
+export const AGENT_KEEP_KEY = '↩'
+export const AGENT_STOP_KEY = '⌘⌫'
+export const AGENT_CANCEL_KEY = 'Esc'
+
+/**
+ * Which choice a key press makes in that question: Return alone keeps, ⌘⌫
+ * (Ctrl+Backspace off macOS, nothing else held) stops, anything else is
+ * none of its own. Escape is the sheet's (components/Dialog.tsx).
+ */
+export function agentCloseKey(e: KeyLike, isMac: boolean): 'keep' | 'end' | null {
+  const none = !e.altKey && !e.shiftKey
+  if (e.key === 'Enter' && none && !e.metaKey && !e.ctrlKey) return 'keep'
+  if (e.key === 'Backspace' && none && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return 'end'
+  return null
 }
 
 export function useAgentClose(): [AgentClose, (v: AgentClose) => void] {

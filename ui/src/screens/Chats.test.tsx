@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type CatalogEntry, type ChatFile, type FolderLabel, type SessionDetail, type SessionSummary } from '@/lib/api'
 import { ChatsScreen } from './Chats'
 import { ChatScreen } from './Chat'
-import { resetQuickReplies } from '@/lib/quickReplies'
 import { ADD_SUBSCRIPTION_HINT } from '@/components/SubscriptionPicker'
 
 const NOW = Date.now()
@@ -273,14 +272,11 @@ describe('ChatScreen', () => {
     expect(screen.getByText(/This chat has ended/)).toBeTruthy()
   })
 
-  it('has a messenger’s field, without the coding quick replies, while the chat is live', async () => {
+  it('has a messenger’s field, and no row of reply chips over it, while the chat is live', async () => {
     stub({ status: 'active', owned: true })
-    resetQuickReplies([{ label: 'Continue', text: 'Continue.' }, { label: 'Run tests', text: 'Run the tests and fix what fails.' }])
     render(<ChatScreen id="c1" />)
     expect(await screen.findByPlaceholderText('Message…')).toBeTruthy()
-    const row = screen.getByRole('group', { name: 'Quick replies' })
-    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Continue'])
-    resetQuickReplies()
+    expect(screen.queryByRole('group', { name: 'Quick replies' })).toBeNull()
   })
 
   it('opens an HTML file in a frame that runs no script and fetches nothing, with Download', async () => {

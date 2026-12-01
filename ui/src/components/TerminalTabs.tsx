@@ -830,13 +830,13 @@ function PaneView({ node, visible, ctx }: { node: PaneNode; visible: boolean; ct
     // The composer: switched on, and an agent Caprock started (rule 7).
     const cs = ctx.composer ? ctx.sessions?.get(id) : undefined
     const withComposer = !!cs && node.target.kind !== 'shell' && composerFits(cs)
-    // The quick replies: an agent Caprock started, live, whatever the composer (rule 7).
+    // An agent Caprock started, live, whatever the composer (rule 7).
     const own = ctx.sessions?.get(id)
-    const quick = !!own && node.target.kind !== 'shell' && composerFits(own)
+    const owned = !!own && node.target.kind !== 'shell' && composerFits(own)
     const term = <PaneTerminal id={id} visible={visible} focused={focused} onPaneStatus={ctx.onPaneStatus} onPaneExit={ctx.onPaneExit} onPaneGone={ctx.onPaneGone} onPaneEarlyExit={ctx.onPaneEarlyExit}
-      composer={withComposer} quick={quick} agent={cs?.agent} asking={withComposer && !!ctx.permissions?.has(id)}
+      composer={withComposer} agent={cs?.agent} asking={withComposer && !!ctx.permissions?.has(id)}
       inputBox={node.target.kind !== 'shell' && isClaude(ctx.sessions?.get(id)?.agent)} shellHint={node.target.kind === 'shell'}
-      voiceRestart={node.target.kind === 'session' && voiceTab({ shell: false, agent: own?.agent, owned: quick })} />
+      voiceRestart={node.target.kind === 'session' && voiceTab({ shell: false, agent: own?.agent, owned })} />
     // A session stopped at its plan's limit: the one-line strip under it (ADR-090).
     const limited = node.target.kind === 'session' && own && atLimit(own) ? <LimitStrip session={own} /> : null
     // A turn ended on an API error Caprock resumed, or gave up on (ADR-105).
@@ -917,7 +917,7 @@ function PaneView({ node, visible, ctx }: { node: PaneNode; visible: boolean; ct
  * callbacks are stable (TerminalStack), so a new session list — the sidebar's
  * dots moving — does not reach a terminal.
  */
-const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneStatus, onPaneExit, onPaneGone, onPaneEarlyExit, composer = false, quick = false, agent, asking = false, inputBox = false, shellHint = false, voiceRestart = false }: {
+const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneStatus, onPaneExit, onPaneGone, onPaneEarlyExit, composer = false, agent, asking = false, inputBox = false, shellHint = false, voiceRestart = false }: {
   id: string
   visible: boolean
   focused: boolean
@@ -927,8 +927,6 @@ const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneSt
   onPaneEarlyExit?: (sessionId: string, newId: string | null) => void
   /** Primitives, so the memo still holds while the session list moves. */
   composer?: boolean
-  /** The quick replies under the terminal: a session Caprock started. */
-  quick?: boolean
   agent?: string
   asking?: boolean
   /** A Claude Code session: the faint band behind its input box. */
@@ -943,7 +941,7 @@ const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneSt
   const onGone = useMemo(() => onPaneGone && (() => onPaneGone(id)), [onPaneGone, id])
   const onEarlyExit = useMemo(() => onPaneEarlyExit && ((newId: string | null) => onPaneEarlyExit(id, newId)), [onPaneEarlyExit, id])
   const box = useMemo<PaneComposer | undefined>(() => (composer ? { agent, asking } : undefined), [composer, agent, asking])
-  return <TerminalPane sessionId={id} active={visible} focused={focused} onStatus={onStatus} onExit={onExit} onGone={onGone} onEarlyExit={onEarlyExit} composer={box} quickReplies={quick} inputBox={inputBox} shellHint={shellHint} voiceRestart={voiceRestart} />
+  return <TerminalPane sessionId={id} active={visible} focused={focused} onStatus={onStatus} onExit={onExit} onGone={onGone} onEarlyExit={onEarlyExit} composer={box} inputBox={inputBox} shellHint={shellHint} voiceRestart={voiceRestart} />
 })
 
 /** A split's children with a divider between each pair, dragged or moved with the arrow keys. */

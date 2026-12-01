@@ -8,7 +8,6 @@ import { useMemo } from 'react'
 import { Choice, Section, Toggle } from './SettingsParts'
 import { useComposerEnabled } from '@/lib/composer'
 import { INPUT_HIGHLIGHT_KEY, keys } from '@/lib/appkeys'
-import { QuickRepliesSetting } from './QuickRepliesSetting'
 import {
   DEFAULT_PREFS,
   FONT_SIZE_RANGE,
@@ -90,7 +89,6 @@ export function TerminalSettings() {
           Reset to the defaults
         </button>
       </p>
-      <QuickRepliesSetting />
     </Section>
   )
 }

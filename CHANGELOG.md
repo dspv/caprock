@@ -12,6 +12,224 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.209.0] - 2026-12-01
+
+### Added
+
+- **phone:** a message sent while the agent works shows in the chat at once
+  as your bubble — *Sending…*, then *Queued — goes in after the current
+  turn* — and becomes the session's own message once it is recorded, never
+  twice. The daemon now keeps what it typed into a session until Claude
+  Code records it (`typed` on the queue), so a phone page that was put to
+  sleep or reloaded still shows it; a message that did not reach Caprock
+  stays as its bubble, *Not sent* with Retry, Edit and Dismiss, across a
+  reload. An older daemon gets the previous behaviour.
+- **brain:** 2nd Brain now catches decisions that contradict each other.
+  After its reads, it compares each new decision with the project's current
+  decisions on the same topics or names (at most 10, with the same model and
+  daily limit as the reads, its tokens in the same token line): the same
+  thing or a clear update replaces the older one as before, and a
+  contradiction becomes a conflict. The 2nd Brain screen lists open
+  conflicts with their count and reason, each with *Keep A*, *Keep B* and
+  *Dismiss*; a dismissed pair is never raised again. Each memory in one says
+  *Conflicts with …*, and `search_memories` and `current_decisions` name the
+  other memory so an agent asks you instead of guessing. Nothing is sent
+  anywhere the reads do not already go.
+- **teams:** Caprock Teams, for teams that run a Caprock Teams server:
+  `caprock team join <server>` joins this computer, after showing what the
+  first report would send and asking. It then reports usage counters per
+  session and hour (agent, model, tokens, cost, re-reads) with the
+  repository, branch, folder name and Git email to that server only, never
+  to caprock.dev, and never prompts, replies, commands or files.
+  Each hour also carries the hashes of commits you made and loops by tool
+  name. `caprock team preview` prints the next report byte for byte, and
+  `caprock team leave` asks the server to delete this computer's data.
+  After joining, Settings gains a Teams section with every switch, the
+  preview and Leave; joining and leaving take effect without a restart.
+  Team rules your team's admin writes on the server reach your agents at
+  session start, in the repositories each names (`caprock team rules` lists
+  them; `caprock team set receive off` stops and removes them).
+  Nothing of Teams runs or shows on a computer that has not joined.
+- **codex:** a Claude Code session that drives `codex exec` workers — itself
+  or through a script one of its subagents runs — shows them in Now's
+  subagent tree: one *Codex × N · K in parallel* row under that subagent,
+  how many are done and, from three done on, when the rest should be (an
+  estimate). Opened, a square per run or one lane per worker over time,
+  coloured done, running, retried or failed, with the batch's tokens, cost
+  and retries; a click on a run shows its times, tokens and cost and opens
+  its Codex session. The runs no longer crowd the session list as sessions
+  of their own; their cost still counts everywhere.
+- **brain:** a 2nd Brain conflict can now be settled with *Write a new
+  rule*, next to *Keep A*, *Keep B* and *Dismiss*. The editor opens at
+  once with a draft that merges both decisions, written by the same agent
+  and model as the reads and within the same daily limit; save it in one
+  click or edit it first, and the rule replaces both decisions. With no
+  agent, the limit reached or reading off, the editor opens empty with
+  both decisions quoted. Older decisions, kept before conflicts were
+  checked, are now checked when they are used — handed to a new session,
+  brought to a prompt, or returned by `search_memories`,
+  `current_decisions` or `get_memory` — in the background, only from what
+  the daily limit leaves and never delaying the session or the answer; a
+  pair is checked once unless one side changes. The screen shows at most
+  two conflicts at a time, the rest waiting their turn. Nothing is sent
+  anywhere the reads do not already go.
+- **ui:** the question before closing a working agent's tab shows its keys
+  on its buttons: Return keeps it running (Enter on Windows and Linux), ⌘⌫
+  stops it (Ctrl+Backspace on Windows and Linux), and Esc, beside the ×,
+  cancels. The keys act only while the question has the focus, so nothing
+  behind it receives them.
+
+### Changed
+
+- **tabs:** a project's name on the top tab strip no longer shares its colour
+  with another open project. Each project takes one of ten fixed colours —
+  amber, sky, green, rose, violet, teal, orange, lime, indigo, magenta, at one
+  lightness and strength so none is louder — the first one no open project
+  wears, and keeps it the next time it opens. Only with more than ten projects
+  open does a colour repeat, and a project already on the strip never changes
+  colour. Tabs of sessions on another computer follow the same rule.
+- **ui:** a loop alert's **Tell the agent** no longer opens a box of text to
+  read and edit. It asks once, *Tell the agent? Confirm · Cancel*, the way
+  Fix CI does; Confirm sends the same `[Caprock]` heads-up into the session's
+  queue (the exact words on hover) and the card says *Sent to the agent*,
+  *Will send when it finishes this turn* or *Not sent:* and why.
+- **ui:** the plan limits moved from the left panel to the right. The
+  sidebar's Weekly limit line is gone and 2nd Brain takes its room; the
+  inspector's Plan limits is now one thin row per subscription that ran a
+  session in the last seven days (your own Claude Code sign-in, added ones,
+  Codex), the session in front's first and marked *this session*. Each row
+  shows a 5-hour and a weekly bar and, at the right, what is left of the
+  tighter one; hover or focus shows the resets and the week's sessions, and
+  the › opens the full Plan limits. A window whose reset has passed reads
+  *reopened HH:MM*, never 0% or 100%. Nothing picks or switches a
+  subscription.
+- **ios:** dictation in the iPhone app hears your words as written. Each
+  dictation tells Apple's on-device recogniser up to 100 phrases to expect:
+  product and developer terms (Caprock, Claude Code, Codex, worktree, rebase…),
+  the names 2nd Brain knows (the current project's first, from the new
+  `GET /v1/brain/dictation`), the current project, branch and session, your
+  other projects and sessions, and words you corrected. When you edit
+  dictated words before sending, the app learns the words you typed; a
+  correction made twice is applied to later dictation. Settings → Voice
+  shows the learned words with Forget. All of it stays on the phone and your
+  computer.
+- **brain:** 2nd Brain reads only the sessions that ended in the last 14
+  days, newest first, so recent work is learned while it still matters
+  instead of waiting behind thousands of old sessions the daily limit never
+  reached. Older unread sessions are left as they are and are no longer
+  counted as a backlog: the 2nd Brain screen says how many in one quiet line
+  with **Read them too**, which reads them as well, newest first, within the
+  same daily limit, and is remembered (also a switch in Settings → 2nd
+  Brain). *Start building* now reads the last 14 days; *Build from my last
+  30 days* in Settings reads the older ones too.
+- **ui:** The inspector names the session's subscription right after its
+  name, *caprock · Dspv ▾*, so you always see which one it is on; a long
+  name is shortened, the subscription never. The ▾ replaces the separate
+  *Continue on another account…* row: picking another Claude Code sign-in
+  moves the same conversation there with its full history, after a
+  one-line confirm, and only between turns (*after this turn* while it
+  works). Codex is offered as *Start on Codex from a summary…*. In Plan
+  limits the session's row says *now*, and hovering or focusing another
+  Claude Code sign-in's row offers *Continue here →* in place of its
+  percent, the same move. On a paired device the name shows without the
+  menu. The uptime chip now reads *Up 39d*, so the chips fit one line.
+- **ui:** the inspector's Plan limits rows are one line each: the
+  subscription's name, its 5h and week bars, the percent left and, when the
+  inspector has room, that window's reset muted after it (*62% · 13:40*). At
+  280 px the reset gives way first and stays in the tooltip, which now says
+  every window in full words; the percent, the *now* mark and *Continue
+  here →* stay. About half the height for the same facts (owner, 2026-12-01,
+  translated: "shorten this a little in height without losing information").
+- **status strip:** the version, with the app's update notice, now sits in a
+  segment of its own behind the same hairline as the load groups, apart from
+  the awake, setup, database and GitHub marks. A build from source reads
+  `0.208.0+` there instead of its whole `git describe` string, which the
+  version's panel and hover still show.
+
+### Removed
+
+- **ui:** the *Reply to the agent: Continue · Shorter · Explain · Run tests ·
+  Commit* row under an agent's terminal and above a chat's field, and its
+  editor in Settings → Terminal. Type a reply in the terminal, the composer or
+  the chat's field.
+
+### Fixed
+
+- **phone:** dictating a long message, the field now grows to 40% of the
+  screen above the keyboard and then scrolls, keeping the newest words in
+  view. Every word dictation added used to put the field's scroll back at
+  the top, so what was being written was hidden below the box.
+- **tabs:** ⌥⌘← ⌥⌘→ (Alt+Shift+← → on Windows and Linux) now step through
+  every tab in the strip, in the order it shows them — agents, plain
+  terminals, pages and the Dashboard, Pipeline and Mail tabs alike — and wrap
+  at the ends. They used to jump from project to project, so a terminal
+  beside an agent was never reached. ⌃Tab, ⇧⌘[ ] and a browser tab's ⌥← ⌥→
+  walk the same strip, the pinned tabs included.
+- **phone:** a message Claude Code takes into the turn it is running no
+  longer vanishes from the chat 15 s after the turn ends. Claude Code
+  records such a message only as a queued-command line in its transcript,
+  which Caprock skipped; it is now the session's own message in the chat,
+  where it was taken in, and your bubble gives way to it. A message no
+  record ever carries ends as *Sent — not shown in the transcript*, with
+  Dismiss, instead of disappearing.
+- **chat:** a message the session has just recorded no longer shows twice for
+  a moment, as its own message and as your bubble beside it.
+- **phone:** the *Sent* and *Queued* bubbles of what Caprock typed in survive
+  a restart of the daemon: the list is kept in the database, so a phone that
+  reloads afterwards still shows them.
+- **rollup:** a write from the dashboard during a long first import (adding a
+  project, keeping a memory) is certain to get its turn: once a second the
+  import leaves the database free long enough for it, where before it got in
+  only when a retry happened to fall in one of the short pauses between the
+  import's batches.
+- **ui:** the right panel's CI block fits the inspector: the *PRs · Ring · By
+  OS* switch goes under the age instead of being cut at the edge, and *Nothing
+  in flight · no releases here: work ships when it merges* wraps onto two
+  lines instead of ending in an ellipsis.
+- **ci:** a session shows the pull request of the branch it works on wherever
+  that checkout lives: a session started in one repository that edits a
+  worktree of another outside its folder now finds that branch's open (or
+  lately merged) pull request and its CI, labelled with the other
+  repository's name; a quiet `git -C <dir> push -q origin <branch>` is
+  recorded as a push too.
+- **ui:** *Resolve conflict* and *Fix CI* are never silent: the row and a
+  toast say where the message went, naming the session — *Sent to caprock*,
+  or *Queued for caprock, goes in when its turn ends* until it goes in — or
+  why it did not; and the message shows at once in that session's chat as
+  your bubble, with where it came from (*from CI · Resolve conflict on
+  #1201*).
+- **talks:** stopping Caprock while the other side's message was still
+  arriving could crash the stop ("WaitGroup is reused"): a turn could start
+  after the stop had begun waiting. No turn starts once the stop begins; the
+  Talk stays on this side's turn and resumes at the next start.
+- **macos:** voice, language and your other personal settings follow you to
+  every added sign-in (Settings → Subscriptions), so holding Space to dictate
+  works in a session there as on your own. That sign-in's folder never had
+  your *voice* setting, so Claude Code started there with voice off and Space
+  only typed a space; the microphone was never asked for. Now your voice,
+  reply language, fullscreen or inline view, theme, push notifications and
+  commit attribution are copied there, unless that sign-in has a choice of
+  its own; your model, permissions, plugins and environment are not. A
+  session already running on it picks them up when it is restarted, or turn
+  voice on in it with `/voice`.
+- **ci:** a session's CI block finds the pull request of a worktree it edits
+  however the path is spelled: on Windows a file written under an 8.3 short
+  name (`C:\Users\RUNNER~1\…`), with either slash or another drive-letter
+  case, and on macOS under `/var` for `/private/var` or through a symbolic
+  link, is matched to the same checkout, so the session's own checkout no
+  longer takes one of the three places kept for the others it edits.
+- **ci:** Fix beside *master failed* goes to the session whose panel it is
+  in, not a new agent: it asks *Ask caprock to fix master's CI?*, types the
+  failed job and the end of its log into that session's chat (the bubble
+  shows at once, *from CI · Fix master at a1f2189*) with the task to fix it
+  on a new branch and open a pull request, never pushing to master, and the
+  line says *Sent to caprock* or *Queued for caprock*. A new agent starts
+  only when there is no session in front or Caprock can't type into it,
+  and the confirm then says why first (*This session was started outside
+  Caprock, so Caprock can't type into it — start a new agent instead?*).
+  Fix CI and Resolve conflict on a pull request now name who gets them the
+  same way.
+
 ## [0.208.0] - 2026-12-01
 
 ### Added

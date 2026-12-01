@@ -108,7 +108,9 @@ others. Installing it: [install-app.md](install-app.md).
   running** (in focus, so ⌘W then Enter) closes only the tab and leaves it
   working in the background — it moves to the muted rows, under *Running,
   no tab* in the Tabs list — and **Stop it** ends it and closes the tab;
-  Escape cancels. Either way the conversation is saved and can be
+  Escape cancels. Each button shows its key: Return (Enter on Windows and
+  Linux) keeps it running, ⌘⌫ (Ctrl+Backspace on Windows and Linux) stops
+  it, and Esc, shown beside the ×, cancels. Either way the conversation is saved and can be
   continued. Settings → *Closing a tab* can make it always keep the agent
   running or always end it, or, with **Always ask before closing an
   agent's tab**, ask the same question about an idle agent too. An agent you started in your own terminal is never ended from
@@ -1101,14 +1103,6 @@ waits in the queue and the box says so; when the agent asks for permission,
 the box tells you to answer in the terminal. It is off by default, and with
 it off nothing about the terminal changes; the box's ⋯ menu turns it off
 again. Sessions started in another terminal never get one.
-
-**Quick replies.** Under the terminal of every agent Caprock started, and
-above the chat's field, a row of small buttons sends a short reply in one
-click: *Continue*, *Shorter*, *Explain*, *Run tests*, *Commit*. A reply is
-sent the way the composer sends — at once when the agent is at its prompt,
-after its turn otherwise. Change the list in Settings → Terminal → *Quick
-replies* (add, remove, reorder, rename); remove them all and the row is gone.
-Sessions started in another terminal never get the row.
 
 The interface size lives in Settings → Appearance (100, 110, 125 or 140%),
 and the app opens at 110%. It zooms the whole window natively, terminal

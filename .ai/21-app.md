@@ -323,7 +323,9 @@ One window, three regions:
   equal buttons, each with a line saying what it does: *Keep it running*
   (focused; only the tab closes) and *Stop it* (since 2026-10-17; before,
   *Close tab* and a quiet *Stop it instead*; `lib/agentClose.ts`,
-  .ai/04-ui.md). Escape cancels. Ending is the
+  .ai/04-ui.md). Escape cancels. The keys show on the buttons: ↩ (Enter)
+  keeps, ⌘⌫ (Ctrl+Backspace off macOS) stops, Esc beside the ×
+  (2026-12-01). Ending is the
   `end` signal — SIGTERM, then SIGKILL after 5 s — so the transcript is
   written and the session can be continued; an agent another terminal started
   only loses its tab. The tab's × says *the chat ends* on a chat, *keep
@@ -1951,46 +1953,15 @@ and `ui/src/lib/composer.ts`.
 
 ## Quick replies
 
-One-click replies to a running session (owner, 2026-10-15: "one-click quick
-replies to a running session: Continue, Shorter and the like"). Built in
-`ui/src/components/QuickReplies.tsx`, `ui/src/lib/quickReplies.ts` and
-`internal/config/quickreply.go`.
-
-- **Where.** A row of small chips under the terminal of a session Caprock
-  started — live, not detached, not a shell (`composerFits`, rule 7) — above
-  the composer when it is on, and whether or not it is; and above the chat's
-  field while the chat can type (`ChatView`, the phone's chat included). A
-  session Caprock only watches never gets the row, and the daemon refuses
-  its queue whatever the page draws. A sibling after the terminal's box, so
-  it never remounts the host. A quiet *Reply to the agent:* leads the row,
-  and each chip's hover names the message it sends (*Sends to the agent:
-  “…”*) (owner, 2026-10-18, translated: the bare row was "not very
-  unambiguous").
-- **Sending** is the composer's path, `POST /v1/agents/{id}/queue`
-  (ADR-053): the reply's fixed text, typed in at once at the prompt,
-  otherwise held and typed when the turn ends; the daemon types a line
-  break as ESC CR and submits with Enter after a pause. The chip clicked
-  shows a tick for a moment; a refusal says *Not sent: <why>* beside the row.
-  A click keeps the keyboard where it was (the terminal or the box).
-- **The list.** *Continue* (`Continue.`), *Shorter* (`Shorter, please: say
-  it in fewer words.`), *Explain* (`Explain what you just did and why.`),
-  *Run tests* (`Run the tests and fix what fails.`), *Commit* (`Commit the
-  changes with a clear message.`) — `config.DefaultQuickReplies`, until the
-  user changes them in Settings → Terminal → *Quick replies*: add, remove,
-  reorder (↑ ↓), rename; at most 10, a label of 24 characters, a text of 300
-  bytes. Kept by the daemon (`settings.quick_replies`, 03-contracts § Settings),
-  so the app, a browser tab and a paired phone draw the same row; an empty
-  list draws no row. A chat (ADR-071) leaves out *Run tests* and *Commit*,
-  known by their default text (`forChat`), since a chat has no repository; a
-  reply the user wrote or reworded is kept there too.
-- **Keys.** None: no new global shortcut (rule 12); the chips take Tab
-  focus like any button.
-- **Look.** `.app-quick` in `tokens.css`: 22px pills in the slab's own ink
-  over the terminal's background, like the composer's box, so they read on
-  a dark or a light terminal palette. Off the slab (the chat, the phone's
-  included) they sit on the page's own panel instead: `--color-term-bg` is
-  dark in every theme there, and drew dark pills on a light chat until
-  2026-10-16.
+Removed on 2026-12-01 (owner, translated: remove the *Reply to the agent:
+Continue · Shorter · Explain · Run tests · Commit* row). From 0.120.0 a row of
+one-click reply chips sat under the terminal of every session Caprock started
+and above the chat's field, each sending a fixed text through
+`POST /v1/agents/{id}/queue`, with an editor in Settings → Terminal. The
+dashboard draws neither now; the composer and the chat's field are how a reply
+is typed. The daemon still keeps `settings.quick_replies` (03-contracts
+§ Settings) so a dashboard of an older version beside it keeps working; nothing
+in this one reads it.
 
 ## Shell tabs
 
