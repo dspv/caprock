@@ -9,7 +9,7 @@ import { AttachMenuItems, AttachPicker, MenuItem, useAttachInputs } from './Atta
 import { ChatPickerList, useChatPicker } from './ChatPicker'
 import { joinDictation, speechHint, speechSupport, speechWhere, startDictation, type Dictation } from '@/lib/speech'
 import { DeskMic, DeskVoiceLine, useDeskVoice } from './DeskVoice'
-import { touchScreen } from '@/lib/phone'
+import { fieldCapPx, touchScreen } from '@/lib/phone'
 import { hideKeyboard } from '@/lib/keyboard'
 import { COMMON_SPEECH_LANGS, langChip, langIntroDue, langName, markLangIntroSeen, myLangs, nextSpeechLang, setSpeechLang, speechLang } from '@/lib/speechlang'
 
@@ -23,6 +23,25 @@ const SUBMIT_DELAY_MS = 80
 
 /** The field's tallest: five 22px lines, its 10px padding and border. */
 const FIELD_MAX_PX = 5 * 22 + 20 + 2
+
+/** fieldCapPx, kept current as the keyboard comes and goes. */
+function useFieldCap(on: boolean): number {
+  const visible = () => (typeof window === 'undefined' ? 0 : window.visualViewport?.height ?? window.innerHeight)
+  const [cap, setCap] = useState(() => fieldCapPx(on, visible(), FIELD_MAX_PX))
+  useEffect(() => {
+    const fit = () => setCap(fieldCapPx(on, visible(), FIELD_MAX_PX))
+    fit()
+    if (!on) return
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', fit)
+    window.addEventListener('resize', fit)
+    return () => {
+      vv?.removeEventListener('resize', fit)
+      window.removeEventListener('resize', fit)
+    }
+  }, [on])
+  return cap
+}
 
 const KEYS: [label: string, bytes: string, title: string][] = [
   ['Esc', '\x1b', 'Escape — close a menu, interrupt Claude Code'],
@@ -150,8 +169,11 @@ export function heldLabel(h: { text: string; paths?: readonly string[] }): strin
   return h.text ? `${files} ${h.text}` : files
 }
 
-export function TerminalKeys({ send, attach, attachIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false }: {
+export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false }: {
   send: (bytes: string) => void
+  /** Set to a function that puts words back into the field (after what it
+   *  holds), for a message that was not sent and is taken back to edit. */
+  fillIn?: { current: ((text: string) => void) | null }
   /** Attaches photos. Where it returns the saved paths (the chat; one per
    *  file, '' for one that failed), each shows as an "Image N" chip over the
    *  field and goes to sendPaths before the words on Send. */
@@ -331,15 +353,35 @@ export function TerminalKeys({ send, attach, attachIn, sendPaths, initial = '', 
   }, [plus])
   // One line idle, growing with what is typed up to MAX_LINES, then scrolling:
   // a fixed two-line box hid most of a pre-filled "In <file> around line N: ".
+  //
+  // On a phone or a tablet the cap is 40% of what is visible above the
+  // keyboard (fieldCapPx), so a long dictation shows several lines at once
+  // (owner, 2026-12-01, translated: "when dictating from the phone the text
+  // field has no scroll, so I can't see what's being written"). Measuring
+  // set the height to `auto` first, which put the field's scroll back at the
+  // top on every word dictation added: the newest words were always below
+  // the box, and a finger's scroll was undone by the next word. The scroll
+  // is now kept, and follows the end while dictation fills the field or
+  // when words were added at the end with the caret there.
+  const fieldCap = useFieldCap(touch || messenger)
+  const lastText = useRef(text)
   useLayoutEffect(() => {
     const el = field.current
+    const prev = lastText.current
+    lastText.current = text
     if (!el) return
+    const top = el.scrollTop
+    const atEnd = top + el.clientHeight >= el.scrollHeight - 4
     el.style.height = 'auto'
     // Hidden (the bar is display:none on a wide window) it measures 0; leave
     // it at its one-row height rather than pin it to nothing.
     if (el.scrollHeight === 0) return
-    el.style.height = `${Math.min(el.scrollHeight + 2, FIELD_MAX_PX)}px`
-  }, [text])
+    el.style.height = `${Math.min(el.scrollHeight + 2, fieldCap)}px`
+    const grew = text.length > prev.length && text.startsWith(prev.trimEnd().slice(0, Math.max(0, prev.trimEnd().length - 40)))
+    const caretAtEnd = (el.selectionEnd ?? 0) >= text.length || document.activeElement !== el
+    if (listening || (grew && (caretAtEnd || atEnd))) el.scrollTop = el.scrollHeight
+    else el.scrollTop = top
+  }, [text, fieldCap, listening])
   // Arriving with a started message means the next thing is to finish it.
   useEffect(() => {
     const el = field.current
@@ -414,6 +456,15 @@ export function TerminalKeys({ send, attach, attachIn, sendPaths, initial = '', 
     attachIn.current = addAttachments
     return () => { if (attachIn.current === addAttachments) attachIn.current = null }
   })
+  useEffect(() => {
+    if (!fillIn) return
+    const fill = (t: string) => {
+      setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')}\n${t}` : t))
+      field.current?.focus()
+    }
+    fillIn.current = fill
+    return () => { if (fillIn.current === fill) fillIn.current = null }
+  }, [fillIn])
 
   // The text, then Enter on its own after a pause. A message ending in an
   // @file mention gets a space first: Claude Code's file menu is open after
@@ -775,7 +826,7 @@ export function TerminalKeys({ send, attach, attachIn, sendPaths, initial = '', 
               )}
             </span>
             <div className="min-w-0 flex-1">
-              {renderField('input composer-field composer-pill w-full min-w-0 resize-none overflow-y-auto', { fontSize: 16, lineHeight: '22px', paddingTop: 10, paddingBottom: 10, paddingLeft: 14, paddingRight: 14, maxHeight: FIELD_MAX_PX })}
+              {renderField('input composer-field composer-pill w-full min-w-0 resize-none overflow-y-auto', { fontSize: 16, lineHeight: '22px', paddingTop: 10, paddingBottom: 10, paddingLeft: 14, paddingRight: 14, maxHeight: fieldCap, overscrollBehavior: 'contain' })}
             </div>
             {hideButton}
             {voice && (!hasText || listening) && (
@@ -832,7 +883,7 @@ export function TerminalKeys({ send, attach, attachIn, sendPaths, initial = '', 
           * likewise, and it makes one line a 44px target. */}
         {pickers && <ChatPickerList p={chooser} listId={listId} />}
         {chipRow}
-        {renderField('input composer-field w-full min-w-0 resize-none overflow-y-auto leading-snug', { fontSize: 16, lineHeight: '22px', paddingTop: 10, paddingBottom: 10, maxHeight: FIELD_MAX_PX })}
+        {renderField('input composer-field w-full min-w-0 resize-none overflow-y-auto leading-snug', { fontSize: 16, lineHeight: '22px', paddingTop: 10, paddingBottom: 10, maxHeight: fieldCap, overscrollBehavior: 'contain' })}
         {voiceLines}
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         {/* In Keys' place while typing: a row of six did not fit 390px, and

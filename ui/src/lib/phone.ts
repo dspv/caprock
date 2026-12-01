@@ -99,6 +99,20 @@ export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, fol
   return setEl
 }
 
+/** A phone's message field grows to this share of what is visible above the keyboard. */
+export const FIELD_VIEWPORT_SHARE = 0.4
+
+/**
+ * The message field's tallest on a phone or a tablet: FIELD_VIEWPORT_SHARE
+ * of the visual viewport — what is left above the on-screen keyboard — and
+ * never less than `min`, the desktop's cap; elsewhere `min` (owner,
+ * 2026-12-01: a long dictation must stay readable as it is written).
+ */
+export function fieldCapPx(on: boolean, visible: number, min: number): number {
+  if (!on || !(visible > 0)) return min
+  return Math.max(min, Math.round(visible * FIELD_VIEWPORT_SHARE))
+}
+
 /** How long the chat takes to follow the keyboard, about the keyboard's own time. */
 export const FOLLOW_MS = 250
 
