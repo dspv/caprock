@@ -14,7 +14,7 @@ import type { RateLimits, Settings, Subscription, SubscriptionPlan } from '@/lib
 import { api, errText } from '@/lib/api'
 import { fmtUSD } from '@/lib/format'
 import { hasSubscriptions } from '@/lib/subscriptions'
-import { PlanOptions, usePlan } from './PlanPicker'
+import { PlanOptions, PlanSuggestion, usePlan } from './PlanPicker'
 import { subscriptionsChanged, subscriptionsFor, useSubscriptionList } from './SubscriptionPicker'
 
 type PlanFields = Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
@@ -132,6 +132,7 @@ function AccountPlanRow({ sub, main, saveMain }: { sub: Subscription; main: Sett
           ? 'The main plan: also used for sessions with no plan of their own account.'
           : sub.plan ? 'Its own plan.' : 'No plan of its own: the main plan stands for it.'}
       </p>
+      <PlanSuggestion sub={sub} current={own ? main : sub.plan ? planFields(sub.plan) : undefined} onUse={save} />
       {open && (
         <div className="max-w-sm rounded-md border border-border p-1.5">
           <PlanOptions plan={own || sub.plan ? applies : undefined} onSave={save} useMain={own ? undefined : !sub.plan} />

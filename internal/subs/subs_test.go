@@ -227,6 +227,58 @@ func TestStatusReadsFilesOnly(t *testing.T) {
 	}
 }
 
+// What .claude.json says about the plan becomes the picker's name for it, or
+// nothing: an unknown organisation, seat or a missing field suggests nothing
+// rather than a guess.
+func TestSuggestPlan(t *testing.T) {
+	cases := []struct {
+		org, seat, name string
+		want            string
+	}{
+		{"claude_team", "team_tier_1", "", "Team Premium"},
+		{"claude_team", "team_standard", "", "Team Standard"},
+		{"claude_team", " team_tier_1 ", "Team", "Team Premium"},
+		{"claude_team", "team_tier_2", "", ""}, // a seat Claude Code's table does not name
+		{"claude_team", "", "", ""},
+		{"claude_team", "premium", "", ""},
+		{"claude_max", "", "Ultra", "Ultra"},
+		{"claude_max", "", "Max", "Max"},
+		{"claude_max", "", "  ", ""},
+		{"claude_max", "", "", ""},
+		{"claude_max", "", "Ultra\x1b[31m", ""}, // not printable: never shown
+		{"claude_max", "", "an absurdly long plan display name that is not a name", ""},
+		{"claude_pro", "", "Pro", ""},
+		{"claude_enterprise", "team_tier_1", "", ""},
+		{"", "team_tier_1", "Ultra", ""},
+		{"", "", "", ""},
+	}
+	for _, c := range cases {
+		if got := SuggestPlan(c.org, c.seat, c.name); got != c.want {
+			t.Errorf("SuggestPlan(%q, %q, %q) = %q, want %q", c.org, c.seat, c.name, got, c.want)
+		}
+	}
+}
+
+func TestStatusSuggestsThePlanClaudeCodeNames(t *testing.T) {
+	for _, c := range []struct {
+		body, want string
+	}{
+		{`{"oauthAccount":{"emailAddress":"a@example.com","organizationType":"claude_team","seatTier":"team_tier_1"}}`, "Team Premium"},
+		{`{"oauthAccount":{"emailAddress":"a@example.com","organizationType":"claude_max","planDisplayName":"Ultra"}}`, "Ultra"},
+		{`{"oauthAccount":{"emailAddress":"a@example.com","organizationType":"claude_team"}}`, ""},
+		{`{"oauthAccount":{"emailAddress":"a@example.com"}}`, ""},
+	} {
+		p := ProfilePaths(AgentClaude, t.TempDir())
+		if err := os.WriteFile(p.GlobalConfig, []byte(c.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := Status(p)
+		if !got.SignedIn || got.Account != "a@example.com" || got.SuggestedPlan != c.want {
+			t.Errorf("%s: %+v, want suggested %q", c.body, got, c.want)
+		}
+	}
+}
+
 func TestOfNamesTheSubscriptionFromAPath(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "caprock")
 	tr := filepath.Join(Dir(data, "ab12"), "projects", "-x", "s.jsonl")

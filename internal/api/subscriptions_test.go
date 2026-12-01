@@ -60,10 +60,13 @@ func TestSubscriptionsUnavailable(t *testing.T) {
 	}
 }
 
-type fakeSubs struct{ got []SubscriptionPatch }
+type fakeSubs struct {
+	got  []SubscriptionPatch
+	list SubscriptionsResponse
+}
 
 func (f *fakeSubs) List(context.Context) (SubscriptionsResponse, error) {
-	return SubscriptionsResponse{}, nil
+	return f.list, nil
 }
 func (f *fakeSubs) Add(context.Context, string, string) (Subscription, error) {
 	return Subscription{}, nil
@@ -114,5 +117,37 @@ func TestSubscriptionPatch(t *testing.T) {
 	}
 	if !f.got[3].SetPlan || f.got[3].Plan != nil {
 		t.Fatalf("clear: %+v", f.got[3])
+	}
+}
+
+// A sign-in whose .claude.json names its plan carries suggested_plan; one
+// that names none leaves the key out, so a dashboard of any version reads
+// the list as before.
+func TestSubscriptionsCarryTheSuggestedPlan(t *testing.T) {
+	e := newEnv(t)
+	e.api.d.Subscriptions = &fakeSubs{list: SubscriptionsResponse{Agents: []SubscriptionAgent{{
+		Agent: "claude", Label: "Claude Code", Installed: true,
+		Subscriptions: []Subscription{
+			{ID: "default", Agent: "claude", Label: "Own sign-in", Default: true, SignedIn: true, SuggestedPlan: "Team Premium", Windows: []SubscriptionWindow{}},
+			{ID: "ab12", Agent: "claude", Label: "Work", SignedIn: true, Windows: []SubscriptionWindow{}},
+		},
+	}}}}
+	var raw struct {
+		Agents []struct {
+			Subscriptions []map[string]any `json:"subscriptions"`
+		} `json:"agents"`
+	}
+	if code := e.get(t, "/v1/subscriptions", &raw); code != http.StatusOK {
+		t.Fatalf("GET: %d", code)
+	}
+	if len(raw.Agents) != 1 || len(raw.Agents[0].Subscriptions) != 2 {
+		t.Fatalf("list: %+v", raw)
+	}
+	subs := raw.Agents[0].Subscriptions
+	if got := subs[0]["suggested_plan"]; got != "Team Premium" {
+		t.Errorf("own sign-in suggested_plan = %v, want Team Premium", got)
+	}
+	if _, ok := subs[1]["suggested_plan"]; ok {
+		t.Errorf("a sign-in with no suggestion carries the key: %v", subs[1])
 	}
 }
