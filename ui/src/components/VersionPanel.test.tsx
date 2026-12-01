@@ -5,7 +5,16 @@ import { appUpdate, resetAppUpdate, type AppUpdateInfo } from '@/lib/appupdate'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { VersionPanel } from './VersionPanel'
+import { VersionPanel, stripVersion } from './VersionPanel'
+
+describe('the strip label', () => {
+  it('keeps a release as it is and folds a build from source into "+"', () => {
+    expect(stripVersion('0.208.0')).toBe('0.208.0')
+    expect(stripVersion('v0.208.0')).toBe('0.208.0')
+    expect(stripVersion('v0.208.0-42-g87817248a-dirty')).toBe('0.208.0+')
+    expect(stripVersion('dev')).toBe('dev')
+  })
+})
 
 const app: { info?: AppUpdateInfo } = {}
 vi.mock('@/lib/appupdate', async (orig) => ({ ...(await orig<typeof import('@/lib/appupdate')>()), useAppUpdate: () => app.info }))
