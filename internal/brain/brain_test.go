@@ -29,6 +29,11 @@ type env struct {
 	calls int
 	reqs  []Request
 	seq   int
+	// conflicts answers the conflict check (conflicts.go), counted in
+	// checks and kept out of calls and reqs, so a test about reads counts
+	// reads; nil answers every pair unrelated.
+	conflicts func(r Request) (Result, error)
+	checks    []Request
 }
 
 func on() *bool { v := true; return &v }
@@ -45,6 +50,13 @@ func newEnv(t *testing.T, run func(r Request) (Result, error)) *env {
 		Store: st, Bus: bus.New(), Now: func() time.Time { return e.now },
 		Config: func() config.BrainConfig { return e.cfg },
 		Runner: RunnerFunc(func(_ context.Context, r Request) (Result, error) {
+			if r.System == ConflictSystem {
+				e.checks = append(e.checks, r)
+				if e.conflicts != nil {
+					return e.conflicts(r)
+				}
+				return Result{JSON: []byte(`{"pairs":[]}`), UsageReported: true}, nil
+			}
 			e.calls++
 			e.reqs = append(e.reqs, r)
 			return run(r)

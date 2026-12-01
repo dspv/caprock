@@ -158,6 +158,23 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
         <dd className="text-fg-muted">{fmtAgo(node.created_at)} · {node.kind === 'note' ? 'from Obsidian' : node.manual ? 'by hand' : node.run_id ? 'by the automatic extraction' : 'with the first memory linked to it'}</dd>
       </dl>
 
+      {(node.conflicts?.length ?? 0) > 0 && (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1" data-brain-detail-conflicts>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-warn">Conflicts with</p>
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
+            {node.conflicts!.map((c) => (
+              <li key={c.id} className="grid min-w-0 gap-0.5">
+                <button type="button" onClick={() => onSelect(c.with.id)} className="min-w-0 truncate text-left text-[12.5px] text-fg hover:text-accent" title={c.with.title}>
+                  {c.with.title}
+                </button>
+                <span className="text-[11.5px] text-fg-muted [overflow-wrap:anywhere]">{c.reason}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11.5px] text-fg-faint">Keep one, or dismiss, under Conflicts on this screen.</p>
+        </div>
+      )}
+
       {links.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-fg-faint">Linked</p>

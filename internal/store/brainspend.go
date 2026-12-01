@@ -29,9 +29,9 @@ type BrainSpendRow struct {
 // BrainSpendRows lists every read that finished since a moment, oldest first.
 func BrainSpendRows(ctx context.Context, q Querier, since int64) ([]BrainSpendRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.finished_at, r.tokens_in + r.tokens_out, r.cost_usd, r.status != 'skipped',
-		       COALESCE(s.project, ''), r.session_id IN (?, ?)
+		       COALESCE(s.project, ''), r.session_id IN (?, ?, ?)
 		FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id
-		WHERE r.finished_at >= ? ORDER BY r.finished_at`, BrainRetagSession, BrainNamesSession, since)
+		WHERE r.finished_at >= ? ORDER BY r.finished_at`, BrainRetagSession, BrainNamesSession, BrainConflictsSession, since)
 	if err != nil {
 		return nil, err
 	}
@@ -143,10 +143,11 @@ func BucketBrainDays(runs []BrainSpendRow, now time.Time, days int) []BrainDaySp
 // BrainProjectSpend is one project's share of the reads since a moment:
 // how many asked claude, their tokens and cost, and the memories the reads
 // with status ok kept. Retag marks the one row that is not a project: the
-// batches over older memories — the re-tag's (BrainRetagSession) and the
-// names backfill's (BrainNamesSession) — with Project "", Reads the
-// batches and Memories the memories they gave keywords plus the entities
-// they named.
+// batches over kept memories — the re-tag's (BrainRetagSession), the names
+// backfill's (BrainNamesSession) and the conflict check's
+// (BrainConflictsSession) — with Project "", Reads the batches and
+// Memories the memories they gave keywords plus the entities they named
+// plus the conflicts they found.
 type BrainProjectSpend struct {
 	Project  string  `json:"project"`
 	Retag    bool    `json:"retag,omitempty"`
@@ -162,12 +163,12 @@ type BrainProjectSpend struct {
 // skipped is left out.
 func BrainSpendByProject(ctx context.Context, q Querier, since int64) ([]BrainProjectSpend, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT COALESCE(s.project, '') AS p, r.session_id IN (?, ?) AS rt, SUM(r.status != 'skipped'), SUM(r.tokens_in + r.tokens_out), SUM(r.cost_usd),
+		SELECT COALESCE(s.project, '') AS p, r.session_id IN (?, ?, ?) AS rt, SUM(r.status != 'skipped'), SUM(r.tokens_in + r.tokens_out), SUM(r.cost_usd),
 		       SUM(CASE WHEN r.status = 'ok' THEN r.nodes ELSE 0 END)
 		FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id
 		WHERE r.finished_at >= ?
 		GROUP BY p, rt HAVING SUM(r.status != 'skipped') > 0
-		ORDER BY 4 DESC, 3 DESC, p`, BrainRetagSession, BrainNamesSession, since)
+		ORDER BY 4 DESC, 3 DESC, p`, BrainRetagSession, BrainNamesSession, BrainConflictsSession, since)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +192,7 @@ func BrainTokensPerRead(ctx context.Context, q Querier, since int64) (int64, int
 	var sum int64
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(tokens_in + tokens_out), 0), COUNT(*) FROM brain_runs
-		WHERE finished_at >= ? AND status != 'skipped' AND tokens_in + tokens_out > 0 AND session_id NOT IN (?, ?)`, since, BrainRetagSession, BrainNamesSession).Scan(&sum, &n)
+		WHERE finished_at >= ? AND status != 'skipped' AND tokens_in + tokens_out > 0 AND session_id NOT IN (?, ?, ?)`, since, BrainRetagSession, BrainNamesSession, BrainConflictsSession).Scan(&sum, &n)
 	if err != nil || n == 0 {
 		return 0, 0, err
 	}

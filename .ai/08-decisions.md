@@ -4786,6 +4786,49 @@ read keeps up to 15 memories; a read is shown what other projects keep
 about the names in its chunk; and a Cyrillic search word is also looked
 for in Latin letters.
 
+**Amended 2026-12-01: conflicting decisions are surfaced** (owner decision
+2026-12-01, issue #1194, the personal part; the team parts — a team view,
+resolving by a Maintainer or Admin, the team server — are left for Teams).
+A read supersedes only what it was told the session changed, and links a
+contradiction only within one answer or to an id it was shown. Two
+decisions that clash and nobody marked — "all API errors return 400" in
+one session, "validation errors return 422" in another — both stay
+current, and an agent handed both picks one or mixes them.
+
+- **A check after the reads.** After each wake's reads, one call at most:
+  each current decision kept since the last check — by a read, by hand or
+  on another computer — against at most 10 current decisions of its
+  project that share a topic or a named entity with it (the registry a
+  read supersedes from, narrowed by overlap), at most 8 new decisions a
+  call. The reader in use, with its model (Haiku by default), classes each
+  pair: *same*, *updates*, *contradicts* (with a one-line reason) or
+  *unrelated*. Same and updates supersede the older, as a read's
+  supersedes do; contradicts with a reason is an open conflict; nothing
+  else is kept. Only decisions are compared: keeping one memory of a pair
+  supersedes the other, and only a decision can be superseded.
+- **Bounded.** It counts toward the daily token limit and shows in the
+  token line with the re-tag and names batches; it is never one of a
+  wake's four calls; it is retried and given up like a re-tag batch.
+  Decisions kept before the change are not checked: a backfill over every
+  pair of an existing brain is cost nobody asked for.
+- **A record with three states.** Open; resolved (*Keep A* or *Keep B*:
+  the kept one supersedes the other; any supersede of either memory closes
+  it too); dismissed (not a conflict, with an optional note). A pair keeps
+  its row whatever the state, so a dismissed pair is never compared or
+  raised again. *Write a new rule* replacing both is a follow-up.
+- **Where it shows.** A calm *Conflicts* panel with the count on the
+  2nd Brain screen, only while one is open; a *Conflicts with …* line on
+  each memory in the list and in the opened memory; and in
+  `search_memories` and `current_decisions`, the other memory beside each
+  one in conflict and a note telling the agent to ask the user instead of
+  picking.
+- **Nothing new leaves the machine** (rule 4): the pairs go to the same
+  agent, the same way, as the reads; the conflicts live in the daemon's
+  database and are not carried to other computers or the cloud backup.
+
+Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
+*Conflicts*; DDL in § 2nd Brain conflicts DDL (migration 0104).
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis

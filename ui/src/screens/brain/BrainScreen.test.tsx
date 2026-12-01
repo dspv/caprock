@@ -236,6 +236,22 @@ describe('the 2nd Brain screen', () => {
     expect(screen.queryByRole('dialog', { name: '2nd Brain settings' })).toBeNull()
   })
 
+  it('a memory in an open conflict says what it conflicts with, in the list', async () => {
+    m.status.mockResolvedValue(status({ memories: 2, projects: [{ project: 'acme-api', count: 2 }], auto: auto({ stage: 'up_to_date' }) }))
+    m.brain.mockResolvedValue({ nodes: [
+      node({ id: 1, title: 'All API errors return 400', source: { project: 'acme-api' },
+        conflicts: [{ id: 7, reason: '400 vs 422', with: { id: 2, kind: 'decision', title: 'Validation errors return 422', summary: '', created_at: 1 } }] }),
+      node({ id: 3, title: 'Use a queue' }),
+    ], edges: [], total: 2 })
+    m.handoff.mockResolvedValue({ project: 'acme-api', memories: [], max: 5, budget: 700 })
+    render(<BrainScreen />)
+    await screen.findByRole('textbox', { name: 'Search memories' })
+    const lines = document.querySelectorAll('[data-brain-row-conflict]')
+    expect(lines).toHaveLength(1)
+    expect(lines[0]!.textContent).toBe('Conflicts with Validation errors return 422')
+    expect(lines[0]!.closest('[data-brain-row]')!.getAttribute('data-brain-row')).toBe('1')
+  })
+
   it('opens a memory from what the next session gets, and the graph card opens the graph full-screen; Escape closes it', async () => {
     m.status.mockResolvedValue(status({ memories: 2, projects: [{ project: 'web', count: 1 }, { project: 'acme-api', count: 1 }], auto: auto({ stage: 'up_to_date', handoff: { on: true, sessions_24h: 2, memories_24h: 9, sessions: 6, memories: 27 } }) }))
     m.brain.mockResolvedValue({ nodes: [node({ id: 1, source: { project: 'acme-api' }, created_at: 5 }), node({ id: 2, title: 'Use a queue', source: { project: 'web' }, created_at: 9 }), node({ id: 3, kind: 'topic', title: 'queues' })], edges: [], total: 2 })

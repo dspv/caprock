@@ -90,7 +90,7 @@ export function useLine(u: BrainAutoStatus['use']): string | null {
 }
 
 /** What a row of the per-project table is called. */
-export const RETAG_ROW = 'Keywords and names for older memories'
+export const RETAG_ROW = 'Keywords, names and conflict checks'
 
 /** Tokens against the limit, a thin bar; warm once the limit is reached. */
 function LimitBar({ spent, limit }: { spent: number; limit: number }) {
@@ -347,7 +347,7 @@ function ProjectTable({ projects, stacks }: { projects: Spend['projects']; stack
         {projects.map((p, i) => (
           <tr key={p.retag ? ':retag' : p.project || '-'} className="border-t border-border" data-brain-spend-project={p.retag ? undefined : p.project} data-brain-spend-retag={p.retag ? '' : undefined}>
             <td className={`truncate py-1 pr-2 ${p.retag ? 'text-fg-muted' : 'text-fg'}`}
-              title={p.retag ? 'Batches that gave memories kept before keywords and names existed their keywords and names; Memories is how many keywords and names they added' : p.project}>
+              title={p.retag ? 'Batches that gave memories kept before keywords and names existed their keywords and names, and the checks that compare new decisions with current ones; Memories is how many keywords, names and conflicts they added' : p.project}>
               {stacks && <Swatch slot={stacks.top.indexOf(spendKey(p))} />}
               {projectName(p)}
             </td>

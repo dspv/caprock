@@ -91,6 +91,8 @@ const DROP_RETRY_MS = 1000
 export interface BrainFrame {
   id?: number; op: string; vault?: number; title?: string; kind?: string; auto?: boolean; session?: string; project?: string
   run?: number; agent?: string; phase?: 'start' | 'done'; added?: number; memories?: number
+  /** On a `conflicts` frame: how many conflicts are open now. */
+  open?: number
 }
 
 /**
