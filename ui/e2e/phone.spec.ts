@@ -301,6 +301,12 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
   } finally {
     // The chat is this test's (rule 7): left live, it was in every later spec's lists.
     await stopAgent(stand.daemonURL, chat.session_id)
+    // Alpha is the stand's, shared: put its name back. Left long, every later
+    // spec that names alpha by s.name read a different title (2026-12-01:
+    // view-icon-no-deck expected "Ask e2e alpha to fix #9 CI?").
+    await fetch(`${stand.daemonURL}/v1/sessions/${s.id}/name`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: s.name }),
+    })
     // The strip the phone mirrored before, given back; when none was known,
     // the stand's own sessions stay, which no later spec ends.
     if (strip.known) await tabs(strip.sessions).catch(() => {})
