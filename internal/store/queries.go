@@ -1777,6 +1777,34 @@ func SessionFiles(ctx context.Context, q Querier, sessionID string, limit int) (
 	return out, rows.Err()
 }
 
+// SessionFile is one path a session touched and when it last did.
+type SessionFile struct {
+	Path   string
+	LastTs int64
+}
+
+// SessionFileTimes lists paths a session touched with when it last did, most
+// recent first: SessionFiles with the time.
+func SessionFileTimes(ctx context.Context, q Querier, sessionID string, limit int) ([]SessionFile, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := q.QueryContext(ctx, `SELECT path, last_ts FROM session_files WHERE session_id = ? ORDER BY last_ts DESC LIMIT ?`, sessionID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SessionFile
+	for rows.Next() {
+		var f SessionFile
+		if err := rows.Scan(&f.Path, &f.LastTs); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // AddStats increments session_stats by the delta and returns the new totals.
 func AddStats(ctx context.Context, q Querier, d Stats) (Stats, error) {
 	if _, err := q.ExecContext(ctx, `

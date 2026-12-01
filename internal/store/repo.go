@@ -241,6 +241,31 @@ func BranchAt(dir string) (string, bool) {
 	return "", false
 }
 
+// CheckoutTop is the top of the git checkout holding dir — the directory
+// whose `.git` (a clone's directory, a linked worktree's file) is nearest
+// above it — and ok=false when there is none. Unlike RepoFromCwd it does not
+// unwrap a linked worktree to the repository that owns it: a worktree's own
+// top is where its own branch is checked out. No git process; the folders
+// tcc.GuardedBeyondWork names are never read.
+func CheckoutTop(dir string) (string, bool) {
+	dir = normalizeCwd(dir)
+	if dir == "" || tcc.GuardedBeyondWork(dir) {
+		return "", false
+	}
+	dir = filepath.FromSlash(dir)
+	for i := 0; i < maxWalkUp; i++ {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir, true
+		}
+		next := filepath.Dir(dir)
+		if next == dir {
+			return "", false
+		}
+		dir = next
+	}
+	return "", false
+}
+
 // parentOfWorktree reads a `.git` file and returns the repository that owns the
 // linked worktree it points at.
 //
