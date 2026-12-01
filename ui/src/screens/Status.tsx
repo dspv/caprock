@@ -28,7 +28,7 @@ import { SettingsNav, sectionScrollMargin, useSettingsFrame } from '@/components
 import { NothingMatches, SettingsFilterContext, SettingsSearchField, useFindKey, useSettingsSearch, useShownIds } from '@/components/SettingsSearch'
 import { fmtDuration, fmtUSD } from '@/lib/format'
 import { Empty } from '@/components/ui'
-import { PlanOptions, usePlan } from '@/components/PlanPicker'
+import { PlanOptions, PlanSuggestion, usePlan } from '@/components/PlanPicker'
 import { AccountPlans, planText } from '@/components/AccountPlan'
 import { subscriptionsFor, useSubscriptionList } from '@/components/SubscriptionPicker'
 import { Computers } from '@/components/Computers'
@@ -255,12 +255,13 @@ function PlanSection() {
   const accounts = signIns(subscriptionsFor(useSubscriptionList().all, 'claude'))
   if (!plan) return null
   const current = planText(plan, fmtUSD) || 'not set'
+  const own = accounts.find((a) => a.default)
   return (
     <Section title="Plan">
       {accounts.length > 1 ? (
         <div className="grid gap-2">
           <p className="text-[12px] leading-relaxed text-fg-muted">
-            How you pay for each Claude Code account, so Caprock can set its sessions&rsquo; usage against the right plan. It cannot detect this, so it asks. An account with no plan of its own uses the main one, your own sign-in&rsquo;s.
+            How you pay for each Claude Code account, so Caprock can set its sessions&rsquo; usage against the right plan. It never guesses, so it asks; where Claude Code names an account&rsquo;s plan, it offers that to confirm. An account with no plan of its own uses the main one, your own sign-in&rsquo;s.
           </p>
           <AccountPlans list={accounts} main={plan} saveMain={savePlan} />
         </div>
@@ -271,8 +272,9 @@ function PlanSection() {
             <span className={`mono ${plan.plan_kind ? 'text-fg' : 'text-accent'}`}>{current}</span>
           </div>
           <p className="text-[12px] leading-relaxed text-fg-muted">
-            How you pay for Claude Code, so Caprock can set your usage against it. It cannot detect this, so it asks.
+            How you pay for Claude Code, so Caprock can set your usage against it. It never guesses, so it asks.
           </p>
+          {own && <PlanSuggestion sub={own} current={plan} onUse={savePlan} />}
           <div className="max-w-sm rounded-md border border-border p-1.5">
             <PlanOptions plan={plan} onSave={savePlan} />
           </div>

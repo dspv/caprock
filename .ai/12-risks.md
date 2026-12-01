@@ -406,10 +406,11 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   renamed Max 5× to Max and Max 20× to Ultra at the end of October 2026; a
   verified Ultra account has no five-hour limit (https://claude.com/pricing,
   https://support.claude.com/en/articles/17728952, read 2026-11-03). Caprock
-  reads no plan identifier from Claude Code — the user picks the plan, and
-  old preset labels map to the new names on load — so no tier string is
-  mapped or invented. Not known: whether the status line's `rate_limits`
-  then omits `five_hour`, sends it as null, or sends a 0% window with no
+  reads no plan identifier from the status line — the user picks the plan,
+  old preset labels map to the new names on load, and a Max account's
+  `planDisplayName` in `.claude.json` is only offered to confirm (since
+  2026-12-01) — so no tier string is invented. Not known: whether the
+  status line's `rate_limits` then omits `five_hour`, sends it as null, or sends a 0% window with no
   reset, and what an unverified account's temporary limit looks like there.
   Caprock omits an absent or ended five-hour window and drops an implausible
   one; a live 0% window with a plausible reset would still be drawn. Decided

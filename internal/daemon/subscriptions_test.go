@@ -127,6 +127,38 @@ func TestSubscriptionsAddRenameRemove(t *testing.T) {
 	}
 }
 
+// The list carries the plan each sign-in's .claude.json names, as a
+// suggestion beside the plan the user stated, which it never changes.
+func TestSubscriptionsListSuggestsThePlan(t *testing.T) {
+	d := subsDaemon(t)
+	a := &subsAdapter{d: d}
+	ctx := context.Background()
+	work, err := a.Add(ctx, "claude", "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"oauthAccount":{"emailAddress":"w@example.com","organizationType":"claude_team","seatTier":"team_tier_1"}}`
+	if err := os.WriteFile(filepath.Join(subs.Dir(d.opt.DataDir, work.ID), ".claude.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got api.Subscription
+	for _, s := range list.Agents[0].Subscriptions {
+		if s.ID == work.ID {
+			got = s
+		}
+		if s.Default && s.SuggestedPlan != "" {
+			t.Errorf("own sign-in with no .claude.json suggests %q", s.SuggestedPlan)
+		}
+	}
+	if got.SuggestedPlan != "Team Premium" || got.Plan != nil || got.Account != "w@example.com" {
+		t.Fatalf("work: %+v", got)
+	}
+}
+
 func TestResolveSubscription(t *testing.T) {
 	d := subsDaemon(t)
 	a := &subsAdapter{d: d}

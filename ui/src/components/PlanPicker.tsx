@@ -1,10 +1,12 @@
 /**
  * PlanPicker — the plan chip in the header, and the small popover that sets it.
  *
- * Caprock cannot detect how you pay for Claude Code: Claude Code does not report
- * the plan, and inferring one from usage would be an invented number (rule 6).
- * So the user states it, it lives in the header where it is visible and one
- * click from being changed, and it is stored locally like everything else.
+ * Caprock never guesses how you pay for Claude Code: inferring a plan from
+ * usage would be an invented number (rule 6). So the user states it, it lives
+ * in the header where it is visible and one click from being changed, and it
+ * is stored locally like everything else. Where Claude Code's own .claude.json
+ * names the plan of a sign-in (a Team seat, a Max account's "Ultra"),
+ * PlanSuggestion offers it to confirm — never sets it.
  *
  * The distinction that matters is not Pro-vs-Max but **flat vs metered**:
  *  - flat (Pro / Max / Ultra / a Team seat): usage priced at API list is an
@@ -143,14 +145,95 @@ export function PlanChip({ plan, onSave, account }: {
 }
 
 function PlanMenu({ plan, account, onSave }: { plan?: Settings; account?: Subscription; onSave: (patch: Partial<Settings>) => void }) {
+  const own = account?.plan
   return (
     <div className="absolute right-0 top-7 z-20 w-[268px] border border-border-strong bg-panel rounded-[var(--radius-panel)] shadow-lg p-2">
       <div className="text-[11px] text-fg-muted px-1 pb-1.5">
         {account
-          ? <>How is <span className="text-fg">{account.label}</span>{account.account ? <> ({account.account})</> : null} paid for? Caprock can&apos;t detect this and never guesses.</>
-          : <>How do you pay for Claude Code? Caprock can&apos;t detect this and never guesses.</>}
+          ? <>How is <span className="text-fg">{account.label}</span>{account.account ? <> ({account.account})</> : null} paid for? Caprock never guesses it.</>
+          : <>How do you pay for Claude Code? Caprock never guesses it.</>}
       </div>
+      {account && (
+        <PlanSuggestion
+          sub={account}
+          current={own ? { plan_kind: own.kind, plan_label: own.label ?? '', plan_usd_per_month: own.usd_per_month ?? 0 } : undefined}
+          onUse={onSave}
+        />
+      )}
       <PlanOptions plan={account && !account.plan ? undefined : plan} onSave={onSave} useMain={account ? !account.plan : undefined} />
+    </div>
+  )
+}
+
+type PlanPatch = Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
+
+/** Per browser: which suggestion was dismissed for which sign-in, so a
+ *  different one later is still offered. */
+export const PLAN_SUGGEST_KEY = 'caprock.app.plan-suggest-dismissed'
+
+function readSuggestDismissed(): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(PLAN_SUGGEST_KEY) ?? '{}')
+    return v && typeof v === 'object' ? (v as Record<string, string>) : {}
+  } catch { return {} }
+}
+
+/**
+ * The preset a sign-in's suggested plan names, as the fields the picker
+ * saves — or null when there is none, the name is not one of the picker's
+ * presets (its price would be a guess), or the sign-in already has that plan.
+ */
+export function suggestionFor(suggested: string | undefined, current: Partial<PlanPatch> | undefined): PlanPatch | null {
+  if (!suggested) return null
+  const p = PLAN_PRESETS.find((x) => x.label === suggested)
+  if (!p) return null
+  if (current?.plan_kind === p.kind && current.plan_label === p.label) return null
+  return { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd }
+}
+
+/**
+ * "Claude Code reports: Team Premium — use it?" with Use and Dismiss, for a
+ * sign-in whose .claude.json names a plan (`suggested_plan`, internal/subs
+ * SuggestPlan) that it has not been given. Use saves exactly what picking
+ * that preset saves; Dismiss hides this suggestion for this sign-in in this
+ * browser. Nothing is saved until the user presses Use.
+ */
+export function PlanSuggestion({ sub, current, onUse }: {
+  sub: Subscription
+  /** The plan the sign-in has now: the main one for the own sign-in, its
+   *  own for an added one (undefined when it has none). */
+  current: Partial<PlanPatch> | undefined
+  onUse: (patch: PlanPatch) => void
+}) {
+  const [, rerender] = useState(0)
+  const s = suggestionFor(sub.suggested_plan, current)
+  if (!s || readSuggestDismissed()[sub.id] === s.plan_label) return null
+  const dismiss = () => {
+    try { localStorage.setItem(PLAN_SUGGEST_KEY, JSON.stringify({ ...readSuggestDismissed(), [sub.id]: s.plan_label })) } catch { /* private window: hidden until reload */ }
+    rerender((v) => v + 1)
+  }
+  return (
+    <div data-plan-suggestion={sub.id} role="note" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-accent/40 bg-panel-2 px-2 py-1.5 mb-1.5 text-[12px]">
+      <span className="text-fg">
+        Claude Code reports: <span className="font-medium">{s.plan_label}</span> — use it?
+      </span>
+      <span className="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onUse(s)}
+          className="text-[11.5px] rounded-sm border border-accent/60 px-1.5 py-0.5 text-accent hover:bg-panel"
+        >
+          Use
+        </button>
+        <button
+          type="button"
+          onClick={dismiss}
+          title="Hide this suggestion for this sign-in in this browser"
+          className="text-[11.5px] px-1 py-0.5 text-fg-faint hover:text-fg"
+        >
+          Dismiss
+        </button>
+      </span>
     </div>
   )
 }
