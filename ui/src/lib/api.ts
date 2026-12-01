@@ -1949,6 +1949,31 @@ export interface BrainNode {
   superseded_by?: number
   /** On an entity a read named: what it is. Its keywords are then its other names. */
   entity_type?: 'person' | 'product' | 'company' | 'project' | 'service'
+  /** The open conflicts it is in, each with the other memory: another current decision says otherwise. */
+  conflicts?: BrainConflictRef[]
+}
+
+/** An open conflict a memory is in: what clashes, and the other memory. */
+export interface BrainConflictRef {
+  id: number
+  reason: string
+  with: { id: number; kind: BrainKind; title: string; summary: string; project?: string; created_at: number }
+}
+
+/** Two decisions that cannot both hold (GET /v1/brain/conflicts); `a` is the older id. */
+export interface BrainConflict {
+  id: number
+  a: BrainNode
+  b: BrainNode
+  reason: string
+  state: 'open' | 'resolved' | 'dismissed'
+  /** The memory kept, once resolved. */
+  kept?: number
+  /** Why it was dismissed, when said. */
+  note?: string
+  run_id?: number
+  found_at: number
+  closed_at?: number
 }
 
 export interface BrainEdge { from: number; to: number; kind: BrainEdgeKind; weight: number }
@@ -3389,6 +3414,13 @@ export const api = {
   mcpDisconnect: (agent: string) => post<McpAgent>(`/v1/mcp/agents/${agent}/disconnect`, {}),
   brainHandoff: (project: string) => get<BrainHandoffView>(`/v1/brain/handoff?project=${encodeURIComponent(project)}`),
   brainNode: (id: number) => get<{ node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[] }>(`/v1/brain/nodes/${id}`),
+  /** Conflicting decisions: the open ones by default, and how many are open. */
+  brainConflicts: (state: 'open' | 'resolved' | 'dismissed' | 'all' = 'open') =>
+    get<{ conflicts: BrainConflict[]; open: number }>(`/v1/brain/conflicts?state=${state}`),
+  /** Keep one memory of a conflict: it supersedes the other (machine only). */
+  keepBrainConflict: (id: number, keep: number) => post<{ conflict: BrainConflict }>(`/v1/brain/conflicts/${id}`, { action: 'keep', keep }),
+  /** Not a conflict: closed for good, never raised again (machine only). */
+  dismissBrainConflict: (id: number, note = '') => post<{ conflict: BrainConflict }>(`/v1/brain/conflicts/${id}`, { action: 'dismiss', note }),
   dropBrain: (d: BrainDrop) => post<{ node: BrainNode; created: boolean }>('/v1/brain/nodes', d),
   patchBrain: (id: number, p: Partial<Pick<BrainNode, 'kind' | 'title' | 'summary' | 'pinned'>>) =>
     post<{ node: BrainNode }>(`/v1/brain/nodes/${id}`, p, 'PATCH'),

@@ -141,6 +141,10 @@ type BrainNode struct {
 	// project or service (migration 0099) — on an entity a read named;
 	// absent on every other node. An entity's Keywords are its aliases.
 	EntityType string `json:"entity_type,omitempty"`
+	// Conflicts are the open conflicts a memory is in (migration 0104,
+	// brainconflicts.go), each with the other memory, filled in by the graph
+	// read, the current decisions and a node's own read. Absent when none.
+	Conflicts []BrainConflictRef `json:"conflicts,omitempty"`
 }
 
 // BrainKeywordsMax caps a memory's keywords, and BrainKeywordRunes each one.
@@ -681,6 +685,9 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		}
 	}
 	if err := markBrainSuperseded(ctx, q, mems); err != nil {
+		return g, err
+	}
+	if err := markBrainConflicts(ctx, q, mems); err != nil {
 		return g, err
 	}
 	in := make(map[int64]bool, len(mems))

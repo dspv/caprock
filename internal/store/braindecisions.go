@@ -69,7 +69,11 @@ func BrainCurrentDecisions(ctx context.Context, q Querier, project string, limit
 	if err != nil {
 		return nil, err
 	}
-	return scanBrainRows(rows)
+	decs, err := scanBrainRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return decs, markBrainConflicts(ctx, q, decs)
 }
 
 // BrainRecentMemories returns a project's newest memories of any kind but
@@ -141,7 +145,11 @@ func BrainSupersede(ctx context.Context, q Querier, newer, older int64, now int6
 	if o.Kind != BrainDecision || IsBrainEntity(n.Kind) || n.Kind == BrainNote || n.Source.Project != o.Source.Project {
 		return brainInvalid("only a decision of the same project can be superseded")
 	}
-	return LinkBrain(ctx, q, newer, older, EdgeSupersedes, 1, now)
+	if err := LinkBrain(ctx, q, newer, older, EdgeSupersedes, 1, now); err != nil {
+		return err
+	}
+	// The one superseded no longer holds: its open conflicts are over.
+	return closeBrainConflictsOf(ctx, q, older, now)
 }
 
 // BrainDecisionLine is how a decision is shown to a read or handed to a

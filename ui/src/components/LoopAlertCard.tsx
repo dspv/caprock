@@ -6,10 +6,15 @@
  * what a cap stops", "a cap that stops this", "×", "dismiss") that the owner
  * read as "many buttons, zero meaning" (2026-10-14, translated). What he asked
  * for instead: pass a message into the same session so the agent knows,
- * marked as coming from Caprock. That is "Tell the agent": the text is shown
- * first and can be edited, then it goes through the session's own message
- * queue (ADR-053) — typed in at once when the agent is idle, otherwise held
- * until its turn ends, exactly like anything typed into the chat field.
+ * marked as coming from Caprock. That is "Tell the agent": a click asks once
+ * in the card — *Tell the agent? Confirm · Cancel*, the way Fix CI does — and
+ * Confirm sends the fixed heads-up (lib/loopalert tellAgentMessage, the whole
+ * of it on hover) through the session's own message queue (ADR-053): typed in
+ * at once when the agent is idle, otherwise held until its turn ends, exactly
+ * like anything typed into the chat field. It used to open the text in an
+ * editable box first; the owner could not read it there and asked for the
+ * Fix CI way instead — tell the agent, confirm, that's all (2026-12-01,
+ * translated).
  *
  * **Only on a session Caprock started (rule 7).** Caprock never types into a
  * process it did not start, so on someone's own terminal session the card
@@ -22,7 +27,8 @@
  *
  * Used on Now (components/Attention.tsx) and in the session cockpit.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { keys } from '@/lib/appkeys'
 import { api, errText, type LoopAlert } from '@/lib/api'
 import { fmtAgo, fmtUSD } from '@/lib/format'
 import { href } from '@/lib/router'
@@ -50,31 +56,41 @@ export function LoopAlertCard({ alert, project, owned, sessionCostUSD, now, open
   onDismiss?: () => void
 }) {
   const head = loopHeadline(project, alert)
+  const message = tellAgentMessage(alert)
   const canTell = owned === true
-  const [draft, setDraft] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const menuBtn = useRef<HTMLButtonElement>(null)
+  // Keyboard users land back on "Tell the agent" when the question closes,
+  // not on the page body.
+  const tellBtn = useRef<HTMLButtonElement>(null)
+  const wasAsking = useRef(false)
+  useEffect(() => {
+    if (wasAsking.current && !asking) tellBtn.current?.focus()
+    wasAsking.current = asking
+  }, [asking])
 
   const dismiss = () => { dismissLoop(alert); onDismiss?.() }
   const mute = () => { setMenu(null); muteLoop(alert); onDismiss?.() }
 
   const send = async () => {
-    const text = (draft ?? '').trim()
-    if (!text || sending) return
+    if (sending) return
     setSending(true)
     setResult(null)
     try {
-      const r = await api.queueSend(alert.session_id, text)
+      const r = await api.queueSend(alert.session_id, message)
       setResult({ ok: true, text: sentLabel(r.sent, r.queue?.waiting) })
-      setDraft(null)
     } catch (e) {
       setResult({ ok: false, text: `Not sent: ${errText(e)}` })
     } finally {
       setSending(false)
+      setAsking(false)
     }
   }
+  const cancel = () => { if (!sending) setAsking(false) }
+  const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cancel() } }
 
   const ago = alert.last_ts || alert.ts
   const tax = typeof alert.tax_usd === 'number' && alert.tax_usd >= 0.01 ? alert.tax_usd : undefined
@@ -120,43 +136,34 @@ export function LoopAlertCard({ alert, project, owned, sessionCostUSD, now, open
         </p>
       )}
 
-      {draft !== null ? (
-        <div className="grid gap-1.5">
-          <label className="text-[11px] text-fg-muted" htmlFor={`tell-${alert.session_id}`}>
-            Goes into this session's queue, marked as from Caprock — the agent reads it at its next turn.
-          </label>
-          <textarea
-            id={`tell-${alert.session_id}`}
-            aria-label="Message to the agent"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send() }
-              if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
-            }}
-            rows={3}
-            className="w-full resize-y rounded-[6px] border border-border bg-panel px-2 py-1.5 text-[12px] leading-snug text-fg focus:border-border-strong focus:outline-none"
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              autoFocus
-              disabled={sending || !draft.trim()}
-              onClick={() => void send()}
-              className={`${btn} bg-accent font-medium text-bg hover:brightness-110 disabled:opacity-60`}
-            >
-              {sending ? 'Sending…' : 'Send to the agent'}
-            </button>
-            <button type="button" onClick={() => setDraft(null)} className={outline}>Cancel</button>
-          </div>
+      {canTell && asking ? (
+        // Asks once, the way Fix CI does: the question in three words, the
+        // exact message on hover — no box of text to read or edit.
+        <div data-loop-tell-confirm className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-[12px] text-fg" title={message}>Tell the agent?</span>
+          <button
+            type="button"
+            data-loop-tell-confirm-yes
+            autoFocus
+            disabled={sending}
+            onClick={() => void send()}
+            onKeyDown={onEsc}
+            title={message}
+            className={`${btn} bg-accent font-medium text-bg hover:brightness-110 disabled:opacity-60`}
+          >
+            {sending ? 'Sending…' : 'Confirm'}
+          </button>
+          <button type="button" disabled={sending} onClick={cancel} onKeyDown={onEsc} title={`Cancel (${keys('Esc')})`} className={`${outline} disabled:opacity-60`}>Cancel</button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {canTell && (
             <button
               type="button"
-              onClick={() => { setResult(null); setDraft(tellAgentMessage(alert)) }}
-              title="Show the message first; you can edit it before it goes"
+              ref={tellBtn}
+              data-loop-tell
+              onClick={() => { setResult(null); setAsking(true) }}
+              title={message}
               className={`${btn} bg-accent font-medium text-bg hover:brightness-110`}
             >
               Tell the agent

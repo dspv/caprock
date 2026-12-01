@@ -114,7 +114,7 @@ describe('what 2nd Brain spends', () => {
     fireEvent.click(document.querySelector<HTMLButtonElement>('[data-brain-spend-more]')!)
     const rows = Array.from(document.querySelectorAll('[data-brain-spend-projects] tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent))
     expect(rows).toEqual([['acme-api', '12', '60.0k', '', '31'], [RETAG_ROW, '3', '30.0k', '', '120'], ['No project', '2', '24.0k', '', '3']])
-    expect(RETAG_ROW).toBe('Keywords and names for older memories')
+    expect(RETAG_ROW).toBe('Keywords, names and conflict checks')
     expect(document.querySelectorAll('[data-brain-spend-retag]')).toHaveLength(1)
   })
 

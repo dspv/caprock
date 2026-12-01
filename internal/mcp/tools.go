@@ -165,7 +165,7 @@ func (t *tools) list() []Tool {
 				"match: \"close\" means a near spelling of a query word (matched_words says which), not the word itself; " +
 				"a hint says when a word has no exact match, and then treat it as not found unless a memory plainly fits. " +
 				"If nothing fits, retry once with another spelling or in the user's language (titles are often in it; keywords are English), then try search_prose. " +
-				"superseded_by names the memory that replaces one.",
+				"superseded_by names the memory that replaces one; conflicts names another current decision that says otherwise: ask the user which holds.",
 			Schema: obj(map[string]any{
 				"query":   str("Words to look for. Empty lists the newest memories."),
 				"project": str("Keep one project's memories (its name, e.g. the repository folder's name). Omit to search every project, which is usually right."),
@@ -178,7 +178,8 @@ func (t *tools) list() []Tool {
 			Title: "Current decisions",
 			Description: "The decisions in force for a project, newest first: every decision in 2nd Brain that no newer one supersedes. " +
 				"Call it before changing direction, choosing a library or approach, or redoing something in this repository: the user may already have decided. " +
-				"For a decision made in another project, use search_memories.",
+				"For a decision made in another project, use search_memories. " +
+				"A decision with conflicts is contradicted by another current one (named under with): ask the user which holds.",
 			Schema: obj(map[string]any{
 				"project": str("The project's name (the repository folder's name). Omit for the repository this server was started in."),
 				"limit":   intArg(fmt.Sprintf("How many (default 50, at most %d).", maxDecisions), maxDecisions),
@@ -348,7 +349,39 @@ type brainNode struct {
 	// spelling, and the words matched.
 	Close   bool     `json:"close"`
 	Matched []string `json:"matched"`
+	// Conflicts are the open conflicts the memory is in, each with the
+	// other memory (03-contracts.md § 2nd Brain, *Conflicts*).
+	Conflicts []struct {
+		Reason string `json:"reason"`
+		With   struct {
+			ID      int64  `json:"id"`
+			Kind    string `json:"kind"`
+			Title   string `json:"title"`
+			Summary string `json:"summary"`
+			Project string `json:"project"`
+		} `json:"with"`
+	} `json:"conflicts"`
 }
+
+// conflictOut is an open conflict as a memory's result names it: what
+// clashes, and the other memory, so the agent can ask the user which holds
+// instead of picking one.
+type conflictOut struct {
+	Reason string      `json:"reason"`
+	With   conflictMem `json:"with"`
+}
+
+type conflictMem struct {
+	ID      int64  `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Summary string `json:"summary,omitempty"`
+	Project string `json:"project,omitempty"`
+}
+
+// conflictNote is said beside a result whose memories carry a conflict.
+const conflictNote = "A memory with conflicts contradicts another current decision 2nd Brain holds (named under with). " +
+	"Do not pick one or mix them: ask the user which holds, and say both."
 
 // termHits is one search term's matches, as the daemon counts them over
 // every memory that matched (store.BrainTermHits).
@@ -388,15 +421,34 @@ type memoryOut struct {
 	// spelling; MatchedWords are those words. Absent outside a search.
 	Match        string   `json:"match,omitempty"`
 	MatchedWords []string `json:"matched_words,omitempty"`
+	// Conflicts are the open conflicts it is in: another current decision
+	// says otherwise. Absent when none.
+	Conflicts []conflictOut `json:"conflicts,omitempty"`
 }
 
 func isEntity(kind string) bool { return kind == "topic" || kind == "person" || kind == "project" }
 
 func memoryOf(n brainNode) memoryOut {
-	return memoryOut{
+	m := memoryOut{
 		ID: n.ID, Kind: n.Kind, Title: n.Title, Summary: clipRunes(n.Summary, summaryRunes),
 		Project: n.Source.Project, SessionID: n.Source.SessionID, Pinned: n.Pinned, CreatedAt: when(n.CreatedAt),
 		Keywords: n.Keywords, SupersededBy: n.SupersededBy,
+	}
+	for _, c := range n.Conflicts {
+		m.Conflicts = append(m.Conflicts, conflictOut{Reason: c.Reason, With: conflictMem{
+			ID: c.With.ID, Kind: c.With.Kind, Title: c.With.Title, Summary: clipRunes(c.With.Summary, candidateRunes), Project: c.With.Project}})
+	}
+	return m
+}
+
+// noteConflicts adds conflictNote to a result when one of its memories is
+// in an open conflict.
+func noteConflicts(res map[string]any, mems []memoryOut) {
+	for _, m := range mems {
+		if len(m.Conflicts) > 0 {
+			res["conflict_note"] = conflictNote
+			return
+		}
 	}
 }
 
@@ -457,6 +509,7 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 		}
 	}
 	res := map[string]any{"total": g.Total, "returned": len(out), "memories": out}
+	noteConflicts(res, out)
 	if !q.Has("q") {
 		return res, nil
 	}
@@ -596,6 +649,7 @@ func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any
 		out = append(out, m)
 	}
 	res := map[string]any{"project": project, "decisions": out}
+	noteConflicts(res, out)
 	if len(out) == 0 {
 		if named {
 			if err := t.knownProject(ctx, project); err != nil {
