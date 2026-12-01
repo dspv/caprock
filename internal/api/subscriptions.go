@@ -50,8 +50,13 @@ type Subscription struct {
 	Dir    string `json:"dir"`
 	EnvVar string `json:"env_var,omitempty"`
 	// SignedIn and Account are read from files the agent wrote (internal/subs).
-	SignedIn bool   `json:"signed_in"`
-	Account  string `json:"account,omitempty"`
+	// SuggestedPlan is the plan Claude Code's .claude.json names for this
+	// sign-in ("Team Premium", "Ultra"; subs.SuggestPlan), "" when it names
+	// none Caprock knows: offered to the user to confirm, never applied.
+	// Optional, so a dashboard older than it simply ignores it.
+	SignedIn      bool   `json:"signed_in"`
+	Account       string `json:"account,omitempty"`
+	SuggestedPlan string `json:"suggested_plan,omitempty"`
 	// LoginCommand is the agent's own sign-in for this directory, to be typed
 	// into a shell tab and run by the user.
 	LoginCommand string `json:"login_command"`

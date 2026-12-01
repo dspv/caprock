@@ -416,7 +416,7 @@ func (a *subsAdapter) view(ctx context.Context, sub config.Subscription, p subs.
 		}
 	}
 	si := subs.Status(p)
-	v.SignedIn, v.Account = si.SignedIn, si.Account
+	v.SignedIn, v.Account, v.SuggestedPlan = si.SignedIn, si.Account, si.SuggestedPlan
 	v.Windows = a.windows(ctx, sub)
 	// Plan windows only arrive from a session that ran signed in: they are
 	// evidence of a sign-in even where the files say nothing (a Codex kept

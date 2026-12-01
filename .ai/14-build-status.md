@@ -92,6 +92,16 @@ status line sends `five_hour` and `seven_day` (measured 2026-12-01). The
 weekly allowance of either seat is unpublished, so no multiple is shown
 (`OQ-37`).
 
+The plan Claude Code names is suggested, never set: `internal/subs` reads
+`organizationType`, `seatTier` and `planDisplayName` from a sign-in's
+`.claude.json` beside the e-mail (`claude_team` + `team_tier_1` is Team
+Premium, `team_standard` Team Standard, `claude_max` its display name such
+as Ultra; anything else nothing), `GET /v1/subscriptions` carries it as the
+optional `suggested_plan`, and Settings → Plan offers *Claude Code reports:
+Team Premium — use it?* with Use and Dismiss. Tests: the mapping table, the
+file read, the API key's presence and absence, the daemon list, the UI
+component, and an e2e on the stand with a fake Team profile.
+
 ### 2026-12-01 — 0.208.0: outcome cards in Talks, Fix beside master failed, a calmer sidebar and status bar
 
 A minor release. A Talk can end in an outcome card — the decision, open

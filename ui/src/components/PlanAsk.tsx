@@ -3,8 +3,8 @@
  * a hero cost carries once the plan is known.
  *
  * A user on Pro ($20) read "Cost $29.14 · at API list price" as $29 charged
- * (2026-11-22). Caprock cannot know the plan — Claude Code does not report it
- * and inferring one would be an invented claim (rule 6) — so the question it
+ * (2026-11-22). Caprock never guesses the plan — the status line does not say
+ * it and inferring one would be an invented claim (rule 6) — so the question it
  * needs answered is asked under the figure that raises it, not only in the
  * header chip or Settings, which that user never opened:
  *

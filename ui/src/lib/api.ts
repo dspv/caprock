@@ -2523,6 +2523,10 @@ export interface Subscription {
   env_var?: string
   signed_in: boolean
   account?: string
+  /** The plan Claude Code's .claude.json names for this sign-in ("Team
+   *  Premium", "Ultra"): offered to the user to confirm, never applied.
+   *  Absent from a daemon older than it, or when it names none. */
+  suggested_plan?: string
   /** The agent's own sign-in for this directory, typed into a shell tab, never run by Caprock. */
   login_command: string
   /** The agent's own sign-out for an added one's directory, typed the same

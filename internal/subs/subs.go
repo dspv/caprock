@@ -43,6 +43,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/hooks"
@@ -374,6 +376,11 @@ type SignIn struct {
 	// Account is the account's e-mail address, when the agent wrote it down
 	// in a file that is not the credential itself; "" otherwise.
 	Account string `json:"account,omitempty"`
+	// SuggestedPlan is the plan Claude Code's own .claude.json names for
+	// this sign-in ("Team Premium", "Ultra"), from SuggestPlan; "" when it
+	// names none Caprock knows. A suggestion the user confirms, never a plan
+	// set for them.
+	SuggestedPlan string `json:"suggested_plan,omitempty"`
 }
 
 // Paths is where an agent keeps what Status reads, for one directory.
@@ -426,8 +433,8 @@ func Status(p Paths) SignIn {
 	case AgentClaude:
 		var out SignIn
 		if p.GlobalConfig != "" {
-			if email, ok := claudeAccount(p.GlobalConfig); ok {
-				out = SignIn{SignedIn: true, Account: email}
+			if e, ok := claudeAccount(p.GlobalConfig); ok {
+				out = SignIn{SignedIn: true, Account: e.email, SuggestedPlan: SuggestPlan(e.orgType, e.seatTier, e.planName)}
 			}
 		}
 		if !out.SignedIn {
@@ -454,35 +461,85 @@ type claudeEntry struct {
 	mod   time.Time
 	size  int64
 	email string
-	ok    bool
+	// orgType, seatTier and planName are oauthAccount's organizationType,
+	// seatTier and planDisplayName: what kind of plan the account is on, in
+	// Claude Code's words. Local, non-secret fields beside the e-mail; the
+	// credential is never in this file and nothing else of it is read.
+	orgType, seatTier, planName string
+	ok                          bool
 }
 
-func claudeAccount(path string) (string, bool) {
+func claudeAccount(path string) (claudeEntry, bool) {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return "", false
+		return claudeEntry{}, false
 	}
 	if v, ok := claudeCache.Load(path); ok {
 		e := v.(claudeEntry)
 		if e.mod.Equal(fi.ModTime()) && e.size == fi.Size() {
-			return e.email, e.ok
+			return e, e.ok
 		}
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", false
+		return claudeEntry{}, false
 	}
 	var doc struct {
 		OAuthAccount *struct {
-			EmailAddress string `json:"emailAddress"`
+			EmailAddress     string `json:"emailAddress"`
+			OrganizationType string `json:"organizationType"`
+			SeatTier         string `json:"seatTier"`
+			PlanDisplayName  string `json:"planDisplayName"`
 		} `json:"oauthAccount"`
 	}
 	e := claudeEntry{mod: fi.ModTime(), size: fi.Size()}
 	if json.Unmarshal(b, &doc) == nil && doc.OAuthAccount != nil {
-		e.ok, e.email = true, doc.OAuthAccount.EmailAddress
+		a := doc.OAuthAccount
+		e.ok, e.email = true, a.EmailAddress
+		e.orgType, e.seatTier, e.planName = a.OrganizationType, a.SeatTier, a.PlanDisplayName
 	}
 	claudeCache.Store(path, e)
-	return e.email, e.ok
+	return e, e.ok
+}
+
+// SuggestPlan is the plan name Caprock's picker uses for what Claude Code's
+// .claude.json says about a sign-in (oauthAccount's organizationType,
+// seatTier and planDisplayName), or "" when it says nothing Caprock knows.
+//
+// Measured on the owner's machine, 2026-12-01: a Team sign-in has
+// organizationType "claude_team" and seatTier "team_tier_1"; a Max one
+// "claude_max" with planDisplayName "Ultra". Claude Code 2.1.333's own table
+// maps team_tier_1 to the Premium seat and team_standard to Standard. The
+// result is only ever offered to the user to confirm (Settings → Plan); the
+// price is the picker's preset for that name, never read from here.
+func SuggestPlan(orgType, seatTier, planDisplayName string) string {
+	switch strings.TrimSpace(orgType) {
+	case "claude_team":
+		switch strings.TrimSpace(seatTier) {
+		case "team_tier_1":
+			return "Team Premium"
+		case "team_standard":
+			return "Team Standard"
+		}
+	case "claude_max":
+		return planDisplayLabel(planDisplayName)
+	}
+	return ""
+}
+
+// planDisplayLabel is a planDisplayName fit to show as a plan's name: one
+// short line of printable text, or "".
+func planDisplayLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || utf8.RuneCountInString(s) > 40 {
+		return ""
+	}
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return ""
+		}
+	}
+	return s
 }
 
 // codexAccount is the e-mail in auth.json's id token, or "" — an API-key
