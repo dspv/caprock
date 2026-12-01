@@ -634,6 +634,10 @@ html[data-page-hidden] *, html[data-page-hidden] *::before, html[data-page-hidde
     margin-right: 10px;
     background: var(--app-hairline-strong);
   }
+  /* The service marks' segment is empty most of the time (no awake, no
+   * update, no incident): drawn, its hairline would sit beside the version's
+   * with nothing between them. */
+  [data-strip-seg]:empty { display: none; }
 }
 
 /* In `@layer components`: unlayered, its width: 100% beat every width utility

@@ -102,6 +102,11 @@ export function StatusStrip({ summary, pane, session, front, version, figures = 
           {/* Only while the daemon holds the machine awake (ADR-049). */}
           <KeepAwakeIndicator />
           <StaleUiPill />
+        </span>
+        {/* The version and its update notice get their own segment, behind
+          * the same hairline as the load groups (owner, 2026-12-01,
+          * translated: "awake and the version should be split the same way"). */}
+        <span data-strip-seg data-strip-version className="flex items-center gap-2.5">
           <AppUpdateNotice />
           {shown && <VersionPanel shown={shown} title={versionTitle} status={status} onStatus={setStatus} />}
         </span>
