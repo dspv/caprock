@@ -44,7 +44,6 @@ import { TerminalKeys, type AttachIn } from './TerminalKeys'
 import { ChevronIcon } from './AppIcons'
 import { touchScreen } from '@/lib/phone'
 import { hideKeyboard, isTypingField } from '@/lib/keyboard'
-import { QuickReplies } from './QuickReplies'
 import { agentDisplayName, donePhrase, fmtElapsed, openTurn, promptParts, STALL_MS, type TurnState } from '@/lib/chatActivity'
 import { useNow } from '@/lib/useNow'
 import { openTerminal, PermissionPrompt, usePermission } from './PermissionPrompt'
@@ -137,15 +136,14 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   ended?: boolean
   className?: string
   /** The phone's chat: dictation, the raw keys folded behind a Keys button,
-   *  a messenger's field, and no quick replies over it. */
+   *  and a messenger's field. */
   phone?: boolean
   /** The raw keys folded behind a Keys button off a phone too: a chat
    *  (ADR-071) is a conversation, not a terminal. Defaults to folded on a
    *  phone and under a mouse; only a touch screen that is no phone shows
    *  the row open (owner, 2026-11-28: no touch keys on a desktop). */
   foldKeys?: boolean
-  /** A chat (ADR-071): a messenger's field (*Message…*) and no coding
-   *  quick replies (Run tests, Commit), which mean nothing without a repo. */
+  /** A chat (ADR-071): a messenger's field (*Message…*). */
   chat?: boolean
   /** Said where the field would be, when there is none: why, and what to do. */
   footer?: ReactNode
@@ -762,9 +760,6 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       {showInput && (
         <div className={`shrink-0 ${desk ? DESK_COLUMN : ''}`}>
           {sendError && <div role="alert" className="px-3 pt-1.5 text-[12px] text-danger">{sendError}</div>}
-          {/* One click sends a reply (lib/quickReplies.ts); only while it can be typed into (rule 7). */}
-          {/* Not on a phone, where the row crowds a small screen. */}
-          {canType && !phone && <QuickReplies sessionId={sessionId} onSend={submitText} chat={chat} className="px-3" />}
           <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
         </div>
       )}
