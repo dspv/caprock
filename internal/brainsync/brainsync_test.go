@@ -56,8 +56,10 @@ type fakeLink struct {
 	id      string
 	offline atomic.Bool
 	lose    atomic.Bool
-	delay   time.Duration
 	calls   atomic.Int32
+	// onWire, when set, runs after the reader answered and before the
+	// answer reaches the home: the moment the round is on the network.
+	onWire func()
 }
 
 func (l *fakeLink) List() []peers.Status {
@@ -69,9 +71,6 @@ func (l *fakeLink) Do(id string, r *http.Request) (*http.Response, error) {
 	if id != l.id || l.offline.Load() {
 		return nil, errors.New("offline: the relay says the computer is not connected")
 	}
-	if l.delay > 0 {
-		time.Sleep(l.delay)
-	}
 	var req Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, err
@@ -79,6 +78,9 @@ func (l *fakeLink) Do(id string, r *http.Request) (*http.Response, error) {
 	res, err := l.reader.Serve(r.Context(), Caller{Device: "dev-home", Name: "MacBook"}, req)
 	if err != nil {
 		return nil, err
+	}
+	if l.onWire != nil {
+		l.onWire()
 	}
 	if l.lose.Load() {
 		return nil, errors.New("the channel closed before the answer")
@@ -233,7 +235,6 @@ func TestReaderOfAnotherHomeOrOffExchangesNothing(t *testing.T) {
 func TestRecallKeepsItsBudgetDuringARound(t *testing.T) {
 	ctx := context.Background()
 	p := newPair(t)
-	p.link.delay = 20 * time.Millisecond
 	tx := func(s *store.Store, n int, prefix string) {
 		if err := s.WithTx(ctx, func(q store.Querier) error {
 			for i := range n {
@@ -253,34 +254,53 @@ func TestRecallKeepsItsBudgetDuringARound(t *testing.T) {
 	if _, _, err := ix.Keep(ctx, p.hs.DB(), store.BrainNamedEntity{Name: "VoxDei", Type: store.EntityProduct, What: "the voice app"}, 0, 1); err != nil {
 		t.Fatal(err)
 	}
+	// The daemon rebuilds the vocabulary in the background (recall.go);
+	// what a prompt waits for is the match and the read.
+	recall := func() error {
+		v, err := store.BuildBrainRecallVocab(ctx, p.rs.DB())
+		if err != nil {
+			return err
+		}
+		_, err = store.BrainRecall(ctx, p.rs.DB(), v.Match(store.BrainRecallAsk{Prompt: "what about Kw7 and VoxDei?"}), "other")
+		return err
+	}
+	// The budget is kept by an ordering, not a stopwatch (a loaded machine
+	// makes any wall-clock bound flaky): while the round is on the network
+	// both databases are free — a write lock is taken and given back on
+	// each, and a recall answers — before the round may go on. A round
+	// that held either database across the network would leave these
+	// waiting out the busy timeout and failing.
+	errProbe := errors.New("probe")
+	onWire := 0
+	p.link.onWire = func() {
+		onWire++
+		for _, s := range []*store.Store{p.rs, p.hs} {
+			if err := s.WithTx(ctx, func(store.Querier) error { return errProbe }); !errors.Is(err, errProbe) {
+				t.Errorf("page %d: the database is held across the network: %v", onWire, err)
+			}
+		}
+		if err := recall(); err != nil {
+			t.Errorf("page %d: a recall on the network: %v", onWire, err)
+		}
+	}
+	// Recalls also run alongside the round's page writes, and every one
+	// answers.
 	done := make(chan struct{})
 	go func() { p.home.RoundAll(ctx); close(done) }()
-	var worst time.Duration
 	runs := 0
-	for running := true; running; {
+	for running := true; running; runs++ {
 		select {
 		case <-done:
 			running = false
 		default:
 		}
-		// The daemon rebuilds the vocabulary in the background (recall.go);
-		// what a prompt waits for is the match and the read.
-		v, err := store.BuildBrainRecallVocab(ctx, p.rs.DB())
-		if err != nil {
-			t.Fatal(err)
+		if err := recall(); err != nil {
+			t.Fatalf("a recall during the round (run %d): %v", runs, err)
 		}
-		start := time.Now()
-		m := v.Match(store.BrainRecallAsk{Prompt: "what about Kw7 and VoxDei?"})
-		if _, err := store.BrainRecall(ctx, p.rs.DB(), m, "other"); err != nil {
-			t.Fatal(err)
-		}
-		if d := time.Since(start); d > worst {
-			worst = d
-		}
-		runs++
 	}
-	if worst > 150*time.Millisecond {
-		t.Fatalf("a recall took %v during the round (%d runs), over its 150 ms", worst, runs)
+	p.link.onWire = nil
+	if onWire == 0 {
+		t.Fatal("the round never went on the network")
 	}
 	if st := p.state(t); st.State != "sharing" || st.Sent == 0 {
 		t.Fatalf("round: %+v", st)

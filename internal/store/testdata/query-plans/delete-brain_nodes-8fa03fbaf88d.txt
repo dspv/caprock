@@ -5,6 +5,8 @@ DELETE FROM brain_nodes WHERE kind = 'note' AND id IN ( SELECT s.node_id FROM br
         SEARCH s USING INDEX sqlite_autoindex_brain_vault_notes_1 (vault_id=?)
     CORRELATED SCALAR SUBQUERY 2
         SEARCH o USING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)

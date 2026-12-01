@@ -188,9 +188,15 @@ func (d *Daemon) brainHandoff(ctx context.Context, p hookd.Payload) string {
 		}
 		// Which memories, so whether the first turn used them can be
 		// judged (migration 0100).
+		handed := append(slices.Clone(pick.Decisions), pick.Memories...)
 		ids := make([]int64, 0, n)
-		for _, m := range append(slices.Clone(pick.Decisions), pick.Memories...) {
+		for _, m := range handed {
 			ids = append(ids, m.ID)
+		}
+		// The old decisions handed are checked against newer ones in the
+		// background (brain.Engine.MemoriesUsed); queuing never waits.
+		if d.brain != nil {
+			d.brain.MemoriesUsed(handed)
 		}
 		if err := store.InsertBrainInjection(ctx, d.store.DB(), store.BrainInjection{
 			SessionID: p.SessionID, Ts: now.UnixMilli(), Kind: store.BrainInjectionHandoff,

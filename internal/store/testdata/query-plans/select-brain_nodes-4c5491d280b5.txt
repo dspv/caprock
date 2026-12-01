@@ -1,0 +1,7 @@
+-- callers: store.BrainUsedDecisions
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind = 'decision' AND n.project != '' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes')
+    SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)

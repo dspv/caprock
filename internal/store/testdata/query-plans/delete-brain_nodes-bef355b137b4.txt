@@ -5,6 +5,8 @@ DELETE FROM brain_nodes WHERE vault_id = ? AND kind IN ('topic','person','projec
         SEARCH e USING PRIMARY KEY (src=?)
     CORRELATED SCALAR SUBQUERY 2
         SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)

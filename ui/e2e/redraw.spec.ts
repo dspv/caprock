@@ -5,11 +5,16 @@
  * the way Claude Code's renderer does (testdata/fakeclaude/agents.go): a
  * terminal that parsed every byte in order shows one copy of it, and a
  * terminal that draws what it parsed shows the same pixels after every row
- * is drawn again. Runs after golden.spec.ts: a repaint here clears the
- * viewport, `fake-claude ready` with it.
+ * is drawn again.
+ *
+ * Every test drives sessions of its own and stops them: the list's repaint
+ * clears the viewport and scrolls `fake-claude ready` out of the terminal,
+ * which on the stand's shared alpha and beta broke any later spec that
+ * waits on that line (limits-right-panel.spec.ts passed only by coming
+ * first alphabetically; 2026-12-01).
  */
 import type { Page } from '@playwright/test'
-import { App, expect, test } from './fixtures'
+import { App, expect, shellIds, stopAgent, test } from './fixtures'
 
 type Bench = { __caprockBench: { terms: Map<string, unknown> } }
 
@@ -158,9 +163,39 @@ async function hasWebgl(page: Page): Promise<boolean> {
   return page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
 }
 
+type Own = { id: string; name: string }
+
+/**
+ * Runs body with sessions of this spec's own, named `e2e redraw <n>`, in
+ * the stand's alpha project, and stops them after: the page first, so no
+ * tab turns an ended agent into a shell, then the agents and any shell
+ * that still appeared (fixtures.ts stopAgent).
+ */
+async function withOwn(app: App, page: Page, names: string[], body: (s: Own[]) => Promise<void>): Promise<void> {
+  const url = app.stand.daemonURL
+  const json = { 'Content-Type': 'application/json' }
+  const shellsBefore = new Set(await shellIds(url))
+  const started: Own[] = []
+  try {
+    for (const n of names) {
+      const r = await fetch(`${url}/v1/agents`, { method: 'POST', headers: json, body: JSON.stringify({ cwd: app.session('alpha').cwd }) })
+      const { session_id: id } = await r.json() as { session_id?: string }
+      expect(r.ok && id, `start the session ${n}`).toBeTruthy()
+      const s = { id: id!, name: `e2e redraw ${n}` }
+      started.push(s)
+      const nr = await fetch(`${url}/v1/sessions/${s.id}/name`, { method: 'PUT', headers: json, body: JSON.stringify({ name: s.name }) })
+      expect(nr.ok, `name the session ${n}`).toBe(true)
+    }
+    await body(started)
+  } finally {
+    await page.close()
+    for (const s of started) await stopAgent(url, s.id)
+    for (const id of await shellIds(url)) if (!shellsBefore.has(id)) await stopAgent(url, id)
+  }
+}
+
 /** A session's tab, in front, its terminal drawn. */
-async function openTab(app: App, page: Page, name: 'alpha' | 'beta') {
-  const s = app.session(name)
+async function openTab(app: App, page: Page, s: Own) {
   await app.row(s.name).first().click()
   await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${s.name}`), selected: true })).toBeVisible()
   await expect.poll(() => app.termText(s.id)).not.toBe('')
@@ -175,99 +210,109 @@ async function type(page: Page, line: string): Promise<void> {
 }
 
 test('the list is drawn once after the window was out of sight while it ran', async ({ app, page }) => {
-  await app.open()
-  const s = await openTab(app, page, 'alpha')
-  const tag = await runAgents(page, 300)
-  await page.waitForTimeout(1500)
-  // Past PAGE_HIDDEN_SUSPEND_MS: the socket goes and resumes from its last byte.
-  await setHidden(page, true)
-  await page.waitForTimeout(5000)
-  await setHidden(page, false)
-  await waitDone(app, s.id, `agents-done 300 ${tag}`)
-  await page.waitForTimeout(500)
-  await dump(page, s.id, 'after')
-  expect(await listRows(page, s.id, tag)).toEqual(lastFrame(300, tag))
-  expect(await paintIsCurrent(page, s.id)).toBe(true)
+  await withOwn(app, page, ['one'], async ([own]) => {
+    await app.open()
+    const s = await openTab(app, page, own!)
+    const tag = await runAgents(page, 300)
+    await page.waitForTimeout(1500)
+    // Past PAGE_HIDDEN_SUSPEND_MS: the socket goes and resumes from its last byte.
+    await setHidden(page, true)
+    await page.waitForTimeout(5000)
+    await setHidden(page, false)
+    await waitDone(app, s.id, `agents-done 300 ${tag}`)
+    await page.waitForTimeout(500)
+    await dump(page, s.id, 'after')
+    expect(await listRows(page, s.id, tag)).toEqual(lastFrame(300, tag))
+    expect(await paintIsCurrent(page, s.id)).toBe(true)
+  })
 })
 
 test('the list is drawn once after its tab was behind another while it ran', async ({ app, page }) => {
-  await app.open()
-  const s = await openTab(app, page, 'beta')
-  const tag = await runAgents(page, 300)
-  await page.waitForTimeout(1500)
-  // Past HIDDEN_HOLD_BYTES held: the socket goes and resumes when shown.
-  await app.row(app.session('alpha').name).first().click()
-  await page.waitForTimeout(5000)
-  await app.row(s.name).first().click()
-  await waitDone(app, s.id, `agents-done 300 ${tag}`)
-  await page.waitForTimeout(500)
-  expect(await listRows(page, s.id, tag)).toEqual(lastFrame(300, tag))
-  expect(await paintIsCurrent(page, s.id)).toBe(true)
+  await withOwn(app, page, ['one', 'two'], async ([own, other]) => {
+    await app.open()
+    const s = await openTab(app, page, own!)
+    const tag = await runAgents(page, 300)
+    await page.waitForTimeout(1500)
+    // Past HIDDEN_HOLD_BYTES held: the socket goes and resumes when shown.
+    await app.row(other!.name).first().click()
+    await page.waitForTimeout(5000)
+    await app.row(s.name).first().click()
+    await waitDone(app, s.id, `agents-done 300 ${tag}`)
+    await page.waitForTimeout(500)
+    expect(await listRows(page, s.id, tag)).toEqual(lastFrame(300, tag))
+    expect(await paintIsCurrent(page, s.id)).toBe(true)
+  })
 })
 
 // Before: three seconds on a dead canvas after the event (the addon's wait
 // for a restore), and for good without it.
 for (const mode of ['told', 'silent'] as const) {
   test(`a lost WebGL context is replaced at once, never drawn on (${mode})`, async ({ app, page }) => {
-    await app.open()
-    test.skip(!(await hasWebgl(page)), 'no WebGL 2 in this browser')
-    const s = await openTab(app, page, mode === 'told' ? 'alpha' : 'beta')
-    await dump(page, s.id, `${mode} before`)
-    const tag = await runAgents(page, 200)
-    await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
-    if (mode === 'silent') {
-      // WebKit can let a context go without telling the page: nothing on
-      // the canvas hears the event.
-      await page.evaluate(() => document.addEventListener('webglcontextlost', (e) => e.stopPropagation(), true))
-    }
-    expect(await loseContext(page, s.id)).toBe(true)
-    // Off the lost context well inside the addon's own 3 s wait (before: still
-    // on it then, and for good when the loss was silent).
-    await expect.poll(() => glState(page, s.id), { timeout: 2000 }).not.toBe('lost')
-    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    expect(await glState(page, s.id)).not.toBe('lost')
-    await waitDone(app, s.id, `agents-done 200 ${tag}`)
-    // A fresh context after the quiet wait.
-    await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
-    await dump(page, s.id, `${mode} after`)
-    expect(await listRows(page, s.id, tag)).toEqual(lastFrame(200, tag))
-    expect(await paintIsCurrent(page, s.id)).toBe(true)
+    await withOwn(app, page, ['one'], async ([own]) => {
+      await app.open()
+      test.skip(!(await hasWebgl(page)), 'no WebGL 2 in this browser')
+      const s = await openTab(app, page, own!)
+      await dump(page, s.id, `${mode} before`)
+      const tag = await runAgents(page, 200)
+      await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
+      if (mode === 'silent') {
+        // WebKit can let a context go without telling the page: nothing on
+        // the canvas hears the event.
+        await page.evaluate(() => document.addEventListener('webglcontextlost', (e) => e.stopPropagation(), true))
+      }
+      expect(await loseContext(page, s.id)).toBe(true)
+      // Off the lost context well inside the addon's own 3 s wait (before: still
+      // on it then, and for good when the loss was silent).
+      await expect.poll(() => glState(page, s.id), { timeout: 2000 }).not.toBe('lost')
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      expect(await glState(page, s.id)).not.toBe('lost')
+      await waitDone(app, s.id, `agents-done 200 ${tag}`)
+      // A fresh context after the quiet wait.
+      await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
+      await dump(page, s.id, `${mode} after`)
+      expect(await listRows(page, s.id, tag)).toEqual(lastFrame(200, tag))
+      expect(await paintIsCurrent(page, s.id)).toBe(true)
+    })
   })
 }
 
 // A context given back is not rebuilt in place: in WebKit that path deleted
 // the old context's objects through the new one, a console error each.
 test('a WebGL context given back after a loss leaves no errors and a current screen', async ({ app, page }) => {
-  await app.open()
-  test.skip(!(await hasWebgl(page)), 'no WebGL 2 in this browser')
-  const s = await openTab(app, page, 'alpha')
-  const tag = await runAgents(page, 200)
-  await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
-  expect(await loseContext(page, s.id, 500)).toBe(true)
-  await waitDone(app, s.id, `agents-done 200 ${tag}`)
-  await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
-  expect(await listRows(page, s.id, tag)).toEqual(lastFrame(200, tag))
-  expect(await paintIsCurrent(page, s.id)).toBe(true)
+  await withOwn(app, page, ['one'], async ([own]) => {
+    await app.open()
+    test.skip(!(await hasWebgl(page)), 'no WebGL 2 in this browser')
+    const s = await openTab(app, page, own!)
+    const tag = await runAgents(page, 200)
+    await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
+    expect(await loseContext(page, s.id, 500)).toBe(true)
+    await waitDone(app, s.id, `agents-done 200 ${tag}`)
+    await expect.poll(() => glState(page, s.id), { timeout: 8000 }).toBe('alive')
+    expect(await listRows(page, s.id, tag)).toEqual(lastFrame(200, tag))
+    expect(await paintIsCurrent(page, s.id)).toBe(true)
+  })
 })
 
 test('the input box key hint goes when the window loses focus', async ({ app, page }) => {
-  await app.open()
-  const s = await openTab(app, page, 'beta')
-  await type(page, 'box')
-  await app.waitTerm(s.id, '❯ type here')
-  const at = await page.evaluate((sid) => {
-    type Line = { translateToString(trim: boolean): string }
-    type T = { rows: number; buffer: { active: { viewportY: number; getLine(i: number): Line | undefined } } }
-    const t = (window as unknown as Bench).__caprockBench.terms.get(sid) as T
-    let row = -1
-    for (let i = 0; i < t.rows; i++) if (t.buffer.active.getLine(t.buffer.active.viewportY + i)?.translateToString(true).startsWith('❯ type here')) row = i
-    const r = document.querySelector(`[data-term-session="${sid}"] .xterm-screen`)!.getBoundingClientRect()
-    return { x: r.left + r.width / 2, y: r.top + (row + 0.5) * (r.height / t.rows) }
-  }, s.id)
-  await page.mouse.move(at.x, at.y)
-  await expect(page.locator('[data-input-hint]')).toBeVisible()
-  // Another app in front: the pointer leaves with the window, and no mouseleave comes.
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await expect(page.locator('[data-input-hint]')).toHaveCount(0)
+  await withOwn(app, page, ['one'], async ([own]) => {
+    await app.open()
+    const s = await openTab(app, page, own!)
+    await type(page, 'box')
+    await app.waitTerm(s.id, '❯ type here')
+    const at = await page.evaluate((sid) => {
+      type Line = { translateToString(trim: boolean): string }
+      type T = { rows: number; buffer: { active: { viewportY: number; getLine(i: number): Line | undefined } } }
+      const t = (window as unknown as Bench).__caprockBench.terms.get(sid) as T
+      let row = -1
+      for (let i = 0; i < t.rows; i++) if (t.buffer.active.getLine(t.buffer.active.viewportY + i)?.translateToString(true).startsWith('❯ type here')) row = i
+      const r = document.querySelector(`[data-term-session="${sid}"] .xterm-screen`)!.getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + (row + 0.5) * (r.height / t.rows) }
+    }, s.id)
+    await page.mouse.move(at.x, at.y)
+    await expect(page.locator('[data-input-hint]')).toBeVisible()
+    // Another app in front: the pointer leaves with the window, and no mouseleave comes.
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect(page.locator('[data-input-hint]')).toHaveCount(0)
+  })
 })

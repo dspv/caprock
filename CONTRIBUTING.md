@@ -73,6 +73,13 @@ naming it; a spec that starts a session or shell stops it in a `finally`.
 On a pull request the desktop app's three CI builds run only when it touches
 `app/`, the `Makefile`, `scripts/check-app-mic.sh` or `.github/workflows/ci.yml`;
 otherwise they show as skipped. Every push to `master` builds them.
+The macOS legs of `go` and `pty spike` run on a pull request only when it
+touches what a Mac builds or runs differently — a `_darwin`/`_unix`/`_bsd`/`_other`
+Go file, a Go file that says `darwin`, the PTY layer, `go.mod`, the build or
+the app (the list is in `.ai/10-infrastructure.md` § CI); `master`, the nightly
+run and a run by hand always run them. `ci verdict` is the check that says
+whether a run is green: a macOS job GitHub never found a runner for shows as
+cancelled (`fail` in `gh pr checks`) but does not fail it.
 A pull request that touches only `CHANGELOG.md`, `changes/` or `.ai/` docs (bar
 `.ai/07-orchestrator.md`, which a test reads) — a release pull request —
 skips every code job and runs the docs checks alone.

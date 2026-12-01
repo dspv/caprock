@@ -89,6 +89,11 @@ type Engine struct {
 	wake     chan struct{}
 	base     context.Context
 	wg       sync.WaitGroup
+	// closing is set by Wait: no turn starts after it, because a WaitGroup
+	// must not be added to from zero while it is waited on. A message that
+	// arrives then (the other side's turn still in flight) leaves the Talk
+	// in my_turn, and the next Start resumes it.
+	closing bool
 }
 
 // New makes an engine; Start runs its loops.
@@ -130,7 +135,12 @@ func (e *Engine) Start(ctx context.Context) {
 }
 
 // Wait waits for the loops and the turns in flight to end.
-func (e *Engine) Wait() { e.wg.Wait() }
+func (e *Engine) Wait() {
+	e.mu.Lock()
+	e.closing = true
+	e.mu.Unlock()
+	e.wg.Wait()
+}
 
 func (e *Engine) now() int64 { return e.opt.Now().UnixMilli() }
 
@@ -323,7 +333,7 @@ func (e *Engine) sendTx(ctx context.Context, q store.Querier, t *store.Talk, env
 // kick runs a Talk's turn if it is this side's and none runs.
 func (e *Engine) kick(id string) {
 	e.mu.Lock()
-	if e.running[id] {
+	if e.running[id] || e.closing {
 		e.mu.Unlock()
 		return
 	}

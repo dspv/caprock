@@ -2,4 +2,4 @@
 SELECT EXISTS (SELECT 1 FROM brain_conflicts WHERE state = 'open')
     SCAN CONSTANT ROW
     SCALAR SUBQUERY 1
-        SCAN brain_conflicts USING COVERING INDEX idx_brain_conflicts_open
+        SCAN brain_conflicts USING COVERING INDEX idx_brain_conflicts_turn

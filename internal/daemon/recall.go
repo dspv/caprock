@@ -271,6 +271,11 @@ func (d *Daemon) recallText(ctx context.Context, p hookd.Payload) string {
 		SessionID: p.SessionID, Ts: now.UnixMilli(), Kind: store.BrainInjectionPrompt,
 		NodeIDs: ids, Terms: pick.Terms, Runes: utf8.RuneCountInString(pick.Text), Ms: time.Since(start).Milliseconds(),
 	}
+	// The old decisions brought are checked against newer ones in the
+	// background (brain.Engine.MemoriesUsed); queuing never waits.
+	if d.brain != nil {
+		d.brain.MemoriesUsed(pick.Memories)
+	}
 	// Recorded after the answer, off the prompt's path: the write may wait
 	// for the database's lock, and the prompt must not.
 	write := func() {

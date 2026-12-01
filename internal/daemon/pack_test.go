@@ -29,6 +29,12 @@ func packDaemon(t *testing.T) *Daemon {
 	d := zstdDaemon(t, true, 1500)
 	d.rec = rollup.New(d.store, embeddedTable(t), bus.New(), quietLog())
 	d.rec.OnWrite = d.writes.want
+	// The report starts a size estimate on goBg whenever none is fresh, and
+	// the pack runs there too: like the daemon's own shutdown, wait for them
+	// before the store closes (this cleanup runs first). An estimate still
+	// reading when the test ended kept caprock.db open, and Windows could
+	// not remove the temporary directory (CI, 2026-11-20).
+	t.Cleanup(d.bg.Wait)
 	drainSteps(t, d)
 	return d
 }

@@ -1,4 +1,0 @@
--- callers: store.BrainSpendRows
-SELECT r.finished_at, r.tokens_in + r.tokens_out, r.cost_usd, r.status != 'skipped', COALESCE(s.project, ''), r.session_id IN (?, ?, ?) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? ORDER BY r.finished_at
-    SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
-    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN

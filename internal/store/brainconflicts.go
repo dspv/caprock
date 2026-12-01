@@ -79,12 +79,17 @@ type BrainConflict struct {
 	// State is open, resolved or dismissed; an open one whose memory was
 	// superseded since reads as resolved.
 	State string `json:"state"`
-	// Kept is the memory kept when resolved; Note why it was dismissed.
+	// Kept is the memory kept when resolved — one of the two, or the new
+	// rule written to replace both (RuleBrainConflict); Note why it was
+	// dismissed.
 	Kept     int64  `json:"kept,omitempty"`
 	Note     string `json:"note,omitempty"`
 	RunID    int64  `json:"run_id,omitempty"`
 	FoundAt  int64  `json:"found_at"`
 	ClosedAt int64  `json:"closed_at,omitempty"`
+	// UsedAt is its place in line (migration 0107): when the use that
+	// queued its old decision happened, else when it was found.
+	UsedAt int64 `json:"used_at,omitempty"`
 }
 
 // ErrBrainConflictNotFound is returned for an id no conflict has.
@@ -167,13 +172,23 @@ func BrainConflictCandidates(ctx context.Context, q Querier, n BrainNode, limit 
 // did: a pair already recorded, in any state, is left as it is — a
 // dismissed pair stays dismissed.
 func AddBrainConflict(ctx context.Context, q Querier, x, y int64, reason string, runID, now int64) (bool, error) {
+	return AddBrainConflictUsed(ctx, q, x, y, reason, runID, now, now)
+}
+
+// AddBrainConflictUsed is AddBrainConflict with the conflict's place in
+// line (used_at, migration 0107): when the use that queued its old decision
+// happened; 0 or less is now.
+func AddBrainConflictUsed(ctx context.Context, q Querier, x, y int64, reason string, runID, now, usedAt int64) (bool, error) {
 	if x == y || x <= 0 || y <= 0 {
 		return false, brainInvalid("a conflict needs two memories")
 	}
+	if usedAt <= 0 {
+		usedAt = now
+	}
 	a, b := brainPair(x, y)
 	reason = ClipRunes(strings.Join(strings.Fields(redact.String(reason)), " "), BrainConflictReasonRunes)
-	res, err := q.ExecContext(ctx, `INSERT INTO brain_conflicts (a, b, reason, run_id, found_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (a, b) DO NOTHING`, a, b, reason, runID, now)
+	res, err := q.ExecContext(ctx, `INSERT INTO brain_conflicts (a, b, reason, run_id, found_at, used_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (a, b) DO NOTHING`, a, b, reason, runID, now, usedAt)
 	if err != nil {
 		return false, err
 	}
@@ -261,9 +276,9 @@ func GetBrainConflict(ctx context.Context, q Querier, id int64) (BrainConflict, 
 	var c BrainConflict
 	var a, b int64
 	var live bool
-	err := q.QueryRowContext(ctx, `SELECT c.id, c.a, c.b, c.reason, c.state, c.kept, c.note, c.run_id, c.found_at, c.closed_at,
+	err := q.QueryRowContext(ctx, `SELECT c.id, c.a, c.b, c.reason, c.state, c.kept, c.note, c.run_id, c.found_at, c.closed_at, c.used_at,
 		`+brainConflictLive+` FROM brain_conflicts c WHERE c.id = ?`, id).
-		Scan(&c.ID, &a, &b, &c.Reason, &c.State, &c.Kept, &c.Note, &c.RunID, &c.FoundAt, &c.ClosedAt, &live)
+		Scan(&c.ID, &a, &b, &c.Reason, &c.State, &c.Kept, &c.Note, &c.RunID, &c.FoundAt, &c.ClosedAt, &c.UsedAt, &live)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrBrainConflictNotFound
 	}

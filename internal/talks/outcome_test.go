@@ -380,9 +380,13 @@ func TestNoCardGoesToACaprockThatReadsNone(t *testing.T) {
 				t.Fatalf("%s holds a card: %+v", s.id, e.TalkEnvelope)
 			}
 		}
-		if n, _, _ := store.TalkOutboxWaiting(ctx, s.st.DB(), tk.ID); n != 0 {
-			t.Fatalf("%s has %d envelopes waiting", s.id, n)
-		}
+		// B's third message reaches A before B's outbox hears the 200 and
+		// clears it: the property is that the outbox empties (a card toward
+		// this side would wait in it for good), not that it is already empty.
+		waitTalk(t, s, tk.ID, func(store.Talk) bool {
+			n, _, _ := store.TalkOutboxWaiting(ctx, s.st.DB(), tk.ID)
+			return n == 0
+		}, "the outbox empty")
 	}
 	a.mu.Lock()
 	last := a.turns[len(a.turns)-1]

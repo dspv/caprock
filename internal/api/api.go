@@ -1232,6 +1232,7 @@ func New(d Deps) *Server {
 	// Conflicting decisions (brainconflicts.go): the list, and resolving one.
 	m.HandleFunc("GET /v1/brain/conflicts", s.handleBrainConflicts)
 	m.HandleFunc("POST /v1/brain/conflicts/{id}", s.handleBrainConflictAction)
+	m.HandleFunc("POST /v1/brain/conflicts/{id}/draft", s.handleBrainConflictDraft)
 	m.HandleFunc("POST /v1/brain/nodes", s.handleBrainDrop)
 	m.HandleFunc("GET /v1/brain/nodes/{id}", s.handleBrainNode)
 	m.HandleFunc("PATCH /v1/brain/nodes/{id}", s.handlePatchBrainNode)

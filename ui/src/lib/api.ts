@@ -1968,6 +1968,16 @@ export interface BrainConflict {
   run_id?: number
   found_at: number
   closed_at?: number
+  /** Its place in line: when the use that queued its old decision happened, else when found. */
+  used_at?: number
+}
+
+/** POST /v1/brain/conflicts/{id}/draft: a rule the reader wrote, or none and why. */
+export interface BrainRuleDraft {
+  title: string
+  summary: string
+  drafted: boolean
+  why?: 'off' | 'no_reader' | 'limit' | 'failed'
 }
 
 export interface BrainEdge { from: number; to: number; kind: BrainEdgeKind; weight: number }
@@ -3438,6 +3448,14 @@ export const api = {
   /** Conflicting decisions: the open ones by default, and how many are open. */
   brainConflicts: (state: 'open' | 'resolved' | 'dismissed' | 'all' = 'open') =>
     get<{ conflicts: BrainConflict[]; open: number }>(`/v1/brain/conflicts?state=${state}`),
+  /** The open conflicts next in line, the oldest used first: at most `shown` (2) of the `open`. */
+  brainConflictsTurn: () =>
+    get<{ conflicts: BrainConflict[]; open: number; shown: number }>('/v1/brain/conflicts?turn=1'),
+  /** A rule replacing both decisions, written by the reader within the daily limit — or none, with why (machine only). */
+  draftBrainRule: (id: number) => post<{ draft: BrainRuleDraft }>(`/v1/brain/conflicts/${id}/draft`, {}),
+  /** Save a new rule: it supersedes both decisions and closes the conflict (machine only). */
+  ruleBrainConflict: (id: number, title: string, summary: string) =>
+    post<{ conflict: BrainConflict; node: BrainNode }>(`/v1/brain/conflicts/${id}`, { action: 'rule', title, summary }),
   /** Keep one memory of a conflict: it supersedes the other (machine only). */
   keepBrainConflict: (id: number, keep: number) => post<{ conflict: BrainConflict }>(`/v1/brain/conflicts/${id}`, { action: 'keep', keep }),
   /** Not a conflict: closed for good, never raised again (machine only). */

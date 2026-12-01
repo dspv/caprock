@@ -4815,7 +4815,8 @@ current, and an agent handed both picks one or mixes them.
   the kept one supersedes the other; any supersede of either memory closes
   it too); dismissed (not a conflict, with an optional note). A pair keeps
   its row whatever the state, so a dismissed pair is never compared or
-  raised again. *Write a new rule* replacing both is a follow-up.
+  raised again. *Write a new rule* replacing both came with the third
+  amendment, below.
 - **Where it shows.** A calm *Conflicts* panel with the count on the
   2nd Brain screen, only while one is open; a *Conflicts with …* line on
   each memory in the list and in the opened memory; and in
@@ -4859,6 +4860,52 @@ failure.
 
 Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
 *The recent window*.
+
+**Amended 2026-12-01, third: a new rule for a conflict, and old decisions
+checked on use** (decided by a council of three agents set up as users;
+the owner delegated it, 2026-12-01). The first amendment left two gaps:
+a conflict could only be closed by keeping one side, though the answer is
+often a rule that holds a bit of each; and decisions kept before the check
+began were never compared, while sweeping every older pair is cost nobody
+asked for.
+
+- **Write a new rule.** Next to *Keep A*, *Keep B* and *Dismiss*, a
+  conflict offers *Write a new rule*. The editor opens at once; a draft
+  that merges both decisions is asked of the reader in use, with its model
+  — the extraction's own path — within the same daily limit, recorded as a
+  `brain_runs` row of its own (`caprock:rule`) and counted in the token
+  line. The user saves it in one click or edits it inline first. Saving
+  keeps a new decision of the project, by hand, on both decisions' topics,
+  project and named entities with their keywords; it supersedes both
+  (`BrainSupersede`, the existing link — no parallel mechanism), which
+  closes this conflict and every other open one of either, `kept` the new
+  rule. With the extraction off, no reader, the limit reached or the call
+  failing, the editor opens empty with both decisions quoted and says why:
+  never a wait, never a block.
+- **Old decisions are checked when used, not swept.** A current decision
+  about to reach an agent — handed to a new session, brought to a prompt,
+  or returned by `search_memories`, `current_decisions` or `get_memory` —
+  is queued in memory (a map under a lock of its own, at most 200; the
+  handoff and the MCP answer never wait). At the end of a wake that had
+  calls to spare, one call at most every 30 minutes, and only while under
+  80% of the daily limit (what is left above is the reads'), the queued
+  decisions, oldest used first, are compared with the newer current
+  decisions of their project on a shared topic or named entity, as the
+  check after the reads classes pairs. What it finds is an ordinary
+  conflict card. Its calls are `brain_runs` rows `caprock:conflicts-use`.
+- **Each pair is asked about once.** Every pair a check classes — after
+  the reads or on use — is recorded with both memories' `updated_at`
+  (`brain_conflict_checks`, migration 0107) and not asked about again
+  until one of the two changes.
+- **One or two at a time.** The screen shows at most two open conflicts,
+  the oldest used first (`used_at`: when the use that queued its old
+  decision happened, else when it was found); the rest wait their turn,
+  counted in one line. Agents are still told about every open one.
+- **Nothing new leaves the machine** (rule 4): the draft and the checks go
+  to the same agent, the same way, as the reads.
+
+Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
+*Conflicts*; DDL in § 2nd Brain conflict checks DDL (migration 0107).
 
 ---
 
