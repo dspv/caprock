@@ -10,7 +10,9 @@ import { useState } from 'react'
 import type { QueuedMessage, QueueWaiting } from '@/lib/api'
 import { waitingLabel } from '@/lib/queue'
 
-export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow }: {
+export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow, originOf }: {
+  /** Where the app sent one from, when it did in this window (lib/appSend). */
+  originOf?: (text: string) => string | undefined
   messages: readonly QueuedMessage[]
   waiting: QueueWaiting
   error: string
@@ -22,7 +24,7 @@ export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendN
   return (
     <section aria-label="Queued messages" aria-live="polite" className="grid gap-1.5 py-1.5" data-chat-queue>
       {messages.map((m, i) => (
-        <QueuedBubble key={m.id} m={m} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} />
+        <QueuedBubble key={m.id} m={m} origin={originOf?.(m.text)} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} />
       ))}
       {error && <div role="alert" className="text-right text-[12px] text-danger">{error}</div>}
     </section>
@@ -31,7 +33,8 @@ export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendN
 
 const BTN = 'min-h-[32px] px-1 text-[12px] text-fg-muted underline underline-offset-2 hover:text-fg disabled:opacity-50'
 
-function QueuedBubble({ m, n, total, waiting, sendNow, onEdit, onCancel, onSendNow }: {
+function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel, onSendNow }: {
+  origin?: string
   m: QueuedMessage
   n: number
   total: number
@@ -57,6 +60,7 @@ function QueuedBubble({ m, n, total, waiting, sendNow, onEdit, onCancel, onSendN
   return (
     <div data-queued-id={m.id} className="flex justify-end">
       <div className="grid max-w-[85%] min-w-0 gap-1.5 rounded-[12px] rounded-br-[4px] border border-border-strong bg-panel-2 px-3 py-2 text-[14px] leading-relaxed text-fg">
+        {origin && <div className="text-[11px] text-fg-faint" data-queued-origin>{origin}</div>}
         {m.via === 'telegram' && <div className="text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
         {editing ? (
           <textarea

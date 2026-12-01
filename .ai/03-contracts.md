@@ -4492,6 +4492,32 @@ answer. `…/ci`'s pull request and the force actions below read the same
 list; the quick answer while a composition waits (`refreshing`) and the
 not-connected answers read `session_prs` alone.
 
+**Found by a checkout's branch** (2026-12-01, `sessionPRList`; owner: a
+session started in one repository edited a worktree of another outside its
+folder, `~/dev/caprock-wt-teams` on `feat/teams-reporter`, pushed it with
+`git -C <dir> push -q` — no `To` line, no `gitOperation` — and its CI block
+showed nothing of the branch's open #1198). Besides the pushed branches,
+the branch each checkout the session works in is on now counts: its own
+directory's checkout (`last_at` = the session's last event), and up to
+three other checkouts holding the files it edited lately (the newest 50 of
+`session_files`, each file's checkout found by the `.git` above it,
+`store.CheckoutTop`, no git process; `last_at` = that file's `last_ts`).
+Each is matched in **its own repository's** kept list, wherever the
+checkout lives — so a found one may be of another repository than the
+session's directory; the right panel labels it with that repository's name.
+A checkout's branch names an open pull request, or one merged in the last
+7 days (`checkoutPRMerged`); a closed one, or an older merge on a reused
+name, is not this work. The default branch, `main` and `master` name none.
+No field changes; the answer only finds more.
+
+**A quiet push is read from its command** (2026-12-01,
+`gitremote.PushFromToolPost`). Without `gitOperation` and without git's `To`
+line (`git push -q`), a command that runs `git [global options] push` —
+`git -C <dir> push` counts — and printed no failure (`error:`, `fatal:`,
+`! [`, `[rejected]`) records the branch its refspec names (`<remote>
+<branch>`, `src:dst` → `dst`, without `refs/heads/`); `HEAD`, a tag,
+`--tags`, `--delete`, `--all`, `--mirror` and no refspec record nothing.
+
 **The deck's answers are kept** (`internal/api/deckcache.go`). The five
 views of the *Pull requests & CI* cell — `…/prs`, `…/ci`, `…/ci/release`,
 `…/ci/main`, `…/branches` — and the Pipeline's `…/ci/stats` are each composed from the kept GitHub reads

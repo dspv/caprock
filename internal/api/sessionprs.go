@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"net/http"
+	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dspv/caprock/internal/github"
+	"github.com/dspv/caprock/internal/gitremote"
 	"github.com/dspv/caprock/internal/store"
 )
 
@@ -162,6 +165,17 @@ const sessionPushedBranches = 5
 // of its own. A push to the default branch is no pull request. On any GitHub
 // error the recorded ones alone are the answer. A recorded row wins over a
 // found one with the same URL, keeping the later of their times.
+//
+// The branch a checkout the session works in is on counts too, wherever that
+// checkout lives (owner, 2026-12-01: a session started in one repository
+// edited a worktree of another, /Users/…/caprock-wt-teams on
+// feat/teams-reporter, pushed it with `git -C <dir> push -q` — which records
+// no branch — and its CI block said "no PR yet" while #1198 was open for that
+// very branch): the session's own directory's checkout, and the checkouts of
+// the files it edited lately (sessionCheckouts). Each is matched in its own
+// repository's kept list, an open pull request always and a merged one for
+// a week (checkoutPRMerged); a pull request in another repository than the
+// session's is labelled with that one's name in the right panel.
 func (s *Server) sessionPRList(ctx context.Context, id string) ([]store.SessionPR, error) {
 	prs, err := store.SessionPRs(ctx, s.d.Store.DB(), id)
 	if err != nil || !s.githubConnected() {
@@ -171,43 +185,152 @@ func (s *Server) sessionPRList(ctx context.Context, id string) ([]store.SessionP
 	if err != nil {
 		return nil, err
 	}
-	if len(pushed) == 0 {
-		return prs, nil
-	}
-	var where SessionRepoCI
-	repo, local, ok, rerr := s.sessionRepo(ctx, id, &where)
-	if rerr != nil || !ok {
-		return prs, nil //nolint:nilerr // no repository to look in: the recorded ones are the answer
-	}
-	byBranch, e := s.d.GitHub.PullsByBranch(ctx, repo)
-	if e != nil {
-		return prs, nil //nolint:nilerr // GitHub failing: the recorded ones are the answer
+	sess, err := store.GetSession(ctx, s.d.Store.DB(), id)
+	if err != nil {
+		return prs, nil //nolint:nilerr // no session to look from: the recorded ones are the answer
 	}
 	if len(pushed) > sessionPushedBranches {
 		pushed = pushed[:sessionPushedBranches]
 	}
-	for _, b := range pushed {
-		if b.Branch == local || b.Branch == "master" || b.Branch == "main" {
-			continue
+	// Each repository's branches to look up, its own list read once.
+	type want struct {
+		branch string
+		at     int64
+		pushed bool
+	}
+	type repoWants struct {
+		repo  github.Repo
+		local string
+		wants []want
+	}
+	var order []string
+	byRepo := map[string]*repoWants{}
+	add := func(r gitremote.Repo, w want) {
+		repo, ok := github.ParseRemote(r.URL)
+		if !ok || w.branch == "" || w.branch == r.DefaultBranch || w.branch == "master" || w.branch == "main" {
+			return
 		}
-		p, ok := byBranch[b.Branch]
-		if !ok || p.URL == "" || p.Number <= 0 {
-			continue
+		k := strings.ToLower(repo.FullName())
+		g := byRepo[k]
+		if g == nil {
+			g = &repoWants{repo: repo, local: r.DefaultBranch}
+			byRepo[k] = g
+			order = append(order, k)
 		}
-		found := false
-		for i := range prs {
-			if strings.EqualFold(prs[i].URL, p.URL) {
-				prs[i].LastAt = max(prs[i].LastAt, b.PushedAt)
-				found = true
-				break
+		g.wants = append(g.wants, w)
+	}
+	home, homeOK := s.repos.get(ctx, sess.Cwd)
+	if homeOK {
+		for _, b := range pushed {
+			add(home, want{branch: b.Branch, at: b.PushedAt, pushed: true})
+		}
+		// The branch its own directory is on now: worked on as of its last event.
+		add(home, want{branch: home.Branch, at: max(sess.LastEventAt, sess.WorkedAt)})
+	}
+	for _, c := range s.sessionCheckouts(ctx, id, home.Root, homeOK) {
+		if r, ok := s.repos.get(ctx, c.dir); ok {
+			add(r, want{branch: r.Branch, at: c.at})
+		}
+	}
+	now := time.Now().UnixMilli()
+	for _, k := range order {
+		g := byRepo[k]
+		byBranch, e := s.d.GitHub.PullsByBranch(ctx, g.repo)
+		if e != nil {
+			continue // GitHub failing for it: the recorded ones are the answer
+		}
+		for _, w := range g.wants {
+			if w.branch == g.local {
+				continue
 			}
-		}
-		if !found {
-			prs = append(prs, store.SessionPR{SessionID: id, URL: p.URL, Number: p.Number, Title: p.Title, LastAt: b.PushedAt})
+			p, ok := byBranch[w.branch]
+			if !ok || p.URL == "" || p.Number <= 0 {
+				continue
+			}
+			// A checkout's branch names an open pull request, or one merged
+			// lately; an old or closed one on a reused name is not this work.
+			if !w.pushed && p.State != "open" && (p.State != "merged" || p.MergedAt <= 0 || now-p.MergedAt > checkoutPRMerged.Milliseconds()) {
+				continue
+			}
+			found := false
+			for i := range prs {
+				if strings.EqualFold(prs[i].URL, p.URL) {
+					prs[i].LastAt = max(prs[i].LastAt, w.at)
+					found = true
+					break
+				}
+			}
+			if !found {
+				prs = append(prs, store.SessionPR{SessionID: id, URL: p.URL, Number: p.Number, Title: p.Title, LastAt: w.at})
+			}
 		}
 	}
 	sort.SliceStable(prs, func(i, j int) bool { return prs[i].LastAt > prs[j].LastAt })
 	return prs, nil
+}
+
+// checkoutPRMerged is how long after its merge a checkout's branch still
+// names its pull request: the right panel shows it merged, then lets it go.
+const checkoutPRMerged = 7 * 24 * time.Hour
+
+// sessionCheckoutFiles is how many of a session's latest edited files
+// sessionCheckouts reads, and sessionCheckoutsMax how many checkouts other
+// than its own directory's it returns: each is a few `git` reads a minute
+// (repoCache) and one kept pull-request list per repository.
+const (
+	sessionCheckoutFiles = 50
+	sessionCheckoutsMax  = 3
+)
+
+// checkout is a git checkout a session worked in and when it last did.
+type checkout struct {
+	dir string
+	at  int64
+}
+
+// sessionCheckouts is the git checkouts, other than the one holding the
+// session's own directory (home), that hold the files it edited lately, the
+// latest first: a worktree it edits by absolute path, anywhere on the machine.
+// Read from the files it recorded (session_files) and the `.git` above each
+// (store.CheckoutTop), no git process.
+func (s *Server) sessionCheckouts(ctx context.Context, id, home string, homeOK bool) []checkout {
+	files, err := store.SessionFileTimes(ctx, s.d.Store.DB(), id, sessionCheckoutFiles)
+	if err != nil {
+		return nil
+	}
+	var out []checkout
+	seen := map[string]bool{}
+	if homeOK {
+		seen[dirKey(home)] = true
+	}
+	tops := map[string]string{} // a file's folder → its checkout, read once
+	for _, f := range files {
+		dir := filepath.Dir(filepath.FromSlash(f.Path))
+		top, ok := tops[dir]
+		if !ok {
+			top, _ = store.CheckoutTop(dir)
+			tops[dir] = top
+		}
+		if top == "" || seen[dirKey(top)] {
+			continue
+		}
+		seen[dirKey(top)] = true
+		out = append(out, checkout{dir: top, at: f.LastTs})
+		if len(out) == sessionCheckoutsMax {
+			break
+		}
+	}
+	return out
+}
+
+// dirKey is a directory as compared: cleaned, slash-separated, and without
+// case where the file system ignores it.
+func dirKey(dir string) string {
+	k := filepath.ToSlash(filepath.Clean(dir))
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		k = strings.ToLower(k)
+	}
+	return k
 }
 
 // handleSessionPRRerun runs the checks of one of the session's pull requests
