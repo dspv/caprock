@@ -84,7 +84,7 @@ function Figures({ ws, now }: { ws?: WindowStop; now: number }) {
   if (figures.length === 0) {
     return (
       <p className="text-[12px] leading-relaxed text-fg-faint">
-        No plan figures yet. They come from Claude Code's status line while a Pro or Max session runs — run{' '}
+        No plan figures yet. They come from Claude Code's status line while a Pro, Max, Ultra or Team session runs — run{' '}
         <span className="mono text-fg-muted">caprock statusline install</span>. API billing has no windows.
       </p>
     )

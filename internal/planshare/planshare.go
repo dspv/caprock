@@ -2,7 +2,7 @@
 // the user's subscription: plan dollars and a share of the weekly limit.
 //
 // Every cost Caprock shows is the API-list-price equivalent of the tokens it
-// recorded. On a flat plan (Pro, Max, a Team seat) that is not a bill, and the
+// recorded. On a flat plan (Pro, Max, Ultra, a Team seat) that is not a bill, and the
 // owner asked to see, beside it, what the work was in subscription terms
 // (2026-10-25):
 //

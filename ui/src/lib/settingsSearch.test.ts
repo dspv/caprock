@@ -34,6 +34,14 @@ describe('searchSections', () => {
     expect(ids('shortcut')).toEqual(['hotkey'])
   })
 
+  it('finds the plan by the Team plan’s words', () => {
+    const withPlan: SectionIndex[] = [...page, { id: 'plan', title: 'Plan', entries: [] }]
+    const find = (q: string) => searchSections(withPlan, q).map((m) => m.id)
+    expect(find('team')).toEqual(['plan'])
+    expect(find('seat')).toEqual(['plan'])
+    expect(find('ultra')).toEqual(['plan'])
+  })
+
   it('names the text inside that matched', () => {
     const m = searchSections(page, 'has finished')
     expect(m).toEqual([{ id: 'telegram', title: 'Telegram', hit: 'When a session has finished' }])

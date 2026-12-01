@@ -7,7 +7,7 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CostHeroSub, PLAN_ASK_CHOICES, PLAN_ASK_KEY, hasPlanWindows } from './PlanAsk'
+import { CostHeroSub, PLAN_ASK_CHOICES, PLAN_ASK_KEY, PLAN_ASK_TEAM_SEATS, hasPlanWindows } from './PlanAsk'
 import { timesWhatYouPay, monthRange } from './PlanMonth'
 import type { RateLimits, Settings } from '@/lib/api'
 
@@ -39,6 +39,21 @@ describe('the plan question', () => {
       { plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 },
       { plan_kind: 'metered', plan_label: 'API / Bedrock', plan_usd_per_month: 0 },
     ])
+  })
+
+  it('offers Team as a fifth choice that opens the two seats, and saves only on a seat', () => {
+    expect(PLAN_ASK_TEAM_SEATS.map((c) => c.chip)).toEqual(['Standard $25', 'Premium $125'])
+    const onSave = sub(plan())
+    const chips = screen.getAllByRole('button').map((b) => b.textContent)
+    expect(chips.slice(0, 5)).toEqual(['Pro $20', 'Max $100', 'Ultra $200', 'Team', 'API key'])
+    expect(screen.queryByRole('button', { name: 'Premium $125' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Team' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Team' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Premium $125' }))
+    expect(onSave).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Team Premium', plan_usd_per_month: 125 })
+    fireEvent.click(screen.getByRole('button', { name: 'Standard $25' }))
+    expect(onSave).toHaveBeenLastCalledWith({ plan_kind: 'flat', plan_label: 'Team Standard', plan_usd_per_month: 25 })
   })
 
   it('saves the same fields Settings saves on a tap', () => {

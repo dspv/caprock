@@ -27,7 +27,8 @@ type Subscription struct {
 // own sign-in and of every session no other plan is known for. Caprock never
 // infers one (rule 6); the user states it.
 type Plan struct {
-	// Kind is "flat" (Pro, Max, a Team seat) or "metered" (API, Bedrock).
+	// Kind is "flat" (Pro, Max, Ultra, a Team Standard or Premium seat) or
+	// "metered" (API, Bedrock).
 	Kind string `json:"kind"`
 	// Label is the user's own words for it ("Ultra").
 	Label string `json:"label,omitempty"`
@@ -39,7 +40,9 @@ type Plan struct {
 // with the price it wrote beside them, and what Anthropic calls that plan now.
 // At the end of October 2026 Max 5× became Max and Max 20× became Ultra, at
 // the same prices (claude.com/pricing and the help centre's "What is the Ultra
-// plan?", both read 2026-11-03).
+// plan?", both read 2026-11-03). The picker's one "Team seat" preset at $25
+// became two, Team Standard and Team Premium, on 2026-12-01; $25 is the
+// Standard seat billed monthly (claude.com/pricing, read 2026-12-01).
 var renamedPresets = []struct {
 	old string
 	usd float64
@@ -47,6 +50,7 @@ var renamedPresets = []struct {
 }{
 	{"Max 5×", 100, "Max"},
 	{"Max 20×", 200, "Ultra"},
+	{"Team seat", 25, "Team Standard"},
 }
 
 // CurrentPlanLabel is label under the plan's current name when it is exactly

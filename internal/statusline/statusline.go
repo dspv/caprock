@@ -58,7 +58,9 @@ const (
 )
 
 // input is the subset of Claude Code's statusline JSON we read. Every field is a
-// pointer or omitempty so absence (non-Pro/Max, pre-first-response) is safe.
+// pointer or omitempty so absence (an API key or Bedrock sign-in, which has no
+// plan windows; before the first response) is safe. Pro, Max, Ultra and Team
+// seats send rate_limits (Team measured 2026-12-01).
 type input struct {
 	SessionID string `json:"session_id"`
 	Model     *struct {
@@ -181,8 +183,8 @@ func RunWith(stdin io.Reader, stdout io.Writer, opt Options) {
 }
 
 // forwardLimits posts the plan windows to the daemon, best-effort. Skipped
-// entirely when there are none (non-Pro/Max) so those users incur no network
-// cost.
+// entirely when there are none (an API key or Bedrock) so those users incur no
+// network cost.
 func forwardLimits(in input) {
 	if in.RateLimits == nil || (in.RateLimits.FiveHour == nil && in.RateLimits.SevenDay == nil) {
 		return
