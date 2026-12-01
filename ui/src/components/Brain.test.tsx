@@ -161,6 +161,17 @@ describe('2nd Brain', () => {
     await screen.findByText(/Started/)
   })
 
+  it('Settings reads the recent window only until older sessions are asked for, and says how many are left, calmly', async () => {
+    m.status.mockResolvedValue(status({ auto: auto({ window_days: 14, older: 6462, read_older: false }) }))
+    m.settings.mockResolvedValue(auto())
+    render(<BrainAutoSetting />)
+    await screen.findByText(/2 sessions waiting to be read\. 6,462 older left unread\./)
+    const box = screen.getByRole('checkbox', { name: /Read sessions older than 14 days too/ }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    await waitFor(() => expect(m.settings).toHaveBeenCalledWith({ read_older: true }))
+  })
+
   it('Settings reads with the agent you use: Auto names it, only installed ones are offered, a model per agent, reads counted for Cursor', async () => {
     const readers = [
   { id: 'claude', label: 'Claude Code', installed: false, sessions_30d: 0, model: 'haiku', reports_tokens: true, reports_cost: true },

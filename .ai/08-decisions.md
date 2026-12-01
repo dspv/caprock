@@ -4829,6 +4829,37 @@ current, and an agent handed both picks one or mixes them.
 Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
 *Conflicts*; DDL in § 2nd Brain conflicts DDL (migration 0104).
 
+**Amended 2026-12-01, second: only recent sessions are read** (owner
+decision 2026-12-01; translated, he agreed to "read only fresh sessions,
+leave old ones" rather than raise the daily limit). The reads already took
+sessions newest first, but everything since the yes or the backfill was the
+queue: on his machine about 6,462 sessions waited, the daily limit never
+reached the end, and the screen showed a backlog that looked like a
+failure.
+
+- **A recent window of 14 days** (`brain.RecentWindow`, one constant). A
+  session is read only when its last event is within it, newest first.
+  Two weeks: it is the span the catch-up already measures a read's mean
+  cost over; what a new session is handed is about the work in hand; and
+  at the default limit of 300k tokens a read's measured fixed cost alone
+  (4,300 tokens, 2026-10-14) caps a day at about 69 reads, so a longer
+  window is a queue the limit cannot finish.
+- **Older sessions are left, not failed.** They are not read, not
+  pending, not in the build's *N of M*; the status counts them apart
+  (`older`), and the 2nd Brain screen says so in one quiet line — *6,462
+  older sessions not read · Read them too* — with no warning tone.
+- **Read them too is opt-in and remembered** (`brain.read_older`, off by
+  default; also a switch in Settings → 2nd Brain). On, the older ones
+  follow the window's, newest first, within the same daily limit. A
+  backfill asked for past the window (Settings' *Build from my last 30
+  days*) turns it on; *Start building* now asks for the window, 14 days,
+  not 30.
+- **Nothing new leaves the machine** (rule 4): fewer reads, the same
+  agent, the same way. No migration: the window is a bound on the query.
+
+Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
+*The recent window*.
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis

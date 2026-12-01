@@ -87,6 +87,10 @@ type BrainSettings struct {
 	// Names turns the names backfill on or off (ADR-112, amended
 	// 2026-11-29); on until turned off.
 	Names *bool `json:"names,omitempty"`
+	// ReadOlder reads the unread sessions older than the recent window too,
+	// newest first, within the same daily limit (ADR-063, amended
+	// 2026-12-01); off until turned on.
+	ReadOlder *bool `json:"read_older,omitempty"`
 }
 
 // Limits on the settings: the daily cap a user may choose, the models the

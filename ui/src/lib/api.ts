@@ -2142,8 +2142,18 @@ export interface BrainAutoStatus {
   /** Tokens the reads used in the last 24 hours. */
   spent: number
   running: boolean
-  /** Sessions waiting to be read. */
+  /** Sessions waiting to be read: those that ended in the recent window,
+   *  or every one in reach once `read_older` is on. */
   pending: number
+  /** The recent window in days: only sessions that ended in it are read by
+   *  themselves (ADR-063, amended 2026-12-01). Absent from an older daemon. */
+  window_days?: number
+  /** Whether the unread sessions older than the window are read too. */
+  read_older?: boolean
+  /** Unread sessions in reach that ended before the window (counted to
+   *  10,000, `older_truncated` past that); not a backlog. */
+  older?: number
+  older_truncated?: boolean
   since?: number
   backfill_since?: number
   last_wake?: number
@@ -2379,6 +2389,8 @@ export interface BrainSettings {
   daily_reads?: number
   /** The names backfill on or off. */
   names?: boolean
+  /** Read the sessions older than the recent window too, newest first, within the same daily limit. */
+  read_older?: boolean
 }
 
 /** What POST /v1/brain/nodes takes: text (or a title), or an assistant note by its event id. */
