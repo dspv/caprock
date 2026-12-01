@@ -3773,6 +3773,10 @@ export interface QueueView {
    *  yet (2026-12-01): held by Claude Code until its turn ends. Absent from
    *  an older daemon, which keeps no such list. */
   typed?: TypedMessage[] | null
+  /** What Caprock typed in whose turn ended with no recorded prompt carrying
+   *  it: sent, not shown in the transcript. Absent from a daemon older than
+   *  this list. */
+  unrecorded?: TypedMessage[] | null
 }
 
 /** A message typed into a session's prompt, not yet recorded by it. */

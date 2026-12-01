@@ -7,6 +7,7 @@ package ingest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -33,7 +34,13 @@ import (
 // v5 (2026-10-27): `system` / `compact_boundary` lines are read as
 // context.compacted events. Boundaries in transcripts read earlier are added
 // once by BackfillCompactions.
-const SchemaVersion = 5
+//
+// v6 (2026-12-01): an `attachment` line holding a queued_command prompt — a
+// message Claude Code took into the running turn, with no user line — is a
+// main-thread turn.user (`queued: true`). Transcripts read earlier are not
+// read again for it: the chat's history before the change keeps no such
+// prompt.
+const SchemaVersion = 6
 
 // Line is the subset of a transcript line the parser understands.
 type Line struct {
@@ -66,6 +73,20 @@ type Line struct {
 		PostTokens int64 `json:"postTokens"`
 		DurationMs int64 `json:"durationMs"`
 	} `json:"compactMetadata"`
+	// Attachment is on a line of type "attachment". The one read is a
+	// message the person typed while a turn ran that Claude Code took into
+	// that turn ({type: "queued_command", commandMode: "prompt"}): it writes
+	// no user line for it, so this is its only record (queuedPrompt).
+	Attachment *struct {
+		Type        string          `json:"type"`
+		Prompt      json.RawMessage `json:"prompt"`
+		CommandMode string          `json:"commandMode"`
+		IsMeta      bool            `json:"isMeta"`
+		SourceUUID  string          `json:"source_uuid"`
+		Origin      *struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
+	} `json:"attachment"`
 	Message *struct {
 		Role    string          `json:"role"`
 		Model   string          `json:"model"`
@@ -114,9 +135,60 @@ func ParseLine(raw []byte) (*Line, error) {
 			return nil, ErrSkip
 		}
 		return &l, nil
+	case TypeAttachment:
+		if l.SessionID == "" {
+			return nil, ErrSkip
+		}
+		if _, ok := l.queuedPrompt(); !ok {
+			return nil, ErrSkip
+		}
+		return &l, nil
 	default:
 		return nil, ErrSkip
 	}
+}
+
+// TypeAttachment is the line Claude Code writes for what it adds to a turn
+// besides the person's prompt; only a queued prompt is read (queuedPrompt).
+const TypeAttachment = "attachment"
+
+// queuedPrompt is the text of a message the person typed while a turn ran
+// that Claude Code took into that turn: an attachment {type:
+// "queued_command", commandMode: "prompt"} (2.1.x), not meta, from the person
+// (no origin, or "human") — not a task notification, a plugin's note, a
+// forwarded intent or a peer's message, which ride the same attachment.
+// Claude Code writes no user line for it and may run no UserPromptSubmit
+// hook, so without it the chat never showed the message (2026-12-01).
+func (l *Line) queuedPrompt() (string, bool) {
+	a := l.Attachment
+	if l.Type != TypeAttachment || a == nil || a.Type != "queued_command" || a.IsMeta {
+		return "", false
+	}
+	if a.CommandMode != "" && a.CommandMode != "prompt" {
+		return "", false
+	}
+	if a.Origin != nil && a.Origin.Kind != "" && a.Origin.Kind != "human" {
+		return "", false
+	}
+	var text string
+	if err := json.Unmarshal(a.Prompt, &text); err != nil {
+		// Text with images is a list of content blocks.
+		var blocks []contentBlock
+		if json.Unmarshal(a.Prompt, &blocks) != nil {
+			return "", false
+		}
+		var parts []string
+		for _, b := range blocks {
+			if b.Type == "text" && b.Text != "" {
+				parts = append(parts, b.Text)
+			}
+		}
+		text = strings.Join(parts, "\n")
+	}
+	if strings.TrimSpace(text) == "" {
+		return "", false
+	}
+	return text, true
 }
 
 // Ts parses the RFC 3339 timestamp; falls back to `fallback` when absent/invalid.
@@ -313,6 +385,23 @@ func (l *Line) Events(fallbackTs time.Time) []event.Event {
 			tp.ToolBytes = int64(len(b.Content))
 			out = append(out, tp)
 		}
+	case TypeAttachment:
+		// A message taken into the running turn: the person's prompt, as
+		// the chat shows it, marked `queued` (03-contracts.md § Events).
+		text, ok := l.queuedPrompt()
+		if !ok {
+			return nil
+		}
+		ev := base(event.KindTurnUser)
+		ev.Key = "queued:" + cmp.Or(l.Attachment.SourceUUID, l.UUID)
+		if ev.Key == "queued:" {
+			ev.Key = ""
+		}
+		ev.Payload = mustJSON(map[string]any{
+			"hook_event_name": "UserPromptSubmit", "session_id": l.SessionID, "cwd": l.Cwd,
+			"prompt": text, "queued": true, "_from": "transcript",
+		})
+		out = append(out, ev)
 	case "system":
 		// turn_duration etc. are informational; only a compaction boundary
 		// is normalized.

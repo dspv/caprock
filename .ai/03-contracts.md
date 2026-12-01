@@ -8046,7 +8046,8 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
 ```
 
 - **`QueueView`** — `{session_id, messages: [QueuedMessage], waiting,
-  undelivered?: [QueuedMessage], typed: [TypedMessage] | null}`; `QueuedMessage` is `{id, session_id,
+  undelivered?: [QueuedMessage], typed: [TypedMessage] | null,
+  unrecorded: [TypedMessage] | null}`; `QueuedMessage` is `{id, session_id,
   text, created_at, updated_at, via?, undelivered_at?}` (unix ms), oldest
   first; `via` is `"telegram"` for a message forwarded to the paired bot (§
   Telegram bridge, migration 0064) and absent otherwise. `messages` are the
@@ -8058,23 +8059,49 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   is at its prompt).
 - **`typed`** (2026-12-01) — `[TypedMessage]`, `TypedMessage` being `{id,
   text, at}` (`at` RFC 3339): what the daemon typed into the session's
-  prompt (every path below) that no main-thread `turn.user` hook has
-  carried yet, oldest first, 20 at most, in memory only (a restart forgets
-  it). A message typed while Claude Code is still in a turn — the hooks
-  read the session as at its prompt, or Send now — is held by Claude Code
-  in its own input and recorded only when that turn ends; the chat draws
-  each entry as the sender's bubble, *Queued — goes in after the current
-  turn*, also after a reload. An entry goes when a prompt arrives whose
-  words, spacing folded, contain its text (Claude Code joins what it held
-  into one prompt, so one prompt can settle several); when 15 s pass after
-  a `Stop` (not answered with "keep going") that came after it was typed
-  and no prompt carried it (taken in mid-turn, or dropped); after 2 hours;
-  or when the session ends. A slash command is never listed: it records no
-  prompt. Each change publishes a `queue` frame. The key is in every
-  QueueView this daemon sends (`[]` or `null` when empty); a page that
+  prompt (every path below) that no recorded main-thread `turn.user` has
+  carried yet, oldest first, 20 at most. Kept in `typed_messages`
+  (migration 0106, § Typed messages DDL) since the follow-up of 2026-12-01
+  — until then in memory only, so a restart forgot it and a phone page
+  loaded after one drew no bubble; ids come from the table, so one never
+  repeats across a restart. A message typed while Claude Code is still in
+  a turn — the hooks read the session as at its prompt, or Send now — is
+  held by Claude Code in its own input and recorded when that turn ends, or
+  taken into the running turn and recorded then as a queued_command
+  attachment (§ Transcript JSONL); the chat draws each entry as the
+  sender's bubble, *Queued — goes in after the current turn*, also after a
+  reload. An entry goes when a prompt is recorded — a hook's at once, a
+  transcript's (the attachment's `turn.user`, or any prompt no hook
+  announced) when the queue is next read or the Stop below is reviewed —
+  whose words, spacing folded, contain its text and whose time is no more
+  than 2 s before it was typed (Claude Code joins what it held into one
+  prompt, so one prompt can settle several; an older "continue" is an
+  earlier message); after 2 hours; or when the session ends or a `/clear`
+  replaces it. 15 s after a `Stop` (not answered with "keep going") that
+  came after it was typed, an entry no record carries moves to
+  `unrecorded`. On start the daemon drops the entries of sessions that did
+  not survive and reviews the rest against what was recorded meanwhile,
+  hook Stops 15 s old or more included. A slash command is never listed: it
+  records no prompt. Each change publishes a `queue` frame. The key is in
+  every QueueView this daemon sends (`[]` or `null` when empty); a page that
   finds it absent is talking to an older daemon and keeps its own bubble
   as before. `POST …/queue`'s answer carries the entry as `typed` when it
   typed the message in, so the page can tell its bubble from the list's.
+- **`unrecorded`** (2026-12-01, follow-up) — `[TypedMessage]`: what the
+  daemon typed in whose turn ended 15 s ago or more with no recorded prompt
+  carrying it — sent, and not shown in the transcript (Claude Code dropped
+  it, or a version that records no such attachment took it in). The chat
+  draws each as *Sent — not shown in the transcript* with **Dismiss**; it
+  was dropped from `typed` and the bubble vanished with nothing in its
+  place before. An entry goes when a prompt newer than its move is recorded
+  (the conversation moved on), when a late record carries it, after 2 hours
+  from typing, or with its session. Always present from a daemon that keeps
+  it; an older page reads only `typed`, which no longer lists the entry, and
+  lets its bubble go as before. A page that finds `typed` and no
+  `unrecorded` (a daemon from 2026-12-01 before this) lets a bubble the list
+  dropped go 8 s later; with both, a bubble that left `typed` and is not in
+  `unrecorded` has a record carrying it and waits up to 60 s for that
+  record to show.
 - **Send or queue.** `POST …/queue` types the text in at once when
   `waiting` is `""` and nothing is queued; otherwise it appends the text
   (`sent: false`, `queued` set). A message typed in counts as a running turn
@@ -11212,6 +11239,32 @@ ALTER TABLE queued_messages ADD COLUMN undelivered_at INTEGER NOT NULL DEFAULT 0
 was found gone with it still waiting. Undelivered rows are deleted 7 days
 after it.
 
+### Typed messages DDL (migration 0106)
+
+[0106_typed_messages.sql](../internal/store/migrations/0106_typed_messages.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS typed_messages (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: a page remembers ids it settled
+  session_id    TEXT    NOT NULL,
+  text          TEXT    NOT NULL,
+  typed_at      INTEGER NOT NULL,           -- unix ms
+  unrecorded_at INTEGER NOT NULL DEFAULT 0  -- unix ms; 0 while it waits
+);
+CREATE INDEX IF NOT EXISTS idx_typed_messages_session ON typed_messages(session_id, id);
+```
+
+What the daemon typed into a session that no recorded prompt has carried
+yet: the queue's `typed` (`unrecorded_at = 0`) and `unrecorded` lists
+(§ Queued messages), `internal/store/typed.go`. It was kept in memory
+until the follow-up of 2026-12-01, so a daemon restarted while Claude Code
+held a message lost it. A row is deleted when a prompt carries it, when a
+newer prompt is recorded after it turned unrecorded, 2 hours after
+`typed_at` (the hourly sweep and the start), and with its session (the
+process ending, a `/clear`, or a start that finds the session gone); 20 a
+session at most, the oldest dropped. Every read is by session through the
+index; the sweep reads the whole table, a few rows at most.
+
 ### Attempts DDL (migration 0046)
 
 ```sql
@@ -12699,7 +12752,8 @@ the shell.
 
 Not a public contract — the parser is schema-versioned and degrades to hooks-only mode on unknown shapes ([12-risks.md RISK-02](12-risks.md#risks)). What `ingest` relies on, as observed in a real Claude Code 2.1.x transcript on 2026-08-18:
 
-- One JSON object per line; `type` ∈ `user`, `assistant`, `system`, `attachment`, plus session-meta lines (`mode`, `permission-mode`, `ai-title`, `last-prompt`, `file-history-snapshot`, `bridge-session`). All are ignored except `ai-title` (`aiTitle`, `sessionId`), which since parser v3 is stored as `sessions.title` and never becomes an event.
+- One JSON object per line; `type` ∈ `user`, `assistant`, `system`, `attachment`, plus session-meta lines (`mode`, `permission-mode`, `ai-title`, `last-prompt`, `file-history-snapshot`, `bridge-session`, `queue-operation`). All are ignored except `ai-title` (`aiTitle`, `sessionId`), which since parser v3 is stored as `sessions.title` and never becomes an event, and the one `attachment` below.
+- **A message typed while a turn runs** (Claude Code 2.1.x; read from the code of the installed 2.1.333 on 2026-12-01, not run, and the `queue-operation` lines of `print_mode.jsonl`): Claude Code puts it in its input queue and writes a `queue-operation` line `{operation: "enqueue", content: <text>, timestamp, sessionId}`, then `{operation: "dequeue"}` when it leaves the queue. Submitted when the turn ends, it is an ordinary `user` line with its `UserPromptSubmit` hook. Taken into the running turn between two calls, it gets **no `user` line**: an `attachment` line `{type: "attachment", uuid, parentUuid, timestamp, sessionId, attachment: {type: "queued_command", prompt, source_uuid, commandMode: "prompt", origin?}}` — `prompt` a string, or content blocks when it carries an image. Some versions run the `UserPromptSubmit` hook at the Enter for such a message (a `turn.user` hook mid-turn); others run none. The same attachment type carries a task notification (`commandMode: "task-notification"`), a plugin's note (`isMeta: true`, `origin.kind: "plugin"`), a forwarded intent and a peer's message (`origin.kind` other than `human`). Since parser v6 the person's one — `commandMode` `prompt` or absent, not `isMeta`, `origin` absent or `human`, its text not empty — is a main-thread `turn.user` keyed `queued:<source_uuid>` (else `queued:<uuid>`), payload `{hook_event_name: "UserPromptSubmit", session_id, cwd, prompt, queued: true, _from: "transcript"}`: the chat draws it where it was taken in, once per turn when a hook recorded the same words (`lib/chat.ts`), and it settles the message's typed entry (§ Queued messages). Every other attachment and every `queue-operation` line is still skipped; transcripts read before v6 are not read again for it. Fixture: `testdata/transcripts/queued_mid_turn.jsonl` (constructed from that reading, as no recorded transcript in `testdata/` holds one).
 - `user`/`assistant`/`system` lines carry `uuid`, `parentUuid`, `timestamp` (RFC 3339), `sessionId`, `cwd`, `version`, `gitBranch`, `isSidechain`.
 - `assistant` lines: `message.model`, `message.id`, `message.usage` with `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, and `cache_creation.{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}`; `message.content[]` blocks (`text`, `tool_use`, …).
 - `system` lines with `subtype: "turn_duration"` carry `durationMs`.
@@ -12714,7 +12768,7 @@ Not a public contract — the parser is schema-versioned and degrades to hooks-o
 - **The first messages a compaction preserves are copied with zeroed usage.** `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` are 0, but `cache_creation.ephemeral_1h_input_tokens` keeps the original figure. The 1h write is part of `cache_creation_input_tokens`, so ingest bounds it by that total; read raw, each such copy was priced at a 1h cache write that never happened. On 2026-10-03, 6 of 24,239 local lines carrying the breakdown had it above the total, every one of them zeroed this way.
 - **A record is at most 16 MiB** (`Tailer.MaxLine`), counting the bytes before its newline. The longest line in 4.0 GB of local transcripts (702 files, 593,686 lines) was 2.1 MB on 2026-10-18. A longer record is never held whole. It is read in fragments of the 256 KiB reader buffer, so a read keeps at most the limit plus one buffer however long the record is, and once the record passes the limit its bytes are dropped as they are read. It is counted once in `lines_malformed` and logged once with its path and offset, and reading resumes after its newline. Until that newline is written, the tailer remembers how far into the record it has read (`skipTo`) and the next read continues from there. The persisted offset stays on the record's first byte, so after a restart the record is read from its start and skipped again. A file that shrinks below the point already read counts as truncated and is read from the start. Records up to the limit are read as before. Until 2026-10-18 a complete record of any length went to the parser, after a read that allocated twice its size. Only an unfinished record over the limit was dropped, by moving the offset into its middle. The next read took that for a rewritten file and read the whole transcript again.
 
-Golden fixtures for the parser (normal, compacted, malformed line, unknown schema field) live in `testdata/transcripts/`.
+Golden fixtures for the parser (normal, compacted, malformed line, unknown schema field, a message taken in mid-turn) live in `testdata/transcripts/`.
 
 **A new copy from a branch** (`worktree_base`, `worktree_pull` on `POST /v1/agents`; `GET /v1/projects/{id}/branches`). `worktree` alone makes `caprock/<name>` from HEAD, as before. With `worktree_base` the branch starts from that branch instead; with `worktree_pull` the remote that has it (origin preferred) is fetched first and the copy starts from `<remote>/<base>`, so it is what the server has now. The new branch is created `--no-track`: a push never lands on the base. A base starting with `-` or holding a space or a ref metacharacter is refused before git runs. The branch list puts the remote's default branch (`origin/HEAD`, else main or master) first, then main, master, develop, dev, trunk, then the rest by newest commit; local and remote copies of one name are one row; Caprock's own `caprock/*` branches are left out. A paired phone gets it only for projects under home, like every project route.
 

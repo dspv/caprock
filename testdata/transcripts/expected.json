@@ -37,6 +37,18 @@
     "files_touched": 0,
     "malformed_lines": 2
   },
+  "queued_mid_turn.jsonl": {
+    "turns": 2,
+    "tool_pre": 1,
+    "tool_post": 1,
+    "user_prompts": 2,
+    "tokens_in": 5,
+    "tokens_out": 50,
+    "cache_read": 2200,
+    "cache_write": 300,
+    "cache_write_1h": 0,
+    "files_touched": 0
+  },
   "unknown_field.jsonl": {
     "turns": 1,
     "tool_pre": 1,
