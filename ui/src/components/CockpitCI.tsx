@@ -308,6 +308,12 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   const own = stats?.repo
   const rows = orderPRs(prs.d?.prs ?? [], own).filter((p) => !!p.live)
   const mine = useMemo(() => new Map((prs.d?.prs ?? []).filter((p) => !foreignRepo(p, own)).map((p) => [p.number, p])), [prs.d, own])
+  // The session's own open pull requests in another repository — a worktree
+  // of it the session edits, wherever it lives (owner, 2026-12-01: a session
+  // started in caprock-teams worked in a caprock worktree on
+  // feat/teams-reporter, and its block said nothing of #1198): listed first,
+  // labelled with that repository's name, with their checks.
+  const elsewhere = useMemo<PipelineRow[]>(() => (own ? tabRows('session', (prs.d?.prs ?? []).filter((p) => p.live?.state === 'open' && !!foreignRepo(p, own)), [], own) : []), [prs.d, own])
   // A pull request the session just opened is in its own list (read every
   // 20 s at most, and told at once) before the Pipeline's answer, read once a
   // minute from a list the daemon keeps 2 minutes, has it: Ring drew #1078
@@ -459,8 +465,10 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   // The time beside the line is the time of what it shows.
   const at = folded ? foldAt : view === 'dots' ? (stats?.read_at || stats?.fetched_at || statsAt) : leadAt
   const refused = !hasStats && stats?.error ? stats.error.message : undefined
-  const quiet = hasRepo && flight.rows.length === 0 ? <Quiet f={flight} now={now} refused={refused} /> : null
-  const listed = flight.rows.length > 0 ? flight.rows : flight.recent
+  const quiet = hasRepo && flight.rows.length === 0 && elsewhere.length === 0 ? <Quiet f={flight} now={now} refused={refused} /> : null
+  const listed = [...elsewhere, ...(flight.rows.length > 0 ? flight.rows : elsewhere.length > 0 ? [] : flight.recent)]
+  // A row is one repository's number: another repository's #12 is not this one's.
+  const isLead = (r: PipelineRow) => !!lead && lead.number === r.number && foreignRepo(lead.live, own) === r.foreign
   // What the view in front draws from a kept copy being read again: the
   // list from the Pipeline answer (and the session's own PRs' checks), Ring
   // and By OS from their PR's checks; folded, the line's own (foldKept).
@@ -471,7 +479,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   // two links, "Log in Pipeline →" and "Pipeline →" — "the difference is
   // unclear, keep one"): on the failing pull request's log when one is
   // listed, the first of them; else the Pipeline.
-  const failingNo = listed.find((r) => r.card?.stage === 'fix' || r.mine?.live?.checks.state === 'fail' || (lead?.number === r.number && lead.live.checks.state === 'fail'))?.number
+  const failingNo = listed.find((r) => !r.foreign && (r.card?.stage === 'fix' || r.mine?.live?.checks.state === 'fail' || (lead?.number === r.number && lead.live.checks.state === 'fail')))?.number
 
   const faint = (text: string) => <span className="text-[11.5px] text-fg-faint">{text}</span>
   const checksOf = (draw: (p: LeadPR) => ReactNode) =>
@@ -486,16 +494,17 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
           // The session's own, else one of the repository's whose checks were
           // read: Fix CI acts on any listed PR (the daemon's force routes take
           // a PR the PRs & CI tab listed).
-          const mp = mine.get(r.number)
+          // Another repository's row is the session's own record of it: its checks, no action.
+          const mp = r.foreign ? r.mine : mine.get(r.number)
           const rl = !mp?.live && !r.foreign && r.state === 'open' ? readLive(r.number) : undefined
           const p: SessionPRLive | undefined = rl ? { ...(mp ?? { session_id: sessionId, url: r.url, number: r.number, title: r.title, last_at: 0 }), live: rl } : mp
           const agents = p ? prAgents(p.live?.branch, worktrees) : []
-          const acts = !!s && !!p && (quickActions(p).length > 0 || kit.confirm?.pr === p.number || !!kit.standing(p, agents, now))
+          const acts = !r.foreign && !!s && !!p && (!!kit.failedOf(p.number) || quickActions(p).length > 0 || kit.confirm?.pr === p.number || !!kit.standing(p, agents, now))
           // The row's checks: the same PR's, read the same way, as the
           // folded line counts them (the summarized PR's own copy when it is this one).
-          const rowLive = lead?.number === r.number ? lead.live : p?.live
+          const rowLive = isLead(r) ? lead!.live : p?.live
           const sum = rowLive?.state === 'open' ? prChecks({ live: rowLive }, now) : undefined
-          return <JourneyRow key={r.number} r={r} now={now} ships={ships} sum={sum}
+          return <JourneyRow key={`${r.foreign ?? ''}#${r.number}`} r={r} now={now} ships={ships} sum={sum}
             act={acts && p ? <RowAction p={p} kit={kit} worktrees={worktrees} now={now} /> : null}
             agent={agents[0]}
             idle={sum?.counts.norunner ?? 0}
@@ -571,11 +580,13 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
             )}
           </span>
         ) : undefined}
+        // At the inspector's narrowest the view switch goes under the age,
+        // never past the panel's edge (owner, 2026-12-01: "By OS" was cut).
         right={(
-        <span className="flex items-center gap-2">
+        <span data-cockpit-ci-head-right className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
           <span data-cockpit-ci-age data-cockpit-ci-age-kept={viewKept && at ? '' : undefined} className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint" title={`${folded ? (foldIsRepo ? `When GitHub was last read for #${foldLead!.number}’s checks, the repository’s open pull request` : 'When GitHub was last read for this session’s pull requests') : view === 'dots' ? 'When GitHub was last read for the Pipeline' : lead === ownL && ownL ? 'When GitHub was last read for this session’s pull requests' : 'When GitHub was last read for this pull request’s checks'}${viewKept ? '. Drawn faint, as last read, while it is read again.' : ''}`}>{at ? (viewKept ? asOfText(now - at) : freshText(now - at).replace('updated ', '').replace('just now', 'now')) : ''}</span>
           {!folded && (
-            <span role="tablist" aria-label="CI view" className="flex items-center gap-px rounded-[5px] border border-[var(--app-hairline)] p-px">
+            <span role="tablist" aria-label="CI view" className="flex shrink-0 items-center gap-px rounded-[5px] border border-[var(--app-hairline)] p-px">
               {VIEWS.map((x) => (
                 <button key={x.v} type="button" role="tab" aria-selected={view === x.v} data-cockpit-ci-view={x.v} title={x.title} aria-label={x.title} onClick={() => setView(x.v)}
                   className={`rounded-[4px] px-1.5 text-[10.5px] leading-[15px] ${view === x.v ? 'bg-[var(--app-row-hover)] text-fg' : 'text-fg-faint hover:text-fg-muted'}`}>{x.label}</button>
@@ -621,9 +632,9 @@ function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum }: { r: Pip
   const cost = r.card ? costText(r.card.spend) : ''
   const who = agent ? sessionTitle(agent.session) : r.card?.spend.agents.join(', ') ?? ''
   return (
-    <li data-cockpit-ci-pr={r.number} data-stage={stageOf(r)} className="grid min-w-0 gap-1">
+    <li data-cockpit-ci-pr={r.number} data-cockpit-ci-pr-repo={r.foreign} data-stage={stageOf(r)} className="grid min-w-0 gap-1">
       <span className="flex min-w-0 items-center gap-1.5 text-[12px]">
-        {!titleIsNumber(r.number, r.title) && <span className="num shrink-0 text-fg-muted">#{r.number}</span>}
+        {(r.foreign || !titleIsNumber(r.number, r.title)) && <span className="num shrink-0 text-fg-muted" title={r.foreign}>{r.foreign ? `${repoShort(r.foreign)} ` : ''}#{r.number}</span>}
         <span className="min-w-0 flex-1 truncate text-[11.5px] text-fg" title={r.title}>{r.title}</span>
         {said && <ReleaseNoteWord note={said} className="shrink-0 text-[10.5px]" />}
         {since ? <span className="num shrink-0 text-[10.5px] text-fg-faint" title={new Date(since).toLocaleString()}>{spanText(Math.max(0, now - since))}</span> : null}
@@ -703,8 +714,10 @@ function AutoRerunSwitch({ short = false }: { short?: boolean }) {
  */
 function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRLive; kit: Kit; now: number }) {
   const g = kit.standing(p, [], now)
-  // One word on the narrow line, the whole of it on hover.
-  if (g) return <span data-cockpit-ci-fold-progress title={g.text} className="shrink-0 whitespace-nowrap text-[11px] text-accent">{kind === 'ci' ? 'fixing…' : 're-running…'}</span>
+  // Where it went, naming the session (*Queued for caprock, goes in when its
+  // turn ends*), cut at the line's edge, the whole of it on hover.
+  if (g) return <span data-cockpit-ci-fold-progress data-pending={g.pending !== undefined ? '' : undefined} title={g.text} className="min-w-0 max-w-[45cqw] truncate whitespace-nowrap text-[11px] text-accent">{kind === 'rerun' && g.kind === 'rerun' ? 're-running…' : g.text}</span>
+  const failedText = kit.failedOf(p.number)
   if (kit.confirm?.pr === p.number && kit.confirm.kind === kind) {
     return (
       <span data-cockpit-ci-fold-confirm className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]">
@@ -719,11 +732,15 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
   const no = kit.forceWhy(p, kind)
   const tone = kind === 'ci' ? 'border-accent/50 text-accent hover:bg-accent/10' : 'border-norunner/60 text-norunner hover:bg-norunner/10'
   return (
+    <>
+    {/* Why the last one did not go: never silent (owner, 2026-12-01). */}
+    {failedText && <span role="alert" data-cockpit-ci-fold-failed title={failedText} className="min-w-0 max-w-[40cqw] truncate whitespace-nowrap text-[11px] text-danger">{failedText}</span>}
     <button type="button" data-cockpit-ci-fold-action={kind} data-cockpit-ci-fold-rerun={kind === 'rerun' ? '' : undefined} disabled={!!no || kit.forcing === p.number} onClick={() => kit.setConfirm({ pr: p.number, kind })}
       title={no || (kind === 'rerun' ? `${NO_RUNNER_TITLE} ${FORCE_TITLE.rerun}` : FORCE_TITLE.ci)}
       className={`shrink-0 rounded-[4px] border px-1 text-[10.5px] font-medium leading-[15px] ${tone} disabled:cursor-not-allowed disabled:border-[var(--app-hairline)] disabled:font-normal disabled:text-fg-faint`}>
       {kind === 'ci' ? 'Fix CI' : 'Rerun'}
     </button>
+    </>
   )
 }
 
@@ -736,7 +753,12 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
  */
 function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; worktrees?: DeckWorktree[]; now: number }) {
   const g = kit.standing(p, prAgents(p.live?.branch, worktrees), now)
-  if (g) return <span data-cockpit-ci-progress className="shrink-0 text-accent">{g.text}</span>
+  // Where a fix went, naming the session — *Sent to caprock*, *Queued for
+  // caprock, goes in when its turn ends* — until it went in and the agent
+  // is done (owner, 2026-12-01: a queued Resolve conflict looked unsent).
+  if (g) return <span data-cockpit-ci-progress data-pending={g.pending !== undefined ? '' : undefined} title={g.text} className="min-w-0 text-accent [overflow-wrap:anywhere]">{g.text}</span>
+  if (kit.forcing === p.number) return <span data-cockpit-ci-progress="sending" className="shrink-0 text-fg-muted">Sending…</span>
+  const failedText = kit.failedOf(p.number)
   const c = kit.confirm?.pr === p.number ? kit.confirm : undefined
   if (c) {
     return (
@@ -756,11 +778,15 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
   const k = ks.find((x) => !kit.forceWhy(p, x)) ?? ks[0]!
   const no = kit.forceWhy(p, k)
   return (
+    <>
+    {/* Why the last one did not go, in the row: never silent (owner, 2026-12-01). */}
+    {failedText && <span role="alert" data-cockpit-ci-failed className="basis-full text-danger [overflow-wrap:anywhere]">{failedText}</span>}
     <button type="button" data-cockpit-ci-action={k} disabled={!!no || kit.forcing === p.number} onClick={() => kit.setConfirm({ pr: p.number, kind: k })}
       title={no || FORCE_TITLE[k]}
       className={`shrink-0 rounded-[4px] border px-1.5 text-[10.5px] font-medium leading-[16px] disabled:cursor-not-allowed disabled:border-[var(--app-hairline)] disabled:font-normal disabled:text-fg-faint ${k === 'conflict' ? 'border-danger/50 text-danger hover:bg-danger/10' : 'border-accent/50 text-accent hover:bg-accent/10'}`}>
       {ACTION_LABEL[k]}
     </button>
+    </>
   )
 }
 
@@ -774,30 +800,33 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
  */
 function Quiet({ f, now, refused, short = false }: { f: Flight; now: number; refused?: string; short?: boolean }) {
   const rel = f.release
+  // Unfolded it wraps onto a second line rather than lose its end at the
+  // panel's edge (owner, 2026-12-01); folded it is one line, kept short.
+  const fit = short ? 'truncate text-[11.5px] text-fg-faint' : 'text-[11.5px] text-fg-faint [overflow-wrap:anywhere]'
   const last = f.recent[0]
   if (refused && !last && !rel) {
     return (
-      <span data-cockpit-ci-quiet="refused" className="truncate text-[11.5px] text-fg-faint" title={`GitHub refused the read of this repository’s pull requests: ${refused}. Asked again in a minute.`}>
+      <span data-cockpit-ci-quiet="refused" className={fit} title={`GitHub refused the read of this repository’s pull requests: ${refused}. Asked again in a minute.`}>
         Pull requests not read · GitHub: {refused}
       </span>
     )
   }
   if (short && last?.merged_at) {
     return (
-      <span data-cockpit-ci-quiet="last" className="truncate text-[11.5px] text-fg-faint" title={`${last.title}\nMerged ${new Date(last.merged_at).toLocaleString()}`}>
+      <span data-cockpit-ci-quiet="last" className={fit} title={`${last.title}\nMerged ${new Date(last.merged_at).toLocaleString()}`}>
         Nothing in flight · last: #{last.number} merged {spanText(Math.max(0, now - last.merged_at))} ago
       </span>
     )
   }
   if (f.ships === 'merge') {
     return (
-      <span data-cockpit-ci-quiet="merge" className="truncate text-[11.5px] text-fg-faint" title="No release published and no version tag in the last 180 days: merged is the last step here">
-        Nothing in flight · no releases here: work ships when it merges
+      <span data-cockpit-ci-quiet="merge" className={fit} title="No release published and no version tag in the last 180 days: merged is the last step here">
+        {short ? 'Nothing in flight · ships on merge' : 'Nothing in flight · no releases here: work ships when it merges'}
       </span>
     )
   }
   return (
-    <span data-cockpit-ci-quiet className="truncate text-[11.5px] text-fg-faint" title={rel ? new Date(rel.published_at).toLocaleString() : 'GitHub lists no published release for this repository'}>
+    <span data-cockpit-ci-quiet className={fit} title={rel ? new Date(rel.published_at).toLocaleString() : 'GitHub lists no published release for this repository'}>
       Nothing in flight · {rel ? `last release ${rel.tag}, ${spanText(Math.max(0, now - rel.published_at))} ago` : 'no release published'}
     </span>
   )

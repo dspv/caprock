@@ -740,10 +740,11 @@ One window, three regions:
     reach, or none can be started) — chosen by `quickActions` in
     `lib/prforce.ts`. The Pipeline page's PR detail offers all four. Each
     asks first, in the row — the sentence, *Confirm*, *Cancel* (Esc), never
-    a modal — then the row says what it does (*agent fixing…*, *re-running
+    a modal — then the row says what it does (*Sent to caprock*, *Queued for
+    caprock, goes in when its turn ends* until it went in, *re-running
     5 jobs…*, *updating branch…*) until GitHub shows it done (the checks
     running again, the head moving, the conflict gone) or four minutes
-    pass; *agent fixing…* also goes once the session the fix went to ended,
+    pass (a queued one stands until it went in); a fix's line also goes once the session it went to ended,
     is no longer listed, or stopped working after a 30-second grace (owner,
     2026-11-29: it outlived the agent session he had closed). From the Mac
     only: a paired device that may only watch has them disabled with the

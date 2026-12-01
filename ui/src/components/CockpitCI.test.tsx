@@ -144,6 +144,47 @@ describe('the cockpit’s CI block', () => {
     expect(document.querySelector('[data-cockpit-ci-pr="5"] [data-release-note]')).toBeNull()
   })
 
+  // Owner, 2026-12-01: a session started in caprock-teams worked in a caprock
+  // worktree on feat/teams-reporter; its block said "Nothing in flight · no
+  // releases here…" (caprock-teams ships on merge), cut at the edge, and
+  // nothing of #1198. The daemon now finds #1198 by the checkout's branch.
+  it('lists the session’s open pull request in another repository, labelled, with its checks; the quiet line wraps', async () => {
+    const stats = { connected: true, repo: 'cybrixcc/caprock-teams', fetched_at: now, read_at: now, prs: [],
+      board: { cards: [], releases: [], flow: { counts: {}, days: 14, merged: 0, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }, ships_by: 'merge' } }
+    const other = { ...live(1198, RUNNING, { url: 'https://github.com/dspv/caprock/pull/1198', repo: 'dspv/caprock', title: 'Caprock Teams laptop side' }) }
+    const prs = { connected: true, prs: [{ session_id: 's1', number: 1198, url: 'https://github.com/dspv/caprock/pull/1198', title: 'Caprock Teams laptop side', last_at: now, live: other }] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      if (url.includes('/ci/stats')) return json(stats)
+      if (url.endsWith('/prs')) return json(prs)
+      return new Response('', { status: 404 })
+    }))
+    const { unmount } = render(<CockpitCI sessionId="s1" repoScope="/teams" onOpen={() => {}} />)
+    const r = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-pr="1198"]')
+      if (!x) throw new Error('no row')
+      return x
+    })
+    expect(r).toHaveAttribute('data-cockpit-ci-pr-repo', 'dspv/caprock')
+    expect(r).toHaveTextContent('caprock #1198')
+    expect(r.querySelector('[data-cockpit-ci-row-checks="1198"]')).not.toBeNull()
+    // Never an action on another repository's number.
+    expect(r.querySelector('[data-cockpit-ci-action]')).toBeNull()
+    expect(document.querySelector('[data-cockpit-ci-quiet]')).toBeNull()
+    unmount()
+    // Without it: the quiet line, whole, wrapping rather than cut.
+    prs.prs = []
+    forgetDeckAnswers()
+    render(<CockpitCI sessionId="s1" repoScope="/teams" onOpen={() => {}} />)
+    const q = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-quiet="merge"]')
+      if (!x) throw new Error('no quiet line')
+      return x
+    })
+    expect(q).toHaveTextContent('Nothing in flight · no releases here: work ships when it merges')
+    expect(q).not.toHaveClass('truncate')
+  })
+
   // Owner, 2026-10-18, translated: "why isn't merged the final state". A
   // site deployed on every merge (ships_by merge): three steps, merged the
   // last, the bar full, no released column, and the quiet line says why.
@@ -331,13 +372,13 @@ describe('the cockpit’s CI block', () => {
     expect(posts).toEqual([])
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
     await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
-    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('agent fixing…'))
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('Queued for Login agent, goes in when its turn ends'))
   })
 
   // Owner, 2026-11-29, translated: "There was a conflict, I pressed it and a
   // NEW session opened, whereas 'fix PR' sends to the current session" — and
   // "it still says 'agent fixing…' although I already closed that session".
-  it('sends a conflict to the session as Fix CI does, and drops "agent fixing…" once that session ends', async () => {
+  it('sends a conflict to the session as Fix CI does, and drops its line once that session ends', async () => {
     const stats = {
       connected: true, repo: 'a/b', fetched_at: now, read_at: now,
       prs: [{ number: 9, url: 'https://github.com/a/b/pull/9', title: 'Fix the login', state: 'open', created_at: now - 3_600_000 }],
@@ -374,7 +415,7 @@ describe('the cockpit’s CI block', () => {
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
     await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
     expect(onStartAgent).not.toHaveBeenCalled()
-    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('agent fixing…'))
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('Sent to Login agent'))
     // The session is closed: its process is gone, and so is the line.
     rerender(tree([{ ...s, status: 'ended', activity: { health: 'ended' } }]))
     expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toBeNull()

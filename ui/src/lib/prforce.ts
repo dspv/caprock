@@ -232,6 +232,20 @@ export interface PRProgress {
   checks?: string
   /** An agent's fix: the session it went to, when known (typed into, or the one started). */
   to?: string
+  /** An agent's fix queued for a busy session (ADR-053): the queued message's id while it waits for that session's turn to end. */
+  pending?: number
+  /** An agent's fix: the name of the session it went to, as the row and toast say it. */
+  name?: string
+}
+
+/**
+ * What a fix's row and toast say once the queue answered, in the queue's own
+ * words, naming the session (owner, 2026-12-01: a Resolve conflict queued
+ * for a busy session "really doesn't send anything" — it went in seconds
+ * later, at that session's next turn, and nothing said so).
+ */
+export function deliveryText(sent: boolean, name: string): string {
+  return sent ? `Sent to ${name}` : `Queued for ${name}, goes in when its turn ends`
 }
 
 /** How long a progress line stays at most when nothing tells it is done. */
@@ -253,6 +267,9 @@ export const AGENT_GRACE_MS = 30_000
  * to show up and start.
  */
 export function progressStands(g: PRProgress, p: SessionPRLive, agents: PRAgent[], now: number, to?: SessionSummary | null): boolean {
+  // Queued and not typed in yet: it stands, however long the turn takes,
+  // until it goes in or its session does.
+  if (g.pending !== undefined) return !(to && (to.status === 'ended' || to.detached))
   if (now - g.at > PROGRESS_MAX_MS) return false
   const live = p.live
   if (!live) return true

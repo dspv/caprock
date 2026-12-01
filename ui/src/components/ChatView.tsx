@@ -33,6 +33,7 @@ import { useStickToBottom } from '@/lib/useStickToBottom'
 import { useQueue } from '@/lib/queue'
 import { drawnOutgoing, loadDismissed, loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveDismissed, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
 import { QueuedList } from './QueuedList'
+import { onAppSend, originOf } from '@/lib/appSend'
 import { UndeliveredList } from './UndeliveredList'
 import { navigate } from '@/lib/router'
 import { NewPill } from './NewPill'
@@ -435,6 +436,33 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       return true
     }
   }, [sessionId, applyQueue, jumpToEnd])
+  // A message the app sent here from elsewhere — Fix CI, Resolve conflict in
+  // the CI block (lib/appSend) — is this chat's own bubble at once, with
+  // where it came from, then follows the same states as one typed here.
+  const appKeys = useRef(new Map<number, number>())
+  useEffect(() => onAppSend(sessionId, (ev) => {
+    if (ev.phase === 'sending') {
+      const key = ++outSeq.current
+      appKeys.current.set(ev.id, key)
+      const after = eventsRef.current.reduce((m, e) => Math.max(m, e.id), 0)
+      setOutgoing((list) => [...list, { key, text: ev.text, phase: 'sending', at: Date.now(), after, origin: ev.origin }])
+      nextFrame(jumpToEnd)
+      return
+    }
+    const key = appKeys.current.get(ev.id)
+    appKeys.current.delete(ev.id)
+    if (key === undefined) return
+    if (ev.phase === 'failed') {
+      setOutgoing((list) => list.map((o) => (o.key === key ? { ...o, phase: 'failed' as const, why: errText(ev.error) } : o)))
+      return
+    }
+    const r = ev.result
+    applyQueue(r.queue)
+    const typedId = r.typed?.id
+    setOutgoing((list) => (r.sent === false
+      ? list.filter((o) => o.key !== key)
+      : list.map((o) => (o.key === key ? { ...o, phase: 'sent' as const, at: Date.now(), ...(typedId !== undefined ? { typedId } : {}) } : o))))
+  }), [sessionId, applyQueue, jumpToEnd])
   // The bubbles follow the session's prompts, the daemon's typed list and
   // the clock (lib/outgoing reconcile); the clock wakes them only when a
   // bubble is due to change.
@@ -628,6 +656,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     <OutgoingBubble
       key={`out-${o.key}`}
       o={o}
+      origin={o.origin ?? originOf(sessionId, o.text)}
       state={outState(o, !ended && !!turn, outNow)}
       phone={phone}
       onRetry={canType ? () => void submitText(o.text, o.key) : undefined}
@@ -684,7 +713,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             </div>
           </div>
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
-          {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} />)}
+          {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
@@ -711,6 +740,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
               onEdit={(m, text) => queueAct(() => api.queueEdit(sessionId, m.id, text))}
               onCancel={(m) => queueAct(() => api.queueCancel(sessionId, m.id))}
               onSendNow={(m) => queueAct(() => api.queueSendNow(sessionId, m.id))}
+              originOf={(text) => originOf(sessionId, text)}
             />
           )}
           {msgQueue.undelivered.length > 0 && (
@@ -783,13 +813,14 @@ function ClearedParts({ ids, onPath, plain, phone }: { ids: readonly string[]; o
 }
 
 /** A finished message never changes, so it renders once. */
-const Message = memo(function Message({ m, onPath, plain = false, phone = false }: { m: ChatMessage; onPath?: (path: string) => void; plain?: boolean; phone?: boolean }) {
+const Message = memo(function Message({ m, onPath, plain = false, phone = false, origin }: { m: ChatMessage; onPath?: (path: string) => void; plain?: boolean; phone?: boolean; origin?: string }) {
   if (m.kind === 'user') {
     return (
       <div data-msg-id={m.id} className="flex flex-col items-end py-1.5">
         <div className={`grid max-w-[85%] min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 whitespace-pre-wrap rounded-[12px] rounded-br-[4px] bg-panel-2 px-3 py-2 ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg [overflow-wrap:anywhere]`} title={m.ts}>
           <PromptText text={m.text} eventId={m.id} />
         </div>
+        {origin && <div className="mt-0.5 text-[11px] text-fg-faint" data-msg-origin>{origin}</div>}
         {m.via === 'telegram' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
         {m.via === 'auto_resume' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="auto_resume">sent by Caprock after an API error</div>}
       </div>
@@ -811,7 +842,7 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false 
   if (m.kind === 'notice') return <NoticeLine m={m} />
   // On a phone, as in the app's Chat view: each call in plain words, in the text's face.
   return <ToolLine m={m} plain={plain || phone} />
-}, (a, b) => a.plain === b.plain && a.phone === b.phone && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode)
+}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode)
 
 /** What Claude Code told itself (a background task done, a reminder): one quiet line, the text behind it. */
 function NoticeLine({ m }: { m: ChatMessage }) {
@@ -1042,7 +1073,8 @@ function PastedBlock({ text, lines }: { text: string; lines: number }) {
 }
 
 /** Your message the moment you send it, with its state under it (lib/outgoing). */
-function OutgoingBubble({ o, state, onRetry, onEdit, onDismiss, phone = false }: {
+function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = false }: {
+  origin?: string
   o: Outgoing
   state: OutState
   onRetry?: () => void
@@ -1059,6 +1091,7 @@ function OutgoingBubble({ o, state, onRetry, onEdit, onDismiss, phone = false }:
   return (
     <div data-outgoing={state} className={`flex justify-end py-1.5 ${phone ? 'chat-sent-in' : ''}`}>
       <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : unrecorded ? 'border border-dashed border-border-strong bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
+        {origin && <div className="text-[11px] text-fg-faint" data-outgoing-origin>{origin}</div>}
         <div className="whitespace-pre-wrap [overflow-wrap:anywhere]"><FileText text={o.text} /></div>
         <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued || unrecorded ? 'text-fg-muted' : 'text-fg-faint'}`}>
           {queued && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />}

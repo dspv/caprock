@@ -288,7 +288,93 @@ func PushFromToolPost(payload []byte) (branch string, ok bool) {
 	if !isGitPush(p.ToolInput.Command) {
 		return "", false
 	}
-	return PushFromOutput(resp.Stdout + "\n" + resp.Stderr)
+	out := resp.Stdout + "\n" + resp.Stderr
+	if b, ok := PushFromOutput(out); ok {
+		return b, true
+	}
+	// A quiet push (`-q`) prints no `To` line: the branch the command
+	// names, when it names one and git printed no failure (owner,
+	// 2026-12-01: `git -C <worktree> push -q -u origin feat/teams-reporter`
+	// recorded nothing).
+	if pushFailed(out) {
+		return "", false
+	}
+	return pushRefspec(p.ToolInput.Command)
+}
+
+// pushFailed is git's own word for a push that did not go.
+func pushFailed(out string) bool {
+	for _, line := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "error:") || strings.HasPrefix(t, "fatal:") || strings.HasPrefix(t, "! [") || strings.Contains(t, "[rejected]") {
+			return true
+		}
+	}
+	return false
+}
+
+// pushRefspec is the branch a `git push <remote> <refspec>` command names:
+// the refspec's destination, without `refs/heads/`. HEAD, a tag, a delete
+// and a push of every branch name none.
+func pushRefspec(cmd string) (string, bool) {
+	words := shellWords(cmd)
+	at := gitPushAt(words)
+	if at < 0 {
+		return "", false
+	}
+	var pos []string
+	for i := at + 1; i < len(words); i++ {
+		w := words[i]
+		if w == "|" || w == ";" || w == "&&" || w == "||" || strings.HasPrefix(w, "2>") || strings.HasPrefix(w, ">") {
+			break
+		}
+		switch {
+		case w == "--tags" || w == "--delete" || w == "-d" || w == "--mirror" || w == "--all" || w == "--prune":
+			return "", false
+		case w == "-o" || w == "--push-option" || w == "--repo" || w == "--receive-pack" || w == "--exec":
+			i++ // its value
+		case strings.HasPrefix(w, "-"):
+		default:
+			pos = append(pos, w)
+		}
+	}
+	if len(pos) < 2 {
+		return "", false
+	}
+	ref := strings.TrimPrefix(pos[1], "+")
+	if i := strings.LastIndex(ref, ":"); i >= 0 {
+		ref = ref[i+1:]
+	}
+	ref = strings.TrimPrefix(ref, "refs/heads/")
+	if ref == "" || ref == "HEAD" || strings.HasPrefix(ref, "refs/") {
+		return "", false
+	}
+	return ref, true
+}
+
+// gitPushAt is the index of `push` in a `git [global options] push`
+// command's words, or -1: `git -C <dir> push`, `git -c k=v push`.
+func gitPushAt(f []string) int {
+	for i := 0; i < len(f); i++ {
+		if f[i] != "git" {
+			continue
+		}
+		for j := i + 1; j < len(f); j++ {
+			w := f[j]
+			if w == "push" {
+				return j
+			}
+			if w == "-C" || w == "-c" || w == "--git-dir" || w == "--work-tree" || w == "--namespace" {
+				j++
+				continue
+			}
+			if strings.HasPrefix(w, "-") {
+				continue
+			}
+			break
+		}
+	}
+	return -1
 }
 
 // PushFromOutput reads the branch a `git push` sent from what git printed:
@@ -322,16 +408,11 @@ func PushFromOutput(out string) (string, bool) {
 	return "", false
 }
 
-// isGitPush reports whether a command line runs `git push`, as a word pair
-// anywhere in it (`cd x && git push -u origin HEAD`).
+// isGitPush reports whether a command line runs `git push` anywhere in it
+// (`cd x && git push -u origin HEAD`), global options allowed between the
+// two (`git -C <dir> push`).
 func isGitPush(cmd string) bool {
-	f := strings.Fields(cmd)
-	for i := 0; i+1 < len(f); i++ {
-		if f[i] == "git" && f[i+1] == "push" {
-			return true
-		}
-	}
-	return false
+	return gitPushAt(strings.Fields(cmd)) >= 0
 }
 
 func isPRCreate(cmd string) bool {
