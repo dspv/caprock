@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"context"
-	"sync/atomic"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/dspv/caprock/internal/store"
 )
 
 // drainSteps runs background steps until none is left to do, as the job
@@ -34,54 +36,92 @@ func drainWith(t *testing.T, d *Daemon, ms *maintainState) {
 	d.maintainSay(ms)
 }
 
-func withCalm(t *testing.T, dur time.Duration) {
+// progress is where the job's two passes have got to, and how many rows are
+// compressed: a step that did its work moves at least one of them.
+func progress(t *testing.T, d *Daemon) string {
 	t.Helper()
-	old := calmFor
-	calmFor = dur
-	t.Cleanup(func() { calmFor = old })
+	ctx := context.Background()
+	compact, err := d.store.GetMeta(ctx, store.MetaPayloadCompactCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zstd, err := d.store.PayloadZstdCursor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("compact %s, zstd %d, blobs %d", compact, zstd, blobs(t, d))
 }
 
 // The owner's case: agents never let the daemon be idle for 30 minutes, but
-// writes pause for a moment now and then. Over a busy spell with events in
-// bursts, the job compresses everything, and the 30-minute rule never once
-// holds.
+// writes pause for a moment now and then. Over a busy spell of turns — events
+// arriving, a pause, sometimes a write landing in the middle of a step — the
+// job compresses everything, and the 30-minute rule never once holds:
+//
+//   - while events arrive, no step runs and the job waits for the pause, not
+//     for maintainRecheck;
+//   - a write during a step makes it yield with nothing written;
+//   - every pause a step gets through moves the work forward, so the whole
+//     pass takes a bounded number of pauses, however slow the disk.
+//
+// Time is the daemon's clock of writes, set by the test: no sleeps and no
+// deadline, so a slow runner changes nothing (it used to count rows
+// compressed in 30 s of wall clock, and a loaded Windows runner got through
+// 7 steps of the duty cycle in that time).
 func TestStepsRunWhileAgentsWork(t *testing.T) {
 	withFreeSpace(t, 1<<50)
-	withCalm(t, 40*time.Millisecond)
-	d := zstdDaemon(t, true, 2000)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	// Busy from the start: the burst goroutine may not have run yet when
-	// the loop first asks quiet().
-	d.activity.Store(time.Now().UnixMilli())
-	// Bursts: an event every 5 ms for 100 ms, then a pause of 80 ms — the
-	// shape of a turn's hooks, scaled down with calmFor.
-	var bursts atomic.Int64
-	go func() {
-		for ctx.Err() == nil {
-			for i := 0; i < 20 && ctx.Err() == nil; i++ {
-				d.activity.Store(time.Now().UnixMilli())
-				time.Sleep(5 * time.Millisecond)
-			}
-			bursts.Add(1)
-			time.Sleep(80 * time.Millisecond)
-		}
-	}()
+	const rows = 2000
+	d := zstdDaemon(t, true, rows)
+	ctx := context.Background()
 	var ms maintainState
-	deadline := time.Now().Add(30 * time.Second)
-	for blobs(t, d) < 2000 {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d of 2000 rows compressed in a busy minute; steps %d, yielded %d", blobs(t, d), ms.steps, ms.yielded)
+	// Compaction and compression each go zstdWindow ids a step; the bound
+	// leaves room for the step that finds a pass done.
+	maxPauses := 2 * (rows/zstdWindow + 2)
+	pauses := 0
+	for turn := 0; blobs(t, d) < rows; turn++ {
+		// A turn's hooks and transcript lines: busy.
+		d.activity.Store(time.Now().UnixMilli())
+		before, steps, yielded := progress(t, d), ms.steps, ms.yielded
+		rest := d.maintainOnce(ctx, &ms)
+		if ms.steps != steps || ms.yielded != yielded || progress(t, d) != before {
+			t.Fatalf("turn %d: a step ran while events were arriving", turn)
 		}
+		if rest <= 0 || rest > calmFor {
+			t.Fatalf("turn %d: rest %s while busy: want at most calmFor (%s)", turn, rest, calmFor)
+		}
+		// A pause between turns, long enough for a step, far short of idleFor.
+		past := time.Now().Add(-2 * calmFor).UnixMilli()
+		d.activity.Store(past)
+		d.writes.last.Store(past)
 		if d.quiet(time.Now()) {
 			t.Fatal("the daemon was idle for idleFor: the test is not busy")
 		}
-		if !sleepCtx(ctx, min(d.maintainOnce(ctx, &ms), 50*time.Millisecond)) {
-			break
+		if turn%3 == 2 {
+			// A hook lands in the middle of the step: it yields, writing nothing.
+			beforeStep = d.writes.want
+			before, steps = progress(t, d), ms.steps
+			d.maintainOnce(ctx, &ms)
+			beforeStep = nil
+			if ms.yielded != yielded+1 || ms.steps != steps || progress(t, d) != before {
+				t.Fatalf("turn %d: a write during the step: yielded %d→%d, steps %d→%d, %s → %s",
+					turn, yielded, ms.yielded, steps, ms.steps, before, progress(t, d))
+			}
+			continue
+		}
+		pauses++
+		if pauses > maxPauses {
+			t.Fatalf("%d of %d rows compressed after %d pauses: the job does not progress (%s)", blobs(t, d), rows, maxPauses, progress(t, d))
+		}
+		before, steps = progress(t, d), ms.steps
+		d.maintainOnce(ctx, &ms)
+		if ms.steps != steps+1 {
+			t.Fatalf("turn %d: no step in a pause (steps %d, yielded %d)", turn, ms.steps, ms.yielded)
+		}
+		if progress(t, d) == before {
+			t.Fatalf("turn %d: a step in a pause moved nothing (%s)", turn, before)
 		}
 	}
-	if bursts.Load() < 2 {
-		t.Fatalf("only %d bursts: the job did not share the time with writes", bursts.Load())
+	if ms.yielded == 0 {
+		t.Fatal("no step yielded: the test never wrote during one")
 	}
 }
 

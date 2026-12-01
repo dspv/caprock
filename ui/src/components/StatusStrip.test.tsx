@@ -70,7 +70,11 @@ describe('the status strip', () => {
       expect(at('[data-memory-bar]')).toBe(0)
       expect(at('[data-session-load]')).toBe(1)
       expect(at('[data-caprock-load]')).toBe(2)
+      // The version is its own segment, apart from the service marks
+      // (owner, 2026-12-01): nothing else shares it.
+      expect(segs.at(-1)!.hasAttribute('data-strip-version')).toBe(true)
       expect(segs.at(-1)!.textContent).toContain('0.94.1')
+      expect(segs.at(-2)!.textContent).not.toContain('0.94.1')
       expect(load.textContent).toBe('agent cpu 42% ram 891 MB')
     } finally {
       act(() => resetResourcesForTest())

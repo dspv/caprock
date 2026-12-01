@@ -6,8 +6,9 @@
  * all its busy shells at once (`project`).
  */
 import { useEffect, useRef } from 'react'
-import { Sheet, SheetButton, SHEET_CLOSE_ROOM } from './Sheet'
+import { KeyChip, Sheet, SheetButton, SHEET_CLOSE_KEY_ROOM, SHEET_CLOSE_ROOM } from './Sheet'
 import { keys } from '@/lib/appkeys'
+import { AGENT_CANCEL_KEY, AGENT_KEEP_KEY, AGENT_STOP_KEY, agentCloseKey } from '@/lib/agentClose'
 import { isMacPlatform } from '@/lib/appmode'
 import { fmtMem, useSessionResources } from '@/lib/resources'
 import { AGENT_END_QUESTION, CHAT_CLOSE_QUESTION, agentCloseChoices, chatsCloseQuestion, agentIdle, agentStillWorking, closeQuestion, projectCloseQuestion, type ClosingShell } from '@/lib/closeShell'
@@ -86,6 +87,12 @@ export function CloseChatConfirm({ onStop, onKeep, onCancel, agent = false, clos
  * From 2026-10-15 it was *Close tab* and a quiet *Stop it instead* link,
  * and stopping was easy to miss. *Keep it running* is in focus, so ⌘W then
  * Enter still closes the tab and lets the agent work on; Escape cancels.
+ * Each way out shows its key as a chip (owner, 2026-12-01, translated:
+ * "noticeable keyboard shortcuts"): ↩ on Keep (Enter off macOS), ⌘⌫ on
+ * Stop (Ctrl+Backspace), a deliberate chord since stopping is the heavier
+ * choice, and Esc beside the ×. A key acts only while the focus is in this
+ * sheet: pressed with it anywhere else, the key is swallowed and the focus
+ * comes back to Keep, so no field behind the sheet sees it.
  * An idle agent gets here only when Settings → Closing a tab has *Always ask
  * before closing an agent's tab* on (`idle`): the same buttons, its line
  * saying it is idle; otherwise it ends with its tab and a toast says the
@@ -103,21 +110,50 @@ export function CloseAgentChoice({ title, many, idle = false, onKeep, onEnd, onC
   onCancel: () => void
 }) {
   const choices = agentCloseChoices(many)
+  const mac = isMacPlatform()
+  const root = useRef<HTMLDivElement>(null)
+  const acts = useRef({ keep: onKeep, end: onEnd })
+  acts.current = { keep: onKeep, end: onEnd }
+  // In the capture phase, before the focused button turns the same Enter
+  // into a click and before anything behind the sheet sees the key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      const which = agentCloseKey(e, mac)
+      if (!which) return
+      const sheet = root.current?.closest('[role="dialog"]')
+      if (!sheet) return
+      const focus = document.activeElement
+      // Enter on another button of the sheet (Stop, the ×) presses that one.
+      if (which === 'keep' && focus instanceof HTMLButtonElement && sheet.contains(focus) && focus.dataset.agentClose !== 'keep') return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat) return
+      if (!sheet.contains(focus)) {
+        sheet.querySelector<HTMLElement>('[data-agent-close="keep"]')?.focus()
+        return
+      }
+      acts.current[which]()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [mac])
   // Keep is recommended and drawn filled; Stop is outlined.
   const rows = [
-    { key: 'keep', c: choices.keep, act: onKeep, focus: true },
-    { key: 'end', c: choices.end, act: onEnd, focus: false },
+    { key: 'keep', c: choices.keep, act: onKeep, focus: true, hint: keys(AGENT_KEEP_KEY, mac), aria: 'Enter' },
+    { key: 'end', c: choices.end, act: onEnd, focus: false, hint: keys(AGENT_STOP_KEY, mac), aria: mac ? 'Meta+Backspace' : 'Control+Backspace' },
   ] as const
   return (
-    <Sheet label="Close an agent's tab" width={520} onClose={onCancel}>
-      <div className="grid gap-4 px-5 py-4">
-        <p className={`text-[13.5px] leading-[1.5] text-fg ${SHEET_CLOSE_ROOM}`}>{idle ? agentIdle(title, many) : agentStillWorking(title, many)}</p>
+    <Sheet label="Close an agent's tab" width={600} onClose={onCancel} closeKeyHint={keys(AGENT_CANCEL_KEY, mac)}>
+      <div ref={root} className="grid gap-4 px-5 py-4">
+        <p className={`text-[13.5px] leading-[1.5] text-fg ${SHEET_CLOSE_KEY_ROOM}`}>{idle ? agentIdle(title, many) : agentStillWorking(title, many)}</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {rows.map(({ key, c, act, focus }) => (
-            <div key={key} className="grid content-start gap-1.5">
-              <button type="button" autoFocus={focus} data-agent-close={key} aria-describedby={`agent-close-${key}`} onClick={act}
-                className={`h-[34px] w-full whitespace-nowrap rounded-[7px] px-4 text-[14px] font-medium ${focus ? 'bg-accent text-panel hover:opacity-90' : 'border border-[var(--app-hairline-strong)] text-fg hover:bg-[var(--app-row-hover)]'}`}>
+          {rows.map(({ key, c, act, focus, hint, aria }) => (
+            <div key={key} className="grid min-w-0 content-start gap-1.5">
+              <button type="button" autoFocus={focus} data-agent-close={key} aria-describedby={`agent-close-${key}`} aria-keyshortcuts={aria} title={`${c.label} (${hint})`} onClick={act}
+                className={`inline-flex h-[34px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-[7px] px-4 text-[14px] font-medium ${focus ? 'bg-accent text-panel hover:opacity-90' : 'border border-[var(--app-hairline-strong)] text-fg hover:bg-[var(--app-row-hover)]'}`}>
                 {c.label}
+                <KeyChip primary={focus}>{hint}</KeyChip>
               </button>
               <p id={`agent-close-${key}`} className="text-center text-[12.5px] leading-[1.45] text-fg-muted">{c.says}</p>
             </div>

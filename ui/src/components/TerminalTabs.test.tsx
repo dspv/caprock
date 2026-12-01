@@ -16,12 +16,11 @@ import { TAB_COLORS } from '@/lib/tabcolors'
 Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
 
 // A pane that counts its renders: xterm is beside the point here.
-const panes = vi.hoisted(() => ({ renders: new Map<string, number>(), composer: new Map<string, unknown>(), quick: new Map<string, boolean>(), hint: new Map<string, boolean>() }))
+const panes = vi.hoisted(() => ({ renders: new Map<string, number>(), composer: new Map<string, unknown>(), hint: new Map<string, boolean>() }))
 vi.mock('./TerminalPane', () => ({
-  TerminalPane: ({ sessionId, composer, quickReplies, shellHint }: { sessionId: string; composer?: unknown; quickReplies?: boolean; shellHint?: boolean }) => {
+  TerminalPane: ({ sessionId, composer, shellHint }: { sessionId: string; composer?: unknown; shellHint?: boolean }) => {
     panes.renders.set(sessionId, (panes.renders.get(sessionId) ?? 0) + 1)
     panes.composer.set(sessionId, composer)
-    panes.quick.set(sessionId, !!quickReplies)
     panes.hint.set(sessionId, !!shellHint)
     return null
   },
@@ -541,16 +540,6 @@ describe('TerminalStack composer', () => {
     expect(panes.composer.get('theirs')).toBeUndefined()
     expect(panes.composer.get('sh')).toBeUndefined()
     expect(panes.composer.get('gone')).toBeUndefined()
-  })
-
-  it('gives quick replies to a live agent Caprock started, composer or not, and to no session it only watches (rule 7)', () => {
-    for (const on of [false, true]) {
-      setComposerEnabled(on)
-      panes.quick.clear()
-      const { unmount } = render(stack())
-      expect(Object.fromEntries(panes.quick)).toEqual({ mine: true, theirs: false, sh: false, gone: false })
-      unmount()
-    }
   })
 
   it('offers the new-shell hint to a shell pane only, never to an agent', () => {

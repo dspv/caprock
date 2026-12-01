@@ -537,6 +537,10 @@ function offMac(k: string): string {
   // A click chord (⌘-click, ⇧⌘-click): Ctrl stands for ⌘, Shift stays.
   if (k.endsWith('-click')) return `${k.includes('⌘') ? 'Ctrl+' : ''}${k.includes('⌥') ? 'Alt+' : ''}${k.includes('⇧') ? 'Shift+' : ''}click`
   if (/[↩↵]/.test(k)) return `${k.includes('⌘') ? 'Ctrl+' : ''}${k.includes('⇧') ? 'Shift+' : ''}Enter`
+  // ⌘⌫, *Stop it* when closing a working agent's tab (CloseAgentChoice):
+  // Ctrl+Backspace, the same chord with Ctrl standing for ⌘. It acts only
+  // while that dialog holds the focus, so no text field sees it.
+  if (k === '⌘⌫') return 'Ctrl+Backspace'
   if (k.startsWith('⌃')) return `Ctrl+${k.slice(1)}`
   // ⌥⇧↑ ⌥⇧↓, the sidebar's move-a-row keys, are Ctrl+Shift off macOS:
   // Alt+Shift arrows are the app's there, and Ctrl+Shift arrows reach the

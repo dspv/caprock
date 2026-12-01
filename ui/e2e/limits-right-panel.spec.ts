@@ -71,9 +71,29 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(rows.nth(1).locator('[data-plan-left]')).toHaveClass(/text-warn/)
   await expect(rows.nth(2)).toContainText('Codex')
 
-  // 280 px: nothing in the section reaches past it, and the inspector does not scroll sideways.
+  // One line a row (owner, 2026-12-01, translated: "shorten this a little in
+  // height without losing information"): name, bars, percent and the reset
+  // muted after it share one line at 400 px.
+  /** Each row's line: whether it is one line, and its pieces' right edges whole. */
+  const lines = () => rows.evaluateAll((els) => els.map((li) => {
+    const line = li.querySelector<HTMLElement>('[data-plan-line]')!
+    const parts = [...line.querySelectorAll<HTMLElement>('[data-plan-now], [data-plan-left], [data-plan-reset]')]
+    const tops = [line.querySelector('[data-plan-bars]'), line.querySelector('[data-plan-left]')].map((el) => el!.getBoundingClientRect())
+    return {
+      oneLine: line.getBoundingClientRect().height < 22 && Math.abs(tops[0]!.top + tops[0]!.height / 2 - (tops[1]!.top + tops[1]!.height / 2)) < 6,
+      cut: parts.filter((p) => p.scrollWidth > p.clientWidth + 0.5 || p.getClientRects().length > 1).map((p) => p.outerHTML.slice(0, 60)),
+      reset: line.querySelector('[data-plan-reset]')?.textContent ?? null,
+    }
+  }))
+  await page.evaluate(() => document.documentElement.style.setProperty('--app-inspector-w', '400px'))
+  await expect.poll(async () => (await lines()).map((l) => l.oneLine && l.cut.length === 0 && !!l.reset)).toEqual([true, true, true])
+
+  // 280 px: the reset gives way, the percent stays whole on the same line;
+  // nothing in the section reaches past it, and the inspector does not scroll sideways.
   await page.evaluate(() => document.documentElement.style.setProperty('--app-inspector-w', '280px'))
-  await page.waitForTimeout(150)
+  await expect.poll(async () => (await lines()).map((l) => l.oneLine && l.cut.length === 0 && l.reset === null)).toEqual([true, true, true])
+  await expect(rows.first().locator('[data-plan-left]')).toHaveText('62%')
+  await expect(rows.first()).toHaveAttribute('title', /5-hour 62% left, resets \S/)
   const over = await plan.evaluate((sec) => {
     const edge = sec.getBoundingClientRect().right + 0.5
     return [...sec.querySelectorAll<HTMLElement>('*')].filter((el) => el.offsetWidth > 0 && el.getBoundingClientRect().right > edge).map((el) => el.outerHTML.slice(0, 80))
@@ -81,6 +101,8 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   expect(over).toEqual([])
   const sideways = await page.getByRole('complementary', { name: 'Inspector' }).evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(sideways).toBeLessThanOrEqual(0)
+  // The name of this session's row is whole beside its bars and percent.
+  expect(await rows.first().locator('[data-plan-now]').evaluate((el) => el.previousElementSibling!.scrollWidth <= (el.previousElementSibling as HTMLElement).clientWidth)).toBe(true)
 
   // Keyboard: from the › to the first row, whose resets and sessions show, with a visible ring.
   const open = plan.getByRole('link', { name: 'Open plan limits' })

@@ -24,6 +24,15 @@ import { AppUpdateProgress, UpdateCommands } from './AppUpdateState'
 import { CloseIcon } from './AppIcons'
 import { extProps } from '@/lib/externalLinks'
 
+/** The strip's label: `0.208.0` stays as it is; a build from source,
+ *  `v0.208.0-42-g87817248a-dirty`, reads `0.208.0+` (the `+` says "past this
+ *  release"). */
+export function stripVersion(v: string): string {
+  const m = /^v?(\d+\.\d+\.\d+)(.*)$/.exec(v)
+  if (!m || !m[1]) return v
+  return m[2] ? `${m[1]}+` : m[1]
+}
+
 export function VersionPanel({ shown, title, status, onStatus }: {
   /** The version on screen: the app's own, else the daemon's. */
   shown: string
@@ -96,7 +105,11 @@ export function VersionPanel({ shown, title, status, onStatus }: {
       <button type="button" data-version onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="flex items-center gap-1.5 text-fg-faint hover:text-accent" title={open ? undefined : [apart ? `The daemon runs ${daemon}` : available ? `Caprock ${latest} is available` : 'Version and updates', title].filter(Boolean).join('\n')}>
         {(available || apart) && <span aria-hidden data-version-apart={apart || undefined} className={`h-[6px] w-[6px] rounded-full ${apart ? 'bg-warn' : 'bg-accent'}`} />}
-        <span className="mono">{shown}</span>
+        {/* The strip shows the release part only: a build from source reads
+          * `v0.208.0-42-g87817248a-dirty`, and since the version is a segment
+          * of its own (2026-12-01) those 20 characters pushed the strip past
+          * a 900px window. The panel and the hover keep the whole string. */}
+        <span className="mono" data-version-short>{stripVersion(shown)}</span>
       </button>
       {open && (
         <div role="dialog" aria-label="Caprock version" data-version-panel
