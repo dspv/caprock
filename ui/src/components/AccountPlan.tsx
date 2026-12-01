@@ -36,7 +36,8 @@ export function planFor(sub: Subscription | undefined, main: Settings | undefine
   return { ...(main ?? { update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0 }), ...planFields(sub.plan) }
 }
 
-/** "Max 20× · $200.00/mo", "API · billed per token", or "" when not stated. */
+/** "Ultra · $200.00/mo", "Team Premium · $125.00/mo", "API · billed per token",
+ *  or "" when not stated. */
 export function planText(p: Partial<PlanFields> | undefined, fmt: (n: number) => string): string {
   if (p?.plan_kind === 'metered') return `${p.plan_label || 'API'} · billed per token`
   if (p?.plan_kind === 'flat') return `${p.plan_label || 'plan'} · ${fmt(p.plan_usd_per_month ?? 0)}/mo`

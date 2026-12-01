@@ -160,12 +160,13 @@ export { countdown, resetClock }
 
 /**
  * What the Claude heading calls the plan: the one the user picked ("Claude
- * Max", "Claude Ultra"), or just "Claude Code" when they have not said. Never
- * guessed from the percentages — the status line does not say which plan it is.
+ * Max", "Claude Ultra", "Claude Team Premium"), or just "Claude Code" when they
+ * have not said. Never guessed from the percentages — the status line does not
+ * say which plan it is.
  */
 export function planName(plan: Settings | undefined): string {
   const label = plan?.plan_kind === 'flat' ? plan.plan_label : ''
-  return /^(pro|max|ultra)/i.test(label) ? `Claude ${label}` : 'Claude Code'
+  return /^(pro|max|ultra|team)/i.test(label) ? `Claude ${label}` : 'Claude Code'
 }
 
 function gaugeColor(pct: number): string {
@@ -300,7 +301,7 @@ function SetPlanBanner({ onSave }: { onSave: (patch: Partial<Settings>) => void 
 
 /** What the one-line explainer leaves out. */
 function EXPLAIN(codex: boolean): string {
-  return 'Anthropic caps how much a Pro or Max plan can use in each rolling 5-hour window and each week. ' +
+  return 'Anthropic caps how much a Pro, Max, Ultra or Team plan can use in each rolling 5-hour window and each week. ' +
     "Caprock reads them from Claude Code's status line" + (codex ? "; Codex's come from its own session files, as it last wrote them" : '') + '. ' +
     'A forecast appears only when your pace would reach 100% before the reset' + (codex ? '; Codex is never forecast' : '') + '.'
 }

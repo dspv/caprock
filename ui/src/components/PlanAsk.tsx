@@ -8,7 +8,11 @@
  * needs answered is asked under the figure that raises it, not only in the
  * header chip or Settings, which that user never opened:
  *
- *   How do you pay for Claude?   [Pro $20] [Max $100] [Ultra $200] [API key]   Not now
+ *   How do you pay for Claude?   [Pro $20] [Max $100] [Ultra $200] [Team] [API key]   Not now
+ *
+ * "Team" saves nothing by itself: the Team plan has two seats at different
+ * prices, so it opens the two — [Standard $25] [Premium $125] — and the tap
+ * on one of those saves.
  *
  * A chip saves exactly what Settings → Plan and the header chip save
  * (the same presets, components/PlanPicker), through the same settings PUT.
@@ -67,16 +71,28 @@ export interface PlanAskChoice {
   patch: Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
 }
 
-/** The four chips, read from the plan picker's presets so a name or a price
- *  is changed in one place (its source and date are there). */
-export const PLAN_ASK_CHOICES: readonly PlanAskChoice[] = ['Pro', 'Max', 'Ultra', 'API / Bedrock'].flatMap((label) => {
-  const p = PLAN_PRESETS.find((x) => x.label === label)
-  if (!p) return []
-  return [{
-    chip: p.kind === 'metered' ? 'API key' : `${p.label} $${p.usd}`,
-    patch: { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd },
-  }]
-})
+function choices(labels: readonly string[], chip: (p: (typeof PLAN_PRESETS)[number]) => string): PlanAskChoice[] {
+  return labels.flatMap((label) => {
+    const p = PLAN_PRESETS.find((x) => x.label === label)
+    if (!p) return []
+    return [{ chip: chip(p), patch: { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd } }]
+  })
+}
+
+/** The chips that save on a tap, read from the plan picker's presets so a
+ *  name or a price is changed in one place (its source and date are there).
+ *  The fifth quick choice, "Team", sits between Ultra and the API key and
+ *  opens PLAN_ASK_TEAM_SEATS instead of saving. */
+export const PLAN_ASK_CHOICES: readonly PlanAskChoice[] = choices(
+  ['Pro', 'Max', 'Ultra', 'API / Bedrock'],
+  (p) => p.kind === 'metered' ? 'API key' : `${p.label} $${p.usd}`,
+)
+
+/** The Team plan's two seats, shown once "Team" is tapped. */
+export const PLAN_ASK_TEAM_SEATS: readonly PlanAskChoice[] = choices(
+  ['Team Standard', 'Team Premium'],
+  (p) => `${p.label.replace(/^Team /, '')} $${p.usd}`,
+)
 
 /** True when Claude Code's status line has reported a plan window: those
  *  exist only for a subscription sign-in, never on API billing. */
@@ -89,21 +105,36 @@ export function PlanAsk({ onSave, limits, onDismiss }: {
   limits?: RateLimits | null
   onDismiss: () => void
 }) {
+  const [team, setTeam] = useState(false)
+  const chip = (c: PlanAskChoice) => (
+    <button
+      key={c.chip}
+      type="button"
+      data-plan-ask-chip={c.patch.plan_label}
+      onClick={() => onSave(c.patch)}
+      className="mono text-[11px] px-1.5 py-0.5 rounded-sm border border-border text-fg hover:border-border-strong hover:bg-panel-2"
+    >
+      {c.chip}
+    </button>
+  )
+  const flat = PLAN_ASK_CHOICES.filter((c) => c.patch.plan_kind === 'flat')
+  const metered = PLAN_ASK_CHOICES.filter((c) => c.patch.plan_kind !== 'flat')
   return (
     <div data-plan-ask className="mt-1.5 text-[12px] whitespace-normal">
       <div className="text-fg">How do you pay for Claude?</div>
       <div className="mt-1 flex flex-wrap items-center gap-1">
-        {PLAN_ASK_CHOICES.map((c) => (
-          <button
-            key={c.chip}
-            type="button"
-            data-plan-ask-chip={c.patch.plan_label}
-            onClick={() => onSave(c.patch)}
-            className="mono text-[11px] px-1.5 py-0.5 rounded-sm border border-border text-fg hover:border-border-strong hover:bg-panel-2"
-          >
-            {c.chip}
-          </button>
-        ))}
+        {flat.map(chip)}
+        <button
+          type="button"
+          data-plan-ask-team
+          aria-expanded={team}
+          onClick={() => setTeam((v) => !v)}
+          title="The Team plan has two seats: pick yours"
+          className={`mono text-[11px] px-1.5 py-0.5 rounded-sm border text-fg hover:border-border-strong hover:bg-panel-2 ${team ? 'border-border-strong bg-panel-2' : 'border-border'}`}
+        >
+          Team
+        </button>
+        {metered.map(chip)}
         <button
           type="button"
           data-plan-ask-dismiss
@@ -114,6 +145,12 @@ export function PlanAsk({ onSave, limits, onDismiss }: {
           Not now
         </button>
       </div>
+      {team && (
+        <div data-plan-ask-team-seats className="mt-1 flex flex-wrap items-center gap-1">
+          <span className="text-[11px] text-fg-muted">Which Team seat?</span>
+          {PLAN_ASK_TEAM_SEATS.map(chip)}
+        </div>
+      )}
       {hasPlanWindows(limits) && (
         <div data-plan-ask-hint className="mt-1 text-[11px] text-fg-faint">
           Claude shows you plan limits, so it looks like a subscription.

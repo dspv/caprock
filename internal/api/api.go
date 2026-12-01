@@ -387,7 +387,7 @@ type Settings struct {
 	// MemoryRecall lets a prompt that names something 2nd Brain knows bring
 	// the memories it names (ADR-111). On unless someone turns it off.
 	MemoryRecall bool `json:"memory_recall"`
-	// PlanKind: "" (not stated), "flat" (Pro/Max/Team seat), or "metered"
+	// PlanKind: "" (not stated), "flat" (Pro/Max/Ultra/Team), or "metered"
 	// (API key, Bedrock, Vertex, Enterprise usage at API rates).
 	PlanKind        string  `json:"plan_kind"`
 	PlanLabel       string  `json:"plan_label"`

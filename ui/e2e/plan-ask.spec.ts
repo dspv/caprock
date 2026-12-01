@@ -1,7 +1,8 @@
 /**
  * The plan question under the Cost screen's total (owner-approved mockup,
  * 2026-11-22): with no plan stated it asks *How do you pay for Claude?* with
- * four chips; a tap saves the plan fields through PUT /v1/settings and the
+ * five quick choices (Team opens its two seats); a tap saves the plan fields
+ * through PUT /v1/settings and the
  * figure becomes *Work at API prices*, *Covered by your Pro plan.*, with the
  * month block beside it; *Not now* keeps it away after a reload.
  *
@@ -47,7 +48,7 @@ test.describe('the plan question on Cost', () => {
     const ask = page.locator('[data-plan-ask]')
     await expect(ask).toBeVisible()
     await expect(ask).toContainText('How do you pay for Claude?')
-    await expect(ask.getByRole('button')).toHaveText(['Pro $20', 'Max $100', 'Ultra $200', 'API key', 'Not now'])
+    await expect(ask.getByRole('button')).toHaveText(['Pro $20', 'Max $100', 'Ultra $200', 'Team', 'API key', 'Not now'])
     await expect(ask.locator('[data-plan-ask-hint]')).toHaveText('Claude shows you plan limits, so it looks like a subscription.')
     // One prompt only: the Plan limits card and Plan value do not ask too.
     await expect(page.getByText('5 hours', { exact: true }).first()).toBeVisible()
