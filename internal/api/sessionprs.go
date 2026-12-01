@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -311,10 +312,14 @@ func (s *Server) sessionCheckouts(ctx context.Context, id, home string, homeOK b
 			top, _ = store.CheckoutTop(dir)
 			tops[dir] = top
 		}
-		if top == "" || seen[dirKey(top)] {
+		if top == "" {
 			continue
 		}
-		seen[dirKey(top)] = true
+		k := dirKey(top)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
 		out = append(out, checkout{dir: top, at: f.LastTs})
 		if len(out) == sessionCheckoutsMax {
 			break
@@ -323,14 +328,37 @@ func (s *Server) sessionCheckouts(ctx context.Context, id, home string, homeOK b
 	return out
 }
 
-// dirKey is a directory as compared: cleaned, slash-separated, and without
-// case where the file system ignores it.
+// dirKey is a directory as compared: its real path where it exists, then
+// pathKey, without case where the file system ignores it. The session's own
+// checkout comes from git (`--show-toplevel` prints the long, resolved path:
+// C:/Users/runneradmin/…, /private/var/…) and an edited file's checkout from
+// the path the agent wrote (C:\Users\RUNNER~1\…, /var/…): resolving both
+// (filepath.EvalSymlinks expands a Windows 8.3 short name and follows a
+// symbolic link) keeps one checkout from counting as two.
 func dirKey(dir string) string {
-	k := filepath.ToSlash(filepath.Clean(dir))
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		k = strings.ToLower(k)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
 	}
-	return k
+	return pathKey(dir, runtime.GOOS == "windows" || runtime.GOOS == "darwin")
+}
+
+// pathKey is a path spelled for comparison the same on every OS, so a path
+// recorded on Windows compares on any: either separator as `/`, cleaned, no
+// trailing separator, the drive letter lower-case, and everything lower-case
+// when fold.
+func pathKey(p string, fold bool) string {
+	p = strings.ReplaceAll(strings.TrimSpace(p), `\`, "/")
+	if p == "" {
+		return ""
+	}
+	p = path.Clean(p)
+	if len(p) >= 2 && p[1] == ':' && ('A' <= p[0] && p[0] <= 'Z') {
+		p = string(p[0]+('a'-'A')) + p[1:]
+	}
+	if fold {
+		p = strings.ToLower(p)
+	}
+	return p
 }
 
 // handleSessionPRRerun runs the checks of one of the session's pull requests
