@@ -108,7 +108,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, isPairedDevice, type SessionCI, type SessionCIStats, type SessionPRLive, type SessionPRs, type SessionSummary, type WorkRepo } from '@/lib/api'
 import { githubApi, githubErrorText, useGitHubStatus, type AutoRerun, type PRCheck, type PullRequest } from '@/lib/github'
-import { AUTO_RERUN_HINT, NO_RUNNER_TITLE, autoRerunWords, checkCounts, ciActive, type CheckCounts, type ChecksSummary, foreignRepo, keepStats, orderPRs, osName, osRollup, prChecks, readCockpitCIView, repoShort, runVsMedian, saveCockpitCIView, fmtRun, type CockpitCIView } from '@/lib/ci'
+import { AUTO_RERUN_HINT, NO_RUNNER_TITLE, autoRerunWords, checkCounts, ciActive, type CheckCounts, type ChecksSummary, foreignRepo, keepStats, orderPRs, osName, osRollup, prChecks, repoShort, runVsMedian, fmtRun, type CockpitCIView } from '@/lib/ci'
 import { freshText, isReading, keptAt, KEPT_FAINT_MS, onDeckAnswer, readDeck, workRepoKey } from '@/lib/deckCache'
 import { asBoard } from '@/lib/prboard'
 import { tabRows, spanText } from '@/lib/prstats'
@@ -124,6 +124,7 @@ import { titleIsNumber } from '@/lib/work'
 import { prAgents, quickActions, type DeckWorktree } from '@/lib/prforce'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
 import { PipelineHostContext } from '@/lib/pipelineHost'
+import { setPanelCITall, setPanelCIView, useLayoutSession, usePanelCITall, usePanelCIView } from '@/lib/inspectorlayout'
 import { useCanControl } from '@/lib/useCanControl'
 import { sessionTitle } from '@/lib/sidebar'
 import { keys } from '@/lib/appkeys'
@@ -173,12 +174,6 @@ function forcedOf(scope: string): Set<number> {
 }
 /** Forgets which pull requests were forced (tests). */
 export function forgetForcedPRs(): void { forcedPRs.clear() }
-
-/** The PRs view's height, and taller once expanded (remembered per viewer). */
-const TALL_KEY = 'caprock.cockpit.pipeline.tall'
-function readTall(): boolean {
-  try { return localStorage.getItem(TALL_KEY) === '1' } catch { return false }
-}
 
 // Each tab says what it shows, on hover and to a screen reader (owner,
 // 2026-10-14, translated: "OS mode is unclear").
@@ -250,10 +245,13 @@ const ACTION_LABEL: Record<ForceKind, string> = { conflict: 'Resolve conflict', 
 const keepPRs = (prev: SessionPRs, next: SessionPRs) => !!next.refreshing && next.prs.every((p) => !p.live) && prev.prs.some((p) => !!p.live)
 
 export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: string; repoScope?: string; onOpen?: (pr?: number) => void; s?: SessionSummary }) {
-  const [view, setViewState] = useState<CockpitCIView>(readCockpitCIView)
-  const setView = (v: CockpitCIView) => { setViewState(v); saveCockpitCIView(v) }
-  const [tall, setTallState] = useState(readTall)
-  const setTall = (v: boolean) => { setTallState(v); try { localStorage.setItem(TALL_KEY, v ? '1' : '0') } catch { /* this page only */ } }
+  // PRs · Ring · By OS and *Expand*: the session's own once changed in its
+  // panel, else the global choice (lib/inspectorlayout).
+  const layoutId = useLayoutSession()
+  const view = usePanelCIView()
+  const setView = (v: CockpitCIView) => setPanelCIView(layoutId, v)
+  const tall = usePanelCITall()
+  const setTall = (v: boolean) => setPanelCITall(layoutId, v)
   const folded = useFolded()
   // The Pipeline's answer, folded too: folded, its open PR in flight is the
   // line when the session's own is not open. The daemon keeps the composed

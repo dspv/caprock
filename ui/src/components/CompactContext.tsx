@@ -17,7 +17,7 @@ import { api, errText, type Compaction, type CompactionEstimate, type Compaction
 import { everyWhileVisible } from '@/lib/visible'
 import { useCanControl } from '@/lib/useCanControl'
 import { useNow } from '@/lib/useNow'
-import { setLook } from '@/lib/cockpitlooks'
+import { setPanelLook, useLayoutSession } from '@/lib/inspectorlayout'
 import { COMPACT_COMMAND, approxUSD, compactIcon, compactInfo, compactLine, compactOffer, compactPhase, compactingLine, fmtElapsed, keptLine, savingOf, savingsPath, type CompactOffer, type CompactPhase, type CompactPress } from '@/lib/compact'
 import { ContinueSession } from './ContinueSession'
 
@@ -150,6 +150,7 @@ function phaseWords(p: CompactPhase): string {
 
 /** The collapsed line's icon: press, or open the full look where the command is. */
 export function CompactIcon({ c }: { c: CompactState }) {
+  const layoutId = useLayoutSession()
   if (!c.icon) return null
   const kept = keptLine(c.view?.typical)
   const busy = c.phase.kind === 'queued' || c.phase.kind === 'running'
@@ -162,7 +163,7 @@ export function CompactIcon({ c }: { c: CompactState }) {
       onClick={(e) => {
         e.stopPropagation()
         if (c.offer === 'press') c.press()
-        else setLook('context', 'full')
+        else setPanelLook(layoutId, 'context', 'full')
       }}
       className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] outline-none hover:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:cursor-default ${busy ? 'animate-pulse text-accent' : c.error ? 'text-danger' : 'text-fg-muted hover:text-fg'}`}>
       <CompactGlyph />

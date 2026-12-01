@@ -61,7 +61,12 @@ export function getLooks(): CockpitLooks {
 }
 
 export function setLook(section: keyof CockpitLooks, look: Look): void {
-  current = { ...getLooks(), [section]: look }
+  setLooks({ ...getLooks(), [section]: look })
+}
+
+/** Stores every look at once (a session's own layout made the default: lib/inspectorlayout). */
+export function setLooks(looks: CockpitLooks): void {
+  current = normalizeLooks(looks)
   try {
     localStorage.setItem(LOOKS_KEY, JSON.stringify(current))
   } catch {
@@ -75,9 +80,14 @@ export function resetLooksForTest(): void {
   current = undefined
 }
 
+export function subscribeLooks(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
 export function useLooks(): CockpitLooks {
   return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => { listeners.delete(fn) } },
+    subscribeLooks,
     getLooks,
     getLooks,
   )

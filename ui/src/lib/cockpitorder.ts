@@ -149,9 +149,14 @@ export function resetOrderForTest(): void {
   current = undefined
 }
 
+export function subscribeOrder(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
 export function useSectionOrder(): CockpitSection[] {
   return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => { listeners.delete(fn) } },
+    subscribeOrder,
     getOrder,
     getOrder,
   )

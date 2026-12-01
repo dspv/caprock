@@ -41,6 +41,7 @@ import { CockpitCI } from './CockpitCI'
 import { CockpitRelease } from './ReleasePlan'
 import { FitSummary } from './FitSummary'
 import { fmtCountShort } from '@/lib/format'
+import { LayoutSession, touchPanelLayout } from '@/lib/inspectorlayout'
 
 const DIFF_REFRESH_MS = 20_000
 const DIFF_FILES_SHOWN = 5
@@ -113,6 +114,9 @@ export function Inspector({
     shownView.current = view
     el.scrollTop = (view && places.current.get(view)) || 0
   }, [view])
+  // A session's own layout counts as used while it is shown (the newest LAYOUT_CAP are kept).
+  const layoutId = inner?.session_id ?? sessionId
+  useEffect(() => { touchPanelLayout(layoutId) }, [layoutId])
   return (
     <aside ref={scroller} aria-label="Inspector" className="app-scroll flex h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden border-l border-[var(--app-hairline)] bg-[var(--app-chrome-bg)]">
       <div className="flex h-[40px] shrink-0 items-center gap-2 border-b border-[var(--app-hairline)] pl-4 pr-2">
@@ -129,8 +133,12 @@ export function Inspector({
         * (components/KeptViews). */}
       <KeptViews current={view} alive={alive}>
         {sessionId && (
+          // Its folds, order and views: the session's own layout once changed
+          // here, else the global one, read as it draws (lib/inspectorlayout).
+          <LayoutSession.Provider value={inner?.session_id ?? sessionId}>
           <Body session={inner ?? session} project={project} sessionId={inner?.session_id ?? sessionId} hasPermission={hasPermission} showPrompt={showPrompt} onDetach={onDetach} editor={editors && onOpenInEditor ? { name: preferredName(editors), open: onOpenInEditor } : undefined} onReviewChanges={onReviewChanges} onOpenFile={onOpenFile} summary={summary} onCompare={onCompare} onOpenPRs={onOpenPRs}
             shell={inner ? { s: session, id: sessionId, name: shellName || 'the shell' } : undefined} />
+          </LayoutSession.Provider>
         )}
       </KeptViews>
     </aside>

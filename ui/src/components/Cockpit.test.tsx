@@ -72,7 +72,8 @@ vi.mock('@/lib/live', async (orig) => {
 
 import { Inspector } from './Inspector'
 import { NOW_VIEW_KEY, resetNowViewForTest } from '@/lib/subagentTree'
-import { resetSpendPrefsForTest } from '@/lib/spendview'
+import { resetSpendPrefsForTest, type SpendPrefs } from '@/lib/spendview'
+import { ownLayout, resetPanelLayoutsForTest } from '@/lib/inspectorlayout'
 import { LOOKS_KEY, getLooks, resetLooksForTest, setLook } from '@/lib/cockpitlooks'
 import { ORDER_KEY, resetOrderForTest } from '@/lib/cockpitorder'
 import { getSubagentFields, resetSubagentFieldsForTest, setSubagentFields } from '@/lib/subagentview'
@@ -1027,7 +1028,8 @@ describe('the agent cockpit', () => {
 })
 
 describe('the figures beside the agent', () => {
-  const stored = () => JSON.parse(localStorage.getItem('caprock.app.cockpit.spend') ?? '{}')
+  // A change in a session's panel is kept as that session's own layout (lib/inspectorlayout).
+  const stored = () => (ownLayout('s1')?.spend ?? {}) as Partial<SpendPrefs>
   const lines = () => Array.from(document.querySelectorAll('[data-hero-line]')).map((d) => d.getAttribute('data-hero-line'))
 
   it('shows burn rate big, then tokens and cost as two short lines', () => {
@@ -1064,6 +1066,7 @@ describe('the figures beside the agent', () => {
     expect(stored().hero).toEqual(['tokens', 'time', 'cost'])
     unmount()
     resetSpendPrefsForTest()
+    resetPanelLayoutsForTest()
     show(agent())
     expect(screen.getByLabelText('Tokens 950.1k')).toBeInTheDocument()
     expect(lines()).toEqual(['time', 'cost'])
@@ -1095,7 +1098,8 @@ describe('the figures beside the agent', () => {
 
 describe('the spend details', () => {
   const spend = () => screen.getByRole('region', { name: 'Spend' })
-  const stored = () => JSON.parse(localStorage.getItem('caprock.app.cockpit.spend') ?? '{}')
+  // A change in a session's panel is kept as that session's own layout (lib/inspectorlayout).
+  const stored = () => (ownLayout('s1')?.spend ?? {}) as Partial<SpendPrefs>
   const slots = () => Array.from(spend().querySelectorAll('[data-slot]')).map((d) => d.getAttribute('data-slot'))
   // Whose spend: the ▾ at the right of the line under the header, a menu of two.
   const whoseButton = () => within(spend()).getByRole('button', { name: /\. Choose whose spend$/ })
@@ -1116,9 +1120,10 @@ describe('the spend details', () => {
     // The chart's metric first, then the next two the session carries.
     expect(within(spend()).getByRole('button', { name: 'Spend $1.84 · 950.1k tok · 12 turns' })).toHaveAttribute('aria-expanded', 'false')
     expect(within(spend()).queryByRole('group', { name: 'Spend view' })).toBeNull()
-    expect(stored()).toMatchObject({ folded: true, v: 6 })
+    expect(stored()).toMatchObject({ folded: true })
     unmount()
     resetSpendPrefsForTest()
+    resetPanelLayoutsForTest()
     show(agent())
     const strip = spend().querySelector('[data-spend-folded]')
     expect(strip).toHaveTextContent(/\$1\.84/)
@@ -1135,7 +1140,7 @@ describe('the spend details', () => {
     const menu = within(spend()).getByRole('menu', { name: 'What the bars show' })
     expect(within(menu).getAllByRole('menuitemradio').map((b) => b.textContent?.split(/[$\d—]/)[0])).toEqual(['Cost', 'Burn rate', 'Tokens', 'Turns'])
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: /^Tokens/ }))
-    expect(stored()).toMatchObject({ chartBy: 'tokens', v: 6 })
+    expect(stored()).toMatchObject({ chartBy: 'tokens' })
     expect(spend().querySelector('[data-spend-time]')).toHaveAttribute('data-metric', 'tokens')
     expect(spend().querySelector('[data-spend-total]')).toHaveTextContent('950.1k')
     fireEvent.click(within(spend()).getByRole('button', { name: /^Spend$/ }))
@@ -1152,9 +1157,10 @@ describe('the spend details', () => {
     expect(spend()).toHaveAttribute('data-spend-period', 'whole')
     // A pick after that holds.
     showNumbers()
-    expect(stored()).toMatchObject({ view: 'numbers', v: 6 })
+    expect(stored()).toMatchObject({ view: 'numbers' })
     unmount()
     resetSpendPrefsForTest()
+    resetPanelLayoutsForTest()
     await act(async () => { show(agent()) })
     expect(spend()).toHaveAttribute('data-spend-view', 'numbers')
   })
@@ -1170,6 +1176,7 @@ describe('the spend details', () => {
     expect(stored().view).toBe('numbers')
     unmount()
     resetSpendPrefsForTest()
+    resetPanelLayoutsForTest()
     show(agent())
     expect(spend()).toHaveAttribute('data-spend-view', 'numbers')
   })
@@ -1293,8 +1300,11 @@ describe('the spend details', () => {
     expect(strip().querySelector('[data-fold-period]')).toHaveTextContent(/^session$/)
     expect(strip().querySelectorAll('rect').length).toBeGreaterThan(0)
     expect(strip()).toHaveTextContent('$7.50')
-    // The first tab kept its pick; its strip says it is every session's.
+    // The first tab kept its pick, and its own fold: Spend is open there
+    // (lib/inspectorlayout). Folded, its strip says it is every session's.
     await act(async () => { rerender(view(one)) })
+    expect(within(spend()).getByRole('button', { name: /^Spend$/ })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(spend()).getByRole('button', { name: /^Spend$/ }))
     expect(strip().querySelector('[data-fold-period]')).toHaveTextContent(/^today · all$/)
     expect(strip()).toHaveTextContent('$12.25')
     expect(stored()).not.toHaveProperty('period')
@@ -1611,7 +1621,7 @@ describe('Now’s subagent tree', () => {
       const section = await nowTree()
       fireEvent.click(within(section).getByRole('button', { name: 'Now' }))
       expect(document.querySelector('[data-fold="now"]')).toHaveAttribute('data-folded')
-      expect(JSON.parse(localStorage.getItem(LOOKS_KEY)!)).toMatchObject({ now: 'compact' })
+      expect(ownLayout('s1')?.looks).toMatchObject({ now: 'compact' })
       fireEvent.click(await screen.findByRole('button', { name: /Map the store.*Open/ }))
       expect(document.querySelector('[data-fold="now"]')).not.toHaveAttribute('data-folded')
       const entry = section.querySelector('[data-subagent="a1"]')!
@@ -1695,13 +1705,56 @@ describe('folding every other section', () => {
     fireEvent.click(nowLabel)
     expect(document.querySelector('[data-fold="now"]')).toHaveAttribute('data-folded')
     expect(document.querySelector('[data-fold="now"] [data-fold-only]')).toHaveTextContent('Editing')
-    expect(JSON.parse(localStorage.getItem(LOOKS_KEY)!)).toMatchObject({ now: 'compact', changes: 'compact', ci: 'full', processes: 'full' })
+    expect(ownLayout('s1')?.looks).toMatchObject({ now: 'compact', changes: 'compact', ci: 'full', processes: 'full' })
+    // The session's own: the global looks are as they were.
+    expect(localStorage.getItem(LOOKS_KEY)).toBeNull()
     unmount()
     resetLooksForTest()
+    resetPanelLayoutsForTest()
     show(agent())
     expect(changes()).toHaveAttribute('data-folded')
     fireEvent.click(within(screen.getByRole('region', { name: 'Changes' })).getByRole('button', { name: 'Changes' }))
     expect(changes()).not.toHaveAttribute('data-folded')
+  })
+})
+
+// Owner, 2026-12-02 (translated): "For different sessions I may set up the
+// right panel my own way … switched together with switching sessions. But it
+// must be fast: not loading, shown at once as configured."
+describe('a layout per session', () => {
+  const view = (s: SessionSummary) => <Inspector session={s} sessionId={s.session_id} hasPermission={false} onClose={() => {}} onDetach={() => {}} summary={summary} />
+  const two = () => agent({ session_id: 's2', stats: { ...agent().stats!, session_id: 's2' } })
+  // The body in front: the others stay drawn, hidden (components/KeptViews).
+  const folded = (id: string) => [...document.querySelectorAll(`[data-fold="${id}"]`)].find((el) => !el.closest('[style*="display: none"]'))!.hasAttribute('data-folded')
+  const resetShown = () => [...document.querySelectorAll('[data-layout-reset]')].some((el) => !el.closest('[style*="display: none"]'))
+
+  it('keeps a fold to the session it was made in, from the first render after a switch, and resets it', async () => {
+    const { rerender } = await act(async () => render(view(agent())))
+    expect(resetShown()).toBe(false)
+    fireEvent.click(within(screen.getByRole('region', { name: 'Now' })).getByRole('button', { name: 'Now' }))
+    expect(folded('now')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Reset to default layout' })).toBeInTheDocument()
+    // Another session draws the global layout, and offers nothing to reset.
+    rerender(view(two()))
+    expect(folded('now')).toBe(false)
+    expect(resetShown()).toBe(false)
+    // Back, the fold is there on the first render, before any effect.
+    rerender(view(agent()))
+    expect(folded('now')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default layout' }))
+    expect(folded('now')).toBe(false)
+    expect(ownLayout('s1')).toBeUndefined()
+    expect(resetShown()).toBe(false)
+  })
+
+  it('makes a session’s layout the default for every session without its own', async () => {
+    const { rerender } = await act(async () => render(view(agent())))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Now' })).getByRole('button', { name: 'Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make default' }))
+    expect(getLooks().now).toBe('compact')
+    expect(ownLayout('s1')).toBeUndefined()
+    rerender(view(two()))
+    expect(folded('now')).toBe(true)
   })
 })
 
@@ -1731,12 +1784,15 @@ describe('arranging the cockpit', () => {
     fireEvent.click(within(arrange).getByRole('button', { name: 'Move Spend up' }))
     expect(within(arrange).getAllByRole('listitem').map((li) => li.textContent?.replace(/[↑↓\d]/g, ''))).toEqual(
       ['Now', 'Recent tools', 'Context', 'Spend', 'Plan limits', 'Tasks', 'Changes', 'CI', 'Release', 'Processes'])
-    expect(JSON.parse(localStorage.getItem(ORDER_KEY)!)).toEqual(['now', 'tools', 'context', 'spend', 'limits', 'tasks', 'changes', 'ci', 'release', 'processes'])
+    expect(ownLayout('s1')?.order).toEqual(['now', 'tools', 'context', 'spend', 'limits', 'tasks', 'changes', 'ci', 'release', 'processes'])
+    // The session's own: the global order is as it was.
+    expect(localStorage.getItem(ORDER_KEY)).toBeNull()
     fireEvent.click(within(arrange).getByRole('button', { name: 'Done' }))
     expect(regions()).toEqual(['Now', 'Recent tool calls', 'Context', 'Spend', 'Plan limits'])
     // A fresh page reads the order back.
     unmount()
     resetOrderForTest()
+    resetPanelLayoutsForTest()
     show(agent())
     expect(regions()).toEqual(['Now', 'Recent tool calls', 'Context', 'Spend', 'Plan limits'])
     fireEvent.click(screen.getByRole('button', { name: 'Arrange sections' }))
