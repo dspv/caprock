@@ -87,7 +87,7 @@ test('a failing pull request of the session offers Fix CI in the inspector, asks
   await expect(action).toHaveText('Fix CI')
   await expect(row.locator('[data-cockpit-ci-cost]')).toHaveText('$1.25')
   await action.click()
-  await expect(row.locator('[data-cockpit-ci-confirm]')).toContainText('Ask to fix #9 CI?')
+  await expect(row.locator('[data-cockpit-ci-confirm-text]')).toHaveText(new RegExp(`^Ask\\s${s.name}\\sto fix #9 CI\\?$`))
   expect(queued).toEqual([])
   await row.locator('[data-cockpit-ci-confirm-yes]').click()
   await expect.poll(() => queued.length).toBe(1)

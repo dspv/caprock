@@ -32,7 +32,7 @@
 import { OSGlyph } from './OSGlyph'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { ReleaseCI, SessionCI, SessionCIStats, SessionPRs, SessionRepoCI, Work, WorkEntry, WorkRepo } from '@/lib/api'
+import type { ReleaseCI, SessionCI, SessionCIStats, SessionPRs, SessionRepoCI, SessionSummary, Work, WorkEntry, WorkRepo } from '@/lib/api'
 import { asBoard, type ShipsBy } from '@/lib/prboard'
 import { checksRead, HINT_ROWS, mainChecks, nextHint, OUT_RECENT_MS, prKind, releaseFold, releaseStatus, STATUS_TEXT, tagUnpublished, type BatchPR, type NextHint, type PRChecksRead, type ReleaseFold, type ReleaseStatus } from '@/lib/releasestatus'
 import { batchOf, groupNotes, notesHeading, notesOf, notInIt, viaLine, withNext, type NotesHeading, type NotInIt, type ViaLine } from '@/lib/releasenotes'
@@ -744,7 +744,7 @@ function useReleasePRChecks(sessionId: string, repoRoot: string | undefined, n: 
  * 2026-10-18 are gone: the CI section lists the pull requests, the
  * subagent tree in Now the agents.
  */
-export function CockpitRelease({ sessionId, repoRoot }: { sessionId: string; repoRoot?: string }) {
+export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: string; repoRoot?: string; session?: SessionSummary }) {
   const folded = useFolded()
   const stats = useDeckAnswer<SessionCIStats>(`stats:${repoRoot || sessionId}`)
   // The Pipeline answer the CI section reads: while its kept copy is being
@@ -812,7 +812,7 @@ export function CockpitRelease({ sessionId, repoRoot }: { sessionId: string; rep
   // The one action beside *master failed* (lib/mainfix): Fix, or Re-run on
   // jobs GitHub gave no machine.
   const canControl = useCanControl()
-  const mainFix = useMainFix({ sessionId, root: repoRoot, repo: mainAnswer?.repo, main, ci: mainAnswer?.ci, connected: mainAnswer?.connected, canControl, onDone: () => setActedAt(Date.now()) })
+  const mainFix = useMainFix({ sessionId, session, root: repoRoot, repo: mainAnswer?.repo, main, ci: mainAnswer?.ci, connected: mainAnswer?.connected, canControl, onDone: () => setActedAt(Date.now()) })
   if (!plan) return null
   const n = plan.rows.length
   const merge = plan.ships === 'merge'
@@ -892,7 +892,7 @@ export function CockpitRelease({ sessionId, repoRoot }: { sessionId: string; rep
           {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now}
             href={wordsHref} kept={keptText ? `${keptText}, being read again` : undefined}
             action={words?.checks && main && mainFix.action ? <MainFixAction f={mainFix} now={Date.now()} /> : undefined}
-            actionWide={!!mainFix.action && mainFix.confirm === mainFix.action && !mainFix.standing(Date.now())} />}
+            below={words?.checks && main && mainFix.below(Date.now()) ? <MainFixAction f={mainFix} now={Date.now()} place="below" /> : undefined} />}
           {hint && hintRows.length > 0 && <NextHintLine hint={hint} rows={hintRows} root={plan.root} waited={waitedInRows ? waited : undefined} />}
         </div>
         {entries.length > 0 && (

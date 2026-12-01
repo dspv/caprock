@@ -7,9 +7,10 @@
  */
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionSummary, SpawnRequest } from '@/lib/api'
+import { api, type SessionSummary, type SpawnRequest } from '@/lib/api'
+import { forgetAppSends, onAppSend, originOf, type AppSendEvent } from '@/lib/appSend'
 import { forgetDeckAnswers, writeDeck } from '@/lib/deckCache'
-import { forgetMainProgress, mainAction, mainFixMessage, mainProgressStands, mainWorktreeName, MAIN_FIX_MAX_MS } from '@/lib/mainfix'
+import { forgetMainProgress, mainAction, mainFixMessage, mainFixPlan, mainProgressStands, mainWorktreeName, MAIN_FIX_MAX_MS } from '@/lib/mainfix'
 import { mainChecks } from '@/lib/releasestatus'
 import { PipelineHostContext, type PipelineHost } from '@/lib/pipelineHost'
 import { FoldCtx } from './Cockpit'
@@ -51,22 +52,84 @@ beforeEach(() => {
     return new Promise<Response>(() => {})
   }))
 })
-afterEach(() => { forgetDeckAnswers(); forgetMainProgress(); localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { forgetDeckAnswers(); forgetMainProgress(); forgetAppSends(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-function draw(host: PipelineHost = {}) {
+function draw(host: PipelineHost = {}, session?: SessionSummary) {
   return render(
     <PipelineHostContext.Provider value={host}>
       <FoldCtx.Provider value={{ full: true, toggle: () => {} }}>
-        <CockpitRelease sessionId="s1" repoRoot={ROOT} />
+        <CockpitRelease sessionId="s1" repoRoot={ROOT} session={session} />
       </FoldCtx.Provider>
     </PipelineHostContext.Provider>,
   )
 }
 const words = () => document.querySelector('[data-release-stage-words]')!
 const action = () => document.querySelector<HTMLButtonElement>('[data-release-main-action]')
+const front = (over: Partial<SessionSummary> = {}) => ({ session_id: 's1', name: 'caprock', owned: true, status: 'active', kind: 'agent', cwd: ROOT, repo_root: ROOT, ...over }) as SessionSummary
 
 describe('the action beside master failed', () => {
-  it('offers Fix on a real failure: asks once, starts a new agent in a worktree from master, then says fixing…', async () => {
+  // Owner, 2026-12-01 (translated): "master failed — I pressed the button, I
+  // don't see the message, a NEW session opened … it must be fixed in the
+  // same session".
+  it('Fix goes to the session in front: asks it by name, queues one message the chat field’s way, spawns nothing, says where it went', async () => {
+    seed('fail', FAILED)
+    const onStartAgent = vi.fn(async () => 'fixer')
+    const onToast = vi.fn()
+    const events: AppSendEvent[] = []
+    onAppSend('s1', (e) => events.push(e))
+    const send = vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: false, queued: { id: 88 }, queue: { session_id: 's1', messages: [], waiting: 'turn' } } as never)
+    let waiting = true
+    vi.spyOn(api, 'queue').mockImplementation(async () => ({ session_id: 's1', waiting: 'turn', messages: waiting ? [{ id: 88 }] : [] }) as never)
+    const s = front()
+    draw({ onStartAgent, onToast, sessions: [s] }, s)
+    const fix = action()!
+    expect(fix).toBeEnabled()
+    expect(fix.getAttribute('title')).toMatch(/^Ask caprock to find why master’s checks failed on a1f2189 \(race \(windows-latest\), e2e\), fix it on a new branch and open a pull request\. It never pushes to master\.$/)
+    fireEvent.click(fix)
+    // The question names the session, on its own line; the squares stay.
+    const ask = document.querySelector('[data-release-main-line] [data-release-main-confirm="fix"]')!
+    expect(ask).toHaveTextContent(/^Ask caprock to fix master’s CI\?ConfirmCancel$/)
+    expect(ask.querySelector('[data-ask-name]')).toHaveTextContent('caprock')
+    expect(words().querySelector('[data-check-squares]')).not.toBeNull()
+    await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Queued for caprock, goes in when its turn ends$/))
+    expect(onStartAgent).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![0]).toBe('s1')
+    const text = send.mock.calls[0]![1]
+    expect(text).toMatch(/^CI failed on master at a1f2189/)
+    expect(text).toContain('race detected')
+    expect(text).toMatch(/start a new branch from origin\/master.*push that branch and open a pull request against master\. Do not push to master\.$/s)
+    // The chat is told at once, with where it came from.
+    expect(events.map((e) => e.phase)).toEqual(['sending', 'done'])
+    expect(originOf('s1', text)).toBe('from CI · Fix master at a1f2189')
+    expect(onToast).toHaveBeenCalledWith('master: Queued for caprock, goes in when its turn ends')
+    // The Fix is not offered again for this commit.
+    expect(action()).toBeNull()
+    // The turn ended and the daemon typed it in.
+    waiting = false
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Sent to caprock$/), { timeout: 5_000 })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a session Caprock did not start is never typed into: the confirm says so before Confirm, and a new agent starts', async () => {
+    seed('fail', FAILED)
+    const send = vi.spyOn(api, 'queueSend')
+    const onStartAgent = vi.fn(async (_req: SpawnRequest) => 'fixer')
+    const s = front({ owned: false })
+    draw({ onStartAgent, sessions: [s, { session_id: 'fixer', status: 'active' } as SessionSummary] }, s)
+    fireEvent.click(action()!)
+    const ask = document.querySelector('[data-release-main-confirm="fix"]')!
+    expect(ask.querySelector('[data-release-main-confirm-text]')).toHaveTextContent(/^This session was started outside Caprock, so Caprock can’t type into it — start a new agent instead\?$/)
+    expect(ask.querySelector('[data-release-main-confirm-text]')!.getAttribute('title')).toMatch(/^This session was started outside Caprock, so Caprock can’t type into it\. Start a new agent in a new worktree from origin\/master/)
+    await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^fixing…$/))
+    expect(send).not.toHaveBeenCalled()
+    expect(onStartAgent).toHaveBeenCalledTimes(1)
+    expect(onStartAgent.mock.calls[0]![0]).toMatchObject({ cwd: ROOT, worktree: 'fix-master-a1f2189', worktree_base: 'master', worktree_pull: true })
+  })
+
+  it('no session in front: Fix asks once, naming a new agent, starts it in a worktree from master, then says fixing…', async () => {
     seed('fail', FAILED)
     const started: SpawnRequest[] = []
     const onStartAgent = vi.fn(async (req: SpawnRequest) => { started.push(req); return 'fixer' })
@@ -82,11 +145,11 @@ describe('the action beside master failed', () => {
     // After the squares and the count, at the right of their line.
     expect(fix.previousElementSibling).toHaveAttribute('data-checks-count')
     fireEvent.click(fix)
-    const ask = document.querySelector('[data-release-main-confirm="fix"]')!
-    expect(ask).toHaveTextContent(/^Fix master\?ConfirmCancel$/)
-    // Asking, the question takes the squares' and the count's room.
-    expect(words().querySelector('[data-check-squares]')).toBeNull()
-    expect(words().querySelector('[data-checks-count]')).toBeNull()
+    const ask = document.querySelector('[data-release-main-line] [data-release-main-confirm="fix"]')!
+    expect(ask).toHaveTextContent(/^New agent to fix master’s CI\?ConfirmCancel$/)
+    // Asking, the question has its own line: the squares and the count stay.
+    expect(words().querySelector('[data-check-squares]')).not.toBeNull()
+    expect(words().querySelector('[data-checks-count]')).not.toBeNull()
     // Escape on Cancel cancels; nothing was started.
     fireEvent.keyDown(ask.querySelectorAll('button')[1]!, { key: 'Escape' })
     expect(document.querySelector('[data-release-main-confirm]')).toBeNull()
@@ -134,7 +197,7 @@ describe('the action beside master failed', () => {
     expect(rerun).toHaveClass('text-norunner')
     expect(rerun.getAttribute('title')).toMatch(/GitHub did not give this job a machine.*go \(macos-latest\)/s)
     fireEvent.click(rerun)
-    expect(document.querySelector('[data-release-main-confirm="rerun"]')).toHaveTextContent(/^Re-run\?ConfirmCancel$/)
+    expect(document.querySelector('[data-release-main-line] [data-release-main-confirm="rerun"]')).toHaveTextContent(/^Re-run\?ConfirmCancel$/)
     await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
     await waitFor(() => expect(document.querySelector('[data-release-main-progress="rerun"]')).toHaveTextContent(/^re-running…$/))
     const post = asked.find((a) => a.url.endsWith('/v1/sessions/s1/ci/main/rerun'))!
@@ -216,6 +279,23 @@ describe('lib/mainfix', () => {
     const text = mainFixMessage({ branch: 'main', head: HEAD, runs: mainCI('fail', []).runs as never })
     expect(text).toMatch(/^CI failed on main at a1f2189/)
     expect(text).toContain(`Failed on main at ${HEAD}: ci.`)
+    expect(text).toContain('You are in a new worktree made from origin/main.')
     expect(text).toMatch(/Do not push to main\.$/)
+    // Typed into the session in front: it branches from origin itself.
+    const here = mainFixMessage({ branch: 'main', head: HEAD, runs: mainCI('fail', []).runs as never, here: true })
+    expect(here).not.toContain('You are in a new worktree')
+    expect(here).toContain('start a new branch from origin/main (in a new git worktree if this checkout has uncommitted work')
+    expect(here).toMatch(/Do not push to main\.$/)
+  })
+
+  it('picks Fix’s target: the session in front when Caprock can type into it, else a new agent, with why when one is in front', () => {
+    expect(mainFixPlan(front(), true)).toEqual({ mode: 'queue', to: front() })
+    expect(mainFixPlan(front({ owned: false }), true)).toEqual({ mode: 'spawn', instead: 'This session was started outside Caprock, so Caprock can’t type into it — start a new agent instead?' })
+    expect(mainFixPlan(front({ status: 'ended' }), true)).toEqual({ mode: 'spawn', instead: 'This session is no longer running here, so Caprock can’t type into it — start a new agent instead?' })
+    expect(mainFixPlan(front({ detached: true }), true)).toMatchObject({ mode: 'spawn', instead: expect.stringMatching(/no longer running here/) })
+    expect(mainFixPlan(front({ kind: 'shell' }), true)).toEqual({ mode: 'spawn', instead: undefined })
+    expect(mainFixPlan(undefined, true)).toEqual({ mode: 'spawn', instead: undefined })
+    // A device that may only watch asks no one (Fix is disabled there).
+    expect(mainFixPlan(front(), false).mode).toBe('spawn')
   })
 })

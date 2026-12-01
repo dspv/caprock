@@ -62,7 +62,7 @@ test('a confirmed Resolve conflict queues one message, says where it went and it
   const action = row.locator('[data-cockpit-ci-action="conflict"]')
   await expect(action).toHaveText('Resolve conflict')
   await action.click()
-  await expect(row.locator('[data-cockpit-ci-confirm]')).toContainText('Ask to resolve #1201?')
+  await expect(row.locator('[data-cockpit-ci-confirm-text]')).toHaveText(new RegExp(`^Ask\\s${s.name}\\sto resolve #1201\\?$`))
   expect(posted).toEqual([])
   await row.locator('[data-cockpit-ci-confirm-yes]').click()
 

@@ -736,10 +736,13 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
 
 // Owner, 2026-11-30 (translated): "master checks failed — maybe add a Fix
 // like we have in CI, a button or a link?". Beside *master failed* a Fix
-// that asks once and then says fixing…; beside *master not run* (a job
-// GitHub gave no machine) a Re-run. One line, inside the section, from 280
-// to 460 px, asking too; photographed light and dark.
-test('beside master failed: Fix asks once and says fixing…; a job given no machine gets Re-run', async ({ app, page }) => {
+// that asks once — the session in front, by name, on a line of its own
+// (owner, 2026-12-01: it opened a new session instead) — and then says where
+// it went; beside *master not run* (a job GitHub gave no machine) a Re-run.
+// The words one line, inside the section, from 280 to 460 px, the question
+// under them never cut; photographed light and dark. The not-ours and
+// no-session cases: ci-fix-master-same-session.spec.ts.
+test('beside master failed: Fix asks the session in front once and says where it went; a job given no machine gets Re-run', async ({ app, page }) => {
   test.setTimeout(120_000)
   const NAMES = ['lint', 'vet', 'docs', 'ui typecheck', 'ui test', 'e2e (headless shell)', 'smoke', 'go (ubuntu-latest)', 'go (macos-latest)', 'go (windows-latest)',
     'race (ubuntu-latest)', 'race (macos-latest)', 'race (windows-latest)', 'build (linux)', 'build (darwin)', 'build (windows)', 'app (macos)', 'app (windows)', 'app (linux)', 'codeql']
@@ -762,13 +765,19 @@ test('beside master failed: Fix asks once and says fixing…; a job given no mac
     ci: { repo: 'acme/app', head_sha: cases[c].head, branch: 'master', state: cases[c].state, runs: [{ id: 1, name: 'ci', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/acme/app/actions/runs/1', created_at: merged + 30_000, jobs: cases[c].jobs }], runner_ms: 0, by_os: [], at: Date.now() } })))
   await page.route(/\/v1\/sessions\/[^/]+\/ci\/jobs\/\d+\/log/, (r) => r.fulfill(json({ lines: ['--- FAIL: TestRace (0.02s)', '    race detected'] })))
   await page.route(/\/v1\/sessions\/[^/]+\/ci\/main\/rerun$/, (r) => { reruns.push(r.request().postDataJSON() as { sha?: string }); return r.fulfill(json({ ok: true, mode: 'failed', runs: 1, jobs: 1 })) })
-  // The fix's agent: no real agent starts (rule 7, the stand's fake claude
-  // stays alone); the answer names the session already open, so its tab
-  // stays in front and its Release section says fixing….
+  // Nothing starts and nothing is typed into the fake claude: a spawn is
+  // counted (there must be none), the session's queue is stubbed.
   await page.route(/\/v1\/agents$/, (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
     spawned.push(r.request().postDataJSON() as (typeof spawned)[number])
     return r.fulfill(json({ session_id: alpha.id, cwd: alpha.cwd }))
+  })
+  const queued: string[] = []
+  await page.route(`**/v1/agents/${alpha.id}/queue`, (r) => {
+    if (r.request().method() === 'GET') return r.fulfill(json({ session_id: alpha.id, messages: [], waiting: '' }))
+    if (r.request().method() !== 'POST') return r.fallback()
+    queued.push((JSON.parse(r.request().postData() ?? '{}') as { text: string }).text)
+    return r.fulfill(json({ sent: true, queue: { session_id: alpha.id, messages: [], waiting: '' } }))
   })
   await page.route(/\/v1\/work$/, async (r) => {
     const res = await r.fetch()
@@ -824,41 +833,63 @@ test('beside master failed: Fix asks once and says fixing…; a job given no mac
     await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
     await page.waitForTimeout(150)
   }
+  // The line under the words (the question, where it went): inside the
+  // section at every width, the words still one line; nothing cut but the
+  // session's name, which goes first by design.
+  const below = sec.locator('[data-release-main-line]')
+  const fitsBelow = async (label: string) => {
+    for (const w of [280, 300, 324, 360, 400, 460]) {
+      await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
+      await page.waitForTimeout(150)
+      const m = await below.evaluate((el) => {
+        const sec = el.closest('section')!.getBoundingClientRect()
+        const words = el.closest('section')!.querySelector<HTMLElement>('[data-release-stage-words]')!.getBoundingClientRect()
+        const right = Math.max(...[...el.querySelectorAll<HTMLElement>('*')].map((e) => e.getBoundingClientRect().right))
+        const cut = [...el.querySelectorAll<HTMLElement>('*')].filter((e) => e.offsetWidth > 0 && e.children.length === 0 && e.scrollWidth > e.clientWidth + 1 && !e.hasAttribute('data-ask-name')).map((e) => e.textContent)
+        return { right, secRight: sec.right, wordsH: words.height, cut }
+      })
+      expect(m.wordsH, `${label} at ${w}px: the words one line`).toBeLessThanOrEqual(17)
+      expect(m.right, `${label} at ${w}px: inside the section`).toBeLessThanOrEqual(m.secRight + 0.5)
+      expect(m.cut, `${label} at ${w}px: no word cut`).toEqual([])
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
+    await page.waitForTimeout(150)
+  }
 
-  // master failed: Fix.
+  // master failed: Fix, to the session in front (Caprock started alpha).
   await expect(words.locator('[data-checks-lead]')).toHaveText('master failed')
   const fix = words.locator('[data-release-main-action="fix"]')
   await expect(fix).toHaveText('Fix')
   await expect(fix).toBeEnabled()
-  await expect(fix).toHaveAttribute('title', /^Start a new agent in a worktree from origin\/master to find why master’s checks failed on a1f2189 \(race \(windows-latest\)\), fix it on a new branch and open a pull request\. It never pushes to master\.$/)
+  await expect(fix).toHaveAttribute('title', new RegExp(`^Ask ${alpha.name} to find why master’s checks failed on a1f2189 \\(race \\(windows-latest\\)\\), fix it on a new branch and open a pull request\\. It never pushes to master\\.$`))
   await fits('Fix', '[data-release-main-action]')
   await shoot('fix')
   // Keyboard: focus, Enter asks; Escape on Cancel cancels.
   await fix.focus()
   await page.keyboard.press('Enter')
-  const ask = words.locator('[data-release-main-confirm="fix"]')
+  const ask = below.locator('[data-release-main-confirm="fix"]')
   await expect(ask).toBeVisible()
-  await expect(ask).toContainText('Fix master?')
-  await expect(words.locator('[data-release-main-confirm-yes]')).toBeFocused()
-  await fits('Fix master?', '[data-release-main-confirm]')
+  await expect(ask.locator('[data-release-main-confirm-text]')).toHaveText(new RegExp(`^Ask\\s${alpha.name}\\sto fix master’s CI\\?$`))
+  await expect(below.locator('[data-release-main-confirm-yes]')).toBeFocused()
+  await fitsBelow('Ask … to fix master’s CI?')
   await shoot('fix-confirm')
   await ask.getByRole('button', { name: 'Cancel' }).focus()
   await page.keyboard.press('Escape')
   await expect(ask).toHaveCount(0)
-  expect(spawned).toHaveLength(0)
+  expect(queued).toHaveLength(0)
   await fix.click()
-  await words.locator('[data-release-main-confirm-yes]').click()
-  await expect(words.locator('[data-release-main-progress="fix"]')).toHaveText('fixing…')
-  expect(spawned).toHaveLength(1)
-  expect(spawned[0]).toMatchObject({ worktree: 'fix-master-a1f2189', worktree_base: 'master', worktree_pull: true })
-  expect(spawned[0]!.prompt).toContain('race detected')
-  expect(spawned[0]!.prompt).toMatch(/Do not push to master\.$/)
-  await fits('fixing…', '[data-release-main-progress]')
+  await below.locator('[data-release-main-confirm-yes]').click()
+  await expect(below.locator('[data-release-main-progress="fix"]')).toHaveText(`Sent to ${alpha.name}`)
+  expect(spawned).toHaveLength(0)
+  expect(queued).toHaveLength(1)
+  expect(queued[0]).toContain('race detected')
+  expect(queued[0]).toMatch(/Do not push to master\.$/)
+  await fitsBelow('Sent to …')
   await shoot('fixing')
-  // Never twice for one failing commit: a reload still says fixing….
+  // Never twice for one failing commit: a reload still says where it went.
   await page.reload()
   await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
-  await expect(words.locator('[data-release-main-progress="fix"]')).toHaveText('fixing…')
+  await expect(below.locator('[data-release-main-progress="fix"]')).toHaveText(`Sent to ${alpha.name}`)
   await expect(words.locator('[data-release-main-action]')).toHaveCount(0)
 
   // master not run: Re-run.
@@ -873,10 +904,10 @@ test('beside master failed: Fix asks once and says fixing…; a job given no mac
   await fits('Re-run', '[data-release-main-action]')
   await shoot('rerun')
   await rerun.click()
-  await expect(words.locator('[data-release-main-confirm="rerun"]')).toContainText('Re-run?')
-  await fits('Re-run?', '[data-release-main-confirm]')
+  await expect(below.locator('[data-release-main-confirm="rerun"]')).toContainText('Re-run?')
+  await fitsBelow('Re-run?')
   await shoot('rerun-confirm')
-  await words.locator('[data-release-main-confirm-yes]').click()
+  await below.locator('[data-release-main-confirm-yes]').click()
   await expect(words.locator('[data-release-main-progress="rerun"]')).toHaveText('re-running…')
   expect(reruns).toEqual([{ sha: cases.norunner.head }])
   await shoot('rerunning')
@@ -956,10 +987,11 @@ test('at 330 px: the Fix CI confirm is one line, one Pipeline link, and the Rele
   await action.click()
   const confirm = ci.locator('[data-cockpit-ci-confirm]')
   await expect(confirm).toBeVisible()
-  await expect(confirm.locator('[data-cockpit-ci-confirm-text]')).toHaveText(/^(Ask|New agent) to fix #977 CI\?$/)
+  // It names who gets it (owner, 2026-12-01): the session in front, Caprock-started.
+  await expect(confirm.locator('[data-cockpit-ci-confirm-text]')).toHaveText(new RegExp(`^Ask\\s${alpha.name}\\sto fix #977 CI\\?$`))
   await expect(confirm.locator('[data-cockpit-ci-confirm-text]')).toHaveAttribute('title', /#977’s CI and push\?/)
   expect((await confirm.boundingBox())!.height, 'the confirm is one line').toBeLessThan(22)
-  expect(await cut(page, '[data-cockpit-ci-confirm-text]'), 'the question is not cut').toEqual([])
+  expect(await cut(page, '[data-cockpit-ci-confirm-text], [data-cockpit-ci-confirm-text] > *'), 'the question is not cut').toEqual([])
   if (shotsDir) await inspector.locator('[data-section-frame="ci"]').screenshot({ path: path.join(shotsDir, 'polish-ci-confirm-330.png') })
   await confirm.getByRole('button', { name: 'Cancel' }).click()
 

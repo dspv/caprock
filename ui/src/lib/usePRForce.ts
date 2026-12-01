@@ -34,9 +34,34 @@ export const WATCH_ONLY = 'This device can only watch. To act from it, open the 
  */
 export function queueWhy(s: SessionSummary | undefined, canControl: boolean): string {
   return !s ? 'The session is not listed.' : !canControl ? WATCH_ONLY
-    : !s.owned ? 'Caprock did not start this session, so it never types into it.'
-      : s.status === 'ended' || s.detached ? 'This session is no longer running here, so nothing can be queued to it.' : ''
+    : !s.owned ? NOT_OURS
+      : s.status === 'ended' || s.detached ? NOT_RUNNING
+        : s.kind === 'shell' ? 'This is a shell, not an agent, so nothing is typed into it.' : ''
 }
+const NOT_OURS = 'Caprock did not start this session, so it never types into it.'
+const NOT_RUNNING = 'This session is no longer running here, so nothing can be queued to it.'
+
+/**
+ * What a fix's confirm says, before Confirm, when the session in front
+ * cannot take the message and a new agent would start instead (owner,
+ * 2026-12-01: a Fix that silently opened a new session was "a total
+ * disgrace"): rule 7 for one Caprock did not start, and one no longer
+ * running here. Undefined when there is no session in front to explain.
+ */
+export function spawnInstead(why: string): string | undefined {
+  if (why === NOT_OURS) return 'This session was started outside Caprock, so Caprock can’t type into it — start a new agent instead?'
+  if (why === NOT_RUNNING) return 'This session is no longer running here, so Caprock can’t type into it — start a new agent instead?'
+  return undefined
+}
+
+/**
+ * A fix's confirm in parts, naming its target: *Ask caprock to fix #977
+ * CI?* (the name may be cut at a narrow width, never the rest), *New agent
+ * to fix #977 CI?*, or the whole reason a new agent would start (`wrap`: it
+ * wraps, never cut). components/AskText draws it.
+ */
+export interface Ask { lead: string; name?: string; rest?: string; wrap?: boolean }
+export const askText = (a: Ask): string => `${a.lead}${a.name ?? ''}${a.rest ?? ''}`
 
 /** Where a fix goes: typed into an agent Caprock started, or a new agent. */
 export type FixPlan = { mode: 'queue'; to: SessionSummary } | { mode: 'spawn'; wt?: DeckWorktree; foreign: boolean }
@@ -145,20 +170,28 @@ export function usePRForce(o: PRForceOptions) {
     const what = kind === 'conflict' ? `merge origin/${live.base}, resolve the conflicts, run the checks and push` : 'fix #' + p.number + '’s CI and push'
     if (plan.mode === 'queue') return `Ask ${sessionTitle(plan.to)} to ${what}?`
     const where = plan.wt ? `in ${plan.wt.path.split(/[\\/]/).pop()}` : `in a new worktree at #${p.number}’s head`
-    return `Start an agent ${where} to ${what}?${plan.foreign ? ' The agent on the branch was not started by Caprock, so nothing is typed into it.' : ''}`
+    const instead = spawnInstead(why)
+    return `${instead ? `${instead.replace(/ — start a new agent instead\?$/, '.')} ` : ''}Start an agent ${where} to ${what}?${plan.foreign ? ' The agent on the branch was not started by Caprock, so nothing is typed into it.' : ''}`
   }
   // The same question in a few words, for the cockpit's narrow row (owner,
   // 2026-11-20, translated: "Ask caprock to fix #977's CI and push?" wrapped
   // onto two lines beside Confirm and Cancel — "something like *Ask to fix
-  // #977 CI?*"). One line at 330px; the whole sentence (who does it, and
-  // that it pushes) is its hover, confirmText.
-  const confirmShort = (p: SessionPRLive, kind: ForceKind): string => {
+  // #977 CI?*"), always naming who gets it (owner, 2026-12-01: a Fix that
+  // opened a new session unannounced): *Ask caprock to fix #977 CI?*, the
+  // name cut first at a narrow width; *New agent to fix #977 CI?*; or, when
+  // the session in front cannot take it, that reason whole. The full
+  // sentence (who does it, and that it pushes) is its hover, confirmText.
+  const confirmAsk = (p: SessionPRLive, kind: ForceKind): Ask => {
     const n = `#${p.number}`
-    if (kind === 'rerun') return `Re-run ${n} on GitHub?`
-    if (kind === 'update') return `Update ${n}’s branch?`
+    if (kind === 'rerun') return { lead: `Re-run ${n} on GitHub?` }
+    if (kind === 'update') return { lead: `Update ${n}’s branch?` }
     const what = kind === 'conflict' ? `resolve ${n}` : `fix ${n} CI`
-    return fixPlan(p).mode === 'queue' ? `Ask to ${what}?` : `New agent to ${what}?`
+    const plan = fixPlan(p)
+    if (plan.mode === 'queue') return { lead: 'Ask ', name: sessionTitle(plan.to), rest: ` to ${what}?` }
+    const instead = spawnInstead(why)
+    return instead ? { lead: instead, wrap: true } : { lead: `New agent to ${what}?` }
   }
+  const confirmShort = (p: SessionPRLive, kind: ForceKind): string => askText(confirmAsk(p, kind))
   // Fix CI's message: Investigate's for the first failed job, with its log;
   // else the flaky-check one.
   const ciMessage = async (p: SessionPRLive, fresh: boolean): Promise<string> => {
@@ -255,5 +288,5 @@ export function usePRForce(o: PRForceOptions) {
       setForcing(undefined)
     }
   }
-  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, force, agentsOf, failedOf }
+  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, confirmAsk, force, agentsOf, failedOf }
 }
