@@ -54,7 +54,6 @@ function setup(sessions: SessionSummary[], tabs: Tab[], extra: Partial<SidebarPr
     onCloseProjectTabs: vi.fn(),
     onOpenLive: vi.fn(),
     onSelectProject: vi.fn(),
-    onOpenInbox: vi.fn(),
     onNewAgent: vi.fn(),
     onNewShell: vi.fn(),
     onAddProject: vi.fn(),

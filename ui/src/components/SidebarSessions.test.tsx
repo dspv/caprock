@@ -13,8 +13,6 @@ import { tabLabels } from '@/lib/tablabels'
 import type { Tab } from '@/lib/tabs'
 import { HIDDEN_KEY, HIDDEN_SESSIONS_KEY, Sidebar, type SidebarProps } from './Sidebar'
 import { flatRows, PROJECT_OPEN_KEY } from './ProjectRow'
-import { saveTodayCard, TODAY_SHOWN_KEY } from '@/lib/todayCard'
-import { lineWindow } from './TodayLine'
 import { RECENTLY_CLOSED_OPEN_KEY } from './RecentlyClosed'
 import { recordClosed } from '@/lib/recentlyClosed'
 
@@ -42,7 +40,6 @@ function setup(sessions: SessionSummary[], tabs: Tab[], extra: Partial<SidebarPr
     onCloseTab: vi.fn(),
     onOpenLive: vi.fn(),
     onSelectProject: vi.fn(),
-    onOpenInbox: vi.fn(),
     onNewAgent: vi.fn(),
     onNewShell: vi.fn(),
     onAddProject: vi.fn(),
@@ -245,10 +242,11 @@ describe('one selected row', () => {
   })
 })
 
-// A user, 2026-10-15 (translated): "can this be hidden? it's in the way";
-// the owner and a designer, 2026-11-05: "at least closable or shrunk to a
-// minimum". One thin line above the footer, its × hiding it.
-describe('the Today line', () => {
+// The Today line above the footer (2026-11-05 to 2026-12-01) is gone: its
+// Weekly limit bar moved to the inspector's Plan limits, one row per
+// subscription used this week, and its room went to 2nd Brain (owner,
+// 2026-12-01, translated: "agreed on every point").
+describe('the sidebar bottom', () => {
   const route = { onRoute: vi.fn(), loaded: true }
 
   const summary = {
@@ -259,58 +257,18 @@ describe('the Today line', () => {
     },
   } as unknown as Summary
 
-  // Owner, 2026-11-27: no figures for today, a clear plan bar instead.
-  it('with a plan window is that window alone: label, a wide bar, the percent', () => {
-    setup(mix(), [], { ...route, summary })
-    const line = screen.getByRole('region', { name: 'Today' })
-    expect(line.textContent).toBe('Weekly limit74%')
-    expect(line.querySelector('[data-today-spend]')).toBeNull()
-    expect(line.querySelector('[data-today-running]')).toBeNull()
-    expect(line.querySelector('[data-today-waiting]')).toBeNull()
-    // 74% of the week is past the amber line; the calmer 5-hour window is in the tooltip.
-    const w = line.querySelector<HTMLElement>('[data-today-window]')!
-    expect(w).toHaveAttribute('data-today-window', '7d')
-    expect(w.querySelector('.num')!.className).toContain('text-warn')
-    expect(w.title).toContain('5-hour window: 6% used')
-    expect(within(line).getByRole('meter', { name: 'Weekly window used' })).toHaveAttribute('aria-valuenow', '74')
-  })
-
-  it('without a plan window keeps spend, running and what waits in amber', () => {
-    const { props } = setup(mix(), [], { ...route, summary: { cost_usd: 19.99 } as unknown as Summary })
-    const line = screen.getByRole('region', { name: 'Today' })
-    expect(line.textContent).toBe('$19.99 today·4 running·1 waiting')
-    expect(line.querySelector('[data-today-waiting]')!.className).toContain('text-warn')
-    fireEvent.click(line.querySelector('[data-today-waiting]')!)
-    expect(props.onOpenInbox).toHaveBeenCalled()
-  })
-
-  it('draws the fuller window, the weekly one on a tie', () => {
-    const win = (label: string, pct: number) => ({ label, name: label, pct, stale: false, tone: 'accent' as const })
-    expect(lineWindow([win('5h', 90), win('7d', 30)])!.label).toBe('5h')
-    expect(lineWindow([win('5h', 40), win('7d', 40)])!.label).toBe('7d')
-    expect(lineWindow([])).toBeUndefined()
-  })
-
-  it('hides by its ×, stays hidden, and comes back from Settings or the ⋯ menu', () => {
-    setup(mix(), [], route)
-    fireEvent.click(screen.getByRole('button', { name: 'Hide the Today line' }))
-    expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
-    expect(localStorage.getItem(TODAY_SHOWN_KEY)).toBe('off')
-    // Hidden stays hidden on the next load.
-    cleanup()
-    setup(mix(), [], route)
-    expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
-    // Settings → Appearance's toggle (lib/todayCard) brings it back at once.
-    act(() => saveTodayCard({ hidden: false }))
-    expect(screen.getByRole('region', { name: 'Today' })).toBeInTheDocument()
-    // So does the ⋯ beside Chat and Project, which offers it only while hidden.
-    act(() => saveTodayCard({ hidden: true }))
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show the Today line' }))
-    expect(screen.getByRole('region', { name: 'Today' })).toBeInTheDocument()
-    expect(localStorage.getItem(TODAY_SHOWN_KEY)).toBe('on')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.queryByRole('menuitem', { name: 'Show the Today line' })).toBeNull()
+  it('has no Weekly limit line, with a plan window or without one: 2nd Brain sits on the footer', () => {
+    for (const sum of [summary, { cost_usd: 19.99 } as unknown as Summary]) {
+      setup(mix(), [], { ...route, summary: sum })
+      expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
+      expect(document.querySelector('[data-today-line]')).toBeNull()
+      expect(screen.queryByText(/Weekly limit/)).toBeNull()
+      expect(screen.queryByRole('meter', { name: /window used/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Hide the Today line' })).toBeNull()
+      // Nothing between 2nd Brain (or, while it has not drawn, the list) and the footer.
+      expect(document.querySelector('.app-sidebar-footer')!.previousElementSibling!.matches('[data-brain-sidebar], [data-sidebar-scroll]')).toBe(true)
+      cleanup()
+    }
   })
 
   // Owner, 2026-10-25: from a session tab he could not find how to share.

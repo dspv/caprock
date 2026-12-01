@@ -4,8 +4,10 @@
  * left; at the right the load group (this computer, the agent in front,
  * Caprock itself), then the terminal in front, a mark while Caprock
  * keeps the computer awake, the update, the plan and the version. Read-only.
- * The plan limits show only while the sidebar is closed: open, its Today
- * strip carries them, and the same figures twice on one screen read as two.
+ * The plan limits show only while the sidebar is closed. The sidebar's
+ * Today line carried them until 2026-12-01; now the inspector's Plan limits
+ * rows do (one per subscription used this week), and nothing in the
+ * sidebar replaced the line (owner, 2026-12-01).
  */
 import { useState } from 'react'
 import type { SessionSummary, Summary, UpdateStatus } from '@/lib/api'
@@ -34,7 +36,7 @@ export function StatusStrip({ summary, pane, session, front, version, figures = 
   /** The session whose tab is in front, shown or not: Free up memory never offers it. */
   front?: string
   version?: string
-  /** The plan limits; false while the sidebar shows them. */
+  /** The plan limits; false while the sidebar is open. */
   figures?: boolean
   /** Every session, for the resource popover's names; and how one's tab is brought forward. */
   sessions?: SessionSummary[]

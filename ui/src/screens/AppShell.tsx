@@ -2427,7 +2427,6 @@ export function AppShell() {
               onCloseTab={onCloseTab}
               onOpenLive={openLiveRow}
               onSelectProject={onOpenProjectView}
-              onOpenInbox={onOpenInbox}
               onNewAgent={onNewAgent}
               onNewShell={onNewShell}
               onQuickChat={onQuickChatNow}
@@ -2740,7 +2739,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* With the sidebar open its Today strip carries the plan windows and the day's spend, so the strip leaves them out. */}
+      {/* With the sidebar open the strip leaves the plan windows out (the inspector has them, one row per subscription); the day's spend is never here. */}
       {/* The GitHub star ask sits above the status strip, never over a
         * terminal; the share toast floats (lib/nudges.ts, one at a time). */}
       {/* How to move around, once, while tabs are open: a line in the flow

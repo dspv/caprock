@@ -9,8 +9,8 @@
  * - The actions block, a band of its own (.app-sidebar-actions): the brand
  *   and search, one prominent New agent (⇧⌘N), and one row of three equal
  *   small buttons — Chat (Quick chat, ⌥⌘N), Project (Add project, ⌘O) and
- *   ⋯ (New shell, Search, History, Share your week, and Show the Today
- *   line while it is hidden). The keys are the ones they always had.
+ *   ⋯ (New shell, Search, History, Share your week). The keys are the
+ *   ones they always had.
  * - Open · N: exactly the open tabs, in the strip's order, each with its
  *   project in grey under the title, its phase as a coloured chip
  *   (lib/phase.ts: working, needs you, idle, done, failed) and its ⌘ digit.
@@ -20,9 +20,11 @@
  *   before (ProjectRow). Settings → Appearance → Sidebar: Tabs lists the
  *   sessions running with no tab as one list here instead.
  * - Recently closed, one folded line (RecentlyClosed).
- * - Second Brain and the modules, then the Today line (TodayLine: spend,
- *   running, what waits, the fuller plan window; its × hides it), then the
- *   footer.
+ * - Second Brain and the modules, then the footer. The Today line that sat
+ *   between them (2026-11-05 to 2026-12-01: spend and running, or from
+ *   2026-11-27 the plan's Weekly limit bar alone) is gone: the plan limits
+ *   are the inspector's, one row per subscription used this week, and the
+ *   room went to 2nd Brain's graph (owner, 2026-12-01).
  *
  * The Projects | Tabs switch that sat beside the list's heading
  * (2026-10-14 to 2026-11-05) is gone: what it was for — the tabs in their
@@ -31,7 +33,7 @@
  * There is no separate Waiting on you block (owner, 2026-10-11, translated:
  * "not needed at all — everything is already visible in Projects"): what
  * waits says needs you on its Open row, or is marked on its own row under
- * its project, and the Today line's waiting count opens the first of them.
+ * its project, and the Jarvis row counts what waits.
  *
  * The projects are an accordion (owner, 2026-10-09: "which one is active,
  * which to pick, unclear", translated): under each unfolded project every
@@ -76,7 +78,7 @@
  * session row can be closed or hidden from its own ×.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { groupProjects, isBackgroundSession, OTHER_FOLDERS_ID, rowHidden, type HiddenProjects, type HiddenSessions, type InboxItem, type ProjectNode, type SidebarModel } from '@/lib/sidebar'
+import { groupProjects, isBackgroundSession, OTHER_FOLDERS_ID, rowHidden, type HiddenProjects, type HiddenSessions, type ProjectNode, type SidebarModel } from '@/lib/sidebar'
 import { leaves, namingLeaf, type Tab } from '@/lib/tabs'
 import { loadRecentlyClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
 import { RecentlyClosed } from './RecentlyClosed'
@@ -90,9 +92,6 @@ import { useNow } from '@/lib/useNow'
 import { FLAT_ORDER, flatRows, keepsProject, leadKey, ProjectRow, SessionList, type SidebarRow } from './ProjectRow'
 import { ProjectMenu, type ProjectMenuAt } from './ProjectMenu'
 import { MenuBox, MenuItem, MenuSeparator, type MenuAt } from './RowMenu'
-import { TodayLine } from './TodayLine'
-import { usePlan } from './PlanPicker'
-import { useTodayCard } from '@/lib/todayCard'
 import { ShareDialog, ShareGlyph } from './Share'
 import { createPortal } from 'react-dom'
 import { SidebarFooter } from './SidebarFooter'
@@ -101,7 +100,6 @@ import { MachineRows } from './MachineRows'
 import { BrainSidebar } from './BrainSidebar'
 import { JARVIS_KEY, keys, revealClass } from '@/lib/appkeys'
 import { loadRowOrders, ROW_ORDER_EVENT, saveRowOrder, type RowOrders } from '@/lib/rowOrder'
-import { askLanding } from '@/lib/screenPlace'
 
 /** Project ids hidden by hand, with when: this browser's. An older plain list of ids still reads. */
 export const HIDDEN_KEY = 'caprock.app.hidden-projects'
@@ -203,8 +201,6 @@ export interface SidebarProps {
   /** Opens, as a tab, a live session or shell of the current project that has none. */
   onOpenLive?: (s: SessionSummary, projectId: string) => void
   onSelectProject: (id: string) => void
-  /** Opens what waits on you: the Today strip's Waiting count opens the first. */
-  onOpenInbox: (item: InboxItem) => void
   onNewAgent: (projectId: string, cwd?: string) => void
   onNewShell: (projectId: string, cwd?: string) => void
   /** Starts a Claude session that needs no folder, in a tab (⌥⌘N). */
@@ -229,7 +225,7 @@ export interface SidebarProps {
   onJarvis?: () => void
   jarvisActive?: boolean
   onPalette: () => void
-  /** The day's summary, for the Today strip; absent until it answers. */
+  /** The day's summary, for what runs and waits; absent until it answers. */
   summary?: Summary
   /** The session list has answered once. */
   loaded?: boolean
@@ -273,8 +269,6 @@ export function Sidebar(props: SidebarProps) {
   const { model, activeProjectId } = props
   const [hidden, setHidden] = useState<HiddenProjects>(() => loadHiddenProjects())
   const [folds, setFolds] = useState<Set<string>>(() => loadIds(FOLDS_KEY))
-  const [todayCard, setTodayCard] = useTodayCard()
-  const [plan] = usePlan()
   const [hiddenSessions, setHiddenSessions] = useState<HiddenSessions>(() => loadHiddenSessions())
   // Hiding a row unlists it here and nowhere else: nothing is signalled, so
   // it is safe on a session another terminal started (rule 7).
@@ -519,9 +513,6 @@ export function Sidebar(props: SidebarProps) {
     )
   }
 
-  // The one that has waited longest: the Inbox's order (permission prompts first).
-  const firstWaiting = model.inbox.find((i) => !i.stale)
-
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const target = e.target as HTMLElement
     if (!target.matches('[data-nav-row]')) return
@@ -533,8 +524,7 @@ export function Sidebar(props: SidebarProps) {
     }
   }
 
-  // The ⋯ beside Chat and Project: what else lived up there, and the way
-  // back to the Today line once hidden.
+  // The ⋯ beside Chat and Project: what else lived up there.
   const [actionsAt, setActionsAt] = useState<MenuAt | null>(null)
   const [sharing, setSharing] = useState(false)
   const pickAction = (fn: () => void) => () => { setActionsAt(null); fn() }
@@ -621,7 +611,7 @@ export function Sidebar(props: SidebarProps) {
         * which shrinks its orb first (components/BrainSidebar.tsx). */}
       <div data-sidebar-scroll className="app-scroll min-h-0 flex-auto overflow-y-auto px-2 pb-4" onKeyDown={onKeyDown}>
         {/* Jarvis first: every agent on one screen, and acting on them from
-          * it (owner, 2026-11-15). Its waiting count is the Today line's. */}
+          * it (owner, 2026-11-15), with the count of what waits on you. */}
         {props.onJarvis && (
           <button
             type="button"
@@ -764,23 +754,11 @@ export function Sidebar(props: SidebarProps) {
 
       {/* 2nd Brain under the list (ADR-063), never in its scroll, so its
         * status line is never cut off by the footer; folds, remembers it.
-        * Its orb sparks for the sessions working now, from this model. */}
+        * Its orb sparks for the sessions working now, from this model. It
+        * sits right on the footer: the Weekly limit line that was between
+        * them moved to the inspector's Plan limits, every subscription used
+        * this week a row there (owner, 2026-12-01). */}
       {props.onRoute && <BrainSidebar onOpen={props.onRoute} working={today.working} />}
-
-      {/* Today as one thin line above the footer, with its × (mockup V1). */}
-      {props.onRoute && !todayCard.hidden && (
-        <TodayLine
-          today={today}
-          now={now}
-          loaded={props.loaded ?? true}
-          onSpend={() => props.onRoute!('#/cost')}
-          onWindows={() => { props.onRoute!('#/cost?section=limits'); askLanding() }}
-          onRunning={() => props.onRoute!('#/home')}
-          onWaiting={firstWaiting ? () => props.onOpenInbox(firstWaiting) : undefined}
-          onHide={() => setTodayCard({ hidden: true })}
-          plan={plan}
-        />
-      )}
 
       <SidebarFooter
         folded={folds.has('footer')}
@@ -804,12 +782,6 @@ export function Sidebar(props: SidebarProps) {
           <MenuItem icon={<SearchIcon size={14} />} label="Search…" hint={keys('⌘K')} onClick={pickAction(props.onPalette)} />
           {props.onRoute && <MenuItem icon={<ListIcon size={14} />} label="History" onClick={pickAction(() => props.onRoute!('#/history'))} />}
           <MenuItem icon={<ShareGlyph size={13} />} label="Share your week" onClick={pickAction(() => setSharing(true))} />
-          {props.onRoute && todayCard.hidden && (
-            <>
-              <MenuSeparator />
-              <MenuItem icon={<EyeIcon size={14} />} label="Show the Today line" onClick={pickAction(() => setTodayCard({ hidden: false }))} />
-            </>
-          )}
         </MenuBox>
       )}
       {sharing && createPortal(<ShareDialog onClose={() => setSharing(false)} />, document.body)}
