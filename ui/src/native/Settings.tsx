@@ -14,6 +14,10 @@ import { keepPairing, lockWanted, setLockWanted, wipePairing } from './keychain'
 import { lockKind, unlock, type LockKind } from './lock'
 import { DEMO_MACHINE_NAME } from './demo/index'
 import { reloadAt } from '@/lib/reloadat'
+import { clearLearned, learnedCount } from '@/lib/dictationLearn'
+
+/** Under Voice: what dictation learns, and where it stays (rule 4). */
+export const LEARNS_LINE = 'Dictation learns your project names and your corrections; nothing leaves the phone or your computer.'
 
 /** What a role lets this phone do, in the words of the mockup. */
 export function roleWords(role: string | undefined): string {
@@ -68,6 +72,7 @@ function Main({ demo, onClose, onVoice }: { demo: boolean; onClose: () => void; 
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [learned, setLearned] = useState(learnedCount)
 
   useEffect(() => {
     void lockKind().then(setLock)
@@ -131,7 +136,18 @@ function Main({ demo, onClose, onVoice }: { demo: boolean; onClose: () => void; 
             <span className="text-[14.5px] text-fg-muted">{langName(speechLang())} ›</span>
           </button>
         </li>
+        <li className={row} data-dictation-learned>
+          <span className="min-w-0 flex-1">
+            Learned words
+            <span className="mt-px block text-[12.5px] leading-tight text-fg-faint">{learned === 0 ? 'None yet' : `${learned} from your corrections`}</span>
+          </span>
+          <button type="button" disabled={learned === 0} onClick={() => { clearLearned(); setLearned(learnedCount()) }}
+            className="min-h-11 px-1 text-[14.5px] text-accent disabled:text-fg-faint">
+            Forget
+          </button>
+        </li>
       </ul>
+      <p className={foot}>{LEARNS_LINE}</p>
 
       <div className={label}>Security</div>
       <ul className={group}>

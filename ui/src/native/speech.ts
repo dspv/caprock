@@ -23,6 +23,8 @@ const MAX_EMPTY_RESTARTS = 3
 const FATAL = new Set(['not-allowed', 'audio-capture', 'on-device-unavailable', 'service-not-allowed'])
 /** How long stop() waits for the recogniser's own end before ending anyway. */
 const STOP_WAIT_MS = 3000
+/** The most phrases the recogniser is told to expect (Apple: about a hundred). */
+const MAX_PHRASES = 100
 
 /** The legacy recogniser, whose on-device mode streams partial results reliably. */
 const LEGACY = true
@@ -59,10 +61,19 @@ export function errorCode(message: string): string {
   return 'aborted-native'
 }
 
-export function startNativeDictation({ lang, onText, onEnd }: {
+/**
+ * Starts dictating. `vocabulary` is asked once, beside the permission
+ * checks, for the phrases the recogniser is told to expect
+ * (lib/dictationVocab): passed as contextualStrings, which the plugin hands
+ * to SFSpeechRecognitionRequest.contextualStrings on the legacy recogniser
+ * used here (and to SpeechAnalyzer's context on the newer one). A list that
+ * fails is none; it never stops the dictation.
+ */
+export function startNativeDictation({ lang, onText, onEnd, vocabulary }: {
   lang: string
   onText: (heard: string) => void
   onEnd: (error?: string) => void
+  vocabulary?: () => Promise<readonly string[]>
 }): Dictation {
   let committed = ''
   let current = ''
@@ -75,6 +86,8 @@ export function startNativeDictation({ lang, onText, onEnd }: {
   let lastAt = Date.now()
   let error: string | undefined
   const handles: PluginListenerHandle[] = []
+  let phrases: string[] = []
+  const phrasesP = (vocabulary ? vocabulary().then((v) => v.filter((p) => p.trim()).slice(0, MAX_PHRASES), () => []) : Promise.resolve([] as string[]))
 
   const finish = () => {
     if (ended) return
@@ -94,6 +107,7 @@ export function startNativeDictation({ lang, onText, onEnd }: {
         addPunctuation: true,
         useOnDeviceRecognition: true,
         preferLegacyRecognizer: LEGACY,
+        ...(phrases.length > 0 ? { contextualStrings: phrases } : {}),
       })
     } catch (e) {
       error = errorCode(e instanceof Error ? e.message : String(e))
@@ -110,6 +124,7 @@ export function startNativeDictation({ lang, onText, onEnd }: {
       error = 'on-device-unavailable'
       return finish()
     }
+    phrases = await phrasesP
     if (stopping) return finish()
     handles.push(
       await SpeechRecognition.addListener('partialResults', (e) => {
