@@ -260,6 +260,14 @@ already shipped were found by writing them (see
   nothing, and the order within a kind in a real temp repository: when git
   first added each file, a slug reused after a release by its newest
   addition, uncommitted files last by name. It runs git, so it runs on all three OSes.
+- **`scripts/test_rerun_no_runner.py`** (`make test-scripts`; skipped
+  without `bash` and `jq`) runs `scripts/rerun-no-runner.sh`, the decision of
+  `rerun-no-runner.yml` ([10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)),
+  against jobs-API answers recorded from real `master` runs in
+  `testdata/rerun-no-runner/`: macOS jobs with zero steps re-run; a job that
+  ran steps and failed, attempt 3, a Windows job with zero steps (rule 2),
+  a macOS job cancelled before it waited ten minutes, a green run and
+  unreadable JSON never re-run; two `--paginate` pages read as one list.
 - **`internal/daemon/workboard_test.go`** drives the board with the agent
   manager faked: a Caprock-started and a hand-started Claude Code session
   each get a running turn's range from the project's history; a permission
