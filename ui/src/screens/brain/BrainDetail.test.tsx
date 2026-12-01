@@ -38,4 +38,18 @@ describe('a memory, opened', () => {
     await waitFor(() => expect(m.unlink).toHaveBeenCalledWith(2, 1, 'supersedes'))
     expect(m.unlink).toHaveBeenCalledTimes(1)
   })
+
+  it('names the memory an open conflict is with, and its reason; the name opens it', async () => {
+    m.node.mockResolvedValue({
+      node: node({ conflicts: [{ id: 7, reason: 'monthly vs yearly billing', with: { id: 5, kind: 'decision', title: 'Bill yearly only', summary: '', created_at: 1 } }] }),
+      links: [],
+    })
+    const onSelect = vi.fn()
+    render(<BrainDetail id={1} onSelect={onSelect} onClose={() => {}} editable />)
+    await waitFor(() => expect(document.querySelector('[data-brain-detail-conflicts]')).not.toBeNull())
+    expect(screen.getByText('Conflicts with')).toBeTruthy()
+    expect(screen.getByText('monthly vs yearly billing')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Bill yearly only' }))
+    expect(onSelect).toHaveBeenCalledWith(5)
+  })
 })

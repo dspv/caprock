@@ -441,6 +441,10 @@ func (s *Server) handleBrainNode(w http.ResponseWriter, r *http.Request) {
 		s.brainErr(w, err)
 		return
 	}
+	if err := store.BrainNodeConflicts(r.Context(), s.d.Store.DB(), &n); err != nil {
+		s.fail(w, err)
+		return
+	}
 	links, err := store.BrainNeighbours(r.Context(), s.d.Store.DB(), id, 200)
 	if err != nil {
 		s.fail(w, err)

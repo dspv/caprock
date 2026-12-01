@@ -18,7 +18,9 @@
  *   - one status line (BrainStrip), its details folded under it; the
  *     backup's line (BrainBackupLine) under the header's tagline, since
  *     2026-11-30 here and no longer on the sidebar's card;
- *   - in the middle, **What your next session gets** (BrainNext): the
+ *   - in the middle, first **Conflicts** (BrainConflicts) while any is
+ *     open — two current decisions that say different things, each with
+ *     Keep A, Keep B and Dismiss — then **What your next session gets** (BrainNext): the
  *     memories a new session in a repository is handed, then **Recent
  *     memories** — search, a project, a span, the list;
  *   - on the side, the graph as a card (BrainGraphCard) that opens the
@@ -51,6 +53,7 @@ import { BrainStrip } from './BrainStrip'
 import { BrainSpend } from './BrainSpend'
 import { BrainSettings } from './BrainSettings'
 import { BrainNext, defaultProject } from './BrainNext'
+import { BrainConflicts } from './BrainConflicts'
 import { BrainGraphCard, BrainGraphDialog, type UnfoldFrom } from './BrainGraphCard'
 
 /** Text with the search's terms marked where they occur, in any case or accent. */
@@ -189,6 +192,7 @@ export function BrainScreen({ node }: { node?: number }) {
                 </div>
               ) : (
                 <>
+                  <BrainConflicts owner={owner} onSelect={select} now={now} />
                   <BrainNext projects={status?.projects ?? []} initial={initialProject} selected={selected} onSelect={select} handoff={auto?.handoff} />
 
                   <section ref={recent} className="grid min-w-0 grid-cols-1 gap-2 scroll-mt-3" aria-labelledby="brain-recent-title" data-brain-recent-memories>
@@ -250,6 +254,11 @@ export function BrainScreen({ node }: { node?: number }) {
                                 <span className="block truncate text-[13.5px] text-fg">{n.pinned && <span className="mr-1 text-accent" title="Pinned">●</span>}<Marked text={n.title} terms={graph.terms} /></span>
                                 {(topicsOf.get(n.id)?.length ?? 0) > 0 && (
                                   <span className="mt-0.5 block truncate text-[11.5px] text-fg-muted"><Marked text={topicsOf.get(n.id)!.map((t) => t.title).join(' · ')} terms={graph.terms} /></span>
+                                )}
+                                {(n.conflicts?.length ?? 0) > 0 && (
+                                  <span className="mt-0.5 block truncate text-[11.5px] text-warn" data-brain-row-conflict title={n.conflicts!.map((c) => c.reason).join('\n')}>
+                                    Conflicts with {n.conflicts!.map((c) => c.with.title).join(' · ')}
+                                  </span>
                                 )}
                               </span>
                               {n.source.project && <span className="hidden max-w-[140px] shrink-0 truncate text-[11.5px] text-fg-muted sm:inline">{n.source.project}</span>}

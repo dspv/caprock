@@ -243,6 +243,21 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 	if err := e.FindGaps(ctx); err != nil && ctx.Err() == nil {
 		e.log().Warn("second brain: finding the skipped spans failed", "component", "brain", "err", err)
 	}
+	n, err := e.wakeReads(ctx)
+	// The decisions this wake kept, and any kept by hand or on another
+	// computer since, against the project's current ones (conflicts.go): one
+	// call at most, after the reads, never counted among them.
+	if err == nil && ctx.Err() == nil {
+		if _, cerr := e.checkConflicts(ctx); cerr != nil && ctx.Err() == nil {
+			e.log().Warn("second brain: the conflict check failed", "component", "brain", "err", cerr)
+		}
+	}
+	return n, err
+}
+
+// wakeReads is a wake's reads: the sessions waiting, else the catch-up, the
+// re-tag and the names backfill, within the wake's Batch calls.
+func (e *Engine) wakeReads(ctx context.Context) (int, error) {
 	cands, err := e.candidates(ctx, 25)
 	if err != nil {
 		return 0, err
@@ -270,7 +285,7 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 		// so the loop always ends.
 		for {
 			if read >= e.batch() || ctx.Err() != nil || !e.Enabled() {
-				return read, nil
+				return read, nil //nolint:nilerr // a cancelled wake ends quietly, as it always has
 			}
 			if msg := e.capReached(ctx); msg != "" {
 				e.setError(msg)
