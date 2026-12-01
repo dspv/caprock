@@ -1,0 +1,3 @@
+-- callers: store.DeleteTelegramOutbox
+DELETE FROM telegram_outbox WHERE id = ?
+    SEARCH telegram_outbox USING INDEX sqlite_autoindex_telegram_outbox_1 (id=?)

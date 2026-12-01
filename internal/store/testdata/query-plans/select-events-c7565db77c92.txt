@@ -1,0 +1,4 @@
+-- callers: store.DaySpend
+SELECT COALESCE(SUM(cost_usd), 0), COUNT(DISTINCT sid) FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ? AND internal = 0
+    USE TEMP B-TREE FOR count(DISTINCT)
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)

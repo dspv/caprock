@@ -1,0 +1,3 @@
+-- callers: store.QueuedSessions
+SELECT DISTINCT session_id FROM queued_messages WHERE undelivered_at = 0 ORDER BY session_id
+    SCAN queued_messages USING INDEX idx_queued_messages_session

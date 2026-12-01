@@ -1,0 +1,5 @@
+-- callers: store.ToolDistribution
+SELECT COALESCE(tool,'?') AS t, SUM(CASE WHEN kind = 'tool.pre' THEN 1 ELSE 0 END) AS calls, COALESCE(SUM(tool_bytes), 0) AS bytes FROM events WHERE kind IN ('tool.pre','tool.post') AND tool != '' AND ts >= ? AND internal = 0 GROUP BY tool ORDER BY calls DESC LIMIT ?
+    SEARCH events USING COVERING INDEX idx_events_tool_dist (kind=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

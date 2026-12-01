@@ -1,0 +1,5 @@
+-- callers: store.EventsAfter
+SELECT id, ts, (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), source, kind, COALESCE(tool,''), (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), tokens_in, tokens_out, cache_read, cache_write, cost_usd, COALESCE(key,''), COALESCE(model,''), cache_write_1h, COALESCE(agent_id,'') FROM events e WHERE id > ? ORDER BY id ASC LIMIT ?
+    SEARCH e USING INTEGER PRIMARY KEY (rowid>?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

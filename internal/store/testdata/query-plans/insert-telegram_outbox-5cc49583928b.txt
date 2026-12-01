@@ -1,0 +1,2 @@
+-- callers: store.PutTelegramOutbox
+INSERT OR REPLACE INTO telegram_outbox (id, created_at, body) VALUES (?, ?, ?)

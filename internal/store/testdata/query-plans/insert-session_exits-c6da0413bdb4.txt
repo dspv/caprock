@@ -1,0 +1,2 @@
+-- callers: store.RecordExit
+INSERT INTO session_exits(session_id, code, ran_ms, early, tail, at, unexpected) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET code = excluded.code, ran_ms = excluded.ran_ms, early = excluded.early, tail = excluded.tail, at = excluded.at, unexpected = excluded.unexpected

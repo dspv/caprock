@@ -1,0 +1,2 @@
+-- callers: store.IncForcedContinue
+INSERT INTO forced_continues(session_id, task_id, count) VALUES(?, ?, 1) ON CONFLICT(session_id, task_id) DO UPDATE SET count = count + 1

@@ -1,0 +1,3 @@
+-- callers: store.ListHandled
+SELECT id, at, kind, session_id, project, text, reason, undo_kind, undo_session, undo_target FROM jarvis_handled WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?
+    SEARCH jarvis_handled USING INDEX idx_jarvis_handled_at (at>?)

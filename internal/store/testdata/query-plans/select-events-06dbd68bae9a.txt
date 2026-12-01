@@ -1,0 +1,3 @@
+-- callers: store.countBySession
+SELECT sid, COUNT(*) FROM events INDEXED BY idx_events_session_id GROUP BY sid
+    SCAN events USING COVERING INDEX idx_events_session_id

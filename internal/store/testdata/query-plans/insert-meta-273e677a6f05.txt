@@ -1,0 +1,2 @@
+-- callers: store.(*Store).applyZstd.func1
+INSERT INTO meta(k, v) VALUES(?, MAX(?, 0)) ON CONFLICT(k) DO UPDATE SET v = MAX(CAST(v AS INTEGER) + ?, 0)

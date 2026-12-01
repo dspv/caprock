@@ -1,0 +1,3 @@
+-- callers: store.TalksWith
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks WHERE person = ? AND state IN (?,?,?,?,?)
+    SEARCH talks USING INDEX idx_talks_person (person=? AND state=?)

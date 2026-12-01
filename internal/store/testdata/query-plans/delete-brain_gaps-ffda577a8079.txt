@@ -1,0 +1,3 @@
+-- callers: store.MeasureBrainGap
+DELETE FROM brain_gaps WHERE id = ?
+    SEARCH brain_gaps USING INTEGER PRIMARY KEY (rowid=?)

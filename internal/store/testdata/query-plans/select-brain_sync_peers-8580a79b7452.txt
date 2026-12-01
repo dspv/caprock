@@ -1,0 +1,4 @@
+-- callers: brainsync.HomeOf
+SELECT received_at, memories FROM brain_sync_peers WHERE machine = ? ORDER BY received_at DESC LIMIT 1
+    SCAN brain_sync_peers
+    USE TEMP B-TREE FOR ORDER BY

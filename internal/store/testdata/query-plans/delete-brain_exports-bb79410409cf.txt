@@ -1,0 +1,3 @@
+-- callers: store.DeleteBrainExport
+DELETE FROM brain_exports WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)

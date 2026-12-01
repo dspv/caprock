@@ -1,0 +1,3 @@
+-- callers: store.ListFolderLabels
+SELECT dir, label, updated_at FROM folder_labels ORDER BY dir
+    SCAN folder_labels USING INDEX sqlite_autoindex_folder_labels_1

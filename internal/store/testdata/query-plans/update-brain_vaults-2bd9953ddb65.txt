@@ -1,0 +1,3 @@
+-- callers: store.RecordBrainVaultScan
+UPDATE brain_vaults SET notes = ?, scan_ms = ?, error = '', scanned_at = ? WHERE id = ?
+    SEARCH brain_vaults USING INTEGER PRIMARY KEY (rowid=?)

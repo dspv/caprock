@@ -6,11 +6,12 @@
  * once, and then the row says what it is doing until GitHub shows it done
  * (lib/prforce progressStands). .ai/21-app.md § Session deck, The actions.
  */
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { api, type CIJob, type CIRun, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { ciTone, investigateMessage, keyStep } from './ci'
-import { PROGRESS_MAX_MS, branchWorktree, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
+import { PROGRESS_MAX_MS, branchWorktree, deliveryText, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
 import { sessionTitle } from './sidebar'
+import { sendFromApp } from './appSend'
 import { PipelineHostContext } from './pipelineHost'
 
 export type ForceKind = 'conflict' | 'ci' | 'rerun' | 'update'
@@ -171,12 +172,54 @@ export function usePRForce(o: PRForceOptions) {
     const text = investigateMessage({ pr: { number: p.number, title: live.title, url: live.url }, workflow: run?.name, job: failed, step: keyStep(failed)?.name, lines })
     return fresh && live.branch ? `${text}\nPush to the pull request's branch: git push origin HEAD:${live.branch}` : text
   }
+  // Never silent (owner, 2026-12-01): a confirmed action either says where
+  // it went — the row and a toast — or why it did not, in the row too.
+  const [failed, setFailed] = useState<Record<number, string>>({})
+  const failedOf = (n: number): string | undefined => failed[n]
+  const fail = (n: number, text: string) => {
+    setFailed((f) => ({ ...f, [n]: text }))
+    onToast?.(text)
+  }
+  // A fix queued for a busy session: its queue is asked every few seconds
+  // until the message went in, then the row says it was sent.
+  const pendingKey = Object.entries(progress).filter(([, g]) => g.pending !== undefined && g.to).map(([n, g]) => `${n}:${g.to}:${g.pending}`).join(',')
+  useEffect(() => {
+    if (!pendingKey) return
+    let stop = false
+    const check = async () => {
+      for (const item of pendingKey.split(',')) {
+        const [n, to, qid] = item.split(':')
+        const num = Number(n), id = Number(qid)
+        let q
+        try { q = await api.queue(to!) } catch { continue }
+        if (stop) return
+        const g = prProgress.get(`${sessionId}:${num}`)
+        if (!g || g.pending !== id) continue
+        if ((q.messages ?? []).some((m) => m.id === id)) continue
+        const name = g.name ?? 'the session'
+        if ((q.undelivered ?? []).some((m) => m.id === id)) {
+          setProgress(num, undefined)
+          fail(num, `Not delivered: ${name} ended before its turn did`)
+          continue
+        }
+        setProgress(num, { ...g, pending: undefined, text: deliveryText(true, name), at: Date.now() })
+        onToast?.(`#${num}: ${deliveryText(true, name)}`)
+      }
+    }
+    const t = window.setInterval(() => { void check() }, 3_000)
+    return () => { stop = true; window.clearInterval(t) }
+  }, [pendingKey, sessionId])
   const force = async (p: SessionPRLive, kind: ForceKind) => {
     setConfirm(undefined)
+    setFailed((f) => { if (!(p.number in f)) return f; const { [p.number]: _, ...rest } = f; return rest })
     const live = p.live
-    if (!live || forceWhy(p, kind)) return
-    setForcing(p.number)
     const label = FORCE_LABEL[kind]
+    const no = !live ? 'Only an open pull request.' : forceWhy(p, kind)
+    if (!live || no) {
+      fail(p.number, `${label}: ${no}`)
+      return
+    }
+    setForcing(p.number)
     try {
       if (kind === 'rerun') {
         const r = await api.sessionPRRerun(sessionId, p.number)
@@ -189,24 +232,28 @@ export function usePRForce(o: PRForceOptions) {
         const fresh = plan.mode === 'spawn' && !plan.wt
         const elsewhere = plan.mode === 'queue' && !!plan.to.git_branch && plan.to.git_branch !== live.branch
         const text = kind === 'conflict' ? fixConflictMessage(live, fresh, elsewhere) : await ciMessage(p, fresh)
-        let to: string | undefined
+        const base = { kind: 'agent' as const, at: Date.now(), head: live.head_sha, problem: kind, checks: live.checks.state }
         if (plan.mode === 'queue') {
-          const res = await api.queueSend(plan.to.session_id, text)
-          to = plan.to.session_id
-          onToast?.(`${res.sent ? 'Sent to' : 'Queued for'} ${sessionTitle(plan.to)}`)
+          const res = await sendFromApp(plan.to.session_id, text, `from CI · ${kind === 'conflict' ? 'Resolve conflict' : 'Fix CI'} on #${p.number}`)
+          const name = sessionTitle(plan.to)
+          // Typed in now, or waiting for the session's turn to end: the row
+          // says which, naming the session, until it went in.
+          const said = deliveryText(res.sent, name)
+          setProgress(p.number, { ...base, text: said, to: plan.to.session_id, name, pending: res.sent ? undefined : res.queued?.id })
+          onToast?.(`#${p.number}: ${said}`)
         } else {
           const req: SpawnRequest = plan.wt ? { cwd: plan.wt.path, prompt: text } : { cwd: root, worktree: fixWorktreeName(p.number), worktree_pr: p.number, prompt: text }
-          to = (await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)) || undefined
+          const to = (await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)) || undefined
+          setProgress(p.number, { ...base, text: 'agent fixing…', to, name: 'a new agent' })
           onToast?.(`Started an agent on #${p.number}`)
         }
-        setProgress(p.number, { kind: 'agent', text: 'agent fixing…', at: Date.now(), head: live.head_sha, problem: kind, checks: live.checks.state, to })
       }
       onDone()
     } catch (e) {
-      onToast?.(`${label}: ${forceErrText(e)}`)
+      fail(p.number, `${label}: ${forceErrText(e)}`)
     } finally {
       setForcing(undefined)
     }
   }
-  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, force, agentsOf }
+  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, force, agentsOf, failedOf }
 }

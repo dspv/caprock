@@ -1,0 +1,3 @@
+-- callers: store.PruneEventsBefore
+DELETE FROM events WHERE ts < ?
+    SEARCH events USING COVERING INDEX idx_events_ts (ts<?)

@@ -1,0 +1,6 @@
+-- callers: cursor.(*Ingester).pending
+SELECT COALESCE(model,''), COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cost_usd),0), COALESCE(SUM(json_extract(payload,'$.requests')),0) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND source = ? AND kind = 'turn.assistant' GROUP BY 1
+    SEARCH events USING INDEX idx_events_session_id (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    USE TEMP B-TREE FOR GROUP BY

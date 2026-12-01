@@ -1,0 +1,3 @@
+-- callers: store.CompactionStatsToInit
+SELECT event_id FROM compaction_stats WHERE pricing_version != ? ORDER BY at, event_id
+    SCAN compaction_stats USING INDEX idx_compaction_stats_at

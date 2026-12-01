@@ -1,0 +1,6 @@
+-- callers: store.scanEventParts
+SELECT sid, kind, internal, COALESCE(model,''), COALESCE(msg_id,''), COALESCE(touch_dir,''), COALESCE(inner_tool, tool, ''), COALESCE(tool,''), COALESCE(tool_bytes,0), tokens_in, tokens_out, cache_read, cache_write, cost_usd, ts FROM events INDEXED BY idx_events_attr_work WHERE sid IN (SELECT DISTINCT sid FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ?) AND ts >= ? ORDER BY sid, ts, id
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>?)
+    LIST SUBQUERY 1
+        SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)
+        USE TEMP B-TREE FOR DISTINCT

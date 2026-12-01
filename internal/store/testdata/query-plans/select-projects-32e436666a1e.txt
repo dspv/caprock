@@ -1,0 +1,3 @@
+-- callers: store.GetProjectByRoot
+SELECT id, root, name, kind, source, remote_url, default_branch, added_at, pinned, sort, defaults, COALESCE(archived_at, 0) FROM projects WHERE root = ?
+    SEARCH projects USING INDEX sqlite_autoindex_projects_1 (root=?)

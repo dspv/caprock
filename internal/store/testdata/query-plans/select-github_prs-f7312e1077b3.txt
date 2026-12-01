@@ -1,0 +1,3 @@
+-- callers: store.GitHubPRsIn
+SELECT COUNT(*) FROM github_prs WHERE repo = ?
+    SEARCH github_prs USING PRIMARY KEY (repo=?)

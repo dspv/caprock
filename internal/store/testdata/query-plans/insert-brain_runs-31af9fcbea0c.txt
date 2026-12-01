@@ -1,0 +1,5 @@
+-- callers: store.MarkBrainAutomation
+INSERT INTO brain_runs (session_id, status, error, started_at, finished_at) SELECT ?, 'skipped', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = ? AND a.status = 'skipped' AND a.error = 'automation')
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH a USING INDEX idx_brain_runs_session (session_id=?)

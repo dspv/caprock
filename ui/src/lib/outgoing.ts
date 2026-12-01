@@ -54,6 +54,8 @@ export interface Outgoing {
   typedId?: number
   /** When the daemon's list stopped carrying it, ms. */
   gone?: number
+  /** Where the app sent it from, when not this chat field: "from CI · Fix CI on #1203" (lib/appSend). */
+  origin?: string
   /** The daemon lists it as unrecorded: its turn ended and no record carries it. */
   unrecorded?: boolean
   /** Why it was not sent, for a failed one. */

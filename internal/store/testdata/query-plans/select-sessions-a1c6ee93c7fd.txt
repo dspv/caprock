@@ -1,0 +1,8 @@
+-- callers: store.scanToolPosts
+SELECT (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), COALESCE(e.key,''), COALESCE(e.tool,''), e.ts, COALESCE((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)->> '$.hook_event_name', ''), COALESCE(CAST((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)->> '$.is_error' AS INTEGER), 0), COALESCE((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)->> '$.cwd', ''), COALESCE(CAST((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)->> '$.duration_ms' AS INTEGER), 0), COALESCE((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input', ''), CASE WHEN e.tool = 'Bash' THEN COALESCE((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_response', '') ELSE '' END, COALESCE(CASE WHEN json_type((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.tool_response') = 'object' THEN CAST((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)->> '$.tool_response.interrupted' AS INTEGER) END, 0) FROM events e WHERE e.kind = 'tool.post' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) AND e.tool IN ('Bash','Edit','Write','MultiEdit') AND json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) ORDER BY e.ts, e.id
+    SEARCH e USING INDEX idx_events_kind_ts (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 2
+        SCAN sessions
+        CREATE BLOOM FILTER
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

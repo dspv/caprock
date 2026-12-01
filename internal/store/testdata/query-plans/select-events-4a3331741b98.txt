@@ -1,0 +1,4 @@
+-- callers: store.TrendWindows
+SELECT ts >= ?, COALESCE(model,''), COALESCE(SUM(cost_usd),0), COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cache_write_1h),0) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 GROUP BY 1, 2
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

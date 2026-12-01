@@ -1,0 +1,6 @@
+-- callers: store.readSubagentGroups
+SELECT agent_id, MIN(ts), MAX(ts), MAX(CASE WHEN kind = 'agent.stop' THEN ts ELSE 0 END), SUM(kind = 'tool.pre'), MAX(CASE WHEN kind = 'tool.pre' THEN ts ELSE 0 END) >= MAX(ts) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND ts >= ? AND agent_id IS NOT NULL AND agent_id <> '' GROUP BY agent_id
+    SEARCH events USING COVERING INDEX idx_events_agent_ts (sid=? AND ts>?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    USE TEMP B-TREE FOR GROUP BY

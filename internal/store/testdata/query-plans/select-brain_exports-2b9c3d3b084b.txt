@@ -1,0 +1,3 @@
+-- callers: store.GetBrainExport
+SELECT id, dir, subfolder, enabled, personal, written_at, memories, kept, error, created_at FROM brain_exports WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)

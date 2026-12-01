@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillTouch
+SELECT id, (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events WHERE kind = 'tool.pre' AND touch_dir IS NULL AND id > ? ORDER BY id LIMIT ?
+    SEARCH events USING INDEX idx_events_kind_id (kind=? AND id>?)

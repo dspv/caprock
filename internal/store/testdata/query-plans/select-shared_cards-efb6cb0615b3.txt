@@ -1,0 +1,3 @@
+-- callers: store.GetSharedCard
+SELECT id, url, image, delete_token, bytes, at FROM shared_cards WHERE id = ?
+    SEARCH shared_cards USING PRIMARY KEY (id=?)

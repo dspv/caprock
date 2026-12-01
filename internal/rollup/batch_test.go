@@ -343,44 +343,155 @@ func TestAHookIsNotDelayedByABackfill(t *testing.T) {
 	t.Logf("worst hook latency %v beside %d imported events, %d step-asides", worst, imported.Load(), stepAsides.Load())
 }
 
+// backfill runs importers that record batches back to back until the test
+// ends, as a first import of many transcripts does. It counts the batches
+// they commit and knows when one holds the write lock.
+type backfill struct {
+	commits atomic.Int64
+	open    atomic.Bool // a batch holds the write lock
+}
+
+func startBackfill(t *testing.T, r *Recorder, importers int) *backfill {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	bf := &backfill{}
+	var wg sync.WaitGroup
+	for g := 0; g < importers; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			b := r.Batch(ctx)
+			defer b.Abort()
+			for i := 0; ctx.Err() == nil; i++ {
+				if _, err := b.Record(ctx, batchTurn(fmt.Sprintf("backfill-%d", g), i), SessionInfo{Cwd: "/p"}); err != nil {
+					return
+				}
+				bf.open.Store(true)
+				if b.Due() {
+					bf.open.Store(false)
+					if _, _, err := b.Flush(); err != nil {
+						return
+					}
+					bf.commits.Add(1)
+				}
+			}
+		}(g)
+	}
+	t.Cleanup(func() {
+		cancel()
+		wg.Wait()
+	})
+	return bf
+}
+
+// write runs fn, another writer's transaction, once a batch holds the write
+// lock, so it has to wait for the import. It fails the test unless fn lands
+// by the import's second WriterWindow after it began to wait.
+//
+// The busy handler fn waits in sleeps up to 100 ms between tries, so a try
+// falls inside any WriterWindow it waits through and lands there: the first
+// window is the bound, and the second spares a try woken late on a loaded
+// runner. A writer the import shuts out sees windows pass until busy_timeout.
+//
+// What is proven is that ordering, not a wall-clock time. On windows-latest
+// one SQLite COMMIT took 5.9 s, and a probe's own write 2.2 s with the import
+// waiting behind it (runs 46648591267 and 46655772865, 2026-12-01): a bound in
+// seconds measured the CI disk, which stretches the batches and the windows
+// between them alike.
+func (bf *backfill) write(t *testing.T, r *Recorder, i int, fn func() error) (batches int64) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for !bf.open.Load() {
+		if time.Now().After(deadline) {
+			t.Fatalf("write %d: the import never opened a batch", i)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	commits, windows := bf.commits.Load(), r.windows.Load()
+	if err := fn(); err != nil {
+		t.Fatalf("write %d beside the import: %v", i, err)
+	}
+	if n := r.windows.Load() - windows; n > 2 {
+		t.Fatalf("write %d waited through %d writer windows of the import", i, n)
+	}
+	return bf.commits.Load() - commits
+}
+
+// Once the import has held the lock for WriterWindowEvery since the last
+// window, the next batch leaves at least a WriterWindow free; until then it
+// leaves its quarter. A batch whose BEGIN failed held nothing and leaves no
+// gap, however long ago the batch before it began.
+func TestBatchLeavesAWriterWindowOnceASecond(t *testing.T) {
+	r, _, path := fileRecorder(t)
+	ctx := context.Background()
+	b := r.Batch(ctx)
+	gapAfterFlush := func(i int) time.Duration {
+		t.Helper()
+		if _, err := b.Record(ctx, batchTurn("w", i), SessionInfo{Cwd: "/p"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := b.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		gap := time.Until(time.Unix(0, r.batchFreeAt.Load()))
+		r.batchFreeAt.Store(0) // the next batch begins at once
+		return gap
+	}
+
+	if gap := gapAfterFlush(0); gap >= WriterWindow || r.windows.Load() != 0 {
+		t.Fatalf("a short batch after none left %v, %d windows; want its quarter", gap, r.windows.Load())
+	}
+	r.windowEnd = time.Now().Add(-WriterWindowEvery)
+	if gap := gapAfterFlush(1); gap < WriterWindow-20*time.Millisecond || r.windows.Load() != 1 {
+		t.Fatalf("a batch a second after the last window left %v, %d windows; want %v, 1", gap, r.windows.Load(), WriterWindow)
+	}
+	if gap := gapAfterFlush(2); gap >= WriterWindow || r.windows.Load() != 1 {
+		t.Fatalf("the batch right after a window left %v, %d windows; want its quarter", gap, r.windows.Load())
+	}
+
+	holder, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	conn, err := holder.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	r.Store.DB().SetMaxOpenConns(1)
+	if _, err := r.Store.DB().ExecContext(ctx, `PRAGMA busy_timeout = 20`); err != nil {
+		t.Fatal(err)
+	}
+	b.began = time.Now().Add(-time.Hour) // the batch before began long ago
+	if _, err := b.Record(ctx, batchTurn("w", 3), SessionInfo{}); !store.IsBusy(err) {
+		t.Fatalf("record under a held lock: %v, want a busy error", err)
+	}
+	if gap := time.Until(time.Unix(0, r.batchFreeAt.Load())); gap > 0 {
+		t.Fatalf("a batch that never began left the lock free for %v", gap)
+	}
+	_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+}
+
 // A writer outside the recorder — a project added from the dashboard — still
 // gets the database during a long import. It waits in SQLite's busy handler,
 // not on the recorder's lock, so batches back to back must leave it gaps.
 func TestAnotherWriterLandsDuringABackfill(t *testing.T) {
 	r, _, _ := fileRecorder(t)
-	ctx, stop := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		b := r.Batch(ctx)
-		defer b.Abort()
-		for i := 0; ctx.Err() == nil; i++ {
-			if _, err := b.Record(ctx, batchTurn("backfill", i), SessionInfo{Cwd: "/p"}); err != nil {
-				return
-			}
-			if b.Due() {
-				if _, _, err := b.Flush(); err != nil {
-					return
-				}
-			}
-		}
-	}()
-	defer func() {
-		stop()
-		wg.Wait()
-	}()
-	time.Sleep(50 * time.Millisecond)
+	bf := startBackfill(t, r, 1)
+	worst := int64(0)
 	for i := 0; i < 10; i++ {
-		start := time.Now()
-		if _, err := r.Store.DB().ExecContext(context.Background(),
-			`INSERT INTO meta(k, v) VALUES(?, 'x') ON CONFLICT(k) DO UPDATE SET v = excluded.v`, fmt.Sprintf("probe-%d", i)); err != nil {
-			t.Fatalf("write %d beside the import: %v", i, err)
-		}
-		if d := time.Since(start); d > 2*time.Second {
-			t.Fatalf("write %d waited %v beside the import", i, d)
-		}
+		worst = max(worst, bf.write(t, r, i, func() error {
+			_, err := r.Store.DB().ExecContext(context.Background(),
+				`INSERT INTO meta(k, v) VALUES(?, 'x') ON CONFLICT(k) DO UPDATE SET v = excluded.v`, fmt.Sprintf("probe-%d", i))
+			return err
+		}))
 	}
+	t.Logf("at most %d batches committed while a write waited; %d batches, %d writer windows in all",
+		worst, bf.commits.Load(), r.windows.Load())
 }
 
 // A backfill reads many transcripts at once, one batch each. A batch already
@@ -391,54 +502,23 @@ func TestAnotherWriterLandsDuringABackfill(t *testing.T) {
 // 2026-10-19.
 func TestAnotherWriterLandsBesideManyBatches(t *testing.T) {
 	r, _, _ := fileRecorder(t)
-	ctx, stop := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	for g := 0; g < 6; g++ {
-		wg.Add(1)
-		go func(g int) {
-			defer wg.Done()
-			b := r.Batch(ctx)
-			defer b.Abort()
-			for i := 0; ctx.Err() == nil; i++ {
-				if _, err := b.Record(ctx, batchTurn(fmt.Sprintf("backfill-%d", g), i), SessionInfo{Cwd: "/p"}); err != nil {
-					return
-				}
-				if b.Due() {
-					if _, _, err := b.Flush(); err != nil {
-						return
+	bf := startBackfill(t, r, 6)
+	worst := int64(0)
+	for i := 0; i < 50; i++ {
+		worst = max(worst, bf.write(t, r, i, func() error {
+			return r.Store.WithTx(context.Background(), func(q store.Querier) error {
+				for j := 0; j < 3; j++ {
+					if _, err := q.ExecContext(context.Background(),
+						`INSERT INTO meta(k, v) VALUES(?, 'x') ON CONFLICT(k) DO UPDATE SET v = excluded.v`, fmt.Sprintf("probe-%d-%d", i, j)); err != nil {
+						return err
 					}
 				}
-			}
-		}(g)
+				return nil
+			})
+		}))
 	}
-	defer func() {
-		stop()
-		wg.Wait()
-	}()
-	time.Sleep(100 * time.Millisecond)
-	var worst time.Duration
-	for i := 0; i < 50; i++ {
-		start := time.Now()
-		err := r.Store.WithTx(context.Background(), func(q store.Querier) error {
-			for j := 0; j < 3; j++ {
-				if _, err := q.ExecContext(context.Background(),
-					`INSERT INTO meta(k, v) VALUES(?, 'x') ON CONFLICT(k) DO UPDATE SET v = excluded.v`, fmt.Sprintf("probe-%d-%d", i, j)); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatalf("write %d beside the import: %v", i, err)
-		}
-		if d := time.Since(start); d > worst {
-			worst = d
-		}
-	}
-	t.Logf("worst wait %v", worst)
-	if worst > time.Second {
-		t.Fatalf("a write waited %v beside the import", worst)
-	}
+	t.Logf("at most %d batches committed while a write waited; %d batches, %d writer windows in all",
+		worst, bf.commits.Load(), r.windows.Load())
 }
 
 // A reply read in one pass is a thinking line, stored with no text, and a

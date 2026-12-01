@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillBrainSearch
+SELECT id, title, summary, project, keywords FROM brain_nodes WHERE search = ''
+    SCAN brain_nodes

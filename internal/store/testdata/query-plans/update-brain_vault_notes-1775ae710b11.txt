@@ -1,0 +1,3 @@
+-- callers: store.UpdateBrainVaultNote
+UPDATE brain_vault_notes SET node_id = ?, title = ?, aliases = ?, keys = ?, links = ?, tags = ?, project = ?, excerpt = ?, mtime = ?, size = ? WHERE id = ?
+    SEARCH brain_vault_notes USING INTEGER PRIMARY KEY (rowid=?)

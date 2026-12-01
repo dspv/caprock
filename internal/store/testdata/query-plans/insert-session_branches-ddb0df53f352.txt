@@ -1,0 +1,2 @@
+-- callers: store.RecordPush
+INSERT INTO session_branches(session_id, branch, pushed_at) VALUES(?, ?, ?) ON CONFLICT(session_id, branch) DO UPDATE SET pushed_at = MAX(session_branches.pushed_at, excluded.pushed_at)

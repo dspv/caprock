@@ -1,0 +1,5 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_changes (node_id, uid, deleted, at) SELECT 0, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM brain_changes WHERE uid = ? AND deleted = 1)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH brain_changes USING COVERING INDEX idx_brain_changes_gone (uid=?)

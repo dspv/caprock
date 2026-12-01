@@ -1,0 +1,3 @@
+-- callers: store.SetAPIResume
+UPDATE sessions SET api_resume_state = ?, api_resume_tries = ?, api_resume_for = ?, api_resume_at = CASE WHEN ? > 0 THEN ? ELSE api_resume_at END WHERE session_id = ? AND api_error_at = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

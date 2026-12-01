@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ToolFieldsStep.func1
+DELETE FROM tool_fields WHERE event_id = ?
+    SEARCH tool_fields USING INTEGER PRIMARY KEY (rowid=?)

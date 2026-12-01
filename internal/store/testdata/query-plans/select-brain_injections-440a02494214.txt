@@ -1,0 +1,4 @@
+-- callers: store.BrainUseSince
+SELECT kind, COUNT(*), COUNT(used), COALESCE(SUM(used), 0), COALESCE(SUM(json_array_length(node_ids)), 0), COALESCE(SUM(json_array_length(used_ids)), 0) FROM brain_injections WHERE ts >= ? GROUP BY kind
+    SEARCH brain_injections USING INDEX idx_brain_injections_ts (ts>?)
+    USE TEMP B-TREE FOR GROUP BY

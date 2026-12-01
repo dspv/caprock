@@ -1,0 +1,4 @@
+-- callers: store.ClaudeSessionsAround
+SELECT session_id, COALESCE(cwd, '') FROM sessions WHERE agent = 'claude' AND COALESCE(started_at, 0) <= ? AND COALESCE(cwd, '') <> '' AND (status <> ? OR COALESCE(last_event_at, 0) >= ?) ORDER BY started_at DESC LIMIT 50
+    SEARCH sessions USING INDEX idx_sessions_agent (agent=?)
+    USE TEMP B-TREE FOR ORDER BY

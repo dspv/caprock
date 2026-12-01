@@ -1,0 +1,3 @@
+-- callers: team.folderLabels
+SELECT dir, label FROM folder_labels
+    SCAN folder_labels

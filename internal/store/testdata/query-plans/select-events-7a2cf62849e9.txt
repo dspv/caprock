@@ -1,0 +1,3 @@
+-- callers: store.PromptText
+SELECT (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events WHERE id = ? AND kind = 'turn.user'
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

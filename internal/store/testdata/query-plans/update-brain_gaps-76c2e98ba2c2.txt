@@ -1,0 +1,3 @@
+-- callers: store.AdvanceBrainGap
+UPDATE brain_gaps SET cursor = ?, reads_done = reads_done + 1, attempts = 0, error = '', status = CASE WHEN ? >= to_event_id THEN 'done' ELSE status END, reads_total = CASE WHEN ? >= to_event_id THEN reads_done + 1 ELSE reads_total END, updated_at = ? WHERE id = ?
+    SEARCH brain_gaps USING INTEGER PRIMARY KEY (rowid=?)

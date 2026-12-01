@@ -1,0 +1,3 @@
+-- callers: store.CountBrainUntagged
+SELECT COUNT(*) FROM brain_nodes WHERE id > ? AND kind IN ('idea','decision','finding','question') AND keywords = ''
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid>?)

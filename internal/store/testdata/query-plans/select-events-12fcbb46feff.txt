@@ -1,0 +1,5 @@
+-- callers: store.describeSubagents
+SELECT (CASE WHEN json_valid(payload) THEN json_extract(payload, '$.tool_response.agentId') END), (CASE WHEN json_valid(payload) THEN json_extract(payload, '$.tool_response.description') END) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'tool.post' AND tool IN ('Agent', 'Task') AND (CASE WHEN json_valid(payload) THEN json_extract(payload, '$.tool_response.agentId') END) IN (?)
+    SEARCH events USING INDEX idx_events_tool_post (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

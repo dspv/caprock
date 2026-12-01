@@ -12,8 +12,9 @@
  * reading has reopened: it says so, never 0% or 100%, because what is used
  * now is not known until a session on it reports again.
  *
- * Information only (ADR-048): nothing here picks or switches a subscription.
- * Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
+ * The rows pick nothing themselves (ADR-048): another Claude Code sign-in's
+ * row offers *Continue here →*, a move of the conversation to it the user
+ * confirms (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
  * count) and, before that answers or on a daemon without it, the windows the
  * inspector already reads for the session in front.
  */

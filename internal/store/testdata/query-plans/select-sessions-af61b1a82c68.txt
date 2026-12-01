@@ -1,0 +1,5 @@
+-- callers: store.PushToolPosts
+SELECT sid_, ts, p FROM ( SELECT id, (SELECT session_id FROM sessions WHERE sessions.sid = events.sid) AS sid_, ts, (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) AS p FROM events WHERE kind = 'tool.post' AND tool = 'Bash') WHERE p LIKE '%"gitOperation":%' AND p LIKE '%"push":{%' ORDER BY id
+    SEARCH events USING INDEX idx_events_kind_id (kind=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

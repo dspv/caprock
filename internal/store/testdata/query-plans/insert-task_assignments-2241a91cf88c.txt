@@ -1,0 +1,5 @@
+-- callers: store.OpenAssignment
+INSERT INTO task_assignments(task_id, session_id, from_ts) SELECT ?, ?, ? WHERE NOT EXISTS ( SELECT 1 FROM task_assignments WHERE task_id = ? AND session_id = ? AND to_ts IS NULL )
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH task_assignments USING INDEX sqlite_autoindex_task_assignments_1 (task_id=? AND session_id=?)

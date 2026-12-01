@@ -1,0 +1,3 @@
+-- callers: store.MarkUndelivered
+UPDATE queued_messages SET undelivered_at = ? WHERE session_id = ? AND undelivered_at = 0
+    SEARCH queued_messages USING INDEX idx_queued_messages_session (session_id=?)

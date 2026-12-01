@@ -3,6 +3,8 @@ package store
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,9 +17,12 @@ import (
 )
 
 const (
-	plansGolden = "testdata/query-plans.txt"
+	// plansDir holds one file per statement, named by planFile, so two pull
+	// requests that each add a query add two files and never touch the same
+	// one (a single file broke three PRs on 2026-12-01).
+	plansDir = "testdata/query-plans"
 	// envPlansFrom names the directory a `go test ./...` run recorded into
-	// (EnvPlanLog); envPlansUpdate rewrites the golden file from it.
+	// (EnvPlanLog); envPlansUpdate rewrites the golden files from it.
 	envPlansFrom   = "CAPROCK_PLANS_FROM"
 	envPlansUpdate = "CAPROCK_PLANS_UPDATE"
 )
@@ -31,8 +36,8 @@ var scanAllowed = map[string]string{
 	"store.countBySession": "the first count, then kept per session by EventCounter",
 }
 
-// Every statement the test suite runs outside test files keeps the plan in
-// testdata/query-plans.txt, and none reads all of events unless scanAllowed
+// Every statement the test suite runs outside test files keeps its plan in
+// its own file under testdata/query-plans/, and none reads all of events unless scanAllowed
 // says why. With no ANALYZE statistics, SQLite plans the same on an empty
 // database as on a user's, so a lost index shows here (#675, #676).
 func TestQueryPlans(t *testing.T) {
@@ -70,38 +75,143 @@ func TestQueryPlans(t *testing.T) {
 		}
 	}
 
-	var b strings.Builder
-	b.WriteString("# Written by `make plans`: each statement `go test ./...` runs outside test\n" +
-		"# files, its callers, and its plan on an empty database at the latest schema.\n")
+	got := map[string]string{} // file name -> contents
+	queryOf := map[string]string{}
 	for _, s := range stmts {
+		name := planFile(s.query)
+		if other, ok := queryOf[name]; ok {
+			t.Fatalf("two statements share the plan file %s; lengthen planFile's hash:\n  %s\n  %s", name, other, s.query)
+		}
+		queryOf[name] = s.query
 		plan, err := explain(ctx, st, s)
-		fmt.Fprintf(&b, "\n## %s\n%s\n", strings.Join(s.callers, ", "), s.query)
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s%s\n%s\n", callersPrefix, strings.Join(s.callers, ", "), s.query)
 		if err != nil {
 			fmt.Fprintf(&b, "    (not explained: %v)\n", err)
-			continue
+		} else {
+			b.WriteString(plan)
 		}
-		b.WriteString(plan)
+		got[name] = b.String()
 		for _, line := range strings.Split(plan, "\n") {
 			if scansEvents(strings.TrimSpace(line), s.query) && !slices.ContainsFunc(s.callers, isScanAllowed) {
 				t.Errorf("reads every row of events: %s\n  %s\n  called from %s", strings.TrimSpace(line), s.query, strings.Join(s.callers, ", "))
 			}
 		}
 	}
-	got := b.String()
 
+	have, err := readPlanFiles(plansDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if os.Getenv(envPlansUpdate) != "" {
-		if err := os.WriteFile(plansGolden, []byte(got), 0o644); err != nil {
+		if err := writePlanFiles(plansDir, got, have); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	want, err := os.ReadFile(plansGolden)
-	if err != nil {
-		t.Fatal(err)
+	for _, d := range planDiff(have, got) {
+		t.Error(d)
 	}
-	if d := planDiff(string(want), got); d != "" {
-		t.Errorf("query plans differ from %s; check them and run `make plans` to update it:\n%s", plansGolden, d)
+}
+
+// callersPrefix starts a plan file's first line, which names the callers. It
+// is kept current by `make plans` but not compared: a new caller of the same
+// statement moves no plan.
+const callersPrefix = "-- callers: "
+
+// planFile names a statement's golden file: its verb and first table, for a
+// reader, and a hash of the whole statement, so the name stays put whoever
+// calls it and two statements never share one.
+func planFile(query string) string {
+	verb, _, _ := strings.Cut(query, " ")
+	parts := []string{strings.ToLower(nonWord.ReplaceAllString(verb, ""))}
+	if m := planTable.FindStringSubmatch(query); m != nil {
+		parts = append(parts, strings.ToLower(m[1]))
 	}
+	sum := sha256.Sum256([]byte(query))
+	parts = append(parts, hex.EncodeToString(sum[:])[:12])
+	return strings.Join(parts, "-") + ".txt"
+}
+
+var (
+	planTable = regexp.MustCompile(`(?i)\b(?:FROM|INTO|UPDATE)\s+([a-z_][a-z0-9_]*)`)
+	nonWord   = regexp.MustCompile(`[^A-Za-z]`)
+)
+
+// readPlanFiles reads every golden file in dir, by name.
+func readPlanFiles(dir string) (map[string]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".txt" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		// A Windows checkout may turn the newlines into CRLF.
+		out[e.Name()] = strings.ReplaceAll(string(b), "\r\n", "\n")
+	}
+	return out, nil
+}
+
+// writePlanFiles writes each file whose contents changed and deletes each one
+// no statement names any more.
+func writePlanFiles(dir string, got, have map[string]string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, body := range got {
+		if have[name] == body {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			return err
+		}
+	}
+	for name := range have {
+		if _, ok := got[name]; !ok {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// planDiff names each statement whose plan changed, has no golden file yet,
+// or whose golden file no statement matches any more. The callers line is
+// not compared.
+func planDiff(have, got map[string]string) []string {
+	var out []string
+	for name, g := range got {
+		h, ok := have[name]
+		switch {
+		case !ok:
+			out = append(out, fmt.Sprintf("%s/%s is missing for a statement the tests run; run `make plans` and commit it:\n%s", plansDir, name, g))
+		case planBody(h) != planBody(g):
+			out = append(out, fmt.Sprintf("%s/%s: the plan changed; check it and run `make plans` to update it\n  was:\n%s  now:\n%s", plansDir, name, planBody(h), planBody(g)))
+		}
+	}
+	for name := range have {
+		if _, ok := got[name]; !ok {
+			out = append(out, fmt.Sprintf("%s/%s matches no statement the tests run; run `make plans` to delete it", plansDir, name))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// planBody is a plan file without its callers line: the statement and its plan.
+func planBody(s string) string {
+	if strings.HasPrefix(s, callersPrefix) {
+		_, s, _ = strings.Cut(s, "\n")
+	}
+	return strings.TrimRight(s, "\n") + "\n"
 }
 
 type plannedQuery struct {
@@ -258,41 +368,3 @@ var sqlKeyword = map[string]bool{
 }
 
 func isScanAllowed(caller string) bool { _, ok := scanAllowed[caller]; return ok }
-
-// planDiff names each statement whose plan changed, appeared or went away.
-func planDiff(want, got string) string {
-	w, g := planBlocks(want), planBlocks(got)
-	var out []string
-	for q, gp := range g {
-		switch wp, ok := w[q]; {
-		case !ok:
-			out = append(out, "+ "+q+"\n"+gp)
-		case wp != gp:
-			out = append(out, "~ "+q+"\n  was:\n"+wp+"  now:\n"+gp)
-		}
-	}
-	for q := range w {
-		if _, ok := g[q]; !ok {
-			out = append(out, "- "+q)
-		}
-	}
-	sort.Strings(out)
-	return strings.Join(out, "\n")
-}
-
-// planBlocks maps each statement in a plans file to its plan lines.
-func planBlocks(s string) map[string]string {
-	m := map[string]string{}
-	for _, block := range strings.Split(s, "\n## ")[1:] {
-		lines := strings.SplitN(block, "\n", 3)
-		if len(lines) < 2 {
-			continue
-		}
-		plan := ""
-		if len(lines) == 3 {
-			plan = lines[2]
-		}
-		m[lines[1]] = strings.TrimRight(plan, "\n") + "\n"
-	}
-	return m
-}

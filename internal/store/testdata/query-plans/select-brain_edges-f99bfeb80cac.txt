@@ -1,0 +1,11 @@
+-- callers: store.BrainNeighbours
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type, l.kind, l.out, l.weight FROM ( SELECT dst AS other, kind, 1 AS out, weight FROM brain_edges WHERE src = ? UNION ALL SELECT src AS other, kind, 0 AS out, weight FROM brain_edges WHERE dst = ? ) l JOIN brain_nodes n ON n.id = l.other ORDER BY l.weight DESC, n.created_at DESC LIMIT ?
+    MERGE (UNION ALL)
+        LEFT
+            SEARCH brain_edges USING PRIMARY KEY (src=?)
+            SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+            USE TEMP B-TREE FOR ORDER BY
+        RIGHT
+            SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+            SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+            USE TEMP B-TREE FOR ORDER BY

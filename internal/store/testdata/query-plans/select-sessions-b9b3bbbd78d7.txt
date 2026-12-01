@@ -1,0 +1,3 @@
+-- callers: store.SessionRanIn
+SELECT 1 FROM sessions WHERE cwd = ? LIMIT 1
+    SCAN sessions

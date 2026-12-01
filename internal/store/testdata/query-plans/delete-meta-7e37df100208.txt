@@ -1,0 +1,3 @@
+-- callers: store.endMove
+DELETE FROM meta WHERE k IN ('events_move_total', 'events_moved')
+    SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

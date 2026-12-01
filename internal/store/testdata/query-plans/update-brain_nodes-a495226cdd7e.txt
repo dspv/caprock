@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+UPDATE brain_nodes SET uid = ?, origin = ?, created_at = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

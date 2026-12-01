@@ -1,0 +1,3 @@
+-- callers: cursor.fix
+UPDATE events SET payload = json_set((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.user_decision', ?), model = ?, tool = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

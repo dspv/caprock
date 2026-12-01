@@ -1,0 +1,3 @@
+-- callers: store.UpdateBrainNode
+SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND id != ?
+    SCAN brain_nodes

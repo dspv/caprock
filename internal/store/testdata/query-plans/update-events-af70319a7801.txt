@@ -1,0 +1,3 @@
+-- callers: rollup.(*Recorder).RepairForkedTurns.func1
+UPDATE events SET tokens_in = 0, tokens_out = 0, cache_read = 0, cache_write = 0, cache_write_1h = NULL, cost_usd = 0 WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

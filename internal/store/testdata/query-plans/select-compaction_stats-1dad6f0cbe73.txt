@@ -1,0 +1,3 @@
+-- callers: store.CompactionTotalsBetween
+SELECT est_cost_usd, est_saved_usd, turns_after FROM compaction_stats WHERE at >= ? AND at < ? ORDER BY at
+    SEARCH compaction_stats USING INDEX idx_compaction_stats_at (at>? AND at<?)

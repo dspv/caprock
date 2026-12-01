@@ -1,0 +1,3 @@
+-- callers: store.BrainCostSince
+SELECT COALESCE(SUM(cost_usd), 0) FROM brain_runs WHERE finished_at >= ?
+    SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)

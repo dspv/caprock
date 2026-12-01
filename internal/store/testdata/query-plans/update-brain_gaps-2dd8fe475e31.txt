@@ -1,0 +1,3 @@
+-- callers: store.MeasureBrainGap
+UPDATE brain_gaps SET to_event_id = ?, reads_total = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_gaps USING INTEGER PRIMARY KEY (rowid=?)

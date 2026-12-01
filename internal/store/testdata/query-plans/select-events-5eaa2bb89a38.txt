@@ -1,0 +1,5 @@
+-- callers: store.backgroundCallRows
+SELECT e.ts, e.tool, json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_response.backgroundTaskId', '$.tool_response.isAsync', '$.tool_response.agentId', '$.tool_response.taskId', '$.tool_response.resumedAgentId', '$.tool_input.task_id', '$.tool_input.shell_id', '$.tool_input.description', '$.tool_input.command') FROM events e INDEXED BY idx_events_attr_work WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.kind = 'tool.post' AND e.source = 'hook' AND e.tool IN ('Bash', 'Agent', 'Task', 'Monitor', 'SendMessage', 'TaskStop', 'KillShell') AND COALESCE(e.agent_id, '') = '' ORDER BY e.ts, e.id
+    SEARCH e USING INDEX idx_events_attr_work (sid=? AND ts>?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -64,7 +64,7 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(rows).toHaveCount(3)
   expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-plan-row')))).toEqual(['claude:default', 'claude:zen', 'codex:default'])
   await expect(rows.first()).toHaveAttribute('data-current', 'true')
-  await expect(rows.first()).toContainText('this session')
+  await expect(rows.first().locator('[data-plan-now]')).toHaveText('now')
   await expect(rows.first().locator('[data-plan-left]')).toHaveText('62%')
   // Zen's tighter window has 34% left: amber.
   await expect(rows.nth(1).locator('[data-plan-left]')).toHaveText('34%')

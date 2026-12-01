@@ -1,0 +1,4 @@
+-- callers: store.ProjectActivityByDir
+SELECT COALESCE(NULLIF(repo_root,''), cwd) AS d, COUNT(*), SUM(CASE WHEN status != 'ended' THEN 1 ELSE 0 END), COALESCE(MAX(last_event_at), 0) FROM sessions WHERE COALESCE(NULLIF(repo_root,''), cwd, '') != '' GROUP BY d
+    SCAN sessions
+    USE TEMP B-TREE FOR GROUP BY

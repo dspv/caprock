@@ -1,0 +1,2 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = excluded.weight WHERE excluded.weight > brain_edges.weight

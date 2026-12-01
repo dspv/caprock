@@ -1,0 +1,7 @@
+-- callers: store.BrainMCPSessionsSince
+SELECT COALESCE(NULLIF(s.agent, ''), 'claude') AS a, COUNT(DISTINCT e.sid) FROM events e JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.tool LIKE '%caprock%' AND e.internal = 0 GROUP BY a ORDER BY 2 DESC, a
+    SEARCH e USING INDEX idx_events_kind_ts (kind=? AND ts>?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR count(DISTINCT)
+    USE TEMP B-TREE FOR ORDER BY

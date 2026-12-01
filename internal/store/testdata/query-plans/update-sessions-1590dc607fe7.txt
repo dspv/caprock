@@ -1,0 +1,7 @@
+-- callers: deepseek.repairTimes
+UPDATE sessions SET last_event_at = (SELECT MAX(ts) FROM events WHERE sid = sessions.sid) WHERE session_id = ?1 AND last_event_at = ?2 AND EXISTS (SELECT 1 FROM events WHERE sid = sessions.sid)
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH events USING COVERING INDEX idx_events_session_id (sid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH events USING COVERING INDEX idx_events_session_ts (sid=?)

@@ -1,0 +1,5 @@
+-- callers: store.SnapshotBrain
+SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e JOIN brain_nodes a ON a.id = e.src JOIN brain_nodes b ON b.id = e.dst WHERE a.vault_id IS NULL AND a.kind != 'note' AND b.vault_id IS NULL AND b.kind != 'note' ORDER BY e.src, e.dst, e.kind
+    SCAN e
+    SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH b USING INTEGER PRIMARY KEY (rowid=?)

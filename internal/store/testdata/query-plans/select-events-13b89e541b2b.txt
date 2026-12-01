@@ -1,0 +1,7 @@
+-- callers: store.sampleCompression
+SELECT (SELECT MIN(id) FROM events), (SELECT MAX(id) FROM events)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH events
+    SCALAR SUBQUERY 2
+        SEARCH events

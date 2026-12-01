@@ -1,0 +1,9 @@
+-- callers: rollup.(*Recorder).RepairSessionModels.func1
+WITH ranked AS ( SELECT e.sid, e.model, ROW_NUMBER() OVER (PARTITION BY e.sid ORDER BY e.ts DESC, e.id DESC) AS rn FROM events e WHERE e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.model, '') != '' AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 ) UPDATE sessions SET model = ranked.model FROM ranked WHERE ranked.sid = sessions.sid AND ranked.rn = 1 AND COALESCE(sessions.model, '') != ranked.model
+    MATERIALIZE ranked
+        CO-ROUTINE (subquery-3)
+            SEARCH e USING INDEX idx_events_kind_id (kind=?)
+            USE TEMP B-TREE FOR ORDER BY
+        SCAN (subquery-3)
+    SCAN ranked
+    SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

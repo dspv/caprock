@@ -1,0 +1,3 @@
+-- callers: store.SetAttemptTotal
+UPDATE attempts SET total = ? WHERE group_id = ?
+    SEARCH attempts USING INDEX idx_attempts_group (group_id=?)

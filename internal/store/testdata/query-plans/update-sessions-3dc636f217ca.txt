@@ -1,0 +1,5 @@
+-- callers: deepseek.repairTimes
+UPDATE sessions SET worked_at = COALESCE((SELECT MAX(ts) FROM events WHERE sid = sessions.sid AND kind IN ('turn.user','turn.assistant','tool.pre','tool.post')), 0) WHERE session_id = ?1 AND worked_at = ?2
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH events USING COVERING INDEX idx_events_attr_work (sid=?)

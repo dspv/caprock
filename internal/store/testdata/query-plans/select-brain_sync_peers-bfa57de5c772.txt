@@ -1,0 +1,3 @@
+-- callers: store.GetBrainSyncPeer
+SELECT name, machine, received, received_at, memories FROM brain_sync_peers WHERE peer = ?
+    SEARCH brain_sync_peers USING INDEX sqlite_autoindex_brain_sync_peers_1 (peer=?)

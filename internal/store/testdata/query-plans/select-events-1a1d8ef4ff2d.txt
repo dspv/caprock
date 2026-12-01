@@ -1,0 +1,7 @@
+-- callers: store.LastContextReading
+SELECT e.ts, COALESCE(e.model, json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.model'), ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.context_tokens'), 0), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.context_window'), 0), json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.context_pct') FROM (SELECT * FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) ORDER BY ts DESC, id DESC LIMIT ?) e WHERE e.kind IN ('turn.user','turn.assistant') AND COALESCE(e.agent_id,'') = '' AND (json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.context_tokens') > 0 OR json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.context_pct') IS NOT NULL) ORDER BY e.ts DESC, e.id DESC LIMIT 1
+    CO-ROUTINE e
+        SEARCH events USING INDEX idx_events_session_ts (sid=?)
+        SCALAR SUBQUERY 1
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCAN e

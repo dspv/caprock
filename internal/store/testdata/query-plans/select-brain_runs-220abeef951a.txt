@@ -1,0 +1,6 @@
+-- callers: store.BrainLiveSpendMax
+SELECT COALESCE(MAX(t), 0), COALESCE(MAX(c), 0) FROM ( SELECT (? - finished_at) / ? AS b, SUM(tokens_in + tokens_out) AS t, SUM(no_usage = 1 AND status != 'skipped') AS c FROM brain_runs WHERE finished_at > ? AND session_id NOT IN (?, ?) GROUP BY b)
+    CO-ROUTINE (subquery-1)
+        SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)
+        USE TEMP B-TREE FOR GROUP BY
+    SCAN (subquery-1)

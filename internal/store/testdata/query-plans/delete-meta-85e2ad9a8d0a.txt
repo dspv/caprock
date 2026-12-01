@@ -1,0 +1,3 @@
+-- callers: daemon.(*Daemon).zstdFinished, store.(*Store).backup
+DELETE FROM meta WHERE k = ?
+    SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

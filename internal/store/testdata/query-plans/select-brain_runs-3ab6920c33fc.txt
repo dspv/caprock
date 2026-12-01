@@ -1,0 +1,18 @@
+-- callers: store.BrainCandidatesBefore
+SELECT session_id, project, cwd, repo_root, last_event_at, cursor, max_id, ended FROM ( SELECT s.session_id, COALESCE(s.project, '') AS project, COALESCE(s.cwd, '') AS cwd, COALESCE(s.repo_root, '') AS repo_root, COALESCE(s.last_event_at, 0) AS last_event_at, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.status != 'failed' AND r.gap_id IS NULL AND r.held = 0), 0) AS cursor, COALESCE((SELECT MAX(e.id) FROM events e WHERE e.sid = s.sid), 0) AS max_id, s.status = 'ended' AS ended, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.held = 1), 0) AS held FROM sessions s WHERE COALESCE(s.last_event_at, 0) >= ? AND COALESCE(s.last_event_at, 0) < ? AND (s.status = 'ended' OR COALESCE(s.last_event_at, 0) < ?) AND NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = s.session_id AND a.status = 'skipped' AND (a.error = 'automation' OR a.error LIKE 'root or home:%')) ) WHERE max_id > cursor AND (ended OR max_id > held) ORDER BY last_event_at DESC LIMIT ?
+    SCAN s
+    CORRELATED SCALAR SUBQUERY 4
+        SEARCH a USING INDEX idx_brain_runs_session (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING COVERING INDEX idx_events_session_id (sid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH r USING INDEX idx_brain_runs_session (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING COVERING INDEX idx_events_session_id (sid=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH r USING INDEX idx_brain_runs_session (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH r USING INDEX idx_brain_runs_session (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING COVERING INDEX idx_events_session_id (sid=?)
+    USE TEMP B-TREE FOR ORDER BY

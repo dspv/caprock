@@ -1,0 +1,3 @@
+-- callers: store.SetBrainRunNodes
+UPDATE brain_runs SET nodes = ? WHERE id = ?
+    SEARCH brain_runs USING INTEGER PRIMARY KEY (rowid=?)

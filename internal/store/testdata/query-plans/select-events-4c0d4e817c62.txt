@@ -1,0 +1,6 @@
+-- callers: store.SessionNotes
+SELECT e.id, se.session_id, COALESCE(se.project,''), e.ts, COALESCE(e.model,''), COALESCE(json_extract(e.payload, '$.text'), '') FROM events e LEFT JOIN sessions se ON se.sid = e.sid WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND +e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND COALESCE(json_extract(e.payload, '$.text'), '') != '' ORDER BY e.id DESC LIMIT ?
+    SEARCH e USING INDEX idx_events_session_id (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH se USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

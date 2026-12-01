@@ -139,6 +139,10 @@ func TestPushFromOutput(t *testing.T) {
 		{"forced update", `{"tool_input":{"command":"git push -f"},"tool_response":{"stderr":"To github.com:o/x.git\r\n + 1a2b3c...4d5e6f fix/y -> fix/y (forced update)\r\n"}}`, "fix/y"},
 		{"refs/heads spelled out", `{"tool_input":{"command":"git push origin HEAD:refs/heads/rel"},"tool_response":{"stdout":"To https://github.com/o/x\n * [new branch]      HEAD -> refs/heads/rel"}}`, "rel"},
 		{"Codex text response", `{"tool_input":{"command":"git push"},"tool_response":"To github.com:o/x.git\n   a..b  main -> main"}`, "main"},
+		// A quiet push in another checkout prints nothing: the refspec it named
+		// (owner, 2026-12-01, a worktree outside the session's folder).
+		{"quiet push with -C", `{"tool_input":{"command":"git -C /w/caprock-wt-teams push -q -u origin feat/teams-reporter 2>&1 | grep -v \"^remote:\" ; git -C /w/caprock-wt-teams rev-parse HEAD"},"tool_response":{"stdout":"b30b1519eecc95472b86adadec4534a332a172c2","stderr":""}}`, "feat/teams-reporter"},
+		{"quiet push of src:dst", `{"tool_input":{"command":"git push -q origin +HEAD:refs/heads/fix/z"},"tool_response":{"stdout":""}}`, "fix/z"},
 	}
 	for _, c := range cases {
 		if b, ok := PushFromToolPost([]byte(c.payload)); !ok || b != c.want {
@@ -153,6 +157,11 @@ func TestPushFromOutput(t *testing.T) {
 		// A fetch prints the same arrows; only a push counts.
 		`{"tool_input":{"command":"git fetch"},"tool_response":{"stdout":"From github.com:o/x\nTo x\n * [new branch]      feat/z -> origin/feat/z"}}`,
 		`{"is_error":true,"tool_input":{"command":"git push"},"tool_response":{"stdout":"To github.com:o/x.git\n   a..b  main -> main"}}`,
+		// Quiet, with no branch named, or a failure printed: nothing.
+		`{"tool_input":{"command":"git -C /w/x push -q 2>&1 | grep -v remote"},"tool_response":{"stdout":""}}`,
+		`{"tool_input":{"command":"git -C /w/x push -q origin feat/x 2>&1 | cat"},"tool_response":{"stdout":"error: failed to push some refs to 'github.com:o/x.git'"}}`,
+		`{"tool_input":{"command":"git push -q origin HEAD"},"tool_response":{"stdout":""}}`,
+		`{"tool_input":{"command":"git -C /w/x log push"},"tool_response":{"stdout":""}}`,
 	} {
 		if b, ok := PushFromToolPost([]byte(p)); ok {
 			t.Errorf("PushFromToolPost(%s) = %q, want nothing", p, b)

@@ -1,0 +1,2 @@
+-- callers: store.(*Store).CompactPayloadsStep.func1, store.(*Store).SetMeta, store.(*Store).applyZstd.func1, store.(*Store).markToolFieldsPending.func1
+INSERT INTO meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v

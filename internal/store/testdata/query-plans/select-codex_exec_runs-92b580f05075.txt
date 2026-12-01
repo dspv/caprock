@@ -1,0 +1,3 @@
+-- callers: store.CodexRunParent
+SELECT parent FROM codex_exec_runs WHERE session_id = ?
+    SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.(*Store).compactCeiling, team.Build
+SELECT MAX(id) FROM events
+    SEARCH events

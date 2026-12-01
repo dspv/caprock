@@ -1,0 +1,3 @@
+-- callers: store.ReadBrainExport, store.ReadBrainGraph
+SELECT src, dst, kind, weight FROM brain_edges
+    SCAN brain_edges

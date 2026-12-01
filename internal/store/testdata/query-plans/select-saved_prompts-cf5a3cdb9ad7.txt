@@ -1,0 +1,4 @@
+-- callers: store.GetSavedPrompt
+SELECT s.id, s.kind, s.name, s.text, COALESCE(s.project_id, 0), COALESCE(p.root, ''), COALESCE(p.name, ''), s.sort, s.created_at, s.updated_at FROM saved_prompts s LEFT JOIN projects p ON p.id = s.project_id WHERE s.id = ?
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

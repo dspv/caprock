@@ -1,0 +1,3 @@
+-- callers: store.CountSavedPrompts
+SELECT COUNT(*) FROM saved_prompts
+    SCAN saved_prompts USING COVERING INDEX idx_saved_prompts_project

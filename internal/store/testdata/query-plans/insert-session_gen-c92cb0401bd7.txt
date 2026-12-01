@@ -1,0 +1,4 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+INSERT INTO session_gen(session_id, gen, calls_gen) SELECT DISTINCT session_id, 1, 1 FROM temp.events_moving WHERE true ON CONFLICT(session_id) DO UPDATE SET gen = gen + 1, calls_gen = calls_gen + 1
+    SCAN temp.events_moving
+    USE TEMP B-TREE FOR DISTINCT

@@ -1,0 +1,4 @@
+-- callers: store.RunningAt
+SELECT session_id, COALESCE(agent,'claude') FROM sessions WHERE COALESCE(worked_at,0) >= ? AND (status != 'ended' OR (last_event_at >= ? AND last_event_at <= ?)) ORDER BY worked_at DESC
+    SCAN sessions
+    USE TEMP B-TREE FOR ORDER BY

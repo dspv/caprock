@@ -1,0 +1,3 @@
+-- callers: store.ScrubBrainSecrets
+SELECT id, COALESCE(node_id, 0), excerpt FROM brain_vault_notes
+    SCAN brain_vault_notes

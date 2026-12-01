@@ -1,0 +1,3 @@
+-- callers: ingest.BackfillToolMessageIDs
+UPDATE events SET msg_id = ? WHERE id = ? AND msg_id IS NULL
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

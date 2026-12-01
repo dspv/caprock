@@ -1,0 +1,2 @@
+-- callers: store.NoteBrainSyncPeer
+INSERT INTO brain_sync_peers (peer, name, machine) VALUES (?, ?, ?) ON CONFLICT (peer) DO UPDATE SET name = CASE WHEN excluded.name != '' THEN excluded.name ELSE name END, machine = CASE WHEN excluded.machine != '' THEN excluded.machine ELSE machine END

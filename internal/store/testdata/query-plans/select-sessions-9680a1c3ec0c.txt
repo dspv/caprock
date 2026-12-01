@@ -1,0 +1,4 @@
+-- callers: store.PreviousOnPID
+SELECT session_id FROM sessions WHERE pid = ? AND session_id <> ? ORDER BY started_at DESC LIMIT 1
+    SCAN sessions
+    USE TEMP B-TREE FOR ORDER BY

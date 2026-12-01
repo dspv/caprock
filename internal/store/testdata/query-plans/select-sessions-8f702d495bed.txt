@@ -1,0 +1,4 @@
+-- callers: store.scheduledSkip
+SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL AND cwd <> ''
+    SCAN sessions
+    USE TEMP B-TREE FOR DISTINCT

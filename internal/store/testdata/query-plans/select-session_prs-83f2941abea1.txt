@@ -1,0 +1,3 @@
+-- callers: store.recordedDrives
+SELECT session_id, url FROM session_prs WHERE (opened_at > 0 OR merged_at > 0) AND session_id IN (?,?)
+    SEARCH session_prs USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)

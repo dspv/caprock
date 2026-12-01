@@ -1,0 +1,3 @@
+-- callers: api.(*Server).handleChatDelete
+SELECT COUNT(*) FROM sessions WHERE cwd = ? AND session_id != ?
+    SCAN sessions

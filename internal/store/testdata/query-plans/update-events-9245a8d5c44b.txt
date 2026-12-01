@@ -1,0 +1,3 @@
+-- callers: rollup.(*Recorder).PriceUnpriced.func1
+UPDATE events SET cost_usd = ? WHERE id = ? AND cost_usd IS NULL
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

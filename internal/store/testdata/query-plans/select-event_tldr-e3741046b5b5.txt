@@ -1,0 +1,3 @@
+-- callers: store.GetEventTLDR
+SELECT text, model, cost_usd, created_at FROM event_tldr WHERE event_id = ?
+    SEARCH event_tldr USING INTEGER PRIMARY KEY (rowid=?)

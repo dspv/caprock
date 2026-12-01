@@ -41,9 +41,12 @@ import (
 //   - On Codex: a new Codex session in the same folder, whose first message
 //     is the relay brief (internal/relay) — a summary, not the conversation.
 //
-// The original's process is Caprock's own (anything else is refused, rule
-// 7), so it is ended once the new one has started; a failed start leaves it
-// as it was.
+// When the original's process is Caprock's own it is ended once the new one
+// has started; a failed start leaves it as it was. A session Caprock did not
+// start is carried on all the same — the transcript copied and resumed, or
+// the brief sent — but its process is never stopped, signalled or typed
+// into (rule 7): it is left running where it runs, and the result says so
+// (LeftRunning; amended 2026-12-01, before which it was refused with 409).
 
 // targetKind is what a continue-on target is.
 type targetKind int
@@ -83,8 +86,8 @@ func (d *Daemon) continueOn(ctx context.Context, id, target string, auto bool) (
 	if err != nil {
 		return api.ContinueOnResult{}, err
 	}
-	if !sess.Owned || d.mgr == nil {
-		return api.ContinueOnResult{}, api.ErrContinueNotOwned
+	if d.mgr == nil {
+		return api.ContinueOnResult{}, errors.New("this daemon starts no sessions, so there is nowhere to continue it")
 	}
 	if a := sess.Agent; a != "" && a != agents.AgentClaude {
 		return api.ContinueOnResult{}, api.ContinueRefusal{Msg: "only a Claude Code session is continued elsewhere; this one is " + agentName(a)}
@@ -106,7 +109,13 @@ func (d *Daemon) continueOn(ctx context.Context, id, target string, auto bool) (
 	} else if err := d.continueOnClaude(ctx, sess, kind, target, sub, mode, &res); err != nil {
 		return api.ContinueOnResult{}, err
 	}
-	if _, held := d.mgr.Get(id); held {
+	if !sess.Owned {
+		// Not Caprock's process: left exactly as it is (rule 7).
+		res.LeftRunning = sess.Status != "ended"
+		if res.LeftRunning {
+			res.Note += " The original keeps running where it was started; Caprock did not start it, so it does not stop it."
+		}
+	} else if _, held := d.mgr.Get(id); held {
 		if err := d.mgr.End(id); err != nil {
 			d.log.Warn("continued elsewhere, but the original did not stop", "component", "continue-on", "session", id, "err", err)
 		} else {

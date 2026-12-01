@@ -1,0 +1,3 @@
+-- callers: store.CountThrottles
+SELECT COUNT(*) FROM throttle_observations WHERE ts >= ?
+    SCAN throttle_observations

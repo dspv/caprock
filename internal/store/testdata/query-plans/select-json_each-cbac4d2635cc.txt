@@ -1,0 +1,7 @@
+-- callers: store.newestTaskList
+SELECT e.ts, CASE WHEN json_valid(e.payload) AND json_type(e.payload, '$.background_tasks') = 'array' THEN (SELECT json_group_array(json_extract(t.value, '$.id')) FROM json_each(e.payload, '$.background_tasks') t) END FROM events e INDEXED BY idx_events_turn_bounds WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.source = 'hook' AND e.kind IN ('turn.user', 'agent.stop', 'throttle') AND e.kind = 'agent.stop' AND COALESCE(e.agent_id, '') = '' ORDER BY e.ts DESC LIMIT 1
+    SEARCH e USING INDEX idx_events_turn_bounds (sid=? AND ts>?)
+    SCALAR SUBQUERY 2
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SCAN t VIRTUAL TABLE INDEX 3:

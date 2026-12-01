@@ -1,0 +1,6 @@
+-- callers: store.TrendsAt
+SELECT ts / ? AS b, (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), kind, COUNT(*), COALESCE(SUM(tokens_in),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cost_usd),0) FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ? AND internal = 0 GROUP BY b, sid, kind
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)
+    USE TEMP B-TREE FOR GROUP BY
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

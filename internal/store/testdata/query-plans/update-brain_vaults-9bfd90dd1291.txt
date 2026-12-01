@@ -1,0 +1,3 @@
+-- callers: store.SetBrainVaultAgents
+UPDATE brain_vaults SET agents = ? WHERE id = ?
+    SEARCH brain_vaults USING INTEGER PRIMARY KEY (rowid=?)

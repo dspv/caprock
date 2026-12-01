@@ -1,0 +1,2 @@
+-- callers: store.RemoveSession
+INSERT INTO removed_sessions(session_id, removed_at, cwd, cost_usd) VALUES(?, ?, ?, ?) ON CONFLICT(session_id) DO NOTHING

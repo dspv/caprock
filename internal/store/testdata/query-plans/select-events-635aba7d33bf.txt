@@ -1,0 +1,6 @@
+-- callers: store.countSubagentCalls
+SELECT agent_id, COUNT(DISTINCT COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_use_id'), 'event:' || id)) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND +kind = 'tool.pre' AND agent_id IN (?) GROUP BY agent_id
+    SEARCH events USING INDEX idx_events_agent (sid=? AND agent_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    USE TEMP B-TREE FOR count(DISTINCT)

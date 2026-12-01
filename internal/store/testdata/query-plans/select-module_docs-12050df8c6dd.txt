@@ -1,0 +1,3 @@
+-- callers: store.ListModuleDocs
+SELECT doc_id, data, created_at, updated_at FROM module_docs WHERE module = ? AND collection = ? AND doc_id > ? ORDER BY doc_id LIMIT ?
+    SEARCH module_docs USING PRIMARY KEY (module=? AND collection=? AND doc_id>?)

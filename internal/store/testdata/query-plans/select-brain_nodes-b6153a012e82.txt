@@ -1,0 +1,3 @@
+-- callers: store.loadSyncNode
+SELECT id, uid, origin, kind, title, summary, keywords, entity_type, project, session_id, source_ts, manual, pinned, created_at, updated_at, vault_id FROM brain_nodes WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

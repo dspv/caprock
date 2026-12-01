@@ -1,0 +1,5 @@
+-- callers: store.LatestCompactionStat
+SELECT event_id, sid, at, trigger, model, pre_tokens, post_tokens, summary_chars, summary_tokens_est, warm, est_cost_usd, turns_after, est_saved_usd, counted_ts, counted_id, next_at, cost_stale, pricing_version, updated_at FROM compaction_stats WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) ORDER BY at DESC, event_id DESC LIMIT 1
+    SEARCH compaction_stats USING INDEX idx_compaction_stats_sid (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

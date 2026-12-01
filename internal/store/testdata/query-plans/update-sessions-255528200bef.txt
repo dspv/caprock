@@ -1,0 +1,3 @@
+-- callers: store.MarkIdleEnded
+UPDATE sessions SET idle_ended_at = ?, idle_ended_after = ? WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.ReleaseBrainEdges, store.UnlinkBrainKind
+DELETE FROM brain_edges WHERE src = ? AND dst = ? AND kind = ?
+    SEARCH brain_edges USING PRIMARY KEY (src=? AND dst=? AND kind=?)

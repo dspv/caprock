@@ -1,0 +1,7 @@
+-- callers: store.ListBrainConflicts
+SELECT c.id FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') ORDER BY c.found_at DESC, c.id DESC LIMIT ?
+    SCAN c USING INDEX idx_brain_conflicts_open
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)

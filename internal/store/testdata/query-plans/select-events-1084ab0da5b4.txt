@@ -1,0 +1,3 @@
+-- callers: store.handoffFirstEdit
+SELECT MIN(ts) FROM events WHERE sid = ? AND kind = 'tool.pre' AND tool IN ('Edit','Write','MultiEdit','NotebookEdit')
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=?)

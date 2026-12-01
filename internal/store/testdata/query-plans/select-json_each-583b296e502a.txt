@@ -1,0 +1,13 @@
+-- callers: store.agentSplitWith
+SELECT g.sid, s.session_id, COALESCE(NULLIF(s.agent,''),'claude'), g.sub, g.n, g.cost, g.threads, CASE WHEN g.sub OR g.sid IN (SELECT value FROM json_each(?)) THEN NULL ELSE ( SELECT json_extract(payload, '$.sidechain') FROM events e2 INDEXED BY idx_events_session_ts WHERE e2.sid = g.sid AND e2.kind = 'turn.assistant' AND COALESCE(e2.agent_id,'') = '' LIMIT 1) END FROM ( SELECT sid, COALESCE(agent_id,'') <> '' AS sub, COUNT(*) AS n, COALESCE(SUM(cost_usd),0) AS cost, COUNT(DISTINCT NULLIF(agent_id,'')) AS threads FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 GROUP BY sid, 2) g JOIN sessions s ON s.sid = g.sid
+    CO-ROUTINE g
+        SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+        USE TEMP B-TREE FOR GROUP BY
+        USE TEMP B-TREE FOR count(DISTINCT)
+    SCAN g
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+        CREATE BLOOM FILTER
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e2 USING INDEX idx_events_session_ts (sid=?)

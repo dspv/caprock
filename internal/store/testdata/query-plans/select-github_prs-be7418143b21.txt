@@ -1,0 +1,3 @@
+-- callers: store.BatchPR
+SELECT number, url, title, head, created_at, updated_at FROM github_prs WHERE repo = ? AND state = 'open' AND seen_at >= ? ORDER BY number DESC LIMIT ?
+    SEARCH github_prs USING PRIMARY KEY (repo=?)

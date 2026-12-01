@@ -1,0 +1,3 @@
+-- callers: store.judgeBrainInjection
+UPDATE brain_injections SET used = ?, used_signal = ?, used_ids = ? WHERE id = ?
+    SEARCH brain_injections USING INTEGER PRIMARY KEY (rowid=?)

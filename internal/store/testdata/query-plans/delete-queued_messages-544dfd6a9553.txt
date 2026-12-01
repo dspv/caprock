@@ -1,0 +1,3 @@
+-- callers: store.DeleteQueued
+DELETE FROM queued_messages WHERE session_id = ? AND id = ?
+    SEARCH queued_messages USING INTEGER PRIMARY KEY (rowid=?)
