@@ -1,0 +1,4 @@
+-- callers: store.RelayLinks
+SELECT session_id, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(started_at,0) FROM sessions WHERE relay_from = ? ORDER BY started_at
+    SCAN sessions
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,4 @@
+-- callers: store.ListInbox
+SELECT i.id, i.text, i.files, COALESCE(i.project_id, 0), COALESCE(p.root, ''), COALESCE(p.name, ''), i.from_device, i.created_at FROM inbox i LEFT JOIN projects p ON p.id = i.project_id ORDER BY i.created_at DESC, i.id DESC
+    SCAN i USING INDEX idx_inbox_created
+    SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

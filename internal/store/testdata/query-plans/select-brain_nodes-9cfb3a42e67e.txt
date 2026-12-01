@@ -1,0 +1,3 @@
+-- callers: store.searchBrain
+SELECT n.id, n.search, n.pinned, n.created_at FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project NOT IN (?) ORDER BY n.id DESC
+    SCAN n

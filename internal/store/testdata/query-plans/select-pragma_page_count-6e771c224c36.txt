@@ -1,0 +1,4 @@
+-- callers: store.(*Store).backup
+SELECT page_count * page_size FROM pragma_page_count, pragma_page_size
+    SCAN pragma_page_count VIRTUAL TABLE INDEX 0:
+    SCAN pragma_page_size VIRTUAL TABLE INDEX 0:

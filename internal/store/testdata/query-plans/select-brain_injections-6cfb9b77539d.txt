@@ -1,0 +1,3 @@
+-- callers: store.BrainInjectionsOf
+SELECT session_id, ts, kind, node_ids, terms, runes, ms FROM brain_injections WHERE session_id = ? AND kind = 'prompt' ORDER BY ts, id
+    SEARCH brain_injections USING INDEX idx_brain_injections_session (session_id=?)

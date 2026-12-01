@@ -1,0 +1,5 @@
+-- callers: store.(*Store).checkMove
+SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'events_legacy')
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SCAN sqlite_master

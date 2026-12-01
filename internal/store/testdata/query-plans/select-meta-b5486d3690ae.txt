@@ -1,0 +1,5 @@
+-- callers: store.(*Store).markToolFieldsPending.func1, store.describeSubagents
+SELECT (SELECT COALESCE(MAX(CAST(v AS INTEGER)), 0) FROM meta WHERE k = 'tool_fields_pending')
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

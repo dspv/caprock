@@ -1,0 +1,2 @@
+-- callers: store.(*Store).UpsertGitHubPRs
+INSERT INTO github_prs(repo, number, url, title, head, state, created_at, merged_at, closed_at, updated_at, seen_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(repo, number) DO UPDATE SET url = excluded.url, title = excluded.title, head = excluded.head, state = excluded.state, created_at = excluded.created_at, merged_at = excluded.merged_at, closed_at = excluded.closed_at, updated_at = excluded.updated_at, seen_at = excluded.seen_at WHERE excluded.updated_at >= github_prs.updated_at

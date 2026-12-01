@@ -1,0 +1,3 @@
+-- callers: store.Requeue
+UPDATE queued_messages SET session_id = ?, undelivered_at = 0, updated_at = ? WHERE session_id = ? AND id = ? AND undelivered_at > 0
+    SEARCH queued_messages USING INTEGER PRIMARY KEY (rowid=?)

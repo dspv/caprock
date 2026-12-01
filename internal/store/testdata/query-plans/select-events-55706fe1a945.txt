@@ -1,0 +1,7 @@
+-- callers: store.sumKinds
+SELECT kind, COUNT(*), COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cost_usd),0) FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ? AND internal = 0 AND sid IN (SELECT sid FROM sessions WHERE COALESCE(agent,'claude') = ?) GROUP BY kind
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)
+    LIST SUBQUERY 1
+        SCAN sessions USING COVERING INDEX idx_sessions_agent
+        CREATE BLOOM FILTER
+    USE TEMP B-TREE FOR GROUP BY

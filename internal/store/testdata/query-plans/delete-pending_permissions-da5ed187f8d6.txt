@@ -1,0 +1,3 @@
+-- callers: store.ClearPendingPermission, store.RemoveSession
+DELETE FROM pending_permissions WHERE session_id = ?
+    SEARCH pending_permissions USING INDEX sqlite_autoindex_pending_permissions_1 (session_id=?)

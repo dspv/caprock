@@ -1,0 +1,5 @@
+-- callers: store.ReinitCompactionStat
+SELECT e.sid, e.ts, COALESCE(json_extract(e.payload, '$.trigger'), ''), COALESCE(json_extract(e.payload, '$.pre_tokens'), 0), COALESCE(json_extract(e.payload, '$.post_tokens'), 0), (SELECT MIN(n.ts) FROM events n INDEXED BY idx_events_kind_ts WHERE n.kind = 'context.compacted' AND n.ts > e.ts AND n.sid = e.sid AND COALESCE(n.agent_id, '') = '' AND json_extract(n.payload, '$.sidechain') IS NOT 1) FROM events e WHERE e.id = ? AND e.kind = 'context.compacted'
+    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH n USING INDEX idx_events_kind_ts (kind=? AND ts>?)

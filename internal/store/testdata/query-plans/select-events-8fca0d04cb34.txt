@@ -1,0 +1,5 @@
+-- callers: codex.(*Ingester).syncTools
+SELECT id, COALESCE(key,''), ts, COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.tool_use_id'),''), COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.tool_input'),'{}') FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND source = ? AND kind = ? AND json_valid((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END))
+    SEARCH events USING INDEX idx_events_session_id (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

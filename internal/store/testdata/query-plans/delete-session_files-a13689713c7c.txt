@@ -1,0 +1,3 @@
+-- callers: cursor.movePath
+DELETE FROM session_files WHERE session_id = ? AND path = ?
+    SEARCH session_files USING INDEX sqlite_autoindex_session_files_1 (session_id=? AND path=?)

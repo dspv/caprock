@@ -1,0 +1,3 @@
+-- callers: store.SetFolderLabel
+DELETE FROM folder_labels WHERE dir = ?
+    SEARCH folder_labels USING INDEX sqlite_autoindex_folder_labels_1 (dir=?)

@@ -1,0 +1,4 @@
+-- callers: store.ListTasks
+SELECT id, COALESCE(title,''), status, COALESCE(assignee,''), COALESCE(budget_usd,0), verify_rounds, cost_usd, created_at, updated_at FROM tasks ORDER BY created_at ASC
+    SCAN tasks
+    USE TEMP B-TREE FOR ORDER BY

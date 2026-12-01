@@ -1,0 +1,2 @@
+-- callers: store.InsertBrainRun
+INSERT INTO brain_runs (session_id, from_event_id, through_event_id, status, model, tokens_in, tokens_out, cost_usd, nodes, error, started_at, finished_at, gap_id, held, reader, no_usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

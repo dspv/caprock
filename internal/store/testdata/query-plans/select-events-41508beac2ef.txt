@@ -1,0 +1,5 @@
+-- callers: store.LastRun
+SELECT COALESCE(SUM(CASE WHEN kind = 'turn.assistant' THEN cost_usd END), 0), COUNT(CASE WHEN kind = 'tool.pre' THEN 1 END) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND ts >= ? AND ts <= ? AND internal = 0
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

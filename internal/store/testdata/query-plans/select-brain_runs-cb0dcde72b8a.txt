@@ -1,0 +1,14 @@
+-- callers: store.BrainReaderStreak
+SELECT status, finished_at, error FROM ( SELECT * FROM (SELECT id, status, finished_at, error FROM brain_runs WHERE reader = ? AND status != 'skipped' ORDER BY id DESC LIMIT ?) UNION ALL SELECT * FROM (SELECT id, status, finished_at, error FROM brain_runs WHERE reader = '' AND ? = 'claude' AND status != 'skipped' ORDER BY id DESC LIMIT ?) ) ORDER BY id DESC LIMIT ?
+    CO-ROUTINE (subquery-4)
+        COMPOUND QUERY
+            LEFT-MOST SUBQUERY
+                CO-ROUTINE (subquery-1)
+                    SEARCH brain_runs USING INDEX idx_brain_runs_reader (reader=?)
+                SCAN (subquery-1)
+            UNION ALL
+                CO-ROUTINE (subquery-3)
+                    SEARCH brain_runs USING INDEX idx_brain_runs_reader (reader=?)
+                SCAN (subquery-3)
+    SCAN (subquery-4)
+    USE TEMP B-TREE FOR ORDER BY

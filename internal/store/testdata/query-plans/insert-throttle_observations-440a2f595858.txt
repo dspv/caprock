@@ -1,0 +1,2 @@
+-- callers: store.RecordThrottle
+INSERT INTO throttle_observations(ts, session_id, kind, payload) VALUES(?, ?, ?, ?)

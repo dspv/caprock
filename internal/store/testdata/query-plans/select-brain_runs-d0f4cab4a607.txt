@@ -1,0 +1,3 @@
+-- callers: store.BrainNoUsageReadsSince
+SELECT COUNT(*) FROM brain_runs WHERE finished_at >= ? AND no_usage = 1 AND status != 'skipped'
+    SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)

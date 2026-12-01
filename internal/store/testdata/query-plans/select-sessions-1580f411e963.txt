@@ -1,0 +1,4 @@
+-- callers: store.RecentRepos
+SELECT repo_root, session_id, MAX(last_event_at) FROM sessions WHERE COALESCE(repo_root, '') <> '' AND last_event_at >= ? GROUP BY repo_root ORDER BY 3 DESC LIMIT ?
+    SCAN sessions USING INDEX idx_sessions_repo_branch
+    USE TEMP B-TREE FOR ORDER BY

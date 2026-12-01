@@ -1,0 +1,3 @@
+-- callers: store.(*Store).CompactPayloadsStep
+SELECT id, payload FROM events WHERE id > ? AND id <= ? AND typeof(payload) = 'text' AND (instr(payload, 'base64') > 0 OR instr(payload, '"image"') > 0 OR instr(payload, '"data:') > 0)
+    SEARCH events USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)

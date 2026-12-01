@@ -1,0 +1,3 @@
+-- callers: store.FailTelegramOutbox
+UPDATE telegram_outbox SET tries = tries + 1, last_error = ? WHERE id = ?
+    SEARCH telegram_outbox USING INDEX sqlite_autoindex_telegram_outbox_1 (id=?)

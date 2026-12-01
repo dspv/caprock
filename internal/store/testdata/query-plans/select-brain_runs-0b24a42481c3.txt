@@ -1,0 +1,3 @@
+-- callers: store.BrainGapTokensPerRead
+SELECT AVG(tokens_in + tokens_out) FROM brain_runs WHERE gap_id IS NOT NULL AND status = 'ok'
+    SCAN brain_runs

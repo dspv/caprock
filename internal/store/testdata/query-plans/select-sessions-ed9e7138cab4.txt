@@ -1,0 +1,4 @@
+-- callers: store.ClaudeSessionAtPID
+SELECT session_id FROM sessions WHERE pid = ? AND agent = 'claude' AND status <> ? AND COALESCE(started_at, 0) <= ? ORDER BY started_at DESC LIMIT 1
+    SEARCH sessions USING INDEX idx_sessions_agent (agent=?)
+    USE TEMP B-TREE FOR ORDER BY

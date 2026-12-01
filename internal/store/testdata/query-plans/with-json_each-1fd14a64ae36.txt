@@ -1,0 +1,9 @@
+-- callers: store.learnMatch
+WITH a(i, at) AS MATERIALIZED ( SELECT CAST(key AS INTEGER), CAST(value AS INTEGER) FROM json_each(?)) SELECT a.i, s.session_id, MIN(e.ts) FROM a CROSS JOIN events p INDEXED BY idx_events_bash_pre JOIN sessions s ON s.sid = p.sid AND s.repo_root = ? JOIN events e INDEXED BY idx_events_tool_post ON e.sid = p.sid AND e.key = 'post:' || substr(p.key, 5) AND e.kind = 'tool.post' WHERE p.kind = 'tool.pre' AND p.ts >= a.at - ? AND p.ts < a.at + 1000 AND p.tool = 'Bash' AND p.internal = 0 AND p.key LIKE 'pre:%' AND e.ts >= a.at GROUP BY a.i, p.sid
+    MATERIALIZE a
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    SCAN a
+    SEARCH p USING INDEX idx_events_bash_pre (ts>? AND ts<?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH e USING COVERING INDEX idx_events_tool_post (sid=? AND key=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

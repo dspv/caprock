@@ -22,14 +22,16 @@ import { agentName } from './Projects'
 /** One thing the menu offers: an agent, and for one with several sign-ins, which. */
 interface RelayTarget { agent: SpawnAgent; sub?: Subscription }
 
-export function RelayMenu({ sessionID, agent: from, subscription, accountsOnly = false }: {
+/**
+ * The session page's *Continue in… ▾*: every agent this machine can start,
+ * and each sign-in of one with several. The inspector's way onto another
+ * account of the same agent is components/AccountSwitch.
+ */
+export function RelayMenu({ sessionID, agent: from, subscription }: {
   sessionID: string
   /** The session's agent and the sign-in it ran on ("" for the own one). */
   agent?: string
   subscription?: string
-  /** Offer only the session's agent on its other accounts — the cockpit's
-   *  way to carry on when an account is near its limit. */
-  accountsOnly?: boolean
 }) {
   const agents = useSpawnableAgents()
   const { all } = useSubscriptionList()
@@ -48,14 +50,10 @@ export function RelayMenu({ sessionID, agent: from, subscription, accountsOnly =
   const current = subscription || 'default'
   const items: RelayTarget[] = []
   for (const a of SPAWN_AGENTS.filter((x) => agents.includes(x.key))) {
-    if (accountsOnly && a.key !== (from || 'claude')) continue
     const list = subscriptionsFor(all, a.key)
     if (list.length > 1) {
-      for (const sub of list) {
-        if (accountsOnly && sub.id === current) continue
-        items.push({ agent: a.key, sub })
-      }
-    } else if (!accountsOnly) items.push({ agent: a.key })
+      for (const sub of list) items.push({ agent: a.key, sub })
+    } else items.push({ agent: a.key })
   }
   // Starting a process is not something a paired device may do.
   if (isPairedDevice() || items.length === 0) return null
@@ -65,10 +63,10 @@ export function RelayMenu({ sessionID, agent: from, subscription, accountsOnly =
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={accountsOnly ? 'This session stays on its account; start a new one on another, with a summary of this one you can read first' : 'Start a new session that picks this work up, with a summary you can read first'}
+        title="Start a new session that picks this work up, with a summary you can read first"
         className="text-[11px] border border-border px-1.5 rounded-sm text-fg-muted hover:text-fg"
       >
-        {accountsOnly ? 'Continue on another account… ▾' : 'Continue in… ▾'}
+        Continue in… ▾
       </button>
       {open && (
         <span role="menu" className="absolute left-0 top-full mt-1 z-10 grid min-w-[180px] border border-border-strong bg-panel rounded-sm py-1 shadow-lg">

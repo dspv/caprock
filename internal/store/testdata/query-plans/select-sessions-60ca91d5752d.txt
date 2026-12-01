@@ -1,0 +1,4 @@
+-- callers: store.CountSessionsQuery
+SELECT COUNT(*) FROM sessions WHERE chat = 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
+    SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR

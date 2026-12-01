@@ -1,0 +1,5 @@
+-- callers: store.RemoveSession
+DELETE FROM sessions WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH events USING COVERING INDEX idx_events_session_id (sid=?)
+    SEARCH session_stats USING COVERING INDEX sqlite_autoindex_session_stats_1 (session_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.ReadPaceSamples
+SELECT ts, used_percentage FROM rate_limit_history WHERE window = ? AND resets_at = ? AND ts > ? ORDER BY ts ASC
+    SEARCH rate_limit_history USING INDEX idx_rate_limit_history_window_ts (window=? AND ts>?)

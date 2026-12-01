@@ -1,0 +1,3 @@
+-- callers: store.sessionKinds
+SELECT session_id, COALESCE(agent,'') FROM sessions WHERE repo_root IN (?)
+    SEARCH sessions USING INDEX idx_sessions_repo_branch (repo_root=?)

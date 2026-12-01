@@ -1,0 +1,3 @@
+-- callers: cursor.fix
+UPDATE events SET model = ?, tool = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

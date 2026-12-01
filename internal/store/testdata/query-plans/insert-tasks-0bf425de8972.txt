@@ -1,0 +1,2 @@
+-- callers: store.UpsertTask
+INSERT INTO tasks(id, title, status, assignee, budget_usd, verify_rounds, cost_usd, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title, status = excluded.status, assignee = excluded.assignee, budget_usd = excluded.budget_usd, verify_rounds = excluded.verify_rounds, updated_at = excluded.updated_at

@@ -1,0 +1,3 @@
+-- callers: store.weekSpans
+SELECT COUNT(*) FROM events INDEXED BY idx_events_kind_ts WHERE kind = ? AND ts >= ? AND ts < ?
+    SEARCH events USING COVERING INDEX idx_events_kind_ts (kind=? AND ts>? AND ts<?)

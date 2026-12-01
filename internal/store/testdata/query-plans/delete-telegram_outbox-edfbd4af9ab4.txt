@@ -1,0 +1,2 @@
+-- callers: store.ClearTelegramOutbox
+DELETE FROM telegram_outbox

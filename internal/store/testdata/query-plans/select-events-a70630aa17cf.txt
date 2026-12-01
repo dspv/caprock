@@ -1,0 +1,7 @@
+-- callers: store.scanLoopSeries
+SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''), CASE WHEN COALESCE(e.agent_id,'') != '' THEN e.agent_id WHEN instr((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'"sidechain":true') > 0 THEN 'sidechain' ELSE '' END, COALESCE(CASE WHEN json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) THEN (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input' END, '') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) AND COALESCE(e.tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
+    SEARCH e USING INDEX idx_events_tool_dist (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 1
+        SCAN sessions
+        CREATE BLOOM FILTER
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

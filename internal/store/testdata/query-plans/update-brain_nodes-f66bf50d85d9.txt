@@ -1,0 +1,3 @@
+-- callers: store.EnsureBrainVaultEntity
+UPDATE brain_nodes SET vault_id = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,3 @@
+-- callers: store.uncountDailySessions
+SELECT day, project FROM daily_sessions WHERE session_id = ?
+    SCAN daily_sessions

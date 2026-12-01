@@ -1,0 +1,3 @@
+-- callers: store.PruneTyped
+DELETE FROM typed_messages WHERE typed_at < ?
+    SCAN typed_messages

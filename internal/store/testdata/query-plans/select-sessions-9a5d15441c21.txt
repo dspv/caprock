@@ -1,0 +1,4 @@
+-- callers: store.FindRemovalCandidates
+SELECT s.session_id, COALESCE(s.cwd,''), COALESCE(s.project,''), COALESCE(s.agent,''), s.status, COALESCE(s.owned,0), COALESCE(s.last_event_at,0), COALESCE(st.turns,0), COALESCE(st.cost_usd,0) FROM sessions s LEFT JOIN session_stats st ON st.session_id = s.session_id WHERE s.session_id IN (?) ORDER BY s.last_event_at
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN

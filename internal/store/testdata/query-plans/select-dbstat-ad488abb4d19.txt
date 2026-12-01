@@ -1,0 +1,4 @@
+-- callers: store.tableSizes
+SELECT COALESCE(m.tbl_name, d.name), m.type, d.pgsize FROM dbstat AS d LEFT JOIN sqlite_schema AS m ON m.name = d.name WHERE d.aggregate = TRUE
+    SCAN d VIRTUAL TABLE INDEX 0x4:
+    SCAN m LEFT-JOIN

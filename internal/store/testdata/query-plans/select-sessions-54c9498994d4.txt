@@ -1,0 +1,5 @@
+-- callers: store.CompactionsMissingSummary
+SELECT s.session_id, COALESCE(s.transcript_path, '') FROM sessions s WHERE s.sid IN (SELECT sid FROM compaction_stats WHERE summary_chars IS NULL) AND COALESCE(s.transcript_path, '') != ''
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+        SCAN compaction_stats

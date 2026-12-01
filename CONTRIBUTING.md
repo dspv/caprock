@@ -126,6 +126,9 @@ Full engineering rules: [`.ai/06-engineering-rules.md`](.ai/06-engineering-rules
   migration / `pricing_version` bump) **in the same commit**.
 - **Docs land with the change** — a behaviour change updates its docs, including
   [`.ai/14-build-status.md`](.ai/14-build-status.md), in the same PR.
+- **Tests hold under load and in any order** — no wall-clock asserts, each e2e
+  spec owns its state, one golden file per item:
+  [Tests and PRs that survive a parallel, loaded pipeline](.ai/13-testing.md#tests-and-prs-that-survive-a-parallel-loaded-pipeline).
 
 New to the codebase? Read [`.ai/00-index.md`](.ai/00-index.md) first — it maps
 every doc to when you'd read it.

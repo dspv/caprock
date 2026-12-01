@@ -1,0 +1,6 @@
+-- callers: store.CountThrottles
+SELECT COUNT(*) FROM throttle_observations WHERE ts >= ? AND session_id IN (SELECT session_id FROM sessions WHERE COALESCE(agent,'claude') = ?)
+    SCAN throttle_observations
+    LIST SUBQUERY 1
+        SCAN sessions
+        CREATE BLOOM FILTER

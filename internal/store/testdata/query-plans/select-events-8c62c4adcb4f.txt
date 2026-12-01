@@ -1,0 +1,5 @@
+-- callers: relay.PullRequests
+SELECT CAST(COALESCE(json_extract(p, '$.tool_response.gitOperation.pr.number'), 0) AS INTEGER), COALESCE(json_extract(p, '$.tool_response.gitOperation.pr.url'), '') FROM (SELECT ts, (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) AS p FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'tool.post') WHERE json_extract(p, '$.tool_response.gitOperation.pr.action') = 'created' ORDER BY ts
+    SEARCH events USING INDEX idx_events_session_ts (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.RemoveSession
+DELETE FROM session_prs WHERE session_id = ?
+    SEARCH session_prs USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)

@@ -1,0 +1,5 @@
+-- callers: store.AttributeTaskCost
+SELECT COALESCE(SUM(e.cost_usd), 0) FROM task_assignments a JOIN sessions s ON s.session_id = a.session_id JOIN events e ON e.sid = s.sid AND e.ts >= a.from_ts AND (a.to_ts IS NULL OR e.ts <= a.to_ts) WHERE a.task_id = ?
+    SEARCH a USING INDEX sqlite_autoindex_task_assignments_1 (task_id=?)
+    SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH e USING COVERING INDEX idx_events_attr_work (sid=? AND ts>?)

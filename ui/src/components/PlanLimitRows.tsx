@@ -1,13 +1,22 @@
 /**
  * The inspector's Plan limits section (owner, 2026-12-01; lib/planRows.ts):
  * one thin row per subscription used in the last seven days — the session
- * in front's first, with a dot and "this session", the rest muted in a fixed
+ * in front's first, with a dot and a muted *now*, the rest muted in a fixed
  * order. Each row: its name, a 5-hour bar and a weekly bar of what is LEFT,
  * and at the right the percent left of the tighter window. Hover or focus
  * shows the resets and "7 days: N sessions". The heading's › opens the full
- * Plan limits on Cost. Nothing here picks or switches a subscription
- * (ADR-048).
+ * Plan limits on Cost.
+ *
+ * Another Claude Code sign-in's row, hovered or focused, puts *Continue
+ * here →* where its percent was (owner, 2026-12-01, variant 2: pick where
+ * you see what is left): a move of this same conversation there, with its
+ * whole history (ADR-090's continue-on), asked first in one line under the
+ * row (components/AccountSwitch MoveConfirm). While the session is in a
+ * turn it reads *after this turn* and does nothing. A Codex row offers
+ * nothing (lib/accountSwitch.ts).
  */
+import type { ReactNode } from 'react'
+import { AFTER_TURN } from '@/lib/accountSwitch'
 import { resetClock } from '@/lib/limitclock'
 import { askLanding } from '@/lib/screenPlace'
 import type { LeftTone, PlanRow, RowWindow } from '@/lib/planRows'
@@ -57,10 +66,10 @@ function Bar({ label, w }: { label: string; w: RowWindow | undefined }) {
   )
 }
 
-function Row({ r, now }: { r: PlanRow; now: number }) {
+function Row({ r, now, onContinue, busy, confirm }: { r: PlanRow; now: number; onContinue?: () => void; busy?: boolean; confirm?: ReactNode }) {
   const hint = rowHint(r, now)
   const said = [
-    `${r.name}${r.current ? ', this session' : ''}`,
+    `${r.name}${r.current ? ', this session is on it now' : ''}`,
     windowWords('5-hour', r.five, now),
     windowWords('weekly', r.week, now),
     r.sessions7d !== undefined ? `7 days: ${r.sessions7d} ${r.sessions7d === 1 ? 'session' : 'sessions'}` : '',
@@ -70,6 +79,24 @@ function Row({ r, now }: { r: PlanRow; now: number }) {
     : r.reopenedWin
       ? <span className="num shrink-0 whitespace-nowrap text-[11px] text-fg-faint" data-plan-left>reopened {resetClock(r.reopenedWin.resetsAt * 1000, now)}</span>
       : <span className="shrink-0 text-[12px] text-fg-faint" data-plan-left>—</span>
+  // The percent gives way to the action while the row is hovered or has the
+  // focus — the row itself or the action, so Tab reaches it.
+  const end = onContinue ? (
+    <span className="flex shrink-0 justify-end">
+      <span className="flex group-hover:hidden group-focus-within:hidden">{right}</span>
+      <button
+        type="button"
+        data-plan-continue
+        onClick={busy ? undefined : onContinue}
+        aria-disabled={busy || undefined}
+        aria-label={busy ? `Continue on ${r.name}, ${AFTER_TURN}` : `Continue on ${r.name}`}
+        title={busy ? `Moves ${AFTER_TURN}` : `Move this conversation to ${r.name}, with its full history`}
+        className="hidden whitespace-nowrap rounded-[5px] px-1 text-[11px] leading-[16px] text-accent outline-none hover:underline focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] group-hover:inline-flex group-focus-within:inline-flex aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:no-underline"
+      >
+        {busy ? AFTER_TURN : 'Continue here →'}
+      </button>
+    </span>
+  ) : right
   return (
     <li
       tabIndex={0}
@@ -77,26 +104,38 @@ function Row({ r, now }: { r: PlanRow; now: number }) {
       title={[r.account, hint].filter(Boolean).join('\n') || undefined}
       data-plan-row={r.key}
       data-current={r.current ? 'true' : undefined}
-      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-[6px] px-1.5 py-1 outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]"
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-[6px] px-1.5 py-1 outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] focus-within:bg-panel-2"
     >
       <span className="flex min-w-0 items-baseline gap-1 text-[12px]">
         {r.current && <span aria-hidden className="shrink-0 text-[9px] leading-none text-accent">●</span>}
         <span className={`truncate ${r.current ? 'font-medium text-fg' : 'text-fg-muted'}`}>{r.name}</span>
-        {r.current && <span className="shrink-0 whitespace-nowrap text-fg-faint">· this session</span>}
+        {r.current && <span data-plan-now className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint">now</span>}
       </span>
-      {right}
+      {end}
       <span aria-hidden className="col-span-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1.5 text-[10px] leading-none">
         <Bar label="5h" w={r.five} />
         <Bar label="week" w={r.week} />
       </span>
       {hint && (
-        <span aria-hidden data-plan-hint className="col-span-2 hidden min-w-0 break-words text-[11px] leading-snug text-fg-muted group-hover:block group-focus-visible:block">{hint}</span>
+        <span aria-hidden data-plan-hint className="col-span-2 hidden min-w-0 break-words text-[11px] leading-snug text-fg-muted group-hover:block group-focus-visible:block group-focus-within:block">{hint}</span>
       )}
+      {confirm}
     </li>
   )
 }
 
-export function PlanLimitRows({ rows, now }: { rows: readonly PlanRow[]; now: number }) {
+export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey, confirm }: {
+  rows: readonly PlanRow[]
+  now: number
+  /** Whether a row offers *Continue here →* (lib/accountSwitch.ts offersContinue); none without. */
+  offers?: (r: PlanRow) => boolean
+  onContinue?: (r: PlanRow) => void
+  /** The session is in a turn: Continue here reads *after this turn* and waits. */
+  busy?: boolean
+  /** The row whose move is being asked, and the question to draw under it. */
+  confirmKey?: string
+  confirm?: ReactNode
+}) {
   return (
     <section aria-label="Plan limits" data-plan-rows className="grid min-w-0 gap-1">
       <div className="flex min-w-0 items-center gap-2">
@@ -112,7 +151,11 @@ export function PlanLimitRows({ rows, now }: { rows: readonly PlanRow[]; now: nu
         </a>
       </div>
       <ul className="grid min-w-0">
-        {rows.map((r) => <Row key={r.key} r={r} now={now} />)}
+        {rows.map((r) => (
+          <Row key={r.key} r={r} now={now} busy={busy}
+            onContinue={onContinue && offers?.(r) ? () => onContinue(r) : undefined}
+            confirm={confirmKey === r.key ? confirm : undefined} />
+        ))}
       </ul>
     </section>
   )

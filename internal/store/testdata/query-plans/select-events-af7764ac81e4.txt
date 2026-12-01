@@ -1,0 +1,6 @@
+-- callers: store.weekBiggest
+SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(SUM(e.cost_usd),0), COUNT(*) FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 GROUP BY e.sid ORDER BY 3 DESC, 4 DESC LIMIT 1
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

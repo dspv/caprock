@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).purgeImported.func1
+DELETE FROM daily_sessions WHERE day = ? AND project = ? AND session_id = ?
+    SEARCH daily_sessions USING PRIMARY KEY (day=? AND project=? AND session_id=?)

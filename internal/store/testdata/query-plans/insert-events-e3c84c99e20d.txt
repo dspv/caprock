@@ -1,0 +1,5 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+INSERT INTO events(id, ts, sid, source, kind, tool, payload, tokens_in, tokens_out, cache_read, cache_write, cost_usd, key, model, cache_write_1h, agent_id, msg_id, touch_dir, tool_bytes, internal, inner_tool) SELECT m.id, m.ts, s.sid, m.source, m.kind, m.tool, m.payload, m.tokens_in, m.tokens_out, m.cache_read, m.cache_write, m.cost_usd, m.key, m.model, m.cache_write_1h, m.agent_id, m.msg_id, m.touch_dir, m.tool_bytes, m.internal, m.inner_tool FROM temp.events_moving m JOIN sessions s ON s.session_id = m.session_id WHERE true ORDER BY m.id ON CONFLICT(sid, key) WHERE key IS NOT NULL DO NOTHING
+    SCAN m
+    SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

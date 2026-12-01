@@ -1,0 +1,2 @@
+-- callers: store.InsertTalk
+INSERT INTO talks (id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)

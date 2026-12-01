@@ -1,0 +1,12 @@
+-- callers: store.(*Store).RestoreBrain.func1
+DELETE FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' AND NOT EXISTS (SELECT 1 FROM brain_vault_notes v WHERE v.node_id = brain_nodes.id)
+    SCAN brain_nodes
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)

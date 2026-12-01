@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillInnerTool
+SELECT id, (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events WHERE kind = 'tool.pre' AND tool = 'exec' AND inner_tool IS NULL LIMIT ?
+    SEARCH events USING INDEX idx_events_kind_id (kind=?)

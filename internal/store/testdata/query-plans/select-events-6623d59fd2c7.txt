@@ -1,0 +1,3 @@
+-- callers: store.PromptTexts
+SELECT id, payload FROM events WHERE id IN (?, ?)
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

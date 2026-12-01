@@ -1,0 +1,5 @@
+-- callers: store.TrimTelegramOutbox
+DELETE FROM telegram_outbox WHERE id IN ( SELECT id FROM telegram_outbox ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)
+    SEARCH telegram_outbox USING COVERING INDEX sqlite_autoindex_telegram_outbox_1 (id=?)
+    LIST SUBQUERY 1
+        SCAN telegram_outbox USING COVERING INDEX idx_telegram_outbox_created

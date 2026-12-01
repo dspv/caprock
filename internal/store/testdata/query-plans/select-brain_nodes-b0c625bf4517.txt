@@ -1,0 +1,3 @@
+-- callers: store.ReadBrainGraph
+SELECT COUNT(*) FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project = ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)

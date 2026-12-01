@@ -1,0 +1,3 @@
+-- callers: store.CountHandledSince
+SELECT COUNT(*) FROM jarvis_handled WHERE at >= ?
+    SEARCH jarvis_handled USING COVERING INDEX idx_jarvis_handled_at (at>?)

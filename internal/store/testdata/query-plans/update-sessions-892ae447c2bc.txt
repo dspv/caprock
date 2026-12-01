@@ -1,0 +1,3 @@
+-- callers: store.SetTitle
+UPDATE sessions SET title = ? WHERE session_id = ? AND title != ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

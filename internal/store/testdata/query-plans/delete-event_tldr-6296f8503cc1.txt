@@ -1,0 +1,5 @@
+-- callers: store.PruneEventsBefore
+DELETE FROM event_tldr WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = event_tldr.event_id)
+    SCAN event_tldr
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)

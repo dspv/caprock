@@ -1,0 +1,3 @@
+-- callers: store.SnapshotBrain
+SELECT id, uid, origin, kind, title, summary, session_id, COALESCE(event_id, 0), source_ts, project, manual, pinned, created_at, updated_at, keywords, entity_type FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' ORDER BY id
+    SCAN brain_nodes

@@ -1,0 +1,4 @@
+-- callers: store.TrendWindows
+SELECT ts >= ?, tool, COUNT(*) FROM events WHERE kind = 'tool.pre' AND tool != '' AND ts >= ? AND internal = 0 GROUP BY 1, 2
+    SEARCH events USING COVERING INDEX idx_events_tool_dist (kind=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

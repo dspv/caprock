@@ -1,0 +1,4 @@
+-- callers: store.AttemptGroup
+SELECT session_id, group_id, n, total, base, base_commit, created_at FROM attempts WHERE group_id = ? ORDER BY n
+    SEARCH attempts USING INDEX idx_attempts_group (group_id=?)
+    USE TEMP B-TREE FOR ORDER BY

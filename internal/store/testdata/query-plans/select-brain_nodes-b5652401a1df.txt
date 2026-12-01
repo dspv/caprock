@@ -1,0 +1,3 @@
+-- callers: store.LoadBrainEntityIndex
+SELECT n.id, n.kind, n.title, n.summary, n.entity_type, n.keywords, n.project FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)

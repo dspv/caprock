@@ -1,0 +1,4 @@
+-- callers: store.GetInboxItem
+SELECT i.id, i.text, i.files, COALESCE(i.project_id, 0), COALESCE(p.root, ''), COALESCE(p.name, ''), i.from_device, i.created_at FROM inbox i LEFT JOIN projects p ON p.id = i.project_id WHERE i.id = ?
+    SEARCH i USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

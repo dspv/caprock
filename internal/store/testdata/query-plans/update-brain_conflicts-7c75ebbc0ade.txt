@@ -1,0 +1,7 @@
+-- callers: store.closeBrainConflictsOf
+UPDATE brain_conflicts SET state = 'resolved', kept = CASE WHEN a = ? THEN b ELSE a END, closed_at = ? WHERE state = 'open' AND (a = ? OR b = ?)
+    MULTI-INDEX OR
+        INDEX 1
+            SEARCH brain_conflicts USING INDEX idx_brain_conflicts_pair (a=?)
+        INDEX 2
+            SEARCH brain_conflicts USING INDEX idx_brain_conflicts_b (b=?)

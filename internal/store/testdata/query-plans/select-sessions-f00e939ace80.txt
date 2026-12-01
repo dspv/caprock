@@ -1,0 +1,4 @@
+-- callers: store.SessionRepoRoots
+SELECT repo_root, COUNT(*), MAX(last_event_at) FROM sessions WHERE COALESCE(repo_root, '') != '' GROUP BY repo_root ORDER BY 3 DESC
+    SCAN sessions USING INDEX idx_sessions_repo_branch
+    USE TEMP B-TREE FOR ORDER BY

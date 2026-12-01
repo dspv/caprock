@@ -1,0 +1,8 @@
+-- callers: store.WhereWeLeftOff
+SELECT e.id, (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), ?, e.ts, COALESCE(e.model,''), COALESCE(json_extract(e.payload, '$.text'), '') FROM events e INDEXED BY idx_events_turn_agent WHERE e.sid IN (SELECT sid FROM sessions WHERE project = ?) AND e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND COALESCE(json_extract(e.payload, '$.text'), '') != '' AND e.ts < ? AND LENGTH(json_extract(e.payload, '$.text')) >= ? ORDER BY e.ts DESC LIMIT 1
+    SEARCH e USING INDEX idx_events_turn_agent (kind=? AND ts<?)
+    LIST SUBQUERY 2
+        SCAN sessions USING COVERING INDEX idx_sessions_repo
+        CREATE BLOOM FILTER
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

@@ -12,7 +12,8 @@
 import { lazy, useEffect, useMemo } from 'react'
 import { api, type Subscription } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { DEEPSEEK_ID, fullest, hasSubscriptions, isNear, leftPct, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
+import { tagText } from '@/lib/accountSwitch'
+import { fullest, hasSubscriptions, isNear, leftPct, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
 
 // Every list on screen refreshes after a change made from any of them: a
 // plan set in Settings is the plan the cockpit's chip shows.
@@ -197,19 +198,7 @@ export function SubscriptionTag({ id, agent, prefix = ' · ', className }: { id?
 function SubscriptionTagFor({ id, agent, prefix, className }: { id: string; agent: string; prefix: string; className?: string }) {
   const { all, loaded } = useSubscriptionList()
   if (!loaded) return null
-  if (!id) {
-    const list = subscriptionsFor(all, agent)
-    const own = list.find((s) => s.default)
-    if (list.length < 2 || !own) return null
-    return <span className={className} title={`Ran on your own sign-in${own.account ? `, ${own.account}` : ''}`}>{prefix}{own.label}</span>
-  }
-  const s = all.find((x) => x.id === id)
-  // DeepSeek is listed only while a key is set; a session that ran on it
-  // still did after the key is removed.
-  if (!s && id === DEEPSEEK_ID) return <span className={className} title="Ran on DeepSeek, on your DeepSeek key">{prefix}DeepSeek</span>
-  return (
-    <span className={className} title={s ? `Ran on the ${s.label} subscription${s.account ? `, ${s.account}` : ''}` : 'Ran on a subscription that has since been removed'}>
-      {prefix}{s ? s.label : 'removed subscription'}
-    </span>
-  )
+  const tag = tagText(all, id, agent)
+  if (!tag) return null
+  return <span className={className} title={tag.title}>{prefix}{tag.label}</span>
 }

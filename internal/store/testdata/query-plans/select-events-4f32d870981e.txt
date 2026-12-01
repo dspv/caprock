@@ -1,0 +1,5 @@
+-- callers: store.brainUseTurnEnd
+SELECT COALESCE(MIN(e.ts), 0) FROM events e INDEXED BY idx_events_turn_bounds WHERE e.source = 'hook' AND e.kind IN ('turn.user', 'agent.stop', 'throttle') AND COALESCE(e.agent_id, '') = '' AND e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts > ?
+    SEARCH e USING COVERING INDEX idx_events_turn_bounds (sid=? AND ts>?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

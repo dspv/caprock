@@ -1,0 +1,2 @@
+-- callers: store.ReplaceRateLimits
+INSERT INTO rate_limit_latest(window, ts, session_id, used_percentage, resets_at) VALUES(?, ?, ?, ?, ?)

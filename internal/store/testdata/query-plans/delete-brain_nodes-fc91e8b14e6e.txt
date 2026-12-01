@@ -1,0 +1,10 @@
+-- callers: store.DeleteBrainNode, store.SyncBrainNoteNode
+DELETE FROM brain_nodes WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)

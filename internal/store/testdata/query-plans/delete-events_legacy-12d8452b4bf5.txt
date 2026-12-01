@@ -1,0 +1,3 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+DELETE FROM events_legacy WHERE id >= ?
+    SEARCH events_legacy USING INTEGER PRIMARY KEY (rowid>?)

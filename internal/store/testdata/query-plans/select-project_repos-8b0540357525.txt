@@ -1,0 +1,3 @@
+-- callers: store.ProjectRepos
+SELECT project_id, path FROM project_repos ORDER BY project_id, path
+    SCAN project_repos USING COVERING INDEX sqlite_autoindex_project_repos_1

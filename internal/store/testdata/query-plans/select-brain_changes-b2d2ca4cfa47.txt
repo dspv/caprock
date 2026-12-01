@@ -1,0 +1,3 @@
+-- callers: store.ExportBrainChanges
+SELECT seq, node_id, uid, deleted, at, src FROM brain_changes WHERE seq > ? ORDER BY seq LIMIT ?
+    SEARCH brain_changes USING INTEGER PRIMARY KEY (rowid>?)

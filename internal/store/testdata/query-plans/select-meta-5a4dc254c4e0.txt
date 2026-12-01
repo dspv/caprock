@@ -1,0 +1,10 @@
+-- callers: store.ToolDrillStats
+SELECT pr.ts, COALESCE(f.drill_key, ''), COALESCE(f.drill_by, ''), CASE WHEN pr.id <= (SELECT COALESCE(MAX(CAST(v AS INTEGER)), 0) FROM meta WHERE k = 'tool_fields_pending') THEN (CASE WHEN typeof(pr.payload) = 'blob' THEN zjson(pr.payload) ELSE pr.payload END) END, po.id IS NOT NULL, CASE WHEN po.id <= (SELECT COALESCE(MAX(CAST(v AS INTEGER)), 0) FROM meta WHERE k = 'tool_fields_pending') THEN json_valid((CASE WHEN typeof(po.payload) = 'blob' THEN zjson(po.payload) ELSE po.payload END)) AND COALESCE(json_extract((CASE WHEN typeof(po.payload) = 'blob' THEN zjson(po.payload) ELSE po.payload END), '$.is_error'), 0) <> 0 ELSE COALESCE(pf.is_error, 0) END, COALESCE(po.tool_bytes, 0) FROM events pr LEFT JOIN tool_fields f ON f.event_id = pr.id LEFT JOIN events po ON po.sid = pr.sid AND po.key = 'post:' || substr(pr.key, 5) LEFT JOIN tool_fields pf ON pf.event_id = po.id WHERE pr.kind = 'tool.pre' AND pr.tool = ? AND pr.ts >= ? AND pr.internal = 0 ORDER BY pr.ts
+    SEARCH pr USING INDEX idx_events_kind_ts (kind=? AND ts>?)
+    SEARCH f USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+    SEARCH po USING INDEX idx_events_sid_key (sid=? AND key=?) LEFT-JOIN
+    SEARCH pf USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+    SCALAR SUBQUERY 1
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+    SCALAR SUBQUERY 2
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

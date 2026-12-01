@@ -1,0 +1,11 @@
+-- callers: daemon.(*Daemon).compressionReport
+SELECT COALESCE( (SELECT MAX(id) FROM events WHERE id < (SELECT MIN(id) FROM events WHERE ts >= ? AND ts <= ?)), (SELECT MAX(id) FROM events WHERE NOT EXISTS (SELECT 1 FROM events WHERE ts >= ? AND ts <= ?)), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 2
+        SEARCH events USING INTEGER PRIMARY KEY (rowid<?)
+        SCALAR SUBQUERY 1
+            SEARCH events USING COVERING INDEX idx_events_ts (ts>? AND ts<?)
+    SCALAR SUBQUERY 4
+        SEARCH events
+        SCALAR SUBQUERY 3
+            SEARCH events USING COVERING INDEX idx_events_ts (ts>? AND ts<?)

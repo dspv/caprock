@@ -1,0 +1,3 @@
+-- callers: store.IsRemoved
+SELECT 1 FROM removed_sessions WHERE session_id = ?
+    SEARCH removed_sessions USING PRIMARY KEY (session_id=?)

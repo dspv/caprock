@@ -1,0 +1,3 @@
+-- callers: store.RecordBrainExport
+UPDATE brain_exports SET memories = ?, kept = ?, error = '', written_at = ? WHERE id = ?
+    SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,2 @@
+-- callers: store.SetLimitReturn
+INSERT INTO limit_returns (session_id, to_target, return_at) VALUES (?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET to_target = excluded.to_target, return_at = excluded.return_at

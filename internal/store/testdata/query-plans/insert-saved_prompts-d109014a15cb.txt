@@ -1,0 +1,2 @@
+-- callers: store.InsertSavedPrompt
+INSERT INTO saved_prompts (kind, name, text, project_id, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)

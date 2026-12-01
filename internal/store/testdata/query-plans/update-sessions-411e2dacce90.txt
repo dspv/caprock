@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillRepo.func1
+UPDATE sessions SET repo_root = ?, repo_path = ?, project = CASE WHEN ? != '' THEN ? ELSE project END WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

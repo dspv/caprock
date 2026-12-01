@@ -1,0 +1,8 @@
+-- callers: store.BrainEntityTitles
+SELECT n.title FROM brain_nodes n WHERE n.kind = ? AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0)) ORDER BY (SELECT COUNT(*) FROM brain_edges e WHERE e.dst = n.id) DESC, n.updated_at DESC LIMIT ?
+    SCAN n
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,3 @@
+-- callers: store.ReleaseBrainEdges
+DELETE FROM brain_vault_edges WHERE vault_id = ? AND src = ? AND dst = ? AND kind = ?
+    SEARCH brain_vault_edges USING PRIMARY KEY (vault_id=? AND src=? AND dst=? AND kind=?)

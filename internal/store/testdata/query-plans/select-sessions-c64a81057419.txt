@@ -1,0 +1,7 @@
+-- callers: store.SpendBySessionSince
+SELECT (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), COALESCE(SUM(cost_usd), 0) FROM events INDEXED BY idx_events_attr_work WHERE sid IN (SELECT sid FROM sessions WHERE session_id IN (?, ?, ?, ?)) AND ts >= ? AND internal = 0 GROUP BY sid
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>?)
+    LIST SUBQUERY 2
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

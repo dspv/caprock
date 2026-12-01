@@ -1,0 +1,3 @@
+-- callers: store.GetQueued
+SELECT id, session_id, text, created_at, updated_at, via, undelivered_at FROM queued_messages WHERE session_id = ? AND id = ? AND undelivered_at = 0
+    SEARCH queued_messages USING INTEGER PRIMARY KEY (rowid=?)

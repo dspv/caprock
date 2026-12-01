@@ -1,0 +1,5 @@
+-- callers: team.loadSession
+SELECT s.session_id, s.agent, s.cwd, s.repo_root, s.git_branch, s.started_at, s.last_event_at, (SELECT p.remote_url FROM projects p WHERE p.root = s.repo_root AND s.repo_root <> '' LIMIT 1) FROM sessions s WHERE s.sid = ?
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH p USING INDEX sqlite_autoindex_projects_1 (root=?)

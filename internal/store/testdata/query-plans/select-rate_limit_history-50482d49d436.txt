@@ -1,0 +1,8 @@
+-- callers: store.RateLimitSamples
+SELECT ts, used_percentage, resets_at FROM rate_limit_history WHERE window = ? AND ts >= ? UNION SELECT ts, used_percentage, resets_at FROM rate_limit_latest WHERE window = ? AND ts >= ? ORDER BY 1
+    MERGE (UNION)
+        LEFT
+            SEARCH rate_limit_history USING INDEX idx_rate_limit_history_window_ts (window=? AND ts>?)
+            USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY
+        RIGHT
+            SEARCH rate_limit_latest USING INDEX sqlite_autoindex_rate_limit_latest_1 (window=?)

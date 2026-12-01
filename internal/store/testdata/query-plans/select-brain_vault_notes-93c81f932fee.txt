@@ -1,0 +1,3 @@
+-- callers: store.brainSearchExtra
+SELECT aliases, excerpt FROM brain_vault_notes WHERE node_id = ? ORDER BY id
+    SEARCH brain_vault_notes USING INDEX idx_brain_vault_notes_node (node_id=?)

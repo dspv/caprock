@@ -1,0 +1,4 @@
+-- callers: rollup.(*Recorder).PriceUnpriced
+SELECT e.id, e.ts, s.session_id, e.model, COALESCE(e.tokens_in,0), COALESCE(e.tokens_out,0), COALESCE(e.cache_read,0), COALESCE(e.cache_write,0), COALESCE(e.cache_write_1h,0), COALESCE(s.project,'') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = ? AND e.cost_usd IS NULL AND COALESCE(e.model,'') != '' AND e.internal = 0 AND COALESCE(s.agent,'') NOT IN (?, ?, ?) AND COALESCE(e.tokens_in,0)+COALESCE(e.tokens_out,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0) > 0
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

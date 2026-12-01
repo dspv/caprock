@@ -1,0 +1,2 @@
+-- callers: store.RecordVerification
+INSERT INTO verifications(task_id, round, command, exit_code, output_path, ts) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(task_id, round, command) DO UPDATE SET exit_code = excluded.exit_code, output_path = excluded.output_path, ts = excluded.ts

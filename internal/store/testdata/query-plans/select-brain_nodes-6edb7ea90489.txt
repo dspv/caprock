@@ -1,0 +1,3 @@
+-- callers: store.ReadBrainExport
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)

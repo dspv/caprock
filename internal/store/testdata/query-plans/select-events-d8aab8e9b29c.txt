@@ -1,0 +1,5 @@
+-- callers: store.weekBiggest
+SELECT ts FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'turn.assistant' AND ts >= ? AND ts < ? AND internal = 0
+    SEARCH events USING COVERING INDEX idx_events_session_turns (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

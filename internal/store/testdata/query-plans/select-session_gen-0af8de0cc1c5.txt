@@ -1,0 +1,3 @@
+-- callers: store.ReadEventsMark
+SELECT session_id, gen FROM session_gen
+    SCAN session_gen

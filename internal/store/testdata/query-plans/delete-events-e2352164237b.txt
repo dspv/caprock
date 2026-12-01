@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).removeRows, cursor.(*Ingester).repair.func1
+DELETE FROM events WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

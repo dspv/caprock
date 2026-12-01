@@ -1,0 +1,5 @@
+-- callers: store.SessionTodos
+SELECT ts, tool, COALESCE(agent_id, ''), (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events INDEXED BY idx_events_todo WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'tool.pre' AND tool IN ('TodoWrite', 'TaskCreate', 'TaskUpdate', 'update_plan') ORDER BY ts, id
+    SEARCH events USING INDEX idx_events_todo (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

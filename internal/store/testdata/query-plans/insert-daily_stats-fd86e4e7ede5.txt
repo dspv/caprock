@@ -1,0 +1,2 @@
+-- callers: store.AddDaily
+INSERT INTO daily_stats(day, project, model, tokens_total, cost_usd, sessions) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(day, project, model) DO UPDATE SET tokens_total = daily_stats.tokens_total + excluded.tokens_total, cost_usd = daily_stats.cost_usd + excluded.cost_usd, sessions = daily_stats.sessions + excluded.sessions

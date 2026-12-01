@@ -1,0 +1,3 @@
+-- callers: ingest.updateText
+SELECT payload FROM events WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,4 @@
+-- callers: store.ListTalks
+SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, agent, model, max_messages, max_usd, sent, cost_usd, their_cost_usd, draft, draft_redacted, draft_caught, draft_done, note, steer, last_error, created_at, updated_at, draft_outcome, their_caps, pending_outcome FROM talks ORDER BY updated_at DESC, id LIMIT ?
+    SCAN talks USING INDEX idx_talks_updated
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY

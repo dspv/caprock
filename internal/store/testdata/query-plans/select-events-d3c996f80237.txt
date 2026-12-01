@@ -1,0 +1,4 @@
+-- callers: team.Build
+SELECT sid, ts / 3600000 AS h, COALESCE(model, ''), COUNT(*), COALESCE(SUM(tokens_in), 0), COALESCE(SUM(tokens_out), 0), COALESCE(SUM(cache_read), 0), COALESCE(SUM(cache_write), 0), COALESCE(SUM(cost_usd), 0), SUM(CASE WHEN cost_usd IS NULL AND COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0) > 0 THEN 1 ELSE 0 END) FROM events WHERE kind = 'turn.assistant' AND internal = 0 AND ts >= ? AND ts < ? GROUP BY sid, h, model
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    USE TEMP B-TREE FOR GROUP BY

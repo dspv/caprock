@@ -1,0 +1,3 @@
+-- callers: cursor.(*Ingester).chat
+UPDATE sessions SET model = ? WHERE session_id = ? AND model IS NOT ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

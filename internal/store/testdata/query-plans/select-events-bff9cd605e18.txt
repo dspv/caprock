@@ -1,0 +1,5 @@
+-- callers: opencode.(*Ingester).refreshText
+SELECT msg_id, COALESCE(json_extract(payload,'$.text'),''), COALESCE(json_extract(payload,'$.sidechain'),0) FROM events INDEXED BY idx_events_session_id WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND source = ? AND kind = 'turn.assistant' AND msg_id IS NOT NULL AND json_valid(payload)
+    SEARCH events USING INDEX idx_events_session_id (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

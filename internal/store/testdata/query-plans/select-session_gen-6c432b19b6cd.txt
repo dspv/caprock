@@ -1,0 +1,9 @@
+-- callers: store.ReadEventsGen
+SELECT COALESCE((SELECT gen FROM session_gen WHERE session_id = ?1), 0), COALESCE((SELECT MAX(id) FROM events INDEXED BY idx_events_session_id WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?1)), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH session_gen USING PRIMARY KEY (session_id=?)
+    SCALAR SUBQUERY 3
+        SEARCH events USING COVERING INDEX idx_events_session_id (sid=?)
+        SCALAR SUBQUERY 2
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

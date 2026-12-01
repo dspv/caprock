@@ -1,0 +1,3 @@
+-- callers: store.InsertBrainExport
+SELECT id FROM brain_exports WHERE dir = ?
+    SEARCH brain_exports USING COVERING INDEX sqlite_autoindex_brain_exports_1 (dir=?)

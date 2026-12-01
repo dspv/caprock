@@ -1,0 +1,4 @@
+-- callers: store.Verifications
+SELECT round, command, exit_code, COALESCE(output_path, ''), ts FROM verifications WHERE task_id = ? ORDER BY round DESC, ts ASC
+    SEARCH verifications USING INDEX sqlite_autoindex_verifications_1 (task_id=?)
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY

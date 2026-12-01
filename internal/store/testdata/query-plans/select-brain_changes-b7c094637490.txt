@@ -1,0 +1,3 @@
+-- callers: store.BrainChangesHead
+SELECT COALESCE(MAX(seq), 0) FROM brain_changes
+    SEARCH brain_changes

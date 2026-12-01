@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillInnerTool.func1
+UPDATE events SET inner_tool = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

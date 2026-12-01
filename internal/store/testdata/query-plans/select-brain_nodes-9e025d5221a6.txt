@@ -1,0 +1,5 @@
+-- callers: store.BrainNamesProgressOf
+SELECT COUNT(*) FROM brain_nodes n WHERE n.kind IN ('idea','decision','finding','question') AND n.id > ? AND n.id <= ? AND NOT EXISTS (SELECT 1 FROM brain_edges m WHERE m.src = n.id AND m.kind = 'mentions')
+    SEARCH n USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH m USING PRIMARY KEY (src=?)

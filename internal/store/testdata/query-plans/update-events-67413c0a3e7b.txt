@@ -1,0 +1,5 @@
+-- callers: opencode.(*Ingester).refreshInputs.func1
+UPDATE events SET payload = json_set((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input', json(?), '$.cwd', ?) WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key = ? AND json_valid((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END))
+    SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

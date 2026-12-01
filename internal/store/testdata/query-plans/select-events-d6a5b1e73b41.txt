@@ -1,0 +1,5 @@
+-- callers: store.TurnPaidElsewhere
+SELECT 1 FROM events INDEXED BY idx_events_turn_msg WHERE kind = 'turn.assistant' AND msg_id = ? AND sid IS NOT (SELECT sid FROM sessions WHERE session_id = ?) AND COALESCE(tokens_in,0)+COALESCE(tokens_out,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0) > 0 LIMIT 1
+    SEARCH events USING INDEX idx_events_turn_msg (msg_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

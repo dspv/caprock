@@ -1,0 +1,3 @@
+-- callers: store.RefreshToolFields
+SELECT kind, COALESCE(tool, ''), (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END) FROM events WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

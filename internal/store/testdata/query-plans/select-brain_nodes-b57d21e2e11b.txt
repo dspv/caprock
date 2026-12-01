@@ -1,0 +1,9 @@
+-- callers: store.BrainDictationNames
+SELECT n.title, n.entity_type, COUNT(m.id) AS uses, COALESCE(SUM(m.project = ?), 0) + (n.project = ?) AS here FROM brain_nodes n LEFT JOIN brain_edges e ON e.dst = n.id AND e.kind IN ('mentions','part_of') LEFT JOIN brain_nodes m ON m.id = e.src AND m.kind IN ('idea','decision','finding','question','note') WHERE n.kind IN ('topic','person','project') AND (n.entity_type != '' OR n.kind = 'person') AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0)) GROUP BY n.id ORDER BY here > 0 DESC, uses DESC, n.updated_at DESC, n.id LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?) LEFT-JOIN
+    SEARCH m USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

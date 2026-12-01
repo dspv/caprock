@@ -1,0 +1,3 @@
+-- callers: store.CountInbox
+SELECT COUNT(*) FROM inbox
+    SCAN inbox USING COVERING INDEX idx_inbox_created

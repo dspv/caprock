@@ -1,0 +1,7 @@
+-- callers: store.ReadEventsMark
+SELECT COALESCE((SELECT MAX(id) FROM events), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'events_moved'), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH events
+    SCALAR SUBQUERY 2
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

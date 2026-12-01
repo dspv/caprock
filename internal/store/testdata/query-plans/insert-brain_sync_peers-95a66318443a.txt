@@ -1,0 +1,2 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+INSERT INTO brain_sync_peers (peer, received, received_at, memories) VALUES (?, ?, ?, ?) ON CONFLICT (peer) DO UPDATE SET received = excluded.received, received_at = excluded.received_at, memories = memories + excluded.memories

@@ -1,0 +1,3 @@
+-- callers: store.LastTalkEnvelope
+SELECT talk, side, seq, kind, hash, raw, how, caught, cost_usd, at, delivered_at FROM talk_envelopes WHERE talk = ? AND side = ? ORDER BY seq DESC LIMIT 1
+    SEARCH talk_envelopes USING INDEX sqlite_autoindex_talk_envelopes_1 (talk=? AND side=?)

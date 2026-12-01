@@ -1,0 +1,16 @@
+-- callers: store.markBrainConflicts
+SELECT c.id, c.a, c.b, c.reason FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') AND (c.a IN (SELECT value FROM json_each(?)) OR c.b IN (SELECT value FROM json_each(?))) ORDER BY c.found_at DESC, c.id DESC
+    MULTI-INDEX OR
+        INDEX 1
+            LIST SUBQUERY 3
+                SCAN json_each VIRTUAL TABLE INDEX 1:
+            SEARCH c USING INDEX idx_brain_conflicts_pair (a=?)
+        INDEX 2
+            LIST SUBQUERY 4
+                SCAN json_each VIRTUAL TABLE INDEX 1:
+            SEARCH c USING INDEX idx_brain_conflicts_b (b=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,5 @@
+-- callers: store.subtractDayTurns
+UPDATE daily_stats SET tokens_total = 0, cost_usd = 0 WHERE rowid = (SELECT rowid FROM daily_stats WHERE day = ? AND model = ? AND tokens_total = ? AND abs(cost_usd - ?) < 1e-9 LIMIT 1)
+    SEARCH daily_stats USING INTEGER PRIMARY KEY (rowid=?)
+    SCALAR SUBQUERY 1
+        SEARCH daily_stats USING INDEX sqlite_autoindex_daily_stats_1 (day=?)

@@ -1,0 +1,6 @@
+-- callers: store.ActivityBuckets
+SELECT (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), (ts - ?) / ?, COUNT(*) FROM events INDEXED BY idx_events_ts WHERE ts >= ? AND ts < ? AND kind IN ('turn.assistant', 'tool.pre') AND internal = 0 GROUP BY sid, 2
+    SEARCH events USING INDEX idx_events_ts (ts>? AND ts<?)
+    USE TEMP B-TREE FOR GROUP BY
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

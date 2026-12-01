@@ -1,0 +1,3 @@
+-- callers: store.SetParent
+UPDATE sessions SET parent_session = ? WHERE session_id = ? AND parent_session = ''
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.BrainRecalledSince
+SELECT COUNT(*), COALESCE(SUM(json_array_length(node_ids)), 0) FROM brain_injections WHERE ts >= ? AND kind = 'prompt'
+    SEARCH brain_injections USING INDEX idx_brain_injections_ts (ts>?)

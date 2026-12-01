@@ -1,0 +1,5 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+SELECT MIN(id) FROM (SELECT id FROM events_legacy ORDER BY id DESC LIMIT ?)
+    CO-ROUTINE (subquery-1)
+        SCAN events_legacy
+    SEARCH (subquery-1)

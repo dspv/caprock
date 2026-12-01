@@ -1,0 +1,7 @@
+-- callers: store.BrainProjectMemories
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind NOT IN ('topic','person','project') AND (n.kind != 'note' OR NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0)) ORDER BY n.pinned DESC, n.created_at DESC LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR ORDER BY
