@@ -1,5 +1,7 @@
 -- callers: store.restoreBrainNode
 INSERT INTO brain_nodes (id, uid, origin, kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)

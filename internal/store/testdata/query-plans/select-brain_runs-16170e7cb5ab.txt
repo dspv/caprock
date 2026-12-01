@@ -1,0 +1,3 @@
+-- callers: store.BrainLastRunAt
+SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs WHERE session_id = ?
+    SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=?)

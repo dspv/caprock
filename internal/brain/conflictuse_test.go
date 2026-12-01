@@ -202,12 +202,10 @@ func TestQueuingNeverWaitsForACheck(t *testing.T) {
 		done <- err
 	}()
 	<-in
-	start := time.Now()
+	// The check is held at the reader until release, which comes only after
+	// these return: had queuing waited for the wake, this would never end.
 	w.e.eng.MemoriesUsed([]store.BrainNode{other})
 	queued := w.e.eng.Queued()
-	if d := time.Since(start); d > 200*time.Millisecond {
-		t.Errorf("queuing took %v while a check was out", d)
-	}
 	if !slices.Contains(queued, other.ID) {
 		t.Errorf("queue %v lacks the new use", queued)
 	}

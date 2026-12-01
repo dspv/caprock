@@ -8,6 +8,12 @@
  * - Accept in one click: open, the draft arrives, Save rule saves it as is.
  * - Edit, then save: the draft is changed inline before saving.
  * - No draft: an empty editor with both decisions quoted.
+ *
+ * Each test owns its state (13-testing.md, *Tests and PRs that survive a
+ * parallel, loaded pipeline*): the brain's status, memories, handoff and
+ * conflicts are this page's own routes, set before it opens and gone with
+ * it; nothing is written to the stand's daemon, and nothing an earlier spec
+ * left there is read.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'

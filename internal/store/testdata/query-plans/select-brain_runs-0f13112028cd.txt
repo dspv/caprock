@@ -1,0 +1,7 @@
+-- callers: store.BrainAgentsSince
+SELECT COALESCE(NULLIF(s.agent, ''), 'claude') AS a, COUNT(DISTINCT r.session_id), MAX(r.finished_at) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status = 'ok' AND r.finished_at >= ? AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule') GROUP BY a ORDER BY 2 DESC, 3 DESC, a
+    SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR count(DISTINCT)
+    USE TEMP B-TREE FOR ORDER BY
