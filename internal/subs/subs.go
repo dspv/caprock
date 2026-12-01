@@ -284,9 +284,12 @@ func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + 
 // unknown. Prepare writes them — the same entries `caprock hooks install`
 // writes into ~/.claude/settings.json — and, when the user has already
 // accepted Claude Code's bypass warning in their own settings, that answer
-// too (ADR-041): it is the user's consent, not an account's. Nothing else of
-// the user's settings is copied; the directory is Caprock's, and so is every
-// file in it Caprock wrote. Safe to call again: each write is idempotent.
+// too (ADR-041): it is the user's consent, not an account's. The user's
+// personal preferences (CarriedKeys: voice, language and the like) follow the
+// same way, each where the directory sets none of its own. Nothing else of the
+// user's settings is copied; the directory is
+// Caprock's, and so is every file in it Caprock wrote. Safe to call again:
+// each write is idempotent.
 func Prepare(agent, dir, shimCmd, statuslineCmd, defaultSettings string) error {
 	if !filepath.IsAbs(dir) {
 		return fmt.Errorf("subscription directory %q is not absolute", dir)
@@ -316,8 +319,38 @@ func Prepare(agent, dir, shimCmd, statuslineCmd, defaultSettings string) error {
 				return fmt.Errorf("bypass consent: %w", err)
 			}
 		}
+		// Best effort, as the bypass answer's read is: an unreadable
+		// ~/.claude/settings.json never stops a session from starting.
+		_, _ = hooks.CarryKeys(defaultSettings, sp, CarriedKeys)
 	}
 	return nil
+}
+
+// CarriedKeys are the user's own Claude Code settings a subscription's
+// directory takes from ~/.claude/settings.json, each only while the directory
+// does not set it itself. They are the person's, not the account's, so a
+// conversation moved to another sign-in looks and behaves the same:
+//
+//   - `voiceEnabled` and `voice` ({enabled, mode}), what `/voice` writes.
+//     Without them a session on an added sign-in started with voice off, so
+//     holding Space typed a space and never recorded (owner, 2026-12-01:
+//     "only a space came out"; translated) — the microphone was never asked.
+//   - `language` (the reply language), `tui` (the fullscreen or inline UI),
+//     `theme`, `agentPushNotifEnabled`.
+//   - `includeCoAuthoredBy` and `gitAttribution`: whether commits and PRs
+//     credit Claude, a choice about the person's own commits.
+//
+// Never carried: `model`, `alwaysThinkingEnabled` and `autoCompactWindow`
+// (what the session spends on that account's plan); `permissions`,
+// `useAutoModeDuringPlan`, `enabledPlugins`, `extraKnownMarketplaces`,
+// `env`, `apiKeyHelper` and other credential helpers (what runs and with
+// what rights — security, not taste); `hooks` and `statusLine` (Caprock
+// writes its own); `skipDangerousModePermissionPrompt` (the bypass answer,
+// carried by its own rule above).
+var CarriedKeys = []string{
+	"voiceEnabled", "voice",
+	"language", "tui", "theme", "agentPushNotifEnabled",
+	"includeCoAuthoredBy", "gitAttribution",
 }
 
 // Remove deletes a subscription's directory — and only a directory directly
