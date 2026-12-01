@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/contexttax"
+	"github.com/dspv/caprock/internal/cost"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/teamapi"
 )
@@ -20,6 +21,24 @@ import (
 type Git interface {
 	Remote(ctx context.Context, root string) string // web URL, credentials stripped; "" when none
 	Email(ctx context.Context, root string) string  // git config user.email; "" when none
+	// Commits lists the commits authored by email in [from, to), by commit
+	// time: the hash and when it was made. Hashes only — never a message.
+	Commits(ctx context.Context, root, email string, from, to time.Time) []Commit
+}
+
+// Commit is one commit a session made: its hash and its commit time.
+type Commit struct {
+	SHA string
+	At  time.Time
+}
+
+// Params are what Build reads besides the database and the enrolment.
+type Params struct {
+	Table      *cost.Table // pricing, for re-reads and loops; nil leaves them unpriced
+	Git        Git
+	LoopK      int           // the loop detector's settings (config loop_k)
+	LoopWindow time.Duration // and loop_t_minutes
+	Now        time.Time
 }
 
 // Batch is what one round would send: the buckets, and the events.id the
@@ -41,7 +60,11 @@ type Skipped struct {
 // so a turn that arrives late for an hour already reported replaces that
 // hour's bucket rather than adding a second one. The first round (cursor 0)
 // reaches back Backfill. It reads only; it never writes and never calls out.
-func Build(ctx context.Context, q store.Querier, table contexttax.Table, g Git, s State, now time.Time) (Batch, error) {
+func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, error) {
+	table, g, now := p.Table, p.Git, p.Now
+	if g == nil {
+		g = RealGit()
+	}
 	var b Batch
 	var ceiling sql.NullInt64
 	if err := q.QueryRowContext(ctx, `SELECT MAX(id) FROM events`).Scan(&ceiling); err != nil {
@@ -137,6 +160,7 @@ func Build(ctx context.Context, q store.Querier, table contexttax.Table, g Git, 
 	remotes := map[string]string{}
 	emails := map[string]string{}
 	skippedSessions := map[int64]bool{}
+	firstOf := map[pair]int{} // (session, hour) → index of its first bucket
 
 	keys := make([]key, 0, len(sums))
 	for k := range sums {
@@ -212,8 +236,66 @@ func Build(ctx context.Context, q store.Querier, table contexttax.Table, g Git, 
 			bk.Email = emails[si.root]
 		}
 		b.Buckets = append(b.Buckets, bk)
+		if _, ok := firstOf[pair{k.sid, k.hour}]; !ok {
+			firstOf[pair{k.sid, k.hour}] = len(b.Buckets) - 1
+		}
+	}
+
+	// Commits and loops, per session, attached to the bucket of the hour they
+	// happened in (its first model's bucket). One that falls in an hour with no
+	// bucket in this batch is not sent: that hour was reported before.
+	hoursOf := map[int64][]int64{}
+	for pr := range firstOf {
+		hoursOf[pr.sid] = append(hoursOf[pr.sid], pr.hour)
+	}
+	for sid, hours := range hoursOf {
+		si := sessions[sid]
+		if si == nil {
+			continue
+		}
+		lo, hi := hours[0], hours[0]
+		for _, h := range hours {
+			lo, hi = min(lo, h), max(hi, h)
+		}
+		from, to := time.UnixMilli(lo*3600000), time.UnixMilli((hi+1)*3600000)
+		if email := emails[si.root]; si.root != "" && email != "" {
+			for _, c := range g.Commits(ctx, si.root, email, from, to) {
+				if i, ok := firstOf[pair{sid, c.At.Unix() / 3600}]; ok {
+					b.Buckets[i].Commits = append(b.Buckets[i].Commits, c.SHA)
+				}
+			}
+		}
+		eps, err := store.SessionLoops(ctx, q, sid, from.UnixMilli(), to.UnixMilli(), p.LoopK, p.LoopWindow)
+		if err != nil {
+			return b, err
+		}
+		for _, ep := range eps {
+			i, ok := firstOf[pair{sid, ep.FirstMs / 3600000}]
+			if !ok {
+				continue
+			}
+			b.Buckets[i].Loops = append(b.Buckets[i].Loops, teamapi.Loop{Tool: ep.Tool, Calls: int64(ep.Calls), CostUSD: loopTax(ctx, q, table, si.id, ep)})
+		}
 	}
 	return b, nil
+}
+
+// loopTax is what a loop's calls paid to re-read the conversation — the
+// figure the live alert shows, and deliberately not "what the loop cost"
+// (rule 6). Zero when it cannot be priced.
+func loopTax(ctx context.Context, q store.Querier, table *cost.Table, sessionID string, ep store.LoopEpisode) float64 {
+	if table == nil {
+		return 0
+	}
+	calls, _, err := store.LoopTaxCalls(ctx, q, sessionID, time.UnixMilli(ep.FirstMs), time.UnixMilli(ep.LastMs))
+	if err != nil || len(calls) == 0 {
+		return 0
+	}
+	priced, prices := contexttax.PriceSeries(store.TimedCalls(calls), table)
+	if len(priced) == 0 {
+		return 0
+	}
+	return round6(contexttax.TaxOf(priced, prices))
 }
 
 type sessionInfo struct {

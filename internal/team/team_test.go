@@ -24,6 +24,17 @@ type fakeGit map[string][2]string // root → {remote, email}
 
 func (f fakeGit) Remote(_ context.Context, root string) string { return f[root][0] }
 func (f fakeGit) Email(_ context.Context, root string) string  { return f[root][1] }
+func (f fakeGit) Commits(_ context.Context, root, _ string, from, to time.Time) []Commit {
+	var out []Commit
+	for _, c := range fakeCommits[root] {
+		if !c.At.Before(from) && c.At.Before(to) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+var fakeCommits = map[string][]Commit{}
 
 var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
@@ -84,7 +95,7 @@ func TestBuildAggregatesPerSessionHourModel(t *testing.T) {
 	addTurn(t, st, 1, t0.Add(70*time.Minute), "claude-opus-4-5", 1, 1, 0, -1)
 	g := fakeGit{"/Users/dev/work/service": {"https://github.com/example/service", "dev@example.com"}}
 
-	b, err := Build(context.Background(), st.DB(), table(t), g, baseState(), t0.Add(2*time.Hour))
+	b, err := Build(context.Background(), st.DB(), Params{Table: table(t), Git: g, Now: t0.Add(2 * time.Hour)}, baseState())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +122,7 @@ func TestBuildCarriesNoContentOrPath(t *testing.T) {
 	st := openStore(t)
 	addSession(t, st, 1, "sess-a", "claude", "/Users/alice/secret-client/app", "/Users/alice/secret-client/app", "main")
 	addTurn(t, st, 1, t0, "claude-opus-4-5", 1, 1, 0, 0.1)
-	b, err := Build(context.Background(), st.DB(), table(t), fakeGit{}, baseState(), t0.Add(time.Hour))
+	b, err := Build(context.Background(), st.DB(), Params{Table: table(t), Git: fakeGit{}, Now: t0.Add(time.Hour)}, baseState())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +150,7 @@ func TestBuildHidesAndExcludes(t *testing.T) {
 	s.HideEmail, s.HideBranch, s.HideDir = true, true, true
 	s.Exclude = []string{"https://github.com/ex/excluded.git"}
 
-	b, err := Build(context.Background(), st.DB(), table(t), g, s, t0.Add(time.Hour))
+	b, err := Build(context.Background(), st.DB(), Params{Table: table(t), Git: g, Now: t0.Add(time.Hour)}, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +173,7 @@ func TestBuildResendsOnlyTouchedHoursInFull(t *testing.T) {
 	s := baseState()
 	s.Cursor = last
 	addTurn(t, st, 1, t0.Add(10*time.Minute), "m", 1, 1, 0, 2) // late, first hour
-	b, err := Build(context.Background(), st.DB(), nil, fakeGit{}, s, t0.Add(3*time.Hour))
+	b, err := Build(context.Background(), st.DB(), Params{Table: nil, Git: fakeGit{}, Now: t0.Add(3 * time.Hour)}, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +187,7 @@ func TestBuildBackfillFloor(t *testing.T) {
 	addSession(t, st, 1, "a", "claude", "/w/s", "/w/s", "main")
 	addTurn(t, st, 1, t0.Add(-Backfill-time.Hour), "m", 1, 1, 0, 1)
 	addTurn(t, st, 1, t0, "m", 1, 1, 0, 1)
-	b, err := Build(context.Background(), st.DB(), nil, fakeGit{}, baseState(), t0.Add(time.Hour))
+	b, err := Build(context.Background(), st.DB(), Params{Table: nil, Git: fakeGit{}, Now: t0.Add(time.Hour)}, baseState())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,5 +309,42 @@ func TestReportPagesAtMaxBuckets(t *testing.T) {
 	pages := Pages(baseState(), b, "v")
 	if len(pages) != 3 || len(pages[2].Buckets) != 1 {
 		t.Fatalf("pages = %d", len(pages))
+	}
+}
+
+// Commits (hashes only) and loops (tool, calls, re-read tax) land on the
+// bucket of the hour they happened in; the command never does.
+func TestBuildAttachesCommitsAndLoops(t *testing.T) {
+	st := openStore(t)
+	addSession(t, st, 1, "a", "claude", "/w/s", "/w/s", "main")
+	addTurn(t, st, 1, t0.Add(time.Minute), "claude-opus-4-5", 1, 1, 0, 0.1)
+	for i := 0; i < 6; i++ {
+		if _, err := st.DB().Exec(`INSERT INTO events(ts, sid, source, kind, tool, payload) VALUES (?, 1, 'hook', 'tool.pre', 'Bash', ?)`,
+			t0.Add(2*time.Minute+time.Duration(i)*20*time.Second).UnixMilli(), `{"tool_input":{"command":"go test ./secret-pkg/..."}}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha := strings.Repeat("ab", 20)
+	fakeCommits["/w/s"] = []Commit{{SHA: sha, At: t0.Add(20 * time.Minute)}, {SHA: strings.Repeat("cd", 20), At: t0.Add(-3 * time.Hour)}}
+	t.Cleanup(func() { delete(fakeCommits, "/w/s") })
+	g := fakeGit{"/w/s": {"https://github.com/ex/s", "me@ex.com"}}
+
+	b, err := Build(context.Background(), st.DB(), Params{Table: table(t), Git: g, LoopK: 5, LoopWindow: 3 * time.Minute, Now: t0.Add(time.Hour)}, baseState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Buckets) != 1 {
+		t.Fatalf("buckets = %+v", b.Buckets)
+	}
+	bk := b.Buckets[0]
+	if len(bk.Commits) != 1 || bk.Commits[0] != sha {
+		t.Errorf("commits = %v, want only the one inside the hour", bk.Commits)
+	}
+	if len(bk.Loops) != 1 || bk.Loops[0].Tool != "Bash" || bk.Loops[0].Calls != 6 {
+		t.Errorf("loops = %+v", bk.Loops)
+	}
+	raw, _ := json.Marshal(b.Buckets)
+	if strings.Contains(string(raw), "secret-pkg") || strings.Contains(string(raw), "go test") {
+		t.Errorf("a loop's command left the laptop: %s", raw)
 	}
 }

@@ -11192,7 +11192,9 @@ its own and its own paid token does not merge two subscriptions.
 
 **Date:** 2026-12-01 · **Status:** accepted (owner, 2026-12-01: the team
 channel's shape, *receive* on at joining, no activity phrase in the first
-version, and the rule 4 sentence below). Follows
+version, and the rule 4 sentence below — first approved with "each of the
+last four hideable or left out", which was wrong for the machine id, and
+approved again as below the same day). Follows
 [ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
 (self-hosted, no content by construction, no SSO or roles first) and
 [ADR-088](#adr-088--positioning-the-ledger-of-agent-work-the-team-view-counts-work-units-not-people-by-default)
@@ -11210,9 +11212,15 @@ records the half that lives here: what the laptop runs, sends and shows.
 - **Inert until joined.** Nothing of Teams runs, shows or calls out until
   `caprock team join <server>` stores an enrolment (`team.json` in the data
   directory). No screen, Settings row, banner or background task exists for
-  a computer that has not joined; the daemon starts `team.Service` only when
-  `team.Enrolled` is true. `internal/team/inert_test.go` holds it. Every
-  command, log line and error says *Teams*.
+  a computer that has not joined; `team.Controller` starts the reporter only
+  while `team.Enrolled` is true. The dashboard's routes (`/v1/team…`) answer
+  404 until then, and `/v1/status` carries `teams` only after joining, which
+  is what makes Settings show its **Teams** section. One loopback route,
+  `POST /v1/team/reload`, answers only the local CLI's token: `caprock team
+  join` and `leave` call it so the daemon starts or stops reporting without a
+  restart, and on a computer that never joined it starts nothing.
+  `internal/team/inert_test.go` and `internal/api/team_test.go` hold it.
+  Every command, screen, log line and error says *Teams*.
 - **Joining is a command, not a screen.** `caprock team join` takes the
   server address and the team token (or a join link carrying both), asks
   the server's `hello`, shows what the first report would send and asks
@@ -11240,10 +11248,16 @@ records the half that lives here: what the laptop runs, sends and shows.
   reply, tool input or output, command, file or commit message, and no
   activity phrase (it is built from tool input). `teamapi/fields_test.go`
   compares every upward field with an allowlist and fails on a new one until
-  the allowlist, SECURITY.md and the contract all name it. Commit SHAs and
-  loop alerts (tool name, count, cost) are in the contract and not yet
-  filled: loop alerts live only in the daemon's memory today and commits are
-  not recorded per session.
+  the allowlist, SECURITY.md and the contract all name it.
+- **Commits and loops, rebuilt from what is on disk.** A bucket carries the
+  hashes of the commits its session's author made in that hour (`git log
+  --all --no-merges --author=<git email>` in the repository, by commit time;
+  nothing when the email is unknown) and the loops that began in it — tool
+  name, calls, and the calls' re-read tax, the figure the live alert shows.
+  The live alerts live only in the daemon's memory, so the loops are
+  replayed from the stored tool calls by the detector's own rule
+  (`store.SessionLoops`): `caprock team preview` must show what a round
+  sends, and both read only the database and git.
 - **One versioned contract, both directions of compatibility.** `teamapi`
   is a public, dependency-free package; the server imports it at a pinned
   version. Paths carry the major (`/team/v1/…`); an optional field is a new
@@ -11281,9 +11295,16 @@ would see a team product); the relay or caprock.dev as the meeting point;
 one payload type with optional text fields; the server choosing the cadence,
 fields or exclusions; the relay identity or 2nd Brain id as the machine id.
 
+- **Settings → Teams, after joining.** The team and server, last report and
+  last error; the switches (report, hashed branch and folder names, email
+  left out, receive) each saying what it sends; repositories and folders
+  never reported; *What the next report sends* with the exact JSON; *Leave
+  this team…* with an in-page confirm.
+
 **Not done:** rewritten turns (a repricing, a merge) are re-sent only when
-their hour also gains a new turn; a Teams section in Settings after joining;
-the daemon picks up a join or leave on restart, as the licence key does.
+their hour also gains a new turn; two sessions of one author working the
+same repository in the same hour both list that hour's commits (the server
+joins by hash, so a commit is counted once there).
 
 **Revisit if** a security review rejects an identifier in the report, a
 team asks to join from the dashboard, or the five-minute round shows on a

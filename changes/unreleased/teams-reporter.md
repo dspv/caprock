@@ -7,6 +7,9 @@ kind: Added
   session and hour (agent, model, tokens, cost, re-reads) with the
   repository, branch, folder name and Git email to that server only, never
   to caprock.dev, and never prompts, replies, commands or files.
-  `caprock team preview` prints the next report byte for byte, and
+  Each hour also carries the hashes of commits you made and loops by tool
+  name. `caprock team preview` prints the next report byte for byte, and
   `caprock team leave` asks the server to delete this computer's data.
-  Nothing of Teams runs on a computer that has not joined.
+  After joining, Settings gains a Teams section with every switch, the
+  preview and Leave; joining and leaving take effect without a restart.
+  Nothing of Teams runs or shows on a computer that has not joined.

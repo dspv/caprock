@@ -96,7 +96,9 @@ until you enable it, and each contacts exactly one host:
   runs. The daemon then POSTs, every five minutes when something changed, to
   that server alone (https, or http to localhost), never to caprock.dev:
   per session, model and hour — agent, model, turns, token counts, cost at
-  list price, unpriced turns, re-read cost — with the session id and times,
+  list price, unpriced turns, re-read cost, the hashes of commits made in
+  that hour by your Git email, and loops by tool name with call count and
+  re-read cost (never the command) — with the session id and times,
   the repository's web URL, the branch, the folder's name (never its path),
   the Git `user.email`, and a random id made at joining for this team only.
   `--hide-branch` and `--hide-dir` send those names hashed, `--hide-email`
@@ -105,7 +107,8 @@ until you enable it, and each contacts exactly one host:
   field for a prompt, reply, tool input or output, command, file or commit
   message; `teamapi/fields_test.go` lists every field that may leave and fails
   on a new one. `caprock team preview` prints the next report byte for byte,
-  `--last` the last one sent. The machine secret is in the login keychain
+  `--last` the last one sent; Settings → Teams, which exists only after
+  joining, shows the same and holds every switch. The machine secret is in the login keychain
   (else a 0600 file). `caprock team leave` asks the server to delete this
   computer's rows and forgets the server here
   ([ADR-120](.ai/08-decisions.md)).

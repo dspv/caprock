@@ -1,0 +1,213 @@
+/**
+ * Settings → Teams (ADR-120): shown only on a computer that joined a Caprock
+ * Teams server with `caprock team join` — the Settings screen renders it only
+ * when /v1/status carries `teams`, so a solo install never sees it.
+ *
+ * Every switch is this computer's: the server cannot widen what leaves. Each
+ * switch that sends something says what, always (rule 4), and the preview
+ * shows the next report as it would go.
+ */
+import { useState } from 'react'
+import { api, errText, type TeamPatch, type TeamPreview, type TeamView } from '@/lib/api'
+import { useApi } from '@/lib/useApi'
+import { Details, Section, Toggle } from './SettingsParts'
+
+const SMALL = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 text-[13px] font-medium text-fg hover:border-accent hover:text-accent disabled:opacity-50'
+const DANGER = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 text-[13px] font-medium text-fg hover:border-danger hover:text-danger disabled:opacity-50'
+
+export const SENT_LINE =
+  'Per session and hour: agent, model, tokens, cost, re-reads, loops by tool name and commit hashes, with the repository, branch, folder name and Git email — sent to your team’s server only, never to caprock.dev. Never prompts, replies, tool input or output, commands, files or commit messages.'
+
+function when(ms?: number): string {
+  if (!ms) return 'never'
+  const d = Date.now() - ms
+  if (d < 120_000) return 'just now'
+  if (d < 3_600_000) return `${Math.round(d / 60_000)} min ago`
+  if (d < 172_800_000) return `${Math.round(d / 3_600_000)} h ago`
+  return new Date(ms).toLocaleDateString()
+}
+
+function usd(n: number): string {
+  return `$${n.toFixed(2)}`
+}
+
+function Preview() {
+  const [p, setP] = useState<TeamPreview | null>(null)
+  const [error, setError] = useState('')
+  const [raw, setRaw] = useState(false)
+  const load = async () => {
+    setError('')
+    try {
+      setP(await api.teamPreview())
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+  const s = p?.summary
+  return (
+    <div className="grid gap-2 text-[13px]" data-team-preview>
+      <div>
+        <button type="button" className={SMALL} onClick={() => void load()}>
+          {p ? 'Look again' : 'Show what the next report sends'}
+        </button>
+      </div>
+      {error && <p className="text-danger">{error}</p>}
+      {s && (
+        <>
+          {s.buckets === 0 ? (
+            <p className="text-fg-muted">Nothing new to send.</p>
+          ) : (
+            <p>
+              {s.buckets} hourly {s.buckets === 1 ? 'bucket' : 'buckets'} from {s.sessions} {s.sessions === 1 ? 'session' : 'sessions'} in{' '}
+              {s.repos.length} {s.repos.length === 1 ? 'repository' : 'repositories'}, {usd(s.cost_usd)} at list price
+              {s.commits > 0 && `, ${s.commits} commit ${s.commits === 1 ? 'hash' : 'hashes'}`}
+              {s.loops > 0 && `, ${s.loops} ${s.loops === 1 ? 'loop' : 'loops'}`}.
+            </p>
+          )}
+          {s.repos.length > 0 && (
+            <ul className="grid gap-0.5 font-mono text-[12px] text-fg-muted">
+              {s.repos.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+          )}
+          {(s.skipped.personal > 0 || s.skipped.excluded > 0) && (
+            <p className="text-fg-muted">
+              Left out: {s.skipped.personal > 0 && `${s.skipped.personal} in folders labelled Personal`}
+              {s.skipped.personal > 0 && s.skipped.excluded > 0 && ', '}
+              {s.skipped.excluded > 0 && `${s.skipped.excluded} in what you excluded`}.
+            </p>
+          )}
+          <div>
+            <button type="button" className={SMALL} onClick={() => setRaw(!raw)}>
+              {raw ? 'Hide the exact report' : 'Show the exact report'}
+            </button>
+          </div>
+          {raw && (
+            <pre className="max-h-80 overflow-auto rounded-[8px] border border-[var(--app-hairline)] bg-[var(--app-bg)] p-3 font-mono text-[11.5px] leading-snug">
+              {JSON.stringify(p?.pages ?? [], null, 2)}
+            </pre>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function TeamsSetting() {
+  const got = useApi(() => api.team(), [], { live: false })
+  const [view, setView] = useState<TeamView | null>(null)
+  const [error, setError] = useState('')
+  const [adding, setAdding] = useState('')
+  const [leaving, setLeaving] = useState(false)
+  const [left, setLeft] = useState('')
+  const v = view ?? got.data
+  if (left) {
+    return (
+      <Section id="settings-teams" title="Teams">
+        <p className="text-[13px]" data-team-left>{left}</p>
+      </Section>
+    )
+  }
+  if (!v) return null
+  const save = async (patch: TeamPatch) => {
+    setError('')
+    try {
+      setView(await api.saveTeam(patch))
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+  const leave = async () => {
+    setError('')
+    try {
+      const r = await api.leaveTeam(false)
+      setLeft(
+        r.server_deleted
+          ? `This computer left ${v.team}, and the server deleted its data. Nothing of Teams runs here now.`
+          : `This computer left ${v.team}. The server could not be asked to delete its data${r.server_error ? ` (${r.server_error})` : ''}; ask your team’s admin to remove it.`,
+      )
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+  const addExclude = () => {
+    const x = adding.trim()
+    if (!x) return
+    setAdding('')
+    void save({ exclude: [...v.exclude, x] })
+  }
+  return (
+    <Section id="settings-teams" title="Teams">
+      <p className="text-[13px]" data-team-head>
+        This computer reports to <b>{v.team}</b> at <span className="font-mono text-[12px]">{v.server}</span>. Last report: {when(v.last_sent)}.
+      </p>
+      {v.last_error && <p className="text-[12px] text-danger">The last report failed: {v.last_error}</p>}
+      <Toggle checked={v.report} onChange={(on) => void save({ report: on })} label="Send usage reports" hint={SENT_LINE} keep />
+      <Toggle
+        checked={v.hide_branch}
+        onChange={(on) => void save({ hide_branch: on })}
+        label="Send branch names hashed"
+        hint="The server sees a code instead of the name; the same branch always gets the same code from this computer."
+      />
+      <Toggle
+        checked={v.hide_dir}
+        onChange={(on) => void save({ hide_dir: on })}
+        label="Send folder names hashed"
+        hint="Only the folder’s own name is ever sent, never its path; this hides that too."
+      />
+      <Toggle checked={v.hide_email} onChange={(on) => void save({ hide_email: on })} label="Leave my Git email out" hint="Your team’s admin then matches this computer to you by hand, or not at all." />
+      <Toggle
+        checked={v.receive}
+        onChange={(on) => void save({ receive: on })}
+        label="Take team rules and memories"
+        hint="When your team’s server offers them, agents on this computer are given its rules and approved memories. This server does not offer them yet."
+        keep
+      />
+      <div className="grid gap-2">
+        <div className="text-[13px] font-medium">Never report</div>
+        {v.exclude.length === 0 && <p className="text-[12px] text-fg-muted">Nothing excluded. Folders labelled Personal are never reported.</p>}
+        {v.exclude.map((e) => (
+          <div key={e} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{e}</span>
+            <button type="button" className={SMALL} onClick={() => void save({ exclude: v.exclude.filter((x) => x !== e) })}>
+              Report again
+            </button>
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <input
+            className="input mono min-w-0 flex-1"
+            placeholder="https://github.com/org/repo or a folder"
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && addExclude()}
+            aria-label="Repository or folder never to report"
+          />
+          <button type="button" className={SMALL} disabled={!adding.trim()} onClick={addExclude}>
+            Exclude
+          </button>
+        </div>
+      </div>
+      <Details summary="What the next report sends">
+        <Preview />
+      </Details>
+      <div className="flex flex-wrap items-center gap-2">
+        {leaving ? (
+          <>
+            <span className="text-[13px]">Leave {v.team} and ask its server to delete this computer’s data?</span>
+            <button type="button" className={DANGER} onClick={() => void leave()}>
+              Leave
+            </button>
+            <button type="button" className={SMALL} onClick={() => setLeaving(false)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" className={DANGER} onClick={() => setLeaving(true)}>
+            Leave this team…
+          </button>
+        )}
+      </div>
+      {error && <p className="text-[12px] text-danger">{error}</p>}
+    </Section>
+  )
+}

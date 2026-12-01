@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import type { TeamView, TeamPatch } from '@/lib/api'
+
+const h = vi.hoisted(() => ({
+  view: undefined as unknown as TeamView,
+  saved: [] as unknown[],
+  left: 0,
+}))
+
+vi.mock('@/lib/api', async (orig) => {
+  const actual = await orig<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      team: async () => h.view,
+      saveTeam: async (p: TeamPatch) => {
+        h.saved.push(p)
+        h.view = { ...h.view, ...p }
+        return h.view
+      },
+      teamPreview: async () => ({
+        summary: { buckets: 3, sessions: 2, repos: ['https://github.com/ex/service'], cost_usd: 4.5, commits: 1, loops: 0, skipped: { personal: 1, excluded: 0 } },
+        pages: [{ major: 1, buckets: [] }],
+      }),
+      leaveTeam: async () => {
+        h.left++
+        return { left: true, server_deleted: true }
+      },
+    },
+  }
+})
+
+import { TeamsSetting, SENT_LINE } from './TeamsSetting'
+
+beforeEach(() => {
+  h.saved = []
+  h.left = 0
+  h.view = {
+    team: 'Platform', server: 'https://teams.example.com', joined_at: 1, report: true, receive: true,
+    hide_email: false, hide_branch: false, hide_dir: false, exclude: [], running: true,
+  }
+})
+
+describe('TeamsSetting', () => {
+  it('names the team and says what is sent', async () => {
+    render(<TeamsSetting />)
+    expect(await screen.findByText('Platform')).toBeTruthy()
+    expect(SENT_LINE).toContain('never to caprock.dev')
+    expect(SENT_LINE).toContain('Never prompts')
+  })
+
+  it('saves a switch and an exclusion', async () => {
+    render(<TeamsSetting />)
+    fireEvent.click(await screen.findByLabelText(/Leave my Git email out/))
+    expect(h.saved).toContainEqual({ hide_email: true })
+    fireEvent.change(screen.getByLabelText('Repository or folder never to report'), { target: { value: 'https://github.com/ex/secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Exclude' }))
+    expect(h.saved).toContainEqual({ exclude: ['https://github.com/ex/secret'] })
+  })
+
+  it('previews the next report', async () => {
+    render(<TeamsSetting />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show what the next report sends' }))
+    expect(await screen.findByText(/3 hourly buckets from 2 sessions/)).toBeTruthy()
+    expect(screen.getByText(/1 in folders labelled Personal/)).toBeTruthy()
+  })
+
+  it('asks before leaving, then says what happened', async () => {
+    render(<TeamsSetting />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave this team…' }))
+    expect(h.left).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText(/the server deleted its data/)).toBeTruthy()
+    expect(h.left).toBe(1)
+  })
+})

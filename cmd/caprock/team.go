@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"slices"
 	"sort"
@@ -33,7 +34,8 @@ func teamCmd() *cobra.Command {
 		Long: "Caprock Teams — for teams that run their own Caprock Teams server.\n\n" +
 			"Nothing here runs until you join. Once joined, this computer sends that\n" +
 			"server usage counters per session and hour (agent, model, tokens, cost,\n" +
-			"re-reads) with the repository, branch, folder name and Git email —\n" +
+			"re-reads, commit hashes, loops by tool name) with the repository, branch,\n" +
+			"folder name and Git email —\n" +
 			"never prompts, replies, tool input or output, commands, files or commit\n" +
 			"messages. `caprock team preview` prints exactly what the next report sends.",
 		RunE: func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
@@ -62,7 +64,12 @@ func teamBatch(ctx context.Context, dir string, st team.State) (team.Batch, erro
 	if err != nil {
 		return team.Batch{}, err
 	}
-	return team.Build(ctx, db, tb, team.RealGit(), st, time.Now())
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return team.Batch{}, err
+	}
+	return team.Build(ctx, db, team.Params{Table: tb, Git: team.RealGit(), LoopK: cfg.LoopK,
+		LoopWindow: time.Duration(cfg.LoopTMinutes) * time.Minute, Now: time.Now()}, st)
 }
 
 // summarize says in words what a batch holds.
@@ -172,7 +179,7 @@ func teamJoinCmd() *cobra.Command {
 				}
 				fmt.Fprintln(out, "The first report would send:")
 				summarize(out, b)
-				fmt.Fprintln(out, "  Per bucket: agent, model, tokens, cost, re-reads, repository, branch, folder name, Git email.")
+				fmt.Fprintln(out, "  Per bucket: agent, model, tokens, cost, re-reads, commit hashes, loops by tool name, repository, branch, folder name, Git email.")
 				fmt.Fprintln(out, "  "+teamNever)
 				fmt.Fprintln(out, "  See every byte: caprock team preview")
 			} else {
@@ -203,7 +210,11 @@ func teamJoinCmd() *cobra.Command {
 			if err := team.Save(dir, st); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "Teams: joined %q. Restart Caprock to start reporting (caprock down, then caprock up).\n", st.Team)
+			if reloadDaemon() {
+				fmt.Fprintf(out, "Teams: joined %q. Caprock starts reporting within a minute.\n", st.Team)
+			} else {
+				fmt.Fprintf(out, "Teams: joined %q. Caprock reports once it runs (caprock up).\n", st.Team)
+			}
 			return nil
 		},
 	}
@@ -432,26 +443,47 @@ func teamLeaveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sec := teamSecret(dir)
-			if !keepServer {
-				s, _ := sec.Get(ctx)
-				c, err := team.NewClient(st.Server, st.CAFile, s)
-				if err == nil {
-					err = c.Leave(ctx)
-				}
-				if err != nil {
-					fmt.Fprintf(out, "Teams: the server could not be asked to delete this computer's data (%v).\nAsk your team's admin to remove it.\n", err)
-				} else {
-					fmt.Fprintln(out, "Teams: the server deleted this computer's data.")
-				}
-			}
-			if err := team.Forget(ctx, dir, sec); err != nil {
+			serverErr, err := team.Leave(ctx, dir, teamSecret(dir), keepServer, nil)
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "Teams: left %q. Nothing of Teams runs on this computer after the next restart (caprock down, then caprock up).\n", st.Team)
+			switch {
+			case keepServer:
+			case serverErr != nil:
+				fmt.Fprintf(out, "Teams: the server could not be asked to delete this computer's data (%v).\nAsk your team's admin to remove it.\n", serverErr)
+			default:
+				fmt.Fprintln(out, "Teams: the server deleted this computer's data.")
+			}
+			reloadDaemon()
+			fmt.Fprintf(out, "Teams: left %q. Nothing of Teams runs on this computer now.\n", st.Team)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&keepServer, "keep-server-data", false, "leave without asking the server to delete this computer's data")
 	return cmd
+}
+
+// reloadDaemon tells a running daemon that the enrolment changed, so it
+// starts or stops reporting without a restart. It reports whether a daemon
+// answered; with none running, the next start reads team.json anyway.
+func reloadDaemon() bool {
+	dir, err := config.DataDir()
+	if err != nil {
+		return false
+	}
+	rt, err := config.ReadRuntime(dir)
+	if err != nil || !daemonAlive(rt) {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/v1/team/reload", rt.Port), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+rt.Token)
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }

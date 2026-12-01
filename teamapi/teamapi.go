@@ -117,17 +117,23 @@ type Bucket struct {
 	Dir    string `json:"dir,omitempty"`    // the folder's base name, never its full path
 	Email  string `json:"email,omitempty"`  // git user.email of the repository, unless left out
 
-	// Commits created in the session (SHAs only) and loop alerts. Defined in
-	// 1.0 and not yet filled by the laptop; a server must accept them empty.
+	// Commits the session's author made in this hour (SHAs only, by commit
+	// time, from `git log --author=<email>` in the repository), and the loops
+	// that started in this hour. Either may be empty; a server must accept that.
 	Commits []string `json:"commits,omitempty"`
 	Loops   []Loop   `json:"loops,omitempty"`
 }
 
-// Loop is a loop alert: which tool repeated, how often, what it cost. Never
-// the command or its input.
+// Loop is a loop: which tool repeated and how often (K or more calls of one
+// signature, each within the detector's window of the one before). Never the
+// command or its input.
 type Loop struct {
-	Tool    string  `json:"tool"`
-	Calls   int64   `json:"calls"`
+	Tool  string `json:"tool"`
+	Calls int64  `json:"calls"`
+	// CostUSD is what those calls paid to re-read the conversation, at
+	// cache-read rates — the figure the live loop alert shows. It is not "what
+	// the loop cost", which cannot be separated from the work beside it.
+	// Zero when it could not be priced.
 	CostUSD float64 `json:"cost_usd"`
 }
 

@@ -12034,8 +12034,15 @@ price), `reread_usd` (cache-read tokens at the model's cache-read rate) and
 `reread_unpriced` (cache-read tokens of a model with no price). Names:
 `agent`, `model`, `repo` (web URL, credentials stripped), `branch`, `dir`
 (base name only), `email` (git `user.email`). A hidden `branch` or `dir` is
-`h:` and 12 hex characters of SHA-256 over machine id, NUL, value. `commits`
-and `loops` (`tool`, `calls`, `cost_usd`) are defined and sent empty in 1.0.
+`h:` and 12 hex characters of SHA-256 over machine id, NUL, value.
+`commits`: the hashes of commits the session's author (git `user.email`)
+made in this hour, by commit time, across all branches, merges left out;
+empty when the email is unknown. `loops[]`: each loop that began in this
+hour — `tool`, `calls` and `cost_usd`, the calls' re-read tax at cache-read
+rates (the live alert's figure, not "what the loop cost"; 0 when unpriced),
+replayed from stored `tool.pre` events with the detector's `loop_k` and
+`loop_t_minutes` (`store.SessionLoops`). Both attach to the hour's first
+bucket by model.
 
 **How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,
 `internal = 0`) with `events.id` above the cursor in `team.json` name the
@@ -12045,6 +12052,18 @@ once every page is accepted. The first round reaches back 35 days. Sessions
 under a folder labelled `personal` (`folder_labels`, longest prefix) and
 under an excluded repository URL or folder are left out and counted in the
 preview.
+
+**The daemon's Teams routes** (dashboard, loopback; 404 until joined):
+`GET /v1/team` → `team.View` (`team`, `server`, `joined_at`, `report`,
+`receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
+`last_error`, `running`; never the secret); `PUT /v1/team` with any of
+`report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
+`GET /v1/team/preview` → `{summary: {buckets, sessions, repos, cost_usd,
+first_hour, last_hour, commits, loops, skipped}, pages}`, `pages` exactly as
+a round would send them; `POST /v1/team/leave {keep_server_data?}` →
+`{left, server_deleted, server_error?}`. `POST /v1/team/reload`, Bearer with
+`runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
+`teams` (the same `team.View`) only on a computer that joined.
 
 **On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`,
 `ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,

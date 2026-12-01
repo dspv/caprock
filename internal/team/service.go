@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/config"
-	"github.com/dspv/caprock/internal/contexttax"
+	"github.com/dspv/caprock/internal/cost"
 	"github.com/dspv/caprock/internal/secret"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/teamapi"
@@ -47,13 +47,16 @@ func StatusOf(s State, version string) teamapi.Status {
 type Service struct {
 	DataDir string
 	Store   *store.Store
-	Table   contexttax.Table
-	Secret  secret.Store
-	Git     Git
-	Version string
-	Log     *slog.Logger
-	Now     func() time.Time
-	Tick    time.Duration
+	Table   *cost.Table
+	// LoopK and LoopWindow are the loop detector's settings (config).
+	LoopK      int
+	LoopWindow time.Duration
+	Secret     secret.Store
+	Git        Git
+	Version    string
+	Log        *slog.Logger
+	Now        func() time.Time
+	Tick       time.Duration
 	// NewClient builds the client; tests replace it.
 	NewClient func(base, caFile, secret string) (*Client, error)
 }
@@ -126,7 +129,7 @@ func (s *Service) Round(ctx context.Context) error {
 	if g == nil {
 		g = RealGit()
 	}
-	batch, err := Build(ctx, s.Store.DB(), s.Table, g, st, s.now())
+	batch, err := Build(ctx, s.Store.DB(), Params{Table: s.Table, Git: g, LoopK: s.LoopK, LoopWindow: s.LoopWindow, Now: s.now()}, st)
 	if err != nil {
 		return err
 	}

@@ -198,6 +198,7 @@ type Daemon struct {
 	roll  func() int
 	bus   *bus.Bus
 	table *cost.Table
+	team  *team.Controller // Caprock Teams (ADR-120); idle unless enrolled
 	rec   *rollup.Recorder
 	// report holds the weekly report's last outcome, so a message that never
 	// arrived can be explained on the settings screen instead of being an
@@ -822,15 +823,13 @@ func (d *Daemon) run(ctx context.Context) error {
 		Changed: func() { d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "sync"}}) },
 	}
 	d.goBg(func() { d.brainBackup.Run(ctx) })
-	// Caprock Teams (ADR-120): started only on a computer enrolled with
-	// `caprock team join`. Without team.json nothing of Teams runs.
-	if team.Enrolled(d.opt.DataDir) {
-		svc := &team.Service{DataDir: d.opt.DataDir, Store: d.store, Secret: d.secretStore(team.SecretItem), Version: d.opt.Version, Log: d.log}
-		if d.table != nil {
-			svc.Table = d.table
-		}
-		d.goBg(func() { svc.Run(ctx) })
-	}
+	// Caprock Teams (ADR-120): the reporter runs only on a computer enrolled
+	// with `caprock team join`; join and leave reach it through
+	// POST /v1/team/reload. Without team.json nothing of Teams runs.
+	d.team = &team.Controller{DataDir: d.opt.DataDir, Store: d.store, Table: d.table, Secret: d.secretStore(team.SecretItem),
+		Version: d.opt.Version, Log: d.log, LoopK: d.opt.Config.LoopK, LoopWindow: time.Duration(d.opt.Config.LoopTMinutes) * time.Minute,
+		Go: d.goBg}
+	d.team.Start(ctx)
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"
 		if removed {
@@ -904,7 +903,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
-		Token: rt.Token, Shutdown: cancel, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
+		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
 		ModuleNotify: moduleNotifier{d: d},
 		AskGemini:    d.askGemini,
@@ -1743,9 +1742,12 @@ type Status struct {
 	// that survives an upgrade (stableExecutable): what Settings → Use
 	// Caprock from your agents puts in the MCP command when `caprock` is not
 	// on the PATH (ADR-078).
-	Executable string        `json:"executable,omitempty"`
-	Pricing    PricingStatus `json:"pricing"`
-	Ingest     *ingest.Stats `json:"ingest,omitempty"`
+	Executable string `json:"executable,omitempty"`
+	// Teams is present only on a computer that joined a Caprock Teams
+	// server (ADR-120); the dashboard shows its Teams section from it.
+	Teams   *team.View    `json:"teams,omitempty"`
+	Pricing PricingStatus `json:"pricing"`
+	Ingest  *ingest.Stats `json:"ingest,omitempty"`
 	// IngestError is the terminal error that stopped transcript ingest, when
 	// one happened (a read-only ~/.claude, a vanished transcript root). Empty
 	// while ingest is running. Without it the daemon looked healthy while
@@ -1941,6 +1943,11 @@ func (d *Daemon) status(ctx context.Context) any {
 	d.mu.Unlock()
 	st.RetentionDays = d.config().RetentionDays
 	st.CompressOffer = d.compressOffer()
+	if d.team != nil {
+		if v, err := d.team.View(ctx); err == nil {
+			st.Teams = &v
+		}
+	}
 	return st
 }
 

@@ -29,7 +29,9 @@
       "repo": "https://github.com/example/service",
       "branch": "feat/billing-export",
       "dir": "h:9b1d0c4e2a7f",
-      "email": "dev@example.com"
+      "email": "dev@example.com",
+      "commits": ["4f2a9c1e7b3d5f6a8c0e2b4d6f8a0c2e4b6d8f0a"],
+      "loops": [{ "tool": "Bash", "calls": 7, "cost_usd": 0.4113 }]
     },
     {
       "session_id": "rollout-2026-12-01T09-12-44-7d2e",

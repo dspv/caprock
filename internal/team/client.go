@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,36 @@ func (gitRunner) Email(ctx context.Context, root string) string {
 		return ""
 	}
 	return strings.TrimSpace(out.String())
+}
+
+func (gitRunner) Commits(ctx context.Context, root, email string, from, to time.Time) []Commit {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	cmd := hidewin.CommandContext(ctx, "git", "-C", root, "log", "--all", "--no-merges",
+		"--author="+email, "--since="+from.UTC().Format(time.RFC3339), "--until="+to.UTC().Format(time.RFC3339),
+		"--format=%H %ct")
+	cmd.Stdout = &out
+	if cmd.Run() != nil {
+		return nil
+	}
+	var cs []Commit
+	for _, line := range strings.Split(out.String(), "\n") {
+		sha, ts, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || len(sha) < 40 {
+			continue
+		}
+		sec, err := strconv.ParseInt(ts, 10, 64)
+		if err != nil {
+			continue
+		}
+		at := time.Unix(sec, 0)
+		if at.Before(from) || !at.Before(to) {
+			continue
+		}
+		cs = append(cs, Commit{SHA: sha, At: at})
+	}
+	return cs
 }
 
 // CheckServerURL accepts https, and http only to a loopback address (a server
