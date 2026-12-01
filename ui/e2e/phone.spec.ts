@@ -198,6 +198,18 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
   })
   const chat = await r.json() as { session_id: string; cwd?: string }
   expect(r.ok, JSON.stringify(chat)).toBe(true)
+  // Home's Continue mirrors the computer's tab strip: the report of the
+  // desktop page whose list changed last (PUT /v1/tabs, lib/reportTabs.ts).
+  // Every spec before this one that opens the app leaves its last strip there
+  // — often empty, or sessions it has since ended — so after them Continue
+  // had no row and "home, row menu" found no ⋯ to open; alone, no strip was
+  // known and Continue listed the live sessions. The computer's strip is this
+  // test's own: the stand's sessions, as a viewer of its own reports them.
+  const tabs = (sessions: string[]) => fetch(`${stand.daemonURL}/v1/tabs`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewer: 'e2e-phone-spec', sessions }),
+  })
+  const strip = await (await fetch(`${stand.daemonURL}/v1/tabs`)).json() as { known: boolean; sessions: string[] }
+  expect((await tabs(stand.sessions.map((x) => x.id))).ok, 'the computer reports its tabs').toBe(true)
   try {
     const cdetail = await (await fetch(`${stand.daemonURL}/v1/sessions/${chat.session_id}`)).json() as { cwd: string }
     await seed(stand, s.id, s.cwd)
@@ -232,7 +244,12 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
       { name: 'home, no hint', hash: '#/' },
       { name: 'home, chats open', hash: '#/', ready: async (p) => { await p.getByRole('button', { name: /^Chats/ }).click() } },
       { name: 'home, more menu', hash: '#/', ready: tap('More') },
-      { name: 'home, row menu', hash: '#/', ready: async (p) => { await p.getByRole('region', { name: 'Continue' }).getByRole('button', { name: /more|⋯|actions/i }).first().click(); await p.waitForTimeout(400) } },
+      { name: 'home, row menu', hash: '#/', ready: async (p) => {
+        const cont = p.locator('section[aria-label="Continue"][data-continue-source="tabs"]')
+        await expect(cont.locator(`[data-continue-row="${s.id}"]`)).toBeVisible()
+        await cont.getByRole('button', { name: /more|⋯|actions/i }).first().click()
+        await p.waitForTimeout(400)
+      } },
       { name: 'full dashboard', hash: '#/home' },
       { name: 'chats', hash: '#/chats' },
       { name: 'chat', hash: `#/chats/${chat.session_id}` },
@@ -284,6 +301,9 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
   } finally {
     // The chat is this test's (rule 7): left live, it was in every later spec's lists.
     await stopAgent(stand.daemonURL, chat.session_id)
+    // The strip the phone mirrored before, given back; when none was known,
+    // the stand's own sessions stay, which no later spec ends.
+    if (strip.known) await tabs(strip.sessions).catch(() => {})
   }
 })
 
