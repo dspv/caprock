@@ -2071,7 +2071,7 @@ GET  /v1/sessions?dir=<path>           → SessionSummary[] — one Projects row
 GET  /v1/sessions?pid=<pid>            → SessionSummary[] — the live sessions whose agent process is that pid, newest first (`caprock mcp`'s whoami); not above 1, or with `machines=all`, is 400
 GET  /v1/sessions/{id}                 → SessionDetail (stats + last N events)
 GET  /v1/sessions/{id}/relay           → RelayBrief (the proposed first message for a relay)
-POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue an owned Claude Code session on another provider or sign-in (§ Continue on another provider)
+POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue a Claude Code session on another provider or sign-in; the original ends only if Caprock started it (§ Continue on another provider)
 GET  /v1/sessions/{id}/events?after=…  → Event[] (paginated; newest=1 returns the tail; with newest=1, main=1 keeps the main thread only and kind=a,b those kinds, both before the limit; slim=1 sends tool.post without its body)
 GET  /v1/sessions/{id}/subagents       → {working: SubagentNow[], finished, hour?} — the subagents working in it now; ?hour=1 adds the last hour's count a minute (§ Subagents now)
 GET  /v1/sessions/{id}/subagents/{agent} → SubagentDetail — one subagent opened: task, calls, result, numbers (§ One subagent)
@@ -5140,8 +5140,9 @@ is sent anywhere by this call. Not open to paired devices.
 #### Continue on another provider
 
 **`POST /v1/sessions/{id}/continue-on`** `{target}` carries a Claude Code
-session Caprock started on somewhere else — what the limit strip's buttons
-and the automatic move call ([ADR-090](08-decisions.md),
+session on somewhere else — what the limit strip's buttons, the inspector's
+move (the subscription's ▾, Plan limits' *Continue here →*) and the
+automatic move call ([ADR-090](08-decisions.md),
 `internal/daemon/continueon.go`). `target` is a subscription id (a Claude
 Code or a Codex sign-in), `"default"` (the own Claude Code sign-in),
 `"deepseek"`, `"kimi"` or `"codex"` (the own Codex sign-in).
@@ -5173,17 +5174,28 @@ transcript's first `cwd`), carries the permission mode the session last ran
 in (else the spawn preference), keeps a `claude-*` model for another Claude
 sign-in and drops it for a provider, and records `parent_session` = the
 original on the new session. Once the new process has started, the
-original's is ended (`Manager.End`); a failed start leaves it running.
+original's is ended (`Manager.End`) when Caprock started it; a failed start
+leaves it running.
+
+**A session Caprock did not start** (since 2026-12-01, ADR-090 amended;
+before, `409`) is carried on the same way — the transcript copied or
+forked, or the brief sent — and its process is never stopped, signalled or
+typed into (rule 7): `stopped_original: false`, `left_running: true` while
+its row is not `ended`, and the note adds that the original keeps running
+where it was started. The automatic move and the return after the reset
+act only on sessions Caprock holds, as before.
 
 `ContinueOnResult` is `{session_id, cwd, continued_from, target, from, how,
-same_conversation, stopped_original, auto?, return_at?, note}`: the new
-session (the tab to show in the old one's place), what it continues, what
-it ran on (`from`, in the same terms — Undo is continue-on of `session_id`
-back to `from`), and a sentence for the user. Every move, by a button or by
-Caprock, is also published as a `continued` live frame with the same body.
+same_conversation, stopped_original, left_running?, auto?, return_at?,
+note}`: the new session (the tab to show in the old one's place), what it
+continues, what it ran on (`from`, in the same terms — Undo is continue-on
+of `session_id` back to `from`; for a session Caprock did not start that
+ends the copy, which is Caprock's, and leaves the original as it is),
+whether the original was left running, and a sentence for the user. Every
+move, by a button or by Caprock, is also published as a `continued` live
+frame with the same body.
 
-`409` for a session Caprock did not start (rule 7: its process is not ours
-to stop), `404` for an unknown one, `400` with the reason for a target that
+`404` for an unknown session, `400` with the reason for a target that
 cannot take it (no key, not installed, unknown id, already on it, no
 transcript, the folder gone, another agent's session), `403` from any paired
 device (a phone or an allowed computer: it is not in the controller routes),

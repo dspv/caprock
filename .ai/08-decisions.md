@@ -7609,8 +7609,9 @@ nowhere else.
   conversation".
 - **The original is stopped, only if it is ours.** Caprock started it, so
   ending its idle process is within rule 7; a session Caprock did not start
-  is `409`, never signalled. The original ends only after the new process
-  has started.
+  was `409`, never signalled (until 2026-12-01: now carried on and left
+  running, see the amendment below). The original ends only after the new
+  process has started.
 - **Automatic only when asked.** `limit_action` is `"ask"` by default; with
   `"auto"` the first available target of an ordered list takes the session,
   once per limit, and the app is told so it can show the move and Undo
@@ -7630,6 +7631,25 @@ the copy or fork); neither is deleted. Continue-on is a machine-only write:
 a phone or another computer cannot move a session to another account. The
 plan-window stop is untouched: it pauses below 100% to keep a turn alive,
 which is a different job from carrying on after a turn has already failed.
+
+**Amended 2026-12-01: a session Caprock did not start is carried on too,
+and left running.** The inspector now moves a conversation to another
+Claude Code sign-in by hand, from any session (04-ui.md § the agent
+cockpit), and the owner wanted the move for every session, not only those
+Caprock started (coordinator decision, 2026-12-01). Rule 7 forbids
+signalling or typing into a process Caprock did not start; it does not
+forbid reading its transcript and starting a new process of Caprock's own.
+So for such a session continue-on no longer answers `409`: it copies or
+forks the transcript, or sends the brief, exactly as for its own, and never
+stops, signals or types into the original — the answer says
+`left_running: true` (with `stopped_original: false`) and its note says the
+original keeps running where it was started. Sessions Caprock started keep
+the rule above: the original ends once the new process runs. The two copies
+of the conversation then both run until the user ends the original; each is
+its own row and spend. The automatic move and the return after the reset
+are unchanged (they act only on sessions Caprock holds), and Undo of such a
+move continues the copy — Caprock's own — back and ends it, the original
+untouched.
 
 ---
 
