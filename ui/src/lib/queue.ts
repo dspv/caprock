@@ -18,14 +18,18 @@ export interface QueueState {
   /** What Caprock typed in that the session has not recorded yet; null
    *  when the daemon keeps no such list (one older than 2026-12-01). */
   typed: TypedMessage[] | null
+  /** What Caprock typed in whose turn ended with no record of it; null
+   *  when the daemon does not say (one older than this list). */
+  unrecorded: TypedMessage[] | null
 }
 
-const EMPTY: QueueState = { messages: [], waiting: '', undelivered: [], typed: null }
+const EMPTY: QueueState = { messages: [], waiting: '', undelivered: [], typed: null, unrecorded: null }
 
 export function fromView(v: QueueView): QueueState {
   return {
     messages: v.messages ?? [], waiting: v.waiting ?? '', undelivered: v.undelivered ?? [],
     typed: v.typed === undefined ? null : (v.typed ?? []),
+    unrecorded: v.unrecorded === undefined ? null : (v.unrecorded ?? []),
   }
 }
 

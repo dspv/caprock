@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/store"
@@ -62,16 +61,20 @@ type QueueView struct {
 	// present from a daemon that keeps it (an empty list, or null); a page
 	// that finds no key is talking to an older daemon.
 	Typed []TypedMessage `json:"typed"`
+	// Unrecorded is what Caprock typed in whose turn ended 15 s ago or more
+	// with no recorded prompt carrying it (2026-12-01, migration 0106):
+	// sent, and not shown in the transcript. Kept until a newer prompt is
+	// recorded, 2 hours, or the session's end. Always present from a daemon
+	// that keeps it; an older page reads only Typed, which no longer lists
+	// these, as before.
+	Unrecorded []TypedMessage `json:"unrecorded"`
 }
 
 // TypedMessage is a message Caprock typed into a session's prompt, kept
-// until the session's UserPromptSubmit carries its words, or a little after
-// the turn it waited for ended (03-contracts.md § Queued messages).
-type TypedMessage struct {
-	ID   int64     `json:"id"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
-}
+// until a recorded prompt carries its words (03-contracts.md § Queued
+// messages); the daemon keeps it in typed_messages (migration 0106), so its
+// id outlives a restart.
+type TypedMessage = store.TypedMessage
 
 // SendResult is POST /v1/agents/{id}/queue's answer: typed in, or queued.
 type SendResult struct {

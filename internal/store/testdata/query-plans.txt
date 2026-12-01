@@ -662,6 +662,9 @@ INSERT INTO queued_messages (session_id, text, created_at, updated_at, via) VALU
 ## store.AddStats
 INSERT INTO session_stats(session_id, turns, tool_calls, files_touched, tokens_in, tokens_out, cache_read, cache_write, cost_usd) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET turns = session_stats.turns + excluded.turns, tool_calls = session_stats.tool_calls + excluded.tool_calls, files_touched = session_stats.files_touched + excluded.files_touched, tokens_in = session_stats.tokens_in + excluded.tokens_in, tokens_out = session_stats.tokens_out + excluded.tokens_out, cache_read = session_stats.cache_read + excluded.cache_read, cache_write = session_stats.cache_write + excluded.cache_write, cost_usd = session_stats.cost_usd + excluded.cost_usd
 
+## store.AddTyped
+INSERT INTO typed_messages (session_id, text, typed_at) VALUES (?, ?, ?)
+
 ## store.AdvanceBrainGap
 UPDATE brain_gaps SET cursor = ?, reads_done = reads_done + 1, attempts = 0, error = '', status = CASE WHEN ? >= to_event_id THEN 'done' ELSE status END, reads_total = CASE WHEN ? >= to_event_id THEN reads_done + 1 ELSE reads_total END, updated_at = ? WHERE id = ?
     SEARCH brain_gaps USING INTEGER PRIMARY KEY (rowid=?)
@@ -1446,9 +1449,21 @@ DELETE FROM queued_messages WHERE session_id = ? AND id = ?
 DELETE FROM saved_prompts WHERE id = ?
     SEARCH saved_prompts USING INTEGER PRIMARY KEY (rowid=?)
 
+## store.DeleteSessionTyped
+DELETE FROM typed_messages WHERE session_id = ?
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)
+
 ## store.DeleteTelegramOutbox
 DELETE FROM telegram_outbox WHERE id = ?
     SEARCH telegram_outbox USING INDEX sqlite_autoindex_telegram_outbox_1 (id=?)
+
+## store.DeleteTyped
+DELETE FROM typed_messages WHERE session_id = ? AND id IN (?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.DeleteTyped
+DELETE FROM typed_messages WHERE session_id = ? AND id IN (?, ?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.DismissBrainConflict
 UPDATE brain_conflicts SET state = 'dismissed', note = ?, closed_at = ? WHERE id = ?
@@ -2114,6 +2129,10 @@ SELECT id, COALESCE(title,''), status, COALESCE(assignee,''), COALESCE(budget_us
     SCAN tasks
     USE TEMP B-TREE FOR ORDER BY
 
+## store.ListTyped
+SELECT id, session_id, text, typed_at, unrecorded_at FROM typed_messages WHERE session_id = ? ORDER BY id
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)
+
 ## store.LoadBrainEntityIndex
 SELECT n.id, n.kind, n.title, n.summary, n.entity_type, n.keywords, n.project FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
     SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
@@ -2172,6 +2191,10 @@ DELETE FROM talk_outbox WHERE talk = ? AND seq = ?
 ## store.MarkTalkDelivered
 UPDATE talk_envelopes SET delivered_at = ? WHERE talk = ? AND side = 'me' AND seq = ?
     SEARCH talk_envelopes USING INDEX sqlite_autoindex_talk_envelopes_1 (talk=? AND side=? AND seq=?)
+
+## store.MarkTypedUnrecorded
+UPDATE typed_messages SET unrecorded_at = ? WHERE session_id = ? AND unrecorded_at = 0 AND id IN (?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.MarkUndelivered
 UPDATE queued_messages SET undelivered_at = ? WHERE session_id = ? AND undelivered_at = 0
@@ -2304,6 +2327,10 @@ DELETE FROM session_files WHERE last_ts < ?
 ## store.PrunePendingPermissions
 SELECT DISTINCT session_id FROM pending_permissions
     SCAN pending_permissions USING COVERING INDEX sqlite_autoindex_pending_permissions_1
+
+## store.PruneTyped
+DELETE FROM typed_messages WHERE typed_at < ?
+    SCAN typed_messages
 
 ## store.PruneUndelivered
 DELETE FROM queued_messages WHERE undelivered_at > 0 AND undelivered_at < ?
@@ -3317,6 +3344,10 @@ SELECT 1 FROM events INDEXED BY idx_events_turn_msg WHERE kind = 'turn.assistant
     SEARCH events USING INDEX idx_events_turn_msg (msg_id=?)
     SCALAR SUBQUERY 1
         SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+
+## store.TypedSessions
+SELECT DISTINCT session_id FROM typed_messages ORDER BY session_id
+    SCAN typed_messages USING COVERING INDEX idx_typed_messages_session
 
 ## store.UnlinkBrain
 DELETE FROM brain_edges WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)

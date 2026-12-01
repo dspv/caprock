@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Event, TypedMessage } from './api'
-import { landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, TYPED_GRACE_MS, type Outgoing, type Prompt } from './outgoing'
+import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, type Outgoing, type Prompt } from './outgoing'
 
 const T0 = Date.parse('2026-12-01T10:00:00Z')
 
@@ -83,6 +83,58 @@ describe('outgoing: never shown twice', () => {
     expect(reconcile(list, [], [], T0 + 1001 + TYPED_GRACE_MS)).toEqual([])
     // Listed again (a frame out of order): waiting again.
     expect(reconcile(list, [typed(7, 'run the tests')], [], T0 + 2000)[0]?.gone).toBeUndefined()
+  })
+})
+
+describe('outgoing: a message taken in mid-turn (2026-12-01 follow-up)', () => {
+  it('waits for its record to show once the daemon settled it, instead of going after a few seconds', () => {
+    // The daemon's lists no longer carry it and it is not unrecorded: a
+    // record carries it (a queued_command attachment), on its way here.
+    const lists = { typed: [], unrecorded: [] }
+    const list = reconcile([sent({ typedId: 7 })], lists, [], T0 + 1000)
+    expect(list[0]?.gone).toBe(T0 + 1000)
+    expect(outState(list[0]!, true, T0 + 1000)).toBe('sent')
+    expect(reconcile(list, lists, [], T0 + 1000 + TYPED_GRACE_MS + 1)).toHaveLength(1)
+    expect(nextChange(list, true, T0 + 7000, true)).toBe(1000 + RECORD_WAIT_MS + 1 - 7000)
+    expect(reconcile(list, lists, [], T0 + 1001 + RECORD_WAIT_MS)).toEqual([])
+    // The record lands (mid-turn, the attachment's turn.user): it gives way.
+    expect(reconcile(list, lists, [prompt(11, 'run the tests', T0 + 900)], T0 + 2000)).toEqual([])
+  })
+
+  it('ends as Sent — not shown in the transcript when its turn ended with no record', () => {
+    const list = reconcile([sent({ typedId: 7 })], { typed: [], unrecorded: [typed(7, 'run the tests')] }, [], T0 + 20_000)
+    expect(list).toHaveLength(1)
+    expect(list[0]?.unrecorded).toBe(true)
+    expect(outState(list[0]!, true, T0 + 20_000)).toBe('unrecorded')
+    expect(outLabel('unrecorded')).toBe(UNRECORDED_LABEL)
+    expect(UNRECORDED_LABEL).toBe('Sent — not shown in the transcript')
+    // It is an end state: the clock never takes it away.
+    expect(nextChange(list, true, T0 + 20_000, true)).toBeNull()
+    expect(reconcile(list, { typed: [], unrecorded: [typed(7, 'run the tests')] }, [], T0 + 3_600_000)).toBe(list)
+    // A late record still takes its place; the daemon dropping it (a newer
+    // prompt) lets it go after the wait for a record.
+    expect(reconcile(list, { typed: [], unrecorded: [typed(7, 'run the tests')] }, [prompt(11, 'run the tests')], T0 + 21_000)).toEqual([])
+  })
+
+  it('reads an unrecorded message back after a reload, unless it was dismissed', () => {
+    const lists = { typed: [], unrecorded: [typed(9, 'deploy it')] }
+    const list = reconcile([], lists, [], T0 + 30_000)
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ typedId: 9, unrecorded: true, text: 'deploy it' })
+    expect(reconcile([], lists, [], T0 + 30_000, new Set([9]))).toEqual([])
+  })
+})
+
+describe('outgoing: what is drawn', () => {
+  it('leaves out a sent bubble in the very render its record arrives, before reconcile runs', () => {
+    const mine = sent()
+    const readBack = { ...sent({ key: -7, typedId: 7, after: 0 }), since: T0 - 2000 }
+    const failed = sent({ key: 3, phase: 'failed' })
+    const list = [mine, readBack, failed]
+    expect(drawnOutgoing(list, [])).toBe(list)
+    expect(drawnOutgoing(list, [prompt(11, 'run the tests')])).toEqual([failed])
+    // An older prompt with the same words is not its record: still drawn.
+    expect(drawnOutgoing([mine], [prompt(9, 'run the tests')])).toEqual([mine])
   })
 })
 
