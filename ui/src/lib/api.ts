@@ -2381,6 +2381,16 @@ export interface BrainSettings {
   names?: boolean
 }
 
+/** One name GET /v1/brain/dictation answers: a named entity or a person. */
+export interface BrainDictationName {
+  name: string
+  type: string
+  /** How many memories name it. */
+  uses: number
+  /** A memory of the asked project names it. */
+  here?: boolean
+}
+
 /** What POST /v1/brain/nodes takes: text (or a title), or an assistant note by its event id. */
 export interface BrainDrop {
   text?: string
@@ -3368,6 +3378,9 @@ export const api = {
   mcpDisconnect: (agent: string) => post<McpAgent>(`/v1/mcp/agents/${agent}/disconnect`, {}),
   brainHandoff: (project: string) => get<BrainHandoffView>(`/v1/brain/handoff?project=${encodeURIComponent(project)}`),
   brainNode: (id: number) => get<{ node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[] }>(`/v1/brain/nodes/${id}`),
+  /** The names the iPhone app's dictation expects (lib/dictationVocab): `project`'s first, then the most used. */
+  brainDictation: (project = '', limit = 30) =>
+    get<{ names: BrainDictationName[] }>(`/v1/brain/dictation?${new URLSearchParams({ ...(project ? { project } : {}), limit: String(limit) })}`),
   /** Conflicting decisions: the open ones by default, and how many are open. */
   brainConflicts: (state: 'open' | 'resolved' | 'dismissed' | 'all' = 'open') =>
     get<{ conflicts: BrainConflict[]; open: number }>(`/v1/brain/conflicts?state=${state}`),

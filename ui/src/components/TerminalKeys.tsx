@@ -12,6 +12,8 @@ import { DeskMic, DeskVoiceLine, useDeskVoice } from './DeskVoice'
 import { fieldCapPx, touchScreen } from '@/lib/phone'
 import { hideKeyboard } from '@/lib/keyboard'
 import { COMMON_SPEECH_LANGS, langChip, langIntroDue, langName, markLangIntroSeen, myLangs, nextSpeechLang, setSpeechLang, speechLang } from '@/lib/speechlang'
+import { isNativeApp } from '@/native/platform'
+import { learnFromEdit } from '@/lib/dictationLearn'
 
 /** A newline inside the prompt: ESC CR, what a terminal sends for Alt+Enter
  *  (see Terminal.tsx — a bare line feed submits once text is typed). */
@@ -543,6 +545,12 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
       return
     }
     const text = said ?? textNow.current
+    // What the user changed in dictated words before sending is what the
+    // recogniser got wrong (lib/dictationLearn): the iOS app learns it.
+    if (dictatedAs.current !== null) {
+      if (isNativeApp()) learnFromEdit(dictatedAs.current, text)
+      dictatedAs.current = null
+    }
     if (dictation.current) {
       // Sent on the timer while the service is still finishing: what it
       // still hands back is checked against what went (see startRec).
@@ -592,6 +600,8 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
   // What was sent while the service was still finishing; words it hands
   // back after that go into the field rather than vanish or go twice.
   const sentAs = useRef<string | null>(null)
+  // The field as dictation last left it, until the message goes.
+  const dictatedAs = useRef<string | null>(null)
   const [recLang, setRecLang] = useState(lang)
   const endTimer = useRef(0)
   const flashTimer = useRef(0)
@@ -618,9 +628,11 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
     const tag = speechLang()
     const d = startDictation({
       lang: tag,
+      sessionId,
       onText: (heard) => {
         const t = joinDictation(beforeVoice.current, heard)
         const sent = sentAs.current
+        if (sent === null) dictatedAs.current = t
         if (sent !== null) {
           const rest = t.startsWith(sent) ? t.slice(sent.length).trim() : ''
           if (rest) {

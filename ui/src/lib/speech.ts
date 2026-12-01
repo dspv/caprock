@@ -19,6 +19,7 @@
  * recognise on its own is refused with its own line.
  */
 import { isNativeApp } from '@/native/platform'
+import { applyLearnedFixes } from './dictationLearn'
 
 /** Why voice input is or is not offered here. */
 export type SpeechSupport = 'ok' | 'insecure' | 'missing'
@@ -183,12 +184,14 @@ const MAX_EMPTY_RESTARTS = 3
  * heard; a later event with fewer results, or none, never wipes words
  * already shown; only stop() or a fatal error ends it.
  */
-export function startDictation({ lang, onText, onEnd }: {
+export function startDictation({ lang, onText, onEnd, sessionId }: {
   lang?: string
   onText: (heard: string) => void
   onEnd: (error?: string) => void
+  /** The session dictated into: its project and branch lead the words the iOS app's recogniser expects. */
+  sessionId?: string
 }): Dictation | null {
-  if (isNativeApp()) return nativeDictation({ lang, onText, onEnd })
+  if (isNativeApp()) return nativeDictation({ lang, onText, onEnd, sessionId })
   const C = ctor()
   if (!C) return null
   const tag = lang || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en-US'
@@ -298,14 +301,19 @@ export function startDictation({ lang, onText, onEnd }: {
  * The iOS app's dictation (native/speech.ts), behind a dynamic import so the
  * web page and the desktop never load the plugin. A stop() that comes before
  * the import has finished is carried over.
+ *
+ * The recogniser is told the words to expect (lib/dictationVocab, built
+ * anew for each dictation), and what it writes has the corrections the user
+ * made twice applied (lib/dictationLearn). Both stay on the phone.
  */
-function nativeDictation({ lang, onText, onEnd }: { lang?: string; onText: (heard: string) => void; onEnd: (error?: string) => void }): Dictation {
+function nativeDictation({ lang, onText, onEnd, sessionId }: { lang?: string; onText: (heard: string) => void; onEnd: (error?: string) => void; sessionId?: string }): Dictation {
   let inner: Dictation | null = null
   let stopped = false
   const tag = lang || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en-US'
+  const vocabulary = () => import('@/lib/dictationVocab').then((v) => v.gatherVocabulary(sessionId))
   import('@/native/speech').then(
     (m) => {
-      inner = m.startNativeDictation({ lang: tag, onText, onEnd })
+      inner = m.startNativeDictation({ lang: tag, onText: (heard) => onText(applyLearnedFixes(heard)), onEnd, vocabulary })
       if (stopped) inner.stop()
     },
     () => onEnd('service-not-allowed'),

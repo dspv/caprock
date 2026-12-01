@@ -6399,6 +6399,7 @@ GET    /v1/brain/status         → {memories, manual, projects: [{project, coun
 GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], memories: [BrainNode], max, budget, decisions_max, decisions_budget, served?: {on, left_off_at?, holdout_pct}, excluded?}
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
 GET    /v1/brain/decisions      ?project=&limit= → {project, decisions: [BrainNode]}
+GET    /v1/brain/dictation      ?project=&limit= → {names: [{name, type, uses, here?}]}
 GET    /v1/brain/conflicts      ?state=open|resolved|dismissed|all&limit= → {conflicts: [BrainConflict], open}
 POST   /v1/brain/conflicts/{id} {action: "keep", keep} | {action: "dismiss", note?} → {conflict: BrainConflict}
 POST   /v1/brain/nodes          {text?, title?, summary?, kind?, event_id?, session_id?, project?, topics?: [string], pinned?} → {node, created}
@@ -6482,6 +6483,20 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   search ranks a superseded memory after every current one, and the
   graph read and a node's own read name its replacement
   (`superseded_by`).
+- **Names for dictation** (`/v1/brain/dictation`, 2026-12-01; code:
+  `internal/store/braindictation.go`). The names the iPhone app's
+  dictation is told to expect (04-ui.md § The iOS app, *Words it
+  expects*): every named entity (`entity_type` set) and every `person`
+  node, never a plain topic, never one an import made from a vault whose
+  notes may not reach agents, never one whose own `project` is in *What is
+  never read*. `type` is the `entity_type`, `person` for a person no read
+  typed; `uses` counts the memories (`idea`, `decision`, `finding`,
+  `question`, `note`) with a `mentions` or `part_of` edge to it; `here` is
+  true when one of those memories, or the entity itself, is `project`'s.
+  Ordered `here` first, then `uses`, then the most recently changed; at
+  most `limit` (40 by default, at most 100; not a positive number is
+  `400`). `project` is optional and exact. A read, open to a paired device
+  (viewer or controller); it writes nothing.
 - **Conflicts** (migration 0104; ADR-063, amended 2026-12-01). A read
   supersedes only what it was told the session changed; two current
   decisions that clash and nobody marked both stay current. So after each
