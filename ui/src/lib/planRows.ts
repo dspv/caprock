@@ -13,8 +13,8 @@
  * now is not known until a session on it reports again.
  *
  * The rows pick nothing themselves (ADR-048): another Claude Code sign-in's
- * row offers *Continue here →*, a relay to it the user confirms
- * (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
+ * row offers *Continue here →*, a move of the conversation to it the user
+ * confirms (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
  * count) and, before that answers or on a daemon without it, the windows the
  * inspector already reads for the session in front.
  */

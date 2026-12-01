@@ -1,42 +1,127 @@
 /**
- * The session's subscription in the inspector, and the two ways to carry
- * the work on on another one (lib/accountSwitch.ts; owner, 2026-12-01).
+ * The session's subscription in the inspector, and the ways to go on on
+ * another one (lib/accountSwitch.ts; owner, 2026-12-01).
  *
  * - `HeroAccount`, after the session's title: "· Dspv ▾", muted, never cut
- *   (the title ellipsizes first). With another sign-in to go to, a button
- *   whose menu lists the agent's sign-ins, the current one ticked.
- * - `useAccountRelay`, for Plan limits' rows: which rows offer *Continue
- *   here →*, and the dialog a click opens.
- *
- * Both open the relay dialog (ADR-032): a new session on the picked
- * account, with a summary of this one to read and edit first.
+ *   (the title ellipsizes first). With somewhere to go, a button whose menu
+ *   lists the other sign-ins, the Codex relays and the current one ticked.
+ * - `useAccountMove`, held by the cockpit: what a pick does. Another Claude
+ *   Code sign-in is a **move** of the same conversation (ADR-090's
+ *   continue-on), asked first in one line (`MoveConfirm`) under the place it
+ *   was picked from; Codex is a **relay** from a summary, in its dialog
+ *   (ADR-032). A move waits while the session is in a turn.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { isPairedDevice, type SessionSummary, type Subscription } from '@/lib/api'
-import { choiceNote, headerAccount, offersContinue } from '@/lib/accountSwitch'
+import { api, errText, isPairedDevice, type SessionSummary, type Subscription } from '@/lib/api'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, moveQuestion, offersContinue, type Choice } from '@/lib/accountSwitch'
+import { announceContinued } from '@/lib/continueOn'
 import type { PlanRow } from '@/lib/planRows'
 import { hasSubscriptions } from '@/lib/subscriptions'
 import { RelayDialog } from './RelayDialog'
 import { useSubscriptionList } from './SubscriptionPicker'
 import type { SpawnAgent } from './AgentPicker'
 
-type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd'>
+type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status'>
 
 /** This view may start a session for `s`: the computer itself, and a folder to start in. */
 function canStart(s: Who): boolean {
   return !!s.cwd && !isPairedDevice()
 }
 
-const MENU_W = 220
+/** Where a move was asked from: the header's menu, or a Plan limits row (its key). */
+export type MoveFrom = 'header' | string
 
-export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
+export interface AccountMove {
+  /** The session is in a turn: moves wait, *after this turn*. */
+  busy: boolean
+  /** A pick: a move asks first, a relay opens its dialog. */
+  choose: (sub: Subscription, from: MoveFrom) => void
+  /** Where the open question is, if any. */
+  asking?: MoveFrom
+  /** The one-line question, to draw where `asking` says. */
+  confirm: ReactNode
+  /** The relay's dialog (portalled), drawn anywhere. */
+  dialog: ReactNode
+  /** Plan limits: which rows offer Continue here, and its pick. */
+  offers: (r: PlanRow) => boolean
+  startRow: (r: PlanRow) => void
+}
+
+export function useAccountMove(sessionId: string, s: Who, all: readonly Subscription[], busy: boolean): AccountMove {
+  const [ask, setAsk] = useState<{ sub: Subscription; from: MoveFrom } | null>(null)
+  const [relayTo, setRelayTo] = useState<Subscription | null>(null)
+  const choose = (sub: Subscription, from: MoveFrom) => {
+    if (goKind(s.agent, sub) === 'move') setAsk({ sub, from })
+    else setRelayTo(sub)
+  }
+  const can = canStart(s)
+  const find = (r: PlanRow) => all.find((x) => x.agent === r.agent && x.id === r.id)
+  return {
+    busy,
+    choose,
+    asking: ask?.from,
+    confirm: ask ? <MoveConfirm key={`${ask.from}|${ask.sub.id}`} sessionId={sessionId} s={s} sub={ask.sub} busy={busy} onDone={() => setAsk(null)} /> : null,
+    dialog: relayTo ? <RelayDialog sessionID={sessionId} agent={(relayTo.agent || 'claude') as SpawnAgent} subscription={relayTo} onClose={() => setRelayTo(null)} /> : null,
+    offers: (r) => offersContinue(r, s.agent, can) && !!find(r),
+    startRow: (r) => { const sub = find(r); if (sub) choose(sub, r.key) },
+  }
+}
+
+/**
+ * "Move this conversation to Zen? It continues there with its full
+ * history; this session ends. Confirm · Cancel". Confirm calls continue-on
+ * with the target; the tab follows the new session and a toast says where
+ * it went (lib/continueOn announceContinued). A refusal — 409 for a session
+ * Caprock did not start, 400 with the daemon's reason — is shown here, and
+ * nothing is signalled.
+ */
+export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: string; s: Who; sub: Subscription; busy: boolean; onDone: () => void }) {
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const confirm = useRef<HTMLButtonElement>(null)
+  useEffect(() => { confirm.current?.focus() }, [])
+  const go = async () => {
+    setSending(true)
+    setError('')
+    try {
+      announceContinued(await api.continueOn(sessionId, sub.id))
+      onDone()
+    } catch (e) {
+      setError(errText(e))
+      setSending(false)
+    }
+  }
+  const question = moveQuestion(sub.label, s.owned, s.status === 'ended')
+  return (
+    <div role="group" aria-label={`Move this conversation to ${sub.label}`} data-move-confirm
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone() } }}
+      className="col-span-2 grid min-w-0 gap-1.5 rounded-[6px] border border-[var(--app-hairline)] bg-panel-2 px-2 py-1.5 text-[12px] leading-snug">
+      <p className="min-w-0 break-words text-fg">{question}</p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button ref={confirm} type="button" onClick={() => void go()} disabled={sending || busy} data-move-go
+          className="rounded-[5px] border border-accent bg-accent/15 px-2 text-[12px] leading-[20px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-50">
+          {sending ? 'Moving…' : 'Confirm'}
+        </button>
+        <button type="button" onClick={onDone}
+          className="rounded-[5px] px-1.5 text-[12px] leading-[20px] text-fg-muted outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+          Cancel
+        </button>
+        {busy && !sending && <span className="text-[11px] text-fg-faint">{AFTER_TURN}</span>}
+      </div>
+      {error && <p role="alert" className="min-w-0 break-words text-[11.5px] text-danger">{error}</p>}
+    </div>
+  )
+}
+
+const MENU_W = 240
+
+export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
   const agent = s.agent || 'claude'
   // Asked only when there is something to name, as SubscriptionTag does.
   const wanted = !!s.subscription || hasSubscriptions(agent)
   const { all, loaded } = useSubscriptionList(wanted)
   const [open, setOpen] = useState(false)
-  const [target, setTarget] = useState<Subscription | null>(null)
   const [place, setPlace] = useState<CSSProperties | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -58,7 +143,7 @@ export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
   }, [open])
   // Into the menu once it is placed (a hidden one cannot take the focus).
   useEffect(() => {
-    if (open && place) menu.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-checked="true"])')?.focus()
+    if (open && place) menu.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-checked="true"]):not([aria-disabled="true"])')?.focus()
   }, [open, place])
   useEffect(() => {
     if (!open) { setPlace(null); return }
@@ -95,6 +180,12 @@ export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
     const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
     next?.focus()
   }
+  const pick = (c: Choice) => {
+    if (c.kind === 'current') { close(true); return }
+    if (c.kind === 'move' && move.busy) return
+    close(false)
+    move.choose(c.sub, 'header')
+  }
 
   return (
     <>
@@ -104,8 +195,8 @@ export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
         data-hero-account
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`On ${acct.label}. Continue on another account`}
-        title={`${acct.title}. Continue on another account: a new session with a summary of this one, which you read first`}
+        aria-label={`On ${acct.label}. Move this conversation to another account`}
+        title={`${acct.title}. Move this conversation to another account, with its full history`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(true) } }}
         className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-[5px] px-1 text-[12px] leading-[20px] text-fg-muted outline-none hover:bg-[var(--app-row-hover)] hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-expanded:bg-[var(--app-row-hover)] aria-expanded:text-fg"
@@ -113,26 +204,26 @@ export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
         {name}<span aria-hidden className="text-[9px] text-fg-faint">▾</span>
       </button>
       {open && createPortal(
-        <div ref={menu} role="menu" aria-label="Continue on another account" data-account-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
+        <div ref={menu} role="menu" aria-label="Move this conversation" data-account-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
           className="z-30 grid rounded-[8px] border border-border-strong bg-panel p-1 text-[12.5px] shadow-lg">
-          <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">Continue this work on</p>
+          <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">Move this conversation to</p>
           {acct.choices.map((c) => {
-            const here = c.id === acct.current
-            const note = here ? 'now' : choiceNote(c)
+            const here = c.kind === 'current'
+            const waits = c.kind === 'move' && move.busy
+            const note = here ? 'now' : waits ? AFTER_TURN : c.kind === 'move' ? choiceNote(c.sub) : ''
             return (
               <button
-                key={c.id}
+                key={`${c.sub.agent}:${c.sub.id}`}
                 type="button"
                 role="menuitemradio"
                 aria-checked={here}
-                onClick={() => {
-                  if (here) { close(true); return }
-                  setTarget(c)
-                  close(false)
-                }}
-                className={`flex min-w-0 items-center gap-2.5 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${here ? 'text-fg-muted' : 'text-fg'}`}
+                aria-disabled={waits || undefined}
+                data-go={c.kind}
+                title={waits ? `Moves ${AFTER_TURN}` : c.kind === 'relay' ? 'A new session, started from a summary of this one you read first: not the same conversation' : undefined}
+                onClick={() => pick(c)}
+                className={`flex min-w-0 items-center gap-2.5 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-disabled:cursor-default aria-disabled:opacity-60 ${here || c.kind === 'relay' ? 'text-fg-muted' : 'text-fg'}`}
               >
-                <span className="min-w-0 flex-1 truncate" title={c.account || undefined}>{c.label}</span>
+                <span className="min-w-0 flex-1 truncate" title={c.sub.account || undefined}>{c.text}</span>
                 {note && <span className="shrink-0 whitespace-nowrap text-[11px] text-fg-faint">{note}</span>}
                 {here && <span aria-hidden className="shrink-0 text-[11px] text-ok">✓</span>}
               </button>
@@ -141,25 +232,6 @@ export function HeroAccount({ s, sessionId }: { s: Who; sessionId: string }) {
         </div>,
         document.body,
       )}
-      {target && <RelayDialog sessionID={sessionId} agent={agent as SpawnAgent} subscription={target} onClose={() => setTarget(null)} />}
     </>
   )
-}
-
-/**
- * Plan limits' *Continue here →*: which rows offer it, a click's start, and
- * the dialog it opens (drawn wherever the caller puts `dialog`).
- */
-export function useAccountRelay(sessionId: string, s: Who, all: readonly Subscription[]): { offers: (r: PlanRow) => boolean; start: (r: PlanRow) => void; dialog: ReactNode } {
-  const [target, setTarget] = useState<Subscription | null>(null)
-  const can = canStart(s)
-  const offers = (r: PlanRow) => offersContinue(r, s.agent, can) && all.some((x) => x.agent === r.agent && x.id === r.id)
-  const start = (r: PlanRow) => {
-    const sub = all.find((x) => x.agent === r.agent && x.id === r.id)
-    if (sub) setTarget(sub)
-  }
-  const dialog = target
-    ? <RelayDialog sessionID={sessionId} agent={(s.agent || 'claude') as SpawnAgent} subscription={target} onClose={() => setTarget(null)} />
-    : null
-  return { offers, start, dialog }
 }

@@ -39,7 +39,8 @@ import { matrixRoom, subagentFace, useSubagentLook } from '@/lib/subagentfaces'
 import { useFaceDefault } from '@/lib/faces'
 import { PickableFace, SessionCharacter } from './SessionFace'
 import { AgentGlyph } from './AgentMarks'
-import { HeroAccount, useAccountRelay } from './AccountSwitch'
+import { HeroAccount, useAccountMove, type AccountMove } from './AccountSwitch'
+import { midTurn } from '@/lib/accountSwitch'
 import { TodoBlock } from './SessionTodos'
 import { PermissionModeChip } from './PermissionModeChip'
 import { KindIcon } from './KindIcon'
@@ -172,7 +173,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const withPlans = hasSubscriptions(s.agent ?? 'claude')
   const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
   const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
-  const relay = useAccountRelay(sessionId, s, subsAll)
+  const move = useAccountMove(sessionId, s, subsAll, midTurn(state, hasPermission || !!permission))
   const calls = useMemo(() => callsFromEvents(main), [main])
   const unpricedModels = useMemo(() => [...new Set(main.filter(isUnpricedTurn).map((e) => e.model ?? '').filter(Boolean))], [main])
   const figures = spendFigures(s, calls, unpricedModels)
@@ -208,7 +209,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: limitRows.length > 0 ? <>{relay.dialog}<PlanLimitRows rows={limitRows} now={now} offers={relay.offers} onContinue={relay.start} /></> : null,
+    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm} /> : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,
@@ -220,7 +221,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   }
   return (
     <>
-      <Hero s={s} sessionId={sessionId} state={state} asking={hasPermission || !!permission} now={now} background={hasPermission || permission ? 0 : backgroundAgents(s) + backgroundTasks(s)} subs={subs} permission={permission} figures={figures} usual={summary?.usual} onChip={openFromChip} title={title} place={place} extra={headExtra} />
+      <Hero s={s} sessionId={sessionId} state={state} asking={hasPermission || !!permission} now={now} background={hasPermission || permission ? 0 : backgroundAgents(s) + backgroundTasks(s)} subs={subs} permission={permission} figures={figures} usual={summary?.usual} onChip={openFromChip} title={title} place={place} extra={headExtra} move={move} />
+      {move.dialog}
       {arranging
         ? <ArrangeSections order={order} onDone={() => setArranging(false)} />
         : <SectionFrames order={order} sections={sections} />}
@@ -450,7 +452,7 @@ function useLeadWrapped(lead: RefObject<HTMLSpanElement | null>): boolean {
  *   (a bar and the percent), when it started ("Up 39d"). What the
  *   daemon does not report is left out.
  */
-function Hero({ s, sessionId, state, asking, now, background, subs, permission, figures, usual, onChip, title, place, extra }: { s: SessionSummary; sessionId: string; state: CockpitState; asking: boolean; now: number; background: number; subs?: SubagentsNow; permission?: Permission | null; figures: SpendFigures; usual?: Usual; onChip: (id: string) => void; title?: string; place?: HeroPlace; extra?: ReactNode }) {
+function Hero({ s, sessionId, state, asking, now, background, subs, permission, figures, usual, onChip, title, place, extra, move }: { s: SessionSummary; sessionId: string; state: CockpitState; asking: boolean; now: number; background: number; subs?: SubagentsNow; permission?: Permission | null; figures: SpendFigures; usual?: Usual; onChip: (id: string) => void; title?: string; place?: HeroPlace; extra?: ReactNode; move: AccountMove }) {
   const since = s.worked_at || s.last_event_at
   const saysBackground = background > 0 && state === 'working'
   const working = subs?.working.length ?? 0
@@ -514,7 +516,7 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
             {title && (
               <h3 className="min-w-0 truncate text-[14.5px] font-semibold leading-[20px] tracking-[-0.01em] text-fg" title={title}>{title}</h3>
             )}
-            <HeroAccount s={s} sessionId={sessionId} />
+            <HeroAccount s={s} move={move} />
           </span>
           {place && (project || place.branch) && (
             <span data-hero-place className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[12px] leading-[20px]" title={place.path}
@@ -532,6 +534,7 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
             {state !== 'ended' && <span data-hero-mode className="flex"><PermissionModeChip sessionId={sessionId} agent={s.agent} /></span>}
           </span>
         </div>
+        {move.asking === 'header' && move.confirm}
         {extra}
         {matrix ? (
           // The matrix (owner, 2026-11-06): pictures at the left, the agent's

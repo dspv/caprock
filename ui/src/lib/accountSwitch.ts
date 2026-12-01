@@ -1,29 +1,40 @@
 /**
- * Which subscription a session is on, and where it can be carried on from the
+ * Which subscription a session is on, and where it can go on from the
  * inspector (owner, 2026-12-01, translated: "variant C, because I want to
  * always see which subscription I'm on").
  *
  * - **The header** names the session's subscription right after its title,
  *   muted: "caprock · Dspv ▾". It is shown by `SubscriptionTag`'s rule — a
  *   session on an added sign-in always, one on the own sign-in once the
- *   agent has more than one. With another sign-in of the same agent to go
- *   to, on the computer itself, it is a button whose menu lists those and
- *   the current one, ticked; without, it is the name alone.
+ *   agent has more than one. With somewhere to go, on the computer itself,
+ *   it is a button whose menu lists the places and the current one, ticked;
+ *   without, it is the name alone.
  * - **Plan limits** marks the session's own row *now*, and another Claude
  *   Code sign-in's row offers *Continue here →* in place of its percent on
- *   hover or focus. Never a Codex row: a Claude Code conversation does not
- *   carry on in Codex this way.
+ *   hover or focus. Never a Codex row.
  *
- * Both start the relay (ADR-032, components/RelayDialog.tsx): a NEW session
- * on the picked account with a summary of this one, shown and editable
- * before anything is sent. A running session never changes account
- * (ADR-048). Starting a process is the computer's alone, so a paired device
- * gets the name and no menu or action.
+ * Two ways to go on, by what the target can take:
  *
- * Pure, over `GET /v1/subscriptions` as `useSubscriptionList` flattens it.
+ * - **Move** (ADR-090's continue-on, `POST /v1/sessions/{id}/continue-on`):
+ *   a Claude Code session to another Claude Code sign-in. The SAME
+ *   conversation, its whole history: the transcript is copied under a new id
+ *   into the target's configuration and resumed there, and the original's
+ *   process is ended once the new one runs — only ever a process Caprock
+ *   started; the daemon refuses any other with 409 and its reason, and
+ *   nothing signals it. Offered between turns only: mid-turn it waits,
+ *   *after this turn*. Asked first, in one line.
+ * - **Relay** (ADR-032): where the same conversation cannot go — Codex, or a
+ *   Codex session to another Codex sign-in — a NEW session started from a
+ *   summary of this one, read and edited in its dialog first. Labelled as
+ *   such, *Start on Codex from a summary…*.
+ *
+ * Starting a process is the computer's alone, so a paired device gets the
+ * name and no menu or action. Pure, over `GET /v1/subscriptions` as
+ * `useSubscriptionList` flattens it.
  */
 import type { Subscription } from './api'
 import type { PlanRow } from './planRows'
+import { rowName } from './planRows'
 import { DEEPSEEK_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
 
 /** What a subscription is called beside a session, and its tooltip. */
@@ -56,13 +67,34 @@ export function tagText(all: readonly Subscription[], id: string, agent: string)
   return { label: s.label, title: `Ran on the ${s.label} subscription${s.account ? `, ${s.account}` : ''}` }
 }
 
+/** How a target is reached: the same conversation, a new one from a summary, or where it is. */
+export type GoKind = 'move' | 'relay' | 'current'
+
+/** One entry of the header's menu. */
+export interface Choice {
+  sub: Subscription
+  kind: GoKind
+  /** What the entry says: "Zen", "Start on Codex from a summary…". */
+  text: string
+}
+
+/** The same conversation can go there: a Claude Code session to a Claude Code sign-in. */
+export function goKind(sessionAgent: string | undefined, target: Pick<Subscription, 'agent'>): Exclude<GoKind, 'current'> {
+  return (sessionAgent || 'claude') === 'claude' && target.agent === 'claude' ? 'move' : 'relay'
+}
+
+/** A relay's entry: "Start on Codex from a summary…", "Start on Codex · Work from a summary…". */
+export function relayText(s: Pick<Subscription, 'agent' | 'label' | 'default'>): string {
+  return `Start on ${s.agent === 'codex' ? rowName(s) : `Claude Code · ${s.label}`} from a summary…`
+}
+
 /** The header's subscription: its name, and the menu when there is one. */
 export interface HeaderAccount extends TagText {
   /** The id the session is on in the list's terms ("default" for the own sign-in). */
   current: string
-  /** The agent's sign-ins in Settings' order, the current one moved last. */
-  choices: Subscription[]
-  /** A button with ▾ and a menu: another sign-in to go to, on the computer. */
+  /** The moves first, then the relays, then the current one, ticked. */
+  choices: Choice[]
+  /** A button with ▾ and a menu: somewhere to go, on the computer. */
   menu: boolean
 }
 
@@ -76,11 +108,17 @@ export function headerAccount(all: readonly Subscription[], agent: string | unde
   const tag = tagText(all, subscription ?? '', a)
   if (!tag) return null
   const current = subscription || 'default'
-  const list = agentSubs(all, a)
-  const others = list.filter((s) => s.id !== current)
-  // Where it can go first, then where it is, ticked (the mockup's order).
-  const choices = [...others, ...list.filter((s) => s.id === current)]
-  return { ...tag, current, choices, menu: canStart && others.length > 0 }
+  const own = agentSubs(all, a)
+  const go = (s: Subscription): Choice => {
+    const kind = goKind(a, s)
+    return { sub: s, kind, text: kind === 'move' ? s.label : relayText(s) }
+  }
+  const others = own.filter((s) => s.id !== current).map(go)
+  // A Claude Code conversation does not carry on in Codex: a summary does.
+  const codex = a === 'claude' ? agentSubs(all, 'codex').filter((s) => s.signed_in).map(go) : []
+  const here = own.filter((s) => s.id === current).map((s): Choice => ({ sub: s, kind: 'current', text: s.label }))
+  const choices = [...others, ...codex, ...here]
+  return { ...tag, current, choices, menu: canStart && others.length + codex.length > 0 }
 }
 
 /** A menu entry's muted right side: "62% left", "not signed in", "API key", or nothing known. */
@@ -98,4 +136,27 @@ export function choiceNote(s: Subscription, nowSec = Date.now() / 1000): string 
  */
 export function offersContinue(row: Pick<PlanRow, 'agent' | 'current'>, sessionAgent: string | undefined, canStart: boolean): boolean {
   return canStart && !row.current && row.agent === 'claude' && (sessionAgent || 'claude') === 'claude'
+}
+
+/** Why a move waits, shown where it is offered. */
+export const AFTER_TURN = 'after this turn'
+
+/**
+ * A move waits while the session is in a turn: working, looping, or a tool
+ * call held at a permission prompt. Between turns, idle or waiting for your
+ * next message, it may go.
+ */
+export function midTurn(state: string, asking: boolean): boolean {
+  return asking || state === 'working' || state === 'looping'
+}
+
+/**
+ * The move's one-line question. "This session ends" only for one Caprock
+ * started, still running — that is the one process continue-on ends;
+ * otherwise the original stays open.
+ */
+export function moveQuestion(target: string, owned: boolean, ended: boolean): string {
+  const head = `Move this conversation to ${target}? It continues there with its full history`
+  if (ended) return `${head}.`
+  return owned ? `${head}; this session ends.` : `${head}; the original stays open where it runs.`
 }

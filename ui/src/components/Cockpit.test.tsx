@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
   compacted: [] as string[],
   calls: [] as unknown[],
   subs: undefined as unknown,
+  continued: [] as string[][],
+  continueErr: null as Error | null,
 }))
 
 vi.mock('@/lib/api', async (orig) => {
@@ -45,6 +47,11 @@ vi.mock('@/lib/api', async (orig) => {
       compact: async (id: string) => { h.compacted.push(id); return { sent: true, queue: { session_id: id, messages: [], waiting: 'turn' } } },
       sessionCalls: async () => h.calls,
       subscriptions: async () => { if (!h.subs) throw new Error('no subscriptions'); return h.subs },
+      continueOn: async (id: string, target: string) => {
+        h.continued.push([id, target])
+        if (h.continueErr) throw h.continueErr
+        return { session_id: 'moved1', cwd: '/w', continued_from: id, target, from: 'default', how: 'copy', same_conversation: true, stopped_original: true, note: '' }
+      },
       relayBrief: async (id: string) => ({ session_id: id, agent: 'claude', cwd: '/w', cwd_exists: true, prs: [], text: 'Carry on with the login bug.' }),
       overlap: async () => h.overlap,
       summary: async (range: string) => {
@@ -88,6 +95,8 @@ beforeEach(() => {
   h.compacted = []
   h.calls = []
   h.subs = undefined
+  h.continued = []
+  h.continueErr = null
   h.summaries = {}
   h.summaryAsked = []
 })
@@ -214,7 +223,8 @@ describe('the agent cockpit', () => {
   // Owner, 2026-12-01 (translated: "variant C, because I want to always see
   // which subscription I'm on"): the subscription after the name, its ▾ the
   // way onto another account; Plan limits' other Claude Code rows offer
-  // Continue here (variant 2). Both open the relay's dialog.
+  // Continue here (variant 2). Another Claude Code sign-in is a move of the
+  // same conversation (continue-on), asked in one line; Codex a relay.
   describe('the subscription after the name, and Continue here', () => {
     const win = (window: 'five_hour' | 'seven_day', used: number) => ({ window, used_percentage: used, resets_at: Math.round(now / 1000) + 3600, observed_at: now })
     const sub = (agent: 'claude' | 'codex', id: string, label: string, sessions: number) =>
@@ -228,9 +238,12 @@ describe('the agent cockpit', () => {
     })
     afterEach(() => { localStorage.removeItem('caprock.device.token') })
 
-    it('names the subscription after the title, and its ▾ lists the sign-ins with the current one ticked', async () => {
+    // Between turns: the agent idle, no call running.
+    const idle = (p: Partial<SessionSummary> = {}) => agent({ activity: undefined, ...p })
+
+    it('names the subscription after the title; its ▾ moves to Zen, relays to Codex, ticks the current one', async () => {
       h.subs = twoClaude()
-      show(agent())
+      show(idle())
       const head = document.querySelector('[data-hero-head]') as HTMLElement
       const button = await within(head).findByRole('button', { name: /On Dspv/ })
       expect(button).toHaveTextContent('· Dspv▾')
@@ -243,20 +256,61 @@ describe('the agent cockpit', () => {
       expect(document.querySelector('[data-hero-model]')).not.toHaveTextContent('Dspv')
       expect(screen.queryByRole('button', { name: /Continue on another account…/ })).toBeNull()
       fireEvent.click(button)
-      const menu = screen.getByRole('menu', { name: 'Continue on another account' })
+      const menu = screen.getByRole('menu', { name: 'Move this conversation' })
       const items = within(menu).getAllByRole('menuitemradio')
-      expect(items.map((i) => i.textContent)).toEqual(['Zen62% left', 'Dspvnow✓'])
-      expect(items[1]).toHaveAttribute('aria-checked', 'true')
+      expect(items.map((i) => i.textContent)).toEqual(['Zen62% left', 'Start on Codex from a summary…', 'Dspvnow✓'])
+      expect(items.map((i) => i.getAttribute('data-go'))).toEqual(['move', 'relay', 'current'])
+      expect(items[2]).toHaveAttribute('aria-checked', 'true')
       fireEvent.keyDown(menu, { key: 'Escape' })
       expect(screen.queryByRole('menu')).toBeNull()
+
+      // Zen: the one-line question under the name row, then continue-on with Zen.
       fireEvent.click(button)
       fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
-      expect(await screen.findByRole('dialog', { name: 'Continue in Claude Code · Zen' })).toBeInTheDocument()
+      const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      expect(ask).toHaveTextContent('Move this conversation to Zen? It continues there with its full history; this session ends.')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(h.continued).toEqual([])
+      fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
+      await waitFor(() => expect(h.continued).toEqual([['s1', 'zen']]))
+      await waitFor(() => expect(screen.queryByRole('group', { name: 'Move this conversation to Zen' })).toBeNull())
     })
 
-    it('offers Continue here on the other Claude Code row only, never Codex’s or its own', async () => {
+    it('sends Codex to the relay’s dialog, never to continue-on', async () => {
+      h.subs = twoClaude()
+      show(idle())
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Start on Codex from a summary/ }))
+      expect(await screen.findByRole('dialog', { name: 'Continue in Codex · Own sign-in' })).toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
+      expect(h.continued).toEqual([])
+    })
+
+    it('waits for the turn: a moving session’s move reads “after this turn” and sends nothing', async () => {
       h.subs = twoClaude()
       show(agent({ subscription: 'zen' }))
+      fireEvent.click(await screen.findByRole('button', { name: /On Zen/ }))
+      const dspv = within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Dspv/ })
+      expect(dspv).toHaveAttribute('aria-disabled', 'true')
+      expect(dspv).toHaveTextContent('after this turn')
+      fireEvent.click(dspv)
+      expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
+      // The relay is not a move: it does not wait.
+      expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Codex/ })).not.toHaveAttribute('aria-disabled')
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      const plan = screen.getByRole('region', { name: 'Plan limits' })
+      await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
+      const go = within(plan).getByRole('button', { name: 'Continue on Dspv, after this turn' })
+      expect(go).toHaveAttribute('aria-disabled', 'true')
+      expect(go).toHaveTextContent('after this turn')
+      fireEvent.click(go)
+      expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
+      expect(h.continued).toEqual([])
+    })
+
+    it('offers Continue here on the other Claude Code row only, and asks under it', async () => {
+      h.subs = twoClaude()
+      show(idle({ subscription: 'zen' }))
       const plan = await screen.findByRole('region', { name: 'Plan limits' })
       await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
       const rows = within(plan).getAllByRole('listitem')
@@ -268,7 +322,24 @@ describe('the agent cockpit', () => {
       const go = within(rows[1]!).getByRole('button', { name: 'Continue on Dspv' })
       expect(go).toHaveTextContent('Continue here →')
       fireEvent.click(go)
-      expect(await screen.findByRole('dialog', { name: 'Continue in Claude Code · Dspv' })).toBeInTheDocument()
+      const ask = within(rows[1]!).getByRole('group', { name: 'Move this conversation to Dspv' })
+      fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
+      await waitFor(() => expect(h.continued).toEqual([['s1', 'default']]))
+    })
+
+    it('says the original stays open for a session it did not start, and shows the 409’s reason', async () => {
+      h.subs = twoClaude()
+      h.continueErr = new Error('this session was not started by Caprock')
+      show(idle({ owned: false }))
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      expect(ask).toHaveTextContent('the original stays open where it runs.')
+      expect(ask).not.toHaveTextContent('this session ends')
+      fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
+      expect(await within(ask).findByRole('alert')).toHaveTextContent('this session was not started by Caprock')
+      fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
     })
 
     it('offers nothing on a Codex session’s Claude rows', async () => {

@@ -1,10 +1,11 @@
 /**
- * The subscription after the session's name, and which Plan limits rows
- * offer Continue here (owner, 2026-12-01, variant C and variant 2).
+ * The subscription after the session's name, where it can go, and how
+ * (owner, 2026-12-01, variant C and variant 2): another Claude Code sign-in
+ * is a move of the same conversation, Codex a relay from a summary.
  */
 import { describe, expect, it } from 'vitest'
 import type { Subscription } from './api'
-import { choiceNote, headerAccount, offersContinue, tagText } from './accountSwitch'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, moveQuestion, offersContinue, relayText, tagText } from './accountSwitch'
 
 const NOW_S = 1_800_000_000
 const sub = (agent: 'claude' | 'codex', id: string, label: string, extra: Partial<Subscription> = {}): Subscription => ({
@@ -29,38 +30,56 @@ describe('tagText', () => {
 })
 
 describe('headerAccount', () => {
-  it('is a menu of the agent’s sign-ins, the current one among them, on the computer', () => {
+  it('moves to the other Claude Code sign-ins, relays to Codex, and ticks the current one last', () => {
     const a = headerAccount([OWN, ZEN, CODEX], 'claude', '', true)!
     expect(a.label).toBe('Dspv')
     expect(a.current).toBe('default')
     expect(a.menu).toBe(true)
-    // Codex's sign-in is another agent's: never in a Claude Code session's menu.
-    // Where it can go first, the current one last.
-    expect(a.choices.map((c) => c.id)).toEqual(['zen', 'default'])
+    expect(a.choices.map((c) => [`${c.sub.agent}:${c.sub.id}`, c.kind, c.text])).toEqual([
+      ['claude:zen', 'move', 'Zen'],
+      ['codex:default', 'relay', 'Start on Codex from a summary…'],
+      ['claude:default', 'current', 'Dspv'],
+    ])
+  })
+
+  it('leaves out a Codex sign-in that is not signed in', () => {
+    const a = headerAccount([OWN, ZEN, sub('codex', 'default', 'Own sign-in', { signed_in: false })], 'claude', '', true)!
+    expect(a.choices.map((c) => c.kind)).toEqual(['move', 'current'])
   })
 
   it('is the name alone on a paired device, or for a session with no folder', () => {
-    const a = headerAccount([OWN, ZEN], 'claude', 'zen', false)!
+    const a = headerAccount([OWN, ZEN, CODEX], 'claude', 'zen', false)!
     expect(a.label).toBe('Zen')
     expect(a.menu).toBe(false)
   })
 
-  it('is the name alone when the agent has no other account to go to', () => {
-    // Every sign-in but the one it ran on was removed.
+  it('is the name alone when there is nowhere to go', () => {
     const alone = headerAccount([ZEN], 'claude', 'zen', true)!
     expect(alone.label).toBe('Zen')
     expect(alone.menu).toBe(false)
     const removed = headerAccount([], 'claude', 'gone', true)!
     expect(removed.label).toBe('removed subscription')
     expect(removed.menu).toBe(false)
-    // A Codex session's menu is Codex's sign-ins.
+  })
+
+  it('relays a Codex session to its other Codex sign-ins: continue-on moves only Claude Code', () => {
     const codex = headerAccount([OWN, ZEN, CODEX, sub('codex', 'work', 'Work')], 'codex', 'work', true)!
-    expect(codex.choices.map((c) => `${c.agent}:${c.id}`)).toEqual(['codex:default', 'codex:work'])
+    expect(codex.choices.map((c) => [`${c.sub.agent}:${c.sub.id}`, c.kind])).toEqual([['codex:default', 'relay'], ['codex:work', 'current']])
     expect(codex.menu).toBe(true)
   })
 
   it('is nothing for the own sign-in of an agent with one', () => {
     expect(headerAccount([OWN, CODEX], 'claude', undefined, true)).toBeNull()
+  })
+})
+
+describe('goKind and relayText', () => {
+  it('moves Claude Code to Claude Code; everything else is a summary', () => {
+    expect(goKind('claude', ZEN)).toBe('move')
+    expect(goKind(undefined, OWN)).toBe('move')
+    expect(goKind('claude', CODEX)).toBe('relay')
+    expect(goKind('codex', sub('codex', 'work', 'Work'))).toBe('relay')
+    expect(relayText(sub('codex', 'work', 'Work'))).toBe('Start on Codex · Work from a summary…')
   })
 })
 
@@ -85,5 +104,23 @@ describe('offersContinue', () => {
     expect(offersContinue(row('codex'), 'claude', true)).toBe(false)
     expect(offersContinue(row('claude'), 'codex', true)).toBe(false)
     expect(offersContinue(row('claude'), 'claude', false)).toBe(false)
+  })
+})
+
+describe('the move', () => {
+  it('waits while a turn runs or a tool call waits on a permission', () => {
+    expect(midTurn('working', false)).toBe(true)
+    expect(midTurn('looping', false)).toBe(true)
+    expect(midTurn('waiting', true)).toBe(true)
+    expect(midTurn('idle', false)).toBe(false)
+    expect(midTurn('waiting', false)).toBe(false)
+    expect(midTurn('ended', false)).toBe(false)
+    expect(AFTER_TURN).toBe('after this turn')
+  })
+
+  it('says the session ends only when Caprock started it', () => {
+    expect(moveQuestion('Zen', true, false)).toBe('Move this conversation to Zen? It continues there with its full history; this session ends.')
+    expect(moveQuestion('Zen', false, false)).toBe('Move this conversation to Zen? It continues there with its full history; the original stays open where it runs.')
+    expect(moveQuestion('Zen', true, true)).toBe('Move this conversation to Zen? It continues there with its full history.')
   })
 })
