@@ -171,6 +171,17 @@ export function reconcile(list: readonly Outgoing[], daemon: TypedLists | readon
   return same(list, deduped) ? (list as Outgoing[]) : deduped
 }
 
+/**
+ * The bubbles to draw with these prompts: a sent one whose record is among
+ * them is left out at once. reconcile drops it too, but in an effect, after
+ * the render that first draws the record — one frame that showed the message
+ * twice. Same list back when nothing is left out.
+ */
+export function drawnOutgoing(list: readonly Outgoing[], prompts: readonly Prompt[]): readonly Outgoing[] {
+  const out = list.filter((o) => o.phase !== 'sent' || !landed(o, prompts))
+  return out.length === list.length ? list : out
+}
+
 function same(a: readonly Outgoing[], b: readonly Outgoing[]): boolean {
   return a.length === b.length && a.every((o, i) => o === b[i])
 }

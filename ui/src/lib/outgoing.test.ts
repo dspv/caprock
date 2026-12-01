@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Event, TypedMessage } from './api'
-import { landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, type Outgoing, type Prompt } from './outgoing'
+import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, type Outgoing, type Prompt } from './outgoing'
 
 const T0 = Date.parse('2026-12-01T10:00:00Z')
 
@@ -122,6 +122,19 @@ describe('outgoing: a message taken in mid-turn (2026-12-01 follow-up)', () => {
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({ typedId: 9, unrecorded: true, text: 'deploy it' })
     expect(reconcile([], lists, [], T0 + 30_000, new Set([9]))).toEqual([])
+  })
+})
+
+describe('outgoing: what is drawn', () => {
+  it('leaves out a sent bubble in the very render its record arrives, before reconcile runs', () => {
+    const mine = sent()
+    const readBack = { ...sent({ key: -7, typedId: 7, after: 0 }), since: T0 - 2000 }
+    const failed = sent({ key: 3, phase: 'failed' })
+    const list = [mine, readBack, failed]
+    expect(drawnOutgoing(list, [])).toBe(list)
+    expect(drawnOutgoing(list, [prompt(11, 'run the tests')])).toEqual([failed])
+    // An older prompt with the same words is not its record: still drawn.
+    expect(drawnOutgoing([mine], [prompt(9, 'run the tests')])).toEqual([mine])
   })
 })
 

@@ -31,7 +31,7 @@ import { live, useLiveConn, useLiveLink } from '@/lib/live'
 import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
 import { useQueue } from '@/lib/queue'
-import { loadDismissed, loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveDismissed, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
+import { drawnOutgoing, loadDismissed, loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveDismissed, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
 import { QueuedList } from './QueuedList'
 import { UndeliveredList } from './UndeliveredList'
 import { navigate } from '@/lib/router'
@@ -444,16 +444,21 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // Typed ids already shown as recorded here, or dismissed as unrecorded
   // (those kept across a reload): never read back from the daemon again.
   const settledTyped = useRef(new Set<number>(loadDismissed(sessionId)))
+  const prompts = useMemo(() => promptsOf(events), [events])
   useEffect(() => {
     if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0) && !(unrecordedList && unrecordedList.length > 0)) return
     const now = Date.now()
-    const next = reconcile(outgoing, { typed: typedList, unrecorded: unrecordedList }, promptsOf(events), now, settledTyped.current)
+    const next = reconcile(outgoing, { typed: typedList, unrecorded: unrecordedList }, prompts, now, settledTyped.current)
     if (next !== outgoing) { setOutgoing(next); return }
     const wait = nextChange(outgoing, typedList !== null, now, unrecordedList !== null)
     if (wait === null) return
     const t = window.setTimeout(() => setOutNow(Date.now()), Math.min(wait, 60_000))
     return () => window.clearTimeout(t)
-  }, [events, outgoing, typedList, unrecordedList, outNow])
+  }, [prompts, outgoing, typedList, unrecordedList, outNow])
+  // What is drawn: never a bubble whose record is already in this render.
+  // reconcile, above, runs after the render that first draws the prompt, and
+  // that one frame showed the message twice (queue-not-sent e2e, 2026-12-01).
+  const outShown = useMemo(() => drawnOutgoing(outgoing, prompts), [outgoing, prompts])
   // Another session in this view: its own failed messages, none of these.
   const [outFor, setOutFor] = useState(sessionId)
   if (outFor !== sessionId) {
@@ -680,7 +685,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           </div>
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
           {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} />)}
-          {outgoing.filter((o) => o.phase !== 'failed').map(bubble)}
+          {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
               turn={turn}
@@ -718,7 +723,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             />
           )}
           {/* What did not go is the newest thing you did: last, by the field. */}
-          {outgoing.filter((o) => o.phase === 'failed').map(bubble)}
+          {outShown.filter((o) => o.phase === 'failed').map(bubble)}
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <NewPill count={stick.newCount} onJump={stick.jump} />
