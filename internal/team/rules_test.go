@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,7 +57,9 @@ func TestRulesComeDownWhileReceiveIsOn(t *testing.T) {
 	if n := len([]rune(rs.Rules[1].Text)); n != teamapi.MaxRuleText {
 		t.Errorf("an oversized rule kept %d runes", n)
 	}
-	if fi, _ := os.Stat(filepath.Join(s.DataDir, RulesFile)); fi.Mode().Perm() != 0o600 {
+	// Windows has no POSIX permission bits: the file reports 0666 there and
+	// the data directory's ACL is what protects it.
+	if fi, _ := os.Stat(filepath.Join(s.DataDir, RulesFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("rules file mode %v", fi.Mode().Perm())
 	}
 	if err := s.Round(context.Background()); err != nil { // 304 keeps them
