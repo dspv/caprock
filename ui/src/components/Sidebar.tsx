@@ -42,8 +42,8 @@
  * Keyboard: Tab reaches every row; ↑ and ↓ move between rows, Enter opens
  * what the row names, ⌥⇧↑ ⌥⇧↓ move a session row within its project. A
  * row with a tab shows the tab's ⌘1–⌘9, as the strip does; projects have
- * no digit. ⌥⌘← ⌥⌘→ step to the project before or after, ⌥⌘↑ ⌥⌘↓ to the session
- * above or below in the project in front (lib/appkeys.ts, AppShell).
+ * no digit. ⌥⌘↑ ⌥⌘↓ step to the session above or below in the project in
+ * front; ⌥⌘← ⌥⌘→ step along the tab strip (lib/appkeys.ts, AppShell).
  *
  * Below the projects, the Brain block: Second Brain's newest memories as
  * a small graph, folded or not (components/BrainSidebar.tsx, ADR-063).

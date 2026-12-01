@@ -235,6 +235,39 @@ export function numberedTabs(tabs: readonly Tab[]): Tab[] {
   return tabs.filter((t) => !isPageTab(t))
 }
 
+/** A pinned tab of the app's own, drawn at the strip's start in this order (components/TerminalTabs). */
+export type PinnedTab = 'dashboard' | 'pipeline' | 'mail'
+
+/** A place in the strip: a pinned tab, or a workspace tab by its id. */
+export type StripStop = { pinned: PinnedTab } | { tab: string }
+
+/**
+ * The strip as it is drawn, left to right: the pinned tabs that are open,
+ * then every workspace tab in `ws.tabs` order — agents, shells, files,
+ * other computers' sessions and pages alike, whatever their project.
+ */
+export function stripStops(tabs: readonly Tab[], pinned: Readonly<Record<PinnedTab, boolean>>): StripStop[] {
+  const order: PinnedTab[] = ['dashboard', 'pipeline', 'mail']
+  return [...order.filter((p) => pinned[p]).map((p) => ({ pinned: p })), ...tabs.map((t) => ({ tab: t.id }))]
+}
+
+function sameStop(a: StripStop, b: StripStop): boolean {
+  return 'pinned' in a ? 'pinned' in b && a.pinned === b.pinned : 'tab' in b && a.tab === b.tab
+}
+
+/**
+ * ⌥⌘→ ⌥⌘← and ⌃Tab: the place `delta` away from `front` in the strip,
+ * round the end. With nothing of the strip in front, forward starts at the
+ * first and back at the last.
+ */
+export function stepStrip(stops: readonly StripStop[], front: StripStop | undefined, delta: 1 | -1): StripStop | undefined {
+  const n = stops.length
+  if (n === 0) return undefined
+  const at = front ? stops.findIndex((s) => sameStop(s, front)) : -1
+  if (at < 0) return stops[delta === 1 ? 0 : n - 1]
+  return stops[(at + delta + n) % n]
+}
+
 /** The tabs of one project, in strip order (the strip itself is `ws.tabs`). */
 export function tabsOf(ws: Workspace, projectId: string): Tab[] {
   return ws.tabs.filter((t) => t.projectId === projectId)

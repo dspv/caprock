@@ -531,8 +531,9 @@ others. Installing it: [install-app.md](install-app.md).
   last), and every tab shows its key, the one in front too, as does its
   row in the sidebar. A tab reads its session's name (double-click to
   rename it) and, after it, its project's dot and short name. ⌥⌘↓ / ⌥⌘↑ go to the next / previous session of
-  that project and ⌥⌘→ / ⌥⌘← to the next / previous project, both round
-  the end. Option+← → stay word jumps in the terminal, and ⌘↑ ↓ stay the
+  that project and ⌥⌘→ / ⌥⌘← to the next / previous tab in the strip —
+  agents, shells, pages and the Dashboard alike, in the order shown — both
+  round the end. Option+← → stay word jumps in the terminal, and ⌘↑ ↓ stay the
   terminal's. Tabs come back when
   you reopen the app. Closing a tab (⌘W) treats its agent as *Closing
   things* above says — an idle one ends, its conversation kept; a working
@@ -1024,7 +1025,7 @@ On macOS:
 | ⌘O          | Add a project: one repository or several (clone, new: in its footer)                |
 | ⌘1–8, ⌘9    | The Nth tab, in the order opened; the last                                          |
 | ⌥⌘↓, ⌥⌘↑    | Next and previous session of the project in front                                   |
-| ⌥⌘→, ⌥⌘←    | Next and previous project                                                           |
+| ⌥⌘→, ⌥⌘←    | Next and previous tab in the strip, shells and the Dashboard among them             |
 | ⌥⇧↑, ⌥⇧↓    | Move the focused sidebar or Live pulse row, or right panel section grip, up or down |
 | ⌃Tab, ⇧⌘[ ] | Next and previous tab                                                               |
 | ⌥←, ⌥→      | In a browser tab (beta): the tab before and after, outside a text field             |

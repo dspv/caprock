@@ -12,8 +12,11 @@ import {
   namingLeaf,
   parseWorkspace,
   pipelineInStore,
+  stepStrip,
+  stripStops,
   tabsOf,
   workspaceReducer,
+  type StripStop,
   type Workspace,
   type WorkspaceAction,
 } from './tabs'
@@ -234,6 +237,64 @@ describe('workspace tabs', () => {
     const back = parseWorkspace(JSON.stringify(split))
     expect(leaves(back.tabs[0]!.root).map((l) => l.target.sessionId)).toEqual(['a', 'sh'])
     expect(findTabBySession(back, 'sh')?.id).toBe(tab.id)
+  })
+})
+
+// Owner, 2026-12-01 (translated): "why does Cmd+Option+Arrow switching work
+// crookedly? Open terminals don't take part, it only moves between sessions."
+// ⌥⌘← ⌥⌘→ walk the strip as it is drawn: every kind of tab, every project.
+describe('the strip, step by step', () => {
+  const none = { dashboard: false, pipeline: false, mail: false }
+  const strip = () => run(
+    open('agent-a', 'p1'),
+    { type: 'open', target: { kind: 'shell', sessionId: 'shell-1' }, projectId: 'p1', title: 'Shell' },
+    open('agent-b', 'p2'),
+    { type: 'open', target: { kind: 'shell', sessionId: 'shell-2' }, projectId: 'p2', title: 'Shell' },
+    { type: 'open', target: { kind: 'page', sessionId: 'page-1', url: 'http://localhost:5173/' }, projectId: 'p1', title: 'Page' },
+  )
+  /** Walks `steps` times from `from`, naming each place reached. */
+  const walk = (stops: StripStop[], from: StripStop | undefined, delta: 1 | -1, steps: number, name: (s: StripStop) => string) => {
+    const seen: string[] = []
+    let at = from
+    for (let i = 0; i < steps; i++) {
+      at = stepStrip(stops, at, delta)
+      seen.push(at ? name(at) : '-')
+    }
+    return seen
+  }
+
+  it('visits every tab — agents, shells, pages, both projects — in strip order, round the end', () => {
+    const ws = strip()
+    const byId = new Map(ws.tabs.map((t) => [t.id, focusedLeaf(t).target.sessionId]))
+    const name = (s: StripStop) => ('tab' in s ? byId.get(s.tab)! : s.pinned)
+    const stops = stripStops(ws.tabs, none)
+    expect(stops.map(name)).toEqual(['agent-a', 'shell-1', 'agent-b', 'shell-2', 'page-1'])
+    const first = stops[0]!
+    expect(walk(stops, first, 1, 5, name)).toEqual(['shell-1', 'agent-b', 'shell-2', 'page-1', 'agent-a'])
+    expect(walk(stops, first, -1, 5, name)).toEqual(['page-1', 'shell-2', 'agent-b', 'shell-1', 'agent-a'])
+    // A dragged tab walks from its new place.
+    const moved = workspaceReducer(ws, { type: 'move', tabId: ws.tabs[3]!.id, toIndex: 0 })
+    expect(stripStops(moved.tabs, none).map(name)).toEqual(['shell-2', 'agent-a', 'shell-1', 'agent-b', 'page-1'])
+  })
+
+  it('counts the pinned Dashboard, Pipeline and Mail tabs that are open, at the start, as drawn', () => {
+    const ws = strip()
+    const byId = new Map(ws.tabs.map((t) => [t.id, focusedLeaf(t).target.sessionId]))
+    const name = (s: StripStop) => ('tab' in s ? byId.get(s.tab)! : s.pinned)
+    const stops = stripStops(ws.tabs, { dashboard: true, pipeline: false, mail: true })
+    expect(stops.map(name)).toEqual(['dashboard', 'mail', 'agent-a', 'shell-1', 'agent-b', 'shell-2', 'page-1'])
+    expect(walk(stops, { pinned: 'dashboard' }, 1, 3, name)).toEqual(['mail', 'agent-a', 'shell-1'])
+    expect(walk(stops, { pinned: 'dashboard' }, -1, 2, name)).toEqual(['page-1', 'shell-2'])
+  })
+
+  it('starts at the first going forward, the last going back, when nothing of the strip is in front', () => {
+    const ws = strip()
+    const stops = stripStops(ws.tabs, none)
+    expect(stepStrip(stops, undefined, 1)).toEqual(stops[0])
+    expect(stepStrip(stops, undefined, -1)).toEqual(stops[stops.length - 1])
+    // A pinned tab that is no longer open counts as nothing in front.
+    expect(stepStrip(stops, { pinned: 'pipeline' }, 1)).toEqual(stops[0])
+    expect(stepStrip([], undefined, 1)).toBeUndefined()
   })
 })
 

@@ -18,7 +18,7 @@ describe('the app keyboard map', () => {
   // terminal's, so the moves are ⌥⌘ arrows, Alt+Shift arrows elsewhere.
   // Owner, 2026-10-14 (translated): "I just want to switch between them
   // with key combos". ⌘N is the Nth tab, always; projects have no digit.
-  it('maps ⌘1–⌘9 to tabs, no digit chord to projects, and ⌥⌘ arrows to sessions and projects', () => {
+  it('maps ⌘1–⌘9 to tabs, no digit chord to projects, and ⌥⌘ arrows to sessions and the strip’s tabs', () => {
     for (let d = 1; d <= 9; d++) {
       expect(matchAppShortcut(k(String(d), { metaKey: true }), true)).toEqual({ kind: 'tab', index: d - 1 })
       expect(matchAppShortcut(k(String(d), { ctrlKey: true, shiftKey: true }), false)).toEqual({ kind: 'tab', index: d - 1 })
@@ -28,10 +28,11 @@ describe('the app keyboard map', () => {
     }
     expect(matchAppShortcut(k('ArrowDown', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'session', delta: 1 })
     expect(matchAppShortcut(k('ArrowUp', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'session', delta: -1 })
-    expect(matchAppShortcut(k('ArrowRight', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'step-project', delta: 1 })
-    expect(matchAppShortcut(k('ArrowLeft', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'step-project', delta: -1 })
+    expect(matchAppShortcut(k('ArrowRight', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'step-tab', delta: 1 })
+    expect(matchAppShortcut(k('ArrowLeft', { metaKey: true, altKey: true }), true)).toEqual({ kind: 'step-tab', delta: -1 })
     expect(matchAppShortcut(k('ArrowDown', { altKey: true, shiftKey: true }), false)).toEqual({ kind: 'session', delta: 1 })
-    expect(matchAppShortcut(k('ArrowLeft', { altKey: true, shiftKey: true }), false)).toEqual({ kind: 'step-project', delta: -1 })
+    expect(matchAppShortcut(k('ArrowLeft', { altKey: true, shiftKey: true }), false)).toEqual({ kind: 'step-tab', delta: -1 })
+    expect(matchAppShortcut(k('ArrowRight', { altKey: true, shiftKey: true }), false)).toEqual({ kind: 'step-tab', delta: 1 })
     // Alt+Shift+N is no app chord; only the arrows are.
     expect(matchAppShortcut(k('n', { altKey: true, shiftKey: true }), false)).toBeNull()
     expect(matchAppShortcut(k('0', { altKey: true, shiftKey: true }), false)).toBeNull()

@@ -26,7 +26,7 @@ import { goHomeTop, isHomeHash } from '@/lib/screenPlace'
 import { NotSupportedError, projectsApi, type Project } from '@/lib/projects'
 import { useTemplateJob } from '@/lib/useTemplateJob'
 import { TemplateProjectSheet } from '@/components/TemplateProjectSheet'
-import { buildSidebar, dotOf, groupProjects, numberedProjects, OTHER_FOLDERS_ID, sessionTitle, type InboxItem, type ProjectNode, type WorktreeNode } from '@/lib/sidebar'
+import { buildSidebar, dotOf, groupProjects, OTHER_FOLDERS_ID, sessionTitle, type InboxItem, type ProjectNode, type WorktreeNode } from '@/lib/sidebar'
 import {
   activeTab,
   findTabBySession,
@@ -42,10 +42,13 @@ import {
   numberedTabs,
   pipelineInStore,
   saveWorkspace,
+  stepStrip,
+  stripStops,
   WORKSPACE_KEY,
   tabsOf,
   workspaceReducer,
   type PaneLeaf,
+  type StripStop,
   type Tab,
   type TabTarget,
 } from '@/lib/tabs'
@@ -550,6 +553,19 @@ export function AppShell() {
     if (dashboardShown && !ws.dashboard) dispatch({ type: 'dashboard', open: true })
   }, [dashboardShown, ws.dashboard])
   const dashboardRoute = parseHash(dashboardShown ? hash : lastDashboard.current ?? '#/')
+  // The Pipeline tab brings back the repository and pull request last shown
+  // in it; a Pipeline pane tab stored before 2026-10-15 comes back as this
+  // tab, at that agent's repository (lib/tabs pipelineInStore).
+  const lastPipeline = useRef<string | null>(null)
+  if (lastPipeline.current === null) {
+    let stored: string | null = null
+    try { stored = localStorage.getItem(WORKSPACE_KEY) } catch { /* nothing stored */ }
+    lastPipeline.current = pipelineInStore(stored) ?? '#/pipeline'
+  }
+  if (pipelineShown) lastPipeline.current = hash
+  // How each pinned tab comes to the front: a click on it in the strip, and ⌥⌘← ⌥⌘→.
+  const activateDashboardTab = useCallback(() => { if (!dashboardShown) goHash(lastDashboard.current || '#/') }, [dashboardShown, goHash])
+  const activatePipelineTab = useCallback(() => { if (!pipelineShown) goHash(lastPipeline.current || '#/pipeline') }, [pipelineShown, goHash])
   const closeDashboard = useCallback(() => {
     dispatch({ type: 'dashboard', open: false })
     lastDashboard.current = '#/'
@@ -844,11 +860,10 @@ export function AppShell() {
   const sidebarState = useMemo(() => {
     const groups = groupProjects(model.projects, { hidden: loadHiddenProjects(), activeProjectId, tabbed: tabbedProjects })
     const front = [...groups.more, ...groups.hidden].find((n) => n.project.id === activeProjectId)
-    return { numbered: numberedProjects(groups), listed: front ? [...groups.shown, front] : groups.shown, orders: loadRowOrders(), hiddenRows: loadHiddenSessions() }
+    return { listed: front ? [...groups.shown, front] : groups.shown, orders: loadRowOrders(), hiddenRows: loadHiddenSessions() }
     // orderTick: the hidden lists and the orders live in localStorage, read again when they change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model.projects, activeProjectId, tabbedProjects, orderTick])
-  const { numbered } = sidebarState
   /** A project's rows as the sidebar lists them. */
   const rowsOf = useCallback((pid: string) => {
     const node = model.projects.find((n) => n.project.id === pid)
@@ -876,14 +891,26 @@ export function AppShell() {
     const t = index === 8 ? list[list.length - 1] : list[index]
     if (t) onActivateTab(t.id)
   }, [ws.tabs, onActivateTab])
-  /** ⌥⌘← ⌥⌘→: the project before or after the one in front, round the end. */
-  const stepProject = useCallback((delta: 1 | -1) => {
-    const n = numbered.length
-    if (n === 0) return
-    const at = numbered.indexOf(activeProjectId)
-    const next = at < 0 ? (delta === 1 ? 0 : n - 1) : (at + delta + n) % n
-    onSelectProject(numbered[next]!)
-  }, [numbered, activeProjectId, onSelectProject])
+  /**
+   * ⌥⌘← ⌥⌘→ and ⌃Tab: the tab before or after the one in front, in the strip
+   * as it is drawn — the pinned Dashboard, Pipeline and Mail tabs, then every
+   * agent, shell, file and page tab of every project — round the end. Until
+   * 2026-12-01 the arrows stepped the projects and ⌃Tab skipped the pinned
+   * tabs, so neither visited what the strip shows.
+   */
+  const stepTab = useCallback((delta: 1 | -1) => {
+    const stops = stripStops(ws.tabs, { dashboard: ws.dashboard || dashboardShown, pipeline: ws.pipeline || pipelineShown, mail: ws.mail || (mailShown && mailTabOk) })
+    const front: StripStop | undefined = dashboardShown ? { pinned: 'dashboard' }
+      : pipelineShown ? { pinned: 'pipeline' }
+        : mailShown ? { pinned: 'mail' }
+          : workspaceShown && current ? { tab: current.id } : undefined
+    const next = stepStrip(stops, front, delta)
+    if (!next) return
+    if ('tab' in next) onActivateTab(next.tab)
+    else if (next.pinned === 'dashboard') activateDashboardTab()
+    else if (next.pinned === 'pipeline') activatePipelineTab()
+    else showMailTab()
+  }, [ws.tabs, ws.dashboard, ws.pipeline, ws.mail, dashboardShown, pipelineShown, mailShown, mailTabOk, workspaceShown, current, onActivateTab, activateDashboardTab, activatePipelineTab, showMailTab])
   /**
    * ⌥⌘↓ ⌥⌘↑: the row below or above under the project in front (the front
    * tab's), round the end, in either sidebar mode. A tab comes to the
@@ -1604,10 +1631,10 @@ export function AppShell() {
         if (dashboardShown && isHomeHash(location.hash) && (dashScroll.current?.scrollTop ?? 0) < 4) goHash(APP_ROUTE)
         else onDashboard()
         break
-      case 'next-tab': dispatch({ type: 'cycle', delta: 1 }); showWorkspace(); break
-      case 'prev-tab': dispatch({ type: 'cycle', delta: -1 }); showWorkspace(); break
+      case 'next-tab': stepTab(1); break
+      case 'prev-tab': stepTab(-1); break
       case 'tab': focusTab(c.index); break
-      case 'step-project': stepProject(c.delta); break
+      case 'step-tab': stepTab(c.delta); break
       case 'session': stepSession(c.delta); break
       case 'split': if (workspaceShown) splitShell(c.direction); break
       case 'next-pane': dispatch({ type: 'cycle-pane', delta: 1 }); break
@@ -1633,7 +1660,7 @@ export function AppShell() {
         break
       }
     }
-  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepProject, stepSession, onMail, dashboardShown, goHash, prefs.sidebar, reopenLastClosed])
+  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepTab, stepSession, onMail, dashboardShown, goHash, prefs.sidebar, reopenLastClosed])
 
   // The app's keys, before anything else on the page sees them. The terminal
   // already lets them through (xtermInput), and they are never its keys.
@@ -2113,7 +2140,11 @@ export function AppShell() {
   // A page's *from* chip and its nudge bring a session forward; that is known further down.
   const openSessionRef = useRef<(id: string) => void>(() => {})
   const waitingAgents = useMemo(() => model.inbox.filter((i) => !i.stale).map((i) => ({ id: i.session.session_id, title: sessionTitle(i.session) })), [model.inbox])
-  const onStepTab = useCallback((delta: 1 | -1) => { dispatch({ type: 'cycle', delta }); showWorkspace() }, [showWorkspace])
+  // A browser tab's ⌥← ⌥→ walk the strip as ⌥⌘← ⌥⌘→ do; through a ref, so a
+  // page is not drawn again each time the tab in front changes.
+  const stepTabRef = useRef(stepTab)
+  stepTabRef.current = stepTab
+  const onStepTab = useCallback((delta: 1 | -1) => stepTabRef.current(delta), [])
   /** A browser tab's content (components/BrowserView.tsx, ADR-075). */
   const renderPage = useCallback((tab: Tab, leaf: PaneLeaf, visible: boolean) => {
     const key = leaf.target.sessionId
@@ -2266,16 +2297,6 @@ export function AppShell() {
   // however the Pipeline was reached (the key, the nav, Home's card).
   const pipelineBackRef = useRef<{ tab?: string; hash: string } | undefined>(undefined)
   if (!pipelineShown) pipelineBackRef.current = { tab: workspaceShown ? current?.id : undefined, hash }
-  // The Pipeline tab brings back the repository and pull request last shown
-  // in it; a Pipeline pane tab stored before 2026-10-15 comes back as this
-  // tab, at that agent's repository (lib/tabs pipelineInStore).
-  const lastPipeline = useRef<string | null>(null)
-  if (lastPipeline.current === null) {
-    let stored: string | null = null
-    try { stored = localStorage.getItem(WORKSPACE_KEY) } catch { /* nothing stored */ }
-    lastPipeline.current = pipelineInStore(stored) ?? '#/pipeline'
-  }
-  if (pipelineShown) lastPipeline.current = hash
   useEffect(() => {
     if (pipelineShown && !ws.pipeline) dispatch({ type: 'pipeline', open: true })
   }, [pipelineShown, ws.pipeline])
@@ -2449,10 +2470,10 @@ export function AppShell() {
                 active: dashboardShown,
                 label: dashboardRoute.name === 'settings' ? 'Settings' : 'Dashboard',
                 // A tab click brings it back where it was; ⌘0 and the sidebar's row go on to Home.
-                onActivate: () => { if (!dashboardShown) goHash(lastDashboard.current || '#/') },
+                onActivate: activateDashboardTab,
                 onClose: closeDashboard,
               } : undefined}
-              pipeline={ws.pipeline || pipelineShown ? { active: pipelineShown, onActivate: () => { if (!pipelineShown) goHash(lastPipeline.current || '#/pipeline') }, onClose: closePipeline } : undefined}
+              pipeline={ws.pipeline || pipelineShown ? { active: pipelineShown, onActivate: activatePipelineTab, onClose: closePipeline } : undefined}
               mail={ws.mail || (mailShown && mailTabOk) ? { active: mailShown, onActivate: showMailTab, onClose: closeMail } : undefined}
               paneTools={workspaceShown && !focusedPage}
               sessions={sessionsById}

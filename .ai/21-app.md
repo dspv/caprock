@@ -186,7 +186,8 @@ One window, three regions:
   down. A one-time line says the keys after the update (`KeysHint`).
   ⌥⌘↑ ⌥⌘↓
   walk the sessions of the project in front (the whole list when flat),
-  ⌥⌘← ⌥⌘→ the projects
+  ⌥⌘← ⌥⌘→ every tab of the strip as drawn, shells and the pinned tabs
+  among them, round the end (the projects until 2026-12-01)
   (Alt+Shift arrows off macOS; [04-ui.md](04-ui.md) § The app workspace, *Keyboard*, says why not
   ⌥← ⌥→ or ⌘↑ ⌘↓). There is no *Waiting on you* section
   (owner, 2026-10-11: "not needed at all — everything is already visible in

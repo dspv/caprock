@@ -950,9 +950,13 @@ describe('the app workspace', () => {
   })
 
   // Owner, 2026-10-13 (translated): "… and there I can Command+Up/Down to
-  // move". ⌥⌘↑ ⌥⌘↓ walk the sessions of the front tab's project and ⌥⌘←
-  // ⌥⌘→ the projects, round the end, every terminal staying mounted.
-  it('walks its sessions with ⌥⌘↑ ⌥⌘↓ and the projects with ⌥⌘← ⌥⌘→', async () => {
+  // move". ⌥⌘↑ ⌥⌘↓ walk the sessions of the front tab's project, round the
+  // end, every terminal staying mounted. Owner, 2026-12-01 (translated):
+  // "why does Cmd+Option+Arrow switching work crookedly? Open terminals don't
+  // take part, it only moves between sessions" — ⌥⌘← ⌥⌘→ stepped the
+  // projects then. They walk every tab of the strip as drawn, the pinned
+  // Dashboard among them, round the end.
+  it('walks its sessions with ⌥⌘↑ ⌥⌘↓ and every tab of the strip with ⌥⌘← ⌥⌘→', async () => {
     await renderApp()
     await openFromPalette('Fix the login bug')
     fireEvent.click(waitingRow('Waiting one'))
@@ -960,7 +964,7 @@ describe('the app workspace', () => {
     const arrow = (key: string, mods: Partial<KeyboardEventInit> = { metaKey: true, altKey: true }) =>
       act(() => { fireEvent.keyDown(window, { key, code: key, ...mods }) })
     const front = () => ['agent-1', 'agent-2'].filter((id) => screen.getByTestId(`pane-${id}`).getAttribute('data-active') === 'true')
-    const currentProject = () => document.querySelector('[data-project-row][data-current]')?.textContent ?? ''
+    const dashboardInFront = () => screen.queryByRole('tab', { name: /Dashboard/ })?.getAttribute('aria-selected') === 'true'
     expect(front()).toEqual(['agent-2'])
     await arrow('ArrowUp')
     expect(front()).toEqual(['agent-1'])
@@ -969,21 +973,31 @@ describe('the app workspace', () => {
     // Round the end.
     await arrow('ArrowDown')
     expect(front()).toEqual(['agent-1'])
-    // The other project, then back: the first brings its tab last in front.
-    expect(currentProject()).toMatch(/^app/)
+    // The strip: Fix the login bug, Waiting one. → walks it and wraps.
     await arrow('ArrowRight')
-    expect(currentProject()).toMatch(/^other/)
+    expect(front()).toEqual(['agent-2'])
     await arrow('ArrowRight')
-    expect(currentProject()).toMatch(/^app/)
     expect(front()).toEqual(['agent-1'])
     await arrow('ArrowLeft')
-    expect(currentProject()).toMatch(/^other/)
+    expect(front()).toEqual(['agent-2'])
+    // The Dashboard tab, pinned at the strip's start, is one of its places.
+    await cmd('d')
+    await waitFor(() => expect(dashboardInFront()).toBe(true))
+    await arrow('ArrowRight')
+    await waitFor(() => expect(front()).toEqual(['agent-1']))
     await arrow('ArrowLeft')
+    await waitFor(() => expect(dashboardInFront()).toBe(true))
+    await arrow('ArrowLeft')
+    await waitFor(() => expect(front()).toEqual(['agent-2']))
+    // ⌃Tab walks the same strip.
+    act(() => { fireEvent.keyDown(window, { key: 'Tab', code: 'Tab', ctrlKey: true }) })
+    await waitFor(() => expect(dashboardInFront()).toBe(true))
+    await arrow('ArrowRight')
+    await waitFor(() => expect(front()).toEqual(['agent-1']))
     // ⌃⌘ digits are no project chords: nothing moves, the key is not taken.
     const ctrlDigit = new KeyboardEvent('keydown', { key: '2', code: 'Digit2', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })
     act(() => { window.dispatchEvent(ctrlDigit) })
     expect(ctrlDigit.defaultPrevented).toBe(false)
-    expect(currentProject()).toMatch(/^app/)
     // ⌥← ⌥→ and ⌘↑ ⌘↓ are the terminal's: not taken, nothing moves.
     for (const [key, mods] of [['ArrowLeft', { altKey: true }], ['ArrowRight', { altKey: true }], ['ArrowUp', { metaKey: true }], ['ArrowDown', { metaKey: true }]] as const) {
       const ev = new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true, ...mods })
@@ -1001,6 +1015,33 @@ describe('the app workspace', () => {
     expect(front()).toEqual(['agent-1'])
     field.remove()
   })
+
+  // Rule 12: the same walk as Windows and Linux spell it, Alt+Shift+← →.
+  for (const platform of ['Win32', 'Linux x86_64']) {
+    it(`walks every tab of the strip with Alt+Shift+← → on ${platform}`, async () => {
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+      await renderApp()
+      fireEvent.click(document.querySelector('[data-live-row="agent-1"]')!)
+      await screen.findByRole('tab', { name: /Fix the login bug/ })
+      fireEvent.click(waitingRow('Waiting one'))
+      await screen.findByRole('tab', { name: /Waiting one/ })
+      const front = () => ['agent-1', 'agent-2'].filter((id) => screen.getByTestId(`pane-${id}`).getAttribute('data-active') === 'true')
+      const arrow = (key: string) => {
+        const ev = new KeyboardEvent('keydown', { key, code: key, altKey: true, shiftKey: true, bubbles: true, cancelable: true })
+        act(() => { window.dispatchEvent(ev) })
+        return ev
+      }
+      expect(front()).toEqual(['agent-2'])
+      expect(arrow('ArrowRight').defaultPrevented).toBe(true)
+      await waitFor(() => expect(front()).toEqual(['agent-1']))
+      arrow('ArrowLeft')
+      await waitFor(() => expect(front()).toEqual(['agent-2']))
+      // The Mac spelling is nothing there: ⌥⌘ is Alt+Win/Super, never the app's.
+      const mac = new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', metaKey: true, altKey: true, bubbles: true, cancelable: true })
+      act(() => { window.dispatchEvent(mac) })
+      expect(front()).toEqual(['agent-2'])
+    })
+  }
 
   it('says once how to move around, with a way to every key, and never again after Got it', async () => {
     const first = await renderApp()
