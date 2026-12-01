@@ -65,6 +65,15 @@ const (
 	undeliveredKeep = 7 * 24 * time.Hour
 	// undeliveredSweep is how often the kept ones are pruned.
 	undeliveredSweep = time.Hour
+	// typedAfterStop is how long a message Caprock typed may still wait for
+	// its prompt event once a turn that began before it ended: Claude Code
+	// submits what it held the moment the turn ends, so a message still
+	// unrecorded after this went in some other way (mid-turn) or not at all.
+	typedAfterStop = 15 * time.Second
+	// typedMaxAge drops a typed message no prompt event or Stop ever settled.
+	typedMaxAge = 2 * time.Hour
+	// typedMax is how many typed messages one session keeps.
+	typedMax = 20
 )
 
 // turnKinds are the events that open or close a turn on the main thread.
@@ -110,6 +119,15 @@ type msgQueue struct {
 	// elsewhere ("telegram"), until the session's next UserPromptSubmit
 	// carries it into the chat (annotate).
 	via map[string]viaMark
+	// pending is what Caprock typed into each session that no prompt event
+	// has carried yet (api.TypedMessage, 2026-12-01): the chat shows each as
+	// the sender's bubble — *Queued* while the turn before it runs — and a
+	// page loaded again reads it here rather than lose it until the
+	// transcript catches up. typedSeq numbers them.
+	pending  map[string][]api.TypedMessage
+	typedSeq int64
+	// afterStop is how long a typed message outlives a Stop (typedAfterStop).
+	afterStop time.Duration
 
 	// The Queue view's estimates, by project (queueboard.go).
 	estMu sync.Mutex
@@ -133,7 +151,7 @@ func newMsgQueue(d *Daemon) *msgQueue {
 		d: d, settle: queueSettle, gap: queueTypeGap, confirm: queueConfirmAfter, startSettle: queueStartSettle, noHooks: queueNoHooks,
 		locks: map[string]*sync.Mutex{}, continued: map[string]bool{}, typed: map[string]time.Time{},
 		inflight: map[string]string{}, est: map[string]estEntry{}, todos: map[string]todoEntry{}, now: time.Now,
-		via: map[string]viaMark{},
+		via: map[string]viaMark{}, pending: map[string][]api.TypedMessage{}, afterStop: typedAfterStop,
 	}
 	if d.mgr != nil {
 		q.sess = d.mgr
@@ -280,7 +298,7 @@ func payloadString(raw json.RawMessage, key string) string {
 
 // view is the queue as the API and the frame show it. Caller holds the lock.
 func (q *msgQueue) view(ctx context.Context, a *agents.Agent) (api.QueueView, error) {
-	v := api.QueueView{SessionID: a.Current()}
+	v := api.QueueView{SessionID: a.Current(), Typed: q.typedList(a.Current())}
 	msgs, err := store.ListQueued(ctx, q.d.store.DB(), a.Current())
 	if err != nil {
 		return v, err
@@ -335,7 +353,7 @@ func (q *msgQueue) View(ctx context.Context, id string) (api.QueueView, error) {
 // endedView is the queue of a session that does not run: nothing waiting,
 // and the messages it was never sent.
 func (q *msgQueue) endedView(ctx context.Context, id string) (api.QueueView, error) {
-	v := api.QueueView{SessionID: id, Messages: []store.QueuedMessage{}}
+	v := api.QueueView{SessionID: id, Messages: []store.QueuedMessage{}, Typed: []api.TypedMessage{}}
 	und, err := store.ListUndelivered(ctx, q.d.store.DB(), id)
 	if err != nil {
 		return v, err
@@ -370,12 +388,14 @@ func (q *msgQueue) SendVia(ctx context.Context, id, text, via string) (api.SendR
 // holds the session's lock and read v under it.
 func (q *msgQueue) sendLocked(ctx context.Context, id, text, via string, v api.QueueView) (api.SendResult, error) {
 	if v.Waiting == "" && len(v.Messages) == 0 {
-		if err := q.typeLocked(id, text, via); err != nil {
+		typed, err := q.typeTracked(id, text, via)
+		if err != nil {
 			return api.SendResult{}, err
 		}
 		v.Waiting = api.WaitingTurn
+		v.Typed = q.typedList(id)
 		q.publish(v)
-		return api.SendResult{Sent: true, Queue: v}, nil
+		return api.SendResult{Sent: true, Typed: typed, Queue: v}, nil
 	}
 	if len(v.Messages) >= api.QueueMax {
 		return api.SendResult{}, api.ErrQueueFull
@@ -470,19 +490,137 @@ func (q *msgQueue) changed(ctx context.Context, a *agents.Agent) (api.QueueView,
 // moment later that it went (confirmSent). via, when set, marks the prompt
 // it becomes. Caller holds the session's lock.
 func (q *msgQueue) typeLocked(id, text, via string) error {
+	_, err := q.typeTracked(id, text, via)
+	return err
+}
+
+// typeTracked is typeLocked, and the message as kept in the session's typed
+// list until its prompt event comes (nil for a slash command, which records
+// none).
+func (q *msgQueue) typeTracked(id, text, via string) (*api.TypedMessage, error) {
+	var kept *api.TypedMessage
 	at, err := typeMessage(q.sess, id, text, q.gap, func(at time.Time) {
 		q.mu.Lock()
 		q.typed[id] = at
 		if via != "" {
 			q.via[id] = viaMark{via: via, at: at}
 		}
+		kept = q.keepTypedLocked(id, text, at)
 		q.mu.Unlock()
 	})
 	if err != nil {
-		return err
+		return kept, err
 	}
 	go q.confirmSent(id, text, at)
-	return nil
+	return kept, nil
+}
+
+// keepTypedLocked adds a message just typed to the session's typed list.
+// A slash command is not kept: it is no prompt, and nothing would settle it.
+// Caller holds q.mu.
+func (q *msgQueue) keepTypedLocked(id, text string, at time.Time) *api.TypedMessage {
+	if strings.HasPrefix(strings.TrimSpace(text), "/") || strings.TrimSpace(text) == "" {
+		return nil
+	}
+	q.typedSeq++
+	m := api.TypedMessage{ID: q.typedSeq, Text: text, At: at.UTC()}
+	q.pending[id] = append(q.pending[id], m)
+	if n := len(q.pending[id]); n > typedMax {
+		q.pending[id] = q.pending[id][n-typedMax:]
+	}
+	return &m
+}
+
+// typedList is a copy of a session's typed list, never nil, the ones older
+// than typedMaxAge left out.
+func (q *msgQueue) typedList(id string) []api.TypedMessage {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := []api.TypedMessage{}
+	for _, m := range q.pending[id] {
+		if q.now().Sub(m.At) <= typedMaxAge {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// sameWords is text with its spacing folded, for telling whether a prompt
+// carries a typed message: the terminal and the hook differ there.
+func sameWords(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// settleTyped drops from a session's typed list what a prompt event now
+// carries — Claude Code joins the messages it held into one prompt, so one
+// prompt can settle several — and says whether anything went.
+func (q *msgQueue) settleTyped(id, prompt string) bool {
+	p := sameWords(prompt)
+	if p == "" {
+		return false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	list := q.pending[id]
+	keep := list[:0:0]
+	for _, m := range list {
+		if w := sameWords(m.Text); w != "" && strings.Contains(p, w) {
+			continue
+		}
+		keep = append(keep, m)
+	}
+	if len(keep) == len(list) {
+		return false
+	}
+	if len(keep) == 0 {
+		delete(q.pending, id)
+	} else {
+		q.pending[id] = keep
+	}
+	return true
+}
+
+// dropTypedBefore drops the typed messages typed before t (a Stop's time,
+// once typedAfterStop has passed) and says whether any went.
+func (q *msgQueue) dropTypedBefore(id string, t time.Time) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	list := q.pending[id]
+	keep := list[:0:0]
+	for _, m := range list {
+		if m.At.Before(t) {
+			continue
+		}
+		keep = append(keep, m)
+	}
+	if len(keep) == len(list) {
+		return false
+	}
+	if len(keep) == 0 {
+		delete(q.pending, id)
+	} else {
+		q.pending[id] = keep
+	}
+	return true
+}
+
+// republish sends the session's queue again after its typed list changed
+// outside a request (a prompt recorded, a Stop settled).
+func (q *msgQueue) republish(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	unlock := q.lock(id)
+	defer unlock()
+	if a, ok := q.owned(id); ok {
+		_, _ = q.changed(ctx, a)
+	}
+}
+
+// settleAfterStop drops, typedAfterStop after a Stop at t, the typed
+// messages from before it that no prompt event carried.
+func (q *msgQueue) settleAfterStop(id string, t time.Time) {
+	time.Sleep(q.afterStop)
+	if q.dropTypedBefore(id, t) {
+		q.republish(id)
+	}
 }
 
 // confirmSent presses Enter once more when the prompt still holds a message
@@ -613,6 +751,14 @@ func (q *msgQueue) afterMain(ev *event.Event, continued bool) {
 	if ended && wasQueued && q.onDone != nil {
 		q.onDone(*ev, text)
 	}
+	// A typed message the session now records as its prompt leaves the
+	// typed list; one a turn's end did not bring in goes a little later.
+	if ev.Kind == event.KindTurnUser && q.settleTyped(id, payloadString(ev.Payload, "prompt")) {
+		go q.republish(id)
+	}
+	if ev.Kind == event.KindAgentStop && !continued {
+		go q.settleAfterStop(id, ev.Ts)
+	}
 	// A SessionEnd is not the end (Claude Code sends one on /clear and on
 	// Escape too): the queue waits for the process to end (ended), or
 	// follows a /clear to the session it started (follow).
@@ -706,6 +852,7 @@ func (q *msgQueue) forget(id string) {
 	delete(q.continued, id)
 	delete(q.inflight, id)
 	delete(q.via, id)
+	delete(q.pending, id)
 	q.mu.Unlock()
 }
 

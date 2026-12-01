@@ -139,6 +139,7 @@ func newTestQueue(t *testing.T) (*msgQueue, *fakeSessions, *Daemon) {
 	q.settle, q.gap, q.confirm, q.startSettle = time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond
 	// Long enough that no test waits on it; TestQueueResendWithoutHooks sets its own.
 	q.noHooks = time.Hour
+	q.afterStop = time.Hour
 	return q, f, d
 }
 

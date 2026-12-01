@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import type { Event, TypedMessage } from './api'
+import { landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, TYPED_GRACE_MS, type Outgoing, type Prompt } from './outgoing'
+
+const T0 = Date.parse('2026-12-01T10:00:00Z')
+
+function sent(over: Partial<Outgoing> = {}): Outgoing {
+  return { key: 1, text: 'run the tests', phase: 'sent', at: T0, after: 10, ...over }
+}
+
+function prompt(id: number, text: string, at = T0 + 1000): Prompt {
+  return { id, ts: at, text }
+}
+
+function typed(id: number, text: string, at = T0): TypedMessage {
+  return { id, text, at: new Date(at).toISOString() }
+}
+
+describe('outgoing: the state of a sent message', () => {
+  it('says Sending…, then Sent ✓ at an idle prompt, Queued while a turn runs', () => {
+    expect(outLabel(outState({ ...sent(), phase: 'sending' }, true, T0))).toBe('Sending…')
+    expect(outState(sent(), false, T0 + 100)).toBe('sent')
+    expect(outLabel('sent')).toBe('Sent ✓')
+    expect(outState(sent(), true, T0 + 100)).toBe('queued')
+    expect(outLabel('queued')).toBe('Queued — goes in after the current turn')
+    // Not recorded for a while with no turn seen: the agent took it into its own queue.
+    expect(outState(sent(), false, T0 + QUEUED_AFTER_MS + 1)).toBe('queued')
+    expect(outState({ ...sent(), phase: 'failed' }, false, T0)).toBe('failed')
+    expect(outLabel('failed')).toBe('Not sent')
+  })
+
+  it('reads the prompts of the main thread only', () => {
+    const ev = (id: number, kind: string, payload: unknown, agent_id?: string) => ({ id, kind, ts: new Date(T0 + id).toISOString(), session_id: 's', payload, ...(agent_id ? { agent_id } : {}) }) as unknown as Event
+    expect(promptsOf([ev(1, 'turn.user', { prompt: 'a  b\nc' }), ev(2, 'turn.user', { prompt: 'sub' }, 'ag'), ev(3, 'turn.assistant', {})]))
+      .toEqual([{ id: 1, ts: T0 + 1, text: 'a b c' }])
+  })
+})
+
+describe('outgoing: never shown twice', () => {
+  it('goes when a later prompt carries its words, spacing aside, joined with others', () => {
+    expect(landed(sent({ text: 'run  the\ntests' }), [prompt(11, 'first message run the tests')])).toBe(true)
+    // An older prompt with the same words is not its record.
+    expect(landed(sent(), [prompt(9, 'run the tests')])).toBe(false)
+    expect(reconcile([sent()], [], [prompt(11, 'run the tests')], T0 + 2000)).toEqual([])
+  })
+
+  it('a message the daemon typed is read back after a reload, and goes once recorded', () => {
+    const list = reconcile([], [typed(7, 'deploy it')], [], T0 + 500)
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ text: 'deploy it', phase: 'sent', typedId: 7 })
+    // Its record, by time: one from before it was typed is not it.
+    expect(reconcile(list, [typed(7, 'deploy it')], [prompt(3, 'deploy it', T0 - 60_000)], T0 + 600)).toHaveLength(1)
+    expect(reconcile(list, [typed(7, 'deploy it')], [prompt(3, 'deploy it', T0 + 400)], T0 + 600)).toEqual([])
+  })
+
+  it('a bubble sent here and the daemon\'s copy of it are one bubble', () => {
+    const mine = sent({ typedId: 7 })
+    const list = reconcile([mine], [typed(7, 'run the tests')], [], T0 + 100)
+    expect(list).toEqual([mine])
+    // Recorded here before the daemon's list let it go: not read back again.
+    const settled = new Set<number>()
+    const after = reconcile(list, [typed(7, 'run the tests')], [prompt(11, 'run the tests')], T0 + 200, settled)
+    expect(after).toEqual([])
+    expect(settled.has(7)).toBe(true)
+    // The daemon's list still carries it (its frame lags): not drawn again,
+    // even with a prompt whose time does not fit.
+    expect(reconcile(after, [typed(7, 'run the tests')], [prompt(11, 'run the tests', T0 - 99_000)], T0 + 300, settled)).toEqual([])
+  })
+
+  it('a send still on its way is not doubled by the daemon\'s list overtaking its answer', () => {
+    const list = reconcile([sent({ phase: 'sending' })], [typed(7, 'run the tests')], [], T0 + 50)
+    expect(list).toHaveLength(1)
+    // The answer names it: the copy read back meanwhile gives way.
+    const both = [sent({ typedId: 7 }), { ...sent({ typedId: 7 }), key: -7 }]
+    expect(reconcile(both, [typed(7, 'run the tests')], [], T0 + 60).map((o) => o.key)).toEqual([1])
+  })
+
+  it('stays a few seconds after the daemon lets it go, for its prompt event to arrive', () => {
+    const list = reconcile([sent({ typedId: 7 })], [], [], T0 + 1000)
+    expect(list[0]?.gone).toBe(T0 + 1000)
+    expect(outState(list[0]!, true, T0 + 1000)).toBe('sent')
+    expect(reconcile(list, [], [], T0 + 1000 + TYPED_GRACE_MS)).toHaveLength(1)
+    expect(reconcile(list, [], [], T0 + 1001 + TYPED_GRACE_MS)).toEqual([])
+    // Listed again (a frame out of order): waiting again.
+    expect(reconcile(list, [typed(7, 'run the tests')], [], T0 + 2000)[0]?.gone).toBeUndefined()
+  })
+})
+
+describe('outgoing: mixed versions', () => {
+  it('a daemon with no typed list keeps a sent bubble two minutes, as before', () => {
+    const list = [sent()]
+    expect(reconcile(list, null, [], T0 + OUTGOING_KEEP_MS)).toBe(list)
+    expect(reconcile(list, null, [], T0 + OUTGOING_KEEP_MS + 1)).toEqual([])
+    expect(nextChange(list, false, T0 + QUEUED_AFTER_MS + 5)).toBe(OUTGOING_KEEP_MS - QUEUED_AFTER_MS - 4)
+  })
+
+  it('a newer daemon that typed a slash command keeps it only briefly', () => {
+    const list = [sent({ text: '/compact' })]
+    expect(reconcile(list, [], [], T0 + TYPED_GRACE_MS)).toBe(list)
+    expect(reconcile(list, [], [], T0 + TYPED_GRACE_MS + 1)).toEqual([])
+  })
+
+  it('leaves sending and failed bubbles to the view', () => {
+    const list = [sent({ phase: 'sending' }), sent({ key: 2, phase: 'failed' })]
+    expect(reconcile(list, [], [prompt(11, 'run the tests')], T0 + OUTGOING_KEEP_MS * 2)).toBe(list)
+    expect(nextChange(list, true, T0)).toBeNull()
+  })
+})

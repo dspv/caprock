@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { useHideOnScroll } from './phone'
+import { fieldCapPx, useHideOnScroll } from './phone'
+
+describe('fieldCapPx: how tall the message field grows', () => {
+  it('40% of what is visible above the keyboard on a phone, never under the desktop cap', () => {
+    expect(fieldCapPx(true, 844, 132)).toBe(338)
+    // The keyboard up: less room, still several lines.
+    expect(fieldCapPx(true, 450, 132)).toBe(180)
+    expect(fieldCapPx(true, 200, 132)).toBe(132)
+    expect(fieldCapPx(false, 844, 132)).toBe(132)
+    expect(fieldCapPx(true, 0, 132)).toBe(132)
+  })
+})
 
 function scroller(): HTMLDivElement {
   const el = document.createElement('div')
