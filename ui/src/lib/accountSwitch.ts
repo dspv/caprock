@@ -20,8 +20,8 @@
  *   conversation, its whole history: the transcript is copied under a new id
  *   into the target's configuration and resumed there, and the original's
  *   process is ended once the new one runs — only ever a process Caprock
- *   started; the daemon refuses any other with 409 and its reason, and
- *   nothing signals it. Offered between turns only: mid-turn it waits,
+ *   started; any other is left running where it runs, never signalled
+ *   (ADR-090 amended 2026-12-01). Offered between turns only: mid-turn it waits,
  *   *after this turn*. Asked first, in one line.
  * - **Relay** (ADR-032): where the same conversation cannot go — Codex, or a
  *   Codex session to another Codex sign-in — a NEW session started from a

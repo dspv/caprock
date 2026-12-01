@@ -72,9 +72,10 @@ export function useAccountMove(sessionId: string, s: Who, all: readonly Subscrip
  * "Move this conversation to Zen? It continues there with its full
  * history; this session ends. Confirm · Cancel". Confirm calls continue-on
  * with the target; the tab follows the new session and a toast says where
- * it went (lib/continueOn announceContinued). A refusal — 409 for a session
- * Caprock did not start, 400 with the daemon's reason — is shown here, and
- * nothing is signalled.
+ * it went (lib/continueOn announceContinued). For a session Caprock did not
+ * start the daemon copies it all the same and leaves the original running
+ * (`left_running`), so the question says it stays open. A refusal (400 with
+ * the daemon's reason) is shown here.
  */
 export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: string; s: Who; sub: Subscription; busy: boolean; onDone: () => void }) {
   const [sending, setSending] = useState(false)

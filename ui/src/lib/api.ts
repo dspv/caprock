@@ -153,6 +153,8 @@ export interface ContinueOnResult {
   how: 'resume' | 'copy' | 'summary'
   same_conversation: boolean
   stopped_original: boolean
+  /** The original was not Caprock's: copied and resumed elsewhere, left running, never signalled (since 2026-12-01). */
+  left_running?: boolean
   /** Caprock moved it by itself (limit_action 'auto'). */
   auto?: boolean
   /** When an automatic move goes back to `from` (unix ms). */

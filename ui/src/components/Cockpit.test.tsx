@@ -327,17 +327,30 @@ describe('the agent cockpit', () => {
       await waitFor(() => expect(h.continued).toEqual([['s1', 'default']]))
     })
 
-    it('says the original stays open for a session it did not start, and shows the 409’s reason', async () => {
+    // ADR-090 amended 2026-12-01: a session Caprock did not start is copied
+    // and resumed on the other sign-in, and left running where it is.
+    it('moves a session it did not start too, saying the original stays open', async () => {
       h.subs = twoClaude()
-      h.continueErr = new Error('this session was not started by Caprock')
       show(idle({ owned: false }))
       fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
       fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
       const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
-      expect(ask).toHaveTextContent('the original stays open where it runs.')
+      expect(ask).toHaveTextContent('Move this conversation to Zen? It continues there with its full history; the original stays open where it runs.')
       expect(ask).not.toHaveTextContent('this session ends')
       fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
-      expect(await within(ask).findByRole('alert')).toHaveTextContent('this session was not started by Caprock')
+      await waitFor(() => expect(h.continued).toEqual([['s1', 'zen']]))
+      await waitFor(() => expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull())
+    })
+
+    it('shows the daemon’s reason when it refuses the move', async () => {
+      h.subs = twoClaude()
+      h.continueErr = new Error('the folder this session began in no longer exists')
+      show(idle())
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
+      expect(await within(ask).findByRole('alert')).toHaveTextContent('the folder this session began in no longer exists')
       fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
       expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
     })

@@ -86,6 +86,15 @@ func startOwned(t *testing.T, d *Daemon, cwd string) string {
 		t.Fatal(err)
 	}
 	id := ag.SessionID
+	giveTranscript(t, d, id, cwd, 0)
+	return id
+}
+
+// giveTranscript writes a session's transcript where Claude Code keeps the
+// own sign-in's and records it (and pid, when not zero) on the session.
+func giveTranscript(t *testing.T, d *Daemon, id, cwd string, pid int) {
+	t.Helper()
+	ctx := context.Background()
 	tp := filepath.Join(d.opt.TranscriptRoot, ingest.ProjectDirName(cwd), id+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(tp), 0o700); err != nil {
 		t.Fatal(err)
@@ -96,10 +105,9 @@ func startOwned(t *testing.T, d *Daemon, cwd string) string {
 	if err := os.WriteFile(tp, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpsertSession(ctx, d.store.DB(), id, store.SessionPatch{Cwd: cwd, TranscriptPath: tp, Model: "claude-opus-5"}); err != nil {
+	if err := store.UpsertSession(ctx, d.store.DB(), id, store.SessionPatch{Cwd: cwd, TranscriptPath: tp, Model: "claude-opus-5", PID: pid}); err != nil {
 		t.Fatal(err)
 	}
-	return id
 }
 
 func jsonPath(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
@@ -239,18 +247,89 @@ func TestContinueOnCodexStartsASummary(t *testing.T) {
 	}
 }
 
-// A session Caprock did not start is not stopped and moved (rule 7), and an
-// unknown one is not found.
-func TestContinueOnRefusesASessionCaprockDidNotStart(t *testing.T) {
+// A session Caprock did not start is carried on all the same — its
+// transcript copied under a new id into the other sign-in and resumed there
+// — and its own process is left running, never stopped or signalled (rule
+// 7; ADR-090 amended 2026-12-01). An unknown one is not found.
+func TestContinueOnCopiesASessionCaprockDidNotStartAndLeavesItRunning(t *testing.T) {
 	d := continueDaemon(t)
 	ctx := context.Background()
 	a := &agentAdapter{m: d.mgr, d: d}
-	if err := store.UpsertSession(ctx, d.store.DB(), "theirs", store.SessionPatch{Cwd: t.TempDir()}); err != nil {
+	work, err := (&subsAdapter{d: d}).Add(ctx, "claude", "Work")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.ContinueOn(ctx, "theirs", subs.DefaultID); !errors.Is(err, api.ErrContinueNotOwned) {
-		t.Fatalf("not owned: %v", err)
+	// "Theirs": a claude the user started in their own terminal — here the
+	// fake one, kept waiting on its input, its pid on the session.
+	theirs := exec.Command(buildFakeClaude(t))
+	in, err := theirs.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := theirs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- theirs.Wait() }()
+	t.Cleanup(func() {
+		_ = in.Close()
+		_ = theirs.Process.Kill()
+		<-exited
+	})
+	cwd := t.TempDir()
+	giveTranscript(t, d, "theirs", cwd, theirs.Process.Pid)
+	if s, _ := store.GetSession(ctx, d.store.DB(), "theirs"); s.Owned {
+		t.Fatal("the test session is owned")
+	}
+
+	res, err := a.ContinueOn(ctx, "theirs", work.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.How != "copy" || !res.SameConversation || res.SessionID == "theirs" || res.StoppedOriginal || !res.LeftRunning {
+		t.Fatalf("result: %+v", res)
+	}
+	if !strings.Contains(res.Note, "keeps running") {
+		t.Fatalf("note: %q", res.Note)
+	}
+	copied := filepath.Join(subs.Dir(d.opt.DataDir, work.ID), "projects", ingest.ProjectDirName(cwd), res.SessionID+".jsonl")
+	if _, err := os.Stat(copied); err != nil {
+		t.Fatalf("no copy where Claude Code looks: %v", err)
+	}
+	s, _ := store.GetSession(ctx, d.store.DB(), res.SessionID)
+	if !s.Owned || s.Subscription != work.ID || s.ParentSession != "theirs" || !strings.Contains(s.SpawnCommand, "--resume "+res.SessionID) {
+		t.Fatalf("new session: owned %v subscription %q parent %q argv %s", s.Owned, s.Subscription, s.ParentSession, s.SpawnCommand)
+	}
+	// The original's process was not touched: still running, after a pause
+	// in which a stop or a signal would have ended it.
+	select {
+	case err := <-exited:
+		t.Fatalf("the original's process ended: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if orig, _ := store.GetSession(ctx, d.store.DB(), "theirs"); orig.Status == "ended" {
+		t.Fatal("the original was marked ended")
+	}
+
+	// Undo, as the toast does: the copy — Caprock's — goes back to the own
+	// sign-in and is ended; the original still runs.
+	if err := store.UpsertSession(ctx, d.store.DB(), res.SessionID, store.SessionPatch{Cwd: cwd, TranscriptPath: copied}); err != nil {
+		t.Fatal(err)
+	}
+	back, err := a.ContinueOn(ctx, res.SessionID, res.From)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.How != "copy" || !back.StoppedOriginal || back.LeftRunning {
+		t.Fatalf("undo: %+v", back)
+	}
+	waitEnded(t, d, res.SessionID)
+	select {
+	case err := <-exited:
+		t.Fatalf("the original's process ended on undo: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
 	if _, err := a.ContinueOn(ctx, "nope", subs.DefaultID); !errors.Is(err, api.ErrContinueNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
