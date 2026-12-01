@@ -2075,6 +2075,7 @@ POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue an owne
 GET  /v1/sessions/{id}/events?after=…  → Event[] (paginated; newest=1 returns the tail; with newest=1, main=1 keeps the main thread only and kind=a,b those kinds, both before the limit; slim=1 sends tool.post without its body)
 GET  /v1/sessions/{id}/subagents       → {working: SubagentNow[], finished, hour?} — the subagents working in it now; ?hour=1 adds the last hour's count a minute (§ Subagents now)
 GET  /v1/sessions/{id}/subagents/{agent} → SubagentDetail — one subagent opened: task, calls, result, numbers (§ One subagent)
+GET  /v1/sessions/{id}/codex-runs      → {batches: CodexBatch[]} — the `codex exec` runs it started, in batches (§ Codex exec runs)
 GET  /v1/sessions/{id}/calls?limit=…   → SessionCall[] — every priced main-thread model call, oldest first (§ Session calls)
 GET  /v1/sessions/{id}/notes           → AssistantNote[] — what Claude said, newest first
 GET  /v1/sessions/{id}/todos           → SessionTodos — the agent's own task list (§ Session todos)
@@ -2599,6 +2600,10 @@ The dashboard route `#/session/{id}?at=<unix-ms>` reveals a moment in the timeli
 **Subagents over the hour.** `GET /v1/sessions/{id}/subagents?hour=1` adds `hour: {start, step_ms, counts, peak}` to the same response; without the parameter it is absent, so no other reader pays for it. `counts` holds sixty integers, oldest first: how many subagents worked at some moment of each minute, `step_ms` 60000, `start` the first minute's start (unix ms, on a minute), the last minute the one now is in; `peak` is the largest count. A subagent's span runs from its first event read to its `SubagentStop`; one with no stop runs to now while it is heard from within the live window (30 minutes) and not read as stopped (§ Subagents now), else to its newest event; one that stopped without a tool call — Claude Code's small internal agents, the ones `finished` leaves out — is not counted. Claude Code sends no event when a subagent starts, so its first event is its start. Agents are read from 30 minutes before the hour (`store.SubagentSpans`, the same grouping as the list, on the covering `idx_events_agent_ts` of migration 0054; no migration), so one that began before the hour and still works counts from its first minute; one that ran longer than that before the hour and logged nothing in those 30 minutes starts late. The minutes are counted in the daemon (`store.SubagentCounts`), never from events sent to the page. The agent cockpit asks for it with every read of the list and draws it as the hero's subagent chart ([04-ui.md](04-ui.md), Inspector). A paired viewer may read it, as it may read the list.
 
 **One subagent.** `GET /v1/sessions/{id}/subagents/{agent}?limit=30&before=<call id>` → `SubagentDetail`, 404 when the session holds no event of that agent. Read when an entry of Now's subagent tree opens (`limit=4`, its latest steps) and when its *Task, result and numbers* opens (and again when its `SubagentStop` arrives); the live socket carries its calls in between, so nothing polls it. Fields: `agent_id`, `agent_type`; `description`, `prompt`, `subagent_type`, `parent_tool_use_id`, `background` — the parent's `Agent`/`Task` call that launched it: the call whose `tool_response.agentId` names it (a background launch says at once, a foreground one when it returns), else, for a foreground call still running, the newest unanswered call of its `subagent_type` (no type = `general-purpose`) made before its first event; all omitted when no call is linked. The parent's calls are read only within ten minutes either side of the subagent's own events. `state` is `working` for a background agent the session's `background_work` holds open (no `stopped_at` then; § Background work), else `finished` when its newest event is its `SubagentStop`, `working` when it was heard from within the live window (30 minutes) and is not read as stopped (§ Subagents now), else `quiet` — with `ended_by` (`restart`, `ended`, `quiet`) when it is read as stopped within the window; `asking` as in § Subagents now; `started_at`, `last_at`, `stopped_at` (unix ms). `result` is what it returned: its `SubagentStop`'s `last_assistant_message`, else the text of the parent call's result (a foreground call's `tool_response.content`); omitted while it works and when neither was recorded. `calls` are its newest `limit` calls (default 30, at most 500) before the call with id `before`, oldest first, each `{id, tool_use_id, tool, detail, command?, started_at, ended_at?, error?}` — `id` its `tool.pre` event id, `detail` the short line as § Subagents now writes it, `command` the command the call ran (lines kept, at most 1,000 characters) when `detail` is not that command — its description, or the command with its noise stripped — so a hover can still show it (omitted otherwise), `ended_at` its result's time (absent while it has none), `error` when the result was an error (Claude Code fires no `PostToolUse` for a failed call; the transcript's `tool_result` says `is_error`); a call heard on both planes is one, by `tool_use_id`. `earlier` counts the calls before the first returned. `stats`: `tool_calls` (all of them), `turns`, `tokens` (`{in, out, cache_read, cache_write}` over its turns), `duration_ms` (first event to stop, or to now while it works), `model`, `model_display`, `cost_usd` (omitted when any turn could not be priced, never a zero), and `by_tool` — at most four tool kinds, costliest first, each `{tool, calls, cost_usd?}`: a turn's cost split evenly over the tools it called, `tool` empty for the turns that called none (they only wrote). Internal model calls are left out. Two reads: the agent's own rows by `idx_events_agent` (migration 0049) and the parent's `Agent`/`Task` calls in that time range by `idx_events_session_ts`. On a copy of the owner's database (2026-10-12; its busiest session 62,000 events, the subagent 253) it took 220 ms warm before the index and 10 ms after. A paired viewer may read it, as it may read the list.
+
+**Codex exec runs** (ADR-121, 2026-12-01). `GET /v1/sessions/{id}/codex-runs` → `{batches: CodexBatch[]}`: the `codex exec` runs linked to this session (§ Codex exec runs DDL) that started in the last 12 hours, in batches, oldest batch first; `[]` when none, also for a session the daemon does not know (no 404, as § Subagents now). A batch is a run of consecutive runs from one directory under one agent, in start order, until 10 minutes pass with none at work. `CodexBatch`: `id` (its first run's session id), `agent_id` (the subagent that started it; omitted for the main thread), `cwd`, `started_at`, `ended_at` (its last run's end; omitted while any runs), `runs`, `count`, `done`, `running`, `failed`, `retried`, `parallel` (the most runs at work at once), `tokens` (every run's input, output, cache reads and writes, from `session_stats`) and `cost_usd` (their cost at list price from the pricing table, as the rollups priced their turns; omitted when any run's is unknown). Each `CodexRun`: `session_id` (the run's own Codex session — what *Open Codex session ›* opens), `started_at`, `ended_at` (omitted while it runs), `state`, `tokens`, `cost_usd` (omitted when the run used tokens and its session names no model), `lane` (its worker track from 0: each run takes the first lane free at its start, so a batch uses `parallel` lanes) and `linked_by` (`process` or `bash`). `state` is `done` (its file's `task_complete` carried a final answer), `failed` (a `turn_aborted`, an `error` with nothing after it, a `task_complete` with no answer; or, with no ending in its file, its recorded process gone 30 seconds past its newest record — read-only, by pid and start time — or, with no process known, silent 15 minutes), `retried` (failed, and a later run of the batch had the same first prompt) or `running`. Queued is not knowable: a run not yet started has no file. One read of `idx_codex_exec_runs_parent` joined to the runs' `session_stats` and `sessions` rows. The cockpit reads it on open, every 5 seconds while a run works, every 15 while the session lives and every minute after it ended. A paired viewer may read it, as it may read the subagents.
+
+**A linked run is not a session of the list.** `GET /v1/sessions` (with every filter: `active`, `q`, `chats`, `pid`, `dir`) leaves out a session that is a linked `codex exec` run; it lives under its parent (§ Codex exec runs). `GET /v1/sessions/{id}` still returns it, and its cost and tokens stay in every total — the rollups are not filtered.
 
 **Session privacy** (ADR-106, 2026-11-26). `GET /v1/sessions/{id}/privacy` → `SessionPrivacy` `{name, program?, reveal?, live}`: the program macOS holds responsible for the session's running process in its privacy checks (`responsibility_get_pid_responsible_for_pid`, then its executable from `kern.procargs2`, symlinks resolved; `tcc.Responsible`), with `name` as System Settings lists it — a bundle's name without `.app` ("Caprock Terminal"), else the file name (a Claude Code version such as "2.1.332", "zsh", "caprock") — `reveal` the `.app` or the file, and `live: true`. For a session this daemon does not hold it is Caprock Terminal when the helper is installed beside the daemon (`live: false`), else `{name: "", live: false}`. `POST /v1/sessions/{id}/privacy/open` `{pane?: "full_disk" | "files"}` (default `full_disk`) runs `/usr/bin/open` on `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` (or `?Privacy_FilesAndFolders`) and `open -R <reveal>`, and answers the same `SessionPrivacy`; any other pane is `400`. Both read only kernel facts about the process: no prompt, no read of a guarded folder, no change to the privacy database, nothing sent anywhere. `404` off macOS. Owner only: in none of the paired-device lists, since the pane opens on this Mac's screen. The terminal's guarded-folder strip uses them ([04-ui.md](04-ui.md)).
 
@@ -6737,7 +6742,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   reader_setting, reader_found, reader_problem?, readers, model,
   daily_tokens, daily_reads, no_usage_reads, usage_reported, spent,
   spent_usd, stage, last_read?, new_today, topics,
-  links, handoff, running, pending, since?, backfill_since?, last_wake?,
+  links, handoff, running, pending, window_days, read_older, older,
+  older_truncated?, since?, backfill_since?, last_wake?,
   next_wake?, last_error?, recent: [BrainRun], reading?, build?,
   catch_up, retag?, names?, names_on, use, agents_24h, exclude,
   automation_24h}`: `chosen` once
@@ -6746,7 +6752,13 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   absent while off, at or before now just after turning on or while a wake
   runs, so a screen can say when the first memories may come — `spent`
   the tokens of the reads, re-tag batches (*Re-tag* below) and conflict
-  checks (*Conflicts* above) in the last 24 hours, `pending` the sessions waiting (counted up to 200), `recent`
+  checks (*Conflicts* above) in the last 24 hours, `pending` the sessions waiting (counted up to 200) — those in reach whose last
+  event is in the recent window, or all in reach with `read_older`
+  (*The recent window* below) —, `window_days` that window in days (14),
+  `read_older` the setting, `older` the unread sessions in reach whose last
+  event is before the window (counted up to 10,000, `older_truncated`
+  past that; a session at a root or the home left out), counted whether
+  `read_older` is on or not, `recent`
   the last reads of sessions that were not skipped (no re-tag batch).
   `spent_usd` is the `cost_usd` of the same reads and batches in the last
   24 hours — what claude reported, at API list price; `last_read` when the
@@ -6857,8 +6869,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   when the session last did something and `started_at` when this read
   began (unix ms). `build` is present while it is on: `{from, sessions,
   read, memories, truncated?, sources: [{project, read, pending,
-  memories}]}` — `from` the start of what is in reach (the earlier of
-  `since` and `backfill_since`); `read` the sessions active since `from`
+  memories}]}` — `from` the start of what the reads go through: the
+  start of the reach (the earlier of `since` and `backfill_since`), or the
+  recent window's start when that is later and `read_older` is off; `read` the sessions active since `from`
   that a read has gone through without failing and that have nothing new
   since; `sessions` that plus the sessions waiting (`pending`), so a
   session read before and waiting again counts once, as waiting; a live
@@ -6898,7 +6911,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   the root, the home and the temp folder are refused, as is anything else
   (`400`, `brain.CleanExclude`). Kept in `config.json` as `brain: {auto?,
   since?, backfill_since?, daily_tokens?, model?, exclude?, reader?,
-  models?, daily_reads?}`; `auto` absent
+  models?, daily_reads?, names?, read_older?}`; `read_older: true` reads
+  the sessions older than the recent window too and wakes the reader,
+  `false` (or absent) leaves them; `auto` absent
   means the user has not answered, and nothing runs.
 - **What is never read** (2026-10-24; owner, translated: "accumulate only
   important and necessary data, not everything including junk"). Two
@@ -6947,9 +6962,20 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   4,300, plus 400 for the answer, for every read a session takes — a long
   one is read in chunks), labelled an estimate on screen. Without
   `dry_run` it also sets `backfill_since`, which needs the extraction on
-  (`409`), and wakes the reader.
+  (`409`), and wakes the reader; `days` more than the recent window (14)
+  also sets `read_older`, since asking for a month after its estimate is
+  asking for the older sessions. *Start building* asks for 14.
+- **The recent window** (ADR-063, amended 2026-12-01). The reads go only
+  through sessions whose last event is within the last 14 days
+  (`brain.RecentWindow`), newest first, as far back as the reach allows.
+  An unread session in reach before the window is not read, not `pending`
+  and not in `build`; it is counted in `older`, and read only with
+  `read_older` — then after the window's sessions, newest first, within
+  the same daily limits. Nothing is deleted or marked: turning
+  `read_older` off leaves the rest where they were.
 - **A read.** A session is a candidate when its last event is after
-  `since` (or `backfill_since`), it has ended or been quiet ten minutes, it
+  `since` (or `backfill_since`) and within the recent window unless
+  `read_older` (above), it has ended or been quiet ten minutes, it
   has main-thread prompts or answers after the last read that did not
   fail, and it is not marked `automation` (*What is never read*, above; a
   session in an excluded folder is a candidate and is recorded as skipped). Its passages are numbered and sent, with the project, up to 60
@@ -8067,7 +8093,8 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
 ```
 
 - **`QueueView`** — `{session_id, messages: [QueuedMessage], waiting,
-  undelivered?: [QueuedMessage], typed: [TypedMessage] | null}`; `QueuedMessage` is `{id, session_id,
+  undelivered?: [QueuedMessage], typed: [TypedMessage] | null,
+  unrecorded: [TypedMessage] | null}`; `QueuedMessage` is `{id, session_id,
   text, created_at, updated_at, via?, undelivered_at?}` (unix ms), oldest
   first; `via` is `"telegram"` for a message forwarded to the paired bot (§
   Telegram bridge, migration 0064) and absent otherwise. `messages` are the
@@ -8079,23 +8106,49 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   is at its prompt).
 - **`typed`** (2026-12-01) — `[TypedMessage]`, `TypedMessage` being `{id,
   text, at}` (`at` RFC 3339): what the daemon typed into the session's
-  prompt (every path below) that no main-thread `turn.user` hook has
-  carried yet, oldest first, 20 at most, in memory only (a restart forgets
-  it). A message typed while Claude Code is still in a turn — the hooks
-  read the session as at its prompt, or Send now — is held by Claude Code
-  in its own input and recorded only when that turn ends; the chat draws
-  each entry as the sender's bubble, *Queued — goes in after the current
-  turn*, also after a reload. An entry goes when a prompt arrives whose
-  words, spacing folded, contain its text (Claude Code joins what it held
-  into one prompt, so one prompt can settle several); when 15 s pass after
-  a `Stop` (not answered with "keep going") that came after it was typed
-  and no prompt carried it (taken in mid-turn, or dropped); after 2 hours;
-  or when the session ends. A slash command is never listed: it records no
-  prompt. Each change publishes a `queue` frame. The key is in every
-  QueueView this daemon sends (`[]` or `null` when empty); a page that
+  prompt (every path below) that no recorded main-thread `turn.user` has
+  carried yet, oldest first, 20 at most. Kept in `typed_messages`
+  (migration 0106, § Typed messages DDL) since the follow-up of 2026-12-01
+  — until then in memory only, so a restart forgot it and a phone page
+  loaded after one drew no bubble; ids come from the table, so one never
+  repeats across a restart. A message typed while Claude Code is still in
+  a turn — the hooks read the session as at its prompt, or Send now — is
+  held by Claude Code in its own input and recorded when that turn ends, or
+  taken into the running turn and recorded then as a queued_command
+  attachment (§ Transcript JSONL); the chat draws each entry as the
+  sender's bubble, *Queued — goes in after the current turn*, also after a
+  reload. An entry goes when a prompt is recorded — a hook's at once, a
+  transcript's (the attachment's `turn.user`, or any prompt no hook
+  announced) when the queue is next read or the Stop below is reviewed —
+  whose words, spacing folded, contain its text and whose time is no more
+  than 2 s before it was typed (Claude Code joins what it held into one
+  prompt, so one prompt can settle several; an older "continue" is an
+  earlier message); after 2 hours; or when the session ends or a `/clear`
+  replaces it. 15 s after a `Stop` (not answered with "keep going") that
+  came after it was typed, an entry no record carries moves to
+  `unrecorded`. On start the daemon drops the entries of sessions that did
+  not survive and reviews the rest against what was recorded meanwhile,
+  hook Stops 15 s old or more included. A slash command is never listed: it
+  records no prompt. Each change publishes a `queue` frame. The key is in
+  every QueueView this daemon sends (`[]` or `null` when empty); a page that
   finds it absent is talking to an older daemon and keeps its own bubble
   as before. `POST …/queue`'s answer carries the entry as `typed` when it
   typed the message in, so the page can tell its bubble from the list's.
+- **`unrecorded`** (2026-12-01, follow-up) — `[TypedMessage]`: what the
+  daemon typed in whose turn ended 15 s ago or more with no recorded prompt
+  carrying it — sent, and not shown in the transcript (Claude Code dropped
+  it, or a version that records no such attachment took it in). The chat
+  draws each as *Sent — not shown in the transcript* with **Dismiss**; it
+  was dropped from `typed` and the bubble vanished with nothing in its
+  place before. An entry goes when a prompt newer than its move is recorded
+  (the conversation moved on), when a late record carries it, after 2 hours
+  from typing, or with its session. Always present from a daemon that keeps
+  it; an older page reads only `typed`, which no longer lists the entry, and
+  lets its bubble go as before. A page that finds `typed` and no
+  `unrecorded` (a daemon from 2026-12-01 before this) lets a bubble the list
+  dropped go 8 s later; with both, a bubble that left `typed` and is not in
+  `unrecorded` has a record carrying it and waits up to 60 s for that
+  record to show.
 - **Send or queue.** `POST …/queue` types the text in at once when
   `waiting` is `""` and nothing is queued; otherwise it appends the text
   (`sent: false`, `queued` set). A message typed in counts as a running turn
@@ -10646,6 +10699,49 @@ than its conversation ([ADR-032](08-decisions.md)); written by the daemon when
 fork), and the two must not be read as one. `SessionSummary` carries it as
 `relay_from`, omitted when empty.
 
+### Codex exec runs DDL (migration 0105)
+
+```sql
+CREATE TABLE IF NOT EXISTS codex_exec_runs (
+  session_id   TEXT    PRIMARY KEY,
+  parent       TEXT    NOT NULL,
+  parent_agent TEXT    NOT NULL DEFAULT '',
+  linked_by    TEXT    NOT NULL CHECK (linked_by IN ('process', 'bash')),
+  cwd          TEXT    NOT NULL DEFAULT '',
+  prompt_hash  TEXT    NOT NULL DEFAULT '',
+  started_at   INTEGER NOT NULL,
+  last_at      INTEGER NOT NULL DEFAULT 0,
+  ended_at     INTEGER NOT NULL DEFAULT 0,
+  outcome      TEXT    NOT NULL DEFAULT '' CHECK (outcome IN ('', 'done', 'failed')),
+  pid          INTEGER NOT NULL DEFAULT 0,
+  pid_start    INTEGER NOT NULL DEFAULT 0,
+  linked_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_codex_exec_runs_parent ON codex_exec_runs(parent, started_at);
+```
+
+One row per `codex exec` run (a Codex session whose `session_meta`
+`originator` is `codex_exec`) linked to the Claude Code session that started
+it ([ADR-121](08-decisions.md)); written by the Codex importer's
+`OnExec` (`internal/codexexec`) the first time a read of the run's file can
+link it, and updated on every later read. `session_id` is the run's own
+session; `parent` the Claude Code session; `parent_agent` the subagent whose
+Bash command was running when the run started (`''` for the main thread).
+`linked_by` is `process` — the run's process descends from the parent's
+recorded pid — or `bash` — the run's directory is the parent's or under it
+and the parent had a Bash command running. `prompt_hash` is the first 16 hex
+digits of the SHA-256 of the run's first prompt (`''` when its file has
+none): a failed run whose prompt a later run of its batch repeats is
+`retried`. `outcome` is `''` while it runs, `done` (a `task_complete` with a
+final answer) or `failed`; `ended_at` the record that ended it, `last_at`
+its newest record (never moved back). `pid` and `pid_start` are its process
+when linked by process, so a run whose process is gone with no ending reads
+as failed (`0` otherwise). No foreign keys: `store.RemoveSession` deletes a
+removed session's rows here, as the run or as the parent, as it deletes the
+other per-session tables. The session list leaves out every `session_id` in
+this table (§ Codex exec runs); `GET /v1/sessions/{id}/codex-runs` reads it
+by `idx_codex_exec_runs_parent`.
+
 ### Subscription DDL (migration 0044)
 
 ```sql
@@ -11189,6 +11285,32 @@ ALTER TABLE queued_messages ADD COLUMN undelivered_at INTEGER NOT NULL DEFAULT 0
 `0` for a message that waits; otherwise the unix ms its session's process
 was found gone with it still waiting. Undelivered rows are deleted 7 days
 after it.
+
+### Typed messages DDL (migration 0106)
+
+[0106_typed_messages.sql](../internal/store/migrations/0106_typed_messages.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS typed_messages (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: a page remembers ids it settled
+  session_id    TEXT    NOT NULL,
+  text          TEXT    NOT NULL,
+  typed_at      INTEGER NOT NULL,           -- unix ms
+  unrecorded_at INTEGER NOT NULL DEFAULT 0  -- unix ms; 0 while it waits
+);
+CREATE INDEX IF NOT EXISTS idx_typed_messages_session ON typed_messages(session_id, id);
+```
+
+What the daemon typed into a session that no recorded prompt has carried
+yet: the queue's `typed` (`unrecorded_at = 0`) and `unrecorded` lists
+(§ Queued messages), `internal/store/typed.go`. It was kept in memory
+until the follow-up of 2026-12-01, so a daemon restarted while Claude Code
+held a message lost it. A row is deleted when a prompt carries it, when a
+newer prompt is recorded after it turned unrecorded, 2 hours after
+`typed_at` (the hourly sweep and the start), and with its session (the
+process ending, a `/clear`, or a start that finds the session gone); 20 a
+session at most, the oldest dropped. Every read is by session through the
+index; the sweep reads the whole table, a few rows at most.
 
 ### Attempts DDL (migration 0046)
 
@@ -12151,6 +12273,97 @@ together.
   UTC with milliseconds, and an unknown value is empty (TSV/CSV) or `null`.
 - **`--out` files are created 0600**, like the database they are read from.
 
+## Teams channel
+
+The messages a computer joined to a Caprock Teams server exchanges with it
+([ADR-120](08-decisions.md)). The Go types in `teamapi/teamapi.go` are the
+definition; this section says how they are used. Example payloads, which
+the server decodes too: `teamapi/testdata/*.json`.
+
+**Version.** Contract **1.1**: `teamapi.Major` 1, `teamapi.Minor` 1 (1.1
+added rules). Every
+path carries the major; every report and enrolment carries both. An added
+optional field raises the minor and is ignored by a side that does not know
+it. A removed field or a changed meaning is a new major; a server answers
+every major any of its machines still reports.
+
+**Endpoints**, under the base URL the user joined with (https; http only to
+localhost). Every body is JSON; every non-2xx answer is
+`{code, message}` with `code` one of `bad_token`, `revoked`,
+`unsupported_major`, `bad_request`.
+
+```text
+GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
+POST /team/v1/enrol   EnrolRequest {token, machine_id, status} → {machine_secret, team}           no auth; 403 bad_token
+POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
+POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
+GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
+```
+
+**Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
+reserved for later minors: `memories`, `proposals`. A laptop uses only what
+`hello` lists, except `rules`, which it asks for each round while Receive is
+on and takes a 404 as "not offered" (one GET, nothing sent up).
+
+**`rules[]`** — `id`, `title`, `text`, `repos` (web URLs; empty: every
+repository), `author`, `revision`, `updated_at` (unix ms). The laptop keeps
+at most 200 rules, titles to 120 and texts to 4,000 runes, 50 repositories
+per rule (`teamapi.MaxRule*`), whatever the server sends.
+
+**`status`** — `caprock_version`, `major`, `minor`, `os`, `hidden` (which of
+`email`, `branch`, `dir` are hidden) and `excluded` (how many exclusions,
+not which).
+
+**`buckets[]`** — one per session, model and UTC hour, keyed on the server
+by (machine, `session_id`, `hour`, `model`); a bucket sent again replaces
+the stored one. `hour` is unix seconds at the hour's start;
+`session_start`/`session_last_event` are unix ms. Counters: `turns`,
+`tokens_in`, `tokens_out`, `cache_read`, `cache_write`, `cost_usd` (list
+price, the laptop's table), `unpriced_turns` (turns with tokens and no
+price), `reread_usd` (cache-read tokens at the model's cache-read rate) and
+`reread_unpriced` (cache-read tokens of a model with no price). Names:
+`agent`, `model`, `repo` (web URL, credentials stripped), `branch`, `dir`
+(base name only), `email` (git `user.email`). A hidden `branch` or `dir` is
+`h:` and 12 hex characters of SHA-256 over machine id, NUL, value.
+`commits`: the hashes of commits the session's author (git `user.email`)
+made in this hour, by commit time, across all branches, merges left out;
+empty when the email is unknown. `loops[]`: each loop that began in this
+hour — `tool`, `calls` and `cost_usd`, the calls' re-read tax at cache-read
+rates (the live alert's figure, not "what the loop cost"; 0 when unpriced),
+replayed from stored `tool.pre` events with the detector's `loop_k` and
+`loop_t_minutes` (`store.SessionLoops`). Both attach to the hour's first
+bucket by model.
+
+**How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,
+`internal = 0`) with `events.id` above the cursor in `team.json` name the
+(session, hour) pairs that changed; each pair is aggregated again in full
+from `events` and sent; the cursor moves to the highest `events.id` read
+once every page is accepted. The first round reaches back 35 days. Sessions
+under a folder labelled `personal` (`folder_labels`, longest prefix) and
+under an excluded repository URL or folder are left out and counted in the
+preview.
+
+**The daemon's Teams routes** (dashboard, loopback; 404 until joined):
+`GET /v1/team` → `team.View` (`team`, `server`, `joined_at`, `report`,
+`receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
+`last_error`, `running`, `rules`, `rules_at`; never the secret); `PUT /v1/team` with any of
+`report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
+`GET /v1/team/preview` → `{summary: {buckets, sessions, repos, cost_usd,
+first_hour, last_hour, commits, loops, skipped}, pages}`, `pages` exactly as
+a round would send them; `POST /v1/team/leave {keep_server_data?}` →
+`{left, server_deleted, server_error?}`. `POST /v1/team/reload`, Bearer with
+`runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
+`teams` (the same `team.View`) only on a computer that joined.
+
+**On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`,
+`ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,
+`hide_dir`, `exclude`, `cursor`, `last_sent`, `last_error`. The machine
+secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
+(0600). `team-last-sent.json`: the pages last accepted. `team-rules.json`
+(0600): `version`, `fetched_at`, `rules`. `team-rules-given.json` (0600):
+per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
+500. `caprock team leave` calls `/leave` and deletes them all.
+
 ## Statusline
 
 `caprock statusline` is registered as Claude Code's `statusLine.command`. Registration is offered by `caprock up` (same consent contract as hooks — TTY prompt or `--yes`) and can be done or reverted explicitly with `caprock statusline install` / `caprock statusline uninstall`; it writes the single `statusLine` key in `~/.claude/settings.json` (backed up once) and never clobbers a statusLine the user set to something else. One entry of ours **is** rewritten: a version quoted the whole command (`"…/caprock statusline"`), which the shell resolves as a single nonexistent filename, so the line printed nothing and said nothing about why — `up` recognises that spelling, repairs it, and says it did. The daemon, at start, also repoints an entry of ours whose program is missing or is another binary (a `/opt/homebrew/bin/caprock` that was uninstalled) at its own stable path (`hooks.RepairPaths`), keeping any flags after `statusline`. Nothing else is normalised; a working command of ours, by any spelling of this binary's path, is left as it is, and a statusLine of the user's own is never touched. Claude Code pipes its status JSON on stdin (per assistant message, 300ms debounce); the command prints a compact one-line status to stdout (`⛰ · model · ctx% · $cost · 5h N% resets HH:MM · 7d N%`) and, best-effort, forwards the `rate_limits` windows (`used_percentage` 0–100, `resets_at` unix seconds) to the daemon via `POST /v1/statusline`. Like the shim it is fire-and-forget and can never break the session: it prints from the stdin JSON **first**, then POSTs with a ≤300ms budget, drops silently if the daemon is down, and always exits 0. `rate_limits` is present only for Pro/Max/Ultra subscribers (absent → the line still renders, no POST); a verified Ultra account has no five-hour window, so its `five_hour` is expected to be absent (see `OQ-26`). The daemon's `/v1/stats/summary` returns `rate_limits` (current window state) with a `forecast` string only when the measured usage slope is rising and would reach the limit before the window resets — otherwise the fact alone, never a guess. `limit_at` (unix ms) is set exactly when `forecast` is: the time that same pace reaches 100%, so the dashboard can name the clock time ("around 19:10 — about 1 h before it resets") without parsing the sentence.
@@ -12586,7 +12799,8 @@ the shell.
 
 Not a public contract — the parser is schema-versioned and degrades to hooks-only mode on unknown shapes ([12-risks.md RISK-02](12-risks.md#risks)). What `ingest` relies on, as observed in a real Claude Code 2.1.x transcript on 2026-08-18:
 
-- One JSON object per line; `type` ∈ `user`, `assistant`, `system`, `attachment`, plus session-meta lines (`mode`, `permission-mode`, `ai-title`, `last-prompt`, `file-history-snapshot`, `bridge-session`). All are ignored except `ai-title` (`aiTitle`, `sessionId`), which since parser v3 is stored as `sessions.title` and never becomes an event.
+- One JSON object per line; `type` ∈ `user`, `assistant`, `system`, `attachment`, plus session-meta lines (`mode`, `permission-mode`, `ai-title`, `last-prompt`, `file-history-snapshot`, `bridge-session`, `queue-operation`). All are ignored except `ai-title` (`aiTitle`, `sessionId`), which since parser v3 is stored as `sessions.title` and never becomes an event, and the one `attachment` below.
+- **A message typed while a turn runs** (Claude Code 2.1.x; read from the code of the installed 2.1.333 on 2026-12-01, not run, and the `queue-operation` lines of `print_mode.jsonl`): Claude Code puts it in its input queue and writes a `queue-operation` line `{operation: "enqueue", content: <text>, timestamp, sessionId}`, then `{operation: "dequeue"}` when it leaves the queue. Submitted when the turn ends, it is an ordinary `user` line with its `UserPromptSubmit` hook. Taken into the running turn between two calls, it gets **no `user` line**: an `attachment` line `{type: "attachment", uuid, parentUuid, timestamp, sessionId, attachment: {type: "queued_command", prompt, source_uuid, commandMode: "prompt", origin?}}` — `prompt` a string, or content blocks when it carries an image. Some versions run the `UserPromptSubmit` hook at the Enter for such a message (a `turn.user` hook mid-turn); others run none. The same attachment type carries a task notification (`commandMode: "task-notification"`), a plugin's note (`isMeta: true`, `origin.kind: "plugin"`), a forwarded intent and a peer's message (`origin.kind` other than `human`). Since parser v6 the person's one — `commandMode` `prompt` or absent, not `isMeta`, `origin` absent or `human`, its text not empty — is a main-thread `turn.user` keyed `queued:<source_uuid>` (else `queued:<uuid>`), payload `{hook_event_name: "UserPromptSubmit", session_id, cwd, prompt, queued: true, _from: "transcript"}`: the chat draws it where it was taken in, once per turn when a hook recorded the same words (`lib/chat.ts`), and it settles the message's typed entry (§ Queued messages). Every other attachment and every `queue-operation` line is still skipped; transcripts read before v6 are not read again for it. Fixture: `testdata/transcripts/queued_mid_turn.jsonl` (constructed from that reading, as no recorded transcript in `testdata/` holds one).
 - `user`/`assistant`/`system` lines carry `uuid`, `parentUuid`, `timestamp` (RFC 3339), `sessionId`, `cwd`, `version`, `gitBranch`, `isSidechain`.
 - `assistant` lines: `message.model`, `message.id`, `message.usage` with `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, and `cache_creation.{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}`; `message.content[]` blocks (`text`, `tool_use`, …).
 - `system` lines with `subtype: "turn_duration"` carry `durationMs`.
@@ -12601,7 +12815,7 @@ Not a public contract — the parser is schema-versioned and degrades to hooks-o
 - **The first messages a compaction preserves are copied with zeroed usage.** `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` are 0, but `cache_creation.ephemeral_1h_input_tokens` keeps the original figure. The 1h write is part of `cache_creation_input_tokens`, so ingest bounds it by that total; read raw, each such copy was priced at a 1h cache write that never happened. On 2026-10-03, 6 of 24,239 local lines carrying the breakdown had it above the total, every one of them zeroed this way.
 - **A record is at most 16 MiB** (`Tailer.MaxLine`), counting the bytes before its newline. The longest line in 4.0 GB of local transcripts (702 files, 593,686 lines) was 2.1 MB on 2026-10-18. A longer record is never held whole. It is read in fragments of the 256 KiB reader buffer, so a read keeps at most the limit plus one buffer however long the record is, and once the record passes the limit its bytes are dropped as they are read. It is counted once in `lines_malformed` and logged once with its path and offset, and reading resumes after its newline. Until that newline is written, the tailer remembers how far into the record it has read (`skipTo`) and the next read continues from there. The persisted offset stays on the record's first byte, so after a restart the record is read from its start and skipped again. A file that shrinks below the point already read counts as truncated and is read from the start. Records up to the limit are read as before. Until 2026-10-18 a complete record of any length went to the parser, after a read that allocated twice its size. Only an unfinished record over the limit was dropped, by moving the offset into its middle. The next read took that for a rewritten file and read the whole transcript again.
 
-Golden fixtures for the parser (normal, compacted, malformed line, unknown schema field) live in `testdata/transcripts/`.
+Golden fixtures for the parser (normal, compacted, malformed line, unknown schema field, a message taken in mid-turn) live in `testdata/transcripts/`.
 
 **A new copy from a branch** (`worktree_base`, `worktree_pull` on `POST /v1/agents`; `GET /v1/projects/{id}/branches`). `worktree` alone makes `caprock/<name>` from HEAD, as before. With `worktree_base` the branch starts from that branch instead; with `worktree_pull` the remote that has it (origin preferred) is fetched first and the copy starts from `<remote>/<base>`, so it is what the server has now. The new branch is created `--no-track`: a push never lands on the base. A base starting with `-` or holding a space or a ref metacharacter is refused before git runs. The branch list puts the remote's default branch (`origin/HEAD`, else main or master) first, then main, master, develop, dev, trunk, then the rest by newest commit; local and remote copies of one name are one row; Caprock's own `caprock/*` branches are left out. A paired phone gets it only for projects under home, like every project route.
 

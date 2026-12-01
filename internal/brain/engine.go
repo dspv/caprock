@@ -38,6 +38,18 @@ const (
 	// IdleAfter is how long a session must have been quiet before it is read,
 	// so a read sees a finished stretch of work, not the middle of a turn.
 	IdleAfter = 10 * time.Minute
+	// RecentWindow is how far back the reads go by themselves: a session is
+	// read only when its last event is within it (ADR-063, amended
+	// 2026-12-01). Older unread sessions are left, counted on their own and
+	// read only when the user turns on Read them too (config ReadOlder),
+	// newest first within the same daily limit. Two weeks because it is the
+	// span the catch-up already measures a read's mean cost over
+	// (catchUpWindow), what a new session is handed is about the work in
+	// hand rather than last month's, and at the default limit a read's
+	// measured overhead alone (OverheadTokens) caps a day at about 69 reads,
+	// so a much longer window is a queue the limit never reaches the end
+	// of — the owner's ~6,462 waiting sessions on 2026-12-01.
+	RecentWindow = 14 * 24 * time.Hour
 	// MaxFailures failed reads of one session in a row, and it is skipped.
 	MaxFailures = 4
 	// retryAfter is the wait after a first failure; it doubles with each.
@@ -331,8 +343,26 @@ func (e *Engine) readFrom() int64 {
 	return from
 }
 
+// windowStart is where the recent window begins now: RecentWindow ago.
+func (e *Engine) windowStart() int64 {
+	return e.now().Add(-RecentWindow).UnixMilli()
+}
+
+// queueFrom is how far back the reads go: the recent window's start, or the
+// reach (readFrom) when that is later; the whole reach once the user turned
+// on reading older sessions too.
+func (e *Engine) queueFrom() int64 {
+	from := e.readFrom()
+	if e.Config().ReadOlderOn() {
+		return from
+	}
+	return max(from, e.windowStart())
+}
+
 // candidates lists sessions with unread events, quiet for IdleAfter, that
-// are not waiting out a failure, newest first.
+// are not waiting out a failure, newest first: those in the queue's reach
+// (queueFrom), so an older session is not read, nor counted as waiting,
+// unless the user asked for the older ones too.
 //
 // A session started at a filesystem root or in the home directory itself
 // (store.RootOrHome) is marked never read (store.MarkBrainRootOrHome) as
@@ -342,7 +372,7 @@ func (e *Engine) candidates(ctx context.Context, limit int) ([]store.BrainCandid
 	now := e.now()
 	var all []store.BrainCandidate
 	for pass := 0; ; pass++ {
-		got, err := store.BrainCandidates(ctx, e.Store.DB(), e.readFrom(), now.Add(-IdleAfter).UnixMilli(), limit)
+		got, err := store.BrainCandidates(ctx, e.Store.DB(), e.queueFrom(), now.Add(-IdleAfter).UnixMilli(), limit)
 		if err != nil {
 			return nil, err
 		}
@@ -1106,12 +1136,25 @@ type Status struct {
 	// repository is handed up to five of its memories with the handoff.
 	Handoff Handoff `json:"handoff"`
 	Running bool    `json:"running"`
-	// Pending is how many sessions wait to be read (counted up to 200).
+	// Pending is how many sessions wait to be read (counted up to 200):
+	// those that ended in the recent window, or all in reach with ReadOlder.
 	Pending int `json:"pending"`
+	// WindowDays is the recent window in days (RecentWindow).
+	WindowDays int `json:"window_days"`
+	// ReadOlder is whether the older sessions are read too (Settings →
+	// Second Brain, or Read them too on its screen); off by default.
+	ReadOlder bool `json:"read_older"`
+	// Older is the unread sessions in reach that ended before the recent
+	// window (counted up to 10,000, OlderTruncated past that): not read
+	// unless ReadOlder, and never a backlog — with ReadOlder they are also
+	// among Pending.
+	Older          int  `json:"older"`
+	OlderTruncated bool `json:"older_truncated,omitempty"`
 	// Reading is the session being read right now, while a read runs.
 	Reading *Reading `json:"reading,omitempty"`
-	// Build is the progress through everything in reach — the sessions
-	// since `since` or `backfill_since` — while it is on.
+	// Build is the progress through the sessions the reads go through —
+	// those since `since` or `backfill_since` that ended in the recent
+	// window, or all of them with ReadOlder — while it is on.
 	Build *Build `json:"build,omitempty"`
 	// CatchUp is a catch-up's progress while one has reads left — the
 	// skipped text (kind `skipped`) first, else the backfill (`backfill`) —
@@ -1211,8 +1254,9 @@ type CatchUp struct {
 
 // Build is how far the extraction has got through the sessions in reach.
 type Build struct {
-	// From is the start of what is in reach, unix ms (the earlier of `since`
-	// and `backfill_since`).
+	// From is the start of what the reads go through, unix ms: the earlier
+	// of `since` and `backfill_since`, or the recent window's start when
+	// that is later and ReadOlder is off.
 	From int64 `json:"from"`
 	// Sessions is Read plus Pending: the sessions in reach that are read, or
 	// quiet and waiting to be. A live session joins once it goes quiet.
@@ -1236,6 +1280,31 @@ type BuildSource struct {
 
 // statusPending is how far the status counts the waiting sessions.
 const statusPending = 200
+
+// olderCountMax is how far the status counts the older unread sessions.
+const olderCountMax = 10_000
+
+// olderCount is how many unread sessions in reach ended before the recent
+// window, and whether the count stopped at olderCountMax. A session at a
+// filesystem root or in the home directory is left out, as it is never
+// read; one waiting out a failure is counted, as it will be read.
+func (e *Engine) olderCount(ctx context.Context) (int, bool) {
+	from, before := e.readFrom(), e.windowStart()
+	if from >= before {
+		return 0, false
+	}
+	got, err := store.BrainCandidatesBefore(ctx, e.Store.DB(), from, before, e.now().Add(-IdleAfter).UnixMilli(), olderCountMax)
+	if err != nil {
+		return 0, false
+	}
+	n := 0
+	for _, c := range got {
+		if !store.RootOrHome(c.Cwd) {
+			n++
+		}
+	}
+	return n, len(got) >= olderCountMax
+}
 
 // build counts the progress through what is in reach; cands are the
 // sessions waiting (from candidates). A session read before and waiting
@@ -1353,10 +1422,12 @@ func (e *Engine) Status(ctx context.Context) Status {
 		st.NextWake = e.nextWake.UnixMilli()
 	}
 	e.mu.Unlock()
+	st.WindowDays, st.ReadOlder = int(RecentWindow/(24*time.Hour)), c.ReadOlderOn()
 	if st.On {
+		st.Older, st.OlderTruncated = e.olderCount(ctx)
 		if cands, err := e.candidates(ctx, statusPending); err == nil {
 			st.Pending = len(cands)
-			if from := e.readFrom(); from > 0 {
+			if from := e.queueFrom(); from > 0 {
 				if read, err := store.BrainReadSessions(ctx, e.Store.DB(), from); err == nil {
 					st.Build = e.build(from, cands, read)
 					st.CatchUp = e.catchUpBackfill(ctx, cands, read)

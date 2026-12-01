@@ -97,6 +97,19 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    billing, and the owner is told of each purchase and cancellation by plan
    and price only. Delete from the cloud removes every copy
    ([ADR-119](.ai/08-decisions.md)).
+   And a Caprock Teams server, once the user enrols this computer in it with
+   the address and token their team gave them: per session and hour, the
+   agent, model, tokens, cost, re-reads and loop alerts by tool name, with
+   the repository remote, branch, folder name, commit hashes, a random id
+   made for this team and the Git email — the branch and folder name sent
+   hashed, the email left out, or a repository excluded, when the user
+   chooses — sent directly to that server, never to caprock.dev; and, only
+   on the user's click for each one, a memory they chose to propose to the
+   team, after the screen shows its text. Never prompts, replies, tool input
+   or output, commands, files or commit messages. From the server come the
+   team's rules and approved memories, given to agents here while that
+   switch is on; `caprock team leave` stops both and removes them from this
+   computer ([ADR-120](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

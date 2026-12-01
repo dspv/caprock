@@ -31,7 +31,7 @@ import { live, useLiveConn, useLiveLink } from '@/lib/live'
 import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
 import { useQueue } from '@/lib/queue'
-import { loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
+import { drawnOutgoing, loadDismissed, loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveDismissed, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
 import { QueuedList } from './QueuedList'
 import { onAppSend, originOf } from '@/lib/appSend'
 import { UndeliveredList } from './UndeliveredList'
@@ -467,24 +467,41 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // the clock (lib/outgoing reconcile); the clock wakes them only when a
   // bubble is due to change.
   const typedList = msgQueue.typed
+  const unrecordedList = msgQueue.unrecorded
   const [outNow, setOutNow] = useState(() => Date.now())
-  const settledTyped = useRef(new Set<number>())
+  // Typed ids already shown as recorded here, or dismissed as unrecorded
+  // (those kept across a reload): never read back from the daemon again.
+  const settledTyped = useRef(new Set<number>(loadDismissed(sessionId)))
+  const prompts = useMemo(() => promptsOf(events), [events])
   useEffect(() => {
-    if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0)) return
+    if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0) && !(unrecordedList && unrecordedList.length > 0)) return
     const now = Date.now()
-    const next = reconcile(outgoing, typedList, promptsOf(events), now, settledTyped.current)
+    const next = reconcile(outgoing, { typed: typedList, unrecorded: unrecordedList }, prompts, now, settledTyped.current)
     if (next !== outgoing) { setOutgoing(next); return }
-    const wait = nextChange(outgoing, typedList !== null, now)
+    const wait = nextChange(outgoing, typedList !== null, now, unrecordedList !== null)
     if (wait === null) return
     const t = window.setTimeout(() => setOutNow(Date.now()), Math.min(wait, 60_000))
     return () => window.clearTimeout(t)
-  }, [events, outgoing, typedList, outNow])
+  }, [prompts, outgoing, typedList, unrecordedList, outNow])
+  // What is drawn: never a bubble whose record is already in this render.
+  // reconcile, above, runs after the render that first draws the prompt, and
+  // that one frame showed the message twice (queue-not-sent e2e, 2026-12-01).
+  const outShown = useMemo(() => drawnOutgoing(outgoing, prompts), [outgoing, prompts])
   // Another session in this view: its own failed messages, none of these.
   const [outFor, setOutFor] = useState(sessionId)
   if (outFor !== sessionId) {
     setOutFor(sessionId)
     setOutgoing(loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })))
+    settledTyped.current = new Set(loadDismissed(sessionId))
   }
+  // Dismiss: a failed bubble goes; one the daemon lists as unrecorded is
+  // also remembered, so its list does not draw it again.
+  const dismissOut = useCallback((o: Outgoing) => {
+    setOutgoing((list) => list.filter((x) => x.key !== o.key))
+    if (o.typedId === undefined) return
+    settledTyped.current.add(o.typedId)
+    saveDismissed(sessionId, [...loadDismissed(sessionId), o.typedId])
+  }, [sessionId])
   const fillIn = useRef<((text: string) => void) | null>(null)
   const [queueError, setQueueError] = useState('')
   const queueAct = useCallback(async (act: () => Promise<QueueView>): Promise<boolean> => {
@@ -644,7 +661,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       phone={phone}
       onRetry={canType ? () => void submitText(o.text, o.key) : undefined}
       onEdit={canType ? () => { setOutgoing((list) => list.filter((x) => x.key !== o.key)); fillIn.current?.(o.text) } : undefined}
-      onDismiss={() => setOutgoing((list) => list.filter((x) => x.key !== o.key))}
+      onDismiss={() => dismissOut(o)}
     />
   )
 
@@ -697,7 +714,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           </div>
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
           {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
-          {outgoing.filter((o) => o.phase !== 'failed').map(bubble)}
+          {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
               turn={turn}
@@ -736,7 +753,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             />
           )}
           {/* What did not go is the newest thing you did: last, by the field. */}
-          {outgoing.filter((o) => o.phase === 'failed').map(bubble)}
+          {outShown.filter((o) => o.phase === 'failed').map(bubble)}
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <NewPill count={stick.newCount} onJump={stick.jump} />
@@ -1067,19 +1084,27 @@ function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = 
 }) {
   const queued = state === 'queued'
   const failed = state === 'failed'
+  // Its turn ended and no record carries it: it went, and the transcript
+  // will not show it (lib/outgoing). An end state, said plainly, not a wait.
+  const unrecorded = state === 'unrecorded'
   const btn = `min-h-[32px] px-1 text-[12px] underline underline-offset-2 ${phone ? 'max-sm:min-h-11' : ''}`
   return (
     <div data-outgoing={state} className={`flex justify-end py-1.5 ${phone ? 'chat-sent-in' : ''}`}>
-      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
+      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : unrecorded ? 'border border-dashed border-border-strong bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
         {origin && <div className="text-[11px] text-fg-faint" data-outgoing-origin>{origin}</div>}
         <div className="whitespace-pre-wrap [overflow-wrap:anywhere]"><FileText text={o.text} /></div>
-        <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued ? 'text-fg-muted' : 'text-fg-faint'}`}>
+        <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued || unrecorded ? 'text-fg-muted' : 'text-fg-faint'}`}>
           {queued && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />}
           {failed ? (
             <>
               <span className="mr-auto" title={o.why}>Not sent</span>
               {onRetry && <button type="button" className={`${btn} font-medium text-accent no-underline`} onClick={onRetry}>Retry</button>}
               {onEdit && <button type="button" className={`${btn} text-fg-muted`} onClick={onEdit}>Edit</button>}
+              <button type="button" className={`${btn} text-fg-muted`} onClick={onDismiss}>Dismiss</button>
+            </>
+          ) : unrecorded ? (
+            <>
+              <span className="mr-auto" title="Its turn ended and the session recorded no prompt with these words: Claude Code took it in, or dropped it">{outLabel(state)}</span>
               <button type="button" className={`${btn} text-fg-muted`} onClick={onDismiss}>Dismiss</button>
             </>
           ) : <span>{outLabel(state)}</span>}

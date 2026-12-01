@@ -147,6 +147,9 @@ func (p *parser) feed(line []byte) {
 		return // partial or malformed line: skip, do not fail the file
 	}
 	at := parseTime(rec.Timestamp)
+	if at.After(s.LastAt) {
+		s.LastAt = at
+	}
 	switch rec.Type {
 	case "session_meta":
 		// Decoded field by field rather than into a struct in one go.
@@ -247,14 +250,30 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 		p.pending, p.taskStart = nil, p.turnsTotal()
 		p.closeCalls(at)
 		s.TurnDoneAt = time.Time{}
+		s.End = RunEnd{}
+		return
+	case "error":
+		// A request Codex gave up on (ADR-121). A task_complete after it
+		// with an answer still makes it done.
+		s.End = RunEnd{Outcome: RunFailed, At: at}
 		return
 	case "task_complete", "turn_aborted":
 		p.closeCalls(at)
 		// Only a request Codex completed is a finished turn: an aborted
 		// one was interrupted, which is someone at the keyboard.
 		s.TurnDoneAt = time.Time{}
+		s.End = RunEnd{Outcome: RunFailed, At: at}
 		if k.Type == "task_complete" {
 			s.TurnDoneAt = at
+			// Done needs a final answer: the record's own, or prose the
+			// request wrote (still pending here, or on its last turn).
+			var last string
+			_ = json.Unmarshal(k.LastAgentMessage, &last)
+			wrote := strings.TrimSpace(last) != "" || len(p.pending) > 0 ||
+				(p.turnsTotal() > p.taskStart && len(p.turns) > 0 && p.turns[len(p.turns)-1].Text != "")
+			if wrote {
+				s.End.Outcome = RunDone
+			}
 		}
 		if len(p.pending) > 0 && p.turnsTotal() > p.taskStart {
 			// The last turn is never trimmed (trim), so it is here.
@@ -275,6 +294,9 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 			}
 			if t := joinText(parts); t != "" {
 				p.itemPrompts = append(p.itemPrompts, Prompt{At: at, Key: keyFor(lineNo, "user"), Line: lineNo, Text: t})
+				if s.FirstPrompt == "" {
+					s.FirstPrompt = t
+				}
 			}
 		}
 		return
@@ -283,6 +305,9 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 		_ = json.Unmarshal(k.Message, &msg)
 		if t := joinText([]string{strings.TrimSpace(msg)}); t != "" {
 			p.eventPrompts = append(p.eventPrompts, Prompt{At: at, Key: keyFor(lineNo, "user"), Line: lineNo, Text: t})
+			if s.FirstPrompt == "" {
+				s.FirstPrompt = t
+			}
 		}
 		return
 	case "token_count":

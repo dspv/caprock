@@ -77,7 +77,7 @@ describe('the 2nd Brain screen', () => {
     expect(screen.getByRole('heading', { name: 'Give your agents a memory' })).toBeTruthy()
     expect(screen.getAllByRole('button').filter((b) => b.className.includes('bg-accent'))).toEqual([start])
     expect(document.querySelector('[data-brain-start-line]')!.textContent).toBe(
-      'Your own Claude reads your last 30 days of sessions on this computer · up to 300k tokens a day · nothing goes to Caprock')
+      'Your own Claude reads your last 14 days of sessions on this computer · up to 300k tokens a day · nothing goes to Caprock')
     // The rest of the disclosure is one click away, folded: model, Anthropic, cap.
     const details = document.querySelector<HTMLDetailsElement>('[data-brain-start-details]')!
     expect(details.open).toBe(false)
@@ -94,7 +94,7 @@ describe('the 2nd Brain screen', () => {
     expect(m.backfill).not.toHaveBeenCalled()
   })
 
-  it('one click is the yes, the turn-on and the last 30 days, in that order — then it shows it working', async () => {
+  it('one click is the yes, the turn-on and the last 14 days (the recent window), in that order — then it shows it working', async () => {
     m.status.mockResolvedValue(status({ auto: off() }))
     m.brain.mockResolvedValue(empty)
     m.settings.mockResolvedValue(auto())
@@ -103,7 +103,7 @@ describe('the 2nd Brain screen', () => {
     const start = await screen.findByRole('button', { name: 'Start building' })
     m.status.mockResolvedValue(status({ auto: building({ build: { from: Date.now() - 30 * DAY, sessions: 41, read: 0, memories: 0, sources: [] }, reading: undefined, recent: [] }) }))
     fireEvent.click(start)
-    await waitFor(() => expect(m.backfill).toHaveBeenCalledWith(30, true))
+    await waitFor(() => expect(m.backfill).toHaveBeenCalledWith(14, true))
     expect(m.settings).toHaveBeenCalledTimes(1)
     expect(m.settings).toHaveBeenCalledWith({ auto: true })
     expect(m.settings.mock.invocationCallOrder[0]).toBeLessThan(m.backfill.mock.invocationCallOrder[0]!)
@@ -176,6 +176,49 @@ describe('the 2nd Brain screen', () => {
     render(<BrainScreen />)
     fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
     await waitFor(() => expect(m.settings).toHaveBeenCalledWith({ auto: false }))
+  })
+
+  it('counts only the recent window; the older sessions are one quiet line with the opt-in, never a backlog', async () => {
+    // The owner's machine on 2026-12-01: thousands unread, all but the last
+    // two weeks' left on purpose (ADR-063, amended 2026-12-01).
+    const recent = (over: Partial<BrainAutoStatus> = {}) => auto({
+      since: Date.now() - 90 * DAY, backfill_since: Date.now() - 120 * DAY, window_days: 14, older: 6462, read_older: false,
+      build: { from: Date.now() - 14 * DAY, sessions: 40, read: 40, memories: 30, sources: [] },
+      new_today: 2, topics: 4, ...over,
+    })
+    m.status.mockResolvedValue(status({ memories: 8, auto: recent() }))
+    m.brain.mockResolvedValue({ nodes: [node({ id: 1 })], edges: [], total: 1 })
+    m.handoff.mockResolvedValue({ project: '', memories: [], max: 5, budget: 700 })
+    m.settings.mockResolvedValue(auto())
+    render(<BrainScreen />)
+    expect(await screen.findByRole('heading', { name: 'Up to date' })).toBeTruthy()
+    // Calm: no warning, no bar, and the count is not in the status line.
+    expect(document.querySelector('[data-brain-problem]')).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: 'Build progress' })).toBeNull()
+    expect(document.querySelector('[data-brain-state-detail]')!.textContent).not.toMatch(/6,462|6462/)
+    const line = document.querySelector('[data-brain-older]')!
+    expect(line.getAttribute('data-brain-older')).toBe('off')
+    expect(line.querySelector('[data-brain-older-text]')!.textContent).toBe('6,462 older sessions not read')
+    expect(line.querySelector('[data-brain-older-text]')!.getAttribute('title')).toMatch(/last 14 days.*newest first, within the same daily limit/)
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(document.querySelector('[data-brain-figures] dd')!.textContent).toBe('40 of 40 read · last 14 days')
+
+    m.status.mockResolvedValue(status({ memories: 8, auto: recent({ read_older: true, pending: 200, build: { from: Date.now() - 120 * DAY, sessions: 6502, read: 40, memories: 30, sources: [] } }) }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read them too' }))
+    await waitFor(() => expect(m.settings).toHaveBeenCalledWith({ read_older: true }))
+    await waitFor(() => expect(document.querySelector('[data-brain-older]')!.getAttribute('data-brain-older')).toBe('on'))
+    expect(document.querySelector('[data-brain-older-text]')!.textContent).toBe('Also reading 6,462 older sessions, newest first')
+    fireEvent.click(screen.getByRole('button', { name: 'Only recent ones' }))
+    await waitFor(() => expect(m.settings).toHaveBeenLastCalledWith({ read_older: false }))
+  })
+
+  it('shows no older line when nothing older waits', async () => {
+    m.status.mockResolvedValue(status({ memories: 8, auto: auto({ window_days: 14, older: 0 }) }))
+    m.brain.mockResolvedValue({ nodes: [node({ id: 1 })], edges: [], total: 1 })
+    m.handoff.mockResolvedValue({ project: '', memories: [], max: 5, budget: 700 })
+    render(<BrainScreen />)
+    await screen.findByRole('heading', { name: 'Up to date' })
+    expect(document.querySelector('[data-brain-older]')).toBeNull()
   })
 
   it('says each problem plainly with the one action that fixes it', async () => {

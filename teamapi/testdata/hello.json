@@ -1,0 +1,8 @@
+{
+  "product": "caprock-teams",
+  "version": "0.1.0",
+  "team": "Example team",
+  "majors": [1],
+  "minor": 0,
+  "features": ["usage", "leave"]
+}

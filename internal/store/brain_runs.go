@@ -171,6 +171,14 @@ type BrainCandidate struct {
 // or ends, and a session marked as automation (MarkBrainAutomation) or as
 // started at the root or home (MarkBrainRootOrHome) always.
 func BrainCandidates(ctx context.Context, q Querier, since, idleBefore int64, limit int) ([]BrainCandidate, error) {
+	return BrainCandidatesBefore(ctx, q, since, math.MaxInt64, idleBefore, limit)
+}
+
+// BrainCandidatesBefore is BrainCandidates for the sessions whose last
+// event is before `before` as well: the unread sessions older than 2nd
+// Brain's recent window, which are counted but not read unless the user
+// asks for them (ADR-063, amended 2026-12-01).
+func BrainCandidatesBefore(ctx context.Context, q Querier, since, before, idleBefore int64, limit int) ([]BrainCandidate, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -183,10 +191,10 @@ func BrainCandidates(ctx context.Context, q Querier, since, idleBefore int64, li
 			       s.status = 'ended' AS ended,
 			       `+brainHeldSQL+` AS held
 			FROM sessions s
-			WHERE COALESCE(s.last_event_at, 0) >= ? AND (s.status = 'ended' OR COALESCE(s.last_event_at, 0) < ?)
+			WHERE COALESCE(s.last_event_at, 0) >= ? AND COALESCE(s.last_event_at, 0) < ? AND (s.status = 'ended' OR COALESCE(s.last_event_at, 0) < ?)
 			  AND NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = s.session_id AND a.status = 'skipped' AND `+brainNeverReadSQL+`)
 		) WHERE max_id > cursor AND (ended OR max_id > held)
-		ORDER BY last_event_at DESC LIMIT ?`, since, idleBefore, limit)
+		ORDER BY last_event_at DESC LIMIT ?`, since, before, idleBefore, limit)
 	if err != nil {
 		return nil, err
 	}

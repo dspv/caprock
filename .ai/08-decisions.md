@@ -4829,6 +4829,37 @@ current, and an agent handed both picks one or mixes them.
 Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
 *Conflicts*; DDL in § 2nd Brain conflicts DDL (migration 0104).
 
+**Amended 2026-12-01, second: only recent sessions are read** (owner
+decision 2026-12-01; translated, he agreed to "read only fresh sessions,
+leave old ones" rather than raise the daily limit). The reads already took
+sessions newest first, but everything since the yes or the backfill was the
+queue: on his machine about 6,462 sessions waited, the daily limit never
+reached the end, and the screen showed a backlog that looked like a
+failure.
+
+- **A recent window of 14 days** (`brain.RecentWindow`, one constant). A
+  session is read only when its last event is within it, newest first.
+  Two weeks: it is the span the catch-up already measures a read's mean
+  cost over; what a new session is handed is about the work in hand; and
+  at the default limit of 300k tokens a read's measured fixed cost alone
+  (4,300 tokens, 2026-10-14) caps a day at about 69 reads, so a longer
+  window is a queue the limit cannot finish.
+- **Older sessions are left, not failed.** They are not read, not
+  pending, not in the build's *N of M*; the status counts them apart
+  (`older`), and the 2nd Brain screen says so in one quiet line — *6,462
+  older sessions not read · Read them too* — with no warning tone.
+- **Read them too is opt-in and remembered** (`brain.read_older`, off by
+  default; also a switch in Settings → 2nd Brain). On, the older ones
+  follow the window's, newest first, within the same daily limit. A
+  backfill asked for past the window (Settings' *Build from my last 30
+  days*) turns it on; *Start building* now asks for the window, 14 days,
+  not 30.
+- **Nothing new leaves the machine** (rule 4): fewer reads, the same
+  agent, the same way. No migration: the window is a bound on the query.
+
+Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
+*The recent window*.
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis
@@ -11230,3 +11261,221 @@ it needs no new approval.
 **Not done:** the subscription moves between computers only through the
 cloud (the sealed token), not over ADR-118's link; a computer with a key of
 its own and its own paid token does not merge two subscriptions.
+
+## ADR-120 — Caprock Teams on the laptop: inert until joined, counters up, a contract the server pins
+
+**Date:** 2026-12-01 · **Status:** accepted (owner, 2026-12-01: the team
+channel's shape, *receive* on at joining, no activity phrase in the first
+version, and the rule 4 sentence below — first approved with "each of the
+last four hideable or left out", which was wrong for the machine id, and
+approved again as below the same day). Follows
+[ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
+(self-hosted, no content by construction, no SSO or roles first) and
+[ADR-088](#adr-088--positioning-the-ledger-of-agent-work-the-team-view-counts-work-units-not-people-by-default)
+(work units, not people). Contract: [03-contracts.md § Teams channel](03-contracts.md#teams-channel).
+Code: `teamapi` (the contract), `internal/team`, `cmd/caprock/team.go`.
+
+**Context.** The owner (2026-12-01, translated) asked for the team version
+built for real, on top of open-source Caprock as an add-on that never breaks
+it — and: "the main thing is that it concerns ONLY Teams, and that this is
+clear." The Caprock Teams server is a separate, closed product; this ADR
+records the half that lives here: what the laptop runs, sends and shows.
+
+**The decision.**
+
+- **Inert until joined.** Nothing of Teams runs, shows or calls out until
+  `caprock team join <server>` stores an enrolment (`team.json` in the data
+  directory). No screen, Settings row, banner or background task exists for
+  a computer that has not joined; `team.Controller` starts the reporter only
+  while `team.Enrolled` is true. The dashboard's routes (`/v1/team…`) answer
+  404 until then, and `/v1/status` carries `teams` only after joining, which
+  is what makes Settings show its **Teams** section. One loopback route,
+  `POST /v1/team/reload`, answers only the local CLI's token: `caprock team
+  join` and `leave` call it so the daemon starts or stops reporting without a
+  restart, and on a computer that never joined it starts nothing.
+  `internal/team/inert_test.go` and `internal/api/team_test.go` hold it.
+  Every command, screen, log line and error says *Teams*.
+- **Joining is a command, not a screen.** `caprock team join` takes the
+  server address and the team token (or a join link carrying both), asks
+  the server's `hello`, shows what the first report would send and asks
+  before sending anything. The token is traded once for a per-machine secret
+  kept in the login keychain (else a 0600 file). `caprock team preview`
+  prints the next report byte for byte (`--last`: the last one accepted);
+  `caprock team status`, `set`, `exclude`, `include` and `leave` do the rest.
+- **The laptop always calls; the server never does.** HTTPS to the address
+  the user gave (plain http only to localhost), optional company CA file,
+  never through caprock.dev or its relay. The server answers with data and
+  its capabilities, never a setting: every switch and exclusion is on the
+  laptop, so a server cannot widen what leaves.
+- **What goes up: counters and named identifiers.** Per session, model and
+  UTC hour: turns, token counts by type, cost at list price, unpriced turns,
+  re-read cost; the session id and times; the repository's web URL, the
+  branch, the folder's base name (never its path), the Git `user.email`, and
+  a random id made at joining for this team only — not the relay identity,
+  the 2nd Brain id or a hardware id. Branch and folder can be hashed (salted
+  with that id), the email left out, repositories or folders excluded;
+  folders labelled Personal (ADR-091) are never reported. The first report
+  reaches back five weeks, which Team week compares against; after that, a
+  round every five minutes re-sends each (session, hour) that gained a turn,
+  in full, and the server replaces it, so a late turn is counted once.
+- **No field for content.** The upward types in `teamapi` carry no prompt,
+  reply, tool input or output, command, file or commit message, and no
+  activity phrase (it is built from tool input). `teamapi/fields_test.go`
+  compares every upward field with an allowlist and fails on a new one until
+  the allowlist, SECURITY.md and the contract all name it.
+- **Commits and loops, rebuilt from what is on disk.** A bucket carries the
+  hashes of the commits its session's author made in that hour (`git log
+  --all --no-merges --author=<git email>` in the repository, by commit time;
+  nothing when the email is unknown) and the loops that began in it — tool
+  name, calls, and the calls' re-read tax, the figure the live alert shows.
+  The live alerts live only in the daemon's memory, so the loops are
+  replayed from the stored tool calls by the detector's own rule
+  (`store.SessionLoops`): `caprock team preview` must show what a round
+  sends, and both read only the database and git.
+- **One versioned contract, both directions of compatibility.** `teamapi`
+  is a public, dependency-free package; the server imports it at a pinned
+  version. Paths carry the major (`/team/v1/…`); an optional field is a new
+  minor that both sides ignore when unknown; a server keeps answering an
+  older major while any machine reports it. A laptop shows and uses only the
+  features `hello` announces. Caprock never imports the server.
+- **Coming down: team rules (contract 1.1, built 2026-12-01).** While
+  *Receive* is on (on at joining, refusable there), each round asks
+  `GET /team/v1/rules` with the last version as an ETag and keeps the answer
+  in `team-rules.json` (0600), cut to the laptop's own limits whatever the
+  server sends. They are given to agents at session start — Claude Code's
+  SessionStart (startup, /clear, compaction), Gemini CLI's and Cursor's start
+  hooks, the system prompt of Codex, Grok and Hermes sessions Caprock starts
+  — in the repositories each rule names (all, when it names none), never in
+  an excluded one, under a cap of 2,000 runes of whole rules; the rest are
+  named as left out and the `team_rules` MCP tool, registered only on a
+  computer in a team, lists them all. They are their own opt-in, so they
+  reach agents with Memory between sessions off. Which rules each session
+  was given is kept on the laptop (`team-rules-given.json`, newest 500).
+  Never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
+  (ADR-119); Receive off removes them, and leave deletes both files.
+  Approved team memories, and a memory going up on the user's click after
+  the screen shows its text, are not built yet.
+
+**Rule 4.** A new outbound destination the user turns on. The sentence, as
+in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and
+[06-engineering-rules.md](06-engineering-rules.md):
+
+> And a Caprock Teams server, once the user enrols this computer in it
+> with the address and token their team gave them: per session and hour,
+> the agent, model, tokens, cost, re-reads and loop alerts by tool name,
+> with the repository remote, branch, folder name, commit hashes, a random
+> id made for this team and the Git email — the branch and folder name sent
+> hashed, the email left out, or a repository excluded, when the user
+> chooses — sent directly to that server, never to caprock.dev; and, only
+> on the user's click for each one, a memory they chose to propose to the
+> team, after the screen shows its text. Never prompts, replies, tool input
+> or output, commands, files or commit messages. From the server come the
+> team's rules and approved memories, given to agents here while that
+> switch is on; `caprock team leave` stops both and removes them from this
+> computer (ADR-120).
+
+**Rules out:** a Teams screen or Settings row before joining (a solo user
+would see a team product); the relay or caprock.dev as the meeting point;
+one payload type with optional text fields; the server choosing the cadence,
+fields or exclusions; the relay identity or 2nd Brain id as the machine id.
+
+- **Settings → Teams, after joining.** The team and server, last report and
+  last error; the switches (report, hashed branch and folder names, email
+  left out, receive) each saying what it sends; repositories and folders
+  never reported; *What the next report sends* with the exact JSON; *Leave
+  this team…* with an in-page confirm.
+
+**Not done:** rewritten turns (a repricing, a merge) are re-sent only when
+their hour also gains a new turn; two sessions of one author working the
+same repository in the same hour both list that hour's commits (the server
+joins by hash, so a commit is counted once there).
+
+**Revisit if** a security review rejects an identifier in the report, a
+team asks to join from the dashboard, or the five-minute round shows on a
+server's load.
+
+## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
+
+**Date:** 2026-12-01 · **Status:** accepted (the owner approved the feature
+and its mockup on 2026-12-01, translated: "agreed on every point"; the
+linking was decided without him under his standing rule).
+
+**Context.** The owner ran a translation with one Claude Code session: a
+background subagent started `worker.sh 0…3` with a background Bash
+command, and each worker looped `codex exec -s workspace-write -C <dir>
+"<prompt>"`, 43 runs on four workers in an hour. Caprock read every run —
+each `codex exec` is one Codex rollout whose `session_meta.originator` is
+`codex_exec` — and listed 43 Codex sessions beside the one that drove them,
+with nothing saying they belonged to it. Translated: "I want to see a
+Claude session driving many Codex workers, in the same place as the
+subagents." The command the Claude session ran was `worker.sh 0`, not
+`codex exec`, so the link cannot come from the command text.
+
+**The decision.**
+
+- **The run's process first.** When the Codex importer reads a `codex
+  exec` run it has not linked (`codex.Ingester.OnExec`,
+  `internal/codexexec`), it reads the process table once (`procstat`,
+  read-only, rule 7) for processes named like `codex` that started within
+  10 seconds of the run's `session_meta` timestamp, and walks each one's
+  parents (at most 64) to the nearest pid a live Claude Code session has
+  recorded (ADR-028: the session's own process, or the shim's
+  `X-Caprock-Ppid`). Several workers start in the same second, so among
+  candidates the one whose session's directory holds the run's wins. The
+  run's pid and start are kept, so a run whose process is gone with no
+  ending written reads as failed.
+- **Else the parent's running Bash command.** With no process to follow —
+  the table unreadable, a run over before it was read, a daemon that was
+  down — the run belongs to the Claude Code session, among those that had
+  started and not gone quiet, whose directory is the run's or holds it
+  (once symbolic links are resolved: `/var` is `/private/var` on macOS) and
+  that had a Bash command running when the run started: a foreground call
+  with no `PostToolUse` yet, or a background one (`backgroundTaskId`) no
+  task notification had ended, within 12 hours. The newest such command
+  wins.
+- **The subagent is the one whose Bash command was running.** Hooks fire
+  inside subagents with their `agent_id`, so whichever way the session was
+  found, the newest running Bash command's `agent_id` names the subagent
+  (empty for the main thread).
+- **Stored, not recomputed.** `codex_exec_runs` (migration 0105) keeps the
+  link, how it was made (`process` or `bash`), the run's directory, a hash
+  of its first prompt, its start, newest record, end and outcome. A run
+  linked once keeps its parent; each later read of its file updates only
+  what the file says.
+- **Outcome from the file.** `done`: a `task_complete` with a final answer
+  (its `last_agent_message`, or prose the request wrote). `failed`: a
+  `turn_aborted`, an `error` event with nothing after it, or a
+  `task_complete` with no answer; and, read at request time, a run whose
+  process is gone (30 seconds after its newest record) or, with no process
+  known, silent 15 minutes (the subagents' quiet limit). Queued is not
+  knowable — a run not yet started has no file — so a run is `running`,
+  `done`, `retried` or `failed`.
+- **Batches.** A parent's runs from one directory under one agent, in start
+  order, are one batch until 10 minutes pass with none at work. A failed run
+  whose prompt a later run of the batch ran again is `retried`, not failed
+  (a done run run again is not: a worker loop may give every run the same
+  prompt). Parallelism is the most runs at work at once; each run gets the
+  first worker lane free at its start, which uses exactly that many lanes.
+- **Where they show.** `GET /v1/sessions/{id}/codex-runs` returns the
+  batches; Now's subagent tree draws one *Codex × N · K in parallel* row
+  under the subagent (or at the root for the main thread's). A linked run
+  is left out of the session list — sidebar, Home, Work, every
+  `ListSessionsQuery` — and is still in every cost total, which reads the
+  rollups. Removing either side removes the link, and a removed parent's
+  runs come back as sessions of their own.
+
+**Limits.** Runs read before this version are not linked (their files are
+not read again). A run whose process could not be followed and whose
+parent had no hooks (no Bash call recorded) stays a session of its own. Two
+Claude Code sessions in the same directory both running Bash when a run
+starts are told apart by process only; by Bash the newer command wins. A
+run whose launching script exited before the run was read has been handed
+to the OS's first process, so it links by Bash alone.
+
+**Rules out:** matching the Bash command text (it was `worker.sh`); asking
+the user to tag runs; environment variables passed down (Caprock does not
+start these processes, rule 7); signalling or attaching to any process;
+showing an ETA with fewer than three finished runs.
+
+**Revisit if** Codex records its parent process or a caller id in
+`session_meta`, or Claude Code's hooks report child processes.

@@ -1213,7 +1213,7 @@ the 2nd Brain block in the app's sidebar.
   larger. While it is empty it is a small card with
   **Start building**, which asks in place before anything is read (your own
   `claude`, on this computer, within the daily limit, starting with your
-  last 30 days of sessions; **Turn on** to say yes), and once on it says what it is doing — how many sessions are
+  last 14 days of sessions; **Turn on** to say yes), and once on it says what it is doing — how many sessions are
   waiting, or that it is reading — until the first memories arrive.
 - **Find and tidy.** Search, pick a project or a span; open a memory to edit
   its title and summary, pin it, link it to a topic, jump to the session it
@@ -1225,7 +1225,11 @@ the 2nd Brain block in the app's sidebar.
   keeps those as memories linked back to the moment they were said. Short
   sessions are skipped, reads stop at a daily token limit you choose (100k,
   300k or 1M), and *Build from my last 30 days* shows an estimate of how many
-  sessions and tokens that is before it starts. These reads use your Claude
+  sessions and tokens that is before it starts. Only sessions from the last
+  14 days are read, newest first; older ones are left unread, and the
+  2nd Brain screen counts them in one line with **Read them too** (also a
+  switch in Settings) for reading them as well, within the same daily
+  limit. These reads use your Claude
   plan like any other `claude -p` call; they do not show up as sessions and
   do not run your hooks.
 - **Not everything is worth keeping.** A session a scheduled job starts

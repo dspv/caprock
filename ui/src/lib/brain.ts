@@ -191,14 +191,19 @@ export function useBrainStatus(): { status: BrainStatus | null; reload: () => vo
   return { status, reload }
 }
 
-/** What *Start building* reads first: the past month. */
-export const BACKFILL_DAYS = 30
+/**
+ * What *Start building* reads first: the recent window, the daemon's
+ * brain.RecentWindow (ADR-063, amended 2026-12-01). It was the past month
+ * until the owner chose, on 2026-12-01, to read only fresh sessions and
+ * leave the old ones rather than raise the daily limit.
+ */
+export const BACKFILL_DAYS = 14
 
 /**
- * One click: the yes (PUT /v1/brain/settings {auto: true}), then the past
- * month (POST /v1/brain/backfill {days: 30}). Turning on alone reads only
+ * One click: the yes (PUT /v1/brain/settings {auto: true}), then the recent
+ * window (POST /v1/brain/backfill {days: 14}). Turning on alone reads only
  * sessions that end after it; the line beside the button promises the last
- * 30 days, so the backfill follows at once. Nothing runs before this call.
+ * 14 days, so the backfill follows at once. Nothing runs before this call.
  */
 export async function startBuilding(): Promise<void> {
   await api.brainSettings({ auto: true })
@@ -254,10 +259,38 @@ export function startLine(dailyTokens: number): string {
 export function buildFigures(auto: BrainAutoStatus | undefined, now = Date.now()) {
   const b = auto?.build
   if (!b) return null
-  const reach = auto?.backfill_since && auto.backfill_since <= b.from + 1000
+  // It reaches back by days when a backfill set its start, or when the
+  // recent window did (a start later than the yes).
+  const reach = (auto?.backfill_since && auto.backfill_since <= b.from + 1000) || (auto?.since && b.from > auto.since + 1000)
   const days = reach ? Math.max(1, Math.round((now - b.from) / 86_400_000)) : 0
   const share = b.sessions > 0 ? Math.min(1, b.read / b.sessions) : 1
   return { ...b, days, share }
+}
+
+/**
+ * The quiet line about the sessions older than the recent window, or null
+ * when there are none (ADR-063, amended 2026-12-01). Never a warning: they
+ * are left on purpose, so the line says so and offers them as an opt-in.
+ * Off: *2,310 older sessions not read*, with *Read them too*; on: *Also
+ * reading 2,310 older sessions, newest first*, with *Only recent ones*.
+ */
+export function olderLine(auto: BrainAutoStatus | undefined): { text: string; title: string; action: string; next: boolean } | null {
+  const n = auto?.older ?? 0
+  if (!auto?.on || n <= 0) return null
+  const count = `${n.toLocaleString('en-US')}${auto.older_truncated ? '+' : ''} older session${n === 1 && !auto.older_truncated ? '' : 's'}`
+  const days = auto.window_days ?? BACKFILL_DAYS
+  if (auto.read_older) return {
+    text: `Also reading ${count}, newest first`,
+    title: `After the sessions of the last ${days} days, within the same daily limit`,
+    action: 'Only recent ones',
+    next: false,
+  }
+  return {
+    text: `${count} not read`,
+    title: `Only sessions that ended in the last ${days} days are read. Older ones are left unless you ask for them; they would be read newest first, within the same daily limit.`,
+    action: 'Read them too',
+    next: true,
+  }
 }
 
 /** How many memories have been added since the caller mounted, from the live socket: the orb sends a spark for each. */

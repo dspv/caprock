@@ -991,9 +991,9 @@ describe('ChatView: what you send', () => {
 
 describe('ChatView: a message the agent holds until its turn ends', () => {
   // A daemon from 2026-12-01 on: what it typed in, until the session records it.
-  async function typedDaemon(list: { id: number; text: string; at: string }[]) {
+  async function typedDaemon(list: { id: number; text: string; at: string }[], unrecorded?: { id: number; text: string; at: string }[]) {
     const { api } = await import('@/lib/api')
-    const view = (id: string) => ({ session_id: id, messages: [], waiting: '' as const, typed: list })
+    const view = (id: string) => ({ session_id: id, messages: [], waiting: '' as const, typed: list, ...(unrecorded ? { unrecorded } : {}) })
     const q = vi.spyOn(api, 'queue').mockImplementation(async (id: string) => view(id))
     const s = vi.spyOn(api, 'queueSend').mockImplementation(async (id: string, text: string) => {
       store.inputs.push(text, '\r')
@@ -1032,6 +1032,59 @@ describe('ChatView: a message the agent holds until its turn ends', () => {
       await waitFor(() => expect(document.querySelector('[data-outgoing="queued"]')?.textContent).toContain('and open a PR'))
     } finally {
       restore()
+    }
+  })
+
+  // Claude Code took it into the running turn: the transcript records it as
+  // a queued_command attachment, a turn.user marked queued, and no user line.
+  it('taken in mid-turn: the bubble stays until the queued record shows, then that is the one message, once', async () => {
+    const list: { id: number; text: string; at: string }[] = []
+    const restore = await typedDaemon(list, [])
+    try {
+      store.events = [msg(1, 'refactor the parser'), { ...msg(2, ''), kind: 'tool.pre', tool: 'Bash', payload: { tool_name: 'Bash', tool_input: { command: 'make test' }, tool_use_id: 't1' } } as unknown as Event]
+      render(<ChatView sessionId="s" canType />)
+      await screen.findByText('refactor the parser')
+      fireEvent.change(screen.getByLabelText('Type to the session'), { target: { value: 'also check the logs' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(document.querySelector('[data-outgoing="queued"]')).not.toBeNull())
+      // The daemon settles it by the record before this page sees it: its
+      // list lets it go. The bubble stays (no silent gap) …
+      list.length = 0
+      await act(async () => {
+        live.handle({ type: 'queue', data: { session_id: 's', messages: [], waiting: 'turn', typed: [], unrecorded: [] } })
+        await new Promise((r) => setTimeout(r, 40))
+      })
+      expect(document.querySelector('[data-outgoing]')?.textContent).toContain('also check the logs')
+      // … until the record lands: a hook at the Enter and the attachment,
+      // the same words twice in one turn, read as one message.
+      await deliver([
+        { ...msg(6, 'also check  the logs'), source: 'hook' },
+        { ...msg(7, 'also check the logs'), source: 'transcript', payload: { prompt: 'also check the logs', queued: true } } as unknown as Event,
+      ])
+      await waitFor(() => expect(document.querySelector('[data-outgoing]')).toBeNull())
+      expect(screen.getAllByText(/also check\s+the logs/)).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  it('its turn ended with no record: Sent — not shown in the transcript, with Dismiss, which a reload keeps', async () => {
+    const restore = await typedDaemon([], [{ id: 8, text: 'and bump the version', at: new Date().toISOString() }])
+    try {
+      store.events = [msg(1, 'refactor the parser')]
+      const { unmount } = render(<ChatView sessionId="s" canType />)
+      await waitFor(() => expect(document.querySelector('[data-outgoing="unrecorded"]')?.textContent).toContain('and bump the version'))
+      expect(screen.getByText('Sent — not shown in the transcript')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+      await waitFor(() => expect(document.querySelector('[data-outgoing]')).toBeNull())
+      unmount()
+      render(<ChatView sessionId="s" canType />)
+      await screen.findByText('refactor the parser')
+      await new Promise((r) => setTimeout(r, 40))
+      expect(document.querySelector('[data-outgoing]')).toBeNull()
+    } finally {
+      restore()
+      sessionStorage.clear()
     }
   })
 })

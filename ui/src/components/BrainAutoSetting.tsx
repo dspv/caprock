@@ -68,6 +68,14 @@ export function BrainAutoSetting() {
         options={LIMITS.map((v) => ({ value: String(v), label: limitLabel(v) }))}
         onChange={(v) => save({ daily_tokens: Number(v) })}
       />
+      {auto.window_days !== undefined && (
+        <Toggle
+          checked={!!auto.read_older}
+          onChange={(v) => save({ read_older: v })}
+          label={`Read sessions older than ${auto.window_days} days too`}
+          hint={<>Off, only sessions that ended in the last {auto.window_days} days are read, newest first. On, the older ones follow them, newest first, within the same daily limit.</>}
+        />
+      )}
       <ExcludeFolders folders={auto.exclude ?? []} save={save} />
       <ArrivalsToggle />
       <Figures auto={auto} />
@@ -227,6 +235,7 @@ function Figures({ auto }: { auto: BrainAutoStatus }) {
         <span>
           {auto.running ? 'Reading now. ' : ''}
           {auto.pending > 0 ? `${auto.pending} session${auto.pending === 1 ? '' : 's'} waiting to be read.` : 'Nothing waiting.'}
+          {!auto.read_older && (auto.older ?? 0) > 0 ? ` ${(auto.older ?? 0).toLocaleString('en-US')}${auto.older_truncated ? '+' : ''} older left unread.` : ''}
           {auto.last_wake ? ` Last looked ${fmtAgo(auto.last_wake)}.` : ''}
         </span>
       )}

@@ -1643,6 +1643,43 @@ export interface RepoAgents {
 
 export interface History { range: string; totals: HistoryTotals; tools: ToolCount[]; daily: DailyStat[]; savings: Savings; summary: Summary; tax?: ContextTax }
 
+/** Caprock Teams enrolment as the dashboard sees it (internal/team.View). No secret. */
+export interface TeamView {
+  team: string
+  server: string
+  joined_at: number
+  report: boolean
+  receive: boolean
+  hide_email: boolean
+  hide_branch: boolean
+  hide_dir: boolean
+  exclude: string[]
+  last_sent?: number
+  last_error?: string
+  running: boolean
+  /** Team rules on this computer now, and when they were last taken (unix ms). */
+  rules: number
+  rules_at?: number
+}
+
+export type TeamPatch = Partial<Pick<TeamView, 'report' | 'receive' | 'hide_email' | 'hide_branch' | 'hide_dir' | 'exclude'>>
+
+/** The next report to the Teams server (internal/team.Preview). */
+export interface TeamPreview {
+  summary: {
+    buckets: number
+    sessions: number
+    repos: string[]
+    cost_usd: number
+    first_hour?: number
+    last_hour?: number
+    commits: number
+    loops: number
+    skipped: { personal: number; excluded: number }
+  }
+  pages: unknown[]
+}
+
 export interface Status {
   /** Present when the daemon is reading OpenCode; absent when it is not
    *  installed. This is what tells the UI whether an agent filter has
@@ -1661,6 +1698,9 @@ export interface Status {
   /** The Cursor editor reader (ADR-095): chats read, events stored, chats
    *  Cursor recorded a cost for. Absent without a Cursor database. */
   cursor?: { chats: number; events: number; priced_chats?: number; unpriced?: number; last_poll_ms?: number }
+  /** Caprock Teams (ADR-120): present only on a computer that joined a
+   *  Teams server with `caprock team join`. Absent, nothing of Teams shows. */
+  teams?: TeamView
   version: string
   /** GOOS/GOARCH — what a bug report needs and nobody remembers to include. */
   platform?: string
@@ -2142,8 +2182,18 @@ export interface BrainAutoStatus {
   /** Tokens the reads used in the last 24 hours. */
   spent: number
   running: boolean
-  /** Sessions waiting to be read. */
+  /** Sessions waiting to be read: those that ended in the recent window,
+   *  or every one in reach once `read_older` is on. */
   pending: number
+  /** The recent window in days: only sessions that ended in it are read by
+   *  themselves (ADR-063, amended 2026-12-01). Absent from an older daemon. */
+  window_days?: number
+  /** Whether the unread sessions older than the window are read too. */
+  read_older?: boolean
+  /** Unread sessions in reach that ended before the window (counted to
+   *  10,000, `older_truncated` past that); not a backlog. */
+  older?: number
+  older_truncated?: boolean
   since?: number
   backfill_since?: number
   last_wake?: number
@@ -2379,6 +2429,8 @@ export interface BrainSettings {
   daily_reads?: number
   /** The names backfill on or off. */
   names?: boolean
+  /** Read the sessions older than the recent window too, newest first, within the same daily limit. */
+  read_older?: boolean
 }
 
 /** One name GET /v1/brain/dictation answers: a named entity or a person. */
@@ -3059,6 +3111,8 @@ export const api = {
     const qs = q.toString()
     return get<SubagentsNow>(`/v1/sessions/${encodeURIComponent(id)}/subagents${qs ? `?${qs}` : ''}`)
   },
+  /** The `codex exec` runs the session started, in batches (ADR-121): Now's *Codex × N* rows. */
+  codexRuns: (id: string) => get<CodexRunsNow>(`/v1/sessions/${encodeURIComponent(id)}/codex-runs`),
   /** One subagent opened up: its task, its newest `limit` calls (before a call id), its result and numbers. */
   subagent: (id: string, agent: string, opts: { before?: number; limit?: number } = {}) => {
     const q = new URLSearchParams()
@@ -3124,6 +3178,12 @@ export const api = {
   telegram: () => get<TelegramStatus>('/v1/telegram'),
   /** Checks a token with Telegram (getMe) and stores it only when Telegram knows it. */
   telegramToken: (token: string) => post<TelegramStatus>('/v1/telegram/token', { token }, 'PUT'),
+  /** Caprock Teams (ADR-120). Every route is a 404 until this computer joins. */
+  team: () => get<TeamView>('/v1/team'),
+  saveTeam: (patch: TeamPatch) => post<TeamView>('/v1/team', patch, 'PUT'),
+  teamPreview: () => get<TeamPreview>('/v1/team/preview'),
+  leaveTeam: (keepServerData = false) =>
+    post<{ left: boolean; server_deleted: boolean; server_error?: string }>('/v1/team/leave', { keep_server_data: keepServerData }),
   /** A new one-time code; the first private chat that sends it becomes the bot's only chat. */
   telegramPair: () => post<TelegramStatus>('/v1/telegram/pair', {}),
   telegramCancelPair: () => post<TelegramStatus>('/v1/telegram/pair', {}, 'DELETE'),
@@ -3577,6 +3637,52 @@ export interface SubagentsNow {
   hour?: SubagentHour
 }
 
+/** A `codex exec` run's state: queued is not knowable, a run not yet started has no file (ADR-121). */
+export type CodexRunState = 'running' | 'done' | 'retried' | 'failed'
+
+/** One `codex exec` run of a batch (GET /v1/sessions/{id}/codex-runs). */
+export interface CodexRun {
+  /** The run's own Codex session. */
+  session_id: string
+  /** Unix ms; `ended_at` absent while it runs. */
+  started_at: number
+  ended_at?: number
+  state: CodexRunState
+  tokens: number
+  /** At list price; absent when its model is unknown. */
+  cost_usd?: number
+  /** The worker track it ran on, from 0. */
+  lane: number
+  linked_by: 'process' | 'bash'
+}
+
+/** A session's consecutive `codex exec` runs from one directory, under one agent. */
+export interface CodexBatch {
+  /** Its first run's session id. */
+  id: string
+  /** The subagent that started it; absent for the main thread. */
+  agent_id?: string
+  cwd: string
+  started_at: number
+  /** Absent while any runs. */
+  ended_at?: number
+  runs: CodexRun[]
+  count: number
+  done: number
+  running: number
+  failed: number
+  retried: number
+  /** The most runs at work at once. */
+  parallel: number
+  tokens: number
+  /** Absent when any run's cost is unknown. */
+  cost_usd?: number
+}
+
+export interface CodexRunsNow {
+  batches: CodexBatch[]
+}
+
 /** How many subagents worked in each minute of the last hour, oldest first. */
 export interface SubagentHour {
   /** The first minute's start, unix ms; the last minute is the one now is in. */
@@ -3679,6 +3785,10 @@ export interface QueueView {
    *  yet (2026-12-01): held by Claude Code until its turn ends. Absent from
    *  an older daemon, which keeps no such list. */
   typed?: TypedMessage[] | null
+  /** What Caprock typed in whose turn ended with no recorded prompt carrying
+   *  it: sent, not shown in the transcript. Absent from a daemon older than
+   *  this list. */
+  unrecorded?: TypedMessage[] | null
 }
 
 /** A message typed into a session's prompt, not yet recorded by it. */

@@ -24,10 +24,16 @@
  *   read that did not finish → why, in plain words (lib/brain
  *   brainFailureReason), and that Caprock tries it again by itself; the raw
  *   error only in the sentence's tooltip.
+ * - **The older sessions** — the counts above are the sessions that ended in
+ *   the recent window (14 days, ADR-063 amended 2026-12-01); the unread ones
+ *   before it are one quiet line, never a backlog or a warning: *2,310 older
+ *   sessions not read · Read them too* (newest first, within the same daily
+ *   limit, remembered as the `read_older` setting), or *Also reading … ·
+ *   Only recent ones* once asked for (lib/brain olderLine).
  */
 import { useState, type ReactNode } from 'react'
 import { api, errText, type BrainAutoStatus } from '@/lib/api'
-import { BRAIN_STEPS, brainFailureText, brainRunOutcome, brainState, buildFigures, clockOrDay, isBuilding, readerFound, readerProblem, readsLimitReached, tokensShort } from '@/lib/brain'
+import { BRAIN_STEPS, brainFailureText, brainRunOutcome, brainState, buildFigures, clockOrDay, isBuilding, olderLine, readerFound, readerProblem, readsLimitReached, tokensShort } from '@/lib/brain'
 import { fmtAgo, fmtUSD } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { agentName } from '@/components/Characters'
@@ -101,6 +107,34 @@ function Problem({ auto, onChanged }: { auto: BrainAutoStatus; onChanged: () => 
   )
 }
 
+/** The older sessions, quietly: how many are left, and the opt-in to read them too (or back to only recent ones). */
+export function OlderLine({ auto, onChanged, owner = true }: { auto: BrainAutoStatus; onChanged: () => void; owner?: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const line = olderLine(auto)
+  if (!line) return null
+  const flip = () => {
+    setErr('')
+    setBusy(true)
+    api.brainSettings({ read_older: line.next }).then(
+      () => { setBusy(false); onChanged() },
+      (e: unknown) => { setBusy(false); setErr(errText(e)) },
+    )
+  }
+  return (
+    <p className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12.5px] text-fg-muted" data-brain-older={auto.read_older ? 'on' : 'off'}>
+      <span title={line.title} data-brain-older-text>{line.text}</span>
+      {owner && (
+        <button type="button" disabled={busy} onClick={flip} data-brain-older-action
+          className="rounded-[6px] px-1 text-fg-muted underline decoration-dotted underline-offset-2 hover:text-fg disabled:opacity-50">
+          {line.action}
+        </button>
+      )}
+      {err && <span className="w-full text-danger">{err}</span>}
+    </p>
+  )
+}
+
 function Fact({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
   return (
     <div className="grid min-w-0 gap-0" title={title}>
@@ -158,6 +192,7 @@ export function BrainStrip({ auto, memories, onChanged, owner = true }: { auto: 
       {pct !== null && <Bar share={pct / 100} label="Build progress" />}
 
       <Problem auto={auto} onChanged={onChanged} />
+      <OlderLine auto={auto} onChanged={onChanged} owner={owner} />
 
       {open && (
         <div id="brain-status-details" className="grid gap-3 rounded-[10px] border border-border bg-panel px-3.5 py-3" data-brain-details>

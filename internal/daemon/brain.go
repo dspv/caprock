@@ -118,12 +118,18 @@ func (b *brainAdapter) Configure(_ context.Context, set api.BrainSettings) error
 		v := *set.Names
 		c.Names = &v
 	}
+	olderOn := false
+	if set.ReadOlder != nil {
+		olderOn = *set.ReadOlder && !c.ReadOlderOn()
+		v := *set.ReadOlder
+		c.ReadOlder = &v
+	}
 	cfg := d.opt.Config
 	d.cfgMu.Unlock()
 	if err := config.Save(d.opt.DataDir, cfg); err != nil {
 		return err
 	}
-	if turnedOn {
+	if turnedOn || olderOn {
 		b.eng.Kick()
 	}
 	return nil
@@ -152,7 +158,14 @@ func (b *brainAdapter) Backfill(_ context.Context, days int) error {
 		d.cfgMu.Unlock()
 		return api.ErrBrainAutoOff
 	}
-	c.BackfillSince = time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
+	reach := time.Duration(days) * 24 * time.Hour
+	c.BackfillSince = time.Now().Add(-reach).UnixMilli()
+	// Asking, after an estimate, for more days than the recent window is
+	// asking for the older sessions too: remembered, as Read them too is.
+	if reach > brain.RecentWindow {
+		on := true
+		c.ReadOlder = &on
+	}
 	cfg := d.opt.Config
 	d.cfgMu.Unlock()
 	if err := config.Save(d.opt.DataDir, cfg); err != nil {

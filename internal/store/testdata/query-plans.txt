@@ -610,7 +610,7 @@ SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'even
     SCALAR SUBQUERY 1
         SCAN sqlite_master
 
-## store.(*Store).compactCeiling
+## store.(*Store).compactCeiling, team.Build
 SELECT MAX(id) FROM events
     SEARCH events
 
@@ -661,6 +661,9 @@ INSERT INTO queued_messages (session_id, text, created_at, updated_at, via) VALU
 
 ## store.AddStats
 INSERT INTO session_stats(session_id, turns, tool_calls, files_touched, tokens_in, tokens_out, cache_read, cache_write, cost_usd) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET turns = session_stats.turns + excluded.turns, tool_calls = session_stats.tool_calls + excluded.tool_calls, files_touched = session_stats.files_touched + excluded.files_touched, tokens_in = session_stats.tokens_in + excluded.tokens_in, tokens_out = session_stats.tokens_out + excluded.tokens_out, cache_read = session_stats.cache_read + excluded.cache_read, cache_write = session_stats.cache_write + excluded.cache_write, cost_usd = session_stats.cost_usd + excluded.cost_usd
+
+## store.AddTyped
+INSERT INTO typed_messages (session_id, text, typed_at) VALUES (?, ?, ?)
 
 ## store.AdvanceBrainGap
 UPDATE brain_gaps SET cursor = ?, reads_done = reads_done + 1, attempts = 0, error = '', status = CASE WHEN ? >= to_event_id THEN 'done' ELSE status END, reads_total = CASE WHEN ? >= to_event_id THEN reads_done + 1 ELSE reads_total END, updated_at = ? WHERE id = ?
@@ -724,8 +727,8 @@ SELECT COUNT(*) FROM (SELECT 1 FROM brain_runs a WHERE a.session_id = ? AND a.st
 SELECT COUNT(DISTINCT session_id) FROM brain_runs WHERE status = 'skipped' AND error = ? AND finished_at >= ?
     SCAN brain_runs USING INDEX idx_brain_runs_session
 
-## store.BrainCandidates
-SELECT session_id, project, cwd, repo_root, last_event_at, cursor, max_id, ended FROM ( SELECT s.session_id, COALESCE(s.project, '') AS project, COALESCE(s.cwd, '') AS cwd, COALESCE(s.repo_root, '') AS repo_root, COALESCE(s.last_event_at, 0) AS last_event_at, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.status != 'failed' AND r.gap_id IS NULL AND r.held = 0), 0) AS cursor, COALESCE((SELECT MAX(e.id) FROM events e WHERE e.sid = s.sid), 0) AS max_id, s.status = 'ended' AS ended, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.held = 1), 0) AS held FROM sessions s WHERE COALESCE(s.last_event_at, 0) >= ? AND (s.status = 'ended' OR COALESCE(s.last_event_at, 0) < ?) AND NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = s.session_id AND a.status = 'skipped' AND (a.error = 'automation' OR a.error LIKE 'root or home:%')) ) WHERE max_id > cursor AND (ended OR max_id > held) ORDER BY last_event_at DESC LIMIT ?
+## store.BrainCandidatesBefore
+SELECT session_id, project, cwd, repo_root, last_event_at, cursor, max_id, ended FROM ( SELECT s.session_id, COALESCE(s.project, '') AS project, COALESCE(s.cwd, '') AS cwd, COALESCE(s.repo_root, '') AS repo_root, COALESCE(s.last_event_at, 0) AS last_event_at, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.status != 'failed' AND r.gap_id IS NULL AND r.held = 0), 0) AS cursor, COALESCE((SELECT MAX(e.id) FROM events e WHERE e.sid = s.sid), 0) AS max_id, s.status = 'ended' AS ended, COALESCE((SELECT MAX(r.through_event_id) FROM brain_runs r WHERE r.session_id = s.session_id AND r.held = 1), 0) AS held FROM sessions s WHERE COALESCE(s.last_event_at, 0) >= ? AND COALESCE(s.last_event_at, 0) < ? AND (s.status = 'ended' OR COALESCE(s.last_event_at, 0) < ?) AND NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = s.session_id AND a.status = 'skipped' AND (a.error = 'automation' OR a.error LIKE 'root or home:%')) ) WHERE max_id > cursor AND (ended OR max_id > held) ORDER BY last_event_at DESC LIMIT ?
     SCAN s
     CORRELATED SCALAR SUBQUERY 4
         SEARCH a USING INDEX idx_brain_runs_session (session_id=?)
@@ -1151,6 +1154,16 @@ INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, 1,
 ## store.ClaimBrainEdges
 INSERT INTO brain_vault_edges (vault_id, src, dst, kind, pre) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
 
+## store.ClaudeSessionAtPID
+SELECT session_id FROM sessions WHERE pid = ? AND agent = 'claude' AND status <> ? AND COALESCE(started_at, 0) <= ? ORDER BY started_at DESC LIMIT 1
+    SEARCH sessions USING INDEX idx_sessions_agent (agent=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+## store.ClaudeSessionsAround
+SELECT session_id, COALESCE(cwd, '') FROM sessions WHERE agent = 'claude' AND COALESCE(started_at, 0) <= ? AND COALESCE(cwd, '') <> '' AND (status <> ? OR COALESCE(last_event_at, 0) >= ?) ORDER BY started_at DESC LIMIT 50
+    SEARCH sessions USING INDEX idx_sessions_agent (agent=?)
+    USE TEMP B-TREE FOR ORDER BY
+
 ## store.ClaudeTokensSince
 SELECT COALESCE(SUM(COALESCE(tokens_in,0)+COALESCE(tokens_out,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)), 0) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 AND sid IN (SELECT sid FROM sessions WHERE COALESCE(agent,'claude') = 'claude')
     SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
@@ -1202,6 +1215,17 @@ DELETE FROM telegram_outbox
 ## store.CloseTaskAssignments
 UPDATE task_assignments SET to_ts = ? WHERE task_id = ? AND to_ts IS NULL
     SEARCH task_assignments USING INDEX sqlite_autoindex_task_assignments_1 (task_id=?)
+
+## store.CodexRunParent
+SELECT parent FROM codex_exec_runs WHERE session_id = ?
+    SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)
+
+## store.CodexRunsOf
+SELECT r.session_id, r.parent, r.parent_agent, r.linked_by, r.cwd, r.prompt_hash, r.started_at, r.last_at, r.ended_at, r.outcome, r.pid, r.pid_start, COALESCE(st.tokens_in, 0) + COALESCE(st.tokens_out, 0) + COALESCE(st.cache_read, 0) + COALESCE(st.cache_write, 0), COALESCE(st.cost_usd, 0), COALESCE(s.model, '') FROM codex_exec_runs r LEFT JOIN session_stats st ON st.session_id = r.session_id LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.parent = ? AND r.started_at >= ? ORDER BY r.started_at, r.session_id
+    SEARCH r USING INDEX idx_codex_exec_runs_parent (parent=? AND started_at>?)
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY
 
 ## store.CompactionStatsToInit
 SELECT event_id FROM compaction_stats WHERE pricing_version != ? ORDER BY at, event_id
@@ -1280,11 +1304,7 @@ SELECT COUNT(*) FROM saved_prompts
     SCAN saved_prompts USING COVERING INDEX idx_saved_prompts_project
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions
-    SCAN sessions USING COVERING INDEX sqlite_autoindex_sessions_1
-
-## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')))
+SELECT COUNT(*) FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions
     LIST SUBQUERY 1
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
@@ -1292,36 +1312,48 @@ SELECT COUNT(*) FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR 
     LIST SUBQUERY 2
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')))
+SELECT COUNT(*) FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions
     LIST SUBQUERY 1
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE chat = 0
+SELECT COUNT(*) FROM sessions WHERE chat = 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at = 0
-    SCAN sessions USING INDEX idx_sessions_chat
-
-## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')))
+SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions USING INDEX idx_sessions_chat
     LIST SUBQUERY 1
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at > 0
+SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at = 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions USING INDEX idx_sessions_chat
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountSessionsQuery
-SELECT COUNT(*) FROM sessions WHERE status != 'ended'
+SELECT COUNT(*) FROM sessions WHERE chat = 1 AND archived_at > 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
+    SCAN sessions USING INDEX idx_sessions_chat
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
+
+## store.CountSessionsQuery
+SELECT COUNT(*) FROM sessions WHERE session_id NOT IN (SELECT session_id FROM codex_exec_runs)
+    SCAN sessions USING COVERING INDEX sqlite_autoindex_sessions_1
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
+
+## store.CountSessionsQuery
+SELECT COUNT(*) FROM sessions WHERE status != 'ended' AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
     SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
 
 ## store.CountTelegramOutbox
 SELECT COUNT(*) FROM telegram_outbox
@@ -1417,9 +1449,21 @@ DELETE FROM queued_messages WHERE session_id = ? AND id = ?
 DELETE FROM saved_prompts WHERE id = ?
     SEARCH saved_prompts USING INTEGER PRIMARY KEY (rowid=?)
 
+## store.DeleteSessionTyped
+DELETE FROM typed_messages WHERE session_id = ?
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)
+
 ## store.DeleteTelegramOutbox
 DELETE FROM telegram_outbox WHERE id = ?
     SEARCH telegram_outbox USING INDEX sqlite_autoindex_telegram_outbox_1 (id=?)
+
+## store.DeleteTyped
+DELETE FROM typed_messages WHERE session_id = ? AND id IN (?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.DeleteTyped
+DELETE FROM typed_messages WHERE session_id = ? AND id IN (?, ?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.DismissBrainConflict
 UPDATE brain_conflicts SET state = 'dismissed', note = ?, closed_at = ? WHERE id = ?
@@ -1889,6 +1933,9 @@ INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?,
 UPDATE brain_vault_edges SET pre = 1 WHERE src = ? AND dst = ? AND kind = ?
     SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=? AND dst=? AND kind=?)
 
+## store.LinkCodexRun
+INSERT INTO codex_exec_runs(session_id, parent, parent_agent, linked_by, cwd, prompt_hash, started_at, last_at, ended_at, outcome, pid, pid_start, linked_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO NOTHING
+
 ## store.LinkToolCall
 UPDATE events SET msg_id = ? WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key = ? AND kind = ? AND msg_id IS NULL
     SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
@@ -1975,21 +2022,15 @@ SELECT s.id, s.kind, s.name, s.text, COALESCE(s.project_id, 0), COALESCE(p.root,
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsInDir
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE COALESCE(repo_root,'') = ? OR (COALESCE(repo_root,'') = '' AND COALESCE(cwd,'') = ?) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE (COALESCE(repo_root,'') = ? OR (COALESCE(repo_root,'') = '' AND COALESCE(cwd,'') = ?)) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
-    SCAN sessions
-    CORRELATED SCALAR SUBQUERY 1
-        SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
-    USE TEMP B-TREE FOR ORDER BY
-
-## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions
     LIST SUBQUERY 2
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
@@ -1997,29 +2038,32 @@ SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), C
     LIST SUBQUERY 3
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions
     LIST SUBQUERY 2
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 0 ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\')) OR (COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions USING INDEX idx_sessions_chat
     LIST SUBQUERY 2
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
@@ -2027,37 +2071,50 @@ SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), C
     LIST SUBQUERY 3
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 AND ((COALESCE(project,'') LIKE ? ESCAPE '\' OR COALESCE(cwd,'') LIKE ? ESCAPE '\' OR COALESCE(git_branch,'') LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\' OR prompt LIKE ? ESCAPE '\' OR session_id LIKE ? ESCAPE '\' OR sid IN (SELECT sid FROM events WHERE kind = 'turn.user' AND payload LIKE ? ESCAPE '\'))) AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions USING INDEX idx_sessions_chat
     LIST SUBQUERY 2
         SEARCH events USING INDEX idx_events_kind_id (kind=?)
         CREATE BLOOM FILTER
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at = 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions USING INDEX idx_sessions_chat
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at > 0 ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE chat = 1 AND archived_at > 0 AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions USING INDEX idx_sessions_chat
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.ListSessionsQuery
-SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE status != 'ended' ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
     SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+## store.ListSessionsQuery
+SELECT session_id, COALESCE(cwd,''), COALESCE(project,''), COALESCE(model,''), COALESCE(started_at,0), COALESCE(last_event_at,0), status, COALESCE(transcript_path,''), has_hooks, has_transcript, COALESCE(git_branch,''), COALESCE(version,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(owned,0), COALESCE(worktree,''), COALESCE(spawn_command,''), COALESCE(pid,0), exit_code, COALESCE(agent,'claude'), COALESCE(title,''), COALESCE(prompt,''), COALESCE(worked_at,0), COALESCE(parent_session,''), COALESCE(native_id,''), COALESCE(relay_from,''), COALESCE(subscription,''), COALESCE(sessions.name,''), COALESCE(sessions.chat,0), COALESCE(sessions.archived_at,0), COALESCE(sessions.subagent_model,''), COALESCE(sessions.idle_ended_at,0), COALESCE(sessions.idle_ended_after,0), COALESCE(sessions.effort,''), COALESCE(sessions.limit_hit_at,0), COALESCE(sessions.limit_resets_at,0), COALESCE(sessions.limit_window,''), COALESCE(sessions.api_error_at,0), COALESCE(sessions.api_error,''), COALESCE(sessions.api_error_retry,0), COALESCE(sessions.api_resume_tries,0), COALESCE(sessions.api_resume_at,0), COALESCE(sessions.api_resume_for,0), COALESCE(sessions.api_resume_state,''), COALESCE((SELECT a.group_id || ' ' || a.n || ' ' || a.total FROM attempts a WHERE a.session_id = sessions.session_id), '') FROM sessions WHERE status != 'ended' AND session_id NOT IN (SELECT session_id FROM codex_exec_runs) ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?
+    SCAN sessions
+    USING INDEX sqlite_autoindex_codex_exec_runs_1 FOR IN-OPERATOR
     CORRELATED SCALAR SUBQUERY 1
         SEARCH a USING INDEX sqlite_autoindex_attempts_1 (session_id=?)
     USE TEMP B-TREE FOR ORDER BY
@@ -2071,6 +2128,10 @@ SELECT id, person, person_name, goal, started_by, state, hold, ended_by, brief, 
 SELECT id, COALESCE(title,''), status, COALESCE(assignee,''), COALESCE(budget_usd,0), verify_rounds, cost_usd, created_at, updated_at FROM tasks ORDER BY created_at ASC
     SCAN tasks
     USE TEMP B-TREE FOR ORDER BY
+
+## store.ListTyped
+SELECT id, session_id, text, typed_at, unrecorded_at FROM typed_messages WHERE session_id = ? ORDER BY id
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)
 
 ## store.LoadBrainEntityIndex
 SELECT n.id, n.kind, n.title, n.summary, n.entity_type, n.keywords, n.project FROM brain_nodes n WHERE n.kind IN ('topic','person','project')
@@ -2130,6 +2191,10 @@ DELETE FROM talk_outbox WHERE talk = ? AND seq = ?
 ## store.MarkTalkDelivered
 UPDATE talk_envelopes SET delivered_at = ? WHERE talk = ? AND side = 'me' AND seq = ?
     SEARCH talk_envelopes USING INDEX sqlite_autoindex_talk_envelopes_1 (talk=? AND side=? AND seq=?)
+
+## store.MarkTypedUnrecorded
+UPDATE typed_messages SET unrecorded_at = ? WHERE session_id = ? AND unrecorded_at = 0 AND id IN (?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.MarkUndelivered
 UPDATE queued_messages SET undelivered_at = ? WHERE session_id = ? AND undelivered_at = 0
@@ -2262,6 +2327,10 @@ DELETE FROM session_files WHERE last_ts < ?
 ## store.PrunePendingPermissions
 SELECT DISTINCT session_id FROM pending_permissions
     SCAN pending_permissions USING COVERING INDEX sqlite_autoindex_pending_permissions_1
+
+## store.PruneTyped
+DELETE FROM typed_messages WHERE typed_at < ?
+    SCAN typed_messages
 
 ## store.PruneUndelivered
 DELETE FROM queued_messages WHERE undelivered_at > 0 AND undelivered_at < ?
@@ -2623,6 +2692,14 @@ UPDATE brain_nodes SET vault_id = ( SELECT v.vault_id FROM brain_vault_edges v W
                 SEARCH v USING INDEX idx_brain_vault_edges_edge (src=?)
 
 ## store.RemoveSession
+DELETE FROM codex_exec_runs WHERE session_id = ?1 OR parent = ?1
+    MULTI-INDEX OR
+        INDEX 1
+            SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)
+        INDEX 2
+            SEARCH codex_exec_runs USING INDEX idx_codex_exec_runs_parent (parent=?)
+
+## store.RemoveSession
 DELETE FROM compaction_stats WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?)
     SEARCH compaction_stats USING COVERING INDEX idx_compaction_stats_sid (sid=?)
     SCALAR SUBQUERY 1
@@ -2713,6 +2790,12 @@ SELECT session_id, to_target, return_at FROM limit_returns ORDER BY return_at
 SELECT session_id, COALESCE(agent,'claude') FROM sessions WHERE COALESCE(worked_at,0) >= ? AND (status != 'ended' OR (last_event_at >= ? AND last_event_at <= ?)) ORDER BY worked_at DESC
     SCAN sessions
     USE TEMP B-TREE FOR ORDER BY
+
+## store.RunningBashAt
+SELECT e.ts, e.kind, COALESCE(e.agent_id, ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_use_id'), ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_response.backgroundTaskId'), '') FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.ts <= ? AND e.source = 'hook' AND e.kind IN ('tool.pre', 'tool.post') AND e.tool = 'Bash' ORDER BY e.ts, e.id
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
 
 ## store.SaveCompactionStat
 UPDATE compaction_stats SET model = ?, post_tokens = ?, warm = ?, est_cost_usd = ?, turns_after = ?, est_saved_usd = ?, counted_ts = ?, counted_id = ?, cost_stale = ?, pricing_version = ?, updated_at = ? WHERE event_id = ?
@@ -3267,6 +3350,10 @@ SELECT 1 FROM events INDEXED BY idx_events_turn_msg WHERE kind = 'turn.assistant
     SCALAR SUBQUERY 1
         SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
 
+## store.TypedSessions
+SELECT DISTINCT session_id FROM typed_messages ORDER BY session_id
+    SCAN typed_messages USING COVERING INDEX idx_typed_messages_session
+
 ## store.UnlinkBrain
 DELETE FROM brain_edges WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)
     MULTI-INDEX OR
@@ -3291,6 +3378,10 @@ UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, p
 ## store.UpdateBrainVaultNote
 UPDATE brain_vault_notes SET node_id = ?, title = ?, aliases = ?, keys = ?, links = ?, tags = ?, project = ?, excerpt = ?, mtime = ?, size = ? WHERE id = ?
     SEARCH brain_vault_notes USING INTEGER PRIMARY KEY (rowid=?)
+
+## store.UpdateCodexRun
+UPDATE codex_exec_runs SET last_at = MAX(last_at, ?), ended_at = ?, outcome = ?, prompt_hash = CASE WHEN ? <> '' THEN ? ELSE prompt_hash END WHERE session_id = ?
+    SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)
 
 ## store.UpdateProject
 UPDATE projects SET defaults = ? WHERE id = ?
@@ -3613,6 +3704,12 @@ SELECT f.agent_id, COALESCE(f.agent_desc, '') FROM tool_fields f INDEXED BY idx_
 ## store.endMove
 DELETE FROM meta WHERE k IN ('events_move_total', 'events_moved')
     SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+
+## store.endedTasks
+SELECT json_extract(e.payload, '$.prompt') FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.ts < ? AND e.kind = 'turn.user' AND CASE WHEN json_valid(e.payload) THEN ltrim(json_extract(e.payload, '$.prompt')) END LIKE '<task-notification%'
+    SEARCH e USING INDEX idx_events_user_turn (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
 
 ## store.eventBreakdown
 SELECT sid, kind, ts, COALESCE(octet_length(payload), 0), CASE WHEN typeof(payload) = 'blob' THEN substr(payload, 1, ?) END FROM events
@@ -4148,6 +4245,11 @@ SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COAL
     SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 ## store.scanLoopSeries
+SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''), CASE WHEN COALESCE(e.agent_id,'') != '' THEN e.agent_id WHEN instr((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'"sidechain":true') > 0 THEN 'sidechain' ELSE '' END, COALESCE(CASE WHEN json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) THEN (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input' END, '') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid = 1 AND COALESCE(e.tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+
+## store.scanLoopSeries
 SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''), CASE WHEN COALESCE(e.agent_id,'') != '' THEN e.agent_id WHEN instr((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'"sidechain":true') > 0 THEN 'sidechain' ELSE '' END, COALESCE(CASE WHEN json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) THEN (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input' END, '') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) AND COALESCE(e.tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
     SEARCH e USING INDEX idx_events_tool_dist (kind=? AND ts>? AND ts<?)
     LIST SUBQUERY 1
@@ -4492,3 +4594,23 @@ SELECT COUNT(*) FROM events INDEXED BY idx_events_kind_ts WHERE kind = ? AND ts 
 ## store.weekSpans
 SELECT ts FROM events INDEXED BY idx_events_kind_ts WHERE kind = ? AND ts >= ? AND ts < ? ORDER BY ts LIMIT 1 OFFSET ?
     SEARCH events USING COVERING INDEX idx_events_kind_ts (kind=? AND ts>? AND ts<?)
+
+## team.Build
+SELECT DISTINCT sid, ts / 3600000 FROM events WHERE id > ? AND id <= ? AND kind = 'turn.assistant' AND internal = 0 AND ts >= ?
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR DISTINCT
+
+## team.Build
+SELECT sid, ts / 3600000 AS h, COALESCE(model, ''), COUNT(*), COALESCE(SUM(tokens_in), 0), COALESCE(SUM(tokens_out), 0), COALESCE(SUM(cache_read), 0), COALESCE(SUM(cache_write), 0), COALESCE(SUM(cost_usd), 0), SUM(CASE WHEN cost_usd IS NULL AND COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0) > 0 THEN 1 ELSE 0 END) FROM events WHERE kind = 'turn.assistant' AND internal = 0 AND ts >= ? AND ts < ? GROUP BY sid, h, model
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    USE TEMP B-TREE FOR GROUP BY
+
+## team.folderLabels
+SELECT dir, label FROM folder_labels
+    SCAN folder_labels
+
+## team.loadSession
+SELECT s.session_id, s.agent, s.cwd, s.repo_root, s.git_branch, s.started_at, s.last_event_at, (SELECT p.remote_url FROM projects p WHERE p.root = s.repo_root AND s.repo_root <> '' LIMIT 1) FROM sessions s WHERE s.sid = ?
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH p USING INDEX sqlite_autoindex_projects_1 (root=?)
