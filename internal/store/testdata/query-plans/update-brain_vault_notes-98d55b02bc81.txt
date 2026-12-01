@@ -1,0 +1,3 @@
+-- callers: store.ScrubBrainSecrets
+UPDATE brain_vault_notes SET excerpt = ? WHERE id = ?
+    SEARCH brain_vault_notes USING INTEGER PRIMARY KEY (rowid=?)

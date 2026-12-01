@@ -1,0 +1,8 @@
+-- callers: store.ContextOverhead
+WITH first AS ( SELECT (SELECT e.id FROM events e INDEXED BY idx_events_session_id WHERE e.sid = s.sid AND e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND COALESCE(e.tokens_in,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0) > 0 ORDER BY e.id LIMIT 1) AS id FROM sessions s WHERE s.agent = 'claude' AND s.started_at >= ? AND s.chat = 0) SELECT COALESCE(e.model,''), COALESCE(e.tokens_in,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0), COALESCE((SELECT LENGTH(CAST(json_extract(u.payload,'$.prompt') AS BLOB)) FROM events u INDEXED BY idx_events_session_id WHERE u.sid = e.sid AND u.id < e.id AND u.kind = 'turn.user' ORDER BY u.id LIMIT 1),0) FROM first f JOIN events e ON e.id = f.id
+    SEARCH s USING INDEX idx_sessions_agent (agent=?)
+    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH e USING INDEX idx_events_session_id (sid=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH u USING INDEX idx_events_session_id (sid=? AND id<?)

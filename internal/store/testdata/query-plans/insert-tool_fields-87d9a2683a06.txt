@@ -1,0 +1,2 @@
+-- callers: store.putToolFields
+INSERT INTO tool_fields(event_id, drill_key, drill_by, is_error, agent_id, agent_desc) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET drill_key = excluded.drill_key, drill_by = excluded.drill_by, is_error = excluded.is_error, agent_id = excluded.agent_id, agent_desc = excluded.agent_desc

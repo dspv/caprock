@@ -1,0 +1,3 @@
+-- callers: rollup.(*Recorder).RebuildCodexDaily.func1
+UPDATE daily_stats SET tokens_total = ?, cost_usd = ? WHERE day = ? AND project = ? AND model = ? AND (tokens_total != ? OR abs(cost_usd - ?) > 1e-9)
+    SEARCH daily_stats USING INDEX sqlite_autoindex_daily_stats_1 (day=? AND project=? AND model=?)

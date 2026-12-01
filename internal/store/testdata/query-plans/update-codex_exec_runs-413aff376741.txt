@@ -1,0 +1,3 @@
+-- callers: store.UpdateCodexRun
+UPDATE codex_exec_runs SET last_at = MAX(last_at, ?), ended_at = ?, outcome = ?, prompt_hash = CASE WHEN ? <> '' THEN ? ELSE prompt_hash END WHERE session_id = ?
+    SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)

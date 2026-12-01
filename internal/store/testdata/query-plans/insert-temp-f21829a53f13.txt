@@ -1,0 +1,3 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+INSERT INTO temp.events_moving SELECT * FROM events_legacy WHERE id >= ?
+    SEARCH events_legacy USING INTEGER PRIMARY KEY (rowid>?)

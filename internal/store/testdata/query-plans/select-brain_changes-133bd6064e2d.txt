@@ -1,0 +1,5 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+SELECT n.id, COALESCE((SELECT MAX(c.at) FROM brain_changes c WHERE c.node_id = n.id AND c.deleted = 0), 0) FROM brain_nodes n WHERE n.uid = ? AND n.uid != ''
+    SEARCH n USING COVERING INDEX idx_brain_nodes_uid (uid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH c USING INDEX idx_brain_changes_node (node_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.GetBrainVault
+SELECT id, name, path, agents, notes, scanned_at, scan_ms, error, created_at FROM brain_vaults WHERE id = ?
+    SEARCH brain_vaults USING INTEGER PRIMARY KEY (rowid=?)

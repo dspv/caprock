@@ -1,0 +1,5 @@
+-- callers: store.fillSubagent
+SELECT kind FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND agent_id = ? ORDER BY ts DESC, id DESC LIMIT 1
+    SEARCH events USING INDEX idx_events_agent (sid=? AND agent_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

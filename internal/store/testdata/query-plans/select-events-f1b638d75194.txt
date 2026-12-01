@@ -1,0 +1,5 @@
+-- callers: store.RunningBashAt
+SELECT e.ts, e.kind, COALESCE(e.agent_id, ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_use_id'), ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_response.backgroundTaskId'), '') FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.ts <= ? AND e.source = 'hook' AND e.kind IN ('tool.pre', 'tool.post') AND e.tool = 'Bash' ORDER BY e.ts, e.id
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

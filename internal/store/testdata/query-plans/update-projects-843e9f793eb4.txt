@@ -1,0 +1,3 @@
+-- callers: store.InsertProject
+UPDATE projects SET archived_at = NULL WHERE root = ?
+    SEARCH projects USING INDEX sqlite_autoindex_projects_1 (root=?)

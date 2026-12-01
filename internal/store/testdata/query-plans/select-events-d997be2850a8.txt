@@ -1,0 +1,3 @@
+-- callers: store.eventBreakdown
+SELECT sid, kind, ts, COALESCE(octet_length(payload), 0), CASE WHEN typeof(payload) = 'blob' THEN substr(payload, 1, ?) END FROM events
+    SCAN events

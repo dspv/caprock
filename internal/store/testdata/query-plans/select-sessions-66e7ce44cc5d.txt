@@ -1,0 +1,4 @@
+-- callers: store.SessionUsageCount
+SELECT COALESCE(SUM(substr(e.key,1,9) IN ('cu-usage:','hm-usage:')),0), COALESCE(SUM(CASE WHEN e.source = 'cursor' AND e.cost_usd IS NOT NULL AND json_valid(e.payload) THEN json_extract(e.payload,'$.requests') END),0) FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid WHERE s.session_id = ? AND s.agent IN ('cursor','hermes') AND e.kind = 'turn.assistant'
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH e USING INDEX idx_events_session_ts (sid=?)

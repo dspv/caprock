@@ -1,0 +1,3 @@
+-- callers: store.AttributeTaskCost
+UPDATE tasks SET cost_usd = ? WHERE id = ?
+    SEARCH tasks USING INDEX sqlite_autoindex_tasks_1 (id=?)

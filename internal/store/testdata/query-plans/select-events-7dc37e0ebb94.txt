@@ -1,0 +1,4 @@
+-- callers: store.EventsMark.MovedSince
+SELECT DISTINCT sid FROM events NOT INDEXED WHERE id > ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid>?)
+    USE TEMP B-TREE FOR DISTINCT

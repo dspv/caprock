@@ -1,0 +1,2 @@
+-- callers: store.SeedProject
+INSERT INTO projects(root, name, kind, source, remote_url, default_branch, added_at, defaults) VALUES (?, ?, ?, ?, ?, ?, ?, '{}') ON CONFLICT(root) DO NOTHING

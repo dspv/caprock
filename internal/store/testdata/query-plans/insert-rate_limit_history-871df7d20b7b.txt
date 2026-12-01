@@ -1,0 +1,2 @@
+-- callers: store.RecordRateLimit, store.ReplaceRateLimits
+INSERT INTO rate_limit_history(ts, window, used_percentage, resets_at) VALUES(?, ?, ?, ?)

@@ -1,0 +1,2 @@
+-- callers: store.InsertBrainInjection
+INSERT INTO brain_injections (session_id, ts, kind, node_ids, terms, runes, ms) VALUES (?, ?, ?, ?, ?, ?, ?)

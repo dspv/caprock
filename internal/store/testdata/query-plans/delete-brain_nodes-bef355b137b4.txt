@@ -1,0 +1,14 @@
+-- callers: store.CleanBrainVaultEntities
+DELETE FROM brain_nodes WHERE vault_id = ? AND kind IN ('topic','person','project') AND pinned = 0 AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id) AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)
+    SEARCH brain_nodes USING INDEX idx_brain_nodes_vault (vault_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH e USING PRIMARY KEY (src=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)

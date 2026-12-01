@@ -1,0 +1,3 @@
+-- callers: store.handoffFirstEdit
+SELECT COUNT(*) FROM events WHERE sid = ? AND kind = 'tool.pre' AND ts < ?
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts<?)

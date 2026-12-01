@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+SELECT COUNT(*) FROM brain_changes WHERE uid = ? AND deleted = 1
+    SEARCH brain_changes USING COVERING INDEX idx_brain_changes_gone (uid=?)

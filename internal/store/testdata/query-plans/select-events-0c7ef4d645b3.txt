@@ -1,0 +1,4 @@
+-- callers: store.SpendOn
+SELECT COALESCE(SUM(e.cost_usd),0) FROM events e INDEXED BY idx_events_ts_cover JOIN sessions s ON s.sid = e.sid WHERE e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.cost_usd > 0 AND COALESCE(NULLIF(s.agent,''),'claude') = ? AND COALESCE(s.subscription,'') = ?
+    SEARCH e USING COVERING INDEX idx_events_ts_cover (ts>? AND ts<?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)

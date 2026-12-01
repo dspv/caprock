@@ -384,11 +384,16 @@ execution policy, the firewall), which stay manual.
 The query plan check keeps every statement on its index. CI's Ubuntu leg
 records each statement its `go test` runs, outside test files, then explains
 them on an empty database at the latest schema. With no ANALYZE statistics,
-SQLite plans the same there as on a user's database. A plan that differs from
-`internal/store/testdata/query-plans.txt` fails, and so does a step that reads
-every row of `events` unless `scanAllowed` in `plans_test.go` says why. A
-change that moves a plan runs `make plans` and commits the file, so the review
-sees the new plan. Statements the tests never run are not covered, nor is
+SQLite plans the same there as on a user's database. Each statement keeps its
+plan in its own file under `internal/store/testdata/query-plans/`, named
+`<verb>-<table>-<hash>.txt` from the statement's text, so two pull requests
+that each add a query add two files and never conflict over one. A plan that
+differs from its file fails, as does a statement with no file and a file no
+statement matches any more; so does a step that reads every row of `events`
+unless `scanAllowed` in `plans_test.go` says why. The file's first line, its
+callers, is kept current but not compared. A change that adds, removes or
+moves a plan runs `make plans`, which writes and deletes the files, and
+commits them, so the review sees the new plan. Statements the tests never run are not covered, nor is
 `caprock export`, which opens the database read-only on its own connection.
 
 The budgets of [21-app.md § Budgets](21-app.md#budgets) are measured by

@@ -1,0 +1,5 @@
+-- callers: store.LastRun
+SELECT COALESCE(MAX(e.ts), 0) FROM events e INDEXED BY idx_events_user_turn WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.kind = 'turn.user' AND e.ts <= ? AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1
+    SEARCH e USING INDEX idx_events_user_turn (sid=? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

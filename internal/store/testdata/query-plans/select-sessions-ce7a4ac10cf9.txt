@@ -1,0 +1,3 @@
+-- callers: store.AgentSessionsSince
+SELECT COUNT(*) FROM sessions WHERE agent = ? AND last_event_at >= ?
+    SEARCH sessions USING COVERING INDEX idx_sessions_agent (agent=? AND last_event_at>?)

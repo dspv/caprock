@@ -1,0 +1,3 @@
+-- callers: store.DeleteInboxItem
+DELETE FROM inbox WHERE id = ?
+    SEARCH inbox USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,4 @@
+-- callers: store.FirstSessionBySignIn
+SELECT COALESCE(NULLIF(agent,''),'claude'), COALESCE(subscription,''), MIN(started_at) FROM sessions WHERE started_at > 0 GROUP BY 1, 2
+    SCAN sessions
+    USE TEMP B-TREE FOR GROUP BY

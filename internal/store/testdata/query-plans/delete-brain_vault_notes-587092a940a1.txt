@@ -1,0 +1,3 @@
+-- callers: store.RemoveBrainVault
+DELETE FROM brain_vault_notes WHERE vault_id = ?
+    SEARCH brain_vault_notes USING COVERING INDEX sqlite_autoindex_brain_vault_notes_1 (vault_id=?)

@@ -1,0 +1,3 @@
+-- callers: store.(*Store).CompactPayloadsStep.func1
+UPDATE events SET payload = ?, tool_bytes = CASE WHEN kind = 'tool.post' AND tool_bytes = 0 THEN COALESCE(LENGTH(json_extract(payload, '$.tool_response')), 0) ELSE tool_bytes END WHERE id = ? AND payload = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

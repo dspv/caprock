@@ -1,0 +1,3 @@
+-- callers: store.readSessionInfos
+SELECT sid, session_id, COALESCE(project,''), COALESCE(repo_root,''), COALESCE(repo_path,''), COALESCE(cwd,''), COALESCE(model,''), COALESCE(agent,''), COALESCE(agent,'claude'), COALESCE(subscription,''), COALESCE(last_event_at,0) FROM sessions ORDER BY sid
+    SCAN sessions

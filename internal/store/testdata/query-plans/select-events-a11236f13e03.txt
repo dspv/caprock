@@ -1,0 +1,3 @@
+-- callers: store.CountEvents
+SELECT COUNT(*) FROM events
+    SCAN events USING COVERING INDEX idx_events_ts

@@ -1,0 +1,3 @@
+-- callers: store.loadKept
+SELECT built_at, version, format, parts FROM parts_kept WHERE range_from = ?
+    SEARCH parts_kept USING INTEGER PRIMARY KEY (rowid=?)

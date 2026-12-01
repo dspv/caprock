@@ -1,0 +1,2 @@
+-- callers: store.InsertEvent
+INSERT INTO sessions(session_id, cwd, project, model, transcript_path, git_branch, version, pid, started_at, last_event_at) VALUES(?, '', '', '', '', '', '', 0, ?, ?) ON CONFLICT(session_id) DO NOTHING

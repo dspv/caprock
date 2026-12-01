@@ -1,0 +1,3 @@
+-- callers: store.SetChatArchived
+UPDATE sessions SET archived_at = ? WHERE session_id = ? AND chat = 1
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

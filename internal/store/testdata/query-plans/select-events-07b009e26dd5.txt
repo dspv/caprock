@@ -1,0 +1,12 @@
+-- callers: store.(*CallsSeries).extend
+SELECT e.id, e.ts, e.msg_id, COALESCE(e.tool, ''), CASE WHEN COALESCE(e.msg_id, '') <> '' AND COALESCE(e.agent_id, '') = '' AND json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.sidechain') IS NOT 1 THEN COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_input'), '') END FROM events e NOT INDEXED WHERE e.id IN ( SELECT id FROM events INDEXED BY idx_events_session_id WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND id > ? UNION ALL SELECT value FROM json_each(?)) AND e.kind = 'tool.pre' ORDER BY e.ts ASC, e.id ASC
+    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+        COMPOUND QUERY
+            LEFT-MOST SUBQUERY
+                SEARCH events USING COVERING INDEX idx_events_session_id (sid=? AND id>?)
+                SCALAR SUBQUERY 1
+                    SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+            UNION ALL
+                SCAN json_each VIRTUAL TABLE INDEX 1:
+    USE TEMP B-TREE FOR ORDER BY

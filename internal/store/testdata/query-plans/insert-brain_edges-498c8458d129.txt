@@ -1,0 +1,2 @@
+-- callers: store.(*Store).RestoreBrain.func1
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = MAX(weight, excluded.weight)

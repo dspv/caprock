@@ -1,0 +1,4 @@
+-- callers: store.KnownPRs
+SELECT url, MAX(number), MAX(title), MAX(merged_at), MAX(closed_at), MAX(last_at) FROM session_prs WHERE lower(substr(url, 1, ?)) = lower(?) GROUP BY url
+    SCAN session_prs
+    USE TEMP B-TREE FOR GROUP BY

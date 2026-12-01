@@ -1,0 +1,3 @@
+-- callers: store.HandoffEffect
+SELECT s.handoff, s.started_at, s.session_id, s.sid, COALESCE(s.last_event_at, 0) FROM sessions s WHERE s.handoff IN (1, 2)
+    SCAN s

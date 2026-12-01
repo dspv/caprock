@@ -1,0 +1,3 @@
+-- callers: store.TrimTelegramOutbox
+DELETE FROM telegram_outbox WHERE created_at < ?
+    SEARCH telegram_outbox USING INDEX idx_telegram_outbox_created (created_at<?)

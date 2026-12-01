@@ -1,0 +1,3 @@
+-- callers: store.updateSyncedMemory
+UPDATE brain_nodes SET kind = ?, title = ?, norm = ?, summary = ?, search = ?, keywords = ?, pinned = ?, project = ?, updated_at = ? WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

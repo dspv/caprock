@@ -1,0 +1,5 @@
+-- callers: store.BrainFailures
+SELECT COUNT(*), COALESCE(MAX(finished_at), 0) FROM brain_runs WHERE session_id = ? AND status = 'failed' AND gap_id IS NULL AND id > COALESCE((SELECT MAX(id) FROM brain_runs WHERE session_id = ? AND status != 'failed' AND gap_id IS NULL), 0)
+    SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=? AND id>?)
+    SCALAR SUBQUERY 1
+        SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=?)

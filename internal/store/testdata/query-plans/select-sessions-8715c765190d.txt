@@ -1,0 +1,5 @@
+-- callers: store.HermesSpend
+SELECT COALESCE(json_extract(e.payload,'$.cost_basis'),''), COALESCE(json_extract(e.payload,'$.hermes_source'),''), COALESCE(json_extract(e.payload,'$.background'),0), COUNT(*), COALESCE(SUM(e.cost_usd),0), COALESCE(SUM(CASE WHEN e.cost_usd IS NULL AND COALESCE(e.tokens_in,0)+COALESCE(e.tokens_out,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0) > 0 THEN 1 ELSE 0 END),0) FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid AND e.ts >= ? WHERE s.agent = 'hermes' AND e.source = 'hermes' AND e.kind = 'turn.assistant' AND json_valid(e.payload) AND json_extract(e.payload,'$.cost_basis') IS NOT NULL AND e.internal = 0 GROUP BY 1, 2, 3
+    SEARCH s USING COVERING INDEX idx_sessions_agent (agent=?)
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

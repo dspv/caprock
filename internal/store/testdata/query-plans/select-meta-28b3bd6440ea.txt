@@ -1,0 +1,5 @@
+-- callers: store.EventsVersion
+SELECT COALESCE(MAX(id), 0) + COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'events_moved'), 0) FROM events
+    SEARCH events
+    SCALAR SUBQUERY 1
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

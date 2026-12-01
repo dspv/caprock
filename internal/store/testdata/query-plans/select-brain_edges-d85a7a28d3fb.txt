@@ -1,0 +1,7 @@
+-- callers: store.brainEdgesAmong
+SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e WHERE e.src IN (SELECT value FROM json_each(?)) AND e.dst IN (SELECT value FROM json_each(?))
+    SEARCH e USING PRIMARY KEY (src=? AND dst=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    LIST SUBQUERY 2
+        SCAN json_each VIRTUAL TABLE INDEX 1:

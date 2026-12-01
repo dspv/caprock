@@ -1,0 +1,2 @@
+-- callers: store.InsertBrainVault
+INSERT INTO brain_vaults (name, path, agents, created_at) VALUES (?, ?, ?, ?)

@@ -1,0 +1,3 @@
+-- callers: store.ProseSince
+SELECT COALESCE(MIN(e.ts),0) FROM events e WHERE e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND COALESCE(json_extract(e.payload, '$.text'), '') != ''
+    SEARCH e USING INDEX idx_events_kind_ts (kind=?)

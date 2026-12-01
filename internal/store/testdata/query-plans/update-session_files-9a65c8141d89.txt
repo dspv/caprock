@@ -1,0 +1,3 @@
+-- callers: store.TouchFile
+UPDATE session_files SET last_ts = MAX(last_ts, ?) WHERE session_id = ? AND path = ?
+    SEARCH session_files USING INDEX sqlite_autoindex_session_files_1 (session_id=? AND path=?)

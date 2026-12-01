@@ -1,0 +1,5 @@
+-- callers: store.RecentDirs
+SELECT d, COUNT(*), MAX(last_event_at) FROM ( SELECT COALESCE(NULLIF(repo_root,''), cwd) AS d, last_event_at FROM sessions WHERE COALESCE(NULLIF(repo_root,''), cwd) != '' ) GROUP BY d ORDER BY 3 DESC
+    SCAN sessions
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,8 @@
+-- callers: store.BrainOldWindow
+SELECT id, ts, user, text FROM ( SELECT e.id, e.ts, e.kind = 'turn.user' AS user, CASE WHEN e.kind = 'turn.user' THEN COALESCE(json_extract(e.payload, '$.prompt'), json_extract(e.payload, '$.text'), '') ELSE COALESCE(json_extract(e.payload, '$.text'), '') END AS text FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.id > ? AND e.id <= ? AND +e.kind IN ('turn.user', 'turn.assistant') AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 ORDER BY e.id DESC LIMIT ? ) WHERE text != '' ORDER BY ts, id
+    CO-ROUTINE (subquery-2)
+        SEARCH e USING INDEX idx_events_session_id (sid=? AND id>? AND id<?)
+        SCALAR SUBQUERY 1
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCAN (subquery-2)
+    USE TEMP B-TREE FOR ORDER BY

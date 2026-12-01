@@ -1,0 +1,3 @@
+-- callers: store.NextTelegramOutbox
+SELECT id, created_at, body, tries, last_error FROM telegram_outbox ORDER BY created_at, id LIMIT 1
+    SCAN telegram_outbox USING INDEX idx_telegram_outbox_created

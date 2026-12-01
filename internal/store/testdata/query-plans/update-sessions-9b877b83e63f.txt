@@ -1,0 +1,3 @@
+-- callers: store.SetExit
+UPDATE sessions SET exit_code = ?, status = 'ended', pid = 0 WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

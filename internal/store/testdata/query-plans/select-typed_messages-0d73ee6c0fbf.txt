@@ -1,0 +1,3 @@
+-- callers: store.TypedSessions
+SELECT DISTINCT session_id FROM typed_messages ORDER BY session_id
+    SCAN typed_messages USING COVERING INDEX idx_typed_messages_session

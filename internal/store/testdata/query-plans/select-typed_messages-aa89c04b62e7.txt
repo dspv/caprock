@@ -1,0 +1,3 @@
+-- callers: store.ListTyped
+SELECT id, session_id, text, typed_at, unrecorded_at FROM typed_messages WHERE session_id = ? ORDER BY id
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)

@@ -1,0 +1,5 @@
+-- callers: store.CursorSpend
+SELECT s.sid, COALESCE(e.model,''), COALESCE(SUM(e.cost_usd),0), COALESCE(SUM(json_extract(e.payload,'$.requests')),0), COALESCE(SUM(COALESCE(e.tokens_in,0)+COALESCE(e.tokens_out,0)),0), COALESCE(MAX(e.cost_usd IS NOT NULL),0) FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid AND e.ts >= ? WHERE s.agent = 'cursor' AND e.source = 'cursor' AND e.kind = 'turn.assistant' AND e.internal = 0 GROUP BY 1, 2
+    SEARCH s USING COVERING INDEX idx_sessions_agent (agent=?)
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

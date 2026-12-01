@@ -1,0 +1,3 @@
+-- callers: store.(*Store).GetMeta, store.(*Store).RestoreBrain.func1, store.BrainConflictCursor, store.BrainNamesUpto, store.BrainSyncID, store.SnapshotBrain
+SELECT v FROM meta WHERE k = ?
+    SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

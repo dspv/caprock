@@ -1,0 +1,4 @@
+-- callers: store.SessionBranches
+SELECT session_id, branch, pushed_at FROM session_branches WHERE session_id = ? ORDER BY pushed_at DESC, branch
+    SEARCH session_branches USING INDEX sqlite_autoindex_session_branches_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

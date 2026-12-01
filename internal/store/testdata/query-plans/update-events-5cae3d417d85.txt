@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).applyText.func1
+UPDATE events SET payload = json_set(payload, '$.text', ?) WHERE id = ? AND json_valid(payload)
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

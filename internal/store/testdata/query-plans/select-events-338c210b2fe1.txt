@@ -1,0 +1,8 @@
+-- callers: store.weekModels
+SELECT COALESCE(model,''), COALESCE(SUM(cache_read),0), COALESCE(SUM(cost_usd),0) FROM events WHERE kind = 'turn.assistant' AND ts >= ? AND ts < ? AND internal = 0 AND sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) GROUP BY 1 ORDER BY 3 DESC
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 1
+        SCAN sessions
+        CREATE BLOOM FILTER
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

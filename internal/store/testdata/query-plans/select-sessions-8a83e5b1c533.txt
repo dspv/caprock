@@ -1,0 +1,3 @@
+-- callers: store.BrainHandedSince
+SELECT COUNT(*), COALESCE(SUM(handoff_brain), 0) FROM sessions WHERE handoff_brain > 0 AND started_at >= ?
+    SEARCH sessions USING INDEX idx_sessions_handoff_brain (started_at>?)

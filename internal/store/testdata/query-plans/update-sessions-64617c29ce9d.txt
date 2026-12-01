@@ -1,0 +1,3 @@
+-- callers: store.MarkOwned
+UPDATE sessions SET owned = 1, worktree = COALESCE(NULLIF(?, ''), worktree), spawn_command = ?, pid = ?, status = 'active', idle_ended_at = 0, idle_ended_after = 0 WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

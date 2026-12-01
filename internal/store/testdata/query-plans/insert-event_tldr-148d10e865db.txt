@@ -1,0 +1,2 @@
+-- callers: store.PutEventTLDR
+INSERT INTO event_tldr(event_id, text, model, cost_usd, created_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET text = excluded.text, model = excluded.model, cost_usd = excluded.cost_usd, created_at = excluded.created_at

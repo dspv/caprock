@@ -1,0 +1,5 @@
+-- callers: cursor.(*Ingester).latestReading
+UPDATE events SET payload = json_set(json_set(json_set((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.context_tokens', ?), '$.context_window', ?), '$.context_pct', ?) WHERE (json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.context_tokens') IS NOT ? OR json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.context_window') IS NOT ? OR json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.context_pct') IS NOT ?) AND sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key = ?
+    SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

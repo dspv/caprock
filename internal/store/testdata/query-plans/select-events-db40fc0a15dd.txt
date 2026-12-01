@@ -1,0 +1,3 @@
+-- callers: store.(*Store).DecompressPayloadsStep
+SELECT id, payload FROM events WHERE id > ? AND id <= ? AND typeof(payload) = 'blob'
+    SEARCH events USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)

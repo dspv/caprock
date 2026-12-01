@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+UPDATE brain_changes SET src = ? WHERE deleted = 1 AND seq > ?
+    SEARCH brain_changes USING INTEGER PRIMARY KEY (rowid>?)

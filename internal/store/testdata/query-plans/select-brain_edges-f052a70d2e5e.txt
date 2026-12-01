@@ -1,0 +1,7 @@
+-- callers: store.DeleteBrainNode
+SELECT dst FROM brain_edges WHERE src = ? UNION SELECT src FROM brain_edges WHERE dst = ?
+    MERGE (UNION)
+        LEFT
+            SEARCH brain_edges USING PRIMARY KEY (src=?)
+        RIGHT
+            SEARCH brain_edges USING COVERING INDEX idx_brain_edges_dst (dst=?)

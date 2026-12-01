@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).purgeImported.func1, store.RemoveSession
+DELETE FROM session_stats WHERE session_id = ?
+    SEARCH session_stats USING INDEX sqlite_autoindex_session_stats_1 (session_id=?)

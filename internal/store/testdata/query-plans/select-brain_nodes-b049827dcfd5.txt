@@ -1,0 +1,3 @@
+-- callers: store.CountBrainMemories
+SELECT COUNT(*) FROM brain_nodes WHERE kind NOT IN ('topic','person','project','note') AND manual = 1
+    SCAN brain_nodes

@@ -1,0 +1,3 @@
+-- callers: store.DeleteTyped
+DELETE FROM typed_messages WHERE session_id = ? AND id IN (?, ?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,7 @@
+-- callers: store.(*Store).MoveProgress
+SELECT COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = ?), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = ?), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+    SCALAR SUBQUERY 2
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

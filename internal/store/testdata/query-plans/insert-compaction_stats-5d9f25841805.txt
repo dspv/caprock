@@ -1,0 +1,7 @@
+-- callers: store.AddCompactionBoundaries
+INSERT INTO compaction_stats(event_id, sid, at, pricing_version) SELECT e.id, e.sid, e.ts, '' FROM events e INDEXED BY idx_events_kind_id WHERE e.kind = 'context.compacted' AND e.source <> 'cursor' AND e.id > COALESCE((SELECT MAX(event_id) FROM compaction_stats), 0) AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND NOT EXISTS (SELECT 1 FROM events o INDEXED BY idx_events_kind_id WHERE o.kind = 'context.compacted' AND o.key = e.key AND o.id < e.id) ON CONFLICT(event_id) DO NOTHING
+    SEARCH e USING INDEX idx_events_kind_id (kind=? AND id>?)
+    SCALAR SUBQUERY 1
+        SEARCH compaction_stats
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH o USING INDEX idx_events_kind_id (kind=? AND id<?)

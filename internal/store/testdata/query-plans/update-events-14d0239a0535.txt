@@ -1,0 +1,3 @@
+-- callers: store.(*Store).applyZstd.func1
+UPDATE events SET payload = ? WHERE id = ? AND payload = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

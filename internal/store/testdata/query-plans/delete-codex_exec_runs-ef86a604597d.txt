@@ -1,0 +1,7 @@
+-- callers: store.RemoveSession
+DELETE FROM codex_exec_runs WHERE session_id = ?1 OR parent = ?1
+    MULTI-INDEX OR
+        INDEX 1
+            SEARCH codex_exec_runs USING INDEX sqlite_autoindex_codex_exec_runs_1 (session_id=?)
+        INDEX 2
+            SEARCH codex_exec_runs USING INDEX idx_codex_exec_runs_parent (parent=?)

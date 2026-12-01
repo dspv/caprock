@@ -1,0 +1,8 @@
+-- callers: store.SpendPartsBetween
+SELECT COALESCE(NULLIF(s.agent,''),'claude'), COALESCE(s.subscription,''), COALESCE(SUM(e.cost_usd),0) FROM events e INDEXED BY idx_events_ts_cover LEFT JOIN sessions s ON s.sid = e.sid WHERE e.ts >= ? AND e.internal = 0 AND e.cost_usd > 0 AND e.sid IN (SELECT sid FROM sessions WHERE COALESCE(agent,'claude') = ?) GROUP BY 1, 2
+    SEARCH e USING COVERING INDEX idx_events_ts_cover (ts>?)
+    LIST SUBQUERY 1
+        SCAN sessions USING COVERING INDEX idx_sessions_agent
+        CREATE BLOOM FILTER
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+    USE TEMP B-TREE FOR GROUP BY

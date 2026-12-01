@@ -1,0 +1,3 @@
+-- callers: store.InsertBrainVault
+SELECT id FROM brain_vaults WHERE path = ?
+    SEARCH brain_vaults USING COVERING INDEX sqlite_autoindex_brain_vaults_1 (path=?)

@@ -1,0 +1,4 @@
+-- callers: store.queryNotes
+SELECT e.id, se.session_id, COALESCE(se.project,''), e.ts, COALESCE(e.model,''), COALESCE((CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.text') END), '') FROM events e INDEXED BY idx_events_prose LEFT JOIN sessions se ON se.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.internal = 0 AND COALESCE(e.agent_id, '') = '' AND (CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.sidechain') END) IS NOT 1 AND COALESCE((CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.text') END), '') != '' AND e.id < ? ORDER BY e.id DESC LIMIT ?
+    SEARCH e USING INDEX idx_events_prose (id<?)
+    SEARCH se USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

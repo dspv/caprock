@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ToolFieldsStep.func1
+UPDATE meta SET v = ? WHERE k = ?
+    SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

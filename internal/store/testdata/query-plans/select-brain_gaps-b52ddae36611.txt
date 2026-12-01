@@ -1,0 +1,4 @@
+-- callers: store.PendingBrainGaps
+SELECT g.id, g.run_id, g.session_id, g.from_event_id, COALESCE(g.to_event_id, 0), g.cursor, g.status, g.reads_total, g.reads_done, g.attempts, g.updated_at, COALESCE(r.through_event_id, 0) FROM brain_gaps g LEFT JOIN brain_runs r ON r.id = g.run_id WHERE g.status = 'pending' AND g.to_event_id IS NOT NULL ORDER BY g.id LIMIT ?
+    SEARCH g USING INDEX idx_brain_gaps_status (status=?)
+    SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

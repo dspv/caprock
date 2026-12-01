@@ -1,0 +1,3 @@
+-- callers: store.PrunePendingPermissions
+SELECT DISTINCT session_id FROM pending_permissions
+    SCAN pending_permissions USING COVERING INDEX sqlite_autoindex_pending_permissions_1

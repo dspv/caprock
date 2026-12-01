@@ -1,0 +1,3 @@
+-- callers: store.ArchiveProject
+UPDATE projects SET archived_at = ? WHERE id = ?
+    SEARCH projects USING INTEGER PRIMARY KEY (rowid=?)

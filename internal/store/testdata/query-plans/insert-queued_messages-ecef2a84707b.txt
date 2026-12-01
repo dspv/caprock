@@ -1,0 +1,2 @@
+-- callers: store.AddQueuedVia
+INSERT INTO queued_messages (session_id, text, created_at, updated_at, via) VALUES (?, ?, ?, ?, ?)

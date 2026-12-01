@@ -1,0 +1,3 @@
+-- callers: store.UpdateProject
+UPDATE projects SET name = ?, pinned = ?, sort = ?, defaults = ? WHERE id = ?
+    SEARCH projects USING INTEGER PRIMARY KEY (rowid=?)

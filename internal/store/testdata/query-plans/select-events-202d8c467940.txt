@@ -1,0 +1,6 @@
+-- callers: store.ClaudeTokensSince
+SELECT COALESCE(SUM(COALESCE(tokens_in,0)+COALESCE(tokens_out,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0)), 0) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 AND sid IN (SELECT sid FROM sessions WHERE COALESCE(agent,'claude') = 'claude')
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    LIST SUBQUERY 1
+        SCAN sessions USING COVERING INDEX idx_sessions_agent
+        CREATE BLOOM FILTER

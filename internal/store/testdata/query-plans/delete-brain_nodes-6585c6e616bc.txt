@@ -1,0 +1,16 @@
+-- callers: store.DeleteBrainNode
+DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?)) AND kind IN ('topic','person') AND manual = 0 AND pinned = 0 AND entity_type = '' AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.src = brain_nodes.id) AND NOT EXISTS (SELECT 1 FROM brain_edges e WHERE e.dst = brain_nodes.id)
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH e USING PRIMARY KEY (src=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)

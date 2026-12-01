@@ -1,0 +1,7 @@
+-- callers: store.UnlinkBrain
+DELETE FROM brain_edges WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)
+    MULTI-INDEX OR
+        INDEX 1
+            SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=? AND src=?)
+        INDEX 2
+            SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=? AND src=?)

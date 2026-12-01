@@ -1,0 +1,3 @@
+-- callers: store.EachBrainKey
+SELECT node_id, keys FROM brain_vault_notes
+    SCAN brain_vault_notes

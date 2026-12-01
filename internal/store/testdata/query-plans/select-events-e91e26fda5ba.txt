@@ -1,0 +1,5 @@
+-- callers: store.fillSubagent
+SELECT COALESCE(tool, ''), ts, (CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_use_id') FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND agent_id = ? AND +kind = 'tool.pre' ORDER BY ts DESC, id DESC LIMIT 1
+    SEARCH events USING INDEX idx_events_agent (sid=? AND agent_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

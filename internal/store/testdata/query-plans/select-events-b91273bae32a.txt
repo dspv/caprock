@@ -1,0 +1,5 @@
+-- callers: store.brainUseTurnOf
+SELECT e.kind, e.ts, COALESCE(e.tool, ''), CASE WHEN e.kind = 'tool.pre' THEN COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_input'), '') WHEN e.kind = 'turn.user' THEN COALESCE(json_extract(e.payload, '$.prompt'), json_extract(e.payload, '$.text'), '') ELSE COALESCE(json_extract(e.payload, '$.text'), '') END FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND e.ts <= ? AND e.kind IN ('turn.user', 'turn.assistant', 'tool.pre') AND e.internal = 0 AND ((e.kind = 'tool.pre' AND e.tool LIKE '%caprock%') OR (e.kind != 'tool.pre' AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1)) ORDER BY e.ts, e.id LIMIT ?
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

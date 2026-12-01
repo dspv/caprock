@@ -1,0 +1,3 @@
+-- callers: ingest.BackfillCompactions
+SELECT session_id, COALESCE(transcript_path,'') FROM sessions WHERE COALESCE(agent,'claude') = 'claude' AND COALESCE(transcript_path,'') != ''
+    SCAN sessions

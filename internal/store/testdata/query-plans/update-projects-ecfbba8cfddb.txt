@@ -1,0 +1,3 @@
+-- callers: store.SetProjectGit
+UPDATE projects SET remote_url = ?, default_branch = ? WHERE id = ? AND (remote_url != ? OR default_branch != ?)
+    SEARCH projects USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,4 @@
+-- callers: store.SessionFiles
+SELECT path FROM session_files WHERE session_id = ? ORDER BY last_ts DESC LIMIT ?
+    SEARCH session_files USING INDEX sqlite_autoindex_session_files_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,2 @@
+-- callers: store.LinkBrain
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (src, dst, kind) DO UPDATE SET weight = MIN(?, weight + excluded.weight)

@@ -1,0 +1,3 @@
+-- callers: store.DropTalkOutboxFor
+DELETE FROM talk_outbox WHERE person = ?
+    SCAN talk_outbox

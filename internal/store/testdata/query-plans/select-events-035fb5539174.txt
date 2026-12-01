@@ -1,0 +1,5 @@
+-- callers: store.MovedOnSince
+SELECT 1 FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND ts > ? AND kind IN ('tool.post', 'turn.user', 'turn.assistant', 'agent.stop', 'session.end') LIMIT 1
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -1,0 +1,5 @@
+-- callers: store.ReinitCompactionStat
+UPDATE compaction_stats SET turns_after = CASE WHEN counted_ts >= ? THEN 0 ELSE turns_after END, est_saved_usd = CASE WHEN counted_ts >= ? THEN 0 ELSE est_saved_usd END, counted_id = CASE WHEN counted_ts >= ? THEN 0 ELSE counted_id END, counted_ts = CASE WHEN counted_ts >= ? THEN at ELSE counted_ts END, next_at = ? WHERE event_id = (SELECT event_id FROM compaction_stats WHERE sid = ? AND at < ? ORDER BY at DESC, event_id DESC LIMIT 1) AND (next_at IS NULL OR next_at > ?)
+    SEARCH compaction_stats USING INTEGER PRIMARY KEY (rowid=?)
+    SCALAR SUBQUERY 1
+        SEARCH compaction_stats USING COVERING INDEX idx_compaction_stats_sid (sid=? AND at<?)

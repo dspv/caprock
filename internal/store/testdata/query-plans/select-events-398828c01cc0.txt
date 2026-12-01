@@ -1,0 +1,3 @@
+-- callers: store.scanEventParts
+SELECT sid, kind, internal, COALESCE(model,''), COALESCE(msg_id,''), COALESCE(touch_dir,''), COALESCE(inner_tool, tool, ''), COALESCE(tool,''), COALESCE(tool_bytes,0), tokens_in, tokens_out, cache_read, cache_write, cost_usd, ts FROM events INDEXED BY idx_events_attr_work WHERE sid IS NOT NULL AND ts >= ? ORDER BY sid, ts, id
+    SCAN events USING COVERING INDEX idx_events_attr_work

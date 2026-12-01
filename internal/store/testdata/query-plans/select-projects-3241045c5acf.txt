@@ -1,0 +1,10 @@
+-- callers: store.BrainProjectNames
+SELECT name FROM projects WHERE archived_at IS NULL UNION SELECT DISTINCT project FROM sessions WHERE project IS NOT NULL AND project != ''
+    MERGE (UNION)
+        LEFT
+            SCAN projects
+            USE TEMP B-TREE FOR ORDER BY
+        RIGHT
+            SCAN sessions USING COVERING INDEX idx_sessions_repo
+            USE TEMP B-TREE FOR DISTINCT
+            USE TEMP B-TREE FOR ORDER BY

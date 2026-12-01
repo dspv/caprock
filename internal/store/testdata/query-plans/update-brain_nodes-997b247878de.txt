@@ -1,0 +1,9 @@
+-- callers: store.RemoveBrainVault
+UPDATE brain_nodes SET vault_id = ( SELECT v.vault_id FROM brain_vault_edges v WHERE v.dst = brain_nodes.id OR v.src = brain_nodes.id LIMIT 1) WHERE vault_id = ?
+    SEARCH brain_nodes USING INDEX idx_brain_nodes_vault (vault_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        MULTI-INDEX OR
+            INDEX 1
+                SEARCH v USING INDEX idx_brain_vault_edges_dst (dst=?)
+            INDEX 2
+                SEARCH v USING INDEX idx_brain_vault_edges_edge (src=?)

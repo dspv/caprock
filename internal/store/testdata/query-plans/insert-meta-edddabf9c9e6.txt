@@ -1,0 +1,2 @@
+-- callers: store.BrainSyncID
+INSERT OR IGNORE INTO meta (k, v) VALUES (?, lower(hex(randomblob(16))))

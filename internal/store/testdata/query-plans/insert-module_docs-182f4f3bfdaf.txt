@@ -1,0 +1,2 @@
+-- callers: store.SetModuleDoc
+INSERT INTO module_docs (module, collection, doc_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (module, collection, doc_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at

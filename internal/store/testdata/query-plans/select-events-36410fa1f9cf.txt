@@ -1,0 +1,3 @@
+-- callers: daemon.(*Daemon).compressionReport
+SELECT ts FROM events WHERE id > ? ORDER BY id LIMIT 1
+    SEARCH events USING INTEGER PRIMARY KEY (rowid>?)

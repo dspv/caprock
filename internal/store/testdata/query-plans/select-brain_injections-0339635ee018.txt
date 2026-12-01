@@ -1,0 +1,3 @@
+-- callers: store.JudgeBrainInjections
+SELECT id, session_id, ts, kind, node_ids, terms FROM brain_injections WHERE used IS NULL AND ts <= ? ORDER BY ts LIMIT ?
+    SEARCH brain_injections USING INDEX idx_brain_injections_unjudged (ts<?)

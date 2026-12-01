@@ -1,0 +1,2 @@
+-- callers: store.InsertInboxItem
+INSERT INTO inbox (text, files, project_id, from_device, created_at) VALUES (?, ?, ?, ?, ?)

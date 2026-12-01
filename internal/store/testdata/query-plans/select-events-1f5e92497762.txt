@@ -1,0 +1,5 @@
+-- callers: store.FirstPrompts
+SELECT COALESCE(json_extract(payload,'$.prompt'), json_extract(payload,'$.text'), '') FROM events INDEXED BY idx_events_user_turn WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'turn.user' ORDER BY ts, id LIMIT ?
+    SEARCH events USING INDEX idx_events_user_turn (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

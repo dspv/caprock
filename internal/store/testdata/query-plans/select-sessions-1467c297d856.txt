@@ -1,0 +1,5 @@
+-- callers: store.EventsMark.MovedSince
+SELECT sid FROM sessions WHERE session_id IN (SELECT value FROM json_each(?))
+    SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:

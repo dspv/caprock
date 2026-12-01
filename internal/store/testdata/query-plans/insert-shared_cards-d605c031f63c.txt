@@ -1,0 +1,2 @@
+-- callers: store.RecordSharedCard
+INSERT INTO shared_cards(id, url, image, delete_token, bytes, at) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, image = excluded.image, delete_token = excluded.delete_token, bytes = excluded.bytes, at = excluded.at

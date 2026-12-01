@@ -1,0 +1,3 @@
+-- callers: store.sessionAgents
+SELECT sid, COALESCE(agent, 'claude') FROM sessions
+    SCAN sessions USING COVERING INDEX idx_sessions_agent

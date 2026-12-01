@@ -1,0 +1,3 @@
+-- callers: store.MarkTalkDelivered
+UPDATE talk_envelopes SET delivered_at = ? WHERE talk = ? AND side = 'me' AND seq = ?
+    SEARCH talk_envelopes USING INDEX sqlite_autoindex_talk_envelopes_1 (talk=? AND side=? AND seq=?)

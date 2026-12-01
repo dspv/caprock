@@ -1,0 +1,3 @@
+-- callers: store.BrainTokensPerRead
+SELECT COALESCE(SUM(tokens_in + tokens_out), 0), COUNT(*) FROM brain_runs WHERE finished_at >= ? AND status != 'skipped' AND tokens_in + tokens_out > 0 AND session_id NOT IN (?, ?, ?)
+    SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)

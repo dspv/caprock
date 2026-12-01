@@ -1,0 +1,3 @@
+-- callers: store.PruneUndelivered
+DELETE FROM queued_messages WHERE undelivered_at > 0 AND undelivered_at < ?
+    SCAN queued_messages

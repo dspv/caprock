@@ -1,0 +1,3 @@
+-- callers: store.SpendSince
+SELECT COALESCE(SUM(cost_usd),0) FROM events WHERE ts >= ? AND internal = 0
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)

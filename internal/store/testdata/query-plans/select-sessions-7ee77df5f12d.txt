@@ -1,0 +1,5 @@
+-- callers: store.SessionHandoffState
+SELECT COALESCE((SELECT handoff FROM sessions WHERE session_id = ?), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
