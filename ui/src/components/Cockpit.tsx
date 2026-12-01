@@ -12,7 +12,7 @@
  * figure an agent does not report is left out rather than drawn as a zero.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, type BackgroundTask, type Event, type Permission, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
+import { api, type BackgroundTask, type CodexBatch, type Event, type Permission, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
 import { usePermission } from './PermissionPrompt'
 import { live } from '@/lib/live'
 import { useSessionEvents } from '@/lib/sessionEvents'
@@ -39,6 +39,9 @@ import { matrixRoom, subagentFace, useSubagentLook } from '@/lib/subagentfaces'
 import { useFaceDefault } from '@/lib/faces'
 import { PickableFace, SessionCharacter } from './SessionFace'
 import { AgentGlyph } from './AgentMarks'
+import { Chevron, Segmented } from './NowParts'
+import { CodexBatchEntry } from './CodexBatch'
+import { placeBatches } from '@/lib/codexBatch'
 import { SubscriptionTag } from './SubscriptionPicker'
 import { TodoBlock } from './SessionTodos'
 import { PermissionModeChip } from './PermissionModeChip'
@@ -64,6 +67,8 @@ const SUBAGENT_ROWS = 5
 /** How many finished subagents "+N finished", opened, asks the daemon for. */
 const FINISHED_OPEN = 30
 /** The subagent list is read again at most this often while their events stream in. */
+export { Chevron }
+
 const SUBAGENTS_THROTTLE_MS = 2_000
 /** …and this often regardless, so a finished or silent one drops off. */
 const SUBAGENTS_POLL_MS = 20_000
@@ -105,6 +110,41 @@ export function useSubagents(sessionId: string, enabled: boolean, recent = 0, ho
   }, [sessionId, enabled])
   return enabled ? data : undefined
 }
+
+/** How often the `codex exec` runs are read: while one works, while the session lives, and after. */
+const CODEX_RUNS_RUNNING_MS = 5_000
+const CODEX_RUNS_LIVE_MS = 15_000
+const CODEX_RUNS_IDLE_MS = 60_000
+
+/**
+ * The `codex exec` runs the session started, in batches (`/codex-runs`,
+ * ADR-121): read on open, then every five seconds while one works — the
+ * daemon reads their files that often — every fifteen while the session
+ * lives (a first run shows up within that), and every minute after it
+ * ended, while the window is shown. One indexed read of a small table.
+ */
+export function useCodexRuns(sessionId: string, enabled: boolean, live: boolean): CodexBatch[] {
+  const [data, setData] = useState<{ id: string; batches: CodexBatch[] } | undefined>(undefined)
+  const running = !!data?.batches.some((b) => b.running > 0)
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    const read = () => {
+      api.codexRuns(sessionId)
+        .then((r) => { if (alive && r && Array.isArray(r.batches)) setData({ id: sessionId, batches: r.batches }) })
+        .catch(() => { /* an older daemon: no rows */ })
+    }
+    read()
+    const stop = everyWhileVisible(read, running ? CODEX_RUNS_RUNNING_MS : live ? CODEX_RUNS_LIVE_MS : CODEX_RUNS_IDLE_MS)
+    return () => { alive = false; stop() }
+  }, [sessionId, enabled, running, live])
+  return enabled && data?.id === sessionId ? data.batches : NO_BATCHES
+}
+
+const NO_BATCHES: CodexBatch[] = []
+
+/** What NowAgents is given when the session has no subagent read, only Codex runs. */
+const NO_SUBAGENTS: SubagentsNow = { working: [], finished: 0, recent: [] }
 
 /** The cockpit's subagent read (useSubagents), handed to the Release section so it reads nothing again. */
 export const SessionSubagents = createContext<SubagentsNow | undefined>(undefined)
@@ -162,6 +202,9 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const [reveal, setReveal] = useState(0)
   // Claude Code is the agent with subagents Caprock hears from.
   const subs = useSubagents(sessionId, state !== 'ended' && (s.agent ?? 'claude') === 'claude', allFinished ? FINISHED_OPEN : 0, true)
+  // The `codex exec` workers it drove (ADR-121), drawn among its subagents;
+  // read after it ended too, so a finished batch stays where it was.
+  const codexBatches = useCodexRuns(sessionId, (s.agent ?? 'claude') === 'claude', state !== 'ended')
   // A chip opens its subagent's entry in Now, unfolding Now if it was folded.
   const openFromChip = (id: string) => { setLook('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
   const running = state === 'working' || state === 'looping' ? runningTool(runs, now) : undefined
@@ -195,8 +238,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
         <Foldable id="now">
           <NowDoing s={s} state={state} running={running} last={runs[runs.length - 1]} permission={permission} background={backgroundAgents(s) + backgroundTasks(s)} now={now}
             listed={subs?.working.map((a) => a.agent_id)}
-            agents={subs && (subs.working.length > 0 || (subs.recent?.length ?? 0) > 0) ? (
-              <NowAgents key={sessionId} subs={subs} permission={permission} now={now} sessionId={sessionId}
+            agents={(subs && (subs.working.length > 0 || (subs.recent?.length ?? 0) > 0)) || codexBatches.length > 0 ? (
+              <NowAgents key={sessionId} subs={subs ?? NO_SUBAGENTS} codex={codexBatches} permission={permission} now={now} sessionId={sessionId}
                 background={backgroundAgents(s) > 0 && state === 'working'} cardSays={backgroundTasks(s) > 0} focus={openSub} reveal={reveal}
                 allFinished={allFinished} onAllFinished={setAllFinished} />
             ) : null}
@@ -1103,35 +1146,6 @@ function SpendNumbers({ pick, hero, slots, figures, label }: { pick: SpendPick; 
   )
 }
 
-/** A disclosure's mark: pointing right when closed, down when open. */
-export function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className={`shrink-0 text-fg-muted transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
-      <path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/**
- * A small segmented choice: toggle buttons in one hairline frame, the picked
- * one filled. An option's third field names it on hover, and for a screen
- * reader when its face is not a word — or, with `spoken`, always: a short
- * face (*all*, *7d*) is read by its full name.
- */
-function Segmented<T extends string>({ label, value, options, onPick, spoken, dense }: { label: string; value: T; options: readonly (readonly [T, ReactNode, string?])[]; onPick: (v: T) => void; spoken?: boolean; dense?: boolean }) {
-  return (
-    <div role="group" aria-label={label} className="flex shrink-0 items-center rounded-[6px] border border-[var(--app-hairline)] p-px">
-      {options.map(([id, name, title]) => (
-        <button key={id} type="button" aria-pressed={id === value} onClick={() => onPick(id)}
-          aria-label={typeof name === 'string' && !spoken ? undefined : title} title={title}
-          className={`grid h-[18px] place-items-center rounded-[5px] px-1.5 text-[11px] leading-[16px] ${dense ? '@max-[300px]:px-1' : ''} outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${id === value ? 'bg-panel-2 font-medium text-fg' : 'text-fg-muted hover:text-fg'}`}>
-          {name}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** How often a 7d or 30d summary (or today's, when the window does not hold one) is read while shown. */
 const PERIOD_SUMMARY_MS = 30_000
 
@@ -1401,9 +1415,17 @@ function BackgroundList({ items, now }: { items: readonly BackgroundTask[]; now:
  * and *N done* for a finished one) and brings it into view. *Show all*,
  * under the tree when it holds some back, lists every working subagent and
  * up to 30 finished (what *+N more working* and *+N finished* did).
+ *
+ * The `codex exec` runs the session drove (ADR-121) are one more branch:
+ * each batch a *Codex × N* row (CodexBatchEntry) under the subagent that
+ * started it, or at the tree's root for the main thread's and a subagent's
+ * the tree no longer lists. A session with batches and no subagents still
+ * gets the tree, headed *Codex runs*.
  */
-function NowAgents({ subs, permission, now, sessionId, background, cardSays, focus, reveal, allFinished, onAllFinished }: {
+function NowAgents({ subs, codex, permission, now, sessionId, background, cardSays, focus, reveal, allFinished, onAllFinished }: {
   subs: SubagentsNow
+  /** The session's `codex exec` batches (useCodexRuns), oldest first. */
+  codex: readonly CodexBatch[]
   permission?: Permission | null
   now: number
   sessionId: string
@@ -1423,12 +1445,18 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
   const seen = useRef({ session: sessionId, starts: new Map<string, number>() })
   if (seen.current.session !== sessionId) seen.current = { session: sessionId, starts: new Map() }
   const tree = buildSubagentTree(subs, seen.current.starts)
+  const listed = new Set<string>()
+  const walk = (ns: readonly TreeNode[]) => { for (const n of ns) { listed.add(n.agent_id); walk(n.children) } }
+  walk(tree.working)
+  walk(tree.done)
+  const batches = placeBatches(codex, listed)
+  const codexRunning = codex.some((b) => b.running > 0)
   // null: the default, open while any works; a click sets it for the session.
   const [head, setHead] = useState<boolean | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const [doneOpen, setDoneOpen] = useState(false)
   const [allWorking, setAllWorking] = useState(false)
-  const open = head ?? tree.count > 0
+  const open = head ?? (tree.count > 0 || codexRunning)
   const id = `now-agents-${sessionId}`
   const toggle = (agent: string) => setOpened((s) => {
     const next = new Set(s)
@@ -1454,16 +1482,17 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
   const working = allWorking ? tree.working : tree.working.slice(0, SUBAGENT_ROWS)
   const held = tree.working.length - working.length + (allFinished ? 0 : tree.doneCount - tree.done.length)
   const whole = allWorking || allFinished
+  const codexRuns = codex.reduce((s, b) => s + b.count, 0)
   const label = tree.count > 0
     ? `${background ? 'Background agents' : 'Subagents'} · ${tree.count}`
-    : `Subagents · ${tree.doneCount} done`
+    : tree.doneCount > 0 || codex.length === 0 ? `Subagents · ${tree.doneCount} done` : `Codex runs · ${codexRuns}`
   const figures = [
     tree.cost !== undefined ? fmtUSD(tree.cost) : '',
     tree.since !== undefined ? fmtRun(Math.max(0, now - tree.since)) : '',
   ].filter(Boolean).join(' · ')
   const entry = (n: TreeNode, depth: number) => (
     <AgentEntry key={n.agent_id} n={n} depth={depth} view={view} fields={fields} permission={permission} now={now} sessionId={sessionId}
-      opened={opened} onToggle={toggle} />
+      opened={opened} onToggle={toggle} batches={batches.byAgent} />
   )
   const doneTitle = tree.doneCount === 1 && tree.done[0] ? ` · ${tree.done[0].d?.description || tree.done[0].d?.agent_type || 'subagent'}` : ''
   const doneFig = tree.doneCost !== undefined ? fmtUSD(tree.doneCost) : ''
@@ -1473,7 +1502,7 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
       <button type="button" data-agents-head aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setHead(!open)}
         title={[label, background ? 'Claude Code picks the session up when they finish' : '', subs.cost_usd !== undefined ? `What every subagent of this session has cost over its whole life: ${fmtUSD(subs.cost_usd)}` : ''].filter(Boolean).join(' — ')}
         className="cockpit-now flex min-w-0 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]"
-        data-state={tree.count > 0 ? 'working' : 'idle'}>
+        data-state={tree.count > 0 || codexRunning ? 'working' : 'idle'}>
         <Chevron open={open} />
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-[12.5px] font-medium text-fg">{label}</span>
@@ -1484,6 +1513,7 @@ function NowAgents({ subs, permission, now, sessionId, background, cardSays, foc
       {open && (
         <ul id={id} aria-label="Subagents" className={`grid min-w-0 ${view === 'cards' ? 'gap-1' : 'gap-px'}`}>
           {working.map((n) => entry(n, 0))}
+          {batches.root.map((b) => <CodexBatchEntry key={b.id} b={b} now={now} />)}
           {showDone && (
             <li data-agents-done data-open={doneOpen ? 'true' : undefined}
               className={view === 'cards' ? 'grid min-w-0 rounded-[8px] border border-dashed border-[var(--app-hairline)]' : 'grid min-w-0'}>
@@ -1527,7 +1557,7 @@ const GUIDE = 'ml-[11px] grid min-w-0 border-l border-[var(--app-hairline)] pl-2
  * dense row; opened, its newest calls and its own subagents under a guide
  * line, recursively.
  */
-function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened, onToggle }: {
+function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened, onToggle, batches }: {
   n: TreeNode
   depth: number
   view: NowView
@@ -1537,6 +1567,8 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
   sessionId: string
   opened: ReadonlySet<string>
   onToggle: (id: string) => void
+  /** The Codex batches by the subagent that started them (placeBatches). */
+  batches: ReadonlyMap<string, CodexBatch[]>
 }) {
   const [detail, setDetail] = useState(false)
   const isOpen = opened.has(n.agent_id)
@@ -1555,11 +1587,17 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         <ul aria-label="Its subagents" className={`grid min-w-0 ${view === 'cards' ? 'gap-1' : 'gap-px'}`}>
           {n.children.map((c) => (
             <AgentEntry key={c.agent_id} n={c} depth={depth + 1} view={view} fields={fields} permission={permission} now={now} sessionId={sessionId}
-              opened={opened} onToggle={onToggle} />
+              opened={opened} onToggle={onToggle} batches={batches} />
           ))}
         </ul>
       )}
     </div>
+  )
+  const own = batches.get(n.agent_id) ?? []
+  const workers = own.length > 0 && (
+    <ul aria-label="Its Codex runs" data-codex-of={n.agent_id} className={`${GUIDE} gap-px ${view === 'cards' && depth === 0 ? 'mb-1.5 mr-1.5' : 'mb-0.5'}`}>
+      {own.map((b) => <CodexBatchEntry key={b.id} b={b} now={now} />)}
+    </ul>
   )
   if (view === 'cards') {
     return (
@@ -1567,6 +1605,7 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         className={`grid min-w-0 rounded-[8px] border ${n.d && !isOpen ? 'border-transparent' : 'border-[var(--app-hairline)]'}`}>
         <SubagentRow item={n} waiting={waiting} now={now} fields={fields} open={isOpen} panel={panel} onToggle={() => onToggle(n.agent_id)} />
         {inside}
+        {workers}
       </li>
     )
   }
@@ -1594,6 +1633,7 @@ function AgentEntry({ n, depth, view, fields, permission, now, sessionId, opened
         <span className="num shrink-0 text-[11px] text-fg-muted">{d ? <DoneMark d={d} className="mr-1" /> : null}{fig}</span>
       </button>
       {inside}
+      {workers}
     </li>
   )
 }

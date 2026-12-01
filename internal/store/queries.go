@@ -1194,7 +1194,8 @@ func ListSessionsInDir(ctx context.Context, q Querier, dir string, limit int) ([
 		limit = 50
 	}
 	rows, err := q.QueryContext(ctx, `SELECT `+sessionCols+` FROM sessions
-		WHERE COALESCE(repo_root,'') = ? OR (COALESCE(repo_root,'') = '' AND COALESCE(cwd,'') = ?)
+		WHERE (COALESCE(repo_root,'') = ? OR (COALESCE(repo_root,'') = '' AND COALESCE(cwd,'') = ?))
+		  AND session_id NOT IN (SELECT session_id FROM codex_exec_runs)
 		ORDER BY CASE WHEN status = 'ended' AND worked_at > 0 THEN worked_at ELSE last_event_at END DESC LIMIT ?`,
 		dir, dir, limit)
 	if err != nil {
@@ -1258,9 +1259,11 @@ func sessionQueryFilter(f SessionQuery) (string, []any) {
 		}
 		conds = append(conds, "("+strings.Join(alts, " OR ")+")")
 	}
-	if len(conds) == 0 {
-		return "", nil
-	}
+	// A `codex exec` run linked to the Claude Code session that started it
+	// lives under that session's subagent tree, not in the list (ADR-121).
+	// Its cost still counts wherever cost is summed: the rollups know
+	// nothing of this.
+	conds = append(conds, `session_id NOT IN (SELECT session_id FROM codex_exec_runs)`)
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 

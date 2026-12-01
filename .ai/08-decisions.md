@@ -11362,3 +11362,89 @@ joins by hash, so a commit is counted once there).
 **Revisit if** a security review rejects an identifier in the report, a
 team asks to join from the dashboard, or the five-minute round shows on a
 server's load.
+
+## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
+
+**Date:** 2026-12-01 · **Status:** accepted (the owner approved the feature
+and its mockup on 2026-12-01, translated: "agreed on every point"; the
+linking was decided without him under his standing rule).
+
+**Context.** The owner ran a translation with one Claude Code session: a
+background subagent started `worker.sh 0…3` with a background Bash
+command, and each worker looped `codex exec -s workspace-write -C <dir>
+"<prompt>"`, 43 runs on four workers in an hour. Caprock read every run —
+each `codex exec` is one Codex rollout whose `session_meta.originator` is
+`codex_exec` — and listed 43 Codex sessions beside the one that drove them,
+with nothing saying they belonged to it. Translated: "I want to see a
+Claude session driving many Codex workers, in the same place as the
+subagents." The command the Claude session ran was `worker.sh 0`, not
+`codex exec`, so the link cannot come from the command text.
+
+**The decision.**
+
+- **The run's process first.** When the Codex importer reads a `codex
+  exec` run it has not linked (`codex.Ingester.OnExec`,
+  `internal/codexexec`), it reads the process table once (`procstat`,
+  read-only, rule 7) for processes named like `codex` that started within
+  10 seconds of the run's `session_meta` timestamp, and walks each one's
+  parents (at most 64) to the nearest pid a live Claude Code session has
+  recorded (ADR-028: the session's own process, or the shim's
+  `X-Caprock-Ppid`). Several workers start in the same second, so among
+  candidates the one whose session's directory holds the run's wins. The
+  run's pid and start are kept, so a run whose process is gone with no
+  ending written reads as failed.
+- **Else the parent's running Bash command.** With no process to follow —
+  the table unreadable, a run over before it was read, a daemon that was
+  down — the run belongs to the Claude Code session, among those that had
+  started and not gone quiet, whose directory is the run's or holds it
+  (once symbolic links are resolved: `/var` is `/private/var` on macOS) and
+  that had a Bash command running when the run started: a foreground call
+  with no `PostToolUse` yet, or a background one (`backgroundTaskId`) no
+  task notification had ended, within 12 hours. The newest such command
+  wins.
+- **The subagent is the one whose Bash command was running.** Hooks fire
+  inside subagents with their `agent_id`, so whichever way the session was
+  found, the newest running Bash command's `agent_id` names the subagent
+  (empty for the main thread).
+- **Stored, not recomputed.** `codex_exec_runs` (migration 0105) keeps the
+  link, how it was made (`process` or `bash`), the run's directory, a hash
+  of its first prompt, its start, newest record, end and outcome. A run
+  linked once keeps its parent; each later read of its file updates only
+  what the file says.
+- **Outcome from the file.** `done`: a `task_complete` with a final answer
+  (its `last_agent_message`, or prose the request wrote). `failed`: a
+  `turn_aborted`, an `error` event with nothing after it, or a
+  `task_complete` with no answer; and, read at request time, a run whose
+  process is gone (30 seconds after its newest record) or, with no process
+  known, silent 15 minutes (the subagents' quiet limit). Queued is not
+  knowable — a run not yet started has no file — so a run is `running`,
+  `done`, `retried` or `failed`.
+- **Batches.** A parent's runs from one directory under one agent, in start
+  order, are one batch until 10 minutes pass with none at work. A failed run
+  whose prompt a later run of the batch ran again is `retried`, not failed
+  (a done run run again is not: a worker loop may give every run the same
+  prompt). Parallelism is the most runs at work at once; each run gets the
+  first worker lane free at its start, which uses exactly that many lanes.
+- **Where they show.** `GET /v1/sessions/{id}/codex-runs` returns the
+  batches; Now's subagent tree draws one *Codex × N · K in parallel* row
+  under the subagent (or at the root for the main thread's). A linked run
+  is left out of the session list — sidebar, Home, Work, every
+  `ListSessionsQuery` — and is still in every cost total, which reads the
+  rollups. Removing either side removes the link, and a removed parent's
+  runs come back as sessions of their own.
+
+**Limits.** Runs read before this version are not linked (their files are
+not read again). A run whose process could not be followed and whose
+parent had no hooks (no Bash call recorded) stays a session of its own. Two
+Claude Code sessions in the same directory both running Bash when a run
+starts are told apart by process only; by Bash the newer command wins. A
+run whose launching script exited before the run was read has been handed
+to the OS's first process, so it links by Bash alone.
+
+**Rules out:** matching the Bash command text (it was `worker.sh`); asking
+the user to tag runs; environment variables passed down (Caprock does not
+start these processes, rule 7); signalling or attaching to any process;
+showing an ETA with fewer than three finished runs.
+
+**Revisit if** Codex records its parent process or a caller id in
+`session_meta`, or Claude Code's hooks report child processes.
