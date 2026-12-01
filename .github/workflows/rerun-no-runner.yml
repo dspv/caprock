@@ -1,0 +1,74 @@
+name: rerun no runner
+
+# Re-runs the failed jobs of a finished `ci` run on master when the only jobs
+# that did not pass are macOS jobs GitHub never gave a runner ("not acquired
+# by Runner of type hosted even after multiple attempts", zero steps run).
+# `ci verdict` already excuses them, but the run itself still shows cancelled
+# or red: over the 14 days to 2026-12-01 that was 28 of the 46 red master runs.
+#
+# The decision is scripts/rerun-no-runner.sh, read from the jobs API (never
+# `gh pr checks` text) and tested by scripts/test_rerun_no_runner.py. A job
+# that ran steps and failed, or a Windows or Linux job without a runner
+# (CLAUDE.md rule 2), keeps the run red. At most two re-runs a run
+# (run_attempt 1 and 2). The daemon's opt-in auto-rerun (internal/github/
+# autorerun.go) does the same once per run, but only while the owner's
+# Caprock is awake and the switch is on; this one runs on GitHub's side.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    name: re-run jobs GitHub never ran
+    # master's own runs only: push, nightly and by hand. A pull request from
+    # a fork's branch named master is not ours to re-run.
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: decide and re-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          jobs_file="$RUNNER_TEMP/jobs.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" >"$jobs_file"
+          report="$RUNNER_TEMP/report.md"
+          status=0
+          bash scripts/rerun-no-runner.sh "$jobs_file" "$RUN_ATTEMPT" >"$report" || status=$?
+          {
+            echo "Run: $RUN_URL"
+            echo
+            tail -n +2 "$report"
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then
+            echo "::error::scripts/rerun-no-runner.sh could not decide (exit $status); nothing re-run"
+            exit 1
+          fi
+          decision=$(head -n 1 "$report")
+          echo "$decision for run $RUN_ID attempt $RUN_ATTEMPT"
+          if [ "$decision" = decision=rerun ]; then
+            # A run already re-running (the daemon's auto-rerun got there
+            # first) is refused by GitHub: a warning, not a red run.
+            if gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"; then
+              echo "Asked GitHub to re-run the failed jobs." >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::GitHub refused the re-run of run $RUN_ID (already re-running?)"
+              echo "GitHub refused the re-run; see the log." >>"$GITHUB_STEP_SUMMARY"
+            fi
+          fi
