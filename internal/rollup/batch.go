@@ -19,6 +19,21 @@ const (
 	BatchMaxAge    = 50 * time.Millisecond
 )
 
+// A writer outside the recorder waits in SQLite's busy handler, which sleeps
+// up to 100 ms between tries. The quarter each batch leaves free is ~12 ms
+// on a fast disk, so such a writer lands only when a try happens to fall in
+// one: usually within a few batches, but with no bound — under -race one
+// waited through 14 (2026-12-01). So once the import has held the lock for
+// WriterWindowEvery, the next gap lasts at least WriterWindow, longer than
+// any sleep of the busy handler, and a writer waiting through it is certain
+// to land. It costs a back-to-back import 150 ms in every 1.15 s, about 13%
+// of its pace by arithmetic; an import that pauses on its own leaves such
+// gaps anyway.
+const (
+	WriterWindow      = 150 * time.Millisecond
+	WriterWindowEvery = time.Second
+)
+
 // Batch writes many events in one transaction, for importers reading history
 // (the transcript tailer, the Codex importer). Live hook events never go
 // through a batch: they use Record, and an open batch commits and steps aside
@@ -80,7 +95,8 @@ func (b *Batch) begin() error {
 	// which retries on its own schedule. Batches back to back left them no
 	// free moment to land in, and on the measuring stand a project could not
 	// be created for five seconds and failed. So each batch leaves the lock
-	// free for a quarter of the time the previous one held it.
+	// free for a quarter of the time the previous one held it, and for at
+	// least a WriterWindow once a WriterWindowEvery (release).
 	//
 	// The wait is checked again once the lock is held. A backfill reads many
 	// transcripts at once, a batch each, and a batch already queued on the
@@ -99,6 +115,10 @@ func (b *Batch) begin() error {
 			break
 		}
 		b.r.writeMu.Unlock()
+	}
+	// A pause the import made on its own, as long as a WriterWindow, was one.
+	if now := time.Now(); !b.r.lastRelease.IsZero() && now.Sub(b.r.lastRelease) >= WriterWindow {
+		b.r.windowEnd = now
 	}
 	conn, err := b.r.Store.DB().Conn(b.ctx)
 	if err != nil {
@@ -132,12 +152,26 @@ func (b *Batch) begin() error {
 }
 
 // release returns the batch's connection to the pool as it found it and lets
-// the next writer in.
+// the next writer in. A batch that never began (BEGIN failed) held the lock
+// for no time, and began is still the previous batch's: it leaves no gap.
 func (b *Batch) release(conn *sql.Conn) {
 	_, _ = conn.ExecContext(b.ctx, `PRAGMA temp_store = DEFAULT`)
 	_ = conn.Close()
-	if !b.began.IsZero() {
-		b.r.batchFreeAt.Store(time.Now().Add(time.Since(b.began) / 4).UnixNano())
+	if b.conn != nil && !b.began.IsZero() {
+		r, now := b.r, time.Now()
+		if r.windowEnd.IsZero() {
+			r.windowEnd = b.began
+		}
+		gap := now.Sub(b.began) / 4
+		if now.Sub(r.windowEnd) >= WriterWindowEvery {
+			gap = max(gap, WriterWindow)
+		}
+		if gap >= WriterWindow {
+			r.windowEnd = now.Add(gap)
+			r.windows.Add(1)
+		}
+		r.lastRelease = now
+		r.batchFreeAt.Store(now.Add(gap).UnixNano())
 	}
 	b.r.writeMu.Unlock()
 }

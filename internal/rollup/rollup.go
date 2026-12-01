@@ -111,6 +111,12 @@ type Recorder struct {
 	waiting atomic.Int32
 	// batchFreeAt is when the next Batch may take the lock (Batch.begin).
 	batchFreeAt atomic.Int64
+	// windowEnd is when the lock was last free for a WriterWindow, and
+	// lastRelease when a batch last let it go; both guarded by writeMu.
+	// windows counts the WriterWindows batches have left (tests read it).
+	windowEnd   time.Time
+	lastRelease time.Time
+	windows     atomic.Int64
 }
 
 // New builds a Recorder with sane defaults.
