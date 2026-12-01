@@ -3,18 +3,20 @@
  * limits' Continue here (owner, 2026-12-01, translated: "variant C, because
  * I want to always see which subscription I'm on"; variant 2 for Plan).
  *
- * Two Claude Code sign-ins and Codex's are stubbed at the page. The header
- * reads "e2e alpha · Dspv ▾", the ▾ opens Move this conversation with Zen (a
+ * The spec starts its own session (the stand's shared ones are driven by
+ * other specs) and reads the inspector, never the terminal. Two Claude Code
+ * sign-ins and Codex's are stubbed at the page. The header reads "e2e acct
+ * header · Dspv ▾", the ▾ opens Move this conversation with Zen (a
  * move), Codex (a relay from a summary) and the current one ticked; the old
  * row under the folder is gone; the config chips say "Up …" and sit on one
  * line; hovering or focusing Zen's Plan row puts Continue here → where its
  * percent was, a click asks in one line under the row, and Confirm calls
- * continue-on with Zen (held at the page, so the stand's session stays).
+ * continue-on with Zen (held at the page, so nothing moves).
  * Codex opens the relay's dialog instead. At 280 px nothing reaches past the
  * inspector, a long name ellipsizes and the subscription stays whole.
  */
 import type { Locator, Page, Route } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, stopAgent, test, type App } from './fixtures'
 
 const json = (b: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) })
 const NOW_S = Math.floor(Date.now() / 1000)
@@ -56,18 +58,49 @@ function overflowing(box: Locator): Promise<string[]> {
   })
 }
 
+/**
+ * A session of this spec's own, named, in the alpha project's folder: the
+ * stand's shared sessions are driven by other specs (redraw's subagents
+ * scroll alpha's terminal), and what this spec reads must be its own.
+ */
+async function startOwn(app: App, name: string): Promise<string> {
+  const d = app.stand.daemonURL
+  const r = await fetch(`${d}/v1/agents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cwd: app.session('alpha').cwd }) })
+  const { session_id: id } = await r.json() as { session_id: string }
+  expect(r.ok && id, 'spawn').toBeTruthy()
+  const n = await fetch(`${d}/v1/sessions/${id}/name`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+  expect(n.ok, 'name').toBe(true)
+  return id
+}
+
+const NAME = 'e2e acct header'
+
 test('the subscription follows the name, its ▾ moves the conversation, and Plan rows offer Continue here', async ({ app, page }) => {
+  const id = await startOwn(app, NAME)
+  try {
+    await body(app, page)
+  } finally {
+    // This stand started it, so this stand stops it (rule 7) — the page
+    // closed first: a tab still open on an agent that ends becomes a shell.
+    await page.close()
+    await stopAgent(app.stand.daemonURL, id)
+  }
+})
+
+async function body(app: App, page: Page): Promise<void> {
   await stub(page)
   await app.open()
-  await app.openSession('alpha')
+  await app.row(NAME).first().click()
+  await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${NAME}`), selected: true })).toBeVisible()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   const head = inspector.locator('[data-hero-head]')
+  // The inspector's header is what this spec reads, not the terminal.
+  await expect(head.locator('[data-hero-title] h3')).toHaveText(NAME)
 
-  // "e2e alpha · Dspv ▾": the subscription in the name's group, a button.
+  // "e2e acct header · Dspv ▾": the subscription in the name's group, a button.
   const acct = head.getByRole('button', { name: /^On Dspv/ })
   await expect(acct).toBeVisible()
   await expect(acct).toHaveText(/·\s*Dspv\s*▾/)
-  await expect(head.locator('[data-hero-title] h3')).toHaveText('e2e alpha')
   // The old row under the folder line is gone.
   await expect(inspector.getByRole('button', { name: /Continue on another account…/ })).toHaveCount(0)
   // "Up …", not "uptime …".
@@ -176,4 +209,4 @@ test('the subscription follows the name, its ▾ moves the conversation, and Pla
   await expect(ask.getByRole('button', { name: 'Moving…' })).toBeDisabled()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
-})
+}
