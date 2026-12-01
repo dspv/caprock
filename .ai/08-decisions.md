@@ -11264,13 +11264,23 @@ records the half that lives here: what the laptop runs, sends and shows.
   minor that both sides ignore when unknown; a server keeps answering an
   older major while any machine reports it. A laptop shows and uses only the
   features `hello` announces. Caprock never imports the server.
-- **Coming down, later.** Team rules and approved team memories will come
-  down into a team layer of 2nd Brain kept apart from the personal one —
-  never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
-  (ADR-119) — while *Receive* is on (on at joining, refusable there). A
-  memory goes up only on the user's click, after the screen shows its text.
-  Neither is built yet; `receive` is stored and does nothing until the
-  server announces the feature.
+- **Coming down: team rules (contract 1.1, built 2026-12-01).** While
+  *Receive* is on (on at joining, refusable there), each round asks
+  `GET /team/v1/rules` with the last version as an ETag and keeps the answer
+  in `team-rules.json` (0600), cut to the laptop's own limits whatever the
+  server sends. They are given to agents at session start — Claude Code's
+  SessionStart (startup, /clear, compaction), Gemini CLI's and Cursor's start
+  hooks, the system prompt of Codex, Grok and Hermes sessions Caprock starts
+  — in the repositories each rule names (all, when it names none), never in
+  an excluded one, under a cap of 2,000 runes of whole rules; the rest are
+  named as left out and the `team_rules` MCP tool, registered only on a
+  computer in a team, lists them all. They are their own opt-in, so they
+  reach agents with Memory between sessions off. Which rules each session
+  was given is kept on the laptop (`team-rules-given.json`, newest 500).
+  Never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
+  (ADR-119); Receive off removes them, and leave deletes both files.
+  Approved team memories, and a memory going up on the user's click after
+  the screen shows its text, are not built yet.
 
 **Rule 4.** A new outbound destination the user turns on. The sentence, as
 in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and

@@ -115,7 +115,8 @@ func (s *Service) Round(ctx context.Context) error {
 		}
 		return err
 	}
-	if !st.Report {
+	if !st.Report && !st.Receive {
+		_ = dropRules(s.DataDir)
 		return errOff
 	}
 	sec, err := s.Secret.Get(ctx)
@@ -124,6 +125,22 @@ func (s *Service) Round(ctx context.Context) error {
 	}
 	if sec == "" {
 		return s.fail(st, errors.New("the machine secret is missing; run caprock team join again"))
+	}
+	mk := s.NewClient
+	if mk == nil {
+		mk = NewClient
+	}
+	if st.Receive {
+		if c, err := mk(st.Server, st.CAFile, sec); err == nil {
+			if err := syncRules(ctx, s.DataDir, c); err != nil {
+				s.log().Warn("Teams: rules not taken", "component", "teams", "err", err)
+			}
+		}
+	} else {
+		_ = dropRules(s.DataDir)
+	}
+	if !st.Report {
+		return nil
 	}
 	g := s.Git
 	if g == nil {
@@ -134,10 +151,6 @@ func (s *Service) Round(ctx context.Context) error {
 		return err
 	}
 	if len(batch.Buckets) > 0 {
-		mk := s.NewClient
-		if mk == nil {
-			mk = NewClient
-		}
 		c, err := mk(st.Server, st.CAFile, sec)
 		if err != nil {
 			return s.fail(st, err)

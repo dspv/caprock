@@ -106,6 +106,8 @@ type View struct {
 	LastSent   int64    `json:"last_sent,omitempty"`
 	LastError  string   `json:"last_error,omitempty"`
 	Running    bool     `json:"running"`
+	Rules      int      `json:"rules"`              // team rules on this computer now
+	RulesAt    int64    `json:"rules_at,omitempty"` // when they were last taken, unix ms
 }
 
 func (c *Controller) view(s State) View {
@@ -113,9 +115,13 @@ func (c *Controller) view(s State) View {
 	if ex == nil {
 		ex = []string{}
 	}
-	return View{Team: s.Team, Server: s.Server, JoinedAt: s.JoinedAt, Report: s.Report, Receive: s.Receive,
+	v := View{Team: s.Team, Server: s.Server, JoinedAt: s.JoinedAt, Report: s.Report, Receive: s.Receive,
 		HideEmail: s.HideEmail, HideBranch: s.HideBranch, HideDir: s.HideDir, Exclude: ex,
 		LastSent: s.LastSent, LastError: s.LastErr, Running: c.Running()}
+	if rs, err := LoadRules(c.DataDir); err == nil {
+		v.Rules, v.RulesAt = len(rs.Rules), rs.FetchedAt
+	}
+	return v
 }
 
 // View returns the enrolment, or ErrNotEnrolled.

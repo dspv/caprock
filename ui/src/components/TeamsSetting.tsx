@@ -158,8 +158,14 @@ export function TeamsSetting() {
       <Toggle
         checked={v.receive}
         onChange={(on) => void save({ receive: on })}
-        label="Take team rules and memories"
-        hint="When your team’s server offers them, agents on this computer are given its rules and approved memories. This server does not offer them yet."
+        label="Take team rules"
+        hint={
+          v.receive
+            ? v.rules > 0
+              ? `${v.rules} team ${v.rules === 1 ? 'rule' : 'rules'} on this computer; agents are given them at session start, in the repositories each names. caprock team rules lists them.`
+              : 'Agents on this computer are given your team’s rules at session start. The server has sent none yet.'
+            : 'Off: your team’s rules are not taken, and the ones taken before are removed.'
+        }
         keep
       />
       <div className="grid gap-2">

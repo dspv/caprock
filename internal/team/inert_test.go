@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/dspv/caprock/teamapi"
 )
 
 // A computer that never joined a Teams server runs nothing of Teams: the
@@ -43,14 +45,20 @@ func TestNotEnrolledIsInert(t *testing.T) {
 	}
 }
 
-// Reporting switched off sends nothing either.
+// Reporting and Receive switched off: no request at all. Reporting off with
+// Receive on: only the rules are asked for; nothing is sent up.
 func TestReportOffSendsNothing(t *testing.T) {
-	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	var calls, posts atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != teamapi.PathRules {
+			posts.Add(1)
+		}
+	}))
 	defer srv.Close()
 	svc, st := enrolledService(t, srv.URL)
 	s, _ := Load(svc.DataDir)
-	s.Report = false
+	s.Report, s.Receive = false, false
 	if err := Save(svc.DataDir, s); err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +68,14 @@ func TestReportOffSendsNothing(t *testing.T) {
 		t.Errorf("Round = %v, want errOff", err)
 	}
 	if calls.Load() != 0 {
-		t.Errorf("%d requests with reporting off", calls.Load())
+		t.Errorf("%d requests with both switches off", calls.Load())
+	}
+	s.Receive = true
+	_ = Save(svc.DataDir, s)
+	if err := svc.Round(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 || posts.Load() != 0 {
+		t.Errorf("Receive only: %d requests, %d not a rules GET", calls.Load(), posts.Load())
 	}
 }

@@ -12,4 +12,7 @@ kind: Added
   `caprock team leave` asks the server to delete this computer's data.
   After joining, Settings gains a Teams section with every switch, the
   preview and Leave; joining and leaving take effect without a restart.
+  Team rules your team's admin writes on the server reach your agents at
+  session start, in the repositories each names (`caprock team rules` lists
+  them; `caprock team set receive off` stops and removes them).
   Nothing of Teams runs or shows on a computer that has not joined.

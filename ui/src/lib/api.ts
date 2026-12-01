@@ -1657,6 +1657,9 @@ export interface TeamView {
   last_sent?: number
   last_error?: string
   running: boolean
+  /** Team rules on this computer now, and when they were last taken (unix ms). */
+  rules: number
+  rules_at?: number
 }
 
 export type TeamPatch = Partial<Pick<TeamView, 'report' | 'receive' | 'hide_email' | 'hide_branch' | 'hide_dir' | 'exclude'>>

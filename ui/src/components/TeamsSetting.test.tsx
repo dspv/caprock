@@ -39,11 +39,16 @@ beforeEach(() => {
   h.left = 0
   h.view = {
     team: 'Platform', server: 'https://teams.example.com', joined_at: 1, report: true, receive: true,
-    hide_email: false, hide_branch: false, hide_dir: false, exclude: [], running: true,
+    hide_email: false, hide_branch: false, hide_dir: false, exclude: [], running: true, rules: 3,
   }
 })
 
 describe('TeamsSetting', () => {
+  it('says how many team rules this computer holds', async () => {
+    render(<TeamsSetting />)
+    expect(await screen.findByText(/3 team rules on this computer/)).toBeTruthy()
+  })
+
   it('names the team and says what is sent', async () => {
     render(<TeamsSetting />)
     expect(await screen.findByText('Platform')).toBeTruthy()

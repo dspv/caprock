@@ -111,7 +111,11 @@ until you enable it, and each contacts exactly one host:
   joining, shows the same and holds every switch. The machine secret is in the login keychain
   (else a 0600 file). `caprock team leave` asks the server to delete this
   computer's rows and forgets the server here
-  ([ADR-120](.ai/08-decisions.md)).
+  ([ADR-120](.ai/08-decisions.md)). While *Receive* is on, the team's rules
+  come down (`team-rules.json`, 0600) and are given to agents at session
+  start as plain text in their context — written by your team's admin, so
+  read them with `caprock team rules`; they are never synced to your other
+  computers or backed up, Receive off removes them, and leave deletes them.
 
 The licence key is checked offline; activating it calls nothing
 ([ADR-022](.ai/08-decisions.md)).

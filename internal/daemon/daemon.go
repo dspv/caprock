@@ -686,6 +686,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.mgr.ProjectPrompt = d.projs.SystemPrompt
 	// 2nd Brain for every agent a session is started for (ADR-115).
 	d.mgr.Brain = d.brainLaunch
+	d.mgr.TeamRules = func(cwd string) string { return d.teamRules(context.Background(), "", cwd) }
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
@@ -766,7 +767,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
-	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startPreamble}
+	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startContext}
 
 	// API.
 	// LAN access, decided before the API is built so the pairing screen has an

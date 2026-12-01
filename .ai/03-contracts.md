@@ -11998,7 +11998,8 @@ The messages a computer joined to a Caprock Teams server exchanges with it
 definition; this section says how they are used. Example payloads, which
 the server decodes too: `teamapi/testdata/*.json`.
 
-**Version.** Contract **1.0**: `teamapi.Major` 1, `teamapi.Minor` 0. Every
+**Version.** Contract **1.1**: `teamapi.Major` 1, `teamapi.Minor` 1 (1.1
+added rules). Every
 path carries the major; every report and enrolment carries both. An added
 optional field raises the minor and is ignored by a side that does not know
 it. A removed field or a changed meaning is a new major; a server answers
@@ -12014,11 +12015,18 @@ GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors
 POST /team/v1/enrol   EnrolRequest {token, machine_id, status} → {machine_secret, team}           no auth; 403 bad_token
 POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
 POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
+GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
 ```
 
-**Features** in `hello`: `usage` (report), `leave`; reserved for later
-minors: `rules`, `memories`, `proposals`. A laptop uses only what `hello`
-lists.
+**Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
+reserved for later minors: `memories`, `proposals`. A laptop uses only what
+`hello` lists, except `rules`, which it asks for each round while Receive is
+on and takes a 404 as "not offered" (one GET, nothing sent up).
+
+**`rules[]`** — `id`, `title`, `text`, `repos` (web URLs; empty: every
+repository), `author`, `revision`, `updated_at` (unix ms). The laptop keeps
+at most 200 rules, titles to 120 and texts to 4,000 runes, 50 repositories
+per rule (`teamapi.MaxRule*`), whatever the server sends.
 
 **`status`** — `caprock_version`, `major`, `minor`, `os`, `hidden` (which of
 `email`, `branch`, `dir` are hidden) and `excluded` (how many exclusions,
@@ -12056,7 +12064,7 @@ preview.
 **The daemon's Teams routes** (dashboard, loopback; 404 until joined):
 `GET /v1/team` → `team.View` (`team`, `server`, `joined_at`, `report`,
 `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
-`last_error`, `running`; never the secret); `PUT /v1/team` with any of
+`last_error`, `running`, `rules`, `rules_at`; never the secret); `PUT /v1/team` with any of
 `report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
 `GET /v1/team/preview` → `{summary: {buckets, sessions, repos, cost_usd,
 first_hour, last_hour, commits, loops, skipped}, pages}`, `pages` exactly as
@@ -12069,8 +12077,10 @@ a round would send them; `POST /v1/team/leave {keep_server_data?}` →
 `ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,
 `hide_dir`, `exclude`, `cursor`, `last_sent`, `last_error`. The machine
 secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
-(0600). `team-last-sent.json`: the pages last accepted. `caprock team leave`
-calls `/leave` and deletes all three.
+(0600). `team-last-sent.json`: the pages last accepted. `team-rules.json`
+(0600): `version`, `fetched_at`, `rules`. `team-rules-given.json` (0600):
+per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
+500. `caprock team leave` calls `/leave` and deletes them all.
 
 ## Statusline
 

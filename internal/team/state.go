@@ -58,7 +58,7 @@ type State struct {
 	JoinedAt  int64  `json:"joined_at"` // unix ms
 
 	Report  bool `json:"report"`  // send usage reports
-	Receive bool `json:"receive"` // take team rules and memories (no server feature yet)
+	Receive bool `json:"receive"` // take team rules (contract 1.1); memories later
 
 	HideEmail  bool     `json:"hide_email,omitempty"`  // leave the Git email out
 	HideBranch bool     `json:"hide_branch,omitempty"` // send branch names hashed
@@ -124,10 +124,10 @@ func Save(dataDir string, s State) error {
 }
 
 // Forget removes every trace of the enrolment on this computer: the state,
-// the last-sent copy and the machine secret.
+// the last-sent copy, the team rules and their record, and the machine secret.
 func Forget(ctx context.Context, dataDir string, sec secret.Store) error {
 	var errs []error
-	for _, f := range []string{StateFile, LastSentFile} {
+	for _, f := range []string{StateFile, LastSentFile, RulesFile, GivenFile} {
 		if err := os.Remove(filepath.Join(dataDir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
@@ -177,3 +177,7 @@ func underDir(dir, root string) bool {
 	}
 	return strings.HasPrefix(d, r+string(filepath.Separator))
 }
+
+// ExcludedHere reports whether the user excluded repo (a web URL) or dir
+// from the team on this computer.
+func ExcludedHere(s State, repo, dir string) bool { return s.excluded(repo, dir) }
