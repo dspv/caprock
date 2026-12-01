@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { forgetAppSends, onAppSend, originOf, type AppSendEvent } from './appSend'
 import type { PullRequest } from './github'
-import { forgetPRProgress, usePRForce, type PRForceOptions } from './usePRForce'
+import { forgetPRProgress, queueWhy, spawnInstead, usePRForce, type PRForceOptions } from './usePRForce'
 
 const now = Date.now()
 const live = (over: Partial<PullRequest> = {}): PullRequest => ({
@@ -95,6 +95,32 @@ describe('usePRForce: where a fix goes', () => {
     waiting = false
     await waitFor(() => expect(result.current.standing(pr(), [], Date.now())?.text).toBe('Sent to caprock'), { timeout: 5_000 })
     expect(onToast).toHaveBeenCalledWith('#1201: Sent to caprock')
+  })
+
+  // Owner, 2026-12-01 (translated): "I pressed the button, I don't see the
+  // message, a NEW session opened". The confirm names who gets it, before
+  // Confirm; a new agent only says so, with why when a session is in front.
+  it('the confirm names its target: the session in front, a new agent, or why the session in front cannot take it', () => {
+    const failing = pr({ checks: { state: 'fail', passed: 0, failed: 1, pending: 0, items: [{ name: 'go', state: 'fail' } as PullRequest['checks']['items'][number]] }, mergeable: true, mergeable_state: 'unstable' })
+    const front = kitWith({ s: sess('front', { name: 'caprock' }), onStartAgent: vi.fn() }).result.current
+    expect(front.confirmAsk(failing, 'ci')).toEqual({ lead: 'Ask ', name: 'caprock', rest: ' to fix #1201 CI?' })
+    expect(front.confirmAsk(pr(), 'conflict')).toEqual({ lead: 'Ask ', name: 'caprock', rest: ' to resolve #1201?' })
+    expect(front.confirmText(failing, 'ci')).toBe('Ask caprock to fix #1201’s CI and push?')
+    // Not started by Caprock (rule 7): the reason, whole, before Confirm.
+    const theirs = sess('front', { owned: false })
+    const notOurs = kitWith({ s: theirs, why: queueWhy(theirs, true), onStartAgent: vi.fn() }).result.current
+    expect(notOurs.fixPlan(failing)).toMatchObject({ mode: 'spawn' })
+    expect(notOurs.confirmAsk(failing, 'ci')).toEqual({ lead: 'This session was started outside Caprock, so Caprock can’t type into it — start a new agent instead?', wrap: true })
+    expect(notOurs.confirmText(failing, 'ci')).toMatch(/^This session was started outside Caprock, so Caprock can’t type into it\. Start an agent in a new worktree at #1201’s head to fix #1201’s CI and push\?$/)
+    // Ended here: said too.
+    const gone = sess('front', { status: 'ended' })
+    expect(kitWith({ s: gone, why: queueWhy(gone, true), onStartAgent: vi.fn() }).result.current.confirmShort(failing, 'ci')).toBe('This session is no longer running here, so Caprock can’t type into it — start a new agent instead?')
+    // No session in front to explain (a release row with no agent on it): a new agent, plainly.
+    const none = kitWith({ why: 'No agent Caprock started is on this pull request.', onStartAgent: vi.fn() }).result.current
+    expect(none.confirmAsk(failing, 'ci')).toEqual({ lead: 'New agent to fix #1201 CI?' })
+    // A shell is never typed into.
+    expect(queueWhy(sess('sh', { kind: 'shell' }), true)).not.toBe('')
+    expect(spawnInstead(queueWhy(undefined, true))).toBeUndefined()
   })
 
   it('Fix CI keeps the same contract: sent at once says so, naming the session', async () => {

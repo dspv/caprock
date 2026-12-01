@@ -127,6 +127,7 @@ import { PipelineHostContext } from '@/lib/pipelineHost'
 import { useCanControl } from '@/lib/useCanControl'
 import { sessionTitle } from '@/lib/sidebar'
 import { keys } from '@/lib/appkeys'
+import { AskText } from './AskText'
 
 /** How old a kept copy may be to draw the folded line before the read lands: the daemon's own limit on a kept answer (deckMaxStale). */
 export const KEPT_FOLD_MS = 3_600_000
@@ -765,7 +766,7 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
       // One line at the cockpit's width (owner, 2026-11-20): the question in
       // a few words, the whole sentence on hover.
       <span data-cockpit-ci-confirm className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 whitespace-nowrap text-[11px]">
-        <span data-cockpit-ci-confirm-text className="min-w-0 flex-1 truncate text-fg" title={kit.confirmText(p, c.kind)}>{kit.confirmShort(p, c.kind)}</span>
+        <AskText data-cockpit-ci-confirm-text ask={kit.confirmAsk(p, c.kind)} title={kit.confirmText(p, c.kind)} />
         <button type="button" data-cockpit-ci-confirm-yes autoFocus onClick={() => void kit.force(p, c.kind)}
           className="shrink-0 rounded-[4px] border border-accent/60 bg-accent/10 px-1.5 font-medium text-accent hover:bg-accent/20">Confirm</button>
         <button type="button" onClick={() => kit.setConfirm(undefined)} onKeyDown={(e) => { if (e.key === 'Escape') kit.setConfirm(undefined) }} title={`Cancel (${keys('Esc')})`}

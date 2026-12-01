@@ -110,7 +110,7 @@ function dotState(x: StripStage, current: boolean, tone: StatusTone): string {
  * `version` puts a tag already under way first, where no heading above
  * names it.
  */
-export function ReleaseStrip({ status: s, version, out, words: showWords = true, cards, batch, main, now = Date.now(), href, kept, action, actionWide = false }: {
+export function ReleaseStrip({ status: s, version, out, words: showWords = true, cards, batch, main, now = Date.now(), href, kept, action, below }: {
   status: ReleaseStatus; version?: boolean; out?: boolean
   /** False where the heading above already says the status (a release just out, its pill): the steps alone. */
   words?: boolean
@@ -127,8 +127,8 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
   now?: number
   /** The one action beside the default branch's checks (MainFixAction): at the right of their line. */
   action?: ReactNode
-  /** The action is asking (*Fix master? Confirm · Cancel*): the squares and the count make room for it. */
-  actionWide?: boolean
+  /** Its own line under the words: the action asking, naming who gets it (*Ask caprock to fix master’s CI? Confirm · Cancel*), where it went, or why it did not. */
+  below?: ReactNode
 }) {
   const stages = stripStages(s, { out })
   const w = stageWords(s, stages, { cards, out, now, batch, main })
@@ -178,14 +178,15 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
               className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap tabular-nums ${wordsTone}`}>
               <span className="sr-only">{w.detail}</span>
               <span aria-hidden data-checks-lead className="shrink-0">{w.checks.lead}</span>
-              {/* Asking, the question takes the squares' and the count's
-                * room: one line from 280 px. */}
-              {!(action && actionWide) && <CheckSquares jobs={w.checks.jobs} />}
-              {!(action && actionWide) && <span aria-hidden data-checks-count className="num shrink-0">{w.checks.done}/{w.checks.total}</span>}
+              <CheckSquares jobs={w.checks.jobs} />
+              <span aria-hidden data-checks-count className="num shrink-0">{w.checks.done}/{w.checks.total}</span>
               {action}
             </span>
             : <span data-release-stage-words title={wordsTitle} className={`tabular-nums ${wordsTone}`}>{current && (w.tone === 'active' || w.detailOnly) && w.detail ? w.detail : w.text}</span>}
       </p>}
+      {/* Asking, the question has a line of its own: it names who gets the
+        * fix (owner, 2026-12-01), which did not fit beside the squares. */}
+      {showWords && below && <div data-release-main-line className="min-w-0">{below}</div>}
     </div>
   )
 }

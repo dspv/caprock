@@ -180,7 +180,7 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
           // no working tree, pull requests or release to read there.
           changes={chat ? undefined : <Changes sessionId={sessionId} editor={editor} onReview={onReviewChanges} onOpenFile={onOpenFile} />}
           ci={chat ? undefined : <CockpitCI sessionId={sessionId} s={s} repoScope={s?.repo_root || s?.cwd || undefined} onOpen={onOpenPRs} />}
-          release={chat ? undefined : <CockpitRelease sessionId={sessionId} repoRoot={s?.repo_root || undefined} />}
+          release={chat ? undefined : <CockpitRelease sessionId={sessionId} session={s} repoRoot={s?.repo_root || undefined} />}
           processes={<Processes sessionId={sessionId} session={s} />}
         />
         {shell ? (

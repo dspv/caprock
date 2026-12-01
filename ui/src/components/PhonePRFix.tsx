@@ -25,6 +25,7 @@ import { FORCE_TITLE, queueWhy, usePRForce } from '@/lib/usePRForce'
 import { useCanControl } from '@/lib/useCanControl'
 import { useNow } from '@/lib/useNow'
 import { extTitle } from '@/lib/externalLinks'
+import { AskText } from './AskText'
 
 /** The actions a PR's checks call for: a real failure, Fix CI and Re-run; a job GitHub gave no machine, Re-run. */
 export function phoneCIKinds(p: SessionPRLive | undefined): ('ci' | 'rerun')[] {
@@ -89,7 +90,7 @@ export function PhonePRFix({ sessionId, s, why, number, initial, pull = 0 }: Pho
         <span data-phone-pr-fix-progress className="flex min-h-11 items-center text-[14px] text-accent">{g.text}</span>
       ) : c ? (
         <div data-phone-pr-fix-confirm className="flex w-full min-w-0 items-center gap-2">
-          <span data-phone-pr-fix-question title={kit.confirmText(p, c.kind)} className="min-w-0 flex-1 truncate text-[14px] text-fg">{kit.confirmShort(p, c.kind)}</span>
+          <AskText data-phone-pr-fix-question ask={kit.confirmAsk(p, c.kind)} title={kit.confirmText(p, c.kind)} className="text-[14px]" />
           <button type="button" data-phone-pr-fix-yes onClick={() => void kit.force(p, c.kind)}
             className="min-h-11 shrink-0 rounded-[8px] border border-accent/60 bg-accent/10 px-3.5 text-[14px] font-medium text-accent active:bg-accent/20">Confirm</button>
           <button type="button" data-phone-pr-fix-no onClick={() => kit.setConfirm(undefined)}

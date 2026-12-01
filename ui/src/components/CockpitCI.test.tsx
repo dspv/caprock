@@ -365,9 +365,10 @@ describe('the cockpit’s CI block', () => {
     // a few words, never wrapping, the whole sentence on hover.
     const confirm = document.querySelector('[data-cockpit-ci-confirm]')!
     expect(confirm).toHaveClass('flex-nowrap', 'whitespace-nowrap')
-    expect(confirm).toHaveTextContent(/^Ask to fix #9 CI\?ConfirmCancel$/)
+    expect(confirm).toHaveTextContent(/^Ask Login agent to fix #9 CI\?ConfirmCancel$/)
     const q = confirm.querySelector('[data-cockpit-ci-confirm-text]')!
-    expect(q).toHaveClass('truncate')
+    // The name is cut first at a narrow width, never the rest (owner, 2026-12-01: it names who gets it).
+    expect(q.querySelector('[data-ask-name]')).toHaveClass('truncate')
     expect(q).toHaveAttribute('title', 'Ask Login agent to fix #9’s CI and push?')
     expect(posts).toEqual([])
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
@@ -411,7 +412,7 @@ describe('the cockpit’s CI block', () => {
     })
     expect(b).toHaveAttribute('data-cockpit-ci-action', 'conflict')
     fireEvent.click(b)
-    expect(document.querySelector('[data-cockpit-ci-confirm-text]')).toHaveTextContent('Ask to resolve #9?')
+    expect(document.querySelector('[data-cockpit-ci-confirm-text]')).toHaveTextContent('Ask Login agent to resolve #9?')
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
     await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
     expect(onStartAgent).not.toHaveBeenCalled()
@@ -869,7 +870,7 @@ describe('the cockpit’s CI block', () => {
       // The running one needs nothing.
       expect(document.querySelector('[data-cockpit-ci-pr="1043"] [data-cockpit-ci-action]')).toBeNull()
       fireEvent.click(b)
-      expect(document.querySelector('[data-cockpit-ci-confirm]')).toHaveTextContent(/^Ask to fix #1042 CI\?ConfirmCancel$/)
+      expect(document.querySelector('[data-cockpit-ci-confirm]')).toHaveTextContent(/^Ask Lead to fix #1042 CI\?ConfirmCancel$/)
       await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
       await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
     })

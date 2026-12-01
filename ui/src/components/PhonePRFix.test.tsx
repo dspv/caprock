@@ -57,7 +57,7 @@ describe('PhonePRFix', () => {
     // 44px targets.
     expect(fix.className).toContain('min-h-11')
     fireEvent.click(fix)
-    expect(screen.getByText('Ask to fix #1042 CI?')).toBeTruthy()
+    expect(document.querySelector('[data-phone-pr-fix-question]')).toHaveTextContent(/^Ask fixer to fix #1042 CI\?$/)
     expect(screen.getByRole('button', { name: 'Confirm' }).className).toContain('min-h-11')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
@@ -84,7 +84,8 @@ describe('PhonePRFix', () => {
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new', cwd: '/home/me/app' })
     render(<PhonePRFix sessionId="s1" s={session({ owned: false })} why="Caprock did not start this session, so it never types into it." number={1042} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Fix CI' }))
-    expect(screen.getByText('New agent to fix #1042 CI?')).toBeTruthy()
+    // Not started by Caprock (rule 7): the confirm says so, before Confirm.
+    expect(screen.getByText('This session was started outside Caprock, so Caprock can’t type into it — start a new agent instead?')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(spawn).toHaveBeenCalledTimes(1))
     expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/app', worktree: 'pr-1042-fix', worktree_pr: 1042 })
