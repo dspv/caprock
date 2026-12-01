@@ -1,0 +1,18 @@
+-- callers: store.BrainConflictCandidates
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND n.id != ? AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') AND n.id IN ( SELECT e2.src FROM brain_edges e1 JOIN brain_nodes t ON t.id = e1.dst JOIN brain_edges e2 ON e2.dst = e1.dst AND e2.src != e1.src AND e2.kind IN ('part_of','mentions') WHERE e1.src = ? AND ((e1.kind = 'part_of' AND t.kind = 'topic') OR e1.kind = 'mentions')) AND NOT EXISTS (SELECT 1 FROM brain_conflicts c WHERE c.a = MIN(n.id, ?) AND c.b = MAX(n.id, ?)) AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.kind = 'supersedes' AND ((s.src = n.id AND s.dst = ?) OR (s.src = ? AND s.dst = n.id))) ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    LIST SUBQUERY 2
+        SEARCH e1 USING PRIMARY KEY (src=?)
+        SEARCH t USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH e2 USING COVERING INDEX idx_brain_edges_dst (dst=?)
+        CREATE BLOOM FILTER
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH c USING COVERING INDEX idx_brain_conflicts_pair (a=? AND b=?)
+    CORRELATED SCALAR SUBQUERY 4
+        MULTI-INDEX OR
+            INDEX 1
+                SEARCH s USING PRIMARY KEY (src=? AND dst=? AND kind=?)
+            INDEX 2
+                SEARCH s USING PRIMARY KEY (src=? AND dst=? AND kind=?)

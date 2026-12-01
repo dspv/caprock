@@ -1,0 +1,5 @@
+-- callers: store.ClearSuccessor
+SELECT c.session_id FROM sessions c JOIN sessions p ON p.session_id = c.parent_session WHERE c.parent_session = ? AND c.pid > 0 AND c.pid = p.pid ORDER BY c.started_at DESC LIMIT 1
+    SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCAN c
+    USE TEMP B-TREE FOR ORDER BY

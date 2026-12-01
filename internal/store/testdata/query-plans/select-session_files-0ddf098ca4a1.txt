@@ -1,0 +1,3 @@
+-- callers: store.HistoryFrom
+SELECT COUNT(*) FROM session_files WHERE first_ts >= ?
+    SCAN session_files

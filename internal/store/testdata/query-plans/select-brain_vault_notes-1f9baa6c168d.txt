@@ -1,0 +1,5 @@
+-- callers: store.markBrainVaults
+SELECT EXISTS (SELECT 1 FROM brain_vault_notes)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SCAN brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node

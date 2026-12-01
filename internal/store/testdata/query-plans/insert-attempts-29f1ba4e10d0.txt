@@ -1,0 +1,2 @@
+-- callers: store.InsertAttempt
+INSERT OR REPLACE INTO attempts (session_id, group_id, n, total, base, base_commit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)

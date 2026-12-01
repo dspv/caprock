@@ -1,0 +1,2 @@
+-- callers: store.QueueTalkOutbox
+INSERT OR IGNORE INTO talk_outbox (talk, seq, person, next_at) VALUES (?, ?, ?, ?)

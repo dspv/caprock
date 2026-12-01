@@ -1,0 +1,3 @@
+-- callers: store.RemoveSession
+DELETE FROM throttle_observations WHERE session_id = ?
+    SCAN throttle_observations

@@ -1,0 +1,4 @@
+-- callers: store.ListBrainConflicts
+SELECT c.id FROM brain_conflicts c WHERE c.state = ? ORDER BY c.found_at DESC, c.id DESC LIMIT ?
+    SCAN c
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,3 @@
+-- callers: chatimport.Save.func1
+UPDATE events SET internal = 1 WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,2 @@
+-- callers: store.InsertTalkEnvelope
+INSERT INTO talk_envelopes (talk, side, seq, kind, hash, raw, how, caught, cost_usd, at, delivered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)

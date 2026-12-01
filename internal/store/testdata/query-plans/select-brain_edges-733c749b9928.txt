@@ -1,0 +1,12 @@
+-- callers: store.brainEdgesTouching
+SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e WHERE e.src IN (SELECT value FROM json_each(?)) UNION SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e WHERE e.dst IN (SELECT value FROM json_each(?))
+    MERGE (UNION)
+        LEFT
+            SEARCH e USING PRIMARY KEY (src=?)
+            LIST SUBQUERY 1
+                SCAN json_each VIRTUAL TABLE INDEX 1:
+        RIGHT
+            SEARCH e USING INDEX idx_brain_edges_dst (dst=?)
+            LIST SUBQUERY 3
+                SCAN json_each VIRTUAL TABLE INDEX 1:
+            USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,9 @@
+-- callers: store.BrainGraphCounts
+SELECT (SELECT COUNT(*) FROM brain_nodes WHERE kind = 'topic'), (SELECT COUNT(*) FROM brain_edges e JOIN brain_nodes a ON a.id = e.src JOIN brain_nodes b ON b.id = e.dst WHERE a.kind NOT IN ('topic','person','project') AND b.kind NOT IN ('topic','person','project'))
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SCAN brain_nodes
+    SCALAR SUBQUERY 2
+        SCAN e USING COVERING INDEX idx_brain_edges_dst
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH b USING INTEGER PRIMARY KEY (rowid=?)

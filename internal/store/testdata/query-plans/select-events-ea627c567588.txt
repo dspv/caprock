@@ -1,0 +1,3 @@
+-- callers: store.MainCallsAfter
+SELECT t.id, t.ts, COALESCE(t.model, ''), COALESCE(t.tokens_in, 0), COALESCE(t.cache_read, 0), COALESCE(t.cache_write, 0), COALESCE(t.cache_write_1h, 0) FROM events t INDEXED BY idx_events_session_ts WHERE t.sid = ? AND t.ts >= ? AND t.ts < ? AND (t.ts > ? OR t.id > ?) AND t.kind = 'turn.assistant' AND t.internal = 0 AND t.tokens_in IS NOT NULL AND COALESCE(t.tokens_in, 0) + COALESCE(t.cache_read, 0) + COALESCE(t.cache_write, 0) > 0 AND COALESCE(t.agent_id, '') = '' AND json_extract(t.payload, '$.sidechain') IS NOT 1 ORDER BY t.ts, t.id LIMIT ?
+    SEARCH t USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)

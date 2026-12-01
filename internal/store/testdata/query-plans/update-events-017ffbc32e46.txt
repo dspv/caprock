@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).repriceSession.func1
+UPDATE events SET model = ?, cost_usd = ? WHERE id = ? AND COALESCE(model,'') = ''
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

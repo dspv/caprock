@@ -1,0 +1,3 @@
+-- callers: store.FirstEventTs
+SELECT COALESCE(MIN(ts),0) FROM events WHERE 1=1 AND internal = 0
+    SEARCH events USING COVERING INDEX idx_events_ts_cover

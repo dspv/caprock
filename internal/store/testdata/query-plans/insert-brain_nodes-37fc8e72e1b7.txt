@@ -1,0 +1,9 @@
+-- callers: store.InsertBrainNoteNode
+INSERT INTO brain_nodes (kind, title, norm, summary, search, source_ts, project, manual, pinned, created_at, updated_at, vault_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
+    SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
+    SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_dst (dst=?)
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=?)
+    SEARCH brain_vault_notes USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)

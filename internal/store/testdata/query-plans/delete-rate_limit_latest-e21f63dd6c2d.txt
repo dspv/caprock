@@ -1,0 +1,3 @@
+-- callers: store.ReplaceRateLimits
+DELETE FROM rate_limit_latest WHERE substr(window, 1, length(?)) = ?
+    SCAN rate_limit_latest

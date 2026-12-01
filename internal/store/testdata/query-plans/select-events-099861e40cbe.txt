@@ -1,0 +1,7 @@
+-- callers: store.SubagentTokensByModelSkip
+SELECT COALESCE(model,''), COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cache_write_1h),0) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND ts < ? AND COALESCE(agent_id,'') <> '' AND cost_usd > 0 AND internal = 0 AND sid IN (SELECT sid FROM sessions WHERE COALESCE(agent,'claude') = 'claude') GROUP BY 1
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 1
+        SCAN sessions USING COVERING INDEX idx_sessions_agent
+        CREATE BLOOM FILTER
+    USE TEMP B-TREE FOR GROUP BY

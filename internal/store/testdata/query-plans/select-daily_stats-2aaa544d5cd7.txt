@@ -1,0 +1,3 @@
+-- callers: rollup.(*Recorder).RebuildCodexDaily.func1
+SELECT project FROM daily_stats WHERE day = ? AND model = ?
+    SEARCH daily_stats USING COVERING INDEX sqlite_autoindex_daily_stats_1 (day=?)

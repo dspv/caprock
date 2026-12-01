@@ -1,0 +1,4 @@
+-- callers: store.BrainProjects
+SELECT project, COUNT(*) FROM brain_nodes n WHERE project != '' AND kind NOT IN ('topic','person','project') GROUP BY project ORDER BY COUNT(*) DESC, project LIMIT 200
+    SCAN n USING INDEX idx_brain_nodes_project
+    USE TEMP B-TREE FOR ORDER BY

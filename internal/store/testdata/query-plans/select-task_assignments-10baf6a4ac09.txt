@@ -1,0 +1,5 @@
+-- callers: store.TaskSessions
+SELECT a.session_id, COALESCE(s.cwd, ''), a.from_ts, COALESCE(a.to_ts, 0) FROM task_assignments a LEFT JOIN sessions s ON s.session_id = a.session_id WHERE a.task_id = ? ORDER BY a.from_ts DESC
+    SEARCH a USING INDEX sqlite_autoindex_task_assignments_1 (task_id=?)
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR ORDER BY

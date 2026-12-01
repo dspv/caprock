@@ -1,0 +1,4 @@
+-- callers: store.learnRepo
+SELECT url, MAX(opened_at > 0), MAX(merged_at > 0) FROM session_prs WHERE lower(substr(url, 1, ?)) = lower(?) GROUP BY url
+    SCAN session_prs
+    USE TEMP B-TREE FOR GROUP BY

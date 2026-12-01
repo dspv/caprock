@@ -1,0 +1,6 @@
+-- callers: store.uncountDailySessions
+UPDATE daily_stats SET sessions = sessions - 1 WHERE rowid = (SELECT rowid FROM daily_stats WHERE day = ? AND sessions > 0 ORDER BY (project = ?) DESC LIMIT 1)
+    SEARCH daily_stats USING INTEGER PRIMARY KEY (rowid=?)
+    SCALAR SUBQUERY 1
+        SEARCH daily_stats USING INDEX sqlite_autoindex_daily_stats_1 (day=?)
+        USE TEMP B-TREE FOR ORDER BY

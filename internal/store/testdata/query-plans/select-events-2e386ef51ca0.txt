@@ -1,0 +1,4 @@
+-- callers: team.Build
+SELECT DISTINCT sid, ts / 3600000 FROM events WHERE id > ? AND id <= ? AND kind = 'turn.assistant' AND internal = 0 AND ts >= ?
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR DISTINCT

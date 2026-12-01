@@ -1,0 +1,2 @@
+-- callers: store.SetProjectRepos
+INSERT INTO project_repos(project_id, path, added_at) VALUES (?, ?, ?)

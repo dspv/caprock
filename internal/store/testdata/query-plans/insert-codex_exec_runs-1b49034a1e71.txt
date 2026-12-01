@@ -1,0 +1,2 @@
+-- callers: store.LinkCodexRun
+INSERT INTO codex_exec_runs(session_id, parent, parent_agent, linked_by, cwd, prompt_hash, started_at, last_at, ended_at, outcome, pid, pid_start, linked_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO NOTHING

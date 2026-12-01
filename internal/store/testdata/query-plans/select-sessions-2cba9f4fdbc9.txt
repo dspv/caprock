@@ -1,0 +1,6 @@
+-- callers: store.UsualSince
+SELECT (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), ts / 3600000 AS h, COALESCE(SUM(cost_usd), 0), COUNT(cost_usd), COALESCE(SUM(COALESCE(tokens_in,0)), 0), COALESCE(SUM(COALESCE(cache_read,0)), 0), COALESCE(SUM(COALESCE(cache_write,0)), 0) FROM events WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 GROUP BY sid, h
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

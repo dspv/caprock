@@ -1,0 +1,3 @@
+-- callers: store.BrainNamesProgressOf
+SELECT COUNT(*) FROM brain_nodes WHERE kind IN ('idea','decision','finding','question') AND id <= ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid<?)

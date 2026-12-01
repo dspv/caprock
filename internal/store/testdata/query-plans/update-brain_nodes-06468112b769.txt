@@ -1,0 +1,3 @@
+-- callers: store.SetBrainKeywords
+UPDATE brain_nodes SET keywords = ?, search = ? WHERE id = ? AND keywords = ''
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

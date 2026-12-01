@@ -1,0 +1,5 @@
+-- callers: store.(*Store).MoveEventsStep.func1
+UPDATE meta SET v = CAST(v AS INTEGER) + (SELECT COUNT(*) FROM temp.events_moving) WHERE k = 'events_moved'
+    SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)
+    SCALAR SUBQUERY 1
+        SCAN events_moving

@@ -1,0 +1,7 @@
+-- callers: store.RemoveBrainVault
+DELETE FROM brain_edges WHERE EXISTS ( SELECT 1 FROM brain_vault_edges v WHERE v.vault_id = ? AND v.pre = 0 AND v.src = brain_edges.src AND v.dst = brain_edges.dst AND v.kind = brain_edges.kind) AND NOT EXISTS ( SELECT 1 FROM brain_vault_edges o WHERE o.vault_id != ? AND o.src = brain_edges.src AND o.dst = brain_edges.dst AND o.kind = brain_edges.kind)
+    SCAN brain_edges USING INDEX idx_brain_edges_dst
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING PRIMARY KEY (vault_id=? AND src=? AND dst=? AND kind=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH o USING COVERING INDEX idx_brain_vault_edges_edge (src=? AND dst=? AND kind=?)

@@ -1,0 +1,10 @@
+-- callers: store.BrainCurrentDecisions
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') AND (NOT EXISTS (SELECT 1 FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = n.id AND v.agents = 0) AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))) ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,2 @@
+-- callers: store.AddBrainConflict
+INSERT INTO brain_conflicts (a, b, reason, run_id, found_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (a, b) DO NOTHING

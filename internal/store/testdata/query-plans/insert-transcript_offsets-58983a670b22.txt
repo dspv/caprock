@@ -1,0 +1,2 @@
+-- callers: store.SetOffset
+INSERT INTO transcript_offsets(path, session_id, offset, updated_at) VALUES(?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET offset = excluded.offset, session_id = COALESCE(NULLIF(excluded.session_id,''), transcript_offsets.session_id), updated_at = excluded.updated_at

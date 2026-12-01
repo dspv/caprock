@@ -1,0 +1,3 @@
+-- callers: store.AddHandled
+DELETE FROM jarvis_handled WHERE at < ?
+    SEARCH jarvis_handled USING INDEX idx_jarvis_handled_at (at<?)

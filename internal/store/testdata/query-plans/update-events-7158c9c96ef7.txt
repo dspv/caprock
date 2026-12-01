@@ -1,0 +1,5 @@
+-- callers: store.LinkToolCall
+UPDATE events SET msg_id = ? WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key = ? AND kind = ? AND msg_id IS NULL
+    SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

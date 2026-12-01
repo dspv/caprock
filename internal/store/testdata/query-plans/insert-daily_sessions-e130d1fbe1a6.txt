@@ -1,0 +1,2 @@
+-- callers: store.MarkDailySession
+INSERT INTO daily_sessions(day, project, session_id) VALUES(?, ?, ?) ON CONFLICT(day, project, session_id) DO NOTHING

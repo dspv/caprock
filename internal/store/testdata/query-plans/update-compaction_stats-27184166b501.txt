@@ -1,0 +1,3 @@
+-- callers: store.ReinitCompactionStat
+UPDATE compaction_stats SET sid = ?, at = ?, trigger = ?, pre_tokens = ?, post_tokens = ?, next_at = ?, turns_after = 0, est_saved_usd = 0, counted_ts = ?, counted_id = 0, cost_stale = 1 WHERE event_id = ?
+    SEARCH compaction_stats USING INTEGER PRIMARY KEY (rowid=?)

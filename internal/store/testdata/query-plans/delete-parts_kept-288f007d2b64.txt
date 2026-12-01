@@ -1,0 +1,3 @@
+-- callers: store.saveKept
+DELETE FROM parts_kept WHERE built_at < ?
+    SCAN parts_kept

@@ -1,0 +1,6 @@
+-- callers: store.queryBackgroundUsage
+SELECT COALESCE(NULLIF(e.model,''), s.model, ''), COUNT(*), COALESCE(SUM(COALESCE(e.tokens_in,0)+COALESCE(e.tokens_out,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0)),0) FROM events e JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.ts >= ? AND e.internal = 1 GROUP BY COALESCE(NULLIF(e.model,''), s.model, '') ORDER BY 3 DESC
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,4 @@
+-- callers: store.ContextOverhead
+SELECT COALESCE(e.model,''), COALESCE(json_extract(e.payload,'$.overhead_tokens'),0), COALESCE(json_extract(e.payload,'$.clean'),0) FROM events e INDEXED BY idx_events_kind_id CROSS JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'context.overhead' AND s.agent = 'cursor' AND s.last_event_at >= ? AND json_valid(e.payload)
+    SEARCH e USING INDEX idx_events_kind_id (kind=?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)

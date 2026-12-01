@@ -1,0 +1,3 @@
+-- callers: store.SaveCompactionStat
+UPDATE compaction_stats SET model = ?, post_tokens = ?, warm = ?, est_cost_usd = ?, turns_after = ?, est_saved_usd = ?, counted_ts = ?, counted_id = ?, cost_stale = ?, pricing_version = ?, updated_at = ? WHERE event_id = ?
+    SEARCH compaction_stats USING INTEGER PRIMARY KEY (rowid=?)

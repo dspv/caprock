@@ -1,0 +1,3 @@
+-- callers: store.ForgetSharedCard
+DELETE FROM shared_cards WHERE id = ?
+    SEARCH shared_cards USING PRIMARY KEY (id=?)

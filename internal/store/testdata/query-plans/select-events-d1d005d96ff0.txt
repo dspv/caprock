@@ -1,0 +1,5 @@
+-- callers: codex.(*Ingester).syncText
+SELECT id, ts, COALESCE(json_extract(payload,'$.text'),'') FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key = ? AND source = ? AND kind = ?
+    SEARCH events USING INDEX idx_events_sid_key (sid=? AND key=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

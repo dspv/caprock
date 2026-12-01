@@ -1,0 +1,13 @@
+-- callers: store.InheritOwned
+UPDATE sessions SET owned = 1, worktree = COALESCE(NULLIF(worktree, ''), (SELECT worktree FROM sessions p WHERE p.session_id = ?)), spawn_command = COALESCE(NULLIF(spawn_command, ''), (SELECT spawn_command FROM sessions p WHERE p.session_id = ?)), subscription = COALESCE(NULLIF(subscription, ''), (SELECT subscription FROM sessions p WHERE p.session_id = ?), ''), chat = MAX(chat, (SELECT chat FROM sessions p WHERE p.session_id = ?)) WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions p WHERE p.session_id = ? AND p.owned = 1)
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 5
+        SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 2
+        SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 3
+        SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 4
+        SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

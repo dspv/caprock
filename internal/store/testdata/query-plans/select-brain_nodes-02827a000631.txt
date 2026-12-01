@@ -1,0 +1,4 @@
+-- callers: store.ReadBrainGraph
+SELECT n.id, n.kind, n.title, '', n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') AND n.project = ? ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    USE TEMP B-TREE FOR ORDER BY

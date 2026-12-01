@@ -1,0 +1,2 @@
+-- callers: store.SavePendingPermission
+INSERT INTO pending_permissions(session_id, prompt_id, tool, detail, always, since, input, tool_use_id, agent_id, agent_type) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, prompt_id) DO UPDATE SET tool = excluded.tool, detail = excluded.detail, always = excluded.always, since = excluded.since, input = excluded.input, tool_use_id = excluded.tool_use_id, agent_id = excluded.agent_id, agent_type = excluded.agent_type

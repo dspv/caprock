@@ -1,0 +1,4 @@
+-- callers: store.ListPendingPermissions
+SELECT prompt_id, tool, detail, always, since, input, tool_use_id, agent_id, agent_type FROM pending_permissions WHERE session_id = ? ORDER BY since, rowid
+    SEARCH pending_permissions USING INDEX sqlite_autoindex_pending_permissions_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

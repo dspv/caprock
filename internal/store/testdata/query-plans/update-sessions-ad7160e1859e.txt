@@ -1,0 +1,3 @@
+-- callers: store.SetHandoffRunes
+UPDATE sessions SET handoff_runes = ? WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

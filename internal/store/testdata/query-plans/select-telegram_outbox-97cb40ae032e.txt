@@ -1,0 +1,3 @@
+-- callers: store.CountTelegramOutbox
+SELECT COUNT(*) FROM telegram_outbox
+    SCAN telegram_outbox USING COVERING INDEX sqlite_autoindex_telegram_outbox_1

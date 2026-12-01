@@ -1,0 +1,13 @@
+-- callers: store.SetCompactionSummary
+WITH s AS (SELECT sid FROM sessions WHERE session_id = ?) INSERT INTO compaction_stats(event_id, sid, at, summary_chars, summary_tokens_est, cost_stale, pricing_version) SELECT e.id, e.sid, e.ts, ?, ?, 1, '' FROM events e WHERE e.id = COALESCE( (SELECT k.id FROM events k WHERE k.sid = (SELECT sid FROM s) AND k.key = ? AND k.kind = 'context.compacted'), (SELECT b.id FROM events b INDEXED BY idx_events_session_id WHERE b.sid = (SELECT sid FROM s) AND b.kind = 'context.compacted' AND COALESCE(b.agent_id, '') = '' AND json_extract(b.payload, '$.sidechain') IS NOT 1 ORDER BY b.id DESC LIMIT 1)) AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND NOT EXISTS (SELECT 1 FROM events o INDEXED BY idx_events_kind_id WHERE o.kind = 'context.compacted' AND o.key = e.key AND o.id < e.id) ON CONFLICT(event_id) DO UPDATE SET summary_chars = excluded.summary_chars, summary_tokens_est = excluded.summary_tokens_est, cost_stale = 1 WHERE compaction_stats.summary_chars IS NOT excluded.summary_chars
+    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+    SCALAR SUBQUERY 3
+        SEARCH k USING INDEX idx_events_sid_key (sid=? AND key=?)
+        SCALAR SUBQUERY 2
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 5
+        SEARCH b USING INDEX idx_events_session_id (sid=?)
+        SCALAR SUBQUERY 4
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+        SEARCH o USING INDEX idx_events_kind_id (kind=? AND id<?)

@@ -1,0 +1,4 @@
+-- callers: store.RestoreLimitReturns
+SELECT session_id, to_target, return_at FROM limit_returns ORDER BY return_at
+    SCAN limit_returns
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,3 @@
+-- callers: store.GetOffset
+SELECT offset FROM transcript_offsets WHERE path = ?
+    SEARCH transcript_offsets USING INDEX sqlite_autoindex_transcript_offsets_1 (path=?)

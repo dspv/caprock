@@ -1,0 +1,3 @@
+-- callers: store.(*Store).CompressPayloadsStep
+SELECT id, ts, CASE WHEN kind IN ('tool.pre', 'tool.post') AND typeof(payload) = 'text' THEN payload END FROM events WHERE id > ? ORDER BY id LIMIT ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid>?)

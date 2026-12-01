@@ -1,0 +1,7 @@
+-- callers: store.readTurnBounds
+SELECT e.id, (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), e.ts, e.kind FROM events e INDEXED BY idx_events_turn_bounds WHERE e.source = 'hook' AND e.kind IN ('turn.user', 'agent.stop', 'throttle') AND COALESCE(e.agent_id, '') = '' AND e.ts >= ? AND e.sid IN (SELECT sid FROM sessions WHERE session_id IN (?)) ORDER BY e.sid, e.ts
+    SEARCH e USING COVERING INDEX idx_events_turn_bounds (sid=? AND ts>?)
+    LIST SUBQUERY 2
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,3 @@
+-- callers: store.brainEntityDocs
+SELECT id, search FROM brain_nodes n WHERE kind IN ('topic','person','project')
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)

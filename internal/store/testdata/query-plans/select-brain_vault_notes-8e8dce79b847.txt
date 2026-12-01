@@ -1,0 +1,4 @@
+-- callers: store.BrainVaultNotes
+SELECT id, vault_id, path, node_id, title, aliases, keys, links, tags, project, excerpt, mtime, size FROM brain_vault_notes WHERE vault_id = ? ORDER BY id
+    SEARCH brain_vault_notes USING INDEX sqlite_autoindex_brain_vault_notes_1 (vault_id=?)
+    USE TEMP B-TREE FOR ORDER BY

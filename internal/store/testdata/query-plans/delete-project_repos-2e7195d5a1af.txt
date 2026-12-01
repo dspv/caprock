@@ -1,0 +1,3 @@
+-- callers: store.SetProjectRepos
+DELETE FROM project_repos WHERE project_id = ?
+    SEARCH project_repos USING COVERING INDEX sqlite_autoindex_project_repos_1 (project_id=?)

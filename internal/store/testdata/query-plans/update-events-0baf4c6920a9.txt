@@ -1,0 +1,3 @@
+-- callers: ingest.updateText, store.MergeAssistantText
+UPDATE events SET payload = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

@@ -1,0 +1,5 @@
+-- callers: store.readSessionCalls
+SELECT e.id, e.ts, e.msg_id, COALESCE(e.tool, ''), COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.tool_input'), '') FROM events e INDEXED BY idx_events_attr_work WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.kind = 'tool.pre' AND COALESCE(e.msg_id, '') <> '' AND COALESCE(e.agent_id, '') = '' AND json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), '$.sidechain') IS NOT 1 ORDER BY e.ts ASC, e.id ASC
+    SEARCH e USING INDEX idx_events_attr_work (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

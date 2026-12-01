@@ -1,0 +1,7 @@
+-- callers: store.RemoveBrainVault
+SELECT DISTINCT s.node_id FROM brain_vault_notes s JOIN brain_nodes n ON n.id = s.node_id WHERE s.vault_id = ? AND (n.kind != 'note' OR EXISTS ( SELECT 1 FROM brain_vault_notes o WHERE o.node_id = s.node_id AND o.vault_id != ?))
+    SEARCH s USING INDEX sqlite_autoindex_brain_vault_notes_1 (vault_id=?)
+    SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH o USING INDEX idx_brain_vault_notes_node (node_id=?)
+    USE TEMP B-TREE FOR DISTINCT

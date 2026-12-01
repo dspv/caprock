@@ -1,0 +1,3 @@
+-- callers: store.TalkIDsInState
+SELECT id FROM talks WHERE state = ? ORDER BY updated_at
+    SCAN talks USING INDEX idx_talks_updated

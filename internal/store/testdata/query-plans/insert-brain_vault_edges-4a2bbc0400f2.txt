@@ -1,0 +1,2 @@
+-- callers: store.ClaimBrainEdges
+INSERT INTO brain_vault_edges (vault_id, src, dst, kind, pre) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING

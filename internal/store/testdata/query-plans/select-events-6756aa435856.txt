@@ -1,0 +1,5 @@
+-- callers: codex.(*Ingester).codexRows
+SELECT id, ts, COALESCE(key,''), kind, COALESCE(model,''), internal, CASE WHEN json_valid((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END)) THEN COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.cwd'),'') ELSE '' END, COALESCE(tokens_in,0), COALESCE(tokens_out,0), COALESCE(cache_read,0), COALESCE(cache_write,0), COALESCE(cost_usd,0) FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND source = ?
+    SEARCH events USING INDEX idx_events_session_id (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

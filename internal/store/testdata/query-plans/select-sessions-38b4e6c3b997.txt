@@ -1,0 +1,10 @@
+-- callers: store.eventsBefore
+SELECT * FROM (SELECT id, ts, (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), source, kind, COALESCE(tool,''), (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), tokens_in, tokens_out, cache_read, cache_write, cost_usd, COALESCE(key,''), COALESCE(model,''), cache_write_1h, COALESCE(agent_id,'') FROM events e WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND e.kind IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ORDER BY ts DESC, id DESC LIMIT ?) ORDER BY ts ASC, id ASC
+    CO-ROUTINE (subquery-3)
+        SEARCH e USING INDEX idx_events_session_ts (sid=?)
+        SCALAR SUBQUERY 2
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+        CORRELATED SCALAR SUBQUERY 1
+            SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,7 @@
+-- callers: store.ExportBrainChanges
+SELECT src, dst, kind, weight FROM brain_edges WHERE src = ? UNION ALL SELECT src, dst, kind, weight FROM brain_edges WHERE dst = ? AND src != ?
+    COMPOUND QUERY
+        LEFT-MOST SUBQUERY
+            SEARCH brain_edges USING PRIMARY KEY (src=?)
+        UNION ALL
+            SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)

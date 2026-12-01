@@ -1,0 +1,5 @@
+-- callers: store.SessionOverheadFor
+SELECT COALESCE(e.model,''), COALESCE(json_extract(e.payload,'$.request_tokens'),0), COALESCE(json_extract(e.payload,'$.typed_tokens'),0), COALESCE(json_extract(e.payload,'$.visible_tokens'),0), COALESCE(json_extract(e.payload,'$.overhead_tokens'),0), COALESCE(json_extract(e.payload,'$.model_calls'),0), COALESCE(json_extract(e.payload,'$.clean'),0) FROM events e INDEXED BY idx_events_kind_id WHERE e.kind = 'context.overhead' AND e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND json_valid(e.payload) ORDER BY e.id LIMIT 1
+    SEARCH e USING INDEX idx_events_kind_id (kind=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

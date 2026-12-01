@@ -1,0 +1,4 @@
+-- callers: store.sumKinds
+SELECT kind, COUNT(*), COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cost_usd),0) FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ? AND internal = 0 GROUP BY kind
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>?)
+    USE TEMP B-TREE FOR GROUP BY

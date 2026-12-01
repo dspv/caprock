@@ -1,0 +1,3 @@
+-- callers: store.(*Store).ImportBrainBatch.func1
+UPDATE brain_changes SET src = ? WHERE node_id = ? AND deleted = 0 AND seq > ?
+    SEARCH brain_changes USING INDEX idx_brain_changes_node (node_id=? AND rowid>?)

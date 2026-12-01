@@ -1,0 +1,4 @@
+-- callers: ingest.RepairEmptyAssistantText
+SELECT e.id, se.session_id, json_extract(e.payload,'$.message_id'), se.transcript_path FROM events e JOIN sessions se ON se.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.source = 'transcript' AND COALESCE(se.transcript_path,'') != '' AND COALESCE(json_extract(e.payload,'$.text'),'') = '' AND COALESCE(json_extract(e.payload,'$.message_id'),'') != ''
+    SEARCH e USING INDEX idx_events_kind_id (kind=?)
+    SEARCH se USING INTEGER PRIMARY KEY (rowid=?)

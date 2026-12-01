@@ -1,0 +1,4 @@
+-- callers: store.BrainNodeSources
+SELECT s.vault_id, v.name, s.path, s.title, s.aliases, s.excerpt, s.mtime FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id = ? ORDER BY s.id
+    SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH v USING INTEGER PRIMARY KEY (rowid=?)

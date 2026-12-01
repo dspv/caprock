@@ -1,0 +1,3 @@
+-- callers: store.(*Store).markToolFieldsPending.func1
+INSERT INTO meta(k, v) SELECT ?, COALESCE(MAX(id), 0) FROM events WHERE true ON CONFLICT(k) DO UPDATE SET v = excluded.v
+    SEARCH events

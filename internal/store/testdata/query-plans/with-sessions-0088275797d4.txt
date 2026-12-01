@@ -1,0 +1,11 @@
+-- callers: store.sliceSums
+WITH a(i, sid, lo, hi) AS MATERIALIZED ( SELECT CAST(key AS INTEGER), (SELECT s.sid FROM sessions s WHERE s.session_id = json_extract(value, '$[0]')), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?)) SELECT a.i, (SELECT COALESCE(SUM(e.cost_usd),0) FROM events e INDEXED BY idx_events_attr_work WHERE e.sid = a.sid AND e.ts > a.lo AND e.ts <= a.hi AND e.internal = 0), (SELECT json_array(COALESCE(SUM(e.tokens_in),0), COALESCE(SUM(e.tokens_out),0), COALESCE(SUM(e.cache_read),0), COALESCE(SUM(e.cache_write),0)) FROM events e INDEXED BY idx_events_attr_work WHERE e.sid = a.sid AND e.ts > a.lo AND e.ts <= a.hi AND e.internal = 0) FROM a
+    MATERIALIZE a
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+        CORRELATED SCALAR SUBQUERY 1
+            SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCAN a
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH e USING COVERING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)
+    CORRELATED SCALAR SUBQUERY 4
+        SEARCH e USING COVERING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)

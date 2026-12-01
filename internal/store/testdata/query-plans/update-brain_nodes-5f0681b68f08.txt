@@ -1,0 +1,3 @@
+-- callers: store.SyncBrainNoteNode
+UPDATE brain_nodes SET title = ?, norm = ?, summary = ?, project = ?, source_ts = ?, vault_id = ?, search = ?, updated_at = CASE WHEN title != ? OR summary != ? OR project != ? THEN ? ELSE updated_at END WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

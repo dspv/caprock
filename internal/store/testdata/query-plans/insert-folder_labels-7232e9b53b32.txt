@@ -1,0 +1,2 @@
+-- callers: store.SetFolderLabel
+INSERT INTO folder_labels (dir, label, updated_at) VALUES (?, ?, ?) ON CONFLICT(dir) DO UPDATE SET label = excluded.label, updated_at = excluded.updated_at

@@ -1,0 +1,4 @@
+-- callers: store.ListProjects
+SELECT id, root, name, kind, source, remote_url, default_branch, added_at, pinned, sort, defaults, COALESCE(archived_at, 0) FROM projects WHERE archived_at IS NULL ORDER BY pinned DESC, sort, name COLLATE NOCASE, id
+    SCAN projects
+    USE TEMP B-TREE FOR ORDER BY

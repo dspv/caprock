@@ -1,0 +1,3 @@
+-- callers: store.DeleteSavedPrompt
+DELETE FROM saved_prompts WHERE id = ?
+    SEARCH saved_prompts USING INTEGER PRIMARY KEY (rowid=?)

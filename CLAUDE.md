@@ -153,6 +153,11 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
     terminal or another command gets its own spelling there, not a shrug
     (owner, 2026-10-11).
 
+13. **Tests hold on a slow, loaded machine and in any order; PRs land one at a
+    time.** No wall-clock asserts, every e2e spec owns its state, one golden
+    file per item — see `.ai/13-testing.md` § Tests and PRs that survive a
+    parallel, loaded pipeline.
+
 ## Dev commands
 
 ```bash

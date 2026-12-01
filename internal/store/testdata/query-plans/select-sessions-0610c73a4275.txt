@@ -1,0 +1,5 @@
+-- callers: store.SpendByBranch
+SELECT s.git_branch, COUNT(*), COALESCE(GROUP_CONCAT(DISTINCT COALESCE(NULLIF(s.agent,''),'claude')),''), COALESCE(SUM(st.cost_usd),0), COALESCE(MAX(s.last_event_at),0) FROM sessions s LEFT JOIN session_stats st ON st.session_id = s.session_id WHERE s.repo_root = ? AND s.git_branch IS NOT NULL AND s.git_branch <> '' GROUP BY s.git_branch
+    SEARCH s USING INDEX idx_sessions_repo_branch (repo_root=? AND git_branch>?)
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR group_concat(DISTINCT)

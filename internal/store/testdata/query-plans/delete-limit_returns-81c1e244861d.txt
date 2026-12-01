@@ -1,0 +1,5 @@
+-- callers: store.RestoreLimitReturns
+DELETE FROM limit_returns WHERE return_at < ? OR NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = limit_returns.session_id AND s.status != 'ended')
+    SCAN limit_returns
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

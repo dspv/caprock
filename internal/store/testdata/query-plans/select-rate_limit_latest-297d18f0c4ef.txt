@@ -1,0 +1,3 @@
+-- callers: store.RateLimitsWithPrefix
+SELECT window, ts, used_percentage, resets_at FROM rate_limit_latest WHERE substr(window, 1, length(?)) = ? ORDER BY window
+    SCAN rate_limit_latest USING INDEX sqlite_autoindex_rate_limit_latest_1

@@ -1,0 +1,3 @@
+-- callers: store.DeleteSessionTyped
+DELETE FROM typed_messages WHERE session_id = ?
+    SEARCH typed_messages USING INDEX idx_typed_messages_session (session_id=?)

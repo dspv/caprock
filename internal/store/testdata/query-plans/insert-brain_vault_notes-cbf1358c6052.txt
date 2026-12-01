@@ -1,0 +1,2 @@
+-- callers: store.InsertBrainVaultNote
+INSERT INTO brain_vault_notes (vault_id, path, node_id, title, aliases, keys, links, tags, project, excerpt, mtime, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

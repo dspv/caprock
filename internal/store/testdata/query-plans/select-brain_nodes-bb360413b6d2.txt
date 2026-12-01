@@ -1,0 +1,3 @@
+-- callers: store.EachBrainKey
+SELECT id, norm FROM brain_nodes WHERE kind IN ('idea','decision','finding','question')
+    SCAN brain_nodes

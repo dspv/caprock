@@ -1,0 +1,3 @@
+-- callers: store.BrainEntityByNorm, store.InsertBrainNode, store.restoreBrainNode
+SELECT id FROM brain_nodes WHERE kind = ? AND norm = ?
+    SCAN brain_nodes

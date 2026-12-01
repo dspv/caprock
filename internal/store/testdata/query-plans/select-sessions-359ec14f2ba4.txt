@@ -1,0 +1,7 @@
+-- callers: store.BrainReadSessions
+SELECT s.session_id, COALESCE(s.project, ''), COALESCE(SUM(r.nodes), 0), COALESCE(s.last_event_at, 0) FROM sessions s JOIN brain_runs r ON r.session_id = s.session_id AND r.status != 'failed' AND r.error != 'automation' WHERE COALESCE(s.last_event_at, 0) >= ? AND NOT EXISTS (SELECT 1 FROM brain_runs a WHERE a.session_id = s.session_id AND a.status = 'skipped' AND a.error LIKE 'root or home:%') GROUP BY s.session_id
+    SCAN r
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH a USING INDEX idx_brain_runs_session (session_id=?)
+    USE TEMP B-TREE FOR GROUP BY

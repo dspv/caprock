@@ -1,0 +1,3 @@
+-- callers: store.CountBrainNotes
+SELECT COUNT(*) FROM brain_nodes WHERE kind = 'note'
+    SCAN brain_nodes

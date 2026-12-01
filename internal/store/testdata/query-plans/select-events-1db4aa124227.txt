@@ -1,0 +1,5 @@
+-- callers: store.ProjectActivityByDir
+SELECT COALESCE(NULLIF(s.repo_root,''), s.cwd) AS d, COALESCE(SUM(e.cost_usd), 0) FROM events e JOIN sessions s ON s.sid = e.sid WHERE e.ts >= ? AND e.internal = 0 AND e.cost_usd IS NOT NULL GROUP BY d
+    SEARCH e USING COVERING INDEX idx_events_ts_cover (ts>?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR GROUP BY

@@ -1,0 +1,3 @@
+-- callers: store.(*Store).backfillTouch.func1
+UPDATE events SET touch_dir = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

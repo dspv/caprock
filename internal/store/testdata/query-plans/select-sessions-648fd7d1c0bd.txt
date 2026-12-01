@@ -1,0 +1,9 @@
+-- callers: store.teamDays
+SELECT (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), COALESCE(e.agent_id,''), e.ts / ? AS b FROM events e INDEXED BY idx_events_turn_agent WHERE e.kind = 'turn.assistant' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid IN (SELECT sid FROM sessions WHERE repo_root IN (?,?)) GROUP BY e.sid, e.agent_id, b
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 2
+        SEARCH sessions USING COVERING INDEX idx_sessions_repo_branch (repo_root=?)
+        CREATE BLOOM FILTER
+    USE TEMP B-TREE FOR GROUP BY
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)

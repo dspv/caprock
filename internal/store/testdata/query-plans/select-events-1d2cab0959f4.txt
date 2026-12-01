@@ -1,0 +1,9 @@
+-- callers: store.weekRepos
+SELECT COALESCE(NULLIF(s.repo_root,''), s.cwd, ''), COALESCE(SUM(e.cost_usd),0) FROM events e INDEXED BY idx_events_turn_agent JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/','<temp>')) GROUP BY 1 ORDER BY 2 DESC
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    LIST SUBQUERY 1
+        SCAN sessions
+        CREATE BLOOM FILTER
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,6 @@
+-- callers: store.DueTalkOutbox
+SELECT o.talk, o.seq, o.person, o.tries, o.next_at, o.last_error FROM talk_outbox o WHERE o.seq = (SELECT MIN(seq) FROM talk_outbox WHERE talk = o.talk) AND o.next_at <= ? ORDER BY o.next_at, o.talk
+    SEARCH o USING INDEX idx_talk_outbox_next (next_at<?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH talk_outbox USING COVERING INDEX sqlite_autoindex_talk_outbox_1 (talk=?)
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY

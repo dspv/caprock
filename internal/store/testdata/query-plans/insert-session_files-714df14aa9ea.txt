@@ -1,0 +1,2 @@
+-- callers: store.TouchFile
+INSERT INTO session_files(session_id, path, first_ts, last_ts) VALUES(?, ?, ?, ?) ON CONFLICT(session_id, path) DO NOTHING

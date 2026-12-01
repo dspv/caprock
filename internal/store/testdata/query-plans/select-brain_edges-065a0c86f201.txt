@@ -1,0 +1,5 @@
+-- callers: store.brainSupersededBy
+SELECT dst, MAX(src) FROM brain_edges WHERE kind = 'supersedes' AND dst IN (SELECT value FROM json_each(?)) GROUP BY dst
+    SEARCH brain_edges USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:

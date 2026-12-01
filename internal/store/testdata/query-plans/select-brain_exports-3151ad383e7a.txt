@@ -1,0 +1,3 @@
+-- callers: store.ListBrainExports
+SELECT id, dir, subfolder, enabled, personal, written_at, memories, kept, error, created_at FROM brain_exports ORDER BY id
+    SCAN brain_exports

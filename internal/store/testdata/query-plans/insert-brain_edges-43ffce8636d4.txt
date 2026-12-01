@@ -1,0 +1,2 @@
+-- callers: store.ClaimBrainEdges
+INSERT INTO brain_edges (src, dst, kind, weight, created_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT (src, dst, kind) DO NOTHING

@@ -1,0 +1,3 @@
+-- callers: store.SetAPIError
+UPDATE sessions SET api_error_at = ?, api_error = ?, api_error_retry = ? WHERE session_id = ? AND api_error_at < ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

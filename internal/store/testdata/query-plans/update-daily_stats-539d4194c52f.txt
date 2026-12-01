@@ -1,0 +1,3 @@
+-- callers: codex.subtractDaily, rollup.(*Recorder).RepairForkedTurns.func1, store.subtractDayTurns
+UPDATE daily_stats SET tokens_total = tokens_total - ?, cost_usd = cost_usd - ? WHERE day = ? AND project = ? AND model = ?
+    SEARCH daily_stats USING INDEX sqlite_autoindex_daily_stats_1 (day=? AND project=? AND model=?)

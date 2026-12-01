@@ -1,0 +1,4 @@
+-- callers: store.ClearAncestors
+SELECT c.parent_session, COALESCE(c.pid, 0), COALESCE(p.pid, 0) FROM sessions c JOIN sessions p ON p.session_id = c.parent_session WHERE c.session_id = ?
+    SEARCH c USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SEARCH p USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

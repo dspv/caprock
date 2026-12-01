@@ -1,0 +1,3 @@
+-- callers: store.weekActivity
+SELECT ts, kind, cost_usd, COALESCE(tokens_in,0)+COALESCE(tokens_out,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0) FROM events INDEXED BY idx_events_ts_cover WHERE ts >= ? AND ts < ? AND internal = 0
+    SEARCH events USING COVERING INDEX idx_events_ts_cover (ts>? AND ts<?)

@@ -1,0 +1,5 @@
+-- callers: store.BuildBrainRecallVocab
+SELECT n.id, n.kind, n.title, n.entity_type, n.keywords FROM brain_nodes n WHERE n.kind IN ('topic','person','project') AND NOT (n.vault_id IS NOT NULL AND EXISTS (SELECT 1 FROM brain_vaults v WHERE v.id = n.vault_id AND v.agents = 0))
+    SEARCH n USING INDEX idx_brain_nodes_entity (kind=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH v USING INTEGER PRIMARY KEY (rowid=?)

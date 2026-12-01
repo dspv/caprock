@@ -1,0 +1,5 @@
+-- callers: store.SubagentBoundsOf
+SELECT e.kind FROM events e WHERE e.sid = (SELECT sid FROM sessions WHERE session_id = ?) AND e.ts >= ? AND +e.kind IN ('turn.user', 'tool.pre', 'agent.stop') AND e.source = 'hook' AND COALESCE(e.agent_id, '') = '' ORDER BY e.ts DESC, e.id DESC LIMIT 1
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

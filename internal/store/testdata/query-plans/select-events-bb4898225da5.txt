@@ -1,0 +1,5 @@
+-- callers: store.countBySession
+SELECT sid, COUNT(*) FROM events INDEXED BY idx_events_session_id WHERE sid IN (SELECT value FROM json_each(?)) GROUP BY sid
+    SEARCH events USING COVERING INDEX idx_events_session_id (sid=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:

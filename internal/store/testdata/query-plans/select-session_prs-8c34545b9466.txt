@@ -1,0 +1,6 @@
+-- callers: store.SpendByPR
+SELECT s.session_id, s.git_branch, s.status, COALESCE(NULLIF(s.agent,''),'claude'), COALESCE(s.subscription,''), COALESCE(st.cost_usd,0), COALESCE(st.tokens_in,0), COALESCE(st.tokens_out,0), COALESCE(st.cache_read,0), COALESCE(st.cache_write,0), (SELECT COUNT(*) FROM session_prs q WHERE q.session_id = s.session_id AND (q.opened_at > 0 OR q.merged_at > 0)) FROM sessions s LEFT JOIN session_stats st ON st.session_id = s.session_id WHERE s.repo_root = ? AND s.git_branch IS NOT NULL AND s.git_branch <> ''
+    SEARCH s USING INDEX idx_sessions_repo_branch (repo_root=? AND git_branch>?)
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH q USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)

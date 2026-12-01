@@ -1,0 +1,3 @@
+-- callers: store.HistoryFrom
+SELECT COUNT(DISTINCT day) FROM daily_stats WHERE day >= date(?/1000, 'unixepoch', 'localtime')
+    SEARCH daily_stats USING COVERING INDEX sqlite_autoindex_daily_stats_1 (day>?)

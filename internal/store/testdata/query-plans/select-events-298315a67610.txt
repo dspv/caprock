@@ -1,0 +1,4 @@
+-- callers: ingest.BackfillToolMessageIDs
+SELECT e.id, COALESCE(json_extract((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'$.tool_use_id'),''), COALESCE(se.transcript_path,'') FROM events e JOIN sessions se ON se.sid = e.sid WHERE e.kind = 'tool.pre' AND e.msg_id IS NULL AND e.source IN ('hook', 'transcript') AND e.id > ? AND COALESCE(se.transcript_path,'') != '' ORDER BY e.id LIMIT ?
+    SEARCH e USING INDEX idx_events_kind_id (kind=? AND id>?)
+    SEARCH se USING INTEGER PRIMARY KEY (rowid=?)

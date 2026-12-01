@@ -1,0 +1,5 @@
+-- callers: store.CarryChat
+UPDATE sessions SET chat = 1 WHERE session_id = ? AND chat = 0 AND EXISTS (SELECT 1 FROM sessions WHERE session_id = ? AND chat = 1)
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

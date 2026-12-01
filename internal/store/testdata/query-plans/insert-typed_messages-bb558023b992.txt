@@ -1,0 +1,2 @@
+-- callers: store.AddTyped
+INSERT INTO typed_messages (session_id, text, typed_at) VALUES (?, ?, ?)

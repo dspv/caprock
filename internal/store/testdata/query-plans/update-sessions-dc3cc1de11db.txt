@@ -1,0 +1,3 @@
+-- callers: store.updateStatusByID
+UPDATE sessions SET status = ? WHERE session_id IN (?)
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

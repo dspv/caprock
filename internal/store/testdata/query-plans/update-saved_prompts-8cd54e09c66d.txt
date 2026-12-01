@@ -1,0 +1,3 @@
+-- callers: store.UpdateSavedPrompt
+UPDATE saved_prompts SET kind = ?, name = ?, text = ?, project_id = ?, sort = ?, updated_at = ? WHERE id = ?
+    SEARCH saved_prompts USING INTEGER PRIMARY KEY (rowid=?)

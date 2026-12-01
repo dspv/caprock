@@ -1,0 +1,4 @@
+-- callers: store.RecordPR
+SELECT url FROM session_prs WHERE session_id = ? AND number = ? ORDER BY last_at DESC LIMIT 1
+    SEARCH session_prs USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

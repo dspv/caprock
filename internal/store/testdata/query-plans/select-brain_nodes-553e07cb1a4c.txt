@@ -1,0 +1,3 @@
+-- callers: store.CountBrainMemoriesSince
+SELECT COUNT(*) FROM brain_nodes WHERE kind NOT IN ('topic','person','project','note') AND created_at >= ?
+    SEARCH brain_nodes USING INDEX idx_brain_nodes_created (created_at>?)

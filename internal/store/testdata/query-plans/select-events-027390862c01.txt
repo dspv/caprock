@@ -1,0 +1,9 @@
+-- callers: store.runFiles
+SELECT p FROM ( SELECT COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input.file_path'), json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input.notebook_path'), '') AS p, MIN(ts) AS first FROM events INDEXED BY idx_events_attr_work WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'tool.pre' AND ts >= ? AND ts <= ? AND internal = 0 AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit') GROUP BY 1 ) WHERE p <> '' ORDER BY first, p
+    CO-ROUTINE (subquery-2)
+        SEARCH events USING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)
+        SCALAR SUBQUERY 1
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+        USE TEMP B-TREE FOR GROUP BY
+    SCAN (subquery-2)
+    USE TEMP B-TREE FOR ORDER BY

@@ -1,0 +1,3 @@
+-- callers: store.TalkOutboxWaiting
+SELECT COUNT(*), MAX(last_error) FROM talk_outbox WHERE talk = ?
+    SEARCH talk_outbox USING INDEX sqlite_autoindex_talk_outbox_1 (talk=?)

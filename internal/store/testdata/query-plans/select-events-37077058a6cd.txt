@@ -1,0 +1,7 @@
+-- callers: store.LastPermissionMode
+SELECT mode FROM ( SELECT ts, id, CASE WHEN json_valid((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END)) THEN json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.permission_mode') END AS mode FROM events INDEXED BY idx_events_mode WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND source IN ('hook','cursor') AND kind <> 'tool.post' ORDER BY ts DESC, id DESC LIMIT ?) WHERE typeof(mode) = 'text' AND mode <> '' ORDER BY ts DESC, id DESC LIMIT 1
+    CO-ROUTINE (subquery-2)
+        SEARCH events USING INDEX idx_events_mode (sid=?)
+        SCALAR SUBQUERY 1
+            SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    SCAN (subquery-2)

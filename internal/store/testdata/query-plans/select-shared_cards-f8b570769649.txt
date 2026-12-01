@@ -1,0 +1,3 @@
+-- callers: store.SharedCards
+SELECT id, url, image, delete_token, bytes, at FROM shared_cards ORDER BY at DESC
+    SCAN shared_cards USING INDEX idx_shared_cards_at

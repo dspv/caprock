@@ -1,0 +1,2 @@
+-- callers: store.RecordRateLimit
+INSERT INTO rate_limit_latest(window, ts, session_id, used_percentage, resets_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(window) DO UPDATE SET ts = excluded.ts, session_id = excluded.session_id, used_percentage = excluded.used_percentage, resets_at = excluded.resets_at

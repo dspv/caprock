@@ -1,0 +1,4 @@
+-- callers: store.SessionPRs
+SELECT session_id, url, number, title, opened_at, merged_at, closed_at, last_at FROM session_prs WHERE session_id = ? ORDER BY last_at DESC
+    SEARCH session_prs USING INDEX sqlite_autoindex_session_prs_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

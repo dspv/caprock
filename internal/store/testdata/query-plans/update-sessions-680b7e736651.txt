@@ -1,0 +1,3 @@
+-- callers: cursor.(*Ingester).repair.func1
+UPDATE sessions SET model = ? WHERE session_id = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

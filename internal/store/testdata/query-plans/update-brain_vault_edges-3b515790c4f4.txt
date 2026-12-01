@@ -1,0 +1,3 @@
+-- callers: store.LinkBrain
+UPDATE brain_vault_edges SET pre = 1 WHERE src = ? AND dst = ? AND kind = ?
+    SEARCH brain_vault_edges USING INDEX idx_brain_vault_edges_edge (src=? AND dst=? AND kind=?)

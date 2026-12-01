@@ -1,0 +1,4 @@
+-- callers: store.LatestPRByDir
+SELECT COALESCE(NULLIF(se.repo_root,''), se.cwd) AS dir, p.session_id, p.url, p.number, p.title, p.opened_at, p.merged_at, p.closed_at, p.last_at FROM session_prs p JOIN sessions se ON se.session_id = p.session_id ORDER BY p.last_at DESC
+    SCAN p USING INDEX idx_session_prs_last
+    SEARCH se USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

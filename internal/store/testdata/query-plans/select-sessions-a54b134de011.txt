@@ -1,0 +1,7 @@
+-- callers: store.SpendByPR
+SELECT s.session_id, COALESCE(p.url,''), COALESCE(p.opened_at,0), COALESCE(p.last_at,0), COALESCE(s.git_branch,''), s.status, COALESCE(NULLIF(s.agent,''),'claude'), COALESCE(s.subscription,''), COALESCE(st.cost_usd,0), COALESCE(st.tokens_in,0), COALESCE(st.tokens_out,0), COALESCE(st.cache_read,0), COALESCE(st.cache_write,0) FROM sessions s LEFT JOIN session_prs p ON p.session_id = s.session_id LEFT JOIN session_stats st ON st.session_id = s.session_id WHERE s.session_id IN (SELECT session_id FROM session_prs WHERE url IN (?,?,?))
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    LIST SUBQUERY 1
+        SCAN session_prs USING COVERING INDEX sqlite_autoindex_session_prs_1
+    SEARCH p USING INDEX sqlite_autoindex_session_prs_1 (session_id=?) LEFT-JOIN
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN

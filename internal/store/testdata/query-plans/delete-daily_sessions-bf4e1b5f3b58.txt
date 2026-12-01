@@ -1,0 +1,3 @@
+-- callers: codex.(*Ingester).purgeImported.func1, store.uncountDailySessions
+DELETE FROM daily_sessions WHERE session_id = ?
+    SCAN daily_sessions

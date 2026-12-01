@@ -1,0 +1,5 @@
+-- callers: store.LoopTaxCalls
+SELECT COALESCE(msg_id,''), COALESCE(kind,''), COALESCE(tool,''), ts, COALESCE(tokens_in,0), COALESCE(cache_read,0), COALESCE(cache_write,0), COALESCE(tokens_out,0), COALESCE(model,'') FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND ts >= ? AND ts <= ? AND kind IN ('tool.pre','turn.assistant') ORDER BY ts, id
+    SEARCH events USING COVERING INDEX idx_events_attr_work (sid=? AND ts>? AND ts<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

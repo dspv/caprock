@@ -1,0 +1,7 @@
+-- callers: opencode.(*Ingester).refreshInputs
+SELECT key FROM events WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND key >= 'oc-tool:' AND key < 'oc-tool;' AND source = ? AND kind = 'tool.pre' AND json_valid((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END)) AND NOT EXISTS ( SELECT 1 FROM json_each((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END), '$.tool_input') WHERE json_each.key != 'file_path')
+    SEARCH events USING INDEX idx_events_sid_key (sid=? AND key>? AND key<?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SCAN json_each VIRTUAL TABLE INDEX 3:

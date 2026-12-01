@@ -1,0 +1,6 @@
+-- callers: store.CodexRunsOf
+SELECT r.session_id, r.parent, r.parent_agent, r.linked_by, r.cwd, r.prompt_hash, r.started_at, r.last_at, r.ended_at, r.outcome, r.pid, r.pid_start, COALESCE(st.tokens_in, 0) + COALESCE(st.tokens_out, 0) + COALESCE(st.cache_read, 0) + COALESCE(st.cache_write, 0), COALESCE(st.cost_usd, 0), COALESCE(s.model, '') FROM codex_exec_runs r LEFT JOIN session_stats st ON st.session_id = r.session_id LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.parent = ? AND r.started_at >= ? ORDER BY r.started_at, r.session_id
+    SEARCH r USING INDEX idx_codex_exec_runs_parent (parent=? AND started_at>?)
+    SEARCH st USING INDEX sqlite_autoindex_session_stats_1 (session_id=?) LEFT-JOIN
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY

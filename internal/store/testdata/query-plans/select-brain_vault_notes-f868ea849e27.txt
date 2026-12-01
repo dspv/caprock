@@ -1,0 +1,7 @@
+-- callers: store.BrainNodeVaults
+SELECT s.node_id, v.name FROM brain_vault_notes s JOIN brain_vaults v ON v.id = s.vault_id WHERE s.node_id IN (SELECT value FROM json_each(?)) ORDER BY s.id DESC
+    SEARCH s USING INDEX idx_brain_vault_notes_node (node_id=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR ORDER BY

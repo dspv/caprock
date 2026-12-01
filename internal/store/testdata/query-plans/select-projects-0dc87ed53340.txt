@@ -1,0 +1,3 @@
+-- callers: store.GetProject
+SELECT id, root, name, kind, source, remote_url, default_branch, added_at, pinned, sort, defaults, COALESCE(archived_at, 0) FROM projects WHERE id = ?
+    SEARCH projects USING INTEGER PRIMARY KEY (rowid=?)

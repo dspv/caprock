@@ -1,0 +1,3 @@
+-- callers: store.MarkTypedUnrecorded
+UPDATE typed_messages SET unrecorded_at = ? WHERE session_id = ? AND unrecorded_at = 0 AND id IN (?)
+    SEARCH typed_messages USING INTEGER PRIMARY KEY (rowid=?)

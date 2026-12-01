@@ -1,0 +1,2 @@
+-- callers: store.saveKept
+INSERT INTO parts_kept (range_from, built_at, version, format, parts) VALUES (?, ?, ?, ?, ?) ON CONFLICT(range_from) DO UPDATE SET built_at = excluded.built_at, version = excluded.version, format = excluded.format, parts = excluded.parts

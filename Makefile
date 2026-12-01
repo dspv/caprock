@@ -132,7 +132,7 @@ test-go: ## Go tests
 PLANS_DIR := bin/plans
 
 .PHONY: plans
-plans: ## Rewrite internal/store/testdata/query-plans.txt from a run of the Go tests; review its diff
+plans: ## Rewrite internal/store/testdata/query-plans/ (one file a statement) from a run of the Go tests; review its diff
 	rm -rf $(PLANS_DIR)
 	CAPROCK_PLAN_LOG=$(CURDIR)/$(PLANS_DIR) OPENCODE_DB=:memory: go test -count=1 ./...
 	CAPROCK_PLANS_FROM=$(CURDIR)/$(PLANS_DIR) CAPROCK_PLANS_UPDATE=1 go test -count=1 -run '^TestQueryPlans$$' ./internal/store

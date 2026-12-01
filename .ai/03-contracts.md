@@ -12026,7 +12026,7 @@ holds the rows to the table read over random calls, results and stamps. On
 a cold copy of the owner's database (2.4 GB, 2026-11-24) one repository's
 1,055 stamps took 3.1 s and take 0.26 s, the same 881 rows; the indexes are
 about 10 MB and 20 MB there, built in 8 s and 4 s. One other statement's plan
-moved with them (`internal/store/testdata/query-plans.txt`):
+moved with them (`internal/store/testdata/query-plans/`):
 `store.describeSubagents` now walks the session's results on
 `idx_events_tool_post` instead of all its events on `idx_events_session_id`.
 

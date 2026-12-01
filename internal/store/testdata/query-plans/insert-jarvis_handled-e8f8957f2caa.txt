@@ -1,0 +1,2 @@
+-- callers: store.AddHandled
+INSERT INTO jarvis_handled (at, kind, session_id, project, text, reason, undo_kind, undo_session, undo_target) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

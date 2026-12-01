@@ -1,0 +1,3 @@
+-- callers: store.RemoveSession
+DELETE FROM session_exits WHERE session_id = ?
+    SEARCH session_exits USING PRIMARY KEY (session_id=?)
