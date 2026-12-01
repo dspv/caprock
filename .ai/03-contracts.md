@@ -5363,7 +5363,20 @@ while agents work; every other field is read on each request.
   and status line into its `settings.json` (the same entries `caprock hooks
   install` writes into `~/.claude/settings.json`) and, when the user's own
   settings already carry `skipDangerousModePermissionPrompt: true`, that key
-  too. Nothing else of the user's settings is copied. The daemon writes the
+  too. The user's personal preferences (`subs.CarriedKeys`) are copied from
+  `~/.claude/settings.json`, each only where the directory does not set it
+  itself, so a conversation moved to an added sign-in looks and behaves the
+  same: `voiceEnabled` and `voice` (what `/voice` writes; without them a
+  session there started with voice off and holding Space only typed a space,
+  owner, 2026-12-01), `language`, `tui`, `theme`, `agentPushNotifEnabled`,
+  `includeCoAuthoredBy` and `gitAttribution`. Never copied: what spends the
+  account's plan (`model`, `alwaysThinkingEnabled`, `autoCompactWindow`),
+  what decides what runs and with what rights (`permissions`,
+  `useAutoModeDuringPlan`, `enabledPlugins`, `extraKnownMarketplaces`, `env`,
+  `apiKeyHelper`), and what Caprock writes itself (`hooks`, `statusLine`).
+  A choice made in the directory is never overwritten, and an unreadable own
+  settings file skips the copy without failing the start. Nothing else of the
+  user's settings is copied. The daemon writes the
   same again at every start and before every spawn on it, so a moved shim
   follows. `400` for an agent other than `claude` or `codex`, an empty or
   over-40-character label, `Default`, or a label the agent already has;

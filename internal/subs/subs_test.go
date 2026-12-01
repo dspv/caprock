@@ -2,6 +2,7 @@ package subs
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -87,6 +88,101 @@ func TestPrepareClaudeWritesHooksStatuslineAndConsent(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700 {
 		t.Fatalf("dir mode %v", fi.Mode().Perm())
+	}
+}
+
+// The user's personal settings follow them onto an added sign-in: with voice
+// off there, holding Space in a session on it typed a space and never
+// recorded (owner, 2026-12-01). A choice the directory already makes is kept,
+// and what is the account's, security's or Caprock's stays out.
+func TestPrepareCarriesPersonalSettings(t *testing.T) {
+	data := t.TempDir()
+	def := filepath.Join(t.TempDir(), "settings.json")
+	own := `{
+		"language": "greek", "voiceEnabled": true, "voice": {"enabled": true, "mode": "hold"},
+		"tui": "fullscreen", "theme": "light", "agentPushNotifEnabled": false,
+		"includeCoAuthoredBy": false, "gitAttribution": false,
+		"model": "claude-opus-5-5", "alwaysThinkingEnabled": true, "autoCompactWindow": 500000,
+		"permissions": {"allow": ["Bash"]}, "env": {"X": "1"}, "apiKeyHelper": "/x/key",
+		"enabledPlugins": {"p@m": true}, "extraKnownMarketplaces": {"m": {}},
+		"useAutoModeDuringPlan": false,
+		"statusLine": {"type": "command", "command": "/user/line"}
+	}`
+	if err := os.WriteFile(def, []byte(own), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) map[string]any {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	dir := Dir(data, "ab12")
+	if err := Prepare(AgentClaude, dir, "/x/caprock-hook", "", def); err != nil {
+		t.Fatal(err)
+	}
+	got := read(filepath.Join(dir, "settings.json"))
+	if got["voiceEnabled"] != true {
+		t.Fatalf("voiceEnabled = %v, want true", got["voiceEnabled"])
+	}
+	if v, _ := got["voice"].(map[string]any); v["enabled"] != true || v["mode"] != "hold" {
+		t.Fatalf("voice = %v, want the user's {enabled: true, mode: hold}", got["voice"])
+	}
+	want := map[string]any{
+		"language": "greek", "tui": "fullscreen", "theme": "light", "agentPushNotifEnabled": false,
+		"includeCoAuthoredBy": false, "gitAttribution": false,
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want the user's %v", k, got[k], v)
+		}
+	}
+	for _, k := range []string{"model", "alwaysThinkingEnabled", "autoCompactWindow", "permissions", "env", "apiKeyHelper",
+		"enabledPlugins", "extraKnownMarketplaces", "useAutoModeDuringPlan", "statusLine"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("%s was copied; only %v are carried", k, CarriedKeys)
+		}
+	}
+	if _, ok := got["hooks"]; !ok {
+		t.Fatal("the hooks went missing")
+	}
+
+	// A directory where voice was turned off keeps that.
+	off := Dir(data, "cd34")
+	if err := os.MkdirAll(off, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(off, "settings.json"), []byte(`{"voiceEnabled": false, "theme": "dark-ansi"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prepare(AgentClaude, off, "/x/caprock-hook", "", def); err != nil {
+		t.Fatal(err)
+	}
+	got = read(filepath.Join(off, "settings.json"))
+	if got["voiceEnabled"] != false {
+		t.Fatalf("voiceEnabled = %v, the directory's own false was overridden", got["voiceEnabled"])
+	}
+	if got["theme"] != "dark-ansi" {
+		t.Fatalf("theme = %v, the directory's own theme was overridden", got["theme"])
+	}
+	if _, ok := got["voice"]; !ok {
+		t.Fatal("voice, unset in the directory, was not carried")
+	}
+
+	// An unreadable own settings file never stops the directory being prepared.
+	bad := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(bad, []byte(`{not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prepare(AgentClaude, Dir(data, "ef56"), "/x/caprock-hook", "", bad); err != nil {
+		t.Fatalf("an unparsable ~/.claude/settings.json failed Prepare: %v", err)
 	}
 }
 
