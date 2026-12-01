@@ -72,6 +72,7 @@ import (
 	"github.com/dspv/caprock/internal/sessionlink"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
+	"github.com/dspv/caprock/internal/team"
 	"github.com/dspv/caprock/internal/telegram"
 	"github.com/dspv/caprock/internal/templates"
 	"github.com/dspv/caprock/internal/termbuf"
@@ -821,6 +822,15 @@ func (d *Daemon) run(ctx context.Context) error {
 		Changed: func() { d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "sync"}}) },
 	}
 	d.goBg(func() { d.brainBackup.Run(ctx) })
+	// Caprock Teams (ADR-120): started only on a computer enrolled with
+	// `caprock team join`. Without team.json nothing of Teams runs.
+	if team.Enrolled(d.opt.DataDir) {
+		svc := &team.Service{DataDir: d.opt.DataDir, Store: d.store, Secret: d.secretStore(team.SecretItem), Version: d.opt.Version, Log: d.log}
+		if d.table != nil {
+			svc.Table = d.table
+		}
+		d.goBg(func() { svc.Run(ctx) })
+	}
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"
 		if removed {

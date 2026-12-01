@@ -91,6 +91,25 @@ until you enable it, and each contacts exactly one host:
   It sends nothing anywhere; it lets a phone on your network in, with the
   link. See [A dev server on your phone](#a-dev-server-on-your-phone).
 
+- **Caprock Teams** — only after `caprock team join <server>` with the
+  address and token your team's admin gave you; until then nothing of Teams
+  runs. The daemon then POSTs, every five minutes when something changed, to
+  that server alone (https, or http to localhost), never to caprock.dev:
+  per session, model and hour — agent, model, turns, token counts, cost at
+  list price, unpriced turns, re-read cost — with the session id and times,
+  the repository's web URL, the branch, the folder's name (never its path),
+  the Git `user.email`, and a random id made at joining for this team only.
+  `--hide-branch` and `--hide-dir` send those names hashed, `--hide-email`
+  leaves the email out, `caprock team exclude` leaves a repository or folder
+  out, and folders labelled Personal are never reported. The report has no
+  field for a prompt, reply, tool input or output, command, file or commit
+  message; `teamapi/fields_test.go` lists every field that may leave and fails
+  on a new one. `caprock team preview` prints the next report byte for byte,
+  `--last` the last one sent. The machine secret is in the login keychain
+  (else a 0600 file). `caprock team leave` asks the server to delete this
+  computer's rows and forgets the server here
+  ([ADR-120](.ai/08-decisions.md)).
+
 The licence key is checked offline; activating it calls nothing
 ([ADR-022](.ai/08-decisions.md)).
 

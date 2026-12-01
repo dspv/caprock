@@ -11991,6 +11991,68 @@ together.
   UTC with milliseconds, and an unknown value is empty (TSV/CSV) or `null`.
 - **`--out` files are created 0600**, like the database they are read from.
 
+## Teams channel
+
+The messages a computer joined to a Caprock Teams server exchanges with it
+([ADR-120](08-decisions.md)). The Go types in `teamapi/teamapi.go` are the
+definition; this section says how they are used. Example payloads, which
+the server decodes too: `teamapi/testdata/*.json`.
+
+**Version.** Contract **1.0**: `teamapi.Major` 1, `teamapi.Minor` 0. Every
+path carries the major; every report and enrolment carries both. An added
+optional field raises the minor and is ignored by a side that does not know
+it. A removed field or a changed meaning is a new major; a server answers
+every major any of its machines still reports.
+
+**Endpoints**, under the base URL the user joined with (https; http only to
+localhost). Every body is JSON; every non-2xx answer is
+`{code, message}` with `code` one of `bad_token`, `revoked`,
+`unsupported_major`, `bad_request`.
+
+```text
+GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
+POST /team/v1/enrol   EnrolRequest {token, machine_id, status} → {machine_secret, team}           no auth; 403 bad_token
+POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
+POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
+```
+
+**Features** in `hello`: `usage` (report), `leave`; reserved for later
+minors: `rules`, `memories`, `proposals`. A laptop uses only what `hello`
+lists.
+
+**`status`** — `caprock_version`, `major`, `minor`, `os`, `hidden` (which of
+`email`, `branch`, `dir` are hidden) and `excluded` (how many exclusions,
+not which).
+
+**`buckets[]`** — one per session, model and UTC hour, keyed on the server
+by (machine, `session_id`, `hour`, `model`); a bucket sent again replaces
+the stored one. `hour` is unix seconds at the hour's start;
+`session_start`/`session_last_event` are unix ms. Counters: `turns`,
+`tokens_in`, `tokens_out`, `cache_read`, `cache_write`, `cost_usd` (list
+price, the laptop's table), `unpriced_turns` (turns with tokens and no
+price), `reread_usd` (cache-read tokens at the model's cache-read rate) and
+`reread_unpriced` (cache-read tokens of a model with no price). Names:
+`agent`, `model`, `repo` (web URL, credentials stripped), `branch`, `dir`
+(base name only), `email` (git `user.email`). A hidden `branch` or `dir` is
+`h:` and 12 hex characters of SHA-256 over machine id, NUL, value. `commits`
+and `loops` (`tool`, `calls`, `cost_usd`) are defined and sent empty in 1.0.
+
+**How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,
+`internal = 0`) with `events.id` above the cursor in `team.json` name the
+(session, hour) pairs that changed; each pair is aggregated again in full
+from `events` and sent; the cursor moves to the highest `events.id` read
+once every page is accepted. The first round reaches back 35 days. Sessions
+under a folder labelled `personal` (`folder_labels`, longest prefix) and
+under an excluded repository URL or folder are left out and counted in the
+preview.
+
+**On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`,
+`ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,
+`hide_dir`, `exclude`, `cursor`, `last_sent`, `last_error`. The machine
+secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
+(0600). `team-last-sent.json`: the pages last accepted. `caprock team leave`
+calls `/leave` and deletes all three.
+
 ## Statusline
 
 `caprock statusline` is registered as Claude Code's `statusLine.command`. Registration is offered by `caprock up` (same consent contract as hooks — TTY prompt or `--yes`) and can be done or reverted explicitly with `caprock statusline install` / `caprock statusline uninstall`; it writes the single `statusLine` key in `~/.claude/settings.json` (backed up once) and never clobbers a statusLine the user set to something else. One entry of ours **is** rewritten: a version quoted the whole command (`"…/caprock statusline"`), which the shell resolves as a single nonexistent filename, so the line printed nothing and said nothing about why — `up` recognises that spelling, repairs it, and says it did. The daemon, at start, also repoints an entry of ours whose program is missing or is another binary (a `/opt/homebrew/bin/caprock` that was uninstalled) at its own stable path (`hooks.RepairPaths`), keeping any flags after `statusline`. Nothing else is normalised; a working command of ours, by any spelling of this binary's path, is left as it is, and a statusLine of the user's own is never touched. Claude Code pipes its status JSON on stdin (per assistant message, 300ms debounce); the command prints a compact one-line status to stdout (`⛰ · model · ctx% · $cost · 5h N% resets HH:MM · 7d N%`) and, best-effort, forwards the `rate_limits` windows (`used_percentage` 0–100, `resets_at` unix seconds) to the daemon via `POST /v1/statusline`. Like the shim it is fire-and-forget and can never break the session: it prints from the stdin JSON **first**, then POSTs with a ≤300ms budget, drops silently if the daemon is down, and always exits 0. `rate_limits` is present only for Pro/Max/Ultra subscribers (absent → the line still renders, no POST); a verified Ultra account has no five-hour window, so its `five_hour` is expected to be absent (see `OQ-26`). The daemon's `/v1/stats/summary` returns `rate_limits` (current window state) with a `forecast` string only when the measured usage slope is rising and would reach the limit before the window resets — otherwise the fact alone, never a guess. `limit_at` (unix ms) is set exactly when `forecast` is: the time that same pace reaches 100%, so the dashboard can name the clock time ("around 19:10 — about 1 h before it resets") without parsing the sentence.

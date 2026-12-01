@@ -1,0 +1,56 @@
+{
+  "major": 1,
+  "minor": 0,
+  "status": {
+    "caprock_version": "0.209.0",
+    "major": 1,
+    "minor": 0,
+    "os": "darwin",
+    "hidden": ["dir"],
+    "excluded": 1
+  },
+  "buckets": [
+    {
+      "session_id": "0c6f3c2e-6a41-4b8e-9d1a-2f7e5c3b9a10",
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "hour": 1764583200,
+      "turns": 42,
+      "tokens_in": 1830,
+      "tokens_out": 21877,
+      "cache_read": 3120544,
+      "cache_write": 98211,
+      "cost_usd": 4.1823,
+      "unpriced_turns": 0,
+      "reread_usd": 3.1205,
+      "reread_unpriced": 0,
+      "session_start": 1764581431000,
+      "session_last_event": 1764586377000,
+      "repo": "https://github.com/example/service",
+      "branch": "feat/billing-export",
+      "dir": "h:9b1d0c4e2a7f",
+      "email": "dev@example.com"
+    },
+    {
+      "session_id": "rollout-2026-12-01T09-12-44-7d2e",
+      "agent": "codex",
+      "model": "gpt-5.5-codex",
+      "hour": 1764583200,
+      "turns": 7,
+      "tokens_in": 52011,
+      "tokens_out": 3120,
+      "cache_read": 210400,
+      "cache_write": 0,
+      "cost_usd": 0,
+      "unpriced_turns": 7,
+      "reread_usd": 0,
+      "reread_unpriced": 210400,
+      "session_start": 1764582764000,
+      "session_last_event": 1764583950000,
+      "repo": "https://github.com/example/service",
+      "branch": "main",
+      "dir": "h:9b1d0c4e2a7f",
+      "email": "dev@example.com"
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+// Package teamapi is the Caprock Teams channel contract: the messages a
+// laptop that joined a Caprock Teams server exchanges with that server.
+//
+// It is public and dependency-free on purpose. The laptop side lives in this
+// repository (internal/team); the server is a separate, closed product that
+// imports this package at a pinned version and tests against it, so the one
+// definition of what may leave a laptop is the one in this file. Nothing in
+// Caprock imports the server.
+//
+// What may go up is fixed by construction: UsageReport has no field for a
+// prompt, a reply, tool input or output, a command, a file or a commit
+// message, and fields_test.go fails when any field is added until the
+// allowlist there — and the security documentation it points to — name it.
+//
+// Contract: .ai/03-contracts.md § Teams channel. Decision: ADR-120.
+package teamapi
+
+// Major is the contract's major version. It is in every path; a server keeps
+// answering an older major while any enrolled machine still reports it.
+const Major = 1
+
+// Minor grows with each optional field added under the same major. Both sides
+// ignore fields they do not know, so a minor never breaks either side.
+const Minor = 0
+
+// Paths, under the server's base URL.
+const (
+	PathHello  = "/team/v1/hello"
+	PathEnrol  = "/team/v1/enrol"
+	PathReport = "/team/v1/report"
+	PathLeave  = "/team/v1/leave"
+)
+
+// Features a server may announce in Hello. A laptop shows and uses only what
+// the server it joined announces.
+const (
+	FeatureUsage     = "usage"     // POST /team/v1/report
+	FeatureLeave     = "leave"     // POST /team/v1/leave deletes this machine's rows
+	FeatureRules     = "rules"     // team rules come down (not in contract 1.0)
+	FeatureMemories  = "memories"  // approved team memories come down (not in 1.0)
+	FeatureProposals = "proposals" // a memory may be proposed on a click (not in 1.0)
+)
+
+// Hello is GET /team/v1/hello, unauthenticated: who the server is and what it
+// speaks. It carries nothing about any machine or person.
+type Hello struct {
+	Product  string   `json:"product"`  // "caprock-teams"
+	Version  string   `json:"version"`  // the server's build version
+	Team     string   `json:"team"`     // the team's display name
+	Majors   []int    `json:"majors"`   // contract majors served, e.g. [1]
+	Minor    int      `json:"minor"`    // highest minor of the newest major
+	Features []string `json:"features"` // Feature* values
+}
+
+// EnrolRequest is POST /team/v1/enrol. The team token is used once, here, and
+// traded for a per-machine secret, so one machine can be revoked without
+// re-enrolling the team.
+type EnrolRequest struct {
+	Token     string `json:"token"`      // the team token the admin handed out
+	MachineID string `json:"machine_id"` // random, made on the laptop for this team only
+	Status    Status `json:"status"`
+}
+
+// EnrolResponse answers EnrolRequest.
+type EnrolResponse struct {
+	MachineSecret string `json:"machine_secret"` // Bearer for every later call
+	Team          string `json:"team"`
+}
+
+// Status is sent with enrolment and every report: enough for the server to
+// show "this machine has not reported since …" rather than read a gap as no
+// spend. It names no person and no content.
+type Status struct {
+	CaprockVersion string   `json:"caprock_version"`
+	Major          int      `json:"major"`
+	Minor          int      `json:"minor"`
+	OS             string   `json:"os"`                 // runtime.GOOS
+	Hidden         []string `json:"hidden,omitempty"`   // which Hide* options are on: "email", "branch", "dir"
+	Excluded       int      `json:"excluded,omitempty"` // how many repositories the user excluded (not which)
+}
+
+// UsageReport is POST /team/v1/report, Authorization: Bearer <machine secret>.
+// A server upserts each bucket by (machine, session, hour, model), so a resent
+// or corrected bucket replaces the earlier one and is counted once.
+type UsageReport struct {
+	Major   int      `json:"major"`
+	Minor   int      `json:"minor"`
+	Status  Status   `json:"status"`
+	Buckets []Bucket `json:"buckets"`
+}
+
+// Bucket is one session's usage of one model within one clock hour (UTC).
+// Counters and named identifiers only — never content.
+type Bucket struct {
+	SessionID string `json:"session_id"` // the agent's own session id
+	Agent     string `json:"agent"`      // "claude", "codex", "opencode", …
+	Model     string `json:"model"`
+	Hour      int64  `json:"hour"` // unix seconds at the start of the UTC hour
+
+	Turns            int64   `json:"turns"`
+	TokensIn         int64   `json:"tokens_in"`
+	TokensOut        int64   `json:"tokens_out"`
+	CacheRead        int64   `json:"cache_read"`
+	CacheWrite       int64   `json:"cache_write"`
+	CostUSD          float64 `json:"cost_usd"`           // at list price, from the laptop's pricing table
+	UnpricedTurns    int64   `json:"unpriced_turns"`     // turns with tokens and no price: a shortfall, not zero
+	RereadUSD        float64 `json:"reread_usd"`         // cache-read tokens at this model's cache-read rate
+	RereadUnpriced   int64   `json:"reread_unpriced"`    // cache-read tokens of a model with no price row
+	SessionStart     int64   `json:"session_start"`      // unix ms
+	SessionLastEvent int64   `json:"session_last_event"` // unix ms
+
+	// Where the work happened. Each may be hidden (hashed) or left out by the
+	// user on the laptop; a hashed value is "h:" + hex SHA-256 prefix, salted
+	// with the machine id so it cannot be looked up across machines.
+	Repo   string `json:"repo,omitempty"`   // repository web URL, credentials stripped
+	Branch string `json:"branch,omitempty"` // git branch at the session's start
+	Dir    string `json:"dir,omitempty"`    // the folder's base name, never its full path
+	Email  string `json:"email,omitempty"`  // git user.email of the repository, unless left out
+
+	// Commits created in the session (SHAs only) and loop alerts. Defined in
+	// 1.0 and not yet filled by the laptop; a server must accept them empty.
+	Commits []string `json:"commits,omitempty"`
+	Loops   []Loop   `json:"loops,omitempty"`
+}
+
+// Loop is a loop alert: which tool repeated, how often, what it cost. Never
+// the command or its input.
+type Loop struct {
+	Tool    string  `json:"tool"`
+	Calls   int64   `json:"calls"`
+	CostUSD float64 `json:"cost_usd"`
+}
+
+// ReportResponse answers UsageReport.
+type ReportResponse struct {
+	Accepted int `json:"accepted"` // buckets stored
+}
+
+// LeaveRequest is POST /team/v1/leave, Authorization: Bearer <machine secret>.
+// The server deletes every row of this machine and forgets its secret.
+type LeaveRequest struct {
+	Reason string `json:"reason,omitempty"` // "user" — the person unenrolled
+}
+
+// Error is the body of every non-2xx answer.
+type Error struct {
+	Code    string `json:"code"` // bad_token, revoked, unsupported_major, bad_request, …
+	Message string `json:"message"`
+}
+
+// Error codes.
+const (
+	CodeBadToken         = "bad_token"
+	CodeRevoked          = "revoked"
+	CodeUnsupportedMajor = "unsupported_major"
+	CodeBadRequest       = "bad_request"
+)
+
+// MaxBuckets is the most buckets one report may carry; a laptop pages above it.
+const MaxBuckets = 500
