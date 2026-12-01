@@ -1643,6 +1643,43 @@ export interface RepoAgents {
 
 export interface History { range: string; totals: HistoryTotals; tools: ToolCount[]; daily: DailyStat[]; savings: Savings; summary: Summary; tax?: ContextTax }
 
+/** Caprock Teams enrolment as the dashboard sees it (internal/team.View). No secret. */
+export interface TeamView {
+  team: string
+  server: string
+  joined_at: number
+  report: boolean
+  receive: boolean
+  hide_email: boolean
+  hide_branch: boolean
+  hide_dir: boolean
+  exclude: string[]
+  last_sent?: number
+  last_error?: string
+  running: boolean
+  /** Team rules on this computer now, and when they were last taken (unix ms). */
+  rules: number
+  rules_at?: number
+}
+
+export type TeamPatch = Partial<Pick<TeamView, 'report' | 'receive' | 'hide_email' | 'hide_branch' | 'hide_dir' | 'exclude'>>
+
+/** The next report to the Teams server (internal/team.Preview). */
+export interface TeamPreview {
+  summary: {
+    buckets: number
+    sessions: number
+    repos: string[]
+    cost_usd: number
+    first_hour?: number
+    last_hour?: number
+    commits: number
+    loops: number
+    skipped: { personal: number; excluded: number }
+  }
+  pages: unknown[]
+}
+
 export interface Status {
   /** Present when the daemon is reading OpenCode; absent when it is not
    *  installed. This is what tells the UI whether an agent filter has
@@ -1661,6 +1698,9 @@ export interface Status {
   /** The Cursor editor reader (ADR-095): chats read, events stored, chats
    *  Cursor recorded a cost for. Absent without a Cursor database. */
   cursor?: { chats: number; events: number; priced_chats?: number; unpriced?: number; last_poll_ms?: number }
+  /** Caprock Teams (ADR-120): present only on a computer that joined a
+   *  Teams server with `caprock team join`. Absent, nothing of Teams shows. */
+  teams?: TeamView
   version: string
   /** GOOS/GOARCH — what a bug report needs and nobody remembers to include. */
   platform?: string
@@ -3124,6 +3164,12 @@ export const api = {
   telegram: () => get<TelegramStatus>('/v1/telegram'),
   /** Checks a token with Telegram (getMe) and stores it only when Telegram knows it. */
   telegramToken: (token: string) => post<TelegramStatus>('/v1/telegram/token', { token }, 'PUT'),
+  /** Caprock Teams (ADR-120). Every route is a 404 until this computer joins. */
+  team: () => get<TeamView>('/v1/team'),
+  saveTeam: (patch: TeamPatch) => post<TeamView>('/v1/team', patch, 'PUT'),
+  teamPreview: () => get<TeamPreview>('/v1/team/preview'),
+  leaveTeam: (keepServerData = false) =>
+    post<{ left: boolean; server_deleted: boolean; server_error?: string }>('/v1/team/leave', { keep_server_data: keepServerData }),
   /** A new one-time code; the first private chat that sends it becomes the bot's only chat. */
   telegramPair: () => post<TelegramStatus>('/v1/telegram/pair', {}),
   telegramCancelPair: () => post<TelegramStatus>('/v1/telegram/pair', {}, 'DELETE'),

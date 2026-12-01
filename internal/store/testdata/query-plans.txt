@@ -610,7 +610,7 @@ SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'even
     SCALAR SUBQUERY 1
         SCAN sqlite_master
 
-## store.(*Store).compactCeiling
+## store.(*Store).compactCeiling, team.Build
 SELECT MAX(id) FROM events
     SEARCH events
 
@@ -4143,6 +4143,11 @@ SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COAL
     SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 ## store.scanLoopSeries
+SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''), CASE WHEN COALESCE(e.agent_id,'') != '' THEN e.agent_id WHEN instr((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'"sidechain":true') > 0 THEN 'sidechain' ELSE '' END, COALESCE(CASE WHEN json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) THEN (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input' END, '') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid = 1 AND COALESCE(e.tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
+    SEARCH e USING INDEX idx_events_session_ts (sid=? AND ts>? AND ts<?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+
+## store.scanLoopSeries
 SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''), CASE WHEN COALESCE(e.agent_id,'') != '' THEN e.agent_id WHEN instr((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END),'"sidechain":true') > 0 THEN 'sidechain' ELSE '' END, COALESCE(CASE WHEN json_valid((CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)) THEN (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END)-> '$.tool_input' END, '') FROM events e LEFT JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.ts < ? AND e.internal = 0 AND e.sid NOT IN (SELECT sid FROM sessions WHERE cwd IN ('/')) AND COALESCE(e.tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
     SEARCH e USING INDEX idx_events_tool_dist (kind=? AND ts>? AND ts<?)
     LIST SUBQUERY 1
@@ -4487,3 +4492,23 @@ SELECT COUNT(*) FROM events INDEXED BY idx_events_kind_ts WHERE kind = ? AND ts 
 ## store.weekSpans
 SELECT ts FROM events INDEXED BY idx_events_kind_ts WHERE kind = ? AND ts >= ? AND ts < ? ORDER BY ts LIMIT 1 OFFSET ?
     SEARCH events USING COVERING INDEX idx_events_kind_ts (kind=? AND ts>? AND ts<?)
+
+## team.Build
+SELECT DISTINCT sid, ts / 3600000 FROM events WHERE id > ? AND id <= ? AND kind = 'turn.assistant' AND internal = 0 AND ts >= ?
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR DISTINCT
+
+## team.Build
+SELECT sid, ts / 3600000 AS h, COALESCE(model, ''), COUNT(*), COALESCE(SUM(tokens_in), 0), COALESCE(SUM(tokens_out), 0), COALESCE(SUM(cache_read), 0), COALESCE(SUM(cache_write), 0), COALESCE(SUM(cost_usd), 0), SUM(CASE WHEN cost_usd IS NULL AND COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0) > 0 THEN 1 ELSE 0 END) FROM events WHERE kind = 'turn.assistant' AND internal = 0 AND ts >= ? AND ts < ? GROUP BY sid, h, model
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>? AND ts<?)
+    USE TEMP B-TREE FOR GROUP BY
+
+## team.folderLabels
+SELECT dir, label FROM folder_labels
+    SCAN folder_labels
+
+## team.loadSession
+SELECT s.session_id, s.agent, s.cwd, s.repo_root, s.git_branch, s.started_at, s.last_event_at, (SELECT p.remote_url FROM projects p WHERE p.root = s.repo_root AND s.repo_root <> '' LIMIT 1) FROM sessions s WHERE s.sid = ?
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH p USING INDEX sqlite_autoindex_projects_1 (root=?)

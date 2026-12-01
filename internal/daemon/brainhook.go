@@ -77,7 +77,7 @@ func (d *Daemon) brainHookReply(ctx context.Context, agent string, p brainHookPa
 		// Gemini's sources are startup, resume and clear: a resume has its
 		// conversation, /clear lost the preamble with the rest.
 		if p.Source == "startup" || p.Source == "clear" || p.Source == "" {
-			text = d.startPreamble(ctx, p.SessionID, p.Cwd)
+			text = d.startContext(ctx, p.SessionID, p.Cwd)
 		}
 	case "BeforeAgent":
 		text = d.recallText(ctx, hookd.Payload{SessionID: p.SessionID, Cwd: p.Cwd, Prompt: p.Prompt})
@@ -114,4 +114,10 @@ func (d *Daemon) startPreamble(ctx context.Context, sessionID, cwd string) strin
 		}
 	}
 	return store.BrainPreamble
+}
+
+// startContext is what a hook-driven agent other than Claude Code is given
+// at session start: 2nd Brain's preamble and, in a team, its rules.
+func (d *Daemon) startContext(ctx context.Context, sessionID, cwd string) string {
+	return joinContext(d.startPreamble(ctx, sessionID, cwd), d.teamRules(ctx, sessionID, cwd))
 }

@@ -56,6 +56,8 @@ const BY_TITLE: [RegExp, string][] = [
   [/talk to your agents/i, 'chat'],
   [/from your agents/i, 'plug'],
   [/^computers/i, 'monitor'],
+  // Caprock Teams (ADR-120): only on a computer that joined a team.
+  [/^teams/i, 'people'],
   [/telegram/i, 'send'],
   [/closing a tab/i, 'tabClose'],
   [/terminal|status line/i, 'terminal'],

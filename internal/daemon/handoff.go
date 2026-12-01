@@ -17,6 +17,7 @@ import (
 	"github.com/dspv/caprock/internal/hookd"
 	"github.com/dspv/caprock/internal/relay"
 	"github.com/dspv/caprock/internal/store"
+	"github.com/dspv/caprock/internal/team"
 )
 
 // The handoff: what the last session in this repository left behind, given to
@@ -55,6 +56,24 @@ const (
 // handoff answers a SessionStart hook. An empty reply means "say nothing", and
 // the session then starts exactly as it does today.
 func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
+	body := d.brainHandoff(ctx, p)
+	// Caprock Teams' rules (ADR-120) are their own opt-in, Receive at
+	// enrolment, so they reach the agent with Memory off too; and they are
+	// given again after /clear and compaction, which lost them.
+	switch p.Source {
+	case "startup", "clear", "compact":
+		if rules := d.teamRules(ctx, p.SessionID, p.Cwd); rules != "" {
+			body = joinContext(body, rules)
+		}
+	}
+	if body == "" {
+		return nil
+	}
+	return handoffReply(body)
+}
+
+// brainHandoff is 2nd Brain's part of a SessionStart reply; "" says nothing.
+func (d *Daemon) brainHandoff(ctx context.Context, p hookd.Payload) string {
 	// Switched off is switched off, read here rather than at registration so a
 	// change takes effect on the next session rather than the next restart —
 	// and under the lock, because the settings endpoint writes this while
@@ -64,7 +83,7 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	holdout := d.opt.Config.MemoryHoldoutPct
 	d.cfgMu.RUnlock()
 	if !on {
-		return nil
+		return ""
 	}
 	// Only a genuinely new session gets the passage and the memories.
 	// SessionStart also fires on resume, on /clear and after compaction: a
@@ -78,16 +97,16 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	case "clear", "compact":
 		preambleOnly = true
 	default:
-		return nil
+		return ""
 	}
 	// "/", the home directory and a temp directory are nobody's repository:
 	// there is nothing of theirs to hand over, so the lookup is not even run.
 	if store.NotAProject(p.Cwd) {
-		return nil
+		return ""
 	}
 	project := store.ProjectFromCwd(p.Cwd)
 	if project == "" {
-		return nil
+		return ""
 	}
 	// A scheduled job's session (`automation: true` at its spawn) is handed
 	// nothing and counted in neither group: it is not a person returning to
@@ -95,10 +114,10 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	if auto, err := store.BrainAutomation(ctx, d.store.DB(), p.SessionID); err != nil {
 		d.log.Warn("handoff automation lookup failed", "component", "daemon", "err", err)
 	} else if auto {
-		return nil
+		return ""
 	}
 	if preambleOnly {
-		return handoffReply(store.BrainPreamble)
+		return store.BrainPreamble
 	}
 	now := d.rec.Now()
 	// The passage where the repository was left, when one is recent enough.
@@ -131,7 +150,7 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	body := store.BrainPreamble
 	if text == "" && pick.Text == "" {
 		d.recordHandoffRunes(ctx, p.SessionID, body)
-		return handoffReply(body) // a repository nobody has worked in is not an error
+		return body // a repository nobody has worked in is not an error
 	}
 	// There is something to hand over. Whether it was, is recorded either way,
 	// so the sessions that got it can be compared with the ones that could
@@ -149,7 +168,7 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	}
 	if state == store.HandoffWithheld {
 		d.recordHandoffRunes(ctx, p.SessionID, body)
-		return handoffReply(body)
+		return body
 	}
 	if text != "" {
 		body += "\n\n" + fmt.Sprintf(
@@ -188,7 +207,7 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 			}})
 		}
 	}
-	return handoffReply(body)
+	return body
 }
 
 // recordHandoffRunes records how long a new session's handoff was, so
@@ -277,4 +296,25 @@ func (d *Daemon) brainHandoffState(ctx context.Context, project string) api.Brai
 		st.LeftOffAt = note.Ts
 	}
 	return st
+}
+
+// teamRules is the Caprock Teams rules block for a session opening in cwd;
+// "" when this computer is not in a team, takes no rules, or the repository
+// is excluded (team.ForSession).
+func (d *Daemon) teamRules(ctx context.Context, sessionID, cwd string) string {
+	if d.team == nil || cwd == "" || d.opt.DataDir == "" {
+		return ""
+	}
+	return team.ForSession(ctx, d.opt.DataDir, sessionID, cwd, store.RepoFromCwd(cwd).Root, team.RealGit())
+}
+
+// joinContext puts two parts of a session's start context together.
+func joinContext(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return a + "\n\n" + b
 }
