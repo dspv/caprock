@@ -11231,7 +11231,7 @@ it needs no new approval.
 cloud (the sealed token), not over ADR-118's link; a computer with a key of
 its own and its own paid token does not merge two subscriptions.
 
-## ADR-120 — A `codex exec` run hangs under the Claude Code session that started it
+## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
 
 **Date:** 2026-12-01 · **Status:** accepted (the owner approved the feature
 and its mockup on 2026-12-01, translated: "agreed on every point"; the

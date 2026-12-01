@@ -119,7 +119,7 @@ const CODEX_RUNS_IDLE_MS = 60_000
 
 /**
  * The `codex exec` runs the session started, in batches (`/codex-runs`,
- * ADR-120): read on open, then every five seconds while one works — the
+ * ADR-121): read on open, then every five seconds while one works — the
  * daemon reads their files that often — every fifteen while the session
  * lives (a first run shows up within that), and every minute after it
  * ended, while the window is shown. One indexed read of a small table.
@@ -203,7 +203,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const [reveal, setReveal] = useState(0)
   // Claude Code is the agent with subagents Caprock hears from.
   const subs = useSubagents(sessionId, state !== 'ended' && (s.agent ?? 'claude') === 'claude', allFinished ? FINISHED_OPEN : 0, true)
-  // The `codex exec` workers it drove (ADR-120), drawn among its subagents;
+  // The `codex exec` workers it drove (ADR-121), drawn among its subagents;
   // read after it ended too, so a finished batch stays where it was.
   const codexBatches = useCodexRuns(sessionId, (s.agent ?? 'claude') === 'claude', state !== 'ended')
   // A chip opens its subagent's entry in Now, unfolding Now if it was folded.
@@ -1414,7 +1414,7 @@ function BackgroundList({ items, now }: { items: readonly BackgroundTask[]; now:
  * under the tree when it holds some back, lists every working subagent and
  * up to 30 finished (what *+N more working* and *+N finished* did).
  *
- * The `codex exec` runs the session drove (ADR-120) are one more branch:
+ * The `codex exec` runs the session drove (ADR-121) are one more branch:
  * each batch a *Codex × N* row (CodexBatchEntry) under the subagent that
  * started it, or at the tree's root for the main thread's and a subagent's
  * the tree no longer lists. A session with batches and no subagents still

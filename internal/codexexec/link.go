@@ -1,5 +1,5 @@
 // Package codexexec links `codex exec` runs to the Claude Code session that
-// started them and groups them into batches (ADR-120): a Claude Code
+// started them and groups them into batches (ADR-121): a Claude Code
 // session, or one of its subagents, driving many Codex workers through a
 // script is drawn as one branch of its subagent tree.
 //

@@ -144,17 +144,17 @@ type Session struct {
 	// FirstPrompt is the first message the person (or the program running
 	// `codex exec`) sent, kept on the header so a file read incrementally
 	// still knows it. A `codex exec` run's retry is a second run with the
-	// same one (ADR-120).
+	// same one (ADR-121).
 	FirstPrompt string
 	// LastAt is the newest record's timestamp.
 	LastAt time.Time
 	// End is how the newest request ended, read for `codex exec` runs
-	// (ADR-120): zero while it runs.
+	// (ADR-121): zero while it runs.
 	End RunEnd
 }
 
 // Originator values a `codex exec` run writes: the non-interactive CLI a
-// script or another agent starts (ADR-120).
+// script or another agent starts (ADR-121).
 const OriginatorExec = "codex_exec"
 
 // IsExec reports whether a rollout was written by `codex exec`.

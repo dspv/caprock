@@ -1,4 +1,4 @@
--- Codex exec runs under the Claude Code session that started them (ADR-120)
+-- Codex exec runs under the Claude Code session that started them (ADR-121)
 -- — verbatim from .ai/03-contracts.md § Codex exec runs DDL (migration 0105).
 --
 -- codex_exec_runs: one row per `codex exec` run (a Codex session whose

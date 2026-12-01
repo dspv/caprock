@@ -229,7 +229,7 @@ type Daemon struct {
 	// agent gives it (internal/sessionlink).
 	link *sessionlink.Linker
 	// execLink links a `codex exec` run to the Claude Code session that
-	// started it (ADR-120, internal/codexexec).
+	// started it (ADR-121, internal/codexexec).
 	execLink *codexexec.Linker
 	// dsIn reads DeepSeek Harness session transcripts. Like Codex it is a
 	// read-only file import — DSH writes a zstd JSONL transcript per session and

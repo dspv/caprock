@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Codex exec runs (ADR-120; 03-contracts.md § Codex exec runs DDL): a
+// Codex exec runs (ADR-121; 03-contracts.md § Codex exec runs DDL): a
 // `codex exec` run a Claude Code session started, directly or through a
 // script, linked to that session so it is drawn in the session's subagent
 // tree instead of as a session of its own.

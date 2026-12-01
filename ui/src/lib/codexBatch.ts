@@ -1,6 +1,6 @@
 /**
  * A Claude Code session driving `codex exec` workers, drawn in Now's
- * subagent tree (ADR-120; .ai/04-ui.md § Inspector; owner, 2026-12-01,
+ * subagent tree (ADR-121; .ai/04-ui.md § Inspector; owner, 2026-12-01,
  * translated: "I want to see a Claude session driving many Codex workers, in
  * the same place as the subagents"). The daemon links each run to its parent
  * and batches them (`/codex-runs`); this file places the batches in the tree,

@@ -10,7 +10,7 @@ import (
 )
 
 // A Claude Code session's `codex exec` runs, batched under its subagent
-// (ADR-120), and gone from the session list.
+// (ADR-121), and gone from the session list.
 func TestSessionCodexRuns(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

@@ -253,7 +253,7 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 		s.End = RunEnd{}
 		return
 	case "error":
-		// A request Codex gave up on (ADR-120). A task_complete after it
+		// A request Codex gave up on (ADR-121). A task_complete after it
 		// with an answer still makes it done.
 		s.End = RunEnd{Outcome: RunFailed, At: at}
 		return

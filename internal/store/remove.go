@@ -130,7 +130,7 @@ func RemoveSession(ctx context.Context, q Querier, c RemovalCandidate, loc *time
 		`DELETE FROM pending_permissions WHERE session_id = ?`,
 		`DELETE FROM session_exits WHERE session_id = ?`,
 		// A run of its own, or its runs: those come back to the list as
-		// sessions of their own (ADR-120).
+		// sessions of their own (ADR-121).
 		`DELETE FROM codex_exec_runs WHERE session_id = ?1 OR parent = ?1`,
 		`DELETE FROM sessions WHERE session_id = ?`,
 	} {

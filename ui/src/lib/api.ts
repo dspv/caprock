@@ -3049,7 +3049,7 @@ export const api = {
     const qs = q.toString()
     return get<SubagentsNow>(`/v1/sessions/${encodeURIComponent(id)}/subagents${qs ? `?${qs}` : ''}`)
   },
-  /** The `codex exec` runs the session started, in batches (ADR-120): Now's *Codex × N* rows. */
+  /** The `codex exec` runs the session started, in batches (ADR-121): Now's *Codex × N* rows. */
   codexRuns: (id: string) => get<CodexRunsNow>(`/v1/sessions/${encodeURIComponent(id)}/codex-runs`),
   /** One subagent opened up: its task, its newest `limit` calls (before a call id), its result and numbers. */
   subagent: (id: string, agent: string, opts: { before?: number; limit?: number } = {}) => {
@@ -3566,7 +3566,7 @@ export interface SubagentsNow {
   hour?: SubagentHour
 }
 
-/** A `codex exec` run's state: queued is not knowable, a run not yet started has no file (ADR-120). */
+/** A `codex exec` run's state: queued is not knowable, a run not yet started has no file (ADR-121). */
 export type CodexRunState = 'running' | 'done' | 'retried' | 'failed'
 
 /** One `codex exec` run of a batch (GET /v1/sessions/{id}/codex-runs). */

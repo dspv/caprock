@@ -14,7 +14,7 @@ const (
 	execFailedFixture = "../../testdata/codex/rollout-exec-failed.jsonl"
 )
 
-// A `codex exec` run's file says how it ended (ADR-120): done with a final
+// A `codex exec` run's file says how it ended (ADR-121): done with a final
 // answer; failed after an error with no answer.
 func TestExecRunEnd(t *testing.T) {
 	t.Parallel()

@@ -10,7 +10,7 @@ import (
 )
 
 // The Bash command a session had running when a Codex exec run started
-// (ADR-120): a foreground call with no PostToolUse yet, or a background one
+// (ADR-121): a foreground call with no PostToolUse yet, or a background one
 // no notification has ended; a subagent's own call names the subagent.
 func TestRunningBashAt(t *testing.T) {
 	ctx := context.Background()

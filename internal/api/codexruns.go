@@ -22,7 +22,7 @@ type CodexRunsResponse struct {
 }
 
 // handleSessionCodexRuns lists the `codex exec` runs a Claude Code session
-// started, directly or through a script, in batches (ADR-120): what Now's
+// started, directly or through a script, in batches (ADR-121): what Now's
 // subagent tree draws as *Codex × N*. One indexed read of codex_exec_runs
 // and the runs' own session rows; a run whose file has not said how it
 // ended and whose process is known is checked for being alive, read-only.

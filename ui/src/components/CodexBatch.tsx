@@ -1,5 +1,5 @@
 /**
- * A batch of `codex exec` runs in Now's subagent tree (ADR-120; .ai/04-ui.md
+ * A batch of `codex exec` runs in Now's subagent tree (ADR-121; .ai/04-ui.md
  * § Inspector; owner, 2026-12-01, picked from a clickable mockup): under the
  * subagent that started them, or at the tree's root for the main thread's,
  * one row *Codex × 43 · 4 in parallel* with how many are done (and, from

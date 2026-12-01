@@ -667,7 +667,7 @@ A `codex exec` run writes a rollout like any other, with `originator`
 `codex_exec`. It is never one Caprock spawned, so it stays under its own id;
 when a Claude Code session started it — directly, or through a script its
 Bash command ran — the importer's `OnExec` links it to that session and its
-subagent ([ADR-120](08-decisions.md): its process's parents first, else the
+subagent ([ADR-121](08-decisions.md): its process's parents first, else the
 session's running Bash command in the run's directory), keeps how it ended
 (`RunEnd`: a `task_complete` with a final answer is done; a `turn_aborted`,
 an `error` with nothing after it, or no answer is failed) and its first

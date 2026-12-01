@@ -1,5 +1,5 @@
 /**
- * A Claude Code session driving `codex exec` workers (ADR-120; owner,
+ * A Claude Code session driving `codex exec` workers (ADR-121; owner,
  * 2026-12-01, translated: "I want to see a Claude session driving many Codex
  * workers, in the same place as the subagents"), end to end on a stand of
  * its own: a subagent of the stand's alpha session starts its workers with a

@@ -91,7 +91,7 @@ type Ingester struct {
 	doneTold map[string]time.Time
 
 	// OnExec is told about a `codex exec` run each time its file is read
-	// (ADR-120): the daemon links it to the Claude Code session that
+	// (ADR-121): the daemon links it to the Claude Code session that
 	// started it and keeps its outcome. Called on Run's goroutine after the
 	// run's records are stored; nil tells no one.
 	OnExec func(ctx context.Context, run ExecRun)
@@ -512,7 +512,7 @@ func (in *Ingester) tellTurnDone(path string, s *Session) {
 	in.OnTurnDone(s.ID, s.TurnDoneAt)
 }
 
-// ExecRun is one `codex exec` run as its file says so far (ADR-120).
+// ExecRun is one `codex exec` run as its file says so far (ADR-121).
 type ExecRun struct {
 	// SessionID is the session its events are stored under: its own thread
 	// id, as an exec run is never one Caprock spawned.
