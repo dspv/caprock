@@ -539,6 +539,8 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`ALTER TABLE talks DROP COLUMN pending_outcome`,
 		// 0104
 		`DROP TABLE brain_conflicts`, `DELETE FROM meta WHERE k = 'brain_conflicts_from'`,
+		// 0107
+		`DROP TABLE brain_conflict_checks`,
 		// 0105
 		`DROP TABLE codex_exec_runs`,
 	} {

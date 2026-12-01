@@ -524,6 +524,8 @@ DELETE FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' AND NOT EXISTS
     SCAN brain_nodes
     CORRELATED SCALAR SUBQUERY 1
         SEARCH v USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -635,8 +637,8 @@ SELECT (SELECT session_id FROM sessions WHERE sessions.sid = events.sid), (ts - 
     CORRELATED SCALAR SUBQUERY 1
         SEARCH sessions USING INTEGER PRIMARY KEY (rowid=?)
 
-## store.AddBrainConflict
-INSERT INTO brain_conflicts (a, b, reason, run_id, found_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (a, b) DO NOTHING
+## store.AddBrainConflictUsed
+INSERT INTO brain_conflicts (a, b, reason, run_id, found_at, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (a, b) DO NOTHING
 
 ## store.AddCompactionBoundaries
 INSERT INTO compaction_stats(event_id, sid, at, pricing_version) SELECT e.id, e.sid, e.ts, '' FROM events e INDEXED BY idx_events_kind_id WHERE e.kind = 'context.compacted' AND e.source <> 'cursor' AND e.id > COALESCE((SELECT MAX(event_id) FROM compaction_stats), 0) AND COALESCE(e.agent_id, '') = '' AND json_extract(e.payload, '$.sidechain') IS NOT 1 AND NOT EXISTS (SELECT 1 FROM events o INDEXED BY idx_events_kind_id WHERE o.kind = 'context.compacted' AND o.key = e.key AND o.id < e.id) ON CONFLICT(event_id) DO NOTHING
@@ -712,7 +714,7 @@ SELECT n.id FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?)) AN
         SEARCH v USING INTEGER PRIMARY KEY (rowid=?)
 
 ## store.BrainAgentsSince
-SELECT COALESCE(NULLIF(s.agent, ''), 'claude') AS a, COUNT(DISTINCT r.session_id), MAX(r.finished_at) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status = 'ok' AND r.finished_at >= ? AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts') GROUP BY a ORDER BY 2 DESC, 3 DESC, a
+SELECT COALESCE(NULLIF(s.agent, ''), 'claude') AS a, COUNT(DISTINCT r.session_id), MAX(r.finished_at) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status = 'ok' AND r.finished_at >= ? AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule') GROUP BY a ORDER BY 2 DESC, 3 DESC, a
     SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
     SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
     USE TEMP B-TREE FOR GROUP BY
@@ -781,6 +783,14 @@ SELECT COALESCE(MAX(through_event_id), 0) FROM brain_runs WHERE session_id = ? A
 SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id > ? AND n.kind = 'decision' AND n.project != '' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') ORDER BY n.id LIMIT ?
     SEARCH n USING INTEGER PRIMARY KEY (rowid>?)
     CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+
+## store.BrainConflictsTurn
+SELECT c.id FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') ORDER BY c.used_at, c.id LIMIT ?
+    SCAN c USING INDEX idx_brain_conflicts_turn
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 2
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
 
 ## store.BrainCostSince
@@ -895,8 +905,12 @@ SELECT session_id, ts, kind, node_ids, terms, runes, ms FROM brain_injections WH
     SEARCH brain_injections USING INDEX idx_brain_injections_session (session_id=?)
 
 ## store.BrainLastRead
-SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs r WHERE r.status = 'ok' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts')
+SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs r WHERE r.status = 'ok' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule')
     SEARCH r USING INDEX idx_brain_runs_finished
+
+## store.BrainLastRunAt
+SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs WHERE session_id = ?
+    SEARCH brain_runs USING INDEX idx_brain_runs_session (session_id=?)
 
 ## store.BrainLiveSpendMax
 SELECT COALESCE(MAX(t), 0), COALESCE(MAX(c), 0) FROM ( SELECT (? - finished_at) / ? AS b, SUM(tokens_in + tokens_out) AS t, SUM(no_usage = 1 AND status != 'skipped') AS c FROM brain_runs WHERE finished_at > ? AND session_id NOT IN (?, ?) GROUP BY b)
@@ -944,6 +958,27 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
             SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
             SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
             USE TEMP B-TREE FOR ORDER BY
+
+## store.BrainNewerConflictCandidates
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.project = ? AND n.kind = 'decision' AND n.id != ? AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes') AND (n.created_at > ? OR (n.created_at = ? AND n.id > ?)) AND n.id IN ( SELECT e2.src FROM brain_edges e1 JOIN brain_nodes t ON t.id = e1.dst JOIN brain_edges e2 ON e2.dst = e1.dst AND e2.src != e1.src AND e2.kind IN ('part_of','mentions') WHERE e1.src = ? AND ((e1.kind = 'part_of' AND t.kind = 'topic') OR e1.kind = 'mentions')) AND NOT EXISTS (SELECT 1 FROM brain_conflicts c WHERE c.a = MIN(n.id, ?) AND c.b = MAX(n.id, ?)) AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.kind = 'supersedes' AND ((s.src = n.id AND s.dst = ?) OR (s.src = ? AND s.dst = n.id))) AND NOT EXISTS (SELECT 1 FROM brain_conflict_checks k WHERE k.a = MIN(n.id, ?) AND k.b = MAX(n.id, ?) AND k.a_updated = CASE WHEN k.a = n.id THEN n.updated_at ELSE ? END AND k.b_updated = CASE WHEN k.b = n.id THEN n.updated_at ELSE ? END) ORDER BY n.created_at DESC, n.id DESC LIMIT ?
+    SEARCH n USING INDEX idx_brain_nodes_project (project=?)
+    LIST SUBQUERY 2
+        SEARCH e1 USING PRIMARY KEY (src=?)
+        SEARCH t USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH e2 USING COVERING INDEX idx_brain_edges_dst (dst=?)
+        CREATE BLOOM FILTER
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
+    CORRELATED SCALAR SUBQUERY 3
+        SEARCH c USING COVERING INDEX idx_brain_conflicts_pair (a=? AND b=?)
+    CORRELATED SCALAR SUBQUERY 4
+        MULTI-INDEX OR
+            INDEX 1
+                SEARCH s USING PRIMARY KEY (src=? AND dst=? AND kind=?)
+            INDEX 2
+                SEARCH s USING PRIMARY KEY (src=? AND dst=? AND kind=?)
+    CORRELATED SCALAR SUBQUERY 5
+        SEARCH k USING PRIMARY KEY (a=? AND b=?)
 
 ## store.BrainNoUsageReadsSince
 SELECT COUNT(*) FROM brain_runs WHERE finished_at >= ? AND no_usage = 1 AND status != 'skipped'
@@ -1081,14 +1116,14 @@ SELECT COALESCE(NULLIF(title, ''), prompt, ''), COALESCE(agent, ''), COALESCE(la
     SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
 
 ## store.BrainSpendByProject
-SELECT COALESCE(s.project, '') AS p, r.session_id IN (?, ?, ?) AS rt, SUM(r.status != 'skipped'), SUM(r.tokens_in + r.tokens_out), SUM(r.cost_usd), SUM(CASE WHEN r.status = 'ok' THEN r.nodes ELSE 0 END) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? GROUP BY p, rt HAVING SUM(r.status != 'skipped') > 0 ORDER BY 4 DESC, 3 DESC, p
+SELECT COALESCE(s.project, '') AS p, r.session_id IN (?, ?, ?, ?, ?) AS rt, SUM(r.status != 'skipped'), SUM(r.tokens_in + r.tokens_out), SUM(r.cost_usd), SUM(CASE WHEN r.status = 'ok' THEN r.nodes ELSE 0 END) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? GROUP BY p, rt HAVING SUM(r.status != 'skipped') > 0 ORDER BY 4 DESC, 3 DESC, p
     SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
     SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
     USE TEMP B-TREE FOR GROUP BY
     USE TEMP B-TREE FOR ORDER BY
 
 ## store.BrainSpendRows
-SELECT r.finished_at, r.tokens_in + r.tokens_out, r.cost_usd, r.status != 'skipped', COALESCE(s.project, ''), r.session_id IN (?, ?, ?) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? ORDER BY r.finished_at
+SELECT r.finished_at, r.tokens_in + r.tokens_out, r.cost_usd, r.status != 'skipped', COALESCE(s.project, ''), r.session_id IN (?, ?, ?, ?, ?) FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.finished_at >= ? ORDER BY r.finished_at
     SEARCH r USING INDEX idx_brain_runs_finished (finished_at>?)
     SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
 
@@ -1096,7 +1131,7 @@ SELECT r.finished_at, r.tokens_in + r.tokens_out, r.cost_usd, r.status != 'skipp
 INSERT OR IGNORE INTO meta (k, v) VALUES (?, lower(hex(randomblob(16))))
 
 ## store.BrainTokensPerRead
-SELECT COALESCE(SUM(tokens_in + tokens_out), 0), COUNT(*) FROM brain_runs WHERE finished_at >= ? AND status != 'skipped' AND tokens_in + tokens_out > 0 AND session_id NOT IN (?, ?, ?)
+SELECT COALESCE(SUM(tokens_in + tokens_out), 0), COUNT(*) FROM brain_runs WHERE finished_at >= ? AND status != 'skipped' AND tokens_in + tokens_out > 0 AND session_id NOT IN (?, ?, ?, ?, ?)
     SEARCH brain_runs USING INDEX idx_brain_runs_finished (finished_at>?)
 
 ## store.BrainTokensSince
@@ -1111,6 +1146,14 @@ SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), 
 SELECT kind, COUNT(*), COUNT(used), COALESCE(SUM(used), 0), COALESCE(SUM(json_array_length(node_ids)), 0), COALESCE(SUM(json_array_length(used_ids)), 0) FROM brain_injections WHERE ts >= ? GROUP BY kind
     SEARCH brain_injections USING INDEX idx_brain_injections_ts (ts>?)
     USE TEMP B-TREE FOR GROUP BY
+
+## store.BrainUsedDecisions
+SELECT n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type FROM brain_nodes n WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind = 'decision' AND n.project != '' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = n.id AND s.kind = 'supersedes')
+    SEARCH n USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+        SCAN json_each VIRTUAL TABLE INDEX 1:
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
 
 ## store.BrainVaultClaims
 SELECT src, dst, kind, pre FROM brain_vault_edges WHERE vault_id = ?
@@ -1178,6 +1221,8 @@ DELETE FROM brain_nodes WHERE vault_id = ? AND kind IN ('topic','person','projec
         SEARCH e USING PRIMARY KEY (src=?)
     CORRELATED SCALAR SUBQUERY 2
         SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -1293,7 +1338,7 @@ SELECT COUNT(*) FROM inbox
 
 ## store.CountOpenBrainConflicts
 SELECT COUNT(*) FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes')
-    SCAN c USING INDEX idx_brain_conflicts_open
+    SCAN c USING INDEX idx_brain_conflicts_turn
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
     CORRELATED SCALAR SUBQUERY 2
@@ -1392,6 +1437,8 @@ DELETE FROM brain_exports WHERE id = ?
 ## store.DeleteBrainNode, store.SyncBrainNoteNode
 DELETE FROM brain_nodes WHERE id = ?
     SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -1409,6 +1456,8 @@ DELETE FROM brain_nodes WHERE id IN (SELECT value FROM json_each(?)) AND kind IN
         SEARCH e USING PRIMARY KEY (src=?)
     CORRELATED SCALAR SUBQUERY 3
         SEARCH e USING COVERING INDEX idx_brain_edges_dst (dst=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -1590,7 +1639,7 @@ DELETE FROM shared_cards WHERE id = ?
     SEARCH shared_cards USING PRIMARY KEY (id=?)
 
 ## store.GetBrainConflict
-SELECT c.id, c.a, c.b, c.reason, c.state, c.kept, c.note, c.run_id, c.found_at, c.closed_at, c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') FROM brain_conflicts c WHERE c.id = ?
+SELECT c.id, c.a, c.b, c.reason, c.state, c.kept, c.note, c.run_id, c.found_at, c.closed_at, c.used_at, c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') FROM brain_conflicts c WHERE c.id = ?
     SEARCH c USING INTEGER PRIMARY KEY (rowid=?)
     CORRELATED SCALAR SUBQUERY 1
         SEARCH s USING COVERING INDEX idx_brain_edges_supersedes (dst=?)
@@ -1773,6 +1822,8 @@ INSERT INTO brain_injections (session_id, ts, kind, node_ids, terms, runes, ms) 
 
 ## store.InsertBrainNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -1783,6 +1834,8 @@ INSERT INTO brain_nodes (kind, title, norm, summary, search, session_id, event_i
 
 ## store.InsertBrainNoteNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, source_ts, project, manual, pinned, created_at, updated_at, vault_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -1849,7 +1902,7 @@ SELECT url, MAX(number), MAX(title), MAX(merged_at), MAX(closed_at), MAX(last_at
     USE TEMP B-TREE FOR GROUP BY
 
 ## store.LastBrainRuns
-SELECT r.id, r.session_id, r.from_event_id, r.through_event_id, r.status, r.model, r.tokens_in, r.tokens_out, r.cost_usd, r.nodes, r.error, r.started_at, r.finished_at, COALESCE(s.project, ''), COALESCE(NULLIF(s.title, ''), s.prompt, ''), COALESCE(s.agent, ''), COALESCE(r.gap_id, 0), r.reader, r.no_usage FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status != 'skipped' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts') ORDER BY r.id DESC LIMIT ?
+SELECT r.id, r.session_id, r.from_event_id, r.through_event_id, r.status, r.model, r.tokens_in, r.tokens_out, r.cost_usd, r.nodes, r.error, r.started_at, r.finished_at, COALESCE(s.project, ''), COALESCE(NULLIF(s.title, ''), s.prompt, ''), COALESCE(s.agent, ''), COALESCE(r.gap_id, 0), r.reader, r.no_usage FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status != 'skipped' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule') ORDER BY r.id DESC LIMIT ?
     SCAN r
     SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
 
@@ -2554,6 +2607,9 @@ SELECT repo_root, session_id, MAX(last_event_at) FROM sessions WHERE COALESCE(re
     SCAN sessions USING INDEX idx_sessions_repo_branch
     USE TEMP B-TREE FOR ORDER BY
 
+## store.RecordBrainConflictCheck
+INSERT INTO brain_conflict_checks (a, b, a_updated, b_updated, checked_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (a, b) DO UPDATE SET a_updated = excluded.a_updated, b_updated = excluded.b_updated, checked_at = excluded.checked_at
+
 ## store.RecordBrainExport
 UPDATE brain_exports SET memories = ?, kept = ?, error = '', written_at = ? WHERE id = ?
     SEARCH brain_exports USING INTEGER PRIMARY KEY (rowid=?)
@@ -2651,6 +2707,8 @@ DELETE FROM brain_nodes WHERE kind = 'note' AND id IN ( SELECT s.node_id FROM br
         SEARCH s USING INDEX sqlite_autoindex_brain_vault_notes_1 (vault_id=?)
     CORRELATED SCALAR SUBQUERY 2
         SEARCH o USING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)
@@ -2771,7 +2829,7 @@ UPDATE queued_messages SET session_id = ?, undelivered_at = 0, updated_at = ? WH
 DELETE FROM forced_continues WHERE session_id = ? AND task_id = ?
     SEARCH forced_continues USING INDEX sqlite_autoindex_forced_continues_1 (session_id=? AND task_id=?)
 
-## store.ResolveBrainConflict
+## store.ResolveBrainConflict, store.RuleBrainConflict
 UPDATE brain_conflicts SET state = 'resolved', kept = ?, closed_at = ? WHERE id = ?
     SEARCH brain_conflicts USING INTEGER PRIMARY KEY (rowid=?)
 
@@ -2785,6 +2843,11 @@ DELETE FROM limit_returns WHERE return_at < ? OR NOT EXISTS (SELECT 1 FROM sessi
 SELECT session_id, to_target, return_at FROM limit_returns ORDER BY return_at
     SCAN limit_returns
     USE TEMP B-TREE FOR ORDER BY
+
+## store.RuleBrainConflict
+SELECT DISTINCT dst, kind FROM brain_edges WHERE src IN (?, ?) AND kind IN ('part_of', 'mentions')
+    SEARCH brain_edges USING PRIMARY KEY (src=?)
+    USE TEMP B-TREE FOR DISTINCT
 
 ## store.RunningAt
 SELECT session_id, COALESCE(agent,'claude') FROM sessions WHERE COALESCE(worked_at,0) >= ? AND (status != 'ended' OR (last_event_at >= ? AND last_event_at <= ?)) ORDER BY worked_at DESC
@@ -3872,7 +3935,7 @@ SELECT id, uid, origin, kind, title, summary, keywords, entity_type, project, se
 SELECT EXISTS (SELECT 1 FROM brain_conflicts WHERE state = 'open')
     SCAN CONSTANT ROW
     SCALAR SUBQUERY 1
-        SCAN brain_conflicts USING COVERING INDEX idx_brain_conflicts_open
+        SCAN brain_conflicts USING COVERING INDEX idx_brain_conflicts_turn
 
 ## store.markBrainConflicts
 SELECT c.id, c.a, c.b, c.reason FROM brain_conflicts c WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.a AND s.kind = 'supersedes') AND NOT EXISTS (SELECT 1 FROM brain_edges s WHERE s.dst = c.b AND s.kind = 'supersedes') AND (c.a IN (SELECT value FROM json_each(?)) OR c.b IN (SELECT value FROM json_each(?))) ORDER BY c.found_at DESC, c.id DESC
@@ -4164,6 +4227,8 @@ SELECT session_id, url FROM session_prs WHERE (opened_at > 0 OR merged_at > 0) A
 
 ## store.restoreBrainNode
 INSERT INTO brain_nodes (id, uid, origin, kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+    SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
+    SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_pair (a=?)
     SEARCH brain_edges USING INDEX idx_brain_edges_dst (dst=?)

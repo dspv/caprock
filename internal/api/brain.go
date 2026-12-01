@@ -65,6 +65,32 @@ type BrainAuto interface {
 	// (brain.ExcludedProjects), left out of the graph, search, the handoff
 	// and the current decisions unless the project is named.
 	ExcludedProjects() []string
+	// DraftRule asks the reader for a rule replacing both decisions of a
+	// conflict (brain.Engine.DraftRule), within the daily limit; without
+	// one it says why. It never fails.
+	DraftRule(ctx context.Context, c store.BrainConflict) BrainRuleDraft
+	// MemoriesUsed queues the old decisions among nodes about to reach an
+	// agent for a conflict check on use (brain.Engine.MemoriesUsed). It
+	// never blocks.
+	MemoriesUsed(nodes []store.BrainNode)
+}
+
+// BrainRuleDraft is POST /v1/brain/conflicts/{id}/draft's draft: a title
+// and text the reader wrote (drafted), or none and why — off, no_reader,
+// limit or failed — and the editor opens empty with both decisions quoted.
+type BrainRuleDraft struct {
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	Drafted bool   `json:"drafted"`
+	Why     string `json:"why,omitempty"`
+}
+
+// brainUsed hands the memories an agent is about to read to the conflict
+// check on use; nothing without the extraction wired.
+func (s *Server) brainUsed(nodes []store.BrainNode) {
+	if s.d.BrainAuto != nil {
+		s.d.BrainAuto.MemoriesUsed(nodes)
+	}
 }
 
 // BrainSettings is PUT /v1/brain/settings; a nil field is left as it is.
@@ -243,6 +269,10 @@ func (s *Server) handleBrainGraph(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if f.Agents {
+		// search_memories: the decisions it returns are checked on use.
+		s.brainUsed(g.Nodes)
+	}
 	writeJSON(w, http.StatusOK, g)
 }
 
@@ -391,6 +421,10 @@ func (s *Server) handleBrainDecisions(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
+		if qv.Get("agents") == "1" {
+			// current_decisions: checked on use.
+			s.brainUsed(decs)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"project": project, "decisions": decs})
 }
@@ -488,6 +522,8 @@ func (s *Server) handleBrainNode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		links = slices.DeleteFunc(links, func(l store.BrainLink) bool { return !allowed[l.Node.ID] })
+		// get_memory: checked on use.
+		s.brainUsed([]store.BrainNode{n})
 		writeJSON(w, http.StatusOK, map[string]any{"node": n, "links": links})
 		return
 	}

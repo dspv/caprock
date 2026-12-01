@@ -6393,10 +6393,12 @@ What the sessions decided, found and left open, kept as a graph
 ([ADR-063](08-decisions.md)). Code: `internal/api/brain.go`,
 `internal/store/brain.go`, `internal/store/brainsearch.go`,
 `internal/store/brainentities.go`, `internal/store/brainconflicts.go`,
-`internal/api/brainconflicts.go`, `internal/brain/conflicts.go`; DDL in
-§ 2nd Brain DDL (migrations 0055, 0056), § 2nd Brain reader DDL (migration
-0092), § 2nd Brain entities DDL (migration 0099) and § 2nd Brain conflicts
-DDL (migration 0104).
+`internal/store/brainconflictchecks.go`, `internal/api/brainconflicts.go`,
+`internal/brain/conflicts.go`, `internal/brain/conflictuse.go`,
+`internal/brain/rule.go`; DDL in § 2nd Brain DDL (migrations 0055, 0056),
+§ 2nd Brain reader DDL (migration 0092), § 2nd Brain entities DDL
+(migration 0099), § 2nd Brain conflicts DDL (migration 0104) and § 2nd
+Brain conflict checks DDL (migration 0107).
 
 ```
 GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?, term_hits?: [{term, exact, close, near?}]}
@@ -6405,8 +6407,9 @@ GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], 
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
 GET    /v1/brain/decisions      ?project=&limit= → {project, decisions: [BrainNode]}
 GET    /v1/brain/dictation      ?project=&limit= → {names: [{name, type, uses, here?}]}
-GET    /v1/brain/conflicts      ?state=open|resolved|dismissed|all&limit= → {conflicts: [BrainConflict], open}
-POST   /v1/brain/conflicts/{id} {action: "keep", keep} | {action: "dismiss", note?} → {conflict: BrainConflict}
+GET    /v1/brain/conflicts      ?state=open|resolved|dismissed|all&limit=&turn=1 → {conflicts: [BrainConflict], open, shown}
+POST   /v1/brain/conflicts/{id} {action: "keep", keep} | {action: "rule", title, summary?} | {action: "dismiss", note?} → {conflict: BrainConflict, node?: BrainNode}
+POST   /v1/brain/conflicts/{id}/draft → {draft: {title, summary, drafted, why?}}
 POST   /v1/brain/nodes          {text?, title?, summary?, kind?, event_id?, session_id?, project?, topics?: [string], pinned?} → {node, created}
 GET    /v1/brain/nodes/{id}     → {node: BrainNode, links: [{node, kind, out, weight}]}
 PATCH  /v1/brain/nodes/{id}     {kind?, title?, summary?, pinned?} → {node}
@@ -6457,7 +6460,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   and `memories` — the `nodes` of the reads with status `ok`; a project
   with nothing but skipped sessions is left out. The re-tag batches
   (*Re-tag* below), since 2026-11-29 the names backfill's (*Names
-  backfill* below) and since 2026-12-01 the conflict checks (*Conflicts*
+  backfill* below) and since 2026-12-01 the conflict checks and the new
+  rules' drafts (*Conflicts*
   below) are one row of their own, `{project: "", retag: true,
   …}`, `memories` the memories they gave keywords plus the entities the
   names batches named plus the conflicts the checks found, never folded into the
@@ -6558,6 +6562,69 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   exist; deleting either memory deletes the row. A conflict no longer open
   is `409`, an unknown one `404`. Both publish `{op: "conflicts", open}`,
   and *Keep* `{id, op: "changed"}` for the memory superseded.
+- **A new rule for a conflict** (ADR-063, amended 2026-12-01, third).
+  `POST /v1/brain/conflicts/{id}/draft` (the machine's; an open conflict,
+  else `409`; unknown `404`) asks the reader in use, with its model, its own
+  instructions (`brain.RuleSystem`) and `--json-schema` `{title, summary}`,
+  on stdin like a read: `Project: …`, `Older (#id): title — summary`,
+  `Newer (#id): …` (each summary clipped to 600 runes) and `What clashes:
+  reason`. The answer is redacted, flattened and clipped to a memory's
+  title (80 runes) and summary (400); no title is a failure. It answers
+  `{draft: {title, summary, drafted: true}}`, or without a draft
+  `{draft: {title: "", summary: "", drafted: false, why}}`, `why` one of
+  `off` (the extraction is off: nothing is sent), `no_reader`, `limit`
+  (the daily token or reads limit is reached: nothing is sent) or `failed`
+  (the call failed or answered no title) — never an error. The call is
+  bounded to two minutes and recorded as a `brain_runs` row with
+  `session_id` `caprock:rule`, `from_event_id`/`through_event_id` the two
+  memories, its tokens counted toward the limit and in the re-tag's row of
+  `/v1/brain/spend`, left out wherever the re-tag is. `POST
+  /v1/brain/conflicts/{id}` with `{action: "rule", title, summary?}`
+  (`title` required, each at most 16 KiB as sent, else `400`) keeps the
+  rule (`store.RuleBrainConflict`): a new `decision` of the conflict's
+  project, `manual`, the title and summary redacted and clipped as any
+  memory, the keywords of both, and `part_of` and `mentions` edges to
+  everything either hung off (project, topics, named entities); it
+  supersedes both (`BrainSupersede`), which resolves this conflict and
+  every other open one of either, and the conflict is `resolved` with
+  `kept` the rule's id. It answers `{conflict, node}` and publishes
+  `{op: "added"}` for the rule, `{op: "changed"}` for both and `{op:
+  "conflicts", open}`. A conflict no longer open is `409`.
+- **Old decisions checked on use** (ADR-063, amended 2026-12-01, third).
+  The check after the reads compares only decisions kept since it began.
+  A current decision with a project that is about to reach an agent — in
+  the SessionStart handoff, a prompt's recall, or the answer of `GET
+  /v1/brain`, `GET /v1/brain/decisions` or `GET /v1/brain/nodes/{id}` with
+  `agents=1` (the MCP tools) — is queued in the daemon's memory
+  (`brain.Engine.MemoriesUsed`: a map insert under its own lock, never a
+  database write on the reply's path; nothing while the extraction is off;
+  at most 200, a use past it dropped; one already queued keeps its place).
+  At the end of a wake whose reads made fewer than its calls, the
+  extraction makes at most one **check on use**: only while the daily
+  token and reads limits are under 80% spent and 30 minutes after the last
+  one (any status), the queued decisions, oldest used first (at most 50
+  looked through), each against at most 10 current decisions of its
+  project newer than it that share a topic or a named entity, never one
+  it supersedes or is superseded by, never a pair in `brain_conflicts`,
+  and never a pair in `brain_conflict_checks` whose two `updated_at` still
+  match; at most 8 decisions and 24 pairs a call. It goes to the reader
+  as the check after the reads does, and its verdicts are kept the same
+  way; a conflict it opens has `used_at` the time of the use. A decision
+  with nothing to compare, no longer current, or in an excluded project
+  leaves the queue without a call; a failure keeps it, and after four
+  failures in a row the batch is recorded `skipped` and dropped. Each
+  check is a `brain_runs` row with `session_id` `caprock:conflicts-use`,
+  `from_event_id`/`through_event_id` the lowest and highest queued
+  decision it compared, counted like the check after the reads.
+- **Each pair asked about once.** Every pair a check after the reads or on
+  use classes is recorded in `brain_conflict_checks` with both memories'
+  `updated_at`; it is asked about again only once one of them changes.
+- **One or two at a time.** `GET /v1/brain/conflicts?turn=1` lists the
+  open conflicts next in line, the lowest `used_at` first, at most
+  `shown` (`store.BrainConflictsShown`, 2; `limit` may lower it); every
+  answer of the endpoint carries `shown`. `BrainConflict` gains `used_at`
+  (migration 0107): when the use that queued its old decision happened,
+  else when it was found.
 - **`db_path`** on `/v1/brain/status` — the database the memories live in, `caprock.db` in the daemon's data directory (`config.DBPath`), resolved by the daemon rather than guessed per OS by the page; the screen's *Where it's kept* shows it. Omitted when the daemon has no data directory (tests).
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
@@ -7753,7 +7820,10 @@ idempotentHint: true`; `openWorldHint` is true for `ci_status` and
   the result carries `conflict_note`: *A memory with conflicts contradicts
   another current decision 2nd Brain holds (named under with). Do not pick
   one or mix them: ask the user which holds, and say both.* Both are absent
-  once the conflict is resolved or dismissed, and when none is open.
+  once the conflict is resolved or dismissed, and when none is open. The
+  decisions `search_memories`, `current_decisions` and `get_memory` return
+  are queued for a conflict check on use (§ 2nd Brain, *Old decisions
+  checked on use*), off the reply's path; the tools stay read-only.
 - **`current_decisions`** `{project?, limit? (50, at most 100)}` →
   `GET /v1/brain/decisions?project=&limit=` → `{project, decisions: [{id,
   kind, title, summary, project, created_at, keywords[]}], note?}`;
@@ -11123,6 +11193,41 @@ INSERT OR IGNORE INTO meta (k, v)
   computer checks the decisions it holds. A migration that rebuilds
   `brain_nodes` must keep these rows (the cascade would otherwise empty
   the table).
+
+### 2nd Brain conflict checks DDL (migration 0107)
+
+[0107_brain_conflict_checks.sql](../internal/store/migrations/0107_brain_conflict_checks.sql)
+(§ 2nd Brain, *Conflicts*, *Old decisions checked on use*; ADR-063
+amended 2026-12-01, third):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_conflict_checks (
+  a          INTEGER NOT NULL REFERENCES brain_nodes(id) ON DELETE CASCADE,
+  b          INTEGER NOT NULL REFERENCES brain_nodes(id) ON DELETE CASCADE,
+  a_updated  INTEGER NOT NULL,
+  b_updated  INTEGER NOT NULL,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (a, b),
+  CHECK (a < b)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_brain_conflict_checks_b ON brain_conflict_checks(b);
+ALTER TABLE brain_conflicts ADD COLUMN used_at INTEGER NOT NULL DEFAULT 0;
+UPDATE brain_conflicts SET used_at = found_at WHERE used_at = 0;
+CREATE INDEX IF NOT EXISTS idx_brain_conflicts_turn ON brain_conflicts(used_at) WHERE state = 'open';
+```
+
+- **`brain_conflict_checks`** — every pair of decisions a conflict check
+  has classed, whatever the answer, the lower id first; `a_updated` and
+  `b_updated` each memory's `updated_at` when it was checked, so the pair
+  is asked about again only once one of them changes; `checked_at` unix
+  ms. Deleting either memory deletes the row.
+- **`brain_conflicts.used_at`** — the conflict's place in line, unix ms:
+  when the use that queued its old decision happened, or, for one the
+  check after the reads found, when it was found (the rows already there
+  get `found_at`). The partial index lists the open ones in turn.
+- **Local only**, as `brain_conflicts`: not carried to other computers, a
+  cloud backup or a copy; a migration that rebuilds `brain_nodes` must
+  keep these rows.
 
 ### 2nd Brain copies DDL (migration 0101)
 

@@ -18,10 +18,11 @@ import (
 // session has it: a session id is a UUID or an agent's own id, never this.
 const BrainRetagSession = "caprock:retag"
 
-// brainNotRetag leaves the re-tag's, the names backfill's (brainnames.go)
-// and the conflict check's (brainconflicts.go) rows out of what lists
-// sessions' reads: none of them is a session.
-const brainNotRetag = `r.session_id NOT IN ('` + BrainRetagSession + `', '` + BrainNamesSession + `', '` + BrainConflictsSession + `')`
+// brainNotRetag leaves the re-tag's, the names backfill's (brainnames.go),
+// the conflict checks' (brainconflicts.go, brainconflictchecks.go) and the
+// new rules' drafts' rows out of what lists sessions' reads: none of them
+// is a session.
+const brainNotRetag = `r.session_id NOT IN ('` + BrainRetagSession + `', '` + BrainNamesSession + `', '` + BrainConflictsSession + `', '` + BrainConflictsUseSession + `', '` + BrainRuleSession + `')`
 
 // brainUntaggedWhere is a memory the re-tag still has to give keywords: a
 // memory (not an entity, not an imported note) with none.

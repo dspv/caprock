@@ -218,7 +218,18 @@ type fakeBrainAuto struct {
 	// excluded is what ExcludedProjects answers: the projects of the
 	// excluded folders.
 	excluded []string
+	// draft is what DraftRule answers, drafts the conflicts asked about;
+	// used collects what MemoriesUsed was handed.
+	draft  BrainRuleDraft
+	drafts []int64
+	used   []store.BrainNode
 }
+
+func (f *fakeBrainAuto) DraftRule(_ context.Context, c store.BrainConflict) BrainRuleDraft {
+	f.drafts = append(f.drafts, c.ID)
+	return f.draft
+}
+func (f *fakeBrainAuto) MemoriesUsed(nodes []store.BrainNode) { f.used = append(f.used, nodes...) }
 
 func (f *fakeBrainAuto) Status(context.Context) any { return map[string]bool{"on": f.on} }
 func (f *fakeBrainAuto) DailyTokens() int64         { return 300_000 }
