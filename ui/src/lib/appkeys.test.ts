@@ -256,6 +256,7 @@ describe('zoom keys', () => {
 // command.
 import { JARVIS_KEY, LINK_CHOOSE_CLICK, LINK_OPEN_CLICK, PHONE_MODE_KEY, SHORTCUTS } from './appkeys'
 import { choosesBrowser, opensLink } from './termlinks'
+import { AGENT_CANCEL_KEY, AGENT_KEEP_KEY, AGENT_STOP_KEY, agentCloseKey } from './agentClose'
 
 describe('every listed shortcut, on every OS', () => {
   // Phone mode is a browser tab's key, not an app chord: pressed below
@@ -290,6 +291,44 @@ describe('every listed shortcut, on every OS', () => {
     // Neither collides with an app chord: ⇧⌘M stays Mail.
     expect(matchAppShortcut(event('KeyM', 'm', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'mail' })
   })
+  // Owner, 2026-12-01: the keys of the question before closing a working
+  // agent's tab (CloseAgentChoice), pressed as each OS spells them. Stop
+  // it's ⌘⌫ is Ctrl+Backspace off macOS, and no app chord on either.
+  it(`closing a working agent’s tab: ${AGENT_KEEP_KEY} keeps and ${AGENT_STOP_KEY} stops, as Enter and ${keys(AGENT_STOP_KEY, false)} on Windows and Linux`, () => {
+    expect(keys(AGENT_KEEP_KEY, true)).toBe('↩')
+    expect(keys(AGENT_STOP_KEY, true)).toBe('⌘⌫')
+    expect(keys(AGENT_CANCEL_KEY, true)).toBe('Esc')
+    expect(keys(AGENT_KEEP_KEY, false)).toBe('Enter')
+    expect(keys(AGENT_STOP_KEY, false)).toBe('Ctrl+Backspace')
+    expect(keys(AGENT_CANCEL_KEY, false)).toBe('Esc')
+    for (const label of [AGENT_KEEP_KEY, AGENT_STOP_KEY, AGENT_CANCEL_KEY].map((k) => keys(k, false))) expect(isPlainKeyLabel(label), label).toBe(true)
+    // Windows and Linux, pressed as the labels spell them.
+    const press = (label: string) => {
+      const parts = label.split('+')
+      const key = parts.at(-1)!
+      return event(key, key, { ctrlKey: parts.includes('Ctrl'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt') })
+    }
+    expect(agentCloseKey(press(keys(AGENT_KEEP_KEY, false)), false)).toBe('keep')
+    expect(agentCloseKey(press(keys(AGENT_STOP_KEY, false)), false)).toBe('end')
+    // macOS.
+    expect(agentCloseKey(event('Enter', 'Enter', {}), true)).toBe('keep')
+    expect(agentCloseKey(event('Backspace', 'Backspace', { metaKey: true }), true)).toBe('end')
+    // Neither OS's chord is the other's, and near misses are nothing.
+    expect(agentCloseKey(event('Backspace', 'Backspace', { ctrlKey: true }), true)).toBeNull()
+    expect(agentCloseKey(event('Backspace', 'Backspace', { metaKey: true }), false)).toBeNull()
+    expect(agentCloseKey(event('Backspace', 'Backspace', {}), false)).toBeNull()
+    expect(agentCloseKey(event('Backspace', 'Backspace', { ctrlKey: true, shiftKey: true }), false)).toBeNull()
+    expect(agentCloseKey(event('Backspace', 'Backspace', { ctrlKey: true, altKey: true }), false)).toBeNull()
+    expect(agentCloseKey(event('Enter', 'Enter', { ctrlKey: true }), false)).toBeNull()
+    expect(agentCloseKey(event('Enter', 'Enter', { metaKey: true }), true)).toBeNull()
+    // No app chord takes them: with a sheet up they reach the sheet.
+    for (const isMac of [true, false]) {
+      for (const e of [event('Enter', 'Enter', {}), event('Backspace', 'Backspace', { metaKey: true }), event('Backspace', 'Backspace', { ctrlKey: true })]) {
+        expect(matchAppShortcut(e, isMac)).toBeNull()
+      }
+    }
+  })
+
   const codeOf = (ch: string) => (/[A-Z]/.test(ch) ? `Key${ch}` : /[0-9]/.test(ch) ? `Digit${ch}` : ({ ',': 'Comma', '\\': 'Backslash', '.': 'Period', '-': 'Minus', '=': 'Equal', '+': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch)
   // An arrow's key is its name, as a browser reports it.
   const keyOf = (ch: string) => ({ '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch.toLowerCase()

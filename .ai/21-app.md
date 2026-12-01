@@ -323,7 +323,9 @@ One window, three regions:
   equal buttons, each with a line saying what it does: *Keep it running*
   (focused; only the tab closes) and *Stop it* (since 2026-10-17; before,
   *Close tab* and a quiet *Stop it instead*; `lib/agentClose.ts`,
-  .ai/04-ui.md). Escape cancels. Ending is the
+  .ai/04-ui.md). Escape cancels. The keys show on the buttons: ↩ (Enter)
+  keeps, ⌘⌫ (Ctrl+Backspace off macOS) stops, Esc beside the ×
+  (2026-12-01). Ending is the
   `end` signal — SIGTERM, then SIGKILL after 5 s — so the transcript is
   written and the session can be continued; an agent another terminal started
   only loses its tab. The tab's × says *the chat ends* on a chat, *keep

@@ -108,7 +108,9 @@ others. Installing it: [install-app.md](install-app.md).
   running** (in focus, so ⌘W then Enter) closes only the tab and leaves it
   working in the background — it moves to the muted rows, under *Running,
   no tab* in the Tabs list — and **Stop it** ends it and closes the tab;
-  Escape cancels. Either way the conversation is saved and can be
+  Escape cancels. Each button shows its key: Return (Enter on Windows and
+  Linux) keeps it running, ⌘⌫ (Ctrl+Backspace on Windows and Linux) stops
+  it, and Esc, shown beside the ×, cancels. Either way the conversation is saved and can be
   continued. Settings → *Closing a tab* can make it always keep the agent
   running or always end it, or, with **Always ask before closing an
   agent's tab**, ask the same question about an idle agent too. An agent you started in your own terminal is never ended from

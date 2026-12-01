@@ -9,7 +9,7 @@ vi.mock('@/lib/resources', async (orig) => {
   return { ...actual, useSessionResources: (id: string | undefined) => (id ? h.res.get(id) : undefined) }
 })
 
-import { CloseShellConfirm, KEEP_KEY, STOP_KEY } from './CloseShellConfirm'
+import { CloseAgentChoice, CloseShellConfirm, KEEP_KEY, STOP_KEY } from './CloseShellConfirm'
 import { keys } from '@/lib/appkeys'
 
 const MB = 2 ** 20
@@ -109,5 +109,109 @@ describe('the question before closing a busy shell', () => {
     expect(screen.getByText('alpha: Shell 1 is running claude (“Fix the login page”), Shell 2 is running npm. Stop them and close?')).toBeInTheDocument()
     const rows = [...document.querySelectorAll('[data-running-here] li')].map((e) => e.textContent)
     expect(rows).toEqual(['Shell 1: claude — “Fix the login page” 260 MB', 'Shell 2: npm 80 MB · node 120 MB'])
+  })
+})
+
+// Owner, 2026-12-01 (translated): "noticeable keyboard shortcuts" on the
+// question before closing a working agent's tab.
+describe('the question before closing a working agent’s tab, by key', () => {
+  const PLATFORMS = [
+    { platform: 'MacIntel', keep: '↩', stop: '⌘⌫', stopAria: 'Meta+Backspace', press: { metaKey: true }, other: { ctrlKey: true } },
+    { platform: 'Win32', keep: 'Enter', stop: 'Ctrl+Backspace', stopAria: 'Control+Backspace', press: { ctrlKey: true }, other: { metaKey: true } },
+    { platform: 'Linux x86_64', keep: 'Enter', stop: 'Ctrl+Backspace', stopAria: 'Control+Backspace', press: { ctrlKey: true }, other: { metaKey: true } },
+  ]
+  const setup = () => {
+    const onKeep = vi.fn(), onEnd = vi.fn(), onCancel = vi.fn()
+    render(<CloseAgentChoice title="Fix it" many={false} onKeep={onKeep} onEnd={onEnd} onCancel={onCancel} />)
+    const sheet = screen.getByRole('dialog', { name: "Close an agent's tab" })
+    const keep = screen.getByRole('button', { name: 'Keep it running' })
+    const stop = screen.getByRole('button', { name: 'Stop it' })
+    return { onKeep, onEnd, onCancel, sheet, keep, stop }
+  }
+
+  for (const p of PLATFORMS) {
+    it(`shows each key as ${p.platform} spells it, on its button and beside the ×`, () => {
+      setPlatform(p.platform)
+      const { sheet, keep, stop } = setup()
+      expect(keep.querySelector('[data-key-chip]')).toHaveTextContent(new RegExp(`^${p.keep}$`))
+      expect(stop.querySelector('[data-key-chip]')).toHaveTextContent(new RegExp(`^${p.stop.replace('+', '\\+')}$`))
+      expect(keep).toHaveAttribute('aria-keyshortcuts', 'Enter')
+      expect(stop).toHaveAttribute('aria-keyshortcuts', p.stopAria)
+      // Esc beside the ×, in the corner.
+      expect(sheet.querySelector('[data-sheet-close-key] [data-key-chip]')).toHaveTextContent(/^Esc$/)
+      expect(sheet.querySelector('[data-sheet-close-key] [data-dialog-close]')).not.toBeNull()
+      // The chips are not part of the buttons' names; the sub-captions stay.
+      expect(keep).toHaveAccessibleDescription('It works on in the background.')
+      expect(stop).toHaveAccessibleDescription('Continue later from History.')
+      // Keep is the filled one, its chip drawn as the primary button's.
+      expect(keep.querySelector('[data-key-chip]')!.className).toContain('text-accent')
+      expect(keep).toHaveFocus()
+    })
+
+    it(`on ${p.platform}: Enter keeps, ${p.stop} stops, Esc cancels, each exactly once`, () => {
+      setPlatform(p.platform)
+      let s = setup()
+      fireEvent.keyDown(s.keep, { key: 'Enter' })
+      expect(s.onKeep).toHaveBeenCalledTimes(1)
+      expect(s.onEnd).not.toHaveBeenCalled()
+      expect(s.onCancel).not.toHaveBeenCalled()
+      cleanup()
+
+      s = setup()
+      // The other OS's chord, and Backspace alone, do nothing.
+      fireEvent.keyDown(s.keep, { key: 'Backspace', ...p.other })
+      fireEvent.keyDown(s.keep, { key: 'Backspace' })
+      fireEvent.keyDown(s.keep, { key: 'Backspace', ...p.press, shiftKey: true })
+      expect(s.onEnd).not.toHaveBeenCalled()
+      const ev = fireEvent.keyDown(s.keep, { key: 'Backspace', ...p.press })
+      expect(ev).toBe(false) // taken: nothing behind the sheet sees it
+      expect(s.onEnd).toHaveBeenCalledTimes(1)
+      expect(s.onKeep).not.toHaveBeenCalled()
+      cleanup()
+
+      s = setup()
+      fireEvent.keyDown(s.keep, { key: 'Escape' })
+      expect(s.onCancel).toHaveBeenCalledTimes(1)
+      expect(s.onKeep).not.toHaveBeenCalled()
+      expect(s.onEnd).not.toHaveBeenCalled()
+    })
+  }
+
+  it('ignores a held key’s repeats', () => {
+    setPlatform('MacIntel')
+    const s = setup()
+    fireEvent.keyDown(s.keep, { key: 'Backspace', metaKey: true, repeat: true })
+    fireEvent.keyDown(s.keep, { key: 'Enter', repeat: true })
+    expect(s.onEnd).not.toHaveBeenCalled()
+    expect(s.onKeep).not.toHaveBeenCalled()
+  })
+
+  it('leaves Enter on Stop to Stop, as a focused button takes it', () => {
+    setPlatform('MacIntel')
+    const s = setup()
+    s.stop.focus()
+    const ev = fireEvent.keyDown(s.stop, { key: 'Enter' })
+    expect(ev).toBe(true) // not taken: the browser presses the focused button
+    expect(s.onKeep).not.toHaveBeenCalled()
+  })
+
+  it('acts only while it holds the focus: a field behind it never gets the key, and the focus comes back', () => {
+    setPlatform('Win32')
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+    try {
+      const s = setup()
+      field.focus()
+      expect(field).toHaveFocus()
+      const back = fireEvent.keyDown(field, { key: 'Backspace', ctrlKey: true })
+      expect(back).toBe(false)
+      expect(s.onEnd).not.toHaveBeenCalled()
+      expect(s.keep).toHaveFocus()
+      // Now it does hold the focus: the next press acts.
+      fireEvent.keyDown(s.keep, { key: 'Backspace', ctrlKey: true })
+      expect(s.onEnd).toHaveBeenCalledTimes(1)
+    } finally {
+      field.remove()
+    }
   })
 })

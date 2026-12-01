@@ -156,6 +156,13 @@ function waitingRow(title: string): HTMLElement {
   return [...document.querySelectorAll<HTMLElement>('[data-waiting]')].find((r) => r.textContent?.includes(title))!
 }
 
+/** A sheet's words without its key chips, which each OS spells its own way (↩ or Enter). */
+function wordsOf(el: Element): string {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('[data-key-chip]').forEach((k) => k.remove())
+  return copy.textContent ?? ''
+}
+
 const cmd = (key: string, extra: Partial<KeyboardEventInit> = {}) =>
   act(() => { fireEvent.keyDown(window, { key, code: /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`, metaKey: true, ...extra }) })
 
@@ -221,7 +228,8 @@ describe('the app workspace', () => {
     expect(keep.className).toMatch(/bg-accent/)
     expect(stop.className).not.toMatch(/bg-accent/)
     expect(within(sheet).queryByRole('checkbox')).toBeNull()
-    expect(within(sheet).queryAllByRole('button').map((b) => b.textContent).filter((t) => t !== '')).toEqual(['Keep it running', 'Stop it'])
+    // The words on the buttons, their key chips aside (CloseShellConfirm.test).
+    expect(within(sheet).queryAllByRole('button').map(wordsOf).filter((t) => t !== '')).toEqual(['Keep it running', 'Stop it'])
     fireEvent.click(keep)
     await waitFor(() => expect(screen.queryByRole('tab')).not.toBeInTheDocument())
     // An agent's tab is not its process: closing it stops nothing.
@@ -1269,7 +1277,7 @@ describe('the app workspace', () => {
       await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
       const sheet = screen.queryByRole('dialog')
       return {
-        question: sheet ? `${sheet.getAttribute('aria-label') ?? ''}: ${sheet.textContent}` : null,
+        question: sheet ? `${sheet.getAttribute('aria-label') ?? ''}: ${wordsOf(sheet)}` : null,
         tabs: screen.queryAllByRole('tab').length,
         signals: JSON.stringify(spawned.signals),
         toast: !!screen.queryByText('Closed. The conversation is saved — reopen it from History or the sidebar.'),
@@ -1327,7 +1335,7 @@ describe('the app workspace', () => {
         if (way === 'mac-key') await cmd('w')
         if (way === 'off-mac-key') await offMacW()
         const sheet = await screen.findByRole('dialog', { name: "Close an agent's tab" })
-        const text = sheet.textContent
+        const text = wordsOf(sheet)
         fireEvent.click(within(sheet).getByRole('button', { name: 'Keep it running' }))
         // Only that pane goes; the agent beside it and the tab stay.
         await waitFor(() => expect(screen.queryByTestId('pane-agent-2')).not.toBeInTheDocument())
