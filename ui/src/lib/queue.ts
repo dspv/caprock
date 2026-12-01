@@ -6,7 +6,8 @@
  * frame, and the list is read again after a reconnect.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { api, type QueueView, type QueuedMessage, type QueueWaiting } from './api'
+import { api, type QueueView, type QueuedMessage, type QueueWaiting, type TypedMessage } from './api'
+import { QUEUED_LABEL } from './outgoing'
 import { live, useLiveConn } from './live'
 
 export interface QueueState {
@@ -14,12 +15,18 @@ export interface QueueState {
   waiting: QueueWaiting
   /** What the session's process ended before typing in (ADR-053, 2026-10-27). */
   undelivered: QueuedMessage[]
+  /** What Caprock typed in that the session has not recorded yet; null
+   *  when the daemon keeps no such list (one older than 2026-12-01). */
+  typed: TypedMessage[] | null
 }
 
-const EMPTY: QueueState = { messages: [], waiting: '', undelivered: [] }
+const EMPTY: QueueState = { messages: [], waiting: '', undelivered: [], typed: null }
 
-function fromView(v: QueueView): QueueState {
-  return { messages: v.messages ?? [], waiting: v.waiting ?? '', undelivered: v.undelivered ?? [] }
+export function fromView(v: QueueView): QueueState {
+  return {
+    messages: v.messages ?? [], waiting: v.waiting ?? '', undelivered: v.undelivered ?? [],
+    typed: v.typed === undefined ? null : (v.typed ?? []),
+  }
 }
 
 /** Said under a message its session never got. */
@@ -28,7 +35,7 @@ export const NOT_SENT = 'Not sent: the session ended'
 /** What a waiting bubble waits for, said under it. */
 export function waitingLabel(w: QueueWaiting): string {
   switch (w) {
-    case 'turn': return 'Sends when Claude finishes'
+    case 'turn': return QUEUED_LABEL
     case 'permission': return 'Waiting: a permission prompt is on the screen; answer it first'
     case 'question': return 'Waiting: the agent asked a question; answer it in the terminal'
     case 'start': return 'Sends once the new session has started'

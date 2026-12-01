@@ -7942,7 +7942,7 @@ Code: `internal/daemon/queue.go`, `internal/api/queue.go`, `internal/api/queuere
 
 ```
 GET    /v1/agents/{id}/queue                → QueueView
-POST   /v1/agents/{id}/queue                {text} → {sent: bool, queued?: QueuedMessage, queue: QueueView}
+POST   /v1/agents/{id}/queue                {text} → {sent: bool, queued?: QueuedMessage, typed?: TypedMessage, queue: QueueView}
 PATCH  /v1/agents/{id}/queue/{qid}          {text} → QueueView
 DELETE /v1/agents/{id}/queue/{qid}          → QueueView
 POST   /v1/agents/{id}/queue/{qid}/send     → QueueView; 409 while a prompt or a question is on the screen
@@ -7950,7 +7950,7 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
 ```
 
 - **`QueueView`** — `{session_id, messages: [QueuedMessage], waiting,
-  undelivered?: [QueuedMessage]}`; `QueuedMessage` is `{id, session_id,
+  undelivered?: [QueuedMessage], typed: [TypedMessage] | null}`; `QueuedMessage` is `{id, session_id,
   text, created_at, updated_at, via?, undelivered_at?}` (unix ms), oldest
   first; `via` is `"telegram"` for a message forwarded to the paired bot (§
   Telegram bridge, migration 0064) and absent otherwise. `messages` are the
@@ -7960,6 +7960,25 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   `"question"` (AskUserQuestion), `"start"` (messages handed to a session
   started for them, before its first hook), or `""` (nothing; the session
   is at its prompt).
+- **`typed`** (2026-12-01) — `[TypedMessage]`, `TypedMessage` being `{id,
+  text, at}` (`at` RFC 3339): what the daemon typed into the session's
+  prompt (every path below) that no main-thread `turn.user` hook has
+  carried yet, oldest first, 20 at most, in memory only (a restart forgets
+  it). A message typed while Claude Code is still in a turn — the hooks
+  read the session as at its prompt, or Send now — is held by Claude Code
+  in its own input and recorded only when that turn ends; the chat draws
+  each entry as the sender's bubble, *Queued — goes in after the current
+  turn*, also after a reload. An entry goes when a prompt arrives whose
+  words, spacing folded, contain its text (Claude Code joins what it held
+  into one prompt, so one prompt can settle several); when 15 s pass after
+  a `Stop` (not answered with "keep going") that came after it was typed
+  and no prompt carried it (taken in mid-turn, or dropped); after 2 hours;
+  or when the session ends. A slash command is never listed: it records no
+  prompt. Each change publishes a `queue` frame. The key is in every
+  QueueView this daemon sends (`[]` or `null` when empty); a page that
+  finds it absent is talking to an older daemon and keeps its own bubble
+  as before. `POST …/queue`'s answer carries the entry as `typed` when it
+  typed the message in, so the page can tell its bubble from the list's.
 - **Send or queue.** `POST …/queue` types the text in at once when
   `waiting` is `""` and nothing is queued; otherwise it appends the text
   (`sent: false`, `queued` set). A message typed in counts as a running turn

@@ -31,6 +31,7 @@ import { live, useLiveConn, useLiveLink } from '@/lib/live'
 import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
 import { useQueue } from '@/lib/queue'
+import { loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
 import { QueuedList } from './QueuedList'
 import { UndeliveredList } from './UndeliveredList'
 import { navigate } from '@/lib/router'
@@ -394,11 +395,15 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   const msgQueue = useQueue(sessionId, canType || ended)
   const applyQueue = msgQueue.apply
   const jumpToEnd = stick.jump
-  // What you sent, as your bubble at once (*Sending…*, then *Sent ✓*), until
-  // the session's own record of the prompt lands and takes its place. A
-  // message the daemon held is the queue's bubble instead (QueuedList).
-  const [outgoing, setOutgoing] = useState<Outgoing[]>([])
+  // What you sent, as your bubble at once (*Sending…*), then *Sent ✓* — or
+  // *Queued — goes in after the current turn* while the agent is still in
+  // the turn before it — until the session's own record of the prompt lands
+  // and takes its place (lib/outgoing). A message the daemon held is the
+  // queue's bubble instead (QueuedList). One that did not go stays, *Not
+  // sent* with Retry, kept across a reload of the page.
   const outSeq = useRef(0)
+  const [outgoing, setOutgoing] = useState<Outgoing[]>(() => loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })))
+  useEffect(() => { saveFailed(sessionId, outgoing.filter((o) => o.phase === 'failed').map((o) => o.text)) }, [sessionId, outgoing])
   // `now`: type it in even mid-turn (Send now), for a turn that stalled —
   // the daemon would hold it until a Stop that never comes.
   const submitText = useCallback(async (text: string, retry?: number, now = false): Promise<boolean> => {
@@ -410,9 +415,10 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       let r = await api.queueSend(sessionId, text)
       if (now && r.sent === false && r.queued) r = { sent: true, queue: await api.queueSendNow(sessionId, r.queued.id) }
       applyQueue(r.queue)
+      const typedId = r.typed?.id
       setOutgoing((list) => (r.sent === false
         ? list.filter((o) => o.key !== key)
-        : list.map((o) => (o.key === key ? { ...o, phase: 'sent' as const } : o))))
+        : list.map((o) => (o.key === key ? { ...o, phase: 'sent' as const, at: Date.now(), ...(typedId !== undefined ? { typedId } : {}) } : o))))
       setSendError('')
       // What you just sent is at the bottom, as in a messenger: a queued
       // bubble lands there while the field shrinks back to one line, and the
@@ -420,37 +426,38 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       nextFrame(jumpToEnd)
       return true
     } catch (e) {
-      // One place says "Not sent", not two: the composer holds the message
-      // with Retry and Edit (and keeps it across a reload), so the bubble
-      // goes. A bubble's own Retry that fails again stays, marked failed.
-      setOutgoing((list) => (retry === undefined
-        ? list.filter((o) => o.key !== key)
-        : list.map((o) => (o.key === key ? { ...o, phase: 'failed' as const } : o))))
-      setSendError(`Not sent: ${errText(e)}`)
-      return false
+      // One place says "Not sent": the bubble, where the message would have
+      // been, with Retry, Edit and Dismiss — kept across a reload. The
+      // composer is told it went, so it holds no second copy.
+      // Why, on the bubble's own line (hover or long-press): no second "Not
+      // sent" under the conversation.
+      setOutgoing((list) => list.map((o) => (o.key === key ? { ...o, phase: 'failed' as const, why: errText(e) } : o)))
+      return true
     }
   }, [sessionId, applyQueue, jumpToEnd])
-  // A sent bubble goes when the session records a prompt with its words, or
-  // after OUTGOING_KEEP_MS (a slash command records none).
+  // The bubbles follow the session's prompts, the daemon's typed list and
+  // the clock (lib/outgoing reconcile); the clock wakes them only when a
+  // bubble is due to change.
+  const typedList = msgQueue.typed
+  const [outNow, setOutNow] = useState(() => Date.now())
+  const settledTyped = useRef(new Set<number>())
   useEffect(() => {
-    if (!outgoing.some((o) => o.phase === 'sent')) return
-    const prompts = events
-      .filter((e) => e.kind === 'turn.user' && !e.agent_id)
-      .map((e) => {
-        const p = (e.payload ?? {}) as { prompt?: unknown; text?: unknown }
-        return { id: e.id, text: sameText(String(p.prompt ?? p.text ?? '')) }
-      })
+    if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0)) return
     const now = Date.now()
-    const keep = outgoing.filter((o) => {
-      if (o.phase !== 'sent') return true
-      if (now - o.at > OUTGOING_KEEP_MS) return false
-      const t = sameText(o.text)
-      return !prompts.some((p) => p.id > o.after && p.text.includes(t))
-    })
-    if (keep.length !== outgoing.length) { setOutgoing(keep); return }
-    const t = window.setTimeout(() => setOutgoing((list) => list.filter((o) => o.phase !== 'sent' || Date.now() - o.at <= OUTGOING_KEEP_MS)), OUTGOING_KEEP_MS)
+    const next = reconcile(outgoing, typedList, promptsOf(events), now, settledTyped.current)
+    if (next !== outgoing) { setOutgoing(next); return }
+    const wait = nextChange(outgoing, typedList !== null, now)
+    if (wait === null) return
+    const t = window.setTimeout(() => setOutNow(Date.now()), Math.min(wait, 60_000))
     return () => window.clearTimeout(t)
-  }, [events, outgoing])
+  }, [events, outgoing, typedList, outNow])
+  // Another session in this view: its own failed messages, none of these.
+  const [outFor, setOutFor] = useState(sessionId)
+  if (outFor !== sessionId) {
+    setOutFor(sessionId)
+    setOutgoing(loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })))
+  }
+  const fillIn = useRef<((text: string) => void) | null>(null)
   const [queueError, setQueueError] = useState('')
   const queueAct = useCallback(async (act: () => Promise<QueueView>): Promise<boolean> => {
     try {
@@ -600,6 +607,18 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     }
   }, [voice])
 
+  const bubble = (o: Outgoing) => (
+    <OutgoingBubble
+      key={`out-${o.key}`}
+      o={o}
+      state={outState(o, !ended && !!turn, outNow)}
+      phone={phone}
+      onRetry={canType ? () => void submitText(o.text, o.key) : undefined}
+      onEdit={canType ? () => { setOutgoing((list) => list.filter((x) => x.key !== o.key)); fillIn.current?.(o.text) } : undefined}
+      onDismiss={() => setOutgoing((list) => list.filter((x) => x.key !== o.key))}
+    />
+  )
+
   const stickRef = stick.ref
   const attach = useCallback((el: HTMLDivElement | null) => {
     box.current = el
@@ -649,9 +668,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           </div>
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
           {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} />)}
-          {outgoing.map((o) => (
-            <OutgoingBubble key={`out-${o.key}`} o={o} phone={phone} onRetry={() => void submitText(o.text, o.key)} onDismiss={() => setOutgoing((list) => list.filter((x) => x.key !== o.key))} />
-          ))}
+          {outgoing.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
               turn={turn}
@@ -688,6 +705,8 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
               onDelete={(m) => queueAct(() => api.queueCancel(sessionId, m.id))}
             />
           )}
+          {/* What did not go is the newest thing you did: last, by the field. */}
+          {outgoing.filter((o) => o.phase === 'failed').map(bubble)}
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <NewPill count={stick.newCount} onJump={stick.jump} />
@@ -699,7 +718,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           {/* One click sends a reply (lib/quickReplies.ts); only while it can be typed into (rule 7). */}
           {/* Not on a phone, where the row crowds a small screen. */}
           {canType && !phone && <QuickReplies sessionId={sessionId} onSend={submitText} chat={chat} className="px-3" />}
-          <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
+          <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
         </div>
       )}
       {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] leading-snug text-fg-muted">{footer}</div>}
@@ -1005,39 +1024,34 @@ function PastedBlock({ text, lines }: { text: string; lines: number }) {
   )
 }
 
-/** How long a sent bubble waits for the session's record of it. */
-const OUTGOING_KEEP_MS = 120_000
-
-/** A message on its way: sending, taken by the daemon, or refused. */
-interface Outgoing {
-  key: number
-  text: string
-  phase: 'sending' | 'sent' | 'failed'
-  at: number
-  /** The newest event id held when it was sent: its record comes after. */
-  after: number
-}
-
-/** Text compared without its spacing: the terminal and the transcript differ there. */
-function sameText(s: string): string {
-  return s.replace(/\s+/g, ' ').trim()
-}
-
-/** Your message the moment you send it, with its state under it. */
-function OutgoingBubble({ o, onRetry, onDismiss, phone = false }: { o: Outgoing; onRetry: () => void; onDismiss: () => void; phone?: boolean }) {
+/** Your message the moment you send it, with its state under it (lib/outgoing). */
+function OutgoingBubble({ o, state, onRetry, onEdit, onDismiss, phone = false }: {
+  o: Outgoing
+  state: OutState
+  onRetry?: () => void
+  onEdit?: () => void
+  onDismiss: () => void
+  phone?: boolean
+}) {
+  const queued = state === 'queued'
+  const failed = state === 'failed'
+  const btn = `min-h-[32px] px-1 text-[12px] underline underline-offset-2 ${phone ? 'max-sm:min-h-11' : ''}`
   return (
-    <div data-outgoing={o.phase} className={`flex justify-end py-1.5 ${phone ? 'chat-sent-in' : ''}`}>
-      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] bg-panel-2 px-3 py-2 ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
+    <div data-outgoing={state} className={`flex justify-end py-1.5 ${phone ? 'chat-sent-in' : ''}`}>
+      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
         <div className="whitespace-pre-wrap [overflow-wrap:anywhere]"><FileText text={o.text} /></div>
-        <div className={`flex items-center justify-end gap-2 text-[11.5px] ${o.phase === 'failed' ? 'text-danger' : 'text-fg-faint'}`}>
-          {o.phase === 'sending' ? 'Sending…' : o.phase === 'sent' ? 'Sent ✓' : (
+        <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued ? 'text-fg-muted' : 'text-fg-faint'}`}>
+          {queued && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />}
+          {failed ? (
             <>
-              <span>Not sent</span>
-              <button type="button" className="link min-h-[32px] text-[12px]" onClick={onRetry}>Retry</button>
-              <button type="button" className="min-h-[32px] px-1 text-[12px] text-fg-muted underline underline-offset-2" onClick={onDismiss}>Dismiss</button>
+              <span className="mr-auto" title={o.why}>Not sent</span>
+              {onRetry && <button type="button" className={`${btn} font-medium text-accent no-underline`} onClick={onRetry}>Retry</button>}
+              {onEdit && <button type="button" className={`${btn} text-fg-muted`} onClick={onEdit}>Edit</button>}
+              <button type="button" className={`${btn} text-fg-muted`} onClick={onDismiss}>Dismiss</button>
             </>
-          )}
+          ) : <span>{outLabel(state)}</span>}
         </div>
+        {failed && o.why && <div className="truncate text-right text-[11px] text-fg-faint" title={o.why}>{o.why}</div>}
       </div>
     </div>
   )

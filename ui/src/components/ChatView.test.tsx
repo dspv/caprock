@@ -504,7 +504,7 @@ describe('ChatView', () => {
     }
     expect(store.inputs).toEqual([])
     // No choice is asked: a plain outgoing bubble with a muted status line.
-    expect(screen.getByText('Sends when Claude finishes · 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Queued — goes in after the current turn · 1 of 2')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit the queued message: first' }))
     fireEvent.change(screen.getByLabelText('Edit the queued message'), { target: { value: 'first, better' } })
@@ -918,7 +918,7 @@ describe('ChatView: what you send', () => {
     }
   })
 
-  it('a message the daemon refuses says Not sent once, in the composer, and Retry sends it again', async () => {
+  it('a message the daemon refuses stays as its bubble, Not sent, once, and Retry sends it again', async () => {
     const { api } = await import('@/lib/api')
     const real = api.queueSend
     const spy = vi.spyOn(api, 'queueSend').mockRejectedValueOnce(new Error('offline'))
@@ -927,16 +927,81 @@ describe('ChatView: what you send', () => {
       await screen.findByText('No messages yet')
       fireEvent.change(screen.getByLabelText('Type to the session'), { target: { value: 'hello' } })
       fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-      expect(await screen.findByText(/^Not sent — /)).toBeInTheDocument()
-      // One place says it, not two: no failed bubble beside the held message.
-      expect(screen.queryByText('Not sent')).toBeNull()
+      expect(await screen.findByText('Not sent')).toBeInTheDocument()
+      expect(document.querySelector('[data-outgoing="failed"]')!.textContent).toContain('hello')
+      // One place says it, not two: the composer holds no copy.
+      expect(screen.queryByText(/^Not sent — /)).toBeNull()
       expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
+      // Kept for a reload of the page.
+      expect(sessionStorage.getItem('caprock.chat.failed.s')).toBe('["hello"]')
       spy.mockImplementation(real)
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
       expect(await screen.findByText('Sent ✓')).toBeInTheDocument()
       expect(store.inputs).toEqual(['hello', '\r'])
+      expect(sessionStorage.getItem('caprock.chat.failed.s')).toBeNull()
     } finally {
       spy.mockRestore()
+    }
+  })
+
+  it('a failed message survives a reload, and Edit puts it back in the field', async () => {
+    sessionStorage.setItem('caprock.chat.failed.s', JSON.stringify(['fix the build']))
+    try {
+      render(<ChatView sessionId="s" canType />)
+      await screen.findByText('No messages yet')
+      expect(document.querySelector('[data-outgoing="failed"]')!.textContent).toContain('fix the build')
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      expect(screen.getByLabelText('Type to the session')).toHaveValue('fix the build')
+      expect(document.querySelector('[data-outgoing]')).toBeNull()
+    } finally {
+      sessionStorage.clear()
+    }
+  })
+})
+
+describe('ChatView: a message the agent holds until its turn ends', () => {
+  // A daemon from 2026-12-01 on: what it typed in, until the session records it.
+  async function typedDaemon(list: { id: number; text: string; at: string }[]) {
+    const { api } = await import('@/lib/api')
+    const view = (id: string) => ({ session_id: id, messages: [], waiting: '' as const, typed: list })
+    const q = vi.spyOn(api, 'queue').mockImplementation(async (id: string) => view(id))
+    const s = vi.spyOn(api, 'queueSend').mockImplementation(async (id: string, text: string) => {
+      store.inputs.push(text, '\r')
+      const t = { id: list.length + 1, text, at: new Date().toISOString() }
+      list.push(t)
+      return { sent: true, typed: t, queue: view(id) }
+    })
+    return () => { q.mockRestore(); s.mockRestore() }
+  }
+
+  it('sent while the agent works: Queued at once, then one bubble once the transcript has it', async () => {
+    const restore = await typedDaemon([])
+    try {
+      // A turn is running: the prompt, then a tool call, and no Stop.
+      store.events = [msg(1, 'refactor the parser'), { ...msg(2, ''), kind: 'tool.pre', tool: 'Bash', payload: { tool_name: 'Bash', tool_input: { command: 'make test' }, tool_use_id: 't1' } } as unknown as Event]
+      render(<ChatView sessionId="s" canType />)
+      await screen.findByText('refactor the parser')
+      fireEvent.change(screen.getByLabelText('Type to the session'), { target: { value: 'then commit' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(document.querySelector('[data-outgoing="queued"]')).not.toBeNull())
+      expect(screen.getByText('Queued — goes in after the current turn')).toBeInTheDocument()
+      // The turn ends and Claude Code records it: one bubble, the real one.
+      await deliver([msg(5, 'then commit')])
+      await waitFor(() => expect(document.querySelector('[data-outgoing]')).toBeNull())
+      expect(screen.getAllByText('then commit')).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  it('a page loaded again shows what the daemon typed and the session has not recorded', async () => {
+    const restore = await typedDaemon([{ id: 4, text: 'and open a PR', at: new Date().toISOString() }])
+    try {
+      store.events = [msg(1, 'refactor the parser'), { ...msg(2, ''), kind: 'tool.pre', tool: 'Bash', payload: { tool_name: 'Bash', tool_input: { command: 'make test' }, tool_use_id: 't1' } } as unknown as Event]
+      render(<ChatView sessionId="s" canType />)
+      await waitFor(() => expect(document.querySelector('[data-outgoing="queued"]')?.textContent).toContain('and open a PR'))
+    } finally {
+      restore()
     }
   })
 })

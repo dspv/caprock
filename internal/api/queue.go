@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/store"
@@ -55,13 +56,31 @@ type QueueView struct {
 	// oldest first, kept 7 days (ADR-053, 2026-10-27); empty or absent
 	// when there is none.
 	Undelivered []store.QueuedMessage `json:"undelivered,omitempty"`
+	// Typed is what Caprock typed into the session's prompt that the
+	// session has not yet recorded as a prompt (2026-12-01): a message
+	// Claude Code holds in its own input until its turn ends. Always
+	// present from a daemon that keeps it (an empty list, or null); a page
+	// that finds no key is talking to an older daemon.
+	Typed []TypedMessage `json:"typed"`
+}
+
+// TypedMessage is a message Caprock typed into a session's prompt, kept
+// until the session's UserPromptSubmit carries its words, or a little after
+// the turn it waited for ended (03-contracts.md § Queued messages).
+type TypedMessage struct {
+	ID   int64     `json:"id"`
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
 }
 
 // SendResult is POST /v1/agents/{id}/queue's answer: typed in, or queued.
 type SendResult struct {
 	Sent   bool                 `json:"sent"`
 	Queued *store.QueuedMessage `json:"queued,omitempty"`
-	Queue  QueueView            `json:"queue"`
+	// Typed is the message as typed in, when Sent: its id is the one the
+	// queue's Typed list carries until the session records it.
+	Typed *TypedMessage `json:"typed,omitempty"`
+	Queue QueueView     `json:"queue"`
 }
 
 // Queuer is the daemon's message queue. Optional on Deps so a test server

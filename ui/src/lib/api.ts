@@ -3630,6 +3630,18 @@ export interface QueueView {
   waiting: QueueWaiting
   /** What the session's process ended before typing in, oldest first, kept 7 days. */
   undelivered?: QueuedMessage[] | null
+  /** What Caprock typed in that the session has not recorded as a prompt
+   *  yet (2026-12-01): held by Claude Code until its turn ends. Absent from
+   *  an older daemon, which keeps no such list. */
+  typed?: TypedMessage[] | null
+}
+
+/** A message typed into a session's prompt, not yet recorded by it. */
+export interface TypedMessage {
+  id: number
+  text: string
+  /** RFC 3339, when it was typed. */
+  at: string
 }
 
 /** POST /v1/agents/{id}/queue/resend: the session the messages now wait in. */
@@ -3901,6 +3913,8 @@ export interface Work {
 export interface QueueSendResult {
   sent: boolean
   queued?: QueuedMessage
+  /** The message as typed in, when sent (a daemon from 2026-12-01 on). */
+  typed?: TypedMessage
   queue: QueueView
 }
 
