@@ -918,6 +918,36 @@ describe('ChatView: what you send', () => {
     }
   })
 
+  // Owner, 2026-12-01, translated: "I don't see this message in the chat, but
+  // I do see Fix CI's. It should show up so a person understands where it was
+  // sent from."
+  it('a Resolve conflict sent from the CI block is this chat\'s bubble at once, with where it came from, and so is its record', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const { api } = await import('@/lib/api')
+    const { sendFromApp } = await import('@/lib/appSend')
+    const real = api.queueSend
+    const spy = vi.spyOn(api, 'queueSend').mockImplementation(async (id: string, text: string) => { await gate; return real(id, text) })
+    try {
+      render(<ChatView sessionId="s" canType />)
+      await screen.findByText('No messages yet')
+      const text = 'Pull request #1201 has merge conflicts with master.'
+      let sent!: Promise<unknown>
+      act(() => { sent = sendFromApp('s', text, 'from CI · Resolve conflict on #1201') })
+      const bubble = screen.getByText(text, { selector: '[data-outgoing] div' }).closest('[data-outgoing]')!
+      expect(bubble.textContent).toContain('Sending…')
+      expect(bubble.querySelector('[data-outgoing-origin]')).toHaveTextContent('from CI · Resolve conflict on #1201')
+      await act(async () => { release(); await sent; await new Promise((r) => setTimeout(r, 20)) })
+      expect(await screen.findByText('Sent ✓')).toBeInTheDocument()
+      await deliver([msg(1, text)])
+      await waitFor(() => expect(document.querySelector('[data-outgoing]')).toBeNull())
+      expect(document.querySelector('[data-msg-id="1"] [data-msg-origin]')).toHaveTextContent('from CI · Resolve conflict on #1201')
+      expect(spy).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('a message the daemon refuses stays as its bubble, Not sent, once, and Retry sends it again', async () => {
     const { api } = await import('@/lib/api')
     const real = api.queueSend

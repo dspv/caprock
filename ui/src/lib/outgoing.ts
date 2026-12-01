@@ -44,6 +44,8 @@ export interface Outgoing {
   typedId?: number
   /** When the daemon's list stopped carrying it, ms. */
   gone?: number
+  /** Where the app sent it from, when not this chat field: "from CI · Fix CI on #1203" (lib/appSend). */
+  origin?: string
   /** Why it was not sent, for a failed one. */
   why?: string
 }

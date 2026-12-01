@@ -64,8 +64,8 @@ describe('PhonePRFix', () => {
     expect(log).toHaveBeenCalledWith('s1', 70, 'pr', 1042)
     expect(send.mock.calls[0]![0]).toBe('s1')
     expect(send.mock.calls[0]![1]).toContain('--- FAIL: TestDeliver')
-    expect(await screen.findByText('agent fixing…')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('Sent to fixer')
+    expect(await screen.findByText('Sent to fixer')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('#1042: Sent to fixer')
   })
 
   it('Cancel puts the buttons back and sends nothing', async () => {

@@ -1,0 +1,96 @@
+/**
+ * A confirmed Fix CI or Resolve conflict is never silent (owner, 2026-12-01:
+ * Resolve conflict "really doesn't send anything" — it had gone into the
+ * busy session's queue and went in seconds later, and nothing said so). It
+ * goes to the agent Caprock started on the branch, else the session in
+ * front, else a new agent; the row and the toast say where, naming the
+ * session, in the queue's own words, until it went in — or why it did not.
+ */
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, type SessionPRLive, type SessionSummary } from './api'
+import { forgetAppSends, onAppSend, originOf, type AppSendEvent } from './appSend'
+import type { PullRequest } from './github'
+import { forgetPRProgress, usePRForce, type PRForceOptions } from './usePRForce'
+
+const now = Date.now()
+const live = (over: Partial<PullRequest> = {}): PullRequest => ({
+  project_id: 1, worktree: '', branch: 'feat/x', repo: 'acme/app', number: 1201, url: 'https://github.com/acme/app/pull/1201', title: 'Teams',
+  state: 'open', draft: false, base: 'master', head_sha: 'h1', mergeable: false, mergeable_state: 'dirty', review: '', reviews: [],
+  checks: { state: 'pass', passed: 1, failed: 0, pending: 0, items: [{ name: 'go', state: 'pass' } as PullRequest['checks']['items'][number]] },
+  at: now, ...over,
+})
+const pr = (over: Partial<PullRequest> = {}): SessionPRLive => ({ session_id: 'front', number: 1201, url: 'https://github.com/acme/app/pull/1201', last_at: now, live: live(over) })
+const sess = (id: string, over: Partial<SessionSummary> = {}) => ({ session_id: id, name: id, owned: true, status: 'active', cwd: '/w', repo_root: '/w', ...over }) as SessionSummary
+
+function kitWith(o: Partial<PRForceOptions> = {}) {
+  const onToast = vi.fn()
+  const opts: PRForceOptions = { sessionId: 'front', s: sess('front'), canControl: true, connected: true, why: '', runsOf: () => undefined, onDone: () => {}, onToast, ...o }
+  const h = renderHook(() => usePRForce(opts))
+  return { ...h, onToast }
+}
+
+beforeEach(() => { forgetPRProgress(); forgetAppSends() })
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+describe('usePRForce: where a fix goes', () => {
+  it('the agent Caprock started on the branch, else the session in front, else a new agent', () => {
+    const onBranch = sess('worker', { git_branch: 'feat/x' })
+    const wt = [{ branch: 'feat/x', path: '/w/.claude/worktrees/x', agents: [{ session: onBranch, dot: 'idle' as never }] }]
+    expect(kitWith({ worktrees: wt }).result.current.fixPlan(pr())).toEqual({ mode: 'queue', to: onBranch })
+    expect(kitWith().result.current.fixPlan(pr())).toMatchObject({ mode: 'queue', to: { session_id: 'front' } })
+    // Not started by Caprock: never typed into (rule 7), a new agent instead.
+    const notOurs = { ...wt[0]!, agents: [{ session: sess('theirs', { owned: false }), dot: 'idle' as never }] }
+    expect(kitWith({ worktrees: [notOurs], why: 'Caprock did not start this session, so it never types into it.' }).result.current.fixPlan(pr()))
+      .toEqual({ mode: 'spawn', wt: undefined, foreign: true })
+  })
+
+  it('no one to send to: the confirmed click says why, in the row and a toast, and sends nothing', async () => {
+    const send = vi.spyOn(api, 'queueSend')
+    const { result, onToast } = kitWith({ why: 'Caprock did not start this session, so it never types into it.' })
+    await act(async () => { await result.current.force(pr(), 'conflict') })
+    expect(send).not.toHaveBeenCalled()
+    expect(result.current.failedOf(1201)).toBe('Fix conflict with agent: An agent cannot be started from here.')
+    expect(onToast).toHaveBeenCalledWith('Fix conflict with agent: An agent cannot be started from here.')
+  })
+
+  it('a refused send says why in the row', async () => {
+    vi.spyOn(api, 'queueSend').mockRejectedValue(new Error('daemon unreachable'))
+    const { result, onToast } = kitWith()
+    await act(async () => { await result.current.force(pr(), 'conflict') })
+    expect(result.current.failedOf(1201)).toBe('Fix conflict with agent: daemon unreachable')
+    expect(onToast).toHaveBeenCalledWith('Fix conflict with agent: daemon unreachable')
+  })
+
+  it('queued for a busy session: says so, naming it, until it went in; one message, the chat told with its origin', async () => {
+    const events: AppSendEvent[] = []
+    onAppSend('front', (e) => events.push(e))
+    const send = vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: false, queued: { id: 77 }, queue: { session_id: 'front', messages: [], waiting: 'turn' } } as never)
+    let waiting = true
+    vi.spyOn(api, 'queue').mockImplementation(async () => ({ session_id: 'front', waiting: 'turn', messages: waiting ? [{ id: 77 }] : [] }) as never)
+    const { result, onToast } = kitWith({ s: sess('front', { name: 'caprock' }) })
+    await act(async () => { await result.current.force(pr(), 'conflict') })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![0]).toBe('front')
+    expect(send.mock.calls[0]![1]).toContain('has merge conflicts with master')
+    expect(onToast).toHaveBeenCalledWith('#1201: Queued for caprock, goes in when its turn ends')
+    const g = result.current.standing(pr(), [], Date.now() + 10 * 60_000)
+    // Still standing ten minutes on: a long turn does not hide it.
+    expect(g).toMatchObject({ text: 'Queued for caprock, goes in when its turn ends', pending: 77 })
+    expect(events.map((e) => e.phase)).toEqual(['sending', 'done'])
+    expect(originOf('front', send.mock.calls[0]![1])).toBe('from CI · Resolve conflict on #1201')
+    // The turn ended and the daemon typed it in.
+    waiting = false
+    await waitFor(() => expect(result.current.standing(pr(), [], Date.now())?.text).toBe('Sent to caprock'), { timeout: 5_000 })
+    expect(onToast).toHaveBeenCalledWith('#1201: Sent to caprock')
+  })
+
+  it('Fix CI keeps the same contract: sent at once says so, naming the session', async () => {
+    vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: true, queue: { session_id: 'front', messages: [], waiting: '' } } as never)
+    const { result, onToast } = kitWith({ s: sess('front', { name: 'caprock' }) })
+    const failing = pr({ checks: { state: 'fail', passed: 0, failed: 1, pending: 0, items: [{ name: 'go', state: 'fail' } as PullRequest['checks']['items'][number]] }, mergeable: true, mergeable_state: 'unstable' })
+    await act(async () => { await result.current.force(failing, 'ci') })
+    expect(onToast).toHaveBeenCalledWith('#1201: Sent to caprock')
+    expect(result.current.standing(failing, [], Date.now())?.text).toBe('Sent to caprock')
+  })
+})
