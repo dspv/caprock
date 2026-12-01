@@ -2,10 +2,14 @@
  * The inspector's Plan limits section (owner, 2026-12-01; lib/planRows.ts):
  * one thin row per subscription used in the last seven days — the session
  * in front's first, with a dot and a muted *now*, the rest muted in a fixed
- * order. Each row: its name, a 5-hour bar and a weekly bar of what is LEFT,
- * and at the right the percent left of the tighter window. Hover or focus
- * shows the resets and "7 days: N sessions". The heading's › opens the full
- * Plan limits on Cost.
+ * order. Each row is ONE line (owner, 2026-12-01, translated: "shorten this
+ * a little in height without losing information"): its name, a 5-hour bar
+ * and a weekly bar of what is LEFT, the percent left of the tighter window
+ * and, when the section has room, that window's reset muted after it
+ * (*62% · 13:40*). Narrower, the reset gives way first; the percent never
+ * does. The tooltip says all of it in words, and hover or focus shows the
+ * resets and "7 days: N sessions" under the row. The heading's › opens the
+ * full Plan limits on Cost.
  *
  * Another Claude Code sign-in's row, hovered or focused, puts *Continue
  * here →* where its percent was (owner, 2026-12-01, variant 2: pick where
@@ -15,25 +19,17 @@
  * turn it reads *after this turn* and does nothing. A Codex row offers
  * nothing (lib/accountSwitch.ts).
  */
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { resetClock } from '@/lib/limitclock'
 import { askLanding } from '@/lib/screenPlace'
-import type { LeftTone, PlanRow, RowWindow } from '@/lib/planRows'
+import { rowEnd, rowTitle, windowWords, type LeftTone, type PlanRow, type RowWindow } from '@/lib/planRows'
 
 const INK: Record<LeftTone, string> = { calm: 'text-fg', warn: 'text-warn', danger: 'text-danger' }
 const FILL: Record<LeftTone, string> = { calm: 'accent', warn: 'warn', danger: 'danger' }
 
 function winName(w: RowWindow['window']): string {
   return w === 'five_hour' ? '5-hour' : 'weekly'
-}
-
-/** "5-hour 62% left, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */
-function windowWords(name: string, w: RowWindow | undefined, now: number): string {
-  if (!w) return `${name} not reported`
-  const at = w.resetsAt ? resetClock(w.resetsAt * 1000, now) : ''
-  if (w.reopened) return `${name} reopened${at ? ` ${at}` : ''}`
-  return `${name} ${w.left}% left${at ? `, resets ${at}` : ''}`
 }
 
 /** What hovering a row shows: the resets, then the week's sessions. */
@@ -52,7 +48,7 @@ export function rowHint(r: PlanRow, now: number): string {
 function Bar({ label, w }: { label: string; w: RowWindow | undefined }) {
   return (
     <>
-      <span className="shrink-0 text-fg-faint">{label}</span>
+      <span className="shrink-0 whitespace-nowrap text-fg-faint">{label}</span>
       {w?.reopened
         ? <span aria-hidden data-bar-reopened className="block h-[4px] min-w-0 rounded-full border border-dashed border-fg-faint/70" />
         : (
@@ -66,7 +62,24 @@ function Bar({ label, w }: { label: string; w: RowWindow | undefined }) {
   )
 }
 
-function Row({ r, now, onContinue, busy, confirm }: { r: PlanRow; now: number; onContinue?: () => void; busy?: boolean; confirm?: ReactNode }) {
+/** The section's width in px, as laid out; 0 until measured (and in tests, where nothing lays out). */
+function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => setWidth(el.clientWidth)
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+function Row({ r, now, width, onContinue, busy, confirm }: { r: PlanRow; now: number; width: number; onContinue?: () => void; busy?: boolean; confirm?: ReactNode }) {
   const hint = rowHint(r, now)
   const said = [
     `${r.name}${r.current ? ', this session is on it now' : ''}`,
@@ -74,11 +87,16 @@ function Row({ r, now, onContinue, busy, confirm }: { r: PlanRow; now: number; o
     windowWords('weekly', r.week, now),
     r.sessions7d !== undefined ? `7 days: ${r.sessions7d} ${r.sessions7d === 1 ? 'session' : 'sessions'}` : '',
   ].filter(Boolean).join('. ')
-  const right = r.tight
-    ? <span className={`num shrink-0 text-[12px] font-semibold ${INK[r.tight.tone ?? 'calm']}`} data-plan-left>{r.tight.left}%</span>
-    : r.reopenedWin
-      ? <span className="num shrink-0 whitespace-nowrap text-[11px] text-fg-faint" data-plan-left>reopened {resetClock(r.reopenedWin.resetsAt * 1000, now)}</span>
-      : <span className="shrink-0 text-[12px] text-fg-faint" data-plan-left>—</span>
+  const e = rowEnd(r, now, width)
+  // Each piece is whole or absent: nothing in the end wraps or is cut.
+  const right = (
+    <span className="flex shrink-0 items-baseline gap-1 whitespace-nowrap">
+      {r.tight
+        ? <span className={`num text-[12px] font-semibold ${INK[r.tight.tone ?? 'calm']}`} data-plan-left>{e.figure}</span>
+        : <span className={`num ${r.reopenedWin ? 'text-[11px]' : 'text-[12px]'} text-fg-faint`} data-plan-left>{e.figure}</span>}
+      {e.reset && <span className="num text-[11px] text-fg-faint" data-plan-reset><span aria-hidden>· </span>{e.reset}</span>}
+    </span>
+  )
   // The percent gives way to the action while the row is hovered or has the
   // focus — the row itself or the action, so Tab reaches it.
   const end = onContinue ? (
@@ -101,20 +119,22 @@ function Row({ r, now, onContinue, busy, confirm }: { r: PlanRow; now: number; o
     <li
       tabIndex={0}
       aria-label={said}
-      title={[r.account, hint].filter(Boolean).join('\n') || undefined}
+      title={rowTitle(r, now) || undefined}
       data-plan-row={r.key}
       data-current={r.current ? 'true' : undefined}
-      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-[6px] px-1.5 py-1 outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] focus-within:bg-panel-2"
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-y-1 rounded-[6px] px-1.5 py-1 outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] focus-within:bg-panel-2"
     >
-      <span className="flex min-w-0 items-baseline gap-1 text-[12px]">
-        {r.current && <span aria-hidden className="shrink-0 text-[9px] leading-none text-accent">●</span>}
-        <span className={`truncate ${r.current ? 'font-medium text-fg' : 'text-fg-muted'}`}>{r.name}</span>
-        {r.current && <span data-plan-now className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint">now</span>}
-      </span>
-      {end}
-      <span aria-hidden className="col-span-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1.5 text-[10px] leading-none">
-        <Bar label="5h" w={r.five} />
-        <Bar label="week" w={r.week} />
+      <span data-plan-line className="col-span-2 flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 shrink items-baseline gap-1 text-[12px]">
+          {r.current && <span aria-hidden className="shrink-0 text-[9px] leading-none text-accent">●</span>}
+          <span className={`truncate ${r.current ? 'font-medium text-fg' : 'text-fg-muted'}`}>{r.name}</span>
+          {r.current && <span data-plan-now className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint">now</span>}
+        </span>
+        <span aria-hidden data-plan-bars className="grid min-w-[64px] flex-1 grid-cols-[auto_minmax(8px,1fr)_auto_minmax(8px,1fr)] items-center gap-x-1.5 text-[10px] leading-none">
+          <Bar label="5h" w={r.five} />
+          <Bar label="week" w={r.week} />
+        </span>
+        {end}
       </span>
       {hint && (
         <span aria-hidden data-plan-hint className="col-span-2 hidden min-w-0 break-words text-[11px] leading-snug text-fg-muted group-hover:block group-focus-visible:block group-focus-within:block">{hint}</span>
@@ -136,8 +156,9 @@ export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey,
   confirmKey?: string
   confirm?: ReactNode
 }) {
+  const [ref, width] = useWidth<HTMLElement>()
   return (
-    <section aria-label="Plan limits" data-plan-rows className="grid min-w-0 gap-1">
+    <section ref={ref} aria-label="Plan limits" data-plan-rows className="grid min-w-0 gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <h4 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-faint">Plan limits</h4>
         <a
@@ -152,7 +173,7 @@ export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey,
       </div>
       <ul className="grid min-w-0">
         {rows.map((r) => (
-          <Row key={r.key} r={r} now={now} busy={busy}
+          <Row key={r.key} r={r} now={now} width={width} busy={busy}
             onContinue={onContinue && offers?.(r) ? () => onContinue(r) : undefined}
             confirm={confirmKey === r.key ? confirm : undefined} />
         ))}

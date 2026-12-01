@@ -183,12 +183,13 @@ describe('the agent cockpit', () => {
     expect(ctx).toHaveTextContent('62% · 124.0k / 200.0k')
     expect(ctx).not.toHaveTextContent('re-reads')
     // Before the subscription list answers (here it never does), the day's
-    // windows are this session's one row: 59% left of the 5-hour window.
+    // windows are this session's one row: 59% left of the 5-hour window, the
+    // bars on the same line between the name and the percent.
     const plan = screen.getByRole('region', { name: 'Plan limits' })
     const rows = within(plan).getAllByRole('listitem')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('data-current', 'true')
-    expect(rows[0]).toHaveTextContent(/Claude Codenow59%/)
+    expect(rows[0]).toHaveTextContent(/Claude Codenow5hweek59%/)
     expect(within(plan).getByRole('link', { name: 'Open plan limits' })).toHaveAttribute('href', '#/cost?section=limits')
   })
 
