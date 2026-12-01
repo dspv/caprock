@@ -12,6 +12,32 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.210.0] - 2026-12-02
+
+### Added
+
+- **plan:** the Team plan's two seats in the plan picker: *Team Standard*
+  ($25 a month, $20 billed annually) and *Team Premium* ($125 a month, $100
+  billed annually), US prices before tax from claude.com/pricing, read
+  2026-12-01. A plan saved as *Team seat* at $25 now reads *Team Standard*.
+  The plan question under a cost figure has a fifth choice, *Team*, which
+  asks which seat; Plan limits names a Team plan in its heading (*Claude
+  Team Premium*), and Settings search finds Plan by *team* or *seat*.
+- **plan:** where Claude Code itself says what plan a sign-in is on, Caprock
+  offers it: Settings → Plan shows *Claude Code reports: Team Premium — use
+  it?* with Use and Dismiss. It reads the plan fields Claude Code keeps in
+  that sign-in's `.claude.json` beside the e-mail (a Team seat, or a Max
+  account's *Ultra*), never a token, and sends nothing anywhere. Nothing is
+  set until you press Use, which saves the picker's preset for that plan.
+- **ui:** the right panel keeps a layout per session. Fold a section, move
+  one, or switch the CI block to Ring or By OS while a session is in front,
+  and that session keeps its own layout from then on; switching sessions
+  shows each one's layout at once, and a session you never changed follows
+  the default. *Reset layout* under the sections puts the session back on
+  the default, and *Make default* makes its layout the default for every
+  session without its own. The panel's width and ⌘I stay the same
+  everywhere.
+
 ## [0.209.0] - 2026-12-01
 
 ### Added

@@ -79,6 +79,17 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-02 — 0.210.0: Team plan seats, the plan Claude Code reports, a right-panel layout per session
+
+A minor release. The plan picker has the Team plan's two seats, Team
+Standard and Team Premium, and Settings → Plan offers the plan Claude Code
+reports for a sign-in (*Claude Code reports: Team Premium — use it?*), set
+only on Use. The right panel keeps its block order, folds and CI view per
+session, shown at once on a switch, with Reset layout and Make default; its
+width and ⌘I stay global. CI: master's ci runs that GitHub never gave a
+macOS runner are re-run by `rerun-no-runner.yml`, at most twice. The plugin
+version, left at 0.208.0 by the 0.209.0 release commit, is current again.
+
 ### 2026-12-01 — the Team plan's two seats (next release)
 
 The plan picker's single *Team seat* ($25) is two presets, *Team Standard*
