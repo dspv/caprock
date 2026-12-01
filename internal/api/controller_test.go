@@ -37,6 +37,7 @@ var viewerMay = map[string]bool{
 	"GET /v1/sessions/{id}/notes": true, "GET /v1/sessions/{id}/diff": true, "GET /v1/notes": true,
 	"GET /v1/sessions/{id}/subagents":         true, // what the session's subagents are doing; the events already say it
 	"GET /v1/sessions/{id}/subagents/{agent}": true, // one subagent opened; its events already say it
+	"GET /v1/sessions/{id}/codex-runs":        true, // the Codex exec runs it drove (ADR-120), beside its subagents
 	"GET /v1/sessions/{id}/calls":             true, // the priced model calls; the events already say them
 	"GET /v1/sessions/{id}/todos":             true, // the agent's own task list; the events already say it
 	"GET /v1/stats/limits":                    true, // the plan windows the summary already carries

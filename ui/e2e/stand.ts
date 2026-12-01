@@ -87,8 +87,13 @@ export function alive(p: ChildProcess): boolean {
 /**
  * `bare`: no project and no session — a computer Caprock was just installed
  * on, as the setup checklist meets it (setup-checklist.spec.ts).
+ *
+ * `codex`: a Codex home under the stand's HOME holding one old `codex exec`
+ * run of nobody's, so the daemon reads Codex transcripts from its start (it
+ * reads none while the home is empty and no `codex` is installed); a spec
+ * then writes runs there (now-codex-workers.spec.ts).
  */
-export async function startStand({ bare = false }: { bare?: boolean } = {}): Promise<{ state: StandState; stop: () => Promise<void> }> {
+export async function startStand({ bare = false, codex = false }: { bare?: boolean; codex?: boolean } = {}): Promise<{ state: StandState; stop: () => Promise<void> }> {
   const exe = process.platform === 'win32' ? '.exe' : ''
   const caprock = path.join(REPO, 'bin', `caprock${exe}`)
   if (!existsSync(caprock)) throw new Error(`${caprock} is missing: run \`make build-go\` (make e2e does)`)
@@ -133,6 +138,14 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
       notify_finished: false, keep_awake: 'off', brain: { auto: false },
     }))
     writeFileSync(path.join(data, 'app-hotkey.json'), '{"accelerator": null}')
+    if (codex) {
+      const day = path.join(home, '.codex', 'sessions', '2026', '01', '02')
+      mkdirSync(day, { recursive: true })
+      writeFileSync(path.join(day, 'rollout-2026-01-02T03-04-05-seed.jsonl'), codexExecRollout({
+        id: '01a00000-0000-7000-8000-00000000seed', cwd: path.join(home, 'elsewhere'), start: Date.parse('2026-01-02T03:04:05Z'),
+        prompt: 'an old run of nobody', end: 'done', endAfterMs: 60_000,
+      }))
+    }
 
     site = await startFakeSite()
     // env -i: nothing of the caller's environment reaches the daemon.
@@ -197,6 +210,32 @@ export async function startStand({ bare = false }: { bare?: boolean } = {}): Pro
     await stop()
     throw new Error(msg)
   }
+}
+
+/**
+ * A `codex exec` run's rollout, as Codex writes one under
+ * ~/.codex/sessions: its session_meta (originator codex_exec), the prompt,
+ * a token count, and — for `end` done or failed — how it ended. A run with
+ * no `end` is still at work.
+ */
+export function codexExecRollout(r: { id: string; cwd: string; start: number; prompt: string; end?: 'done' | 'failed'; endAfterMs?: number; tokens?: number }): string {
+  const at = (ms: number) => new Date(r.start + ms).toISOString()
+  const tokens = r.tokens ?? 60_000
+  const lines: unknown[] = [
+    { timestamp: at(0), type: 'session_meta', payload: { id: r.id, timestamp: at(0), cwd: r.cwd, originator: 'codex_exec', cli_version: '0.161.0', source: 'exec' } },
+    { timestamp: at(50), type: 'turn_context', payload: { cwd: r.cwd, model: 'gpt-5-codex' } },
+    { timestamp: at(100), type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } },
+    { timestamp: at(150), type: 'event_msg', payload: { type: 'user_message', message: r.prompt } },
+    { timestamp: at(500), type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: tokens, cached_input_tokens: Math.round(tokens / 2), output_tokens: 400, reasoning_output_tokens: 0, total_tokens: tokens + 400 } } } },
+  ]
+  const end = r.endAfterMs ?? 1_000
+  if (r.end === 'done') {
+    lines.push({ timestamp: at(end - 10), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] } })
+    lines.push({ timestamp: at(end), type: 'event_msg', payload: { type: 'task_complete', turn_id: 't1', last_agent_message: 'Done.' } })
+  } else if (r.end === 'failed') {
+    lines.push({ timestamp: at(end), type: 'event_msg', payload: { type: 'turn_aborted', turn_id: 't1' } })
+  }
+  return lines.map((l) => JSON.stringify(l)).join('\n') + '\n'
 }
 
 /**

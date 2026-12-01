@@ -2075,6 +2075,7 @@ POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue an owne
 GET  /v1/sessions/{id}/events?after=…  → Event[] (paginated; newest=1 returns the tail; with newest=1, main=1 keeps the main thread only and kind=a,b those kinds, both before the limit; slim=1 sends tool.post without its body)
 GET  /v1/sessions/{id}/subagents       → {working: SubagentNow[], finished, hour?} — the subagents working in it now; ?hour=1 adds the last hour's count a minute (§ Subagents now)
 GET  /v1/sessions/{id}/subagents/{agent} → SubagentDetail — one subagent opened: task, calls, result, numbers (§ One subagent)
+GET  /v1/sessions/{id}/codex-runs      → {batches: CodexBatch[]} — the `codex exec` runs it started, in batches (§ Codex exec runs)
 GET  /v1/sessions/{id}/calls?limit=…   → SessionCall[] — every priced main-thread model call, oldest first (§ Session calls)
 GET  /v1/sessions/{id}/notes           → AssistantNote[] — what Claude said, newest first
 GET  /v1/sessions/{id}/todos           → SessionTodos — the agent's own task list (§ Session todos)
@@ -2599,6 +2600,10 @@ The dashboard route `#/session/{id}?at=<unix-ms>` reveals a moment in the timeli
 **Subagents over the hour.** `GET /v1/sessions/{id}/subagents?hour=1` adds `hour: {start, step_ms, counts, peak}` to the same response; without the parameter it is absent, so no other reader pays for it. `counts` holds sixty integers, oldest first: how many subagents worked at some moment of each minute, `step_ms` 60000, `start` the first minute's start (unix ms, on a minute), the last minute the one now is in; `peak` is the largest count. A subagent's span runs from its first event read to its `SubagentStop`; one with no stop runs to now while it is heard from within the live window (30 minutes) and not read as stopped (§ Subagents now), else to its newest event; one that stopped without a tool call — Claude Code's small internal agents, the ones `finished` leaves out — is not counted. Claude Code sends no event when a subagent starts, so its first event is its start. Agents are read from 30 minutes before the hour (`store.SubagentSpans`, the same grouping as the list, on the covering `idx_events_agent_ts` of migration 0054; no migration), so one that began before the hour and still works counts from its first minute; one that ran longer than that before the hour and logged nothing in those 30 minutes starts late. The minutes are counted in the daemon (`store.SubagentCounts`), never from events sent to the page. The agent cockpit asks for it with every read of the list and draws it as the hero's subagent chart ([04-ui.md](04-ui.md), Inspector). A paired viewer may read it, as it may read the list.
 
 **One subagent.** `GET /v1/sessions/{id}/subagents/{agent}?limit=30&before=<call id>` → `SubagentDetail`, 404 when the session holds no event of that agent. Read when an entry of Now's subagent tree opens (`limit=4`, its latest steps) and when its *Task, result and numbers* opens (and again when its `SubagentStop` arrives); the live socket carries its calls in between, so nothing polls it. Fields: `agent_id`, `agent_type`; `description`, `prompt`, `subagent_type`, `parent_tool_use_id`, `background` — the parent's `Agent`/`Task` call that launched it: the call whose `tool_response.agentId` names it (a background launch says at once, a foreground one when it returns), else, for a foreground call still running, the newest unanswered call of its `subagent_type` (no type = `general-purpose`) made before its first event; all omitted when no call is linked. The parent's calls are read only within ten minutes either side of the subagent's own events. `state` is `working` for a background agent the session's `background_work` holds open (no `stopped_at` then; § Background work), else `finished` when its newest event is its `SubagentStop`, `working` when it was heard from within the live window (30 minutes) and is not read as stopped (§ Subagents now), else `quiet` — with `ended_by` (`restart`, `ended`, `quiet`) when it is read as stopped within the window; `asking` as in § Subagents now; `started_at`, `last_at`, `stopped_at` (unix ms). `result` is what it returned: its `SubagentStop`'s `last_assistant_message`, else the text of the parent call's result (a foreground call's `tool_response.content`); omitted while it works and when neither was recorded. `calls` are its newest `limit` calls (default 30, at most 500) before the call with id `before`, oldest first, each `{id, tool_use_id, tool, detail, command?, started_at, ended_at?, error?}` — `id` its `tool.pre` event id, `detail` the short line as § Subagents now writes it, `command` the command the call ran (lines kept, at most 1,000 characters) when `detail` is not that command — its description, or the command with its noise stripped — so a hover can still show it (omitted otherwise), `ended_at` its result's time (absent while it has none), `error` when the result was an error (Claude Code fires no `PostToolUse` for a failed call; the transcript's `tool_result` says `is_error`); a call heard on both planes is one, by `tool_use_id`. `earlier` counts the calls before the first returned. `stats`: `tool_calls` (all of them), `turns`, `tokens` (`{in, out, cache_read, cache_write}` over its turns), `duration_ms` (first event to stop, or to now while it works), `model`, `model_display`, `cost_usd` (omitted when any turn could not be priced, never a zero), and `by_tool` — at most four tool kinds, costliest first, each `{tool, calls, cost_usd?}`: a turn's cost split evenly over the tools it called, `tool` empty for the turns that called none (they only wrote). Internal model calls are left out. Two reads: the agent's own rows by `idx_events_agent` (migration 0049) and the parent's `Agent`/`Task` calls in that time range by `idx_events_session_ts`. On a copy of the owner's database (2026-10-12; its busiest session 62,000 events, the subagent 253) it took 220 ms warm before the index and 10 ms after. A paired viewer may read it, as it may read the list.
+
+**Codex exec runs** (ADR-120, 2026-12-01). `GET /v1/sessions/{id}/codex-runs` → `{batches: CodexBatch[]}`: the `codex exec` runs linked to this session (§ Codex exec runs DDL) that started in the last 12 hours, in batches, oldest batch first; `[]` when none, also for a session the daemon does not know (no 404, as § Subagents now). A batch is a run of consecutive runs from one directory under one agent, in start order, until 10 minutes pass with none at work. `CodexBatch`: `id` (its first run's session id), `agent_id` (the subagent that started it; omitted for the main thread), `cwd`, `started_at`, `ended_at` (its last run's end; omitted while any runs), `runs`, `count`, `done`, `running`, `failed`, `retried`, `parallel` (the most runs at work at once), `tokens` (every run's input, output, cache reads and writes, from `session_stats`) and `cost_usd` (their cost at list price from the pricing table, as the rollups priced their turns; omitted when any run's is unknown). Each `CodexRun`: `session_id` (the run's own Codex session — what *Open Codex session ›* opens), `started_at`, `ended_at` (omitted while it runs), `state`, `tokens`, `cost_usd` (omitted when the run used tokens and its session names no model), `lane` (its worker track from 0: each run takes the first lane free at its start, so a batch uses `parallel` lanes) and `linked_by` (`process` or `bash`). `state` is `done` (its file's `task_complete` carried a final answer), `failed` (a `turn_aborted`, an `error` with nothing after it, a `task_complete` with no answer; or, with no ending in its file, its recorded process gone 30 seconds past its newest record — read-only, by pid and start time — or, with no process known, silent 15 minutes), `retried` (failed, and a later run of the batch had the same first prompt) or `running`. Queued is not knowable: a run not yet started has no file. One read of `idx_codex_exec_runs_parent` joined to the runs' `session_stats` and `sessions` rows. The cockpit reads it on open, every 5 seconds while a run works, every 15 while the session lives and every minute after it ended. A paired viewer may read it, as it may read the subagents.
+
+**A linked run is not a session of the list.** `GET /v1/sessions` (with every filter: `active`, `q`, `chats`, `pid`, `dir`) leaves out a session that is a linked `codex exec` run; it lives under its parent (§ Codex exec runs). `GET /v1/sessions/{id}` still returns it, and its cost and tokens stay in every total — the rollups are not filtered.
 
 **Session privacy** (ADR-106, 2026-11-26). `GET /v1/sessions/{id}/privacy` → `SessionPrivacy` `{name, program?, reveal?, live}`: the program macOS holds responsible for the session's running process in its privacy checks (`responsibility_get_pid_responsible_for_pid`, then its executable from `kern.procargs2`, symlinks resolved; `tcc.Responsible`), with `name` as System Settings lists it — a bundle's name without `.app` ("Caprock Terminal"), else the file name (a Claude Code version such as "2.1.332", "zsh", "caprock") — `reveal` the `.app` or the file, and `live: true`. For a session this daemon does not hold it is Caprock Terminal when the helper is installed beside the daemon (`live: false`), else `{name: "", live: false}`. `POST /v1/sessions/{id}/privacy/open` `{pane?: "full_disk" | "files"}` (default `full_disk`) runs `/usr/bin/open` on `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` (or `?Privacy_FilesAndFolders`) and `open -R <reveal>`, and answers the same `SessionPrivacy`; any other pane is `400`. Both read only kernel facts about the process: no prompt, no read of a guarded folder, no change to the privacy database, nothing sent anywhere. `404` off macOS. Owner only: in none of the paired-device lists, since the pane opens on this Mac's screen. The terminal's guarded-folder strip uses them ([04-ui.md](04-ui.md)).
 
@@ -10604,6 +10609,49 @@ than its conversation ([ADR-032](08-decisions.md)); written by the daemon when
 `parent_session`: that is the same conversation continuing (a `/clear`, a
 fork), and the two must not be read as one. `SessionSummary` carries it as
 `relay_from`, omitted when empty.
+
+### Codex exec runs DDL (migration 0105)
+
+```sql
+CREATE TABLE IF NOT EXISTS codex_exec_runs (
+  session_id   TEXT    PRIMARY KEY,
+  parent       TEXT    NOT NULL,
+  parent_agent TEXT    NOT NULL DEFAULT '',
+  linked_by    TEXT    NOT NULL CHECK (linked_by IN ('process', 'bash')),
+  cwd          TEXT    NOT NULL DEFAULT '',
+  prompt_hash  TEXT    NOT NULL DEFAULT '',
+  started_at   INTEGER NOT NULL,
+  last_at      INTEGER NOT NULL DEFAULT 0,
+  ended_at     INTEGER NOT NULL DEFAULT 0,
+  outcome      TEXT    NOT NULL DEFAULT '' CHECK (outcome IN ('', 'done', 'failed')),
+  pid          INTEGER NOT NULL DEFAULT 0,
+  pid_start    INTEGER NOT NULL DEFAULT 0,
+  linked_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_codex_exec_runs_parent ON codex_exec_runs(parent, started_at);
+```
+
+One row per `codex exec` run (a Codex session whose `session_meta`
+`originator` is `codex_exec`) linked to the Claude Code session that started
+it ([ADR-120](08-decisions.md)); written by the Codex importer's
+`OnExec` (`internal/codexexec`) the first time a read of the run's file can
+link it, and updated on every later read. `session_id` is the run's own
+session; `parent` the Claude Code session; `parent_agent` the subagent whose
+Bash command was running when the run started (`''` for the main thread).
+`linked_by` is `process` — the run's process descends from the parent's
+recorded pid — or `bash` — the run's directory is the parent's or under it
+and the parent had a Bash command running. `prompt_hash` is the first 16 hex
+digits of the SHA-256 of the run's first prompt (`''` when its file has
+none): a failed run whose prompt a later run of its batch repeats is
+`retried`. `outcome` is `''` while it runs, `done` (a `task_complete` with a
+final answer) or `failed`; `ended_at` the record that ended it, `last_at`
+its newest record (never moved back). `pid` and `pid_start` are its process
+when linked by process, so a run whose process is gone with no ending reads
+as failed (`0` otherwise). No foreign keys: `store.RemoveSession` deletes a
+removed session's rows here, as the run or as the parent, as it deletes the
+other per-session tables. The session list leaves out every `session_id` in
+this table (§ Codex exec runs); `GET /v1/sessions/{id}/codex-runs` reads it
+by `idx_codex_exec_runs_parent`.
 
 ### Subscription DDL (migration 0044)
 

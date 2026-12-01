@@ -3049,6 +3049,8 @@ export const api = {
     const qs = q.toString()
     return get<SubagentsNow>(`/v1/sessions/${encodeURIComponent(id)}/subagents${qs ? `?${qs}` : ''}`)
   },
+  /** The `codex exec` runs the session started, in batches (ADR-120): Now's *Codex × N* rows. */
+  codexRuns: (id: string) => get<CodexRunsNow>(`/v1/sessions/${encodeURIComponent(id)}/codex-runs`),
   /** One subagent opened up: its task, its newest `limit` calls (before a call id), its result and numbers. */
   subagent: (id: string, agent: string, opts: { before?: number; limit?: number } = {}) => {
     const q = new URLSearchParams()
@@ -3562,6 +3564,52 @@ export interface SubagentsNow {
   cost_usd?: number
   /** Only when asked with `hour`, and absent from a daemon that predates it. */
   hour?: SubagentHour
+}
+
+/** A `codex exec` run's state: queued is not knowable, a run not yet started has no file (ADR-120). */
+export type CodexRunState = 'running' | 'done' | 'retried' | 'failed'
+
+/** One `codex exec` run of a batch (GET /v1/sessions/{id}/codex-runs). */
+export interface CodexRun {
+  /** The run's own Codex session. */
+  session_id: string
+  /** Unix ms; `ended_at` absent while it runs. */
+  started_at: number
+  ended_at?: number
+  state: CodexRunState
+  tokens: number
+  /** At list price; absent when its model is unknown. */
+  cost_usd?: number
+  /** The worker track it ran on, from 0. */
+  lane: number
+  linked_by: 'process' | 'bash'
+}
+
+/** A session's consecutive `codex exec` runs from one directory, under one agent. */
+export interface CodexBatch {
+  /** Its first run's session id. */
+  id: string
+  /** The subagent that started it; absent for the main thread. */
+  agent_id?: string
+  cwd: string
+  started_at: number
+  /** Absent while any runs. */
+  ended_at?: number
+  runs: CodexRun[]
+  count: number
+  done: number
+  running: number
+  failed: number
+  retried: number
+  /** The most runs at work at once. */
+  parallel: number
+  tokens: number
+  /** Absent when any run's cost is unknown. */
+  cost_usd?: number
+}
+
+export interface CodexRunsNow {
+  batches: CodexBatch[]
 }
 
 /** How many subagents worked in each minute of the last hour, oldest first. */

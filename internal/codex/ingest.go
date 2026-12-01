@@ -90,6 +90,12 @@ type Ingester struct {
 	// Run's goroutine touches it.
 	doneTold map[string]time.Time
 
+	// OnExec is told about a `codex exec` run each time its file is read
+	// (ADR-120): the daemon links it to the Claude Code session that
+	// started it and keeps its outcome. Called on Run's goroutine after the
+	// run's records are stored; nil tells no one.
+	OnExec func(ctx context.Context, run ExecRun)
+
 	// kick asks Run for a pass now rather than at the next tick (Kick).
 	kick chan struct{}
 
@@ -330,6 +336,7 @@ func (in *Ingester) once(ctx context.Context) error {
 		}
 		in.recordLimits(ctx, s)
 		in.tellTurnDone(f.Path, s)
+		in.tellExec(ctx, s)
 		readNow[f.Path] = true
 		changed = true
 		in.mu.Lock()
@@ -503,6 +510,29 @@ func (in *Ingester) tellTurnDone(path string, s *Session) {
 	}
 	in.doneTold[path] = s.TurnDoneAt
 	in.OnTurnDone(s.ID, s.TurnDoneAt)
+}
+
+// ExecRun is one `codex exec` run as its file says so far (ADR-120).
+type ExecRun struct {
+	// SessionID is the session its events are stored under: its own thread
+	// id, as an exec run is never one Caprock spawned.
+	SessionID string
+	Cwd       string
+	StartedAt time.Time
+	// LastAt is its newest record.
+	LastAt time.Time
+	// Prompt is the first message it was given; "" when the file has none.
+	Prompt string
+	// End is how its request ended; zero while it runs.
+	End RunEnd
+}
+
+// tellExec tells OnExec about a `codex exec` run's file.
+func (in *Ingester) tellExec(ctx context.Context, s *Session) {
+	if in.OnExec == nil || s.Subagent || s.Imported || !IsExec(s.Originator) {
+		return
+	}
+	in.OnExec(ctx, ExecRun{SessionID: s.ID, Cwd: s.Cwd, StartedAt: s.StartedAt, LastAt: s.LastAt, Prompt: s.FirstPrompt, End: s.End})
 }
 
 // IsTUI reports whether a rollout was written by the Codex terminal UI — the

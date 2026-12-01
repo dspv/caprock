@@ -661,6 +661,19 @@ match, not a fact**, and it is stated as one:
   linked 0.87s after the spawn by thread start, stored under Caprock's id with
   no second row, and "continue here" resumed it with its history.
 
+## `codex exec` runs another agent started
+
+A `codex exec` run writes a rollout like any other, with `originator`
+`codex_exec`. It is never one Caprock spawned, so it stays under its own id;
+when a Claude Code session started it — directly, or through a script its
+Bash command ran — the importer's `OnExec` links it to that session and its
+subagent ([ADR-120](08-decisions.md): its process's parents first, else the
+session's running Bash command in the run's directory), keeps how it ended
+(`RunEnd`: a `task_complete` with a final answer is done; a `turn_aborted`,
+an `error` with nothing after it, or no answer is failed) and its first
+prompt's hash, and the run is drawn in that session's subagent tree, not in
+the session list (§ Codex exec runs in [03-contracts.md](03-contracts.md)).
+
 ## 2nd Brain
 
 A Codex session Caprock starts gets the 2nd Brain preamble in
