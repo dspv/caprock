@@ -6716,7 +6716,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   reader_setting, reader_found, reader_problem?, readers, model,
   daily_tokens, daily_reads, no_usage_reads, usage_reported, spent,
   spent_usd, stage, last_read?, new_today, topics,
-  links, handoff, running, pending, since?, backfill_since?, last_wake?,
+  links, handoff, running, pending, window_days, read_older, older,
+  older_truncated?, since?, backfill_since?, last_wake?,
   next_wake?, last_error?, recent: [BrainRun], reading?, build?,
   catch_up, retag?, names?, names_on, use, agents_24h, exclude,
   automation_24h}`: `chosen` once
@@ -6725,7 +6726,13 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   absent while off, at or before now just after turning on or while a wake
   runs, so a screen can say when the first memories may come — `spent`
   the tokens of the reads, re-tag batches (*Re-tag* below) and conflict
-  checks (*Conflicts* above) in the last 24 hours, `pending` the sessions waiting (counted up to 200), `recent`
+  checks (*Conflicts* above) in the last 24 hours, `pending` the sessions waiting (counted up to 200) — those in reach whose last
+  event is in the recent window, or all in reach with `read_older`
+  (*The recent window* below) —, `window_days` that window in days (14),
+  `read_older` the setting, `older` the unread sessions in reach whose last
+  event is before the window (counted up to 10,000, `older_truncated`
+  past that; a session at a root or the home left out), counted whether
+  `read_older` is on or not, `recent`
   the last reads of sessions that were not skipped (no re-tag batch).
   `spent_usd` is the `cost_usd` of the same reads and batches in the last
   24 hours — what claude reported, at API list price; `last_read` when the
@@ -6836,8 +6843,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   when the session last did something and `started_at` when this read
   began (unix ms). `build` is present while it is on: `{from, sessions,
   read, memories, truncated?, sources: [{project, read, pending,
-  memories}]}` — `from` the start of what is in reach (the earlier of
-  `since` and `backfill_since`); `read` the sessions active since `from`
+  memories}]}` — `from` the start of what the reads go through: the
+  start of the reach (the earlier of `since` and `backfill_since`), or the
+  recent window's start when that is later and `read_older` is off; `read` the sessions active since `from`
   that a read has gone through without failing and that have nothing new
   since; `sessions` that plus the sessions waiting (`pending`), so a
   session read before and waiting again counts once, as waiting; a live
@@ -6877,7 +6885,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   the root, the home and the temp folder are refused, as is anything else
   (`400`, `brain.CleanExclude`). Kept in `config.json` as `brain: {auto?,
   since?, backfill_since?, daily_tokens?, model?, exclude?, reader?,
-  models?, daily_reads?}`; `auto` absent
+  models?, daily_reads?, names?, read_older?}`; `read_older: true` reads
+  the sessions older than the recent window too and wakes the reader,
+  `false` (or absent) leaves them; `auto` absent
   means the user has not answered, and nothing runs.
 - **What is never read** (2026-10-24; owner, translated: "accumulate only
   important and necessary data, not everything including junk"). Two
@@ -6926,9 +6936,20 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   4,300, plus 400 for the answer, for every read a session takes — a long
   one is read in chunks), labelled an estimate on screen. Without
   `dry_run` it also sets `backfill_since`, which needs the extraction on
-  (`409`), and wakes the reader.
+  (`409`), and wakes the reader; `days` more than the recent window (14)
+  also sets `read_older`, since asking for a month after its estimate is
+  asking for the older sessions. *Start building* asks for 14.
+- **The recent window** (ADR-063, amended 2026-12-01). The reads go only
+  through sessions whose last event is within the last 14 days
+  (`brain.RecentWindow`), newest first, as far back as the reach allows.
+  An unread session in reach before the window is not read, not `pending`
+  and not in `build`; it is counted in `older`, and read only with
+  `read_older` — then after the window's sessions, newest first, within
+  the same daily limits. Nothing is deleted or marked: turning
+  `read_older` off leaves the rest where they were.
 - **A read.** A session is a candidate when its last event is after
-  `since` (or `backfill_since`), it has ended or been quiet ten minutes, it
+  `since` (or `backfill_since`) and within the recent window unless
+  `read_older` (above), it has ended or been quiet ten minutes, it
   has main-thread prompts or answers after the last read that did not
   fail, and it is not marked `automation` (*What is never read*, above; a
   session in an excluded folder is a candidate and is recorded as skipped). Its passages are numbered and sent, with the project, up to 60

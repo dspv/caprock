@@ -283,6 +283,13 @@ func TestBrainAutomaticNeedsOnlyAYes(t *testing.T) {
 	if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", map[string]any{"reader": "auto"}); code != 200 {
 		t.Errorf("auto: %d", code)
 	}
+	// Read them too: the sessions older than the recent window, opt-in.
+	if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", map[string]any{"read_older": true}); code != 200 {
+		t.Fatalf("read_older: %d", code)
+	}
+	if last := f.set[len(f.set)-1]; last.ReadOlder == nil || !*last.ReadOlder || last.Auto != nil {
+		t.Errorf("read_older passed: %+v", last)
+	}
 	if code, _ := brainDo(t, e, "POST", "/v1/brain/backfill", map[string]any{"days": 91}); code != http.StatusBadRequest {
 		t.Errorf("91 days: %d", code)
 	}
