@@ -32,8 +32,10 @@
  * name and no menu or action. Pure, over `GET /v1/subscriptions` as
  * `useSubscriptionList` flattens it.
  */
-import type { Subscription } from './api'
+import type { ContextFill, Subscription } from './api'
 import type { BackgroundCounts } from './cockpit'
+import { tokShort } from './compact'
+import { fmtUSD } from './format'
 import type { PlanRow } from './planRows'
 import { DEEPSEEK_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
 
@@ -185,4 +187,24 @@ export function moveStops(c: BackgroundCounts, owned: boolean, ended: boolean): 
   const part = (n: number, one: string) => (n === 1 ? `1 ${one}` : n > 1 ? `${n} ${one}s` : '')
   const parts = [part(c.agents, 'subagent'), part(c.shells, 'shell'), part(c.monitors, 'monitor')].filter(Boolean)
   return parts.length ? `Its background work stops: ${parts.join(', ')}.` : ''
+}
+
+/**
+ * The move's cost, under its question (owner, 2026-12-02, translated: "show
+ * what it costs"): the prompt cache does not cross accounts, so the first
+ * reply on the new sign-in sends the whole context uncached. *First reply
+ * re-reads 262k tokens of context: about $1.64 at API prices (estimate).*
+ *
+ * The tokens are the inspector's Context figure (`context.tokens`); the
+ * dollars are the daemon's `cold_call_usd`, those tokens at the session
+ * model's cache-write rate from the pricing table — never a rate of the
+ * UI's own (rule 6). "" when either is unknown: no line rather than a guess.
+ * No share of the plan's limit: Anthropic does not publish how many tokens
+ * a 5-hour or weekly limit holds (.ai/12-risks.md), so none is computed.
+ */
+export function moveCostLine(ctx: Pick<ContextFill, 'tokens' | 'cold_call_usd'> | undefined): string {
+  const tokens = ctx?.tokens ?? 0
+  const usd = ctx?.cold_call_usd ?? 0
+  if (!(tokens > 0) || !(usd > 0)) return ''
+  return `First reply re-reads ${tokShort(tokens)} tokens of context: about ${fmtUSD(usd)} at API prices (estimate).`
 }

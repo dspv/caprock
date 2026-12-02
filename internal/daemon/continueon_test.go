@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/ingest"
 	"github.com/dspv/caprock/internal/sessionlink"
 	"github.com/dspv/caprock/internal/store"
@@ -225,6 +227,69 @@ func TestContinueOnAnotherSignInCopiesTheTranscript(t *testing.T) {
 	}
 	if err := copyTranscript(src.TranscriptPath, copied, id, "x"); err == nil {
 		t.Fatal("a copy replaced a file")
+	}
+}
+
+// A moved conversation keeps what the user set on it: the name they gave it,
+// the permission mode it last ran in (bypass does not come back asking), and
+// the model and effort it ran at.
+func TestContinueOnAnotherSignInKeepsNameModeModelAndEffort(t *testing.T) {
+	d := continueDaemon(t)
+	ctx := context.Background()
+	a := &agentAdapter{m: d.mgr, d: d}
+	work, err := (&subsAdapter{d: d}).Add(ctx, "claude", "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	id := startOwned(t, d, cwd)
+	if ok, err := store.SetName(ctx, d.store.DB(), id, "infra vault"); err != nil || !ok {
+		t.Fatalf("name: %v %v", ok, err)
+	}
+	if err := store.UpsertSession(ctx, d.store.DB(), id, store.SessionPatch{Effort: "xhigh"}); err != nil {
+		t.Fatal(err)
+	}
+	ev := event.Event{SessionID: id, Source: event.SourceHook, Kind: event.KindTurnUser, Ts: time.Now(),
+		Payload: json.RawMessage(`{"permission_mode":"bypassPermissions"}`)}
+	if _, err := store.InsertEvent(ctx, d.store.DB(), &ev); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := a.ContinueOn(ctx, id, work.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.GetSession(ctx, d.store.DB(), res.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "infra vault" {
+		t.Fatalf("name not kept: %q", s.Name)
+	}
+	for _, want := range []string{"--dangerously-skip-permissions", "--model claude-opus-5", "--effort xhigh"} {
+		if !strings.Contains(s.SpawnCommand, want) {
+			t.Errorf("argv lacks %q: %s", want, s.SpawnCommand)
+		}
+	}
+}
+
+// A session the user never named is not given one by the move.
+func TestContinueOnLeavesAnUnnamedSessionUnnamed(t *testing.T) {
+	d := continueDaemon(t)
+	ctx := context.Background()
+	a := &agentAdapter{m: d.mgr, d: d}
+	work, err := (&subsAdapter{d: d}).Add(ctx, "claude", "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := startOwned(t, d, t.TempDir())
+	res, err := a.ContinueOn(ctx, id, work.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := store.GetSession(ctx, d.store.DB(), res.SessionID)
+	if s.Name != "" || strings.Contains(s.SpawnCommand, "--effort") {
+		t.Fatalf("name %q, argv %s", s.Name, s.SpawnCommand)
 	}
 }
 

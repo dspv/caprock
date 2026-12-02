@@ -109,6 +109,7 @@ func (d *Daemon) continueOn(ctx context.Context, id, target string, auto bool) (
 	} else if err := d.continueOnClaude(ctx, sess, kind, target, sub, mode, &res); err != nil {
 		return api.ContinueOnResult{}, err
 	}
+	d.carryName(ctx, sess, res.SessionID)
 	if !sess.Owned {
 		// Not Caprock's process: left exactly as it is (rule 7).
 		res.LeftRunning = sess.Status != "ended"
@@ -124,6 +125,21 @@ func (d *Daemon) continueOn(ctx context.Context, id, target string, auto bool) (
 	}
 	d.log.Info("continued a session elsewhere", "component", "continue-on", "from", id, "to", res.SessionID, "target", target, "how", res.How, "auto", auto)
 	return res, nil
+}
+
+// carryName gives the continuation the name the user gave the original
+// (sessions.name), so its tab and sidebar row read the same after the move.
+// An original with no name of the user's leaves the new one to be named by
+// its title or first prompt, as any session is.
+func (d *Daemon) carryName(ctx context.Context, sess store.Session, to string) {
+	if sess.Name == "" || to == "" {
+		return
+	}
+	if _, err := store.SetName(ctx, d.store.DB(), to, sess.Name); err != nil {
+		d.log.Warn("continued elsewhere, but the name did not carry over", "component", "continue-on", "session", to, "err", err)
+		return
+	}
+	d.publishSessionRow(ctx, to)
 }
 
 // publishContinued tells the app a session moved: the toast and its Undo.
@@ -253,6 +269,12 @@ func (d *Daemon) continueOnClaude(ctx context.Context, sess store.Session, kind 
 		if strings.HasPrefix(strings.ToLower(sess.Model), "claude-") {
 			// Another Claude account: the model it was on is still Claude's.
 			sr.Model = sess.Model
+		}
+		if sess.Effort != "" && agents.ValidEffort(agents.AgentClaude, sess.Effort) {
+			// The effort the original last ran at (its hooks say it), so the
+			// continuation thinks as hard. Not carried to DeepSeek or Kimi,
+			// whose models are not Claude's and may not take Claude's levels.
+			sr.Effort = sess.Effort
 		}
 		if err := d.resolveSubscriptionIn(&sr, nil, ""); err != nil {
 			return api.ContinueRefusal{Msg: err.Error()}

@@ -112,6 +112,26 @@ func NextCall(contextTokens int64, p Prices) float64 {
 	return float64(contextTokens) * p.At(contextTokens).CacheRead
 }
 
+// ColdCall is what a call costs at the current context when none of it is
+// cached: the first reply of a conversation moved to another sign-in
+// (ADR-090's continue-on), where the prompt cache does not follow it. Claude
+// Code marks the conversation for caching, so that call writes the whole
+// context to the cache: priced at the row's 5-minute cache-write rate, at the
+// tier the prompt falls in. A row with no cache-write price (a vendor that
+// does not sell writes) is priced at its input rate instead, which is what
+// the request is then billed as. 0 for no context.
+func ColdCall(contextTokens int64, row cost.Model) float64 {
+	if contextTokens <= 0 {
+		return 0
+	}
+	r := row.ForPrompt(contextTokens)
+	rate := r.CacheWrite5m
+	if rate <= 0 {
+		rate = r.Input
+	}
+	return float64(contextTokens) * rate / perMTok
+}
+
 // Call is one priced tool call: the context it re-read, what it returned, and
 // how many assistant turns still followed it in the session.
 type Call struct {

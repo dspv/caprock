@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api, errText, isPairedDevice, type SessionSummary, type Subscription } from '@/lib/api'
-import { AFTER_TURN, choiceNote, goKind, headerAccount, moveQuestion, moveStops, offersContinue, type Choice } from '@/lib/accountSwitch'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, moveCostLine, moveQuestion, moveStops, offersContinue, type Choice } from '@/lib/accountSwitch'
 import { announceContinued } from '@/lib/continueOn'
 import { backgroundCounts } from '@/lib/cockpit'
 import type { PlanRow } from '@/lib/planRows'
@@ -27,7 +27,7 @@ import type { SpawnAgent } from './AgentPicker'
 import { AgentGlyph } from './AgentMarks'
 import { ChevronIcon } from './AppIcons'
 
-type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status' | 'activity' | 'background_work'>
+type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status' | 'activity' | 'background_work' | 'context'>
 
 /** This view may start a session for `s`: the computer itself, and a folder to start in. */
 function canStart(s: Who): boolean {
@@ -81,7 +81,9 @@ export function useAccountMove(sessionId: string, s: Who, all: readonly Subscrip
  * start the daemon copies it all the same and leaves the original running
  * (`left_running`), so the question says it stays open. When the move ends
  * a process with background work, a warn line under the question names what
- * stops with it: "Its background work stops: 2 subagents, 1 monitor." A refusal (400 with
+ * stops with it: "Its background work stops: 2 subagents, 1 monitor." Under
+ * that, muted, what the first reply there costs uncached (`moveCostLine`),
+ * when the context and its price are known. A refusal (400 with
  * the daemon's reason) is shown here.
  */
 export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: string; s: Who; sub: Subscription; busy: boolean; onDone: () => void }) {
@@ -103,12 +105,15 @@ export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: st
   const question = moveQuestion(sub.label, s.owned, s.status === 'ended')
   // Ending the process ends what it runs in the background: said, in its own line (lib/accountSwitch moveStops).
   const stops = moveStops(backgroundCounts(s), s.owned, s.status === 'ended')
+  // What the first reply there costs, uncached: a labelled estimate, or no line.
+  const cost = moveCostLine(s.context)
   return (
     <div role="group" aria-label={`Move this conversation to ${sub.label}`} data-move-confirm
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone() } }}
       className="col-span-2 grid min-w-0 gap-1.5 rounded-[6px] border border-[var(--app-hairline)] bg-panel-2 px-2 py-1.5 text-[12px] leading-snug">
       <p className="min-w-0 break-words text-fg">{question}</p>
       {stops && <p data-move-stops className="min-w-0 break-words text-[11.5px] text-warn">{stops}</p>}
+      {cost && <p data-move-cost className="min-w-0 break-words text-[11.5px] text-fg-muted">{cost}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <button ref={confirm} type="button" onClick={() => void go()} disabled={sending || busy} data-move-go
           className="rounded-[5px] border border-accent bg-accent/15 px-2 text-[12px] leading-[20px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-50">

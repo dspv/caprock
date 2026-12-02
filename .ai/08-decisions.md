@@ -7698,6 +7698,23 @@ are unchanged (they act only on sessions Caprock holds), and Undo of such a
 move continues the copy — Caprock's own — back and ends it, the original
 untouched.
 
+**Amended 2026-12-02: what the continuation keeps, and what the move costs.**
+The owner asked that a moved session come back as the one he left (and
+"show what it costs"). The new session keeps: the **name** the user gave
+the original (`sessions.name`, any target), so its tab and sidebar row read
+the same; the **permission mode** the original last ran in, read from its
+hooks (`bypassPermissions` starts as `--dangerously-skip-permissions`, so a
+bypass session does not come back asking), else the spawn preference — as
+before; on another Claude Code sign-in the **model** (a `claude-` id) and,
+new, the **effort** the original last ran at (`sessions.effort`, from its
+hooks). Effort is not carried to DeepSeek or Kimi, whose models are not
+Claude's, nor to Codex, whose levels differ. The move's question in the
+inspector says what the first reply on the new sign-in costs, since the
+prompt cache does not cross accounts: the context's tokens at the model's
+pricing-table cache-write rate (`context.cold_call_usd`), labelled an
+estimate at API prices (rule 6). It gives no share of the plan's limit:
+Anthropic does not publish how many tokens a window holds (.ai/12-risks.md).
+
 ---
 
 ## ADR-091 — New chat asks who works and where: a chat may run in a folder the user picked, marked by the request, and a folder may be labelled Work or Personal
