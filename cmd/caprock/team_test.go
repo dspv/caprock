@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,5 +164,31 @@ func TestTeamJoinAnswerNoSendsNothing(t *testing.T) {
 	}
 	if len(f.enrols) != 0 || team.Enrolled(dir) || !strings.Contains(out.String(), "Nothing was sent") {
 		t.Errorf("enrols %d, enrolled %v, out %q", len(f.enrols), team.Enrolled(dir), out.String())
+	}
+}
+
+// A server on a certificate this computer does not trust — Caddy's local CA,
+// a company's own — is named as such, with the flag that fixes it; any other
+// failure to reach it is not.
+func TestJoinNamesCAFileOnAnUntrustedCertificate(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	c, err := team.NewClient(srv.URL, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Hello(context.Background())
+	if err == nil {
+		t.Fatal("an httptest certificate was trusted")
+	}
+	got := reachErr(c.Base, "", err).Error()
+	if !strings.Contains(got, "could not reach") || !strings.Contains(got, "add --ca-file <its PEM file>") {
+		t.Errorf("untrusted: %q", got)
+	}
+	if got := reachErr(c.Base, "root.pem", err).Error(); !strings.Contains(got, "root.pem does not vouch") {
+		t.Errorf("untrusted with a CA file: %q", got)
+	}
+	if got := reachErr(c.Base, "", errors.New("connection refused")).Error(); strings.Contains(got, "--ca-file") {
+		t.Errorf("refused: %q", got)
 	}
 }
