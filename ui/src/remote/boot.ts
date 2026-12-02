@@ -17,6 +17,7 @@
  */
 import { Channel, ChannelSocket, channelFetch, type Machine } from './transport'
 import { clearChats } from '@/lib/chatCache'
+import { forgetSeen } from './lastseen'
 
 const MACHINES_KEY = 'caprock.remote.machines'
 const CURRENT_KEY = 'caprock.remote.current'
@@ -211,6 +212,7 @@ export function forgetMachine(id: string) {
   const rest = machines().filter((m) => m.id !== id)
   saveMachines(rest)
   clearChats()
+  forgetSeen(id)
   if (currentId() === id) {
     write(CURRENT_KEY, rest[0]?.id ?? null)
     write(DEVICE_TOKEN_KEY, rest[0]?.token || null)

@@ -19,10 +19,10 @@ afterEach(() => {
 
 describe('the words for each cause', () => {
   it('names the computer, the relay and the next step', () => {
-    expect(explain('computer', 'machine-offline', 'Mac mini', 'wss://relay.caprock.dev').title).toBe('Your computer isn’t answering')
+    expect(explain('computer', 'machine-offline', 'Mac mini', 'wss://relay.caprock.dev').title).toBe('Mac mini is offline')
     expect(explain('computer', 'machine-offline', 'Mac mini', 'wss://relay.caprock.dev').body).toContain('Mac mini is not connected')
     expect(explain('computer', 'no-answer', 'Mac mini', '').body).toContain('asleep')
-    expect(explain('offline', 'no-internet', 'Mac mini', '').title).toBe('No internet on this phone')
+    expect(explain('offline', 'no-internet', 'Mac mini', '').title).toBe('This phone is offline')
     expect(explain('offline', 'no-internet', 'Mac mini', '').body).toBe('Reconnects by itself when the network is back.')
     expect(explain('unpaired', 'removed', 'Mac mini', '').title).toBe('This phone was removed')
     expect(explain('unpaired', 'removed', 'Mac mini', '').body).toContain('Settings → Use on your phone')
@@ -40,6 +40,18 @@ describe('the words for each cause', () => {
     expect(barLabel('offline', 'machine-offline')).toBe('Computer offline')
     expect(barLabel('open', 'removed')).toBe('Removed: pair again')
     expect(barLabel('connecting', 'lost', false)).toBe('No internet')
+  })
+  it('says one quiet word while the drop is short, whatever the last attempt said', () => {
+    expect(barLabel('offline', 'machine-offline', true, 'reconnecting')).toBe('Reconnecting…')
+    expect(barLabel('connecting', 'relay-unreachable', true, 'reconnecting', false)).toBe('Connecting…')
+    expect(barLabel('offline', 'machine-offline', false, 'reconnecting')).toBe('No internet')
+  })
+  it('a computer not on the relay is named offline, with what to check and that it comes back by itself', () => {
+    const e = explain('computer', 'machine-offline', 'DimaS-MBP', 'wss://relay.caprock.dev')
+    expect(e.title).toBe('DimaS-MBP is offline')
+    expect(e.hint).toBe('Check that DimaS-MBP is awake and online. Caprock reconnects by itself.')
+    expect(explain('computer', 'no-answer', 'DimaS-MBP', '').title).toBe('DimaS-MBP isn’t answering')
+    expect(explain('offline', 'no-internet', 'DimaS-MBP', '').hint).toBeUndefined()
   })
 })
 
@@ -181,10 +193,39 @@ describe('the page, opened again', () => {
     })
     const card = screen.getByTestId('connection-problem')
     expect(card.dataset.cause).toBe('computer')
-    expect(card.textContent).toContain('Your computer isn’t answering')
+    expect(card.textContent).toContain('Mac mini is offline')
     expect(screen.getByTestId('retry-line').textContent).toMatch(/^(Trying now…|Next try in \d+ s · attempt \d+)$/)
     expect(screen.getByTestId('connection-details').textContent).toContain('code 4404')
     expect(screen.queryByRole('button', { name: 'Pair again' })).toBeNull()
+  })
+
+  it('a computer off the relay: quiet "Reconnecting…" first, then "<name> is offline", when this phone last saw it, and what is empty', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] })
+    const seen = new Date(2026, 11, 2, 20, 10).getTime()
+    vi.setSystemTime(new Date(2026, 11, 2, 22, 0))
+    stubRelay({ code: 4404, open: true })
+    storeMachine('tok')
+    // An earlier page heard from it at 20:10 (lastseen.ts).
+    localStorage.setItem('caprock.remote.lastSeen', JSON.stringify({ [id]: seen }))
+    const Root = await freshRoot()
+    ;(await import('./lastseen')).resetSeenMemory()
+    render(<Root />)
+    await act(async () => {
+      vi.advanceTimersByTime(3000)
+    })
+    expect(screen.queryByTestId('connection-problem')).toBeNull()
+    expect(screen.getByText('Reaching Mac mini…')).toBeTruthy()
+    expect(screen.getByTestId('machine-bar-label').textContent).toBe('Connecting…')
+    await act(async () => {
+      vi.advanceTimersByTime(EXPLAIN_AFTER_MS)
+    })
+    const card = screen.getByTestId('connection-problem')
+    expect(card.querySelector('h1')?.textContent).toBe('Mac mini is offline')
+    const clock = new Date(seen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    expect(screen.getByTestId('last-seen').textContent).toBe(`Last seen ${clock}`)
+    expect(screen.getByTestId('offline-hint').textContent).toBe('Check that Mac mini is awake and online. Caprock reconnects by itself.')
+    expect(screen.getByTestId('empty-line').textContent).toBe('Sessions show here once Mac mini is back.')
+    expect(screen.getByRole('button', { name: 'Retry now' })).toBeTruthy()
   })
 
   it('a phone with no network says so at once, large, with the next try and no pair again', async () => {
@@ -199,7 +240,7 @@ describe('the page, opened again', () => {
     })
     const card = screen.getByTestId('connection-problem')
     expect(card.dataset.cause).toBe('offline')
-    expect(card.querySelector('h1')?.textContent).toBe('No internet on this phone')
+    expect(card.querySelector('h1')?.textContent).toBe('This phone is offline')
     expect(card.textContent).toContain('Reconnects by itself when the network is back.')
     expect(screen.getByTestId('retry-line').textContent).toMatch(/Next try in \d+ s · attempt 2/)
     expect(screen.queryByRole('button', { name: 'Pair again' })).toBeNull()
