@@ -1992,15 +1992,24 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	files, err := store.SessionFiles(ctx, s.d.Store.DB(), id, 100)
-	if err != nil {
-		s.fail(w, err)
-		return
+	// `light=1` sends `events` and `files` empty: the phone's chat tab asks
+	// for the header only, through the relay, and reads its conversation
+	// from /events in parallel. The events were most of a detail's bytes. A
+	// daemon from before the flag ignores it and sends them, which a caller
+	// copes with — the shape is the same.
+	light := r.URL.Query().Get("light") == "1"
+	files := []string{}
+	if !light {
+		files, err = store.SessionFiles(ctx, s.d.Store.DB(), id, 100)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if files == nil {
+			files = []string{}
+		}
 	}
-	if files == nil {
-		files = []string{}
-	}
-	if last == nil {
+	if last == nil || light {
 		last = []event.Event{}
 	}
 	sum.Resume = s.resumeInfo(ctx, sess)
