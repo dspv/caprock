@@ -61,6 +61,21 @@ export interface PlanRow {
   reopenedWin?: RowWindow
   /** Sessions in the last seven days; absent when not known (the fallback row). */
   sessions7d?: number
+  /**
+   * No 5-hour line: the sign-in's plan has no five-hour limit (Ultra) and
+   * none is reported. Set by `withoutFiveHour`; a reported figure always shows.
+   */
+  fiveHidden?: boolean
+}
+
+/**
+ * Marks the rows whose plan has no five-hour limit (`weekOnly`: an Ultra
+ * sign-in, owner 2026-12-02) and that report no 5-hour window, so the block
+ * draws no *5-hour · no reading yet* for a limit that does not exist. A row
+ * that does report one keeps it: measured data wins over the plan's name.
+ */
+export function withoutFiveHour(rows: readonly PlanRow[], weekOnly: (r: PlanRow) => boolean): PlanRow[] {
+  return rows.map((r) => (!r.five && weekOnly(r) ? { ...r, fiveHidden: true } : r))
 }
 
 const AGENTS = ['claude', 'codex'] as const
@@ -191,7 +206,7 @@ export function windowWords(name: string, w: RowWindow | undefined, now: number)
 export function rowTitle(r: PlanRow, now: number): string {
   return [
     r.account ?? '',
-    windowWords('5-hour', r.five, now),
+    r.fiveHidden ? '' : windowWords('5-hour', r.five, now),
     windowWords('weekly', r.week, now),
     r.sessions7d !== undefined ? `7 days: ${r.sessions7d} ${r.sessions7d === 1 ? 'session' : 'sessions'}` : '',
   ].filter(Boolean).join('\n')

@@ -17,9 +17,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom'
 import { isPairedDevice, type Settings, type Subscription } from '@/lib/api'
 import { fmtUSD } from '@/lib/format'
-import { asSubscriptionPlan, planFields, planText, saveSubscriptionPlan } from './AccountPlan'
+import type { PlanRow } from '@/lib/planRows'
+import { asSubscriptionPlan, planFields, planFor, planText, saveSubscriptionPlan } from './AccountPlan'
 import { ChevronIcon } from './AppIcons'
-import { PLAN_PRESETS, PlanSuggestion, usePlan } from './PlanPicker'
+import { PLAN_PRESETS, PlanSuggestion, ULTRA_PLAN, usePlan } from './PlanPicker'
 
 type PlanPatch = Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
 
@@ -172,6 +173,24 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
       )}
     </>
   )
+}
+
+/**
+ * Whether a Plan limits row's sign-in is on a plan with no five-hour limit:
+ * Ultra, as its plan button shows it — the account's own plan, else the main
+ * plan it falls back to (`planFor`). Claude Code sign-ins only; an added one
+ * the list does not name yet is not judged. Owner, 2026-12-02 (translated):
+ * "yes" to hiding *5-hour · no reading yet* for Ultra. lib/planRows
+ * `withoutFiveHour` still shows a 5-hour figure that is reported.
+ */
+export function weekOnlyPlan(all: readonly Subscription[], main: Settings | undefined): (r: PlanRow) => boolean {
+  return (r) => {
+    if (r.agent !== 'claude') return false
+    const sub = all.find((s) => s.agent === 'claude' && s.id === r.id)
+    if (!sub && r.id !== 'default') return false
+    const p = planFor(sub, main)
+    return p?.plan_kind === 'flat' && p.plan_label === ULTRA_PLAN
+  }
 }
 
 /**

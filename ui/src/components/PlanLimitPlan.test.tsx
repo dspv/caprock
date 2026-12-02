@@ -28,7 +28,8 @@ vi.mock('@/lib/api', async (orig) => {
   }
 })
 
-import { PlanButton, SessionPlanButton, planButtonLabel } from './PlanLimitPlan'
+import type { PlanRow } from '@/lib/planRows'
+import { PlanButton, SessionPlanButton, planButtonLabel, weekOnlyPlan } from './PlanLimitPlan'
 
 const sub = (id: string, over: Partial<Subscription> = {}): Subscription => ({
   id, agent: 'claude', label: id === 'default' ? 'Dspv' : 'Zen', default: id === 'default', dir: '', signed_in: true,
@@ -147,5 +148,32 @@ describe('SessionPlanButton saves where Settings → Plan does', () => {
   it('an added sign-in the list does not name yet offers nothing', () => {
     render(<SessionPlanButton subscription="zen" all={[]} />)
     expect(document.querySelector('[data-plan-button]')).toBeNull()
+  })
+})
+
+// Ultra has no five-hour limit (owner, 2026-12-02): the plan as the button shows it decides.
+describe('weekOnlyPlan: the sign-ins on Ultra', () => {
+  const ULTRA = { update_checks: false, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 } as Settings
+  const MAX = { update_checks: false, plan_kind: 'flat', plan_label: 'Max', plan_usd_per_month: 100 } as Settings
+  const row = (id: string, agent: 'claude' | 'codex' = 'claude') => ({ key: `${agent}:${id}`, agent, id, name: id, current: false }) as PlanRow
+
+  it('the own sign-in on a main plan of Ultra; not on Max, nor with no plan', () => {
+    const all = [sub('default')]
+    expect(weekOnlyPlan(all, ULTRA)(row('default'))).toBe(true)
+    expect(weekOnlyPlan(all, MAX)(row('default'))).toBe(false)
+    expect(weekOnlyPlan(all, undefined)(row('default'))).toBe(false)
+    // Before the list answers, the own sign-in's fallback row still reads the main plan.
+    expect(weekOnlyPlan([], ULTRA)(row('default'))).toBe(true)
+  })
+
+  it('an added sign-in with no plan falls back to a main plan of Ultra; its own plan wins', () => {
+    const all = [sub('default'), sub('zen'), sub('work', { plan: { kind: 'flat', label: 'Pro', usd_per_month: 20 } }), sub('big', { plan: { kind: 'flat', label: 'Ultra', usd_per_month: 200 } })]
+    const on = weekOnlyPlan(all, ULTRA)
+    expect(on(row('zen'))).toBe(true)
+    expect(on(row('work'))).toBe(false)
+    expect(weekOnlyPlan(all, MAX)(row('big'))).toBe(true)
+    // Not listed yet: not judged. Codex has no plan.
+    expect(on(row('gone'))).toBe(false)
+    expect(on(row('default', 'codex'))).toBe(false)
   })
 })

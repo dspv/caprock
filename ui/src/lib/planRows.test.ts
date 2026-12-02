@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -200,5 +200,31 @@ describe('the segments and a window with no figure', () => {
     expect(noReading(undefined, NOW * 1000)).toBe('no reading yet')
     const gone: RowWindow = { window: 'five_hour', resetsAt: NOW - 60, reopened: true }
     expect(noReading(gone, NOW * 1000)).toBe(`reopened ${resetClock((NOW - 60) * 1000, NOW * 1000)}`)
+  })
+})
+
+// Ultra has no five-hour limit (owner, 2026-12-02, translated: "yes" to hiding
+// its "5-hour · no reading yet" line); a reported figure still shows.
+describe('a plan with no five-hour limit', () => {
+  const ultra = (r: { id: string }) => r.id === 'default'
+  it('hides the 5-hour window of a week-only plan that reports none, and leaves it out of the words', () => {
+    const [own] = withoutFiveHour(planRows([sub('claude', 'default', 3, [win('seven_day', 30)])], { agent: 'claude' }, NOW), ultra)
+    expect(own!.fiveHidden).toBe(true)
+    expect(rowTitle(own!, NOW * 1000)).not.toMatch(/5-hour/)
+    expect(rowTitle(own!, NOW * 1000)).toMatch(/^weekly 70% left/)
+  })
+
+  it('keeps a 5-hour figure that is reported, even on that plan', () => {
+    const [own] = withoutFiveHour(planRows([sub('claude', 'default', 3, [win('five_hour', 20), win('seven_day', 30)])], { agent: 'claude' }, NOW), ultra)
+    expect(own!.fiveHidden).toBeUndefined()
+    expect(rowTitle(own!, NOW * 1000)).toMatch(/5-hour 80% left/)
+  })
+
+  it('leaves another plan’s missing 5-hour window as not reported', () => {
+    const rows = planRows([sub('claude', 'default', 3, [win('seven_day', 30)]), sub('claude', 'zen', 3, [win('seven_day', 30)])], { agent: 'claude' }, NOW)
+    const [own, zen] = withoutFiveHour(rows, ultra)
+    expect(own!.fiveHidden).toBe(true)
+    expect(zen!.fiveHidden).toBeUndefined()
+    expect(rowTitle(zen!, NOW * 1000)).toMatch(/5-hour not reported/)
   })
 })
