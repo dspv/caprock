@@ -4242,14 +4242,20 @@ is given the session's `native_id` when it has one. `fork` with Codex or OpenCod
 **A request with no `permission_mode` gets one from the daemon**
 (`defaultSpawnMode`, `internal/api/resume.go`), so every caller — the
 dashboard's buttons, the project terminal, the phone, a script posting to the
-API — behaves the same. With `resume` or `relay_from`, it is the mode that session was last
-running in: the newest stored hook payload's `permission_mode`
+API — behaves the same. With `resume` or `relay_from`, it is exactly the mode
+that session was last running in (`agents.ContinueMode`, the rule continue-on
+uses too): the newest stored hook payload's `permission_mode`
 (`store.LastPermissionMode`, the newest 50 hook events, PostToolUse skipped
 for size), passed on only when `--permission-mode` accepts it
 (`agents.CarriedMode` — Claude Code reports its ordinary mode as `default`,
-which the flag does not take, so that one starts with no flag). Otherwise, and
-when nothing was recorded, it is the `spawn_permission_mode` setting; with
-neither, no mode is sent and the agent starts in its own default. A request
+which the flag does not take, so that one starts with no flag and still asks,
+never the spawn preference). The `spawn_permission_mode` setting applies only
+when the session never reported a mode, and to a request with neither
+(ADR-090 amended 2026-12-02; before, `default` too fell to the preference, so
+a resumed session that asked could come back in bypass); with no setting
+either, no mode is sent and the agent starts in its own default.
+`resume.permission_mode` on the session detail is the same answer, absent
+when it is Claude Code's default. A request
 that names a mode, or carries `command`, is left as it is. No column stores the
 mode: every hook payload keeps its `permission_mode`, and the mode changes mid-session.
 
@@ -5182,7 +5188,8 @@ transcript's first `cwd`), carries exactly the permission mode the session
 last ran in as its hooks reported it (`default` starts with no mode flag,
 never the spawn preference; the spawn preference only when the session never
 reported a mode — ADR-090 amended 2026-12-02; before, `default` too fell to
-the spawn preference, so a session that asked could come back in bypass), keeps a `claude-*` model and the effort the
+the spawn preference, so a session that asked could come back in bypass; the
+rule is `agents.ContinueMode`, the one a resume and a relay use), keeps a `claude-*` model and the effort the
 session last ran at (`sessions.effort`) for another Claude sign-in and drops
 both for a provider, and records `parent_session` = the original on the new
 session. Every path, Codex too, gives the new session the user's name for

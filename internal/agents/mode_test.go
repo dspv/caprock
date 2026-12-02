@@ -23,6 +23,25 @@ func TestCarriedModePassesOnlyWhatTheFlagAccepts(t *testing.T) {
 	}
 }
 
+// One rule for every continuation (resume, relay, move): the session's own
+// reported mode, "default" included, and the spawn preference only when it
+// never reported one.
+func TestContinueModeKeepsTheSessionsOwnMode(t *testing.T) {
+	for _, tc := range []struct{ reported, spawn, want string }{
+		{"default", "bypassPermissions", ""}, // it asked before, it asks after
+		{"bypassPermissions", "plan", "bypassPermissions"},
+		{"plan", "bypassPermissions", "plan"},
+		{"acceptEdits", "", "acceptEdits"},
+		{"", "bypassPermissions", "bypassPermissions"}, // never reported: the preference
+		{"", "", ""},
+		{"somethingNew", "bypassPermissions", ""}, // reported, but no flag takes it
+	} {
+		if got := ContinueMode(tc.reported, tc.spawn); got != tc.want {
+			t.Errorf("ContinueMode(%q, %q) = %q, want %q", tc.reported, tc.spawn, got, tc.want)
+		}
+	}
+}
+
 // A carried mode reaches Claude Code's argv on a resume and on a fork alike.
 //
 // Bypass is the exception: it is spelled --dangerously-skip-permissions,

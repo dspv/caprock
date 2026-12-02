@@ -49,6 +49,8 @@ func TestContinueCarriesThePermissionMode(t *testing.T) {
 	// Started asking, then switched to bypass with ⇧Tab: the newest wins.
 	session("skips", "default", "bypassPermissions")
 	session("asks", "default")
+	session("plans", "default", "plan")
+	session("edits", "acceptEdits")
 	session("silent")
 
 	modeOf := func(id string) string {
@@ -102,19 +104,42 @@ func TestContinueCarriesThePermissionMode(t *testing.T) {
 		t.Errorf("a new session with no preference got %v", got)
 	}
 
-	// With a preference stated, a session with nothing to carry and a new
-	// session both start in it; a session with its own mode keeps its own.
-	if code := e.putSettings(t, map[string]any{"spawn_permission_mode": "acceptEdits"}); code != 200 {
+	// With a preference stated, a session that never reported a mode and a
+	// new session both start in it; a session with its own mode keeps its own
+	// — "default" included: one that asked before the resume asks after it,
+	// rather than coming back in bypass (ADR-090 amended 2026-12-02, the rule
+	// continue-on follows too).
+	if code := e.putSettings(t, map[string]any{"spawn_permission_mode": "bypassPermissions"}); code != 200 {
 		t.Fatalf("PUT preference: %d", code)
 	}
-	if got := modeOf("silent"); got != "acceptEdits" {
+	if got := modeOf("silent"); got != "bypassPermissions" {
 		t.Errorf("a session with no recorded mode reports %q, want the preference", got)
 	}
-	if got := spawn(map[string]any{"cwd": cwd, "resume": "asks"}); got != "acceptEdits" {
-		t.Errorf("continue with nothing to carry sent %v, want the preference", got)
+	if got := spawn(map[string]any{"cwd": cwd, "resume": "silent"}); got != "bypassPermissions" {
+		t.Errorf("continue with nothing recorded sent %v, want the preference", got)
 	}
-	if got := spawn(map[string]any{"cwd": cwd}); got != "acceptEdits" {
+	if got := spawn(map[string]any{"cwd": cwd}); got != "bypassPermissions" {
 		t.Errorf("new session sent %v, want the preference", got)
+	}
+	if got := modeOf("asks"); got != "" {
+		t.Errorf("a default-mode session reports %q under a bypass preference, want its own default", got)
+	}
+	if got := spawn(map[string]any{"cwd": cwd, "resume": "asks"}); got != nil {
+		t.Errorf("a default-mode session was continued with %v under a bypass preference", got)
+	}
+	if got := spawn(map[string]any{"relay_from": "asks", "prompt": "carry on"}); got != nil {
+		t.Errorf("a default-mode session was relayed with %v under a bypass preference", got)
+	}
+	for id, want := range map[string]string{"skips": "bypassPermissions", "plans": "plan", "edits": "acceptEdits"} {
+		if got := modeOf(id); got != want {
+			t.Errorf("%s: detail says %q, want %q", id, got, want)
+		}
+		if got := spawn(map[string]any{"cwd": cwd, "resume": id}); got != want {
+			t.Errorf("%s: continue sent %v, want %q", id, got, want)
+		}
+	}
+	if code := e.putSettings(t, map[string]any{"spawn_permission_mode": "acceptEdits"}); code != 200 {
+		t.Fatalf("PUT preference: %d", code)
 	}
 	if got := spawn(map[string]any{"cwd": cwd, "resume": "skips"}); got != "bypassPermissions" {
 		t.Errorf("the preference overrode the session's own mode: %v", got)
