@@ -92,6 +92,8 @@ import { rowRepo } from '@/lib/multirepo'
 import { chatRowSuffix, isQuickChat } from '@/lib/quickchat'
 import { idleEndedRecently, idleEndedText, idleEndedWord } from '@/lib/idleEnd'
 import { PHASE_WORD, phaseOf, projectSummary, type Phase } from '@/lib/phase'
+import { subColorOf } from '@/lib/subcolor'
+import { SubStripe, useSubColorContext } from './SubColor'
 
 const DOT_CLASS: Record<Dot, string> = {
   working: 'bg-ok',
@@ -878,6 +880,10 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
   const stall = useStalledAge(isFile ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session), asks || label?.dot === 'waiting')
   const closeTip = closeTitle(isFile, !!label?.isShell, !!label?.chat, !!label?.session?.owned && label.session.status !== 'ended')
   const n = onClose ? 1 : 0
+  // Its subscription's stripe: an agent's session, or the agent inside a shell (lib/subcolor.ts).
+  const subOf = isFile || label?.machine !== undefined ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session)
+  const sub = subColorOf(useSubColorContext(), subOf?.agent, subOf?.subscription)
+  const subTip = sub ? `on ${sub.name}` : ''
   if (variant === 'open') {
     // A file, a page or the Files tab has no phase; an agent's tab before the list answers is idle.
     const kind = namingLeaf(tab).target.kind
@@ -897,6 +903,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           data-session-id={label?.session?.session_id}
           data-waiting={waiting || undefined}
           data-selected={active || undefined}
+          data-sub={sub?.name}
           aria-current={active ? 'true' : undefined}
           aria-haspopup="menu"
           aria-keyshortcuts="Shift+F10"
@@ -904,7 +911,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           onDoubleClick={onRename}
           {...menuHandlers(onMenu)}
           className={`app-row flex min-h-[42px] w-full min-w-0 items-center gap-2 rounded-[7px] py-1 pl-[10px] text-left ${active ? `app-row-selected ${PAD_ALWAYS[n]}` : PAD_ON_HOVER[n]}`}
-          title={[label?.file ?? title, tabAgent(label), repo, label?.branch, on !== undefined ? [label?.folder, `on ${on}`].filter(Boolean).join(' ') : project?.name, stall !== null ? stalledWord(stall) : phase ? PHASE_WORD[phase] : ''].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
+          title={[label?.file ?? title, tabAgent(label), subTip, repo, label?.branch, on !== undefined ? [label?.folder, `on ${on}`].filter(Boolean).join(' ') : project?.name, stall !== null ? stalledWord(stall) : phase ? PHASE_WORD[phase] : ''].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
         >
           {stall !== null ? <StalledDot />
             : phase !== undefined ? <PhaseDot phase={phase} asks={asks} />
@@ -921,10 +928,12 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
               </span>
             )}
           </span>
+          {sub && <span className="sr-only">{`, ${subTip}`}</span>}
           {!isFile && <HotMark sessionId={label?.session?.session_id} />}
           {stall !== null ? <StalledWord age={stall} /> : phase && <PhaseChip phase={phase} asks={asks} />}
           {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
         </button>
+        <SubStripe sub={sub} />
         {onClose && (
           <span data-row-actions className={`absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5 ${active ? 'flex' : ACTIONS_ON_HOVER}`}>
             <RowAction label={`${closeWord(isFile, !!label?.isShell)} ${title}`} title={closeTip} onClick={onClose}><CloseIcon size={14} /></RowAction>
@@ -942,6 +951,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         data-session-id={label?.session?.session_id}
         data-waiting={waiting || undefined}
         data-selected={active || undefined}
+        data-sub={sub?.name}
         aria-current={active ? 'true' : undefined}
         aria-haspopup="menu"
         aria-keyshortcuts="Shift+F10"
@@ -949,16 +959,18 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         onDoubleClick={onRename}
         {...menuHandlers(onMenu)}
         className={`app-row flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[7px] text-left ${rowPad(flat)} ${active ? `app-row-selected ${PAD_ALWAYS[n]}` : PAD_ON_HOVER[n]}`}
-        title={[label?.file ?? title, tabAgent(label), repo, label?.branch, project?.name].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
+        title={[label?.file ?? title, tabAgent(label), subTip, repo, label?.branch, project?.name].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
       >
         {isFile ? <FileIcon size={12} className="text-fg-faint" /> : stall !== null ? <StalledDot /> : <RowDot dot={label?.dot ?? 'idle'} asks={asks} />}
         <TitleAndBranch title={title} branch={project ? chatModelName : [repo, label?.branch, chatModelName].filter(Boolean).join(' · ') || undefined} className={active ? 'font-semibold text-fg' : 'text-fg'} />
         {project && <ProjectName project={project} />}
+        {sub && <span className="sr-only">{`, ${subTip}`}</span>}
         {!isFile && <HotMark sessionId={label?.session?.session_id} />}
         {stall !== null ? <StalledWord age={stall} /> : word && <StateWord dot={word} asks={asks} front={active} />}
         {/* Every tab's key, the one in front included (owner, 2026-10-14), as the footer's readable chip. */}
         {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
       </button>
+      <SubStripe sub={sub} />
       {onClose && (
         <span data-row-actions className={`absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5 ${active ? 'flex' : ACTIONS_ON_HOVER}`}>
           <RowAction label={`${closeWord(isFile, !!label?.isShell)} ${title}`} title={closeTip} onClick={onClose}><CloseIcon size={14} /></RowAction>
@@ -1039,6 +1051,7 @@ function LiveRow({ item, ownBranch, repo, hidden = false, onOpen, onStop, onHide
   // Ended by Caprock for sitting idle (lib/idleEnd.ts): one line says so, and a click continues it.
   const idle = idleEndedText(s)
   const stall = useStalledAge(item.isShell ? undefined : s, !!item.asks || item.dot === 'waiting')
+  const sub = subColorOf(useSubColorContext(), item.isShell ? 'shell' : s.agent, s.subscription)
   return (
     <li className="@container/srow group/row relative" {...dragProps(drag)}>
       <button
@@ -1047,23 +1060,26 @@ function LiveRow({ item, ownBranch, repo, hidden = false, onOpen, onStop, onHide
         data-live-row={s.session_id}
         data-waiting={item.waiting || undefined}
         data-hidden-row={hidden || undefined}
+        data-sub={sub?.name}
         aria-haspopup="menu"
         aria-keyshortcuts="Shift+F10"
         onClick={onOpen}
         onDoubleClick={onRename}
         {...menuHandlers(onMenu)}
         className={`app-row flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[7px] text-left ${rowPad(flat)} ${hidden ? 'opacity-55' : ''} ${PAD_ON_HOVER[n]}`}
-        title={`${[title, agentGlyphLabel(s.agent, item.isShell), chat?.model, chat?.when ? `started ${chat.when}` : '', branch, project?.name].filter(Boolean).join(' · ')}: ${idle ? `${idle} — click to continue it.` : s.owned ? 'running, no tab. Open it as a tab.' : 'started in another terminal. Open it in a tab, read-only, with Continue here.'}${stall !== null ? `\n${STALLED_TIP}` : ''}`}
+        title={`${[title, agentGlyphLabel(s.agent, item.isShell), sub ? `on ${sub.name}` : '', chat?.model, chat?.when ? `started ${chat.when}` : '', branch, project?.name].filter(Boolean).join(' · ')}: ${idle ? `${idle} — click to continue it.` : s.owned ? 'running, no tab. Open it as a tab.' : 'started in another terminal. Open it in a tab, read-only, with Continue here.'}${stall !== null ? `\n${STALLED_TIP}` : ''}`}
       >
         {stall !== null ? <StalledDot /> : <RowDot dot={item.dot} asks={item.asks} />}
         {/* No tab: muted, so it reads as not open; while it waits, as plain as a tab's. */}
         <TitleAndBranch title={title} branch={chat ? chat.model : project ? undefined : branch} when={chat?.when} className={item.waiting ? 'text-fg' : 'text-fg-muted'} />
         {project && <ProjectName project={project} />}
+        {sub && <span className="sr-only">{`, on ${sub.name}`}</span>}
         <HotMark sessionId={s.session_id} />
         {idle ? (
           <span data-idle-ended className="min-w-0 max-w-[55%] shrink truncate text-[12px] text-fg-faint">{idleEndedWord(s)}</span>
         ) : stall !== null ? <StalledWord age={stall} /> : !item.isShell && <StateWord dot={item.dot} asks={item.asks} />}
       </button>
+      <SubStripe sub={sub} />
       {n > 0 && (
         <span data-row-actions className={`absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5 ${ACTIONS_ON_HOVER}`}>
           {onShow && <RowAction label={`Show ${title} in the list again`} onClick={onShow}><EyeIcon size={14} /></RowAction>}

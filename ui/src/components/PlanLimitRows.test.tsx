@@ -10,6 +10,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { Subscription, SubscriptionWindow } from '@/lib/api'
 import { resetClock } from '@/lib/limitclock'
 import { planRows } from '@/lib/planRows'
+import { subColors } from '@/lib/subcolor'
 import { PlanLimitRows } from './PlanLimitRows'
 
 const NOW = 1_800_000_000
@@ -71,5 +72,19 @@ describe('Plan limits rows: one line each', () => {
     expect(screen.getByRole('button', { name: 'Continue on Zen' })).toBeTruthy()
     expect(lineOf('claude:zen').querySelector('[data-plan-continue]')).not.toBeNull()
     expect(lineOf('claude:default').querySelector('[data-plan-continue]')).toBeNull()
+  })
+})
+
+describe('Plan limits rows: the subscription colours', () => {
+  it('puts the sidebar stripe colour as a dot before each name, in place of the accent dot', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(368)
+    const colors = subColors([sub('default', 38, []), sub('zen', 9, [])])
+    render(<PlanLimitRows rows={ROWS} now={MS} colors={colors} />)
+    const own = lineOf('claude:default').querySelector<HTMLElement>('[data-sub-dot]')!
+    const zen = lineOf('claude:zen').querySelector<HTMLElement>('[data-sub-dot]')!
+    expect(own.dataset.subDot).toBe('Claude Code')
+    expect(zen.dataset.subDot).toBe('Zen')
+    expect(own.style.background).not.toBe(zen.style.background)
+    expect(lineOf('claude:default').textContent!.startsWith('●')).toBe(false)
   })
 })

@@ -24,6 +24,8 @@ import { AFTER_TURN } from '@/lib/accountSwitch'
 import { resetClock } from '@/lib/limitclock'
 import { askLanding } from '@/lib/screenPlace'
 import { rowEnd, rowTitle, windowWords, type LeftTone, type PlanRow, type RowWindow } from '@/lib/planRows'
+import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
+import { SubDot } from './SubColor'
 
 const INK: Record<LeftTone, string> = { calm: 'text-fg', warn: 'text-warn', danger: 'text-danger' }
 const FILL: Record<LeftTone, string> = { calm: 'accent', warn: 'warn', danger: 'danger' }
@@ -79,7 +81,7 @@ function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
   return [ref, width]
 }
 
-function Row({ r, now, width, onContinue, busy, confirm }: { r: PlanRow; now: number; width: number; onContinue?: () => void; busy?: boolean; confirm?: ReactNode }) {
+function Row({ r, now, width, onContinue, busy, confirm, sub }: { r: PlanRow; now: number; width: number; onContinue?: () => void; busy?: boolean; confirm?: ReactNode; sub?: SubColor }) {
   const hint = rowHint(r, now)
   const said = [
     `${r.name}${r.current ? ', this session is on it now' : ''}`,
@@ -126,7 +128,8 @@ function Row({ r, now, width, onContinue, busy, confirm }: { r: PlanRow; now: nu
     >
       <span data-plan-line className="col-span-2 flex min-w-0 items-center gap-2">
         <span className="flex min-w-0 shrink items-baseline gap-1 text-[12px]">
-          {r.current && <span aria-hidden className="shrink-0 text-[9px] leading-none text-accent">●</span>}
+          {sub ? <SubDot sub={sub} className="self-center" />
+            : r.current && <span aria-hidden className="shrink-0 text-[9px] leading-none text-accent">●</span>}
           <span className={`truncate ${r.current ? 'font-medium text-fg' : 'text-fg-muted'}`}>{r.name}</span>
           {r.current && <span data-plan-now className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint">now</span>}
         </span>
@@ -144,9 +147,11 @@ function Row({ r, now, width, onContinue, busy, confirm }: { r: PlanRow; now: nu
   )
 }
 
-export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey, confirm }: {
+export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey, confirm, colors }: {
   rows: readonly PlanRow[]
   now: number
+  /** The subscription colours (lib/subcolor.ts): each row's dot before its name, the sidebar's stripe colour. */
+  colors?: SubColors
   /** Whether a row offers *Continue here →* (lib/accountSwitch.ts offersContinue); none without. */
   offers?: (r: PlanRow) => boolean
   onContinue?: (r: PlanRow) => void
@@ -173,7 +178,7 @@ export function PlanLimitRows({ rows, now, offers, onContinue, busy, confirmKey,
       </div>
       <ul className="grid min-w-0">
         {rows.map((r) => (
-          <Row key={r.key} r={r} now={now} width={width} busy={busy}
+          <Row key={r.key} r={r} now={now} width={width} busy={busy} sub={colors ? subColorOf(colors, r.agent, r.id) : undefined}
             onContinue={onContinue && offers?.(r) ? () => onContinue(r) : undefined}
             confirm={confirmKey === r.key ? confirm : undefined} />
         ))}
