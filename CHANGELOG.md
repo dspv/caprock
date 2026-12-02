@@ -12,6 +12,113 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.212.0] - 2026-12-03
+
+### Added
+
+- **ui:** moving a conversation to another subscription now warns first when
+  the move ends a session that still runs background work: under the
+  question, in its own warning line, *Its background work stops: 2 subagents,
+  1 monitor.* Confirm stays available: a session whose turn ended and that
+  only waits on background work may now be moved, where before it read
+  *after this turn* until the work finished. A session Caprock did not start
+  is left running with its work, so it gets no warning.
+- **ui:** moving a conversation to another sign-in now says what its first
+  reply there costs, since the prompt cache does not follow it: *First reply
+  re-reads 262k tokens of context: about $1.64 at API prices (estimate).*
+  The figure is the context at the model's cache-write rate from the pricing
+  table (`context.cold_call_usd`, new in the session summary); no line when
+  it is unknown, and no share of the plan, whose limits are not published
+  in tokens.
+
+### Changed
+
+- **ui:** in the Plan limits plan menu, the plan Claude Code reports is one
+  line, *Reported: Team Premium* with **Use** and **×**; the full sentence
+  is its hover. Settings → Plan keeps the longer wording.
+- **ui:** the sidebar's session rows — Open, the rows under a project and
+  *Running, no tab* — no longer have a status dot before the title: the
+  chip or word at the right already said the state, so the title starts
+  further left and long ones show more. The subscription stripe at the
+  row's left edge stays. With the dot gone the state word always shows
+  (*working* used to hide on a row under 300px and on the tab in front),
+  and a shell says *working* while something runs in it.
+- **ui:** the Plan limits plan menu marks the current plan in the accent,
+  bold, with no tick column, so the prices line up on the right. Picking
+  another plan asks once more on its own row, **Confirm change**, so a stray
+  click never changes the plan; Escape takes the question back.
+- **ui:** the inspector's Plan limits says what is left, in words and big:
+  the tighter window's percent left at 34px with *of the weekly limit left*
+  and its reset, ten segments of what is left, and a tick over them at the
+  share of the window's time still to run, with *Ahead* in green or *Behind*
+  in amber when more time than limit is left. The other window has its own
+  line and bar, a window with no figure says *no reading yet* over a dashed
+  line instead of an empty bar, what is used is in the tooltips, and the
+  other subscriptions are small tiles. The block folds per session, open by
+  default, to the name, the plan button, *53% left · Fri 02:00* and one bar.
+  Every inspector section's fold arrow is now 14px in the full text colour,
+  pointing right folded and down open.
+- **daemon:** the automatic move at a plan limit, and the move back after the
+  reset, no longer stop a session's background work silently. A session
+  running background subagents, shells or monitors is not moved: its limit
+  strip warns *Dspv hit its limit. Moving to Zen would stop: 2 shells, 1
+  monitor.* with **Move now** and **Wait**, and the desktop app shows a
+  notification. Move now moves at once; Wait, or no answer, moves it once
+  that work has ended. A session with no background work moves as before.
+- **ui:** the *Next release* list reads newest first: the open pull requests
+  come first, then the ones merged since the last release, and inside each
+  group the newest leads (open ones by when they were opened, merged ones by
+  when they merged). The same order holds on the Pipeline page, the Work
+  page's Release view, the right panel and the phone.
+- **api:** continuing a session here, branching it or relaying it keeps the
+  permission mode it last ran in, Claude Code's default included: a session
+  that asked before comes back asking, instead of starting in the Settings
+  mode for new agents. That mode applies only to a session that never
+  reported one, the same rule a move to another subscription follows.
+- **ui:** the inspector's Plan limits no longer draws *5-hour · no reading
+  yet* for a sign-in on Ultra, a plan with no five-hour limit: the week shows
+  alone, open and folded, and the tooltips leave the 5-hour window out. The
+  plan is the one the plan button shows — the account's own, or the main plan
+  it falls back to. If Claude Code does report a 5-hour figure for an Ultra
+  sign-in, it shows as usual.
+- **ui:** opening a session on the phone no longer shows a bare "loading…"
+  in the corner of an empty screen. The header is drawn at once from the row
+  you tapped — back, the session's face, its title, the project and the
+  subscription — with four grey message bubbles under a soft shimmer where
+  the conversation will be and the message field already in its place, so
+  the real messages take the bubbles' place when they arrive and nothing
+  else moves. The session bar now carries the face and the project line
+  after loading too. The shimmer stops under reduced motion.
+- **remote:** the phone says whose fault it is when it cannot reach your
+  computer. A computer that is not on the relay reads *Mac mini is offline*,
+  *Last seen 20:10* (when this phone last heard from it, kept on the phone
+  across launches), and *Check that Mac mini is awake and online. Caprock
+  reconnects by itself.*, with Retry and the sessions it had still shown,
+  dimmed, *as of 20:10*. The phone's own network down reads *This phone is
+  offline*. A drop shorter than 10 s shows only a quiet *Reconnecting…* in
+  the top bar, and every notice goes by itself once the computer is back.
+
+### Fixed
+
+- **daemon:** a conversation moved to another subscription keeps the name you
+  gave it, so its tab and sidebar row read the same after the move, and on
+  another Claude Code sign-in it keeps the effort it last ran at, as it
+  already kept its model and permission mode.
+- **daemon:** a conversation moved to another subscription runs in exactly the
+  permission mode it ran in. A session in Claude Code's default mode stays in
+  it, where before it started in the mode Settings sets for new agents, so a
+  session that asked for permission could come back in bypass. The mode for
+  new agents applies only to a session that never reported one.
+- **ui:** Fix CI in the right panel's CI section says where it went. After
+  Confirm, a line of its own reads *Sent to caprock — it starts after its
+  current turn* while the session finishes its turn, *Sent to caprock* once
+  typed in, or *Started a new agent: #1042 CI* with a link to its tab; a
+  toast says the same with Show, the session's sidebar row and tab carry a
+  queued mark while the message waits, and the button reads Sent, disabled,
+  until the CI changes, so a second click never sends twice. A refusal says
+  why with Retry, and an error the daemon gave as an object no longer reads
+  "[object Object]". Master's Fix in the Release section says it the same way.
+
 ## [0.211.0] - 2026-12-02
 
 ### Added
