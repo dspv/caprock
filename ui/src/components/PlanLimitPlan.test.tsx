@@ -77,7 +77,10 @@ describe('PlanButton', () => {
     expect(save).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /No plan set/ }))
     const note = document.querySelector('[data-plan-suggestion="default"]')!
-    expect(note).toHaveTextContent('Claude Code reports: Team Premium — use it?')
+    // One line in the menu: the full sentence is its hover.
+    expect(note).toHaveTextContent('Reported: Team PremiumUse×')
+    expect(note).toHaveAttribute('title', 'Claude Code reports: Team Premium')
+    expect(note.className).toContain('flex-nowrap')
     expect(save).not.toHaveBeenCalled()
     fireEvent.click(within(note as HTMLElement).getByRole('button', { name: 'Use' }))
     expect(save).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Team Premium', plan_usd_per_month: 125 })
