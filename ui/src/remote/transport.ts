@@ -11,6 +11,7 @@
  * page; the dashboard a daemon serves never loads this file.
  */
 import { Initiator, MAX_PLAINTEXT, type Session } from './noise'
+import { noteSeen } from './lastseen'
 
 export const KIND = {
   req: 0x01,
@@ -148,6 +149,12 @@ export class Channel {
   lastError: { problem: Problem; reason: string; code: number; at: number } | null = null
   lastAttemptAt: number | null = null
   lastOpenAt: number | null = null
+  /**
+   * When the machine itself last answered — a finished handshake or a frame
+   * it encrypted, never the relay's pong — also kept in this phone's storage
+   * (lastseen.ts) for *Last seen 20:10* on a page opened later.
+   */
+  heardFromMachineAt: number | null = null
   private ws: WebSocket | null = null
   private session: Session | null = null
   private opening: Promise<void> | null = null
@@ -500,6 +507,7 @@ export class Channel {
           this.refusals = 0
           this.everOpen = true
           this.lastOpenAt = Date.now()
+          this.heardMachine(this.lastOpenAt)
           this.serial++
           // A phone found removed stays so until the machine says otherwise.
           const removed = this.problem === 'removed'
@@ -524,6 +532,7 @@ export class Channel {
           this.drop(ws, 'lost', 'decrypt')
           return
         }
+        this.heardMachine(this.heard)
         const { kind, id, body } = parseFrame(pt)
         this.streams.get(id)?.onFrame(kind, body)
       }
@@ -585,6 +594,11 @@ export class Channel {
         /* onclose follows with the reason */
       }
     })
+  }
+
+  private heardMachine(t: number) {
+    this.heardFromMachineAt = t
+    noteSeen(this.machine.id, t)
   }
 
   /** Hangs up for good: no retry follows. */

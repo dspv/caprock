@@ -36,6 +36,39 @@ export function classify(problem: Problem, online: boolean): Cause {
   }
 }
 
+/**
+ * How long a channel may be down, quietly, before the page says why in full:
+ * a short drop shows one *Reconnecting…* line in the bar, not a block
+ * (owner, 2026-12-02). No internet and a refused pairing are said at once.
+ */
+export const ESCALATE_MS = 10_000
+
+/**
+ * What the page draws, the one state machine behind it:
+ * - `open`: the channel is open; nothing is drawn about it.
+ * - `reconnecting`: down for less than ESCALATE_MS, with no verdict that has
+ *   to be said at once — the bar's quiet line only.
+ * - `notice`: the full notice for `cause`, the last screen dimmed under it.
+ * Back to `open` by itself when the channel opens again.
+ */
+export type View = 'open' | 'reconnecting' | 'notice'
+
+export interface LinkFacts {
+  state: 'connecting' | 'open' | 'offline' | 'closed'
+  problem: Problem
+  online: boolean
+  /** How long the channel has not been open, in ms; 0 while open. */
+  downFor: number
+}
+
+export function linkView(l: LinkFacts): { view: View; cause: Cause } {
+  const cause = classify(l.problem, l.online)
+  if (needsPairing(l.problem)) return { view: 'notice', cause }
+  if (l.state === 'open') return { view: 'open', cause }
+  if (cause === 'offline' || l.downFor >= ESCALATE_MS) return { view: 'notice', cause }
+  return { view: 'reconnecting', cause }
+}
+
 /** Whether a cause offers Pair again: only a pairing the computer refused. */
 export function offersPairing(cause: Cause): boolean {
   return cause === 'unpaired'

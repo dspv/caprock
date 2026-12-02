@@ -17,7 +17,8 @@ import { useRoute } from '@/lib/router'
 import { useNarrowScreen } from '@/lib/phone'
 import { provideMachineSwitch } from '@/lib/machineswitch'
 import { ReadyGate } from './ReadyCard'
-import { agoText, classify, offersPairing, retryLine, type Cause } from './linkcause'
+import { agoText, ESCALATE_MS, linkView, offersPairing, retryLine, type Cause, type View } from './linkcause'
+import { lastSeen, seenText } from './lastseen'
 import { extTitle } from '@/lib/externalLinks'
 import { isNativeApp } from '@/native/platform'
 import { ScanButton } from '@/native/ScanButton'
@@ -45,8 +46,9 @@ window.addEventListener(PAIR_FAILED_EVENT, () => {
   reloadAt('#/')
 })
 
-/** How long the channel may be down before the page says why, in full. */
-export const EXPLAIN_AFTER_MS = 5_000
+/** How long the channel may be down before the page says why, in full
+ *  (linkcause.ESCALATE_MS); until then the bar says *Reconnecting…*. */
+export const EXPLAIN_AFTER_MS = ESCALATE_MS
 
 /** How long a dropped channel may be back to connecting before the bar shows:
  *  a reconnect that takes a second is not news, and the bar would push the
@@ -94,17 +96,18 @@ export default function RemoteRoot() {
   if (notPairedHere(machine) && !pairing) return <NotPairedHere name={machine.name} onPair={() => setPairing(true)} />
   if (pairing && notPairedHere(machine)) return <AddMachine onCancel={() => setPairing(false)} />
   const blocked = needsPairing(link.problem)
-  const cause = classify(link.problem, link.online)
   const down = link.state !== 'open'
   // No internet is said at once — the browser knows; the computer and the
-  // relay get EXPLAIN_AFTER_MS, since a reconnect inside it is not news.
-  const notice = blocked || (down && (cause === 'offline' || link.downFor >= EXPLAIN_AFTER_MS))
+  // relay get ESCALATE_MS, the bar's quiet *Reconnecting…* until then, since
+  // a reconnect inside it is not news (linkcause.linkView).
+  const { view, cause } = linkView(link)
+  const notice = view === 'notice'
   // The last screen stays, dimmed and untouchable, under the notice: what
   // this phone had is more use than a blank error page.
   const stale = notice && down && link.everOpen
   return (
     <div className="flex min-h-dvh flex-col">
-      {machineBarShown(link, several, narrow && route.name === 'session') && <MachineBar link={link} />}
+      {machineBarShown(link, several, narrow && route.name === 'session') && <MachineBar link={link} view={view} />}
       {!blocked && !link.everOpen && <InstallStrip />}
       <div className="min-h-0 flex-1">
         {pairing ? (
@@ -153,10 +156,21 @@ export interface Link {
   online: boolean
   /** Automatic tries since the channel was last open. */
   attempt: number
+  /** When this phone last heard from the computer — this page or an earlier
+   *  one (lastseen.ts) — or null if it never has. */
+  seenAt: number | null
 }
 
 function browserOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false
+}
+
+function seenAtOf(ch: Channel | null): number | null {
+  if (!ch) return null
+  const kept = lastSeen(ch.machine.id)
+  const here = ch.heardFromMachineAt
+  if (kept === null) return here
+  return here === null ? kept : Math.max(kept, here)
 }
 
 /** The channel's state, re-read every second while it is down. */
@@ -170,6 +184,7 @@ function useChannel(): Link {
     downFor: ch?.state === 'open' ? 0 : Date.now() - since,
     online: browserOnline(),
     attempt: ch?.attempt ?? 0,
+    seenAt: seenAtOf(ch),
   })
   const [downSince, setDownSince] = useState(() => Date.now())
   const [link, setLink] = useState<Link>(() => read(downSince))
@@ -202,11 +217,16 @@ function useChannel(): Link {
   return link
 }
 
-/** A few words for the bar; the full story is ConnectionNotice's. */
-export function barLabel(state: ChannelState, problem: Problem, online = true): string {
+/**
+ * A few words for the bar; the full story is ConnectionNotice's. While the
+ * drop is short (linkView's `reconnecting`) it is one quiet word, whatever
+ * the last attempt said: a verdict is not news until it has lasted.
+ */
+export function barLabel(state: ChannelState, problem: Problem, online = true, view: View = 'notice', everOpen = true): string {
   if (problem === 'removed') return 'Removed: pair again'
   if (state === 'open') return ''
   if (!online) return 'No internet'
+  if (view === 'reconnecting') return everOpen ? 'Reconnecting…' : 'Connecting…'
   if (state === 'connecting') return 'Connecting…'
   switch (problem) {
     case 'machine-offline':
@@ -230,7 +250,7 @@ export function barLabel(state: ChannelState, problem: Problem, online = true): 
  * maybe it's some restrictions, my VPN isn't working well right now"), and
  * only a pairing the computer refused asks to pair again (owner, 2026-10-21).
  */
-export function explain(cause: Cause, problem: Problem, name: string, relay: string, page = typeof window === 'undefined' ? '' : window.location.host): { title: string; body: string } {
+export function explain(cause: Cause, problem: Problem, name: string, relay: string, page = typeof window === 'undefined' ? '' : window.location.host): { title: string; body: string; hint?: string } {
   let host = relay
   try {
     host = new URL(relay).host
@@ -238,21 +258,26 @@ export function explain(cause: Cause, problem: Problem, name: string, relay: str
   const hosts = page && page !== host ? `${host} / ${page}` : host
   switch (cause) {
     case 'offline':
-      return { title: 'No internet on this phone', body: 'Reconnects by itself when the network is back.' }
+      return { title: 'This phone is offline', body: 'Reconnects by itself when the network is back.' }
     case 'relay':
       return {
         title: 'Can’t reach the relay',
         body: `This phone has a network but cannot reach ${hosts}. A VPN, or a network that blocks it, is the usual cause. Reconnects by itself.`,
       }
     case 'computer':
+      // The relay's 4404 is a fact: it holds no connection from the computer
+      // (owner, 2026-12-02: the Mac's own internet was down). The computer
+      // is named, since that is what is off, not this phone.
       return problem === 'no-answer'
         ? {
-            title: 'Your computer isn’t answering',
-            body: `The relay reached ${name}, but it did not reply: asleep, or Caprock on it is restarting. Reconnects by itself once it is back.`,
+            title: `${name} isn’t answering`,
+            body: `The relay reached ${name}, but it did not reply: asleep, or Caprock on it is restarting.`,
+            hint: `Check that ${name} is awake and online. Caprock reconnects by itself.`,
           }
         : {
-            title: 'Your computer isn’t answering',
-            body: `The relay is reachable, but ${name} is not connected to it: asleep, off the internet, or Caprock isn’t running on it. Wake it and open Caprock; this page reconnects by itself.`,
+            title: `${name} is offline`,
+            body: `The relay is reachable, but ${name} is not connected to it: asleep, off the internet, or Caprock isn’t running on it.`,
+            hint: `Check that ${name} is awake and online. Caprock reconnects by itself.`,
           }
     case 'unpaired':
       return problem === 'wrong-machine'
@@ -286,25 +311,44 @@ const TONE: Record<Cause, string> = {
  */
 function ConnectionNotice({ link, cause, stale, onPair }: { link: Link; cause: Cause; stale: boolean; onPair: () => void }) {
   const cur = currentMachine()
-  const { title, body } = explain(cause, link.problem, cur?.name ?? 'Your computer', cur?.relay ?? '')
+  const name = cur?.name ?? 'Your computer'
+  const { title, body, hint } = explain(cause, link.problem, name, cur?.relay ?? '')
   const pairing = offersPairing(cause)
   const connecting = link.state === 'connecting'
+  const now = Date.now()
+  // Measured on this phone only: the last answer it had from the computer.
+  const seen = link.seenAt !== null ? seenText(link.seenAt, now) : ''
   return (
     <section role="alert" data-testid="connection-problem" data-cause={cause} className="w-full border-b border-border bg-panel-2 px-5 pb-7 pt-7">
       <div className="mx-auto max-w-xl">
         <div className="flex items-start gap-3">
           <span aria-hidden className={`mt-[9px] h-3.5 w-3.5 shrink-0 rounded-full ${TONE[cause]} ${!pairing && connecting ? 'animate-pulse' : ''}`} />
-          <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-fg">{title}</h1>
+          <h1 className="min-w-0 break-words text-[26px] font-semibold leading-tight text-fg">{title}</h1>
         </div>
+        {cause === 'computer' && seen && (
+          <p data-testid="last-seen" className="num mt-2 text-[18px] font-medium text-fg">
+            Last seen {seen}
+          </p>
+        )}
         <p className="mt-3 text-[18px] leading-snug text-fg-muted">{body}</p>
+        {hint && (
+          <p data-testid="offline-hint" className="mt-3 text-[18px] leading-snug text-fg">
+            {hint}
+          </p>
+        )}
         {!pairing && (
           <p data-testid="retry-line" className="num mt-4 text-[18px] font-medium text-fg">
-            {retryLine(connecting, link.nextAt, link.attempt, Date.now())}
+            {retryLine(connecting, link.nextAt, link.attempt, now)}
           </p>
         )}
         {stale && (
           <p data-testid="stale-line" className="mt-2 text-[18px] leading-snug text-fg-muted">
-            Below: what this phone last had, updated {agoText(link.downFor)}.
+            Below: what this phone last had, {seen ? `as of ${seen}` : `updated ${agoText(link.downFor)}`}.
+          </p>
+        )}
+        {!link.everOpen && !pairing && (
+          <p data-testid="empty-line" className="mt-2 text-[18px] leading-snug text-fg-muted">
+            {cause === 'computer' ? `Sessions show here once ${name} is back.` : 'Sessions show here once the connection is back.'}
           </p>
         )}
         {pairing ? (
@@ -444,11 +488,11 @@ function InstallButton({ small }: { small?: boolean }) {
   )
 }
 
-function MachineBar({ link }: { link: Link }) {
+function MachineBar({ link, view }: { link: Link; view: View }) {
   const { state } = link
   const [open, setOpen] = useState(false)
   const cur = currentMachine()
-  const label = barLabel(state, link.problem, link.online)
+  const label = barLabel(state, link.problem, link.online, view, link.everOpen)
   return (
     <div data-machine-bar className="sticky top-0 z-50 border-b border-border bg-panel pt-[env(safe-area-inset-top)]">
       <button
@@ -459,7 +503,7 @@ function MachineBar({ link }: { link: Link }) {
       >
         <span className={`h-2 w-2 shrink-0 rounded-full ${link.problem === 'removed' ? 'bg-danger' : DOT[state]}`} aria-hidden />
         <span className="truncate font-medium text-fg">{cur?.name ?? 'Caprock'}</span>
-        {label && <span className="truncate text-sm text-fg-muted">{label}</span>}
+        {label && <span data-testid="machine-bar-label" className="truncate text-sm text-fg-muted">{label}</span>}
         <span className="ml-auto text-fg-faint" aria-hidden>
           {open ? '▴' : '▾'}
         </span>

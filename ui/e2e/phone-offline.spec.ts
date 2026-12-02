@@ -8,7 +8,9 @@
  * and served on a free port, `caprock remote relay` on another, the stand's
  * daemon waiting at that relay, and a Pixel-sized headless page that pairs
  * through the link the daemon hands out. Then the page's network is cut
- * with context.setOffline and given back; the computer leaves the relay;
+ * with context.setOffline and given back; the computer leaves the relay —
+ * a quiet *Reconnecting…*, then *<name> is offline* with *Last seen*, kept
+ * across a reload — and comes back with the dashboard live again;
  * the relay goes away; the computer removes the phone — and only the last
  * one offers Pair again.
  *
@@ -22,7 +24,7 @@ import { devices, type Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { REPO, UI_DIR } from './stand'
 
-const WIDTHS = [360, 390, 412]
+const WIDTHS = [360, 390, 412, 430]
 const SHOTS = process.env.CAPROCK_E2E_SHOTS ?? ''
 
 function freePort(): Promise<number> {
@@ -150,13 +152,14 @@ test('a phone that loses its network says so, large, reconnects by itself, and o
     // and the last screen stays under it, dimmed.
     await ctx.setOffline(true)
     await expect(notice).toHaveAttribute('data-cause', 'offline', { timeout: 5_000 })
-    await expect(notice.getByRole('heading')).toHaveText('No internet on this phone')
+    await expect(notice.getByRole('heading')).toHaveText('This phone is offline')
+    await expect(page.getByTestId('last-seen')).toHaveCount(0)
     await expect(notice).toContainText('Reconnects by itself when the network is back.')
     await expect(page.getByTestId('retry-line')).toHaveText(/^(Trying now…|Next try in \d+ s · attempt \d+)$/)
     await expect(page.getByRole('button', { name: 'Pair again', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Retry now' })).toBeVisible()
     await expect(dash).toHaveAttribute('data-stale', '')
-    await expect(page.getByTestId('stale-line')).toContainText('Below: what this phone last had, updated')
+    await expect(page.getByTestId('stale-line')).toHaveText(/^Below: what this phone last had, as of .*\d\d.*\.$/)
     await checkFits(page)
     await shot(page, '1-no-internet')
 
@@ -166,16 +169,38 @@ test('a phone that loses its network says so, large, reconnects by itself, and o
     await expect(dash).not.toHaveAttribute('data-stale', '')
     await shot(page, '0-connected')
 
-    // (b) The computer leaves the relay: the computer, not the phone.
+    // (b) The computer leaves the relay (owner, 2026-12-02: the Mac's own
+    // internet was down): first a quiet line in the bar, never a block…
+    const name = await page.evaluate(() => (JSON.parse(localStorage.getItem('caprock.remote.machines') ?? '[]') as { name: string }[])[0]?.name ?? '')
+    expect(name).toBeTruthy()
     await remote(false)
+    await expect(page.getByTestId('machine-bar-label')).toHaveText('Reconnecting…', { timeout: 9_000 })
+    // …then the computer, named, with when this phone last saw it, what to
+    // check, and the sessions it had dimmed under it — never an empty page.
     await expect(notice).toHaveAttribute('data-cause', 'computer', { timeout: 60_000 })
-    await expect(notice.getByRole('heading')).toHaveText('Your computer isn’t answering')
+    await expect(notice.getByRole('heading')).toHaveText(`${name} is offline`)
+    await expect(page.getByTestId('last-seen')).toHaveText(/^Last seen \S.*\d:\d\d/)
+    await expect(page.getByTestId('offline-hint')).toHaveText(`Check that ${name} is awake and online. Caprock reconnects by itself.`)
+    await expect(dash).toHaveAttribute('data-stale', '')
+    await expect(page.getByTestId('stale-line')).toContainText('as of')
     await expect(page.getByRole('button', { name: 'Pair again', exact: true })).toHaveCount(0)
     await checkFits(page)
-    await shot(page, '2-computer-not-answering')
+    await shot(page, '2-computer-offline')
+
+    // Opened again while the computer is still away: the time this phone last
+    // saw it is its own record, kept across pages.
+    await page.reload()
+    await expect(notice).toHaveAttribute('data-cause', 'computer', { timeout: 60_000 })
+    await expect(page.getByTestId('last-seen')).toHaveText(/^Last seen \S.*\d:\d\d/)
+    await expect(page.getByTestId('empty-line')).toHaveText(`Sessions show here once ${name} is back.`)
+    await checkFits(page)
+    await shot(page, '2b-computer-offline-reopened')
+
+    // Back: the notice goes by itself and the dashboard is live again.
     await remote(true)
     await page.getByRole('button', { name: 'Retry now' }).click({ timeout: 5_000 }).catch(() => { /* already trying */ })
     await expect(notice).toHaveCount(0, { timeout: 40_000 })
+    await expect(page.locator('[data-link="live"]').first()).toBeVisible({ timeout: 30_000 })
 
     // The relay itself goes: the phone has a network, the relay does not answer.
     stop(relay)
