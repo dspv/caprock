@@ -24,10 +24,15 @@ import { fmtUSD } from '@/lib/format'
  *  until the end of October 2026; a plan stored under an old name is read
  *  back under the new one (config.CurrentPlanLabel). The user can type any
  *  price. */
+/** The Ultra preset's name: a plan with no five-hour limit (help centre,
+ *  "What is the Ultra plan?", read 2026-11-03), so Plan limits draws no
+ *  5-hour line for it while none is reported (components/PlanLimitPlan). */
+export const ULTRA_PLAN = 'Ultra'
+
 export const PLAN_PRESETS: readonly { label: string; kind: 'flat' | 'metered'; usd: number; note: string }[] = [
   { label: 'Pro', kind: 'flat', usd: 20, note: '$20/mo' },
   { label: 'Max', kind: 'flat', usd: 100, note: '$100/mo' },
-  { label: 'Ultra', kind: 'flat', usd: 200, note: '$200/mo' },
+  { label: ULTRA_PLAN, kind: 'flat', usd: 200, note: '$200/mo' },
   // The Team plan's two seats (claude.com/pricing and support.claude.com
   // 9266767, read 2026-12-01; US prices, before tax): Standard $25 per member
   // a month billed monthly, $20 billed annually; Premium $125 monthly, $100

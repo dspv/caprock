@@ -23,7 +23,10 @@
  *   right, and one thin bar with its tick.
  *
  * A window with no figure says *no reading yet* over a dashed line, never an
- * empty bar. Nothing grows on hover or focus. The heading folds the block per
+ * empty bar — except an Ultra sign-in's 5-hour window, a limit that plan
+ * does not have: while none is reported there is no 5-hour line at all, open
+ * or folded, nor in the words (`fiveHidden`, lib/planRows withoutFiveHour;
+ * owner, 2026-12-02). Nothing grows on hover or focus. The heading folds the block per
  * session (lib/inspectorlayout); its › opens the full Plan limits on Cost.
  */
 import type { ReactNode } from 'react'
@@ -111,7 +114,7 @@ function WindowLine({ kind, w, now }: { kind: RowWindow['window']; w: RowWindow 
 function rowWords(r: PlanRow, now: number): string {
   return [
     r.name,
-    windowWords('5-hour', r.five, now),
+    r.fiveHidden ? '' : windowWords('5-hour', r.five, now),
     windowWords('weekly', r.week, now),
     r.sessions7d !== undefined ? `7 days: ${r.sessions7d} ${r.sessions7d === 1 ? 'session' : 'sessions'}` : '',
   ].filter(Boolean).join('. ')
@@ -157,7 +160,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
   if (!w) {
     return (
       <div className="grid gap-2 pt-1">
-        <WindowLine kind="five_hour" w={r.five} now={now} />
+        {!r.fiveHidden && <WindowLine kind="five_hour" w={r.five} now={now} />}
         <WindowLine kind="seven_day" w={r.week} now={now} />
       </div>
     )
@@ -178,7 +181,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
       </div>
       <Battery w={w} nowSec={nowSec} />
       {line && <p data-plan-pace={p} className={`text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
-      <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />
+      {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )
 }

@@ -12,7 +12,7 @@
  * figure an agent does not report is left out rather than drawn as a zero.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { api, type BackgroundTask, type CodexBatch, type Event, type Permission, type SessionSummary, type Subagent, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
+import { api, type BackgroundTask, type CodexBatch, type Event, type Permission, type SessionSummary, type Subagent, type Subscription, type SubagentDone, type SubagentsNow, type Summary } from '@/lib/api'
 import { usePermission } from './PermissionPrompt'
 import { live } from '@/lib/live'
 import { useSessionEvents } from '@/lib/sessionEvents'
@@ -25,9 +25,10 @@ import { DEFAULT_ORDER, SECTION_NAMES, isDefaultOrder, moveSection, type Cockpit
 import { setPanelLook, setPanelOrder, setPanelSpend, useLayoutSession, useOwnLayout, usePanelLooks, usePanelOrder, usePanelSpend, resetPanelLayout, makeDefaultLayout } from '@/lib/inspectorlayout'
 import { useSubscriptionList } from './SubscriptionPicker'
 import { hasSubscriptions } from '@/lib/subscriptions'
-import { planRows } from '@/lib/planRows'
+import { planRows, withoutFiveHour } from '@/lib/planRows'
 import { PlanLimitRows } from './PlanLimitRows'
-import { SessionPlanButton } from './PlanLimitPlan'
+import { SessionPlanButton, weekOnlyPlan } from './PlanLimitPlan'
+import { usePlan } from './PlanPicker'
 import { useSubColorsOf } from './SubColor'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
@@ -259,7 +260,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
     ),
     context: <ContextMeter s={s} />,
     limits: limitRows.length > 0 ? (
-      <PlanLimitsFold rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
+      <PlanLimitsFold rows={limitRows} subs={subsAll} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
         plan={(s.agent ?? 'claude') === 'claude' ? <SessionPlanButton subscription={s.subscription} all={subsAll} /> : undefined} />
     ) : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
@@ -419,13 +420,15 @@ function Foldable({ id, children }: { id: 'now' | 'tasks' | 'changes' | 'ci' | '
 /**
  * Plan limits with its fold: open (the big figure, the other window, the
  * tiles) until folded, per session like every other section
- * (lib/inspectorlayout, its own `plan` look).
+ * (lib/inspectorlayout, its own `plan` look). An Ultra sign-in that reports
+ * no 5-hour window draws no 5-hour line (PlanLimitPlan weekOnlyPlan).
  */
-function PlanLimitsFold(props: Omit<Parameters<typeof PlanLimitRows>[0], 'open' | 'onToggle'>) {
+function PlanLimitsFold({ rows, subs, ...props }: Omit<Parameters<typeof PlanLimitRows>[0], 'open' | 'onToggle'> & { subs: readonly Subscription[] }) {
   const { plan } = usePanelLooks()
   const set = usePanelSet()
+  const [main] = usePlan()
   const open = plan === 'full'
-  return <PlanLimitRows {...props} open={open} onToggle={() => set.look('plan', open ? 'compact' : 'full')} />
+  return <PlanLimitRows {...props} rows={withoutFiveHour(rows, weekOnlyPlan(subs, main))} open={open} onToggle={() => set.look('plan', open ? 'compact' : 'full')} />
 }
 
 /** Whether the section this is drawn in is folded by the cockpit: what its label carries then. */

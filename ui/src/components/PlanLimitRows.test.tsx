@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Subscription, SubscriptionWindow } from '@/lib/api'
 import { resetClock } from '@/lib/limitclock'
-import { planRows } from '@/lib/planRows'
+import { planRows, withoutFiveHour } from '@/lib/planRows'
 import { subColors } from '@/lib/subcolor'
 import { PlanLimitRows } from './PlanLimitRows'
 
@@ -190,6 +190,50 @@ describe('Plan limits folded', () => {
     show({ open: false }, planRows([sub('default', 3, [])], { agent: 'claude' }, NOW))
     expect(own().querySelector('[data-plan-left]')!.textContent).toBe('no reading yet')
     expect(own().querySelector(':scope > [data-plan-dashed]')).not.toBeNull()
+  })
+})
+
+// Ultra has no five-hour limit (owner, 2026-12-02, translated: "yes" to hiding
+// "5-hour · no reading yet" for Ultra). The plan is decided by the caller
+// (PlanLimitPlan weekOnlyPlan); here the own sign-in is on Ultra.
+describe('Plan limits: an Ultra sign-in', () => {
+  const ultra = (subs: Subscription[]) => withoutFiveHour(planRows(subs, { agent: 'claude' }, NOW), (r) => r.key === 'claude:default')
+
+  it('with no 5-hour figure, open: the week big, no 5-hour line, nothing in its words', () => {
+    show({ plan: PLAN }, ultra([sub('default', 3, [win('seven_day', 30, 3 * 86400)])]))
+    expect(own().querySelector('[data-plan-caption]')!.textContent).toBe('of the weekly limit left')
+    expect(own().querySelector('[data-plan-window="five_hour"]')).toBeNull()
+    expect(section().querySelector('[data-plan-no-reading]')).toBeNull()
+    expect(section().querySelector('[data-plan-dashed]')).toBeNull()
+    expect(own().title).not.toMatch(/5-hour/)
+    expect(own().getAttribute('aria-label')).not.toMatch(/5-hour/)
+  })
+
+  it('with no current window, open: the week alone', () => {
+    show({}, ultra([sub('default', 3, [win('seven_day', 100, -600)])]))
+    expect(own().querySelector('[data-plan-window="five_hour"]')).toBeNull()
+    expect(own().querySelector('[data-plan-window="seven_day"]')!.textContent).toMatch(/^Weekreopened /)
+  })
+
+  it('with no 5-hour figure, folded: the week, no 5-hour', () => {
+    show({ open: false, plan: PLAN }, ultra([sub('default', 3, [win('seven_day', 30, 3 * 86400)])]))
+    expect(own().querySelector('[data-plan-left]')!.textContent).toBe('70%')
+    expect(section().querySelector('[data-plan-no-reading]')).toBeNull()
+    expect(own().title).not.toMatch(/5-hour/)
+  })
+
+  it('a 5-hour figure that is reported shows as usual', () => {
+    show({ plan: PLAN }, ultra([sub('default', 3, [win('five_hour', 10), win('seven_day', 30, 3 * 86400)])]))
+    expect(own().querySelector('[data-plan-window="five_hour"]')!.textContent).toMatch(/^5-hour90% left/)
+  })
+
+  it('a tile on Ultra says no 5-hour in its words; another plan keeps "not reported"', () => {
+    const rows = withoutFiveHour(planRows([sub('zen', 3, [win('seven_day', 30, 3 * 86400)]), sub('default', 3, [win('seven_day', 30, 3 * 86400)])], { agent: 'claude', subscription: 'zen' }, NOW), (r) => r.key === 'claude:default')
+    show({}, rows)
+    const tile = document.querySelector<HTMLElement>('[data-plan-row="claude:default"]')!
+    expect(tile.title).not.toMatch(/5-hour/)
+    expect(own().title).toMatch(/5-hour not reported/)
+    expect(own().querySelector('[data-plan-window="five_hour"]')!.textContent).toBe('5-hourno reading yet')
   })
 })
 

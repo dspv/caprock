@@ -141,3 +141,42 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/cost?section=limits')
   await expect(page.locator('#plan-limits')).toBeVisible()
 })
+
+// Ultra has no five-hour limit (owner, 2026-12-02, translated: "yes" to
+// hiding its *5-hour · no reading yet* line): on an Ultra sign-in that
+// reports only the week, the block draws the week alone, open and folded.
+test('an Ultra sign-in that reports no 5-hour window has no 5-hour line', async ({ app, page }) => {
+  const weekOnly = { rate_limits: { seven_day: { used_percentage: 30, resets_at: NOW_S + 3 * 86400 } } }
+  const ultra = { ...SUBS, agents: [{ ...SUBS.agents[0]!, subscriptions: [{ ...signIn('claude', 'default', 'Own sign-in', 12, 0, 30), windows: [win('seven_day', 30)] }] }] }
+  await page.route(/\/v1\/stats\/summary\b/, async (r) => {
+    const res = await r.fetch()
+    const body = await res.json().catch(() => ({}))
+    await r.fulfill(json({ ...body, ...weekOnly }))
+  })
+  await page.route(/\/v1\/stats\/limits\b/, (r) => r.fulfill(json(weekOnly)))
+  await page.route(/\/v1\/subscriptions$/, (r) => (r.request().method() === 'GET' ? r.fulfill(json(ultra)) : r.fallback()))
+  await page.route(/\/v1\/settings$/, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    const res = await r.fetch()
+    const body = await res.json().catch(() => ({}))
+    await r.fulfill(json({ ...body, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }))
+  })
+  await app.open()
+  await app.openSession('alpha')
+
+  const plan = page.getByRole('region', { name: 'Plan limits' })
+  const own = plan.locator('[data-plan-own] [data-plan-row]')
+  await expect(own.locator('[data-plan-button]')).toHaveText('Ultra')
+  await expect(own.locator('[data-plan-caption]')).toHaveText('of the weekly limit left')
+  await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveText('70%')
+  await expect(own.locator('[data-plan-window="five_hour"]')).toHaveCount(0)
+  await expect(plan.locator('[data-plan-no-reading]')).toHaveCount(0)
+  await expect(own).not.toHaveAttribute('title', /5-hour/)
+  const fold = plan.getByRole('button', { name: 'Plan limits' })
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(own.locator('[data-plan-line]')).toContainText('70%left')
+  await expect(plan.locator('[data-plan-no-reading]')).toHaveCount(0)
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+})
