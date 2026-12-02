@@ -6521,7 +6521,11 @@ decision avoids), or the home repository proves the wrong default and a
 
 **Date:** 2026-10-18 · **Status:** accepted (owner, 2026-10-18, after
 reading how ScreenMind lets agents query it over MCP); amended 2026-10-22
-(registration on an explicit click, below). Contract:
+(registration on an explicit click, below); amended 2026-12-03 by
+[ADR-123](#adr-123--sessions-in-one-checkout-see-and-message-each-other-across-subscriptions-through-caprock):
+the server's one write, `tell_session` (and `inbox`, which marks one's own
+messages read), POSTs to exactly those two routes; every other tool stays
+read-only. Contract:
 [03-contracts.md § MCP server](03-contracts.md#mcp-server); screen:
 [04-ui.md § Settings](04-ui.md#settings), *Use Caprock from your agents
 (MCP)*; user docs: [docs/mcp.md](../docs/mcp.md).
@@ -11641,3 +11645,108 @@ reader of its own; estimating the cost of a reader that reports none.
 
 **Revisit if** the owner wants drafts from the phone, or suggestions prove
 too frequent or too rare at once a day.
+
+## ADR-123 — Sessions in one checkout see and message each other across subscriptions, through Caprock
+
+**Date:** 2026-12-03 · **Status:** accepted (the owner asked for it and named
+the shape: "design and implement an efficient mechanism … remember 2nd Brain
+may be useful here"; the design was decided under his standing rule).
+Contract: [03-contracts.md § Neighbours](03-contracts.md#neighbours);
+screens: [04-ui.md § Neighbours](04-ui.md#neighbours); user docs:
+[docs/mcp.md](../docs/mcp.md).
+
+**Context.** The owner, 2026-12-03 (translated): "Claude sessions see each
+other when they work on the same subscription — that's great. But when they
+work on different subscriptions, even in the same folder, they don't see
+each other." Claude Code's own cross-session messaging (`ListAgents`,
+`SendMessage`, `/peers`; code.claude.com/docs/en/cross-session-messaging,
+read 2026-12-03) delivers over a per-session socket (a named pipe on
+Windows) and finds peers through state under the config directory; the docs
+say every `~/.claude` path lives under `CLAUDE_CONFIG_DIR` when it is set
+(code.claude.com/docs/en/claude-directory: `sessions/` holds "one small file
+per running session"; agent teams keep `teams/` and `tasks/` there). Each
+subscription Caprock keeps is its own `CLAUDE_CONFIG_DIR` (ADR-048), so two
+sessions on two sign-ins never find each other. Caprock already sees every
+session on the machine, and every one of them asks Caprock's hooks
+questions.
+
+**The decision.**
+
+- **Neighbours are the live sessions in one checkout** — the folder of the
+  nearest `.git` (`store.CheckoutOf`, the same-checkout overlap's grouping:
+  two worktrees of one repository are not neighbours), else the folder
+  itself; any agent, any subscription, Caprock's or the user's own. Not "/",
+  the home directory or a temp directory, not a chat.
+- **Awareness at the hooks, only when it changed.** SessionStart (every
+  source: the context is new, or the block went with `/clear` or a
+  compaction) and UserPromptSubmit add a block naming each neighbour — name,
+  agent and subscription, branch, the newest prompt its person typed (140
+  characters), the files it edited in the last 30 minutes — and a line on
+  the MCP tools. A hash of what the block says (not when) is kept per
+  session; a prompt whose neighbours say the same thing gets nothing. At most
+  1,500 bytes: files go first, then neighbours as "and N more". Measured in
+  the tests: 583 bytes for one neighbour, 1,139 for two with long names; at
+  roughly four bytes a token that is an estimate of 150–300 tokens, once per
+  change.
+- **Messages through Caprock.** `tell_session(to, message)` (≤ 2 KiB; `to`
+  is a session id or its start, a name, or `all`) stores the message; it is
+  handed to the recipient once, as `additionalContext`, at its next
+  UserPromptSubmit or main-thread PostToolUse — the hooks reference documents
+  `additionalContext` for SessionStart, UserPromptSubmit, PreToolUse and
+  PostToolUse — so a session deep in a long turn hears it between tool
+  calls. It is framed as a colleague's note, "not from the user". A session
+  Caprock started that sits at its prompt with nothing queued is woken by
+  typing the message through the message queue (ADR-053, `WakeIdle`); one at
+  work keeps it for its hook. `inbox` hands over what waits, for an agent
+  whose hooks take no context; Codex and other agents appear as neighbours
+  and receive only through the queue (Caprock started them) or `inbox`, and
+  the sender's answer says which.
+- **A warning before a collision.** PreToolUse (and PostToolUse, as a
+  fallback) of Edit, Write, MultiEdit or NotebookEdit on a file a neighbour
+  edited in the last 10 minutes adds one line naming it; once per file and
+  pair per 30 minutes.
+- **Cheap on the hot path.** The live list is reused for 3 seconds and the
+  count of waiting messages is held in memory, so a tool call with no
+  neighbour and nothing waiting asks the database nothing. Each answer has a
+  150 ms deadline. The shim already waited for the daemon's answer to every
+  tool hook on its 900 ms budget; it now prints a 200's JSON for PreToolUse
+  and PostToolUse too, and every error is still silence and exit 0
+  (rule 3).
+- **Coordination notes, not memories.** Messages live in
+  `neighbour_messages` (migration 0108), are deleted a day after they were
+  sent or once both sessions ended, and `neighbours` returns the checkout's
+  as notes, searchable by words. They are never written to 2nd Brain: a
+  decision stated in one reaches 2nd Brain the way any decision does, from
+  the transcript of the session that took it.
+- **The one MCP write.** `tell_session` and `inbox` POST to exactly
+  `/v1/neighbours/tell` and `/v1/neighbours/inbox` (`mcp.Client.post`
+  refuses any other path), and are announced as not read-only; ADR-078's
+  other tools stay read-only. The sender is the session whose process
+  started the server (whoami's parent-pid match); with none, nothing is
+  sent.
+- **One switch,** Settings → *Sessions in one repository*, on by default.
+  Off, no hook adds anything and the tools say "turned off".
+
+**Why a bridge, not shared config state.** Symlinking `sessions/`, `teams/`
+or the messaging sockets between config directories would write into
+directories Claude Code owns, including the user's own `~/.claude`, which
+Caprock never moves or rewrites (ADR-048); it would lean on files the docs
+do not describe as an interface and that change between versions; it would
+mix state the separate sign-ins exist to keep apart; and it would reach
+Claude Code alone. Caprock already holds every session's place and activity,
+so the bridge costs one table and the hooks it already answers, and it
+works for any agent it observes.
+
+**Why hooks, not typing.** A hook's answer is a reply to a question the
+session asked; typing into a process Caprock did not start is what rule 7
+forbids. The queue types only into a session Caprock started, only at its
+prompt, as the chat field does.
+
+**Rules out:** writing into any config directory or `~/.claude`; reading
+Claude Code's peer sockets; a 2nd Brain memory per message; a message bigger
+than 2 KiB; neighbours across two worktrees of one repository (they edit
+different files on disk).
+
+**Revisit if** Claude Code's peer messaging gains a documented way to reach
+sessions under another config directory, or an agent other than Claude Code
+documents a hook that adds context mid-turn.

@@ -1,13 +1,18 @@
-// Package mcp is `caprock mcp`: a read-only Model Context Protocol server on
-// stdio, so the user's own coding agents (Claude Code, Codex, any MCP client)
-// can ask Caprock what it knows — Second Brain, recent sessions and the prose
+// Package mcp is `caprock mcp`: a Model Context Protocol server on stdio, so
+// the user's own coding agents (Claude Code, Codex, any MCP client) can ask
+// Caprock what it knows — Second Brain, recent sessions and the prose
 // written in them, cost per repository and day, CI, loop alerts (ADR-078;
 // contract in .ai/03-contracts.md § MCP server).
 //
 // It opens no listener. Each tool call is answered from the local daemon's
-// loopback HTTP API, read-only (GET) endpoints only, and the answer is
-// trimmed and passed through Redact before it reaches the agent. Nothing it
-// exposes can type into a session, start or stop one, or change a setting.
+// loopback HTTP API — read-only (GET) endpoints, plus the one write of the
+// neighbours (ADR-123): a short message left for another live session in
+// the same checkout, and reading one's own — and the answer is trimmed and
+// passed through Redact before it reaches the agent. Nothing it exposes can
+// start or stop a session or change a setting, and nothing types into a
+// process Caprock did not start: a neighbour's message reaches a session at
+// its own hooks, and is typed in only at the prompt of one Caprock started,
+// through the message queue the chat field uses (rule 7).
 //
 // The protocol is JSON-RPC 2.0, one message per line (MCP's stdio transport):
 // initialize, ping, tools/list and tools/call. The official Go SDK was not
@@ -62,6 +67,10 @@ type Tool struct {
 	// OpenWorld says the answer may involve a service outside this computer
 	// (GitHub, for CI), which the user switched on in Caprock.
 	OpenWorld bool
+	// Writes marks the one kind of tool that changes anything: a message
+	// left for another live session (ADR-123). It is announced as not
+	// read-only and not idempotent.
+	Writes bool
 	// Call answers it. A returned error is shown to the agent as the tool's
 	// failure (isError), not as a protocol error.
 	Call func(ctx context.Context, args json.RawMessage) (any, error)
@@ -221,9 +230,9 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 				"inputSchema": t.Schema,
 				"annotations": map[string]any{
 					"title":           t.Title,
-					"readOnlyHint":    true,
+					"readOnlyHint":    !t.Writes,
 					"destructiveHint": false,
-					"idempotentHint":  true,
+					"idempotentHint":  !t.Writes,
 					"openWorldHint":   t.OpenWorld,
 				},
 			})

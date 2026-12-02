@@ -1,0 +1,3 @@
+-- callers: store.PendingNeighbourCounts
+SELECT to_session, COUNT(*) FROM neighbour_messages WHERE delivered_at = 0 GROUP BY to_session
+    SCAN neighbour_messages USING COVERING INDEX idx_neighbour_messages_to

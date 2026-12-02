@@ -393,6 +393,49 @@ export interface Overlap {
   sessions: Record<string, { checkout: string; with: OverlapPeer[] }>
 }
 
+/** Another live session in the same checkout, on any subscription (`GET /v1/neighbours`, ADR-123). */
+export interface Neighbour {
+  session_id: string
+  name: string
+  agent: string
+  agent_label: string
+  subscription?: string
+  subscription_label: string
+  branch?: string
+  status: string
+  /** The newest prompt the person typed into it, cut short. */
+  doing?: string
+  /** Files it edited in the last 30 minutes, relative to the checkout. */
+  files: string[]
+  started_by_caprock: boolean
+  receives: 'hooks' | 'typed' | 'inbox'
+}
+
+/** A message between two sessions; `direction` is from the asked session's side. */
+export interface NeighbourMessage {
+  id: number
+  ts: number
+  from: string
+  from_name: string
+  to: string
+  to_name: string
+  text: string
+  /** Unix ms; 0 while it waits for the recipient's next step. */
+  delivered_at: number
+  delivered_via?: 'hook' | 'typed' | 'inbox'
+  direction?: 'sent' | 'received'
+}
+
+/** `GET /v1/neighbours?session=`: a session's neighbours, its messages and the checkout's notes. */
+export interface NeighboursView {
+  on: boolean
+  session_id: string
+  checkout: string
+  neighbours: Neighbour[]
+  messages: NeighbourMessage[]
+  notes: NeighbourMessage[]
+}
+
 /** A session as POST /v1/sessions/remove lists it (ADR-037). */
 export interface RemovalCandidate {
   session_id: string
@@ -1416,6 +1459,9 @@ export interface Settings {
    *  Caprock started whose turn ended on a transient API error. On unless
    *  turned off. */
   resume_after_api_error?: boolean
+  /** Settings → Sessions in one repository (ADR-123): sessions in one
+   *  checkout see and message each other. On unless turned off. */
+  neighbours?: boolean
   update_checks: boolean
   plan_kind: '' | 'flat' | 'metered'
   plan_label: string
@@ -3133,6 +3179,8 @@ export const api = {
   },
   /** Live sessions sharing a checkout with another, and the files both edited lately (lib/overlap.ts). */
   overlap: () => get<Overlap>('/v1/overlap'),
+  /** A session's neighbours in its checkout, on any subscription, and the messages it sent and received (lib/neighbours.ts). */
+  neighbours: (sessionId: string) => get<NeighboursView>(`/v1/neighbours?session=${encodeURIComponent(sessionId)}`),
   events: (id: string, after = 0, limit = 500) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?after=${after}&limit=${limit}`),
   /** The events immediately preceding `before`, oldest-first — paging back
    *  through a long session without refetching from its start. */

@@ -19,7 +19,10 @@ Codex and most other agents speak:
   session on this computer, what it is doing and what it waits on you for,
   so one main agent can keep an eye on all the others.
 
-It is read-only and free.
+- "Who else is working in this folder?" — the other live sessions in the same
+  repository, on any subscription, and a short message to one of them.
+
+It is free, and read-only but for that message.
 
 ## Turn it on
 
@@ -216,6 +219,23 @@ another (`repo`). A linked git worktree counts as its repository.
 | `project_state`        | One project: decisions, open questions, newest passage, sessions, CI   |
 | `limits`               | The plan's usage windows: share used, when each resets                 |
 | `session_plan`         | A session's own task list and how far it has got                       |
+| `neighbours`           | The other live sessions in this repository, on any subscription        |
+| `tell_session`         | Leave one of them a short message (the one tool that writes)           |
+| `inbox`                | Messages other sessions left for this one                              |
+
+**Sessions in one repository see each other.** Claude Code's own peer
+messaging reaches only the sessions that share its config directory, and each
+subscription in Caprock is its own directory — so two sessions on two
+sign-ins in one folder could not see each other. Caprock tells every session,
+at its own hooks, which other live sessions work in the same checkout, on
+what, and which files they edited in the last half hour; it warns a session
+about to write a file another session edited minutes ago. `neighbours` lists
+them on demand; `tell_session` leaves one a message of up to 2 KB, which a
+Claude Code session gets at its next prompt or tool call (and a session
+Caprock started that sits at its prompt gets typed in at once); `inbox` reads
+messages from an agent whose hooks take no context. Messages are kept a day,
+or until both sessions end, and never become 2nd Brain memories. Settings →
+*Sessions in one repository* turns it off.
 
 **One agent that sees them all.** Ask the agent in one window "what is
 happening across my projects?" and it calls `fleet`: each live session's
@@ -258,9 +278,10 @@ know is an error that lists the ones it does.
 
 ## What it can and cannot do
 
-- **Read-only.** No tool can type into a session, start or stop one, write a
-  memory or change a setting. The server can only send `GET` requests to
-  Caprock.
+- **Read-only, but for a message to a neighbour.** No tool can start or stop
+  a session, write a memory or change a setting, or type into a session
+  Caprock did not start. The server sends `GET` requests to Caprock, and
+  `POST` to exactly two routes: `tell_session`'s message and `inbox`'s read.
 - **No port.** Your agent starts `caprock mcp` as its own child process and
   talks to it over stdin and stdout. It reads the running Caprock over
   `127.0.0.1`. Nothing else on your computer can reach it.

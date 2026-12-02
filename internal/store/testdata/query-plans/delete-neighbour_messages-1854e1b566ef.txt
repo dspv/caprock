@@ -1,0 +1,7 @@
+-- callers: store.PruneNeighbourMessages
+DELETE FROM neighbour_messages WHERE ts < ? OR (NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = from_session AND s.status != 'ended') AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = to_session AND s.status != 'ended'))
+    SCAN neighbour_messages
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+        SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

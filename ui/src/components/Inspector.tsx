@@ -25,6 +25,7 @@ import { firstChangedLine, joinPath, preferredName } from '@/lib/editors'
 import { sessionPlace, type Project } from '@/lib/projects'
 import { agentName } from './Projects'
 import { PermissionPrompt } from './PermissionPrompt'
+import { NeighboursLine } from './NeighboursLine'
 import { StatusDot } from './ProjectRow'
 import { SubscriptionTag } from './SubscriptionPicker'
 import { branchLabel } from '@/lib/sessionLabels'
@@ -180,6 +181,8 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
                 <button type="button" onClick={onCompare} className="text-accent underline-offset-2 hover:underline">Compare</button>
               </p>
             )}
+            {/* The other live sessions in this checkout, on any subscription (ADR-123). */}
+            {!chat && <NeighboursLine s={s} />}
             {showPrompt && <PermissionPrompt sessionId={sessionId} />}
           </>}
           hasPermission={hasPermission}

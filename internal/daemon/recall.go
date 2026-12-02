@@ -186,7 +186,11 @@ func (d *Daemon) recallOn() bool {
 // promptRecall answers a main-thread UserPromptSubmit. An empty reply means
 // "say nothing": the prompt goes exactly as typed.
 func (d *Daemon) promptRecall(ctx context.Context, p hookd.Payload) []byte {
-	text := d.recallText(ctx, p)
+	// The neighbours' part (ADR-123) runs beside recall, each on its own
+	// deadline, so the two together stay inside the shim's budget.
+	near := make(chan string, 1)
+	go func() { near <- d.neighbourPrompt(ctx, p) }()
+	text := joinContext(d.recallText(ctx, p), <-near)
 	if text == "" {
 		return nil
 	}

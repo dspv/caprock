@@ -315,6 +315,12 @@ type Handler struct {
 	// as typed. The shim waits for it on a short budget, so it must answer
 	// fast or not at all.
 	Recall func(ctx context.Context, p Payload) []byte
+	// Tool answers PreToolUse and PostToolUse, of the main thread and of
+	// subagents (agentID names one): what other sessions in the same
+	// checkout need this one to know now (ADR-123). nil or empty ⇒ 204. The
+	// shim waits for it on the fire-and-forget budget it always waited, so
+	// it must answer fast or not at all.
+	Tool func(ctx context.Context, p Payload, agentID string) []byte
 	// Observe sees every payload that names a session, PermissionRequest
 	// included, before it is recorded. It may write to the database — a new
 	// permission prompt is stored before the hook is answered, so a crash
@@ -339,8 +345,9 @@ func (h *Handler) afterMain(ev *event.Event, continued bool) {
 
 // ServeHTTP implements the contract: bearer-token gated, 204 on success,
 // 401 on bad token, 400 on unparsable body, 200 with a JSON body only for
-// Stop decisions (Phase 2), a SessionStart handoff and a UserPromptSubmit
-// recall. Unknown events return 204 (ignored, logged).
+// Stop decisions (Phase 2), a SessionStart handoff, a UserPromptSubmit
+// recall and a tool call's neighbours' note (ADR-123). Unknown events
+// return 204 (ignored, logged).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log := h.Log
 	if log == nil {
@@ -444,6 +451,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var p Payload
 		_ = json.Unmarshal(body, &p)
 		if reply := h.Recall(r.Context(), p); len(reply) > 0 {
+			h.afterMain(ev, false)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(reply)
+			return
+		}
+	}
+	if (ev.Kind == event.KindToolPre || ev.Kind == event.KindToolPost) && h.Tool != nil {
+		var p Payload
+		_ = json.Unmarshal(body, &p)
+		if reply := h.Tool(r.Context(), p, ev.AgentID); len(reply) > 0 {
 			h.afterMain(ev, false)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)

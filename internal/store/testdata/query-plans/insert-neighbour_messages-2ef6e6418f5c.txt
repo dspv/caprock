@@ -1,0 +1,2 @@
+-- callers: store.AddNeighbourMessage
+INSERT INTO neighbour_messages (ts, checkout, from_session, to_session, text) VALUES (?, ?, ?, ?, ?)

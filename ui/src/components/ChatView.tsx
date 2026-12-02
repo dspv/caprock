@@ -17,7 +17,9 @@
  * - **Bottom-anchored.** A conversation shorter than the view sits at its
  *   bottom, next to the field, as in a messenger.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { PipelineHostContext } from '@/lib/pipelineHost'
+import { mayHaveNeighbours, neighbourRows, useNeighbours, withNeighbourRows } from '@/lib/neighbours'
 import { api, errText, type Event, type QueueView } from '@/lib/api'
 import { downscalePhoto } from '@/lib/downscale'
 import { attachRefusal, droppedItems, videoParts } from '@/lib/attach'
@@ -373,6 +375,16 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   const [permission] = usePermission(sessionId)
   const start = startKey ? indexFrom(messages, startKey) : Math.max(0, messages.length - CHAT_WINDOW)
   const shown = messages.slice(start)
+  // What other sessions in this checkout told this one, and what it told
+  // them (ADR-123, lib/neighbours): quiet rows where they happened. Asked
+  // only when another live session could share the folder (where the app's
+  // session list is at hand; elsewhere while the session runs), at the slow
+  // pace.
+  const host = useContext(PipelineHostContext)
+  const nearGate = host.sessions ? mayHaveNeighbours(host.sessions.find((x) => x.session_id === sessionId), host.sessions) : !ended
+  const near = useNeighbours(sessionId, nearGate, !ended)
+  const nearRows = useMemo(() => neighbourRows(near?.messages), [near])
+  const shownWithNeighbours = useMemo(() => withNeighbourRows(shown, nearRows, start === 0 && exhausted), [shown, nearRows, start, exhausted])
   // A question the agent asks with options (AskUserQuestion) still open: the
   // daemon draws no card for it (its answers are not Yes and No), so the
   // chat says what is asked and where it is answered.
@@ -801,7 +813,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div role="status" aria-label="Loading the conversation" data-chat-loading><ChatSkeleton /></div>
           )}
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
-          {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
+          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
@@ -908,6 +920,7 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
         {origin && <div className="mt-0.5 text-[11px] text-fg-faint" data-msg-origin>{origin}</div>}
         {m.via === 'telegram' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
         {m.via === 'auto_resume' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="auto_resume">sent by Caprock after an API error</div>}
+        {m.via === 'neighbour' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour">from another session in this repository</div>}
       </div>
     )
   }
@@ -924,10 +937,41 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
       </div>
     )
   }
+  if (m.kind === 'notice' && m.neighbour) return <NeighbourLine m={m} />
   if (m.kind === 'notice') return <NoticeLine m={m} />
   // On a phone, as in the app's Chat view: each call in plain words, in the text's face.
   return <ToolLine m={m} plain={plain || phone} />
-}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode)
+}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode && a.m.neighbour?.waiting === b.m.neighbour?.waiting)
+
+/**
+ * A message between this session and another in the same checkout (ADR-123):
+ * one quiet system line, "From Fix login: …" or "To Fix login: …", the whole
+ * message behind it. A sent one the other has not been given yet says so.
+ */
+export function NeighbourLine({ m }: { m: ChatMessage }) {
+  const [open, setOpen] = useState(false)
+  const n = m.neighbour!
+  const long = (m.raw ?? '').trim() !== m.text
+  const head = n.dir === 'received' ? `From ${n.name}` : `To ${n.name}`
+  return (
+    <div data-msg-id={m.id} data-neighbour-msg={n.dir} className="py-0.5">
+      <button
+        type="button"
+        aria-expanded={long ? open : undefined}
+        onClick={() => long && setOpen((v) => !v)}
+        title={`${n.dir === 'received' ? 'A message from another session in this repository, through Caprock' : 'A message this session left for another in this repository'} · ${m.ts}`}
+        className="flex w-full min-w-0 items-baseline gap-1.5 rounded-[6px] border-l-2 border-accent/50 px-2 py-1 max-sm:min-h-11 text-left text-[12px] text-fg-muted hover:bg-panel-2"
+      >
+        <span className="shrink-0 font-medium text-fg">{head}:</span>{' '}
+        <span className="min-w-0 flex-1 truncate">{m.text}</span>
+        {n.waiting && <>{' '}<span className="shrink-0 text-[11px] text-fg-faint" data-neighbour-waiting>waiting for its next step</span></>}
+      </button>
+      {open && (
+        <p className="ml-3 whitespace-pre-wrap border-l border-border pl-2.5 text-[12px] text-fg-muted [overflow-wrap:anywhere]">{m.raw}</p>
+      )}
+    </div>
+  )
+}
 
 /** What Claude Code told itself (a background task done, a reminder): one quiet line, the text behind it. */
 function NoticeLine({ m }: { m: ChatMessage }) {

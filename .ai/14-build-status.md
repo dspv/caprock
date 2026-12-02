@@ -79,6 +79,28 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-03 — unreleased: sessions in one repository see and message each other across subscriptions (ADR-123)
+
+Claude Code's own peer messaging stops at its config directory, and each
+subscription is its own. Now every live session in a checkout is told, at
+SessionStart and at a prompt whose neighbours changed, who else works there
+(name, agent, subscription, branch, latest typed prompt, files edited in 30
+minutes; at most 1,500 bytes, 583 for one neighbour in the tests); a write to
+a file a neighbour edited in the last 10 minutes brings one warning at
+PreToolUse; the MCP server gains `neighbours`, `tell_session` and `inbox`,
+messages handed over once at the recipient's next prompt or main-thread
+PostToolUse, or typed in through the queue when Caprock started it and it
+sits at its prompt (`internal/daemon/neighbours.go`, migration 0108). The
+shim prints a tool hook's JSON answer on the budget it already had. The
+inspector names a session's neighbours; the chat shows each message as a
+quiet line; Settings → *Sessions in one repository*. Tested in go test
+(two subscriptions in one repository, dedupe by hash, delivery once at a
+prompt and after a tool call and never to a subagent, wake only of a session
+Caprock started, warning throttle, switch off, expiry), vitest and one
+Playwright spec over the stand's daemon with hook-only sessions. **Open: the
+PreToolUse and PostToolUse replies are not yet checked against a real
+`claude`** — one session told by another, then ask it to quote the message.
+
 ### 2026-12-03 — 0.212.0: Plan limits says what is left, moves that keep the session's mode and ask before stopping work, a phone that says why
 
 A minor release. The inspector's Plan limits shows the tighter window's

@@ -515,3 +515,36 @@ func TestPromptRecallReply(t *testing.T) {
 		t.Fatalf("stored %d events, %v", len(evs), err)
 	}
 }
+
+// A tool call is answered with what Tool returns (ADR-123) — main thread or
+// subagent, Tool is told which — and stored as without it; nothing to say
+// is the usual 204.
+func TestToolReply(t *testing.T) {
+	h, st := newHandler(t)
+	reply := []byte(`{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"from a neighbour"}}`)
+	var seen []string
+	h.Tool = func(_ context.Context, p Payload, agentID string) []byte {
+		seen = append(seen, p.HookEventName+"/"+agentID)
+		if p.HookEventName == "PostToolUse" && agentID == "" {
+			return reply
+		}
+		return nil
+	}
+	rr := post(h, "secret", []byte(`{"session_id":"s-t","hook_event_name":"PostToolUse","tool_name":"Bash","tool_use_id":"u1","tool_input":{}}`))
+	if rr.Code != http.StatusOK || !bytes.Equal(rr.Body.Bytes(), reply) {
+		t.Fatalf("tool reply: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := post(h, "secret", []byte(`{"session_id":"s-t","hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"u2","tool_input":{}}`)); rr.Code != http.StatusNoContent {
+		t.Fatalf("nothing to say: %d", rr.Code)
+	}
+	if rr := post(h, "secret", []byte(`{"session_id":"s-t","agent_id":"a1","hook_event_name":"PostToolUse","tool_name":"Bash","tool_use_id":"u3","tool_input":{}}`)); rr.Code != http.StatusNoContent {
+		t.Fatalf("subagent: %d", rr.Code)
+	}
+	if strings.Join(seen, ",") != "PostToolUse/,PreToolUse/,PostToolUse/a1" {
+		t.Errorf("Tool saw %v", seen)
+	}
+	evs, err := store.ListEvents(context.Background(), st.DB(), "s-t", 0, 0)
+	if err != nil || len(evs) != 3 {
+		t.Fatalf("stored %d events, %v", len(evs), err)
+	}
+}

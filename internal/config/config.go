@@ -243,6 +243,10 @@ type Config struct {
 	// later, then five, then fifteen, three times at most (ADR-105). On
 	// unless switched off.
 	ResumeAfterAPIError *bool `json:"resume_after_api_error,omitempty"`
+	// Neighbours lets live sessions in one checkout see each other and
+	// leave each other messages through Caprock, whatever subscription or
+	// config directory each runs on (ADR-123). On unless switched off.
+	Neighbours *bool `json:"neighbours,omitempty"`
 	// CustomAgents are coding agents the user added by command (ADR-046), a
 	// paid feature: kept whatever the licence says, offered and started only
 	// while it is active. Edited through PUT /v1/agents/custom, which
@@ -767,6 +771,12 @@ func (c Config) AlertDoneOn() bool {
 // switched off.
 func (c Config) ResumeAfterAPIErrorOn() bool {
 	return c.ResumeAfterAPIError == nil || *c.ResumeAfterAPIError
+}
+
+// NeighboursOn reports whether sessions in one checkout are told about each
+// other and may message each other (ADR-123). On unless switched off.
+func (c Config) NeighboursOn() bool {
+	return c.Neighbours == nil || *c.Neighbours
 }
 
 // NotifyApprovalOn reports whether a session that needs you raises an OS

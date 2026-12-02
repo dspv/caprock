@@ -394,6 +394,34 @@ func (q *msgQueue) SendVia(ctx context.Context, id, text, via string) (api.SendR
 	return q.sendLocked(ctx, id, text, via, v)
 }
 
+// WakeIdle types text into a session Caprock started only when it sits at
+// its prompt with nothing queued, and says whether it did — a neighbour's
+// message (ADR-123) to a session that would otherwise not run a hook until
+// the person types. A session at work, at a dialog, or not Caprock's
+// (rule 7) is left alone: false, nil. An agent whose turns Caprock cannot
+// read (not Claude Code) is typed into at once, as the chat field does.
+func (q *msgQueue) WakeIdle(ctx context.Context, id, text, via string) (bool, error) {
+	id = q.resolve(id)
+	unlock := q.lock(id)
+	defer unlock()
+	a, ok := q.owned(id)
+	if !ok {
+		return false, nil
+	}
+	v, err := q.view(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	if v.Waiting != "" || len(v.Messages) > 0 {
+		return false, nil
+	}
+	res, err := q.sendLocked(ctx, id, text, via, v)
+	if err != nil {
+		return false, err
+	}
+	return res.Sent, nil
+}
+
 // sendLocked types text in when nothing waits in v, or queues it. Caller
 // holds the session's lock and read v under it.
 func (q *msgQueue) sendLocked(ctx context.Context, id, text, via string, v api.QueueView) (api.SendResult, error) {

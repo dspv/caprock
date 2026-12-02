@@ -39,6 +39,8 @@ export interface ChatMessage {
   raw?: string
   /** Where a user message came from: 'telegram' for a forward to the paired bot (ADR-081). */
   via?: string
+  /** A message another session in the checkout sent this one, or this one sent it (ADR-123, lib/neighbours). */
+  neighbour?: { dir: 'sent' | 'received'; name: string; waiting: boolean }
 }
 
 const msCache = new Map<string, number>()
