@@ -69,11 +69,11 @@ describe('the release plan', () => {
     expect(since.textContent).not.toContain('median')
     expect(since).toHaveAttribute('title', expect.stringContaining('usually come 2h 40m apart'))
     const rows = [...document.querySelectorAll<HTMLElement>('[data-release-row]')]
-    expect(rows.map((r) => r.getAttribute('data-release-row'))).toEqual(['630', '631', '633', expect.stringMatching(/^s:/)])
+    expect(rows.map((r) => r.getAttribute('data-release-row'))).toEqual(['631', '633', '630', expect.stringMatching(/^s:/)])
     for (const r of rows) {
       expect([...r.querySelectorAll('[data-step]')].map((e) => e.getAttribute('data-step'))).toEqual(['agent', 'PR', 'CI', 'merged'])
     }
-    const merged = rows[0]!
+    const merged = rows[2]!
     // Owner, 2026-10-20, translated: the final status should be merged — a
     // merge fills the bar, and its hover says it is not released yet.
     expect(merged.querySelectorAll('[data-step-state="done"]')).toHaveLength(4)
@@ -81,7 +81,7 @@ describe('the release plan', () => {
     expect(merged.querySelector('[data-step="merged"]')).toHaveAttribute('title', 'Merged: done — not released yet, it ships with the next release (v0.118.0)\nAgent → PR → CI → Merged')
     expect(within(merged).getByText('merged')).toBeInTheDocument()
     // The landing label is the word, and its step is red.
-    const red = rows[1]!
+    const red = rows[0]!
     expect(red.querySelector('[data-release-word]')).toHaveTextContent('landing: CI red')
     expect(red.querySelector('[data-step="CI"]')).toHaveAttribute('data-step-state', 'red')
     expect(red.querySelector('[data-step="CI"]')).toHaveAttribute('title', 'CI: failed — landing: CI red\nAgent → PR → CI → Merged')
@@ -166,7 +166,7 @@ describe('the release plan', () => {
     expect(document.querySelector('[data-line-part]')).toBeNull()
     expect(document.querySelector('[data-release-since]')!.textContent).toMatch(/^·last v0\.117\.4 2h ago$/)
     const heads = [...document.querySelectorAll('[data-release-section]')].map((e) => e.textContent)
-    expect(heads).toEqual(['Shipping (1 merged, not released)', 'Open PRs (2)', 'Agents working (1)'])
+    expect(heads).toEqual(['Open PRs (2)', 'Shipping (1 merged, not released)', 'Agents working (1)'])
     const row = (n: number | string) => document.querySelector<HTMLElement>(`[data-release-row="${n}"]`)!
     // The merged one: plain words, its age since the merge.
     expect(row(630).querySelector('[data-release-meta]')).toHaveTextContent(/^merged · not released·50m$/)
@@ -320,12 +320,12 @@ describe('where it is drawn', () => {
     const { unmount } = render(<WorkView work={withKinds()} stats={new Map([['/w/caprock', statsFixture()]])} now={NOW} passed={0} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Release' }))
     const sections = () => [...document.querySelectorAll('[data-release-plan="caprock"] [data-release-section]')].map((e) => e.firstChild?.textContent)
-    expect(sections()).toEqual(['In this release · 1 merged', 'Pull requests · 2 open', 'Agents working now · 1'])
+    expect(sections()).toEqual(['Pull requests · 2 open', 'In this release · 1 merged', 'Agents working now · 1'])
     expect(document.querySelector('[data-release-entries]')).toBeNull()
     unmount()
     render(<ReleasePlan plan={plan()} phone />)
     expect(document.querySelector('[data-release-phone]')).not.toBeNull()
-    expect(sections()).toEqual(['In this release · 1 merged', 'Pull requests · 2 open', 'Agents working now · 1'])
+    expect(sections()).toEqual(['Pull requests · 2 open', 'In this release · 1 merged', 'Agents working now · 1'])
     expect(document.querySelector('[data-release-via]')).toBeNull()
     // The stage dots are the right panel's alone.
     expect(document.querySelector('[data-release-strip]')).toBeNull()

@@ -494,7 +494,7 @@ test('the unfolded Release section keeps its stepper on one row and inside the e
         [rel('v0.182.4', 86_400_000, 23)]) },
     // Owner, 2026-11-25: one number, the heading's, with the longest words
     // it says, two pull requests by number.
-    { name: 'waits-two', words: /\S/, head: 'Next release 0.183.0', why: 'minor · waits for #1072, #1080',
+    { name: 'waits-two', words: /\S/, head: 'Next release 0.183.0', why: 'minor · waits for #1080, #1072',
       stats: statsOf([pr(1072, 'feat(app): a feature queued for the release', 'open'), pr(1080, 'fix(ui): a fix queued beside it', 'open')],
         [{ ...card(1072, 'open', 'running'), os }, { ...card(1080, 'ready', 'pass'), os }], [rel('v0.182.4', 86_400_000, 23)]) },
   ]
