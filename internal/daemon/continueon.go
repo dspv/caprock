@@ -193,13 +193,11 @@ func (d *Daemon) continueTarget(target string) (targetKind, string, error) {
 // ordinary mode, "default", has no --permission-mode word, so it is ""
 // (the flag left off), never the spawn preference: a session that asked
 // before the move asks after it. The spawn preference applies only when the
-// session never reported a mode.
+// session never reported a mode. The rule is agents.ContinueMode, shared with
+// a resume and a relay (internal/api/resume.go).
 func (d *Daemon) carriedMode(ctx context.Context, id string) string {
 	reported, _ := store.LastPermissionMode(ctx, d.store.DB(), id)
-	if reported == "" {
-		return d.config().SpawnPermissionMode
-	}
-	return agents.CarriedMode(reported)
+	return agents.ContinueMode(reported, d.config().SpawnPermissionMode)
 }
 
 // ownClaudeDir is the user's own Claude Code configuration directory: the

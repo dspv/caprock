@@ -32,8 +32,9 @@ type ResumeInfo struct {
 	Command string `json:"command,omitempty"`
 	// PermissionMode is the mode continuing it here starts in, when the
 	// request names none (continueMode): the one the session was last running
-	// in, else the spawn preference. Absent when neither says one, and when it
-	// cannot be continued here. Shown beside the button, so a session that
+	// in, the spawn preference only when it never reported one. Absent when
+	// that is Claude Code's default (no flag), when neither says one, and when
+	// it cannot be continued here. Shown beside the button, so a session that
 	// never asks is never continued by surprise — and one that always asked
 	// does not come back asking for nothing.
 	PermissionMode string `json:"permission_mode,omitempty"`
@@ -50,21 +51,22 @@ func (s *Server) resumeInfo(ctx context.Context, sess store.Session) *ResumeInfo
 }
 
 // continueMode is the permission mode a session is carried on in when the
-// request does not name one: the mode its own hooks last reported — so a
-// session run with permissions skipped is continued with them skipped, and
-// one in plan mode stays in plan mode — else the spawn preference, else ""
-// (the agent's own default). Used for a resume and for a relay alike.
+// request does not name one: exactly the mode its own hooks last reported —
+// so a session run with permissions skipped is continued with them skipped,
+// one in plan mode stays in plan mode, and one in Claude Code's "default"
+// starts with no flag and still asks — and the spawn preference only when the
+// session never reported a mode (agents.ContinueMode, the rule continue-on
+// uses too; ADR-090 amended 2026-12-02). Used for a resume and for a relay
+// alike; with no source session it is the spawn preference.
 func (s *Server) continueMode(ctx context.Context, sessionID string) string {
-	if sessionID != "" {
-		reported, err := store.LastPermissionMode(ctx, s.d.Store.DB(), sessionID)
-		if err != nil {
-			s.d.Log.Warn("could not read the session's permission mode", "component", "api", "session", sessionID, "err", err)
-		}
-		if m := agents.CarriedMode(reported); m != "" {
-			return m
-		}
+	if sessionID == "" {
+		return s.spawnMode()
 	}
-	return s.spawnMode()
+	reported, err := store.LastPermissionMode(ctx, s.d.Store.DB(), sessionID)
+	if err != nil {
+		s.d.Log.Warn("could not read the session's permission mode", "component", "api", "session", sessionID, "err", err)
+	}
+	return agents.ContinueMode(reported, s.spawnMode())
 }
 
 // spawnMode is the stated preference for new sessions, or "".

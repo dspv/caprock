@@ -28,3 +28,16 @@ func CarriedMode(reported string) string {
 	}
 	return ""
 }
+
+// ContinueMode is the mode a session is carried on in — a resume, a relay, a
+// move to another subscription — when the request names none: exactly the
+// one its hooks last reported (CarriedMode, so "default" is "", the flag left
+// off: a session that asked before asks after), and the spawn preference only
+// when the session never reported a mode (ADR-090 amended 2026-12-02). One
+// rule for every way a session is continued.
+func ContinueMode(reported, spawn string) string {
+	if reported == "" {
+		return spawn
+	}
+	return CarriedMode(reported)
+}
