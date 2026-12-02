@@ -259,7 +259,7 @@ const BRANCHES_FOLD = 'release-branches-shown'
 
 /**
  * The right panel's rows (owner, 2026-10-19): sections in capitals with
- * their counts — *Shipping*, *Open PRs*, *Branches without a PR*, *Agents
+ * their counts — *Open PRs*, *Shipping*, *Branches without a PR*, *Agents
  * working* — each row its title over the full width, two lines at most, and
  * one muted line under it: the state in plain words, what else is said (the
  * branches a batch PR carries, what an agent does) and the age. A blocked

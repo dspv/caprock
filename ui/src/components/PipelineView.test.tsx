@@ -93,7 +93,7 @@ describe('the Pipeline page', () => {
     // Flow first, then the plan, then the list.
     const flow = document.querySelector('[data-stat="flight"]')!
     expect(flow.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect([...panel.querySelectorAll('[data-release-row]')].map((e) => e.getAttribute('data-release-row'))).toEqual(['21', '22'])
+    expect([...panel.querySelectorAll('[data-release-row]')].map((e) => e.getAttribute('data-release-row'))).toEqual(['22', '21'])
     expect(panel.querySelector('[data-release-row="21"] [data-release-word]')).toHaveTextContent('CI red')
     // A row opens its pull request beside the list.
     fireEvent.click(within(panel).getByRole('button', { name: /#22/ }))

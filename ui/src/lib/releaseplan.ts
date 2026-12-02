@@ -42,7 +42,7 @@
  *   known (the right panel), its repository's pushed branches with no pull
  *   request (`branchRows`) and the session's working subagents
  *   (`subagentRows`). The rows stand in sections, each with a count:
- *   *In this release · 2 merged*, *Pull requests · 1 open*, *Branches
+ *   *Pull requests · 1 open*, *In this release · 2 merged*, *Branches
  *   pushed, no PR yet · 3*, *Agents working now · 6* (`planSections`), each
  *   with a one-line hint.
  */
@@ -150,9 +150,9 @@ export interface RowContext {
   flow?: Pick<BoardFlow, 'ci_median_ms' | 'days' | 'release_lag_median_ms' | 'release_lag_count'>
 }
 
-/** The sections a plan's rows stand in, in this order. */
+/** The sections a plan's rows stand in, in this order: what is happening now (open pull requests) above what is done and waits for the tag (owner, 2026-12-02). */
 export type RowSection = 'merged' | 'pr' | 'branch' | 'agent'
-export const SECTION_ORDER: readonly RowSection[] = ['merged', 'pr', 'branch', 'agent']
+export const SECTION_ORDER: readonly RowSection[] = ['pr', 'merged', 'branch', 'agent']
 
 /** How many pushed branches the plan lists, newest first. */
 export const BRANCHES_LISTED = 15
@@ -529,9 +529,25 @@ export function rowOf(it: WorkItem, labels?: BranchPR['labels'], ctx: RowContext
 const mergedAt = (it: WorkItem) => it.pr?.merged_at ?? 0
 
 /**
- * One repository's rows: the next release's — merged since the last tag,
- * open pull requests, agents with no pull request — furthest along first,
- * and later's drafts and idle agents. Released, closed, tasks and queued
+ * When a row's work happened, for newest first: a merge's time, else when the
+ * pull request was opened (an agent row: its first session).
+ */
+const happenedAt = (it: WorkItem) => (it.stage === 'merged' ? mergedAt(it) : (it.pr?.created_at ?? it.startedAt ?? 0))
+
+/**
+ * Newest first (owner, 2026-12-02, translated: "first I see the old ones,
+ * then the new ones below — it breaks the logic"): open pull requests by
+ * when they were opened, merged ones by when they merged, the number
+ * breaking a tie.
+ */
+export function newestFirst(a: WorkItem, b: WorkItem): number {
+  return happenedAt(b) - happenedAt(a) || (b.pr?.number ?? 0) - (a.pr?.number ?? 0)
+}
+
+/**
+ * One repository's rows: the next release's — open pull requests, merged
+ * since the last tag, agents with no pull request — each newest first, and
+ * later's drafts and idle agents. Released, closed, tasks and queued
  * messages are not the release's.
  */
 export function planRows(items: readonly WorkItem[], idle: readonly WorkItem[], root: string, lastTagAt: number | undefined, prs: readonly BranchPR[] = [], ctx: RowContext = {}, ships?: ShipsBy): { rows: PlanRow[]; later: PlanGroup[]; merged: number } {
@@ -551,7 +567,7 @@ export function planRows(items: readonly WorkItem[], idle: readonly WorkItem[], 
     if (it.word === 'draft') drafts.push(it)
     else next.push(it)
   }
-  next.sort((a, b) => b.fill - a.fill || (a.stage === 'merged' ? mergedAt(a) - mergedAt(b) : (a.pr?.number ?? Infinity) - (b.pr?.number ?? Infinity)))
+  next.sort(newestFirst)
   const later: PlanGroup[] = []
   if (done.length) {
     const recent = [...done].sort((a, b) => mergedAt(b) - mergedAt(a)).slice(0, MERGED_RECENT)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PlanRow } from './releaseplan'
 import type { Subagent, WorkRepo } from './api'
 import type { SessionBranch, SessionBranches } from './branches'
-import { ageText, BLOCKS, carriedBranches, BRANCHES_LISTED, BRANCHES_SHOWN, branchRows, bumpOf, landingOf, mergedEntries, nextVersion, onMaster, osDots, osSquares, parseVersion, pickSession, planEmpty, planForRepo, planSections, releaseLine, releasePlan, rowOf, shownRows, sinceLine, subagentRows } from './releaseplan'
+import { ageText, BLOCKS, carriedBranches, BRANCHES_LISTED, BRANCHES_SHOWN, branchRows, bumpOf, landingOf, mergedEntries, newestFirst, nextVersion, onMaster, osDots, osSquares, parseVersion, pickSession, planEmpty, planForRepo, planSections, releaseLine, releasePlan, rowOf, shownRows, sinceLine, subagentRows } from './releaseplan'
 import type { BoardCard } from './prboard'
 import { buildWork, type WorkItem } from './work'
 import { NOW, session, statsFixture, workFixture } from './work.fixture'
@@ -176,8 +176,9 @@ describe('one repository’s plan', () => {
     expect(nums).toContain(630)
     expect(nums).not.toContain(629)
     expect(nums).not.toContain(625)
-    // Furthest along first: merged, then the ready and running ones, then the agent with no PR.
-    expect(plan.rows[0]).toMatchObject({ number: 630, word: 'merged', filled: 8 })
+    // Newest first: the open pull requests, then the merged, then the agent with no PR.
+    expect(plan.rows.filter((r) => r.number).map((r) => r.number)).toEqual([631, 633, 630])
+    expect(plan.rows.find((r) => r.number === 630)).toMatchObject({ word: 'merged', filled: 8 })
     expect(plan.rows.find((r) => r.number === 633)?.word).toBe('landing: queued')
     expect(plan.rows.at(-1)).toMatchObject({ stage: 'agent', filled: 2, word: 'no PR yet', session: { id: 's2', owned: false } })
     expect(plan.later.map((g) => g.key)).toEqual(['drafts', 'idle'])
@@ -191,10 +192,22 @@ describe('one repository’s plan', () => {
     expect(site.rows.every((r) => r.number === undefined)).toBe(true)
   })
 
+  // Owner, 2026-12-02, translated: "first I see the old ones, then the new ones below — it breaks the logic".
+  it('orders newest first: open by when opened, merged by when merged, the number breaking a tie', () => {
+    const it_ = (n: number, p: Partial<WorkItem>): WorkItem => ({
+      key: `pr:${n}`, kind: 'pr', title: 't', sessions: [], stage: 'ci', fill: 3, red: false, running: false, word: 'CI running', lane: 'review', group: 'review', needsYou: false, working: false, pr: { number: n, url: 'u' }, ...p,
+    })
+    const merged = (n: number, at: number) => it_(n, { stage: 'merged', fill: 4, word: 'merged', pr: { number: n, url: 'u', merged_at: at } })
+    const open = (n: number, at: number) => it_(n, { pr: { number: n, url: 'u', created_at: at } })
+    const items = [merged(1231, NOW - 90 * MIN), merged(1232, NOW - 60 * MIN), merged(1233, NOW - 30 * MIN), merged(1235, NOW - 30 * MIN), open(1236, NOW - 20 * MIN), open(1234, NOW - 5 * MIN)]
+    expect([...items].sort(newestFirst).filter((i) => i.stage === 'merged').map((i) => i.pr?.number)).toEqual([1235, 1233, 1232, 1231])
+    expect([...items].sort(newestFirst).filter((i) => i.stage !== 'merged').map((i) => i.pr?.number)).toEqual([1234, 1236])
+  })
+
   it('builds from one Pipeline answer alone, with no version and no agents, when the Work answer is not read', () => {
     const plan = planForRepo(undefined, '/w/caprock', statsFixture(), NOW)
     expect(plan.next).toBeUndefined()
-    expect(plan.rows.map((r) => r.number)).toEqual([629, 630, 631, 633])
+    expect(plan.rows.map((r) => r.number)).toEqual([631, 633, 630, 629])
     expect(plan.rows.every((r) => r.stage !== 'agent')).toBe(true)
   })
 
@@ -254,12 +267,12 @@ describe('what else heads into the release', () => {
     expect(rows[0]).toMatchObject({ word: 'asking', warn: true, running: false })
   })
 
-  it('stands the rows in sections, each with its count: merged, open pull requests, branches, agents', () => {
+  it('stands the rows in sections, each with its count: open pull requests, merged, branches, agents', () => {
     const now = NOW
     const subs = { working: [{ agent_id: 'x', description: 'Batch', tool_calls: 1, started_at: now - MIN, last_at: now, running: true, asking: false }], finished: 0 }
     const p = planForRepo(workFixture(), '/w/caprock', statsFixture(), now, { branches: answer([br('feat/z', {})]), subagents: subs })
     const secs = planSections(p.rows)
-    expect(secs.map((s) => s.label)).toEqual(['In this release · 1 merged', 'Pull requests · 2 open', 'Branches pushed, no PR yet · 1', 'Agents working now · 2'])
+    expect(secs.map((s) => s.label)).toEqual(['Pull requests · 2 open', 'In this release · 1 merged', 'Branches pushed, no PR yet · 1', 'Agents working now · 2'])
     expect(p.rows.map((r) => r.section)).toEqual(secs.flatMap((s) => s.rows.map((r) => r.section)))
   })
 })
