@@ -79,6 +79,21 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-02 — 0.211.0: a colour per subscription, Plan limits led by the session's own, faster phone switching
+
+A minor release. Each subscription has its own colour: a stripe on sidebar
+session rows when more than one is in use, a dot wherever it is named. The
+inspector's Plan limits leads with the session's own subscription and a plan
+button (Pro to Team Premium, saved as Settings → Plan saves it), the others
+on one quiet line, nothing growing on hover. The move menu lists sign-ins by
+provider with each agent's icon, under a visible outlined button. On the
+phone a session opens in one round trip (a light `?light=1` detail beside the
+chat page), reopens from kept chats with none, and the top of Continue is
+prefetched; the *Needs you* card names a session as its Continue row does.
+`caprock team join` names `--ca-file` when a server's certificate is not
+trusted. Two flaky tests (talks notice, rollup backfill on a busy BEGIN)
+fixed at the cause.
+
 ### 2026-12-02 — 0.210.0: Team plan seats, the plan Claude Code reports, a right-panel layout per session
 
 A minor release. The plan picker has the Team plan's two seats, Team
