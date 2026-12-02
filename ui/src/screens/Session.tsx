@@ -33,6 +33,7 @@ import { useFrameBatch } from '@/lib/framebatch'
 import { setDraft } from '@/lib/draft'
 import { RemoveSession } from '@/components/RemoveSession'
 import { ChatView } from '@/components/ChatView'
+import { startChatLoad } from '@/lib/chatLoad'
 import { toolLine } from '@/lib/chat'
 import { promptPlain } from '@/lib/chatActivity'
 import { isAppMode } from '@/lib/appmode'
@@ -78,12 +79,6 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
   // (owner report, 2026-10-04: typing lagged). The header there needs the
   // status and the cost, which a slow poll keeps close enough.
   const typing = tab === 'terminal'
-  const detail = useApi(() => api.session(id), [id], {
-    live: !typing,
-    intervalMs: typing ? 30_000 : 5000,
-    cache: `session:${id}`,
-    cacheTrim: (d) => ({ ...(d as SessionDetail), events: [], files: [] }),
-  })
   // 'diff' and 'files' were separate tabs answering one question between them
   // — what did this session change — so a reader had to visit both and hold
   // the two lists in their head. Old links keep working.
@@ -102,13 +97,31 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
       : (tab === 'terminal' && !reader) || tab === 'notes' || tab === 'chat' || tab === 'timeline'
         ? tab
         : narrowScreen() || app ? 'chat' : 'timeline'
+  // On a phone the chat is the screen, its field at the bottom as in a
+  // messenger, above the keyboard when that is up (lib/phone).
+  const phone = useNarrowScreen()
+  // A phone asks for the header alone (`light`) on every view but Timeline
+  // and Changes, the two that read the detail's events and files: through the
+  // relay the events were most of the bytes, and the chat reads its own.
+  const light = phone && active !== 'timeline' && active !== 'changes'
+  const detail = useApi(() => api.session(id, { light }), [id, light], {
+    live: !typing,
+    intervalMs: typing ? 30_000 : 5000,
+    cache: `session:${id}`,
+    cacheTrim: (d) => ({ ...(d as SessionDetail), events: [], files: [] }),
+    // Shown under one key either way (events and files are never kept), asked under two.
+    share: light ? `session-light:${id}` : `session:${id}`,
+  })
+  // The chat's first page is asked with the header, not after it: on a
+  // phone each is a round trip through the relay, and one after the other
+  // was two before a message showed. Only while the chat is not drawn yet —
+  // once it is, it asks itself (lib/chatLoad).
+  const chatWaits = phone && active === 'chat' && !detail.data
+  useEffect(() => { if (chatWaits) startChatLoad(id) }, [chatWaits, id])
   // Seconds while the session is fresh, else a slower clock (lib/useNow).
   const now = useNowFor(detail.data?.last_event_at)
   // The plan this session is set against: its account's own, else the main one.
   const { plan } = useSessionPlan(detail.data?.agent, detail.data?.subscription)
-  // On a phone the chat is the screen, its field at the bottom as in a
-  // messenger, above the keyboard when that is up (lib/phone).
-  const phone = useNarrowScreen()
   const fillChat = useFillViewport<HTMLDivElement>(phone && active === 'chat', 8, isNativeApp())
   // Over the chat the phone's bar is drawn on top of the conversation and
   // slides away while the reader scrolls down (components/PhoneSessionBar).
@@ -431,6 +444,7 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
             background={bgLabel}
             className={phone ? 'h-[70dvh]' : 'h-[70dvh] min-h-[360px]'}
             phone={phone}
+            remember={phone}
             boxRef={fillChat}
             scrollRef={overlay ? setScroller : undefined}
             topInset={overlay ? PHONE_BAR_PX : 0}

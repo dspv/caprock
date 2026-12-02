@@ -16,6 +16,7 @@
  *   the current machine's; switching machines swaps it and reloads.
  */
 import { Channel, ChannelSocket, channelFetch, type Machine } from './transport'
+import { clearChats } from '@/lib/chatCache'
 
 const MACHINES_KEY = 'caprock.remote.machines'
 const CURRENT_KEY = 'caprock.remote.current'
@@ -193,19 +194,23 @@ export function abandonPairing(): boolean {
   return true
 }
 
-/** Makes another machine current; the caller reloads. */
+/** Makes another machine current; the caller reloads. The conversations kept
+ *  from the last one (lib/chatCache) are its, and go. */
 export function selectMachine(id: string) {
   const m = machines().find((x) => x.id === id)
   if (!m) return
+  if (id !== currentId()) clearChats()
   write(CURRENT_KEY, id)
   write(PAIRING_KEY, null)
   write(DEVICE_TOKEN_KEY, m.token || null)
 }
 
-/** Forgets a machine on this phone. The machine keeps its own record until revoked there. */
+/** Forgets a machine on this phone. The machine keeps its own record until
+ *  revoked there. Its conversations kept on this phone (lib/chatCache) go too. */
 export function forgetMachine(id: string) {
   const rest = machines().filter((m) => m.id !== id)
   saveMachines(rest)
+  clearChats()
   if (currentId() === id) {
     write(CURRENT_KEY, rest[0]?.id ?? null)
     write(DEVICE_TOKEN_KEY, rest[0]?.token || null)

@@ -20,7 +20,10 @@
  * phone's share menu) and the full dashboard are the last two rows. Spec:
  * .ai/04-ui.md § The phone home.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ScreenShown } from '@/lib/refresh'
+import { useLiveLink } from '@/lib/live'
+import { PREFETCH_TOP, prefetchChats } from '@/lib/chatLoad'
 import { api, errText, isPairedDevice, type ChatList, type InboxItem, type SessionSummary, type SpawnRequest, type Subscription } from '@/lib/api'
 import { chatModelLabel, chatTitle, isChat, startChat as startNewChat } from '@/lib/chats'
 import { ModelChip, useChatChoice } from './ChatStart'
@@ -197,6 +200,15 @@ export function PhoneHome() {
     return continueRows(t, !!tabs.error && !tabs.data, list.filter((s) => !isChat(s)))
   }, [tabs.data, tabs.error, list])
   const chats = useApi(() => api.chats({ limit: CHATS_SHOWN }), [], { intervalMs: 5000, cache: 'chats:home' })
+  // The conversations at the top of Continue are asked for ahead while the
+  // list is in sight, so opening one is often already answered (lib/chatLoad):
+  // a paired phone only, where each open is a round trip through the relay —
+  // never the computer's own dashboard. Asked again when the list's top
+  // changes or it comes back into sight, each at most once a minute; never
+  // on a timer.
+  const shown = useContext(ScreenShown)
+  const linkUp = useLiveLink().phase === 'live'
+  const topIds = useMemo(() => cont.rows.slice(0, PREFETCH_TOP).map((s) => s.session_id).join('\n'), [cont.rows])
   // Ended from a row here: shown ended until the next read says so (components/PhoneEnd).
   const endedHere = useEndedHere()
   // A pull at the top of the home-screen app reads Releases and the Inbox
@@ -211,6 +223,10 @@ export function PhoneHome() {
   // Continue, Releases and Saved fold; kept on this device (lib/phonehome).
   const [folds, setFolds] = useState(readFolds)
   const toggle = (k: FoldKey) => setFolds((f) => { const next = { ...f, [k]: !f[k] }; keepFolds(next); return next })
+  useEffect(() => {
+    if (!shown || folds.continue || !linkUp || !topIds || !isPairedDevice()) return
+    prefetchChats(topIds.split('\n'))
+  }, [shown, folds.continue, linkUp, topIds])
 
   // A home-screen shortcut (#/?open=…) or another app's share (/?share=1…)
   // opens its sheet once, and the address is put back so a reload does not.
