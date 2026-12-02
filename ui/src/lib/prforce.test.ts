@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, type SessionPRLive, type SessionSummary } from './api'
-import { agentWord, fixCIMessage, fixConflictMessage, forceErrText, prAgents, prChips, prProblems, prStatus, progressStands, queuedFor, quickActions, rerunText, topChip, typeable, type PRAgent } from './prforce'
+import { RESULT_MS, agentWord, deliveryText, fixCIMessage, fixConflictMessage, forceErrText, prAgents, prChips, prProblems, prStatus, progressStands, queuedFor, quickActions, rerunText, resultText, sentFor, topChip, typeable, type PRAgent } from './prforce'
 
 const pr = (live: object = {}): SessionPRLive => ({ session_id: 's', url: 'https://github.com/a/b/pull/9', number: 9, last_at: 0,
   live: { project_id: 0, worktree: '', branch: 'feat/x', repo: 'a/b', number: 9, url: 'https://github.com/a/b/pull/9', title: 'Add x', state: 'open', draft: false,
@@ -62,6 +62,8 @@ describe('the messages', () => {
     const e = new ApiError(502, '502', { error: 'Re-running the checks: no (403).', needs: ['"Actions" repository permission (write), for a fine-grained token', '"repo" scope, for a classic token'] })
     expect(forceErrText(e)).toBe('Re-running the checks: no (403). Needs the token\'s "Actions" repository permission (write), for a fine-grained token or "repo" scope, for a classic token.')
     expect(forceErrText(new Error('boom'))).toBe('boom')
+    // An error given as an object says its message, never "[object Object]".
+    expect(forceErrText(new ApiError(409, '409 Conflict', { error: { message: 'the session is not accepting messages' } }))).toBe('the session is not accepting messages')
     expect(rerunText(1)).toBe('re-running 1 job…')
     expect(rerunText(3)).toBe('re-running 3 jobs…')
   })
@@ -82,9 +84,44 @@ describe('progressStands', () => {
     const g = { kind: 'agent' as const, text: '', at: t, head: 'h1' }
     const working = [{ session: sess({}), word: 'fixing' as const, initial: 'A', title: '' }]
     expect(progressStands(g, pr(), [], t + 10_000)).toBe(true)
-    expect(progressStands(g, pr(), working, t + 90_000)).toBe(true)
-    expect(progressStands(g, pr(), [], t + 90_000)).toBe(false)
+    expect(progressStands(g, pr(), working, t + 150_000)).toBe(true)
+    // The result line is kept RESULT_MS at least, then only while an agent works.
+    expect(progressStands(g, pr(), [], t + 90_000)).toBe(true)
+    expect(progressStands(g, pr(), [], t + RESULT_MS + 1)).toBe(false)
     expect(progressStands(g, pr({ head_sha: 'h2' }), working, t + 90_000)).toBe(false)
+  })
+})
+
+// Owner, 2026-12-02 (translated): "Fix CI → Confirm: nothing happens, I see nothing".
+describe('a fix says where it went, and is not sent twice', () => {
+  const t = 1_000_000
+  const FAIL = { checks: { state: 'fail', passed: 0, failed: 1, pending: 0, items: [] } }
+  it('words each outcome', () => {
+    expect(deliveryText(true, 'caprock')).toBe('Sent to caprock')
+    expect(deliveryText(false, 'caprock')).toBe('Sent to caprock — it starts after its current turn')
+    expect(resultText({ text: deliveryText(false, 'caprock') })).toBe('Sent to caprock — it starts after its current turn')
+    expect(resultText({ text: 'agent fixing…', spawned: true, name: '#1042 CI' })).toBe('Started a new agent: #1042 CI')
+  })
+  it('the result line stands two minutes for an idle session it was typed into, while the CI is unchanged', () => {
+    const g = { kind: 'agent' as const, text: 'Sent to ada', at: t, head: 'h1', problem: 'ci' as const, checks: 'fail', to: 'a' }
+    const idle = sess({ activity: { health: 'done' } } as never)
+    expect(progressStands(g, pr(FAIL), [], t + 60_000, idle)).toBe(true)
+    expect(progressStands(g, pr(FAIL), [], t + RESULT_MS + 1, idle)).toBe(false)
+    // The CI moved on (a push, a re-run): the line goes at once.
+    expect(progressStands(g, pr({ checks: { state: 'pending', passed: 0, failed: 0, pending: 1, items: [] } }), [], t + 5_000, idle)).toBe(false)
+  })
+  it('Sent, disabled, until the CI state changes; never for a message its ended session did not take', () => {
+    const g = { kind: 'agent' as const, text: 'Sent to ada', at: t, head: 'h1', problem: 'ci' as const, checks: 'fail', to: 'a' }
+    expect(sentFor(g, pr(FAIL))).toBe(true)
+    // Long after the line went: still the same failure, still sent.
+    expect(sentFor({ ...g, at: t - 60 * 60_000 }, pr(FAIL))).toBe(true)
+    expect(sentFor(g, pr({ ...FAIL, head_sha: 'h2' }))).toBe(false)
+    expect(sentFor(g, pr({ checks: { state: 'pending', passed: 0, failed: 0, pending: 1, items: [] } }))).toBe(false)
+    expect(sentFor(g, pr({ ...FAIL, state: 'merged' }))).toBe(false)
+    expect(sentFor({ ...g, pending: 5 }, pr(FAIL), sess({ status: 'ended' }))).toBe(false)
+    expect(sentFor({ ...g, pending: 5 }, pr(FAIL), sess({}))).toBe(true)
+    expect(sentFor({ kind: 'rerun', text: '', at: t }, pr(FAIL))).toBe(false)
+    expect(sentFor(undefined, pr(FAIL))).toBe(false)
   })
 })
 
@@ -100,8 +137,9 @@ describe('progressStands, an agent fix tied to its session and its problem', () 
     // Not listed any more: gone once the start has had its grace.
     expect(progressStands(g, p, [], t + 5_000, null)).toBe(true)
     expect(progressStands(g, p, [], t + 60_000, null)).toBe(false)
-    // Alive but no longer at work: the turn ended without a push.
-    expect(progressStands(g, p, [], t + 60_000, sess({ activity: { health: 'done' } } as never))).toBe(false)
+    // Alive but no longer at work: the turn ended without a push; the line is kept RESULT_MS.
+    expect(progressStands(g, p, [], t + 60_000, sess({ activity: { health: 'done' } } as never))).toBe(true)
+    expect(progressStands(g, p, [], t + RESULT_MS + 1, sess({ activity: { health: 'done' } } as never))).toBe(false)
   })
   it('goes when the conflict is gone or the checks were re-run', () => {
     const working = sess({ activity: { health: 'working' } } as never)

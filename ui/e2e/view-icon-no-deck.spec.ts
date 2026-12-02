@@ -92,7 +92,8 @@ test('a failing pull request of the session offers Fix CI in the inspector, asks
   await row.locator('[data-cockpit-ci-confirm-yes]').click()
   await expect.poll(() => queued.length).toBe(1)
   expect(queued[0]).toContain('#9')
-  await expect(row.locator('[data-cockpit-ci-progress]')).toHaveText(/^Queued for .+, goes in when its turn ends$/)
+  await expect(row.locator('[data-cockpit-ci-progress]')).toHaveText(new RegExp(`^Sent to ${s.name} — it starts after its current turn$`))
+  await expect(row.locator('[data-cockpit-ci-sent]')).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath('inspector-pr-action.png') })
 
   // One link under the list: on a failing pull request it opens that one's log.

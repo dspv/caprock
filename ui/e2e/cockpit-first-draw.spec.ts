@@ -885,6 +885,11 @@ test('beside master failed: Fix asks the session in front once and says where it
   await fix.click()
   await below.locator('[data-release-main-confirm-yes]').click()
   await expect(below.locator('[data-release-main-progress="fix"]')).toHaveText(`Sent to ${alpha.name}`)
+  // Plain to read (owner, 2026-12-02: "nothing happens, I see nothing"): the
+  // line in green, and a toast with the same words and Show.
+  await expect(below.locator('[data-release-main-progress="fix"]')).toHaveAttribute('data-release-main-sent', 'sent')
+  await expect(page.locator('[data-sent-toast-text]')).toHaveText(`Fix master: Sent to ${alpha.name}`)
+  await expect(page.locator('[data-sent-toast-show]')).toBeVisible()
   expect(spawned).toHaveLength(0)
   expect(queued).toHaveLength(1)
   expect(queued[0]).toContain('race detected')

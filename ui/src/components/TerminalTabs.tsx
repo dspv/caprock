@@ -23,6 +23,7 @@ import { ChatIcon, CloseIcon, DashboardIcon, GlobeIcon, MailIcon, PipelineIcon, 
 import { sessionHealth } from '@/lib/sessionLabels'
 import { StatusDot } from './ProjectRow'
 import { HotMark } from './ResourceMeter'
+import { QueuedMark } from './QueuedMark'
 import { MachineTag } from './MachineTag'
 import { closeTitle, closeWord } from '@/lib/closeShell'
 import { NewMenu, type NewMenuItem } from './NewMenu'
@@ -573,6 +574,7 @@ export function TabStrip(props: TabStripProps) {
                 ? <>{label.folder && <TabProject name={label.folder} color={colorOf(`${label.machine}/${label.folder}`)} />}<MachineTag name={label.machine} /></>
                 : named && <TabProject name={project} color={colorOf(t.projectId)} />}
               {file === undefined && <HotMark sessionId={s?.session_id} />}
+              {file === undefined && <QueuedMark sessionId={s?.session_id} />}
               {/* The jump key and the × share one slot at the right end, so
                 * nothing moves the title: the key at rest, the × on hover.
                 * The tab in front shows both, side by side: every tab says

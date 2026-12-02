@@ -85,10 +85,10 @@ describe('usePRForce: where a fix goes', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]![0]).toBe('front')
     expect(send.mock.calls[0]![1]).toContain('has merge conflicts with master')
-    expect(onToast).toHaveBeenCalledWith('#1201: Queued for caprock, goes in when its turn ends')
+    expect(onToast).toHaveBeenCalledWith('#1201: Sent to caprock — it starts after its current turn')
     const g = result.current.standing(pr(), [], Date.now() + 10 * 60_000)
     // Still standing ten minutes on: a long turn does not hide it.
-    expect(g).toMatchObject({ text: 'Queued for caprock, goes in when its turn ends', pending: 77 })
+    expect(g).toMatchObject({ text: 'Sent to caprock — it starts after its current turn', pending: 77 })
     expect(events.map((e) => e.phase)).toEqual(['sending', 'done'])
     expect(originOf('front', send.mock.calls[0]![1])).toBe('from CI · Resolve conflict on #1201')
     // The turn ended and the daemon typed it in.
@@ -130,5 +130,59 @@ describe('usePRForce: where a fix goes', () => {
     await act(async () => { await result.current.force(failing, 'ci') })
     expect(onToast).toHaveBeenCalledWith('#1201: Sent to caprock')
     expect(result.current.standing(failing, [], Date.now())?.text).toBe('Sent to caprock')
+  })
+})
+
+// Owner, 2026-12-02 (translated): "Fix CI → Confirm: nothing happens, I see
+// nothing". Each outcome is said in the row and in the app's toast with Show
+// (onSent, the session it went to), and the same failure is never sent twice.
+describe('usePRForce: every outcome said, never sent twice', () => {
+  const failing = () => pr({ checks: { state: 'fail', passed: 0, failed: 1, pending: 0, items: [{ name: 'go', state: 'fail' } as PullRequest['checks']['items'][number]] }, mergeable: true, mergeable_state: 'unstable' })
+
+  it('typed in at once: "Sent to <session>", the toast naming it with the session to show; then Sent until the CI changes', async () => {
+    vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: true, queue: { session_id: 'front', messages: [], waiting: '' } } as never)
+    const onSent = vi.fn()
+    const { result, onToast } = kitWith({ s: sess('front', { name: 'caprock' }), onSent })
+    expect(result.current.sent(failing())).toBe(false)
+    await act(async () => { await result.current.force(failing(), 'ci') })
+    expect(onSent).toHaveBeenCalledWith('Fix CI on #1201: Sent to caprock', 'front')
+    expect(onToast).not.toHaveBeenCalled()
+    expect(result.current.standing(failing(), [], Date.now())?.text).toBe('Sent to caprock')
+    expect(result.current.sent(failing())).toBe(true)
+    // The checks run again after a push: offered again.
+    expect(result.current.sent(pr({ checks: { state: 'pending', passed: 0, failed: 0, pending: 1, items: [] }, mergeable: true, mergeable_state: 'unstable' }))).toBe(false)
+  })
+
+  it('queued for a busy session: "Sent to <session> — it starts after its current turn"', async () => {
+    vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: false, queued: { id: 9 }, queue: { session_id: 'front', messages: [{ id: 9 }], waiting: 'turn' } } as never)
+    vi.spyOn(api, 'queue').mockResolvedValue({ session_id: 'front', waiting: 'turn', messages: [{ id: 9 }] } as never)
+    const onSent = vi.fn()
+    const { result } = kitWith({ s: sess('front', { name: 'caprock' }), onSent })
+    await act(async () => { await result.current.force(failing(), 'ci') })
+    expect(onSent).toHaveBeenCalledWith('Fix CI on #1201: Sent to caprock — it starts after its current turn', 'front')
+    expect(result.current.standing(failing(), [], Date.now())).toMatchObject({ text: 'Sent to caprock — it starts after its current turn', pending: 9 })
+    expect(result.current.sent(failing())).toBe(true)
+  })
+
+  it('a new agent: "Started a new agent: #N CI", the toast showing its session', async () => {
+    const onStartAgent = vi.fn(async (_req: SpawnRequest, _title: string) => 'new-1')
+    const onSent = vi.fn()
+    const { result } = kitWith({ why: 'Caprock did not start this session, so it never types into it.', onStartAgent, onSent })
+    await act(async () => { await result.current.force(failing(), 'ci') })
+    expect(onStartAgent.mock.calls[0]![1]).toBe('#1201 CI')
+    expect(onSent).toHaveBeenCalledWith('Started a new agent: #1201 CI', 'new-1')
+    expect(result.current.standing(failing(), [], Date.now())).toMatchObject({ spawned: true, name: '#1201 CI', to: 'new-1' })
+    expect(result.current.sent(failing())).toBe(true)
+  })
+
+  it('refused: why, kept two minutes with the action for Retry; nothing counts as sent', async () => {
+    vi.spyOn(api, 'queueSend').mockRejectedValueOnce(new Error('daemon unreachable'))
+    const { result, onToast } = kitWith({ s: sess('front', { name: 'caprock' }), onSent: vi.fn() })
+    await act(async () => { await result.current.force(failing(), 'ci') })
+    const now = Date.now()
+    expect(result.current.failureOf(1201, now)).toMatchObject({ text: 'Fix CI with agent: daemon unreachable', kind: 'ci' })
+    expect(result.current.failureOf(1201, now + 3 * 60_000)).toBeUndefined()
+    expect(onToast).toHaveBeenCalledWith('Fix CI with agent: daemon unreachable')
+    expect(result.current.sent(failing())).toBe(false)
   })
 })

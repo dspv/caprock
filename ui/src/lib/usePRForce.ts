@@ -9,7 +9,8 @@
 import { useContext, useEffect, useState } from 'react'
 import { api, type CIJob, type CIRun, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { ciTone, investigateMessage, keyStep } from './ci'
-import { PROGRESS_MAX_MS, branchWorktree, deliveryText, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
+import { PROGRESS_MAX_MS, RESULT_MS, branchWorktree, deliveryText, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, sentFor, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
+import { noteQueue } from './queuedMarks'
 import { sessionTitle } from './sidebar'
 import { sendFromApp } from './appSend'
 import { PipelineHostContext } from './pipelineHost'
@@ -63,6 +64,9 @@ export function spawnInstead(why: string): string | undefined {
 export interface Ask { lead: string; name?: string; rest?: string; wrap?: boolean }
 export const askText = (a: Ask): string => `${a.lead}${a.name ?? ''}${a.rest ?? ''}`
 
+/** Why a confirmed action did not go: its words, which action (Retry asks it again), and when. */
+export interface Failure { text: string; kind?: ForceKind; at: number }
+
 /** Where a fix goes: typed into an agent Caprock started, or a new agent. */
 export type FixPlan = { mode: 'queue'; to: SessionSummary } | { mode: 'spawn'; wt?: DeckWorktree; foreign: boolean }
 
@@ -86,6 +90,10 @@ export interface PRForceOptions {
   /** Starts an agent; the started session's id, when known, ties the progress line to it. */
   onStartAgent?: (req: SpawnRequest, title: string) => Promise<string | void>
   onToast?: (text: string) => void
+  /** Where a fix went, said in the app's toast with *Show* bringing that
+   *  session forward (owner, 2026-12-02): given, it says a fix's result in
+   *  place of onToast (the phone keeps its own words). */
+  onSent?: (text: string, sessionId?: string) => void
   /** This device may act (a paired device that may only watch may not). */
   canControl: boolean
   /** Whether GitHub is connected, as the last answer said; undefined before one. */
@@ -99,7 +107,7 @@ export interface PRForceOptions {
 }
 
 export function usePRForce(o: PRForceOptions) {
-  const { sessionId, s, worktrees, onStartAgent, onToast, canControl, connected, why, runsOf, onDone } = o
+  const { sessionId, s, worktrees, onStartAgent, onToast, onSent, canControl, connected, why, runsOf, onDone } = o
   const [confirm, setConfirm] = useState<{ pr: number; kind: ForceKind }>()
   const [forcing, setForcing] = useState<number>()
   const [progress, setProgressState] = useState<Record<number, PRProgress>>(() => progressOf(sessionId))
@@ -207,11 +215,26 @@ export function usePRForce(o: PRForceOptions) {
   }
   // Never silent (owner, 2026-12-01): a confirmed action either says where
   // it went — the row and a toast — or why it did not, in the row too.
-  const [failed, setFailed] = useState<Record<number, string>>({})
-  const failedOf = (n: number): string | undefined => failed[n]
-  const fail = (n: number, text: string) => {
-    setFailed((f) => ({ ...f, [n]: text }))
+  const [failed, setFailed] = useState<Record<number, Failure>>({})
+  const failedOf = (n: number): string | undefined => failed[n]?.text
+  /** Why the last action on PR n did not go, and which it was (for Retry), for RESULT_MS. */
+  const failureOf = (n: number, now = Date.now()): Failure | undefined => {
+    const f = failed[n]
+    return f && now - f.at < RESULT_MS ? f : undefined
+  }
+  const fail = (n: number, text: string, kind?: ForceKind) => {
+    setFailed((f) => ({ ...f, [n]: { text, kind, at: Date.now() } }))
     onToast?.(text)
+  }
+  // Where a fix went: the app's toast with Show, else the plain one.
+  const tell = (said: string, plain: string, to?: string) => {
+    if (onSent) onSent(said, to)
+    else onToast?.(plain)
+  }
+  /** A fix already went for the failure this PR shows: its button says *Sent*, disabled, until the CI state changes. */
+  const sent = (p: SessionPRLive): boolean => {
+    const g = progress[p.number]
+    return sentFor(g, p, g?.to ? sessionOf(g.to) : undefined)
   }
   // A fix queued for a busy session: its queue is asked every few seconds
   // until the message went in, then the row says it was sent.
@@ -226,6 +249,7 @@ export function usePRForce(o: PRForceOptions) {
         let q
         try { q = await api.queue(to!) } catch { continue }
         if (stop) return
+        noteQueue(q)
         const g = prProgress.get(`${sessionId}:${num}`)
         if (!g || g.pending !== id) continue
         if ((q.messages ?? []).some((m) => m.id === id)) continue
@@ -236,7 +260,7 @@ export function usePRForce(o: PRForceOptions) {
           continue
         }
         setProgress(num, { ...g, pending: undefined, text: deliveryText(true, name), at: Date.now() })
-        onToast?.(`#${num}: ${deliveryText(true, name)}`)
+        tell(`${g.problem === 'conflict' ? 'Resolve conflict' : 'Fix CI'} on #${num}: ${deliveryText(true, name)}`, `#${num}: ${deliveryText(true, name)}`, g.to)
       }
     }
     const t = window.setInterval(() => { void check() }, 3_000)
@@ -249,7 +273,7 @@ export function usePRForce(o: PRForceOptions) {
     const label = FORCE_LABEL[kind]
     const no = !live ? 'Only an open pull request.' : forceWhy(p, kind)
     if (!live || no) {
-      fail(p.number, `${label}: ${no}`)
+      fail(p.number, `${label}: ${no}`, kind)
       return
     }
     setForcing(p.number)
@@ -273,20 +297,21 @@ export function usePRForce(o: PRForceOptions) {
           // says which, naming the session, until it went in.
           const said = deliveryText(res.sent, name)
           setProgress(p.number, { ...base, text: said, to: plan.to.session_id, name, pending: res.sent ? undefined : res.queued?.id })
-          onToast?.(`#${p.number}: ${said}`)
+          tell(`${kind === 'conflict' ? 'Resolve conflict' : 'Fix CI'} on #${p.number}: ${said}`, `#${p.number}: ${said}`, plan.to.session_id)
         } else {
           const req: SpawnRequest = plan.wt ? { cwd: plan.wt.path, prompt: text } : { cwd: root, worktree: fixWorktreeName(p.number), worktree_pr: p.number, prompt: text }
-          const to = (await onStartAgent!(req, `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`)) || undefined
-          setProgress(p.number, { ...base, text: 'agent fixing…', to, name: 'a new agent' })
-          onToast?.(`Started an agent on #${p.number}`)
+          const title = `#${p.number} ${kind === 'conflict' ? 'conflict' : 'CI'}`
+          const to = (await onStartAgent!(req, title)) || undefined
+          setProgress(p.number, { ...base, text: 'agent fixing…', to, name: title, spawned: true })
+          tell(`Started a new agent: ${title}`, `Started an agent on #${p.number}`, to)
         }
       }
       onDone()
     } catch (e) {
-      fail(p.number, `${label}: ${forceErrText(e)}`)
+      fail(p.number, `${label}: ${forceErrText(e)}`, kind)
     } finally {
       setForcing(undefined)
     }
   }
-  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, confirmAsk, force, agentsOf, failedOf }
+  return { confirm, setConfirm, forcing, progress, standing, active, fixPlan, forceWhy, confirmText, confirmShort, confirmAsk, force, agentsOf, failedOf, failureOf, sent }
 }

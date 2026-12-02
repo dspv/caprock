@@ -89,6 +89,7 @@ import { STALLED_TIP, stalledWord, useStalledAge } from '@/lib/stalled'
 import { SLIDE_MS, clampOffset, reducedMotion, shiftFor, slotFor, type Span } from '@/lib/dragSlot'
 import { namingLeaf } from '@/lib/tabs'
 import { HotMark } from './ResourceMeter'
+import { QueuedMark } from './QueuedMark'
 import { MachineTag } from './MachineTag'
 import { instructionsSummary } from '@/lib/projectWizard'
 import { rowRepo } from '@/lib/multirepo'
@@ -909,6 +910,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           </span>
           {sub && <span className="sr-only">{`, ${subTip}`}</span>}
           {!isFile && <HotMark sessionId={label?.session?.session_id} />}
+          {!isFile && <QueuedMark sessionId={label?.session?.session_id} />}
           {stall !== null ? <StalledWord age={stall} /> : phase && <PhaseChip phase={phase} asks={asks} />}
           {stall === null && phase === 'needs-you' && asks && <span className="sr-only">, it asks permission</span>}
           {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
@@ -947,6 +949,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         {project && <ProjectName project={project} />}
         {sub && <span className="sr-only">{`, ${subTip}`}</span>}
         {!isFile && <HotMark sessionId={label?.session?.session_id} />}
+        {!isFile && <QueuedMark sessionId={label?.session?.session_id} />}
         {stall !== null ? <StalledWord age={stall} /> : word && <StateWord dot={word} asks={asks} />}
         {/* Every tab's key, the one in front included (owner, 2026-10-14), as the footer's readable chip. */}
         {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
@@ -1055,6 +1058,7 @@ function LiveRow({ item, ownBranch, repo, hidden = false, onOpen, onStop, onHide
         {project && <ProjectName project={project} />}
         {sub && <span className="sr-only">{`, on ${sub.name}`}</span>}
         <HotMark sessionId={s.session_id} />
+        <QueuedMark sessionId={s.session_id} />
         {idle ? (
           <span data-idle-ended className="min-w-0 max-w-[55%] shrink truncate text-[12px] text-fg-faint">{idleEndedWord(s)}</span>
         ) : stall !== null ? <StalledWord age={stall} /> : shellSays(item.isShell, item.dot) && <StateWord dot={item.dot} asks={item.asks} />}

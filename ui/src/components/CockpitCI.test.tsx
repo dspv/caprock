@@ -373,7 +373,13 @@ describe('the cockpit’s CI block', () => {
     expect(posts).toEqual([])
     await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
     await waitFor(() => expect(posts).toEqual(['/v1/agents/s1/queue']))
-    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('Queued for Login agent, goes in when its turn ends'))
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent(/^Sent to Login agent — it starts after its current turn$/))
+    // The confirm turned into the result line; the button says Sent, disabled: no second send (owner, 2026-12-02).
+    expect(document.querySelector('[data-cockpit-ci-confirm]')).toBeNull()
+    expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-action]')).toBeNull()
+    const sentB = document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-sent]')
+    expect(sentB).toHaveTextContent('Sent')
+    expect(sentB).toBeDisabled()
   })
 
   // Owner, 2026-11-29, translated: "There was a conflict, I pressed it and a
@@ -933,5 +939,96 @@ describe('the cockpit’s CI block', () => {
       )
       await waitFor(() => expect(document.querySelector('[data-cockpit-ci-fold-quiet]')).toHaveTextContent('Nothing in flight · last: #1041 merged 2h ago'))
     })
+  })
+})
+
+// Owner, 2026-12-02 (translated): "Fix CI → Confirm: nothing happens, I see
+// nothing". The confirm turns into a result line naming where it went, a
+// toast says the same with Show, and the button says Sent until the CI changes.
+describe('Fix CI says where it went', () => {
+  const stats = {
+    connected: true, repo: 'a/b', fetched_at: now, read_at: now,
+    prs: [{ number: 9, url: 'https://github.com/a/b/pull/9', title: 'Fix the login', state: 'open', created_at: now - 3_600_000 }],
+    board: {
+      cards: [{ number: 9, stage: 'fix', ci: 'fail', why: 'ci', stage_at: now - 600_000, spend: { cost_usd: 0, sessions: 0, live: 0, agents: [] } }],
+      releases: [], flow: { counts: {}, days: 14, merged: 0, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }, ships_by: 'release',
+    },
+  }
+  const FAILED = { state: 'fail', passed: 1, failed: 1, pending: 0, items: [{ name: 'lint', state: 'pass' }, { name: 'go', state: 'fail' }] }
+  const prs = { connected: true, prs: [row(9, live(9, FAILED, { title: 'Fix the login', mergeable: true, mergeable_state: 'unstable', head_sha: 'h1' }))] }
+  const serve = (post: () => Response) => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    if (init?.method === 'POST') return post()
+    if (url.endsWith('/ci/stats')) return json(stats)
+    if (url.endsWith('/prs')) return json(prs)
+    return new Response('', { status: 404 })
+  }))
+  const confirmFix = async () => {
+    const b = await waitFor(() => {
+      const x = document.querySelector<HTMLButtonElement>('[data-cockpit-ci-pr="9"] [data-cockpit-ci-action="ci"]')
+      if (!x) throw new Error('no Fix CI')
+      return x
+    })
+    fireEvent.click(b)
+    await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
+  }
+  const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+  it('typed into the idle session: "Sent to <session>" in green, the toast with Show, and Sent disabled', async () => {
+    serve(() => ok({ sent: true, queue: { session_id: 's1', messages: [], waiting: '' } }))
+    const onSent = vi.fn()
+    const s = { session_id: 's1', owned: true, status: 'active', title: 'Login agent', cwd: '/w', repo_root: '/w' }
+    render(<PipelineHostContext.Provider value={{ sessions: [s] as never, onSent }}><CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={() => {}} /></PipelineHostContext.Provider>)
+    await confirmFix()
+    const line = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')
+      if (!x) throw new Error('no line')
+      return x
+    })
+    expect(line).toHaveTextContent(/^Sent to Login agent$/)
+    expect(line).toHaveAttribute('data-cockpit-ci-result', 'sent')
+    expect(line).toHaveClass('text-ok')
+    expect(onSent).toHaveBeenCalledWith('Fix CI on #9: Sent to Login agent', 's1')
+    expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-sent]')).toBeDisabled()
+    expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-action]')).toBeNull()
+  })
+
+  it('a new agent: "Started a new agent: #9 CI", its name opening its tab', async () => {
+    serve(() => ok({}))
+    const onStartAgent = vi.fn(async () => 'new-9')
+    const onOpenSession = vi.fn()
+    const onSent = vi.fn()
+    // Started outside Caprock: never typed into (rule 7), a new agent instead.
+    const s = { session_id: 's1', owned: false, status: 'active', title: 'Login agent', cwd: '/w', repo_root: '/w' }
+    render(<PipelineHostContext.Provider value={{ sessions: [s] as never, onStartAgent, onOpenSession, onSent }}><CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={() => {}} /></PipelineHostContext.Provider>)
+    await confirmFix()
+    const line = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-result="spawned"]')
+      if (!x) throw new Error('no line')
+      return x
+    })
+    expect(line).toHaveTextContent(/^Started a new agent: #9 CI$/)
+    expect(onSent).toHaveBeenCalledWith('Started a new agent: #9 CI', 'new-9')
+    fireEvent.click(line.querySelector('[data-cockpit-ci-result-open]')!)
+    expect(onOpenSession).toHaveBeenCalledWith('new-9')
+  })
+
+  it('refused: the reason in the warn colour with Retry, which sends again', async () => {
+    let n = 0
+    serve(() => (++n === 1 ? new Response(JSON.stringify({ error: 'session busy' }), { status: 409, headers: { 'Content-Type': 'application/json' } }) : ok({ sent: true })))
+    const s = { session_id: 's1', owned: true, status: 'active', title: 'Login agent', cwd: '/w', repo_root: '/w' }
+    render(<PipelineHostContext.Provider value={{ sessions: [s] as never, onToast: vi.fn() }}><CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={() => {}} /></PipelineHostContext.Provider>)
+    await confirmFix()
+    const failed = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-failed]')
+      if (!x) throw new Error('no failure')
+      return x
+    })
+    expect(failed).toHaveTextContent('Fix CI with agent: session busy')
+    expect(failed).toHaveClass('text-warn')
+    expect(failed).toHaveAttribute('role', 'alert')
+    await act(async () => { fireEvent.click(failed.querySelector('[data-cockpit-ci-retry]')!) })
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-progress]')).toHaveTextContent('Sent to Login agent'))
+    expect(n).toBe(2)
   })
 })

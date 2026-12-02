@@ -92,7 +92,7 @@ describe('the action beside master failed', () => {
     expect(ask.querySelector('[data-ask-name]')).toHaveTextContent('caprock')
     expect(words().querySelector('[data-check-squares]')).not.toBeNull()
     await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
-    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Queued for caprock, goes in when its turn ends$/))
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Sent to caprock — it starts after its current turn$/))
     expect(onStartAgent).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]![0]).toBe('s1')
@@ -103,13 +103,30 @@ describe('the action beside master failed', () => {
     // The chat is told at once, with where it came from.
     expect(events.map((e) => e.phase)).toEqual(['sending', 'done'])
     expect(originOf('s1', text)).toBe('from CI · Fix master at a1f2189')
-    expect(onToast).toHaveBeenCalledWith('master: Queued for caprock, goes in when its turn ends')
+    expect(onToast).toHaveBeenCalledWith('master: Sent to caprock — it starts after its current turn')
     // The Fix is not offered again for this commit.
     expect(action()).toBeNull()
     // The turn ended and the daemon typed it in.
     waiting = false
     await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Sent to caprock$/), { timeout: 5_000 })
     expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  // Owner, 2026-12-02: "Fix CI → Confirm: nothing happens". In the app the
+  // toast says it with Show, which brings that session forward.
+  it('in the app: the toast names where it went and the session to show', async () => {
+    seed('fail', FAILED)
+    vi.spyOn(api, 'queueSend').mockResolvedValue({ sent: true, queue: { session_id: 's1', messages: [], waiting: '' } } as never)
+    const onSent = vi.fn()
+    const onToast = vi.fn()
+    const s = front()
+    draw({ onStartAgent: vi.fn(), onToast, onSent, sessions: [s] }, s)
+    fireEvent.click(action()!)
+    await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveTextContent(/^Sent to caprock$/))
+    expect(document.querySelector('[data-release-main-progress="fix"]')).toHaveClass('text-ok')
+    expect(onSent).toHaveBeenCalledWith('Fix master: Sent to caprock', 's1')
+    expect(onToast).not.toHaveBeenCalled()
   })
 
   it('a session Caprock did not start is never typed into: the confirm says so before Confirm, and a new agent starts', async () => {

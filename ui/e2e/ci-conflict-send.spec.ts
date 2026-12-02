@@ -4,10 +4,11 @@
  * session's queue and went in at its next turn, and nothing said so; and "I
  * don't see this message in the chat, but I do see Fix CI's"). On the stand:
  * a session PR in conflict, its row's Resolve conflict confirmed once,
- * queues exactly one message to the session in front; the row says *Queued
- * for <session>, goes in when its turn ends* until the queue lets it go, then
- * *Sent to <session>*; the session's chat shows the queued bubble with where
- * it came from. GitHub is not connected on the stand and the queue is
+ * queues exactly one message to the session in front; the row says *Sent
+ * to <session> — it starts after its current turn* until the queue lets it
+ * go, then *Sent to <session>*; the session's sidebar row carries the queued
+ * mark meanwhile; the session's chat shows the queued bubble with where it
+ * came from. GitHub is not connected on the stand and the queue is
  * stubbed at the page, so nothing is typed into the fake claude.
  */
 import { expect, test } from './fixtures'
@@ -70,8 +71,10 @@ test('a confirmed Resolve conflict queues one message, says where it went and it
   await expect.poll(() => posted.length).toBe(1)
   expect(posted[0]).toContain('has merge conflicts with master')
   const progress = row.locator('[data-cockpit-ci-progress]')
-  await expect(progress).toHaveText(/^Queued for .+, goes in when its turn ends$/)
+  await expect(progress).toHaveText(new RegExp(`^Sent to ${s.name} — it starts after its current turn$`))
   await expect(progress).toHaveAttribute('data-pending', '')
+  // The session's sidebar row and its tab carry the queued mark while it waits.
+  await expect(page.locator(`[data-session-id="${s.id}"] [data-queued-mark="1"]`).first()).toBeVisible()
   // The chat shows it, with where it came from.
   const bubble = page.locator('[data-chat-view] [data-queued-id="501"]').filter({ visible: true })
   await expect(bubble).toBeVisible()
@@ -81,5 +84,6 @@ test('a confirmed Resolve conflict queues one message, says where it went and it
   held = []
   await expect(progress).toHaveText(/^Sent to .+$/, { timeout: 15_000 })
   await expect(progress).not.toHaveAttribute('data-pending', '')
+  await expect(page.locator(`[data-session-id="${s.id}"] [data-queued-mark]`)).toHaveCount(0)
   expect(posted).toHaveLength(1)
 })

@@ -19,6 +19,9 @@ export interface PipelineHost {
   /** Starts an agent and opens its tab; resolves to the started session's id. */
   onStartAgent?: (req: SpawnRequest, title: string, of: string) => Promise<string | void>
   onToast?: (text: string) => void
+  /** Where a fix went (*Sent to caprock*), as a toast whose *Show* brings
+   *  that session forward when it is given (components/SentToast). */
+  onSent?: (text: string, sessionId?: string) => void
   /** Back to the tab or screen ⌘P was pressed on. */
   onBack?: () => void
   /** Brings a session's tab forward, opening one if needed (Work, Home's Work strip). */
