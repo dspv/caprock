@@ -3038,7 +3038,11 @@ export const api = {
   sessionsWithTotal,
   /** One Projects row's sessions, newest first, each with whether it can be picked up. */
   sessionsInDir: (dir: string) => get<SessionSummary[]>(`/v1/sessions?dir=${encodeURIComponent(dir)}`).then(tidySessions),
-  session: (id: string) => get<SessionDetail>(`/v1/sessions/${encodeURIComponent(id)}`).then(tidyDescription),
+  /** `light`: `events` and `files` come back empty (the phone's chat tab, which
+   *  reads its conversation from /events). A daemon from before the flag sends
+   *  them anyway; the shape is the same either way. */
+  session: (id: string, opts: { light?: boolean } = {}) =>
+    get<SessionDetail>(`/v1/sessions/${encodeURIComponent(id)}${opts.light ? '?light=1' : ''}`).then(tidyDescription),
   /** A Cursor chat's first-request overhead estimate, null when it has none (ADR-095). */
   sessionOverhead: (id: string) => get<SessionOverhead | null>(`/v1/sessions/${encodeURIComponent(id)}/overhead`),
   /** Cursor's and Claude Code's first-request overhead, by model family. */

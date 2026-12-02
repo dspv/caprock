@@ -25,6 +25,8 @@ import { VideoTile, videoTiles } from './VideoTile'
 import { shell } from '@/lib/shell'
 import { dialogOnScreen, DROP_PATHS_EVENT, DROP_ZONE_ATTR, dropZoneAt, type DroppedPaths } from '@/lib/xtermInput'
 import { compareEvents, isMessageEvent, mergeEvents, toMessages, toolInputText, type ChatMessage } from '@/lib/chat'
+import { CHAT_PAGE_EVENTS, takeChatLoad } from '@/lib/chatLoad'
+import { keepChat, keptChat } from '@/lib/chatCache'
 import { BrainDropButton } from './BrainDrop'
 import { PhoneReply } from './PhoneReply'
 import { live, useLiveConn, useLiveLink } from '@/lib/live'
@@ -48,8 +50,8 @@ import { agentDisplayName, donePhrase, fmtElapsed, openTurn, promptParts, STALL_
 import { useNow } from '@/lib/useNow'
 import { openTerminal, PermissionPrompt, usePermission } from './PermissionPrompt'
 
-/** Events fetched when the view opens, and per page back. */
-export const CHAT_PAGE_EVENTS = 300
+/** Events fetched when the view opens, and per page back (lib/chatLoad). */
+export { CHAT_PAGE_EVENTS }
 /** Messages in the DOM when the view opens, and revealed per step back. */
 export const CHAT_WINDOW = 120
 /**
@@ -115,8 +117,12 @@ async function base64Of(file: File): Promise<string> {
 const nextFrame: (fn: () => void) => void =
   typeof requestAnimationFrame === 'function' ? (fn) => { requestAnimationFrame(fn) } : (fn) => { setTimeout(fn, 16) }
 
-export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, prompt = false, desk = false, onOpenTerminal, onResent, background = '' }: {
+export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false }: {
   sessionId: string
+  /** Keep this conversation's newest page on the device (lib/chatCache) and
+   *  open on the kept page while the fresh one is asked: the phone's session
+   *  page, where every request crosses the relay. The fresh page replaces it. */
+  remember?: boolean
   /** Where to go once messages this session never got were sent to a new
    *  session with another id; the session page by default. */
   onResent?: (sessionId: string) => void
@@ -167,8 +173,24 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
    *  (*Background · 1 agent*) rather than nothing, which read as done. */
   background?: string
 }) {
-  const [events, setEvents] = useState<readonly Event[]>([])
-  const eventsRef = useRef<readonly Event[]>([])
+  // The kept page, when this device has one (lib/chatCache): shown from the
+  // first render, marked a preview until the fresh page replaces it.
+  const [kept] = useState(() => (remember ? keptChat(sessionId)?.events : undefined))
+  const [events, setEvents] = useState<readonly Event[]>(() => kept ?? [])
+  const eventsRef = useRef<readonly Event[]>(kept ?? [])
+  const [preview, setPreview] = useState(!!kept)
+  const previewRef = useRef(!!kept)
+  /** Live events that arrived over a preview: the fresh page is merged with
+   *  these, never with the kept page it replaces. */
+  const liveOverPreview = useRef<Event[]>([])
+  /** A reconnect or reset came over a preview: asked again once it is replaced. */
+  const againAfterPreview = useRef(false)
+  /** The session whose first page this view has asked for. */
+  const loadedFor = useRef<string | undefined>(undefined)
+  /** Its first page has landed: what is held is a real page, worth keeping. */
+  const confirmed = useRef(false)
+  const rememberRef = useRef(remember)
+  rememberRef.current = remember
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [exhausted, setExhausted] = useState(false)
@@ -200,9 +222,46 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     })).size
   }, [])
 
-  const loadNewest = useCallback(async (first: boolean) => {
+  const again = useRef<(first: boolean) => Promise<void>>(async () => {})
+  const firstPending = useRef(false)
+  const loadNewest = useCallback(async (asFirst: boolean) => {
+    // Over a kept page only the first, fresh page counts: a reconnect waits
+    // for it and then asks again, or is it when it failed.
+    let first = asFirst
+    if (!first && previewRef.current) {
+      if (firstPending.current) { againAfterPreview.current = true; return }
+      first = true
+    }
+    if (first) firstPending.current = true
     try {
-      const page = await api.recentEvents(sessionId, CHAT_PAGE_EVENTS)
+      // The first page may already be on its way: the session page asks for
+      // it with the session's header, the phone home ahead (lib/chatLoad).
+      const page = await ((first ? takeChatLoad(sessionId) : undefined) ?? api.recentEvents(sessionId, CHAT_PAGE_EVENTS))
+      // Another session opened in this view while this was asked.
+      if (loadedFor.current !== sessionId) return
+      if (first && previewRef.current) {
+        // Over a kept page: the fresh one replaces it whole, with what
+        // arrived live meanwhile merged in — so nothing kept shows twice,
+        // and nothing the session no longer has stays.
+        const next = mergeEvents(page, liveOverPreview.current)
+        liveOverPreview.current = []
+        previewRef.current = false
+        confirmed.current = true
+        eventsRef.current = next
+        setEvents(next)
+        setPreview(false)
+        setExhausted(page.length < CHAT_PAGE_EVENTS)
+        const msgs = toMessages(next)
+        setStartKey(keyOf(msgs[Math.max(0, msgs.length - CHAT_WINDOW)]))
+        setLoaded(true)
+        setError('')
+        if (rememberRef.current) keepChat(sessionId, next, CHAT_PAGE_EVENTS)
+        if (againAfterPreview.current) {
+          againAfterPreview.current = false
+          void again.current(false)
+        }
+        return
+      }
       const held = eventsRef.current[eventsRef.current.length - 1]
       // A full page that starts after the newest event held leaves a hole
       // between them. It is filled by paging back to what is held, so the
@@ -223,29 +282,51 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
         const msgs = toMessages(eventsRef.current)
         setStartKey(keyOf(msgs[Math.max(0, msgs.length - CHAT_WINDOW)]))
         setLoaded(true)
+        confirmed.current = true
       }
       setError('')
+      // Kept in memory as it moves; written to storage on a whole new page.
+      if (rememberRef.current && confirmed.current) keepChat(sessionId, eventsRef.current, CHAT_PAGE_EVENTS, first || hole)
     } catch (e) {
-      if (first) setError(errText(e))
+      if (first && loadedFor.current === sessionId) setError(errText(e))
+    } finally {
+      if (first && loadedFor.current === sessionId) firstPending.current = false
     }
   }, [sessionId, commit])
+  again.current = loadNewest
 
   // A kept view shown again (components/KeptViews) mounts this effect once
   // more for the same session: what it held stays and the newest page is
   // merged in, as after a dropped connection — its live listener was off
   // while it was hidden.
-  const loadedFor = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (loadedFor.current === sessionId) { void loadNewest(false); return }
     loadedFor.current = sessionId
-    eventsRef.current = []
-    setEvents([])
+    const keptNow = rememberRef.current ? keptChat(sessionId)?.events : undefined
+    eventsRef.current = keptNow ?? []
+    setEvents(eventsRef.current)
+    previewRef.current = !!keptNow
+    setPreview(!!keptNow)
+    liveOverPreview.current = []
+    againAfterPreview.current = false
+    firstPending.current = false
+    confirmed.current = false
     setLoaded(false)
     setExhausted(false)
-    setStartKey(null)
+    if (keptNow) {
+      const msgs = toMessages(keptNow)
+      setStartKey(keyOf(msgs[Math.max(0, msgs.length - CHAT_WINDOW)]))
+    } else setStartKey(null)
     setError('')
     void loadNewest(true)
   }, [loadNewest])
+  // What this view held is kept when it closes or moves to another session,
+  // so going back opens on it (lib/chatCache). Only a confirmed page.
+  useEffect(() => () => {
+    if (rememberRef.current && confirmed.current && loadedFor.current === sessionId && eventsRef.current.length > 0) {
+      keepChat(sessionId, eventsRef.current, CHAT_PAGE_EVENTS)
+    }
+  }, [sessionId])
 
   // Live events, batched to one update per frame. They are merged by id, so
   // one that the first page already held is dropped.
@@ -256,6 +337,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     const flush = () => {
       pending = false
       if (!alive || batch.length === 0) return
+      if (previewRef.current) liveOverPreview.current.push(...batch)
       const added = commit(batch)
       batch = []
       if (added > 0) setReceived((n) => n + added)
@@ -675,6 +757,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       ref={rootRef}
       className={`flex min-h-0 flex-col ${/\b(absolute|fixed)\b/.test(className) ? '' : 'relative '}${className}`}
       data-chat-view
+      data-chat-page={loaded ? 'fresh' : preview ? 'kept' : 'loading'}
       {...(canType ? { [DROP_ZONE_ATTR]: '' } : {})}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -704,7 +787,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div className="absolute inset-x-0 -top-7 text-center text-[11px] text-fg-faint">
             {error ? (
               <span className="text-danger">{error} <button type="button" className="link" onClick={() => void (loaded ? revealOlder() : loadNewest(true))}>retry</button></span>
-            ) : !loaded ? 'loading…'
+            ) : !loaded ? (preview ? null : 'loading…')
               : loadingOlder ? 'loading earlier…'
               : start === 0 && exhausted ? (earlier.length ? 'start of conversation' : messages.length ? 'start of session' : 'No messages yet')
               : <button type="button" className="link" onClick={() => void revealOlder()}>load earlier</button>}
