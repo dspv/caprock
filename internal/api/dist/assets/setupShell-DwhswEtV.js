@@ -1,0 +1,1 @@
+import{kn as e}from"./index-eVm_gIG9.js";var t=e(),n=(0,t.createContext)(null);function r(){return(0,t.useContext)(n)}export{r as n,n as t};
