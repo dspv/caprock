@@ -103,7 +103,10 @@ test('Fix beside master failed asks the session in front by name, queues one mes
   expect(posted[0]!.text).toContain('race detected')
   expect(posted[0]!.text).toMatch(/new branch from origin\/master.*open a pull request against master\. Do not push to master\.$/s)
   const line = sec.locator('[data-release-main-progress="fix"]')
-  await expect(line).toHaveText(`Queued for ${alpha.name}, goes in when its turn ends`)
+  await expect(line).toHaveText(`Sent to ${alpha.name} — it starts after its current turn`)
+  // The toast says it too, with Show (owner, 2026-12-02).
+  await expect(page.locator('[data-sent-toast-text]')).toHaveText(`Fix master: Sent to ${alpha.name} — it starts after its current turn`)
+  await expect(page.locator('[data-sent-toast-show]')).toBeVisible()
   // The chat shows it at once, with where it came from.
   const bubble = page.locator('[data-chat-view] [data-queued-id="701"]').filter({ visible: true })
   await expect(bubble).toBeVisible()

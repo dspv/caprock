@@ -49,6 +49,15 @@ test('Fix CI is offered on a failing PR the session did not record, unfolded and
     return r.fulfill(json({ connected: true, fetched_at: Date.now(), pr: { number: n, url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app',
       live: n === 1042 ? live(1042, 'feat(spawn): effort at start', FAILED) : live(n, 'fix(ui): own green one', PASSED) } }))
   })
+  // The session's queue is stubbed: nothing is typed into the fake claude.
+  const posted: string[] = []
+  await page.route(/\/v1\/agents\/[^/]+\/queue$/, (r) => {
+    const to = /\/v1\/agents\/([^/]+)\/queue$/.exec(r.request().url())![1]!
+    if (r.request().method() === 'GET') return r.fulfill(json({ session_id: to, messages: [], waiting: '' }))
+    if (r.request().method() !== 'POST') return r.fallback()
+    posted.push(r.request().postData() ?? '')
+    return r.fulfill(json({ sent: true, queue: { session_id: to, messages: [], waiting: '' } }))
+  })
   await page.addInitScript(() => {
     if (!localStorage.getItem('caprock.app.cockpit-looks')) localStorage.setItem('caprock.app.cockpit-looks', JSON.stringify({ ci: 'full', release: 'compact', changes: 'compact', processes: 'compact', tasks: 'compact', now: 'compact' }))
     localStorage.setItem('caprock.cockpit.ciView', 'dots')
@@ -66,10 +75,31 @@ test('Fix CI is offered on a failing PR the session did not record, unfolded and
   await expect(inspector.locator('[data-cockpit-ci-pr="1044"] [data-cockpit-ci-action]')).toHaveCount(0)
 
   // Folded: the failing PR leads the line, Fix CI beside it.
-  await inspector.locator('section[aria-label="CI"] button[aria-expanded="true"]').first().click()
+  const head = inspector.locator('section[aria-label="CI"] button[aria-expanded]').first()
+  await head.click()
   const fold = inspector.locator('[data-cockpit-ci-fold]')
   await expect(fold).toHaveAttribute('data-cockpit-ci-fold', '1042')
   await expect(fold.locator('[data-cockpit-ci-fold-action="ci"]')).toHaveText('Fix CI')
+
+  // Confirmed, it says where it went (owner, 2026-12-02, translated: "Fix CI
+  // → Confirm: nothing happens, I see nothing"): the row's result line, a
+  // toast with Show, and Sent in place of the button; folded, the same words.
+  await head.click()
+  await row.locator('[data-cockpit-ci-action="ci"]').click()
+  await row.locator('[data-cockpit-ci-confirm-yes]').click()
+  await expect.poll(() => posted.length).toBe(1)
+  const line = row.locator('[data-cockpit-ci-progress]')
+  await expect(line).toHaveText(`Sent to ${alpha.name}`)
+  await expect(line).toHaveAttribute('data-cockpit-ci-result', 'sent')
+  await expect(row.locator('[data-cockpit-ci-sent]')).toBeDisabled()
+  await expect(row.locator('[data-cockpit-ci-action]')).toHaveCount(0)
+  await expect(page.locator('[data-sent-toast-text]')).toHaveText(`Fix CI on #1042: Sent to ${alpha.name}`)
+  await page.locator('[data-sent-toast-show]').click()
+  await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${alpha.name}`), selected: true })).toBeVisible()
+  await head.click()
+  await expect(fold.locator('[data-cockpit-ci-fold-progress]')).toHaveText(`Sent to ${alpha.name}`)
+  await expect(fold.locator('[data-cockpit-ci-fold-action]')).toHaveCount(0)
+  expect(posted).toHaveLength(1)
 
   // Nothing in flight: the block stays, one quiet line folded.
   stats = QUIET

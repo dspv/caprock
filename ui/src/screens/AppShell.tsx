@@ -98,6 +98,7 @@ import { SHARE_EVENT, ShareDialog } from '@/components/Share'
 import { usePromptSync } from '@/lib/nudges'
 import { AppUpdateToast } from '@/components/AppUpdateToast'
 import { ContinuedToast } from '@/components/ContinuedToast'
+import { SentToast, type SentNote } from '@/components/SentToast'
 import { StartExitToast } from '@/components/StartExitToast'
 import { announceContinued, movedAway, onContinued } from '@/lib/continueOn'
 import { live } from '@/lib/live'
@@ -388,6 +389,11 @@ export function AppShell() {
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
   const [toast, setToast] = useState('')
+  // Where a fix went, with Show (components/SentToast): one toast at a time,
+  // so the plain one gives way to it.
+  const [sentNote, setSentNote] = useState<SentNote | null>(null)
+  const onSent = useCallback((text: string, sessionId?: string) => { setToast(''); setSentNote({ text, sessionId, at: Date.now() }) }, [])
+  const closeSent = useCallback(() => setSentNote(null), [])
   // Send feedback opened by its key (⇧⌘F): the screen it was asked from, or null.
   const [feedbackAt, setFeedbackAt] = useState<string | null>(null)
   /** A close that waits on the question about a busy shell. */
@@ -2399,6 +2405,7 @@ export function AppShell() {
       return session_id
     },
     onToast: setToast,
+    onSent,
     onBack: pipelineBack,
     onOpenSession: openSessionById,
     tabDigitOf: (id) => {
@@ -2406,7 +2413,7 @@ export function AppShell() {
       return t ? stripDigits.get(t.id) ?? null : undefined
     },
     onEndSession: endSessionFromRow,
-  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow])
+  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent])
 
   return (
     <div className="flex h-dvh flex-col text-fg">
@@ -2765,6 +2772,7 @@ export function AppShell() {
       {isTauri() && <AppAutoUpdate />}
 
       {feedbackAt !== null && <FeedbackDialog screen={feedbackAt} onClose={() => setFeedbackAt(null)} />}
+      {!toast && <SentToast note={sentNote} onShow={openSessionById} onClose={closeSent} />}
       {toast && (
         <div role="status" className="app-fade-in pointer-events-none fixed inset-x-0 bottom-10 z-50 flex justify-center px-4">
           <p className="pointer-events-auto max-w-[560px] rounded-[10px] border border-[var(--app-hairline-strong)] bg-panel px-4 py-2.5 text-[12.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]">{toast}</p>

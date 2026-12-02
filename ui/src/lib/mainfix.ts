@@ -12,8 +12,8 @@
  *   don't see the message, a NEW session opened … it must be fixed in the
  *   same session"): the chat field's own way (lib/appSend), so its chat
  *   shows the bubble at once, *from CI · Fix master at a1f2189*, and the
- *   line says *Sent to <session>* or *Queued for <session>, goes in when its
- *   turn ends*. Only when there is no such session, or it cannot take
+ *   line says *Sent to <session>* or *Sent to <session> — it starts after
+ *   its current turn*, and a toast says it with Show. Only when there is no such session, or it cannot take
  *   messages — one Caprock did not start (rule 7), one no longer running
  *   here — does a new agent start, in a new worktree from the default branch
  *   fetched afresh (`POST /v1/agents`, `worktree_base`, `worktree_pull`); the
@@ -35,6 +35,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { api, type CIJob, type CIState, type SessionSummary, type SpawnRequest } from './api'
 import { sendFromApp } from './appSend'
+import { noteQueue } from './queuedMarks'
 import { ciTone, investigateMessage, keyStep, NO_RUNNER_TITLE } from './ci'
 import { AGENT_GRACE_MS, deliveryText, forceErrText, PROGRESS_MAX_MS, typeable } from './prforce'
 import type { MainChecks } from './releasestatus'
@@ -246,6 +247,11 @@ export function useMainFix(o: MainFixOptions) {
     if (plan.mode === 'queue') return { lead: 'Ask ', name: target, rest: ` to fix ${branch}’s CI?` }
     return plan.instead ? { lead: plan.instead, wrap: true } : { lead: `New agent to fix ${branch}’s CI?` }
   }
+  // Where a fix went: the app's toast with Show (components/SentToast), else the plain one.
+  const tell = (said: string, plain: string, to?: string) => {
+    if (host.onSent) host.onSent(said, to)
+    else host.onToast?.(plain)
+  }
   // A fix queued for a busy session: its queue is asked every few seconds
   // until the message went in, then the line says it was sent.
   const pending = kept?.pending !== undefined && kept.to ? `${key}\0${kept.to}\0${kept.pending}` : ''
@@ -258,6 +264,7 @@ export function useMainFix(o: MainFixOptions) {
       let q
       try { q = await api.queue(to) } catch { return }
       if (stop) return
+      noteQueue(q)
       const g = progress.get(k)
       if (!g || g.pending !== id) return
       if ((q.messages ?? []).some((m) => m.id === id)) return
@@ -267,7 +274,7 @@ export function useMainFix(o: MainFixOptions) {
         setFailed(`Not delivered: ${name} ended before its turn did`)
       } else {
         progress.set(k, { ...g, pending: undefined, text: deliveryText(true, name) })
-        host.onToast?.(`${branch}: ${deliveryText(true, name)}`)
+        tell(`Fix ${branch}: ${deliveryText(true, name)}`, `${branch}: ${deliveryText(true, name)}`, g.to)
       }
       save()
       bump((x) => x + 1)
@@ -302,13 +309,13 @@ export function useMainFix(o: MainFixOptions) {
           const res = await sendFromApp(plan.to.session_id, text, `from CI · Fix ${branch} at ${sha}`)
           const said = deliveryText(res.sent, target)
           progress.set(key, { kind, at: Date.now(), to: plan.to.session_id, name: target, text: said, pending: res.sent ? undefined : res.queued?.id, attempt })
-          host.onToast?.(`${branch}: ${said}`)
+          tell(`Fix ${branch}: ${said}`, `${branch}: ${said}`, plan.to.session_id)
         } else {
           const text = mainFixMessage({ branch, head: main.head, repo, runs, lines })
           const req: SpawnRequest = { cwd: root, worktree: mainWorktreeName(branch, main.head, attempt), worktree_base: branch, worktree_pull: true, prompt: text }
           const to = (await host.onStartAgent!(req, `${branch} CI`, sessionId)) || undefined
           progress.set(key, { kind, at: Date.now(), to, attempt })
-          host.onToast?.(`Started an agent on ${branch} at ${sha}`)
+          tell(`Started a new agent: ${branch} CI`, `Started an agent on ${branch} at ${sha}`, to)
         }
       }
       save()

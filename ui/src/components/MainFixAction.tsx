@@ -8,8 +8,9 @@
  * CI?*, *New agent to fix master’s CI?*, or the whole reason a new agent
  * would start instead (owner, 2026-12-01) — the whole sentence on hover,
  * Confirm focused, Escape on Cancel cancels. Then that line says where the
- * fix went (*Sent to caprock* / *Queued for caprock, goes in when its turn
- * ends*), or the button's place says *fixing…* (a new agent) /
+ * fix went (*Sent to caprock* / *Sent to caprock — it starts after its
+ * current turn*), a toast saying the same with Show (components/SentToast),
+ * or the button's place says *fixing…* (a new agent) /
  * *re-running…*, until the line says the checks moved on. Disabled with the
  * reason on hover where it may not act; a refusal is said on the line.
  */
@@ -27,9 +28,11 @@ export function MainFixAction({ f, now, place = 'inline' }: { f: Fix; now: numbe
   if (place === 'below') {
     if (g?.text) {
       return (
-        <span data-release-main-progress={g.kind} data-release-main-sent={g.pending !== undefined ? 'queued' : 'sent'}
+        // Where it went, plain to read: accent while it waits for the
+        // session's turn, green once typed in (owner, 2026-12-02).
+        <span role="status" data-release-main-progress={g.kind} data-release-main-sent={g.pending !== undefined ? 'queued' : 'sent'}
           title={`${g.text}. Said until ${f.branch} has new checks or that session ends.`}
-          className="block min-w-0 text-[11px] text-accent [overflow-wrap:anywhere]">{g.text}</span>
+          className={`block min-w-0 text-[11.5px] font-medium ${g.pending !== undefined ? 'text-accent' : 'text-ok'} [overflow-wrap:anywhere]`}>{g.text}</span>
       )
     }
     if (asking) {

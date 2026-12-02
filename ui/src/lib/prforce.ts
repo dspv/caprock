@@ -207,8 +207,10 @@ export function fixCIMessage(pr: Pick<PullRequest, 'number' | 'title' | 'url' | 
 /** A force action's failure in a line, with the permission GitHub asked for. */
 export function forceErrText(e: unknown): string {
   if (e instanceof ApiError) {
-    const b = e.body as { error?: string; needs?: string[] } | undefined
-    const head = b?.error ?? e.message
+    const b = e.body as { error?: string | { message?: string }; needs?: string[] } | undefined
+    // An error given as an object says its message, never "[object Object]".
+    const said = typeof b?.error === 'object' ? b.error?.message : b?.error
+    const head = said || e.message
     return b?.needs?.length ? `${head} Needs the token's ${b.needs.join(' or ')}.` : head
   }
   return e instanceof Error ? e.message : String(e)
@@ -236,16 +238,28 @@ export interface PRProgress {
   pending?: number
   /** An agent's fix: the name of the session it went to, as the row and toast say it. */
   name?: string
+  /** An agent's fix that started a new agent (`to` is its session when the start said it). */
+  spawned?: boolean
 }
 
 /**
- * What a fix's row and toast say once the queue answered, in the queue's own
- * words, naming the session (owner, 2026-12-01: a Resolve conflict queued
- * for a busy session "really doesn't send anything" — it went in seconds
- * later, at that session's next turn, and nothing said so).
+ * What a fix's row and toast say once the queue answered, naming the session
+ * (owner, 2026-12-01: a Resolve conflict queued for a busy session "really
+ * doesn't send anything" — it went in seconds later, at that session's next
+ * turn, and nothing said so; 2026-12-02, translated: "Fix CI → Confirm:
+ * nothing happens, I see nothing"). *Sent to caprock* when it was typed in,
+ * *Sent to caprock — it starts after its current turn* while it waits.
  */
 export function deliveryText(sent: boolean, name: string): string {
-  return sent ? `Sent to ${name}` : `Queued for ${name}, goes in when its turn ends`
+  return sent ? `Sent to ${name}` : `Sent to ${name} — it starts after its current turn`
+}
+
+/**
+ * A fix's result line in the cockpit (components/CockpitCI): where it went
+ * (deliveryText), or *Started a new agent: #1042 CI* when it started one.
+ */
+export function resultText(g: Pick<PRProgress, 'text' | 'spawned' | 'name'>): string {
+  return g.spawned ? `Started a new agent: ${g.name ?? 'a new agent'}` : g.text
 }
 
 /** How long a progress line stays at most when nothing tells it is done. */
@@ -253,6 +267,36 @@ export const PROGRESS_MAX_MS = 4 * 60_000
 
 /** How long a fix's agent may be unlisted, or not yet at work, before its progress line goes. */
 export const AGENT_GRACE_MS = 30_000
+
+/** How long a fix's result line stays at least, while the CI it was asked about is unchanged and its session lives. */
+export const RESULT_MS = 2 * 60_000
+
+/**
+ * Whether the failure a fix was asked about is still the one GitHub shows:
+ * the pull request open, its head unmoved, and the conflict still there or
+ * its checks in the state they were in when it was asked.
+ */
+export function sameFailure(g: PRProgress, p: SessionPRLive): boolean {
+  const live = p.live
+  if (!live) return true
+  if (live.state !== 'open' || (!!g.head && live.head_sha !== g.head)) return false
+  if (g.problem === 'conflict' && !hasConflict(p)) return false
+  if (g.problem === 'ci' && g.checks !== undefined && live.checks.state !== g.checks) return false
+  return true
+}
+
+/**
+ * Whether a fix was already sent for the failure the pull request shows now:
+ * its button then says *Sent*, disabled, so a second click does not ask
+ * twice (owner, 2026-12-02), until the CI state changes — a push, a re-run,
+ * the conflict gone. A message still queued for a session that ended was not
+ * sent (its line says *Not delivered*).
+ */
+export function sentFor(g: PRProgress | undefined, p: SessionPRLive, to?: SessionSummary | null): boolean {
+  if (!g || g.kind !== 'agent') return false
+  if (g.pending !== undefined && to && (to.status === 'ended' || to.detached)) return false
+  return sameFailure(g, p)
+}
 
 /**
  * Whether a progress line still stands: a re-run until the checks run again,
@@ -263,8 +307,9 @@ export const AGENT_GRACE_MS = 30_000
  * although I already closed that session"). `to` is that agent as the
  * sessions list has it: null when it is not listed (closed), undefined when
  * the fix did not record one or no list is at hand — then any agent on the
- * branch at work keeps it. An unlisted or idle agent is given AGENT_GRACE_MS
- * to show up and start.
+ * branch at work keeps it. An unlisted agent is given AGENT_GRACE_MS to show
+ * up; one listed, or none recorded, keeps the line RESULT_MS at least, so
+ * where the fix went is there to be read (owner, 2026-12-02).
  */
 export function progressStands(g: PRProgress, p: SessionPRLive, agents: PRAgent[], now: number, to?: SessionSummary | null): boolean {
   // Queued and not typed in yet: it stands, however long the turn takes,
@@ -277,15 +322,14 @@ export function progressStands(g: PRProgress, p: SessionPRLive, agents: PRAgent[
   if (g.kind === 'rerun') return live.checks.state !== 'pending' || now - g.at < 5_000
   if (g.kind === 'update') return !moved
   // An agent: until it pushed, the problem went, or its session did.
-  if (moved || live.state !== 'open') return false
-  if (g.problem === 'conflict' && !hasConflict(p)) return false
-  if (g.problem === 'ci' && g.checks !== undefined && live.checks.state !== g.checks) return false
+  if (!sameFailure(g, p)) return false
   const young = now - g.at < AGENT_GRACE_MS
+  const shown = now - g.at < RESULT_MS
   if (g.to && to !== undefined) {
     if (to === null) return young
     if (to.status === 'ended' || to.detached) return false
     const h = sessionHealth(to)
-    return young || h === 'working' || h === 'looping'
+    return shown || h === 'working' || h === 'looping'
   }
-  return young || agents.some((a) => a.word === 'fixing')
+  return shown || agents.some((a) => a.word === 'fixing')
 }

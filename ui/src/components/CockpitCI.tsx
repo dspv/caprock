@@ -121,7 +121,7 @@ import { JourneyBar, JourneyLegend, ReleaseNoteWord } from './Journey'
 import { CI_IDLE_MS, CI_RUNNING_MS, PRS_PENDING_MS, usePoll } from '@/lib/usePoll'
 import { costText, costTitle } from '@/lib/prboard'
 import { titleIsNumber } from '@/lib/work'
-import { prAgents, quickActions, type DeckWorktree } from '@/lib/prforce'
+import { prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { setPanelCITall, setPanelCIView, useLayoutSession, usePanelCITall, usePanelCIView } from '@/lib/inspectorlayout'
@@ -342,7 +342,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   const worktrees = host.worktreesOf?.(sessionId)
   const why = queueWhy(s, canControl)
   const kit = usePRForce({
-    sessionId, s: s ?? ({ session_id: sessionId } as SessionSummary), worktrees, onToast: host.onToast, canControl, connected: prs.d?.connected, why,
+    sessionId, s: s ?? ({ session_id: sessionId } as SessionSummary), worktrees, onToast: host.onToast, onSent: host.onSent, canControl, connected: prs.d?.connected, why,
     onStartAgent: host.onStartAgent ? (req, title) => host.onStartAgent!(req, title, sessionId) : undefined,
     runsOf: (p) => (ciAnswerFor(p.number)),
     onDone: () => setN((x) => x + 1),
@@ -498,7 +498,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
           const rl = !mp?.live && !r.foreign && r.state === 'open' ? readLive(r.number) : undefined
           const p: SessionPRLive | undefined = rl ? { ...(mp ?? { session_id: sessionId, url: r.url, number: r.number, title: r.title, last_at: 0 }), live: rl } : mp
           const agents = p ? prAgents(p.live?.branch, worktrees) : []
-          const acts = !r.foreign && !!s && !!p && (!!kit.failedOf(p.number) || quickActions(p).length > 0 || kit.confirm?.pr === p.number || !!kit.standing(p, agents, now))
+          const acts = !r.foreign && !!s && !!p && (!!kit.failedOf(p.number) || kit.sent(p) || quickActions(p).length > 0 || kit.confirm?.pr === p.number || !!kit.standing(p, agents, now))
           // The row's checks: the same PR's, read the same way, as the
           // folded line counts them (the summarized PR's own copy when it is this one).
           const rowLive = isLead(r) ? lead!.live : p?.live
@@ -705,18 +705,82 @@ function AutoRerunSwitch({ short = false }: { short?: boolean }) {
 
 
 /**
+ * Where a fix went, in a line of its own under the row's checks (owner,
+ * 2026-12-02, translated: "Fix CI → Confirm: nothing happens, I see
+ * nothing"): the confirm turns into it — *Sent to caprock — it starts after
+ * its current turn* while it waits in the session's queue, *Sent to caprock*
+ * once typed in, *Started a new agent: #1042 CI* with the name opening its
+ * tab — in the accent colour while it waits, green once it went. Kept until
+ * the CI state changes or RESULT_MS passed (lib/prforce progressStands).
+ */
+function ResultLine({ g, fold = false }: { g: PRProgress; fold?: boolean }) {
+  const host = useContext(PipelineHostContext)
+  const text = resultText(g)
+  const state = g.spawned ? 'spawned' : g.pending !== undefined ? 'queued' : 'sent'
+  const tone = state === 'queued' ? 'text-accent' : 'text-ok'
+  const open = g.spawned && g.to && host.onOpenSession ? () => host.onOpenSession!(g.to!) : undefined
+  const words = open
+    ? <>Started a new agent: <button type="button" data-cockpit-ci-result-open onClick={open} title={`Open ${g.name}’s tab`} className="font-medium underline underline-offset-2 hover:no-underline">{g.name}</button></>
+    : text
+  const title = `${text}${state === 'queued' ? '. It goes in when that session’s current turn ends.' : ''}`
+  if (fold) {
+    return (
+      <span role="status" data-cockpit-ci-fold-progress data-cockpit-ci-result={state} data-pending={g.pending !== undefined ? '' : undefined} title={title}
+        className={`min-w-0 max-w-[60cqw] truncate whitespace-nowrap text-[11px] font-medium ${tone}`}>{words}</span>
+    )
+  }
+  return (
+    <span role="status" data-cockpit-ci-progress data-cockpit-ci-result={state} data-pending={g.pending !== undefined ? '' : undefined} title={title}
+      className={`basis-full min-w-0 text-[11.5px] font-medium leading-[16px] ${tone} [overflow-wrap:anywhere]`}>{words}</span>
+  )
+}
+
+/** A fix already went for this failure: the button says so, disabled, until the CI state changes (no second send). */
+function SentButton({ title, fold = false }: { title: string; fold?: boolean }) {
+  return (
+    <button type="button" data-cockpit-ci-sent disabled title={`${title}. Offered again once its CI changes.`}
+      className={`shrink-0 cursor-default rounded-[4px] border border-[var(--app-hairline)] ${fold ? 'px-1' : 'px-1.5'} text-[10.5px] leading-[15px] text-fg-faint`}>Sent</button>
+  )
+}
+
+/** Why it did not go, in the warn colour, with Retry: it asks again at once (it was confirmed). */
+function FailLine({ text, onRetry, fold = false }: { text: string; onRetry: () => void; fold?: boolean }) {
+  const retry = (
+    <button type="button" data-cockpit-ci-retry onClick={onRetry} title="Send it again"
+      className="shrink-0 rounded-[4px] border border-warn/60 px-1 text-[10.5px] font-medium leading-[15px] text-warn hover:bg-warn/10">Retry</button>
+  )
+  if (fold) {
+    return (
+      <>
+        <span role="alert" data-cockpit-ci-fold-failed title={text} className="min-w-0 max-w-[45cqw] truncate whitespace-nowrap text-[11px] text-warn">{text}</span>
+        {retry}
+      </>
+    )
+  }
+  return (
+    <span role="alert" data-cockpit-ci-failed className="flex basis-full min-w-0 items-start gap-1.5 text-[11.5px] leading-[16px] text-warn">
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
+      {retry}
+    </span>
+  )
+}
+
+/**
  * The folded line's one action: *Fix CI* on a real failure, *Rerun* on a job
  * GitHub never gave a machine (the tooltip saying why). A click asks once —
- * *Fix CI? / Re-run? Confirm · Cancel* — then says what it is doing until
- * GitHub shows the checks running again. They are the deck's own actions
- * (lib/usePRForce), refused with the reason on a device that may only watch.
+ * *Fix CI? / Re-run? Confirm · Cancel* — then says where it went (ResultLine,
+ * cut at the line's edge, the whole of it on hover), then *Sent*, disabled,
+ * until the CI state changes; a refusal in the warn colour with Retry. They
+ * are the deck's own actions (lib/usePRForce), refused with the reason on a
+ * device that may only watch.
  */
 function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRLive; kit: Kit; now: number }) {
   const g = kit.standing(p, [], now)
-  // Where it went, naming the session (*Queued for caprock, goes in when its
-  // turn ends*), cut at the line's edge, the whole of it on hover.
-  if (g) return <span data-cockpit-ci-fold-progress data-pending={g.pending !== undefined ? '' : undefined} title={g.text} className="min-w-0 max-w-[45cqw] truncate whitespace-nowrap text-[11px] text-accent">{kind === 'rerun' && g.kind === 'rerun' ? 're-running…' : g.text}</span>
-  const failedText = kit.failedOf(p.number)
+  if (g && g.kind !== 'agent') return <span data-cockpit-ci-fold-progress title={g.text} className="min-w-0 max-w-[45cqw] truncate whitespace-nowrap text-[11px] text-accent">{kind === 'rerun' && g.kind === 'rerun' ? 're-running…' : g.text}</span>
+  if (kit.forcing === p.number) return <span data-cockpit-ci-fold-progress="sending" className="shrink-0 text-[11px] text-fg-muted">Sending…</span>
+  if (kit.sent(p)) return g ? <ResultLine g={g} fold /> : <SentButton title={resultText(kit.progress[p.number]!)} fold />
+  const f = kit.failureOf(p.number, now)
+  if (f) return <FailLine text={f.text} onRetry={() => void kit.force(p, f.kind ?? kind)} fold />
   if (kit.confirm?.pr === p.number && kit.confirm.kind === kind) {
     return (
       <span data-cockpit-ci-fold-confirm className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]">
@@ -731,15 +795,11 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
   const no = kit.forceWhy(p, kind)
   const tone = kind === 'ci' ? 'border-accent/50 text-accent hover:bg-accent/10' : 'border-norunner/60 text-norunner hover:bg-norunner/10'
   return (
-    <>
-    {/* Why the last one did not go: never silent (owner, 2026-12-01). */}
-    {failedText && <span role="alert" data-cockpit-ci-fold-failed title={failedText} className="min-w-0 max-w-[40cqw] truncate whitespace-nowrap text-[11px] text-danger">{failedText}</span>}
-    <button type="button" data-cockpit-ci-fold-action={kind} data-cockpit-ci-fold-rerun={kind === 'rerun' ? '' : undefined} disabled={!!no || kit.forcing === p.number} onClick={() => kit.setConfirm({ pr: p.number, kind })}
+    <button type="button" data-cockpit-ci-fold-action={kind} data-cockpit-ci-fold-rerun={kind === 'rerun' ? '' : undefined} disabled={!!no} onClick={() => kit.setConfirm({ pr: p.number, kind })}
       title={no || (kind === 'rerun' ? `${NO_RUNNER_TITLE} ${FORCE_TITLE.rerun}` : FORCE_TITLE.ci)}
       className={`shrink-0 rounded-[4px] border px-1 text-[10.5px] font-medium leading-[15px] ${tone} disabled:cursor-not-allowed disabled:border-[var(--app-hairline)] disabled:font-normal disabled:text-fg-faint`}>
       {kind === 'ci' ? 'Fix CI' : 'Rerun'}
     </button>
-    </>
   )
 }
 
@@ -748,16 +808,28 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
  * moved here when it was removed): Resolve conflict when it conflicts,
  * Update branch when it is behind, Fix CI when its CI failed — Re-run when
  * no agent can be reached for a fix. A click asks once in the row, as the
- * deck did; then the row says what it is doing until GitHub shows it done.
+ * deck did; then the confirm turns into the result line (ResultLine) and
+ * the button says *Sent*, disabled, until the CI state changes; a refusal
+ * says why in the warn colour, with Retry.
  */
 function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; worktrees?: DeckWorktree[]; now: number }) {
   const g = kit.standing(p, prAgents(p.live?.branch, worktrees), now)
-  // Where a fix went, naming the session — *Sent to caprock*, *Queued for
-  // caprock, goes in when its turn ends* — until it went in and the agent
-  // is done (owner, 2026-12-01: a queued Resolve conflict looked unsent).
-  if (g) return <span data-cockpit-ci-progress data-pending={g.pending !== undefined ? '' : undefined} title={g.text} className="min-w-0 text-accent [overflow-wrap:anywhere]">{g.text}</span>
+  // A re-run or an update says what it is doing until GitHub shows it done.
+  if (g && g.kind !== 'agent') return <span data-cockpit-ci-progress title={g.text} className="min-w-0 text-accent [overflow-wrap:anywhere]">{g.text}</span>
   if (kit.forcing === p.number) return <span data-cockpit-ci-progress="sending" className="shrink-0 text-fg-muted">Sending…</span>
-  const failedText = kit.failedOf(p.number)
+  // Where a fix went, naming the session, and *Sent* in place of the button
+  // (owner, 2026-12-01: a queued Resolve conflict looked unsent; 2026-12-02:
+  // a Fix CI showed "nothing").
+  if (kit.sent(p)) {
+    const kept = kit.progress[p.number]!
+    return (
+      <>
+        <SentButton title={resultText(kept)} />
+        {g && <ResultLine g={g} />}
+      </>
+    )
+  }
+  const f = kit.failureOf(p.number, now)
   const c = kit.confirm?.pr === p.number ? kit.confirm : undefined
   if (c) {
     return (
@@ -775,17 +847,15 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
   const ks = quickActions(p)
   if (ks.length === 0) return null
   const k = ks.find((x) => !kit.forceWhy(p, x)) ?? ks[0]!
+  // Why the last one did not go, in the row: never silent (owner, 2026-12-01).
+  if (f) return <FailLine text={f.text} onRetry={() => void kit.force(p, f.kind ?? k)} />
   const no = kit.forceWhy(p, k)
   return (
-    <>
-    {/* Why the last one did not go, in the row: never silent (owner, 2026-12-01). */}
-    {failedText && <span role="alert" data-cockpit-ci-failed className="basis-full text-danger [overflow-wrap:anywhere]">{failedText}</span>}
-    <button type="button" data-cockpit-ci-action={k} disabled={!!no || kit.forcing === p.number} onClick={() => kit.setConfirm({ pr: p.number, kind: k })}
+    <button type="button" data-cockpit-ci-action={k} disabled={!!no} onClick={() => kit.setConfirm({ pr: p.number, kind: k })}
       title={no || FORCE_TITLE[k]}
       className={`shrink-0 rounded-[4px] border px-1.5 text-[10.5px] font-medium leading-[16px] disabled:cursor-not-allowed disabled:border-[var(--app-hairline)] disabled:font-normal disabled:text-fg-faint ${k === 'conflict' ? 'border-danger/50 text-danger hover:bg-danger/10' : 'border-accent/50 text-accent hover:bg-accent/10'}`}>
       {ACTION_LABEL[k]}
     </button>
-    </>
   )
 }
 

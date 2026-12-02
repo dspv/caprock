@@ -15,6 +15,7 @@
  */
 import { api, type QueueSendResult } from './api'
 import { sameText } from './outgoing'
+import { noteQueue } from './queuedMarks'
 
 export type AppSendEvent =
   | { id: number; phase: 'sending'; text: string; origin: string }
@@ -60,6 +61,8 @@ export async function sendFromApp(sessionId: string, text: string, origin: strin
   tell(sessionId, { id, phase: 'sending', text, origin })
   try {
     const result = await api.queueSend(sessionId, text)
+    // The session's queued mark (sidebar row, tab) at once, frame or not.
+    noteQueue(result.queue)
     tell(sessionId, { id, phase: 'done', result })
     return result
   } catch (error) {
