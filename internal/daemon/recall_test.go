@@ -170,7 +170,7 @@ func TestRecallStaysOutWhereItMust(t *testing.T) {
 			d.opt.Config.Brain.Exclude = []string{"/home/u/caprock"}
 			return prompt("a", "VoxDei")
 		},
-		"no project": func(d *Daemon) hookd.Payload { p := prompt("a", "VoxDei"); p.Cwd = "/"; return p },
+		"no project": func(*Daemon) hookd.Payload { p := prompt("a", "VoxDei"); p.Cwd = "/"; return p },
 	}
 	for name, setup := range cases {
 		d := recallDaemon(t)
