@@ -396,13 +396,18 @@ test('the unfolded released heading: a seal, the version, age and cost, a finish
   await page.reload()
   await expect(head.locator('[data-release-seal]')).toBeVisible()
   await expect(page.locator('[data-release-burst]')).toHaveCount(1)
-  const from = await page.evaluate(() => {
-    const b = document.querySelector('[data-release-burst]') as HTMLElement
-    const s = document.querySelector('[data-release-seal]')!.getBoundingClientRect()
-    return { dx: Math.abs(parseFloat(b.style.left) - (s.left + s.width / 2)), dy: Math.abs(parseFloat(b.style.top) - (s.top + s.height / 2)) }
-  })
-  expect(from.dx, 'the burst from the seal').toBeLessThan(2)
-  expect(from.dy, 'the burst from the seal').toBeLessThan(2)
+  // The burst follows the seal once a frame (requestAnimationFrame), so it is
+  // measured inside a frame, after the burst's own callback has placed it —
+  // and polled: on a loaded runner a section above can still be drawing and
+  // move the seal between two frames (63px once on CI), which the burst
+  // catches up with on the next one.
+  await expect.poll(() => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => {
+    const b = document.querySelector('[data-release-burst]') as HTMLElement | null
+    const seal = document.querySelector('[data-release-seal]')
+    if (!b || !seal) return done(Infinity)
+    const s = seal.getBoundingClientRect()
+    done(Math.max(Math.abs(parseFloat(b.style.left) - (s.left + s.width / 2)), Math.abs(parseFloat(b.style.top) - (s.top + s.height / 2))))
+  }))), { message: 'the burst from the seal', timeout: 1_000 }).toBeLessThan(2)
   await expect.poll(burstKept).toMatch(/"v0\.183\.0"/)
   await expect(page.locator('[data-release-burst]')).toHaveCount(0, { timeout: 3_000 })
   await toggle.click()
