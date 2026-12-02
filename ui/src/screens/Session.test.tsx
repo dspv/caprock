@@ -366,7 +366,7 @@ d('Changes tab', () => {
   })
 
   // A new event asks for the diff again, and the list stays on screen while it
-  // does. It used to blank to "loading…" and come back as new rows, so a click
+  // does. It used to blank to a loading state and come back as new rows, so a click
   // on a row or on "expand all" in that moment landed on a row already gone.
   // Opening the tab over the kept copy of the session (lib/swr.ts) is the
   // same change, once: the fresh copy has a newer last event.
@@ -386,7 +386,7 @@ d('Changes tab', () => {
       diffGate.wait = new Promise<void>((r) => { diffAnswer = r })
       answer()
       await waitFor(() => expect(diffCalls.n).toBe(2))
-      expect(screen.queryByText('loading…')).not.toBeInTheDocument()
+      expect(screen.queryByRole('status', { name: 'Loading the changes' })).not.toBeInTheDocument()
       expect(row).toBeInTheDocument()
       diffAnswer()
       await waitFor(() => expect(screen.getByText('1 files')).toBeInTheDocument())

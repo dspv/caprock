@@ -48,10 +48,15 @@ const LABEL: Record<PhoneView, string> = { chat: 'Chat', terminal: 'Terminal', c
 export const PHONE_BAR_PX = 44
 
 export function PhoneSessionBar({
-  backHref, title, health, healthLabel, alert, views, active, onPick, overlay = false, hidden = false, onReveal, end, endWhy, onEnded, keys, voiceLang = false, children,
+  backHref, title, lead, sub, health, healthLabel, alert, views, active, onPick, overlay = false, hidden = false, onReveal, end, endWhy, onEnded, keys, voiceLang = false, children,
 }: {
   backHref: string
+  /** Empty while nothing is known of the session yet: a grey bar in its place. */
   title: string
+  /** Before the title: the session's face (components/SessionSkeleton SessionBarFace). */
+  lead?: ReactNode
+  /** Under the title, small: the project and the subscription. */
+  sub?: ReactNode
   /** The session's state, as a dot; none while the figures are a kept copy. */
   health?: Health
   /** The dot's word in place of the health's own (*Background · 1 agent*). */
@@ -111,13 +116,21 @@ export function PhoneSessionBar({
           <button
             type="button"
             aria-expanded={sheet}
-            aria-label={`${title} — session details`}
+            aria-label={title ? `${title} — session details` : 'Session details'}
             onClick={() => { setMenu(false); setSheet((v) => !v) }}
             className="flex h-11 min-w-0 flex-1 items-center gap-1.5 text-left"
           >
-            <span className="min-w-0 truncate text-[15px] font-medium text-fg">{title}</span>
-            {health && <HealthDot health={health} label={healthLabel} />}
-            {alert && <span role="img" aria-label={alert.label} title={alert.label} className={`inline-block h-2 w-2 shrink-0 rounded-full ring-2 ring-offset-1 ring-offset-panel ${alert.tone === 'danger' ? 'bg-danger ring-danger/40' : alert.tone === 'warn' ? 'bg-warn ring-warn/40' : 'bg-fg-faint ring-border'}`} />}
+            {lead}
+            <span className="grid min-w-0 leading-tight">
+              <span className="flex min-w-0 items-center gap-1.5">
+                {title
+                  ? <span className="min-w-0 truncate text-[15px] font-medium text-fg">{title}</span>
+                  : <span aria-hidden data-title-placeholder className="chat-shimmer h-3 w-28 max-w-full rounded-full bg-panel-2" />}
+                {health && <HealthDot health={health} label={healthLabel} />}
+                {alert && <span role="img" aria-label={alert.label} title={alert.label} className={`inline-block h-2 w-2 shrink-0 rounded-full ring-2 ring-offset-1 ring-offset-panel ${alert.tone === 'danger' ? 'bg-danger ring-danger/40' : alert.tone === 'warn' ? 'bg-warn ring-warn/40' : 'bg-fg-faint ring-border'}`} />}
+              </span>
+              {sub && <span data-phone-bar-sub className="min-w-0 truncate text-[11px] text-fg-muted">{sub}</span>}
+            </span>
             <span aria-hidden className={`shrink-0 text-[10px] text-fg-faint transition-transform motion-reduce:transition-none ${sheet ? 'rotate-180' : ''}`}>▾</span>
           </button>
           <span role="tablist" aria-label="Session views" className="relative inline-flex h-11 shrink-0 items-center px-0.5">

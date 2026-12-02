@@ -44,6 +44,7 @@ import { FileText } from './FileChip'
 import { requestOpenPath } from '@/lib/mdreader'
 import { TerminalKeys, type AttachIn } from './TerminalKeys'
 import { ChevronIcon } from './AppIcons'
+import { ChatSkeleton } from './SessionSkeleton'
 import { touchScreen } from '@/lib/phone'
 import { hideKeyboard, isTypingField } from '@/lib/keyboard'
 import { agentDisplayName, donePhrase, fmtElapsed, openTurn, promptParts, STALL_MS, type TurnState } from '@/lib/chatActivity'
@@ -787,12 +788,18 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div className="absolute inset-x-0 -top-7 text-center text-[11px] text-fg-faint">
             {error ? (
               <span className="text-danger">{error} <button type="button" className="link" onClick={() => void (loaded ? revealOlder() : loadNewest(true))}>retry</button></span>
-            ) : !loaded ? (preview ? null : 'loading…')
+            ) : !loaded ? null
               : loadingOlder ? 'loading earlier…'
               : start === 0 && exhausted ? (earlier.length ? 'start of conversation' : messages.length ? 'start of session' : 'No messages yet')
               : <button type="button" className="link" onClick={() => void revealOlder()}>load earlier</button>}
             </div>
           </div>
+          {/* The conversation's first page on its way, with nothing kept to
+            * show meanwhile: grey bubbles where the messages will be
+            * (components/SessionSkeleton), not a word in the corner. */}
+          {!loaded && !preview && !error && (
+            <div role="status" aria-label="Loading the conversation" data-chat-loading><ChatSkeleton /></div>
+          )}
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
           {shown.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}

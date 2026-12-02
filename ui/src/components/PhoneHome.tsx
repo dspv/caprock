@@ -47,6 +47,7 @@ import {
 import { AgentGlyph } from './AgentMarks'
 import { NeedChip } from './NeedChip'
 import { sessionTitle } from '@/lib/sidebar'
+import { rememberSessions } from '@/lib/sessionPeek'
 import { needsYou, reasonsSentence } from '@/lib/needs'
 import { STALLED_TIP, stalledAge, stalledWord } from '@/lib/stalled'
 import { backgroundShort, backgroundWait, phoneHealth } from '@/lib/cockpit'
@@ -200,6 +201,10 @@ export function PhoneHome() {
     return continueRows(t, !!tabs.error && !tabs.data, list.filter((s) => !isChat(s)))
   }, [tabs.data, tabs.error, list])
   const chats = useApi(() => api.chats({ limit: CHATS_SHOWN }), [], { intervalMs: 5000, cache: 'chats:home' })
+  // A row tapped here opens with its header already drawn (lib/sessionPeek).
+  useEffect(() => { rememberSessions(list) }, [list])
+  useEffect(() => { rememberSessions(tabs.data?.items) }, [tabs.data])
+  useEffect(() => { rememberSessions(chats.data?.items) }, [chats.data])
   // The conversations at the top of Continue are asked for ahead while the
   // list is in sight, so opening one is often already answered (lib/chatLoad):
   // a paired phone only, where each open is a round trip through the relay —
