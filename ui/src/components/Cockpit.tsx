@@ -27,6 +27,7 @@ import { useSubscriptionList } from './SubscriptionPicker'
 import { hasSubscriptions } from '@/lib/subscriptions'
 import { planRows } from '@/lib/planRows'
 import { PlanLimitRows } from './PlanLimitRows'
+import { useSubColorsOf } from './SubColor'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
 import { everyWhileVisible } from '@/lib/visible'
@@ -216,6 +217,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   // summary carries the own sign-in's windows as this session's one row.
   const withPlans = hasSubscriptions(s.agent ?? 'claude')
   const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
+  const subColors = useSubColorsOf(subsAll)
   const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
   const move = useAccountMove(sessionId, s, subsAll, midTurn(state, hasPermission || !!permission))
   const calls = useMemo(() => callsFromEvents(main), [main])
@@ -253,7 +255,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm} /> : null,
+    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm} /> : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,

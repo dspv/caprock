@@ -20,6 +20,8 @@ import type { PlanRow } from '@/lib/planRows'
 import { hasSubscriptions } from '@/lib/subscriptions'
 import { RelayDialog } from './RelayDialog'
 import { useSubscriptionList } from './SubscriptionPicker'
+import { SubDot, useSubColorsOf } from './SubColor'
+import { subColorOf } from '@/lib/subcolor'
 import type { SpawnAgent } from './AgentPicker'
 
 type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status'>
@@ -122,6 +124,7 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
   // Asked only when there is something to name, as SubscriptionTag does.
   const wanted = !!s.subscription || hasSubscriptions(agent)
   const { all, loaded } = useSubscriptionList(wanted)
+  const colors = useSubColorsOf(all)
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<CSSProperties | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -167,7 +170,9 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
   if (!wanted || !loaded) return null
   const acct = headerAccount(all, agent, s.subscription, canStart(s))
   if (!acct) return null
-  const name = <><span aria-hidden className="text-fg-faint">·</span> {acct.label}</>
+  // The sidebar's stripe colour beside the name, so the stripe explains itself (lib/subcolor.ts).
+  const dot = <SubDot sub={subColorOf(colors, agent, s.subscription)} className="mr-[5px] align-middle" />
+  const name = <><span aria-hidden className="text-fg-faint">·</span> <span>{dot}{acct.label}</span></>
   if (!acct.menu) {
     return <span data-hero-account className="shrink-0 whitespace-nowrap text-[12px] leading-[20px] text-fg-muted" title={acct.title}>{name}</span>
   }
@@ -224,6 +229,7 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
                 onClick={() => pick(c)}
                 className={`flex min-w-0 items-center gap-2.5 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-disabled:cursor-default aria-disabled:opacity-60 ${here || c.kind === 'relay' ? 'text-fg-muted' : 'text-fg'}`}
               >
+                <SubDot sub={subColorOf(colors, c.sub.agent, c.sub.id)} className="-mr-1" />
                 <span className="min-w-0 flex-1 truncate" title={c.sub.account || undefined}>{c.text}</span>
                 {note && <span className="shrink-0 whitespace-nowrap text-[11px] text-fg-faint">{note}</span>}
                 {here && <span aria-hidden className="shrink-0 text-[11px] text-ok">✓</span>}

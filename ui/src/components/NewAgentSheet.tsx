@@ -391,7 +391,7 @@ function LocalAgentSheet({
     </SheetField>
   )])
   if (agentShown) cells.push(['agent', <AgentPicker value={agent} agents={agents} entries={catalog.entries} onChange={setAgent} dflt={agentDefault} action={addSubLink} />])
-  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker list={subList} value={subId} onChange={chooseSub} onAdd={addingSub ? undefined : () => setAddingSub(true)} />])
+  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker list={subList} all={subscriptions.all} value={subId} onChange={chooseSub} onAdd={addingSub ? undefined : () => setAddingSub(true)} />])
   const effortShown = canStart && effort.levels.length > 0
   if (canStart && effortShown && cells.length % 2 === 1) cells.push(['gap', null])
   if (canStart) {

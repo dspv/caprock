@@ -13,6 +13,7 @@ import { lazy, useEffect, useMemo } from 'react'
 import { api, type Subscription } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { tagText } from '@/lib/accountSwitch'
+import { subColorOf, subColors } from '@/lib/subcolor'
 import { fullest, hasSubscriptions, isNear, leftPct, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
 
 // Every list on screen refreshes after a change made from any of them: a
@@ -88,9 +89,13 @@ export function SubscriptionPicker({
   onChange,
   onAdd,
   className = 'input',
+  all,
 }: {
   /** This agent's subscriptions (subscriptionsFor). */
   list: readonly Subscription[]
+  /** Every agent's, as useSubscriptionList gives them: the chosen one's
+   *  colour (lib/subcolor.ts) as a dot after the label. None without. */
+  all?: readonly Subscription[]
   value: string
   /** The viewer picked one: remember it. */
   onChange: (id: string) => void
@@ -102,6 +107,7 @@ export function SubscriptionPicker({
   onAdd?: () => void
   className?: string
 }) {
+  const colors = useMemo(() => subColors(all ?? []), [all])
   if (list.length < 2) {
     if (!onAdd || list.length === 0) return null
     return (
@@ -111,9 +117,14 @@ export function SubscriptionPicker({
       </button>
     )
   }
+  const chosen = list.find((s) => s.id === value) ?? list.find((s) => s.id === 'default')
+  const color = chosen ? subColorOf(colors, chosen.agent, chosen.id) : undefined
   return (
     <label className="grid min-w-0 gap-1">
-      <span className="text-[11px] text-fg-muted">Subscription</span>
+      <span className="text-[11px] text-fg-muted">
+        Subscription
+        {color && <span aria-hidden data-sub-dot={color.name} className="ml-[5px] inline-block h-[7px] w-[7px] rounded-full align-middle" style={{ background: color.color }} />}
+      </span>
       <select
         className={className}
         title={(() => { const s = list.find((x) => x.id === value); return s?.account ? `${s.label}: ${s.account}` : undefined })()}

@@ -214,7 +214,7 @@ export function QuickChatSheet({
                 </button>
               ))}
             </div>
-            <SubscriptionPicker list={subList} value={subId} onChange={(id) => { rememberSubscription(agent, '', id === preferredId(subList) ? '' : id); setSubPick((p) => ({ ...p, [agent]: id })) }} onAdd={addingSub ? undefined : () => setAddingSub(true)} />
+            <SubscriptionPicker list={subList} all={subscriptions.all} value={subId} onChange={(id) => { rememberSubscription(agent, '', id === preferredId(subList) ? '' : id); setSubPick((p) => ({ ...p, [agent]: id })) }} onAdd={addingSub ? undefined : () => setAddingSub(true)} />
             {addingSub && (
               <Suspense fallback={null}>
                 {/* The one added is picked for this chat; the shell tab opens behind the sheet. */}

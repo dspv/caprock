@@ -15,6 +15,9 @@
  *   project in grey under the title, its phase as a coloured chip
  *   (lib/phase.ts: working, needs you, idle, done, failed) and its ⌘ digit.
  *   The tab in front is the one highlighted row in the whole sidebar.
+ * - Every session row, here and below, carries a thin stripe in its
+ *   subscription's colour once there is more than one subscription to tell
+ *   apart (owner, 2026-12-02; lib/subcolor.ts, components/SubColor.tsx).
  * - Projects, each folded to one line with a short summary ("● 1 needs
  *   you", "● 2 running", "3 idle"); unfolding one lists its sessions as
  *   before (ProjectRow). Settings → Appearance → Sidebar: Tabs lists the
@@ -98,6 +101,8 @@ import { SidebarFooter } from './SidebarFooter'
 import { CaprockMark, ChatIcon, EyeIcon, ListIcon, FolderIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon, SparkIcon, TerminalIcon } from './AppIcons'
 import { MachineRows } from './MachineRows'
 import { BrainSidebar } from './BrainSidebar'
+import { SubColorContext, useSubColorsOf } from './SubColor'
+import { useSubscriptionList } from './SubscriptionPicker'
 import { JARVIS_KEY, keys, revealClass } from '@/lib/appkeys'
 import { loadRowOrders, ROW_ORDER_EVENT, saveRowOrder, type RowOrders } from '@/lib/rowOrder'
 
@@ -294,6 +299,9 @@ export function Sidebar(props: SidebarProps) {
     return () => window.removeEventListener(ROW_ORDER_EVENT, reload)
   }, [])
   const onReorder = useCallback((projectId: string, keys: string[]) => saveRowOrder(projectId, keys), [])
+  // Each session row's subscription stripe (components/SubColor.tsx): on
+  // only while there is more than one subscription to tell apart.
+  const subColorMap = useSubColorsOf(useSubscriptionList().all)
   const allTabs = props.tabs
   const tabbed = useMemo(() => new Set((allTabs ?? []).map((t) => t.projectId)), [allTabs])
   const groups = useMemo(() => groupProjects(model.projects, { hidden, activeProjectId, tabbed }), [model.projects, hidden, activeProjectId, tabbed])
@@ -534,6 +542,7 @@ export function Sidebar(props: SidebarProps) {
   const reveal = revealClass()
 
   return (
+    <SubColorContext.Provider value={subColorMap}>
     <aside className="app-sidebar flex h-full min-h-0 flex-col border-r border-[var(--app-hairline)]" aria-label="Projects">
       {/* The actions block, a band of its own (owner and a designer,
         * 2026-11-05, translated: "visually separate the New agent / Add
@@ -821,6 +830,7 @@ export function Sidebar(props: SidebarProps) {
         />
       )}
     </aside>
+    </SubColorContext.Provider>
   )
 }
 
