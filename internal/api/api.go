@@ -1078,6 +1078,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/agents", s.handleSpawn)
 	m.HandleFunc("GET /v1/sessions/{id}/relay", s.handleRelayBrief)
 	m.HandleFunc("POST /v1/sessions/{id}/continue-on", s.handleContinueOn)
+	m.HandleFunc("POST /v1/sessions/{id}/pending-move", s.handlePendingMove)
 	m.HandleFunc("GET /v1/attempts/{group}", s.handleAttempts)
 	m.HandleFunc("GET /v1/agents/models", s.handleAgentModels)
 	m.HandleFunc("GET /v1/agents/catalog", s.handleAgentCatalog)
@@ -1390,6 +1391,11 @@ type SessionSummary struct {
 	// it running. A live owned session without it is in the daemon's own PTY
 	// (the fallback) and ends with the daemon; the upgrade notice counts those.
 	SurvivesRestart bool `json:"survives_restart,omitempty"`
+	// PendingMove is the automatic move Caprock holds back because the
+	// session runs background work the move would stop (ADR-090 amended
+	// 2026-12-02): the limit strip's warning, Move now and Wait. Absent when
+	// none.
+	PendingMove *PendingMove `json:"pending_move,omitempty"`
 	// OpenTerminal is how this session can be opened in the user's own
 	// terminal application, filled wherever Resume is. Absent for an agent
 	// that cannot reopen a session by id, and when the daemon cannot open
@@ -1573,6 +1579,11 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 	if sess.Owned && sess.Status != store.StatusEnded && !sum.Detached {
 		if sv, ok := s.d.Agents.(survivor); ok && sv.Survives(sess.SessionID) {
 			sum.SurvivesRestart = true
+		}
+		if pm, ok := s.d.Agents.(PendingMover); ok {
+			if p, held := pm.PendingMove(sess.SessionID); held {
+				sum.PendingMove = &p
+			}
 		}
 	}
 	if sess.Status == store.StatusEnded || sum.Detached {

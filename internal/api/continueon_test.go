@@ -119,3 +119,67 @@ func TestSettingsKimiKeyAndLimitAction(t *testing.T) {
 		}
 	}
 }
+
+// holdingAgents is fakeAgents with one held move, on s1.
+type holdingAgents struct {
+	fakeAgents
+	held  *PendingMove
+	asked []string
+}
+
+func (h *holdingAgents) PendingMove(id string) (PendingMove, bool) {
+	if id != "s1" || h.held == nil {
+		return PendingMove{}, false
+	}
+	return *h.held, true
+}
+
+func (h *holdingAgents) ResolvePendingMove(_ context.Context, id, action string) (PendingMoveResult, error) {
+	h.asked = append(h.asked, id+":"+action)
+	if id != "s1" || h.held == nil {
+		return PendingMoveResult{}, ErrNoPendingMove
+	}
+	if action == PendingWait {
+		p := *h.held
+		p.Waiting = true
+		return PendingMoveResult{Pending: &p}, nil
+	}
+	return PendingMoveResult{Moved: &ContinueOnResult{SessionID: "new", ContinuedFrom: id, Target: h.held.Target, Auto: true}}, nil
+}
+
+// POST /v1/sessions/{id}/pending-move: now moves, wait keeps it held, the
+// machine only.
+func TestPendingMoveEndpoint(t *testing.T) {
+	e := newEnv(t)
+	ha := &holdingAgents{fakeAgents: fakeAgents{avail: true}, held: &PendingMove{Reason: "limit", From: "default", Target: "zen", TargetLabel: "Zen", Shells: 2, Monitors: 1}}
+	h := New(Deps{Store: e.st, Version: "t", Token: "tok", Now: func() time.Time { return e.now }, Agents: ha})
+	do := func(id, body string, dev *pairing.Device) (int, string) {
+		req := httptest.NewRequest("POST", "/v1/sessions/"+id+"/pending-move", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		if dev != nil {
+			req = req.WithContext(context.WithValue(req.Context(), deviceKey{}, dev))
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		b, _ := io.ReadAll(rr.Result().Body)
+		return rr.Code, string(b)
+	}
+	var res PendingMoveResult
+	if code, body := do("s1", `{"action":"wait"}`, nil); code != 200 || json.Unmarshal([]byte(body), &res) != nil || res.Pending == nil || !res.Pending.Waiting || res.Moved != nil {
+		t.Fatalf("wait: %d %s", code, body)
+	}
+	res = PendingMoveResult{}
+	if code, body := do("s1", `{"action":"now"}`, nil); code != 200 || json.Unmarshal([]byte(body), &res) != nil || res.Moved == nil || res.Moved.Target != "zen" {
+		t.Fatalf("now: %d %s", code, body)
+	}
+	if code, _ := do("s2", `{"action":"now"}`, nil); code != http.StatusNotFound {
+		t.Fatalf("nothing held: %d", code)
+	}
+	if code, _ := do("s1", `{"action":"later"}`, nil); code != http.StatusBadRequest {
+		t.Fatalf("bad action: %d", code)
+	}
+	n := len(ha.asked)
+	if code, _ := do("s1", `{"action":"now"}`, &pairing.Device{ID: "d", Kind: pairing.KindPhone}); code != http.StatusForbidden || len(ha.asked) != n {
+		t.Fatalf("from a phone: %d", code)
+	}
+}

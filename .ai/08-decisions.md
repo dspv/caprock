@@ -7704,8 +7704,9 @@ The owner asked that a moved session come back as the one he left (and
 the original (`sessions.name`, any target), so its tab and sidebar row read
 the same; the **permission mode** the original last ran in, read from its
 hooks (`bypassPermissions` starts as `--dangerously-skip-permissions`, so a
-bypass session does not come back asking), else the spawn preference — as
-before; on another Claude Code sign-in the **model** (a `claude-` id) and,
+bypass session does not come back asking), exactly as reported — `default`
+stays default, the spawn preference only when no mode was ever reported
+(the next amendment); on another Claude Code sign-in the **model** (a `claude-` id) and,
 new, the **effort** the original last ran at (`sessions.effort`, from its
 hooks). Effort is not carried to DeepSeek or Kimi, whose models are not
 Claude's, nor to Codex, whose levels differ. The move's question in the
@@ -7714,6 +7715,37 @@ prompt cache does not cross accounts: the context's tokens at the model's
 pricing-table cache-write rate (`context.cold_call_usd`), labelled an
 estimate at API prices (rule 6). It gives no share of the plan's limit:
 Anthropic does not publish how many tokens a window holds (.ai/12-risks.md).
+
+**Amended 2026-12-02: a moved session keeps its own mode, and the automatic
+move never silently stops background work.** Two owner decisions the same
+day (translated):
+
+- **"Better keep the session's mode if possible."** Claude Code reports its
+  ordinary mode as `default`, which `--permission-mode` does not take, and
+  continue-on read that as "no mode" and fell back to the spawn preference —
+  so a session that asked for permission could come back in bypass. Now the
+  continuation runs in exactly the mode its hooks last reported: `default`
+  starts with no flag (Claude Code's own default), every other mode as
+  reported, and the spawn preference applies only to a session that never
+  reported one.
+- **"A warning and two options: finish now or wait."** Moving ends the
+  original's process, and with it every background subagent, shell and
+  monitor it started; the automatic move did that silently (it waited for
+  nothing), and the return after the reset waited only for subagents. Now
+  both count the work the app shows — subagents, background shells,
+  monitors — and with any, the move is held, not made: the session's limit
+  strip warns *Dspv hit its limit. Moving to Zen would stop: 2 shells, 1
+  monitor.* with **Move now** and **Wait**, and the desktop app gets a
+  notification (the existing notify frame, no new outbound call, rule 4).
+  Move now moves at once. Wait — and no answer at all, which is the same —
+  leaves it to the daemon, which moves once the work has ended and the
+  session is between turns. A session with no background work moves exactly
+  as before. Rejected: moving anyway and warning after (the work would
+  already be gone), and asking with no default (an unattended session would
+  sit at its limit for good). Held moves live in memory; after a restart
+  the watcher finds the limit or the stored return again and holds it again,
+  so no migration. Contract: 03-contracts.md § Continue on another provider
+  (`pending_move`, `POST /v1/sessions/{id}/pending-move`).
 
 ---
 

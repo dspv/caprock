@@ -109,6 +109,90 @@ func (s *Server) handleContinueOn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PendingMove is an automatic move Caprock is holding back (ADR-090 amended
+// 2026-12-02): the move at a limit, or the return after the reset, of a
+// session that runs background work the move would stop. The daemon makes it
+// once that work has ended and the session is between turns; POST
+// /v1/sessions/{id}/pending-move makes it now, or records that the user
+// waits.
+type PendingMove struct {
+	// Reason is "limit" (From hit its limit) or "return" (Target, the
+	// sign-in it left, has reset).
+	Reason string `json:"reason"`
+	// From is what the session runs on, Target where the move takes it, in
+	// continue-on's terms; the labels are their names as Settings shows them.
+	From        string `json:"from"`
+	FromLabel   string `json:"from_label"`
+	Target      string `json:"target"`
+	TargetLabel string `json:"target_label"`
+	// The background work the move would stop, by kind, as of the
+	// watcher's last look.
+	Agents   int `json:"agents"`
+	Shells   int `json:"shells"`
+	Monitors int `json:"monitors"`
+	// Since is when the move was first held (unix ms).
+	Since int64 `json:"since"`
+	// Waiting says the user chose Wait. No answer waits all the same.
+	Waiting bool `json:"waiting,omitempty"`
+}
+
+// The actions POST /v1/sessions/{id}/pending-move takes.
+const (
+	PendingNow  = "now"
+	PendingWait = "wait"
+)
+
+// PendingMoveResult is what POST /v1/sessions/{id}/pending-move answers:
+// the move made ("now"), or the move still held ("wait").
+type PendingMoveResult struct {
+	Moved   *ContinueOnResult `json:"moved,omitempty"`
+	Pending *PendingMove      `json:"pending,omitempty"`
+}
+
+// ErrNoPendingMove: the session has no held move (it already moved, or the
+// move was dropped).
+var ErrNoPendingMove = errors.New("no move is waiting for this session")
+
+// PendingMover is the optional half of the agent controller that holds
+// automatic moves back.
+type PendingMover interface {
+	PendingMove(id string) (PendingMove, bool)
+	ResolvePendingMove(ctx context.Context, id, action string) (PendingMoveResult, error)
+}
+
+// handlePendingMove is POST /v1/sessions/{id}/pending-move {action: "now" |
+// "wait"}. On the machine only, as continue-on.
+func (s *Server) handlePendingMove(w http.ResponseWriter, r *http.Request) {
+	if deviceFrom(r) != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a session is moved to another account on the machine Caprock runs on"})
+		return
+	}
+	p, ok := s.d.Agents.(PendingMover)
+	if s.d.Agents == nil || !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "moving a session elsewhere is unavailable"})
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err != nil || (body.Action != PendingNow && body.Action != PendingWait) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `say what: {"action": "now" | "wait"}`})
+		return
+	}
+	res, err := p.ResolvePendingMove(r.Context(), r.PathValue("id"), body.Action)
+	var refusal ContinueRefusal
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, res)
+	case errors.Is(err, ErrNoPendingMove), errors.Is(err, ErrContinueNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.As(err, &refusal):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": refusal.Msg})
+	default:
+		s.fail(w, err)
+	}
+}
+
 // LimitTargets are the fixed targets limit_fallbacks may name besides an
 // added sign-in's id.
 var LimitTargets = []string{subs.DefaultID, subs.DeepSeekID, subs.KimiID, "codex"}

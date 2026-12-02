@@ -273,7 +273,7 @@ export function backgroundLabel(c: BackgroundCounts): string {
 }
 
 /** "1 agent, 1 shell": the counts that are not zero. */
-function backgroundParts(c: BackgroundCounts): string {
+export function backgroundParts(c: BackgroundCounts): string {
   const part = (n: number, one: string) => (n === 1 ? `1 ${one}` : n > 1 ? `${n} ${one}s` : '')
   return [part(c.agents, 'agent'), part(c.shells, 'shell'), part(c.monitors, 'monitor')].filter(Boolean).join(', ')
 }

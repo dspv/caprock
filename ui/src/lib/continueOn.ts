@@ -8,7 +8,8 @@
  * live frame) and once for Caprock's own (the frame): `announceContinued`
  * passes each on once.
  */
-import type { ContinueOnResult, LimitHit, Session, Subscription, SubscriptionsResponse } from './api'
+import type { ContinueOnResult, LimitHit, PendingMove, Session, SessionSummary, Subscription, SubscriptionsResponse } from './api'
+import { backgroundParts, type BackgroundCounts } from './cockpit'
 import type { Character } from '@/components/Characters'
 import type { Face } from './faces'
 import { resetText } from './subscriptions'
@@ -55,6 +56,27 @@ export function choiceTitle(c: ContinueChoice): string {
 /** A session the strip is for: a Claude Code session Caprock started, still open, stopped at its limit. */
 export function atLimit(s: Pick<Session, 'limit_hit' | 'owned' | 'status' | 'agent' | 'kind'> | undefined): boolean {
   return !!s?.limit_hit && s.owned && s.status !== 'ended' && s.kind !== 'shell' && (!s.agent || s.agent === 'claude')
+}
+
+/** A session whose automatic move is held back by background work: the strip shows it, limit or not. */
+export function moveHeld(s: Pick<SessionSummary, 'pending_move' | 'status' | 'kind'> | undefined): boolean {
+  return !!s?.pending_move && s.status !== 'ended' && s.kind !== 'shell'
+}
+
+/**
+ * The held move's warning (owner, 2026-12-02, translated: "a warning and two
+ * options: finish now or wait"): "Dspv hit its limit. Moving to Zen would
+ * stop: 2 shells, 1 monitor." Once the user chose Wait: "… Moves to Zen once
+ * its background work ends: 2 shells, 1 monitor." The counts are the
+ * session's own as the app reads them, else the daemon's.
+ */
+export function heldMoveLine(pm: PendingMove, live: BackgroundCounts): string {
+  const c = live.agents + live.shells + live.monitors > 0 ? live : { agents: pm.agents, shells: pm.shells, monitors: pm.monitors }
+  const work = backgroundParts(c)
+  const what = pm.reason === 'return' ? `${pm.target_label}'s limit reset.` : `${pm.from_label} hit its limit.`
+  const where = pm.reason === 'return' ? 'back' : `to ${pm.target_label}`
+  if (pm.waiting) return `${what} Moves ${where} once its background work ends: ${work}.`
+  return `${what} Moving ${where} would stop: ${work}.`
 }
 
 /** The id a session's own subscription goes by in continue-on's terms. */

@@ -32,6 +32,16 @@ import (
 // (migration 0081) and read back on the first tick after a start, so a
 // daemon restart keeps it; one due more than returnStale before that start
 // is dropped as a stale plan, and the session stays where it is.
+//
+// Neither move ever stops background work silently (ADR-090 amended
+// 2026-12-02; owner, translated: "a warning and two options: finish now or
+// wait"). Moving ends the original's process, and with it every background
+// subagent, shell and monitor it started. So a session that runs any is not
+// moved: the move is held (a pending move, limitpending.go), the app is told
+// — the session's pending_move, its limit strip's warning with Move now and
+// Wait, and a notify frame — and the daemon makes the move itself once that
+// work has ended and the session is between turns. Wait, or no answer at
+// all, is that; Move now moves at once.
 
 // limitPoll is how often the watcher looks. A limit stops a session for
 // hours; a few seconds more before it moves is nothing.
@@ -56,6 +66,9 @@ type limitWatch struct {
 	returns map[string]limitReturn
 	// restored is set once the stored returns were read back.
 	restored bool
+	// pending are the automatic moves held back by background work, by
+	// the session they would move (limitpending.go).
+	pending map[string]pendingMove
 }
 
 type limitReturn struct {
@@ -66,6 +79,9 @@ type limitReturn struct {
 func (w *limitWatch) init() {
 	if w.handled == nil {
 		w.handled, w.returns = map[string]int64{}, map[string]limitReturn{}
+	}
+	if w.pending == nil {
+		w.pending = map[string]pendingMove{}
 	}
 }
 
@@ -134,21 +150,24 @@ func (d *Daemon) limitTick(ctx context.Context, now time.Time) {
 	}
 	d.restoreReturns(ctx, now)
 	cfg := d.config()
-	if config.NormalizeLimitAction(cfg.LimitAction) == config.LimitAuto {
+	auto := config.NormalizeLimitAction(cfg.LimitAction) == config.LimitAuto
+	if auto {
 		list, err := store.OwnedAtLimit(ctx, d.store.DB())
 		if err != nil {
 			d.log.Warn("could not read sessions at a limit", "component", "continue-on", "err", err)
 		}
 		for _, s := range list {
-			d.autoContinue(ctx, cfg, s)
+			d.autoContinue(ctx, cfg, s, now)
 		}
 	}
+	d.heldLimitMoves(ctx, cfg, auto, now)
 	d.dueReturns(ctx, now)
 }
 
 // autoContinue moves one session at its limit to the first fallback that
-// takes it.
-func (d *Daemon) autoContinue(ctx context.Context, cfg config.Config, s store.Session) {
+// takes it — or, when it runs background work the move would stop, holds
+// the move until that work has ended.
+func (d *Daemon) autoContinue(ctx context.Context, cfg config.Config, s store.Session, now time.Time) {
 	if s.LimitHit == nil {
 		return
 	}
@@ -165,6 +184,51 @@ func (d *Daemon) autoContinue(ctx context.Context, cfg config.Config, s store.Se
 	w.handled[s.SessionID] = s.LimitHit.At
 	w.mu.Unlock()
 	from := subscriptionName(s.Subscription)
+	bg, ok := d.backgroundOf(ctx, s.SessionID, now)
+	if !ok {
+		// Unreadable now: try again on the next tick rather than guess.
+		w.mu.Lock()
+		delete(w.handled, s.SessionID)
+		w.mu.Unlock()
+		return
+	}
+	if bg.total() > 0 {
+		target := d.firstFallback(cfg, from)
+		if target == "" {
+			d.log.Info("a session hit its limit and no fallback could take it", "component", "continue-on", "session", s.SessionID)
+			return
+		}
+		d.holdMove(ctx, s.SessionID, pendingMove{reason: moveForLimit, from: from, target: target, limitAt: s.LimitHit.At, bg: bg, since: now.UnixMilli()})
+		return
+	}
+	if _, err := d.moveToFallback(ctx, cfg, s); err != nil {
+		d.log.Info("a session hit its limit and was not moved", "component", "continue-on", "session", s.SessionID, "why", err)
+	}
+}
+
+// firstFallback is the first of limit_fallbacks continue-on would accept
+// for a session on from, or "": what a held move names as its target.
+func (d *Daemon) firstFallback(cfg config.Config, from string) string {
+	for _, target := range cfg.LimitFallbacks {
+		if target == from {
+			continue
+		}
+		if _, _, err := d.continueTarget(target); err == nil {
+			return target
+		}
+	}
+	return ""
+}
+
+// errNoFallback: no fallback took the session.
+var errNoFallback = api.ContinueRefusal{Msg: "none of the sign-ins in Settings → When a limit is reached can take it now"}
+
+// moveToFallback continues a session at its limit on the first fallback
+// that takes it, keeps the return after the reset when that is on, and
+// tells the app.
+func (d *Daemon) moveToFallback(ctx context.Context, cfg config.Config, s store.Session) (api.ContinueOnResult, error) {
+	from := subscriptionName(s.Subscription)
+	w := &d.limits
 	for _, target := range cfg.LimitFallbacks {
 		if target == from {
 			continue
@@ -177,11 +241,12 @@ func (d *Daemon) autoContinue(ctx context.Context, cfg config.Config, s store.Se
 		}
 		if err != nil {
 			d.log.Warn("could not continue a session at its limit", "component", "continue-on", "session", s.SessionID, "target", target, "err", err)
-			return
+			return api.ContinueOnResult{}, err
 		}
-		if cfg.LimitReturnAfterReset && s.LimitHit.ResetsAt > 0 {
+		if cfg.LimitReturnAfterReset && s.LimitHit != nil && s.LimitHit.ResetsAt > 0 {
 			res.ReturnAt = s.LimitHit.ResetsAt + returnGrace.Milliseconds()
 			w.mu.Lock()
+			w.init()
 			w.returns[res.SessionID] = limitReturn{to: from, at: res.ReturnAt}
 			w.mu.Unlock()
 			if err := store.SetLimitReturn(ctx, d.store.DB(), store.LimitReturn{SessionID: res.SessionID, To: from, At: res.ReturnAt}); err != nil {
@@ -189,13 +254,15 @@ func (d *Daemon) autoContinue(ctx context.Context, cfg config.Config, s store.Se
 			}
 		}
 		d.publishContinued(res)
-		return
+		return res, nil
 	}
-	d.log.Info("a session hit its limit and no fallback could take it", "component", "continue-on", "session", s.SessionID)
+	return api.ContinueOnResult{}, errNoFallback
 }
 
 // dueReturns takes each moved session whose original window has reset back
-// to it, unless it is mid-turn (then the next tick tries again).
+// to it, unless it is mid-turn (then the next tick tries again) or runs
+// background work the move would stop (then the return is held, and made
+// once that work has ended).
 func (d *Daemon) dueReturns(ctx context.Context, now time.Time) {
 	w := &d.limits
 	w.mu.Lock()
@@ -210,34 +277,54 @@ func (d *Daemon) dueReturns(ctx context.Context, now time.Time) {
 	for id, r := range due {
 		if _, held := d.mgr.Get(id); !held {
 			d.forgetReturn(ctx, id)
+			d.dropPending(ctx, id)
 			continue
 		}
-		if d.sessionBusy(ctx, id, now) {
+		if d.midTurn(ctx, id, now) {
 			continue
 		}
-		d.forgetReturn(ctx, id)
-		res, err := d.continueOn(ctx, id, r.to, true)
-		if err != nil {
-			d.log.Warn("could not take a session back after the reset", "component", "continue-on", "session", id, "target", r.to, "err", err)
+		bg, ok := d.backgroundOf(ctx, id, now)
+		if !ok {
 			continue
 		}
-		res.Note = "The window reset: " + res.Note
-		d.publishContinued(res)
+		if bg.total() > 0 {
+			from := ""
+			if s, err := store.GetSession(ctx, d.store.DB(), id); err == nil {
+				from = subscriptionName(s.Subscription)
+			}
+			d.holdMove(ctx, id, pendingMove{reason: moveForReturn, from: from, target: r.to, bg: bg, since: now.UnixMilli()})
+			continue
+		}
+		d.dropPending(ctx, id)
+		_, _ = d.moveBack(ctx, id, r.to) // logged there; the next due return is the next tick
 	}
 }
 
-// sessionBusy reports whether a session is in the middle of a turn, as the
-// sleep keeper reads it (keepawake.go).
-func (d *Daemon) sessionBusy(ctx context.Context, id string, now time.Time) bool {
-	db := d.store.DB()
-	last, err := store.LastEvents(ctx, db, id, 20)
+// moveBack continues a moved session back on the sign-in it left.
+func (d *Daemon) moveBack(ctx context.Context, id, to string) (api.ContinueOnResult, error) {
+	d.forgetReturn(ctx, id)
+	res, err := d.continueOn(ctx, id, to, true)
+	if err != nil {
+		d.log.Warn("could not take a session back after the reset", "component", "continue-on", "session", id, "target", to, "err", err)
+		return res, err
+	}
+	res.Note = "The window reset: " + res.Note
+	d.publishContinued(res)
+	return res, nil
+}
+
+// midTurn reports whether a session's main thread is in the middle of a
+// turn, as the sleep keeper reads it (keepawake.go), its background work
+// aside. Unreadable reads as mid-turn. Until 2026-12-02 the one check before
+// a return was this with live subagents counted as a turn; background shells
+// and monitors were not counted at all, so a return could stop them. Both
+// moves now ask midTurn and backgroundOf (limitpending.go), which counts
+// subagents, shells and monitors.
+func (d *Daemon) midTurn(ctx context.Context, id string, now time.Time) bool {
+	last, err := store.LastEvents(ctx, d.store.DB(), id, 20)
 	if err != nil {
 		return true
 	}
-	live, err := store.LiveSubagents(ctx, db, id, now.Add(-store.LiveSubagentWindow).UnixMilli())
-	if err != nil {
-		return true
-	}
-	act := narrate.Summarize(last, narrate.Options{Now: now, IdleAfter: keepawake.Silence, LiveSubagents: live})
+	act := narrate.Summarize(last, narrate.Options{Now: now, IdleAfter: keepawake.Silence})
 	return busy(act, last)
 }

@@ -2051,7 +2051,7 @@ One policy for both sockets, `ui/src/lib/reconnect.ts` (WP-13, [21-app.md § Pha
 
 ### Notify frame
 
-`{type:"notify", seq, data:{id, kind, session_id, project?, title, body, prompt_id?, actions?, route?}}` — an alert for the desktop app (kind `module`, with an empty `session_id`, is a private module's `POST /v1/x/<id>/notify` — `id` `module-<id>-<ns>`, `title` `<module name> · <title>`, `body` the module's, `route` `#/x/<id>`, which a click opens: the `notify` command's `route`, kept only when it is `#/x/<module id>`, then `caprock:open-route` on macOS and Linux, the app coming forward elsewhere; published only while `notify_approval` or `notify_finished` is on, § Private modules; kinds `ci` and `review`, with an empty `session_id`, come from GitHub, § GitHub; kind `talk_hold`, with an empty `session_id`, is a Talk held for its owner (§ Talks) — `id` `talk-<talk id>-<ns>`, `title` `Talk with <name> is waiting for you`, `body` why (what the guard caught, the cap, the agent asking, a failed turn) and never the message, `route` `#/talks/<id>`, which a click opens (`notifyRoute`, `notify::is_route`); kind `window`, also with an empty `session_id`, is the plan-window stop pausing or resuming sessions — `id` `window-paused-<ms>` or `window-resumed-<ms>`, `title` `Paused 2 sessions · Claude's 5-hour limit at 91%` or `Resumed 2 sessions · Claude's plan window reset`, `body` one session per line (project · title) and, for a pause, `They resume after it resets at 19:00.`; published whenever the stop acts, not behind a notify switch) (WP-09, [21-app.md § Notifications](21-app.md#notifications)). Code: `internal/alerts` (`Notify`), `internal/daemon/phonealerts.go`, `ui/src/lib/notify.ts`, `app/src-tauri/src/notify.rs`, `app/src-tauri/src/notify_macos.rs`.
+`{type:"notify", seq, data:{id, kind, session_id, project?, title, body, prompt_id?, actions?, route?}}` — an alert for the desktop app (kind `module`, with an empty `session_id`, is a private module's `POST /v1/x/<id>/notify` — `id` `module-<id>-<ns>`, `title` `<module name> · <title>`, `body` the module's, `route` `#/x/<id>`, which a click opens: the `notify` command's `route`, kept only when it is `#/x/<module id>`, then `caprock:open-route` on macOS and Linux, the app coming forward elsewhere; published only while `notify_approval` or `notify_finished` is on, § Private modules; kinds `ci` and `review`, with an empty `session_id`, come from GitHub, § GitHub; kind `talk_hold`, with an empty `session_id`, is a Talk held for its owner (§ Talks) — `id` `talk-<talk id>-<ns>`, `title` `Talk with <name> is waiting for you`, `body` why (what the guard caught, the cap, the agent asking, a failed turn) and never the message, `route` `#/talks/<id>`, which a click opens (`notifyRoute`, `notify::is_route`); kind `window`, also with an empty `session_id`, is the plan-window stop pausing or resuming sessions — `id` `window-paused-<ms>` or `window-resumed-<ms>`, `title` `Paused 2 sessions · Claude's 5-hour limit at 91%` or `Resumed 2 sessions · Claude's plan window reset`, `body` one session per line (project · title) and, for a pause, `They resume after it resets at 19:00.`; published whenever the stop acts, not behind a notify switch; kind `move` is an automatic move at a limit or after the reset held back because the session runs background work — `id` `move-held-<session>-<ms>`, `session_id` the session, `title` `Not moved yet: background work is running · <project>`, `body` what the move would stop and that it moves once that work ends, once per hold and not behind a notify switch, § Continue on another provider) (WP-09, [21-app.md § Notifications](21-app.md#notifications)). Code: `internal/alerts` (`Notify`), `internal/daemon/phonealerts.go`, `ui/src/lib/notify.ts`, `app/src-tauri/src/notify.rs`, `app/src-tauri/src/notify_macos.rs`.
 
 - **From another computer** (ADR-067, Phase 2; buttons Phase 3, 2026-11-07). A frame with `machine` and `machine_name` was decided on a computer this one reaches and re-published here, local only (§ Other computers). Its `session_id`, `prompt_id` and `actions` are that computer's. The app shows it with ` · on <machine_name>` after the title and hands the shell `{title, body, id: "m-<id>", sessionId, promptId, actions, machine}`: with `machine` set the shell's Approve and Deny answer **there**, with `POST /v1/m/{machine}/v1/agents/{session_id}/permission` `{id: prompt_id, choice}` to its loopback daemon, which carries it through its link (a 409 there is *Already answered*; a `403`, `502` or `503` from the link is *Could not answer*, *the other computer could not be reached*), and a click on the body opens `#/m/<machine>/session/<session_id>` (the shell's `caprock:open-route`, which the page takes only in that shape, ids of letters, digits, `_`, `-` and `.`). Whether it still waits is asked with `GET /v1/m/{machine}/v1/agents/{session_id}/permission`; when a `machines` frame says `why: "answered"` for that computer and session, the page withdraws it (`withdraw_notifications`). On Windows, as for this machine's, the click opens the session, whose prompt card answers it. A shell from before `machine` ignores it and would answer on this machine, where no such session waits: the daemon refuses it and the shell says *Could not answer*. Telegram here never sends it.
 - **One decision, two senders.** The alert rules (below, § Phone alerts) run once over the stored events; a kind is decided while Telegram's switch or the app's is on, and the 3-minute per-session cooldown and the 20-an-hour cap count each decision once for both. Each sender then delivers it only if its own switch is on. `PUT /v1/settings` takes `notify_approval` (on unless turned off; every "Needs you": a dialog, and since 2026-10-21 a turn that ended on a question or an error) and `notify_finished` (accepted and returned, no longer read: a Done turn raises no notification, § Needs you and Done), stored as pointers in `config.json`; `GET` returns both. Telegram's `alert_*` switches are untouched and stay off unless turned on.
@@ -2072,6 +2072,7 @@ GET  /v1/sessions?pid=<pid>            → SessionSummary[] — the live session
 GET  /v1/sessions/{id}                 → SessionDetail (stats + last N events; light=1 sends `events` and `files` empty)
 GET  /v1/sessions/{id}/relay           → RelayBrief (the proposed first message for a relay)
 POST /v1/sessions/{id}/continue-on     → ContinueOnResult — continue a Claude Code session on another provider or sign-in; the original ends only if Caprock started it (§ Continue on another provider)
+POST /v1/sessions/{id}/pending-move    → PendingMoveResult — {action: now|wait} for an automatic move held back by background work: move now, or let the daemon move once the work ends (§ Continue on another provider)
 GET  /v1/sessions/{id}/events?after=…  → Event[] (paginated; newest=1 returns the tail; with newest=1, main=1 keeps the main thread only and kind=a,b those kinds, both before the limit; slim=1 sends tool.post without its body)
 GET  /v1/sessions/{id}/subagents       → {working: SubagentNow[], finished, hour?} — the subagents working in it now; ?hour=1 adds the last hour's count a minute (§ Subagents now)
 GET  /v1/sessions/{id}/subagents/{agent} → SubagentDetail — one subagent opened: task, calls, result, numbers (§ One subagent)
@@ -5177,8 +5178,11 @@ Code or a Codex sign-in), `"default"` (the own Claude Code sign-in),
 
 Either Claude path starts in the folder the conversation began in (the
 session's when its folder name matches the transcript's, else the
-transcript's first `cwd`), carries the permission mode the session last ran
-in (else the spawn preference), keeps a `claude-*` model and the effort the
+transcript's first `cwd`), carries exactly the permission mode the session
+last ran in as its hooks reported it (`default` starts with no mode flag,
+never the spawn preference; the spawn preference only when the session never
+reported a mode — ADR-090 amended 2026-12-02; before, `default` too fell to
+the spawn preference, so a session that asked could come back in bypass), keeps a `claude-*` model and the effort the
 session last ran at (`sessions.effort`) for another Claude sign-in and drops
 both for a provider, and records `parent_session` = the original on the new
 session. Every path, Codex too, gives the new session the user's name for
@@ -5229,6 +5233,46 @@ session has ended, is dropped there and the session stays where it is.
 app offers the choices. `"wait"` does not use the plan-window stop: that pauses at a share below 100% so a turn survives, while at
 the limit Claude Code has already ended the turn and there is nothing to
 pause.
+
+**A move never stops background work silently** (ADR-090 amended
+2026-12-02, `internal/daemon/limitpending.go`). Moving ends the original's
+process and every background subagent, shell and monitor it started. Before
+the automatic move and before the return, the watcher counts that work the
+way the app does — the subagents working in the session
+(`store.LiveSubagentIDs`) and the main thread's background commands and
+watches that have not ended (`store.BackgroundWork`) — and with any, it does
+not move. It holds the move instead: the session's summary carries
+`pending_move` (below), its row is sent again as a `session` frame, and one
+`notify` frame (kind `move`) says so. Each tick after, a held move whose work
+has ended and whose session is between turns is made exactly as it would
+have been, and the hold is dropped; so is a hold whose session ended or left
+this daemon, whose limit cleared or changed, or — for the move at the limit —
+when `limit_action` is no longer `"auto"`. A move by hand drops it too. A
+session with no background work moves as before. Held moves are in memory:
+after a restart the watcher reads the limit or the stored return again and
+holds it again.
+
+**`POST /v1/sessions/{id}/pending-move`** `{action: "now" | "wait"}` answers
+a held move → `PendingMoveResult {moved?, pending?}`. `"now"` makes the move
+at once — the background work stops with the original — and answers the
+`ContinueOnResult` in `moved` (also published as a `continued` frame);
+`"wait"` marks the hold `waiting` and answers it in `pending`: the daemon
+moves once the work has ended, which is also what happens when nobody
+answers. `404` when the session has nothing held, `400` for another action or
+when no fallback takes the session now, `403` from any paired device (the
+machine only, as continue-on), `501` without an agent manager.
+
+`PendingMove` is `{reason, from, from_label, target, target_label, agents,
+shells, monitors, since, waiting?}`: `reason` `"limit"` (`from` hit its limit;
+`target` is the first of `limit_fallbacks` continue-on would accept now) or
+`"return"` (`target`, the sign-in it left, has reset); the labels are the
+targets' names as Settings shows them; the counts are the work the move would
+stop at the watcher's last look; `since` is when it was first held (unix ms).
+The notify frame's `id` is `move-held-<session>-<since>`, its `title` *Not
+moved yet: background work is running · <project>*, its `body` the strip's
+sentence (*Dspv hit its limit. Moving to Zen would stop: 2 shells, 1
+monitor.*, or *Zen's limit reset. Moving back would stop: …*) and *It moves
+once that work ends; Move now is in the session.*
 
 **`GET /v1/agents/models?agent=`** — the models an agent's own CLI lists. For
 `codex`: the `visibility: "list"` entries of `$CODEX_HOME/models_cache.json` in
@@ -5686,6 +5730,11 @@ tab used to open an empty screen. Continuing it under its own id
 process — SIGTERM, then SIGKILL after 5s; a kill on Windows — and only when the
 row says Caprock started it (`owned`) and its recorded pid is alive, so two
 processes never write one transcript (rule 7: it is Caprock's own process).
+
+**`pending_move`** — on a live session Caprock started whose automatic move
+at its limit, or return after the reset, is held back because it runs
+background work the move would stop: a `PendingMove` (§ Continue on another
+provider). Absent otherwise. On the list and the detail.
 
 **`survives_restart`** — `true` on a live session Caprock started whose
 terminal is in a pty-host, so restarting or upgrading Caprock leaves it
