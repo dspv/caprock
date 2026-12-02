@@ -79,6 +79,20 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-03 — 0.212.0: Plan limits says what is left, moves that keep the session's mode and ask before stopping work, a phone that says why
+
+A minor release. The inspector's Plan limits shows the tighter window's
+percent left big, with a tick at the share of time still to run and an
+Ahead/Behind line; it folds per session, and Ultra has no 5-hour line. A
+move to another subscription estimates the first reply's uncached cost,
+warns what background work stops, and keeps the session's name, effort and
+own permission mode (Resume and relay too); the automatic move at a limit
+holds a session with background work and asks Move now or Wait. Fix CI says
+where its message went, with a queued mark on the session. The Next release
+list reads newest first. On the phone a session opens on its header and
+message skeletons, and an unreachable computer is named with when it was
+last seen. Two flaky tests (release burst position, recall lint) fixed.
+
 ### 2026-12-02 — 0.211.0: a colour per subscription, Plan limits led by the session's own, faster phone switching
 
 A minor release. Each subscription has its own colour: a stripe on sidebar
