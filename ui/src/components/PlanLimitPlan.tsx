@@ -138,7 +138,7 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
         <div ref={menu} role="menu" aria-label="Plan" data-plan-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
           className="z-30 grid rounded-[8px] border border-border-strong bg-panel p-1 text-[12.5px] shadow-lg">
           <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">{accountName ? `How is ${accountName} paid for?` : 'How do you pay for Claude Code?'}</p>
-          {sub && <div className="px-1 pt-1"><PlanSuggestion sub={sub} current={stored} onUse={pick} /></div>}
+          {sub && <div className="px-1 pt-1"><PlanSuggestion sub={sub} current={stored} onUse={pick} compact /></div>}
           {accountName !== undefined && item('main', 'Main plan', 'own sign-in’s', fallsBack, { plan_kind: '', plan_label: '', plan_usd_per_month: 0 })}
           {PLAN_PRESETS.map((p) => item(p.label, p.label, p.kind === 'metered' ? 'per token' : `$${p.usd}/mo`,
             !fallsBack && plan?.plan_kind === p.kind && plan?.plan_label === p.label,

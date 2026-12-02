@@ -198,12 +198,15 @@ export function suggestionFor(suggested: string | undefined, current: Partial<Pl
  * that preset saves; Dismiss hides this suggestion for this sign-in in this
  * browser. Nothing is saved until the user presses Use.
  */
-export function PlanSuggestion({ sub, current, onUse }: {
+export function PlanSuggestion({ sub, current, onUse, compact = false }: {
   sub: Subscription
   /** The plan the sign-in has now: the main one for the own sign-in, its
    *  own for an added one (undefined when it has none). */
   current: Partial<PlanPatch> | undefined
   onUse: (patch: PlanPatch) => void
+  /** One line, for the Plan limits menu: the full sentence is its hover
+   *  (owner, 2026-12-02: two lines there "not pretty, shorten it"). */
+  compact?: boolean
 }) {
   const [, rerender] = useState(0)
   const s = suggestionFor(sub.suggested_plan, current)
@@ -211,6 +214,22 @@ export function PlanSuggestion({ sub, current, onUse }: {
   const dismiss = () => {
     try { localStorage.setItem(PLAN_SUGGEST_KEY, JSON.stringify({ ...readSuggestDismissed(), [sub.id]: s.plan_label })) } catch { /* private window: hidden until reload */ }
     rerender((v) => v + 1)
+  }
+  if (compact) {
+    return (
+      <div data-plan-suggestion={sub.id} role="note" title={`Claude Code reports: ${s.plan_label}`}
+        className="mb-1 flex min-w-0 flex-nowrap items-center gap-1.5 rounded-sm border border-accent/40 bg-panel-2 py-1 pl-2 pr-1 text-[12px]">
+        <span className="min-w-0 flex-1 truncate text-fg-muted">Reported: <span className="font-medium text-fg">{s.plan_label}</span></span>
+        <button type="button" onClick={() => onUse(s)}
+          className="shrink-0 rounded-sm border border-accent/60 px-1.5 text-[11.5px] leading-[18px] text-accent hover:bg-panel">
+          Use
+        </button>
+        <button type="button" onClick={dismiss} aria-label="Dismiss" title="Hide this suggestion for this sign-in in this browser"
+          className="shrink-0 px-1 text-[13px] leading-[18px] text-fg-faint hover:text-fg">
+          ×
+        </button>
+      </div>
+    )
   }
   return (
     <div data-plan-suggestion={sub.id} role="note" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-accent/40 bg-panel-2 px-2 py-1.5 mb-1.5 text-[12px]">
