@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,7 +154,7 @@ func teamJoinCmd() *cobra.Command {
 			}
 			hello, err := c.Hello(ctx)
 			if err != nil {
-				return fmt.Errorf("teams: could not reach %s: %w", c.Base, err)
+				return reachErr(c.Base, caFile, err)
 			}
 			if hello.Product != "caprock-teams" || !team.Speaks(hello, teamapi.FeatureUsage) {
 				return fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major)
@@ -229,6 +231,23 @@ func teamJoinCmd() *cobra.Command {
 	f.StringArrayVar(&exclude, "exclude", nil, "a repository URL or folder never reported (repeatable)")
 	f.BoolVar(&yes, "yes", false, "do not ask before joining")
 	return cmd
+}
+
+// reachErr is join's error when the server did not answer. A certificate
+// this computer does not trust — a server behind Caddy's or a company's own
+// CA — gets one more line naming --ca-file, the flag that fixes it (seen
+// 2026-12-02 installing Teams behind Caddy's local CA).
+func reachErr(base, caFile string, err error) error {
+	var verify *tls.CertificateVerificationError
+	var unknown x509.UnknownAuthorityError
+	if !errors.As(err, &verify) && !errors.As(err, &unknown) {
+		return fmt.Errorf("teams: could not reach %s: %w", base, err)
+	}
+	hint := "If your company uses its own certificate authority, add --ca-file <its PEM file>."
+	if caFile != "" {
+		hint = fmt.Sprintf("%s does not vouch for this server's certificate: give --ca-file the PEM of the authority that signed it.", caFile)
+	}
+	return fmt.Errorf("teams: could not reach %s: %w\n%s", base, err, hint)
 }
 
 func teamPreviewCmd() *cobra.Command {
