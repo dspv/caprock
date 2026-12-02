@@ -1,3 +1,0 @@
--- callers: store.BrainLastRead
-SELECT COALESCE(MAX(finished_at), 0) FROM brain_runs r WHERE r.status = 'ok' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule')
-    SEARCH r USING INDEX idx_brain_runs_finished

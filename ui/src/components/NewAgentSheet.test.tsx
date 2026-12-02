@@ -163,7 +163,8 @@ describe('the New agent sheet on the keyboard', () => {
       // A button's name without its key badge, which is aria-hidden.
       .map((el) => el.getAttribute('aria-label') || (el.closest('label')?.querySelector('span')?.firstChild?.textContent ?? el.firstChild?.textContent ?? '').trim())
     // The sheet's × comes first, in its header; the project search has the caret.
-    expect(order).toEqual(['Close', 'Project', 'Where', 'Model', 'Permissions', 'Subagents run on', 'Add project instructions', 'First message', 'Cancel', 'Start'])
+    expect(order).toEqual(['Close', 'Project', 'Where', 'Model', 'Permissions', 'Subagents run on', 'Add project instructions',
+      'Draft project instructions with 2nd Brain', 'Suggest updates after new decisions', 'First message', 'Cancel', 'Start'])
   })
 })
 
@@ -490,7 +491,7 @@ describe('a new copy from a branch', () => {
     open()
     fireEvent.change(await screen.findByLabelText<HTMLSelectElement>('Where'), { target: { value: '__new__' } })
     expect(await screen.findByLabelText('Start from branch')).toHaveAttribute('placeholder', 'main')
-    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^Pull the latest/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
     expect(spawn.mock.calls[0]![0]).toMatchObject({ worktree_base: 'main', worktree_pull: true })

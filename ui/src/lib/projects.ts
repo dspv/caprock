@@ -80,6 +80,37 @@ export interface ApiProject {
   repos?: ApiRepo[]
   /** The repository's own CLAUDE.md, .claude/CLAUDE.md, AGENTS.md: the root's, then each member's as `api/CLAUDE.md`. */
   instruction_files?: string[]
+  /** A draft of its instructions: being written, or waiting for review (ADR-122). */
+  instructions_draft?: InstructionsDraftState
+}
+
+/** Where a project's instructions draft is (ADR-122). */
+export type InstructionsDraftState = 'drafting' | 'ready'
+
+/** A draft of a project's instructions (`brain.InstructionsDraft` on the wire). */
+export interface InstructionsDraft {
+  text: string
+  /** One line per change: what, why, and its source (a decision's #id, a file). */
+  reasons: string[]
+  drafted: boolean
+  /** Why there is none: reading off, no reader, the daily limit, or the call failed. */
+  why?: 'off' | 'no_reader' | 'limit' | 'failed'
+  /** The instructions it was written against. */
+  base: string
+  /** Suggested in the background, after a new decision. */
+  auto?: boolean
+  drafted_at?: number
+  reader?: string
+  model?: string
+  tokens_in?: number
+  tokens_out?: number
+  cost_usd?: number
+  /** The reader reported its tokens; without it none are shown (nothing is estimated). */
+  usage?: boolean
+  cost_reported?: boolean
+  decisions?: number
+  memories?: number
+  files?: string[]
 }
 
 /** One member of a multi-repo project on the wire (`RepoView`). */
@@ -182,6 +213,8 @@ export interface ProjectDefaults {
   permission_mode?: string
   system_prompt?: string
   setup_command?: string
+  /** 2nd Brain suggests an update of the instructions after new decisions, for review (ADR-122). */
+  suggest_instruction_updates?: boolean
 }
 
 /** A shell tab (`POST`/`GET /v1/shells`). It has no session row. */
@@ -225,6 +258,8 @@ export interface Project {
   repos?: RepoInfo[]
   /** The repository's own instruction files, which the agents read themselves (`CLAUDE.md`, `api/AGENTS.md`). */
   instruction_files?: string[]
+  /** A draft of its instructions being written, or waiting for review (ADR-122). */
+  instructions_draft?: InstructionsDraftState
 }
 
 /** A `project` frame on /v1/live: the whole project, or `{id, removed: true}`. */
@@ -304,6 +339,7 @@ export function fromApiProject(p: ApiProject): Project {
     defaults: p.defaults,
     ...(Array.isArray(p.repos) && p.repos.length > 0 ? { repos: p.repos.map(fromApiRepo) } : {}),
     ...(Array.isArray(p.instruction_files) && p.instruction_files.length > 0 ? { instruction_files: p.instruction_files.filter((f) => typeof f === 'string') } : {}),
+    ...(p.instructions_draft === 'drafting' || p.instructions_draft === 'ready' ? { instructions_draft: p.instructions_draft } : {}),
     worktrees: (p.worktrees ?? [])
       .filter((w) => !w.missing)
       .map((w) => ({ name: w.name, path: w.path, branch: checkoutLabel(w.branch, w.head), changed: w.changed, caprock: w.caprock })),
@@ -350,11 +386,12 @@ function isMissing(status: number): boolean {
   return status === 404 || status === 405 || status === 501
 }
 
-async function call<T>(what: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+async function call<T>(what: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(path, {
     method: init.method ?? 'GET',
     headers: headers(init.body !== undefined),
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: init.signal,
   })
   if (isMissing(res.status)) throw new NotSupportedError(what)
   if (!res.ok) {
@@ -377,6 +414,17 @@ export function instructionsPatch(defaults: ProjectDefaults | undefined, text: s
   const { system_prompt: _old, ...rest } = defaults ?? {}
   const t = text.trim()
   return { defaults: t ? { ...rest, system_prompt: t } : rest }
+}
+
+/** The PATCH that turns a project's Suggest updates switch on or off, keeping its other defaults (ADR-122). */
+export function suggestPatch(defaults: ProjectDefaults | undefined, on: boolean): { defaults: ProjectDefaults } {
+  const { suggest_instruction_updates: _old, ...rest } = defaults ?? {}
+  return { defaults: on ? { ...rest, suggest_instruction_updates: true } : rest }
+}
+
+/** A draft as the screen reads it: reasons always a list, text always a string. */
+function normalDraft(d: InstructionsDraft): InstructionsDraft {
+  return { ...d, text: typeof d?.text === 'string' ? d.text : '', base: typeof d?.base === 'string' ? d.base : '', reasons: Array.isArray(d?.reasons) ? d.reasons.filter((r) => typeof r === 'string') : [] }
 }
 
 /** The PATCH that sets a project's setup command, keeping its other defaults; "" clears it. */
@@ -449,6 +497,18 @@ export const projectsApi = {
   },
   /** DELETE /v1/projects/{id}: unlists it; nothing on disk is touched. */
   unlist: (id: string) => call<void>('Removing a project', `/v1/projects/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} }),
+  /** POST /v1/projects/{id}/instructions/draft: one draft, written now by 2nd Brain's reader; aborting stops it (ADR-122). */
+  draftInstructions: async (id: string, signal?: AbortSignal): Promise<InstructionsDraft> => {
+    const v = await call<{ draft: InstructionsDraft }>('Drafting instructions', `/v1/projects/${encodeURIComponent(id)}/instructions/draft`, { method: 'POST', body: {}, signal })
+    return normalDraft(v.draft)
+  },
+  /** GET /v1/projects/{id}/instructions/draft: the draft waiting for review, and whether one is being written. */
+  pendingInstructions: async (id: string): Promise<{ draft: InstructionsDraft | null; running: boolean }> => {
+    const v = await call<{ draft?: InstructionsDraft | null; running?: boolean }>('Instructions draft', `/v1/projects/${encodeURIComponent(id)}/instructions/draft`)
+    return { draft: v?.draft ? normalDraft(v.draft) : null, running: !!v?.running }
+  },
+  /** DELETE /v1/projects/{id}/instructions/draft: drops the draft waiting, stops one being written. */
+  dismissInstructions: (id: string) => call<void>('Dismissing the draft', `/v1/projects/${encodeURIComponent(id)}/instructions/draft`, { method: 'DELETE', body: {} }),
   createWorktree: async (id: string, req: { branch: string; create?: boolean; base?: string }): Promise<{ path: string; branch: string; tracks?: string }> => {
     const v = await call<{ worktree: { path: string; branch: string; tracks?: string } }>('A new worktree', `/v1/projects/${encodeURIComponent(id)}/worktrees`, { method: 'POST', body: req })
     return v.worktree

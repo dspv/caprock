@@ -11595,3 +11595,49 @@ showing an ETA with fewer than three finished runs.
 
 **Revisit if** Codex records its parent process or a caller id in
 `session_meta`, or Claude Code's hooks report child processes.
+
+## ADR-122 — Project instructions drafted by 2nd Brain's reader, suggested after a session, never applied
+
+**Date:** 2026-12-03 · **Status:** accepted (the owner asked for it on
+2026-12-03; the variant was decided without him under his standing rule).
+
+**Context.** The owner, translated: "Each project has Caprock's own extra
+instructions besides the standard files. I'm too lazy to write them, but
+every time I start a session I think: it would be great to update it. A
+button or a checkbox to keep this instruction current — 'Generate': an
+agent studies the project and writes short recommended instructions there.
+Or a checkbox so that before a session starts, the first step is this check
+and update." 2nd Brain already holds what the project decided, and already
+writes a rule's draft with the user's chosen reader (`rule.go`).
+
+**The decision.**
+
+- **Draft / Update on the row.** One read with the reader 2nd Brain reads
+  with, its model and its daily limit — the rule draft's machinery, not a
+  new way to run an agent — from the current instructions, the
+  repository's own `CLAUDE.md`/`AGENTS.md` (so nothing they say is
+  repeated), the project's current decisions and newest memories, bounded
+  to 30,000 runes. The answer is at most 20 lines plus a line of why per
+  change; the screen shows it as a review with a diff and the cost the
+  reader reported. Without a reader the row says so and links to the
+  setting; none is picked for the user.
+- **Suggested after a session, not checked before one.** With *Suggest
+  updates* on, a draft is written when a 2nd Brain read of a finished
+  session keeps a decision of the project, at most once a day per project,
+  and only when there is a decision newer than the last draft, save or
+  dismiss saw. A check at every session's start was the other idea: it
+  would delay every start by a read and spend tokens on each, mostly to
+  learn nothing changed. After a read, the new decision is the reason to
+  look, and the start is untouched.
+- **Never applied.** A draft waits, one per project, as *Update suggested ·
+  Review* until Save or Discard. It lives in `meta`
+  (`project_instructions:<id>`): no table, no migration.
+- **Machine only, no new destination.** The read goes to the user's own
+  reader as every 2nd Brain read does (rule 4); the routes are closed to
+  paired devices.
+
+**Rules out:** writing the instructions by itself; a pre-start step; a
+reader of its own; estimating the cost of a reader that reports none.
+
+**Revisit if** the owner wants drafts from the phone, or suggestions prove
+too frequent or too rare at once a day.

@@ -234,6 +234,9 @@ type Deps struct {
 	// BrainAuto is Second Brain's automatic extraction (ADR-063). Nil in
 	// builds or tests without it; the graph and manual drops work either way.
 	BrainAuto BrainAuto
+	// InstructionDrafts drafts projects' instructions with 2nd Brain's
+	// reader (ADR-122). Nil answers 501.
+	InstructionDrafts InstructionDrafts
 	// BrainBackup is 2nd Brain's end-to-end encrypted cloud backup (ADR-119,
 	// brainbackup.go). Nil answers 501.
 	BrainBackup *brainbackup.Service
@@ -1138,6 +1141,9 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/projects/{id}/split", s.handleSplitProject)
 	m.HandleFunc("PATCH /v1/projects/{id}", s.handlePatchProject)
 	m.HandleFunc("DELETE /v1/projects/{id}", s.handleUnlistProject)
+	m.HandleFunc("POST /v1/projects/{id}/instructions/draft", s.handleInstructionsDraft)
+	m.HandleFunc("GET /v1/projects/{id}/instructions/draft", s.handleInstructionsPending)
+	m.HandleFunc("DELETE /v1/projects/{id}/instructions/draft", s.handleInstructionsDismiss)
 	m.HandleFunc("GET /v1/projects/{id}/worktrees", s.handleWorktrees)
 	m.HandleFunc("GET /v1/projects/{id}/branches", s.handleBranches)
 	m.HandleFunc("POST /v1/projects/{id}/worktrees", s.handleAddWorktree)

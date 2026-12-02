@@ -257,10 +257,23 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	before, _ := s.d.Projects.Project(id)
 	v, err := s.d.Projects.Update(r.Context(), id, p)
 	if err != nil {
 		projectErr(w, err)
 		return
+	}
+	// Saved instructions take or overtake a draft waiting for review
+	// (ADR-122): it is cleared, and the decisions so far count as seen.
+	if p.Defaults != nil && s.d.InstructionDrafts != nil {
+		was, _ := projects.InstructionsOf(before.Defaults)
+		now, _ := projects.InstructionsOf(string(v.Defaults))
+		if was != now {
+			s.d.InstructionDrafts.Saved(r.Context(), id)
+			if fresh, err := s.d.Projects.Get(r.Context(), id); err == nil {
+				v = fresh
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"project": v})
 }

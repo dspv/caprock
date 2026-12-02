@@ -41,6 +41,11 @@ func instructionFileNames(dir string) []string {
 	return out
 }
 
+// ReadInstructionFiles reads the instruction files at dir's top, as
+// readInstructionFiles does: what a draft of the project's instructions is
+// shown so it does not repeat them (ADR-122).
+func ReadInstructionFiles(dir string) []InstructionFile { return readInstructionFiles(dir) }
+
 // readInstructionFiles reads the instruction files at dir's top, each cut
 // at MaxInstructionBytes on a rune boundary; one that is not text is left out.
 func readInstructionFiles(dir string) []InstructionFile {
