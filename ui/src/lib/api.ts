@@ -281,6 +281,10 @@ export interface ContextFill {
   pct: number
   /** What the next tool call costs at this context, before it does any work. */
   next_call_usd: number
+  /** What one call at this context costs with nothing cached — the first
+   *  reply after a move to another sign-in — at the pricing table's
+   *  cache-write rate. Absent when unpriced, and from an older daemon. */
+  cold_call_usd?: number
   /** When what it measured happened, unix ms: the main-thread turn, or the compaction boundary it reads. */
   at?: number
 }

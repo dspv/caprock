@@ -38,6 +38,19 @@ func TestNextCallOnNoContext(t *testing.T) {
 	close(t, NextCall(-1, PricesOf(opus)), 0)
 }
 
+// A move to another sign-in reaches no cache: the whole context is written
+// at the row's cache-write rate, at its prompt tier; a row that sells no
+// writes is billed as input; no context costs nothing.
+func TestColdCallWritesTheWholeContext(t *testing.T) {
+	close(t, ColdCall(100_000, opus), 100_000*18.75/1e6)
+	tiered := cost.Model{Input: 1, CacheWrite5m: 1.25, Tiers: []cost.Tier{{AbovePromptTokens: 200_000, Input: 2, CacheWrite5m: 2.5}}}
+	close(t, ColdCall(200_000, tiered), 200_000*1.25/1e6)
+	close(t, ColdCall(300_000, tiered), 300_000*2.5/1e6)
+	close(t, ColdCall(100_000, cost.Model{Input: 3}), 100_000*3/1e6)
+	close(t, ColdCall(0, opus), 0)
+	close(t, ColdCall(-5, opus), 0)
+}
+
 func TestTaxIsTheContextTermOnly(t *testing.T) {
 	p := PricesOf(opus)
 	c := Call{Context: 1_000_000, Result: 1_000_000, TurnsLeft: 3}

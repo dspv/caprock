@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { Subscription } from './api'
-import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, menuName, moveQuestion, moveStops, offersContinue, tagText } from './accountSwitch'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, menuName, moveCostLine, moveQuestion, moveStops, offersContinue, tagText } from './accountSwitch'
 
 const NOW_S = 1_800_000_000
 const sub = (agent: 'claude' | 'codex', id: string, label: string, extra: Partial<Subscription> = {}): Subscription => ({
@@ -141,5 +141,19 @@ describe('the move', () => {
     expect(moveStops(c(2, 1, 1), false, false)).toBe('')
     // Already ended: no process to end.
     expect(moveStops(c(2, 1, 1), true, true)).toBe('')
+  })
+
+  it('says what the first reply costs uncached, labelled an estimate', () => {
+    // The dollars are the daemon's cold_call_usd, from the pricing table; the UI only words it.
+    expect(moveCostLine({ tokens: 262_000, cold_call_usd: 1.6375 }))
+      .toBe('First reply re-reads 262k tokens of context: about $1.64 at API prices (estimate).')
+    expect(moveCostLine({ tokens: 1_000_000, cold_call_usd: 6.25 })).toMatch(/1M tokens.*about \$6\.25.*\(estimate\)\.$/)
+  })
+
+  it('says nothing when the context or its price is unknown', () => {
+    expect(moveCostLine(undefined)).toBe('')
+    expect(moveCostLine({ tokens: 262_000 })).toBe('')
+    expect(moveCostLine({ tokens: 262_000, cold_call_usd: 0 })).toBe('')
+    expect(moveCostLine({ tokens: 0, cold_call_usd: 1.2 })).toBe('')
   })
 })

@@ -146,6 +146,11 @@ func TestSessionsAndDetail(t *testing.T) {
 	if s.Context == nil || s.Context.Window != 1_000_000 || s.Context.Tokens != 1600 {
 		t.Fatalf("context fill: %+v", s.Context)
 	}
+	// The uncached first call after a move: the table's cache-write rate, so
+	// above what the cached next call costs.
+	if row, ok := e.api.d.Table.Lookup("claude-opus-5"); !ok || s.Context.ColdCallUSD != 1600*row.CacheWrite5m/1e6 || s.Context.ColdCallUSD <= s.Context.NextCallUSD {
+		t.Fatalf("cold call: %+v", s.Context)
+	}
 	if s.Savings.HitRate <= 0 {
 		t.Fatalf("savings: %+v", s.Savings)
 	}
@@ -1002,7 +1007,7 @@ func TestContextFromCursorsOwnReading(t *testing.T) {
 		got[s.SessionID] = s
 	}
 	c := got["cu"].Context
-	if c == nil || c.Tokens != 88000 || c.Window != 176000 || c.Pct != 50 || c.NextCallUSD != 0 {
+	if c == nil || c.Tokens != 88000 || c.Window != 176000 || c.Pct != 50 || c.NextCallUSD != 0 || c.ColdCallUSD != 0 {
 		t.Fatalf("context %+v note %q, want Cursor's 88000 of 176000 and no table price", c, got["cu"].ContextNote)
 	}
 	if s := got["cu-none"]; s.Context != nil || s.ContextNote != "no context reading yet" {

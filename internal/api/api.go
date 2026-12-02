@@ -1419,6 +1419,12 @@ type ContextFill struct {
 	// one that makes a full context legible: a percentage says the window is
 	// nearly full, this says what that is charging per call.
 	NextCallUSD float64 `json:"next_call_usd"`
+	// ColdCallUSD is what the next call would cost with nothing cached — the
+	// first reply after the conversation moves to another sign-in, whose
+	// prompt cache it does not reach — at the pricing table's cache-write
+	// rate for the model (contexttax.ColdCall). An estimate at API prices;
+	// omitted when the model has no row, as next_call_usd is 0 then.
+	ColdCallUSD float64 `json:"cold_call_usd,omitempty"`
 	// At is when what it measured happened, unix ms: the main-thread turn,
 	// or the compaction boundary whose post_tokens it reads. A compaction
 	// in GET /v1/sessions/{id}/compaction at or after it replaced it.
@@ -1757,6 +1763,7 @@ func (s *Server) fill(window, toks int64, model string) *ContextFill {
 	f := &ContextFill{Tokens: toks, Window: window, Pct: 100 * float64(toks) / float64(window)}
 	if row, ok := s.d.Table.Lookup(model); ok {
 		f.NextCallUSD = contexttax.NextCall(toks, contexttax.PricesOf(row))
+		f.ColdCallUSD = contexttax.ColdCall(toks, row)
 	}
 	return f
 }
