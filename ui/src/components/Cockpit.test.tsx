@@ -248,7 +248,8 @@ describe('the agent cockpit', () => {
       show(idle())
       const head = document.querySelector('[data-hero-head]') as HTMLElement
       const button = await within(head).findByRole('button', { name: /On Dspv/ })
-      expect(button).toHaveTextContent('· Dspv▾')
+      expect(button).toHaveTextContent(/^Dspv$/)
+      expect(button.querySelector('[data-account-chevron] svg')).not.toBeNull()
       // In the title's group, after the title: the title ellipsizes, the name never.
       const group = head.querySelector('[data-hero-title]')!
       expect(group.firstElementChild?.tagName).toBe('H3')
@@ -260,9 +261,11 @@ describe('the agent cockpit', () => {
       fireEvent.click(button)
       const menu = screen.getByRole('menu', { name: 'Move this conversation' })
       const items = within(menu).getAllByRole('menuitemradio')
-      expect(items.map((i) => i.textContent)).toEqual(['Zen62% left', 'Start on Codex from a summary…', 'Dspvnow✓'])
-      expect(items.map((i) => i.getAttribute('data-go'))).toEqual(['move', 'relay', 'current'])
-      expect(items[2]).toHaveAttribute('aria-checked', 'true')
+      expect(items.map((i) => i.textContent)).toEqual(['Dspvnow✓', 'Zen62% left', 'Codex'])
+      expect(items.map((i) => i.getAttribute('data-go'))).toEqual(['current', 'move', 'relay'])
+      expect(items[0]).toHaveAttribute('aria-checked', 'true')
+      // Each entry leads with its agent's icon.
+      expect(items.every((i) => i.querySelector('svg, img'))).toBe(true)
       fireEvent.keyDown(menu, { key: 'Escape' })
       expect(screen.queryByRole('menu')).toBeNull()
 
@@ -282,7 +285,7 @@ describe('the agent cockpit', () => {
       h.subs = twoClaude()
       show(idle())
       fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
-      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Start on Codex from a summary/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Codex' }))
       expect(await screen.findByRole('dialog', { name: 'Continue in Codex · Own sign-in' })).toBeInTheDocument()
       expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
       expect(h.continued).toEqual([])

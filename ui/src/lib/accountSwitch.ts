@@ -25,8 +25,8 @@
  *   *after this turn*. Asked first, in one line.
  * - **Relay** (ADR-032): where the same conversation cannot go — Codex, or a
  *   Codex session to another Codex sign-in — a NEW session started from a
- *   summary of this one, read and edited in its dialog first. Labelled as
- *   such, *Start on Codex from a summary…*.
+ *   summary of this one, read and edited in its dialog first. Its entry is
+ *   the agent's icon and the sign-in's name; its hover says it is a summary.
  *
  * Starting a process is the computer's alone, so a paired device gets the
  * name and no menu or action. Pure, over `GET /v1/subscriptions` as
@@ -34,7 +34,6 @@
  */
 import type { Subscription } from './api'
 import type { PlanRow } from './planRows'
-import { rowName } from './planRows'
 import { DEEPSEEK_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
 
 /** What a subscription is called beside a session, and its tooltip. */
@@ -74,7 +73,7 @@ export type GoKind = 'move' | 'relay' | 'current'
 export interface Choice {
   sub: Subscription
   kind: GoKind
-  /** What the entry says: "Zen", "Start on Codex from a summary…". */
+  /** What the entry says beside the agent's icon: "Zen", "Codex". */
   text: string
 }
 
@@ -83,16 +82,12 @@ export function goKind(sessionAgent: string | undefined, target: Pick<Subscripti
   return (sessionAgent || 'claude') === 'claude' && target.agent === 'claude' ? 'move' : 'relay'
 }
 
-/** A relay's entry: "Start on Codex from a summary…", "Start on Codex · Work from a summary…". */
-export function relayText(s: Pick<Subscription, 'agent' | 'label' | 'default'>): string {
-  return `Start on ${s.agent === 'codex' ? rowName(s) : `Claude Code · ${s.label}`} from a summary…`
-}
 
 /** The header's subscription: its name, and the menu when there is one. */
 export interface HeaderAccount extends TagText {
   /** The id the session is on in the list's terms ("default" for the own sign-in). */
   current: string
-  /** The moves first, then the relays, then the current one, ticked. */
+  /** Grouped by provider, Claude Code first; the current one ticked in its place. */
   choices: Choice[]
   /** A button with ▾ and a menu: somewhere to go, on the computer. */
   menu: boolean
@@ -109,16 +104,28 @@ export function headerAccount(all: readonly Subscription[], agent: string | unde
   if (!tag) return null
   const current = subscription || 'default'
   const own = agentSubs(all, a)
-  const go = (s: Subscription): Choice => {
-    const kind = goKind(a, s)
-    return { sub: s, kind, text: kind === 'move' ? s.label : relayText(s) }
-  }
-  const others = own.filter((s) => s.id !== current).map(go)
-  // A Claude Code conversation does not carry on in Codex: a summary does.
+  // Current only within the session's own agent: Codex's own sign-in is also "default".
+  const go = (s: Subscription): Choice =>
+    (s.agent || 'claude') === a && s.id === current
+      ? { sub: s, kind: 'current', text: menuName(s) }
+      : { sub: s, kind: goKind(a, s), text: menuName(s) }
+  // The session's own agent's sign-ins, the current one ticked in its place.
+  const mine = own.map(go)
+  // A Claude Code conversation does not carry on in Codex: a summary does
+  // (the relay's dialog says so before anything starts).
   const codex = a === 'claude' ? agentSubs(all, 'codex').filter((s) => s.signed_in).map(go) : []
-  const here = own.filter((s) => s.id === current).map((s): Choice => ({ sub: s, kind: 'current', text: s.label }))
-  const choices = [...others, ...codex, ...here]
-  return { ...tag, current, choices, menu: canStart && others.length + codex.length > 0 }
+  // Grouped by provider, Claude Code first, without headings: the agent's
+  // icon on each entry tells the groups apart (owner, 2026-12-02).
+  const choices = a === 'claude' ? [...mine, ...codex] : mine
+  const away = choices.filter((c) => c.kind !== 'current').length
+  return { ...tag, current, choices, menu: canStart && away > 0 }
+}
+
+/** An entry's name beside the agent's icon: the sign-in's label, "Codex" for Codex's own. */
+export function menuName(s: Pick<Subscription, 'agent' | 'label' | 'default'>): string {
+  const own = s.default && (!s.label || s.label === 'Own sign-in')
+  if (own) return s.agent === 'codex' ? 'Codex' : 'Claude Code'
+  return s.label
 }
 
 /** A menu entry's muted right side: "62% left", "not signed in", "API key", or nothing known. */
