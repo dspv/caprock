@@ -12,9 +12,11 @@
  * reading has reopened: it says so, never 0% or 100%, because what is used
  * now is not known until a session on it reports again.
  *
- * The rows pick nothing themselves (ADR-048): another Claude Code sign-in's
- * row offers *Continue here →*, a move of the conversation to it the user
- * confirms (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
+ * The first is drawn as a full row with its plan, the rest on one quiet line
+ * (owner, 2026-12-02, variant B; components/PlanLimitRows.tsx). The rows
+ * pick nothing themselves (ADR-048): another Claude Code sign-in on that
+ * line is a move of the conversation to it the user confirms
+ * (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
  * count) and, before that answers or on a daemon without it, the windows the
  * inspector already reads for the session in front.
  */
@@ -127,10 +129,10 @@ export function rowEnd(r: PlanRow, now: number, width?: number): RowEnd {
   return { figure: '—' }
 }
 
-/** The row's line as read left to right: "Claude Code now 5h week 62% · 13:40". */
+/** The session's own row as read left to right, plan button aside: "Claude Code 5h wk 62% · 13:40". */
 export function rowText(r: PlanRow, now: number, width?: number): string {
   const end = rowEnd(r, now, width)
-  return [r.name, r.current ? 'now' : '', '5h', 'week', end.figure, end.reset ? `· ${end.reset}` : ''].filter(Boolean).join(' ')
+  return [r.name, '5h', 'wk', end.figure, end.reset ? `· ${end.reset}` : ''].filter(Boolean).join(' ')
 }
 
 /** "5-hour 62% left, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */

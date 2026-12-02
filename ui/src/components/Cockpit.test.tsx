@@ -190,7 +190,9 @@ describe('the agent cockpit', () => {
     const rows = within(plan).getAllByRole('listitem')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('data-current', 'true')
-    expect(rows[0]).toHaveTextContent(/Claude Codenow5hweek59%/)
+    // The name, the plan button, the bars, the percent.
+    expect(rows[0]).toHaveTextContent(/Claude Code.+5hwk59%/)
+    expect(rows[0]!.querySelector('[data-plan-button]')).not.toBeNull()
     expect(within(plan).getByRole('link', { name: 'Open plan limits' })).toHaveAttribute('href', '#/cost?section=limits')
   })
 
@@ -219,7 +221,8 @@ describe('the agent cockpit', () => {
     expect(rows[0]!.querySelector('[data-plan-left]')!.className).toContain('text-warn')
     expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
     expect(rows[2]).toHaveTextContent(/^Codex/)
-    expect(rows[1]).toHaveAccessibleName(/7 days: 38 sessions/)
+    // The details are in the hover title: nothing grows on hover.
+    expect(rows[1]!.querySelector('[title*="7 days"]')!.getAttribute('title')).toMatch(/7 days: 38 sessions/)
   })
 
   // Owner, 2026-12-01 (translated: "variant C, because I want to always see
@@ -305,29 +308,37 @@ describe('the agent cockpit', () => {
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
       const plan = screen.getByRole('region', { name: 'Plan limits' })
       await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
-      const go = within(plan).getByRole('button', { name: 'Continue on Dspv, after this turn' })
+      const go = within(plan).getByRole('button', { name: /^Continue on Dspv, after this turn\./ })
       expect(go).toHaveAttribute('aria-disabled', 'true')
-      expect(go).toHaveTextContent('after this turn')
+      expect(go.title).toMatch(/Moves after this turn$/)
       fireEvent.click(go)
       expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull()
       expect(h.continued).toEqual([])
     })
 
-    it('offers Continue here on the other Claude Code row only, and asks under it', async () => {
+    // Owner, 2026-12-02 (variant B): the session's own subscription is the
+    // full row; the others are one quiet line, another Claude Code sign-in a
+    // move asked under the block.
+    it('offers the move on the other Claude Code entry only, and asks under the block', async () => {
       h.subs = twoClaude()
       show(idle({ subscription: 'zen' }))
       const plan = await screen.findByRole('region', { name: 'Plan limits' })
       await waitFor(() => expect(within(plan).getAllByRole('listitem')).toHaveLength(3))
       const rows = within(plan).getAllByRole('listitem')
       expect(rows.map((r) => r.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'claude:default', 'codex:default'])
-      expect(rows[0]!.querySelector('[data-plan-now]')).toHaveTextContent('now')
+      expect(document.querySelector('[data-plan-now]')).toBeNull()
       expect(rows.map((r) => !!r.querySelector('[data-plan-continue]'))).toEqual([false, true, false])
-      // The percent stays, for when the row is not hovered or focused.
+      expect(rows[0]!.closest('[data-plan-own]')).not.toBeNull()
+      expect(rows[1]!.closest('[data-plan-others]')).not.toBeNull()
+      // The percent left, as on the full row; no bars on the quiet line.
       expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
-      const go = within(rows[1]!).getByRole('button', { name: 'Continue on Dspv' })
-      expect(go).toHaveTextContent('Continue here →')
+      expect(rows[1]!.querySelector('[data-plan-bars]')).toBeNull()
+      const go = within(rows[1]!).getByRole('button', { name: /^Continue on Dspv\./ })
+      expect(go).toHaveTextContent('Dspv62%')
+      // The session's own row carries its plan; a Codex one would not.
+      expect(rows[0]!.querySelector('[data-plan-button]')).not.toBeNull()
       fireEvent.click(go)
-      const ask = within(rows[1]!).getByRole('group', { name: 'Move this conversation to Dspv' })
+      const ask = within(plan).getByRole('group', { name: 'Move this conversation to Dspv' })
       fireEvent.click(within(ask).getByRole('button', { name: 'Confirm' }))
       await waitFor(() => expect(h.continued).toEqual([['s1', 'default']]))
     })
@@ -366,6 +377,9 @@ describe('the agent cockpit', () => {
       const plan = await screen.findByRole('region', { name: 'Plan limits' })
       await waitFor(() => expect(within(plan).getAllByRole('listitem').length).toBeGreaterThan(1))
       expect(plan.querySelector('[data-plan-continue]')).toBeNull()
+      // Only Claude Code subscriptions have a plan: the Codex row has no button.
+      expect(plan.querySelector('[data-plan-own] [data-plan-row]')).toHaveAttribute('data-plan-row', 'codex:default')
+      expect(plan.querySelector('[data-plan-button]')).toBeNull()
     })
 
     it('on a paired device, the name without ▾ and no Continue here', async () => {

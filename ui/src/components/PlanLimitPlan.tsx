@@ -1,0 +1,187 @@
+/**
+ * The plan button on the inspector's Plan limits row (owner, 2026-12-02,
+ * variant B, translated: "the plan of the subscription cannot be seen or
+ * chosen there — only in Settings → Plan"). A small outlined button after
+ * the session's subscription name — *Ultra ▾* — whose menu lists the
+ * picker's presets (PlanPicker `PLAN_PRESETS`) with the one that applies
+ * ticked. A pick saves at once through the same path Settings → Plan uses
+ * (components/AccountPlan `useSessionPlan`): the main plan for the own
+ * sign-in, the account's own plan for an added one (PATCH
+ * /v1/subscriptions/{id}). An added account with no plan of its own shows
+ * the main plan it falls back to, and its menu offers *Main plan* ticked;
+ * with no plan at all the button reads *plan?* in the accent. Claude Code's
+ * reported plan is offered in the menu, never set (PlanSuggestion). A custom
+ * price stays in Settings → Plan. Only Claude Code sessions have one.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { isPairedDevice, type Settings, type Subscription } from '@/lib/api'
+import { fmtUSD } from '@/lib/format'
+import { asSubscriptionPlan, planFields, planText, saveSubscriptionPlan } from './AccountPlan'
+import { ChevronIcon } from './AppIcons'
+import { PLAN_PRESETS, PlanSuggestion, usePlan } from './PlanPicker'
+
+type PlanPatch = Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
+
+/** The button's word: the preset's name, *API* for a metered plan, a custom price as *$150/mo*, *plan?* when none. */
+export function planButtonLabel(p: Partial<PlanPatch> | undefined): string {
+  if (p?.plan_kind === 'metered') return 'API'
+  if (p?.plan_kind === 'flat') return p.plan_label && p.plan_label !== 'plan' ? p.plan_label : `${fmtUSD(p.plan_usd_per_month ?? 0)}/mo`
+  return 'plan?'
+}
+
+const MENU_W = 236
+
+export interface PlanButtonProps {
+  /** The plan that applies: the account's own, else the main one. */
+  plan: Partial<PlanPatch> | undefined
+  /** An added sign-in with no plan of its own: the main plan stands for it. */
+  fallsBack: boolean
+  /** The added sign-in's name, for the words; absent for the own sign-in. */
+  accountName?: string
+  /** The sign-in, for Claude Code's reported plan; absent before the list answers. */
+  sub?: Subscription
+  /** The sign-in's plan as stored, for the suggestion: the main one for the own sign-in. */
+  stored: Partial<PlanPatch> | undefined
+  onSave: (patch: PlanPatch) => void
+  /** A paired device cannot save settings: the plan is shown, not offered. */
+  readOnly?: boolean
+}
+
+export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, readOnly }: PlanButtonProps) {
+  const [open, setOpen] = useState(false)
+  const [place, setPlace] = useState<CSSProperties | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const close = useCallback((refocus: boolean) => {
+    setOpen(false)
+    if (refocus) button.current?.focus()
+  }, [])
+  const set = !!plan?.plan_kind
+  const label = planButtonLabel(plan)
+  const full = planText(plan, fmtUSD)
+  const title = !set
+    ? 'No plan set: how you pay for Claude Code. Caprock cannot detect it, so you tell it'
+    : fallsBack
+      ? `${accountName ?? 'This account'} has no plan of its own, so the main plan stands for it: ${full}. Click to change it`
+      : `${accountName ? `${accountName}'s plan` : 'Plan'}: ${full}. Click to change it`
+
+  // Drawn on the page's top layer, kept inside the inspector, as the name
+  // row's account menu is (components/AccountSwitch HeroAccount).
+  useLayoutEffect(() => {
+    if (!open) return
+    const b = button.current?.getBoundingClientRect()
+    if (!b) return
+    const box = button.current?.closest('aside')?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth }
+    const width = Math.min(MENU_W, Math.max(0, box.right - box.left - 16))
+    const left = Math.max(box.left + 8, Math.min(b.left, box.right - 8 - width))
+    setPlace({ position: 'fixed', top: b.bottom + 4, left, width })
+  }, [open])
+  useEffect(() => {
+    if (open && place) (menu.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLElement>('[role="menuitemradio"]'))?.focus()
+  }, [open, place])
+  useEffect(() => {
+    if (!open) { setPlace(null); return }
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) close(false)
+    }
+    const gone = () => close(false)
+    document.addEventListener('mousedown', away)
+    window.addEventListener('resize', gone)
+    document.addEventListener('scroll', gone, true)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      window.removeEventListener('resize', gone)
+      document.removeEventListener('scroll', gone, true)
+    }
+  }, [open, close])
+
+  const look = `inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-[5px] border px-1 text-[10.5px] leading-[15px] ${set ? 'border-[var(--app-hairline)] text-fg-muted' : 'border-accent/60 text-accent'}`
+  if (readOnly) return <span data-plan-button className={look} title={full || 'No plan set'}>{label}</span>
+
+  const pick = (p: PlanPatch) => { close(true); onSave(p) }
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+  }
+  const item = (key: string, text: string, note: string, checked: boolean, patch: PlanPatch) => (
+    <button key={key} type="button" role="menuitemradio" aria-checked={checked} data-plan-pick={key} onClick={() => pick(patch)}
+      className={`flex min-w-0 items-baseline gap-2 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${checked ? 'text-fg' : 'text-fg-muted'}`}>
+      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="shrink-0 whitespace-nowrap text-[11px] text-fg-faint">{note}</span>
+      <span aria-hidden className={`w-[10px] shrink-0 text-[11px] text-ok ${checked ? '' : 'invisible'}`}>✓</span>
+    </button>
+  )
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        data-plan-button
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={set ? `Plan: ${label}. Change the plan` : 'No plan set. Set the plan'}
+        title={title}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(true) } }}
+        className={`${look} outline-none hover:border-fg-faint hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-expanded:text-fg`}
+      >
+        {/* The chevron the name row's account button uses: a 9px ▾ read as a "·" (owner, 2026-12-02). */}
+        <span>{label}</span><span aria-hidden data-plan-chevron className="inline-flex rotate-90 self-center"><ChevronIcon size={10} /></span>
+      </button>
+      {open && createPortal(
+        <div ref={menu} role="menu" aria-label="Plan" data-plan-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
+          className="z-30 grid rounded-[8px] border border-border-strong bg-panel p-1 text-[12.5px] shadow-lg">
+          <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">{accountName ? `How is ${accountName} paid for?` : 'How do you pay for Claude Code?'}</p>
+          {sub && <div className="px-1 pt-1"><PlanSuggestion sub={sub} current={stored} onUse={pick} /></div>}
+          {accountName !== undefined && item('main', 'Main plan', 'own sign-in’s', fallsBack, { plan_kind: '', plan_label: '', plan_usd_per_month: 0 })}
+          {PLAN_PRESETS.map((p) => item(p.label, p.label, p.kind === 'metered' ? 'per token' : `$${p.usd}/mo`,
+            !fallsBack && plan?.plan_kind === p.kind && plan?.plan_label === p.label,
+            { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd }))}
+          <a href="#/settings" onClick={() => close(false)}
+            className="mt-0.5 rounded-[5px] border-t border-[var(--app-hairline)] px-2 pb-1 pt-1.5 text-[11px] text-fg-faint outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+            Another price in Settings → Plan
+          </a>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+/**
+ * The session's plan button: the plan that applies to `subscription` ("" or
+ * absent: the own sign-in) of a Claude Code session, saved where Settings →
+ * Plan saves it. `all` is the subscription list the inspector already reads.
+ */
+export function SessionPlanButton({ subscription, all }: { subscription?: string; all: readonly Subscription[] }) {
+  const [main, saveMain] = usePlan()
+  const id = subscription || 'default'
+  const sub = all.find((s) => s.agent === 'claude' && s.id === id)
+  // An added sign-in's pick shows at once, until the list read again has it.
+  const [picked, setPicked] = useState<PlanPatch | null>(null)
+  const storedKey = JSON.stringify(sub?.plan ?? null)
+  useEffect(() => { setPicked(null) }, [storedKey])
+  // An added sign-in's plan is its own: until the list names it, nothing is
+  // offered, so a pick can never land on the main plan by mistake.
+  if (id !== 'default' && !sub) return null
+  const added = !!sub && !sub.default
+  if (!added) {
+    return <PlanButton plan={main} fallsBack={false} sub={sub} stored={main} onSave={saveMain} readOnly={isPairedDevice()} />
+  }
+  const stored = sub.plan ? planFields(sub.plan) : undefined
+  const save = (patch: PlanPatch) => {
+    setPicked(patch)
+    void saveSubscriptionPlan(sub.id, asSubscriptionPlan(patch)).catch(() => setPicked(null))
+  }
+  const own = picked ? (picked.plan_kind ? picked : undefined) : stored
+  return (
+    <PlanButton plan={own ?? main} fallsBack={!own} accountName={sub.label} sub={sub} stored={stored}
+      onSave={save} readOnly={isPairedDevice()} />
+  )
+}
