@@ -9,9 +9,10 @@
  * header · Dspv ▾", the ▾ opens Move this conversation with Zen (a
  * move), Codex (a relay from a summary) and the current one ticked; the old
  * row under the folder is gone; the config chips say "Up …" and sit on one
- * line; hovering or focusing Zen's Plan row puts Continue here → where its
- * percent was, a click asks in one line under the row, and Confirm calls
- * continue-on with Zen (held at the page, so nothing moves).
+ * line; Plan limits shows the session's own row with its plan button and
+ * Zen and Codex on one quiet line (variant B, owner, 2026-12-02), hovering
+ * changes nothing, Zen is a move asked in one line under the block, and
+ * Confirm calls continue-on with Zen (held at the page, so nothing moves).
  * Codex opens the relay's dialog instead. At 280 px nothing reaches past the
  * inspector, a long name ellipsizes and the subscription stays whole.
  */
@@ -75,7 +76,7 @@ async function startOwn(app: App, name: string): Promise<string> {
 
 const NAME = 'e2e acct header'
 
-test('the subscription follows the name, its ▾ moves the conversation, and Plan rows offer Continue here', async ({ app, page }) => {
+test('the subscription follows the name, its ▾ moves the conversation, and Plan limits’ other line offers the move', async ({ app, page }) => {
   const id = await startOwn(app, NAME)
   try {
     await body(app, page)
@@ -162,33 +163,39 @@ async function body(app: App, page: Page): Promise<void> {
   expect(m!.x + m!.width).toBeLessThanOrEqual(side!.x + side!.width + 0.5)
   await page.keyboard.press('Escape')
 
-  // Plan limits: the session's row says now; Zen's, hovered, Continue here →.
+  // Plan limits (owner, 2026-12-02, variant B): the session's own row with
+  // its plan button; Zen and Codex on the quiet line, Zen a move.
   const plan = inspector.getByRole('region', { name: 'Plan limits' })
   const rows = plan.locator('[data-plan-row]')
   await expect(rows).toHaveCount(3)
-  await expect(rows.first().locator('[data-plan-now]')).toHaveText('now')
-  const zen = plan.locator('[data-plan-row="claude:zen"]')
-  await expect(zen.locator('[data-plan-left]')).toBeVisible()
+  const own = plan.locator('[data-plan-own] [data-plan-row]')
+  await expect(own).toHaveAttribute('data-plan-row', 'claude:default')
+  await expect(own.locator('[data-plan-button]')).toBeVisible()
+  await expect(plan.locator('[data-plan-now]')).toHaveCount(0)
+  const zen = plan.locator('[data-plan-others] [data-plan-row="claude:zen"]')
+  await expect(zen.locator('[data-plan-left]')).toHaveText('34%')
   await expect(plan.locator('[data-plan-row="codex:default"] [data-plan-continue]')).toHaveCount(0)
-  await expect(rows.first().locator('[data-plan-continue]')).toHaveCount(0)
+  await expect(own.locator('[data-plan-continue]')).toHaveCount(0)
+  // Hovering changes nothing: the block keeps its height, nothing appears.
+  const before = await plan.evaluate((el) => ({ h: el.getBoundingClientRect().height, n: el.querySelectorAll('*').length }))
   await zen.hover()
-  const go = zen.getByRole('button', { name: 'Continue on Zen' })
+  await own.hover()
+  const after = await plan.evaluate((el) => ({ h: el.getBoundingClientRect().height, n: el.querySelectorAll('*').length }))
+  expect(after).toEqual(before)
+  const go = zen.getByRole('button', { name: /^Continue on Zen\./ })
   await expect(go).toBeVisible()
-  await expect(go).toHaveText('Continue here →')
-  await expect(zen.locator('[data-plan-left]')).toBeHidden()
+  await expect(zen.locator('[data-plan-left]')).toBeVisible()
   expect(await overflowing(plan)).toEqual([])
   const sideways = await inspector.evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(sideways).toBeLessThanOrEqual(0)
 
-  // Keyboard: the row, then its action, with a visible ring.
+  // Keyboard: the move is a tab stop with a visible ring.
   await page.mouse.move(0, 0)
-  await zen.focus()
-  await expect(go).toBeVisible()
-  await page.keyboard.press('Tab')
+  await go.focus()
   await expect(go).toBeFocused()
   expect(await go.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
 
-  // The click asks in one line under the row; nothing is sent until Confirm.
+  // The click asks in one line under the block; nothing is sent until Confirm.
   // continue-on is held at the page: answered, the tab would follow a
   // session the stand does not have, and the stand's own must stay.
   const sent: string[] = []
@@ -198,7 +205,7 @@ async function body(app: App, page: Page): Promise<void> {
     held.push(r)
   })
   await page.keyboard.press('Enter')
-  const ask = zen.getByRole('group', { name: 'Move this conversation to Zen' })
+  const ask = plan.getByRole('group', { name: 'Move this conversation to Zen' })
   await expect(ask).toBeVisible()
   await expect(ask).toContainText('Move this conversation to Zen? It continues there with its full history; this session ends.')
   await expect(page.getByRole('dialog')).toHaveCount(0)

@@ -27,6 +27,7 @@ import { useSubscriptionList } from './SubscriptionPicker'
 import { hasSubscriptions } from '@/lib/subscriptions'
 import { planRows } from '@/lib/planRows'
 import { PlanLimitRows } from './PlanLimitRows'
+import { SessionPlanButton } from './PlanLimitPlan'
 import { useSubColorsOf } from './SubColor'
 import { SessionChart, SpendBars, SpendChart, useSessionBars } from './SpendScrub'
 import { callsFromEvents } from '@/lib/scrub'
@@ -211,8 +212,9 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const set = usePanelSet()
   const openFromChip = (id: string) => { set.look('now', 'full'); setOpenSub(id); setReveal((n) => n + 1) }
   const running = state === 'working' || state === 'looping' ? runningTool(runs, now) : undefined
-  // Plan limits: a thin row per subscription that ran a session this week,
-  // the one this session runs on first (owner, 2026-12-01; lib/planRows.ts).
+  // Plan limits: the subscription this session runs on as a full row with
+  // its plan, the others used this week on one quiet line (owner,
+  // 2026-12-02, variant B; lib/planRows.ts, components/PlanLimitRows.tsx).
   // Read again every minute while shown; until the list answers, the day's
   // summary carries the own sign-in's windows as this session's one row.
   const withPlans = hasSubscriptions(s.agent ?? 'claude')
@@ -255,7 +257,10 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
       </>
     ),
     context: <ContextMeter s={s} />,
-    limits: limitRows.length > 0 ? <PlanLimitRows rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm} /> : null,
+    limits: limitRows.length > 0 ? (
+      <PlanLimitRows rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
+        plan={(s.agent ?? 'claude') === 'claude' ? <SessionPlanButton subscription={s.subscription} all={subsAll} /> : undefined} />
+    ) : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,

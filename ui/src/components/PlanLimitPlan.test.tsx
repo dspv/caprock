@@ -1,0 +1,125 @@
+/**
+ * The plan button on Plan limits' own row (owner, 2026-12-02, variant B):
+ * the plan that applies, its menu of the picker's presets with the current
+ * one ticked, and a pick saved where Settings → Plan saves it — the main plan
+ * for the own sign-in, the account's own plan for an added one.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Settings, Subscription } from '@/lib/api'
+
+const h = vi.hoisted(() => ({
+  settings: { update_checks: false, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 } as Settings,
+  saved: [] as unknown[],
+  patched: [] as [string, unknown][],
+}))
+
+vi.mock('@/lib/api', async (orig) => {
+  const actual = await orig<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      settings: async () => h.settings,
+      saveSettings: async (s: Settings) => { h.saved.push(s); return s },
+      updateSubscription: async (id: string, patch: unknown) => { h.patched.push([id, patch]) },
+      subscriptions: async () => ({ home: '/h', agents: [] }),
+    },
+  }
+})
+
+import { PlanButton, SessionPlanButton, planButtonLabel } from './PlanLimitPlan'
+
+const sub = (id: string, over: Partial<Subscription> = {}): Subscription => ({
+  id, agent: 'claude', label: id === 'default' ? 'Dspv' : 'Zen', default: id === 'default', dir: '', signed_in: true,
+  login_command: '', windows: [], sessions_7d: 1, cost_7d_usd: 0, running: 0, ...over,
+} as Subscription)
+
+beforeEach(() => { h.saved = []; h.patched = [] })
+afterEach(() => { cleanup(); localStorage.clear() })
+
+const items = () => within(screen.getByRole('menu', { name: 'Plan' })).getAllByRole('menuitemradio')
+
+describe('the plan button’s word', () => {
+  it('names the preset, API for metered, a custom price, plan? for none', () => {
+    expect(planButtonLabel({ plan_kind: 'flat', plan_label: 'Team Premium', plan_usd_per_month: 125 })).toBe('Team Premium')
+    expect(planButtonLabel({ plan_kind: 'metered', plan_label: 'API / Bedrock', plan_usd_per_month: 0 })).toBe('API')
+    expect(planButtonLabel({ plan_kind: 'flat', plan_label: 'plan', plan_usd_per_month: 150 })).toBe('$150.00/mo')
+    expect(planButtonLabel(undefined)).toBe('plan?')
+  })
+})
+
+describe('PlanButton', () => {
+  it('opens the presets with the current one ticked, and a pick saves at once', () => {
+    const save = vi.fn()
+    render(<PlanButton plan={{ plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }} fallsBack={false} stored={undefined} onSave={save} />)
+    const button = screen.getByRole('button', { name: /^Plan: Ultra/ })
+    expect(button).toHaveTextContent(/^Ultra$/)
+    expect(button.querySelector('[data-plan-chevron] svg')).not.toBeNull()
+    fireEvent.click(button)
+    expect(items().map((i) => i.getAttribute('data-plan-pick'))).toEqual(['Pro', 'Max', 'Ultra', 'Team Standard', 'Team Premium', 'API / Bedrock'])
+    expect(items().filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.getAttribute('data-plan-pick'))).toEqual(['Ultra'])
+    fireEvent.click(items()[3]!)
+    expect(save).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Team Standard', plan_usd_per_month: 25 })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('with no plan at all reads plan? in the accent', () => {
+    render(<PlanButton plan={undefined} fallsBack={false} stored={undefined} onSave={() => {}} />)
+    const button = screen.getByRole('button', { name: /No plan set/ })
+    expect(button).toHaveTextContent('plan?')
+    expect(button.className).toContain('text-accent')
+  })
+
+  it('offers Claude Code’s reported plan in the menu, never applies it', () => {
+    const save = vi.fn()
+    render(<PlanButton plan={undefined} fallsBack={false} stored={undefined} sub={sub('default', { suggested_plan: 'Team Premium' })} onSave={save} />)
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /No plan set/ }))
+    const note = document.querySelector('[data-plan-suggestion="default"]')!
+    expect(note).toHaveTextContent('Claude Code reports: Team Premium — use it?')
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(within(note as HTMLElement).getByRole('button', { name: 'Use' }))
+    expect(save).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Team Premium', plan_usd_per_month: 125 })
+  })
+
+  it('Escape closes the menu back to the button', () => {
+    render(<PlanButton plan={undefined} fallsBack={false} stored={undefined} onSave={() => {}} />)
+    const button = screen.getByRole('button', { name: /No plan set/ })
+    fireEvent.click(button)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(button).toHaveFocus()
+  })
+})
+
+describe('SessionPlanButton saves where Settings → Plan does', () => {
+  it('the own sign-in: the main plan, through the settings', async () => {
+    render(<SessionPlanButton subscription="" all={[sub('default')]} />)
+    const button = await screen.findByRole('button', { name: /^Plan: Ultra/ })
+    fireEvent.click(button)
+    fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Max')!)
+    await waitFor(() => expect(h.saved).toEqual([{ plan_kind: 'flat', plan_label: 'Max', plan_usd_per_month: 100 }]))
+    expect(h.patched).toEqual([])
+    expect(await screen.findByRole('button', { name: /^Plan: Max/ })).toBeInTheDocument()
+  })
+
+  it('an added sign-in with no plan shows the main one it falls back to, and a pick is its own plan', async () => {
+    render(<SessionPlanButton subscription="zen" all={[sub('default'), sub('zen')]} />)
+    // The main plan is whatever another test left it at: Ultra or Max.
+    const button = await screen.findByRole('button', { name: /^Plan: (Ultra|Max)\./ })
+    expect(button.title).toMatch(/^Zen has no plan of its own, so the main plan stands for it/)
+    fireEvent.click(button)
+    expect(items()[0]).toHaveTextContent('Main plan')
+    expect(items()[0]).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Pro')!)
+    await waitFor(() => expect(h.patched).toEqual([['zen', { plan: { kind: 'flat', label: 'Pro', usd_per_month: 20 } }]]))
+    expect(h.saved).toEqual([])
+    expect(screen.getByRole('button', { name: /^Plan: Pro/ })).toBeInTheDocument()
+  })
+
+  it('an added sign-in the list does not name yet offers nothing', () => {
+    render(<SessionPlanButton subscription="zen" all={[]} />)
+    expect(document.querySelector('[data-plan-button]')).toBeNull()
+  })
+})

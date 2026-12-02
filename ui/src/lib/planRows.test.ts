@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
 import { RESET_ROOM, leftTone, planRows, rowEnd, rowName, rowText, rowTitle, tighter } from './planRows'
-import { rowHint } from '@/components/PlanLimitRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -114,12 +113,13 @@ describe('what a row says', () => {
     expect(b!.reopenedWin).toMatchObject({ window: 'seven_day', reopened: true })
   })
 
-  it('on hover, the resets and the week’s sessions', () => {
+  // Nothing grows on hover (owner, 2026-12-02): the resets and the week's
+  // sessions are in the tooltip.
+  it('in the tooltip, the resets and the week’s sessions', () => {
     const [own] = planRows(all, { agent: 'claude' }, NOW)
-    const hint = rowHint(own!, NOW * 1000)
-    expect(hint).toMatch(/^5-hour resets \S.* · weekly resets \S.* · 7 days: 38 sessions$/)
+    expect(rowTitle(own!, NOW * 1000)).toMatch(/5-hour 62% left, resets \S.*\nweekly 79% left, resets \S.*\n7 days: 38 sessions$/)
     const one = planRows([sub('claude', 'default', 1, [win('five_hour', 100, -600)])], { agent: 'claude' }, NOW)[0]!
-    expect(rowHint(one, NOW * 1000)).toMatch(/^5-hour reopened \S.* · 7 days: 1 session$/)
+    expect(rowTitle(one, NOW * 1000)).toMatch(/^5-hour reopened \S.*\nweekly not reported\n7 days: 1 session$/)
   })
 })
 
@@ -133,19 +133,19 @@ describe('one line a row, at the inspector’s widths', () => {
   const [own, zen, codex] = planRows(all, { agent: 'claude' }, NOW)
   const fiveReset = resetClock((NOW + 3600) * 1000, ms)
 
-  it('at 400px: the name, now, both bars, the percent and the tighter window’s reset, muted after it', () => {
+  it('at 400px: the name, both bars, the percent and the tighter window’s reset, muted after it', () => {
     expect(AT_400).toBeGreaterThanOrEqual(RESET_ROOM)
     expect(rowEnd(own!, ms, AT_400)).toEqual({ figure: '62%', reset: fiveReset })
-    expect(rowText(own!, ms, AT_400)).toBe(`Claude Code now 5h week 62% · ${fiveReset}`)
-    expect(rowText(zen!, ms, AT_400)).toBe(`Zen 5h week 34% · ${fiveReset}`)
-    expect(rowText(codex!, ms, AT_400)).toBe(`Codex 5h week 55% · ${fiveReset}`)
+    expect(rowText(own!, ms, AT_400)).toBe(`Claude Code 5h wk 62% · ${fiveReset}`)
+    expect(rowText(zen!, ms, AT_400)).toBe(`Zen 5h wk 34% · ${fiveReset}`)
+    expect(rowText(codex!, ms, AT_400)).toBe(`Codex 5h wk 55% · ${fiveReset}`)
   })
 
   it('at 280px: the reset gives way first; the percent never does', () => {
     expect(AT_280).toBeLessThan(RESET_ROOM)
     expect(rowEnd(own!, ms, AT_280)).toEqual({ figure: '62%' })
-    expect(rowText(own!, ms, AT_280)).toBe('Claude Code now 5h week 62%')
-    expect(rowText(zen!, ms, AT_280)).toBe('Zen 5h week 34%')
+    expect(rowText(own!, ms, AT_280)).toBe('Claude Code 5h wk 62%')
+    expect(rowText(zen!, ms, AT_280)).toBe('Zen 5h wk 34%')
   })
 
   it('a reopened row keeps its reopened clock at any width; unmeasured, all of it shows', () => {
