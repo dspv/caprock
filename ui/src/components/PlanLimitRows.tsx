@@ -7,13 +7,13 @@
  * Every figure is what is LEFT and says so; what is used is in the tooltip.
  * Over each bar a tick marks the share of the window's TIME left, from the
  * reset time the reading carries — a measured fact, never a forecast; with no
- * reset time there is no tick and no Ahead/Behind line.
+ * reset time there is no tick and no pace line.
  *
  * - **Open** (the default): the own subscription's dot, name and plan button
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
- *   what is left with the time tick over them; *Ahead: …* in green or
- *   *Behind: …* in amber; the other window on one line with a thin bar; then,
+ *   what is left with the time tick over them; *On track: …* in green or
+ *   *Using fast: …* in amber; the other window on one line with a thin bar; then,
  *   under a solid hairline (dashed means no reading), a small tile per other subscription. Another
  *   Claude Code sign-in's tile is a move of this same conversation there
  *   (ADR-090's continue-on), asked first in one line under the block
@@ -180,7 +180,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
         </span>
       </div>
       <Battery w={w} nowSec={nowSec} />
-      {line && <p data-plan-pace={p} className={`text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
+      {line && <p data-plan-pace={p} className={`whitespace-nowrap text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
       {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )
