@@ -6,6 +6,9 @@
  * limits too, two versions"). Since 2026-12-01 Plan limits has one look,
  * a thin row per subscription (components/PlanLimitRows.tsx); its `limits`
  * key is still read and kept, so a stored choice parses, and switches nothing.
+ * Since 2026-12-02 Plan limits folds on its own `plan` key, open by default
+ * (a new key, so the `limits: compact` every viewer has stored does not fold
+ * it).
  *
  * Every other section folds the same way, on the same chevron: *compact*
  * is its heading alone with the one line of figures it carries at its
@@ -21,6 +24,8 @@ export type Look = 'compact' | 'full'
 export interface CockpitLooks {
   context: Look
   limits: Look
+  /** Plan limits folded (compact) or open (full); open until a viewer folds it (owner, 2026-12-02). */
+  plan: Look
   tools: Look
   now: Look
   tasks: Look
@@ -31,7 +36,7 @@ export interface CockpitLooks {
 }
 
 export const DEFAULT_LOOKS: CockpitLooks = {
-  context: 'compact', limits: 'compact', tools: 'full',
+  context: 'compact', limits: 'compact', plan: 'full', tools: 'full',
   now: 'full', tasks: 'full', changes: 'full', ci: 'full', release: 'full', processes: 'full',
 }
 

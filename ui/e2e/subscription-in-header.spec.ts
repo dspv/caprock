@@ -9,8 +9,8 @@
  * header · Dspv ▾", the ▾ opens Move this conversation with Zen (a
  * move), Codex (a relay from a summary) and the current one ticked; the old
  * row under the folder is gone; the config chips say "Up …" and sit on one
- * line; Plan limits shows the session's own row with its plan button and
- * Zen and Codex on one quiet line (variant B, owner, 2026-12-02), hovering
+ * line; Plan limits shows the session's own, big, with its plan button and
+ * Zen and Codex as tiles (mockup B+C, owner, 2026-12-02), hovering
  * changes nothing, Zen is a move asked in one line under the block, and
  * Confirm calls continue-on with Zen (held at the page, so nothing moves).
  * Codex opens the relay's dialog instead. At 280 px nothing reaches past the
@@ -163,8 +163,8 @@ async function body(app: App, page: Page): Promise<void> {
   expect(m!.x + m!.width).toBeLessThanOrEqual(side!.x + side!.width + 0.5)
   await page.keyboard.press('Escape')
 
-  // Plan limits (owner, 2026-12-02, variant B): the session's own row with
-  // its plan button; Zen and Codex on the quiet line, Zen a move.
+  // Plan limits (owner, 2026-12-02, mockup B+C): the session's own, big,
+  // with its plan button; Zen and Codex as tiles, Zen a move.
   const plan = inspector.getByRole('region', { name: 'Plan limits' })
   const rows = plan.locator('[data-plan-row]')
   await expect(rows).toHaveCount(3)

@@ -259,7 +259,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
     ),
     context: <ContextMeter s={s} />,
     limits: limitRows.length > 0 ? (
-      <PlanLimitRows rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
+      <PlanLimitsFold rows={limitRows} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
         plan={(s.agent ?? 'claude') === 'claude' ? <SessionPlanButton subscription={s.subscription} all={subsAll} /> : undefined} />
     ) : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
@@ -416,6 +416,18 @@ function Foldable({ id, children }: { id: 'now' | 'tasks' | 'changes' | 'ci' | '
   )
 }
 
+/**
+ * Plan limits with its fold: open (the big figure, the other window, the
+ * tiles) until folded, per session like every other section
+ * (lib/inspectorlayout, its own `plan` look).
+ */
+function PlanLimitsFold(props: Omit<Parameters<typeof PlanLimitRows>[0], 'open' | 'onToggle'>) {
+  const { plan } = usePanelLooks()
+  const set = usePanelSet()
+  const open = plan === 'full'
+  return <PlanLimitRows {...props} open={open} onToggle={() => set.look('plan', open ? 'compact' : 'full')} />
+}
+
 /** Whether the section this is drawn in is folded by the cockpit: what its label carries then. */
 export function useFolded(): boolean {
   const fold = useContext(FoldCtx)
@@ -434,7 +446,7 @@ export function SectionLabel({ children, right, after, sub }: { children: ReactN
       <div data-section-head={sub ? undefined : ''} className="flex min-w-0 items-center gap-2">
         <button type="button" aria-expanded={fold.full} onClick={fold.toggle} title={fold.full ? 'Fold this section' : 'Show the whole section'}
           className="-mx-1 flex min-w-0 shrink-0 items-center gap-1 rounded-[6px] px-1 py-0.5 text-left outline-none hover:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
-          <Chevron open={fold.full} />
+          <Chevron open={fold.full} head />
           <h4 className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-faint">{children}</h4>
         </button>
         {after}
@@ -445,8 +457,8 @@ export function SectionLabel({ children, right, after, sub }: { children: ReactN
     return (
       <div data-section-head className="grid min-w-0 gap-1">
         {row}
-        {/* Under the section's word, not its chevron (12px and a 4px gap): the line belongs to the section (owner, 2026-11-19). */}
-        <div data-section-sub className="flex min-w-0 items-center pl-4">{sub}</div>
+        {/* Under the section's word, not its chevron (14px and a 4px gap): the line belongs to the section (owner, 2026-11-19). */}
+        <div data-section-sub className="flex min-w-0 items-center pl-[18px]">{sub}</div>
       </div>
     )
   }
@@ -990,7 +1002,7 @@ function Spend({ s, sessionId, events, now, figures, summary }: { s: SessionSumm
             <FoldSpark bars={pf.series?.bars} metric={chartBy} figures={pf} pick={pick} usual={usual} />
           ) : (
             <>
-              <Chevron open={!folded} />
+              <Chevron open={!folded} head />
               <h4 className="min-w-0 truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-faint">Spend</h4>
             </>
           )}
@@ -1117,7 +1129,7 @@ function FoldSpark({ bars, metric, figures, pick, usual }: { bars?: readonly Spe
   return (
     <span data-spend-folded className="flex min-w-0 flex-1 flex-col gap-1.5">
       <span data-fold-top className="flex h-[20px] min-w-0 items-center gap-1.5">
-        <Chevron open={false} />
+        <Chevron open={false} head />
         <FoldPeriod pick={pick} />
         <span data-fold-figs className="flex h-[20px] min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-2.5 overflow-hidden">
           {figs.map((f, i) => (
@@ -1245,7 +1257,7 @@ function LookLabel({ name, full, onToggle, children }: { name: string; full: boo
     <button type="button" aria-expanded={full} onClick={onToggle}
       title={full ? `Compact ${name.toLowerCase()}: one line` : `Show the full ${name.toLowerCase()}`}
       className="-mx-1 flex shrink-0 items-center gap-1 rounded-[6px] px-1 py-0.5 text-left outline-none hover:bg-panel-2 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
-      <Chevron open={full} />
+      <Chevron open={full} head />
       <h4 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-faint">{children ?? name}</h4>
     </button>
   )

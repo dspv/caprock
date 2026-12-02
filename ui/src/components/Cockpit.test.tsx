@@ -184,16 +184,35 @@ describe('the agent cockpit', () => {
     expect(ctx).toHaveTextContent('62% · 124.0k / 200.0k')
     expect(ctx).not.toHaveTextContent('re-reads')
     // Before the subscription list answers (here it never does), the day's
-    // windows are this session's one row: 59% left of the 5-hour window, the
-    // bars on the same line between the name and the percent.
+    // windows are this session's one row: 59% left of the 5-hour window, big,
+    // open by default (owner, 2026-12-02, mockup B+C).
     const plan = screen.getByRole('region', { name: 'Plan limits' })
     const rows = within(plan).getAllByRole('listitem')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('data-current', 'true')
-    // The name, the plan button, the bars, the percent.
-    expect(rows[0]).toHaveTextContent(/Claude Code.+5hwk59%/)
+    expect(within(plan).getByRole('button', { name: 'Plan limits' })).toHaveAttribute('aria-expanded', 'true')
+    expect(rows[0]!.querySelector('[data-plan-big] [data-plan-left]')).toHaveTextContent('59%')
+    expect(rows[0]).toHaveTextContent(/Claude Code.*59%of the 5-hour limit left/)
     expect(rows[0]!.querySelector('[data-plan-button]')).not.toBeNull()
     expect(within(plan).getByRole('link', { name: 'Open plan limits' })).toHaveAttribute('href', '#/cost?section=limits')
+  })
+
+  // Owner, 2026-12-02 (translated): "I must always see whether it is open or
+  // folded". The fold is kept per session, like the other sections.
+  it('folds Plan limits on its heading, per session, the plan button kept', () => {
+    const { unmount } = show(agent())
+    const plan = () => screen.getByRole('region', { name: 'Plan limits' })
+    fireEvent.click(within(plan()).getByRole('button', { name: 'Plan limits' }))
+    expect(plan()).toHaveAttribute('data-plan-open', 'false')
+    expect(within(plan()).getByRole('button', { name: 'Plan limits' })).toHaveAttribute('aria-expanded', 'false')
+    expect(plan().querySelector('[data-plan-big]')).toBeNull()
+    expect(plan().querySelector('[data-plan-line]')).toHaveTextContent(/59%left/)
+    expect(plan().querySelector('[data-plan-button]')).not.toBeNull()
+    expect(ownLayout('s1')?.looks.plan).toBe('compact')
+    expect(getLooks().plan).toBe('full') // the global layout is untouched
+    unmount()
+    show(agent({ session_id: 's2' }))
+    expect(screen.getByRole('region', { name: 'Plan limits' })).toHaveAttribute('data-plan-open', 'true')
   })
 
   // Owner, 2026-12-01 (translated: "agreed on every point"): one thin row per
@@ -465,7 +484,7 @@ describe('the agent cockpit', () => {
   it('falls back to compact when the stored looks are broken', () => {
     localStorage.setItem(LOOKS_KEY, '{not json')
     resetLooksForTest()
-    expect(getLooks()).toEqual({ context: 'compact', limits: 'compact', tools: 'full', now: 'full', tasks: 'full', changes: 'full', ci: 'full', release: 'full', processes: 'full' })
+    expect(getLooks()).toEqual({ context: 'compact', limits: 'compact', plan: 'full', tools: 'full', now: 'full', tasks: 'full', changes: 'full', ci: 'full', release: 'full', processes: 'full' })
     localStorage.setItem(LOOKS_KEY, JSON.stringify({ context: 'huge', limits: 'full', tools: 7 }))
     resetLooksForTest()
     expect(getLooks()).toMatchObject({ context: 'compact', limits: 'full', tools: 'full' })

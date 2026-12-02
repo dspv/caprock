@@ -12,10 +12,11 @@
  * reading has reopened: it says so, never 0% or 100%, because what is used
  * now is not known until a session on it reports again.
  *
- * The first is drawn as a full row with its plan, the rest on one quiet line
- * (owner, 2026-12-02, variant B; components/PlanLimitRows.tsx). The rows
- * pick nothing themselves (ADR-048): another Claude Code sign-in on that
- * line is a move of the conversation to it the user confirms
+ * The first is drawn with its plan and a big percent of what is left, the
+ * rest as small tiles (owner, 2026-12-02, mockup B+C;
+ * components/PlanLimitRows.tsx). The rows
+ * pick nothing themselves (ADR-048): another Claude Code sign-in's tile
+ * is a move of the conversation to it the user confirms
  * (lib/accountSwitch.ts offersContinue). Pure, over `GET /v1/subscriptions` (its `sessions_7d` is the seven-day
  * count) and, before that answers or on a daemon without it, the windows the
  * inspector already reads for the session in front.
@@ -95,58 +96,97 @@ function toRow(s: Subscription, current: boolean, nowSec: number, sessions7d: nu
   }
 }
 
-/**
- * The narrowest Plan limits section, in px, whose rows keep the tighter
- * window's reset clock beside the percent. One line a row (owner,
- * 2026-12-01, translated: "shorten this a little in height without losing
- * information"): the name, the 5h and week bars, the percent and, with room,
- * the reset muted after it. Narrower — a 280 px inspector leaves the section
- * 248 px — the reset goes first and stays in the tooltip; the percent never
- * does. The widest reset ("tomorrow 01:40 PM") still fits at this width.
- */
-export const RESET_ROOM = 350
+/** Each window's length, in seconds: what its time tick is a share of. */
+export const WINDOW_SECONDS: Record<RowWindow['window'], number> = { five_hour: 5 * 3600, seven_day: 7 * 86400 }
 
-/** What a row's end says: the figure, and the reset clock when there is room. */
-export interface RowEnd {
-  /** "62%", "reopened 11:40" or "—". */
-  figure: string
-  /** The tighter window's reset, muted after the figure; absent when it gave way. */
-  reset?: string
+/**
+ * The share of the window's TIME still to run, 0–100: (reset − now) / the
+ * window's length, from the reset time the reading carries. Drawn as a tick
+ * over the bar of what is left (owner, 2026-12-02, mockup B+C). A measured
+ * fact, not a forecast: nothing says when the limit runs out. Absent when the
+ * reset is not known or has passed (a reopened window has no reading).
+ */
+export function timeLeftPct(w: RowWindow | undefined, nowSec: number): number | undefined {
+  if (!w || w.reopened || !w.resetsAt) return undefined
+  const len = WINDOW_SECONDS[w.window]
+  if (!len) return undefined
+  return Math.max(0, Math.min(100, ((w.resetsAt - nowSec) / len) * 100))
 }
 
 /**
- * The end of a row at a section `width` (px; 0 or absent: not measured, so
- * all of it). The reset is the tighter window's — the one whose percent is
- * shown — and gives way first.
+ * Ahead: no more of the limit is gone than of the window's time. Behind:
+ * more of the time is left than of the limit, so at the pace so far it runs
+ * out before the reset. Compared on the whole percents shown. Absent without
+ * a figure or a reset time: then there is no line.
  */
-export function rowEnd(r: PlanRow, now: number, width?: number): RowEnd {
-  if (r.tight) {
-    const reset = r.tight.resetsAt ? resetClock(r.tight.resetsAt * 1000, now) : ''
-    const room = !width || width >= RESET_ROOM
-    return { figure: `${r.tight.left}%`, ...(reset && room ? { reset } : {}) }
-  }
-  if (r.reopenedWin) return { figure: `reopened ${resetClock(r.reopenedWin.resetsAt * 1000, now)}` }
-  return { figure: '—' }
+export type Pace = 'ahead' | 'behind'
+
+export function pace(w: RowWindow | undefined, nowSec: number): Pace | undefined {
+  const t = timeLeftPct(w, nowSec)
+  if (t === undefined || w?.left === undefined) return undefined
+  return Math.round(t) > w.left ? 'behind' : 'ahead'
 }
 
-/** The session's own row as read left to right, plan button aside: "Claude Code 5h wk 62% · 13:40". */
-export function rowText(r: PlanRow, now: number, width?: number): string {
-  const end = rowEnd(r, now, width)
-  return [r.name, '5h', 'wk', end.figure, end.reset ? `· ${end.reset}` : ''].filter(Boolean).join(' ')
+/** What the window is called in the pace line: "the week", "the 5 hours". */
+const SPAN: Record<RowWindow['window'], string> = { five_hour: 'the 5 hours', seven_day: 'the week' }
+/** The big figure's caption: "of the weekly limit left". */
+const LIMIT: Record<RowWindow['window'], string> = { five_hour: '5-hour limit', seven_day: 'weekly limit' }
+/** A window's short name on its line: "5-hour", "Week". */
+export const WINDOW_NAME: Record<RowWindow['window'], string> = { five_hour: '5-hour', seven_day: 'Week' }
+
+/** "of the weekly limit left": what the big percent is. */
+export function leftCaption(w: RowWindow): string {
+  return `of the ${LIMIT[w.window]} left`
 }
 
-/** "5-hour 62% left, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */
+/** "Ahead: 20% of the week is left, 53% of the limit"; "" without a pace. */
+export function paceLine(w: RowWindow | undefined, nowSec: number): string {
+  const p = pace(w, nowSec)
+  if (!p || !w) return ''
+  return `${p === 'ahead' ? 'Ahead' : 'Behind'}: ${Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} is left, ${w.left}% of the limit`
+}
+
+/**
+ * The tone of a window's figure, bar and segments: red under 15% left;
+ * amber at 40% or less, or when it is behind; calm otherwise.
+ */
+export function windowTone(w: RowWindow, nowSec: number): LeftTone {
+  const t = w.tone ?? 'calm'
+  if (t === 'danger') return t
+  return pace(w, nowSec) === 'behind' ? 'warn' : t
+}
+
+/** "47% used", for the tooltip of a figure or bar that says what is left. */
+export function usedWords(w: RowWindow): string {
+  return w.left === undefined ? '' : `${100 - w.left}% used`
+}
+
+/** How many of the ten segments are lit: one per 10% left, at least one while anything is. */
+export function segmentsLit(left: number): number {
+  return Math.max(left > 0 ? 1 : 0, Math.min(10, Math.round(left / 10)))
+}
+
+/** What a window with no figure says: "no reading yet", or "reopened 11:40" once its reset passed. */
+export function noReading(w: RowWindow | undefined, now: number): string {
+  return w?.reopened && w.resetsAt ? `reopened ${resetClock(w.resetsAt * 1000, now)}` : 'no reading yet'
+}
+
+/** The reset clock of a window, "" when not known. */
+export function resetText(w: RowWindow | undefined, now: number): string {
+  return w?.resetsAt ? resetClock(w.resetsAt * 1000, now) : ''
+}
+
+/** "5-hour 62% left, 38% used, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */
 export function windowWords(name: string, w: RowWindow | undefined, now: number): string {
   if (!w) return `${name} not reported`
-  const at = w.resetsAt ? resetClock(w.resetsAt * 1000, now) : ''
+  const at = resetText(w, now)
   if (w.reopened) return `${name} reopened${at ? ` ${at}` : ''}`
-  return `${name} ${w.left}% left${at ? `, resets ${at}` : ''}`
+  return `${name} ${w.left}% left, ${usedWords(w)}${at ? `, resets ${at}` : ''}`
 }
 
 /**
  * The row's tooltip, in full words, a line each: the sign-in's account,
- * each window's percent left and its reset, the week's sessions — so the
- * reset a narrow row leaves out is never lost.
+ * each window's percent left, used and its reset, the week's sessions.
  */
 export function rowTitle(r: PlanRow, now: number): string {
   return [

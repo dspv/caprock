@@ -5,11 +5,19 @@
  */
 import type { ReactNode } from 'react'
 
-/** A disclosure's mark: pointing right when closed, down when open. */
-export function Chevron({ open }: { open: boolean }) {
+/**
+ * A disclosure's mark: pointing right when closed, down when open. `head` is
+ * an inspector block's fold (its section heading): 14px in the full text
+ * colour, so whether a block is open or folded reads at a glance (owner,
+ * 2026-12-02, translated: "I must always see whether it is open or
+ * folded"). Rows inside a block keep the quieter 12px mark.
+ */
+export function Chevron({ open, head }: { open: boolean; head?: boolean }) {
+  const px = head ? 14 : 12
   return (
-    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className={`shrink-0 text-fg-muted transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
-      <path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg aria-hidden width={px} height={px} viewBox="0 0 12 12" data-chevron={open ? 'down' : 'right'}
+      className={`shrink-0 ${head ? 'text-fg' : 'text-fg-muted'} transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
+      <path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth={head ? 1.8 : 1.6} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

@@ -1,10 +1,10 @@
 /**
- * Plan limits, the session's own subscription first (owner, 2026-12-02,
- * variant B): one full row for it — dot, name, plan button, both bars, the
- * percent and, with room, the reset — and the others on one quiet line under
- * a dashed hairline. Nothing grows on hover or focus: the details are in the
- * tooltips. The section's laid-out width is stubbed, since jsdom lays
- * nothing out.
+ * Plan limits, the session's own subscription first and big (owner,
+ * 2026-12-02, mockup B+C, translated: "is 53% left or used?"). Open: the big
+ * percent LEFT of the tighter window, its ten segments with the time tick,
+ * Ahead/Behind, the other window, tiles for the others. Folded: the name line
+ * with *N% left · reset* and one thin bar. Every figure says "left"; "used"
+ * is in the tooltip. `now` is injected: no wall clock.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -17,74 +17,128 @@ import { PlanLimitRows } from './PlanLimitRows'
 const NOW = 1_800_000_000
 const MS = NOW * 1000
 const win = (window: SubscriptionWindow['window'], used: number, resetsIn = 3600): SubscriptionWindow =>
-  ({ window, used_percentage: used, resets_at: NOW + resetsIn, observed_at: (NOW - 60) * 1000 })
+  ({ window, used_percentage: used, resets_at: resetsIn ? NOW + resetsIn : 0, observed_at: (NOW - 60) * 1000 })
 const sub = (id: string, sessions: number, windows: SubscriptionWindow[], agent: 'claude' | 'codex' = 'claude'): Subscription => ({
   id, agent, label: id === 'default' ? 'Own sign-in' : 'Zen', default: id === 'default', dir: '', signed_in: true,
   login_command: '', windows, sessions_7d: sessions, cost_7d_usd: 0, running: 0, account: id === 'default' && agent === 'claude' ? 'me@example.com' : '',
 } as Subscription)
 
+// The own: 5-hour 62% left (an hour of five to go: 20% of the time); the week
+// 79% left with 3 of 7 days to go. The tighter is the 5-hour one, ahead.
 const SUBS = [
   sub('default', 38, [win('five_hour', 38), win('seven_day', 21, 3 * 86400)]),
   sub('zen', 9, [win('five_hour', 66), win('seven_day', 29, 3 * 86400)]),
   sub('default', 45, [win('five_hour', 4), win('seven_day', 45, 3 * 86400)], 'codex'),
 ]
 const ROWS = planRows(SUBS, { agent: 'claude' }, NOW)
+const PLAN = <button type="button" data-plan-button>Ultra</button>
 
-/** Renders with the section laid out `px` wide (the inspector less its 16px padding a side). */
-function renderAt(inspector: number, extra: Partial<Parameters<typeof PlanLimitRows>[0]> = {}) {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(inspector - 32)
-  return render(<PlanLimitRows rows={ROWS} now={MS} offers={(r) => r.agent === 'claude' && !r.current} onContinue={() => {}} {...extra} />)
+function show(extra: Partial<Parameters<typeof PlanLimitRows>[0]> = {}, rows = ROWS) {
+  return render(<PlanLimitRows rows={rows} now={MS} offers={(r) => r.agent === 'claude' && !r.current} onContinue={() => {}} onToggle={() => {}} {...extra} />)
 }
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-const own = () => document.querySelector('[data-plan-own] [data-plan-row]')!
-const others = () => document.querySelector('[data-plan-others]')
+const section = () => screen.getByRole('region', { name: 'Plan limits' })
+const own = () => document.querySelector<HTMLElement>('[data-plan-own] [data-plan-row]')!
+const others = () => document.querySelector<HTMLElement>('[data-plan-others]')
+const fiveReset = resetClock((NOW + 3600) * 1000, MS)
 
-describe('Plan limits: the own subscription, one full row', () => {
-  const fiveReset = resetClock((NOW + 3600) * 1000, MS)
-
-  it('at 400px: name, plan button, 5h and wk bars, the percent and the reset muted after it', () => {
-    renderAt(400, { plan: <button type="button" data-plan-button>Ultra ▾</button> })
-    const line = own().querySelector('[data-plan-line]')!
-    expect(own().getAttribute('data-plan-row')).toBe('claude:default')
-    expect(line.textContent).toBe(`●Claude CodeUltra ▾5hwk62%· ${fiveReset}`)
-    expect(line.querySelector('[data-plan-bars]')).not.toBeNull()
-    expect(line.querySelector('[data-plan-reset]')!.className).toMatch(/text-fg-faint/)
-    // No "now": the row is always the session's own.
-    expect(document.querySelector('[data-plan-now]')).toBeNull()
+describe('Plan limits open: the tighter window, big and LEFT', () => {
+  it('says the percent left, what it is of, and when it resets; "used" only in the tooltip', () => {
+    show({ plan: PLAN })
+    const big = own().querySelector<HTMLElement>('[data-plan-big]')!
+    expect(big.getAttribute('data-plan-big')).toBe('five_hour')
+    expect(big.querySelector('[data-plan-left]')!.textContent).toBe('62%')
+    expect(big.textContent).toBe(`62%of the 5-hour limit leftresets ${fiveReset}`)
+    expect(big.querySelector<HTMLElement>('[data-plan-left]')!.title).toBe('38% used, 62% left')
+    expect(own().querySelector('[data-plan-line]')!.textContent).toBe('●Claude CodeUltra')
+    expect(section().textContent).not.toMatch(/\bused\b/)
   })
 
-  it('at 280px the reset gives way; the percent stays, whole', () => {
-    renderAt(280)
+  it('draws ten segments of what is left, the time tick at the window’s time left', () => {
+    show()
+    const bat = own().querySelector<HTMLElement>('[data-plan-battery]')!
+    expect(bat.querySelectorAll('[data-lit]')).toHaveLength(6)
+    expect(bat.children).toHaveLength(11) // ten segments and the tick
+    const tick = bat.querySelector<HTMLElement>('[data-plan-tick]')!
+    expect(tick.getAttribute('data-plan-tick')).toBe('20')
+    expect(tick.style.left).toBe('20%')
+    expect(bat.title).toBe('38% used')
+  })
+
+  it('says Ahead in green when no more of the limit is gone than of the time', () => {
+    show()
+    const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
+    expect(p.getAttribute('data-plan-pace')).toBe('ahead')
+    expect(p.textContent).toBe('Ahead: 20% of the 5 hours is left, 62% of the limit')
+    expect(p.className).toMatch(/text-ok/)
+    expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-fg\b/)
+  })
+
+  it('says Behind in amber, and turns the big figure and the segments amber', () => {
+    // 70% left of the week, with 6 of 7 days still to run: 86% of the time.
+    const rows = planRows([sub('default', 3, [win('seven_day', 30, 6 * 86400)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
+    expect(p.textContent).toBe('Behind: 86% of the week is left, 70% of the limit')
+    expect(p.className).toMatch(/text-warn/)
+    expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-warn/)
+    expect(own().querySelector('[data-plan-battery]')!.getAttribute('data-tone')).toBe('warn')
+    expect(own().querySelector('[data-plan-caption]')!.textContent).toBe('of the weekly limit left')
+  })
+
+  it('draws no tick and no Ahead/Behind line when the reset time is unknown', () => {
+    const rows = planRows([sub('default', 3, [win('five_hour', 40, 0), win('seven_day', 10, 0)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    expect(own().querySelector('[data-plan-left]')!.textContent).toBe('60%')
+    expect(own().querySelector('[data-plan-tick]')).toBeNull()
+    expect(own().querySelector('[data-plan-pace]')).toBeNull()
     expect(own().querySelector('[data-plan-reset]')).toBeNull()
-    expect(own().querySelector('[data-plan-line]')!.textContent).toBe('●Claude Code5hwk62%')
   })
 
-  it('the tooltip and the accessible name say every window in full words', () => {
-    renderAt(280)
-    const row = own() as HTMLElement
-    expect(row.title).toBe(`me@example.com\n5-hour 62% left, resets ${fiveReset}\nweekly 79% left, resets ${resetClock((NOW + 3 * 86400) * 1000, MS)}\n7 days: 38 sessions`)
-    expect(row.getAttribute('aria-label')).toContain(`5-hour 62% left, resets ${fiveReset}`)
+  it('draws the other window on one line, its own bar and tick', () => {
+    show()
+    const week = own().querySelector<HTMLElement>('[data-plan-window="seven_day"]')!
+    expect(week.textContent).toBe(`Week79% left· ${resetClock((NOW + 3 * 86400) * 1000, MS)}`)
+    expect(week.querySelector('[data-plan-bar]')).not.toBeNull()
+    expect(week.querySelector('[data-plan-tick]')!.getAttribute('data-plan-tick')).toBe(String(Math.round((3 / 7) * 100)))
+  })
+
+  it('says "no reading yet" over a dashed line for a window with no figure, never an empty bar', () => {
+    const rows = planRows([sub('default', 3, [win('seven_day', 47, 2 * 86400)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    const five = own().querySelector<HTMLElement>('[data-plan-window="five_hour"]')!
+    expect(five.textContent).toBe('5-hourno reading yet')
+    expect(five.querySelector('[data-plan-dashed]')).not.toBeNull()
+    expect(five.querySelector('[data-plan-bar]')).toBeNull()
+  })
+
+  it('with no current window, lists both windows without a big figure', () => {
+    const rows = planRows([sub('default', 3, [win('five_hour', 100, -600)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    expect(own().querySelector('[data-plan-big]')).toBeNull()
+    expect(own().querySelector('[data-plan-window="five_hour"]')!.textContent).toBe(`5-hourreopened ${resetClock((NOW - 600) * 1000, MS)}`)
+    expect(own().querySelector('[data-plan-window="seven_day"]')!.textContent).toBe('Weekno reading yet')
   })
 })
 
-describe('Plan limits: the others, one quiet line', () => {
-  it('lists each other subscription with its percent left, no bars', () => {
-    renderAt(324)
+describe('Plan limits: the others, small tiles', () => {
+  it('a tile each with its percent left and a mini bar', () => {
+    show()
     const line = others()!
-    expect(line.className).toMatch(/border-dashed/)
-    const items = [...line.querySelectorAll('[data-plan-row]')]
+    expect(line.className).not.toMatch(/border-dashed/) // dashed is kept for "no reading yet"
+    const items = [...line.querySelectorAll<HTMLElement>('[data-plan-row]')]
     expect(items.map((i) => i.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'codex:default'])
     expect(items.map((i) => i.querySelector('[data-plan-left]')!.textContent)).toEqual(['34%', '55%'])
-    expect(line.querySelector('[data-plan-bars]')).toBeNull()
-    // The details are in the hover title, not on the line.
-    expect((items[1] as HTMLElement).title).toContain('7 days: 45 sessions')
+    expect(items.every((i) => i.querySelector('[data-plan-bar]'))).toBe(true)
+    expect(items[1]!.title).toContain('7 days: 45 sessions')
+    expect(items[1]!.title).toContain('45% used')
   })
 
-  it('another Claude Code sign-in is a move; Codex is plain text', () => {
+  it('another Claude Code sign-in is a move; Codex is plain', () => {
     const go = vi.fn()
-    renderAt(324, { onContinue: go })
+    show({ onContinue: go })
     const zen = screen.getByRole('button', { name: /^Continue on Zen\./ })
     expect(zen.closest('[data-plan-others]')).not.toBeNull()
     expect(zen.title).toContain('Click to move this conversation here')
@@ -96,7 +150,7 @@ describe('Plan limits: the others, one quiet line', () => {
 
   it('while the session is in a turn, the move waits and sends nothing', () => {
     const go = vi.fn()
-    renderAt(324, { onContinue: go, busy: true })
+    show({ onContinue: go, busy: true })
     const zen = screen.getByRole('button', { name: /^Continue on Zen, after this turn/ })
     expect(zen).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(zen)
@@ -104,47 +158,96 @@ describe('Plan limits: the others, one quiet line', () => {
   })
 
   it('draws the move’s question under the block', () => {
-    renderAt(324, { confirmKey: 'claude:zen', confirm: <div data-move-confirm>Move?</div> })
+    show({ confirmKey: 'claude:zen', confirm: <div data-move-confirm>Move?</div> })
     const q = document.querySelector('[data-move-confirm]')!
     expect(others()!.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(others()!.contains(q)).toBe(false)
   })
 
-  it('with a single subscription in use there is no others line', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(292)
-    render(<PlanLimitRows rows={planRows([SUBS[0]!], { agent: 'claude' }, NOW)} now={MS} />)
+  it('with a single subscription in use there are no tiles', () => {
+    show({}, planRows([SUBS[0]!], { agent: 'claude' }, NOW))
     expect(own()).not.toBeNull()
     expect(others()).toBeNull()
+  })
+})
+
+describe('Plan limits folded', () => {
+  it('is the name line with N% left and the reset, one thin bar with its tick', () => {
+    show({ open: false, plan: PLAN })
+    expect(section()).toHaveAttribute('data-plan-open', 'false')
+    expect(own().querySelector('[data-plan-line]')!.textContent).toBe(`●Claude CodeUltra62%left· ${fiveReset}`)
+    expect(own().querySelector<HTMLElement>('[data-plan-left]')!.title).toBe('38% used')
+    const bar = own().querySelector<HTMLElement>(':scope > [data-plan-bar]')!
+    expect(bar.querySelector('[data-plan-tick]')!.getAttribute('data-plan-tick')).toBe('20')
+    expect(own().querySelector('[data-plan-big]')).toBeNull()
+    expect(own().querySelector('[data-plan-pace]')).toBeNull()
+    expect(others()).toBeNull()
+    // The plan button stays, folded as open.
+    expect(own().querySelector('[data-plan-button]')).not.toBeNull()
+  })
+
+  it('with no figure, says no reading yet over a dashed line', () => {
+    show({ open: false }, planRows([sub('default', 3, [])], { agent: 'claude' }, NOW))
+    expect(own().querySelector('[data-plan-left]')!.textContent).toBe('no reading yet')
+    expect(own().querySelector(':scope > [data-plan-dashed]')).not.toBeNull()
+  })
+})
+
+describe('Plan limits: the fold arrow', () => {
+  it('points right folded and down open, aria-expanded saying which, and toggles', () => {
+    const toggle = vi.fn()
+    const { rerender } = show({ open: false, onToggle: toggle })
+    const btn = screen.getByRole('button', { name: 'Plan limits' })
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    const svg = btn.querySelector('svg')!
+    expect(svg.getAttribute('data-chevron')).toBe('right')
+    expect(svg.getAttribute('class')).not.toMatch(/rotate-90/)
+    expect(svg.getAttribute('width')).toBe('14')
+    expect(svg.getAttribute('class')).toMatch(/text-fg(\s|$)/)
+    fireEvent.click(btn)
+    expect(toggle).toHaveBeenCalledTimes(1)
+    rerender(<PlanLimitRows rows={ROWS} now={MS} open onToggle={toggle} />)
+    const open = screen.getByRole('button', { name: 'Plan limits' })
+    expect(open).toHaveAttribute('aria-expanded', 'true')
+    expect(open.querySelector('svg')!.getAttribute('data-chevron')).toBe('down')
+    expect(open.querySelector('svg')!.getAttribute('class')).toMatch(/rotate-90/)
+  })
+})
+
+describe('Plan limits: a Codex session', () => {
+  it('has no plan button, the same layout otherwise', () => {
+    const rows = planRows(SUBS, { agent: 'codex' }, NOW)
+    show({}, rows)
+    expect(own().getAttribute('data-plan-row')).toBe('codex:default')
+    expect(document.querySelector('[data-plan-button]')).toBeNull()
+    expect(own().querySelector('[data-plan-big] [data-plan-left]')!.textContent).toBe('55%')
+    expect(own().querySelector('[data-plan-window="five_hour"]')).not.toBeNull()
   })
 })
 
 // The owner, 2026-12-02 (translated): hovering a row made the whole block jump.
 describe('Plan limits: nothing grows on hover or focus', () => {
   it('keeps the same markup on mouseenter, mouseover and focus of every entry', () => {
-    renderAt(324, { plan: <button type="button" data-plan-button>Ultra ▾</button> })
-    const section = screen.getByRole('region', { name: 'Plan limits' })
-    const before = section.innerHTML
-    const count = section.querySelectorAll('*').length
-    for (const el of section.querySelectorAll<HTMLElement>('[data-plan-row], [data-plan-row] button')) {
+    show({ plan: PLAN })
+    const before = section().innerHTML
+    const count = section().querySelectorAll('*').length
+    for (const el of section().querySelectorAll<HTMLElement>('[data-plan-row], [data-plan-row] button')) {
       fireEvent.mouseEnter(el)
       fireEvent.mouseOver(el)
       fireEvent.focus(el)
     }
-    expect(section.querySelectorAll('*').length).toBe(count)
-    expect(section.innerHTML).toBe(before)
-    expect(section.querySelector('[data-plan-hint]')).toBeNull()
-    // No class that shows something only on hover or focus.
-    expect(section.innerHTML).not.toMatch(/group-hover:|group-focus/)
+    expect(section().querySelectorAll('*').length).toBe(count)
+    expect(section().innerHTML).toBe(before)
+    expect(section().innerHTML).not.toMatch(/group-hover:|group-focus/)
   })
 })
 
 describe('Plan limits: the subscription colours', () => {
   it('puts the sidebar stripe colour as a dot before each name', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(292)
     const colors = subColors(SUBS)
     render(<PlanLimitRows rows={ROWS} now={MS} colors={colors} />)
     const mine = own().querySelector<HTMLElement>('[data-sub-dot]')!
-    const zen = within(others() as HTMLElement).getByText('Zen').parentElement!.querySelector<HTMLElement>('[data-sub-dot]')!
+    const zen = within(others()!).getByText('Zen').parentElement!.querySelector<HTMLElement>('[data-sub-dot]')!
     expect(mine.dataset.subDot).toBe('Claude Code')
     expect(zen.dataset.subDot).toBe('Zen')
     expect(mine.style.background).not.toBe(zen.style.background)
