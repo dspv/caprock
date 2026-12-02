@@ -12,6 +12,60 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.211.0] - 2026-12-02
+
+### Added
+
+- **sidebar:** with more than one subscription — several Claude Code
+  sign-ins, Codex, a DeepSeek or Kimi key — every session row in the sidebar
+  carries a thin stripe in its subscription's own colour, so which account a
+  session runs on is seen at a glance. The colours are handed out by
+  themselves and stay put. The same colour is a dot beside the
+  subscription's name in the inspector, on Plan limits and over New agent's
+  Subscription select, so it needs no legend.
+
+### Changed
+
+- **phone:** switching between sessions no longer sits on *loading…*. The
+  phone asks for a session's conversation together with its header instead
+  of after it (one round trip through the relay, not two), asks for a
+  lighter header without the events and files the chat does not use, keeps
+  the last ten conversations on the device so going back to one shows it at
+  once while the newest messages load behind it, and fetches the top five
+  sessions of the home's Continue list ahead while it is on screen. A phone
+  on an older computer works as before. Forgetting or unpairing the
+  computer clears what was kept.
+- **ui:** the inspector's *Move this conversation to* menu lists the
+  sign-ins by provider, Claude Code first with the current one ticked in its
+  place, then Codex. Each entry is the agent's icon and the subscription's
+  name; Codex reads *Codex* rather than *Start on Codex from a summary…*,
+  its hover and its dialog saying it starts from a summary. The subscription
+  after the session's name is drawn as a small outlined button with a
+  visible chevron: the 9px ▾ read as a dot.
+- **ui:** the inspector's Plan limits puts the session's own subscription
+  first, as one full row — its colour dot, its name, a small plan button
+  (*Ultra ▾*), the 5-hour and weekly bars and the percent left — and the
+  other subscriptions on one quiet line under it, each with its dot, name
+  and percent left. The plan button's menu sets the plan right there,
+  saved where Settings → Plan saves it (the main plan for your own sign-in,
+  the account's own for an added one); with no plan set it reads *plan?*.
+  Another Claude Code sign-in on the quiet line still moves the
+  conversation there after a one-line confirm. Hovering no longer unfolds
+  a row's resets and the block keeps its height: those details are in the
+  tooltip.
+
+### Fixed
+
+- **ui:** the phone home's *Needs you* card names the session as its Continue
+  row does — the name you gave it, else the agent's title — with the project
+  under it. It led with the project in large type, so a renamed session read
+  as another one.
+- **teams:** `caprock team join` against a server whose certificate this
+  computer does not trust (behind Caddy's local CA, or a company's own) now
+  says so and names the fix: *If your company uses its own certificate
+  authority, add --ca-file <its PEM file>*. With a `--ca-file` that does not
+  vouch for the server, it says that file is the wrong one.
+
 ## [0.210.0] - 2026-12-02
 
 ### Added
