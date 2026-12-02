@@ -80,9 +80,10 @@ describe('subscription stripes in the sidebar', () => {
     expect(stripe('gm')).toBeNull()
     const colours = ['own', 'zen', 'cx'].map((id) => stripe(id)!.style.background)
     expect(new Set(colours).size).toBe(3)
-    // The status dot stays as it was.
+    // The stripe stays; the status dot beside it went (owner, 2026-12-02): the word says it.
     const row = document.querySelector('[data-live-row="zen"]')!
-    expect(row.querySelector('[data-row-dot="working"]')).not.toBeNull()
+    expect(row.querySelector('[data-row-dot]')).toBeNull()
+    expect(row.querySelector('[data-state="working"]')).not.toBeNull()
     // Named where the colour is not seen.
     expect(row.getAttribute('title')).toContain('on Zen')
     expect(row.textContent).toContain(', on Zen')

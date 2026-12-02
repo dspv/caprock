@@ -880,7 +880,6 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
 [data-app] .app-phase[data-phase="done"] { --phase: var(--phase-done); }
 [data-app] .app-phase[data-phase="failed"] { --phase: var(--color-danger); }
 [data-app] .app-phase[data-phase="idle"] { color: var(--color-fg-muted); background: color-mix(in srgb, var(--color-fg) 8%, transparent); }
-[data-app] .app-dot-done { background: var(--phase-done); }
 /* The actions block on top (components/Sidebar.tsx): a band of its own, as
  * the footer is below, so New agent, Chat and Project read apart from the
  * list (owner, 2026-11-05). */
@@ -888,10 +887,8 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   background: color-mix(in srgb, var(--color-fg) 2.5%, transparent);
   border-bottom: 1px solid var(--app-hairline);
 }
-/* A session row's dot (components/ProjectRow.tsx RowDot): working breathes,
- * slowly; waiting wears an amber halo. Both still under reduced motion. */
-[data-app] .app-dot-working { animation: appDotBreathe 2.4s ease-in-out infinite; }
-@keyframes appDotBreathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+/* A waiting dot (components/TerminalTabs.tsx) wears an amber halo. Sidebar
+ * session rows have no dot since 2026-12-02: their word says the state. */
 [data-app] .app-dot-waiting { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-warn) 30%, transparent); }
 /* A tab's waiting dot (components/TerminalTabs.tsx) pulses, slowly, so a
  * tab that waits on you is found without a bar of its own; still under
@@ -931,7 +928,7 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
 }
 @media (prefers-reduced-motion: reduce) {
   [data-app] .app-row, [data-app] .app-chevron { transition: none; }
-  [data-app] .app-fade-in, [data-app] .app-ring, [data-app] .app-dot-working { animation: none; }
+  [data-app] .app-fade-in, [data-app] .app-ring { animation: none; }
 }
 /* The sidebar's primary action: the accent as a border and label on the
  * panel, not a fill (owner, 2026-10-09). Still the one accent-framed control. */

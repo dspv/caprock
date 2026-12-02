@@ -80,13 +80,17 @@ describe('the sessions under a project', () => {
     expect(document.querySelector('[data-more-rows]')).toBeNull()
     expect(screen.queryByText(/more›|Fold \d back/)).toBeNull()
     // One line each, 38px with a 14px title, easy to read (a user,
-    // 2026-10-15), with no agent mark; the state as a dot and a word.
+    // 2026-10-15), with no agent mark; the state as a word, with no dot
+    // before the title (owner, 2026-12-02), and one that never gives way.
     const row = document.querySelector('[data-live-row="w1"]')!
     expect(row.className).toContain('h-[38px]')
     expect(row.querySelector('[data-row-title]')!.className).toContain('text-[14px]')
     expect(row.querySelector('[aria-label="Claude Code"]')).toBeNull()
-    expect(row.querySelector('[data-row-dot="working"]')).not.toBeNull()
-    expect(row.querySelector('[data-state="working"]')!.textContent).toBe('working')
+    expect(row.querySelector('[data-row-dot]')).toBeNull()
+    expect(row.querySelector('[role="img"]')).toBeNull()
+    const word = row.querySelector('[data-state="working"]')!
+    expect(word.textContent).toBe('working')
+    expect(word.className).not.toContain('hidden')
   })
 
   it('takes a hidden session off the list until More… shows it again', () => {
@@ -156,8 +160,9 @@ describe('group by project, off', () => {
     expect(b1.querySelector('[data-row-project]')!.className).toContain('sr-only')
     expect(b1).toHaveAccessibleName(/beta/)
     expect(b1.title).toContain('beta')
-    // Every row has its state dot, as under a project.
-    expect(list.querySelectorAll('[data-row-dot]')).toHaveLength(4)
+    // Every row says its state as a word, as under a project; no dots.
+    expect(list.querySelectorAll('[data-state]')).toHaveLength(4)
+    expect(list.querySelectorAll('[data-row-dot]')).toHaveLength(0)
     // The Projects | Tabs switch left the heading on 2026-11-05: Open is
     // the tabs' list now, and Settings → Appearance keeps the choice.
     expect(screen.queryByRole('radiogroup', { name: 'List sessions by' })).toBeNull()
@@ -222,7 +227,7 @@ describe('group by project, off', () => {
 // A user, 2026-10-15 (translated): "which tab am I working in?" The waiting
 // row had a fill and an edge, as the tab in front did: two rows looked selected.
 describe('one selected row', () => {
-  it('is the tab in front alone; a row waiting in another project is marked by its amber dot and word, with no fill or edge of its own', () => {
+  it('is the tab in front alone; a row waiting in another project is marked by its amber word, with no fill or edge of its own', () => {
     const tabs: Tab[] = [{ id: 'tb', projectId: 'beta', root: pane('pb', 'session', 'b1'), focusedPaneId: 'pb', title: 'Beta work' }]
     for (const grouped of [true, false]) {
       setup(mix(), tabs, { grouped, activeTabId: 'tb', tabDigits: new Map([['tb', 1]]) })
@@ -235,7 +240,7 @@ describe('one selected row', () => {
       const wt = document.querySelector('[data-live-row="wt"]')!
       expect(wt).toHaveAttribute('data-waiting', 'true')
       expect(wt.className).not.toContain('app-row-selected')
-      expect(wt.querySelector('[data-row-dot="waiting"]')!.className).toContain('bg-warn')
+      expect(wt.querySelector('[data-row-dot]')).toBeNull()
       expect(wt.querySelector('[data-state="waiting"]')!.className).toContain('text-warn')
       cleanup()
     }
@@ -475,17 +480,17 @@ describe('a stalled session', () => {
   ]
   const tabs: Tab[] = [{ id: 'tst', projectId: 'alpha', root: pane('pst', 'session', 'st'), focusedPaneId: 'pst', title: 'Stuck tab' }]
 
-  it('wears an amber dot and says "no reply 2d", with what to do in its tooltip', () => {
+  it('says "no reply 2d" in amber, with what to do in its tooltip', () => {
     for (const grouped of [true, false]) {
       setup(stalled(), tabs, { grouped })
       const tab = document.querySelector('[data-tab-row="tst"]')!
-      expect(tab.querySelector('[data-row-dot="stalled"]')!.className).toContain('bg-warn')
+      expect(tab.querySelector('[data-stalled]')!.className).toContain('text-warn')
       expect(tab.querySelector('[data-stalled]')!.textContent).toBe('no reply 2d')
       expect(tab.querySelector('[data-stalled]')).toHaveAttribute('title', 'Your last message got no reply. Open it to send again.')
       expect(tab.getAttribute('title')).toContain('Open it to send again.')
       const row = document.querySelector('[data-live-row="sl"]')!
       expect(row.querySelector('[data-stalled]')!.textContent).toBe('no reply 3h')
-      expect(row.querySelector('[data-row-dot="stalled"]')).toBeTruthy()
+      expect(row.querySelector('[data-stalled]')!.className).toContain('text-warn')
       cleanup()
     }
   })
@@ -494,7 +499,7 @@ describe('a stalled session', () => {
     setup(stalled(), tabs, { grouped: false })
     const fresh = document.querySelector('[data-live-row="fr"]')!
     expect(fresh.querySelector('[data-stalled]')).toBeNull()
-    expect(fresh.querySelector('[data-row-dot="working"]')).toBeTruthy()
+    expect(fresh.querySelector('[data-state="working"]')).toBeTruthy()
     // Answered two days ago: in the background fold, as before, and never stalled.
     expect(document.querySelector('[data-live-row="ok"]')).toBeNull()
     expect(document.querySelectorAll('[data-stalled]')).toHaveLength(2)
@@ -514,7 +519,7 @@ describe('a stalled session', () => {
     setup(sessions, tabs, { grouped: false, model })
     const row = document.querySelector('[data-live-row="sl"]')!
     expect(row.querySelector('[data-stalled]')).toBeNull()
-    expect(row.querySelector('[data-row-dot="waiting"]')).toBeTruthy()
+    expect(row.querySelector('[data-state="waiting"]')!.textContent).toBe('asks')
   })
 
   it('opens as any row does', () => {

@@ -214,10 +214,10 @@ describe('closing in the sidebar', () => {
       r.querySelector('[data-state]')?.textContent ?? '',
     ])
     expect(words()).toEqual([['Fix the login', 'working'], ['Write the docs', 'waiting'], ['Older one', 'idle']])
-    // The waiting one is the amber one: its word and its dot.
+    // The waiting one is the amber one: its word, with no dot (owner, 2026-12-02).
     expect(document.querySelector('[data-state="waiting"]')!.className).toContain('text-warn')
     expect(document.querySelectorAll('.text-warn[data-state]')).toHaveLength(1)
-    expect(document.querySelectorAll('[data-row-dot="waiting"].bg-warn')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-row-dot]')).toHaveLength(0)
     // A state flips and a newer session starts: every row keeps its place,
     // and the new one lands last.
     const next = [
