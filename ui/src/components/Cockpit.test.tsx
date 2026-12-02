@@ -358,6 +358,47 @@ describe('the agent cockpit', () => {
       await waitFor(() => expect(screen.queryByRole('group', { name: /Move this conversation to/ })).toBeNull())
     })
 
+    // Owner, 2026-12-02: ending the process ends its subagents, shells and
+    // monitors; the question says so first, in a line of its own.
+    it('warns what background work the move stops, only when it ends the process', async () => {
+      h.subs = twoClaude()
+      // As the daemon reports it: the turn ended, "working" on its background work.
+      const bg = {
+        activity: { phrase: 'waiting on background work · 2 agents, 1 monitor', at: iso(4_000), health: 'working' as const, background: 2, background_tasks: 1 },
+        background_work: [{ kind: 'monitor', id: 'm', command: 'tail -F x', started_at: 1 }],
+      } as Partial<SessionSummary>
+      const { unmount } = show(idle(bg))
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      const warn = ask.querySelector('[data-move-stops]')
+      expect(warn).toHaveTextContent('Its background work stops: 2 subagents, 1 monitor.')
+      expect(warn).toHaveClass('text-warn')
+      // Its own line, between the question and the buttons.
+      expect(warn?.tagName).toBe('P')
+      expect(warn?.nextElementSibling?.querySelector('[data-move-go]')).not.toBeNull()
+      // Confirm stays possible: the owner decides.
+      expect(within(ask).getByRole('button', { name: 'Confirm' })).toBeEnabled()
+      unmount()
+
+      // Left running where it runs: its work keeps running there, nothing extra.
+      show(idle({ ...bg, owned: false }))
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      const left = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      expect(left.querySelector('[data-move-stops]')).toBeNull()
+      expect(left).not.toHaveTextContent('background work')
+    })
+
+    it('says nothing extra when the session has no background work', async () => {
+      h.subs = twoClaude()
+      show(idle())
+      fireEvent.click(await screen.findByRole('button', { name: /On Dspv/ }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Zen/ }))
+      const ask = await screen.findByRole('group', { name: 'Move this conversation to Zen' })
+      expect(ask.querySelector('[data-move-stops]')).toBeNull()
+    })
+
     it('shows the daemon’s reason when it refuses the move', async () => {
       h.subs = twoClaude()
       h.continueErr = new Error('the folder this session began in no longer exists')

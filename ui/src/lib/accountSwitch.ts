@@ -33,6 +33,7 @@
  * `useSubscriptionList` flattens it.
  */
 import type { Subscription } from './api'
+import type { BackgroundCounts } from './cockpit'
 import type { PlanRow } from './planRows'
 import { DEEPSEEK_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
 
@@ -151,10 +152,13 @@ export const AFTER_TURN = 'after this turn'
 /**
  * A move waits while the session is in a turn: working, looping, or a tool
  * call held at a permission prompt. Between turns, idle or waiting for your
- * next message, it may go.
+ * next message, it may go. So may one whose turn ended and that only waits
+ * on its background work (`background`, lib/cockpit backgroundWait): the
+ * daemon calls that working, but no turn is open, and the move's question
+ * names what stops (moveStops).
  */
-export function midTurn(state: string, asking: boolean): boolean {
-  return asking || state === 'working' || state === 'looping'
+export function midTurn(state: string, asking: boolean, background = false): boolean {
+  return asking || (!background && (state === 'working' || state === 'looping'))
 }
 
 /**
@@ -166,4 +170,19 @@ export function moveQuestion(target: string, owned: boolean, ended: boolean): st
   const head = `Move this conversation to ${target}? It continues there with its full history`
   if (ended) return `${head}.`
   return owned ? `${head}; this session ends.` : `${head}; the original stays open where it runs.`
+}
+
+/**
+ * The warning under the move's question when the move ends a process that
+ * still runs background work: "Its background work stops: 2 subagents,
+ * 1 monitor." Only for a session Caprock started and still running — the one
+ * process continue-on ends, and what it runs in the background dies with it.
+ * A session left running keeps its work there, and an ended one has none:
+ * nothing to say (owner, 2026-12-02).
+ */
+export function moveStops(c: BackgroundCounts, owned: boolean, ended: boolean): string {
+  if (!owned || ended) return ''
+  const part = (n: number, one: string) => (n === 1 ? `1 ${one}` : n > 1 ? `${n} ${one}s` : '')
+  const parts = [part(c.agents, 'subagent'), part(c.shells, 'shell'), part(c.monitors, 'monitor')].filter(Boolean)
+  return parts.length ? `Its background work stops: ${parts.join(', ')}.` : ''
 }
