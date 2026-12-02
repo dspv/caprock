@@ -162,6 +162,32 @@ export interface ContinueOnResult {
   note: string
 }
 
+/** An automatic move Caprock holds back because the session runs background
+ *  work the move would stop (`SessionSummary.pending_move`, ADR-090 amended
+ *  2026-12-02). The daemon makes it once that work has ended. */
+export interface PendingMove {
+  /** 'limit': `from` hit its limit; 'return': `target`, the sign-in it left, has reset. */
+  reason: 'limit' | 'return'
+  from: ContinueTarget
+  from_label: string
+  target: ContinueTarget
+  target_label: string
+  /** The background work the move would stop, as of the daemon's last look. */
+  agents: number
+  shells: number
+  monitors: number
+  /** When it was first held (unix ms). */
+  since: number
+  /** The user chose Wait. */
+  waiting?: boolean
+}
+
+/** What `POST /v1/sessions/{id}/pending-move` answers: the move made, or the move still held. */
+export interface PendingMoveResult {
+  moved?: ContinueOnResult
+  pending?: PendingMove
+}
+
 /** Settings → When a limit is reached (`limit_action`). */
 export type LimitAction = 'ask' | 'auto' | 'wait'
 
@@ -299,6 +325,9 @@ export interface SessionSummary extends Session {
    *  end of — subagents, commands, Monitor watches — oldest launch first.
    *  Absent when none. */
   background_work?: BackgroundTask[]
+  /** The automatic move held back by background work: the limit strip's
+   *  warning with Move now and Wait. Absent when none. */
+  pending_move?: PendingMove
   /** A live Claude Code session with hooks whose main thread is in a turn
    *  and waits on the model: a prompt with no Stop after it, and no call
    *  running (a long build is work, not a stall). With
@@ -3393,6 +3422,11 @@ export const api = {
    *  Caprock did not start, 400 with the reason when the target cannot take it. */
   continueOn: (id: string, target: ContinueTarget) =>
     post<ContinueOnResult>(`/v1/sessions/${encodeURIComponent(id)}/continue-on`, { target }),
+  /** Answer a held automatic move: 'now' moves at once (its background work
+   *  stops), 'wait' leaves it to the daemon, which moves once that work ends.
+   *  The machine only: 403 from a paired device, 404 when nothing is held. */
+  pendingMove: (id: string, action: 'now' | 'wait') =>
+    post<PendingMoveResult>(`/v1/sessions/${encodeURIComponent(id)}/pending-move`, { action }),
   /** GET /v1/agents/catalog: every agent here, installed or not, with its models and what it is missing. */
   agentCatalog: () => get<AgentCatalog>('/v1/agents/catalog'),
   customAgents: () => get<{ agents: CustomAgent[] }>('/v1/agents/custom'),

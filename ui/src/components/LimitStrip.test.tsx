@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ContinueOnResult, SessionSummary, Subscription, SubscriptionsResponse } from '@/lib/api'
+import type { ContinueOnResult, PendingMove, SessionSummary, Subscription, SubscriptionsResponse } from '@/lib/api'
 
 function sub(over: Partial<Subscription>): Subscription {
   return {
@@ -27,17 +27,18 @@ const m = vi.hoisted(() => ({
   continueOn: vi.fn(),
   settings: vi.fn(async () => ({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0 } as Record<string, unknown>)),
   save: vi.fn(async () => ({})),
+  pendingMove: vi.fn(),
 }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
-  return { ...actual, api: { ...actual.api, subscriptions: m.list, continueOn: m.continueOn, settings: m.settings, saveSettings: m.save } }
+  return { ...actual, api: { ...actual.api, subscriptions: m.list, continueOn: m.continueOn, settings: m.settings, saveSettings: m.save, pendingMove: m.pendingMove } }
 })
 
 import { LimitStrip } from './LimitStrip'
 import { ContinuedToast } from './ContinuedToast'
 import { LimitSetting } from './LimitSetting'
 import { clearShared } from '@/lib/refresh'
-import { announceContinued, atLimit, continueChoices, limitLine, movedAway, resetContinued } from '@/lib/continueOn'
+import { announceContinued, atLimit, continueChoices, heldMoveLine, limitLine, moveHeld, movedAway, resetContinued } from '@/lib/continueOn'
 
 const NOW = new Date('2026-11-03T16:26:00').getTime()
 
@@ -124,6 +125,64 @@ describe('the limit strip', () => {
     // A session already on DeepSeek is offered the own sign-in back, not DeepSeek.
     const c = continueChoices('deepseek', response([sub({}), deepseek]))
     expect(c.map((x) => x.target)).toEqual(['default'])
+  })
+})
+
+describe('a move held back by background work', () => {
+  const held = (over: Partial<PendingMove> = {}): PendingMove => ({
+    reason: 'limit', from: 'default', from_label: 'Dspv', target: 'zen', target_label: 'Zen',
+    agents: 0, shells: 2, monitors: 1, since: NOW - 1000, ...over,
+  })
+
+  it('warns what the move would stop, and Move now moves it', async () => {
+    m.pendingMove.mockReset()
+    m.pendingMove.mockResolvedValueOnce({ moved: moved({ target: 'zen', auto: true }) })
+    const seen: ContinueOnResult[] = []
+    const off = (await import('@/lib/continueOn')).onContinued((r) => seen.push(r))
+    render(<LimitStrip session={session({ pending_move: held() })} />)
+    const strip = screen.getByRole('status', { name: 'Move held' })
+    expect(strip).toHaveTextContent('Dspv hit its limit. Moving to Zen would stop: 2 shells, 1 monitor.')
+    expect(within(strip).getByRole('button', { name: 'Wait' })).toBeInTheDocument()
+    fireEvent.click(within(strip).getByRole('button', { name: 'Move now' }))
+    await waitFor(() => expect(m.pendingMove).toHaveBeenCalledWith('s1', 'now'))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0]!.target).toBe('zen')
+    off()
+  })
+
+  it('Wait asks the daemon to wait and says it moves once the work ends; Move now stays', async () => {
+    m.pendingMove.mockReset()
+    m.pendingMove.mockResolvedValueOnce({ pending: held({ waiting: true }) })
+    render(<LimitStrip session={session({ pending_move: held() })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Wait' }))
+    await waitFor(() => expect(m.pendingMove).toHaveBeenCalledWith('s1', 'wait'))
+    const strip = await screen.findByText('Dspv hit its limit. Moves to Zen once its background work ends: 2 shells, 1 monitor.')
+    expect(strip).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Wait' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Move now' })).toBeInTheDocument()
+  })
+
+  it('shows for a held return with no limit, counts from the session first, and a refusal inline', async () => {
+    m.pendingMove.mockReset()
+    m.pendingMove.mockRejectedValueOnce(new Error('none of the sign-ins can take it now'))
+    const s = session({
+      limit_hit: null,
+      pending_move: held({ reason: 'return', from: 'zen', from_label: 'Zen', target: 'default', target_label: 'Dspv', shells: 9 }),
+      activity: { background: 1, background_tasks: 1 } as SessionSummary['activity'],
+      background_work: [{ kind: 'shell', id: 'b1', started_at: NOW - 5000 }],
+    })
+    expect(moveHeld(s)).toBe(true)
+    expect(moveHeld({ ...s, status: 'ended' })).toBe(false)
+    render(<LimitStrip session={s} />)
+    expect(screen.getByRole('status', { name: 'Move held' })).toHaveTextContent("Dspv's limit reset. Moving back would stop: 1 agent, 1 shell.")
+    fireEvent.click(screen.getByRole('button', { name: 'Move now' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('none of the sign-ins can take it now')
+  })
+
+  it('words the line for each case', () => {
+    const none = { agents: 0, shells: 0, monitors: 0 }
+    expect(heldMoveLine(held({ shells: 0, monitors: 1, agents: 2 }), none)).toBe('Dspv hit its limit. Moving to Zen would stop: 2 agents, 1 monitor.')
+    expect(heldMoveLine(held({ reason: 'return', target_label: 'Dspv', waiting: true }), none)).toBe("Dspv's limit reset. Moves back once its background work ends: 2 shells, 1 monitor.")
   })
 })
 

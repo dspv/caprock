@@ -58,13 +58,15 @@ const (
 )
 
 // ContinueOn is api.SessionContinuer.
-// A move by hand replaces any return the automatic one had planned.
+// A move by hand replaces any return the automatic one had planned, and any
+// automatic move held back by background work.
 func (a *agentAdapter) ContinueOn(ctx context.Context, id, target string) (api.ContinueOnResult, error) {
 	res, err := a.d.continueOn(ctx, id, target, false)
 	if err != nil {
 		return res, err
 	}
 	a.d.forgetReturn(ctx, id)
+	a.d.dropPending(ctx, id)
 	a.d.publishContinued(res)
 	return res, nil
 }
@@ -185,14 +187,19 @@ func (d *Daemon) continueTarget(target string) (targetKind, string, error) {
 	return targetSignIn, s.ID, nil
 }
 
-// carriedMode is the permission mode the continuation starts in: the one the
-// session last ran in, else the spawn preference (as a resume's is).
+// carriedMode is the permission mode the continuation starts in: exactly the
+// one the session last ran in, as its hooks reported it (ADR-090 amended
+// 2026-12-02, owner: "better keep the session's mode"). Claude Code's
+// ordinary mode, "default", has no --permission-mode word, so it is ""
+// (the flag left off), never the spawn preference: a session that asked
+// before the move asks after it. The spawn preference applies only when the
+// session never reported a mode.
 func (d *Daemon) carriedMode(ctx context.Context, id string) string {
 	reported, _ := store.LastPermissionMode(ctx, d.store.DB(), id)
-	if m := agents.CarriedMode(reported); m != "" {
-		return m
+	if reported == "" {
+		return d.config().SpawnPermissionMode
 	}
-	return d.config().SpawnPermissionMode
+	return agents.CarriedMode(reported)
 }
 
 // ownClaudeDir is the user's own Claude Code configuration directory: the

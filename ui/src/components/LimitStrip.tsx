@@ -9,12 +9,17 @@
  *
  * The owner picked it over a card (2026-11-03): unobtrusive, one line. On a
  * narrow pane the limit text gives way first; the chips keep their words.
+ *
+ * While an automatic move (at the limit, or back after the reset) is held
+ * back by background work (`pending_move`), the same line is its warning
+ * instead, with Move now and Wait (HeldMove).
  */
 import { useState } from 'react'
 import { api, errText, type SessionSummary } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
-import { announceContinued, choiceTitle, continueChoices, limitLine, ownTarget, waitOut, waitedOut, type ContinueChoice } from '@/lib/continueOn'
+import { announceContinued, choiceTitle, continueChoices, heldMoveLine, limitLine, moveHeld, ownTarget, waitOut, waitedOut, type ContinueChoice } from '@/lib/continueOn'
+import { backgroundCounts } from '@/lib/cockpit'
 import { AgentCharacter } from './Characters'
 import { useSubscriptionsChanged } from './SubscriptionPicker'
 import { openSettingsAt } from './Pairing'
@@ -22,8 +27,60 @@ import { openSettingsAt } from './Pairing'
 export function LimitStrip({ session }: { session: SessionSummary }) {
   const hit = session.limit_hit
   const [, setWaited] = useState(0)
+  if (moveHeld(session)) return <HeldMove key={`${session.pending_move!.reason}:${session.pending_move!.since}`} session={session} />
   if (!hit || waitedOut(session.session_id, hit)) return null
   return <StripBody key={hit.at} session={session} onWait={() => { waitOut(session.session_id, hit); setWaited((n) => n + 1) }} />
+}
+
+/**
+ * An automatic move held back because the session runs background work the
+ * move would stop (ADR-090 amended 2026-12-02; owner, translated: "a warning
+ * and two options: finish now or wait"). **Move now** moves at once, the work
+ * stopping with the original; **Wait** leaves it to Caprock, which moves once
+ * the work has ended — as it does when nobody answers.
+ */
+function HeldMove({ session }: { session: SessionSummary }) {
+  const pm = session.pending_move!
+  const [busy, setBusy] = useState<'' | 'now' | 'wait'>('')
+  const [error, setError] = useState('')
+  const [waited, setWaited] = useState(false)
+  const shown = waited && !pm.waiting ? { ...pm, waiting: true } : pm
+  const line = heldMoveLine(shown, backgroundCounts(session))
+  const act = async (action: 'now' | 'wait') => {
+    setBusy(action)
+    setError('')
+    try {
+      const r = await api.pendingMove(session.session_id, action)
+      if (r.moved) announceContinued(r.moved)
+      if (action === 'wait') setWaited(true)
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div role="status" aria-label="Move held" data-limit-strip data-held-move className="flex h-[30px] shrink-0 items-center gap-2 overflow-hidden border-t border-term-border bg-term-bg px-3 text-[12px]">
+      <span className="min-w-0 shrink truncate text-warn" title={line}>{line}</span>
+      {error && <span role="alert" className="min-w-0 shrink truncate text-danger" title={error}>{error}</span>}
+      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => void act('now')}
+          title="Move now; its background work stops"
+          className="flex h-[22px] items-center rounded-[6px] border border-border px-1.5 text-fg-muted hover:border-border-strong hover:text-fg disabled:opacity-50"
+        >
+          {busy === 'now' ? 'Move now…' : 'Move now'}
+        </button>
+        {!shown.waiting && (
+          <button type="button" disabled={!!busy} onClick={() => void act('wait')} title="Move once its background work ends" className="h-[22px] rounded-[6px] px-1.5 text-fg-faint hover:text-fg disabled:opacity-50">
+            Wait
+          </button>
+        )}
+      </span>
+    </div>
+  )
 }
 
 function StripBody({ session, onWait }: { session: SessionSummary; onWait: () => void }) {
