@@ -49,6 +49,8 @@ import { sessionParts } from '@/lib/planShare'
 import { MovingLine } from '@/components/MoveNotice'
 import { backgroundShort, backgroundWait, phoneHealth } from '@/lib/cockpit'
 import { PhoneSessionPRs } from '@/components/PhonePRFix'
+import { ChatSkeleton, ComposerSkeleton, SessionBarFace, SessionBarSub } from '@/components/SessionSkeleton'
+import { peekSession } from '@/lib/sessionPeek'
 
 type Tab = 'chat' | 'timeline' | 'notes' | 'changes' | 'terminal'
 
@@ -130,6 +132,11 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
   const [barHidden, showBar] = useHideOnScroll(scroller, overlay, PHONE_BAR_PX)
   const link = useLiveLink()
   const s = detail.data
+  // The row a list showed for this session, for the header while its own
+  // read is on the way (lib/sessionPeek); asked again only for another id.
+  const waiting = !s
+  const peek = useMemo(() => (waiting ? peekSession(id) : undefined), [id, waiting])
+  const setTab = (t: Tab) => navigate({ name: 'session', id, tab: t })
   if (detail.error && !s) {
     return <Empty title={detail.error instanceof ApiError && detail.error.status === 404 ? 'Session not found' : 'Cannot load session'}>{detail.error.message}</Empty>
   }
@@ -164,9 +171,42 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
         </div>
       )
     }
-    return <div className="text-fg-muted px-1">loading…</div>
+    // The header from what this page already knows, the conversation's
+    // place as grey bubbles and the field where it will be: when the
+    // session lands its messages take their place and nothing else moves
+    // (components/SessionSkeleton; owner's variant A, 2026-12-02).
+    const chat = active === 'chat'
+    return (
+      <div className={`grid grid-cols-1 gap-2 ${phone ? 'relative' : ''}`}>
+        {phone && (
+          <PhoneSessionBar
+            backHref={href({ name: 'now' })}
+            title={peek ? peek.description || peek.project || 'unknown project' : ''}
+            lead={<SessionBarFace id={id} peek={peek} />}
+            sub={peek && <SessionBarSub peek={peek} />}
+            views={tabs}
+            active={active}
+            onPick={setTab}
+            overlay={overlay}
+          />
+        )}
+        <div role="status" aria-label="Loading the session" data-session-loading>
+          {chat ? (
+            <Panel className="overflow-hidden">
+              <div ref={phone ? fillChat : undefined} className={`flex flex-col ${phone ? 'h-[70dvh]' : 'h-[70dvh] min-h-[360px]'}`}>
+                <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3" style={{ paddingTop: (overlay ? PHONE_BAR_PX : 0) + 12 }}>
+                  <ChatSkeleton />
+                </div>
+                {phone && <ComposerSkeleton />}
+              </div>
+            </Panel>
+          ) : (
+            <Skeleton rows={6} />
+          )}
+        </div>
+      </div>
+    )
   }
-  const setTab = (t: Tab) => navigate({ name: 'session', id, tab: t })
   const total = s.stats.tokens_in + s.stats.tokens_out + s.stats.cache_read + s.stats.cache_write
   const sc = sessionCost(s.stats, s.model, s.gaps?.cost)
   const gaps = s.gaps ?? {}
@@ -306,6 +346,8 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
         <PhoneSessionBar
           backHref={href({ name: 'now' })}
           title={s.description || s.project || 'unknown project'}
+          lead={<SessionBarFace id={id} peek={s} />}
+          sub={<SessionBarSub peek={s} />}
           health={detail.stale ? undefined : phoneHealth(s)}
           healthLabel={bgLabel || undefined}
           alert={linkReading.tone === 'ok' ? undefined : { tone: linkReading.tone, label: linkReading.label }}
@@ -830,7 +872,7 @@ function ChangesTab({ id, s }: { id: string; s: SessionDetail }) {
     return <Empty title="Cannot load diff">{e.message}</Empty>
   }
   const d: DiffResult | undefined = diff.data
-  if (!d) return <div className="text-fg-muted px-1">loading…</div>
+  if (!d) return <div role="status" aria-label="Loading the changes"><Skeleton rows={5} /></div>
 
   // Files the session touched that carry no change: already committed, or
   // reverted, or only read-modified-back. They belong on the same screen —
