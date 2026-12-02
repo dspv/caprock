@@ -51,10 +51,14 @@ export interface PlanButtonProps {
 export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, readOnly }: PlanButtonProps) {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<CSSProperties | null>(null)
+  // A pick asks once more on its own row, *Confirm change*, so a stray
+  // click never changes the plan (owner, 2026-12-02).
+  const [pending, setPending] = useState<string | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const close = useCallback((refocus: boolean) => {
     setOpen(false)
+    setPending(null)
     if (refocus) button.current?.focus()
   }, [])
   const set = !!plan?.plan_kind
@@ -102,21 +106,37 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
 
   const pick = (p: PlanPatch) => { close(true); onSave(p) }
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return }
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation()
+      // The first Escape takes back a pick waiting for its confirm.
+      if (pending) setPending(null)
+      else close(true)
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
     const at = items.indexOf(document.activeElement as HTMLElement)
     items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
   }
-  const item = (key: string, text: string, note: string, checked: boolean, patch: PlanPatch) => (
-    <button key={key} type="button" role="menuitemradio" aria-checked={checked} data-plan-pick={key} onClick={() => pick(patch)}
-      className={`flex min-w-0 items-baseline gap-2 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${checked ? 'text-fg' : 'text-fg-muted'}`}>
-      <span className="min-w-0 flex-1 truncate">{text}</span>
-      <span className="shrink-0 whitespace-nowrap text-[11px] text-fg-faint">{note}</span>
-      <span aria-hidden className={`w-[10px] shrink-0 text-[11px] text-ok ${checked ? '' : 'invisible'}`}>✓</span>
-    </button>
-  )
+  // The current plan reads in the accent, bold, with no tick column, so the
+  // prices line up on the right edge (owner chose this, 2026-12-02). Another
+  // plan asks first: its price becomes *Confirm change*, and a second click
+  // (or Enter) on that row saves it.
+  const item = (key: string, text: string, note: string, checked: boolean, patch: PlanPatch) => {
+    const asking = pending === key
+    return (
+      <button key={key} type="button" role="menuitemradio" aria-checked={checked} data-plan-pick={key} data-plan-asking={asking || undefined}
+        aria-label={asking ? `${text}: confirm change` : undefined}
+        onClick={() => { if (checked) close(true); else if (asking) pick(patch); else setPending(key) }}
+        className={`flex min-w-0 items-baseline gap-2 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] ${checked ? 'font-semibold text-accent' : asking ? 'bg-[var(--app-row-hover)] text-fg' : 'text-fg-muted'}`}>
+        <span className="min-w-0 flex-1 truncate">{text}</span>
+        {asking
+          ? <span data-plan-confirm className="shrink-0 whitespace-nowrap rounded-[4px] border border-accent/60 bg-accent/10 px-1.5 text-[11px] font-medium leading-[16px] text-accent">Confirm change</span>
+          : <span className={`shrink-0 whitespace-nowrap text-[11px] ${checked ? 'text-accent/80' : 'text-fg-faint'}`}>{note}</span>}
+      </button>
+    )
+  }
   return (
     <>
       <button

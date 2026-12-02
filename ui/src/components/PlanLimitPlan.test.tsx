@@ -50,7 +50,7 @@ describe('the plan button’s word', () => {
 })
 
 describe('PlanButton', () => {
-  it('opens the presets with the current one ticked, and a pick saves at once', () => {
+  it('marks the current plan in the accent with no tick, and a pick saves only on Confirm change', () => {
     const save = vi.fn()
     render(<PlanButton plan={{ plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }} fallsBack={false} stored={undefined} onSave={save} />)
     const button = screen.getByRole('button', { name: /^Plan: Ultra/ })
@@ -58,9 +58,30 @@ describe('PlanButton', () => {
     expect(button.querySelector('[data-plan-chevron] svg')).not.toBeNull()
     fireEvent.click(button)
     expect(items().map((i) => i.getAttribute('data-plan-pick'))).toEqual(['Pro', 'Max', 'Ultra', 'Team Standard', 'Team Premium', 'API / Bedrock'])
-    expect(items().filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.getAttribute('data-plan-pick'))).toEqual(['Ultra'])
+    const current = items().filter((i) => i.getAttribute('aria-checked') === 'true')
+    expect(current.map((i) => i.getAttribute('data-plan-pick'))).toEqual(['Ultra'])
+    expect(current[0]!.className).toContain('text-accent')
+    expect(current[0]).toHaveTextContent(/^Ultra\$200\/mo$/)
+    // The first click asks on its own row; nothing is saved yet.
+    fireEvent.click(items()[3]!)
+    expect(save).not.toHaveBeenCalled()
+    expect(items()[3]).toHaveTextContent('Team StandardConfirm change')
+    // Escape takes the question back and keeps the menu.
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(items()[3]).toHaveTextContent('Team Standard$25/mo')
+    // Asked again, then confirmed.
+    fireEvent.click(items()[3]!)
     fireEvent.click(items()[3]!)
     expect(save).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Team Standard', plan_usd_per_month: 25 })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('the current plan closes the menu without saving', () => {
+    const save = vi.fn()
+    render(<PlanButton plan={{ plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }} fallsBack={false} stored={undefined} onSave={save} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Plan: Ultra/ }))
+    fireEvent.click(items()[2]!)
+    expect(save).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -102,6 +123,7 @@ describe('SessionPlanButton saves where Settings → Plan does', () => {
     const button = await screen.findByRole('button', { name: /^Plan: Ultra/ })
     fireEvent.click(button)
     fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Max')!)
+    fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Max')!)
     await waitFor(() => expect(h.saved).toEqual([{ plan_kind: 'flat', plan_label: 'Max', plan_usd_per_month: 100 }]))
     expect(h.patched).toEqual([])
     expect(await screen.findByRole('button', { name: /^Plan: Max/ })).toBeInTheDocument()
@@ -115,6 +137,7 @@ describe('SessionPlanButton saves where Settings → Plan does', () => {
     fireEvent.click(button)
     expect(items()[0]).toHaveTextContent('Main plan')
     expect(items()[0]).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Pro')!)
     fireEvent.click(items().find((i) => i.getAttribute('data-plan-pick') === 'Pro')!)
     await waitFor(() => expect(h.patched).toEqual([['zen', { plan: { kind: 'flat', label: 'Pro', usd_per_month: 20 } }]]))
     expect(h.saved).toEqual([])
