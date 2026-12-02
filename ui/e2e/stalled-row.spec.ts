@@ -3,8 +3,8 @@
  * against the sandboxed stand: a session the stand starts gets the
  * UserPromptSubmit hook Claude Code sends for a prompt and nothing after it.
  * The daemon lists it with `turn_open`; once the page's clock is 20 minutes
- * on, its row in *Running, no tab* wears the amber dot and says *no reply
- * 20m*, with what to do in its tooltip. The fake claude sends no hooks of
+ * on, its row in *Running, no tab* says *no reply 20m* in amber (no dot
+ * since 2026-12-02), with what to do in its tooltip. The fake claude sends no hooks of
  * its own, so the one hook is posted here as the shim would.
  */
 import { readFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import path from 'node:path'
 import { devices } from '@playwright/test'
 import { expect, stopAgent, test } from './fixtures'
 
-test('a turn with no reply for 15 minutes is marked on its sidebar row: amber dot, "no reply 20m"', async ({ app, browser, page, stand }) => {
+test('a turn with no reply for 15 minutes is marked on its sidebar row: "no reply 20m" in amber', async ({ app, browser, page, stand }) => {
   const cwd = stand.sessions[1]!.cwd
   const post = (p: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${stand.daemonURL}${p}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
@@ -42,7 +42,8 @@ test('a turn with no reply for 15 minutes is marked on its sidebar row: amber do
     // Twenty minutes with no event: the row turns stalled on its own clock, with no new read.
     await page.clock.fastForward('20:00')
     await expect(stalled.locator('[data-stalled]')).toHaveText('no reply 20m')
-    await expect(stalled.locator('[data-row-dot="stalled"]')).toBeVisible()
+    await expect(stalled.locator('[data-stalled]')).toBeVisible()
+    await expect(stalled.locator('[data-row-dot]')).toHaveCount(0)
     await expect(stalled).toHaveAttribute('title', /Your last message got no reply\. Open it to send again\./)
     if (process.env.CAPROCK_E2E_SHOTS) await app.sidebar.screenshot({ path: path.join(process.env.CAPROCK_E2E_SHOTS, 'stalled-sidebar.png') })
     // A click opens it as any row does; its tab's row in Open says the same.

@@ -28,8 +28,8 @@
  * have no digit); a click on the project row opens its page; ⌥⌘↑ ⌥⌘↓
  * walk its rows (sessionStops). The chevron folds a project by hand.
  *
- * What waits on you is marked on its own row — an amber dot with a halo and
- * the word "waiting" (or "asks", at a permission prompt) in amber, bold —
+ * What waits on you is marked on its own row — the word "waiting" (or
+ * "asks", at a permission prompt) in amber, bold —
  * since the separate Waiting on you block is gone (owner, 2026-10-11,
  * translated: "not needed at all, everything is already visible in
  * Projects"). Never with a fill or an edge: those are the tab in front's,
@@ -39,9 +39,12 @@
  * waits is in Open, with its amber chip).
  *
  * A session row is 38px, its title 14px (a user, 2026-10-15: the 28px rows
- * at 12.5px could not be read). It says its state as a dot and a word —
- * green and breathing while it works (still under reduced motion), amber
- * while it waits, faint when idle — and, on a tab's row, the tab's key as
+ * at 12.5px could not be read). It says its state as one word at its right —
+ * green while it works, amber while it waits, faint when idle — with no dot
+ * before the title (owner, 2026-12-02, translated: "these lamps duplicate
+ * the status and take space — remove the dots"), so the title starts where
+ * the dot was; its subscription's stripe stays at its left edge. On a tab's
+ * row, the tab's key follows, as
  * the footer's readable chip. The flat list's rows no longer name their
  * project: it is in the tooltip and the accessible name.
  *
@@ -117,54 +120,22 @@ export function StatusDot({ dot }: { dot: Dot }) {
   return <span role="img" aria-label={DOT_LABEL[dot]} className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${DOT_CLASS[dot]}`} />
 }
 
-/** A session row's dot: 8px, working breathes, waiting carries an amber halo (design/tokens.css). */
-const ROW_DOT_CLASS: Record<Dot, string> = {
-  working: 'bg-ok app-dot-working',
-  waiting: 'bg-warn app-dot-waiting',
-  done: 'border-[1.5px] border-fg-faint bg-transparent',
-  looping: 'bg-danger',
-  idle: 'bg-fg-faint/60',
-  ended: 'border border-fg-faint/70 bg-transparent',
-}
-
-function RowDot({ dot, asks }: { dot: Dot; asks?: boolean }) {
-  return <span role="img" data-row-dot={dot} aria-label={dot === 'waiting' && asks ? 'asks permission' : DOT_LABEL[dot]} className={`inline-block h-[8px] w-[8px] shrink-0 rounded-full ${ROW_DOT_CLASS[dot]}`} />
-}
-
-/** An Open row's dot, in its phase's colour: working breathes, needs you wears its halo. */
-const PHASE_DOT_CLASS: Record<Phase, string> = {
-  'working': 'bg-ok app-dot-working',
-  'needs-you': 'bg-warn app-dot-waiting',
-  'done': 'app-dot-done',
-  'failed': 'bg-danger',
-  'idle': 'bg-fg-faint/60',
-}
-
-function PhaseDot({ phase, asks }: { phase: Phase; asks?: boolean }) {
-  return <span role="img" data-row-dot={phase} aria-label={phase === 'needs-you' && asks ? 'asks permission' : PHASE_WORD[phase]} className={`inline-block h-[8px] w-[8px] shrink-0 rounded-full ${PHASE_DOT_CLASS[phase]}`} />
-}
-
 /**
- * An Open row's phase as a chip (lib/phase.ts). What needs you and what
- * failed always say it; idle gives its room to the title on a narrow row
- * (under 230px), where the grey dot says it alone.
+ * An Open row's phase as a chip (lib/phase.ts) — the row's one status mark:
+ * session rows carry no dot (owner, 2026-12-02, translated: "these lamps
+ * duplicate the status and take space — remove the dots"). So every phase
+ * says it at any width but idle, which gives its room to the title on a
+ * narrow row (under 230px): no chip there reads as nothing happening.
+ * A permission prompt is in its tooltip and accessible name.
  */
 function PhaseChip({ phase, asks }: { phase: Phase; asks?: boolean }) {
-  const drop = phase === 'idle' ? '@max-[230px]/srow:hidden' : phase === 'needs-you' || phase === 'failed' ? '' : '@max-[200px]/srow:hidden'
+  const drop = phase === 'idle' ? '@max-[230px]/srow:hidden' : ''
   return (
     <span data-phase-chip={phase} className={`app-phase ${drop} shrink-0 whitespace-nowrap rounded-full px-[7px] text-[11px] font-semibold leading-[17px]`} data-phase={phase}
       title={phase === 'needs-you' ? (asks ? 'Needs you: it asks permission' : 'Needs you: your turn') : undefined}>
       {PHASE_WORD[phase]}
     </span>
   )
-}
-
-/**
- * A stalled row's dot (lib/stalled.ts): amber like waiting, but flat — no
- * halo, nothing breathing — since nothing is happening and nothing asks.
- */
-function StalledDot() {
-  return <span role="img" data-row-dot="stalled" aria-label="no reply" className="inline-block h-[8px] w-[8px] shrink-0 rounded-full bg-warn" />
 }
 
 /** A stalled row's words in place of its state: *no reply 2d*, amber; never dropped on a narrow row. */
@@ -780,21 +751,30 @@ function tabAgent(l?: TabLabel): string {
 }
 
 /**
- * The state word at a row's right: none for a shell or a file. "asks" for a
- * permission prompt. Waiting and looping always say it: they need you. The
- * rest give their room to the title on a narrow row, where the dot says it
- * alone — "working" below 300px (its dot is green and breathes), "idle"
- * below 220px — and on the tab in front, which carries its key and its ×.
+ * The state word at a row's right — the row's one status mark, since
+ * session rows carry no dot (owner, 2026-12-02). None for a file; a shell
+ * says only what is happening in it. "asks" for a permission prompt. Every
+ * word stays at any width, the tab in front's too, but "idle", which gives
+ * its room to the title below 220px: no word there reads as nothing
+ * happening.
  */
-function StateWord({ dot, asks, front }: { dot: Dot; asks?: boolean; front?: boolean }) {
-  const attention = dot === 'waiting' || dot === 'looping'
-  const drop = attention ? '' : front || dot === 'working' ? '@max-[300px]/srow:hidden' : '@max-[220px]/srow:hidden'
+function StateWord({ dot, asks }: { dot: Dot; asks?: boolean }) {
+  const drop = dot === 'idle' ? '@max-[220px]/srow:hidden' : ''
   return (
     <span data-state={dot} className={`shrink-0 text-[12px] ${drop} ${STATE_CLASS[dot]}`}
       title={dot === 'waiting' ? (asks ? 'Waiting on you: it asks permission' : 'Waiting on you: your turn') : undefined}>
       {dot === 'waiting' && asks ? 'asks' : STATE_WORD[dot]}
     </span>
   )
+}
+
+/**
+ * Whether a row says its state in words: an agent's always; a plain shell
+ * only while something happens in it (its dot used to say so alone) — an
+ * idle or finished shell says nothing, its title naming it a shell.
+ */
+function shellSays(isShell: boolean, dot: Dot): boolean {
+  return !isShell || dot === 'working' || dot === 'waiting' || dot === 'looping'
 }
 
 /** A row's right-click, Shift+F10 and context-menu key: its menu, at the pointer or under the row. */
@@ -811,7 +791,6 @@ function menuHandlers(onMenu: (at: MenuAt, from: HTMLElement | null) => void) {
   }
 }
 
-/** One open tab under the current project: what the strip calls it, its dot, its state, its branch when not the project's own. */
 /** A row's place for moving it by hand: its key, its project, and the press that starts a drag. */
 interface RowDrag {
   rowKey: string
@@ -875,7 +854,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
   const isFile = label?.file !== undefined
   // A quick chat's tab: its model after the title, when the title does not say it.
   const chatModelName = label?.chat && label.session ? chatRowSuffix(label.session, title, false).model : undefined
-  const word = !isFile && (!label?.isShell || label?.inside) && label?.session ? label.dot : undefined
+  const word = !isFile && label?.session && (label.inside || shellSays(!!label.isShell, label.dot)) ? label.dot : undefined
   // An agent's turn with no reply for STALL_MS says so (lib/stalled.ts); a shell's only with an agent inside it.
   const stall = useStalledAge(isFile ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session), asks || label?.dot === 'waiting')
   const closeTip = closeTitle(isFile, !!label?.isShell, !!label?.chat, !!label?.session?.owned && label.session.status !== 'ended')
@@ -913,11 +892,11 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           className={`app-row flex min-h-[42px] w-full min-w-0 items-center gap-2 rounded-[7px] py-1 pl-[10px] text-left ${active ? `app-row-selected ${PAD_ALWAYS[n]}` : PAD_ON_HOVER[n]}`}
           title={[label?.file ?? title, tabAgent(label), subTip, repo, label?.branch, on !== undefined ? [label?.folder, `on ${on}`].filter(Boolean).join(' ') : project?.name, stall !== null ? stalledWord(stall) : phase ? PHASE_WORD[phase] : ''].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
         >
-          {stall !== null ? <StalledDot />
-            : phase !== undefined ? <PhaseDot phase={phase} asks={asks} />
-            : kind === 'page' ? <GlobeIcon size={12} className="shrink-0 text-fg-faint" />
+          {/* No status dot: the chip at the right says it (owner, 2026-12-02). A file, a page and the Files tab keep their icon. */}
+          {phase === undefined && stall === null && (
+            kind === 'page' ? <GlobeIcon size={12} className="shrink-0 text-fg-faint" />
             : kind === 'files' ? <FolderIcon size={12} className="shrink-0 text-fg-faint" />
-            : <FileIcon size={12} className="shrink-0 text-fg-faint" />}
+            : <FileIcon size={12} className="shrink-0 text-fg-faint" />)}
           <span className="flex min-w-0 flex-1 flex-col">
             <span data-row-title className={`truncate text-[13.5px] leading-[18px] ${active ? 'font-semibold text-fg' : 'font-medium text-fg'}`}>{title}</span>
             {under && <span data-row-project-name className="truncate text-[11.5px] leading-[15px] text-fg-faint">{under}</span>}
@@ -931,6 +910,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           {sub && <span className="sr-only">{`, ${subTip}`}</span>}
           {!isFile && <HotMark sessionId={label?.session?.session_id} />}
           {stall !== null ? <StalledWord age={stall} /> : phase && <PhaseChip phase={phase} asks={asks} />}
+          {stall === null && phase === 'needs-you' && asks && <span className="sr-only">, it asks permission</span>}
           {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
         </button>
         <SubStripe sub={sub} />
@@ -961,12 +941,13 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         className={`app-row flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[7px] text-left ${rowPad(flat)} ${active ? `app-row-selected ${PAD_ALWAYS[n]}` : PAD_ON_HOVER[n]}`}
         title={[label?.file ?? title, tabAgent(label), subTip, repo, label?.branch, project?.name].filter(Boolean).join(' · ') + (stall !== null ? `\n${STALLED_TIP}` : '')}
       >
-        {isFile ? <FileIcon size={12} className="text-fg-faint" /> : stall !== null ? <StalledDot /> : <RowDot dot={label?.dot ?? 'idle'} asks={asks} />}
+        {/* No status dot: the word at the right says it (owner, 2026-12-02). A file keeps its icon. */}
+        {isFile && <FileIcon size={12} className="text-fg-faint" />}
         <TitleAndBranch title={title} branch={project ? chatModelName : [repo, label?.branch, chatModelName].filter(Boolean).join(' · ') || undefined} className={active ? 'font-semibold text-fg' : 'text-fg'} />
         {project && <ProjectName project={project} />}
         {sub && <span className="sr-only">{`, ${subTip}`}</span>}
         {!isFile && <HotMark sessionId={label?.session?.session_id} />}
-        {stall !== null ? <StalledWord age={stall} /> : word && <StateWord dot={word} asks={asks} front={active} />}
+        {stall !== null ? <StalledWord age={stall} /> : word && <StateWord dot={word} asks={asks} />}
         {/* Every tab's key, the one in front included (owner, 2026-10-14), as the footer's readable chip. */}
         {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
       </button>
@@ -1069,15 +1050,14 @@ function LiveRow({ item, ownBranch, repo, hidden = false, onOpen, onStop, onHide
         className={`app-row flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[7px] text-left ${rowPad(flat)} ${hidden ? 'opacity-55' : ''} ${PAD_ON_HOVER[n]}`}
         title={`${[title, agentGlyphLabel(s.agent, item.isShell), sub ? `on ${sub.name}` : '', chat?.model, chat?.when ? `started ${chat.when}` : '', branch, project?.name].filter(Boolean).join(' · ')}: ${idle ? `${idle} — click to continue it.` : s.owned ? 'running, no tab. Open it as a tab.' : 'started in another terminal. Open it in a tab, read-only, with Continue here.'}${stall !== null ? `\n${STALLED_TIP}` : ''}`}
       >
-        {stall !== null ? <StalledDot /> : <RowDot dot={item.dot} asks={item.asks} />}
-        {/* No tab: muted, so it reads as not open; while it waits, as plain as a tab's. */}
+        {/* No status dot: the word at the right says it (owner, 2026-12-02). No tab: muted, so it reads as not open; while it waits, as plain as a tab's. */}
         <TitleAndBranch title={title} branch={chat ? chat.model : project ? undefined : branch} when={chat?.when} className={item.waiting ? 'text-fg' : 'text-fg-muted'} />
         {project && <ProjectName project={project} />}
         {sub && <span className="sr-only">{`, on ${sub.name}`}</span>}
         <HotMark sessionId={s.session_id} />
         {idle ? (
           <span data-idle-ended className="min-w-0 max-w-[55%] shrink truncate text-[12px] text-fg-faint">{idleEndedWord(s)}</span>
-        ) : stall !== null ? <StalledWord age={stall} /> : !item.isShell && <StateWord dot={item.dot} asks={item.asks} />}
+        ) : stall !== null ? <StalledWord age={stall} /> : shellSays(item.isShell, item.dot) && <StateWord dot={item.dot} asks={item.asks} />}
       </button>
       <SubStripe sub={sub} />
       {n > 0 && (
