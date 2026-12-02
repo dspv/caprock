@@ -61,7 +61,7 @@ import { SectionFrames } from './SectionFrames'
 import { CompactAction, CompactIcon, CompactingLine, ContextBar, useCompact } from './CompactContext'
 import { shownContext, tokShort } from '@/lib/compact'
 import {
-  askLine, backgroundAgents, backgroundCounts, backgroundTasks, chipGroups, chipLayout, subagentChips, subagentDoing, subagentInitial, subagentTone, backgroundLabel, cockpitState, commandGist, fmtAge, fmtRun, planWindowsFor, requester, runningTool, runVerb, subagentWaiting, toolGroups, toolKind, toolRuns, RUNNING_STALE_MS, SLOW_MS,
+  askLine, backgroundAgents, backgroundCounts, backgroundTasks, backgroundWait, chipGroups, chipLayout, subagentChips, subagentDoing, subagentInitial, subagentTone, backgroundLabel, cockpitState, commandGist, fmtAge, fmtRun, planWindowsFor, requester, runningTool, runVerb, subagentWaiting, toolGroups, toolKind, toolRuns, RUNNING_STALE_MS, SLOW_MS,
   type CockpitState, type SubagentChip, type ToolGroup, type ToolRun,
 } from '@/lib/cockpit'
 
@@ -221,7 +221,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const { all: subsAll } = useSubscriptionList(withPlans, 60_000)
   const subColors = useSubColorsOf(subsAll)
   const limitRows = withPlans ? planRows(subsAll, { agent: s.agent, subscription: s.subscription }, now / 1000, s.subscription ? undefined : planWindowsFor(s.agent, summary)) : []
-  const move = useAccountMove(sessionId, s, subsAll, midTurn(state, hasPermission || !!permission))
+  // Waiting only on background work is between turns: the move may go, and its question says what stops.
+  const move = useAccountMove(sessionId, s, subsAll, midTurn(state, hasPermission || !!permission, !!backgroundWait(s)))
   const calls = useMemo(() => callsFromEvents(main), [main])
   const unpricedModels = useMemo(() => [...new Set(main.filter(isUnpricedTurn).map((e) => e.model ?? '').filter(Boolean))], [main])
   const figures = spendFigures(s, calls, unpricedModels)

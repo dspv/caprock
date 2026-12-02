@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { Subscription } from './api'
-import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, menuName, moveQuestion, offersContinue, tagText } from './accountSwitch'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, menuName, moveQuestion, moveStops, offersContinue, tagText } from './accountSwitch'
 
 const NOW_S = 1_800_000_000
 const sub = (agent: 'claude' | 'codex', id: string, label: string, extra: Partial<Subscription> = {}): Subscription => ({
@@ -119,9 +119,27 @@ describe('the move', () => {
     expect(AFTER_TURN).toBe('after this turn')
   })
 
+  it('goes when the turn ended and only background work remains, unless a permission waits', () => {
+    expect(midTurn('working', false, true)).toBe(false)
+    expect(midTurn('working', true, true)).toBe(true)
+  })
+
   it('says the session ends only when Caprock started it', () => {
     expect(moveQuestion('Zen', true, false)).toBe('Move this conversation to Zen? It continues there with its full history; this session ends.')
     expect(moveQuestion('Zen', false, false)).toBe('Move this conversation to Zen? It continues there with its full history; the original stays open where it runs.')
     expect(moveQuestion('Zen', true, true)).toBe('Move this conversation to Zen? It continues there with its full history.')
+  })
+
+  it('warns what background work stops, only when the move ends the process', () => {
+    const c = (agents: number, shells: number, monitors: number) => ({ agents, shells, monitors })
+    expect(moveStops(c(2, 0, 1), true, false)).toBe('Its background work stops: 2 subagents, 1 monitor.')
+    expect(moveStops(c(1, 1, 0), true, false)).toBe('Its background work stops: 1 subagent, 1 shell.')
+    expect(moveStops(c(0, 3, 2), true, false)).toBe('Its background work stops: 3 shells, 2 monitors.')
+    // No background work: nothing extra.
+    expect(moveStops(c(0, 0, 0), true, false)).toBe('')
+    // Left running where it runs: its work keeps running there.
+    expect(moveStops(c(2, 1, 1), false, false)).toBe('')
+    // Already ended: no process to end.
+    expect(moveStops(c(2, 1, 1), true, true)).toBe('')
   })
 })
