@@ -498,12 +498,10 @@ func TestAKeptCardMeetsTheGuardWhenItIsSent(t *testing.T) {
 	if at.State == StateHeld || strings.Contains(strings.ToLower(at.DraftOutcome), "pelican") || at.PendingOutcome != "" {
 		t.Fatalf("A: %+v", at)
 	}
-	held := false
-	for _, n := range a.told() {
-		held = held || (n.Hold == HoldRedaction && strings.Contains(n.Body, "outcome card") && !strings.Contains(strings.ToLower(n.Body), "pelican"))
-	}
-	if !held {
-		t.Fatalf("A was told %+v", a.told())
+	// The notice trails the stored draft: wait for it, then check it names no term.
+	n := waitTold(t, a, func(n Notice) bool { return n.Hold == HoldRedaction && strings.Contains(n.Body, "outcome card") }, "the held card's notice")
+	if strings.Contains(strings.ToLower(n.Body), "pelican") {
+		t.Fatalf("A's notice names the term: %+v", n)
 	}
 	waitTalk(t, b, tk.ID, func(x store.Talk) bool { return x.Sent == 1 }, "B's answer: the Talk goes on")
 	if cs := cards(t, b, tk.ID); len(cs) != 0 {

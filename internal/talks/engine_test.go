@@ -35,6 +35,25 @@ func (s *side) told() []Notice {
 	return append([]Notice(nil), s.notes...)
 }
 
+// waitTold waits for a notice ok accepts. The engine writes a Talk's state
+// first and tells its owner after (noticeHeldCards), so a notice can trail
+// the state a test has just waited for.
+func waitTold(t *testing.T, s *side, ok func(Notice) bool, what string) Notice {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		for _, n := range s.told() {
+			if ok(n) {
+				return n
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: %s never came: %+v", s.id, what, s.told())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (s *side) use(set Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

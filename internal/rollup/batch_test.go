@@ -364,6 +364,14 @@ func startBackfill(t *testing.T, r *Recorder, importers int) *backfill {
 			defer b.Abort()
 			for i := 0; ctx.Err() == nil; i++ {
 				if _, err := b.Record(ctx, batchTurn(fmt.Sprintf("backfill-%d", g), i), SessionInfo{Cwd: "/p"}); err != nil {
+					// A BEGIN that ran out of busy_timeout behind the probe's
+					// own write (a 5 s COMMIT on windows-latest, run
+					// 46845669377) held nothing: the import goes on, as a real
+					// one does. Stopping here left the next write waiting for a
+					// batch that never came: "the import never opened a batch".
+					if store.IsBusy(err) {
+						continue
+					}
 					return
 				}
 				bf.open.Store(true)
