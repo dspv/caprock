@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { RESET_ROOM, leftTone, planRows, rowEnd, rowName, rowText, rowTitle, tighter } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -113,59 +113,92 @@ describe('what a row says', () => {
     expect(b!.reopenedWin).toMatchObject({ window: 'seven_day', reopened: true })
   })
 
-  // Nothing grows on hover (owner, 2026-12-02): the resets and the week's
-  // sessions are in the tooltip.
-  it('in the tooltip, the resets and the week’s sessions', () => {
+  // Always "left"; what is used is in the tooltip (owner, 2026-12-02,
+  // translated: "is 53% left or used?").
+  it('in the tooltip, every window as left and used, its reset, and the week’s sessions', () => {
     const [own] = planRows(all, { agent: 'claude' }, NOW)
-    expect(rowTitle(own!, NOW * 1000)).toMatch(/5-hour 62% left, resets \S.*\nweekly 79% left, resets \S.*\n7 days: 38 sessions$/)
+    const ms = NOW * 1000
+    const at = resetClock((NOW + 3600) * 1000, ms)
+    expect(rowTitle({ ...own!, account: 'me@example.com' }, ms)).toBe([
+      'me@example.com',
+      `5-hour 62% left, 38% used, resets ${at}`,
+      `weekly 79% left, 21% used, resets ${at}`,
+      '7 days: 38 sessions',
+    ].join('\n'))
     const one = planRows([sub('claude', 'default', 1, [win('five_hour', 100, -600)])], { agent: 'claude' }, NOW)[0]!
-    expect(rowTitle(one, NOW * 1000)).toMatch(/^5-hour reopened \S.*\nweekly not reported\n7 days: 1 session$/)
+    expect(rowTitle(one, ms)).toMatch(/^5-hour reopened \S.*\nweekly not reported\n7 days: 1 session$/)
+    expect(usedWords(own!.tight!)).toBe('38% used')
+  })
+
+  it('names what the big figure is: the limit, never the time', () => {
+    const w = (window: RowWindow['window']): RowWindow => ({ window, resetsAt: NOW + 60, reopened: false, left: 50, tone: 'calm' })
+    expect(leftCaption(w('seven_day'))).toBe('of the weekly limit left')
+    expect(leftCaption(w('five_hour'))).toBe('of the 5-hour limit left')
   })
 })
 
-// One line a row (owner, 2026-12-01, translated: "shorten this a little in
-// height without losing information"). The inspector pads its sections 16px
-// a side, so a 400px inspector gives Plan limits 368px and a 280px one 248px.
-describe('one line a row, at the inspector’s widths', () => {
-  const AT_400 = 400 - 32
-  const AT_280 = 280 - 32
-  const ms = NOW * 1000
-  const [own, zen, codex] = planRows(all, { agent: 'claude' }, NOW)
-  const fiveReset = resetClock((NOW + 3600) * 1000, ms)
+/** A current window with `left` percent left whose reset is `resetsIn` seconds away. */
+const cur = (window: RowWindow['window'], left: number, resetsIn: number): RowWindow =>
+  ({ window, resetsAt: resetsIn ? NOW + resetsIn : 0, reopened: false, left, tone: leftTone(left) })
 
-  it('at 400px: the name, both bars, the percent and the tighter window’s reset, muted after it', () => {
-    expect(AT_400).toBeGreaterThanOrEqual(RESET_ROOM)
-    expect(rowEnd(own!, ms, AT_400)).toEqual({ figure: '62%', reset: fiveReset })
-    expect(rowText(own!, ms, AT_400)).toBe(`Claude Code 5h wk 62% · ${fiveReset}`)
-    expect(rowText(zen!, ms, AT_400)).toBe(`Zen 5h wk 34% · ${fiveReset}`)
-    expect(rowText(codex!, ms, AT_400)).toBe(`Codex 5h wk 55% · ${fiveReset}`)
+describe('the time tick: the share of the window’s time left', () => {
+  it('is (reset − now) / the window’s length', () => {
+    expect(WINDOW_SECONDS).toEqual({ five_hour: 18_000, seven_day: 604_800 })
+    expect(timeLeftPct(cur('five_hour', 50, 3600), NOW)).toBeCloseTo(20)
+    expect(timeLeftPct(cur('seven_day', 50, 0.2 * 604_800), NOW)).toBeCloseTo(20)
+    expect(timeLeftPct(cur('seven_day', 50, 604_800), NOW)).toBe(100)
   })
 
-  it('at 280px: the reset gives way first; the percent never does', () => {
-    expect(AT_280).toBeLessThan(RESET_ROOM)
-    expect(rowEnd(own!, ms, AT_280)).toEqual({ figure: '62%' })
-    expect(rowText(own!, ms, AT_280)).toBe('Claude Code 5h wk 62%')
-    expect(rowText(zen!, ms, AT_280)).toBe('Zen 5h wk 34%')
+  it('stays within 0–100 for a reset further than a window away', () => {
+    expect(timeLeftPct(cur('five_hour', 50, 9 * 3600), NOW)).toBe(100)
   })
 
-  it('a reopened row keeps its reopened clock at any width; unmeasured, all of it shows', () => {
-    const both = planRows([sub('claude', 'default', 2, [win('five_hour', 100, -600), win('seven_day', 100, -60)])], { agent: 'claude' }, NOW)[0]!
-    const at = resetClock((NOW - 60) * 1000, ms)
-    expect(rowEnd(both, ms, AT_280)).toEqual({ figure: `reopened ${at}` })
-    expect(rowEnd(both, ms, AT_400)).toEqual({ figure: `reopened ${at}` })
-    expect(rowEnd(own!, ms, 0).reset).toBe(fiveReset)
+  it('is absent when the reset is unknown, passed, or there is no window', () => {
+    expect(timeLeftPct(cur('five_hour', 50, 0), NOW)).toBeUndefined()
+    expect(timeLeftPct({ window: 'five_hour', resetsAt: NOW - 60, reopened: true }, NOW)).toBeUndefined()
+    expect(timeLeftPct(undefined, NOW)).toBeUndefined()
+  })
+})
+
+describe('Ahead or Behind', () => {
+  it('is ahead when no more of the limit is gone than of the time', () => {
+    const w = cur('seven_day', 53, 0.2 * 604_800)
+    expect(pace(w, NOW)).toBe('ahead')
+    expect(paceLine(w, NOW)).toBe('Ahead: 20% of the week is left, 53% of the limit')
+    expect(pace(cur('five_hour', 20, 3600), NOW)).toBe('ahead') // equal: not behind
   })
 
-  it('the tooltip says every window in full words, so nothing a narrow row leaves out is lost', () => {
-    const weekReset = resetClock((NOW + 3600) * 1000, ms)
-    const withAccount = { ...own!, account: 'me@example.com' }
-    expect(rowTitle(withAccount, ms)).toBe([
-      'me@example.com',
-      `5-hour 62% left, resets ${fiveReset}`,
-      `weekly 79% left, resets ${weekReset}`,
-      '7 days: 38 sessions',
-    ].join('\n'))
-    const codexOnly = planRows([sub('codex', 'default', 1, [win('seven_day', 45)])], { agent: 'codex' }, NOW)[0]!
-    expect(rowTitle(codexOnly, ms)).toBe(`5-hour not reported\nweekly 55% left, resets ${weekReset}\n7 days: 1 session`)
+  it('is behind when more of the time is left than of the limit', () => {
+    const w = cur('five_hour', 30, 0.8 * 18_000)
+    expect(pace(w, NOW)).toBe('behind')
+    expect(paceLine(w, NOW)).toBe('Behind: 80% of the 5 hours is left, 30% of the limit')
+  })
+
+  it('says nothing without a reset time or a figure', () => {
+    expect(pace(cur('five_hour', 30, 0), NOW)).toBeUndefined()
+    expect(paceLine(cur('five_hour', 30, 0), NOW)).toBe('')
+    expect(paceLine({ window: 'five_hour', resetsAt: NOW - 1, reopened: true }, NOW)).toBe('')
+  })
+
+  it('turns a behind window amber; red keeps its threshold', () => {
+    expect(windowTone(cur('seven_day', 60, 0.9 * 604_800), NOW)).toBe('warn')
+    expect(windowTone(cur('seven_day', 60, 0.1 * 604_800), NOW)).toBe('calm')
+    expect(windowTone(cur('seven_day', 10, 0.9 * 604_800), NOW)).toBe('danger')
+    expect(windowTone(cur('seven_day', 35, 0.1 * 604_800), NOW)).toBe('warn')
+  })
+})
+
+describe('the segments and a window with no figure', () => {
+  it('lights one segment per 10% left, at least one while anything is', () => {
+    expect(segmentsLit(53)).toBe(5)
+    expect(segmentsLit(100)).toBe(10)
+    expect(segmentsLit(3)).toBe(1)
+    expect(segmentsLit(0)).toBe(0)
+  })
+
+  it('says no reading yet, or reopened with its clock', () => {
+    expect(noReading(undefined, NOW * 1000)).toBe('no reading yet')
+    const gone: RowWindow = { window: 'five_hour', resetsAt: NOW - 60, reopened: true }
+    expect(noReading(gone, NOW * 1000)).toBe(`reopened ${resetClock((NOW - 60) * 1000, NOW * 1000)}`)
   })
 })

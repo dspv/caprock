@@ -2,10 +2,12 @@
  * The plan limits moved from the left to the right (owner, 2026-12-01,
  * translated: "agreed on every point"): no Weekly limit line at the bottom of
  * the sidebar, and the inspector's Plan limits listing each subscription
- * used in the last seven days — this session's own as a full row with its
- * plan button, the others on one quiet line (owner, 2026-12-02, variant B),
- * one not used for a week left out — fitting a 280 px inspector, nothing
- * growing on hover, and the heading's › opening the full Plan limits. Two Claude Code sign-ins and Codex's are stubbed at the page;
+ * used in the last seven days — this session's own big, what is LEFT of its
+ * tighter window with its plan button, the others as tiles (owner,
+ * 2026-12-02, mockup B+C), one not used for a week left out — fitting a 280 px
+ * inspector open and folded, nothing growing on hover, the fold's arrow
+ * saying which, and the heading's › opening the full Plan limits. Two Claude
+ * Code sign-ins and Codex's are stubbed at the page;
  * the plan windows are in the day's summary, so the old line would have shown.
  */
 import type { Page } from '@playwright/test'
@@ -58,52 +60,48 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(app.sidebar.getByText(/Weekly limit|5-hour limit/)).toHaveCount(0)
   await expect(app.sidebar.getByRole('region', { name: 'Today' })).toHaveCount(0)
 
-  // The right: this session's own subscription as the full row, the other
-  // two used this week on one quiet line, the unused sign-in left out
-  // (owner, 2026-12-02, variant B).
+  // The right: this session's own subscription big and open by default — what
+  // is LEFT of its tighter window, said so — then a tile for each of the two
+  // others used this week, the unused sign-in left out (owner, 2026-12-02,
+  // mockup B+C).
   const plan = page.getByRole('region', { name: 'Plan limits' })
   const rows = plan.locator('[data-plan-row]')
   await expect(rows).toHaveCount(3)
   expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-plan-row')))).toEqual(['claude:default', 'claude:zen', 'codex:default'])
+  const fold = plan.getByRole('button', { name: 'Plan limits' })
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(fold.locator('svg')).toHaveAttribute('data-chevron', 'down')
   const own = plan.locator('[data-plan-own] [data-plan-row]')
   await expect(own).toHaveAttribute('data-current', 'true')
-  await expect(own.locator('[data-plan-left]')).toHaveText('62%')
+  await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveText('62%')
+  await expect(own.locator('[data-plan-caption]')).toHaveText('of the 5-hour limit left')
+  await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveAttribute('title', /38% used/)
+  await expect(own.locator('[data-plan-battery] [data-plan-tick]')).toBeVisible()
+  await expect(own.locator('[data-plan-pace]')).toHaveText(/^Ahead: \d+% of the 5 hours is left, 62% of the limit$/)
+  await expect(own.locator('[data-plan-window="seven_day"]')).toContainText('79% left')
   await expect(own.locator('[data-plan-button]')).toBeVisible()
   const others = plan.locator('[data-plan-others]')
-  // Zen's tighter window has 34% left: amber, on the quiet line, no bars.
+  // Zen's tighter window has 34% left: amber, in its tile, with a mini bar.
   await expect(others.locator('[data-plan-row="claude:zen"] [data-plan-left]')).toHaveText('34%')
   await expect(others.locator('[data-plan-row="claude:zen"] [data-plan-left]')).toHaveClass(/text-warn/)
   await expect(others.locator('[data-plan-row="codex:default"]')).toContainText('Codex')
-  await expect(others.locator('[data-plan-bars]')).toHaveCount(0)
+  await expect(others.locator('[data-plan-row] [data-plan-bar]')).toHaveCount(2)
 
-  /** The own row's line: whether it is one line, and its pieces whole. */
-  const line = () => own.evaluate((li) => {
-    const l = li.querySelector<HTMLElement>('[data-plan-line]')!
+  /** Whether the name line is one line with its pieces whole, and nothing reaches past the section. */
+  const fits = () => plan.evaluate((sec) => {
+    const l = sec.querySelector<HTMLElement>('[data-plan-own] [data-plan-line]')!
     const parts = [...l.querySelectorAll<HTMLElement>('[data-plan-button], [data-plan-left], [data-plan-reset]')]
-    const tops = [l.querySelector('[data-plan-bars]'), l.querySelector('[data-plan-left]')].map((el) => el!.getBoundingClientRect())
-    return {
-      oneLine: l.getBoundingClientRect().height < 22 && Math.abs(tops[0]!.top + tops[0]!.height / 2 - (tops[1]!.top + tops[1]!.height / 2)) < 6,
-      cut: parts.filter((p) => p.scrollWidth > p.clientWidth + 0.5 || p.getClientRects().length > 1).map((p) => p.outerHTML.slice(0, 60)),
-      reset: l.querySelector('[data-plan-reset]')?.textContent ?? null,
-    }
-  })
-  await page.evaluate(() => document.documentElement.style.setProperty('--app-inspector-w', '400px'))
-  await expect.poll(async () => { const l = await line(); return l.oneLine && l.cut.length === 0 && !!l.reset }).toBe(true)
-
-  // 280 px: the reset gives way, the percent and the plan button stay whole
-  // on the same line; nothing in the section reaches past it, and the
-  // inspector does not scroll sideways.
-  await page.evaluate(() => document.documentElement.style.setProperty('--app-inspector-w', '280px'))
-  await expect.poll(async () => { const l = await line(); return l.oneLine && l.cut.length === 0 && l.reset === null }).toBe(true)
-  await expect(own.locator('[data-plan-left]')).toHaveText('62%')
-  await expect(own).toHaveAttribute('title', /5-hour 62% left, resets \S/)
-  const over = await plan.evaluate((sec) => {
     const edge = sec.getBoundingClientRect().right + 0.5
-    return [...sec.querySelectorAll<HTMLElement>('*')].filter((el) => el.offsetWidth > 0 && el.getBoundingClientRect().right > edge).map((el) => el.outerHTML.slice(0, 80))
+    return l.getBoundingClientRect().height < 24
+      && parts.filter((p) => p.offsetWidth > 0).every((p) => p.scrollWidth <= p.clientWidth + 0.5 && p.getClientRects().length === 1)
+      && [...sec.querySelectorAll<HTMLElement>('*')].every((el) => el.offsetWidth === 0 || el.getBoundingClientRect().right <= edge)
   })
-  expect(over).toEqual([])
-  const sideways = await page.getByRole('complementary', { name: 'Inspector' }).evaluate((el) => el.scrollWidth - el.clientWidth)
-  expect(sideways).toBeLessThanOrEqual(0)
+  const sideways = () => page.getByRole('complementary', { name: 'Inspector' }).evaluate((el) => el.scrollWidth - el.clientWidth)
+  for (const w of ['400px', '280px']) {
+    await page.evaluate((v) => document.documentElement.style.setProperty('--app-inspector-w', v), w)
+    await expect.poll(fits).toBe(true)
+    expect(await sideways()).toBeLessThanOrEqual(0)
+  }
 
   // Nothing grows on hover or focus: the resets and sessions are in the tooltip.
   const height = () => plan.evaluate((el) => el.getBoundingClientRect().height)
@@ -111,8 +109,21 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await own.hover()
   await others.locator('[data-plan-row="codex:default"]').hover()
   expect(await height()).toBe(before)
-  await expect(plan.locator('[data-plan-hint]')).toHaveCount(0)
   await expect(others.locator('[data-plan-row="codex:default"]')).toHaveAttribute('title', /7 days: 45 sessions/)
+
+  // Folded: the name, the plan button and "62% left" on one line, one thin
+  // bar with its tick under it; the arrow points right.
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold.locator('svg')).toHaveAttribute('data-chevron', 'right')
+  await expect(own.locator('[data-plan-big]')).toHaveCount(0)
+  await expect(others).toHaveCount(0)
+  await expect(own.locator('[data-plan-line]')).toContainText('62%left')
+  await expect(own.locator(':scope > [data-plan-bar] [data-plan-tick]')).toBeVisible()
+  await expect(own.locator('[data-plan-button]')).toBeVisible()
+  await expect.poll(fits).toBe(true)
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
 
   // The plan button opens the presets, inside the inspector; Escape closes it.
   await own.locator('[data-plan-button]').click()
