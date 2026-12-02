@@ -302,12 +302,13 @@ function Waiting({ session, others, now }: { session: SessionSummary; others: Se
         <span className="h-2 w-2 rounded-full bg-warn" /> Needs you · {others.length + 1}
       </div>
       <a href={href(isChat(session) ? { name: 'chat', id: session.session_id } : { name: 'session', id: session.session_id, tab: 'chat' })} className="mt-2 flex min-w-0 items-center gap-2 text-fg no-underline">
-        <span className="min-w-0 truncate text-[16px] font-medium">{isChat(session) ? chatTitle(session) : session.project || 'unknown project'}</span>
+        <span data-needs-title className="min-w-0 truncate text-[16px] font-medium">{isChat(session) ? chatTitle(session) : sessionTitle(session)}</span>
         <NeedChip need={need} small />
         <span className="shrink-0 text-[12px] text-fg-faint">{fmtAgo(session.activity?.at || session.last_event_at, now)}</span>
         <span className="ml-auto shrink-0 text-[15px] font-medium text-accent">Open</span>
       </a>
-      {session.description && <div className="mt-0.5 truncate text-[14px] text-fg-muted">{session.description}</div>}
+      {/* Named as the Continue row below names it: the session's own name, then where it runs. */}
+      {!isChat(session) && <div data-needs-project className="mt-0.5 truncate text-[14px] text-fg-muted">{session.project || 'unknown project'}</div>}
       {need?.text && <div className="mt-0.5 line-clamp-2 text-[14px] italic text-fg-muted [overflow-wrap:anywhere]">“{need.text}”</div>}
       <div className="mt-2"><PermissionPrompt sessionId={session.session_id} keys={false} /></div>
       {others.length > 0 && (
