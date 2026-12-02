@@ -100,7 +100,8 @@ async function body(app: App, page: Page): Promise<void> {
   // "e2e acct header · Dspv ▾": the subscription in the name's group, a button.
   const acct = head.getByRole('button', { name: /^On Dspv/ })
   await expect(acct).toBeVisible()
-  await expect(acct).toHaveText(/·\s*Dspv\s*▾/)
+  await expect(acct).toHaveText(/^\s*Dspv\s*$/)
+  await expect(acct.locator('[data-account-chevron]')).toBeVisible()
   // The old row under the folder line is gone.
   await expect(inspector.getByRole('button', { name: /Continue on another account…/ })).toHaveCount(0)
   // "Up …", not "uptime …".
@@ -114,7 +115,7 @@ async function body(app: App, page: Page): Promise<void> {
   await expect(menu.getByRole('menuitemradio')).toHaveCount(3)
   await expect(menu.getByRole('menuitemradio', { name: /Zen/ })).toHaveAttribute('data-go', 'move')
   await expect(menu.getByRole('menuitemradio', { name: /Zen/ })).not.toHaveAttribute('aria-disabled', 'true')
-  await expect(menu.getByRole('menuitemradio', { name: 'Start on Codex from a summary…' })).toHaveAttribute('data-go', 'relay')
+  await expect(menu.getByRole('menuitemradio', { name: 'Codex' })).toHaveAttribute('data-go', 'relay')
   await expect(menu.getByRole('menuitemradio', { name: /Dspv/ })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -122,7 +123,7 @@ async function body(app: App, page: Page): Promise<void> {
 
   // Codex opens the relay's dialog: a new session from a summary.
   await acct.click()
-  await menu.getByRole('menuitemradio', { name: 'Start on Codex from a summary…' }).click()
+  await menu.getByRole('menuitemradio', { name: 'Codex' }).click()
   const relay = page.getByRole('dialog', { name: 'Continue in Codex · Own sign-in' })
   await expect(relay).toBeVisible()
   await expect(relay).toContainText('not the same')

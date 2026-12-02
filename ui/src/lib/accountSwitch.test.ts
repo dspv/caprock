@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { Subscription } from './api'
-import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, moveQuestion, offersContinue, relayText, tagText } from './accountSwitch'
+import { AFTER_TURN, choiceNote, goKind, headerAccount, midTurn, menuName, moveQuestion, offersContinue, tagText } from './accountSwitch'
 
 const NOW_S = 1_800_000_000
 const sub = (agent: 'claude' | 'codex', id: string, label: string, extra: Partial<Subscription> = {}): Subscription => ({
@@ -30,21 +30,21 @@ describe('tagText', () => {
 })
 
 describe('headerAccount', () => {
-  it('moves to the other Claude Code sign-ins, relays to Codex, and ticks the current one last', () => {
+  it('lists Claude Code sign-ins first with the current one ticked in its place, then Codex by name', () => {
     const a = headerAccount([OWN, ZEN, CODEX], 'claude', '', true)!
     expect(a.label).toBe('Dspv')
     expect(a.current).toBe('default')
     expect(a.menu).toBe(true)
     expect(a.choices.map((c) => [`${c.sub.agent}:${c.sub.id}`, c.kind, c.text])).toEqual([
-      ['claude:zen', 'move', 'Zen'],
-      ['codex:default', 'relay', 'Start on Codex from a summary…'],
       ['claude:default', 'current', 'Dspv'],
+      ['claude:zen', 'move', 'Zen'],
+      ['codex:default', 'relay', 'Codex'],
     ])
   })
 
   it('leaves out a Codex sign-in that is not signed in', () => {
     const a = headerAccount([OWN, ZEN, sub('codex', 'default', 'Own sign-in', { signed_in: false })], 'claude', '', true)!
-    expect(a.choices.map((c) => c.kind)).toEqual(['move', 'current'])
+    expect(a.choices.map((c) => c.kind)).toEqual(['current', 'move'])
   })
 
   it('is the name alone on a paired device, or for a session with no folder', () => {
@@ -73,13 +73,14 @@ describe('headerAccount', () => {
   })
 })
 
-describe('goKind and relayText', () => {
+describe('goKind and menuName', () => {
   it('moves Claude Code to Claude Code; everything else is a summary', () => {
     expect(goKind('claude', ZEN)).toBe('move')
     expect(goKind(undefined, OWN)).toBe('move')
     expect(goKind('claude', CODEX)).toBe('relay')
     expect(goKind('codex', sub('codex', 'work', 'Work'))).toBe('relay')
-    expect(relayText(sub('codex', 'work', 'Work'))).toBe('Start on Codex · Work from a summary…')
+    expect(menuName(sub('codex', 'work', 'Work'))).toBe('Work')
+    expect(menuName(sub('codex', 'default', 'Own sign-in', { default: true }))).toBe('Codex')
   })
 })
 

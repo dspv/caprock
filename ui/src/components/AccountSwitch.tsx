@@ -23,6 +23,8 @@ import { useSubscriptionList } from './SubscriptionPicker'
 import { SubDot, useSubColorsOf } from './SubColor'
 import { subColorOf } from '@/lib/subcolor'
 import type { SpawnAgent } from './AgentPicker'
+import { AgentGlyph } from './AgentMarks'
+import { ChevronIcon } from './AppIcons'
 
 type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status'>
 
@@ -205,9 +207,10 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
         title={`${acct.title}. Move this conversation to another account, with its full history`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(true) } }}
-        className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-[5px] px-1 text-[12px] leading-[20px] text-fg-muted outline-none hover:bg-[var(--app-row-hover)] hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-expanded:bg-[var(--app-row-hover)] aria-expanded:text-fg"
+        className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-[5px] border border-[var(--app-hairline)] px-1.5 text-[12px] leading-[18px] text-fg-muted outline-none hover:bg-[var(--app-row-hover)] hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-expanded:bg-[var(--app-row-hover)] aria-expanded:text-fg"
       >
-        {name}<span aria-hidden className="text-[9px] text-fg-faint">▾</span>
+        {/* A chevron that reads as a control: the 9px ▾ looked like a "·" (owner, 2026-12-02). */}
+        <span>{dot}{acct.label}</span><span aria-hidden data-account-chevron className="inline-flex rotate-90 self-center text-fg-muted"><ChevronIcon size={11} /></span>
       </button>
       {open && createPortal(
         <div ref={menu} role="menu" aria-label="Move this conversation" data-account-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
@@ -225,12 +228,12 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
                 aria-checked={here}
                 aria-disabled={waits || undefined}
                 data-go={c.kind}
-                title={waits ? `Moves ${AFTER_TURN}` : c.kind === 'relay' ? 'A new session, started from a summary of this one you read first: not the same conversation' : undefined}
+                title={waits ? `Moves ${AFTER_TURN}` : c.kind === 'relay' ? 'A new session, started from a summary of this one you read first: not the same conversation' : c.sub.account || undefined}
                 onClick={() => pick(c)}
-                className={`flex min-w-0 items-center gap-2.5 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-disabled:cursor-default aria-disabled:opacity-60 ${here || c.kind === 'relay' ? 'text-fg-muted' : 'text-fg'}`}
+                className={`flex min-w-0 items-center gap-2.5 rounded-[5px] px-2 py-1 text-left outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] aria-disabled:cursor-default aria-disabled:opacity-60 ${here ? 'text-fg-muted' : 'text-fg'}`}
               >
-                <SubDot sub={subColorOf(colors, c.sub.agent, c.sub.id)} className="-mr-1" />
-                <span className="min-w-0 flex-1 truncate" title={c.sub.account || undefined}>{c.text}</span>
+                <span aria-hidden className="flex w-[14px] shrink-0 justify-center"><AgentGlyph agent={c.sub.agent || 'claude'} size={13} /></span>
+                <span className="min-w-0 flex-1 truncate">{c.text}</span>
                 {note && <span className="shrink-0 whitespace-nowrap text-[11px] text-fg-faint">{note}</span>}
                 {here && <span aria-hidden className="shrink-0 text-[11px] text-ok">✓</span>}
               </button>
