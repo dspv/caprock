@@ -29,7 +29,10 @@ func (s *Server) exitOf(id string) (agents.ExitReport, bool) {
 // handleAgentExit is GET /v1/agents/{id}/exit: how an owned session's
 // program ended, for the tab of one that exited at once. 409 while it is
 // still running, 404 when no exit was recorded (it was never Caprock's, or
-// it ended before this was kept). Contract: .ai/03-contracts.md.
+// it ended before this was kept). With ?quiet=1 both are 204 instead: the
+// app's watch of ended tabs asks for sessions that may already run again (a
+// Restart here), and a refused request is an error in the browser console.
+// Contract: .ai/03-contracts.md.
 func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAgents(w) {
 		return
@@ -39,6 +42,10 @@ func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 	// is this process's, even in the moment before the manager lets go of
 	// it — when the pane, told of the exit, asks.
 	rep, ok := s.exitOf(id)
+	if !ok && r.URL.Query().Get("quiet") == "1" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if !ok && s.d.Agents.Holds(id) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "the session is still running"})
 		return
@@ -51,14 +58,15 @@ func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveEarlyExit answers a v2 terminal socket for a session whose program
-// exited at once, before any terminal reached it, or that Caprock ended to
-// free memory: the exit frame, with early or freed, then a normal close.
-// Before, the socket was refused (409) and the tab read "Connecting to the
-// session… Can't connect · next try in 5 s" over a process that was long
-// gone. It reports whether it answered.
+// exited at once, before any terminal reached it, that Caprock ended to
+// free memory, or that somebody ended on purpose while this tab was out of
+// sight (End on a phone, say): the exit frame, with early, freed or
+// stopped, then a normal close. Before, the socket was refused (409) and
+// the tab read "Connecting to the session… Can't connect · next try in 5 s"
+// over a process that was long gone. It reports whether it answered.
 func (h *wsHub) serveEarlyExit(s *Server, w http.ResponseWriter, r *http.Request, id string) bool {
 	rep, ok := s.exitOf(id)
-	if !ok || (!rep.Early && !rep.Freed) {
+	if !ok || (!rep.Early && !rep.Freed && !rep.Stopped) {
 		return false
 	}
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.origins(), Subprotocols: []string{TermV2Protocol}})
@@ -69,10 +77,13 @@ func (h *wsHub) serveEarlyExit(s *Server, w http.ResponseWriter, r *http.Request
 	defer func() { _ = c.CloseNow() }()
 	t := &termConn{c: c, ctx: r.Context()}
 	exit := map[string]int{"code": rep.Code}
-	if rep.Early {
+	switch {
+	case rep.Early:
 		exit["early"] = 1
-	} else {
+	case rep.Freed:
 		exit["freed"] = 1
+	default:
+		exit["stopped"] = 1
 	}
 	_ = t.text(map[string]map[string]int{"exit": exit})
 	_ = c.Close(websocket.StatusNormalClosure, "session ended")

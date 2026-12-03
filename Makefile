@@ -175,12 +175,41 @@ server-container-test: ## the server setup script in a container: CAPROCK_SERVER
 # dir, a free port and testdata/fakeclaude as its claude. The browser is
 # Playwright's own headless shell, never the system Chrome. The whole suite,
 # one worker: about 15 min on a CI runner (2026-12-03), where ci.yml splits it
-# into four shards with E2E_ARGS=--shard=N/4.
+# into shards with E2E_ARGS=--shard=N/M.
+#
+# With CAPROCK_E2E_PREBUILT set (an absolute path, `make e2e-prebuild`'s
+# output) the stands copy the fake claude, looprelay and the dashboard from
+# there and `make e2e` builds nothing: CI's e2e-build job builds them once
+# with bin/ for every shard. Unset, as locally, each stand builds its own.
+#
+# E2E_SHARD=N runs CI's shard N alone: ui/e2e/shards/N.txt when there is
+# one (the slower specs, balanced by time), else every spec none of those
+# lists names, so a new spec always lands in the last shard.
+CAPROCK_E2E_PREBUILT ?=
+export CAPROCK_E2E_PREBUILT
+E2E_SHARD ?=
+E2E_LISTED := $(CURDIR)/bin/e2e-shards-listed.txt
+E2E_SHARD_ARGS = $(if $(E2E_SHARD),$(if $(wildcard ui/e2e/shards/$(E2E_SHARD).txt),--test-list e2e/shards/$(E2E_SHARD).txt,--test-list-invert $(E2E_LISTED)))
 .PHONY: e2e
-e2e: build-go ## The app's golden paths in Playwright's headless shell against a sandboxed daemon (ui/e2e)
+e2e: $(if $(CAPROCK_E2E_PREBUILT),,build-go) ## The app's golden paths in Playwright's headless shell against a sandboxed daemon (ui/e2e; E2E_SHARD=N for CI's shard N)
 	cd ui && { [ -d node_modules ] || npm ci; }
 	cd ui && node e2e/has-browser.mjs
-	cd ui && npx playwright test -c e2e $(E2E_ARGS)
+	@mkdir -p $(BIN)
+	cat ui/e2e/shards/*.txt > $(E2E_LISTED)
+	cd ui && npx playwright test -c e2e $(E2E_SHARD_ARGS) $(E2E_ARGS)
+
+# bin/ (build-go) plus bin/e2e: the e2e stands' fake claude and looprelay and
+# this checkout's dashboard, local and remote, built once (CI's e2e-build job;
+# see e2e above). make e2e CAPROCK_E2E_PREBUILT=$(CURDIR)/bin/e2e reads them.
+E2E_PREBUILT_DIR := $(CURDIR)/bin/e2e
+.PHONY: e2e-prebuild
+e2e-prebuild: build-go ## Build bin/ and bin/e2e once for e2e shards to read (CAPROCK_E2E_PREBUILT=<abs path>/bin/e2e)
+	@mkdir -p $(E2E_PREBUILT_DIR)/bin
+	go build -o $(E2E_PREBUILT_DIR)/bin/claude$(EXE) ./testdata/fakeclaude
+	go build -o $(E2E_PREBUILT_DIR)/bin/looprelay$(EXE) ./testdata/looprelay
+	cd ui && { [ -d node_modules ] || npm ci; }
+	cd ui && node_modules/.bin/vite build --outDir $(E2E_PREBUILT_DIR)/ui --emptyOutDir --logLevel warn
+	cd ui && node_modules/.bin/vite build --mode remote --outDir $(E2E_PREBUILT_DIR)/ui-remote --emptyOutDir --logLevel warn
 
 # --- desktop app (app/, Tauri v2; ADR-038) ----------------------------------
 # The app bundles the daemon as a Tauri sidecar, which Tauri looks for as

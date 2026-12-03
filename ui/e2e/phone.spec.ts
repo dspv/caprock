@@ -189,21 +189,34 @@ test('the phone home folds and its Limits line fit at 360, 390 and 412 px', asyn
   expect(problems).toEqual([])
 })
 
-// One test per width, each its own group in a parallel describe (one worker
-// still runs them one after another), so `--shard` can put the three in
-// different shards: as one test it took 3.2 min of CI's 15 (2026-12-03) and
-// pinned whichever shard held it.
-test.describe('the phone never scrolls sideways or cuts anything off', () => {
-  test.describe.configure({ mode: 'parallel' })
-  for (const width of WIDTHS) {
-    test(`at ${width} px`, async ({ app, browser, stand }) => {
-      test.setTimeout(240_000)
-      await neverSideways(app, browser, stand, width)
-    })
-  }
+// Every screen is opened once, at the widest width, and measured there, then
+// at each narrower width by resizing the open page: as a fresh page per width
+// it opened each of 27 screens three times, 3.2 min of CI's 15 as one test
+// (2026-12-03). Widest first, so a box sized once at load and never again is
+// measured against a narrower screen than it was sized for, and shows as cut.
+// A screen whose open menu or sheet a resize closes (RowMenu, PhoneEnd and
+// GapMark shut on resize) is reopened at that width, so every width still
+// measures what the old fresh page did.
+test('the phone never scrolls sideways or cuts anything off at 360, 390 and 430 px', async ({ app, browser, stand }) => {
+  test.setTimeout(300_000)
+  await neverSideways(app, browser, stand)
 })
 
-async function neverSideways(app: App, browser: Browser, stand: StandState, width: number): Promise<void> {
+/**
+ * What a resize can shut on its own: the route, and every open menu, sheet,
+ * dialog, listbox, tooltip and expanded control. Equal before and after a
+ * resize means the page still shows the screen the test opened.
+ */
+function overlays(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const open = [...document.querySelectorAll('[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [aria-modal=true], [aria-expanded=true]')]
+      .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 })
+      .map((el) => `${el.getAttribute('role') ?? el.tagName.toLowerCase()}:${el.getAttribute('aria-label') ?? ''}`)
+    return `${location.hash} ${open.join(',')}`
+  })
+}
+
+async function neverSideways(app: App, browser: Browser, stand: StandState): Promise<void> {
   const s = app.session('alpha')
   // A chat, as the phone starts one, with the same wide transcript.
   const r = await fetch(`${stand.daemonURL}/v1/agents`, {
@@ -287,23 +300,44 @@ async function neverSideways(app: App, browser: Browser, stand: StandState, widt
       { name: 'history', hash: '#/history' },
     ]
     const problems: string[] = []
-    const { page, close } = await phone(browser, width)
+    const widest = [...WIDTHS].sort((a, b) => b - a)
+    const top = Math.max(...WIDTHS)
+    const { page, close } = await phone(browser, top)
     page.setDefaultTimeout(5000)
+    /** Opens the screen fresh at the page's current width; false when it could not get ready. */
+    const open = async (sc: typeof screens[number], width: number): Promise<boolean> => {
+      await page.goto('about:blank')
+      await page.goto(`${stand.pageURL}/${sc.hash}`)
+      await page.waitForLoadState('networkidle').catch(() => {})
+      await page.waitForTimeout(600)
+      if (sc.ready) {
+        try { await sc.ready(page) } catch (e) { problems.push(`${width} ${sc.name}: could not get ready: ${String(e).split('\n')[0]}`); return false }
+      }
+      await page.waitForTimeout(300)
+      return true
+    }
     try {
       for (const sc of screens) {
-        await page.goto('about:blank')
-        await page.goto(`${stand.pageURL}/${sc.hash}`)
-        await page.waitForLoadState('networkidle').catch(() => {})
-        await page.waitForTimeout(600)
-        if (sc.ready) {
-          try { await sc.ready(page) } catch (e) { problems.push(`${width} ${sc.name}: could not get ready: ${String(e).split('\n')[0]}`); continue }
+        await page.setViewportSize({ width: top, height: 800 })
+        if (!(await open(sc, top))) continue
+        const opened = await overlays(page)
+        for (const width of widest) {
+          if (width !== top) {
+            await page.setViewportSize({ width, height: 800 })
+            await page.waitForTimeout(300)
+            // The resize shut what the screen opened: open it again at this width.
+            const now = await overlays(page)
+            if (now !== opened) {
+              console.log(`${width} ${sc.name}: reopened, the resize changed "${opened}" to "${now}"`)
+              if (!(await open(sc, width))) continue
+            }
+          }
+          const m = await measure(page, width)
+          await page.screenshot({ path: test.info().outputPath(`${sc.name.replace(/\W+/g, '-')}-${width}.png`) })
+          const bad = m.scroll > width || m.inner > width || m.client > width || m.cut.length > 0 || m.sideways.length > 0 || m.zoom.length > 0
+          console.log(`${width} ${sc.name}: inner=${m.inner} client=${m.client} scroll=${m.scroll}${m.cut.length ? '\n  cut ' + m.cut.join('\n  cut ') : ''}${m.sideways.length ? '\n  scrolls ' + m.sideways.join('\n  scrolls ') : ''}${m.zoom.length ? '\n  zoom ' + m.zoom.join('\n  zoom ') : ''}`)
+          if (bad) problems.push(`${width} ${sc.name}: scroll=${m.scroll} inner=${m.inner} ${[...m.cut, ...m.sideways, ...m.zoom].join(' | ')}`)
         }
-        await page.waitForTimeout(300)
-        const m = await measure(page, width)
-        await page.screenshot({ path: test.info().outputPath(`${sc.name.replace(/\W+/g, '-')}-${width}.png`) })
-        const bad = m.scroll > width || m.inner > width || m.client > width || m.cut.length > 0 || m.sideways.length > 0 || m.zoom.length > 0
-        console.log(`${width} ${sc.name}: inner=${m.inner} client=${m.client} scroll=${m.scroll}${m.cut.length ? '\n  cut ' + m.cut.join('\n  cut ') : ''}${m.sideways.length ? '\n  scrolls ' + m.sideways.join('\n  scrolls ') : ''}${m.zoom.length ? '\n  zoom ' + m.zoom.join('\n  zoom ') : ''}`)
-        if (bad) problems.push(`${width} ${sc.name}: scroll=${m.scroll} inner=${m.inner} ${[...m.cut, ...m.sideways, ...m.zoom].join(' | ')}`)
       }
     } finally {
       await close()

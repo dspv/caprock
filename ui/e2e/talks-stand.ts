@@ -12,7 +12,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO, UI_DIR, alive, freePort, killHolders, run, sleep, waitHTTP } from './stand'
+import { REPO, UI_DIR, alive, dashboard, freePort, killHolders, sleep, testBinaries, waitHTTP } from './stand'
 
 export interface Side {
   name: string
@@ -53,9 +53,8 @@ export async function startPair(): Promise<Pair> {
     else rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
   try {
-    run('go', ['build', '-o', path.join(bin, `claude${exe}`), './testdata/fakeclaude'], REPO)
-    run('go', ['build', '-o', path.join(bin, `looprelay${exe}`), './testdata/looprelay'], REPO)
-    run(path.join(UI_DIR, 'node_modules', '.bin', 'vite'), ['build', '--outDir', ui, '--emptyOutDir', '--logLevel', 'warn'], UI_DIR)
+    testBinaries(bin, ['claude', 'looprelay'])
+    dashboard(ui)
 
     // The relay: stdin is a pipe it watches, so it stops with this process too.
     const addrFile = path.join(dir, 'relay.addr')

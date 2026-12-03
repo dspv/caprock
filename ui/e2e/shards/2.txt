@@ -1,0 +1,12 @@
+# CI's e2e shard 2: see 1.txt.
+brain-cloud-subscribe.spec.ts
+chat-voice.spec.ts
+clear-follows.spec.ts
+close-agent-keys.spec.ts
+limits-land-on-claude.spec.ts
+new-server.spec.ts
+own-server.spec.ts
+phone-offline.spec.ts
+redraw.spec.ts
+remote-setup.spec.ts
+sidebar-keys-fit.spec.ts

@@ -281,6 +281,28 @@ describe('TermClient (protocol v2)', () => {
     c.dispose()
   })
 
+  // Ended on purpose while this tab was out of sight (End on a phone; owner,
+  // 2026-12-03): the socket that arrives after gets the exit, stopped, and
+  // the pane is told so — no reconnecting, no refusal shown as an error.
+  it('ends on a stopped exit and says it was stopped', () => {
+    let seen: unknown[] | undefined
+    const c = new TermClient({
+      url: 'ws://localhost/v1/agents/s1/term',
+      random: () => 0.5,
+      callbacks: { write: (_d, done) => done(), reset: () => {}, state: () => {}, exit: (...a) => { seen = a } },
+    })
+    c.start()
+    last().accept()
+    last().text({ exit: { code: 0, stopped: 1 } })
+    last().drop(1000)
+    vi.advanceTimersByTime(60_000)
+    expect(seen).toEqual([0, false, false, true])
+    expect(c.state).toBe('ended')
+    expect(c.link.refusal).toBeUndefined()
+    expect(FakeSocket.all).toHaveLength(1)
+    c.dispose()
+  })
+
   // An agent Caprock ended to free memory: gone at once, with the reason —
   // the app shows its conversation with Continue (AppShell onPaneGone).
   it('is gone at once when the agent was ended to free memory', () => {

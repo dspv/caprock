@@ -18,6 +18,17 @@ import type { Plugin } from 'vite'
 // sandboxed daemon on a free port (ui/e2e/stand.ts).
 const daemon = process.env.CAPROCK_DAEMON_URL || 'http://127.0.0.1:22776'
 
+// The vitest files that run in a process of their own (test.projects below).
+const FORKS = [
+  'src/components/Terminal.test.tsx',
+  'src/lib/dbWork.test.tsx',
+  'src/lib/fontEmbed.test.ts',
+  'src/lib/footprint.test.ts',
+  'src/lib/live.test.tsx',
+  'src/lib/termv2.test.ts',
+  'src/remote/transport.test.ts',
+]
+
 // The phone's page in Safari on an iPhone offers Caprock for iPhone (ADR-083)
 // through Apple's Smart App Banner: a person who scanned the pairing code with
 // the camera lands here and would otherwise never learn the app exists. Only
@@ -63,6 +74,19 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
+    // Two pools. `vm`: each file in its own VM context on a worker that
+    // keeps one jsdom, so a file is still isolated from every other but
+    // jsdom is not built again per file (46-51% of the suite's time was
+    // creating it, 2026-12-03). `forks`: the files that need a real global,
+    // one process each as before: they redefine `document` or delete
+    // `location` (non-configurable on a VM context's window), spy on
+    // Node's `performance`, set process.env.TZ (a worker thread's TZ does
+    // not reach Intl), or drive fake timers through code a VM context times
+    // differently. A test that passes alone but fails in `vm` belongs here.
+    // `include` is each project's own: `extends` would add the root's to it.
+    projects: [
+      { extends: true, test: { name: 'vm', pool: 'vmThreads', include: ['src/**/*.test.{ts,tsx}'], exclude: FORKS } },
+      { extends: true, test: { name: 'forks', pool: 'forks', include: FORKS } },
+    ],
   },
 }))

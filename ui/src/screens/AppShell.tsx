@@ -61,6 +61,7 @@ import { idleEnded } from '@/lib/idleEnd'
 import { useReportTabs } from '@/lib/reportTabs'
 import { clearMoves, clearedParts } from '@/lib/clearChain'
 import { endedUnexpectedly, type EndedAgent } from '@/lib/endedAgent'
+import { endedElsewhereToast, endedTabAction, endedTabSessions } from '@/lib/endedTabs'
 import { closedEntries, forgetClosed, loadRecentlyClosed, recordClosed, reopenPlan, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
 import { AGENT_SAVED_TOAST, isShellLeaf, liveShells, planAgentClose, planChatClose, planClose, planProjectClose, planTabsChatClose, shellNames, type AgentClosePlan, type ChatClosePlan, type ClosePlan, type ClosingShell, type ProjectShellsOutcome } from '@/lib/closeShell'
 import { baseName, fileKey } from '@/lib/files'
@@ -1018,6 +1019,10 @@ export function AppShell() {
     }
   }, [projectsById, activeProjectId, source, refresh, openTab, openSplit])
 
+  /** Sessions whose exit is being settled now: the pane's exit and the list's watch (lib/endedTabs.ts) settle each once. */
+  const settlingRef = useRef(new Set<string>())
+  /** Closes the tab of a session ended on purpose elsewhere (closeEndedTab, below). */
+  const closeEndedRef = useRef<(sessionId: string) => void>(() => {})
   /**
    * A session's program exited — `/exit`, `exit`, a crash. The tab is the
    * user's place to work, so it becomes a shell in the same folder instead of
@@ -1025,50 +1030,64 @@ export function AppShell() {
    * and a shell that was already a shell is simply left closed. Every
    * window showing the tab asks (the app, a browser, a phone); `replaces`
    * makes the daemon start one shell for them all.
+   *
+   * Ended on purpose (`stopped`: End on a phone, in another window) is not
+   * an exit the tab chose: the tab closes, as the tab of the window that
+   * ended it did (closeEndedTab, lib/endedTabs.ts).
    */
-  const onPaneExit = useCallback(async (sessionId: string, unexpected?: boolean) => {
-    const s = sessionsById.get(sessionId)
-    // Stopped at its limit and continued elsewhere (ADR-090): the original's
-    // process is ended once the new one has started, and the move may land
-    // a moment after the exit. The tab follows the move, never a shell.
-    if (s?.limit_hit && await movedAway(sessionId, 3000)) return
-    // A quick chat's folder is Caprock's own, under its data directory: a
-    // shell there is a terminal in a place nobody chose, and it looked just
-    // like the chat (owner, 2026-10-12: "now I can't get out of there",
-    // translated). The tab says the chat ended, with Close tab and Start again.
-    if (isQuickChat(s) || startedChat(sessionId)) {
-      setEndedChats((cur) => (cur.has(sessionId) ? cur : new Set(cur).add(sessionId)))
-      return
-    }
-    const cwd = s?.cwd
-    if (s?.kind === 'shell') { dispatch({ type: 'drop-session', sessionId }); return }
-    // Ended and nobody asked it to — a signal, a crash (lib/endedAgent.ts;
-    // owner, 2026-11-20: "ops" died when he quit Chrome, its tab silently
-    // became a shell, and the session was nowhere, not in Recently closed).
-    // The shell keeps its name and says so at its top, with Resume, and the
-    // session goes on Recently closed. A clean /exit says nothing.
-    // The exit frame says whether it was (`unexpected`): only then is the
-    // report asked for. Asked on every exit, a session with none recorded —
-    // one stopped after a /clear — was a 404 in the console.
-    const rep = unexpected ? await api.agentExit(sessionId).catch(() => null) : null
-    const tab = findTabBySession(wsRef.current, sessionId)
-    let ended: EndedAgent | undefined
-    if (endedUnexpectedly(rep) && rep) {
-      const title = (s && sessionTitle(s)) || tab?.title || 'session'
-      ended = { sessionId, title, code: rep.code, at: rep.at || Date.now(), ...(cwd ? { cwd } : {}) }
-      const projectId = tab?.projectId ?? activeProjectId
-      const project = projectsById.get(projectId)?.name
-      recordClosed([{ sessionId, title, projectId, ...(cwd ? { cwd } : {}), closedAt: ended.at, unexpected: true, ...(project ? { project } : {}) }])
-    }
-    if (!cwd) { dispatch({ type: 'drop-session', sessionId }); return }
+  const onPaneExit = useCallback(async (sessionId: string, unexpected?: boolean, stopped?: boolean) => {
+    if (settlingRef.current.has(sessionId)) return
+    settlingRef.current.add(sessionId)
     try {
-      const shell = await projectsApi.startShell({ cwd, cols: 120, rows: 32, replaces: sessionId })
-      dispatch({ type: 'replace-session', sessionId, target: { kind: 'shell', sessionId: shell.id, ...(ended ? { ended } : {}) }, title: ended ? ended.title : 'shell' })
-      refresh()
-    } catch {
-      // Nothing to put in its place; closing beats a tab that cannot talk to
-      // anything, and the session's record is on the dashboard either way.
-      dispatch({ type: 'drop-session', sessionId })
+      await settle()
+    } finally {
+      settlingRef.current.delete(sessionId)
+    }
+    async function settle() {
+      const s = sessionsById.get(sessionId)
+      // Stopped at its limit and continued elsewhere (ADR-090): the original's
+      // process is ended once the new one has started, and the move may land
+      // a moment after the exit. The tab follows the move, never a shell.
+      if (s?.limit_hit && await movedAway(sessionId, 3000)) return
+      // A quick chat's folder is Caprock's own, under its data directory: a
+      // shell there is a terminal in a place nobody chose, and it looked just
+      // like the chat (owner, 2026-10-12: "now I can't get out of there",
+      // translated). The tab says the chat ended, with Close tab and Start again.
+      if (isQuickChat(s) || startedChat(sessionId)) {
+        setEndedChats((cur) => (cur.has(sessionId) ? cur : new Set(cur).add(sessionId)))
+        return
+      }
+      const cwd = s?.cwd
+      if (s?.kind === 'shell') { dispatch({ type: 'drop-session', sessionId }); return }
+      if (stopped) { closeEndedRef.current(sessionId); return }
+      // Ended and nobody asked it to — a signal, a crash (lib/endedAgent.ts;
+      // owner, 2026-11-20: "ops" died when he quit Chrome, its tab silently
+      // became a shell, and the session was nowhere, not in Recently closed).
+      // The shell keeps its name and says so at its top, with Resume, and the
+      // session goes on Recently closed. A clean /exit says nothing.
+      // The exit frame says whether it was (`unexpected`): only then is the
+      // report asked for. Asked on every exit, a session with none recorded —
+      // one stopped after a /clear — was a 404 in the console.
+      const rep = unexpected ? await api.agentExit(sessionId).catch(() => null) : null
+      const tab = findTabBySession(wsRef.current, sessionId)
+      let ended: EndedAgent | undefined
+      if (endedUnexpectedly(rep) && rep) {
+        const title = (s && sessionTitle(s)) || tab?.title || 'session'
+        ended = { sessionId, title, code: rep.code, at: rep.at || Date.now(), ...(cwd ? { cwd } : {}) }
+        const projectId = tab?.projectId ?? activeProjectId
+        const project = projectsById.get(projectId)?.name
+        recordClosed([{ sessionId, title, projectId, ...(cwd ? { cwd } : {}), closedAt: ended.at, unexpected: true, ...(project ? { project } : {}) }])
+      }
+      if (!cwd) { dispatch({ type: 'drop-session', sessionId }); return }
+      try {
+        const shell = await projectsApi.startShell({ cwd, cols: 120, rows: 32, replaces: sessionId })
+        dispatch({ type: 'replace-session', sessionId, target: { kind: 'shell', sessionId: shell.id, ...(ended ? { ended } : {}) }, title: ended ? ended.title : 'shell' })
+        refresh()
+      } catch {
+        // Nothing to put in its place; closing beats a tab that cannot talk to
+        // anything, and the session's record is on the dashboard either way.
+        dispatch({ type: 'drop-session', sessionId })
+      }
     }
   }, [sessionsById, refresh, activeProjectId, projectsById])
 
@@ -1401,6 +1420,54 @@ export function AppShell() {
   // close button, a new function on each poll.
   const closeCtx = useRef({ tabs: ws.tabs, sessionsById, sessions: data.sessions, labels, model, endedChats, permissions: data.permissions })
   closeCtx.current = { tabs: ws.tabs, sessionsById, sessions: data.sessions, labels, model, endedChats, permissions: data.permissions }
+  /**
+   * A session somebody ended on purpose somewhere else — End on a phone, in
+   * another window (owner, 2026-12-03) — closes its pane here, the whole tab
+   * when it is the tab's only pane: what ending it from this window does
+   * (closing its tab, a Home row's End). It goes on Recently closed and a
+   * toast says the conversation is saved (lib/endedTabs.ts).
+   */
+  const closeEndedTab = useCallback((sessionId: string) => {
+    const { tabs, sessionsById, labels } = closeCtx.current
+    const tab = tabs.find((t) => leaves(t.root).some((l) => l.target.sessionId === sessionId))
+    const leaf = tab && leaves(tab.root).find((l) => l.target.sessionId === sessionId)
+    if (!tab || !leaf) return
+    const s = sessionsById.get(sessionId)
+    const title = (s && sessionTitle(s)) || labels.get(tab.id)?.title || tab.title
+    const whole = leaves(tab.root).length === 1
+    noteClosed(tab.id, whole ? undefined : leaf.id)
+    dispatch(whole ? { type: 'close', tabId: tab.id } : { type: 'close-pane', tabId: tab.id, paneId: leaf.id })
+    setToast(endedElsewhereToast(title))
+  }, [noteClosed])
+  closeEndedRef.current = closeEndedTab
+  /**
+   * A terminal tab out of sight lets its socket go (TerminalPane
+   * HIDDEN_DISCONNECT_MS) and never hears its session end: it went on looking
+   * live and, opened, showed a connection error. The session list says it
+   * ended; the tab is settled from how (lib/endedTabs.ts), once per end.
+   */
+  const watchedEnds = useRef(new Set<string>())
+  useEffect(() => {
+    const ended = endedTabSessions(ws.tabs, sessionsById)
+    for (const id of [...watchedEnds.current]) if (!ended.includes(id)) watchedEnds.current.delete(id)
+    for (const id of ended) {
+      if (watchedEnds.current.has(id) || settlingRef.current.has(id)) continue
+      watchedEnds.current.add(id)
+      const s = sessionsById.get(id)
+      if (isQuickChat(s) || startedChat(id)) { setEndedChats((cur) => (cur.has(id) ? cur : new Set(cur).add(id))); continue }
+      if (s?.kind === 'shell') { dispatch({ type: 'drop-session', sessionId: id }); continue }
+      void api.agentExitQuiet(id).catch(() => null).then((rep) => {
+        // The pane heard the exit meanwhile and settles it itself.
+        if (settlingRef.current.has(id)) return
+        switch (endedTabAction(rep)) {
+          case 'close': closeEndedTab(id); break
+          case 'unexpected': void onPaneExit(id, true); break
+          case 'observe': onPaneGone(id); break
+          case 'wait': break
+        }
+      })
+    }
+  }, [ws.tabs, sessionsById, closeEndedTab, onPaneExit, onPaneGone])
   /** The daemon's shells now, id to program; the last poll's when it cannot answer. */
   const liveNow = useCallback(async () => {
     try {
