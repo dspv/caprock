@@ -12,8 +12,8 @@
  * - **Open** (the default): the own subscription's dot, name and plan button
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
- *   what is left with the time tick over them; *On track: …* in green or
- *   *Using fast: …* in amber; the other window on one line with a thin bar; then,
+ *   what is left with the time tick over them; *~20% to spare* in green or
+ *   *Runs out Sat ~13:00* in amber; the other window on one line with a thin bar; then,
  *   under a solid hairline (dashed means no reading), a small tile per other subscription. Another
  *   Claude Code sign-in's tile is a move of this same conversation there
  *   (ADR-090's continue-on), asked first in one line under the block
@@ -33,7 +33,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentsLit, timeLeftPct, usedWords, windowTone, windowWords,
+  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentsLit, timeLeftPct, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -203,7 +203,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
       </div>
       <Battery w={w} nowSec={nowSec} />
       {/* One line, whole at the 324px block; narrower (a scrollbar, a 280px inspector) it truncates, the full line in its title, never pushing the block past its edge. */}
-      {line && <p data-plan-pace={p} title={line} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
+      {line && <p data-plan-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
       {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )

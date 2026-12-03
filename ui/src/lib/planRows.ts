@@ -154,13 +154,38 @@ export function leftCaption(w: RowWindow): string {
   return `of the ${LIMIT[w.window]} left`
 }
 
-/** "On track: 20% used, 80% of the week gone" or "Using fast: 53% used, 36% of
- * the week gone": what is used against how much of the window has gone, both
- * measured (100 − what is left), no forecast; "" without a pace. */
+/**
+ * The pace line, as short as it can be (owner, 2026-12-03, translated: "I want
+ * to know how much is in reserve, so I can do a bit more; make it super
+ * short"). Ahead: "~20% to spare", the share of the limit still unused at the
+ * reset if it goes on as fast as so far. Behind: "Runs out Sat ~13:00", when
+ * it is used up at that pace. A labelled estimate: the measured figures stay
+ * in paceTitle. "" without a pace.
+ */
 export function paceLine(w: RowWindow | undefined, nowSec: number): string {
   const p = pace(w, nowSec)
   if (!p || !w) return ''
-  return `${p === 'ahead' ? 'On track' : 'Using fast'}: ${100 - w.left!}% used, ${100 - Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} gone`
+  const len = WINDOW_SECONDS[w.window]
+  const elapsed = len - (timeLeftPct(w, nowSec)! / 100) * len
+  const used = 100 - w.left!
+  if (p === 'ahead') {
+    const spare = elapsed > 0 ? Math.round(100 - (used * len) / elapsed) : w.left!
+    return spare < 3 ? 'Just enough until the reset' : `~${Math.min(spare, w.left!)}% to spare`
+  }
+  if (elapsed <= 0 || used <= 0) return 'Runs out before the reset'
+  // At the pace so far the rest lasts left/used of the time gone. Rounded to
+  // the hour for a week, to five minutes for the 5 hours: it is an estimate.
+  const step = w.window === 'seven_day' ? 3600 : 300
+  const out = Math.round((nowSec + (w.left! * elapsed) / used) / step) * step
+  const time = new Date(out * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return `Runs out ${resetClock(out * 1000, nowSec * 1000).replace(time, `~${time}`)}`
+}
+
+/** "58% used, 42% of the week gone, at this pace": the measured figures
+ * behind the pace line, for its tooltip; "" without a pace. */
+export function paceTitle(w: RowWindow | undefined, nowSec: number): string {
+  if (!pace(w, nowSec) || !w) return ''
+  return `${100 - w.left!}% used, ${100 - Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} gone, at this pace`
 }
 
 /**

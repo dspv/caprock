@@ -2,7 +2,7 @@
  * Plan limits, the session's own subscription first and big (owner,
  * 2026-12-02, mockup B+C, translated: "is 53% left or used?"). Open: the big
  * percent LEFT of the tighter window, its ten segments with the time tick,
- * On track / Using fast, the other window, tiles for the others. Folded: the name line
+ * what is to spare / when it runs out, the other window, tiles for the others. Folded: the name line
  * with *N% left · reset* and one thin bar. Every figure says "left"; "used"
  * is in the tooltip. `now` is injected: no wall clock.
  */
@@ -83,21 +83,25 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(bat.title).toBe('38% used')
   })
 
-  it('says On track in green when no more of the limit is gone than of the time', () => {
+  it('says what is to spare in green when no more of the limit is gone than of the time', () => {
     show()
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
     expect(p.getAttribute('data-plan-pace')).toBe('ahead')
-    expect(p.textContent).toBe('On track: 38% used, 80% of the 5 hours gone')
+    // 38% used in 80% of the 5 hours: about half the limit to spare at the reset.
+    expect(p.textContent).toMatch(/^~5\d% to spare$/)
+    expect(p.title).toBe('38% used, 80% of the 5 hours gone, at this pace')
     expect(p.className).toMatch(/text-ok/)
     expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-fg\b/)
   })
 
-  it('says Using fast in amber, and turns the big figure and the segments amber', () => {
+  it('says when it runs out in amber, and turns the big figure and the segments amber', () => {
     // 70% left of the week, with 6 of 7 days still to run: 86% of the time.
     const rows = planRows([sub('default', 3, [win('seven_day', 30, 6 * 86400)])], { agent: 'claude' }, NOW)
     show({}, rows)
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
-    expect(p.textContent).toBe('Using fast: 30% used, 14% of the week gone')
+    // 30% used in a day: the 70% left lasts about 2.3 more days.
+    expect(p.textContent).toMatch(/^Runs out \S+ ~\d/)
+    expect(p.title).toBe('30% used, 14% of the week gone, at this pace')
     expect(p.className).toMatch(/text-warn/)
     expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-warn/)
     expect(own().querySelector('[data-plan-battery]')!.getAttribute('data-tone')).toBe('warn')
