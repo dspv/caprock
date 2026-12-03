@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -160,23 +160,36 @@ describe('the time tick: the share of the window’s time left', () => {
   })
 })
 
-describe('On track or Using fast', () => {
+describe('the pace line: what is to spare, or when it runs out', () => {
   it('is ahead when no more of the limit is gone than of the time', () => {
     const w = cur('seven_day', 53, 0.2 * 604_800)
     expect(pace(w, NOW)).toBe('ahead')
-    expect(paceLine(w, NOW)).toBe('On track: 47% used, 80% of the week gone')
+    // 47% used in 80% of the week: 58.75% by the reset, 41% to spare.
+    expect(paceLine(w, NOW)).toBe('~41% to spare')
+    expect(paceTitle(w, NOW)).toBe('47% used, 80% of the week gone, at this pace')
     expect(pace(cur('five_hour', 20, 3600), NOW)).toBe('ahead') // equal: not behind
   })
 
   it('is behind when more of the time is left than of the limit', () => {
     const w = cur('five_hour', 30, 0.8 * 18_000)
     expect(pace(w, NOW)).toBe('behind')
-    expect(paceLine(w, NOW)).toBe('Using fast: 70% used, 20% of the 5 hours gone')
+    // 70% used in an hour: the 30% left lasts 30/70 of an hour, ~26 minutes,
+    // rounded to five minutes.
+    const out = Math.round((NOW + (30 * 3600) / 70) / 300) * 300
+    const time = new Date(out * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    expect(paceLine(w, NOW)).toBe(`Runs out ${resetClock(out * 1000, NOW * 1000).replace(time, `~${time}`)}`)
+    expect(paceLine(w, NOW)).toContain('~')
+    expect(paceTitle(w, NOW)).toBe('70% used, 20% of the 5 hours gone, at this pace')
+  })
+
+  it('says just enough when next to nothing would be left', () => {
+    expect(paceLine(cur('five_hour', 20, 3600), NOW)).toBe('Just enough until the reset') // 80% used in 80% of the time
   })
 
   it('says nothing without a reset time or a figure', () => {
     expect(pace(cur('five_hour', 30, 0), NOW)).toBeUndefined()
     expect(paceLine(cur('five_hour', 30, 0), NOW)).toBe('')
+    expect(paceTitle(cur('five_hour', 30, 0), NOW)).toBe('')
     expect(paceLine({ window: 'five_hour', resetsAt: NOW - 1, reopened: true }, NOW)).toBe('')
   })
 
