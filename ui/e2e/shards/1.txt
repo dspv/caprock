@@ -1,0 +1,16 @@
+# CI's e2e shard 1 (ci.yml, `--test-list`). Shards 1-3 are lists of the
+# slower spec files, balanced by time; shard 4 runs every spec no list
+# names (`--test-list-invert`), so a new spec always runs. A name that stops
+# existing matches nothing and its file, renamed, lands in shard 4.
+# Balanced on CI's per-file times of run 47112803795 (2026-12-03): about
+# 220 s of tests in each of 1-3, 180 s in 4.
+checks-popover-fits.spec.ts
+chat-file-chip.spec.ts
+ci-conflict-send.spec.ts
+close-key-asks.spec.ts
+neighbours.spec.ts
+phone.spec.ts
+queue-not-sent.spec.ts
+settings-windows.spec.ts
+sidebar-brain-card.spec.ts
+tab-step-keys.spec.ts

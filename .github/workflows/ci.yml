@@ -185,20 +185,26 @@ jobs:
   # only: the go matrix already runs the daemon on three OS, and what this adds
   # is the page. The headless shell is cached by the Playwright version.
   #
-  # Four shards side by side, each with its own stand (`--shard=N/4`): as one
-  # job the suite was the run's critical path, about 15 of a green pull
-  # request's 17 minutes (2026-12-01 to 12-03). Playwright splits by test
-  # count, in file order, a file being one piece unless it says otherwise, so
-  # the shards are not equal in time; a spec must pass in any shard, after any
-  # other spec. `make e2e` locally still runs the whole suite in one.
-  e2e:
+  # Four shards side by side, each with its own stand (`make e2e
+  # E2E_SHARD=N`): as one job the suite was the run's critical path, about 15
+  # of a green pull request's 17 minutes (2026-12-01 to 12-03). Playwright's
+  # own --shard splits by test count in file order, and the slow phone and
+  # redraw specs sat together in one shard (8.2 min against 1.9-3.8, run
+  # 47112803795), so shards 1-3 are lists of the slower spec files balanced
+  # by time (ui/e2e/shards/N.txt) and shard 4 is every spec no list names. A
+  # spec must pass in any shard, after any other spec. `make e2e` locally
+  # still runs the whole suite in one.
+  #
+  # What every shard used to build for itself, 1.5-2 min of each (the daemon,
+  # the fake claude, looprelay, the dashboard and its remote build), e2e-build
+  # builds once (make e2e-prebuild) and hands over as one tar, which keeps
+  # the binaries' execute bits that an artifact's zip drops. The shards then
+  # need no Go at all: CAPROCK_E2E_PREBUILT makes `make e2e` build nothing
+  # and the stands copy what is there.
+  e2e-build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: e2e (headless shell ${{ matrix.shard }}/4)
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    name: e2e build
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
@@ -234,6 +240,42 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
         working-directory: ui
+      - name: make e2e-prebuild
+        run: make e2e-prebuild
+      - name: pack bin
+        run: tar -cf e2e-bin.tar bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: e2e-bin
+          path: e2e-bin.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e:
+    needs: [changes, e2e-build]
+    if: needs.changes.outputs.code == 'true'
+    name: e2e (headless shell ${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    env:
+      CAPROCK_E2E_PREBUILT: ${{ github.workspace }}/bin/e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: e2e-bin
+      - name: unpack bin
+        run: tar -xf e2e-bin.tar
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
       - name: playwright version
         id: pw
         working-directory: ui
@@ -261,7 +303,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: make e2e (shard ${{ matrix.shard }}/4)
-        run: make e2e E2E_ARGS="--shard=${{ matrix.shard }}/4"
+        run: make e2e E2E_SHARD=${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
         if: failure()
         with:
@@ -795,7 +837,7 @@ jobs:
   # `pty spike` is informational (ADR-006): reported, never failing.
   verdict:
     if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [changes, no-dist, ui, e2e, go, server-container, pty-spike, make-windows, app, app-release-cache]
+    needs: [changes, no-dist, ui, e2e-build, e2e, go, server-container, pty-spike, make-windows, app, app-release-cache]
     name: ci verdict
     runs-on: ubuntu-latest
     permissions:

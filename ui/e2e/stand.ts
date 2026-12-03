@@ -17,7 +17,7 @@
  *   pty-hosts that daemon wrote into its own data directory.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -79,6 +79,40 @@ export function run(cmd: string, args: string[], cwd: string, env: NodeJS.Proces
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed:\n${r.stdout}\n${r.stderr}`)
 }
 
+/**
+ * `make e2e-prebuild`'s output (CAPROCK_E2E_PREBUILT, an absolute path): the
+ * fake claude and looprelay in bin/, this checkout's dashboard in ui/ and its
+ * remote build in ui-remote/. CI builds them once and every e2e shard reads
+ * them; unset, as in a local `make e2e`, each stand builds its own.
+ */
+const PREBUILT = process.env.CAPROCK_E2E_PREBUILT || ''
+
+const TESTDATA = { claude: './testdata/fakeclaude', looprelay: './testdata/looprelay' } as const
+
+/** Puts the named test binaries (`claude`, `looprelay`) into `bin`: copied from the prebuilt set, or built. */
+export function testBinaries(bin: string, names: (keyof typeof TESTDATA)[]): void {
+  const exe = process.platform === 'win32' ? '.exe' : ''
+  for (const name of names) {
+    const out = path.join(bin, `${name}${exe}`)
+    if (PREBUILT) {
+      copyFileSync(path.join(PREBUILT, 'bin', `${name}${exe}`), out)
+      chmodSync(out, 0o755)
+    } else {
+      run('go', ['build', '-o', out, TESTDATA[name]], REPO)
+    }
+  }
+}
+
+/** This checkout's dashboard in `out`, `remote` for the phone's own build: copied from the prebuilt set, or built. */
+export function dashboard(out: string, mode: 'local' | 'remote' = 'local'): void {
+  if (PREBUILT) {
+    cpSync(path.join(PREBUILT, mode === 'remote' ? 'ui-remote' : 'ui'), out, { recursive: true })
+    return
+  }
+  run(path.join(UI_DIR, 'node_modules', '.bin', 'vite'),
+    ['build', ...(mode === 'remote' ? ['--mode', 'remote'] : []), '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'], UI_DIR)
+}
+
 export function alive(p: ChildProcess): boolean {
   return p.exitCode === null && p.signalCode === null
 }
@@ -126,10 +160,10 @@ export async function startStand({ bare = false, codex = false }: { bare?: boole
   }
 
   try {
-    // The fake claude, built where only this daemon's PATH finds it.
-    run('go', ['build', '-o', path.join(bin, `claude${exe}`), './testdata/fakeclaude'], REPO)
-    // This checkout's dashboard, built outside the tree (3 s).
-    run(path.join(UI_DIR, 'node_modules', '.bin', 'vite'), ['build', '--outDir', ui, '--emptyOutDir', '--logLevel', 'warn'], UI_DIR)
+    // The fake claude, where only this daemon's PATH finds it.
+    testBinaries(bin, ['claude'])
+    // This checkout's dashboard, outside the tree (3 s to build).
+    dashboard(ui)
 
     const dport = await freePort()
     const daemonURL = `http://127.0.0.1:${dport}`

@@ -373,7 +373,10 @@ covers it.
 Two suites are split so that no one job holds the run: Windows `go test`
 runs as three shards (`projects`, `slow`, `rest`; every package in exactly
 one, `rest` being whatever the other two lists leave), and the e2e suite as
-four Playwright shards, each with its own stand
+four Playwright shards, each with its own stand, the same way: shards 1-3
+are lists of the slower spec files balanced by time (`ui/e2e/shards/N.txt`)
+and shard 4 is every spec they leave. They read the daemon, the fake claude
+and the dashboard one `e2e build` job built
 ([10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)).
 
 The join check is how a new computer joining with one key (ADR-108) is

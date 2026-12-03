@@ -1,0 +1,12 @@
+# CI's e2e shard 3: see 1.txt.
+ci-auto-rerun.spec.ts
+ci-fold-two-lines.spec.ts
+cockpit-first-draw.spec.ts
+golden.spec.ts
+inspector-layout-per-session.spec.ts
+phone-queued-message.spec.ts
+shell-agent-inspector.spec.ts
+sidebar-drag.spec.ts
+sidebar-recent.spec.ts
+spend-scope.spec.ts
+voice-restart.spec.ts

@@ -16,13 +16,13 @@
  *
  * CAPROCK_E2E_SHOTS=<dir> also saves each state at 390 px.
  */
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { devices, type Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { REPO, UI_DIR } from './stand'
+import { REPO, UI_DIR, dashboard } from './stand'
 
 const WIDTHS = [360, 390, 412, 430]
 const SHOTS = process.env.CAPROCK_E2E_SHOTS ?? ''
@@ -95,8 +95,7 @@ test('a phone that loses its network says so, large, reconnects by itself, and o
   const caprock = path.join(REPO, 'bin', `caprock${exe}`)
   const out = path.join(stand.dir, 'ui-remote')
   const vite = path.join(UI_DIR, 'node_modules', '.bin', 'vite')
-  const b = spawnSync(vite, ['build', '--mode', 'remote', '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'], { cwd: UI_DIR, encoding: 'utf8' })
-  if (b.status !== 0) throw new Error(`remote build failed:\n${b.stdout}\n${b.stderr}`)
+  dashboard(out, 'remote')
 
   const rport = await freePort()
   const pport = await freePort()
