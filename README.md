@@ -31,6 +31,8 @@ Other downloads: [macOS .dmg](https://github.com/dspv/caprock/releases/latest/do
 [.rpm](https://github.com/dspv/caprock/releases/latest/download/Caprock-Linux.rpm) ·
 [the daemon on its own](#install)
 
+Running agents on several machines for a team? [Caprock Teams](https://caprock.dev/?ref=gh-team) puts them all on one screen, on a server in your own network.
+
 <p align="center"><a href="docs/contributing-with-ai.md"><picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/contribute-light.svg">
   <img alt="Contribute with your AI: copy the prompt below, paste it into your agent, and it opens the pull request" src="docs/readme/contribute.svg" width="880">
