@@ -161,7 +161,8 @@ export function partsBeyondUsed(m: MachineMemory): boolean {
 
 /** The note under the parts when they add up past what is in use. */
 export function beyondUsedNote(m: MachineMemory): string {
-  return `Sizes are what each holds, as Activity Monitor shows them: they count memory compressed or moved to swap, so together they come to more than the ${fmtMem(m.used)} in use.`
+  // Short and the same on every OS: it named Activity Monitor on Windows too (owner, 2026-12-03).
+  return `Sizes include compressed and swapped memory, so they add up to more than the ${fmtMem(m.used)} in use.`
 }
 
 /** What a virtual machine's size means, for its row's tooltip. */

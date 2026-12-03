@@ -130,7 +130,7 @@ export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: st
   )
 }
 
-const MENU_W = 240
+const MENU_W = 200
 
 export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
   const agent = s.agent || 'claude'

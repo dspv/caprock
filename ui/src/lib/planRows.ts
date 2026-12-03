@@ -25,7 +25,8 @@ import type { RateLimits, Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
 import { leftPct, reopened, signIns } from './subscriptions'
 
-/** Calm, amber at 40% left or less, red under 15%: Plan limits' own thresholds. */
+/** Calm, amber at 40% left or less, red under 15%: Plan limits' thresholds
+ * when there is no pace to judge by (windowTone). */
 export type LeftTone = 'calm' | 'warn' | 'danger'
 
 export function leftTone(left: number): LeftTone {
@@ -189,13 +190,18 @@ export function paceTitle(w: RowWindow | undefined, nowSec: number): string {
 }
 
 /**
- * The tone of a window's figure, bar and segments: red under 15% left;
- * amber at 40% or less, or when it is behind; calm otherwise.
+ * The tone of a window's figure, bar and segments. Colour means only that the
+ * limit runs out before its reset at the pace so far (owner, 2026-12-03,
+ * translated: "colour yellow and red only if the limits are not enough; if
+ * they are enough we don't colour"): amber then, red when under 15% is left
+ * too. Enough until the reset is calm, however little is left. Without a
+ * pace (no reset time known) the thresholds of what is left decide.
  */
 export function windowTone(w: RowWindow, nowSec: number): LeftTone {
-  const t = w.tone ?? 'calm'
-  if (t === 'danger') return t
-  return pace(w, nowSec) === 'behind' ? 'warn' : t
+  const p = pace(w, nowSec)
+  if (!p) return w.tone ?? 'calm'
+  if (p === 'ahead') return 'calm'
+  return (w.left ?? 0) < 15 ? 'danger' : 'warn'
 }
 
 /** "47% used", for the tooltip of a figure or bar that says what is left. */

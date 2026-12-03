@@ -88,6 +88,20 @@ export function leftText(sub: Subscription, nowSec = Date.now() / 1000): string 
   return 'no figures yet'
 }
 
+/**
+ * leftText in the few characters New agent's closed Subscription select keeps
+ * beside the name: "41% week", "62% 5h", "not signed in", "no figures",
+ * "reopened", "API key". It never shrinks there: the name is cut first
+ * (owner, 2026-12-03: "Dspv (default) · 41% of weekly lef" hid the number).
+ */
+export function leftShort(sub: Subscription, nowSec = Date.now() / 1000): string {
+  if (sub.provider) return 'API key'
+  if (!sub.signed_in) return 'not signed in'
+  const f = fullest(sub, nowSec)
+  if (f) return `${leftPct(f)}% ${f.window === 'five_hour' ? '5h' : 'week'}`
+  return sub.windows.some((w) => reopened(w, nowSec)) ? 'reopened' : 'no figures'
+}
+
 /** HH:MM, or a weekday and HH:MM when the reset is not today. */
 export function resetText(resetsAt: number, now = new Date()): string {
   const d = new Date(resetsAt * 1000)

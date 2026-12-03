@@ -9,6 +9,11 @@
  * three words for the chosen agent, the agent's whole wording on hover and in
  * the accessible name. A radiogroup: Tab enters on the checked one, the arrow
  * keys move and pick, Tab leaves.
+ *
+ * `compact` (New agent, owner 2026-12-03): each segment one line — dots,
+ * name and its few words side by side, each segment as wide as its words —
+ * and the *safer … more on its own →* line under the control becomes its
+ * hover text.
  */
 import { useId, useRef, type KeyboardEvent } from 'react'
 import { modeWords } from '@/lib/permissionMode'
@@ -134,6 +139,9 @@ const DOTS: Record<string, [dots: string, color: string]> = {
   bypassPermissions: ['●●●', 'text-danger'],
 }
 
+/** The scale under the full control, said on hover by the compact one. */
+export const SCALE = 'Left to right: safer → more on its own'
+
 /** The mode's name without its note: "Accept edits · asks first" → "Accept edits". */
 function nameOf(label: string): string {
   return label.split(' · ')[0] ?? label
@@ -147,6 +155,7 @@ export function PermissionPicker({
   label = 'Permissions',
   hint,
   labelClassName = 'flex items-baseline gap-2 text-[13px] font-medium text-fg-muted',
+  compact = false,
 }: {
   value: string
   onChange: (mode: string) => void
@@ -157,6 +166,9 @@ export function PermissionPicker({
   hint?: string
   /** The field label's style, to match the form it sits in. */
   labelClassName?: string
+  /** One line per segment, dots, name and what to expect side by side; the
+   *  safer-to-more-on-its-own scale is the hover text, not a line (New agent). */
+  compact?: boolean
 }) {
   const id = useId()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
@@ -199,7 +211,10 @@ export function PermissionPicker({
         aria-label={label}
         aria-describedby={extra ? `${id}-x` : undefined}
         onKeyDown={onKeyDown}
-        className="@container grid min-w-0 grid-cols-3 gap-[3px] rounded-[8px] border border-border bg-panel-2 p-[3px]"
+        title={compact ? SCALE : undefined}
+        className={compact
+          ? 'flex min-w-0 gap-[3px] rounded-[8px] border border-border bg-panel-2 p-[3px]'
+          : '@container grid min-w-0 grid-cols-3 gap-[3px] rounded-[8px] border border-border bg-panel-2 p-[3px]'}
       >
         {MODES.map(([v, modeLabel], i) => {
           const on = i === at
@@ -209,6 +224,31 @@ export function PermissionPicker({
           const said = own?.includes(' · ') ? own.slice(own.indexOf(' · ') + 3) : shorts[v] ?? ''
           const full = own ?? `${name} · ${said}`
           const [dots, color] = DOTS[v] ?? ['', '']
+          if (compact) {
+            // Each segment as wide as its words, so the three share one line
+            // at the sheet's width; a narrower one wraps its words, never cuts them.
+            return (
+              <button
+                key={v}
+                ref={(el) => { refs.current[i] = el }}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${name}: ${said}`}
+                title={`${full}\n${SCALE}`}
+                tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
+                onClick={() => onChange(v)}
+                data-mode={v}
+                className={`flex min-w-0 flex-auto flex-wrap items-baseline gap-x-[5px] rounded-[6px] px-2 py-[5px] text-left outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  on ? 'bg-panel shadow-[inset_0_0_0_1px_var(--color-border-strong)]' : 'hover:bg-panel/60'
+                }`}
+              >
+                <span aria-hidden className={`relative -top-px shrink-0 text-[9px] leading-none tracking-[1px] ${color}`}>{dots}</span>
+                <span className={`whitespace-nowrap text-[12.5px] font-medium leading-snug ${on ? 'text-fg' : 'text-fg-muted'}`}>{name}</span>
+                <span className="whitespace-nowrap text-[11px] leading-snug text-fg-faint">{shorts[v]}</span>
+              </button>
+            )
+          }
           return (
             <button
               key={v}
@@ -234,10 +274,12 @@ export function PermissionPicker({
           )
         })}
       </div>
-      <div aria-hidden className="flex justify-between px-1 text-[11px] text-fg-faint">
-        <span>safer</span>
-        <span>more on its own →</span>
-      </div>
+      {!compact && (
+        <div aria-hidden className="flex justify-between px-1 text-[11px] text-fg-faint">
+          <span>safer</span>
+          <span>more on its own →</span>
+        </div>
+      )}
       {extra && (
         <p id={`${id}-x`} className="text-[12px] text-fg-muted" data-extra-mode={extra}>
           Starts in <span className="font-medium text-fg">{extraWords}</span>

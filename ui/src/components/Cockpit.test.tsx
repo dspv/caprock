@@ -235,9 +235,9 @@ describe('the agent cockpit', () => {
     expect(rows.map((r) => r.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'claude:default', 'codex:default'])
     expect(rows[0]).toHaveAttribute('data-current', 'true')
     expect(rows[1]).not.toHaveAttribute('data-current')
-    // The tighter window's left, in amber at 40% or less.
+    // The tighter window's left, calm: 34% lasts until its reset at this pace.
     expect(rows[0]!.querySelector('[data-plan-left]')).toHaveTextContent('34%')
-    expect(rows[0]!.querySelector('[data-plan-left]')!.className).toContain('text-warn')
+    expect(rows[0]!.querySelector('[data-plan-left]')!.className).toContain('text-fg')
     expect(rows[1]!.querySelector('[data-plan-left]')).toHaveTextContent('62%')
     expect(rows[2]).toHaveTextContent(/^Codex/)
     // The details are in the hover title: nothing grows on hover.

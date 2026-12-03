@@ -84,12 +84,35 @@ describe('project instructions', () => {
     expect(screen.getByText(/Not given to this agent/)).toBeTruthy()
   })
 
-  it('compact (New agent) keeps the card and its buttons but drops the explanation lines into hover text', () => {
-    render(<ProjectInstructions project={{ ...project, instruction_files: ['CLAUDE.md'] }} compact />)
-    expect(screen.getByRole('button', { name: 'Add project instructions' }).title).toMatch(/set them once/)
+  it('compact (New agent) is two one-line rows under What the agent reads first, the explanations as hover text', () => {
+    render(<ProjectInstructions project={{ ...project, instruction_files: ['CLAUDE.md', 'AGENTS.md'] }} compact />)
+    expect(screen.getByText('What the agent reads first')).toBeTruthy()
+    expect(screen.getByText('from Caprock, for this project only')).toBeTruthy()
+    expect(screen.getByLabelText('Project instructions state')).toHaveTextContent('none yet')
+    const write = screen.getByRole('button', { name: 'Write project instructions' })
+    expect(write).toHaveTextContent('Write')
+    expect(write.title).toMatch(/set them once/)
+    expect(screen.getByRole('button', { name: 'Draft project instructions with 2nd Brain' })).toHaveTextContent('Draft for me')
+    expect(screen.getByText('Repository files')).toBeTruthy()
+    expect(screen.getByLabelText('Repository instruction files')).toHaveTextContent('CLAUDE.md · AGENTS.md')
     expect(screen.getByRole('button', { name: 'Show the repository’s files' }).title).toMatch(/Read by the agents themselves/)
     expect(screen.queryByText(/set them once/)).toBeNull()
     expect(screen.queryByText('Read by the agents themselves, whoever starts them')).toBeNull()
+  })
+
+  it('compact keeps Suggest updates inside Write and the draft review, not as a line of its own', async () => {
+    m.draft.mockResolvedValue(drafted())
+    render(<ProjectInstructions project={project} compact />)
+    expect(screen.queryByRole('checkbox', { name: 'Suggest updates after new decisions' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Write project instructions' }))
+    const box = screen.getByRole('checkbox', { name: 'Suggest updates after new decisions' })
+    fireEvent.click(box)
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('7', { defaults: { model: 'claude-opus-5-5', suggest_instruction_updates: true } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('checkbox', { name: 'Suggest updates after new decisions' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Draft project instructions with 2nd Brain' }))
+    await screen.findByRole('textbox', { name: 'Drafted project instructions' })
+    expect(screen.getByRole('checkbox', { name: 'Suggest updates after new decisions' })).toBeTruthy()
   })
 
   it('compact still says when the agent takes none of Caprock’s', () => {

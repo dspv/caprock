@@ -5,22 +5,24 @@
  * the height can grow").
  *
  * Every figure is what is LEFT and says so; what is used is in the tooltip.
- * Over each bar a tick marks the share of the window's TIME left, from the
- * reset time the reading carries — a measured fact, never a forecast; with no
- * reset time there is no tick and no pace line.
+ * The bars carry no time tick (owner, 2026-12-03, translated: "I still don't
+ * understand what this stick means … it must be really clear"): the pace
+ * line says it in words, an estimate at the pace so far, and colour means only
+ * that the limit runs out before its reset (lib/planRows windowTone).
  *
  * - **Open** (the default): the own subscription's dot, name and plan button
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
- *   what is left with the time tick over them; *~20% to spare* in green or
+ *   what is left; *~20% to spare* in muted grey or
  *   *Runs out Sat ~13:00* in amber; the other window on one line with a thin bar; then,
- *   under a solid hairline (dashed means no reading), a small tile per other subscription. Another
+ *   under a solid hairline (dashed means no reading), a small tile per other subscription —
+ *   its name, *41% left*, a thin bar and the same pace line in small type. Another
  *   Claude Code sign-in's tile is a move of this same conversation there
  *   (ADR-090's continue-on), asked first in one line under the block
  *   (components/AccountSwitch MoveConfirm); while the session is in a turn it
  *   says *after this turn* in its tooltip and does nothing.
  * - **Folded**: the name and plan button with *53% left · Fri 02:00* at the
- *   right, and one thin bar with its tick.
+ *   right, and one thin bar.
  *
  * A window with no figure says *no reading yet* over a dashed line, never an
  * empty bar — except an Ultra sign-in's 5-hour window, a limit that plan
@@ -33,7 +35,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentsLit, timeLeftPct, usedWords, windowTone, windowWords, paceTitle,
+  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentsLit, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -44,21 +46,7 @@ const INK: Record<LeftTone, string> = { calm: 'text-fg', warn: 'text-warn', dang
 const FILL: Record<LeftTone, string> = { calm: 'accent', warn: 'warn', danger: 'danger' }
 const SEG: Record<LeftTone, string> = { calm: 'bg-accent', warn: 'bg-warn', danger: 'bg-danger' }
 
-/** The time tick: where the window's time left stands over a bar of what is left. */
-function Tick({ at, title, left }: { at: number | undefined; title?: string; left?: string }) {
-  if (at === undefined) return null
-  return (
-    <span aria-hidden data-plan-tick={Math.round(at)} title={title} style={{ left: left ?? `${at}%` }}
-      className="absolute -bottom-[3px] -top-[3px] w-[2px] -translate-x-1/2 rounded-full bg-fg shadow-[0_0_0_1px_var(--color-panel)]" />
-  )
-}
-
-function tickTitle(w: RowWindow, nowSec: number): string {
-  const t = timeLeftPct(w, nowSec)
-  return t === undefined ? '' : `${Math.round(t)}% of the window's time is left`
-}
-
-/** A thin bar of what is left with its time tick; a dashed line when there is no figure. */
+/** A thin bar of what is left; a dashed line when there is no figure. */
 function ThinBar({ w, nowSec }: { w: RowWindow | undefined; nowSec: number }) {
   if (!w || w.left === undefined) {
     return <span aria-hidden data-plan-dashed className="block h-[5px] border-b border-dashed border-fg-faint/70" />
@@ -68,43 +56,19 @@ function ThinBar({ w, nowSec }: { w: RowWindow | undefined; nowSec: number }) {
       <span className="cockpit-track block h-full overflow-hidden rounded-full">
         <span className="cockpit-fill block h-full rounded-full" data-tone={FILL[windowTone(w, nowSec)]} style={{ width: `${Math.max(2, w.left)}%` }} />
       </span>
-      <Tick at={timeLeftPct(w, nowSec)} title={tickTitle(w, nowSec)} />
     </span>
   )
 }
 
-/** The gap between the ten segments, px: `gap-[3px]` below. */
-const SEG_GAP = 3
-
-/**
- * Where the time tick stands over the ten segments: the middle of the gap
- * nearest to `at`, so a segment is never cut and the space on either side of
- * the tick is the same (owner, 2026-12-03, translated: "the spacing by the
- * vertical stick looks different — asymmetric"). Gap k (1–9) sits after k
- * segments of (100% − 9 gaps) / 10 and k − 1 whole gaps: k·10% +
- * (k·0.3 − 1.5)px for a 3px gap. 0 and 10 are the edges. The exact share
- * stays in the tick's title and the pace line.
- */
-export function segmentTickLeft(at: number): string {
-  const k = Math.max(0, Math.min(10, Math.round(at / 10)))
-  if (k === 0) return '0%'
-  if (k === 10) return '100%'
-  // k·c + (k − 1)·gap + gap/2 with c = (100% − 9·gap) / 10.
-  const px = Math.round((k * SEG_GAP / 10 - SEG_GAP / 2) * 100) / 100
-  return `calc(${k * 10}% + ${px}px)`
-}
-
-/** Ten segments of what is left, the time tick in the gap nearest its share. */
+/** Ten segments of what is left. */
 function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
   const lit = segmentsLit(w.left ?? 0)
   const tone = windowTone(w, nowSec)
-  const at = timeLeftPct(w, nowSec)
   return (
     <span aria-hidden data-plan-battery={lit} data-tone={tone} title={usedWords(w)} className="relative grid h-[12px] grid-cols-10 gap-[3px]">
       {Array.from({ length: 10 }, (_, i) => (
         <span key={i} data-lit={i < lit ? '' : undefined} className={`rounded-[2px] ${i < lit ? SEG[tone] : 'cockpit-track'}`} />
       ))}
-      <Tick at={at} title={tickTitle(w, nowSec)} left={at === undefined ? undefined : segmentTickLeft(at)} />
     </span>
   )
 }
@@ -203,7 +167,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
       </div>
       <Battery w={w} nowSec={nowSec} />
       {/* One line, whole at the 324px block; narrower (a scrollbar, a 280px inspector) it truncates, the full line in its title, never pushing the block past its edge. */}
-      {line && <p data-plan-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
+      {line && <p data-plan-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? INK[tone] : 'text-fg-muted'}`}>{line}</p>}
       {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )
@@ -213,16 +177,20 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
   const nowSec = now / 1000
   const w = r.tight
   const details = rowTitle(r, now)
+  const p = pace(w, nowSec)
+  const line = paceLine(w, nowSec)
   const inner = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
         <SubDot sub={sub} />
         <span className="min-w-0 flex-1 truncate text-left">{r.name}</span>
         {w
-          ? <span data-plan-left title={usedWords(w)} className={`num shrink-0 font-medium ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span>
+          ? <span title={usedWords(w)} className="shrink-0 whitespace-nowrap"><span data-plan-left className={`num font-medium ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span> <span className="text-fg-faint">left</span></span>
           : <span data-plan-left className="shrink-0 text-fg-faint">—</span>}
       </span>
       <ThinBar w={w} nowSec={nowSec} />
+      {/* The same question the big block answers: does it last until the reset (owner, 2026-12-03). */}
+      {line && <span data-plan-tile-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-left ${p === 'behind' ? INK[windowTone(w!, nowSec)] : 'text-fg-faint'}`}>{line}</span>}
     </>
   )
   const look = 'grid w-full min-w-0 gap-1 rounded-[6px] border border-[var(--app-hairline)] px-2 py-1.5 text-[11.5px] leading-[15px]'

@@ -193,11 +193,16 @@ describe('the pace line: what is to spare, or when it runs out', () => {
     expect(paceLine({ window: 'five_hour', resetsAt: NOW - 1, reopened: true }, NOW)).toBe('')
   })
 
-  it('turns a behind window amber; red keeps its threshold', () => {
+  it('colours only a window that runs out before its reset: amber, red under 15% left', () => {
     expect(windowTone(cur('seven_day', 60, 0.9 * 604_800), NOW)).toBe('warn')
     expect(windowTone(cur('seven_day', 60, 0.1 * 604_800), NOW)).toBe('calm')
     expect(windowTone(cur('seven_day', 10, 0.9 * 604_800), NOW)).toBe('danger')
-    expect(windowTone(cur('seven_day', 35, 0.1 * 604_800), NOW)).toBe('warn')
+    // Enough until the reset is calm, however little is left (owner, 2026-12-03).
+    expect(windowTone(cur('seven_day', 35, 0.1 * 604_800), NOW)).toBe('calm')
+    expect(windowTone(cur('seven_day', 10, 0.05 * 604_800), NOW)).toBe('calm')
+    // No reset time, no pace: the thresholds of what is left decide.
+    expect(windowTone(cur('seven_day', 35, 0), NOW)).toBe('warn')
+    expect(windowTone(cur('seven_day', 10, 0), NOW)).toBe('danger')
   })
 })
 
