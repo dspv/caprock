@@ -79,6 +79,24 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-03 — 0.214.0: a pace line that says whether the limit lasts, a shorter New agent, a tab that closes when its session ends elsewhere
+
+A minor release. The plan limits' pace line says what the pace so far means
+(*~20% to spare*, *Just enough until the reset*, *Runs out Sat ~13:00*), the
+measured figures in its tooltip; the bars lose the time tick and turn amber
+or red only when the limit runs out before its reset; other subscriptions'
+tiles say *41% left* with the same line. New agent is shorter with the same
+fields, the instructions one box under *What the agent reads first*. The
+neighbours line reads *Sessions here: …* and closes with ×. A rename reaches
+the session and its neighbours at once (#1254). People who commit with others
+are asked once what their team needs (#1252). Confirm stays where Fix CI
+was; the memory card no longer scrolls sideways on Windows. A session ended
+on the phone or in another window closes its desktop tab (`ExitReport.stopped`,
+in memory only); the watch asks `GET /v1/agents/{id}/exit?quiet=1`, 204 with
+no report. CI: e2e built once and run in four shards balanced by time,
+vitest in vmThreads, Windows Go tests split three ways, release PRs skip code
+CI.
+
 ### 2026-12-03 — unreleased: sessions in one repository see and message each other across subscriptions (ADR-123)
 
 Claude Code's own peer messaging stops at its config directory, and each
