@@ -39,10 +39,10 @@ export function MainFixAction({ f, now, place = 'inline' }: { f: Fix; now: numbe
       return (
         <span data-release-main-confirm={kind} className="flex w-full min-w-0 items-center gap-1 whitespace-nowrap text-[11px]">
           <AskText data-release-main-confirm-text ask={f.ask(kind)} title={f.confirmText(kind)} />
-          <button type="button" data-release-main-confirm-yes autoFocus onClick={() => void f.run(kind)} title={f.confirmText(kind)}
-            className="shrink-0 rounded-[4px] border border-accent/60 bg-accent/10 px-1 font-medium leading-[15px] text-accent hover:bg-accent/20">Confirm</button>
           <button type="button" onClick={() => f.setConfirm(undefined)} onKeyDown={(e) => { if (e.key === 'Escape') f.setConfirm(undefined) }} title={`Cancel (${keys('Esc')})`}
             className="shrink-0 rounded-[4px] px-1 leading-[15px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg">Cancel</button>
+          <button type="button" data-release-main-confirm-yes autoFocus onClick={() => void f.run(kind)} title={f.confirmText(kind)}
+            className="shrink-0 rounded-[4px] border border-accent/60 bg-accent/10 px-1 font-medium leading-[15px] text-accent hover:bg-accent/20">Confirm</button>
         </span>
       )
     }

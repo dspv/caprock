@@ -173,7 +173,9 @@ server-container-test: ## the server setup script in a container: CAPROCK_SERVER
 # § E2E): this checkout's dashboard, built into a temp directory and served by
 # `vite preview`, in front of a daemon under `env -i` with a temp HOME and data
 # dir, a free port and testdata/fakeclaude as its claude. The browser is
-# Playwright's own headless shell, never the system Chrome. About 20 s.
+# Playwright's own headless shell, never the system Chrome. The whole suite,
+# one worker: about 15 min on a CI runner (2026-12-03), where ci.yml splits it
+# into four shards with E2E_ARGS=--shard=N/4.
 .PHONY: e2e
 e2e: build-go ## The app's golden paths in Playwright's headless shell against a sandboxed daemon (ui/e2e)
 	cd ui && { [ -d node_modules ] || npm ci; }
