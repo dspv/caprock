@@ -1,0 +1,3 @@
+-- callers: store.RecentEdits
+SELECT session_id, path, last_ts FROM session_files WHERE session_id IN (?,?) AND last_ts >= ?
+    SEARCH session_files USING INDEX sqlite_autoindex_session_files_1 (session_id=?)

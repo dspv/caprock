@@ -24,7 +24,7 @@ func (s *stubNeighbours) handler(t *testing.T) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /v1/sessions", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("pid") == "4242" {
-			_, _ = io.WriteString(w, `[{"session_id":"me","pid":4242,"status":"active"}]`)
+			_, _ = io.WriteString(w, `[{"session_id":"me","pid":4242,"status":"active","name":"Checkout lead","title":"Agent title","description":"Checkout lead"}]`)
 			return
 		}
 		_, _ = io.WriteString(w, `[]`)
@@ -68,7 +68,38 @@ func neighbourTools(t *testing.T, s *stubNeighbours, pid int) map[string]Tool {
 	for _, x := range tl.neighbourTools() {
 		out[x.Name] = x
 	}
+	for _, x := range tl.jarvisTools() {
+		if x.Name == "whoami" {
+			out[x.Name] = x
+		}
+	}
 	return out
+}
+
+// rawTool is a tool's answer text as the agent reads it.
+func rawTool(t *testing.T, ts map[string]Tool, name string, args any) string {
+	t.Helper()
+	res := (&Server{}).call(context.Background(), ts[name], mustJSON(t, args))
+	return res["content"].([]map[string]any)[0]["text"].(string)
+}
+
+// Issue #1254: every answer that names a session leads with the name its
+// card shows now (a rename in Caprock first), its session id beside it.
+func TestNeighbourToolsLeadWithTheName(t *testing.T) {
+	ts := neighbourTools(t, &stubNeighbours{on: true}, 4242)
+	for _, c := range []struct{ tool, want string }{
+		{"whoami", `{"title":"Checkout lead","session_id":"me",`},
+		{"neighbours", `"neighbours":[{"name":"Fix login","session_id":"nb-1",`},
+		{"neighbours", `"notes":[{"from":"Fix login","from_session":"nb-1","to":"Checkout","to_session":"me",`},
+		{"inbox", `"messages":[{"from":"Fix login","from_session":"nb-1",`},
+	} {
+		if got := rawTool(t, ts, c.tool, map[string]any{}); !strings.Contains(got, c.want) {
+			t.Errorf("%s answers\n%s\nwithout %s", c.tool, got, c.want)
+		}
+	}
+	if got := rawTool(t, ts, "tell_session", map[string]any{"to": "nb-1", "message": "hi"}); !strings.Contains(got, `"sent":[{"name":"Fix login","to":"nb-1",`) {
+		t.Errorf("tell_session answers %s", got)
+	}
 }
 
 // neighbours lists this session's neighbours and the notes; tell_session
