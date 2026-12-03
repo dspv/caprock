@@ -136,11 +136,17 @@ func TestPruneStillPrunesWhenConfigured(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); d.pruneLoop(ctx) }()
-	time.Sleep(50 * time.Millisecond)
+	// Wait for the first prune, not for a fixed time: on a loaded runner the
+	// transaction can take longer than any sleep, and cancelling first rolls
+	// it back (rule 13). The bound only stops a broken loop from hanging.
+	after := countEvents(t, st)
+	for deadline := time.Now().Add(30 * time.Second); after == 10 && time.Now().Before(deadline); after = countEvents(t, st) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	cancel()
 	<-done
 
-	after := countEvents(t, st)
+	after = countEvents(t, st)
 	if after == 10 {
 		t.Error("nothing was pruned; the guard disabled retention entirely")
 	}
