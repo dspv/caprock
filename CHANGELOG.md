@@ -12,6 +12,43 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.213.0] - 2026-12-03
+
+### Added
+
+- **projects:** a project's instructions can be drafted by 2nd Brain's
+  reader: *Draft* (or *Update*) on the Project instructions row, on the
+  project's page and in New agent, writes short project-specific
+  instructions from the project's decisions without repeating its
+  `CLAUDE.md` or `AGENTS.md`, then shows them for review — what changes,
+  why, and what the read cost as the reader reported it — saved only on
+  Save. *Suggest updates after new decisions* lets Caprock draft one after a
+  session that added a decision, at most once a day, waiting as *Update
+  suggested · Review*.
+- **neighbours:** sessions in one repository see each other across
+  subscriptions. Claude Code's own peer messaging reaches only sessions that
+  share a config directory, and each subscription in Caprock is its own, so
+  two sessions on two sign-ins in one folder could not see each other. Now
+  each live session is told, at its own hooks, which other sessions work in
+  the same checkout — name, agent, subscription, branch, what each is working
+  on, the files each edited in the last half hour — once, and again only when
+  that changes (at most 1.5 KB). Writing a file another session edited in the
+  last ten minutes brings a one-line warning naming it. Caprock's MCP server
+  gains `neighbours`, `tell_session` (a message of up to 2 KB, handed to the
+  other session at its next prompt or tool call, or typed in when Caprock
+  started it and it sits at its prompt) and `inbox`. The inspector names a
+  session's neighbours, a click from their tabs, and the chat shows each
+  message sent and received as a quiet line. Messages stay on this computer
+  and are deleted after a day, or once both sessions end. Settings →
+  *Sessions in one repository* turns it off.
+
+### Changed
+
+- **ui:** the plan limits' pace line says what is used against how much of
+  the window has gone, on one line: *On track: 20% used, 80% of the week
+  gone* in green, *Using fast: 53% used, 36% of the week gone* in amber. It
+  read *Ahead: 20% of the week is left, 53% of the limit*.
+
 ## [0.212.0] - 2026-12-03
 
 ### Added
