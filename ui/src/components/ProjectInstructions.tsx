@@ -19,11 +19,23 @@
  * the explanation line under each row, which becomes the row's and its
  * buttons' hover text, so the sheet fits one screen (owner, 2026-11-24). The
  * one line kept there is the warning that this agent is not given them.
+ *
+ * Kept current by 2nd Brain's reader (ADR-122; owner, 2026-12-03,
+ * translated: "I'm too lazy to write them, but every time I start a session
+ * I think: it would be great to update it"): *Draft* (*Update* when set)
+ * asks the reader the user chose in 2nd Brain for short, project-specific
+ * instructions from the project's decisions, without repeating the
+ * repository's own files; the row says *Drafting…* with Cancel, then opens
+ * a review — the draft to edit, what it adds and removes, a line of why per
+ * change, the read's reported cost — saved only by Save. *Suggest updates*
+ * lets the daemon draft one in the background after a new decision, at most
+ * once a day; it waits on the row as *Update suggested · Review*.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errText } from '@/lib/api'
-import { instructionsPatch, projectsApi, type Project } from '@/lib/projects'
+import { instructionsPatch, projectsApi, suggestPatch, type InstructionsDraft, type Project } from '@/lib/projects'
 import { filesApi } from '@/lib/files'
+import { DRAFT_WHY, READER_SETTING, diffSummary, draftUsage, lineDiff } from '@/lib/instructionsDraft'
 import { instructionsState, repoFilesLabel } from '@/lib/projectWizard'
 
 export const INSTRUCTIONS_HINT = 'given to every Claude Code, Codex and Grok session Caprock starts in this project'
@@ -69,36 +81,194 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
     }
   }
 
+  // A draft by 2nd Brain's reader (ADR-122): written here (drafting), or
+  // by the daemon (project.instructions_draft), then reviewed.
+  const [drafting, setDrafting] = useState(false)
+  const [pending, setPending] = useState<InstructionsDraft | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [draftText, setDraftText] = useState('')
+  const [noDraft, setNoDraft] = useState<InstructionsDraft['why'] | ''>('')
+  const [draftError, setDraftError] = useState('')
+  const [suggest, setSuggest] = useState(!!project.defaults?.suggest_instruction_updates)
+  const abort = useRef<AbortController | null>(null)
+  const remoteState = project.instructions_draft
+  const elsewhere = remoteState === 'drafting' && !drafting
+
+  useEffect(() => setSuggest(!!project.defaults?.suggest_instruction_updates), [project.defaults?.suggest_instruction_updates])
+
+  // Only a listed project has drafts, and its view says when one waits:
+  // nothing is asked otherwise.
+  const listed = /^\d+$/.test(project.id)
+  const loadPending = useCallback(() => {
+    if (remoteState !== 'ready') {
+      setPending((p) => (p && remoteState === undefined ? null : p))
+      return
+    }
+    let alive = true
+    projectsApi.pendingInstructions(project.id).then(
+      (v) => { if (alive) setPending(v.draft && v.draft.drafted ? v.draft : null) },
+      () => { /* an older daemon, or a paired device: no drafts here */ },
+    )
+    return () => { alive = false }
+  }, [project.id, remoteState])
+  // Read again whenever the project says its draft changed.
+  useEffect(() => loadPending(), [loadPending])
+
+  const openReview = (d: InstructionsDraft) => {
+    setPending(d)
+    setDraftText(d.text)
+    setReviewing(true)
+    setEditing(false)
+    setShowOwn(false)
+  }
+
+  const draft = async () => {
+    const ctl = new AbortController()
+    abort.current = ctl
+    setDrafting(true)
+    setNoDraft('')
+    setDraftError('')
+    setReviewing(false)
+    try {
+      const d = await projectsApi.draftInstructions(project.id, ctl.signal)
+      if (ctl.signal.aborted) return
+      if (d.drafted) openReview(d)
+      else setNoDraft(d.why ?? 'failed')
+    } catch (e) {
+      if (!ctl.signal.aborted) setDraftError(errText(e))
+    } finally {
+      if (abort.current === ctl) {
+        abort.current = null
+        setDrafting(false)
+      }
+    }
+  }
+
+  // Cancel stops the read on the daemon too: the request goes, and the
+  // DELETE stops one the daemon started itself.
+  const cancelDraft = () => {
+    abort.current?.abort()
+    abort.current = null
+    setDrafting(false)
+    projectsApi.dismissInstructions(project.id).catch(() => {})
+  }
+
+  const discard = async () => {
+    setReviewing(false)
+    setPending(null)
+    try {
+      await projectsApi.dismissInstructions(project.id)
+    } catch (e) {
+      setDraftError(errText(e))
+    }
+  }
+
+  const saveDraft = async () => {
+    setBusy(true)
+    setDraftError('')
+    try {
+      // The daemon clears the draft once the instructions it saves changed.
+      const p = await projectsApi.patch(project.id, instructionsPatch(project.defaults, draftText))
+      onSaved?.(p)
+      if (draftText.trim() === saved.trim()) await projectsApi.dismissInstructions(project.id).catch(() => {})
+      setReviewing(false)
+      setPending(null)
+    } catch (e) {
+      setDraftError(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleSuggest = async (on: boolean) => {
+    setSuggest(on)
+    try {
+      const p = await projectsApi.patch(project.id, suggestPatch(project.defaults, on))
+      onSaved?.(p)
+    } catch (e) {
+      setSuggest(!on)
+      setDraftError(errText(e))
+    }
+  }
+
+  const draftLabel = state.set ? 'Update' : 'Draft'
+  const draftTip = `${state.set ? 'Update' : 'Draft'} them with 2nd Brain’s reader, from this project’s decisions; you review before anything is saved`
+  const showDrafting = drafting || elsewhere
+  const showSuggested = !!pending && !reviewing && !showDrafting && !editing
+
   return (
     <section aria-label="Instructions for agents here" className="grid min-w-0 grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[10px] border border-[var(--app-hairline)]">
       <div className="grid min-w-0 gap-1.5 px-3.5 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <StateDot on={state.set} />
           <span className="text-[13.5px] font-medium text-fg" title={ownTip}>Project instructions</span>
           <span aria-label="Project instructions state" className={`text-[13.5px] tabular-nums ${state.set ? 'text-fg' : 'text-fg-muted'}`}>{state.label}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            {state.set && !editing && (
+            {state.set && !editing && !reviewing && (
               <PanelButton label={`${showOwn ? 'Hide' : 'Show'} project instructions`} tip={ownTip} onClick={() => setShowOwn((v) => !v)} expanded={showOwn}>{showOwn ? 'Hide' : 'Show'}</PanelButton>
             )}
-            {!editing && (
+            {!editing && !reviewing && (
               <PanelButton label={`${state.set ? 'Edit' : 'Add'} project instructions`} tip={ownTip} onClick={() => { setText(saved); setEditing(true); setShowOwn(false) }}>{state.set ? 'Edit' : 'Add'}</PanelButton>
+            )}
+            {!editing && !reviewing && !showDrafting && takes && listed && (
+              <PanelButton label={`${draftLabel} project instructions with 2nd Brain`} tip={draftTip} onClick={() => void draft()}>{draftLabel}</PanelButton>
             )}
           </span>
         </div>
         {!compact ? (
           <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">
             {takes ? 'Claude Code · Codex · Grok' : 'Not given to this agent: Claude Code, Codex and Grok only'}
-            {!state.set && !editing && <span className="text-fg-faint"> — set them once, and every new session here starts with them.</span>}
+            {!state.set && !editing && !reviewing && <span className="text-fg-faint"> — set them once, and every new session here starts with them.</span>}
           </p>
         ) : !takes ? (
           // The one line compact keeps: what is set here will not reach this agent.
           <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">Not given to this agent: Claude Code, Codex and Grok only</p>
         ) : null}
-        {state.set && !editing && !showOwn && (
+        {takes && listed && (
+          <label className="flex w-fit items-center gap-1.5 pl-[18px] text-[12.5px] leading-snug text-fg-muted" title="After a session here, when 2nd Brain kept a new decision: at most once a day, a draft waits for your review. Nothing is saved by itself.">
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--color-accent)]" checked={suggest} onChange={(e) => void toggleSuggest(e.target.checked)} aria-label="Suggest updates after new decisions" />
+            Suggest updates after new decisions
+          </label>
+        )}
+        {state.set && !editing && !reviewing && !showOwn && (
           <p className="line-clamp-2 whitespace-pre-wrap pl-[18px] text-[13px] leading-snug text-fg" title={saved}>{saved}</p>
         )}
-        {state.set && !editing && showOwn && (
+        {state.set && !editing && !reviewing && showOwn && (
           <pre aria-label="Project instructions text" className="app-scroll ml-[18px] max-h-[240px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[family-name:var(--font-sans)] text-[13px] leading-relaxed text-fg">{saved}</pre>
+        )}
+        {showDrafting && (
+          <div aria-live="polite" className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-drafting>
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" />
+            <span className="min-w-0 text-[13px] text-fg">Drafting…</span>
+            <span className="min-w-0 truncate text-[12.5px] text-fg-muted">2nd Brain’s reader is reading this project’s decisions</span>
+            <button type="button" onClick={cancelDraft} className="ml-auto h-[26px] shrink-0 rounded-[6px] px-2 text-[12.5px] text-fg-muted hover:text-fg">Cancel</button>
+          </div>
+        )}
+        {showSuggested && pending && (
+          <div className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-suggested>
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+            <span className="min-w-0 truncate text-[13px] text-fg">{pending.auto ? 'Update suggested' : 'Draft ready'}</span>
+            <span aria-hidden="true" className="text-fg-faint">·</span>
+            <button type="button" onClick={() => openReview(pending)} className="h-[26px] shrink-0 rounded-[6px] border border-[var(--app-hairline)] px-2 text-[12.5px] text-accent hover:bg-[var(--app-row-hover)]">Review</button>
+          </div>
+        )}
+        {noDraft && !showDrafting && (
+          <p role="status" className="pl-[18px] text-[12.5px] leading-snug text-fg-muted" data-instructions-nodraft={noDraft}>
+            {DRAFT_WHY[noDraft].text}
+            {DRAFT_WHY[noDraft].fix && <> <a href={READER_SETTING} className="text-accent hover:underline">{DRAFT_WHY[noDraft].fix}</a></>}
+          </p>
+        )}
+        {draftError && !reviewing && <p role="alert" className="truncate pl-[18px] text-[12px] text-danger" title={draftError}>{draftError}</p>}
+        {reviewing && pending && (
+          <DraftReview
+            draft={pending}
+            text={draftText}
+            onText={setDraftText}
+            busy={busy}
+            error={draftError}
+            onSave={() => void saveDraft()}
+            onDiscard={() => void discard()}
+          />
         )}
         {editing && (
           <div className="grid min-w-0 gap-2 pl-[18px]">
@@ -143,6 +313,70 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
         {showFiles && files.length > 0 && <RepoFiles projectId={project.id} files={files} />}
       </div>
     </section>
+  )
+}
+
+/**
+ * The review of a draft: the text to edit, what it adds and removes against
+ * the instructions now, one line of why per change, and what the read cost
+ * as the reader reported it. Save saves what is in the editor; Discard drops
+ * the draft. Nothing is saved without Save.
+ */
+function DraftReview({ draft, text, onText, busy, error, onSave, onDiscard }: {
+  draft: InstructionsDraft
+  text: string
+  onText: (t: string) => void
+  busy: boolean
+  error: string
+  onSave: () => void
+  onDiscard: () => void
+}) {
+  const diff = lineDiff(draft.base, text)
+  const changed = diff.filter((l) => l.kind !== 'same')
+  const usage = draftUsage(draft)
+  return (
+    <div className="grid min-w-0 gap-2 pl-[18px]" data-instructions-review>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-[13px] font-medium text-fg">{draft.auto ? 'Suggested update' : 'Draft'}</span>
+        <span className="text-[12.5px] text-fg-muted" data-instructions-diffsum>{diffSummary(diff)}</span>
+        {usage && <span className="ml-auto text-[12px] tabular-nums text-fg-faint" data-instructions-usage title="As the reader reported it">{usage}</span>}
+      </div>
+      <textarea
+        aria-label="Drafted project instructions"
+        className="input min-h-[120px] resize-y leading-relaxed"
+        style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, padding: '8px 10px', borderRadius: 7 }}
+        value={text}
+        onChange={(e) => onText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); if (!busy) onSave() }
+        }}
+      />
+      {changed.length > 0 && (
+        <ul aria-label="Changes against the instructions now" className="app-scroll grid max-h-[140px] min-w-0 gap-px overflow-auto rounded-[8px] bg-[var(--app-row-hover)] px-2.5 py-1.5 text-[12.5px] leading-snug">
+          {changed.map((l, i) => (
+            <li key={i} className={`flex min-w-0 gap-1.5 ${l.kind === 'add' ? 'text-ok' : 'text-danger line-through decoration-[var(--app-hairline-strong)]'}`}>
+              <span aria-hidden="true" className="mono w-2 shrink-0">{l.kind === 'add' ? '+' : '−'}</span>
+              <span className="sr-only">{l.kind === 'add' ? 'Added: ' : 'Removed: '}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{l.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {draft.reasons.length > 0 && (
+        <ul aria-label="Why" className="grid min-w-0 gap-0.5 text-[12.5px] leading-snug text-fg-muted">
+          {draft.reasons.map((r, i) => (
+            <li key={i} className="flex min-w-0 gap-1.5"><span aria-hidden="true" className="text-fg-faint">why</span><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>
+          ))}
+        </ul>
+      )}
+      <div className="flex items-center gap-2">
+        {error && <p role="alert" className="mr-auto min-w-0 truncate text-[12px] text-danger" title={error}>{error}</p>}
+        <button type="button" onClick={onDiscard} className="ml-auto h-[30px] rounded-[7px] px-3 text-[13px] text-fg-muted hover:text-fg">Discard</button>
+        <button type="button" disabled={busy} onClick={onSave} className="h-[30px] rounded-[7px] bg-accent px-3.5 text-[13px] font-medium text-bg disabled:opacity-50">
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </div>
   )
 }
 

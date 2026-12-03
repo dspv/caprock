@@ -154,11 +154,13 @@ export function leftCaption(w: RowWindow): string {
   return `of the ${LIMIT[w.window]} left`
 }
 
-/** "Ahead: 20% of the week is left, 53% of the limit"; "" without a pace. */
+/** "On track: 20% used, 80% of the week gone" or "Using fast: 53% used, 36% of
+ * the week gone": what is used against how much of the window has gone, both
+ * measured (100 − what is left), no forecast; "" without a pace. */
 export function paceLine(w: RowWindow | undefined, nowSec: number): string {
   const p = pace(w, nowSec)
   if (!p || !w) return ''
-  return `${p === 'ahead' ? 'Ahead' : 'Behind'}: ${Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} is left, ${w.left}% of the limit`
+  return `${p === 'ahead' ? 'On track' : 'Using fast'}: ${100 - w.left!}% used, ${100 - Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} gone`
 }
 
 /**

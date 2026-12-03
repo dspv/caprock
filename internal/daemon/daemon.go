@@ -326,6 +326,8 @@ type Daemon struct {
 	cfgMu sync.RWMutex
 	// brain is Second Brain's automatic extraction.
 	brain *brain.Engine
+	// instr drafts projects' instructions with the brain's reader (ADR-122).
+	instr *brain.Instructions
 	// brainBackup is 2nd Brain's encrypted cloud backup (ADR-119).
 	brainBackup *brainbackup.Service
 	// hiveMu guards board, orch and opt.HiveDir/opt.RepoCwd. The task runner can
@@ -710,6 +712,11 @@ func (d *Daemon) run(ctx context.Context) error {
 		return api.BusyIn(ctx, d.store, &shellAdapter{m: d.mgr})
 	}
 	d.projs.PRState = d.cachedBranchPR
+	// A project's instructions drafted by 2nd Brain's reader (ADR-122): its
+	// view says whether a draft is being written or waits for review. The
+	// engine is set once the brain is built, below.
+	d.instr = d.newInstructions()
+	d.projs.DraftState = d.instr.State
 	if err := d.projs.Start(ctx); err != nil {
 		d.log.Warn("projects list unavailable", "component", "daemon", "err", err)
 		d.projs = nil
@@ -818,6 +825,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Second Brain's automatic extraction (ADR-063): started here, idle
 	// until the user turns it on.
 	d.brain = d.newBrain()
+	d.instr.Engine = d.brain
+	d.brain.DecisionKept = d.suggestInstructions(ctx)
 	d.brain.Start(ctx)
 	// The cloud backup (ADR-119): its loop runs, and does nothing until the
 	// user turns it on and confirms the recovery key saved.
@@ -931,7 +940,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup,
+		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})
@@ -1212,6 +1221,9 @@ func (d *Daemon) waitBackground(within time.Duration) {
 		d.bg.Wait()
 		if d.brain != nil {
 			d.brain.Wait()
+		}
+		if d.instr != nil {
+			d.instr.Wait()
 		}
 		close(done)
 	}()

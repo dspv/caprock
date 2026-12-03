@@ -1,0 +1,4 @@
+-- callers: store.LastBrainRuns
+SELECT r.id, r.session_id, r.from_event_id, r.through_event_id, r.status, r.model, r.tokens_in, r.tokens_out, r.cost_usd, r.nodes, r.error, r.started_at, r.finished_at, COALESCE(s.project, ''), COALESCE(NULLIF(s.title, ''), s.prompt, ''), COALESCE(s.agent, ''), COALESCE(r.gap_id, 0), r.reader, r.no_usage FROM brain_runs r LEFT JOIN sessions s ON s.session_id = r.session_id WHERE r.status != 'skipped' AND r.session_id NOT IN ('caprock:retag', 'caprock:names', 'caprock:conflicts', 'caprock:conflicts-use', 'caprock:rule', 'caprock:instructions') ORDER BY r.id DESC LIMIT ?
+    SCAN r
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN

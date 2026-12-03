@@ -20,10 +20,12 @@ import (
 // (RuleBrainConflict).
 
 // BrainConflictsUseSession is the brain_runs.session_id of a check made on
-// use, and BrainRuleSession of a new rule's draft. No session has either.
+// use, BrainRuleSession of a new rule's draft and BrainInstructionsSession
+// of a project instructions' draft (ADR-122). No session has any of them.
 const (
 	BrainConflictsUseSession = "caprock:conflicts-use"
 	BrainRuleSession         = "caprock:rule"
+	BrainInstructionsSession = "caprock:instructions"
 )
 
 // BrainConflictsShown is the most open conflicts the screen shows at once;

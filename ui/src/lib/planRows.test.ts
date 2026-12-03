@@ -160,18 +160,18 @@ describe('the time tick: the share of the window’s time left', () => {
   })
 })
 
-describe('Ahead or Behind', () => {
+describe('On track or Using fast', () => {
   it('is ahead when no more of the limit is gone than of the time', () => {
     const w = cur('seven_day', 53, 0.2 * 604_800)
     expect(pace(w, NOW)).toBe('ahead')
-    expect(paceLine(w, NOW)).toBe('Ahead: 20% of the week is left, 53% of the limit')
+    expect(paceLine(w, NOW)).toBe('On track: 47% used, 80% of the week gone')
     expect(pace(cur('five_hour', 20, 3600), NOW)).toBe('ahead') // equal: not behind
   })
 
   it('is behind when more of the time is left than of the limit', () => {
     const w = cur('five_hour', 30, 0.8 * 18_000)
     expect(pace(w, NOW)).toBe('behind')
-    expect(paceLine(w, NOW)).toBe('Behind: 80% of the 5 hours is left, 30% of the limit')
+    expect(paceLine(w, NOW)).toBe('Using fast: 70% used, 20% of the 5 hours gone')
   })
 
   it('says nothing without a reset time or a figure', () => {

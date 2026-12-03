@@ -5908,7 +5908,10 @@ POST   /v1/projects                        {path, repos?, name?} | {repos, name?
 GET    /v1/projects/ops                    → {ops: [Op]}; clones and template ops running or ended in the last hour, newest first
 GET    /v1/projects/scan?path=             → ScanResult; what adding a folder would add (machine only)
 POST   /v1/projects/merge                  {ids: [id, id, …]} → {project}; one multi-repo project (machine only)
-PATCH  /v1/projects/{id}                   {name?, pinned?, sort?, defaults?: {agent?, model?, permission_mode?, system_prompt?, setup_command?}, repos?} → {project}
+PATCH  /v1/projects/{id}                   {name?, pinned?, sort?, defaults?: {agent?, model?, permission_mode?, system_prompt?, setup_command?, suggest_instruction_updates?}, repos?} → {project}
+POST   /v1/projects/{id}/instructions/draft → {draft: InstructionsDraft}; one draft by 2nd Brain's reader, kept for review; 409 while one runs (machine only)
+GET    /v1/projects/{id}/instructions/draft → {draft: InstructionsDraft | null, running}; the draft waiting for review (machine only)
+DELETE /v1/projects/{id}/instructions/draft → 204; drops the draft waiting, stops one being written (machine only)
 GET    /v1/projects/{id}/repos             → {repos: [RepoView]}; a multi-repo project's members, with open pull requests
 POST   /v1/projects/{id}/split             → {projects: [Project]}; one project per member, this one unlisted (machine only)
 DELETE /v1/projects/{id}                   → 204; unlists it: nothing on disk is touched, no session or cost changes
@@ -6186,6 +6189,54 @@ WS     /v1/live "shells" frame             → {shells: [Shell]}: every running 
   scheduled job's (`automation: true`); with no instructions, the preamble
   alone. Claude Code gets the preamble from its SessionStart hook instead. `defaults` is replaced whole by a PATCH, so a client sends the
   other keys back with it (`instructionsPatch`).
+- **Drafted instructions** (2026-12-03, [ADR-122](08-decisions.md)). `POST
+  /v1/projects/{id}/instructions/draft` asks the reader 2nd Brain reads
+  with (`brain.Engine.DraftInstructions`), with its model, within the same
+  daily limit, for the project's instructions; the request waits for it
+  (at most three minutes) and a client that goes away stops it. Sent, on
+  stdin like a read, with `brain.InstructionsSystem` and `--json-schema`
+  `{text, reasons: [string]}`: the current `system_prompt` (at most 6,000
+  runes), the repository's own `CLAUDE.md`, `.claude/CLAUDE.md` and
+  `AGENTS.md` at the root (6,000 runes each, 12,000 together, so they are
+  not repeated), the project's current decisions (25 newest, summaries
+  clipped to 300 runes) and its 15 newest other memories (200), the whole
+  cut at 30,000 runes. The project in 2nd Brain is
+  `store.ProjectFromCwd(root)`. The answer is redacted; its text keeps at
+  most 20 non-blank lines of at most 300 runes, blank runs folded, none is
+  a failure; at most 20 reasons of 240 runes. It answers `{draft:
+  InstructionsDraft}`: `{text, reasons, drafted: true, base, auto?,
+  drafted_at, reader, model, tokens_in?, tokens_out?, cost_usd?, usage?,
+  cost_reported?, decisions, memories, files?}` — `usage` only when the
+  reader reported tokens and `cost_reported` only when it reported a cost
+  (Claude Code), nothing estimated — or without a draft `{drafted: false,
+  why}`, `why` one of `off`, `no_reader`, `limit`, `failed` as a rule's
+  draft says them; nothing is then kept. `409` while a draft of the project
+  is being written, `404` for an unknown project, `501` without the brain.
+  The call is a `brain_runs` row with `session_id` `caprock:instructions`
+  (`through_event_id` the newest decision shown), counted toward the limit
+  and in the re-tag's row of `/v1/brain/spend`, left out wherever the
+  re-tag is.
+  - **Kept for review, never applied.** A draft written is the project's
+    pending draft, in `meta` row `project_instructions:<id>` as JSON
+    `{pending?: InstructionsDraft, seen?: <newest decision id when last
+    drafted, saved or dismissed>, suggested_at?: <unix ms>}`; no table,
+    no migration. `GET …/instructions/draft` answers `{draft | null,
+    running}`; `DELETE` drops it and stops one being written (`204`). A
+    PATCH whose `system_prompt` differs from the one before clears it and
+    marks the decisions so far seen. The project's `View` carries
+    `instructions_draft`: `drafting` while one is written, `ready` while one
+    waits, absent otherwise, and a `project` frame goes out whenever that
+    changes. All three routes are the machine's: no paired device reaches
+    them.
+  - **`defaults.suggest_instruction_updates`** (bool, off when absent; a
+    non-bool is `400`) lets the daemon draft one in the background: when a
+    2nd Brain read keeps a decision (`Engine.DecisionKept`, the session's
+    folder mapped to its project by `ProjectFor`), at most once in 24 hours
+    per project (`brain.SuggestEvery`, counted from the attempt) and only
+    when the project's newest current decision is newer than `seen`. The
+    draft waits as above with `auto: true`; one whose text equals the
+    current instructions (blank lines and surrounding space aside) is not
+    kept. Never at a session's start.
 - **`defaults.setup_command`** (2026-10-11, [ADR-050](08-decisions.md)) runs in
   a worktree created for an agent being started (`POST /v1/agents` with
   `worktree`), before the agent, in its terminal; never in a worktree that
@@ -6709,7 +6760,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   (the daily token or reads limit is reached: nothing is sent) or `failed`
   (the call failed or answered no title) — never an error. The call is
   bounded to two minutes and recorded as a `brain_runs` row with
-  `session_id` `caprock:rule`, `from_event_id`/`through_event_id` the two
+  `session_id` `caprock:rule` (a project instructions' draft is `caprock:instructions`, § Projects and shells), `from_event_id`/`through_event_id` the two
   memories, its tokens counted toward the limit and in the re-tag's row of
   `/v1/brain/spend`, left out wherever the re-tag is. `POST
   /v1/brain/conflicts/{id}` with `{action: "rule", title, summary?}`
@@ -9720,7 +9771,7 @@ CREATE TABLE IF NOT EXISTS projects (
   added_at       INTEGER NOT NULL,             -- unix ms
   pinned         INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0,1)),
   sort           INTEGER NOT NULL DEFAULT 0,
-  defaults       TEXT    NOT NULL DEFAULT '{}', -- JSON: {agent?, model?, permission_mode?, system_prompt?, setup_command?}
+  defaults       TEXT    NOT NULL DEFAULT '{}', -- JSON: {agent?, model?, permission_mode?, system_prompt?, setup_command?, suggest_instruction_updates?}
   archived_at    INTEGER                       -- unix ms; NULL = listed
 );
 ```

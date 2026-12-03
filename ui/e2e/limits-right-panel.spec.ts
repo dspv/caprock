@@ -77,7 +77,7 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(own.locator('[data-plan-caption]')).toHaveText('of the 5-hour limit left')
   await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveAttribute('title', /38% used/)
   await expect(own.locator('[data-plan-battery] [data-plan-tick]')).toBeVisible()
-  await expect(own.locator('[data-plan-pace]')).toHaveText(/^Ahead: \d+% of the 5 hours is left, 62% of the limit$/)
+  await expect(own.locator('[data-plan-pace]')).toHaveText(/^On track: 38% used, \d+% of the 5 hours gone$/)
   await expect(own.locator('[data-plan-window="seven_day"]')).toContainText('79% left')
   await expect(own.locator('[data-plan-button]')).toBeVisible()
   const others = plan.locator('[data-plan-others]')

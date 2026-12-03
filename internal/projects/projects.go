@@ -90,6 +90,10 @@ type View struct {
 	// (CLAUDE.md, .claude/CLAUDE.md, AGENTS.md) at the root, then each
 	// member's as "<member>/<file>"; absent when there are none.
 	InstructionFiles []string `json:"instruction_files,omitempty"`
+	// InstructionsDraft is "drafting" while a draft of its instructions is
+	// written and "ready" while one waits for review (ADR-122); absent
+	// otherwise.
+	InstructionsDraft string `json:"instructions_draft,omitempty"`
 	// Removed is set on the frame sent when a project is taken off the list.
 	Removed bool `json:"removed,omitempty"`
 }
@@ -119,6 +123,9 @@ type Service struct {
 	CleanupMode func() string
 	Busy        func(ctx context.Context) BusyFunc
 	PRState     func(remoteURL, branch string) (state string, number int, head string)
+	// DraftState is a project's instructions draft state for its view
+	// (View.InstructionsDraft); nil leaves it out.
+	DraftState func(id int64) string
 
 	sem   chan struct{}
 	watch *watcher
@@ -507,6 +514,9 @@ func (s *Service) view(p store.Project, act projectActivity) View {
 	if v.Exists {
 		v.InstructionFiles = projectInstructionFiles(root, v.Repos)
 	}
+	if s.DraftState != nil {
+		v.InstructionsDraft = s.DraftState(p.ID)
+	}
 	if p.Kind != store.ProjectKindRepo {
 		return v
 	}
@@ -523,6 +533,10 @@ func (s *Service) view(p store.Project, act projectActivity) View {
 	}
 	return v
 }
+
+// Publish sends a project's current view as a frame: something outside the
+// service changed a part of it (its instructions draft).
+func (s *Service) Publish(id int64) { s.publish(id) }
 
 // publish sends a project's current view as a frame.
 func (s *Service) publish(id int64) {
@@ -1032,16 +1046,30 @@ type projectDefaults struct {
 	// SetupCommand runs in a fresh worktree's terminal before the agent
 	// starts there, e.g. `npm install` (ADR-050).
 	SetupCommand string `json:"setup_command,omitempty"`
+	// SuggestInstructionUpdates lets 2nd Brain suggest an update of
+	// SystemPrompt in the background, for review (ADR-122). Off when absent.
+	SuggestInstructionUpdates bool `json:"suggest_instruction_updates,omitempty"`
+}
+
+// InstructionsOf is defaults' system_prompt and suggest_instruction_updates;
+// zero when absent or unreadable.
+func InstructionsOf(defaults string) (text string, suggest bool) {
+	var d projectDefaults
+	if defaults == "" || json.Unmarshal([]byte(defaults), &d) != nil {
+		return "", false
+	}
+	return d.SystemPrompt, d.SuggestInstructionUpdates
 }
 
 // checkDefaults accepts {agent?, model?, permission_mode?, system_prompt?,
-// setup_command?} with string values, and returns it compacted.
+// setup_command?} with string values and suggest_instruction_updates? a
+// bool, and returns it compacted.
 func checkDefaults(raw json.RawMessage) (string, error) {
 	var d projectDefaults
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&d); err != nil {
-		return "", errors.New("defaults is {agent?, model?, permission_mode?, system_prompt?, setup_command?}, each a string")
+		return "", errors.New("defaults is {agent?, model?, permission_mode?, system_prompt?, setup_command?}, each a string, and suggest_instruction_updates?, a bool")
 	}
 	d.SetupCommand = strings.TrimSpace(d.SetupCommand)
 	if len(d.SetupCommand) > wtsetup.MaxCommand {

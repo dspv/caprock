@@ -2,7 +2,7 @@
  * Plan limits, the session's own subscription first and big (owner,
  * 2026-12-02, mockup B+C, translated: "is 53% left or used?"). Open: the big
  * percent LEFT of the tighter window, its ten segments with the time tick,
- * Ahead/Behind, the other window, tiles for the others. Folded: the name line
+ * On track / Using fast, the other window, tiles for the others. Folded: the name line
  * with *N% left · reset* and one thin bar. Every figure says "left"; "used"
  * is in the tooltip. `now` is injected: no wall clock.
  */
@@ -45,7 +45,7 @@ const others = () => document.querySelector<HTMLElement>('[data-plan-others]')
 const fiveReset = resetClock((NOW + 3600) * 1000, MS)
 
 describe('Plan limits open: the tighter window, big and LEFT', () => {
-  it('says the percent left, what it is of, and when it resets; "used" only in the tooltip', () => {
+  it('says the percent left, what it is of, and when it resets; "used" only in the tooltip and the pace line', () => {
     show({ plan: PLAN })
     const big = own().querySelector<HTMLElement>('[data-plan-big]')!
     expect(big.getAttribute('data-plan-big')).toBe('five_hour')
@@ -53,7 +53,10 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(big.textContent).toBe(`62%of the 5-hour limit leftresets ${fiveReset}`)
     expect(big.querySelector<HTMLElement>('[data-plan-left]')!.title).toBe('38% used, 62% left')
     expect(own().querySelector('[data-plan-line]')!.textContent).toBe('●Claude CodeUltra')
-    expect(section().textContent).not.toMatch(/\bused\b/)
+    // The pace line compares what is used with the time gone (owner,
+    // 2026-12-03); the big figures stay what is left.
+    const pace = own().querySelector('[data-plan-pace]')!.textContent!
+    expect(section().textContent!.replace(pace, '')).not.toMatch(/\bused\b/)
   })
 
   it('draws ten segments of what is left, the time tick at the window’s time left', () => {
@@ -67,28 +70,28 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(bat.title).toBe('38% used')
   })
 
-  it('says Ahead in green when no more of the limit is gone than of the time', () => {
+  it('says On track in green when no more of the limit is gone than of the time', () => {
     show()
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
     expect(p.getAttribute('data-plan-pace')).toBe('ahead')
-    expect(p.textContent).toBe('Ahead: 20% of the 5 hours is left, 62% of the limit')
+    expect(p.textContent).toBe('On track: 38% used, 80% of the 5 hours gone')
     expect(p.className).toMatch(/text-ok/)
     expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-fg\b/)
   })
 
-  it('says Behind in amber, and turns the big figure and the segments amber', () => {
+  it('says Using fast in amber, and turns the big figure and the segments amber', () => {
     // 70% left of the week, with 6 of 7 days still to run: 86% of the time.
     const rows = planRows([sub('default', 3, [win('seven_day', 30, 6 * 86400)])], { agent: 'claude' }, NOW)
     show({}, rows)
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
-    expect(p.textContent).toBe('Behind: 86% of the week is left, 70% of the limit')
+    expect(p.textContent).toBe('Using fast: 30% used, 14% of the week gone')
     expect(p.className).toMatch(/text-warn/)
     expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-warn/)
     expect(own().querySelector('[data-plan-battery]')!.getAttribute('data-tone')).toBe('warn')
     expect(own().querySelector('[data-plan-caption]')!.textContent).toBe('of the weekly limit left')
   })
 
-  it('draws no tick and no Ahead/Behind line when the reset time is unknown', () => {
+  it('draws no tick and no pace line when the reset time is unknown', () => {
     const rows = planRows([sub('default', 3, [win('five_hour', 40, 0), win('seven_day', 10, 0)])], { agent: 'claude' }, NOW)
     show({}, rows)
     expect(own().querySelector('[data-plan-left]')!.textContent).toBe('60%')

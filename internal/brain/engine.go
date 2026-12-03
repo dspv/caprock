@@ -87,7 +87,11 @@ type Engine struct {
 	HandoffOn func() bool
 	// RecallOn reports whether prompts bring matching memories (ADR-111).
 	RecallOn func() bool
-	Runner   Runner
+	// DecisionKept is told, after a read kept at least one decision, the
+	// folder of the session it read, so the project's instructions can be
+	// suggested an update (ADR-122). It must not block. Nil: nobody listens.
+	DecisionKept func(cwd string)
+	Runner       Runner
 
 	mu      sync.Mutex
 	running bool
@@ -709,6 +713,14 @@ func (e *Engine) ask(ctx context.Context, c store.BrainCandidate, in Input, run 
 	// After the memories, so a screen that waits for the read's end has
 	// every one of them by then.
 	e.publishDone(r, runID, len(added))
+	if e.DecisionKept != nil && c.Cwd != "" {
+		for _, n := range added {
+			if n.Kind == store.BrainDecision {
+				e.DecisionKept(c.Cwd)
+				break
+			}
+		}
+	}
 	return nil
 }
 
