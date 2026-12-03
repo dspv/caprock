@@ -506,9 +506,17 @@ jobs:
   # (.goreleaser.yaml, make_latest: false). Runs when an app job failed too:
   # whatever was attached gets its copy, and the script refuses to mark Latest
   # with a file missing, so the previous release's links keep working.
+  #
+  # Except when the macOS build was cancelled: that is GitHub never giving it
+  # a runner ("not acquired by Runner of type hosted even after multiple
+  # attempts", v0.214.0's first attempt, after 16 minutes queued), not a
+  # failed build. Then this job is skipped rather than failed, so the macOS
+  # build is the run's only job that did not pass, and rerun-no-runner.yml
+  # re-runs it with its dependants (this job included) once the run ends: a
+  # queue wait delays the release, it does not leave it without its .dmg.
   app-latest:
-    needs: [goreleaser, app-macos, app-other]
-    if: ${{ !cancelled() && needs.goreleaser.result == 'success' }}
+    needs: [goreleaser, app-macos-build, app-macos, app-other]
+    if: ${{ !cancelled() && needs.goreleaser.result == 'success' && needs.app-macos-build.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

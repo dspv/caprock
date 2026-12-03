@@ -13,11 +13,20 @@ name: rerun no runner
 # (run_attempt 1 and 2). The daemon's opt-in auto-rerun (internal/github/
 # autorerun.go) does the same once per run, but only while the owner's
 # Caprock is awake and the switch is on; this one runs on GitHub's side.
+#
+# The same for a `release` run (a tag push): its macOS app build is the one
+# job a release waits on GitHub's scarce macOS runners for. On 2026-12-03
+# v0.214.0's sat queued 16 minutes and GitHub cancelled it ("not acquired by
+# Runner of type hosted even after multiple attempts"; zero steps, no runner,
+# not our timeout or concurrency). release.yml then skips app-latest, so the
+# build is the only job that did not pass, and re-running the failed jobs
+# here re-runs it and the jobs after it that attach the .dmg and mark Latest.
+# No `branches` filter: a release run's branch is its tag; the job's `if`
+# picks master's ci runs and tag-pushed release runs.
 on:
   workflow_run:
-    workflows: [ci]
+    workflows: [ci, release]
     types: [completed]
-    branches: [master]
 
 permissions:
   contents: read
@@ -25,12 +34,16 @@ permissions:
 jobs:
   rerun:
     name: re-run jobs GitHub never ran
-    # master's own runs only: push, nightly and by hand. A pull request from
-    # a fork's branch named master is not ours to re-run.
+    # ci: master's own runs only, push, nightly and by hand; a pull request,
+    # even from a fork's branch named master, is not ours to re-run. release:
+    # a tag push in this repository.
     if: >-
       github.event.workflow_run.conclusion != 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
+      ((github.event.workflow_run.name == 'ci' &&
+        github.event.workflow_run.head_branch == 'master' &&
+        contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)) ||
+       (github.event.workflow_run.name == 'release' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     permissions:
       actions: write

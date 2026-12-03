@@ -15,6 +15,13 @@ repos/dspv/caprock/actions/runs/{id}/attempts/1/jobs?per_page=100`, saved on
 - windows-no-runner.json: macos-no-runner.json with the cancelled job renamed
   `go test rest (windows-latest)` and labelled `windows-latest` (made with jq;
   GitHub has not starved a Windows job in the period recorded).
+- release-as-run.json: release.yml's run 47212380272 (v0.214.0), saved on
+  2026-12-03: `app build (macos-latest)` cancelled with zero steps after 16
+  minutes queued, and `app-latest` failed after it because the .dmg was
+  missing.
+- release-macos-no-runner.json: release-as-run.json with `app-latest`
+  skipped, as release.yml's `if` now makes it when the macOS build was
+  cancelled (made with jq).
 """
 
 import os
@@ -81,6 +88,20 @@ class RerunNoRunnerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertDecision(out, "keep")
         self.assertIn("go test rest (windows-latest) (cancelled, 0 steps, not macOS)", out)
+
+    def test_a_release_whose_macos_build_got_no_runner_is_rerun(self):
+        code, out = decide("release-macos-no-runner.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "rerun")
+        self.assertIn("app build (macos-latest) (cancelled, 0 steps, waited 988s)", out)
+
+    def test_a_release_with_app_latest_failed_stays_red(self):
+        # Why release.yml skips app-latest after a cancelled macOS build:
+        # failed, it was a real failure and nothing was re-run (v0.214.0).
+        code, out = decide("release-as-run.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("app-latest (failure, 5 steps, not macOS)", out)
 
     def test_a_short_wait_is_someone_cancelling(self):
         code, out = decide("macos-no-runner.json", 1, RERUN_MIN_WAIT=3600)
