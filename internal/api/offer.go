@@ -57,6 +57,12 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 			"q1": set("coding", "chat", "search", "trying"),
 			"q2": set("mac-16", "mac-24-64", "mac-96", "pc-nvidia", "other"),
 		},
+		// Asked only where two or more people commit to the listed
+		// repositories: what the team needs, and how many of them run agents.
+		"team-needs": {
+			"q1": set("cost-shipped", "budgets-rules", "shared-memory", "other"),
+			"q2": set("2-5", "6-20", "21-50", "over-50"),
+		},
 	}
 }()
 

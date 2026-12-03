@@ -9,6 +9,9 @@
  * the single offer slot (lib/nudges.ts) and never shows on a paired phone,
  * which may not send it. Which offer, and whether today, is lib/offer.ts.
  *
+ * The question for teams is asked only where the team signal holds (GET
+ * /v1/team-signal, counts only, read from git on this machine).
+ *
  * A survey card is the headline, one line, two one-click questions and an
  * optional email. Send is the only thing that sends anything, and the line
  * under it says what and where. "Not interested" and × send nothing; every
@@ -18,7 +21,7 @@ import { useEffect, useState } from 'react'
 import { api, errText, isPairedDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { usePromptStore } from '@/lib/prompts'
-import { useNudgeSlot } from '@/lib/nudges'
+import { teamEligible, useNudgeSlot } from '@/lib/nudges'
 import {
   forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
   useKeyboardQuiet, type Offer, type OfferQuestion,
@@ -39,6 +42,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
 }) {
   const forced = forcedOffer()
   const hist = useApi(() => api.history('all'), [], { live: false, intervalMs: 600_000, share: 'history:all' })
+  const sig = useApi(() => api.teamSignal(), [], { live: false, intervalMs: 3_600_000 })
   usePromptStore() // re-render when any mark changes, here or from the daemon
   const quiet = useKeyboardQuiet(forced ? 0 : quietMs)
   const [sent, setSent] = useState(false)
@@ -50,7 +54,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
-  const today = !isPairedDevice() && quiet && !busy ? offerForToday(hist.data?.totals, now) : null
+  // Not before the team signal has answered: the question for teams is tried
+  // first, and a card picked a moment early would take its day.
+  const today = !isPairedDevice() && quiet && !busy && !sig.loading
+    ? offerForToday(hist.data?.totals, now, Math.random, teamEligible(sig.data)) : null
   const offer = forced ?? held ?? today
   const mine = useNudgeSlot('offer', !!offer)
 
@@ -108,7 +115,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
               <Choice key={q.key} q={q} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
             ))}
             <label className="of-row">
-              <span className="of-q">{EMAIL_LABEL}</span>
+              <span className="of-q">{offer.emailLabel ?? EMAIL_LABEL}</span>
               <input
                 type="email"
                 className="of-email"
