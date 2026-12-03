@@ -1985,7 +1985,10 @@ Code: `internal/agents/exitreport.go`, `internal/api/agentexit.go`,
 - **`GET /v1/agents/{id}/exit`** → `{session_id, agent?, binary?, code, early, unexpected?, stopped?, ran_ms,
   tail, at, retry?}` (`unexpected` and `stopped` only when true); **409** while the session runs — also when
   the store holds the exit of an earlier run under the same id (a resume), which
-  is not how this run ended — **404** when no exit is recorded. `retry` is the request that started it, as `POST /v1/agents` takes
+  is not how this run ended — **404** when no exit is recorded; with `?quiet=1`
+  both are **204** with no body (the app's watch of ended tabs, which may ask
+  about a session already running again, and a refused request is a console
+  error). `retry` is the request that started it, as `POST /v1/agents` takes
   it — the folder it ran in, a worktree already made not made again, nothing
   the daemon fills in (keys, configuration directories) — present only while
   this daemon remembers the exit. A controller may read it (it may start the

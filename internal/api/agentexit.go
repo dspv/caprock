@@ -29,7 +29,10 @@ func (s *Server) exitOf(id string) (agents.ExitReport, bool) {
 // handleAgentExit is GET /v1/agents/{id}/exit: how an owned session's
 // program ended, for the tab of one that exited at once. 409 while it is
 // still running, 404 when no exit was recorded (it was never Caprock's, or
-// it ended before this was kept). Contract: .ai/03-contracts.md.
+// it ended before this was kept). With ?quiet=1 both are 204 instead: the
+// app's watch of ended tabs asks for sessions that may already run again (a
+// Restart here), and a refused request is an error in the browser console.
+// Contract: .ai/03-contracts.md.
 func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAgents(w) {
 		return
@@ -39,6 +42,10 @@ func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 	// is this process's, even in the moment before the manager lets go of
 	// it — when the pane, told of the exit, asks.
 	rep, ok := s.exitOf(id)
+	if !ok && r.URL.Query().Get("quiet") == "1" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if !ok && s.d.Agents.Holds(id) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "the session is still running"})
 		return

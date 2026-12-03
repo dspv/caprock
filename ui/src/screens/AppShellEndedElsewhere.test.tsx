@@ -60,6 +60,7 @@ vi.mock('@/lib/api', async (orig) => {
       subagents: async () => ({ working: [], finished: 0 }),
       recentMainEvents: async () => [],
       agentExit: async () => { if (!h.exit) throw new Error('404'); return h.exit },
+      agentExitQuiet: async () => h.exit ?? null,
     },
   }
 })

@@ -157,6 +157,23 @@ func TestAgentExitWhileRunningIs409(t *testing.T) {
 	}
 }
 
+// The ended-tabs watch asks quietly: no report is 204, never 409 or 404,
+// which the browser logs as errors.
+func TestAgentExitQuietIs204WithoutAReport(t *testing.T) {
+	ag, srv := exitServer(t, map[string]agents.ExitReport{"s1": {SessionID: "s1", Code: 0}})
+	ag.held = map[string]bool{"s2": true}
+	for id, want := range map[string]int{"s1": http.StatusOK, "s2": http.StatusNoContent, "s3": http.StatusNoContent} {
+		resp, err := srv.Client().Get(srv.URL + "/v1/agents/" + id + "/exit?quiet=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("%s: got %d, want %d", id, resp.StatusCode, want)
+		}
+	}
+}
+
 // A session nobody asked to end says so (owner, 2026-11-20): the tab that
 // falls back to a shell reads `unexpected` and offers Resume. A clean exit
 // leaves the field out.

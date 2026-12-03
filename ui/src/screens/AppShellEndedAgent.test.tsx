@@ -61,6 +61,7 @@ vi.mock('@/lib/api', async (orig) => {
       subagents: async () => ({ working: [], finished: 0 }),
       recentMainEvents: async () => [],
       agentExit: async () => { h.asked++; if (!h.exit) throw new Error('404'); return h.exit },
+      agentExitQuiet: async () => { h.asked++; return h.exit ?? null },
       session: async (id: string) => ({ ...sess({ session_id: id, title: 'Ops scripts', status: 'ended' }), resume: { ok: true, permission_mode: 'auto' } }),
       spawn: async (req: SpawnRequest) => { h.spawned.push(req); return { session_id: req.resume ?? 'new' } },
       signal: async (id: string, action: string) => { h.signals.push([id, action]) },

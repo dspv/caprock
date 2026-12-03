@@ -3457,6 +3457,13 @@ export const api = {
   spawn: (req: SpawnRequest) => post<SpawnResult>('/v1/agents', req),
   /** How an owned session's program ended (GET /v1/agents/{id}/exit): the tab of one that exited at once shows it. */
   agentExit: (id: string) => get<AgentExit>(`/v1/agents/${encodeURIComponent(id)}/exit`),
+  /** The same, asked quietly: null while it runs or when none is recorded (204), never a refused request in the console. */
+  agentExitQuiet: async (id: string): Promise<AgentExit | null> => {
+    const res = await fetch(`/v1/agents/${encodeURIComponent(id)}/exit?quiet=1`, { headers: withDevice({ Accept: 'application/json' }) })
+    if (res.status === 204) return null
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`)
+    return (await res.json()) as AgentExit
+  },
   /** Who macOS asks about for this session, as System Settings lists it (macOS daemons only; ADR-106). */
   sessionPrivacy: (id: string) => get<SessionPrivacy>(`/v1/sessions/${encodeURIComponent(id)}/privacy`),
   /** Opens System Settings' privacy pane on this Mac and shows the program in Finder, on the user's click (ADR-106). */

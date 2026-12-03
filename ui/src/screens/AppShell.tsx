@@ -1456,7 +1456,7 @@ export function AppShell() {
       const s = sessionsById.get(id)
       if (isQuickChat(s) || startedChat(id)) { setEndedChats((cur) => (cur.has(id) ? cur : new Set(cur).add(id))); continue }
       if (s?.kind === 'shell') { dispatch({ type: 'drop-session', sessionId: id }); continue }
-      void api.agentExit(id).catch(() => null).then((rep) => {
+      void api.agentExitQuiet(id).catch(() => null).then((rep) => {
         // The pane heard the exit meanwhile and settles it itself.
         if (settlingRef.current.has(id)) return
         switch (endedTabAction(rep)) {
