@@ -13,8 +13,10 @@ Settings → *Use on your phone* (`IPHONE_APP_URL` in
 
 **Never build this on the owner's Mac.** The Simulator build runs on GitHub's
 macOS runners (`.github/workflows/ios.yml`) on every push to `master` or a
-`feat/ios-*` branch, and every pull request, that touches this folder,
-`ui/src/remote/`, `ui/src/native/` or the UI's package files.
+`feat/ios-*` branch that touches this folder, `ui/src/remote/`,
+`ui/src/native/` or the UI's package files, and on every pull request that
+touches this folder, `ui/package.json` or `ui/public-remote/` (a pull request
+that changes only the phone page's code is built on Linux by `ci.yml`).
 
 ## Layout
 

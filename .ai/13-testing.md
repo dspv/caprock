@@ -363,12 +363,15 @@ tests that pass by skipping the interesting case.
 | Performance budgets        | `bench/run-macos.sh` (per OS)  | By hand, on a quiet machine; WP-16 |
 
 "CI on 3 OSes" means Ubuntu and Windows on every pull request that touches
-code, and macOS on a push to `master`, the nightly run, a run by hand, and a
-pull request that touches what a Mac builds or runs differently (the list is
-in [10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)). A
-macOS job GitHub never gave a runner fails nothing: `ci verdict`, the run's
-one pass/fail check, excuses it with a warning, and master's next run
-covers it.
+code and the nightly run, and macOS on a push to `master`, the nightly run, a
+run by hand, and a pull request that touches what a Mac builds or runs
+differently (the list is in
+[10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)); a pull
+request that skips macOS still vets every package for darwin on Linux. A
+push to `master` runs the macOS legs and the cache writers only: the pull
+request already ran Ubuntu and Windows on the same tree. A macOS job GitHub
+never gave a runner fails nothing: `ci verdict`, the run's one pass/fail
+check, excuses it with a warning, and master's next run covers it.
 
 In CI a failed e2e test is retried once; locally (`make e2e`) never. A test
 that passed only on its retry is flaky: `ui/e2e/flaky-reporter.ts` lists it
