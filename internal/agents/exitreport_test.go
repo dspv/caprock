@@ -191,7 +191,7 @@ func TestASignalledSessionEndedUnexpectedly(t *testing.T) {
 	f.session.finish(-1)
 	waitExit(t, a)
 	rep, ok := m.Exit(a.SessionID)
-	if !ok || !rep.Unexpected || rep.Early || rep.Code != -1 {
+	if !ok || !rep.Unexpected || rep.Early || rep.Stopped || rep.Code != -1 {
 		t.Fatalf("report %+v %v", rep, ok)
 	}
 	if stored, ok, err := store.GetExit(context.Background(), st.DB(), a.SessionID); err != nil || !ok || !stored.Unexpected {
@@ -224,7 +224,7 @@ func TestASignalledSessionEndedUnexpectedly(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitExit(t, b)
-	if rep, ok := m2.Exit(b.SessionID); !ok || rep.Unexpected {
+	if rep, ok := m2.Exit(b.SessionID); !ok || rep.Unexpected || !rep.Stopped {
 		t.Fatalf("ended by Caprock: %+v %v", rep, ok)
 	}
 
@@ -234,7 +234,7 @@ func TestASignalledSessionEndedUnexpectedly(t *testing.T) {
 	c.StartedAt = time.Now().Add(-time.Minute)
 	f3.session.finish(0)
 	waitExit(t, c)
-	if rep, ok := m3.Exit(c.SessionID); !ok || rep.Unexpected {
+	if rep, ok := m3.Exit(c.SessionID); !ok || rep.Unexpected || rep.Stopped {
 		t.Fatalf("exit 0: %+v %v", rep, ok)
 	}
 }

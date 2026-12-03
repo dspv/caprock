@@ -256,6 +256,10 @@ func (h *wsHub) serveTermV2(s *Server, src termV2Source, w http.ResponseWriter, 
 				// Ended on its own — a signal, a crash (ADR-100): the tab
 				// says so over the shell that takes its place, with Resume.
 				exit["unexpected"] = 1
+			} else if ok && rep.Stopped {
+				// Ended on purpose — here, on a phone, in another window:
+				// the tab closes, as the one that ended it did.
+				exit["stopped"] = 1
 			}
 			_ = t.text(map[string]map[string]int{"exit": exit})
 			_ = c.Close(websocket.StatusNormalClosure, "session ended")

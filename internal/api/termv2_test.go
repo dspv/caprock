@@ -644,38 +644,54 @@ func TestTermV2ReattachWhileTheOldSocketIsHalfOpen(t *testing.T) {
 	}
 }
 
-// unexpectedAgents is v2Agents whose session ended on its own (ADR-100).
-type unexpectedAgents struct{ *v2Agents }
+// reportAgents is v2Agents whose session ended as rep says.
+type reportAgents struct {
+	*v2Agents
+	rep agents.ExitReport
+}
 
-func (unexpectedAgents) Exit(id string) (agents.ExitReport, bool) {
-	return agents.ExitReport{SessionID: id, Code: -1, Unexpected: true}, true
+func (a reportAgents) Exit(id string) (agents.ExitReport, bool) {
+	r := a.rep
+	r.SessionID = id
+	return r, true
 }
 
 // A session that ended on its own says so in its exit frame, so the app asks
 // for the report only then: asked on every exit, a session with none
-// recorded was a 404 in the browser's console.
-func TestTermV2ExitSaysAnUnexpectedEnd(t *testing.T) {
-	ft := newFakeTerm(1 << 10)
-	e := newEnv(t)
-	ag := &v2Agents{fakeAgents: &fakeAgents{avail: true, snapshot: []byte("V1SNAP"), termCh: make(chan []byte, 4)}, term: ft}
-	e.srv.Config.Handler = New(Deps{Store: e.st, Version: "t", Token: "tok", Now: func() time.Time { return e.now }, Agents: unexpectedAgents{ag}})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	c := dialV2(ctx, t, e.srv, "")
-	mustHello(ctx, t, c)
-	mustFrame(ctx, t, c)
-	ft.code = -1
-	close(ft.done)
-	for {
-		f, err := readFrame(ctx, c)
-		if err != nil {
-			t.Fatalf("closed without an exit frame: %v", err)
-		}
-		if raw, ok := f.text["exit"]; ok {
-			if string(raw) != `{"code":-1,"unexpected":1}` {
-				t.Fatalf("exit = %s", raw)
+// recorded was a 404 in the browser's console. One somebody ended on
+// purpose — End on a phone (owner, 2026-12-03) — says stopped, and its tab
+// closes in every window.
+func TestTermV2ExitSaysHowItEnded(t *testing.T) {
+	for _, c := range []struct {
+		rep  agents.ExitReport
+		want string
+	}{
+		{agents.ExitReport{Code: -1, Unexpected: true}, `{"code":-1,"unexpected":1}`},
+		{agents.ExitReport{Code: -1, Stopped: true}, `{"code":-1,"stopped":1}`},
+		{agents.ExitReport{Code: 0}, `{"code":0}`},
+	} {
+		ft := newFakeTerm(1 << 10)
+		e := newEnv(t)
+		ag := &v2Agents{fakeAgents: &fakeAgents{avail: true, snapshot: []byte("V1SNAP"), termCh: make(chan []byte, 4)}, term: ft}
+		e.srv.Config.Handler = New(Deps{Store: e.st, Version: "t", Token: "tok", Now: func() time.Time { return e.now }, Agents: reportAgents{ag, c.rep}})
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		conn := dialV2(ctx, t, e.srv, "")
+		mustHello(ctx, t, conn)
+		mustFrame(ctx, t, conn)
+		ft.code = c.rep.Code
+		close(ft.done)
+		for {
+			f, err := readFrame(ctx, conn)
+			if err != nil {
+				t.Fatalf("%s: closed without an exit frame: %v", c.want, err)
 			}
-			return
+			if raw, ok := f.text["exit"]; ok {
+				if string(raw) != c.want {
+					t.Fatalf("exit = %s, want %s", raw, c.want)
+				}
+				break
+			}
 		}
+		cancel()
 	}
 }

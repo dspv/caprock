@@ -1079,8 +1079,8 @@ describe('the new shell hint', () => {
 })
 
 describe('a program that exited at once', () => {
-  type Exiting = { callbacks: { exit: (code: number, early?: boolean) => void } }
-  const exitWith = (code: number, early: boolean) => act(() => { (h.clients[0] as unknown as Exiting).callbacks.exit(code, early) })
+  type Exiting = { callbacks: { exit: (code: number, early?: boolean, unexpected?: boolean, stopped?: boolean) => void } }
+  const exitWith = (code: number, early: boolean, stopped?: boolean) => act(() => { (h.clients[0] as unknown as Exiting).callbacks.exit(code, early, undefined, stopped) })
 
   it('says so in the pane, with Close, instead of becoming a shell', () => {
     const onExit = vi.fn()
@@ -1099,8 +1099,17 @@ describe('a program that exited at once', () => {
     const onExit = vi.fn()
     render(<TerminalPane sessionId="s" active onExit={onExit} onEarlyExit={() => {}} />)
     exitWith(0, false)
-    expect(onExit).toHaveBeenCalledWith(0, undefined)
+    expect(onExit).toHaveBeenCalledWith(0, undefined, undefined)
     expect(document.querySelector('[data-early-exit]')).toBeNull()
+  })
+
+  // Ended on purpose elsewhere (End on a phone; owner, 2026-12-03): the
+  // workspace is told so, and closes the tab instead of making it a shell.
+  it('a stopped exit tells the workspace it was stopped', () => {
+    const onExit = vi.fn()
+    render(<TerminalPane sessionId="s" active onExit={onExit} onEarlyExit={() => {}} />)
+    exitWith(0, false, true)
+    expect(onExit).toHaveBeenCalledWith(0, undefined, true)
   })
 
   // Resume on an ended agent's shell swaps the pane's session in place

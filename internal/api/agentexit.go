@@ -51,14 +51,15 @@ func (s *Server) handleAgentExit(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveEarlyExit answers a v2 terminal socket for a session whose program
-// exited at once, before any terminal reached it, or that Caprock ended to
-// free memory: the exit frame, with early or freed, then a normal close.
-// Before, the socket was refused (409) and the tab read "Connecting to the
-// session… Can't connect · next try in 5 s" over a process that was long
-// gone. It reports whether it answered.
+// exited at once, before any terminal reached it, that Caprock ended to
+// free memory, or that somebody ended on purpose while this tab was out of
+// sight (End on a phone, say): the exit frame, with early, freed or
+// stopped, then a normal close. Before, the socket was refused (409) and
+// the tab read "Connecting to the session… Can't connect · next try in 5 s"
+// over a process that was long gone. It reports whether it answered.
 func (h *wsHub) serveEarlyExit(s *Server, w http.ResponseWriter, r *http.Request, id string) bool {
 	rep, ok := s.exitOf(id)
-	if !ok || (!rep.Early && !rep.Freed) {
+	if !ok || (!rep.Early && !rep.Freed && !rep.Stopped) {
 		return false
 	}
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.origins(), Subprotocols: []string{TermV2Protocol}})
@@ -69,10 +70,13 @@ func (h *wsHub) serveEarlyExit(s *Server, w http.ResponseWriter, r *http.Request
 	defer func() { _ = c.CloseNow() }()
 	t := &termConn{c: c, ctx: r.Context()}
 	exit := map[string]int{"code": rep.Code}
-	if rep.Early {
+	switch {
+	case rep.Early:
 		exit["early"] = 1
-	} else {
+	case rep.Freed:
 		exit["freed"] = 1
+	default:
+		exit["stopped"] = 1
 	}
 	_ = t.text(map[string]map[string]int{"exit": exit})
 	_ = c.Close(websocket.StatusNormalClosure, "session ended")

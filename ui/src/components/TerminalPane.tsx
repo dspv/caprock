@@ -288,9 +288,11 @@ export function TerminalPane({
   /**
    * The session's program exited (`/exit`, a crash, `exit` in a shell). The
    * tab is the user's place to work, not a record of a dead process, so the
-   * workspace puts a shell in the same folder here.
+   * workspace puts a shell in the same folder here. `stopped`: somebody
+   * ended it on purpose (End on a phone, in another window), and the tab
+   * closes as the one that ended it did.
    */
-  onExit?: (code: number, unexpected?: boolean) => void
+  onExit?:(code: number, unexpected?: boolean, stopped?: boolean) => void
   /**
    * The daemon no longer holds the session — its process is gone, say with
    * a restart of the background service — and the terminal has stopped
@@ -661,9 +663,9 @@ export function TerminalPane({
         },
         // An exit at once is said in the pane, not turned into a shell: the
         // program never really started, and what it printed is the reason.
-        exit: (code, isEarly, unexpected) => {
+        exit: (code, isEarly, unexpected, stopped) => {
           if (shownRef.current !== sessionId) return
-          if (isEarly) setEarly(code); else onExitRef.current?.(code, unexpected)
+          if (isEarly) setEarly(code); else onExitRef.current?.(code, unexpected, stopped)
         },
         gone: () => { if (shownRef.current === sessionId) onGoneRef.current?.() },
       },

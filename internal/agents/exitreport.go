@@ -46,8 +46,15 @@ type ExitReport struct {
 	Freed bool `json:"freed,omitempty"`
 	// Unexpected: nobody asked it to end (Unexpected). The tab that falls
 	// back to a shell says so, with Resume, and Recently closed lists it.
-	Unexpected bool  `json:"unexpected,omitempty"`
-	RanMs      int64 `json:"ran_ms"`
+	Unexpected bool `json:"unexpected,omitempty"`
+	// Stopped: somebody ended it on purpose — End (a closed tab, End on a
+	// phone or a Home row) or a stop or kill signal — not a restart, a
+	// shutdown or freeing memory. A tab still showing it in another window
+	// closes, as the one that ended it did, instead of reconnecting to a
+	// process that is gone. Kept in memory only: after a restart of the
+	// background service it is not known.
+	Stopped bool  `json:"stopped,omitempty"`
+	RanMs   int64 `json:"ran_ms"`
 	// Tail is the end of what it printed, as plain text: the screen it left,
 	// ANSI and blank lines stripped, at most exitTailLines lines.
 	Tail string `json:"tail"`
@@ -120,6 +127,7 @@ func (m *Manager) recordExit(a *Agent, code int, at time.Time) ExitReport {
 		Early:      early,
 		Freed:      a.freed.Load(),
 		Unexpected: a.Kind != KindShell && Unexpected(code, stopped, early),
+		Stopped:    a.endAsked.Load() && !a.freed.Load() && !m.Restarting(a.SessionID),
 		Tail:       screenTail(a.ring.snapshot(), cols),
 		Retry:      a.retry, Binary: a.argv0,
 	}
