@@ -701,9 +701,9 @@ function Actions({ p, kit, connected, onConnect }: { p: SessionPRLive; kit: Kit;
     <div data-prs-actions className="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
       {c ? (
         <>
-          <span data-prs-confirm className="min-w-0 truncate text-fg">{kit.confirmText(p, c.kind)}</span>
           <button type="button" autoFocus onClick={() => void kit.force(p, c.kind)} className="shrink-0 rounded-[6px] border border-accent/60 bg-accent/10 px-2.5 py-1 font-medium text-accent hover:bg-accent/20">Confirm</button>
           <button type="button" onClick={() => kit.setConfirm(undefined)} title={`Cancel (${keys('Esc')})`} className="shrink-0 rounded-[6px] px-2 py-1 text-fg-muted hover:bg-[var(--app-row-hover)]">Cancel</button>
+          <span data-prs-confirm className="min-w-0 truncate text-fg">{kit.confirmText(p, c.kind)}</span>
         </>
       ) : kinds.map((k) => {
         const no = kit.forceWhy(p, k)

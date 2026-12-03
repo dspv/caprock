@@ -785,10 +785,10 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
     return (
       <span data-cockpit-ci-fold-confirm className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]">
         <span className="text-fg" title={kit.confirmText(p, kind)}>{kind === 'ci' ? 'Fix CI?' : 'Re-run?'}</span>
-        <button type="button" data-cockpit-ci-fold-confirm-yes autoFocus onClick={() => void kit.force(p, kind)}
-          className="rounded-[4px] border border-accent/60 bg-accent/10 px-1 font-medium text-accent hover:bg-accent/20">Confirm</button>
         <button type="button" onClick={() => kit.setConfirm(undefined)} onKeyDown={(e) => { if (e.key === 'Escape') kit.setConfirm(undefined) }} title={`Cancel (${keys('Esc')})`}
           className="rounded-[4px] px-1 text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg">Cancel</button>
+        <button type="button" data-cockpit-ci-fold-confirm-yes autoFocus onClick={() => void kit.force(p, kind)}
+          className="rounded-[4px] border border-accent/60 bg-accent/10 px-1 font-medium text-accent hover:bg-accent/20">Confirm</button>
       </span>
     )
   }
@@ -834,13 +834,15 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
   if (c) {
     return (
       // One line at the cockpit's width (owner, 2026-11-20): the question in
-      // a few words, the whole sentence on hover.
-      <span data-cockpit-ci-confirm className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 whitespace-nowrap text-[11px]">
+      // a few words, the whole sentence on hover. Confirm last, at the line's
+      // end where the button was, so it does not move under the pointer
+      // (owner, 2026-12-03); the question takes the room before it.
+      <span data-cockpit-ci-confirm className="ml-auto flex min-w-0 max-w-full flex-nowrap items-center gap-1.5 whitespace-nowrap text-[11px]">
         <AskText data-cockpit-ci-confirm-text ask={kit.confirmAsk(p, c.kind)} title={kit.confirmText(p, c.kind)} />
-        <button type="button" data-cockpit-ci-confirm-yes autoFocus onClick={() => void kit.force(p, c.kind)}
-          className="shrink-0 rounded-[4px] border border-accent/60 bg-accent/10 px-1.5 font-medium text-accent hover:bg-accent/20">Confirm</button>
         <button type="button" onClick={() => kit.setConfirm(undefined)} onKeyDown={(e) => { if (e.key === 'Escape') kit.setConfirm(undefined) }} title={`Cancel (${keys('Esc')})`}
           className="shrink-0 rounded-[4px] px-1 text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg">Cancel</button>
+        <button type="button" data-cockpit-ci-confirm-yes autoFocus onClick={() => void kit.force(p, c.kind)}
+          className="shrink-0 rounded-[4px] border border-accent/60 bg-accent/10 px-1.5 font-medium text-accent hover:bg-accent/20">Confirm</button>
       </span>
     )
   }

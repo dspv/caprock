@@ -88,7 +88,7 @@ describe('the action beside master failed', () => {
     fireEvent.click(fix)
     // The question names the session, on its own line; the squares stay.
     const ask = document.querySelector('[data-release-main-line] [data-release-main-confirm="fix"]')!
-    expect(ask).toHaveTextContent(/^Ask caprock to fix master’s CI\?ConfirmCancel$/)
+    expect(ask).toHaveTextContent(/^Ask caprock to fix master’s CI\?CancelConfirm$/)
     expect(ask.querySelector('[data-ask-name]')).toHaveTextContent('caprock')
     expect(words().querySelector('[data-check-squares]')).not.toBeNull()
     await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
@@ -163,12 +163,12 @@ describe('the action beside master failed', () => {
     expect(fix.previousElementSibling).toHaveAttribute('data-checks-count')
     fireEvent.click(fix)
     const ask = document.querySelector('[data-release-main-line] [data-release-main-confirm="fix"]')!
-    expect(ask).toHaveTextContent(/^New agent to fix master’s CI\?ConfirmCancel$/)
+    expect(ask).toHaveTextContent(/^New agent to fix master’s CI\?CancelConfirm$/)
     // Asking, the question has its own line: the squares and the count stay.
     expect(words().querySelector('[data-check-squares]')).not.toBeNull()
     expect(words().querySelector('[data-checks-count]')).not.toBeNull()
     // Escape on Cancel cancels; nothing was started.
-    fireEvent.keyDown(ask.querySelectorAll('button')[1]!, { key: 'Escape' })
+    fireEvent.keyDown(ask.querySelectorAll('button')[0]!, { key: 'Escape' })
     expect(document.querySelector('[data-release-main-confirm]')).toBeNull()
     expect(onStartAgent).not.toHaveBeenCalled()
     fireEvent.click(action()!)
@@ -214,7 +214,7 @@ describe('the action beside master failed', () => {
     expect(rerun).toHaveClass('text-norunner')
     expect(rerun.getAttribute('title')).toMatch(/GitHub did not give this job a machine.*go \(macos-latest\)/s)
     fireEvent.click(rerun)
-    expect(document.querySelector('[data-release-main-line] [data-release-main-confirm="rerun"]')).toHaveTextContent(/^Re-run\?ConfirmCancel$/)
+    expect(document.querySelector('[data-release-main-line] [data-release-main-confirm="rerun"]')).toHaveTextContent(/^Re-run\?CancelConfirm$/)
     await act(async () => { fireEvent.click(document.querySelector('[data-release-main-confirm-yes]')!) })
     await waitFor(() => expect(document.querySelector('[data-release-main-progress="rerun"]')).toHaveTextContent(/^re-running…$/))
     const post = asked.find((a) => a.url.endsWith('/v1/sessions/s1/ci/main/rerun'))!
