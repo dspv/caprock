@@ -1,9 +1,14 @@
 /**
- * The offer survey: demand tests for features that may be built (ADR-062).
+ * The offer survey: demand tests for features that may be built, and one
+ * question for people who work in a team (ADR-062).
  *
  * Caprock cannot see its users, so it talks to them inside the product.
  * Each offer has its own copy and show rule:
  *
+ *  - `team-needs` asks what a team would need from Caprock, once, and only
+ *    where two or more people commit to the listed repositories (the team
+ *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
+ *    its card says so and considers nothing (rule 11).
  *  - `local-models` is a survey every install may see, at most twice.
  *  - `ads` and `youtube` are surveys; each install draws one of the two at
  *    random, locally, and is asked it once.
@@ -45,6 +50,10 @@ export type Offer = {
   maxShows: 1 | 2
   /** One of a pair drawn per install, or seen by every install. */
   drawn: boolean
+  /** Asked only where the team signal holds (teamEligible, lib/nudges.ts). */
+  team?: boolean
+  /** The email field's label, when "hear when it's ready" would be wrong. */
+  emailLabel?: string
 }
 
 const WORK_QUESTIONS: readonly OfferQuestion[] = [
@@ -71,6 +80,37 @@ const WORK_QUESTIONS: readonly OfferQuestion[] = [
 
 /** In the order they are tried: the first eligible one is the day's offer. */
 export const OFFERS: readonly Offer[] = [
+  {
+    id: 'team-needs',
+    title: 'What would your team need from Caprock?',
+    line: 'Other people commit to your repositories. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
+    questions: [
+      {
+        key: 'q1',
+        label: 'What matters most?',
+        options: [
+          { value: 'cost-shipped', label: 'What agents cost and shipped' },
+          { value: 'budgets-rules', label: 'Budgets and rules before the bill' },
+          { value: 'shared-memory', label: 'Sharing what agents learned' },
+          { value: 'other', label: 'Something else' },
+        ],
+      },
+      {
+        key: 'q2',
+        label: 'How many developers run agents?',
+        options: [
+          { value: '2-5', label: '2–5' },
+          { value: '6-20', label: '6–20' },
+          { value: '21-50', label: '21–50' },
+          { value: 'over-50', label: 'Over 50' },
+        ],
+      },
+    ],
+    maxShows: 1,
+    drawn: false,
+    team: true,
+    emailLabel: 'Email, if you want the developer to write back (optional)',
+  },
   {
     id: 'local-models',
     title: 'Would you run Hugging Face models on this computer from Caprock?',
@@ -166,8 +206,12 @@ export function resetPendingDraw() {
   pending = null
 }
 
-/** Whether `offer` may be shown today, by its own marks and the shared ones. */
-export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random): boolean {
+/**
+ * Whether `offer` may be shown today, by its own marks and the shared ones.
+ * `team` is the team signal: a question for teams is never asked without it.
+ */
+export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false): boolean {
+  if (offer.team && !team) return false
   if (!isDue(kind(offer.id, 'no'), now) || !isDue(kind(offer.id, 'sent'), now)) return false
   if (offer.until !== undefined && now >= offer.until) return false
   if (offer.drawn && currentDraw(rand) !== offer.id) return false
@@ -184,9 +228,9 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
  * The offer for today, or null: real use first, then the first offer in
  * OFFERS whose rules allow it. Records nothing.
  */
-export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random): Offer | null {
+export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false): Offer | null {
   if (!totals || totals.days < OFFER_MIN_DAYS) return null
-  return OFFERS.find((o) => offerShowable(o, now, rand)) ?? null
+  return OFFERS.find((o) => offerShowable(o, now, rand, team)) ?? null
 }
 
 /**

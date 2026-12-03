@@ -18,8 +18,9 @@ const DAY = 24 * 60 * 60 * 1000
 const USED = { days: 5 }
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
 
-function given(days: number) {
+function given(days: number, authors = 1) {
   vi.spyOn(api, 'history').mockResolvedValue({ totals: { days, sessions: days * 3 } } as unknown as Awaited<ReturnType<typeof api.history>>)
+  vi.spyOn(api, 'teamSignal').mockResolvedValue({ authors, repos: 1, window_days: 30, checked_ms: NOW })
   return vi.spyOn(api, 'sendOffer').mockResolvedValue({ status: 'sent' })
 }
 
@@ -95,7 +96,33 @@ describe('show rules', () => {
     expect(offerForToday(USED, NOW + 10 * DAY, () => 0.1)).toBe(null)
   })
 
+  it('the question for teams only where others commit, first, and once', () => {
+    // Someone who works alone is never asked it, whatever else is due.
+    expect(offerForToday(USED, NOW, () => 0.1)?.id).toBe('local-models')
+    expect(offerForToday(USED, NOW, () => 0.1, false)?.id).toBe('local-models')
+    const order: string[] = []
+    for (let d = 0; d < 5; d++) {
+      const t = NOW + d * DAY
+      const o = offerForToday(USED, t, () => 0.1, true)
+      order.push(o?.id ?? '-')
+      if (o) markShown(o, t)
+    }
+    expect(order).toEqual(['team-needs', 'local-models', 'local-models', 'ads', '-'])
+  })
+
+  it('an answer to the question for teams is final', () => {
+    markOfferAnswered(offerById('team-needs'), 'sent', NOW)
+    expect(offerForToday(USED, NOW + 10 * DAY, () => 0.1, true)?.id).toBe('local-models')
+  })
+
+  it('the question for teams presents the product, and considers nothing (rule 11)', () => {
+    const o = offerById('team-needs')
+    expect(`${o.title} ${o.line}`).not.toMatch(/considering|soon|pilot|planned/i)
+    expect(o.emailLabel).not.toMatch(/ready/i)
+  })
+
   it('takes only known offers from the address', () => {
+    expect(forcedOffer('?offer=team-needs')?.id).toBe('team-needs')
     expect(forcedOffer('?offer=ads')?.id).toBe('ads')
     expect(forcedOffer('?offer=local-models')?.id).toBe('local-models')
     expect(forcedOffer('?offer=other')).toBe(null)
@@ -178,6 +205,40 @@ describe('OfferStrip', () => {
     fireEvent.click(screen.getByText('Send'))
     await screen.findByText(OFFER_THANKS)
     expect(send.mock.calls[0]![0]).toEqual({ offer: 'local-models', answers: { q1: 'search', q2: 'pc-nvidia' } })
+  })
+
+  it('asks a team what it needs, and sends the two picks and the email', async () => {
+    const send = given(5, 3)
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText('What would your team need from Caprock?')).toBeTruthy()
+    expect(screen.getByText('Email, if you want the developer to write back (optional)')).toBeTruthy()
+    expect(screen.getByText(OFFER_DISCLOSURE)).toBeTruthy()
+    fireEvent.click(screen.getByText('What agents cost and shipped'))
+    fireEvent.click(screen.getByText('6–20'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'lead@example.com' } })
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(OFFER_THANKS)
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-needs', answers: { q1: 'cost-shipped', q2: '6-20' }, email: 'lead@example.com' })
+    expect(isDue('offer-team-needs-sent', NOW + 1)).toBe(false)
+  })
+
+  it('never asks someone who works alone what their team needs', async () => {
+    given(5, 1)
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText(/Hugging Face/)).toBeTruthy()
+    expect(container.textContent).not.toMatch(/your team/)
+  })
+
+  it('waits for the team signal before it picks a card', async () => {
+    vi.spyOn(api, 'history').mockResolvedValue({ totals: { days: 5, sessions: 15 } } as unknown as Awaited<ReturnType<typeof api.history>>)
+    let answer: (v: Awaited<ReturnType<typeof api.teamSignal>>) => void = () => {}
+    vi.spyOn(api, 'teamSignal').mockReturnValue(new Promise((r) => { answer = r }))
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    await settle()
+    expect(container.textContent).toBe('')
+    await act(async () => { answer({ authors: 2, repos: 1, window_days: 30, checked_ms: NOW }) })
+    expect(await screen.findByText('What would your team need from Caprock?')).toBeTruthy()
   })
 
   it('shows on demand from the address, and records nothing', async () => {

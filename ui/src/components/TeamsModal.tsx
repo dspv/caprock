@@ -26,11 +26,15 @@ import { AgentCharacter, type Character } from './Characters'
 import { Benefit, Icon, MiniCard, UpsellDialog } from './UpsellDialog'
 import { extTitle } from '@/lib/externalLinks'
 import { sellsHere } from '@/native/platform'
+import { TEAMS_URL } from '@/lib/nudges'
 import { NotSoldHere } from './NotSoldHere'
 
-const TEAMS = 'https://caprock.dev/teams'
-const BOOK = 'https://caprock.dev/book/'
-const PRICING = 'https://caprock.dev/pricing/'
+// Every link carries the card's own `ref=app` (lib/nudges.ts), so a visit
+// that starts in this window is counted as coming from the app, as one that
+// starts on the card is. It is the only attribution (rule 4).
+const TEAMS = TEAMS_URL
+const BOOK = 'https://caprock.dev/book/?ref=app'
+const PRICING = 'https://caprock.dev/pricing/?ref=app'
 
 export interface TeamsFact {
   costUSD: number
