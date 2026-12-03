@@ -9,12 +9,12 @@
  * remembered choice stays, a running session never moves, and nothing is
  * ever picked without the click.
  */
-import { lazy, useEffect, useMemo } from 'react'
+import { lazy, useEffect, useId, useMemo } from 'react'
 import { api, type Subscription } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { tagText } from '@/lib/accountSwitch'
 import { subColorOf, subColors } from '@/lib/subcolor'
-import { fullest, hasSubscriptions, isNear, leftPct, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
+import { fullest, hasSubscriptions, isNear, leftPct, leftShort, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
 
 // Every list on screen refreshes after a change made from any of them: a
 // plan set in Settings is the plan the cockpit's chip shows.
@@ -90,6 +90,7 @@ export function SubscriptionPicker({
   onAdd,
   className = 'input',
   all,
+  face = false,
 }: {
   /** This agent's subscriptions (subscriptionsFor). */
   list: readonly Subscription[]
@@ -106,8 +107,11 @@ export function SubscriptionPicker({
    */
   onAdd?: () => void
   className?: string
+  /** New agent: the closed select shows the dot, the name (cut first) and the room left ("41% week", never cut), under a 13px label. */
+  face?: boolean
 }) {
   const colors = useMemo(() => subColors(all ?? []), [all])
+  const faceId = useId()
   if (list.length < 2) {
     if (!onAdd || list.length === 0) return null
     return (
@@ -119,6 +123,41 @@ export function SubscriptionPicker({
   }
   const chosen = list.find((s) => s.id === value) ?? list.find((s) => s.id === 'default')
   const color = chosen ? subColorOf(colors, chosen.agent, chosen.id) : undefined
+  const title = (() => { const s = list.find((x) => x.id === value); return s?.account ? `${s.label}: ${s.account}` : undefined })()
+  const onSelect = (v: string) => { if (v === ADD_SUBSCRIPTION) onAdd?.(); else onChange(v) }
+  if (face) {
+    // New agent: the closed select is drawn over, so the room left is never
+    // the part cut off. The face covers the select's own text, not its arrow.
+    return (
+      <div className="grid min-w-0 gap-1.5" data-subscription-face>
+        {/* Named by its label alone: the face over it is aria-hidden. */}
+        <span id={faceId} className="flex items-baseline gap-2 text-[13px] font-medium text-fg-muted">Subscription</span>
+        <span className="relative grid min-w-0">
+          <select
+            aria-labelledby={faceId}
+            // Its own text pushed out of sight, its arrow kept; the face covers the rest.
+            className={`${className} [text-indent:110%]`}
+            title={[chosen && optionText(chosen), title].filter(Boolean).join('\n') || undefined}
+            value={list.some((s) => s.id === value) ? value : 'default'}
+            onChange={(e) => onSelect(e.target.value)}
+            onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }}
+          >
+            {list.map((s) => (
+              <option key={s.id} value={s.id} className="[text-indent:0]">{optionText(s)}</option>
+            ))}
+            {onAdd && <option value={ADD_SUBSCRIPTION} className="[text-indent:0]">Add subscription…</option>}
+          </select>
+          {chosen && (
+            <span aria-hidden className="pointer-events-none absolute inset-y-px left-px right-[20px] flex min-w-0 items-center gap-[7px] rounded-l-[2px] bg-panel-2 pl-[8px] pr-1 font-[family-name:var(--font-mono)] text-[12px] text-fg max-sm:text-[16px] pointer-coarse:text-[16px]">
+              {color && <span data-sub-dot={color.name} className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: color.color }} />}
+              <span data-sub-name className="min-w-0 truncate">{chosen.preferred ? `${chosen.label} (default)` : chosen.label}</span>
+              <span data-sub-left className="shrink-0 whitespace-nowrap text-fg-faint">{leftShort(chosen)}</span>
+            </span>
+          )}
+        </span>
+      </div>
+    )
+  }
   return (
     <label className="grid min-w-0 gap-1">
       <span className="text-[11px] text-fg-muted">
@@ -127,9 +166,9 @@ export function SubscriptionPicker({
       </span>
       <select
         className={className}
-        title={(() => { const s = list.find((x) => x.id === value); return s?.account ? `${s.label}: ${s.account}` : undefined })()}
+        title={title}
         value={list.some((s) => s.id === value) ? value : 'default'}
-        onChange={(e) => { if (e.target.value === ADD_SUBSCRIPTION) onAdd?.(); else onChange(e.target.value) }}
+        onChange={(e) => onSelect(e.target.value)}
         // Quick chat's arrows move its own lists; a select keeps its own.
         onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }}
       >

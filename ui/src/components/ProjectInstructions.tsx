@@ -15,10 +15,15 @@
  *    API, one at a time.
  *
  * Shown where an agent is started (New agent) and on the project's page.
- * New agent passes `compact`: the same card, frame, dots and buttons, without
- * the explanation line under each row, which becomes the row's and its
- * buttons' hover text, so the sheet fits one screen (owner, 2026-11-24). The
- * one line kept there is the warning that this agent is not given them.
+ * New agent passes `compact` (owner, 2026-11-24; reshaped 2026-12-03): under
+ * a small *What the agent reads first* label, one framed box of two one-line
+ * rows — *Project instructions* "from Caprock, for this project only" with
+ * its state ("none yet", "Set · 12 lines") and *Write* (*Edit* when set) and
+ * *Draft for me* (*Update*), then *Repository files* with the file names and
+ * *Show*. The explanations are the rows' and buttons' hover text; the one
+ * line kept is the warning that this agent is not given them. *Suggest
+ * updates* moves into the editor and the draft's review, beside their
+ * buttons, rather than standing as a line of its own.
  *
  * Kept current by 2nd Brain's reader (ADR-122; owner, 2026-12-03,
  * translated: "I'm too lazy to write them, but every time I start a session
@@ -195,6 +200,138 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
   const draftTip = `${state.set ? 'Update' : 'Draft'} them with 2nd Brain’s reader, from this project’s decisions; you review before anything is saved`
   const showDrafting = drafting || elsewhere
   const showSuggested = !!pending && !reviewing && !showDrafting && !editing
+  const suggestBox = (pad: boolean) => takes && listed ? (
+    <label className={`flex w-fit items-center gap-1.5 text-[12.5px] leading-snug text-fg-muted ${pad ? 'pl-[18px]' : ''}`} title="After a session here, when 2nd Brain kept a new decision: at most once a day, a draft waits for your review. Nothing is saved by itself.">
+      <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--color-accent)]" checked={suggest} onChange={(e) => void toggleSuggest(e.target.checked)} aria-label="Suggest updates after new decisions" />
+      Suggest updates after new decisions
+    </label>
+  ) : null
+  const startEdit = () => { setText(saved); setEditing(true); setShowOwn(false) }
+
+  // What follows the instructions' row in either layout: the text, the
+  // draft's progress and review, the editor. Compact, the *Suggest updates*
+  // switch is part of the editor and the review rather than a line of its own.
+  const ownBody = (
+    <>
+      {!compact && state.set && !editing && !reviewing && !showOwn && (
+        <p className="line-clamp-2 whitespace-pre-wrap pl-[18px] text-[13px] leading-snug text-fg" title={saved}>{saved}</p>
+      )}
+      {state.set && !editing && !reviewing && showOwn && (
+        <pre aria-label="Project instructions text" className="app-scroll ml-[18px] max-h-[240px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[family-name:var(--font-sans)] text-[13px] leading-relaxed text-fg">{saved}</pre>
+      )}
+      {showDrafting && (
+        <div aria-live="polite" className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-drafting>
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" />
+          <span className="min-w-0 text-[13px] text-fg">Drafting…</span>
+          <span className="min-w-0 truncate text-[12.5px] text-fg-muted">2nd Brain’s reader is reading this project’s decisions</span>
+          <button type="button" onClick={cancelDraft} className="ml-auto h-[26px] shrink-0 rounded-[6px] px-2 text-[12.5px] text-fg-muted hover:text-fg">Cancel</button>
+        </div>
+      )}
+      {showSuggested && pending && (
+        <div className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-suggested>
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+          <span className="min-w-0 truncate text-[13px] text-fg">{pending.auto ? 'Update suggested' : 'Draft ready'}</span>
+          <span aria-hidden="true" className="text-fg-faint">·</span>
+          <button type="button" onClick={() => openReview(pending)} className="h-[26px] shrink-0 rounded-[6px] border border-[var(--app-hairline)] px-2 text-[12.5px] text-accent hover:bg-[var(--app-row-hover)]">Review</button>
+        </div>
+      )}
+      {noDraft && !showDrafting && (
+        <p role="status" className="pl-[18px] text-[12.5px] leading-snug text-fg-muted" data-instructions-nodraft={noDraft}>
+          {DRAFT_WHY[noDraft].text}
+          {DRAFT_WHY[noDraft].fix && <> <a href={READER_SETTING} className="text-accent hover:underline">{DRAFT_WHY[noDraft].fix}</a></>}
+        </p>
+      )}
+      {draftError && !reviewing && <p role="alert" className="truncate pl-[18px] text-[12px] text-danger" title={draftError}>{draftError}</p>}
+      {reviewing && pending && (
+        <DraftReview
+          draft={pending}
+          text={draftText}
+          onText={setDraftText}
+          busy={busy}
+          error={draftError}
+          onSave={() => void saveDraft()}
+          onDiscard={() => void discard()}
+          extra={compact ? suggestBox(false) : null}
+        />
+      )}
+      {editing && (
+        <div className="grid min-w-0 gap-2 pl-[18px]">
+          <textarea
+            aria-label="Project instructions"
+            className="input min-h-[120px] resize-y leading-relaxed"
+            // .input is unlayered and sets mono 12px: prose says so inline.
+            style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, padding: '8px 10px', borderRadius: 7 }}
+            autoFocus
+            placeholder="Use the Makefile, never npm. Commit with Conventional Commits. Answer in English."
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // ⌘↩ saves here rather than starting the agent.
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); if (!busy) void save() }
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            {compact && suggestBox(false)}
+            {error && <p role="alert" className="mr-auto min-w-0 truncate text-[12px] text-danger" title={error}>{error}</p>}
+            <button type="button" onClick={() => setEditing(false)} className="ml-auto h-[30px] rounded-[7px] px-3 text-[13px] text-fg-muted hover:text-fg">Cancel</button>
+            <button type="button" disabled={busy} onClick={() => void save()} className="h-[30px] rounded-[7px] bg-accent px-3.5 text-[13px] font-medium text-bg disabled:opacity-50">
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+
+  if (compact) {
+    // New agent (owner, 2026-12-03): under a small label, one framed box of
+    // two rows — Caprock's own instructions and the repository's files —
+    // each a line with its state and its buttons.
+    const idle = !editing && !reviewing
+    return (
+      <div className="grid min-w-0 gap-1.5" data-instructions-compact>
+        <span className="text-[13px] font-medium text-fg-muted">What the agent reads first</span>
+        <section aria-label="Instructions for agents here" className="grid min-w-0 grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[8px] border border-[var(--app-hairline)]">
+          <div className="flex min-w-0 items-center gap-2 px-2.5 py-[6px]">
+            <StateDot on={state.set} />
+            <span className="min-w-0 flex-1 truncate text-[13px] text-fg-muted" title={ownTip}>
+              <span className="font-medium text-fg">Project instructions</span>{' '}
+              <span className="text-[12px] text-fg-faint">from Caprock, for this project only</span>
+            </span>
+            <span aria-label="Project instructions state" className={`shrink-0 whitespace-nowrap text-[12px] tabular-nums ${state.set ? 'text-fg' : 'text-fg-faint'}`}>{state.set ? state.label : 'none yet'}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              {state.set && idle && (
+                <PanelButton small label={`${showOwn ? 'Hide' : 'Show'} project instructions`} tip={ownTip} onClick={() => setShowOwn((v) => !v)} expanded={showOwn}>{showOwn ? 'Hide' : 'Show'}</PanelButton>
+              )}
+              {idle && (
+                <PanelButton small label={`${state.set ? 'Edit' : 'Write'} project instructions`} tip={ownTip} onClick={startEdit}>{state.set ? 'Edit' : 'Write'}</PanelButton>
+              )}
+              {idle && !showDrafting && takes && listed && (
+                <PanelButton small label={`${draftLabel} project instructions with 2nd Brain`} tip={draftTip} onClick={() => void draft()}>{state.set ? 'Update' : 'Draft for me'}</PanelButton>
+              )}
+            </span>
+          </div>
+          <div className="grid min-w-0 gap-1.5 px-2.5 pb-2 empty:hidden">
+            {!takes && <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">Not given to this agent: Claude Code, Codex and Grok only</p>}
+            {ownBody}
+          </div>
+          <div className="flex min-w-0 items-center gap-2 border-t border-[var(--app-hairline)] px-2.5 py-[6px]">
+            <StateDot on={files.length > 0} />
+            <span className="min-w-0 flex-1 truncate text-[13px]" title={filesTip}>
+              <span className="font-medium text-fg">Repository files</span>{' '}
+              <span aria-label="Repository instruction files" className={`mono text-[12px] ${files.length ? 'text-fg' : 'text-fg-faint'}`}>
+                {files.length ? repoFilesLabel(files) : 'no CLAUDE.md or AGENTS.md'}
+              </span>
+            </span>
+            {files.length > 0 && (
+              <PanelButton small label={`${showFiles ? 'Hide' : 'Show'} the repository’s files`} tip={filesTip} onClick={() => setShowFiles((v) => !v)} expanded={showFiles}>{showFiles ? 'Hide' : 'Show'}</PanelButton>
+            )}
+          </div>
+          {showFiles && files.length > 0 && <div className="grid min-w-0 px-2.5 pb-2"><RepoFiles projectId={project.id} files={files} /></div>}
+        </section>
+      </div>
+    )
+  }
 
   return (
     <section aria-label="Instructions for agents here" className="grid min-w-0 grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[10px] border border-[var(--app-hairline)]">
@@ -208,93 +345,19 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
               <PanelButton label={`${showOwn ? 'Hide' : 'Show'} project instructions`} tip={ownTip} onClick={() => setShowOwn((v) => !v)} expanded={showOwn}>{showOwn ? 'Hide' : 'Show'}</PanelButton>
             )}
             {!editing && !reviewing && (
-              <PanelButton label={`${state.set ? 'Edit' : 'Add'} project instructions`} tip={ownTip} onClick={() => { setText(saved); setEditing(true); setShowOwn(false) }}>{state.set ? 'Edit' : 'Add'}</PanelButton>
+              <PanelButton label={`${state.set ? 'Edit' : 'Add'} project instructions`} tip={ownTip} onClick={startEdit}>{state.set ? 'Edit' : 'Add'}</PanelButton>
             )}
             {!editing && !reviewing && !showDrafting && takes && listed && (
               <PanelButton label={`${draftLabel} project instructions with 2nd Brain`} tip={draftTip} onClick={() => void draft()}>{draftLabel}</PanelButton>
             )}
           </span>
         </div>
-        {!compact ? (
-          <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">
-            {takes ? 'Claude Code · Codex · Grok' : 'Not given to this agent: Claude Code, Codex and Grok only'}
-            {!state.set && !editing && !reviewing && <span className="text-fg-faint"> — set them once, and every new session here starts with them.</span>}
-          </p>
-        ) : !takes ? (
-          // The one line compact keeps: what is set here will not reach this agent.
-          <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">Not given to this agent: Claude Code, Codex and Grok only</p>
-        ) : null}
-        {takes && listed && (
-          <label className="flex w-fit items-center gap-1.5 pl-[18px] text-[12.5px] leading-snug text-fg-muted" title="After a session here, when 2nd Brain kept a new decision: at most once a day, a draft waits for your review. Nothing is saved by itself.">
-            <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--color-accent)]" checked={suggest} onChange={(e) => void toggleSuggest(e.target.checked)} aria-label="Suggest updates after new decisions" />
-            Suggest updates after new decisions
-          </label>
-        )}
-        {state.set && !editing && !reviewing && !showOwn && (
-          <p className="line-clamp-2 whitespace-pre-wrap pl-[18px] text-[13px] leading-snug text-fg" title={saved}>{saved}</p>
-        )}
-        {state.set && !editing && !reviewing && showOwn && (
-          <pre aria-label="Project instructions text" className="app-scroll ml-[18px] max-h-[240px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[family-name:var(--font-sans)] text-[13px] leading-relaxed text-fg">{saved}</pre>
-        )}
-        {showDrafting && (
-          <div aria-live="polite" className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-drafting>
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" />
-            <span className="min-w-0 text-[13px] text-fg">Drafting…</span>
-            <span className="min-w-0 truncate text-[12.5px] text-fg-muted">2nd Brain’s reader is reading this project’s decisions</span>
-            <button type="button" onClick={cancelDraft} className="ml-auto h-[26px] shrink-0 rounded-[6px] px-2 text-[12.5px] text-fg-muted hover:text-fg">Cancel</button>
-          </div>
-        )}
-        {showSuggested && pending && (
-          <div className="flex min-w-0 items-center gap-2 pl-[18px]" data-instructions-suggested>
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-            <span className="min-w-0 truncate text-[13px] text-fg">{pending.auto ? 'Update suggested' : 'Draft ready'}</span>
-            <span aria-hidden="true" className="text-fg-faint">·</span>
-            <button type="button" onClick={() => openReview(pending)} className="h-[26px] shrink-0 rounded-[6px] border border-[var(--app-hairline)] px-2 text-[12.5px] text-accent hover:bg-[var(--app-row-hover)]">Review</button>
-          </div>
-        )}
-        {noDraft && !showDrafting && (
-          <p role="status" className="pl-[18px] text-[12.5px] leading-snug text-fg-muted" data-instructions-nodraft={noDraft}>
-            {DRAFT_WHY[noDraft].text}
-            {DRAFT_WHY[noDraft].fix && <> <a href={READER_SETTING} className="text-accent hover:underline">{DRAFT_WHY[noDraft].fix}</a></>}
-          </p>
-        )}
-        {draftError && !reviewing && <p role="alert" className="truncate pl-[18px] text-[12px] text-danger" title={draftError}>{draftError}</p>}
-        {reviewing && pending && (
-          <DraftReview
-            draft={pending}
-            text={draftText}
-            onText={setDraftText}
-            busy={busy}
-            error={draftError}
-            onSave={() => void saveDraft()}
-            onDiscard={() => void discard()}
-          />
-        )}
-        {editing && (
-          <div className="grid min-w-0 gap-2 pl-[18px]">
-            <textarea
-              aria-label="Project instructions"
-              className="input min-h-[120px] resize-y leading-relaxed"
-              // .input is unlayered and sets mono 12px: prose says so inline.
-              style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, padding: '8px 10px', borderRadius: 7 }}
-              autoFocus
-              placeholder="Use the Makefile, never npm. Commit with Conventional Commits. Answer in English."
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                // ⌘↩ saves here rather than starting the agent.
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); if (!busy) void save() }
-              }}
-            />
-            <div className="flex items-center gap-2">
-              {error && <p role="alert" className="mr-auto min-w-0 truncate text-[12px] text-danger" title={error}>{error}</p>}
-              <button type="button" onClick={() => setEditing(false)} className="ml-auto h-[30px] rounded-[7px] px-3 text-[13px] text-fg-muted hover:text-fg">Cancel</button>
-              <button type="button" disabled={busy} onClick={() => void save()} className="h-[30px] rounded-[7px] bg-accent px-3.5 text-[13px] font-medium text-bg disabled:opacity-50">
-                {busy ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          </div>
-        )}
+        <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">
+          {takes ? 'Claude Code · Codex · Grok' : 'Not given to this agent: Claude Code, Codex and Grok only'}
+          {!state.set && !editing && !reviewing && <span className="text-fg-faint"> — set them once, and every new session here starts with them.</span>}
+        </p>
+        {suggestBox(true)}
+        {ownBody}
       </div>
       <div className="grid min-w-0 gap-1.5 border-t border-[var(--app-hairline)] px-3.5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -309,7 +372,7 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
             </span>
           )}
         </div>
-        {!compact && <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">{filesWhy}</p>}
+        <p className="pl-[18px] text-[12.5px] leading-snug text-fg-muted">{filesWhy}</p>
         {showFiles && files.length > 0 && <RepoFiles projectId={project.id} files={files} />}
       </div>
     </section>
@@ -322,7 +385,7 @@ export function ProjectInstructions({ project, agent, onSaved, compact = false }
  * as the reader reported it. Save saves what is in the editor; Discard drops
  * the draft. Nothing is saved without Save.
  */
-function DraftReview({ draft, text, onText, busy, error, onSave, onDiscard }: {
+function DraftReview({ draft, text, onText, busy, error, onSave, onDiscard, extra }: {
   draft: InstructionsDraft
   text: string
   onText: (t: string) => void
@@ -330,6 +393,8 @@ function DraftReview({ draft, text, onText, busy, error, onSave, onDiscard }: {
   error: string
   onSave: () => void
   onDiscard: () => void
+  /** Beside Discard and Save: compact, the *Suggest updates* switch. */
+  extra?: React.ReactNode
 }) {
   const diff = lineDiff(draft.base, text)
   const changed = diff.filter((l) => l.kind !== 'same')
@@ -369,7 +434,8 @@ function DraftReview({ draft, text, onText, busy, error, onSave, onDiscard }: {
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {extra}
         {error && <p role="alert" className="mr-auto min-w-0 truncate text-[12px] text-danger" title={error}>{error}</p>}
         <button type="button" onClick={onDiscard} className="ml-auto h-[30px] rounded-[7px] px-3 text-[13px] text-fg-muted hover:text-fg">Discard</button>
         <button type="button" disabled={busy} onClick={onSave} className="h-[30px] rounded-[7px] bg-accent px-3.5 text-[13px] font-medium text-bg disabled:opacity-50">
@@ -384,7 +450,7 @@ function StateDot({ on }: { on: boolean }) {
   return <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-ok' : 'border border-[var(--app-hairline-strong)]'}`} />
 }
 
-function PanelButton({ label, tip, onClick, expanded, children }: { label: string; tip?: string; onClick: () => void; expanded?: boolean; children: React.ReactNode }) {
+function PanelButton({ label, tip, onClick, expanded, small = false, children }: { label: string; tip?: string; onClick: () => void; expanded?: boolean; small?: boolean; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -392,7 +458,7 @@ function PanelButton({ label, tip, onClick, expanded, children }: { label: strin
       title={tip ? `${label}: ${tip}` : label}
       onClick={onClick}
       aria-expanded={expanded}
-      className="h-[28px] rounded-[7px] border border-[var(--app-hairline)] px-3 text-[13px] text-fg hover:bg-[var(--app-row-hover)]"
+      className={`rounded-[7px] border border-[var(--app-hairline)] text-fg hover:bg-[var(--app-row-hover)] ${small ? 'h-[24px] whitespace-nowrap px-2 text-[12px]' : 'h-[28px] px-3 text-[13px]'}`}
     >
       {children}
     </button>

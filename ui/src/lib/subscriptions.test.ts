@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import type { Subscription } from './api'
-import { chosenId, forgetAgentPicks, forgetSubscription, preferredId, fullest, isNear, leftText, rememberedSubscription, rememberSubscription, withRoom } from './subscriptions'
+import { chosenId, forgetAgentPicks, forgetSubscription, preferredId, fullest, isNear, leftShort, leftText, rememberedSubscription, rememberSubscription, withRoom } from './subscriptions'
 
 const NOW = 1_800_000_000
 
@@ -32,6 +32,15 @@ describe('subscriptions', () => {
     expect(leftText(sub('e', [['five_hour', 71, NOW - 60]]), NOW)).toMatch(/^5-hour reopened \S/)
     expect(leftText(sub('f', []), NOW)).toBe('no figures yet')
     expect(leftText(sub('g', [['five_hour', 10]], false), NOW)).toBe('not signed in')
+  })
+
+  it('says the same in a few characters for the closed select, never naming the window in full', () => {
+    expect(leftShort(sub('a', [['five_hour', 38], ['seven_day', 59]]), NOW)).toBe('41% week')
+    expect(leftShort(sub('b', [['five_hour', 37.6]]), NOW)).toBe('62% 5h')
+    expect(leftShort(sub('e', [['five_hour', 71, NOW - 60]]), NOW)).toBe('reopened')
+    expect(leftShort(sub('f', []), NOW)).toBe('no figures')
+    expect(leftShort(sub('g', [['five_hour', 10]], false), NOW)).toBe('not signed in')
+    expect(leftShort({ ...sub('deepseek', []), provider: 'deepseek' }, NOW)).toBe('API key')
   })
 
   it('offers the ones with room, known figures first, never the chosen or a signed-out one', () => {

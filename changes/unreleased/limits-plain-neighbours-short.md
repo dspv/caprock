@@ -11,3 +11,9 @@ kind: Changed
 - **ui:** the memory card no longer scrolls sideways on Windows, and its
   note on sizes is one short line that names no Mac app.
 - **ui:** each other subscription's tile says *41% left* and, under its bar, *~10% to spare* or *Runs out Sat ~14:00*.
+- **ui:** New agent is shorter with the same fields: Subscription stands beside
+  Model and *Subagents run on* beside Effort; the closed Subscription select
+  always shows what is left (*Dspv (default) 41% week*, the name cut first);
+  Permissions is one row; the instructions are one box of two lines under
+  *What the agent reads first*, with *Write* and *Draft for me*, and *Suggest
+  updates* moves into the editor; First message opens three lines tall.
