@@ -6,8 +6,9 @@
  * messages they leave each other (MCP `tell_session`); the dashboard shows
  * two things of it:
  *
- * - **The inspector's Neighbours line** — how many, and each by name, a click
- *   away from its tab (components/NeighboursLine).
+ * - **The inspector's Neighbours line** — *Sessions here:* and each by name,
+ *   a click away from its tab, with a × that closes it until another session
+ *   joins (components/NeighboursLine).
  * - **The chat's system rows** — each message a session sent or received, a
  *   quiet line where it happened: "From Fix login: …", "To Fix login: …". A
  *   message typed into a session Caprock started is its prompt already, so it
@@ -50,10 +51,38 @@ export function useNeighbours(sessionId: string | undefined, enabled: boolean, l
   return on ? got.data : undefined
 }
 
-/** The Neighbours line's words: "2 sessions here" and who. */
-export function neighboursLabel(v: Pick<NeighboursView, 'neighbours'> | undefined): string {
-  const n = v?.neighbours.length ?? 0
-  return n === 1 ? '1 other session here' : `${n} other sessions here`
+/** The Neighbours line's lead: "Sessions here" (owner, 2026-12-03, translated:
+ * "make it shorter, like: sessions here and a list, without the subscription"). */
+export function neighboursLabel(): string {
+  return 'Sessions here'
+}
+
+const DISMISS_KEY = 'caprock.neighbours.dismissed.'
+
+/** The neighbours a session's line was closed over, from this browser; [] when none or storage is refused. */
+export function readDismissed(sessionId: string): string[] {
+  try {
+    const v = localStorage.getItem(DISMISS_KEY + sessionId)
+    return v ? v.split('\n').filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+/** Remembers that the line was closed over these neighbours; storage refused only means it shows again on reload. */
+export function writeDismissed(sessionId: string, ids: readonly string[]): void {
+  try {
+    localStorage.setItem(DISMISS_KEY + sessionId, ids.join('\n'))
+  } catch {
+    // Private window or blocked storage: the close holds until reload.
+  }
+}
+
+/** Whether a closed line stays closed: every neighbour now was there when it was closed. A new one brings it back. */
+export function stillDismissed(ids: readonly string[], dismissed: readonly string[]): boolean {
+  if (dismissed.length === 0) return false
+  const seen = new Set(dismissed)
+  return ids.every((id) => seen.has(id))
 }
 
 /** A message's first line, for its row. */

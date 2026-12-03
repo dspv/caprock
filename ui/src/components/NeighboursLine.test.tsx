@@ -28,13 +28,17 @@ beforeEach(() => {
 })
 
 describe('NeighboursLine', () => {
-  it('names each other session with its sign-in, and a click opens its tab', async () => {
+  beforeEach(() => localStorage.clear())
+
+  it('names each other session, its sign-in only in the tooltip, and a click opens its tab', async () => {
     m.neighbours.mockResolvedValueOnce({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [nb('b', 'Fix login', 'Zen'), nb('c', 'Router', 'own sign-in')], messages: [], notes: [] })
     const open = vi.fn()
-    render(<PipelineHostContext.Provider value={{ sessions: [me, other], onOpenSession: open }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
-    const line = await screen.findByText('2 other sessions here:')
-    expect(line.parentElement).toHaveAttribute('data-neighbours', '2')
-    expect(line.parentElement).toHaveTextContent('2 other sessions here: Fix login · Zen, Router · own sign-in')
+    const { container } = render(<PipelineHostContext.Provider value={{ sessions: [me, other], onOpenSession: open }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    await screen.findByText('Sessions here:')
+    const line = container.querySelector('[data-neighbours]')!
+    expect(line).toHaveAttribute('data-neighbours', '2')
+    expect(line.querySelector('p')).toHaveTextContent('Sessions here: Fix login, Router')
+    expect(screen.getByRole('button', { name: 'Fix login' })).toHaveAttribute('title', expect.stringContaining('Claude Code on Zen'))
     fireEvent.click(screen.getByRole('button', { name: 'Fix login' }))
     expect(open).toHaveBeenCalledWith('b')
     expect(screen.getByRole('button', { name: 'Fix login' })).toHaveAttribute('title', expect.stringContaining('Working on: make checkout faster'))
@@ -47,6 +51,27 @@ describe('NeighboursLine', () => {
     rerender(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
     await waitFor(() => expect(m.neighbours).toHaveBeenCalledWith('a'))
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('closes with its ×, and comes back when another session joins', async () => {
+    m.neighbours.mockResolvedValue({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [nb('b', 'Fix login', 'Zen')], messages: [], notes: [] })
+    const { container, unmount } = render(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Hide sessions here/ }))
+    expect(container).toBeEmptyDOMElement()
+    unmount()
+    clearShared()
+    // Still closed on the next mount with the same neighbours.
+    const again = render(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    await waitFor(() => expect(m.neighbours).toHaveBeenCalledTimes(2))
+    expect(again.container).toBeEmptyDOMElement()
+    again.unmount()
+    clearShared()
+    // A new neighbour brings it back.
+    m.neighbours.mockResolvedValue({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [nb('b', 'Fix login', 'Zen'), nb('c', 'Router', 'Zen')], messages: [], notes: [] })
+    render(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    expect(await screen.findByText('Sessions here:')).toBeInTheDocument()
+    m.neighbours.mockReset()
+    m.neighbours.mockImplementation(async () => ({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [], messages: [], notes: [] }))
   })
 
   it('draws nothing while the switch is off', async () => {

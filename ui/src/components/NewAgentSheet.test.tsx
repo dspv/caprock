@@ -11,7 +11,7 @@ const spawn = vi.fn(async (_req: unknown) => ({ session_id: 'new-1', cwd: '/w/ap
 const acceptBypass = vi.fn(async () => ({ accepted: true }))
 const status = { accepted: undefined as boolean | undefined, opencode: undefined as string | undefined }
 const saved: unknown[] = []
-const catalogExtra = vi.hoisted(() => ({ agents: [] as unknown[] }))
+const catalogExtra = vi.hoisted(() => ({ agents: [] as unknown[], claudeEfforts: undefined as string[] | undefined }))
 const subsState = vi.hoisted(() => ({ value: undefined as unknown }))
 const addSubscription = vi.fn(async (_agent: string, _label: string): Promise<unknown> => ({}))
 vi.mock('@/lib/api', async (orig) => {
@@ -24,7 +24,7 @@ vi.mock('@/lib/api', async (orig) => {
       agentCatalog: async () => ({
         home: '/h',
         agents: [
-          { id: 'claude', label: 'Claude Code', installed: true, ready: true, models: [], observed: true, prompt: true },
+          { id: 'claude', label: 'Claude Code', installed: true, ready: true, models: [], observed: true, prompt: true, ...(catalogExtra.claudeEfforts ? { efforts: catalogExtra.claudeEfforts } : {}) },
           ...(status.opencode !== undefined ? [{ id: 'opencode', label: 'OpenCode', installed: true, ready: true, models: [], observed: true, prompt: true }] : []),
           ...catalogExtra.agents,
         ],
@@ -163,8 +163,9 @@ describe('the New agent sheet on the keyboard', () => {
       // A button's name without its key badge, which is aria-hidden.
       .map((el) => el.getAttribute('aria-label') || (el.closest('label')?.querySelector('span')?.firstChild?.textContent ?? el.firstChild?.textContent ?? '').trim())
     // The sheet's × comes first, in its header; the project search has the caret.
-    expect(order).toEqual(['Close', 'Project', 'Where', 'Model', 'Permissions', 'Subagents run on', 'Add project instructions',
-      'Draft project instructions with 2nd Brain', 'Suggest updates after new decisions', 'First message', 'Cancel', 'Start'])
+    // Suggest updates lives inside Write and the draft review (owner, 2026-12-03).
+    expect(order).toEqual(['Close', 'Project', 'Where', 'Model', 'Subagents run on', 'Permissions', 'Write project instructions',
+      'Draft project instructions with 2nd Brain', 'First message', 'Cancel', 'Start'])
   })
 })
 
@@ -394,7 +395,7 @@ describe('focus stays where the person put it', () => {
 
 describe('the New agent sheet with OpenCode', () => {
   // Each mode's whole wording for the agent, as its hover says it.
-  const labels = async () => (await modeRadios()).map((r) => r.title)
+  const labels = async () => (await modeRadios()).map((r) => r.title.split('\n')[0])
   const pickOpenCode = async () => {
     fireEvent.change(await screen.findByLabelText<HTMLSelectElement>(/^Agent/), { target: { value: 'opencode' } })
   }
@@ -758,12 +759,46 @@ describe('the New agent sheet on one screen', () => {
     }
   })
 
-  it('shows the instructions card without its explanation lines, which are its hover text', async () => {
+  it('shows the instructions box without its explanation lines, which are its hover text', async () => {
     open()
-    const add = await screen.findByRole('button', { name: 'Add project instructions' })
+    const add = await screen.findByRole('button', { name: 'Write project instructions' })
+    expect(screen.getByText('What the agent reads first')).toBeTruthy()
     expect(screen.queryByText(/set them once/)).toBeNull()
     expect(screen.queryByText('Nothing in the repository itself tells agents what to do')).toBeNull()
     expect(add.title).toMatch(/Claude Code · Codex · Grok — set them once/)
-    expect(screen.getByText('Repository’s own').title).toBe('Nothing in the repository itself tells agents what to do')
+    expect(screen.getByText('Repository files').parentElement!.title).toBe('Nothing in the repository itself tells agents what to do')
+  })
+
+  // Owner, 2026-12-03: the same sheet without its half-empty rows.
+  const subOf = (id: string, label: string) => ({
+    id, agent: 'claude', label, default: id === 'default', dir: `/d/${id}`, signed_in: true, login_command: 'claude auth login',
+    windows: [] as unknown[], sessions_7d: 0, cost_7d_usd: 0, running: 0,
+  })
+  it('puts Subscription beside Model and Subagents run on beside Effort, the room left never cut', async () => {
+    subsState.value = { agents: [{ agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [
+      { ...subOf('default', 'Dspv'), preferred: true, windows: [{ window: 'seven_day', used_percentage: 59, resets_at: Math.floor(Date.now() / 1000) + 3600, observed_at: 0 }] },
+      subOf('w1', 'Work'),
+    ] }] }
+    catalogExtra.claudeEfforts = ['low', 'medium', 'high']
+    try {
+      open()
+      const sub = await screen.findByRole('combobox', { name: 'Subscription' })
+      expect(rowOf(sub)).toBe(rowOf(screen.getByRole('combobox', { name: 'Model' })))
+      const effort = await screen.findByRole('radiogroup', { name: 'Effort' })
+      expect(rowOf(effort)).toBe(rowOf(screen.getByRole('combobox', { name: 'Subagents run on' })))
+      // The closed select's face: the name and, apart, the room left.
+      const face = sub.closest('[data-subscription-face]')!
+      expect(face.querySelector('[data-sub-name]')).toHaveTextContent('Dspv (default)')
+      expect(face.querySelector('[data-sub-left]')).toHaveTextContent('41% week')
+      expect(face.querySelector('[data-sub-left]')!.className).toMatch(/shrink-0/)
+      // The full wording stays in the options and the hover text.
+      expect(sub.title).toMatch(/Dspv \(default\) · 41% of weekly left/)
+      // Permissions: one row, its scale on hover.
+      expect(screen.queryByText('more on its own →')).toBeNull()
+      expect(screen.getByRole('radiogroup', { name: 'Permissions' }).title).toMatch(/safer → more on its own/)
+    } finally {
+      subsState.value = undefined
+      catalogExtra.claudeEfforts = undefined
+    }
   })
 })

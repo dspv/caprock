@@ -100,7 +100,7 @@ test('sessions on two subscriptions in one repository see each other, and a mess
     await expect(app.tabs.getByRole('tab', { name: /^e2e nb checkout/, selected: true })).toBeVisible()
     const inspector = page.getByRole('complementary', { name: 'Inspector' })
     const line = inspector.locator('[data-neighbours]')
-    await expect(line).toHaveText(/1 other session here:\s*e2e nb login\s*·\s*zen/)
+    await expect(line).toHaveText(/^Sessions here:\s*e2e nb login\s*×$/)
     await expect(line.getByRole('button', { name: 'e2e nb login' })).toHaveAttribute('title', /Claude Code on zen/)
     if (process.env.CAPROCK_E2E_SHOTS) await inspector.screenshot({ path: path.join(process.env.CAPROCK_E2E_SHOTS, 'neighbours-inspector.png') })
 

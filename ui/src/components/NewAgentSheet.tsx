@@ -9,21 +9,26 @@
  * current project first, so Enter keeps it and a second Enter starts; typing
  * finds a project, a recent folder or a repository under the default folder,
  * and picking one that is not a project yet adds it (ProjectSearch.tsx).
- * Tab and ⇧Tab walk Project, Where, Agent, Subscription (when there is more
- * than one, ADR-048), Model, Effort, Permissions, Subagents run on (Claude
- * Code), the instructions card's buttons, First message, Cancel, Start in
- * that order; ↑ and ↓ change a select in place; ⌘↩ starts from anywhere in
- * the sheet, the buttons included; Esc cancels. The keys are named in the
+ * Tab and ⇧Tab walk Project, Where, Agent, Model, Subscription (when there
+ * is more than one, ADR-048), Effort, Subagents run on (Claude Code),
+ * Permissions, the instructions box's buttons, First message, Cancel, Start
+ * in that order; ↑ and ↓ change a select in place; ⌘↩ starts from anywhere
+ * in the sheet, the buttons included; Esc cancels. The keys are named in the
  * footer and on Start itself.
  *
  * One screen (owner, 2026-11-24: First message sat below the edge of a
- * 1440×900 window): the fields above Permissions stand two to a row —
- * Machine beside Project, Where beside Agent, Model beside Effort — and one
- * column under 640 px. The two lone links sit at the right end of a label
- * row, *From an issue or PR…* on Where's and *Add subscription* on Agent's;
- * the instructions card drops its explanation lines (`compact`). Each
- * control keeps its look. A window shorter than the sheet still scrolls its
- * middle under a fixed title and footer (Sheet).
+ * 1440×900 window; 2026-12-03: the same sheet, its empty halves gone): the
+ * fields above Permissions stand two to a row — Machine beside Project,
+ * Where beside Agent, Model beside Subscription, Effort beside Subagents run
+ * on — and one column under 640 px. The two lone links sit at the right end
+ * of a label row, *From an issue or PR…* on Where's and *Add subscription*
+ * on Agent's. The closed Subscription select shows its colour, its name (cut
+ * first) and the room left ("41% week", never cut). Permissions is one row
+ * of three one-line segments, its safer-to-more-on-its-own scale the hover
+ * text; the instructions are one framed box of two rows under *What the
+ * agent reads first* (`compact`); First message opens three lines tall. A
+ * window shorter than the sheet still scrolls its middle under a fixed title
+ * and footer (Sheet).
  *
  * Where is worded for someone who has never heard of a git worktree (owner,
  * 2026-10-09: "existing or new — totally unclear"): *This folder* is the
@@ -48,7 +53,7 @@
  * project…* beside it opens the New project wizard and comes back here on
  * it; and what the agent will be told — Caprock's instructions and the
  * repository's own CLAUDE.md / AGENTS.md — is a block of its own, each
- * "Set · 12 lines" or "None", a click from being read or edited.
+ * "Set · 12 lines" or "none yet", a click from being read or edited.
  *
  * *Machine* (ADR-067, Phase 2), first, beside Project, only when this
  * computer reaches another: This Mac or one of them. Another computer's start is
@@ -347,8 +352,8 @@ function LocalAgentSheet({
 
   // The fields above Permissions, two to a row (owner, 2026-11-24: the sheet
   // must fit a 1440×900 window): Machine beside Project, Where beside Agent,
-  // Model beside Effort; one column on a narrow window. The order is the Tab
-  // order, and a gap is left before Model so Model and Effort share a row.
+  // Model beside Subscription, Effort beside Subagents run on; one column on
+  // a narrow window. The order is the Tab order.
   const ghLink = project && !ghItem && !ghOpen && ghRepo && github.status?.connected ? (
     <button type="button" aria-label="From a GitHub issue or pull request…" title="From a GitHub issue or pull request…" className="text-[12px] text-accent hover:underline" onClick={() => setGhOpen(true)}>
       From an issue or PR…
@@ -391,9 +396,10 @@ function LocalAgentSheet({
     </SheetField>
   )])
   if (agentShown) cells.push(['agent', <AgentPicker value={agent} agents={agents} entries={catalog.entries} onChange={setAgent} dflt={agentDefault} action={addSubLink} />])
-  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker list={subList} all={subscriptions.all} value={subId} onChange={chooseSub} onAdd={addingSub ? undefined : () => setAddingSub(true)} />])
-  const effortShown = canStart && effort.levels.length > 0
-  if (canStart && effortShown && cells.length % 2 === 1) cells.push(['gap', null])
+  // How it runs starts a row of its own: Model beside Subscription, Effort
+  // beside Subagents run on (owner, 2026-12-03), each packed up when one is
+  // absent — Model beside Effort with one sign-in.
+  if (canStart && cells.length % 2 === 1) cells.push(['gap', null])
   if (canStart) {
     cells.push(['model', (
       <SheetField label="Model" action={agentShown ? undefined : addSubLink}>
@@ -401,8 +407,19 @@ function LocalAgentSheet({
       </SheetField>
     )])
   }
-  // Beside Model: the agent's own default marked, kept as nothing passed (lib/effort.ts).
-  if (effortShown) cells.push(['effort', <EffortPicker levels={effort.levels} value={effort.shown} def={effort.def} onChange={effort.choose} />])
+  // The closed select keeps the room left in sight: the name is cut first.
+  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker face list={subList} all={subscriptions.all} value={subId} onChange={chooseSub} onAdd={addingSub ? undefined : () => setAddingSub(true)} />])
+  // The agent's own default marked, kept as nothing passed (lib/effort.ts).
+  if (canStart && effort.levels.length > 0) cells.push(['effort', <EffortPicker levels={effort.levels} value={effort.shown} def={effort.def} onChange={effort.choose} />])
+  if (canStart && agent === 'claude') {
+    cells.push(['subagents', (
+      <SheetField label="Subagents run on" hint="kept for this project">
+        <select className="input" aria-label="Subagents run on" value={subModel} onChange={(e) => chooseSubModel(e.target.value)}>
+          {SUBAGENT_MODELS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+        </select>
+      </SheetField>
+    )])
+  }
   const fieldRows: ReactNode[] = []
   for (let i = 0; i < cells.length; i += 2) {
     const pair = cells.slice(i, i + 2)
@@ -420,7 +437,7 @@ function LocalAgentSheet({
       label="New agent"
       title="New agent"
       onClose={onClose}
-      width={600}
+      width={640}
       footer={
         <>
           {error
@@ -526,20 +543,15 @@ function LocalAgentSheet({
           {entry?.setup && <AgentSetupNote entry={entry} onSetup={onSetup && ((cmd) => { onSetup(cmd, catalog.home); onClose() })} />}
           {canStart && <AgentObservedNote entry={entry} />}
           {canStart && !custom && (
-            <PermissionPicker value={mode} onChange={setMode} agent={agent} opencodeVersion={status.data?.opencode_version} hint="kept for the next agent" />
-          )}
-          {canStart && agent === 'claude' && (
-            <SheetField label="Subagents run on" hint="kept for this project">
-              <select className="input" aria-label="Subagents run on" value={subModel} onChange={(e) => chooseSubModel(e.target.value)}>
-                {SUBAGENT_MODELS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-              </select>
-            </SheetField>
+            <PermissionPicker compact value={mode} onChange={setMode} agent={agent} opencodeVersion={status.data?.opencode_version} hint="kept for the next agent" />
           )}
           {consent.needed && <BypassConsentNote />}
           {project && <ProjectInstructions key={project.id} project={project} agent={agent} compact />}
           <SheetField label="First message" hint={entry && !entry.prompt ? "not sent: this agent's arguments have no {prompt}" : 'optional'}>
             <textarea
-              className="input min-h-[84px] resize-y font-[family-name:var(--font-sans)] text-[13px] leading-relaxed"
+              // Three lines tall to begin with (owner, 2026-12-03); it grows by its handle.
+              rows={3}
+              className="input resize-y font-[family-name:var(--font-sans)] text-[13px] leading-relaxed"
               placeholder="What should it do?"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
