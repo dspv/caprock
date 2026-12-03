@@ -12,6 +12,57 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.214.0] - 2026-12-03
+
+### Added
+
+- **teams:** where two or more people commit to your repositories, Caprock asks
+  once what your team would need from it: what matters most and how many
+  developers run agents, two clicks. Nothing is sent unless you press Send, and
+  then only those two answers and your email if you add one.
+
+### Changed
+
+- **ui:** the plan limits' pace line says what it means for you, at the
+  pace so far: *~20% to spare* at the reset, or *Runs out Sat ~13:00*. The
+  measured figures stay in its tooltip.
+- **ui:** the plan limits' bars lose the time tick, and turn amber or red
+  only when the limit runs out before its reset at this pace; enough until
+  the reset stays calm, however little is left.
+- **ui:** the neighbours line reads *Sessions here: Fix login, Router*, the
+  sign-in in each name's tooltip, and closes with a × until another session
+  joins.
+- **ui:** the *Move this conversation to* menu is narrower.
+- **ui:** the memory card no longer scrolls sideways on Windows, and its
+  note on sizes is one short line that names no Mac app.
+- **ui:** each other subscription's tile says *41% left* and, under its bar, *~10% to spare* or *Runs out Sat ~14:00*.
+- **ui:** New agent is shorter with the same fields: Subscription stands beside
+  Model and *Subagents run on* beside Effort; the closed Subscription select
+  always shows what is left (*Dspv (default) 41% week*, the name cut first);
+  Permissions is one row; the instructions are one box of two lines under
+  *What the agent reads first*, with *Write* and *Draft for me*, and *Suggest
+  updates* moves into the editor; First message opens three lines tall.
+
+### Fixed
+
+- **teams:** the links in the "What teams get" window (Book a demo, See the team
+  page, Pricing) open the site with `?ref=app`, as the team card's own button
+  does, so a visit that starts in the window is counted as coming from the app.
+- **neighbours:** a session you rename in its tab or the sidebar now hears
+  its new name at its next step, and the other sessions in the repository
+  are told the old name's new one. Messages between sessions, the
+  `neighbours`, `tell_session` and `inbox` answers and `whoami` name a
+  session by the name its card shows now, its session id beside it, instead
+  of a name up to a minute old (#1254).
+- **ui:** after Fix CI, Re-run or Fix on master, **Confirm** appears where the
+  button was instead of moving aside for the question.
+- **app:** a session ended on your phone, or in another window, no longer
+  hangs on in the computer's tabs and shows a connection error when opened.
+  Its tab closes, as it does when you end the session on the computer, goes
+  on Recently closed, and a toast says the conversation is saved. A tab that
+  was out of sight learns it from the session list at once instead of
+  reconnecting to a process that is gone.
+
 ## [0.213.0] - 2026-12-03
 
 ### Added
