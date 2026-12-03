@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { devices, type Browser, type Page } from '@playwright/test'
-import { expect, stopAgent, test } from './fixtures'
+import { expect, stopAgent, test, type App } from './fixtures'
 import type { StandState } from './stand'
 
 const WIDTHS = [360, 390, 430]
@@ -189,8 +189,21 @@ test('the phone home folds and its Limits line fit at 360, 390 and 412 px', asyn
   expect(problems).toEqual([])
 })
 
-test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430 px', async ({ app, browser, stand }) => {
-  test.setTimeout(540_000)
+// One test per width, each its own group in a parallel describe (one worker
+// still runs them one after another), so `--shard` can put the three in
+// different shards: as one test it took 3.2 min of CI's 15 (2026-12-03) and
+// pinned whichever shard held it.
+test.describe('the phone never scrolls sideways or cuts anything off', () => {
+  test.describe.configure({ mode: 'parallel' })
+  for (const width of WIDTHS) {
+    test(`at ${width} px`, async ({ app, browser, stand }) => {
+      test.setTimeout(240_000)
+      await neverSideways(app, browser, stand, width)
+    })
+  }
+})
+
+async function neverSideways(app: App, browser: Browser, stand: StandState, width: number): Promise<void> {
   const s = app.session('alpha')
   // A chat, as the phone starts one, with the same wide transcript.
   const r = await fetch(`${stand.daemonURL}/v1/agents`, {
@@ -274,28 +287,26 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
       { name: 'history', hash: '#/history' },
     ]
     const problems: string[] = []
-    for (const width of WIDTHS) {
-      const { page, close } = await phone(browser, width)
-      page.setDefaultTimeout(5000)
-      try {
-        for (const sc of screens) {
-          await page.goto('about:blank')
-          await page.goto(`${stand.pageURL}/${sc.hash}`)
-          await page.waitForLoadState('networkidle').catch(() => {})
-          await page.waitForTimeout(600)
-          if (sc.ready) {
-            try { await sc.ready(page) } catch (e) { problems.push(`${width} ${sc.name}: could not get ready: ${String(e).split('\n')[0]}`); continue }
-          }
-          await page.waitForTimeout(300)
-          const m = await measure(page, width)
-          await page.screenshot({ path: test.info().outputPath(`${sc.name.replace(/\W+/g, '-')}-${width}.png`) })
-          const bad = m.scroll > width || m.inner > width || m.client > width || m.cut.length > 0 || m.sideways.length > 0 || m.zoom.length > 0
-          console.log(`${width} ${sc.name}: inner=${m.inner} client=${m.client} scroll=${m.scroll}${m.cut.length ? '\n  cut ' + m.cut.join('\n  cut ') : ''}${m.sideways.length ? '\n  scrolls ' + m.sideways.join('\n  scrolls ') : ''}${m.zoom.length ? '\n  zoom ' + m.zoom.join('\n  zoom ') : ''}`)
-          if (bad) problems.push(`${width} ${sc.name}: scroll=${m.scroll} inner=${m.inner} ${[...m.cut, ...m.sideways, ...m.zoom].join(' | ')}`)
+    const { page, close } = await phone(browser, width)
+    page.setDefaultTimeout(5000)
+    try {
+      for (const sc of screens) {
+        await page.goto('about:blank')
+        await page.goto(`${stand.pageURL}/${sc.hash}`)
+        await page.waitForLoadState('networkidle').catch(() => {})
+        await page.waitForTimeout(600)
+        if (sc.ready) {
+          try { await sc.ready(page) } catch (e) { problems.push(`${width} ${sc.name}: could not get ready: ${String(e).split('\n')[0]}`); continue }
         }
-      } finally {
-        await close()
+        await page.waitForTimeout(300)
+        const m = await measure(page, width)
+        await page.screenshot({ path: test.info().outputPath(`${sc.name.replace(/\W+/g, '-')}-${width}.png`) })
+        const bad = m.scroll > width || m.inner > width || m.client > width || m.cut.length > 0 || m.sideways.length > 0 || m.zoom.length > 0
+        console.log(`${width} ${sc.name}: inner=${m.inner} client=${m.client} scroll=${m.scroll}${m.cut.length ? '\n  cut ' + m.cut.join('\n  cut ') : ''}${m.sideways.length ? '\n  scrolls ' + m.sideways.join('\n  scrolls ') : ''}${m.zoom.length ? '\n  zoom ' + m.zoom.join('\n  zoom ') : ''}`)
+        if (bad) problems.push(`${width} ${sc.name}: scroll=${m.scroll} inner=${m.inner} ${[...m.cut, ...m.sideways, ...m.zoom].join(' | ')}`)
       }
+    } finally {
+      await close()
     }
     expect(problems).toEqual([])
   } finally {
@@ -311,7 +322,7 @@ test('the phone never scrolls sideways or cuts anything off, at 360, 390 and 430
     // the stand's own sessions stay, which no later spec ends.
     if (strip.known) await tabs(strip.sessions).catch(() => {})
   }
-})
+}
 
 test('a link in a chat reply can be tapped on a phone, and a long one wraps, at 360, 390 and 412 px', async ({ browser, stand }) => {
   test.setTimeout(180_000)

@@ -357,6 +357,7 @@ tests that pass by skipping the interesting case.
 | Join with a key            | `make smoke` (below)           | CI, its own step on 3 OSes         |
 | PTY spike (real processes) | `go test -tags ptyspike ./...` | CI, informational job              |
 | UI                         | `npm test` in `ui/`            | `make test`, CI                    |
+| E2E (headless browser)     | `make e2e`                     | Before a UI push; CI, 4 shards     |
 | Everything (the gate)      | `make check`                   | Locally before every push          |
 | Query plans                | `make plans`                   | CI, Ubuntu leg of the go job       |
 | Performance budgets        | `bench/run-macos.sh` (per OS)  | By hand, on a quiet machine; WP-16 |
@@ -368,6 +369,12 @@ in [10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)). A
 macOS job GitHub never gave a runner fails nothing: `ci verdict`, the run's
 one pass/fail check, excuses it with a warning, and master's next run
 covers it.
+
+Two suites are split so that no one job holds the run: Windows `go test`
+runs as three shards (`projects`, `slow`, `rest`; every package in exactly
+one, `rest` being whatever the other two lists leave), and the e2e suite as
+four Playwright shards, each with its own stand
+([10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)).
 
 The join check is how a new computer joining with one key (ADR-108) is
 proved on Windows without a person at a Windows PC. The go job runs it as
@@ -431,7 +438,8 @@ causes turned several unrelated PRs red. These rules stop them:
 - **Every e2e spec sets the shared state it reads, and restores it.** The tab
   strip, settings and sign-ins included; never rely on what an earlier spec
   left. Why: on 2026-12-01 `phone.spec` went sideways on state another spec
-  left behind.
+  left behind. CI runs the suite in four shards, so a spec runs after a
+  different set of others there than in `make e2e`.
 - **Generated or golden data is one file per item.** Query plans live one file
   per statement under `internal/store/testdata/query-plans/`; never add a new
   single shared golden file. Why: on 2026-12-01 the one `query-plans.txt`
