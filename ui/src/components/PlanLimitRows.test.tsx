@@ -12,7 +12,19 @@ import type { Subscription, SubscriptionWindow } from '@/lib/api'
 import { resetClock } from '@/lib/limitclock'
 import { planRows, withoutFiveHour } from '@/lib/planRows'
 import { subColors } from '@/lib/subcolor'
-import { PlanLimitRows } from './PlanLimitRows'
+import { PlanLimitRows, segmentTickLeft } from './PlanLimitRows'
+
+describe('segmentTickLeft', () => {
+  it('stands in the middle of the nearest gap between segments, never on one', () => {
+    // 11% of the time left is the first gap (the owner's screenshot), not 1px into segment two.
+    expect(segmentTickLeft(11)).toBe('calc(10% + -1.2px)')
+    expect(segmentTickLeft(14.9)).toBe('calc(10% + -1.2px)')
+    expect(segmentTickLeft(60)).toBe('calc(60% + 0.3px)')
+    expect(segmentTickLeft(89)).toBe('calc(90% + 1.2px)')
+    expect(segmentTickLeft(2)).toBe('0%')
+    expect(segmentTickLeft(97)).toBe('100%')
+  })
+})
 
 const NOW = 1_800_000_000
 const MS = NOW * 1000
@@ -66,7 +78,8 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(bat.children).toHaveLength(11) // ten segments and the tick
     const tick = bat.querySelector<HTMLElement>('[data-plan-tick]')!
     expect(tick.getAttribute('data-plan-tick')).toBe('20')
-    expect(tick.style.left).toBe('20%')
+    // In the gap after segment two, not on its edge.
+    expect(tick.style.left).toBe('calc(20% - 0.9px)')
     expect(bat.title).toBe('38% used')
   })
 
