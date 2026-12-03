@@ -92,6 +92,10 @@ type NeighboursController interface {
 	View(ctx context.Context, session, dir, query string) (NeighboursView, error)
 	Tell(ctx context.Context, from, to, text string) ([]TellOutcome, error)
 	Inbox(ctx context.Context, session string) ([]NeighbourMessage, error)
+	// Renamed is told of a session the user renamed, with the name its card
+	// showed before and shows now: the session and its live neighbours are
+	// told at their next hook (issue #1254).
+	Renamed(ctx context.Context, id, was, now string)
 }
 
 // ErrNeighboursOff is every write's answer while the switch is off.

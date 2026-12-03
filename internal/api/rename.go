@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,6 +34,12 @@ func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request) {
 	name := sessionName(*body.Name)
 	ctx := r.Context()
 	q := s.d.Store.DB()
+	// The name its card showed before, for the notice the session and its
+	// neighbours are given (ADR-123, issue #1254).
+	var was string
+	if before, err := store.GetSession(ctx, q, id); err == nil {
+		was = Describe(ctx, q, before)
+	}
 	ok, err := store.SetName(ctx, q, id, name)
 	if err != nil {
 		s.fail(w, err)
@@ -50,6 +57,9 @@ func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request) {
 	if s.d.Bus != nil {
 		st, _ := store.GetStats(ctx, q, id)
 		s.d.Bus.Publish(bus.Frame{Type: bus.FrameSession, Data: rollup.SessionFrame{Session: sess, Stats: st}})
+	}
+	if s.d.Neighbours != nil {
+		s.d.Neighbours.Renamed(context.WithoutCancel(ctx), id, was, Describe(ctx, q, sess))
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"session_id": id, "name": sess.Name})
 }

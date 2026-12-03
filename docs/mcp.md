@@ -234,8 +234,12 @@ them on demand; `tell_session` leaves one a message of up to 2 KB, which a
 Claude Code session gets at its next prompt or tool call (and a session
 Caprock started that sits at its prompt gets typed in at once); `inbox` reads
 messages from an agent whose hooks take no context. Messages are kept a day,
-or until both sessions end, and never become 2nd Brain memories. Settings →
-*Sessions in one repository* turns it off.
+or until both sessions end, and never become 2nd Brain memories. Rename a
+session in its tab or the sidebar and it is told its new name at its next
+step, its neighbours are told the old name's new one, and every list and
+message names it by the new name from then on (Claude Code's own peer list
+keeps the names Claude Code gave). Settings → *Sessions in one repository*
+turns it off.
 
 **One agent that sees them all.** Ask the agent in one window "what is
 happening across my projects?" and it calls `fleet`: each live session's

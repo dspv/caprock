@@ -65,6 +65,9 @@ const (
 	neighbourPruneGap = time.Minute
 	// neighbourForget drops a session's dedupe state after this long unseen.
 	neighbourForget = 24 * time.Hour
+	// renameNoticesMax bounds the renames waiting for one session; the
+	// oldest goes first.
+	renameNoticesMax = 8
 )
 
 // neighbourEditTools are the calls that write a file Caprock records in
@@ -87,6 +90,7 @@ type neighbourState struct {
 	pending map[string]int           // session -> messages waiting; nil until read
 	warned  map[string]time.Time     // session|peer|file -> last warning
 	names   map[string]neighbourName
+	notices map[string][]renameNotice // session -> renames it has yet to be told of
 	pruned  time.Time
 
 	// now and wake replace the clock and the queue in a test.
@@ -102,6 +106,15 @@ type neighbourSeen struct {
 type neighbourName struct {
 	text string
 	at   time.Time
+}
+
+// renameNotice is a rename a session has yet to be told of: its own, or a
+// neighbour's (issue #1254).
+type renameNotice struct {
+	subject string // the renamed session
+	was     string
+	now     string
+	at      time.Time
 }
 
 func (d *Daemon) neighbourNow() time.Time {
@@ -456,7 +469,8 @@ func messageAge(d time.Duration) string {
 	}
 }
 
-// neighbourFrom names a sender in a delivered message.
+// neighbourFrom names a sender in a delivered message: its name now, read
+// at delivery (a rename since it was sent shows), then its session id.
 func (d *Daemon) neighbourFrom(ctx context.Context, id string) string {
 	sess, err := store.GetSession(ctx, d.store.DB(), id)
 	if err != nil {
@@ -507,6 +521,103 @@ func (d *Daemon) deliverMessages(ctx context.Context, id, via string) string {
 	return head + "\n" + strings.Join(parts, "\n\n") + "\nAnswer with Caprock's MCP tool tell_session if one needs an answer."
 }
 
+// noteRename is a session renamed in Caprock (its tab or sidebar row): the
+// name cache forgets it, so every list and every delivered message names it
+// by its new name at once, and a one-time notice waits for the session
+// itself and for each live neighbour, handed over at its next hook beside
+// the messages (issue #1254). Kept in memory: a notice is news only while
+// the session runs, and a restart forgets it. Repeated renames before a hook
+// fold into one, from the first old name to the last new one.
+func (d *Daemon) noteRename(ctx context.Context, id, was, now string) {
+	s := &d.neigh
+	s.mu.Lock()
+	delete(s.names, id)
+	s.mu.Unlock()
+	was, now = strings.TrimSpace(was), strings.TrimSpace(now)
+	if id == "" || was == now || now == "" || !d.neighboursOn() {
+		return
+	}
+	recipients := []string{id}
+	if sess, err := store.GetSession(ctx, d.store.DB(), id); err == nil && sess.Status != store.StatusEnded {
+		d.forgetLive()
+		if _, peers, err := d.neighbourPeers(ctx, id, sess.Cwd); err == nil {
+			for _, p := range peers {
+				recipients = append(recipients, p.SessionID)
+			}
+		}
+	}
+	at := d.neighbourNow()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.notices == nil {
+		s.notices = map[string][]renameNotice{}
+	}
+	if len(s.notices) > 512 {
+		for k, list := range s.notices {
+			if len(list) == 0 || at.Sub(list[len(list)-1].at) > neighbourForget {
+				delete(s.notices, k)
+			}
+		}
+	}
+	for _, to := range recipients {
+		list := s.notices[to]
+		folded := false
+		for i := range list {
+			if list[i].subject == id {
+				list[i].now, list[i].at = now, at
+				if list[i].was == now {
+					list = append(list[:i], list[i+1:]...) // renamed back: nothing to say
+				}
+				folded = true
+				break
+			}
+		}
+		if !folded {
+			list = append(list, renameNotice{subject: id, was: was, now: now, at: at})
+			if len(list) > renameNoticesMax {
+				list = list[len(list)-renameNoticesMax:]
+			}
+		}
+		if len(list) == 0 {
+			delete(s.notices, to)
+		} else {
+			s.notices[to] = list
+		}
+	}
+}
+
+// renameLine is how a notice reads to the session it waits for.
+func renameLine(to string, n renameNotice) string {
+	if n.subject == to {
+		return fmt.Sprintf("Caprock: the user renamed this session. You are now called %q (was %q); use this name when you refer to yourself in messages, docs and logs.", n.now, n.was)
+	}
+	return fmt.Sprintf("Caprock: %q is now called %q (session %s, another agent session in this repository; the user renamed it).", n.was, n.now, shortSession(n.subject))
+}
+
+// takeRenames is the renames waiting for a session, removed as they are
+// taken so each is told once; nil when none wait or the shim is gone.
+func (d *Daemon) takeRenames(ctx context.Context, id string) []renameNotice {
+	if ctx.Err() != nil {
+		return nil
+	}
+	s := &d.neigh
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := s.notices[id]
+	delete(s.notices, id)
+	return list
+}
+
+// renameNotices is the renames waiting for a session as text for its hook.
+func (d *Daemon) renameNotices(ctx context.Context, id string) string {
+	list := d.takeRenames(ctx, id)
+	lines := make([]string, len(list))
+	for i, n := range list {
+		lines[i] = renameLine(id, n)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // neighbourStart is a SessionStart's part: the neighbours, told again
 // whatever this session was told before (its context is new or was
 // cleared), and anything waiting for it.
@@ -517,7 +628,8 @@ func (d *Daemon) neighbourStart(ctx context.Context, p hookd.Payload) string {
 	d.forgetLive()
 	ctx, cancel := context.WithTimeout(ctx, neighbourHookDeadline)
 	defer cancel()
-	return joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, true), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, true), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	return joinContext(d.renameNotices(ctx, p.SessionID), rest)
 }
 
 // neighbourPrompt is a UserPromptSubmit's part: the neighbours when they
@@ -528,7 +640,8 @@ func (d *Daemon) neighbourPrompt(ctx context.Context, p hookd.Payload) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, neighbourHookDeadline)
 	defer cancel()
-	return joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, false), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, false), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	return joinContext(d.renameNotices(ctx, p.SessionID), rest)
 }
 
 // toolContext answers PreToolUse and PostToolUse (hookd.Handler.Tool): a
@@ -545,6 +658,7 @@ func (d *Daemon) toolContext(ctx context.Context, p hookd.Payload, agentID strin
 	text := d.conflictWarning(ctx, p)
 	if p.HookEventName == "PostToolUse" && agentID == "" {
 		text = joinContext(text, d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+		text = joinContext(d.renameNotices(ctx, p.SessionID), text)
 	}
 	if text == "" || ctx.Err() != nil {
 		return nil
@@ -820,7 +934,7 @@ func (d *Daemon) wakeNeighbour(ctx context.Context, n api.Neighbour, fromName, f
 		}
 		w = d.queue
 	}
-	text := fmt.Sprintf("Message from %q (another agent session in this repository, on %s), through Caprock — not from me: %s", fromName, fromSub, m.Text)
+	text := fmt.Sprintf("Message from %q (session %s, another agent session in this repository, on %s), through Caprock — not from me: %s", fromName, shortSession(m.From), fromSub, m.Text)
 	typed, err := w.WakeIdle(ctx, n.SessionID, text, "neighbour")
 	if err != nil {
 		d.log.Warn("neighbours: wake", "component", "daemon", "err", err)
@@ -836,6 +950,12 @@ func (d *Daemon) wakeNeighbour(ctx context.Context, n api.Neighbour, fromName, f
 	return true
 }
 
+// Renamed is a session the user renamed (PUT /v1/sessions/{id}/name):
+// noteRename.
+func (a neighboursAPI) Renamed(ctx context.Context, id, was, now string) {
+	a.d.noteRename(ctx, id, was, now)
+}
+
 func (a neighboursAPI) Inbox(ctx context.Context, session string) ([]api.NeighbourMessage, error) {
 	d := a.d
 	if !d.neighboursOn() {
@@ -846,6 +966,12 @@ func (a neighboursAPI) Inbox(ctx context.Context, session string) ([]api.Neighbo
 		return nil, err
 	}
 	out := []api.NeighbourMessage{}
+	// Renames first: an agent whose hooks take no context hears of them here.
+	for _, n := range d.takeRenames(ctx, session) {
+		at := d.neighbourNow().UnixMilli()
+		out = append(out, api.NeighbourMessage{Ts: n.at.UnixMilli(), From: n.subject, FromName: n.now, To: session, ToName: d.nameOf(ctx, session),
+			Text: renameLine(session, n), DeliveredAt: at, DeliveredVia: store.NeighbourViaInbox, Direction: "received"})
+	}
 	if len(msgs) == 0 {
 		return out, nil
 	}
