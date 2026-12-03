@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mayHaveNeighbours, neighbourRows, neighboursLabel, withNeighbourRows } from './neighbours'
+import { mayHaveNeighbours, neighbourRows, neighboursLabel, stillDismissed, withNeighbourRows } from './neighbours'
 import type { NeighbourMessage, SessionSummary } from './api'
 import type { ChatMessage } from './chat'
 
@@ -19,9 +19,17 @@ describe('mayHaveNeighbours', () => {
 })
 
 describe('neighboursLabel', () => {
-  it('counts the others', () => {
-    expect(neighboursLabel({ neighbours: [{} as never] })).toBe('1 other session here')
-    expect(neighboursLabel({ neighbours: [{} as never, {} as never] })).toBe('2 other sessions here')
+  it('is short and does not count', () => {
+    expect(neighboursLabel()).toBe('Sessions here')
+  })
+})
+
+describe('stillDismissed', () => {
+  it('holds while every neighbour was there when the line was closed', () => {
+    expect(stillDismissed(['b'], [])).toBe(false)
+    expect(stillDismissed(['b'], ['b', 'c'])).toBe(true)
+    expect(stillDismissed([], ['b'])).toBe(true)
+    expect(stillDismissed(['b', 'd'], ['b', 'c'])).toBe(false)
   })
 })
 

@@ -1,7 +1,7 @@
 /**
  * Plan limits, the session's own subscription first and big (owner,
  * 2026-12-02, mockup B+C, translated: "is 53% left or used?"). Open: the big
- * percent LEFT of the tighter window, its ten segments with the time tick,
+ * percent LEFT of the tighter window, its ten segments (no time tick),
  * what is to spare / when it runs out, the other window, tiles for the others. Folded: the name line
  * with *N% left · reset* and one thin bar. Every figure says "left"; "used"
  * is in the tooltip. `now` is injected: no wall clock.
@@ -12,19 +12,7 @@ import type { Subscription, SubscriptionWindow } from '@/lib/api'
 import { resetClock } from '@/lib/limitclock'
 import { planRows, withoutFiveHour } from '@/lib/planRows'
 import { subColors } from '@/lib/subcolor'
-import { PlanLimitRows, segmentTickLeft } from './PlanLimitRows'
-
-describe('segmentTickLeft', () => {
-  it('stands in the middle of the nearest gap between segments, never on one', () => {
-    // 11% of the time left is the first gap (the owner's screenshot), not 1px into segment two.
-    expect(segmentTickLeft(11)).toBe('calc(10% + -1.2px)')
-    expect(segmentTickLeft(14.9)).toBe('calc(10% + -1.2px)')
-    expect(segmentTickLeft(60)).toBe('calc(60% + 0.3px)')
-    expect(segmentTickLeft(89)).toBe('calc(90% + 1.2px)')
-    expect(segmentTickLeft(2)).toBe('0%')
-    expect(segmentTickLeft(97)).toBe('100%')
-  })
-})
+import { PlanLimitRows } from './PlanLimitRows'
 
 const NOW = 1_800_000_000
 const MS = NOW * 1000
@@ -71,26 +59,24 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(section().textContent!.replace(pace, '')).not.toMatch(/\bused\b/)
   })
 
-  it('draws ten segments of what is left, the time tick at the window’s time left', () => {
+  it('draws ten segments of what is left and no time tick', () => {
     show()
     const bat = own().querySelector<HTMLElement>('[data-plan-battery]')!
     expect(bat.querySelectorAll('[data-lit]')).toHaveLength(6)
-    expect(bat.children).toHaveLength(11) // ten segments and the tick
-    const tick = bat.querySelector<HTMLElement>('[data-plan-tick]')!
-    expect(tick.getAttribute('data-plan-tick')).toBe('20')
-    // In the gap after segment two, not on its edge.
-    expect(tick.style.left).toBe('calc(20% - 0.9px)')
+    expect(bat.children).toHaveLength(10)
+    expect(section().querySelector('[data-plan-tick]')).toBeNull()
     expect(bat.title).toBe('38% used')
   })
 
-  it('says what is to spare in green when no more of the limit is gone than of the time', () => {
+  it('says what is to spare in muted grey, no colour, when no more of the limit is gone than of the time', () => {
     show()
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
     expect(p.getAttribute('data-plan-pace')).toBe('ahead')
     // 38% used in 80% of the 5 hours: about half the limit to spare at the reset.
     expect(p.textContent).toMatch(/^~5\d% to spare$/)
     expect(p.title).toBe('38% used, 80% of the 5 hours gone, at this pace')
-    expect(p.className).toMatch(/text-ok/)
+    expect(p.className).toMatch(/text-fg-muted/)
+    expect(own().querySelector('[data-plan-battery]')!.getAttribute('data-tone')).toBe('calm')
     expect(own().querySelector('[data-plan-big] [data-plan-left]')!.className).toMatch(/text-fg\b/)
   })
 
@@ -108,21 +94,19 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(own().querySelector('[data-plan-caption]')!.textContent).toBe('of the weekly limit left')
   })
 
-  it('draws no tick and no pace line when the reset time is unknown', () => {
+  it('draws no pace line when the reset time is unknown', () => {
     const rows = planRows([sub('default', 3, [win('five_hour', 40, 0), win('seven_day', 10, 0)])], { agent: 'claude' }, NOW)
     show({}, rows)
     expect(own().querySelector('[data-plan-left]')!.textContent).toBe('60%')
-    expect(own().querySelector('[data-plan-tick]')).toBeNull()
     expect(own().querySelector('[data-plan-pace]')).toBeNull()
     expect(own().querySelector('[data-plan-reset]')).toBeNull()
   })
 
-  it('draws the other window on one line, its own bar and tick', () => {
+  it('draws the other window on one line with its own bar', () => {
     show()
     const week = own().querySelector<HTMLElement>('[data-plan-window="seven_day"]')!
     expect(week.textContent).toBe(`Week79% left· ${resetClock((NOW + 3 * 86400) * 1000, MS)}`)
     expect(week.querySelector('[data-plan-bar]')).not.toBeNull()
-    expect(week.querySelector('[data-plan-tick]')!.getAttribute('data-plan-tick')).toBe(String(Math.round((3 / 7) * 100)))
   })
 
   it('says "no reading yet" over a dashed line for a window with no figure, never an empty bar', () => {
@@ -152,6 +136,9 @@ describe('Plan limits: the others, small tiles', () => {
     expect(items.map((i) => i.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'codex:default'])
     expect(items.map((i) => i.querySelector('[data-plan-left]')!.textContent)).toEqual(['34%', '55%'])
     expect(items.every((i) => i.querySelector('[data-plan-bar]'))).toBe(true)
+    // "34% left", and the same pace line as the big block, in small type.
+    expect(items[0]!.textContent).toContain('34% left')
+    expect(items.every((i) => i.querySelector('[data-plan-tile-pace]')?.textContent)).toBe(true)
     expect(items[1]!.title).toContain('7 days: 45 sessions')
     expect(items[1]!.title).toContain('45% used')
   })
@@ -192,13 +179,12 @@ describe('Plan limits: the others, small tiles', () => {
 })
 
 describe('Plan limits folded', () => {
-  it('is the name line with N% left and the reset, one thin bar with its tick', () => {
+  it('is the name line with N% left and the reset, one thin bar', () => {
     show({ open: false, plan: PLAN })
     expect(section()).toHaveAttribute('data-plan-open', 'false')
     expect(own().querySelector('[data-plan-line]')!.textContent).toBe(`●Claude CodeUltra62%left· ${fiveReset}`)
     expect(own().querySelector<HTMLElement>('[data-plan-left]')!.title).toBe('38% used')
-    const bar = own().querySelector<HTMLElement>(':scope > [data-plan-bar]')!
-    expect(bar.querySelector('[data-plan-tick]')!.getAttribute('data-plan-tick')).toBe('20')
+    expect(own().querySelector<HTMLElement>(':scope > [data-plan-bar]')).not.toBeNull()
     expect(own().querySelector('[data-plan-big]')).toBeNull()
     expect(own().querySelector('[data-plan-pace]')).toBeNull()
     expect(others()).toBeNull()

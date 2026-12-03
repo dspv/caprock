@@ -76,19 +76,8 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveText('62%')
   await expect(own.locator('[data-plan-caption]')).toHaveText('of the 5-hour limit left')
   await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveAttribute('title', /38% used/)
-  await expect(own.locator('[data-plan-battery] [data-plan-tick]')).toBeVisible()
-  // The tick stands in a gap, the same space to the segment on either side
-  // (owner, 2026-12-03: the spacing by the stick looked asymmetric).
-  const sides = await own.locator('[data-plan-battery]').evaluate((bat) => {
-    const t = bat.querySelector<HTMLElement>('[data-plan-tick]')!.getBoundingClientRect()
-    const mid = t.left + t.width / 2
-    const segs = [...bat.querySelectorAll<HTMLElement>(':scope > span:not([data-plan-tick])')].map((s) => s.getBoundingClientRect())
-    const before = segs.filter((s) => s.right <= mid).at(-1)
-    const after = segs.find((s) => s.left >= mid)
-    return { left: before ? mid - before.right : -1, right: after ? after.left - mid : -1 }
-  })
-  expect(sides.left).toBeGreaterThan(0)
-  expect(Math.abs(sides.left - sides.right)).toBeLessThanOrEqual(0.5)
+  // No time tick: the pace line says it in words (owner, 2026-12-03).
+  await expect(plan.locator('[data-plan-tick]')).toHaveCount(0)
   await expect(own.locator('[data-plan-pace]')).toHaveText(/^~\d+% to spare$/)
   await expect(own.locator('[data-plan-window="seven_day"]')).toContainText('79% left')
   await expect(own.locator('[data-plan-button]')).toBeVisible()
@@ -96,6 +85,9 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   // Zen's tighter window has 34% left: amber, in its tile, with a mini bar.
   await expect(others.locator('[data-plan-row="claude:zen"] [data-plan-left]')).toHaveText('34%')
   await expect(others.locator('[data-plan-row="claude:zen"] [data-plan-left]')).toHaveClass(/text-warn/)
+  // 66% of Zen's 5 hours used in 2 of them: the tile says when it runs out.
+  await expect(others.locator('[data-plan-row="claude:zen"]')).toContainText('34% left')
+  await expect(others.locator('[data-plan-row="claude:zen"] [data-plan-tile-pace]')).toHaveText(/^Runs out /)
   await expect(others.locator('[data-plan-row="codex:default"]')).toContainText('Codex')
   await expect(others.locator('[data-plan-row] [data-plan-bar]')).toHaveCount(2)
 
@@ -124,14 +116,14 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(others.locator('[data-plan-row="codex:default"]')).toHaveAttribute('title', /7 days: 45 sessions/)
 
   // Folded: the name, the plan button and "62% left" on one line, one thin
-  // bar with its tick under it; the arrow points right.
+  // bar under it; the arrow points right.
   await fold.click()
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(fold.locator('svg')).toHaveAttribute('data-chevron', 'right')
   await expect(own.locator('[data-plan-big]')).toHaveCount(0)
   await expect(others).toHaveCount(0)
   await expect(own.locator('[data-plan-line]')).toContainText('62%left')
-  await expect(own.locator(':scope > [data-plan-bar] [data-plan-tick]')).toBeVisible()
+  await expect(own.locator(':scope > [data-plan-bar]')).toBeVisible()
   await expect(own.locator('[data-plan-button]')).toBeVisible()
   await expect.poll(fits).toBe(true)
   await fold.click()
