@@ -1212,7 +1212,8 @@ mod tests {
         let toml = include_str!("../Cargo.toml");
         assert!(toml.contains("wry = { path = \"../patched/wry\" }"));
         assert!(toml.contains("tao = { path = \"../patched/tao\" }"));
-        let wry = include_str!("../../patched/wry/src/wkwebview/drag_drop.rs").replace("\r\n", "\n");
+        let wry =
+            include_str!("../../patched/wry/src/wkwebview/drag_drop.rs").replace("\r\n", "\n");
         let tao = include_str!("../../patched/tao/src/platform_impl/macos/window_delegate.rs")
             .replace("\r\n", "\n");
         let code = |s: &str| -> String {
