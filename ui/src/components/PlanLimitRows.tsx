@@ -180,7 +180,8 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
         </span>
       </div>
       <Battery w={w} nowSec={nowSec} />
-      {line && <p data-plan-pace={p} className={`whitespace-nowrap text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
+      {/* One line, whole at the 324px block; narrower (a scrollbar, a 280px inspector) it truncates, the full line in its title, never pushing the block past its edge. */}
+      {line && <p data-plan-pace={p} title={line} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? 'text-warn' : 'text-ok'}`}>{line}</p>}
       {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )
