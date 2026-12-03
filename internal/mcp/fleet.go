@@ -196,12 +196,17 @@ func (t *tools) whoami(ctx context.Context, _ json.RawMessage) (any, error) {
 		out["controllable"] = false
 		out["started_by_caprock"] = false
 		out["note"] = "Caprock does not know this session yet: it may have started before Caprock, run without its hooks, or on a system where the parent process cannot be read. The other tools work all the same."
-		return out, nil
+		return lead(out, "title", "session_id"), nil
 	}
 	o := sessionOf(found.sessionIn)
 	out["session_id"] = o.ID
 	out["agent"] = o.Agent
+	// The name its card shows now (the user's rename first, as neighbours
+	// and delivered messages name it), then the agent's own title.
 	out["title"] = o.Title
+	if d := clipRunes(strings.TrimSpace(found.Description), 200); d != "" {
+		out["title"] = d
+	}
 	out["status"] = o.Status
 	out["branch"] = o.Branch
 	out["model"] = o.Model
@@ -222,7 +227,7 @@ func (t *tools) whoami(ctx context.Context, _ json.RawMessage) (any, error) {
 	case found.controllable():
 		out["note"] = "Caprock started this session and holds its terminal: the person can type into it from Caprock's dashboard or phone."
 	}
-	return out, nil
+	return lead(out, "title", "session_id"), nil
 }
 
 // --- fleet ---

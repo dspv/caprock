@@ -4176,7 +4176,7 @@ POST   /v1/editors/open              {path, line?, editor?} → {editor: {id, na
 GET    /v1/browsers                  → {browsers: [{id, name, default}]}; known web browsers installed here and the default, the default first; this machine only
 POST   /v1/browsers/open             {browser, url} → {browser: {id, name, default}}; an http(s) url in that browser; this machine only
 POST   /v1/sessions/{id}/open-terminal {terminal?, mode?: resume|move|fork} → {terminal: {id, name}, mode, command}
-PUT    /v1/sessions/{id}/name        {name} → {session_id, name}; "" clears it; 400 without name, 404 for an unknown session (§ Session name DDL)
+PUT    /v1/sessions/{id}/name        {name} → {session_id, name}; "" clears it; 400 without name, 404 for an unknown session (§ Session name DDL); the session and its neighbours are told (§ Neighbours, Renames)
 PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?" / "not needed" on the turn that ended last; 409 mid-turn (§ Needs you and Done)
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
@@ -4245,7 +4245,27 @@ line naming the MCP tools; files are dropped first, then neighbours as
 oldest first, at most 6 KiB per hook (the rest at the next), each as `From
 "<name>" (session …; <agent> on <subscription>), <age>:` and its text, under
 a line saying it is not from the user; each is marked delivered (`hook`) in
-the same step, so it is given once.
+the same step, so it is given once. `<name>` is the sender's name when the
+message is handed over, not when it was sent.
+
+**Renames** (2026-12-03, issue #1254). `PUT /v1/sessions/{id}/name` reads
+the session's card name (`api.Describe`) before and after the change and
+calls `NeighboursController.Renamed(id, was, now)`. The daemon drops the
+session from its one-minute name cache, so the awareness block, delivered
+messages, `neighbours`, `tell_session` and `inbox` name it by the new name at
+once. While the switch is on and the name changed, a one-time notice waits
+for the session itself — `Caprock: the user renamed this session. You are
+now called "<now>" (was "<was>"); …` — and for each live neighbour at that
+moment — `Caprock: "<was>" is now called "<now>" (session <8 chars>, …)`.
+It is handed over at the recipient's next SessionStart, UserPromptSubmit or
+main-thread PostToolUse, ahead of the awareness block and the messages, and
+removed as it is given; an agent whose hooks take no context reads it with
+`inbox` (a `NeighbourMessage` with `id` 0, `from` the renamed session,
+`from_name` its new name). Renames of one session before the recipient's
+next hook fold into one (the first old name to the last new one; renamed
+back, nothing); at most 8 wait per session. Notices are held in memory, not
+in `neighbour_messages`: a daemon restart forgets them, and the new name
+still shows everywhere.
 
 **`NeighboursView`** — `{on, session_id, checkout, neighbours: [Neighbour],
 messages: [NeighbourMessage], notes: [NeighbourMessage]}`. `session` names
@@ -8055,6 +8075,13 @@ idempotentHint: true` but `tell_session` and `inbox` (`Tool.Writes`:
     an error saying so.
   - **`inbox`** `{}` → `POST /v1/neighbours/inbox {session: <self>}` →
     `{session_id, messages: [{from, from_session, at, text}]}`.
+  - Each session they name leads with its name (2026-12-03, issue #1254):
+    a `Neighbour`'s keys are `name`, `session_id`, then the rest sorted; a
+    note's `from, from_session, to, to_session, at, text`; an inbox
+    message's `from, from_session, at, text`; a `TellOutcome`'s `name, to,
+    status, note`. Names are read when asked, so a rename shows at once.
+    Claude Code's own peer names (`ListAgents`, `SendMessage`) are its own:
+    Caprock neither reads nor changes them.
 - **Instructions** add (2026-12-03) one line on the neighbours: the other
   sessions in this repository on any subscription or agent; `neighbours`,
   `tell_session`, `inbox`; all tools read-only but those two.
@@ -8212,7 +8239,10 @@ count, so a cut falls between whole items and never in the 48 KiB clip.
   the other keys from the directory). `started_by_caprock` is `owned`;
   `controllable` is `owned`, not ended and not `detached` (the digest's
   rule). `caprock_offers` is one paragraph naming what the tools offer. No
-  pid is returned.
+  pid is returned. `title` is the name the session's card shows (the
+  session's `description`: the user's rename first), else its `name` or
+  agent title; the answer leads with `title` and `session_id`, the other
+  keys sorted (2026-12-03, issue #1254).
 - **`fleet`** `{project?, detail?}` → `GET /v1/jarvis` → `{generated_at,
   headline: {live, working, waiting_you, stuck, sessions_today,
   cost_today_usd}, needs_you: [{kind, session_id, project, title, since,

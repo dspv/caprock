@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -18,6 +20,73 @@ import (
 
 // neighbourText bounds a message, in bytes (store.NeighbourMessageMax).
 const neighbourText = 2 << 10
+
+// leading is a JSON object whose named keys come first, in the order
+// given, and the rest after them sorted: an agent reads a session's name
+// before its id (issue #1254), where a plain map would sort "name" behind
+// "agent" and "files".
+type leading struct {
+	m    map[string]any
+	keys []string
+}
+
+func lead(m map[string]any, keys ...string) leading { return leading{m: m, keys: keys} }
+
+func (l leading) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	first := true
+	put := func(k string, v any) error {
+		kb, err := json.Marshal(k)
+		if err != nil {
+			return err
+		}
+		vb, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if !first {
+			b.WriteByte(',')
+		}
+		first = false
+		b.Write(kb)
+		b.WriteByte(':')
+		b.Write(vb)
+		return nil
+	}
+	done := map[string]bool{}
+	for _, k := range l.keys {
+		if v, ok := l.m[k]; ok && !done[k] {
+			done[k] = true
+			if err := put(k, v); err != nil {
+				return nil, err
+			}
+		}
+	}
+	rest := make([]string, 0, len(l.m))
+	for k := range l.m {
+		if !done[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	for _, k := range rest {
+		if err := put(k, l.m[k]); err != nil {
+			return nil, err
+		}
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// namedFirst is each row with its name and session id leading.
+func namedFirst(rows []map[string]any, keys ...string) []leading {
+	out := make([]leading, len(rows))
+	for i, r := range rows {
+		out[i] = lead(r, keys...)
+	}
+	return out
+}
 
 func (t *tools) neighbourTools() []Tool {
 	return []Tool{
@@ -112,7 +181,7 @@ func (t *tools) neighbours(ctx context.Context, args json.RawMessage) (any, erro
 	if err := t.c.get(ctx, "/v1/neighbours", q, &v); err != nil {
 		return nil, err
 	}
-	out := map[string]any{"on": v.On, "session_id": id, "checkout": v.Checkout, "neighbours": v.Neighbours, "notes": noteRows(v.Notes)}
+	out := map[string]any{"on": v.On, "session_id": id, "checkout": v.Checkout, "neighbours": namedFirst(v.Neighbours, "name", "session_id"), "notes": namedFirst(noteRows(v.Notes), "from", "from_session", "to", "to_session", "at", "text")}
 	switch {
 	case !v.On:
 		out["note"] = "Turned off in Caprock: Settings → Sessions in one repository."
@@ -164,7 +233,7 @@ func (t *tools) tellSession(ctx context.Context, args json.RawMessage) (any, err
 	if err := t.c.post(ctx, "/v1/neighbours/tell", map[string]string{"from": id, "to": a.To, "text": a.Message}, &res); err != nil {
 		return nil, err
 	}
-	return map[string]any{"sent": res.Sent}, nil
+	return map[string]any{"sent": namedFirst(res.Sent, "name", "to", "status", "note")}, nil
 }
 
 func (t *tools) inbox(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -186,5 +255,5 @@ func (t *tools) inbox(ctx context.Context, _ json.RawMessage) (any, error) {
 		ts, _ := m["ts"].(float64)
 		out = append(out, map[string]any{"from": m["from_name"], "from_session": m["from"], "at": when(int64(ts)), "text": m["text"]})
 	}
-	return map[string]any{"session_id": id, "messages": out}, nil
+	return map[string]any{"session_id": id, "messages": namedFirst(out, "from", "from_session", "at", "text")}, nil
 }

@@ -11750,3 +11750,19 @@ different files on disk).
 **Revisit if** Claude Code's peer messaging gains a documented way to reach
 sessions under another config directory, or an agent other than Claude Code
 documents a hook that adds context mid-turn.
+
+**Amended 2026-12-03 — a rename reaches the session and its neighbours**
+(issue #1254). The owner (translated): a session he renamed in its tab or
+the sidebar did not learn its new name until it called `whoami`, and kept
+writing the old one into messages, docs and logs; messages arrived under a
+stale name. Now a rename drops the session from the daemon's name cache,
+so every list and every message handed over names it by its new name at
+once, and a one-time notice waits for the session ("you are now called X
+(was Y)") and for each live neighbour ("Y is now called X"), handed over at
+its next hook ahead of everything else the hook says, or through `inbox`.
+The MCP answers lead with a session's name, its id beside it. Notices live
+in memory, not in `neighbour_messages`: they are news only while the
+session runs, a restart that forgets one still leaves the new name showing
+everywhere, and no table or migration was worth that. Claude Code's own
+peer names (`ListAgents`, `SendMessage`) are its own; reading or changing
+them stays ruled out with its peer sockets.

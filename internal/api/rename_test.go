@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,5 +90,42 @@ func TestRenameSession(t *testing.T) {
 	}
 	if code := e.rename(t, "s1", `{}`); code != http.StatusBadRequest {
 		t.Fatalf("no name: %d", code)
+	}
+}
+
+// fakeRenamed records what a rename tells the neighbours.
+type fakeRenamed struct {
+	NeighboursController
+	mu    sync.Mutex
+	calls []string
+}
+
+func (f *fakeRenamed) Renamed(_ context.Context, id, was, now string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, id+"|"+was+"|"+now)
+}
+
+// Issue #1254: a rename tells the neighbours the name the card showed
+// before and shows now, so the session and its neighbours hear of it.
+func TestRenameTellsTheNeighbours(t *testing.T) {
+	e := newEnv(t)
+	e.seed(t, t.TempDir())
+	if _, err := e.st.DB().Exec(`UPDATE sessions SET title = 'Agent title' WHERE session_id = 's1'`); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeRenamed{}
+	e.api.d.Neighbours = f
+	if code := e.rename(t, "s1", `{"name":"Checkout lead"}`); code != http.StatusOK {
+		t.Fatalf("rename: %d", code)
+	}
+	if code := e.rename(t, "s1", `{"name":""}`); code != http.StatusOK {
+		t.Fatalf("clear: %d", code)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	want := []string{"s1|Agent title|Checkout lead", "s1|Checkout lead|Agent title"}
+	if strings.Join(f.calls, ";") != strings.Join(want, ";") {
+		t.Fatalf("Renamed calls = %q, want %q", f.calls, want)
 	}
 }
