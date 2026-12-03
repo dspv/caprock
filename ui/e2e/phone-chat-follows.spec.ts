@@ -87,8 +87,8 @@ test('the phone chat follows a long reply, a shorter chat and a reply that grows
       box!.style.transition = 'height 250ms cubic-bezier(0.2, 0.8, 0.2, 1)'
     })
     await page.setViewportSize({ width: 390, height: 520 })
-    await page.waitForTimeout(400)
-    expect(await fromBottom(page)).toBeLessThanOrEqual(4)
+    // Polled, not a fixed wait: on a loaded runner the 250 ms ease can end late (rule 13).
+    await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(4)
 
     // A long reply lands with the keyboard up: the view follows it to its last line.
     appendFileSync(file, lines(chat.session_id, cwd, n, [{ user: 'what changed?', reply: LONG }]))
@@ -97,8 +97,8 @@ test('the phone chat follows a long reply, a shorter chat and a reply that grows
     await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(4)
     await expect(page.getByRole('button', { name: /\d+ new/ })).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.waitForTimeout(400)
-    expect(await fromBottom(page)).toBeLessThanOrEqual(4)
+    // Polled, not a fixed wait: on a loaded runner the 250 ms ease can end late (rule 13).
+    await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(4)
 
     // The last reply grows by layout alone (a picture loading, a font, a
     // code block re-measured): no node changes, and the view follows in the
