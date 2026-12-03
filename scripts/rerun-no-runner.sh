@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Decide whether a finished `ci` run on master is re-run because GitHub never
-# gave a macOS job a runner (.github/workflows/rerun-no-runner.yml).
+# Decide whether a finished `ci` run on master, or a `release` run for a tag,
+# is re-run because GitHub never gave a macOS job a runner
+# (.github/workflows/rerun-no-runner.yml).
 #
 #   scripts/rerun-no-runner.sh JOBS_JSON RUN_ATTEMPT
 #

@@ -16,8 +16,17 @@ on:
     - cron: "41 2 * * *"
 
 # A new push to a pull request cancels the run it supersedes. A push to master
-# never cancels: every master commit gets its full run, and that run is what
+# never cancels: every master commit gets its run, and that run is what
 # writes the caches pull requests read.
+#
+# A push to master runs only what the pull request did not already run on
+# the same tree: the macOS legs (`go`, `pty spike`, `app`, and `app release
+# cache`), which a pull request skips unless it touches macOS (see
+# `changes`), so a darwin break shows minutes after the merge; and the cache
+# writers (`go cache`, `app cache`), which end in seconds when their cache is
+# already there. Every Linux and Windows job a pull request ran is not run
+# again: it competed with pull requests for runners (one master run took 65
+# minutes wall). The nightly run and a run by hand still run everything.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -30,16 +39,17 @@ jobs:
   # slowest jobs here, 4-7 min each) run only when something they build from
   # changed. The app bundles app/ and a daemon built from Go that the go job
   # already compiles on every OS; the dashboard is not in it (the window loads
-  # it from the daemon). A push to master always runs everything, and so does
-  # a pull request whose file list cannot be read.
+  # it from the daemon). A push to master, the nightly run and a run by hand
+  # set every output true (a push then runs only what the note at the top
+  # says), and so does a pull request whose file list cannot be read.
   #
   # `code` is false for a pull request that touches nothing but the changelog,
   # its fragments, .ai/ and the Claude Code plugin's manifest (whose version
   # scripts/changelog.py bumps) — what a release pull request
   # (chore/release-X.Y.Z) is made of. Every job that builds or tests then
   # shows as skipped rather than running ten minutes over code that did not
-  # change; docs.yml still checks the files, master's push runs everything
-  # after the merge, and the tag's own release.yml verify re-checks the commit
+  # change; docs.yml still checks the files, master's push runs the macOS
+  # legs after the merge, and the tag's own release.yml verify re-checks the commit
   # (make check-go and check-ui) before anything ships. No test reads the
   # manifest; scripts/test_changelog.py tests the bump that writes it.
   # .ai/07-orchestrator.md is not docs-only: a Go test reads it.
@@ -52,14 +62,16 @@ jobs:
   # a macOS job was "not acquired by Runner of type hosted even after multiple
   # attempts", while our own macOS tests almost never failed. A push to
   # master, the nightly schedule and a run by hand always run macOS, so a
-  # darwin-only break the filter missed shows on master the same day. A
-  # pull request runs macOS when it touches: app/ or anything `app` names; a
-  # Go file named _darwin, _unix, _bsd or _other (the build-tagged files that
-  # compile on a Mac and not on Linux); a changed Go file whose text says
-  # "darwin" (a build tag or a runtime.GOOS branch); internal/ptyman/ and
-  # internal/ptyhost/ (the PTY layer and the pty spike); testdata/fakeclaude/;
-  # go.mod, go.sum, .golangci.yml, the Makefile, ci.yml; and the macOS
-  # bundle, signing and .dmg scripts.
+  # darwin-only break the filter missed shows on master minutes after the
+  # merge. A pull request runs macOS when it touches: app/ or anything `app`
+  # names; a Go file named _darwin, _unix, _bsd or _other (the build-tagged
+  # files that compile on a Mac and not on Linux); a changed Go file whose
+  # text says "darwin" (a build tag or a runtime.GOOS branch);
+  # internal/ptyman/ and internal/ptyhost/ (the PTY layer and the pty spike);
+  # testdata/fakeclaude/; the Makefile, ci.yml; and the macOS bundle, signing
+  # and .dmg scripts. go.mod, go.sum and .golangci.yml are not macOS-specific:
+  # the go job's Ubuntu leg vets the whole tree for darwin (GOOS=darwin), which
+  # catches a dependency or a shared signature that no longer compiles there.
   changes:
     if: ${{ !github.event.pull_request.draft }}
     name: changes
@@ -78,21 +90,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BEFORE: ${{ github.event.before }}
         run: |
           # server: the setup script in Ubuntu and Debian containers (server-container),
           # minutes long, so only when what it runs changed: on a pull request
-          # its files, on a push to master the pushed commits' files, and
-          # always by hand (workflow_dispatch) or when the files cannot be read.
+          # its files, and always nightly, by hand (workflow_dispatch) or when
+          # the files cannot be read. A push to master never runs it (the
+          # pull request did; see the note at the top).
           server_re='^(internal/serverscript/|internal/peers/|internal/daemon/join\.go$|internal/api/serverscript\.go$|internal/smoke/server_container_test\.go$|cmd/caprock/|\.github/workflows/ci\.yml$)'
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            server=true
-            if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
-              && pushed=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename') \
-              && ! grep -qE "$server_re" <<<"$pushed"; then
-              server=false
-            fi
-            printf 'app=true\ncode=true\nmacos=true\nserver=%s\n' "$server" | tee -a "$GITHUB_OUTPUT"; exit 0
+            printf 'app=true\ncode=true\nmacos=true\nserver=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0
           fi
           if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
             echo "could not list the PR's files: running everything"; printf 'app=true\ncode=true\nmacos=true\nserver=true\n' >> "$GITHUB_OUTPUT"; exit 0
@@ -114,7 +120,7 @@ jobs:
           # doubt, a file that cannot be read or more Go files than are worth
           # reading one by one, runs macOS.
           macos=false
-          mac_re='^(app/|\.cargo/|Makefile$|go\.(mod|sum)$|\.golangci\.yml$|\.github/workflows/ci\.yml$|internal/ptyman/|internal/ptyhost/|testdata/fakeclaude/|scripts/(app-[a-z-]+\.sh|check-app-[a-z]+\.sh|macos-[a-z-]+\.sh|terminal-helper\.sh|dmg[_-][a-z_-]+\.py)$)|_(darwin|unix|bsd|other)(_test)?\.go$'
+          mac_re='^(app/|\.cargo/|Makefile$|\.github/workflows/ci\.yml$|internal/ptyman/|internal/ptyhost/|testdata/fakeclaude/|scripts/(app-[a-z-]+\.sh|check-app-[a-z]+\.sh|macos-[a-z-]+\.sh|terminal-helper\.sh|dmg[_-][a-z_-]+\.py)$)|_(darwin|unix|bsd|other)(_test)?\.go$'
           if [ "$app" = true ] || grep -qE "$mac_re" <<<"$files"; then
             macos=true
           else
@@ -157,7 +163,8 @@ jobs:
 
   ui:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Not on a push to master: the pull request ran it on the same tree.
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     name: ui (typecheck, test, build)
     runs-on: ubuntu-latest
     steps:
@@ -203,7 +210,8 @@ jobs:
   # and the stands copy what is there.
   e2e-build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Not on a push to master: the pull request ran it on the same tree.
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     name: e2e build
     runs-on: ubuntu-latest
     env:
@@ -251,9 +259,17 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # In CI a failed test is retried once (ui/e2e/playwright.config.ts), and
+  # ui/e2e/flaky-reporter.ts lists each test that passed only on its retry as
+  # a warning and in the job summary, and leaves results/flaky.md, which
+  # makes the report and the failed attempt's trace upload too: a flake no
+  # longer fails the pull request, but it is still a bug to fix at the root
+  # (.ai/13-testing.md).
   e2e:
     needs: [changes, e2e-build]
-    if: needs.changes.outputs.code == 'true'
+    # Not on a push to master: the pull request ran it on the same tree
+    # (`go cache` writes the headless shell's cache instead).
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     name: e2e (headless shell ${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
@@ -280,7 +296,7 @@ jobs:
         id: pw
         working-directory: ui
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      # Written from master only, as the Go cache is.
+      # Written from master only, by the `go cache` job.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 10
         continue-on-error: true
@@ -296,16 +312,14 @@ jobs:
         if: steps.pwcache.outputs.cache-hit == 'true'
         working-directory: ui
         run: npx playwright install-deps chromium-headless-shell
-      # One shard writes it, so four never race for the same key.
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && matrix.shard == 1 && steps.pwcache.outputs.cache-hit != 'true'
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: make e2e (shard ${{ matrix.shard }}/4)
+        env:
+          # flaky-reporter.ts names the shard in the summary.
+          E2E_SHARD: ${{ matrix.shard }}
         run: make e2e E2E_SHARD=${{ matrix.shard }}
+      # On a failure, or when a test passed only on its retry (flaky.md).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
-        if: failure()
+        if: failure() || hashFiles('ui/e2e/results/flaky.md') != ''
         with:
           name: e2e-report-${{ matrix.shard }}
           path: |
@@ -335,29 +349,21 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: ${{ matrix.label && format('go {0}', matrix.label) || 'go' }} (${{ matrix.os }})
     # Ubuntu and macOS are the base matrix so that `exclude` can drop the macOS
-    # leg when `changes` says macos=false ('none' matches nothing); the four
+    # leg when `changes` says macos=false ('none' matches nothing), and the
+    # Ubuntu leg on a push to master (the pull request ran it); the four
     # Windows legs are includes, each its own job as before (an include that
     # matches no base combination is added as a new one, and a later include
-    # never merges into it).
+    # never merges into it). An include cannot be excluded, so on a push the
+    # include list itself is empty ('[]'): a push runs the macOS leg alone, and
+    # `go cache` writes the Ubuntu and Windows caches this job wrote there.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
-        include:
-          - os: windows-latest
-            part: checks
-            label: lint+smoke
-          - os: windows-latest
-            part: heavy
-            label: test projects
-          - os: windows-latest
-            part: slow
-            label: test slow
-          - os: windows-latest
-            part: rest
-            label: test rest
+          - os: ${{ github.event_name == 'push' && 'ubuntu-latest' || 'none' }}
+        include: ${{ fromJSON(github.event_name == 'push' && '[]' || '[{"os":"windows-latest","part":"checks","label":"lint+smoke"},{"os":"windows-latest","part":"heavy","label":"test projects"},{"os":"windows-latest","part":"slow","label":"test slow"},{"os":"windows-latest","part":"rest","label":"test rest"}]') }}
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "0"
@@ -390,6 +396,12 @@ jobs:
       - name: go vet
         if: ${{ !matrix.part || matrix.part == 'checks' }}
         run: go vet ./...
+      # A pull request that skips the macOS leg (see `changes`) still proves
+      # every package and test file type-checks for a Mac: CGO is off, so
+      # Linux vets the darwin build as a Mac would.
+      - name: go vet for darwin
+        if: matrix.os == 'ubuntu-latest'
+        run: GOOS=darwin go vet ./...
       - name: golangci-lint
         if: ${{ !matrix.part || matrix.part == 'checks' }}
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -450,11 +462,12 @@ jobs:
           name: caprock-${{ matrix.os }}
           path: bin/
           retention-days: 3
-      # The one writer of the Go cache: on master, once per go.mod/go.sum, from
-      # the job that compiles everything (vet, tests, -trimpath binaries,
-      # smoke); on Windows the `checks` shard, whose vet compiles every
-      # package. The test shards read it and save nothing, so the cache stays
-      # one key per OS (the repository's 10 GB is mostly Rust already).
+      # The macOS writer of the Go cache: on master, once per go.mod/go.sum,
+      # from the job that compiles everything (vet, tests, -trimpath binaries,
+      # smoke). On a push only the macOS leg runs here; `go cache` writes the
+      # Ubuntu and Windows keys. The test shards read it and save nothing, so
+      # the cache stays one key per OS (the repository's 10 GB is mostly Rust
+      # already).
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ github.event_name == 'push' && steps.gorestore.outputs.cache-hit != 'true' && (!matrix.part || matrix.part == 'checks') }}
         with:
@@ -476,7 +489,8 @@ jobs:
   # "Caprock native" checklist. ubuntu-latest only, the runner with Docker; required.
   server-container:
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.server == 'true'
+    # Not on a push to master: the pull request ran it on the same tree.
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.server == 'true' && github.event_name != 'push'
     name: server script (${{ matrix.image }}${{ matrix.via == 'ssh' && ', over ssh' || '' }})
     strategy:
       fail-fast: false
@@ -532,9 +546,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        # The macOS leg only when `changes` says macos (always off a pull request).
+        # The macOS leg only when `changes` says macos (always off a pull
+        # request); on a push to master the macOS leg alone, as the pull
+        # request ran the other two on the same tree ('none' matches nothing).
         exclude:
           - os: ${{ needs.changes.outputs.macos == 'false' && 'macos-latest' || 'none' }}
+          - os: ${{ github.event_name == 'push' && 'ubuntu-latest' || 'none' }}
+          - os: ${{ github.event_name == 'push' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "0"
@@ -564,7 +582,8 @@ jobs:
   # contributor actually runs.
   make-windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Not on a push to master: the pull request ran it on the same tree.
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     name: make build (windows-latest)
     runs-on: windows-latest
     env:
@@ -610,6 +629,12 @@ jobs:
   # The desktop app (app/, Tauri v2; ADR-038): fmt, clippy and tests on every
   # OS, then a release bundle so a packaging break shows up in the PR rather
   # than at release time. Linux builds against WebKitGTK 4.1, Tauri v2's floor.
+  #
+  # Skipped on a pull request that leaves app/ and the rest of `changes`'s app
+  # list alone: the dashboard is not in the app, so ui/ does not count. Its
+  # Rust cache is restored on every run, a pull request's included (rust-cache
+  # restores unless told not to; save-if only gates the save), from the key
+  # master wrote.
   app:
     name: app (${{ matrix.os }})
     needs: changes
@@ -617,16 +642,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # The .app only: the .dmg is scripts/app-dmg.sh's, as in a release.
-          - os: macos-latest
-            bundles: app
-          - os: windows-latest
-            bundles: nsis
-          # 22.04, the image release.yml builds the Linux app on, so the Rust
-          # cache this leg writes on master is the one the release reads.
-          - os: ubuntu-22.04
-            bundles: deb
+        # 22.04, the image release.yml builds the Linux app on, so the Rust
+        # cache this leg writes on master is the one the release reads. On a
+        # push to master the macOS leg alone ('none' matches nothing): the
+        # pull request ran the other two on the same tree, and `app cache`
+        # writes their Rust caches. Each OS's bundle is named in the bundle
+        # step, not by include, because an include whose OS was excluded
+        # would be added back as a job of its own.
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+        exclude:
+          - os: ${{ github.event_name == 'push' && 'windows-latest' || 'none' }}
+          - os: ${{ github.event_name == 'push' && 'ubuntu-22.04' || 'none' }}
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "0"
@@ -708,8 +734,10 @@ jobs:
         env:
           MACOS_SELFSIGN_P12_BASE64: ${{ secrets.MACOS_SELFSIGN_P12_BASE64 || '' }}
           MACOS_SELFSIGN_P12_PASSWORD: ${{ secrets.MACOS_SELFSIGN_P12_PASSWORD || '' }}
+      # macOS: the .app only (the .dmg is scripts/app-dmg.sh's, as in a
+      # release); Windows: NSIS; Linux: .deb.
       - name: bundle
-        run: make app-bundle APP_BUNDLES=${{ matrix.bundles }}
+        run: make app-bundle APP_BUNDLES=${{ runner.os == 'macOS' && 'app' || runner.os == 'Windows' && 'nsis' || 'deb' }}
       # dmgbuild (scripts/app-dmg.sh) needs Python 3.10 or later.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os == 'macOS'
@@ -754,6 +782,196 @@ jobs:
             app/src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
           retention-days: 3
+
+  # On a push to master, the Ubuntu and Windows Go caches the go job wrote
+  # there before a push stopped running its Linux and Windows legs (see the
+  # note at the top), and on Ubuntu the e2e headless shell's. The same keys
+  # as before, one per OS and go.mod/go.sum (one per @playwright/test version
+  # for the shell): a lookup first, and on a hit the job ends in seconds. On a
+  # miss it compiles what the go job compiled — vet, every package's test
+  # binary, the -trimpath binaries, the smoke tests — without running a test,
+  # plus on Ubuntu the darwin vet the go job's Ubuntu leg runs, then saves.
+  # Also by hand (workflow_dispatch), so a branch that changes this job can
+  # run it before it merges (`gh workflow run ci.yml --ref <branch>`); a
+  # branch's save is scoped to that branch and serves nothing else.
+  go-cache:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    name: go cache (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: go cache paths
+        id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: golookup
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          lookup-only: true
+      # A miss starts from the newest older key, as the go job did.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.golookup.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: compile what the go job compiles
+        if: steps.golookup.outputs.cache-hit != 'true'
+        run: |
+          go vet ./...
+          if [ "$RUNNER_OS" = Linux ]; then GOOS=darwin go vet ./...; fi
+          go test -c -o "$RUNNER_TEMP/testbin/" ./...
+          go test -c -tags smoke -o "$RUNNER_TEMP/smokebin/" ./internal/smoke/... ./internal/board/...
+          mkdir -p bin
+          go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/...
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.golookup.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+      # The e2e headless shell, Ubuntu only: its version from the lockfile,
+      # so a hit needs no npm ci.
+      - name: playwright version
+        if: runner.os == 'Linux'
+        id: pw
+        run: echo "version=$(node -p "require('./ui/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        id: pwlookup
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          lookup-only: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: headless shell
+        if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
+        working-directory: ui
+        run: |
+          npm ci
+          npx playwright install chromium-headless-shell
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+  # On a push to master, the Windows and Linux Rust caches the app job wrote
+  # there before a push stopped running those two legs (see the note at the
+  # top): keys app-windows-latest and app-ubuntu-22.04, which pull requests
+  # and release.yml's Windows and Linux app builds read. A Rust cache lookup
+  # first; on a hit the job ends in seconds. On a miss (a new rustc or
+  # Cargo.lock, or an evicted cache) it makes the app job's two cargo builds,
+  # `make app-test` (debug) and `make app-bundle` (release), and saves.
+  # Everything rust-cache hashes into its key — the toolchain and the CARGO_*
+  # variables — is as in the app job, or the keys would differ. By hand too,
+  # as `go cache`.
+  app-cache:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    name: app cache (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: "0"
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: lookup
+        with:
+          workspaces: app/src-tauri -> target
+          shared-key: app-${{ matrix.os }}
+          lookup-only: true
+          save-if: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: go cache paths
+        if: steps.lookup.outputs.cache-hit != 'true'
+        id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # As in the app job.
+      - name: linux webview deps
+        if: steps.lookup.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libasound2-dev libclang-dev
+      - name: windows whisper.cpp toolchain
+        if: steps.lookup.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        run: |
+          llvm="C:/Program Files/LLVM/bin"
+          test -f "$llvm/libclang.dll" || { echo "no libclang.dll in $llvm"; exit 1; }
+          echo "LIBCLANG_PATH=$llvm" >> "$GITHUB_ENV"
+      # Restores an older key's dependencies when there is one, and saves the
+      # new key when the job ends.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          workspaces: app/src-tauri -> target
+          shared-key: app-${{ matrix.os }}
+      - name: debug and release builds, cache only
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          make app-test
+          make app-bundle APP_BUNDLES=${{ runner.os == 'Windows' && 'nsis' || 'deb' }}
 
   # The Rust cache for release.yml's macOS app build, which compiles for
   # aarch64 and x86_64 (a universal .dmg) where the app job above builds the
@@ -837,7 +1055,7 @@ jobs:
   # `pty spike` is informational (ADR-006): reported, never failing.
   verdict:
     if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [changes, no-dist, ui, e2e-build, e2e, go, server-container, pty-spike, make-windows, app, app-release-cache]
+    needs: [changes, no-dist, ui, e2e-build, e2e, go, server-container, pty-spike, make-windows, app, go-cache, app-cache, app-release-cache]
     name: ci verdict
     runs-on: ubuntu-latest
     permissions:

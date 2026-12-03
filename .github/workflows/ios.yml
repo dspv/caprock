@@ -18,16 +18,21 @@ on:
       - 'ui/public-remote/**'
       - '.github/workflows/ios.yml'
   # Draft pull requests run nothing (ADR-061), as in ci.yml.
+  #
+  # A pull request runs this macOS job only when it touches what only this
+  # job checks: the iOS project, the Capacitor plugin pins in ui/package.json
+  # (check-versions.mjs), the pairing link's association file in
+  # ui/public-remote/, and this workflow. The phone's page itself (ui/src/)
+  # is web code: ci.yml's ui job typechecks and tests it and its e2e build
+  # builds it in remote mode on Linux, so a pull request that changes only
+  # that waits for no macOS runner (they are scarce; see ci.yml `changes`).
+  # A push to master keeps the full list above, so an iOS break the narrower
+  # list missed shows minutes after the merge.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'ios-app/**'
-      - 'ui/src/remote/**'
-      - 'ui/src/native/**'
-      - 'ui/src/main.tsx'
       - 'ui/package.json'
-      - 'ui/package-lock.json'
-      - 'ui/vite.config.ts'
       - 'ui/public-remote/**'
       - '.github/workflows/ios.yml'
 
