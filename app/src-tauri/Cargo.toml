@@ -132,8 +132,11 @@ panic = "unwind"
 # sendEvent: overrides also catch an Objective-C exception AppKit raises
 # under an event (.ai/21-app.md § An exception in AppKit). Each patched
 # spot is marked CAPROCK PATCH; the shell's tests fail if one goes missing.
-# To bump either crate, copy the new release here and carry the patch over,
-# or drop this once upstream stops unwrapping. .ai/21-app.md § Dropping a file.
+# To bump either crate, copy the new release into app/patched and carry the
+# patch over, or drop this once upstream stops unwrapping. .ai/21-app.md §
+# Dropping a file. They live outside this crate's folder: CI's Rust cache
+# drops what it built for anything under it, and rebuilding them rebuilt
+# Tauri on every app build (.ai/10-infrastructure.md).
 [patch.crates-io]
-wry = { path = "patched/wry" }
-tao = { path = "patched/tao" }
+wry = { path = "../patched/wry" }
+tao = { path = "../patched/tao" }

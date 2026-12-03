@@ -533,10 +533,10 @@ mod tests {
     /// loses either brings back the abort of 0.195.0.
     #[test]
     fn the_patched_send_event_overrides_catch_objc_exceptions() {
-        let util = include_str!("../patched/tao/src/platform_impl/macos/util/mod.rs");
-        let app = include_str!("../patched/tao/src/platform_impl/macos/app.rs");
-        let window = include_str!("../patched/tao/src/platform_impl/macos/window.rs");
-        let toml = include_str!("../patched/tao/Cargo.toml");
+        let util = include_str!("../../patched/tao/src/platform_impl/macos/util/mod.rs");
+        let app = include_str!("../../patched/tao/src/platform_impl/macos/app.rs");
+        let window = include_str!("../../patched/tao/src/platform_impl/macos/window.rs");
+        let toml = include_str!("../../patched/tao/Cargo.toml");
         assert!(util.contains("OBJC_EXCEPTION_TARGET: &str = \"caprock::objc_exception\""));
         #[cfg(target_os = "macos")]
         assert_eq!(objc::TARGET, "caprock::objc_exception");

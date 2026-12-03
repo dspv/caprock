@@ -712,8 +712,16 @@ jobs:
       # Cargo's registry and the compiled dependencies, keyed by OS, rustc and
       # Cargo.lock; the app crate itself always rebuilds. Written from master
       # only. release.yml's Windows and Linux app jobs read the same keys.
+      # app/patched (wry, tao) are path crates: cargo judges them by file
+      # time, and a fresh checkout makes every file new, so the cached build
+      # of them and of Tauri on top was thrown away each time. One fixed time
+      # keeps it; the cache key carries their content hash instead.
+      - name: patched crates keep one file time
+        shell: bash
+        run: find app/patched -type f -exec touch -t 202001010000 {} +
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
           shared-key: app-${{ matrix.os }}
           save-if: ${{ github.event_name == 'push' }}
@@ -917,6 +925,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         id: lookup
         with:
+          key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
           shared-key: app-${{ matrix.os }}
           lookup-only: true
@@ -962,9 +971,17 @@ jobs:
           echo "LIBCLANG_PATH=$llvm" >> "$GITHUB_ENV"
       # Restores an older key's dependencies when there is one, and saves the
       # new key when the job ends.
+      # app/patched (wry, tao) are path crates: cargo judges them by file
+      # time, and a fresh checkout makes every file new, so the cached build
+      # of them and of Tauri on top was thrown away each time. One fixed time
+      # keeps it; the cache key carries their content hash instead.
+      - name: patched crates keep one file time
+        shell: bash
+        run: find app/patched -type f -exec touch -t 202001010000 {} +
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.lookup.outputs.cache-hit != 'true'
         with:
+          key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
           shared-key: app-${{ matrix.os }}
       - name: debug and release builds, cache only
@@ -998,6 +1015,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         id: lookup
         with:
+          key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
           shared-key: app-macos-universal
           lookup-only: true
@@ -1031,9 +1049,17 @@ jobs:
           cache-dependency-path: app/package-lock.json
       # Restores an older key's dependencies when there is one, and saves the
       # new key when the job ends.
+      # app/patched (wry, tao) are path crates: cargo judges them by file
+      # time, and a fresh checkout makes every file new, so the cached build
+      # of them and of Tauri on top was thrown away each time. One fixed time
+      # keeps it; the cache key carries their content hash instead.
+      - name: patched crates keep one file time
+        shell: bash
+        run: find app/patched -type f -exec touch -t 202001010000 {} +
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.lookup.outputs.cache-hit != 'true'
         with:
+          key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
           shared-key: app-macos-universal
       - name: universal app, cache only
