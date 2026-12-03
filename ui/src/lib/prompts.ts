@@ -36,7 +36,7 @@ export type PromptKind =
  * draw-one questions this install drew, the day any offer last showed, and
  * per offer a final answer (`no`, `sent`) and the days it was shown.
  */
-export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models'] as const
+export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs'] as const
 export type OfferId = (typeof OFFER_IDS)[number]
 const OFFER_MARKS = ['no', 'sent', 'seen-1', 'seen-2'] as const
 type OfferPromptKind = 'offer-variant-ads' | 'offer-variant-youtube' | 'offer-last'
