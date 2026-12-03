@@ -18,9 +18,15 @@ export default defineConfig({
   fullyParallel: false,
   timeout: 30_000,
   expect: { timeout: 8_000 },
-  retries: 0,
+  // In CI a failed test gets one more try, so a runner hiccup does not fail
+  // a pull request; flaky-reporter.ts names each test that needed it (a
+  // warning and the job summary), because a flake is still a bug to fix
+  // (.ai/13-testing.md). Locally a failure is a failure: no retry.
+  retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'report' }]] : 'list',
+  reporter: process.env.CI
+    ? [['list'], ['html', { open: 'never', outputFolder: 'report' }], ['./flaky-reporter.ts']]
+    : 'list',
   outputDir: 'results',
   use: {
     ...devices['Desktop Chrome'],

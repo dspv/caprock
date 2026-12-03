@@ -370,6 +370,12 @@ macOS job GitHub never gave a runner fails nothing: `ci verdict`, the run's
 one pass/fail check, excuses it with a warning, and master's next run
 covers it.
 
+In CI a failed e2e test is retried once; locally (`make e2e`) never. A test
+that passed only on its retry is flaky: `ui/e2e/flaky-reporter.ts` lists it
+as a warning on the pull request and in the shard's job summary, and the
+shard uploads its report and the failed attempt's trace. It does not fail
+the pull request, and it is still a bug (below).
+
 Two suites are split so that no one job holds the run: Windows `go test`
 runs as three shards (`projects`, `slow`, `rest`; every package in exactly
 one, `rest` being whatever the other two lists leave), and the e2e suite as
@@ -472,8 +478,10 @@ causes turned several unrelated PRs red. These rules stop them:
   #1205 and #1207 both conflicted in `outgoing.ts`, `ChatView.tsx` and
   `Cockpit.tsx`.
 - **A test that fails on a branch that does not touch its code is fixed at the
-  root the same day.** One rerun to confirm the flake, never two. Why: on
-  2026-12-01 reruns hid the timing tests above until they blocked three PRs.
+  root the same day.** One rerun to confirm the flake, never two; an e2e test
+  CI lists as flaky (passed only on its automatic retry) counts the same. Why:
+  on 2026-12-01 reruns hid the timing tests above until they blocked three
+  PRs.
 - **At most three open PRs, and no two open branches edit the same UI
   files.** Name them in the branch's plan: `Cockpit.tsx`, `ChatView.tsx`,
   `lib/outgoing.ts`, `PlanLimitRows.tsx` are the usual ones; queue the work
