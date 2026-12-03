@@ -259,18 +259,66 @@ func TestErrorStatusIsNotPrinted(t *testing.T) {
 	}
 }
 
-// Only Stop consumes a reply. Answering another event must not put anything on
-// stdout, whatever the daemon says.
+// Only the events that take an answer print one (Stop, SessionStart,
+// UserPromptSubmit, PreToolUse, PostToolUse). Answering another event must
+// not put anything on stdout, whatever the daemon says.
 func TestNonStopIgnoresTheReply(t *testing.T) {
+	for _, name := range []string{"SubagentStop", "SessionEnd", "PreCompact", "PermissionRequest"} {
+		t.Run(name, func(t *testing.T) {
+			dir := isolate(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, `{"decision":"block"}`)
+			}))
+			defer srv.Close()
+			runtimeFor(t, dir, srv.URL)
+
+			if out := runShim(t, hookBody(t, name), 3*time.Second); out != "" {
+				t.Errorf("%s printed %q; it takes no answer", name, out)
+			}
+		})
+	}
+}
+
+// A tool call's answer — a neighbour's message, or a warning that another
+// session just edited the file (ADR-123) — reaches Claude Code verbatim.
+func TestToolReplyReachesStdout(t *testing.T) {
+	for _, name := range []string{"PreToolUse", "PostToolUse"} {
+		t.Run(name, func(t *testing.T) {
+			dir := isolate(t)
+			reply := `{"hookSpecificOutput":{"hookEventName":"` + name + `","additionalContext":"a neighbour edited a.go"}}`
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, reply)
+			}))
+			defer srv.Close()
+			runtimeFor(t, dir, srv.URL)
+			if out := runShim(t, hookBody(t, name), 3*time.Second); out != reply {
+				t.Errorf("stdout = %q; want the answer passed through", out)
+			}
+		})
+	}
+}
+
+// A tool hook whose answer never comes is silent and keeps the budget every
+// tool hook had: rule 3 holds now that the shim reads the answer.
+func TestASlowToolReplyIsSilentWithinBudget(t *testing.T) {
 	dir := isolate(t)
+	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"decision":"block"}`)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		<-release // the headers went, the body never does
 	}))
 	defer srv.Close()
+	defer close(release)
 	runtimeFor(t, dir, srv.URL)
-
-	if out := runShim(t, hookBody(t, "PostToolUse"), 3*time.Second); out != "" {
-		t.Errorf("PostToolUse printed %q; only Stop consumes a reply", out)
+	// runShim fails the test past its bound: the shim's own deadline, not the
+	// server's, ends the wait.
+	if out := runShim(t, hookBody(t, "PostToolUse"), 5*time.Second); out != "" {
+		t.Errorf("printed %q from a body that never came", out)
 	}
 }
 

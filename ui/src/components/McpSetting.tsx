@@ -35,6 +35,9 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['project_state', 'one project: decisions, open questions, live sessions, CI'],
   ['limits', 'the plan windows: used, when they reset'],
   ['session_plan', "a session's own task list"],
+  ['neighbours', 'the other live sessions in this repository, on any subscription'],
+  ['tell_session', 'leave one of them a short message'],
+  ['inbox', 'messages other sessions left for this one'],
 ]
 
 /** Which sessions get the server without Connect (ADR-115). */
@@ -73,8 +76,8 @@ export function McpSetting({ executable }: { executable?: string }) {
     <Section title="Use Caprock from your agents (MCP)">
       <p className="text-[12.5px] leading-relaxed text-fg-muted" data-keep>
         Your coding agents can ask Caprock what it knows — 2nd Brain, the recent sessions in their repository and what
-        those sessions wrote, cost and tokens, CI and loop alerts. Read-only: no tool can type into a session, start or stop
-        one, or change a setting. What a tool returns goes into your agent&rsquo;s conversation, and so to the model it runs
+        those sessions wrote, cost and tokens, CI and loop alerts. Read-only but for one thing: an agent can leave a short
+        message for another session in the same repository. No tool can start or stop a session or change a setting. What a tool returns goes into your agent&rsquo;s conversation, and so to the model it runs
         on; text shaped like a key or token is replaced with [redacted]. It opens no port: it reads this Caprock while it runs.
       </p>
       <McpConnectList />

@@ -188,12 +188,16 @@ func callTool(t *testing.T, ts map[string]Tool, name string, args any) (map[stri
 
 func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
 	f := newFixture(t)
-	if len(f.tools) != 17 {
-		t.Errorf("%d tools, want 17", len(f.tools))
+	if len(f.tools) != 20 {
+		t.Errorf("%d tools, want 20", len(f.tools))
 	}
 	for name, tl := range f.tools {
 		if tl.Description == "" || tl.Schema["type"] != "object" {
 			t.Errorf("%s: missing description or object schema", name)
+		}
+		// The one kind of write: a message left for a neighbour (ADR-123).
+		if want := name == "tell_session" || name == "inbox"; tl.Writes != want {
+			t.Errorf("%s: Writes = %v", name, tl.Writes)
 		}
 	}
 }

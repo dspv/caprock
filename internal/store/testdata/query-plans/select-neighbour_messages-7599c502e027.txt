@@ -1,0 +1,3 @@
+-- callers: store.PendingNeighbourMessages
+SELECT id, ts, checkout, from_session, to_session, text, delivered_at, delivered_via FROM neighbour_messages WHERE to_session = ? AND delivered_at = 0 ORDER BY id
+    SEARCH neighbour_messages USING INDEX idx_neighbour_messages_to (to_session=? AND delivered_at=?)

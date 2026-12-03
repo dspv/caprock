@@ -322,6 +322,10 @@ func TestTheHoldoutRecordsWhoGotTheHandoffAndWhoDidNot(t *testing.T) {
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 	d := handoffDaemon(t, now)
 	d.opt.Config.MemoryHoldoutPct = 25
+	// The sessions here share a folder; what they are told about each other
+	// (ADR-123) is not the handoff this test measures.
+	off := false
+	d.opt.Config.Neighbours = &off
 	said(t, d, "caprock", strings.Repeat("We moved the heartbeat into the daemon. ", 15), now.Add(-time.Hour))
 	open := func(id string, roll int) []byte {
 		t.Helper()

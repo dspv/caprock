@@ -3,8 +3,8 @@
   "name": "caprock",
   "display_name": "Caprock",
   "version": "0.0.0",
-  "description": "Ask Caprock about your coding agents' work: 2nd Brain memories and decisions, past sessions, spend, CI. Read-only, local; needs Caprock installed and running.",
-  "long_description": "Caprock records every coding-agent session on your computer (Claude Code, Codex, Gemini CLI, OpenCode and more). This extension runs `caprock mcp`, a read-only MCP server over that record, so you can ask \"did we decide this before?\", \"which session explained the SSO change?\" or \"what has this repository cost this week?\".\n\nIt carries no Caprock of its own: it starts the caprock already installed on this computer and says where to get it if there is none (https://caprock.dev/install). Caprock has to be running (the desktop app, or `caprock up`). It opens no port and sends nothing anywhere. Outside a project folder, name the repository you mean; the tools take it as `repo`.",
+  "description": "Ask Caprock about your coding agents' work: 2nd Brain memories and decisions, past sessions, spend, CI, and the other sessions in the same repository. Read-only but for a short message to one of them; local; needs Caprock installed and running.",
+  "long_description": "Caprock records every coding-agent session on your computer (Claude Code, Codex, Gemini CLI, OpenCode and more). This extension runs `caprock mcp`, an MCP server over that record (read-only but for a short message between sessions in one repository), so you can ask \"did we decide this before?\", \"which session explained the SSO change?\" or \"what has this repository cost this week?\".\n\nIt carries no Caprock of its own: it starts the caprock already installed on this computer and says where to get it if there is none (https://caprock.dev/install). Caprock has to be running (the desktop app, or `caprock up`). It opens no port and sends nothing anywhere. Outside a project folder, name the repository you mean; the tools take it as `repo`.",
   "author": {
     "name": "Dmitriy Solodukha",
     "url": "https://caprock.dev"
@@ -95,6 +95,18 @@
     {
       "name": "session_plan",
       "description": "A session's own task list and how far it has got"
+    },
+    {
+      "name": "neighbours",
+      "description": "The other live sessions in this repository, on any subscription, and what they said"
+    },
+    {
+      "name": "tell_session",
+      "description": "Leave another live session in this repository a short message"
+    },
+    {
+      "name": "inbox",
+      "description": "Messages other sessions in this repository left for this one"
     }
   ],
   "keywords": [

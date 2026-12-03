@@ -9,7 +9,7 @@ describe('Use Caprock from your agents (MCP)', () => {
     expect(screen.getByText('$ claude mcp add caprock -- caprock mcp')).toBeInTheDocument()
     expect(screen.getByText('$ codex mcp add caprock -- caprock mcp')).toBeInTheDocument()
     expect(screen.getByText(/\[mcp_servers\.caprock\]/)).toHaveTextContent('command = "caprock" args = ["mcp"]')
-    expect(screen.getByText(/Read-only: no tool can type into a session/)).toHaveTextContent(/so to the model it runs on/)
+    expect(screen.getByText(/Read-only but for one thing/)).toHaveTextContent(/so to the model it runs on/)
   })
 
   it('puts the full path in every command when asked', () => {
@@ -27,7 +27,7 @@ describe('Use Caprock from your agents (MCP)', () => {
   it('lists every tool the server offers', () => {
     render(<McpSetting />)
     for (const [name] of MCP_TOOLS) expect(screen.getByText(name)).toBeInTheDocument()
-    expect(MCP_TOOLS).toHaveLength(17)
+    expect(MCP_TOOLS).toHaveLength(20)
   })
 
   it('quotes a Windows path so a shell and TOML both read it as written', () => {

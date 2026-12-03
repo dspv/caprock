@@ -49,7 +49,8 @@ const caprockOffers = "Caprock records every coding-agent session on this comput
 	"one project's state with project_state (current decisions, open questions, the newest passage written there, live sessions, CI), " +
 	"the plan's usage windows with limits, a session's own task list with session_plan, " +
 	"earlier decisions and findings with search_memories and current_decisions, past sessions with recent_sessions, session_prose and search_prose, " +
-	"and cost, ci_status and loop_alerts. Every tool is read-only: none can type into a session, start or stop one, or change a setting."
+	"and cost, ci_status and loop_alerts. The other sessions in this repository, on any subscription, are your neighbours: neighbours lists them, " +
+	"tell_session leaves one a short message and inbox reads yours. Every other tool is read-only, and none can start or stop a session or change a setting."
 
 func detailArg() map[string]any {
 	return map[string]any{"type": "string", "enum": []string{"short", "long"},

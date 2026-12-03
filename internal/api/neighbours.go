@@ -1,0 +1,181 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+// Neighbours (ADR-123): live agent sessions in one checkout, whatever
+// subscription or config directory each runs on, see each other and leave
+// each other short messages through Caprock. The daemon tells each session
+// at its hooks; these routes serve the MCP tools `neighbours`,
+// `tell_session` and `inbox`, and the inspector's Neighbours line and the
+// chat's system rows.
+
+// Neighbour is another live session in the same checkout.
+type Neighbour struct {
+	SessionID         string `json:"session_id"`
+	Name              string `json:"name"`
+	Agent             string `json:"agent"`
+	AgentLabel        string `json:"agent_label"`
+	Subscription      string `json:"subscription,omitempty"`
+	SubscriptionLabel string `json:"subscription_label"`
+	Branch            string `json:"branch,omitempty"`
+	Status            string `json:"status"`
+	// Doing is the newest prompt the person typed into it, cut short.
+	Doing string `json:"doing,omitempty"`
+	// Files it edited in the last 30 minutes, relative to the checkout,
+	// newest first.
+	Files            []string `json:"files"`
+	StartedByCaprock bool     `json:"started_by_caprock"`
+	// Receives says how a message reaches it: "hooks" (Claude Code, at its
+	// next prompt or tool call), "typed" (another agent Caprock started:
+	// typed at its prompt) or "inbox" (only when it asks, with the inbox tool).
+	Receives string `json:"receives"`
+}
+
+// Ways a neighbour receives a message (Neighbour.Receives).
+const (
+	ReceivesHooks = "hooks"
+	ReceivesTyped = "typed"
+	ReceivesInbox = "inbox"
+)
+
+// NeighbourMessage is a message between two sessions, as one of them sees
+// it: Direction is "sent" or "received" from the session asked about, and
+// "" in a checkout's notes.
+type NeighbourMessage struct {
+	ID           int64  `json:"id"`
+	Ts           int64  `json:"ts"`
+	From         string `json:"from"`
+	FromName     string `json:"from_name"`
+	To           string `json:"to"`
+	ToName       string `json:"to_name"`
+	Text         string `json:"text"`
+	DeliveredAt  int64  `json:"delivered_at"`
+	DeliveredVia string `json:"delivered_via,omitempty"`
+	Direction    string `json:"direction,omitempty"`
+}
+
+// NeighboursView answers GET /v1/neighbours.
+type NeighboursView struct {
+	// On is the Settings switch; off, every list is empty.
+	On        bool   `json:"on"`
+	SessionID string `json:"session_id"`
+	Checkout  string `json:"checkout"`
+	// Neighbours is every other live session in the checkout, oldest first.
+	Neighbours []Neighbour `json:"neighbours"`
+	// Messages is what this session sent and received, oldest first.
+	Messages []NeighbourMessage `json:"messages"`
+	// Notes is the checkout's kept messages, newest first: who said they
+	// work on what (with q, those holding every word of it).
+	Notes []NeighbourMessage `json:"notes"`
+}
+
+// TellOutcome is what became of a message to one neighbour.
+type TellOutcome struct {
+	MessageID int64  `json:"message_id"`
+	To        string `json:"to"`
+	Name      string `json:"name"`
+	// Status is "delivered" (typed into it now) or "waiting" (it gets it at
+	// its next step, or when it reads its inbox).
+	Status string `json:"status"`
+	Note   string `json:"note"`
+}
+
+// NeighboursController is what the routes need from the daemon.
+type NeighboursController interface {
+	View(ctx context.Context, session, dir, query string) (NeighboursView, error)
+	Tell(ctx context.Context, from, to, text string) ([]TellOutcome, error)
+	Inbox(ctx context.Context, session string) ([]NeighbourMessage, error)
+}
+
+// ErrNeighboursOff is every write's answer while the switch is off.
+var ErrNeighboursOff = errors.New("turned off: Settings → Sessions in one repository lets sessions see and message each other")
+
+// ErrNotANeighbour is a tell to a session that is not live in the sender's checkout.
+var ErrNotANeighbour = errors.New("no live session in this repository matches")
+
+// handleNeighbours serves GET /v1/neighbours?session=&dir=&q=.
+func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
+	if s.d.Neighbours == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
+		return
+	}
+	q := r.URL.Query()
+	session, dir := strings.TrimSpace(q.Get("session")), strings.TrimSpace(q.Get("dir"))
+	if session == "" && dir == "" {
+		s.failCode(w, http.StatusBadRequest, errors.New("session or dir is required"))
+		return
+	}
+	v, err := s.d.Neighbours.View(r.Context(), session, dir, q.Get("q"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// handleNeighbourTell serves POST /v1/neighbours/tell {from, to, text}.
+func (s *Server) handleNeighbourTell(w http.ResponseWriter, r *http.Request) {
+	if s.d.Neighbours == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
+		return
+	}
+	var in struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
+		s.failCode(w, http.StatusBadRequest, fmt.Errorf("parse body: %w", err))
+		return
+	}
+	if strings.TrimSpace(in.From) == "" || strings.TrimSpace(in.To) == "" || strings.TrimSpace(in.Text) == "" {
+		s.failCode(w, http.StatusBadRequest, errors.New("from, to and text are required"))
+		return
+	}
+	out, err := s.d.Neighbours.Tell(r.Context(), strings.TrimSpace(in.From), strings.TrimSpace(in.To), in.Text)
+	switch {
+	case errors.Is(err, ErrNeighboursOff):
+		s.failCode(w, http.StatusConflict, err)
+		return
+	case errors.Is(err, ErrNotANeighbour):
+		s.failCode(w, http.StatusNotFound, err)
+		return
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sent": out})
+}
+
+// handleNeighbourInbox serves POST /v1/neighbours/inbox {session}: the
+// messages waiting for it, marked delivered (hence a POST).
+func (s *Server) handleNeighbourInbox(w http.ResponseWriter, r *http.Request) {
+	if s.d.Neighbours == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
+		return
+	}
+	var in struct {
+		Session string `json:"session"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || strings.TrimSpace(in.Session) == "" {
+		s.failCode(w, http.StatusBadRequest, errors.New("session is required"))
+		return
+	}
+	out, err := s.d.Neighbours.Inbox(r.Context(), strings.TrimSpace(in.Session))
+	if errors.Is(err, ErrNeighboursOff) {
+		s.failCode(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
+}

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,8 +19,10 @@ import (
 // should tell the user, not retry.
 var ErrNotRunning = errors.New("caprock is not running on this computer: start it with `caprock up`, or open the Caprock app, then ask again")
 
-// Client reads the local daemon's API. Only GET is offered: a tool cannot
-// reach an endpoint that changes anything, whatever its arguments say.
+// Client reads the local daemon's API. GET is offered for every path; the
+// one write is post, which reaches only the neighbours' two routes
+// (postPaths, ADR-123): a tool cannot reach any other endpoint that changes
+// anything, whatever its arguments say.
 type Client struct {
 	// Base returns the daemon's origin ("http://127.0.0.1:22776"). Read on
 	// every call, so a daemon started or restarted after the agent is found.
@@ -46,6 +49,32 @@ func RuntimeBase(dataDir func() (string, error)) func() (string, error) {
 // maxBody bounds a daemon answer read into memory.
 const maxBody = 32 << 20
 
+// postPaths are the only routes post reaches: a message to another live
+// session in the same checkout, and reading one's own (ADR-123). Neither
+// types into a process, starts or stops one, or changes a setting.
+var postPaths = map[string]bool{"/v1/neighbours/tell": true, "/v1/neighbours/inbox": true}
+
+// post sends body as JSON to one of postPaths and reads the answer into v.
+func (c *Client) post(ctx context.Context, path string, body any, v any) error {
+	if !postPaths[path] {
+		return fmt.Errorf("caprock mcp does not write to %s", path)
+	}
+	base, err := c.Base()
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return c.do(ctx, req, v)
+}
+
 // get reads path?q into v. A 4xx is the daemon's own message.
 func (c *Client) get(ctx context.Context, path string, q url.Values, v any) error {
 	base, err := c.Base()
@@ -66,6 +95,12 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, v any) erro
 	if err != nil {
 		return err
 	}
+	return c.do(ctx, req, v)
+}
+
+// do sends req and reads a 200's JSON into v; a 4xx is the daemon's own
+// message.
+func (c *Client) do(ctx context.Context, req *http.Request, v any) error {
 	hc := c.HTTP
 	if hc == nil {
 		hc = &http.Client{Timeout: 60 * time.Second}

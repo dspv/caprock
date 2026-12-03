@@ -187,6 +187,9 @@ type Daemon struct {
 	store    *store.Store
 	// recall is prompt recall's vocabulary and sessions (recall.go).
 	recall recallState
+	// neigh is what the neighbours feature keeps between hooks
+	// (neighbours.go, ADR-123).
+	neigh neighbourState
 	// mcpReg reads and changes the agents' MCP registrations (ADR-078),
 	// for Settings and for each launch (ADR-115); made once.
 	mcpOnce sync.Once
@@ -776,7 +779,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Hook receiver. Decide is wired unconditionally: it is a method that
 	// answers nil while no board exists, so the Stop-loop starts working the
 	// moment the task runner is turned on rather than only on the next restart.
-	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
+	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Tool: d.toolContext, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
 	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startContext}
@@ -918,7 +921,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
-		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
+		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
 		ModuleNotify: moduleNotifier{d: d},
 		AskGemini:    d.askGemini,
@@ -2059,6 +2062,7 @@ func (a *settingsAdapter) Get() api.Settings {
 		LimitFallbacks:      append([]string{}, c.LimitFallbacks...),
 		LimitReturn:         c.LimitReturnAfterReset,
 		ResumeAfterAPIError: c.ResumeAfterAPIErrorOn(),
+		Neighbours:          c.NeighboursOn(),
 		ReportLastError:     a.d.reportLastError(),
 		ReportLastSentMs:    a.d.reportLastSent(),
 		AlertApproval:       c.AlertApprovalOn(),
@@ -2133,6 +2137,8 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// A pointer, so a config written before the setting existed gets it on.
 	resume := in.ResumeAfterAPIError
 	a.d.opt.Config.ResumeAfterAPIError = &resume
+	neighbours := in.Neighbours
+	a.d.opt.Config.Neighbours = &neighbours
 	justEnabled := in.UpdateChecks && !a.d.opt.Config.UpdateChecks
 	a.d.opt.Config.UpdateChecks = in.UpdateChecks
 	// Stored as a pointer so "never set" stays distinguishable from "turned

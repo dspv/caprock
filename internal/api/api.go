@@ -279,6 +279,9 @@ type Deps struct {
 	// Queue holds what the chat field sends while a turn runs (ADR-053).
 	// nil ⇒ /v1/agents/{id}/queue returns 501.
 	Queue Queuer
+	// Neighbours lets sessions in one checkout see and message each other
+	// (ADR-123). nil ⇒ /v1/neighbours returns 501.
+	Neighbours NeighboursController
 	// Board assembles the Queue view (GET /v1/queue). nil ⇒ 501.
 	Board QueueBoarder
 	// Work assembles the Work board (GET /v1/work, ADR-064). nil ⇒ 501.
@@ -468,6 +471,10 @@ type Settings struct {
 	// "continue" typed in, after a pause, at most three times. On unless
 	// turned off.
 	ResumeAfterAPIError bool `json:"resume_after_api_error"`
+	// Neighbours is Settings → Sessions in one repository (ADR-123): live
+	// sessions in one checkout are told about each other at their hooks and
+	// may message each other through the MCP tools. On unless turned off.
+	Neighbours bool `json:"neighbours"`
 	// ReportLastError is why the last send failed, empty when it did not.
 	//
 	// A weekly message that silently stops arriving is the failure mode this
@@ -875,6 +882,9 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/sessions/{id}/open-terminal", s.handleOpenTerminal)
 	m.HandleFunc("POST /v1/sessions/remove", s.handleRemoveSessions)
 	m.HandleFunc("GET /v1/overlap", s.handleOverlap)
+	m.HandleFunc("GET /v1/neighbours", s.handleNeighbours)
+	m.HandleFunc("POST /v1/neighbours/tell", s.handleNeighbourTell)
+	m.HandleFunc("POST /v1/neighbours/inbox", s.handleNeighbourInbox)
 	m.HandleFunc("GET /v1/terminals", s.handleTerminals)
 	m.HandleFunc("GET /v1/editors", s.handleEditors)
 	m.HandleFunc("POST /v1/editors/open", s.handleOpenEditor)
@@ -2403,6 +2413,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		LimitFallbacks *[]string `json:"limit_fallbacks"`
 		LimitReturn    *bool     `json:"limit_return_after_reset"`
 		ResumeAPIError *bool     `json:"resume_after_api_error"`
+		Neighbours     *bool     `json:"neighbours"`
 		AlertApproval  *bool     `json:"alert_approval"`
 		AlertFinished  *bool     `json:"alert_finished"`
 		AlertReply     *bool     `json:"alert_reply"`
@@ -2607,6 +2618,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.ResumeAPIError != nil {
 		in.ResumeAfterAPIError = *patch.ResumeAPIError
+	}
+	if patch.Neighbours != nil {
+		in.Neighbours = *patch.Neighbours
 	}
 	if patch.AlertApproval != nil {
 		in.AlertApproval = *patch.AlertApproval

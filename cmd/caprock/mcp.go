@@ -20,21 +20,26 @@ const mcpInstructions = "You are running on a machine where Caprock keeps the us
 	"Guessing costs the user more than a search. Memories may be stale: check them against the code. " +
 	"To see the whole fleet, call fleet first when asked what is happening across projects or who needs the user (every live session, what it does, what it waits for), " +
 	"and project_state for where one project stands; whoami says which session you are. " +
-	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, session_plan, limits, cost, ci_status, loop_alerts. All read-only."
+	"Other agent sessions working in this same repository, on any subscription or agent, are your neighbours: neighbours lists them and what they said, " +
+	"tell_session leaves one a short message (it reaches them at their next step), inbox reads messages left for you. " +
+	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, session_plan, limits, cost, ci_status, loop_alerts. " +
+	"All read-only except tell_session and inbox."
 
-// mcpCmd is `caprock mcp`: the read-only MCP server on stdio (ADR-078). The
+// mcpCmd is `caprock mcp`: the MCP server on stdio (ADR-078). The
 // user's agent starts it — `claude mcp add caprock -- caprock mcp` — and it
 // answers from the running daemon. Stdout carries the protocol and nothing
 // else; it opens no listener of its own.
 func mcpCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
-		Short: "Serve Caprock to your coding agents over MCP (stdio, read-only)",
+		Short: "Serve Caprock to your coding agents over MCP (stdio)",
 		Long: "Runs a Model Context Protocol server on stdin/stdout, so Claude Code, Codex or any MCP\n" +
 			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, every live\n" +
 			"session across projects and what it waits for, cost per repository, plan limits, CI and loop\n" +
-			"alerts. Read-only: no tool types into a session, starts or stops one,\n" +
-			"or changes a setting. It reads the running daemon over loopback and opens no port.\n\n" +
+			"alerts. Read-only but for one thing: tell_session leaves a short message for another live\n" +
+			"session in the same repository (and inbox reads one's own). No tool starts or stops a\n" +
+			"session or changes a setting, and nothing is typed into a session Caprock did not start.\n" +
+			"It reads the running daemon over loopback and opens no port.\n\n" +
 			"Add it to Claude Code:  claude mcp add caprock -- caprock mcp\n" +
 			"Add it to Codex (~/.codex/config.toml):\n" +
 			"  [mcp_servers.caprock]\n" +

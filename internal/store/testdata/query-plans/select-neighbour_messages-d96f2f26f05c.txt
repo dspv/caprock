@@ -1,0 +1,8 @@
+-- callers: store.NeighbourMessagesOf
+SELECT id, ts, checkout, from_session, to_session, text, delivered_at, delivered_via FROM neighbour_messages WHERE to_session = ? UNION SELECT id, ts, checkout, from_session, to_session, text, delivered_at, delivered_via FROM neighbour_messages WHERE from_session = ? ORDER BY id
+    MERGE (UNION)
+        LEFT
+            SEARCH neighbour_messages USING INDEX idx_neighbour_messages_to (to_session=?)
+            USE TEMP B-TREE FOR ORDER BY
+        RIGHT
+            SEARCH neighbour_messages USING INDEX idx_neighbour_messages_from (from_session=?)

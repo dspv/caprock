@@ -10,7 +10,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
 - Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
-- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
+- Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Since 2026-12-03 `PreToolUse` and `PostToolUse` print a `200`'s valid JSON too, read on the same 900ms budget the shim always waited on them (§ Neighbours: a neighbour's message, or a warning that one edited the file). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
 - Why a shim binary rather than Claude Code's native `type: "http"` hook: [ADR-009](08-decisions.md#adr-009--hook-transport-is-the-caprock-hook-shim-binary-not-claude-codes-native-http-hook-type).
 
 ### Hook payload (what the shim forwards, verbatim)
@@ -4180,6 +4180,9 @@ PUT    /v1/sessions/{id}/name        {name} → {session_id, name}; "" clears it
 PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?" / "not needed" on the turn that ended last; 409 mid-turn (§ Needs you and Done)
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
+GET    /v1/neighbours?session=&dir=&q= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes (§ Neighbours)
+POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; 404 no such neighbour, 409 switched off (§ Neighbours)
+POST   /v1/neighbours/inbox          {session} → {messages: [NeighbourMessage]}; what waits for it, marked delivered (§ Neighbours)
 GET    /v1/history?range=…           lifetime totals + tool distribution + model mix + daily
 ```
 
@@ -4202,6 +4205,99 @@ nobody shares.
 ```json
 { "window_minutes": 30, "sessions": { "b": { "checkout": "/Users/me/dev/caprock", "with": [ { "session_id": "a", "name": "Login fix", "name_source": "name", "started_at": 1791730800000, "files": ["/Users/me/dev/caprock/ui/main.ts"] } ] } } }
 ```
+
+### Neighbours
+
+[ADR-123](08-decisions.md): the live sessions in one checkout (the same
+grouping as § Same-checkout overlap, `store.CheckoutOf`; not "/", the home
+directory, a temp directory or a chat), on any agent or subscription, are
+told about each other at their hooks and may leave each other messages.
+`internal/daemon/neighbours.go`, `internal/api/neighbours.go`,
+`internal/store/neighbours.go`. Settings field `neighbours` (bool, on unless
+turned off; `config.json` `neighbours`, a pointer): off, no hook adds
+anything, `GET` answers `on: false` with empty lists, and the two `POST`s
+answer `409` *turned off*.
+
+**At the hooks** (§ Hook shim; all as `hookSpecificOutput.additionalContext`,
+each part on a 150 ms deadline, joined with what else the hook answers):
+
+- **SessionStart** (main thread, any `source`): the awareness block, always,
+  and the messages waiting.
+- **UserPromptSubmit** (main thread): the awareness block when its hash
+  differs from the one this session was last given (the hash covers each
+  neighbour's id, name, branch, subscription label, latest typed prompt and
+  files — not times), and the messages waiting. It runs beside prompt
+  recall.
+- **PreToolUse / PostToolUse** (any thread): for `Edit`, `Write`,
+  `MultiEdit`, `NotebookEdit`, one line per neighbour that edited the same
+  file (`tool_input.file_path` or `notebook_path`, joined to `cwd` when
+  relative) in the last 10 minutes, once per (session, neighbour, file) per
+  30 minutes. PostToolUse of the main thread also hands over the messages
+  waiting. Nothing else, and nothing asked of the database when the session
+  has no neighbour and no message waits.
+
+The awareness block is at most 1,500 bytes: a head line, one line per
+neighbour — `- "<name>" (session <8 chars>; <agent> on <subscription>;
+branch <b>): working on "<latest typed prompt, 140 runes>"; edited in the
+last 30 min: <up to 5 paths relative to the checkout> and N more` — and a
+line naming the MCP tools; files are dropped first, then neighbours as
+`- and N more (call neighbours to see them)`. Messages are handed over
+oldest first, at most 6 KiB per hook (the rest at the next), each as `From
+"<name>" (session …; <agent> on <subscription>), <age>:` and its text, under
+a line saying it is not from the user; each is marked delivered (`hook`) in
+the same step, so it is given once.
+
+**`NeighboursView`** — `{on, session_id, checkout, neighbours: [Neighbour],
+messages: [NeighbourMessage], notes: [NeighbourMessage]}`. `session` names
+the session (its stored `cwd` decides the checkout), else `dir` does. A
+`Neighbour` is `{session_id, name, agent, agent_label, subscription?,
+subscription_label, branch?, status, doing?, files, started_by_caprock,
+receives}`; `subscription_label` is the user's label, `own sign-in` (or the
+renamed own label) for none; `files` are relative to the checkout, newest
+first; `receives` is `hooks` (Claude Code), `typed` (another agent Caprock
+started) or `inbox`. A `NeighbourMessage` is `{id, ts, from, from_name, to,
+to_name, text, delivered_at, delivered_via?, direction?}`; `direction` is
+`sent` or `received` in `messages`, absent in `notes`. `messages` is every
+kept message the session sent or received, oldest first; `notes` the
+checkout's kept messages of the last 24 hours, newest first, at most 20,
+those holding every word of `q` when given (case folded).
+
+**`POST /v1/neighbours/tell`** — `from` must be a known session; `to` is a
+neighbour of it: a session id, a prefix of 4 or more characters, a name
+(exact, case folded, else the one name holding it), or `all`. Ambiguous or
+unknown is `404` with the candidates or nothing. `text` is at most 2,048
+bytes (`400` past it). One row per recipient. A `TellOutcome` is
+`{message_id, to, name, status, note}`: `delivered` when it was typed into a
+session Caprock started that sat at its prompt with nothing queued
+(`msgQueue.WakeIdle`, via `neighbour`, `delivered_via: typed`), else
+`waiting` with a note on how it will arrive.
+
+**`POST /v1/neighbours/inbox`** — what waits for `session`, oldest first,
+marked delivered (`inbox`).
+
+### Neighbour messages DDL (migration 0108)
+
+[0108_neighbour_messages.sql](../internal/store/migrations/0108_neighbour_messages.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS neighbour_messages (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: a page keys rows by it
+  ts            INTEGER NOT NULL,           -- unix ms, when it was sent
+  checkout      TEXT    NOT NULL,           -- the sender's checkout (store.CheckoutOf)
+  from_session  TEXT    NOT NULL,
+  to_session    TEXT    NOT NULL,
+  text          TEXT    NOT NULL,           -- at most 2 KiB
+  delivered_at  INTEGER NOT NULL DEFAULT 0, -- unix ms; 0 while it waits
+  delivered_via TEXT    NOT NULL DEFAULT '' -- 'hook', 'typed' or 'inbox'
+);
+CREATE INDEX IF NOT EXISTS idx_neighbour_messages_to ON neighbour_messages(to_session, delivered_at);
+CREATE INDEX IF NOT EXISTS idx_neighbour_messages_from ON neighbour_messages(from_session);
+CREATE INDEX IF NOT EXISTS idx_neighbour_messages_checkout ON neighbour_messages(checkout, ts);
+```
+
+A row is deleted 24 hours after `ts`, or once neither its sender nor its
+recipient is a session whose status is not `ended` (checked at most once a
+minute, on a read or a send). Never copied to 2nd Brain.
 
 **Removing sessions** ([ADR-037](08-decisions.md)). `POST /v1/sessions/remove`
 is the machine's alone: every paired device gets `403`, whatever its role, at
@@ -7915,8 +8011,10 @@ listener. Stdout carries the protocol and nothing else. Code:
   `-32700` with `id: null`, a line over 4 MiB a parse error, and the session
   goes on after each.
 - **The daemon.** Found on every call from `<data_dir>/runtime.json`
-  (`$CAPROCK_DATA_DIR` honoured) as `http://127.0.0.1:<port>`; only `GET`
-  is ever sent. No daemon, or none answering: the tool's result is
+  (`$CAPROCK_DATA_DIR` honoured) as `http://127.0.0.1:<port>`; `GET`, and
+  `POST` with `Content-Type: application/json` to exactly
+  `/v1/neighbours/tell` and `/v1/neighbours/inbox` (`Client.post` refuses
+  any other path; [ADR-123](08-decisions.md)). No daemon, or none answering: the tool's result is
   `isError: true` with *caprock is not running on this computer: start it
   with `caprock up`, or open the Caprock app, then ask again*.
 - **Results.** One `text` content block of compact JSON, rebuilt from named
@@ -7940,8 +8038,26 @@ listener. Stdout carries the protocol and nothing else. Code:
   directory stands for itself.
 
 Every tool is annotated `readOnlyHint: true, destructiveHint: false,
-idempotentHint: true`; `openWorldHint` is true for `ci_status` and
-`project_state` (which carries the CI read) alone.
+idempotentHint: true` but `tell_session` and `inbox` (`Tool.Writes`:
+`readOnlyHint: false, idempotentHint: false`); `openWorldHint` is true for
+`ci_status` and `project_state` (which carries the CI read) alone.
+
+- **The neighbours' tools** ([ADR-123](08-decisions.md), § Neighbours). The
+  calling session is the one whose pid is the server's parent's (or one of
+  its two ancestors', as `whoami`); not ended.
+  - **`neighbours`** `{query?}` → `GET /v1/neighbours?session=` (or `dir=`
+    the repository root when the session is unknown) `&q=` → `{on,
+    session_id, checkout, neighbours: [Neighbour], notes: [{from,
+    from_session, to, to_session, at, text}], note?}`.
+  - **`tell_session`** `{to, message}` (both required; message at most
+    2 KiB) → `POST /v1/neighbours/tell {from: <self>, to, text}` → `{sent:
+    [TellOutcome]}`. With no known self, nothing is sent and the result is
+    an error saying so.
+  - **`inbox`** `{}` → `POST /v1/neighbours/inbox {session: <self>}` →
+    `{session_id, messages: [{from, from_session, at, text}]}`.
+- **Instructions** add (2026-12-03) one line on the neighbours: the other
+  sessions in this repository on any subscription or agent; `neighbours`,
+  `tell_session`, `inbox`; all tools read-only but those two.
 
 - **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
   a tool list: the machine keeps one shared 2nd Brain across every project
@@ -8466,6 +8582,13 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   the same way with `via: "auto_resume"`, only when the session is at its
   prompt with nothing queued (it is never queued itself). The chat shows
   *sent by Caprock after an API error* under it.
+- **A neighbour's message** (§ Neighbours, ADR-123). A message another
+  session in the checkout left goes in the same way with `via:
+  "neighbour"`, only when the session is at its prompt with nothing queued
+  (`msgQueue.WakeIdle`; it is never queued itself), as `Message from
+  "<name>" (another agent session in this repository, on <subscription>),
+  through Caprock — not from me: <text>`. The chat shows *from another
+  session in this repository* under it.
 
 ### Resume after an API error
 

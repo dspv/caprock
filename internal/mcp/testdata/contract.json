@@ -113,6 +113,24 @@
       "required": ["session_id"],
       "args": {"session_id": "s-new"},
       "output": ["session_id", "items", "done", "total", "current", "updated_at"]
+    },
+    "neighbours": {
+      "input": {"query": "string"},
+      "required": [],
+      "args": null,
+      "output": ["on", "session_id", "checkout", "neighbours", "notes"]
+    },
+    "tell_session": {
+      "input": {"to": "string", "message": "string"},
+      "required": ["to", "message"],
+      "args": null,
+      "output": ["sent"]
+    },
+    "inbox": {
+      "input": {},
+      "required": [],
+      "args": null,
+      "output": ["session_id", "messages"]
     }
   }
 }

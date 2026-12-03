@@ -1,0 +1,73 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NeighboursView, SessionSummary } from '@/lib/api'
+
+const m = vi.hoisted(() => ({
+  neighbours: vi.fn(async (): Promise<NeighboursView> => ({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [], messages: [], notes: [] })),
+}))
+vi.mock('@/lib/api', async (orig) => {
+  const actual = await orig<typeof import('@/lib/api')>()
+  return { ...actual, api: { ...actual.api, neighbours: m.neighbours } }
+})
+
+import { NeighboursLine } from './NeighboursLine'
+import { NeighbourLine } from './ChatView'
+import { PipelineHostContext } from '@/lib/pipelineHost'
+import { clearShared } from '@/lib/refresh'
+
+const me = { session_id: 'a', cwd: '/r/shop', repo_root: '/r/shop', status: 'active', owned: false, agent: 'claude' } as SessionSummary
+const other = { ...me, session_id: 'b' } as SessionSummary
+const nb = (id: string, name: string, sub: string) => ({
+  session_id: id, name, agent: 'claude', agent_label: 'Claude Code', subscription_label: sub, status: 'active',
+  files: ['api/checkout.go'], started_by_caprock: id === 'b', receives: 'hooks' as const, doing: 'make checkout faster',
+})
+
+beforeEach(() => {
+  clearShared()
+  m.neighbours.mockClear()
+})
+
+describe('NeighboursLine', () => {
+  it('names each other session with its sign-in, and a click opens its tab', async () => {
+    m.neighbours.mockResolvedValueOnce({ on: true, session_id: 'a', checkout: '/r/shop', neighbours: [nb('b', 'Fix login', 'Zen'), nb('c', 'Router', 'own sign-in')], messages: [], notes: [] })
+    const open = vi.fn()
+    render(<PipelineHostContext.Provider value={{ sessions: [me, other], onOpenSession: open }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    const line = await screen.findByText('2 other sessions here:')
+    expect(line.parentElement).toHaveAttribute('data-neighbours', '2')
+    expect(line.parentElement).toHaveTextContent('2 other sessions here: Fix login · Zen, Router · own sign-in')
+    fireEvent.click(screen.getByRole('button', { name: 'Fix login' }))
+    expect(open).toHaveBeenCalledWith('b')
+    expect(screen.getByRole('button', { name: 'Fix login' })).toHaveAttribute('title', expect.stringContaining('Working on: make checkout faster'))
+  })
+
+  it('asks nothing when no other live session shares the folder, and draws nothing when the daemon names none', async () => {
+    const { container, rerender } = render(<PipelineHostContext.Provider value={{ sessions: [me] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    expect(m.neighbours).not.toHaveBeenCalled()
+    expect(container).toBeEmptyDOMElement()
+    rerender(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    await waitFor(() => expect(m.neighbours).toHaveBeenCalledWith('a'))
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('draws nothing while the switch is off', async () => {
+    m.neighbours.mockResolvedValueOnce({ on: false, session_id: 'a', checkout: '', neighbours: [nb('b', 'Fix login', 'Zen')], messages: [], notes: [] })
+    const { container } = render(<PipelineHostContext.Provider value={{ sessions: [me, other] }}><NeighboursLine s={me} /></PipelineHostContext.Provider>)
+    await waitFor(() => expect(m.neighbours).toHaveBeenCalled())
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('the chat’s neighbour row', () => {
+  it('says from whom, opens to the whole message, and marks a sent one still waiting', () => {
+    render(<NeighbourLine m={{ id: -1, kind: 'notice', ts: '2026-12-03T12:00:00Z', text: 'I take api/checkout.go', raw: 'I take api/checkout.go\nand its tests', neighbour: { dir: 'received', name: 'Fix login', waiting: false } }} />)
+    const row = screen.getByRole('button', { name: /From Fix login:/ })
+    expect(row.closest('[data-neighbour-msg]')).toHaveAttribute('data-neighbour-msg', 'received')
+    fireEvent.click(row)
+    expect(screen.getByText(/and its tests/)).toBeInTheDocument()
+  })
+
+  it('a sent message names the other side and says it waits', () => {
+    render(<NeighbourLine m={{ id: -2, kind: 'notice', ts: '2026-12-03T12:00:00Z', text: 'ok', raw: 'ok', neighbour: { dir: 'sent', name: 'Fix login', waiting: true } }} />)
+    expect(screen.getByRole('button', { name: /To Fix login: ok/ })).toHaveTextContent('waiting for its next step')
+  })
+})

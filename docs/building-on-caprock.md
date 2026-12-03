@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 17 tools.
+Contract version **1**, 20 tools.
 
 ### `ci_status`
 
@@ -154,6 +154,13 @@ Read one memory.
 - **Input:** `id` (integer, required).
 - **Output:** `memory`, `memory.id`, `memory.kind`, `memory.title`, `memory.summary`, `links`, `links[].relation`, `links[].id`, `links[].kind`, `links[].title`.
 
+### `inbox`
+
+Messages left for this session.
+
+- **Input:** none.
+- **Output:** `session_id`, `messages`.
+
 ### `limits`
 
 Plan limits.
@@ -174,6 +181,13 @@ Loop alerts.
 
 - **Input:** `project` (string).
 - **Output:** `memories`, `topics`, `topics[].title`, `topics[].memories`, `projects`, `projects[].project`, `projects[].count`.
+
+### `neighbours`
+
+Sessions in this repository.
+
+- **Input:** `query` (string).
+- **Output:** `on`, `session_id`, `checkout`, `neighbours`, `notes`.
 
 ### `next_session_handoff`
 
@@ -230,6 +244,13 @@ What a session did.
 
 - **Input:** `session_id` (string, required).
 - **Output:** `session`, `session.id`, `session.status`, `files`, `pull_requests`.
+
+### `tell_session`
+
+Message a session in this repository.
+
+- **Input:** `message` (string, required), `to` (string, required).
+- **Output:** `sent`.
 
 ### `whoami`
 

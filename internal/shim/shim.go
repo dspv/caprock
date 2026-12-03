@@ -54,15 +54,19 @@ func Run(stdin io.Reader, stdout io.Writer) {
 		debugf("runtime.json: %v", err) // daemon not running: drop silently
 		return
 	}
-	// Three events expect an answer: Stop (the orchestrator's decision),
-	// SessionStart (what the last session in this repository left behind)
-	// and UserPromptSubmit (the 2nd Brain memories a prompt names).
-	// Everything else is fire-and-forget, which is what keeps a hook off the
-	// critical path of a keystroke.
+	// Three events expect an answer on a budget of their own: Stop (the
+	// orchestrator's decision), SessionStart (what the last session in this
+	// repository left behind) and UserPromptSubmit (the 2nd Brain memories a
+	// prompt names). PreToolUse and PostToolUse may carry one too — a
+	// neighbour's message or a warning that another session just edited the
+	// file (ADR-123) — read on the fire-and-forget budget the shim always
+	// waited on them, so a tool call waits no longer than it did. The rest
+	// are fire-and-forget, which keeps a hook off a keystroke's path.
 	name := hookEventName(body)
 	isStop := name == "Stop"
 	isPrompt := name == "UserPromptSubmit"
-	wantsReply := isStop || isPrompt || name == "SessionStart"
+	isTool := name == "PreToolUse" || name == "PostToolUse"
+	wantsReply := isStop || isPrompt || isTool || name == "SessionStart"
 	budget := fireAndForget
 	switch {
 	case isStop:
@@ -72,6 +76,9 @@ func Run(stdin io.Reader, stdout io.Writer) {
 		// the prompt goes as typed, and the event is still recorded — the
 		// daemon writes it whether or not anyone waits for the answer.
 		budget = promptBudget
+	case isTool:
+		// The budget every tool hook always had.
+		budget = fireAndForget
 	case wantsReply:
 		// Shorter than Stop's: this one sits in front of a session opening, and
 		// a person watching a prompt that has not appeared yet will forgive
