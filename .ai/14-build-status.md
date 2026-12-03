@@ -101,6 +101,20 @@ Playwright spec over the stand's daemon with hook-only sessions. **Open: the
 PreToolUse and PostToolUse replies are not yet checked against a real
 `claude`** — one session told by another, then ask it to quote the message.
 
+### 2026-12-03 — 0.213.0: project instructions that keep themselves current, sessions on different subscriptions that see each other, a plain pace line
+
+A minor release. Project instructions get *Draft* / *Update*: one read with
+2nd Brain's reader writes short project-specific instructions from the
+project's decisions, shown for review with a diff, the why of each change
+and the reported cost, saved only on Save; *Suggest updates after new
+decisions* drafts one at most once a day after a session added a decision
+(ADR-122). Sessions in one checkout see and message each other across
+subscriptions through Caprock's hooks and MCP (`neighbours`,
+`tell_session`, `inbox`), with a warning before editing a file a neighbour
+just edited (ADR-123). The plan limits' pace line reads *On track: 20% used,
+80% of the week gone* / *Using fast: …*, truncating instead of widening a
+narrowed inspector. A prune test that waited 50 ms now waits for the prune.
+
 ### 2026-12-03 — 0.212.0: Plan limits says what is left, moves that keep the session's mode and ask before stopping work, a phone that says why
 
 A minor release. The inspector's Plan limits shows the tighter window's
