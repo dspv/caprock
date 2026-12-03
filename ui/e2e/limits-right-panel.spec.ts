@@ -77,6 +77,18 @@ test('no Weekly limit on the left; on the right a row per subscription used this
   await expect(own.locator('[data-plan-caption]')).toHaveText('of the 5-hour limit left')
   await expect(own.locator('[data-plan-big] [data-plan-left]')).toHaveAttribute('title', /38% used/)
   await expect(own.locator('[data-plan-battery] [data-plan-tick]')).toBeVisible()
+  // The tick stands in a gap, the same space to the segment on either side
+  // (owner, 2026-12-03: the spacing by the stick looked asymmetric).
+  const sides = await own.locator('[data-plan-battery]').evaluate((bat) => {
+    const t = bat.querySelector<HTMLElement>('[data-plan-tick]')!.getBoundingClientRect()
+    const mid = t.left + t.width / 2
+    const segs = [...bat.querySelectorAll<HTMLElement>(':scope > span:not([data-plan-tick])')].map((s) => s.getBoundingClientRect())
+    const before = segs.filter((s) => s.right <= mid).at(-1)
+    const after = segs.find((s) => s.left >= mid)
+    return { left: before ? mid - before.right : -1, right: after ? after.left - mid : -1 }
+  })
+  expect(sides.left).toBeGreaterThan(0)
+  expect(Math.abs(sides.left - sides.right)).toBeLessThanOrEqual(0.5)
   await expect(own.locator('[data-plan-pace]')).toHaveText(/^On track: 38% used, \d+% of the 5 hours gone$/)
   await expect(own.locator('[data-plan-window="seven_day"]')).toContainText('79% left')
   await expect(own.locator('[data-plan-button]')).toBeVisible()

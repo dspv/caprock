@@ -45,10 +45,10 @@ const FILL: Record<LeftTone, string> = { calm: 'accent', warn: 'warn', danger: '
 const SEG: Record<LeftTone, string> = { calm: 'bg-accent', warn: 'bg-warn', danger: 'bg-danger' }
 
 /** The time tick: where the window's time left stands over a bar of what is left. */
-function Tick({ at, title }: { at: number | undefined; title?: string }) {
+function Tick({ at, title, left }: { at: number | undefined; title?: string; left?: string }) {
   if (at === undefined) return null
   return (
-    <span aria-hidden data-plan-tick={Math.round(at)} title={title} style={{ left: `${at}%` }}
+    <span aria-hidden data-plan-tick={Math.round(at)} title={title} style={{ left: left ?? `${at}%` }}
       className="absolute -bottom-[3px] -top-[3px] w-[2px] -translate-x-1/2 rounded-full bg-fg shadow-[0_0_0_1px_var(--color-panel)]" />
   )
 }
@@ -73,16 +73,38 @@ function ThinBar({ w, nowSec }: { w: RowWindow | undefined; nowSec: number }) {
   )
 }
 
-/** Ten segments of what is left, the time tick over them. */
+/** The gap between the ten segments, px: `gap-[3px]` below. */
+const SEG_GAP = 3
+
+/**
+ * Where the time tick stands over the ten segments: the middle of the gap
+ * nearest to `at`, so a segment is never cut and the space on either side of
+ * the tick is the same (owner, 2026-12-03, translated: "the spacing by the
+ * vertical stick looks different — asymmetric"). Gap k (1–9) sits after k
+ * segments of (100% − 9 gaps) / 10 and k − 1 whole gaps: k·10% +
+ * (k·0.3 − 1.5)px for a 3px gap. 0 and 10 are the edges. The exact share
+ * stays in the tick's title and the pace line.
+ */
+export function segmentTickLeft(at: number): string {
+  const k = Math.max(0, Math.min(10, Math.round(at / 10)))
+  if (k === 0) return '0%'
+  if (k === 10) return '100%'
+  // k·c + (k − 1)·gap + gap/2 with c = (100% − 9·gap) / 10.
+  const px = Math.round((k * SEG_GAP / 10 - SEG_GAP / 2) * 100) / 100
+  return `calc(${k * 10}% + ${px}px)`
+}
+
+/** Ten segments of what is left, the time tick in the gap nearest its share. */
 function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
   const lit = segmentsLit(w.left ?? 0)
   const tone = windowTone(w, nowSec)
+  const at = timeLeftPct(w, nowSec)
   return (
     <span aria-hidden data-plan-battery={lit} data-tone={tone} title={usedWords(w)} className="relative grid h-[12px] grid-cols-10 gap-[3px]">
       {Array.from({ length: 10 }, (_, i) => (
         <span key={i} data-lit={i < lit ? '' : undefined} className={`rounded-[2px] ${i < lit ? SEG[tone] : 'cockpit-track'}`} />
       ))}
-      <Tick at={timeLeftPct(w, nowSec)} title={tickTitle(w, nowSec)} />
+      <Tick at={at} title={tickTitle(w, nowSec)} left={at === undefined ? undefined : segmentTickLeft(at)} />
     </span>
   )
 }
