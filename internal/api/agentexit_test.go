@@ -87,6 +87,36 @@ func TestTermV2SaysAFreedSessionEnded(t *testing.T) {
 	}
 }
 
+// A session somebody ended on purpose while its tab here was out of sight
+// (End on a phone; owner, 2026-12-03) is answered with the exit frame,
+// stopped, so the tab closes as the one that ended it did — not 409, which
+// it read as a connection error.
+func TestTermV2SaysAStoppedSessionEnded(t *testing.T) {
+	_, srv := exitServer(t, map[string]agents.ExitReport{"s1": {SessionID: "s1", Agent: "claude", Code: 0, Stopped: true}})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c := dialV2(ctx, t, srv, "")
+	f, err := readFrame(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw := string(f.text["exit"]); raw != `{"code":0,"stopped":1}` {
+		t.Fatalf("first frame %+v", f)
+	}
+	if _, _, err := c.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
+		t.Fatalf("close = %v; want 1000", err)
+	}
+	resp, err := srv.Client().Get(srv.URL + "/v1/agents/s1/exit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var raw map[string]any
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&raw) != nil || raw["stopped"] != true {
+		t.Fatalf("GET exit: %d %+v", resp.StatusCode, raw)
+	}
+}
+
 func TestTermV2StillRefusesALateExitOrAnUnknownSession(t *testing.T) {
 	for _, exits := range []map[string]agents.ExitReport{
 		{"s1": {SessionID: "s1", Code: 0, Early: false}},

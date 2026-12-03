@@ -204,6 +204,11 @@ type Agent struct {
 	// stopped is set when Caprock was asked to end it (End, a stop signal,
 	// a restart): an exit then is not one the program chose.
 	stopped atomic.Bool
+	// endAsked is set when somebody ended it on purpose (End — a closed tab,
+	// End on a phone or a Home row, ending it when done — or a stop or kill
+	// signal), not a restart or a shutdown: its tab elsewhere closes, as the
+	// tab of the window that ended it did (ExitReport.Stopped).
+	endAsked atomic.Bool
 	// freed is set when it was ended to free memory (MarkFreed): its tab
 	// shows the conversation with Continue rather than a shell.
 	freed atomic.Bool
@@ -1181,6 +1186,7 @@ func (m *Manager) Signal(sessionID string, sig ptyman.Signal) error {
 	}
 	if sig == ptyman.SignalTerm || sig == ptyman.SignalKill {
 		a.stopped.Store(true)
+		a.endAsked.Store(true)
 	}
 	return a.sess.Signal(sig)
 }
@@ -1207,6 +1213,7 @@ func (m *Manager) End(sessionID string) error {
 		return errNotOwned(sessionID)
 	}
 	a.stopped.Store(true)
+	a.endAsked.Store(true)
 	if a.sess.Paused() {
 		_ = a.sess.Signal(ptyman.SignalResume)
 	}

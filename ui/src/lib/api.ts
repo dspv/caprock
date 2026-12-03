@@ -2655,6 +2655,8 @@ export interface AgentExit {
   early: boolean
   /** Nobody asked it to end: a signal or a non-zero code, not stopped by Caprock, not early (lib/endedAgent.ts). */
   unexpected?: boolean
+  /** Somebody ended it on purpose (End on a phone, in another window, a stop signal): its tabs close (lib/endedTabs.ts). Kept in memory only. */
+  stopped?: boolean
   ran_ms: number
   /** The last lines its screen showed, plain text. */
   tail: string
