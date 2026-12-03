@@ -379,6 +379,19 @@ and shard 4 is every spec they leave. They read the daemon, the fake claude
 and the dashboard one `e2e build` job built
 ([10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)).
 
+The UI suite runs in two vitest projects (`ui/vite.config.ts`). `vm`, almost
+every file: `pool: 'vmThreads'`, each file in its own VM context on a worker
+that keeps one jsdom, so files stay isolated from each other but jsdom is not
+built again for each of them, which was 46-51% of the suite's time. `forks`,
+the files listed in `FORKS` there: one process per file, as before, for a
+test that needs a real global — it redefines `document`, deletes `location`,
+spies on Node's `performance`, sets `process.env.TZ`, or runs fake timers
+through code a VM context times differently. A test that passes alone but
+fails only in `vm` goes on that list. On a Mac with `--maxWorkers=2` the
+whole suite (512 files) took 194 s in forks and 73 s split this way, and
+passed with its files in a shuffled order (`--sequence.shuffle.files`)
+(2026-12-03).
+
 The join check is how a new computer joining with one key (ADR-108) is
 proved on Windows without a person at a Windows PC. The go job runs it as
 its own step, *join a new computer with a key*, on every pull request that
