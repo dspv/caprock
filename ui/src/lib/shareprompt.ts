@@ -11,6 +11,9 @@
  * - **A record day**: today the most pull requests opened on any day so far.
  * - **A round count merged**: the 100th, then the 500th, then the 1,000th.
  * - **A month's end**: its last day, from 18:00 local, if it merged one.
+ * - **The year card** (lib/yearcard.ts): once, from 15 December 2026 to the
+ *   end of January 2027, to an install with at least a week of days with
+ *   sessions in 2026.
  *
  * Each moment is offered once (a mark per moment in lib/prompts.ts), and at
  * most one moment is offered in any seven days. Every figure is the share
@@ -20,6 +23,7 @@
 import type { Week } from '@/lib/api'
 import type { SharePeriod } from '@/components/ShareCard'
 import type { PromptKind } from '@/lib/prompts'
+import { YEAR, YEAR_PERIOD, yearCardOpen } from '@/lib/yearcard'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -57,20 +61,21 @@ export const MONTH_END_HOUR = 18
 /** The marks, one per moment (lib/prompts.ts keeps them on the daemon). */
 export const RECORD_MARK = 'share-record' satisfies PromptKind
 export const MONTH_END_MARK = 'share-month-end' satisfies PromptKind
+export const YEAR_MARK = 'share-year-2026' satisfies PromptKind
 export type MergedMark = `share-merged-${(typeof MERGED_STEPS)[number]}`
 export const mergedMark = (step: (typeof MERGED_STEPS)[number]): MergedMark => `share-merged-${step}`
 
 /**
- * Every mark that counts toward the seven-day spacing: the three moments' and
+ * Every mark that counts toward the seven-day spacing: the moments' and
  * the retired weekly offer's (`share-week`), so an answer given to the old
  * toast also holds for a week.
  */
-export const SPACING_MARKS: PromptKind[] = [RECORD_MARK, MONTH_END_MARK, ...MERGED_STEPS.map(mergedMark), 'share-week']
+export const SPACING_MARKS: PromptKind[] = [RECORD_MARK, MONTH_END_MARK, YEAR_MARK, ...MERGED_STEPS.map(mergedMark), 'share-week']
 
 export type Marks = Partial<Record<PromptKind, number>>
 
 export interface Moment {
-  kind: 'record-day' | 'merged' | 'month-end'
+  kind: 'record-day' | 'merged' | 'month-end' | 'year'
   /** The mark answering it sets. */
   mark: PromptKind
   /** The strip's title. */
@@ -94,6 +99,8 @@ export interface Baseline {
   bestBefore: number
   activeBefore: number
   mergedBefore: number
+  /** Days with sessions in the year card's year, today included (absent in a baseline kept by an older version). */
+  yearActive?: number
 }
 
 /**
@@ -105,12 +112,15 @@ export interface Baseline {
 export function baselineOf(all: Pick<Week, 'days' | 'prs_merged'>, today: Pick<Week, 'prs_merged'>, day: string): Baseline {
   let bestBefore = 0
   let activeBefore = 0
+  let yearActive = 0
+  const year = `${YEAR}-`
   for (const d of all.days ?? []) {
+    if (d.active && d.day.startsWith(year)) yearActive++
     if (d.day >= day) continue
     if (d.prs_opened > bestBefore) bestBefore = d.prs_opened
     if (d.active) activeBefore++
   }
-  return { day, bestBefore, activeBefore, mergedBefore: Math.max(0, (all.prs_merged ?? 0) - (today.prs_merged ?? 0)) }
+  return { day, bestBefore, activeBefore, mergedBefore: Math.max(0, (all.prs_merged ?? 0) - (today.prs_merged ?? 0)), yearActive }
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -182,12 +192,31 @@ export function monthEnd(now: number, mergedThisMonth: number | undefined): Mome
   }
 }
 
+/**
+ * The year card, once: inside its window (lib/yearcard.ts) and to an install
+ * with at least RECORD_MIN_DAYS days with sessions in the year, so a card of
+ * a year nobody used is never offered. The figure is that count of days.
+ */
+export function yearMoment(now: number, base: Baseline | undefined): Moment | null {
+  if (!yearCardOpen(now) || !base || base.day !== localDay(now)) return null
+  const days = base.yearActive
+  if (days === undefined || days < RECORD_MIN_DAYS) return null
+  return {
+    kind: 'year',
+    mark: YEAR_MARK,
+    title: `Your ${YEAR} with agents, on one card`,
+    figure: days,
+    label: `days with sessions in ${YEAR}`,
+    period: YEAR_PERIOD,
+  }
+}
+
 /** Whether this moment was already offered and answered, either way. */
 export function answered(m: Moment, now: number, marks: Marks): boolean {
   const at = marks[m.mark]
   if (!at) return false
   // A record day and a month's end come round again: each day and each month
-  // is its own moment. A round count is answered for good.
+  // is its own moment. A round count and the year card are answered for good.
   if (m.kind === 'record-day') return localDay(at) === localDay(now)
   if (m.kind === 'month-end') {
     const a = new Date(at)
@@ -214,7 +243,8 @@ export interface MomentFacts {
 
 /**
  * The moment to offer now, if any. A record day and a month's end come first,
- * since each lasts only this evening; a round count stays news for a while.
+ * since each lasts only this evening; then the year card, whose window ends
+ * on 31 January; a round count stays news for a while.
  */
 export function findMoment(now: number, facts: MomentFacts, marks: Marks): Moment | null {
   if (!spaced(now, marks)) return null
@@ -224,6 +254,7 @@ export function findMoment(now: number, facts: MomentFacts, marks: Marks): Momen
   const candidates = [
     recordDay(now, facts.base, facts.today?.prs_opened),
     monthEnd(now, facts.month?.prs_merged),
+    yearMoment(now, facts.base),
     mergedMoment(total),
   ]
   return candidates.find((m): m is Moment => !!m && !answered(m, now, marks)) ?? null

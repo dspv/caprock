@@ -24,7 +24,7 @@ import { useSyncExternalStore } from 'react'
 export type PromptKind =
   | 'nudge-ended'
   | 'share-week' | 'share-month'
-  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000'
+  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000' | 'share-year-2026'
   | 'teams-banner' | 'teams-nudge'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
@@ -65,6 +65,8 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'share-merged-100': Number.POSITIVE_INFINITY,
   'share-merged-500': Number.POSITIVE_INFINITY,
   'share-merged-1000': Number.POSITIVE_INFINITY,
+  // The year card, offered once from 2026-12-15 (lib/yearcard.ts).
+  'share-year-2026': Number.POSITIVE_INFINITY,
   // The team card shows only to someone whose repositories have other
   // committers, the one reader it fits, so it comes back after two weeks
   // (owner, 2026-11-26).

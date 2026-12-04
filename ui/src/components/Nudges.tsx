@@ -13,7 +13,8 @@
  *   strip mounts, so a start never waits on it;
  * - then `GET /v1/week?period=today` once an hour (the cheapest Week);
  * - `period=all` at most once a local day, kept as a small baseline (the best
- *   day before today, the merged count before today) in this browser;
+ *   day before today, the merged count before today, the days with sessions
+ *   in the year card's year) in this browser;
  * - `period=30d` only on a month's last evening, while that month's card is
  *   not answered.
  *

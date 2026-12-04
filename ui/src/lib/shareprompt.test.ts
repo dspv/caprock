@@ -32,7 +32,42 @@ describe('baselineOf', () => {
         { day, prs_opened: 31, cost_usd: 1, active: true },
       ],
     }
-    expect(baselineOf(all, { prs_merged: 5 }, day)).toEqual({ day, bestBefore: 14, activeBefore: 2, mergedBefore: 115 })
+    // The year card's count: days with sessions in 2026, today included.
+    expect(baselineOf(all, { prs_merged: 5 }, day)).toEqual({ day, bestBefore: 14, activeBefore: 2, mergedBefore: 115, yearActive: 3 })
+  })
+})
+
+describe('the year card', () => {
+  const dec14 = new Date(2026, 11, 14, 20, 0).getTime()
+  const dec15 = new Date(2026, 11, 15, 9, 0).getTime()
+  const jan31 = new Date(2027, 0, 31, 23, 0).getTime()
+  const feb1 = new Date(2027, 1, 1, 9, 0).getTime()
+  const on = (t: number, yearActive = 40) => ({ base: base({ day: localDay(t), yearActive, mergedBefore: 0 }), today: today(0) })
+  it('is offered from 15 December 2026 to the end of January 2027, on the sheet\'s 2026', () => {
+    expect(findMoment(dec14, on(dec14), {})).toBeNull()
+    const m = findMoment(dec15, on(dec15), {})
+    expect(m).toMatchObject({ kind: 'year', mark: 'share-year-2026', period: '2026', figure: 40, label: 'days with sessions in 2026' })
+    expect(m?.title).toBe('Your 2026 with agents, on one card')
+    expect(findMoment(jan31, on(jan31), {})?.kind).toBe('year')
+    expect(findMoment(feb1, on(feb1), {})).toBeNull()
+  })
+  it('needs a week of days with sessions in the year, and a baseline that knows them', () => {
+    expect(findMoment(dec15, on(dec15, RECORD_MIN_DAYS - 1), {})).toBeNull()
+    expect(findMoment(dec15, on(dec15, RECORD_MIN_DAYS), {})?.kind).toBe('year')
+    // A baseline kept by an older version has no year count: nothing until the next day's read.
+    expect(findMoment(dec15, { base: { day: localDay(dec15), bestBefore: 0, activeBefore: 30, mergedBefore: 0 }, today: today(0) }, {})).toBeNull()
+  })
+  it('is offered once, for good, whichever way it was answered, and spaces the other moments', () => {
+    expect(findMoment(jan31, on(jan31), { 'share-year-2026': dec15 })).toBeNull()
+    // Answered today: no other moment for seven days.
+    const marks: Marks = { 'share-year-2026': dec15 }
+    expect(spaced(dec15 + DAY, marks)).toBe(false)
+    expect(spaced(dec15 + 7 * DAY, marks)).toBe(true)
+  })
+  it('a record day comes first; the year before a round count', () => {
+    const facts = { base: base({ day: localDay(dec15), yearActive: 40, mergedBefore: 100 }), today: today(31) }
+    expect(findMoment(dec15, facts, {})?.kind).toBe('record-day')
+    expect(findMoment(dec15, { ...facts, today: today(3) }, {})?.kind).toBe('year')
   })
 })
 
