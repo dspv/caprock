@@ -1,0 +1,217 @@
+/**
+ * Sessions from other apps (GET /v1/other-apps, .ai/28-other-apps.md).
+ *
+ * Someone who already works in Orca, Claude Code, Codex or another agent
+ * tool opens Caprock and their sessions are already here: Caprock reads the
+ * agents' own files. Nothing said so. This says it, and puts the recent ones
+ * one click from carrying on.
+ *
+ * Two places, one list:
+ *
+ *  - **OtherAppsStrip**: the first open's card, in the bottom strips' place
+ *    and look (Banner, edge form), above the first-run question, never
+ *    blocking work. Shown until dismissed or a session is continued from it;
+ *    only when something was found; never at phone width or on a paired
+ *    device.
+ *  - **OtherAppsSetting**: Settings → Sessions from other apps, the same
+ *    list whenever wanted (#/settings/other-apps), with a switch per tool
+ *    whose folder Caprock reads for it.
+ *
+ * Continue is the session page's own (ContinueSession): a session still
+ * running in the other app is said to be so first, and continuing it opens
+ * a copy beside it, never a second writer on the same conversation.
+ */
+import { useState } from 'react'
+import { api, errText, isPairedDevice, type OtherAppsSession, type OtherAppsSource, type OtherAppsView, type Settings } from '@/lib/api'
+import { useApi } from '@/lib/useApi'
+import { fmtAgo } from '@/lib/format'
+import { useNudgeSlot } from '@/lib/nudges'
+import { markAnswered, usePromptDue, usePromptsHydrated } from '@/lib/prompts'
+import { useNarrowScreen } from '@/lib/phone'
+import { ContinueSession } from './ContinueSession'
+import { Banner, BannerButton, BannerDismiss, Fig } from './Banner'
+import { OTHER_APPS_SECTION, openSettingsSection } from './Pairing'
+import { Section } from './SettingsParts'
+
+const n = (v: number) => v.toLocaleString('en-US')
+
+/** The tools named in the headline: those found here, apps first. */
+export function foundNames(v: OtherAppsView): string[] {
+  const found = v.sources.filter((s) => s.installed && !s.off && (s.sessions > 0 || s.kind === 'app'))
+  return found.map((s) => s.name)
+}
+
+/** "Orca, Claude Code and Codex". */
+export function listWords(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/** "Found Orca and Codex: " or nothing. */
+function foundWords(v: OtherAppsView): string {
+  const names = foundNames(v)
+  return names.length ? `Found ${listWords(names)}: ` : ''
+}
+
+function areHere(count: number): string {
+  return count === 1 ? ' session is already here' : ' sessions are already here'
+}
+
+/** The card's headline, in words and figures from the scan only. */
+export function headline(v: OtherAppsView): string {
+  return `${foundWords(v)}${n(v.sessions)}${areHere(v.sessions)}, ${n(v.recent_7d)} from the last 7 days`
+}
+
+/** One line per tool that has something to admit: not read, not imported, a file that would not open. */
+export function caveats(v: OtherAppsView): string[] {
+  const out: string[] = []
+  for (const s of v.sources) {
+    if (s.off || !s.installed) continue
+    if (s.not_read) out.push(`${s.name}: ${n(s.not_read)} ${s.not_read === 1 ? 'session' : 'sessions'} not read (${s.not_read_why ?? 'not in the agents’ own files'}).`)
+    if (!s.imported && s.note) out.push(s.note)
+    for (const p of s.problems ?? []) out.push(`${s.name}: ${p}.`)
+  }
+  return out
+}
+
+function base(p?: string): string {
+  if (!p) return ''
+  const parts = p.split(/[\\/]/).filter(Boolean)
+  return parts[parts.length - 1] ?? p
+}
+
+function Row({ s, onContinue }: { s: OtherAppsSession; onContinue?: () => void }) {
+  return (
+    <li className="grid gap-1 border-t border-border py-2 first:border-t-0" data-other-session={s.session_id}>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate text-[13px] text-fg" title={s.title}>{s.title || 'Untitled session'}</span>
+        <span className="shrink-0 text-[11px] text-fg-faint">{fmtAgo(s.last_activity)}</span>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg-muted">
+        <span>{s.source_name}</span>
+        {s.repo && <span className="mono truncate" title={s.repo}>{base(s.repo)}</span>}
+        {s.running && (
+          <span role="note" className="text-warn">
+            Still running in {s.running_in ?? s.source_name}: continuing opens a copy beside it, and the original keeps running there.
+          </span>
+        )}
+        {s.resume && (
+          <span onClickCapture={onContinue}>
+            <ContinueSession compact sessionID={s.session_id} cwd={s.cwd ?? ''} live={s.running} resume={s.resume} />
+          </span>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** The recent sessions and what could not be brought over. */
+export function OtherAppsList({ view, onContinue }: { view: OtherAppsView; onContinue?: () => void }) {
+  const notes = caveats(view)
+  return (
+    <div className="grid gap-2">
+      {view.recent.length > 0 && (
+        <ul aria-label="Recent sessions from other apps" className="grid">
+          {view.recent.map((s) => <Row key={s.session_id} s={s} onContinue={onContinue} />)}
+        </ul>
+      )}
+      {notes.length > 0 && (
+        <ul aria-label="Not brought over" className="grid gap-0.5 text-[11px] leading-relaxed text-fg-faint">
+          {notes.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The first open's card. */
+export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
+  const hydrated = usePromptsHydrated()
+  const narrow = useNarrowScreen()
+  const due = usePromptDue('other-apps-done', Date.now())
+  const ask = hydrated && due && !narrow && !busy && !isPairedDevice()
+  const v = useApi(() => (ask ? api.otherApps() : Promise.resolve(null)), [ask], { live: false })
+  const found = !!v.data && v.data.sessions > 0
+  const mine = useNudgeSlot('other-apps', ask && found)
+  if (!mine || !v.data) return null
+  const view = v.data
+  const done = () => markAnswered('other-apps-done', Date.now())
+  return (
+    <Banner
+      id="other-apps"
+      edge
+      art="window"
+      role="region"
+      label="Sessions from other apps"
+      title={<>{foundWords(view)}<Fig>{n(view.sessions)}</Fig>{areHere(view.sessions)}</>}
+      line="Caprock reads your agents’ own files, so nothing was copied or moved. Pick one up where you left it:"
+      foot={<span>{n(view.recent_7d)} from the last 7 days. Read only: Caprock writes nothing into another app’s folder.</span>}
+      actions={<>
+        <BannerButton kind="ghost" onClick={() => { done(); openSettingsSection('other-apps') }}>All of it</BannerButton>
+        <BannerDismiss onClick={done}>Got it</BannerDismiss>
+        <BannerDismiss icon onClick={done} aria-label="Close, got it" title="Got it" />
+      </>}
+    >
+      <div className="max-h-[40vh] overflow-y-auto px-4 pb-3">
+        <OtherAppsList view={view} onContinue={done} />
+      </div>
+    </Banner>
+  )
+}
+
+/** Settings → Sessions from other apps. */
+export function OtherAppsSetting() {
+  const v = useApi(() => api.otherApps(), [], { live: false })
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const view = v.data
+  const shown = view?.sources.filter((s) => s.installed || s.sessions > 0 || s.off) ?? []
+  const save = async (s: OtherAppsSource, read: boolean) => {
+    if (!view) return
+    const off = view.sources.filter((x) => x.switchable && (x.id === s.id ? !read : x.off)).map((x) => x.id)
+    setSaving(true)
+    setError('')
+    try {
+      await api.saveSettings({ other_apps_off: off } as Settings)
+      v.refresh?.()
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Section id={OTHER_APPS_SECTION} title="Sessions from other apps">
+      <p className="text-[12px] leading-relaxed text-fg-muted">
+        Sessions you ran in other agent tools — Orca, the Claude and Codex apps, Claude Code, Codex, OpenCode, Cursor — are in Caprock already, because it reads the agents’ own files. Caprock only reads: it writes nothing into another app’s folder, and never reads a token or setting there. Turn a tool off to stop reading its folder.
+      </p>
+      {v.error && !view && <p role="alert" className="text-[12px] text-danger">{v.error.message}</p>}
+      {view && (
+        <>
+          <p className="text-[13px] text-fg">{headline(view)}.</p>
+          {shown.length > 0 && (
+            <ul aria-label="Agent tools" className="grid gap-1">
+              {shown.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" data-other-source={s.id}>
+                  <span className="min-w-[8rem] text-fg">{s.name}</span>
+                  <span className="text-fg-muted">
+                    {s.off ? 'not read' : !s.imported ? 'chats not imported yet' : `${n(s.sessions)} ${s.sessions === 1 ? 'session' : 'sessions'}, ${n(s.recent_7d)} this week`}
+                    {!s.off && s.counted_since ? ' (last 30 days checked)' : ''}
+                  </span>
+                  {s.switchable && (
+                    <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-fg-muted">
+                      <input type="checkbox" disabled={saving} checked={!s.off} onChange={(e) => void save(s, e.target.checked)} className="accent-[var(--color-accent)]" />
+                      Read {s.name}’s folder
+                    </label>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <OtherAppsList view={view} />
+        </>
+      )}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+    </Section>
+  )
+}

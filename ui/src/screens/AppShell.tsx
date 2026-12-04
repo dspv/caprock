@@ -89,6 +89,7 @@ import { MailStrip } from '@/components/MailStrip'
 import { ReadyServerStrip } from '@/components/ReadyServerOffer'
 import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
+import { OtherAppsStrip } from '@/components/OtherApps'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { BrainGlyph } from '@/components/BrainDrop'
 import { moduleAt } from '@/lib/modules'
@@ -2823,6 +2824,8 @@ export function AppShell() {
       <ReadyServerStrip />
       <BrainCloudStrip />
       <MailStrip />
+      {/* The sessions already here from other agent tools: the first open's card. */}
+      <OtherAppsStrip busy={data.permissions.size > 0} />
       {/* A survey question, never while a session waits on a permission prompt (ADR-062). */}
       <OfferStrip busy={data.permissions.size > 0} />
       <StarStrip app />

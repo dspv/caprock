@@ -74,7 +74,10 @@ export const BRAIN_SECTION = 'settings-2nd-brain'
 /** The backup inside it (BrainBackupSetting, ADR-119): where the sidebar card's *Back up…* lands. */
 export const BRAIN_BACKUP = 'settings-brain-backup'
 
-const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION }
+/** Settings → Sessions from other apps (components/OtherApps.tsx): the first-run card's *All of it* lands here. */
+export const OTHER_APPS_SECTION = 'settings-other-apps'
+
+const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION, 'other-apps': OTHER_APPS_SECTION }
 
 /** A part inside a section a link scrolls to once the section is unfolded: #/settings/brain is its backup. */
 const SECTION_INNER: Partial<Record<SettingsSection, string>> = { brain: BRAIN_BACKUP }

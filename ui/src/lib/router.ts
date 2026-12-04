@@ -62,7 +62,7 @@ export type Route =
 export type StartMode = 'clone' | 'new' | 'worktree'
 
 /** The parts of Settings a link can open on: the phone, Telegram beside it, the other computers, and Voice input (the voice model, Windows and Linux). */
-export type SettingsSection = 'phone' | 'telegram' | 'computers' | 'voice' | 'brain'
+export type SettingsSection = 'phone' | 'telegram' | 'computers' | 'voice' | 'brain' | 'other-apps'
 
 /** A route inside a module's own page: '#' and then up to 511 characters, no spaces (as PUT /v1/x/<id>/attention takes it). */
 export function isModuleHref(h: string): boolean {
@@ -105,7 +105,7 @@ export function parseHash(hash: string): Route {
     case 'notes':
       return { name: 'notes' }
     case 'settings':
-      return parts[1] === 'phone' || parts[1] === 'telegram' || parts[1] === 'computers' || parts[1] === 'voice' || parts[1] === 'brain' ? { name: 'settings', section: parts[1] } : { name: 'settings' }
+      return parts[1] === 'phone' || parts[1] === 'telegram' || parts[1] === 'computers' || parts[1] === 'voice' || parts[1] === 'brain' || parts[1] === 'other-apps' ? { name: 'settings', section: parts[1] } : { name: 'settings' }
     case 'mail':
       return { name: 'mail' }
     case 'brain': {

@@ -32,6 +32,7 @@ export type PromptKind =
   | 'invite-used' | 'found-via-colleague'
   | 'ready-server-later' | 'ready-server-soon'
   | 'brain-cloud-later' | 'brain-cloud-no'
+  | 'other-apps-done'
   | OfferPromptKind
 
 /**
@@ -98,6 +99,10 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // 2nd Brain Cloud, as the ready server's: Remind me later is two weeks, Not now two months.
   'brain-cloud-later': 14 * DAY,
   'brain-cloud-no': 60 * DAY,
+  // The first-run card of sessions from other apps (OtherAppsStrip): shown
+  // once; dismissing it or continuing a session from it is final. Settings →
+  // Sessions from other apps shows the same list whenever wanted.
+  'other-apps-done': Number.POSITIVE_INFINITY,
   // Why the team question may be asked of someone with a colleague (lib/offer.ts
   // `team-invite`): the day they copied or shared the invite, and the day they
   // sent "A colleague" as how they found Caprock. Facts, kept for good.
