@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mayHaveNeighbours, neighbourRows, neighboursLabel, stillDismissed, withNeighbourRows } from './neighbours'
+import { mayHaveMessages, mayHaveNeighbours, neighbourRows, neighboursLabel, stillDismissed, withNeighbourRows } from './neighbours'
 import type { NeighbourMessage, SessionSummary } from './api'
 import type { ChatMessage } from './chat'
 
@@ -52,6 +52,29 @@ describe('neighbourRows', () => {
     ])
     expect(rows[1]!.raw).toBe('ok, I stay off it\nsecond line')
     expect(rows.every((r) => r.kind === 'notice')).toBe(true)
+    expect(rows.every((r) => r.neighbour?.repo === undefined)).toBe(true)
+  })
+
+  it('names the other side’s repository on a message between two checkouts (issue #1267)', () => {
+    const rows = neighbourRows([
+      msg({ id: 5, from: 'far', from_name: 'Pricing copy', from_repository: 'site', to_repository: 'shop' }),
+      msg({ id: 6, direction: 'sent', from: 'a', to: 'far', to_name: 'Pricing copy', from_repository: 'shop', to_repository: 'site' }),
+    ])
+    expect(rows.map((r) => [r.neighbour?.dir, r.neighbour?.name, r.neighbour?.repo])).toEqual([
+      ['received', 'Pricing copy', 'site'],
+      ['sent', 'Pricing copy', 'site'],
+    ])
+  })
+})
+
+describe('mayHaveMessages', () => {
+  it('asks when another live session runs anywhere, as a message may come from another repository', () => {
+    const me = s('a', '/r/shop')
+    expect(mayHaveMessages(me, [me, s('b', '/r/site')])).toBe(true)
+    expect(mayHaveMessages(me, [me, s('b', '/r/site', 'ended')])).toBe(false)
+    expect(mayHaveMessages(me, [me])).toBe(false)
+    expect(mayHaveMessages(s('a', '/r/shop', 'ended'), [s('b', '/r/shop')])).toBe(false)
+    expect(mayHaveMessages(me, undefined)).toBe(true)
   })
 })
 

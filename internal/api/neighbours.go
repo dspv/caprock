@@ -36,6 +36,11 @@ type Neighbour struct {
 	// next prompt or tool call), "typed" (another agent Caprock started:
 	// typed at its prompt) or "inbox" (only when it asks, with the inbox tool).
 	Receives string `json:"receives"`
+	// Repository and Checkout name a session in another checkout on this
+	// computer (NeighboursView.Elsewhere, issue #1267): its checkout's folder
+	// name and path. Empty for a neighbour in the session's own checkout.
+	Repository string `json:"repository,omitempty"`
+	Checkout   string `json:"checkout,omitempty"`
 }
 
 // Ways a neighbour receives a message (Neighbour.Receives).
@@ -59,7 +64,18 @@ type NeighbourMessage struct {
 	DeliveredAt  int64  `json:"delivered_at"`
 	DeliveredVia string `json:"delivered_via,omitempty"`
 	Direction    string `json:"direction,omitempty"`
+	// FromRepository and ToRepository name each side's repository (its
+	// checkout's folder name) on a message between two checkouts (issue
+	// #1267); both are absent on a message inside one.
+	FromRepository string `json:"from_repository,omitempty"`
+	ToRepository   string `json:"to_repository,omitempty"`
 }
+
+// Neighbour scopes (GET /v1/neighbours?scope=).
+const (
+	ScopeRepository = "repository" // the session's own checkout (the default)
+	ScopeComputer   = "computer"   // and the live sessions of every other checkout here
+)
 
 // NeighboursView answers GET /v1/neighbours.
 type NeighboursView struct {
@@ -72,8 +88,13 @@ type NeighboursView struct {
 	// Messages is what this session sent and received, oldest first.
 	Messages []NeighbourMessage `json:"messages"`
 	// Notes is the checkout's kept messages, newest first: who said they
-	// work on what (with q, those holding every word of it).
+	// work on what (with q, those holding every word of it), and the
+	// messages between this session and another checkout.
 	Notes []NeighbourMessage `json:"notes"`
+	// Elsewhere is, with scope "computer" only, every live session in
+	// another checkout on this computer, each naming its repository, by
+	// repository then start; absent otherwise.
+	Elsewhere []Neighbour `json:"elsewhere,omitempty"`
 }
 
 // TellOutcome is what became of a message to one neighbour.
@@ -81,6 +102,9 @@ type TellOutcome struct {
 	MessageID int64  `json:"message_id"`
 	To        string `json:"to"`
 	Name      string `json:"name"`
+	// Repository is the recipient's repository when it works in another
+	// checkout than the sender (issue #1267).
+	Repository string `json:"repository,omitempty"`
 	// Status is "delivered" (typed into it now) or "waiting" (it gets it at
 	// its next step, or when it reads its inbox).
 	Status string `json:"status"`
@@ -89,7 +113,9 @@ type TellOutcome struct {
 
 // NeighboursController is what the routes need from the daemon.
 type NeighboursController interface {
-	View(ctx context.Context, session, dir, query string) (NeighboursView, error)
+	// View is a session's (or a folder's) neighbours, messages and notes;
+	// scope ScopeComputer adds the live sessions of other checkouts.
+	View(ctx context.Context, session, dir, query, scope string) (NeighboursView, error)
 	Tell(ctx context.Context, from, to, text string) ([]TellOutcome, error)
 	Inbox(ctx context.Context, session string) ([]NeighbourMessage, error)
 	// Renamed is told of a session the user renamed, with the name its card
@@ -101,10 +127,18 @@ type NeighboursController interface {
 // ErrNeighboursOff is every write's answer while the switch is off.
 var ErrNeighboursOff = errors.New("turned off: Settings → Sessions in one repository lets sessions see and message each other")
 
-// ErrNotANeighbour is a tell to a session that is not live in the sender's checkout.
-var ErrNotANeighbour = errors.New("no live session in this repository matches")
+// ErrNotANeighbour is a tell to a session that is not live in the sender's
+// checkout, nor (by id, its start or its name) anywhere else on the computer.
+var ErrNotANeighbour = errors.New("no live session on this computer matches")
 
-// handleNeighbours serves GET /v1/neighbours?session=&dir=&q=.
+// ErrAmbiguousSession is a tell whose `to` fits several sessions; the
+// error names them, and nothing is sent.
+var ErrAmbiguousSession = errors.New("more than one session matches")
+
+// ErrBadMessage is a tell whose text cannot be sent (over the size limit).
+var ErrBadMessage = errors.New("the message cannot be sent")
+
+// handleNeighbours serves GET /v1/neighbours?session=&dir=&q=&scope=.
 func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
 	if s.d.Neighbours == nil {
 		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
@@ -116,7 +150,14 @@ func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
 		s.failCode(w, http.StatusBadRequest, errors.New("session or dir is required"))
 		return
 	}
-	v, err := s.d.Neighbours.View(r.Context(), session, dir, q.Get("q"))
+	scope := strings.TrimSpace(q.Get("scope"))
+	switch scope {
+	case "", ScopeRepository, ScopeComputer:
+	default:
+		s.failCode(w, http.StatusBadRequest, fmt.Errorf("scope is %q or %q", ScopeRepository, ScopeComputer))
+		return
+	}
+	v, err := s.d.Neighbours.View(r.Context(), session, dir, q.Get("q"), scope)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -148,8 +189,11 @@ func (s *Server) handleNeighbourTell(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrNeighboursOff):
 		s.failCode(w, http.StatusConflict, err)
 		return
-	case errors.Is(err, ErrNotANeighbour):
+	case errors.Is(err, ErrNotANeighbour), errors.Is(err, ErrAmbiguousSession):
 		s.failCode(w, http.StatusNotFound, err)
+		return
+	case errors.Is(err, ErrBadMessage):
+		s.failCode(w, http.StatusBadRequest, err)
 		return
 	case err != nil:
 		s.fail(w, err)

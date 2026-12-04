@@ -22,6 +22,7 @@ const mcpInstructions = "You are running on a machine where Caprock keeps the us
 	"and project_state for where one project stands; whoami says which session you are. " +
 	"Other agent sessions working in this same repository, on any subscription or agent, are your neighbours: neighbours lists them and what they said, " +
 	"tell_session leaves one a short message (it reaches them at their next step), inbox reads messages left for you. " +
+	"tell_session also reaches a session in another repository on this computer by its id or name; neighbours with scope \"computer\" lists them. " +
 	"Also here: current_decisions, get_memory, recent_sessions, session_summary, session_prose, session_plan, limits, cost, ci_status, loop_alerts. " +
 	"All read-only except tell_session and inbox."
 
@@ -37,8 +38,9 @@ func mcpCmd() *cobra.Command {
 			"client can read what Caprock knows: 2nd Brain, recent sessions and their prose, every live\n" +
 			"session across projects and what it waits for, cost per repository, plan limits, CI and loop\n" +
 			"alerts. Read-only but for one thing: tell_session leaves a short message for another live\n" +
-			"session in the same repository (and inbox reads one's own). No tool starts or stops a\n" +
-			"session or changes a setting, and nothing is typed into a session Caprock did not start.\n" +
+			"session on this computer, in the same repository or another (and inbox reads one's own).\n" +
+			"No tool starts or stops a session or changes a setting, and nothing is typed into a\n" +
+			"session Caprock did not start.\n" +
 			"It reads the running daemon over loopback and opens no port.\n\n" +
 			"Add it to Claude Code:  claude mcp add caprock -- caprock mcp\n" +
 			"Add it to Codex (~/.codex/config.toml):\n" +

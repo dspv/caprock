@@ -17,6 +17,7 @@ import (
 type stubNeighbours struct {
 	mu    sync.Mutex
 	posts []string
+	gets  []string // the query of each GET /v1/neighbours
 	on    bool
 }
 
@@ -33,12 +34,20 @@ func (s *stubNeighbours) handler(t *testing.T) http.Handler {
 		if r.URL.Query().Get("session") != "me" {
 			t.Errorf("neighbours asked for %q", r.URL.RawQuery)
 		}
+		s.mu.Lock()
+		s.gets = append(s.gets, r.URL.RawQuery)
+		s.mu.Unlock()
 		if !s.on {
 			_, _ = io.WriteString(w, `{"on":false,"neighbours":[],"messages":[],"notes":[]}`)
 			return
 		}
+		elsewhere := ""
+		if r.URL.Query().Get("scope") == "computer" {
+			elsewhere = `,"elsewhere":[{"session_id":"far-1","name":"Pricing copy","agent":"claude","subscription_label":"own sign-in","files":[],"receives":"hooks","repository":"site","checkout":"/r/site"}]`
+		}
 		_, _ = io.WriteString(w, `{"on":true,"session_id":"me","checkout":"/r/shop","neighbours":[{"session_id":"nb-1","name":"Fix login","agent":"claude","subscription_label":"Zen","files":["a.go"],"receives":"hooks"}],
-			"notes":[{"id":1,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","to":"me","to_name":"Checkout","text":"I own a.go"}]}`)
+			"notes":[{"id":1,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","to":"me","to_name":"Checkout","text":"I own a.go"},
+			{"id":2,"ts":1764763100000,"from":"far-1","from_name":"Pricing copy","to":"me","to_name":"Checkout","text":"prices are final","from_repository":"site","to_repository":"shop"}]`+elsewhere+`}`)
 	})
 	post := func(w http.ResponseWriter, r *http.Request, reply string) {
 		if r.Header.Get("Content-Type") != "application/json" {
@@ -54,7 +63,8 @@ func (s *stubNeighbours) handler(t *testing.T) http.Handler {
 		post(w, r, `{"sent":[{"message_id":3,"to":"nb-1","name":"Fix login","status":"waiting","note":"waiting for \"Fix login\"'s next step"}]}`)
 	})
 	m.HandleFunc("POST /v1/neighbours/inbox", func(w http.ResponseWriter, r *http.Request) {
-		post(w, r, `{"messages":[{"id":4,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","text":"done with a.go"}]}`)
+		post(w, r, `{"messages":[{"id":4,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","text":"done with a.go"},
+			{"id":5,"ts":1764763300000,"from":"far-1","from_name":"Pricing copy","text":"see site/pricing.md","from_repository":"site","to_repository":"shop"}]}`)
 	})
 	return m
 }
@@ -115,7 +125,7 @@ func TestNeighbourToolsSpeakForTheirOwnSession(t *testing.T) {
 	if len(nbs) != 1 || nbs[0].(map[string]any)["name"] != "Fix login" || out["session_id"] != "me" {
 		t.Fatalf("neighbours = %v", out)
 	}
-	if notes := out["notes"].([]any); len(notes) != 1 || notes[0].(map[string]any)["text"] != "I own a.go" {
+	if notes := out["notes"].([]any); len(notes) != 2 || notes[0].(map[string]any)["text"] != "I own a.go" {
 		t.Errorf("notes = %v", out["notes"])
 	}
 	out, errText = callTool(t, ts, "tell_session", map[string]any{"to": "Fix login", "message": "I take b.go"})
@@ -123,7 +133,7 @@ func TestNeighbourToolsSpeakForTheirOwnSession(t *testing.T) {
 		t.Fatalf("tell_session = %v %s", out, errText)
 	}
 	out, errText = callTool(t, ts, "inbox", map[string]any{})
-	if errText != "" || len(out["messages"].([]any)) != 1 {
+	if errText != "" || len(out["messages"].([]any)) != 2 {
 		t.Fatalf("inbox = %v %s", out, errText)
 	}
 	var tell map[string]string
@@ -132,6 +142,39 @@ func TestNeighbourToolsSpeakForTheirOwnSession(t *testing.T) {
 	}
 	if s.posts[1] != `/v1/neighbours/inbox {"session":"me"}` {
 		t.Errorf("inbox posted %q", s.posts[1])
+	}
+}
+
+// Issue #1267: neighbours answers as before unless asked for the computer's
+// scope, which adds the sessions of other repositories as elsewhere, each
+// with its repository and without files; a message between two
+// repositories names them in notes and inbox, and tell_session's answer
+// names the recipient's.
+func TestNeighbourToolsAcrossRepositories(t *testing.T) {
+	s := &stubNeighbours{on: true}
+	ts := neighbourTools(t, s, 4242)
+	out, errText := callTool(t, ts, "neighbours", map[string]any{})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	if _, ok := out["elsewhere"]; ok {
+		t.Errorf("the default scope lists other repositories: %v", out)
+	}
+	if got := rawTool(t, ts, "neighbours", map[string]any{"scope": "computer"}); !strings.Contains(got, `"elsewhere":[{"name":"Pricing copy","session_id":"far-1","repository":"site",`) || strings.Contains(got, `"files":[]`) {
+		t.Errorf("computer scope answers %s", got)
+	}
+	if s.gets[0] != "session=me" || s.gets[1] != "scope=computer&session=me" {
+		t.Errorf("asked %q", s.gets)
+	}
+	if got := rawTool(t, ts, "neighbours", map[string]any{}); !strings.Contains(got, `"from_repository":"site"`) || !strings.Contains(got, `"to_repository":"shop"`) {
+		t.Errorf("a note across repositories does not name them: %s", got)
+	}
+	if got := rawTool(t, ts, "inbox", map[string]any{}); !strings.Contains(got, `{"from":"Pricing copy","from_session":"far-1","from_repository":"site",`) ||
+		strings.Contains(got, `"from_session":"nb-1","from_repository"`) {
+		t.Errorf("inbox answers %s", got)
+	}
+	if _, errText := callTool(t, ts, "neighbours", map[string]any{"scope": "galaxy"}); !strings.Contains(errText, "scope is") {
+		t.Errorf("an unknown scope: %q", errText)
 	}
 }
 

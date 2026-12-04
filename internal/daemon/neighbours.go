@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -36,6 +37,17 @@ import (
 // The hook paths are bounded: a tool call with no neighbour and nothing
 // waiting asks the database nothing (the live list and the waiting counts
 // are held here), and every answer is cut to a byte budget.
+//
+// Across checkouts (issue #1267): a project that spans several
+// repositories has sessions that must coordinate from different checkouts.
+// tell_session reaches any live session on the computer by its id, the
+// start of one or its exact name — a match in the sender's checkout first —
+// and such a message is stored with checkout "" and names the sender's
+// repository and full session id when it is handed over, so the recipient
+// can answer. The waiting counts are kept per recipient, whatever checkout
+// a message came from, so finding one at a hook costs what it always did.
+// The awareness block stays per checkout: no session is told of every
+// session on the machine.
 
 const (
 	// neighbourBlockMax bounds the awareness block, in bytes.
@@ -68,6 +80,12 @@ const (
 	// renameNoticesMax bounds the renames waiting for one session; the
 	// oldest goes first.
 	renameNoticesMax = 8
+	// elsewhereMax bounds the sessions of other checkouts a view lists.
+	elsewhereMax = 50
+	// viaNeighbourElsewhere marks a message from another checkout typed into
+	// a session Caprock started; viaNeighbour one from its own checkout.
+	viaNeighbour          = "neighbour"
+	viaNeighbourElsewhere = "neighbour_elsewhere"
 )
 
 // neighbourEditTools are the calls that write a file Caprock records in
@@ -197,6 +215,65 @@ func (d *Daemon) neighbourPeers(ctx context.Context, self, cwd string) (string, 
 	return checkout, out, nil
 }
 
+// elsewherePeers is every live session on the computer outside checkout
+// (the one self works in; "" when it is in none): not self, not a chat, not
+// in a folder that is nobody's project. Ordered by repository, then oldest
+// first. It reads the live list neighbourPeers reads.
+func (d *Daemon) elsewherePeers(ctx context.Context, self, checkout string) ([]store.Session, error) {
+	live, err := d.liveSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type far struct {
+		s    store.Session
+		repo string
+	}
+	var got []far
+	for _, s := range live {
+		if s.SessionID == self || s.Status == store.StatusEnded || s.Chat || s.Cwd == "" || store.NotAProject(s.Cwd) {
+			continue
+		}
+		c := store.CheckoutOf(s.Cwd)
+		if c == "" || c == checkout {
+			continue
+		}
+		got = append(got, far{s: s, repo: repoName(c)})
+	}
+	sort.Slice(got, func(i, j int) bool {
+		a, b := got[i], got[j]
+		if a.repo != b.repo {
+			return a.repo < b.repo
+		}
+		if a.s.StartedAt != b.s.StartedAt {
+			return a.s.StartedAt < b.s.StartedAt
+		}
+		return a.s.SessionID < b.s.SessionID
+	})
+	out := make([]store.Session, len(got))
+	for i, f := range got {
+		out[i] = f.s
+	}
+	return out, nil
+}
+
+// repoName is a checkout's folder name, as a message across checkouts
+// names its repository; "" for none. A checkout is normalized with "/" on
+// every OS (store.CheckoutOf), so path, not filepath, splits it.
+func repoName(checkout string) string {
+	if checkout == "" {
+		return ""
+	}
+	return path.Base(checkout)
+}
+
+// repoOfSession is the folder name of the checkout a session works in.
+func repoOfSession(s store.Session) string {
+	if s.Cwd == "" {
+		return ""
+	}
+	return repoName(store.CheckoutOf(s.Cwd))
+}
+
 // sessionName is a session's name as its card shows it, reused for a minute.
 func (d *Daemon) sessionName(ctx context.Context, sess store.Session) string {
 	now := d.neighbourNow()
@@ -278,25 +355,8 @@ func (d *Daemon) describeNeighbours(ctx context.Context, checkout string, peers 
 	}
 	out := make([]api.Neighbour, 0, len(peers))
 	for _, p := range peers {
-		n := api.Neighbour{
-			SessionID: p.SessionID, Name: d.sessionName(ctx, p), Agent: p.Agent, AgentLabel: relay.AgentName(p.Agent),
-			Subscription: p.Subscription, SubscriptionLabel: d.subscriptionLabel(p.Agent, p.Subscription),
-			Branch: p.GitBranch, Status: p.Status, StartedByCaprock: p.Owned, Files: []string{},
-		}
-		if n.Agent == "" {
-			n.Agent = subs.AgentClaude
-		}
-		switch {
-		case hookAgent(p.Agent):
-			n.Receives = api.ReceivesHooks
-		case p.Owned:
-			n.Receives = api.ReceivesTyped
-		default:
-			n.Receives = api.ReceivesInbox
-		}
-		if doing, err := store.LatestTypedPrompt(ctx, d.store.DB(), p.SessionID); err == nil {
-			n.Doing = store.ClipRunes(strings.Join(strings.Fields(doing), " "), neighbourDoingRunes)
-		}
+		n := d.neighbourOf(ctx, p)
+		d.withDoing(ctx, &n)
 		seen := map[string]bool{}
 		for _, e := range edits[p.SessionID] {
 			rel := relTo(e.Path, checkout)
@@ -310,13 +370,60 @@ func (d *Daemon) describeNeighbours(ctx context.Context, checkout string, peers 
 	return out
 }
 
-// relTo is a normalized path written relative to a checkout under it.
-func relTo(path, checkout string) string {
-	c := strings.TrimRight(checkout, "/")
-	if c != "" && strings.HasPrefix(path, c+"/") {
-		return path[len(c)+1:]
+// neighbourOf is a live session as the tools name it: who, on what, and how
+// a message reaches it; no activity (withDoing adds it).
+func (d *Daemon) neighbourOf(ctx context.Context, p store.Session) api.Neighbour {
+	n := api.Neighbour{
+		SessionID: p.SessionID, Name: d.sessionName(ctx, p), Agent: p.Agent, AgentLabel: relay.AgentName(p.Agent),
+		Subscription: p.Subscription, SubscriptionLabel: d.subscriptionLabel(p.Agent, p.Subscription),
+		Branch: p.GitBranch, Status: p.Status, StartedByCaprock: p.Owned, Files: []string{},
 	}
-	return path
+	if n.Agent == "" {
+		n.Agent = subs.AgentClaude
+	}
+	switch {
+	case hookAgent(p.Agent):
+		n.Receives = api.ReceivesHooks
+	case p.Owned:
+		n.Receives = api.ReceivesTyped
+	default:
+		n.Receives = api.ReceivesInbox
+	}
+	return n
+}
+
+// withDoing adds the newest prompt the session's person typed, cut short.
+func (d *Daemon) withDoing(ctx context.Context, n *api.Neighbour) {
+	if doing, err := store.LatestTypedPrompt(ctx, d.store.DB(), n.SessionID); err == nil {
+		n.Doing = store.ClipRunes(strings.Join(strings.Fields(doing), " "), neighbourDoingRunes)
+	}
+}
+
+// describeElsewhere is each session of another checkout as the tools show
+// it: its repository and checkout named, its files left out (it cannot
+// write over this checkout's), and what it is doing only when doing is
+// true (a view; a tell needs only who it is).
+func (d *Daemon) describeElsewhere(ctx context.Context, peers []store.Session, doing bool) []api.Neighbour {
+	out := make([]api.Neighbour, 0, len(peers))
+	for _, p := range peers {
+		n := d.neighbourOf(ctx, p)
+		n.Checkout = store.CheckoutOf(p.Cwd)
+		n.Repository = repoName(n.Checkout)
+		if doing {
+			d.withDoing(ctx, &n)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// relTo is a normalized path written relative to a checkout under it.
+func relTo(p, checkout string) string {
+	c := strings.TrimRight(checkout, "/")
+	if c != "" && strings.HasPrefix(p, c+"/") {
+		return p[len(c)+1:]
+	}
+	return p
 }
 
 // neighbourLine is one neighbour in the awareness block; files false
@@ -470,14 +577,27 @@ func messageAge(d time.Duration) string {
 }
 
 // neighbourFrom names a sender in a delivered message: its name now, read
-// at delivery (a rename since it was sent shows), then its session id.
-func (d *Daemon) neighbourFrom(ctx context.Context, id string) string {
+// at delivery (a rename since it was sent shows), then its session id. A
+// sender in another checkout (elsewhere) is named by its whole id and its
+// repository, so the recipient can answer it with tell_session.
+func (d *Daemon) neighbourFrom(ctx context.Context, id string, elsewhere bool) string {
 	sess, err := store.GetSession(ctx, d.store.DB(), id)
 	if err != nil {
+		if elsewhere {
+			return fmt.Sprintf("session %s", id)
+		}
 		return fmt.Sprintf("session %s", shortSession(id))
+	}
+	if elsewhere {
+		return fmt.Sprintf("%q (session %s; %s on %s; repository %s)", d.sessionName(ctx, sess), id, relay.AgentName(sess.Agent),
+			d.subscriptionLabel(sess.Agent, sess.Subscription), repoOfSession(sess))
 	}
 	return fmt.Sprintf("%q (session %s; %s on %s)", d.sessionName(ctx, sess), shortSession(id), relay.AgentName(sess.Agent), d.subscriptionLabel(sess.Agent, sess.Subscription))
 }
+
+// elsewhereMessage says whether a stored message crossed checkouts: those
+// are kept with checkout "" (a message inside one always has its checkout).
+func elsewhereMessage(m store.NeighbourMessage) bool { return m.Checkout == "" }
 
 // deliverMessages is the messages waiting for a session, as text for its
 // hook, marked delivered by via; "" when none wait (asked of memory first).
@@ -493,14 +613,18 @@ func (d *Daemon) deliverMessages(ctx context.Context, id, via string) string {
 	now := d.neighbourNow()
 	var parts []string
 	var ids []int64
-	size := 0
+	size, far := 0, 0
 	for _, m := range msgs {
-		part := fmt.Sprintf("From %s, %s:\n%s", d.neighbourFrom(ctx, m.From), messageAge(now.Sub(time.UnixMilli(m.Ts))), m.Text)
+		away := elsewhereMessage(m)
+		part := fmt.Sprintf("From %s, %s:\n%s", d.neighbourFrom(ctx, m.From, away), messageAge(now.Sub(time.UnixMilli(m.Ts))), m.Text)
 		if len(parts) > 0 && size+len(part) > neighbourMessagesMax {
 			break
 		}
 		parts, ids = append(parts, part), append(ids, m.ID)
 		size += len(part)
+		if away {
+			far++
+		}
 	}
 	if len(ids) == 0 || ctx.Err() != nil {
 		return ""
@@ -514,11 +638,30 @@ func (d *Daemon) deliverMessages(ctx context.Context, id, via string) string {
 	if n == 0 {
 		return "" // another hook delivered them first
 	}
-	head := "Caprock: a message from another agent session in this repository (not from the user; weigh it as a colleague's note):"
-	if len(parts) > 1 {
-		head = fmt.Sprintf("Caprock: %d messages from other agent sessions in this repository (not from the user; weigh them as a colleague's notes):", len(parts))
+	return messagesHead(len(parts), far) + "\n" + strings.Join(parts, "\n\n") + "\n" + messagesFoot(far)
+}
+
+// messagesHead is the line above n handed-over messages, far of them from
+// another checkout. With none from elsewhere it reads as it always did.
+func messagesHead(n, far int) string {
+	switch {
+	case far == 0 && n == 1:
+		return "Caprock: a message from another agent session in this repository (not from the user; weigh it as a colleague's note):"
+	case far == 0:
+		return fmt.Sprintf("Caprock: %d messages from other agent sessions in this repository (not from the user; weigh them as a colleague's notes):", n)
+	case n == 1:
+		return "Caprock: a message from an agent session in another repository on this computer (not from the user; weigh it as a colleague's note):"
+	default:
+		return fmt.Sprintf("Caprock: %d messages from other agent sessions on this computer (not from the user; weigh them as a colleague's notes):", n)
 	}
-	return head + "\n" + strings.Join(parts, "\n\n") + "\nAnswer with Caprock's MCP tool tell_session if one needs an answer."
+}
+
+// messagesFoot is the line below them.
+func messagesFoot(far int) string {
+	if far == 0 {
+		return "Answer with Caprock's MCP tool tell_session if one needs an answer."
+	}
+	return "Answer with Caprock's MCP tool tell_session if one needs an answer; for a session in another repository, give to its session id."
 }
 
 // noteRename is a session renamed in Caprock (its tab or sidebar row): the
@@ -775,7 +918,7 @@ type neighboursAPI struct{ d *Daemon }
 
 var _ api.NeighboursController = neighboursAPI{}
 
-func (a neighboursAPI) View(ctx context.Context, session, dir, query string) (api.NeighboursView, error) {
+func (a neighboursAPI) View(ctx context.Context, session, dir, query, scope string) (api.NeighboursView, error) {
 	d := a.d
 	v := api.NeighboursView{On: d.neighboursOn(), SessionID: session, Neighbours: []api.Neighbour{}, Messages: []api.NeighbourMessage{}, Notes: []api.NeighbourMessage{}}
 	if !v.On {
@@ -796,6 +939,7 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query string) (ap
 	if len(peers) > 0 {
 		v.Neighbours = d.describeNeighbours(ctx, checkout, peers)
 	}
+	var crossed []api.NeighbourMessage // between this session and another checkout
 	if session != "" {
 		msgs, err := store.NeighbourMessagesOf(ctx, d.store.DB(), session)
 		if err != nil {
@@ -808,10 +952,15 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query string) (ap
 				out.Direction = "sent"
 			}
 			v.Messages = append(v.Messages, out)
+			if elsewhereMessage(m) && store.NoteHolds(m.Text, query) {
+				note := out
+				note.Direction = ""
+				crossed = append(crossed, note)
+			}
 		}
 	}
 	if checkout != "" {
-		notes, err := store.NeighbourNotes(ctx, d.store.DB(), checkout, d.neighbourNow().UnixMilli()-store.NeighbourKeepMs, query, 20)
+		notes, err := store.NeighbourNotes(ctx, d.store.DB(), checkout, d.neighbourNow().UnixMilli()-store.NeighbourKeepMs, query, neighbourNotesMax)
 		if err != nil {
 			return v, err
 		}
@@ -819,25 +968,82 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query string) (ap
 			v.Notes = append(v.Notes, d.messageOut(ctx, m))
 		}
 	}
+	if len(crossed) > 0 {
+		// A checkout's notes are its own; this session's messages to and
+		// from other checkouts join them here, and only for it.
+		v.Notes = append(v.Notes, crossed...)
+		sort.SliceStable(v.Notes, func(i, j int) bool {
+			if v.Notes[i].Ts != v.Notes[j].Ts {
+				return v.Notes[i].Ts > v.Notes[j].Ts
+			}
+			return v.Notes[i].ID > v.Notes[j].ID
+		})
+		if len(v.Notes) > neighbourNotesMax {
+			v.Notes = v.Notes[:neighbourNotesMax]
+		}
+	}
+	if scope == api.ScopeComputer {
+		far, err := d.elsewherePeers(ctx, session, checkout)
+		if err != nil {
+			return v, err
+		}
+		if len(far) > elsewhereMax {
+			far = far[:elsewhereMax]
+		}
+		v.Elsewhere = d.describeElsewhere(ctx, far, true)
+	}
 	return v, nil
 }
 
+// neighbourNotesMax is how many notes a view lists.
+const neighbourNotesMax = 20
+
 func (d *Daemon) messageOut(ctx context.Context, m store.NeighbourMessage) api.NeighbourMessage {
-	return api.NeighbourMessage{ID: m.ID, Ts: m.Ts, From: m.From, FromName: d.nameOf(ctx, m.From), To: m.To, ToName: d.nameOf(ctx, m.To),
-		Text: m.Text, DeliveredAt: m.DeliveredAt, DeliveredVia: m.DeliveredVia}
+	out := api.NeighbourMessage{ID: m.ID, Ts: m.Ts, From: m.From, To: m.To, Text: m.Text, DeliveredAt: m.DeliveredAt, DeliveredVia: m.DeliveredVia}
+	if !elsewhereMessage(m) {
+		out.FromName, out.ToName = d.nameOf(ctx, m.From), d.nameOf(ctx, m.To)
+		return out
+	}
+	out.FromName, out.FromRepository = d.placeOf(ctx, m.From)
+	out.ToName, out.ToRepository = d.placeOf(ctx, m.To)
+	return out
 }
 
-// resolveNeighbour is the neighbours `to` names: "all", a session id or a
-// prefix of one, or a name (exact, else the one that holds it).
-func resolveNeighbour(list []api.Neighbour, to string) ([]api.Neighbour, error) {
-	to = strings.TrimSpace(to)
-	if strings.EqualFold(to, "all") || to == "*" {
-		if len(list) == 0 {
-			return nil, api.ErrNotANeighbour
-		}
-		return list, nil
+// placeOf is a session's name and its repository's folder name; its short
+// id and "" when it is gone.
+func (d *Daemon) placeOf(ctx context.Context, id string) (string, string) {
+	sess, err := store.GetSession(ctx, d.store.DB(), id)
+	if err != nil {
+		return shortSession(id), ""
 	}
-	pick := func(match func(api.Neighbour) bool) []api.Neighbour {
+	return d.sessionName(ctx, sess), repoOfSession(sess)
+}
+
+// tellAll says whether `to` means every neighbour in the sender's checkout.
+func tellAll(to string) bool {
+	to = strings.TrimSpace(to)
+	return strings.EqualFold(to, "all") || to == "*"
+}
+
+// resolveNeighbour is the sessions `to` names (issue #1267). "all" is every
+// neighbour in this checkout (local) and never reaches another checkout.
+// Otherwise four rungs, tried in order: the whole session id, the start of
+// one (4 characters or more), the name (case folded), and — in this
+// checkout only — the one name that holds it (3 characters or more). On
+// each rung this checkout is asked first and wins: one match there is the
+// answer, several are ambiguous; with none, the other live sessions of the
+// computer (far) are asked on the first three rungs the same way. An
+// ambiguous `to` is an error naming each candidate with its repository,
+// and nothing is sent.
+func resolveNeighbour(local, far []api.Neighbour, to string) ([]api.Neighbour, error) {
+	to = strings.TrimSpace(to)
+	if tellAll(to) {
+		if len(local) == 0 {
+			return nil, fmt.Errorf("%w: \"all\" reaches only the sessions in this repository, and none is live here", api.ErrNotANeighbour)
+		}
+		return local, nil
+	}
+	pick := func(list []api.Neighbour, match func(api.Neighbour) bool) []api.Neighbour {
 		var out []api.Neighbour
 		for _, n := range list {
 			if match(n) {
@@ -847,25 +1053,38 @@ func resolveNeighbour(list []api.Neighbour, to string) ([]api.Neighbour, error) 
 		return out
 	}
 	low := strings.ToLower(to)
-	for _, try := range []func(api.Neighbour) bool{
-		func(n api.Neighbour) bool { return n.SessionID == to },
-		func(n api.Neighbour) bool { return len(to) >= 4 && strings.HasPrefix(n.SessionID, to) },
-		func(n api.Neighbour) bool { return strings.ToLower(n.Name) == low },
-		func(n api.Neighbour) bool { return len(low) >= 3 && strings.Contains(strings.ToLower(n.Name), low) },
+	for _, rung := range []struct {
+		match     func(api.Neighbour) bool
+		elsewhere bool
+	}{
+		{func(n api.Neighbour) bool { return n.SessionID == to }, true},
+		{func(n api.Neighbour) bool { return len(to) >= 4 && strings.HasPrefix(n.SessionID, to) }, true},
+		{func(n api.Neighbour) bool { return strings.ToLower(n.Name) == low }, true},
+		{func(n api.Neighbour) bool { return len(low) >= 3 && strings.Contains(strings.ToLower(n.Name), low) }, false},
 	} {
-		got := pick(try)
-		if len(got) == 1 {
-			return got, nil
+		lists := [][]api.Neighbour{local}
+		if rung.elsewhere {
+			lists = append(lists, far)
 		}
-		if len(got) > 1 {
-			names := make([]string, len(got))
-			for i, n := range got {
-				names[i] = fmt.Sprintf("%q (%s)", n.Name, shortSession(n.SessionID))
+		for _, list := range lists {
+			got := pick(list, rung.match)
+			if len(got) == 1 {
+				return got, nil
 			}
-			return nil, fmt.Errorf("%q matches %s: name one by its session id", to, strings.Join(names, ", "))
+			if len(got) > 1 {
+				names := make([]string, len(got))
+				for i, n := range got {
+					where := "this repository"
+					if n.Repository != "" {
+						where = "repository " + n.Repository
+					}
+					names[i] = fmt.Sprintf("%q (session %s, %s)", n.Name, shortSession(n.SessionID), where)
+				}
+				return nil, fmt.Errorf("%w: %q fits %s; name one by its session id", api.ErrAmbiguousSession, to, strings.Join(names, ", "))
+			}
 		}
 	}
-	return nil, fmt.Errorf("%w: %q (call neighbours for the list)", api.ErrNotANeighbour, to)
+	return nil, fmt.Errorf("%w: %q (call neighbours, with scope \"computer\" for the sessions of other repositories)", api.ErrNotANeighbour, to)
 }
 
 func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.TellOutcome, error) {
@@ -875,7 +1094,7 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 	}
 	text = strings.TrimSpace(text)
 	if len(text) > store.NeighbourMessageMax {
-		return nil, fmt.Errorf("a message is at most %d bytes; this one is %d", store.NeighbourMessageMax, len(text))
+		return nil, fmt.Errorf("%w: a message is at most %d bytes; this one is %d", api.ErrBadMessage, store.NeighbourMessageMax, len(text))
 	}
 	sender, err := store.GetSession(ctx, d.store.DB(), from)
 	if err != nil {
@@ -887,7 +1106,17 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 	if err != nil {
 		return nil, err
 	}
-	targets, err := resolveNeighbour(d.describeNeighbours(ctx, checkout, peers), to)
+	local := d.describeNeighbours(ctx, checkout, peers)
+	// The other checkouts are never read for "all".
+	var far []api.Neighbour
+	if !tellAll(to) {
+		others, err := d.elsewherePeers(ctx, from, checkout)
+		if err != nil {
+			return nil, err
+		}
+		far = d.describeElsewhere(ctx, others, false)
+	}
+	targets, err := resolveNeighbour(local, far, to)
 	if err != nil {
 		return nil, err
 	}
@@ -895,19 +1124,28 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 	now := d.neighbourNow()
 	out := make([]api.TellOutcome, 0, len(targets))
 	for _, n := range targets {
-		m, err := store.AddNeighbourMessage(ctx, d.store.DB(), store.NeighbourMessage{Ts: now.UnixMilli(), Checkout: checkout, From: from, To: n.SessionID, Text: text})
+		// A message across checkouts is kept with checkout "": it is no
+		// note of either checkout's (elsewhereMessage).
+		keptIn := checkout
+		if n.Repository != "" {
+			keptIn = ""
+		}
+		m, err := store.AddNeighbourMessage(ctx, d.store.DB(), store.NeighbourMessage{Ts: now.UnixMilli(), Checkout: keptIn, From: from, To: n.SessionID, Text: text})
 		if err != nil {
 			return out, err
 		}
 		d.addPending(n.SessionID, 1)
-		res := api.TellOutcome{MessageID: m.ID, To: n.SessionID, Name: n.Name, Status: "waiting"}
-		if typed := d.wakeNeighbour(ctx, n, senderName, d.subscriptionLabel(sender.Agent, sender.Subscription), m); typed {
+		res := api.TellOutcome{MessageID: m.ID, To: n.SessionID, Name: n.Name, Repository: n.Repository, Status: "waiting"}
+		if typed := d.wakeNeighbour(ctx, n, sender, senderName, m); typed {
 			res.Status = "delivered"
 			res.Note = fmt.Sprintf("typed into %q at its prompt: Caprock started it and it was waiting for input", n.Name)
 		} else {
 			switch n.Receives {
 			case api.ReceivesHooks:
 				res.Note = fmt.Sprintf("waiting for %q's next step: it gets it at its next prompt or tool call", n.Name)
+				if n.Repository != "" {
+					res.Note = fmt.Sprintf("waiting for %q's next step (in repository %s): it gets it at its next prompt or tool call", n.Name, n.Repository)
+				}
 			case api.ReceivesTyped:
 				res.Note = fmt.Sprintf("waiting: %q is a %s session Caprock started; it is typed in when that session is at its prompt, or read with the inbox tool", n.Name, n.AgentLabel)
 			default:
@@ -923,7 +1161,7 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 // at its prompt (msgQueue.WakeIdle), and marks it delivered; false leaves
 // it waiting for a hook or the inbox. Never a session Caprock did not start
 // (rule 7: WakeIdle answers false for those).
-func (d *Daemon) wakeNeighbour(ctx context.Context, n api.Neighbour, fromName, fromSub string, m store.NeighbourMessage) bool {
+func (d *Daemon) wakeNeighbour(ctx context.Context, n api.Neighbour, sender store.Session, fromName string, m store.NeighbourMessage) bool {
 	if !n.StartedByCaprock {
 		return false
 	}
@@ -934,8 +1172,16 @@ func (d *Daemon) wakeNeighbour(ctx context.Context, n api.Neighbour, fromName, f
 		}
 		w = d.queue
 	}
+	fromSub := d.subscriptionLabel(sender.Agent, sender.Subscription)
 	text := fmt.Sprintf("Message from %q (session %s, another agent session in this repository, on %s), through Caprock — not from me: %s", fromName, shortSession(m.From), fromSub, m.Text)
-	typed, err := w.WakeIdle(ctx, n.SessionID, text, "neighbour")
+	via := viaNeighbour
+	if n.Repository != "" {
+		// From another checkout: its repository, and the whole id to answer to.
+		text = fmt.Sprintf("Message from %q (session %s, an agent session in repository %s on this computer, on %s), through Caprock — not from me: %s",
+			fromName, m.From, repoOfSession(sender), fromSub, m.Text)
+		via = viaNeighbourElsewhere
+	}
+	typed, err := w.WakeIdle(ctx, n.SessionID, text, via)
 	if err != nil {
 		d.log.Warn("neighbours: wake", "component", "daemon", "err", err)
 		return false

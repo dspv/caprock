@@ -156,7 +156,7 @@ func TestNeighboursAcrossSubscriptionsInOneRepository(t *testing.T) {
 	if got := w.userPrompt("b-zen"); !strings.Contains(got, `"Checkout page"`) || !strings.Contains(got, "Claude Code on own sign-in") {
 		t.Errorf("B's prompt does not name A:\n%s", got)
 	}
-	v, err := w.api().View(context.Background(), "a-own", "", "")
+	v, err := w.api().View(context.Background(), "a-own", "", "", "")
 	if err != nil || len(v.Neighbours) != 1 || v.Neighbours[0].SessionID != "b-zen" || v.Neighbours[0].SubscriptionLabel != "Zen" || v.Neighbours[0].Receives != api.ReceivesHooks {
 		t.Fatalf("View = %+v, %v", v, err)
 	}
@@ -227,11 +227,11 @@ func TestNeighbourMessageDeliveredOnce(t *testing.T) {
 	if got := w.tool("PostToolUse", "b", "", "Bash", ""); got != "" {
 		t.Errorf("delivered twice: %q", got)
 	}
-	v, err := w.api().View(ctx, "b", "", "")
+	v, err := w.api().View(ctx, "b", "", "", "")
 	if err != nil || len(v.Messages) != 2 || v.Messages[0].Direction != "received" || v.Messages[1].DeliveredVia != store.NeighbourViaHook {
 		t.Fatalf("B's messages = %+v, %v", v.Messages, err)
 	}
-	if v, _ := w.api().View(ctx, "a", "", "checkout api"); len(v.Notes) != 1 || v.Notes[0].FromName != "Alpha" || v.Messages[0].Direction != "sent" {
+	if v, _ := w.api().View(ctx, "a", "", "checkout api", ""); len(v.Notes) != 1 || v.Notes[0].FromName != "Alpha" || v.Messages[0].Direction != "sent" {
 		t.Errorf("A's notes for \"checkout api\" = %+v", v.Notes)
 	}
 	// What is not a neighbour cannot be told.
@@ -341,7 +341,7 @@ func TestNeighboursSwitchedOff(t *testing.T) {
 	if _, err := w.api().Inbox(context.Background(), "b"); !errors.Is(err, api.ErrNeighboursOff) {
 		t.Errorf("Inbox off = %v", err)
 	}
-	if v, err := w.api().View(context.Background(), "a", "", ""); err != nil || v.On || len(v.Neighbours) != 0 {
+	if v, err := w.api().View(context.Background(), "a", "", "", ""); err != nil || v.On || len(v.Neighbours) != 0 {
 		t.Errorf("View off = %+v, %v", v, err)
 	}
 }
@@ -382,7 +382,7 @@ func TestNeighbourMessagesExpire(t *testing.T) {
 	if _, err := w.api().Tell(ctx, "a", "b", "second"); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := w.api().View(ctx, "b", "", "")
+	v, _ := w.api().View(ctx, "b", "", "", "")
 	if len(v.Messages) != 1 || v.Messages[0].Text != "second" {
 		t.Errorf("a day-old message is kept: %+v", v.Messages)
 	}

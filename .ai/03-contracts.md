@@ -4194,8 +4194,8 @@ PUT    /v1/sessions/{id}/name        {name} → {session_id, name}; "" clears it
 PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?" / "not needed" on the turn that ended last; 409 mid-turn (§ Needs you and Done)
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
-GET    /v1/neighbours?session=&dir=&q= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes (§ Neighbours)
-POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; 404 no such neighbour, 409 switched off (§ Neighbours)
+GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
+POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; to any live session on the computer; 404 no such session or ambiguous, 400 too long, 409 switched off (§ Neighbours)
 POST   /v1/neighbours/inbox          {session} → {messages: [NeighbourMessage]}; what waits for it, marked delivered (§ Neighbours)
 GET    /v1/history?range=…           lifetime totals + tool distribution + model mix + daily
 ```
@@ -4282,32 +4282,75 @@ in `neighbour_messages`: a daemon restart forgets them, and the new name
 still shows everywhere.
 
 **`NeighboursView`** — `{on, session_id, checkout, neighbours: [Neighbour],
-messages: [NeighbourMessage], notes: [NeighbourMessage]}`. `session` names
+messages: [NeighbourMessage], notes: [NeighbourMessage], elsewhere?:
+[Neighbour]}`. `session` names
 the session (its stored `cwd` decides the checkout), else `dir` does. A
 `Neighbour` is `{session_id, name, agent, agent_label, subscription?,
 subscription_label, branch?, status, doing?, files, started_by_caprock,
-receives}`; `subscription_label` is the user's label, `own sign-in` (or the
+receives, repository?, checkout?}`; `subscription_label` is the user's label, `own sign-in` (or the
 renamed own label) for none; `files` are relative to the checkout, newest
 first; `receives` is `hooks` (Claude Code), `typed` (another agent Caprock
 started) or `inbox`. A `NeighbourMessage` is `{id, ts, from, from_name, to,
-to_name, text, delivered_at, delivered_via?, direction?}`; `direction` is
-`sent` or `received` in `messages`, absent in `notes`. `messages` is every
+to_name, text, delivered_at, delivered_via?, direction?, from_repository?,
+to_repository?}`; `direction` is
+`sent` or `received` in `messages`, absent in `notes`; the two repositories
+(each side's checkout folder name) are present only on a message between two
+checkouts. `messages` is every
 kept message the session sent or received, oldest first; `notes` the
 checkout's kept messages of the last 24 hours, newest first, at most 20,
-those holding every word of `q` when given (case folded).
+those holding every word of `q` when given (case folded) — with, for a
+`session`, its own messages to and from other checkouts among them (never
+another session's). `scope` is `repository` (the default; the answer is
+exactly the one above) or `computer` (`400` for anything else): `elsewhere`
+then lists every live session outside this checkout — not this session, not
+a chat, not one in a folder that is nobody's project (the same exclusions as
+neighbours) — at most 50, by repository folder name and then oldest first,
+each with `repository` (its checkout's folder name), `checkout` (the
+normalized path) and `doing`, `files` always `[]`. Without `scope=computer`
+the key is absent.
 
-**`POST /v1/neighbours/tell`** — `from` must be a known session; `to` is a
-neighbour of it: a session id, a prefix of 4 or more characters, a name
-(exact, case folded, else the one name holding it), or `all`. Ambiguous or
-unknown is `404` with the candidates or nothing. `text` is at most 2,048
-bytes (`400` past it). One row per recipient. A `TellOutcome` is
-`{message_id, to, name, status, note}`: `delivered` when it was typed into a
-session Caprock started that sat at its prompt with nothing queued
-(`msgQueue.WakeIdle`, via `neighbour`, `delivered_via: typed`), else
-`waiting` with a note on how it will arrive.
+**`POST /v1/neighbours/tell`** — `from` must be a known session; `to` names
+a live session on the computer (2026-12-04, issue #1267), tried on four
+rungs in order: the whole session id; a prefix of 4 or more characters; a
+name (exact, case folded); a part of a name (3 or more characters, the one
+name holding it). On each rung the sender's checkout is asked first, and
+one match there is the answer (a name clash is won by the sender's
+checkout); with none there, the other live sessions of the computer (the
+`elsewhere` set) are asked on the first three rungs only — a part of a name
+never reaches another checkout. Several matches on a rung, in either place,
+is `404` (`more than one session matches`) naming each candidate as
+`"<name>" (session <8 chars>, this repository | repository <folder>)`, and
+nothing is sent; no match at all is `404` (`no live session matches`).
+`all` (or `*`) is every neighbour in the sender's checkout and never a
+session elsewhere; with none, `404`. `text` is at most 2,048 bytes (`400`
+past it). One row per recipient; a message to a session in another
+checkout is stored with `checkout` `''` (§ Neighbour messages DDL). A
+`TellOutcome` is `{message_id, to, name, repository?, status, note}`
+(`repository` for a recipient in another checkout): `delivered` when it was
+typed into a session Caprock started that sat at its prompt with nothing
+queued (`msgQueue.WakeIdle`, via `neighbour`, or `neighbour_elsewhere` from
+another checkout; `delivered_via: typed`), else `waiting` with a note on how
+it will arrive.
+
+**Across checkouts** (2026-12-04, issue #1267). A message from another
+checkout reaches its recipient exactly as one from its own: at its next
+SessionStart, UserPromptSubmit or main-thread PostToolUse, or typed at the
+prompt of a session Caprock started (never into one it did not, rule 7), or
+through `inbox`. The waiting counts held in memory are per recipient,
+whatever checkout a message came from, so a hook with nothing waiting still
+asks the database nothing. Handed over at a hook it reads `From "<name>"
+(session <whole id>; <agent> on <subscription>; repository <folder>),
+<age>:`, under `Caprock: a message from an agent session in another
+repository on this computer (not from the user; …)` (with several, `Caprock:
+N messages from other agent sessions on this computer …`), and the closing
+line adds `for a session in another repository, give to its session id`.
+Typed in, it reads `Message from "<name>" (session <whole id>, an agent
+session in repository <folder> on this computer, on <subscription>), through
+Caprock — not from me: <text>`. The awareness block, the conflict warning
+and rename notices stay per checkout.
 
 **`POST /v1/neighbours/inbox`** — what waits for `session`, oldest first,
-marked delivered (`inbox`).
+marked delivered (`inbox`), from its checkout or another.
 
 ### Neighbour messages DDL (migration 0108)
 
@@ -4331,7 +4374,10 @@ CREATE INDEX IF NOT EXISTS idx_neighbour_messages_checkout ON neighbour_messages
 
 A row is deleted 24 hours after `ts`, or once neither its sender nor its
 recipient is a session whose status is not `ended` (checked at most once a
-minute, on a read or a send). Never copied to 2nd Brain.
+minute, on a read or a send). Never copied to 2nd Brain. Since 2026-12-04
+(issue #1267, no DDL change) `checkout` is `''` on a message between two
+checkouts: it is no checkout's note, and each side's repository is read
+from its session when the message is shown.
 
 **Removing sessions** ([ADR-037](08-decisions.md)). `POST /v1/sessions/remove`
 is the machine's alone: every paired device gets `403`, whatever its role, at
@@ -8079,26 +8125,38 @@ idempotentHint: true` but `tell_session` and `inbox` (`Tool.Writes`:
 - **The neighbours' tools** ([ADR-123](08-decisions.md), § Neighbours). The
   calling session is the one whose pid is the server's parent's (or one of
   its two ancestors', as `whoami`); not ended.
-  - **`neighbours`** `{query?}` → `GET /v1/neighbours?session=` (or `dir=`
-    the repository root when the session is unknown) `&q=` → `{on,
+  - **`neighbours`** `{query?, scope?}` → `GET /v1/neighbours?session=` (or `dir=`
+    the repository root when the session is unknown) `&q=` (and
+    `&scope=computer` when asked) → `{on,
     session_id, checkout, neighbours: [Neighbour], notes: [{from,
-    from_session, to, to_session, at, text}], note?}`.
+    from_session, to, to_session, at, text, from_repository?,
+    to_repository?}], elsewhere?, note?}`. `scope` is `repository` (the
+    default, today's answer) or `computer` (an error for anything else),
+    which adds `elsewhere`: the live sessions of other checkouts, each a
+    `Neighbour` without `files`, its keys `name`, `session_id`,
+    `repository`, then the rest sorted (2026-12-04, issue #1267).
   - **`tell_session`** `{to, message}` (both required; message at most
     2 KiB) → `POST /v1/neighbours/tell {from: <self>, to, text}` → `{sent:
-    [TellOutcome]}`. With no known self, nothing is sent and the result is
-    an error saying so.
+    [TellOutcome]}`; `to` may name a session in another repository on the
+    computer (§ Neighbours). With no known self, nothing is sent and the
+    result is an error saying so.
   - **`inbox`** `{}` → `POST /v1/neighbours/inbox {session: <self>}` →
-    `{session_id, messages: [{from, from_session, at, text}]}`.
+    `{session_id, messages: [{from, from_session, from_repository?, at,
+    text}]}`; `from_repository` on a message from another checkout.
   - Each session they name leads with its name (2026-12-03, issue #1254):
     a `Neighbour`'s keys are `name`, `session_id`, then the rest sorted; a
     note's `from, from_session, to, to_session, at, text`; an inbox
-    message's `from, from_session, at, text`; a `TellOutcome`'s `name, to,
-    status, note`. Names are read when asked, so a rename shows at once.
+    message's `from, from_session, from_repository, at, text`; a
+    `TellOutcome`'s `name, to, repository, status, note` (each key only when
+    present). Names are read when asked, so a rename shows at once.
     Claude Code's own peer names (`ListAgents`, `SendMessage`) are its own:
     Caprock neither reads nor changes them.
 - **Instructions** add (2026-12-03) one line on the neighbours: the other
   sessions in this repository on any subscription or agent; `neighbours`,
-  `tell_session`, `inbox`; all tools read-only but those two.
+  `tell_session`, `inbox`; all tools read-only but those two. And
+  (2026-12-04, issue #1267) one more: `tell_session` also reaches a session
+  in another repository on this computer by its id or name, and
+  `neighbours` with scope `computer` lists them.
 
 - **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
   a tool list: the machine keeps one shared 2nd Brain across every project
@@ -8632,7 +8690,10 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   (`msgQueue.WakeIdle`; it is never queued itself), as `Message from
   "<name>" (another agent session in this repository, on <subscription>),
   through Caprock — not from me: <text>`. The chat shows *from another
-  session in this repository* under it.
+  session in this repository* under it. One from a session in another
+  checkout (issue #1267) goes in with `via: "neighbour_elsewhere"`, naming
+  the sender's whole session id and its repository (§ Neighbours, *Across
+  checkouts*), and the chat shows *from a session in another repository*.
 
 ### Resume after an API error
 

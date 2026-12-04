@@ -115,7 +115,7 @@
       "output": ["session_id", "items", "done", "total", "current", "updated_at"]
     },
     "neighbours": {
-      "input": {"query": "string"},
+      "input": {"query": "string", "scope": "string"},
       "required": [],
       "args": null,
       "output": ["on", "session_id", "checkout", "neighbours", "notes"]

@@ -102,11 +102,11 @@
     },
     {
       "name": "tell_session",
-      "description": "Leave another live session in this repository a short message"
+      "description": "Leave another live session a short message, in this repository or another on this computer"
     },
     {
       "name": "inbox",
-      "description": "Messages other sessions in this repository left for this one"
+      "description": "Messages other sessions left for this one"
     }
   ],
   "keywords": [

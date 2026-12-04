@@ -10,12 +10,15 @@
  *   a click away from its tab, with a × that closes it until another session
  *   joins (components/NeighboursLine).
  * - **The chat's system rows** — each message a session sent or received, a
- *   quiet line where it happened: "From Fix login: …", "To Fix login: …". A
- *   message typed into a session Caprock started is its prompt already, so it
- *   gets no row of its own on the receiving side.
+ *   quiet line where it happened: "From Fix login: …", "To Fix login: …"; one
+ *   to or from a session in another repository on this computer names it:
+ *   "From Fix login (site): …" (issue #1267). A message typed into a session
+ *   Caprock started is its prompt already, so it gets no row of its own on
+ *   the receiving side.
  *
- * Asked only when another live session could share the folder at all, at
- * the slow pace (`GET /v1/neighbours?session=`).
+ * Asked at the slow pace (`GET /v1/neighbours?session=`): for the line only
+ * when another live session could share the folder at all, for the chat's
+ * rows when another live session runs anywhere.
  */
 import { api, type NeighbourMessage, type NeighboursView, type SessionSummary } from './api'
 import type { ChatMessage } from './chat'
@@ -37,6 +40,18 @@ export function mayHaveNeighbours(s: Place | undefined, sessions: readonly Place
   if (!k) return false
   if (!sessions) return true
   return sessions.some((o) => o.session_id !== s.session_id && o.status !== 'ended' && keyOf(o) === k)
+}
+
+/**
+ * Whether a session could have messages from or to another session at all:
+ * it runs, and another live session runs anywhere on this computer — a
+ * message may cross checkouts (issue #1267). The chat's rows ask by this;
+ * the Neighbours line by mayHaveNeighbours, as it lists this checkout only.
+ */
+export function mayHaveMessages(s: Place | undefined, sessions: readonly Place[] | undefined): boolean {
+  if (!s || s.status === 'ended') return false
+  if (!sessions) return true
+  return sessions.some((o) => o.session_id !== s.session_id && o.status !== 'ended')
 }
 
 /** `GET /v1/neighbours` for a session: polled while `live`, asked once otherwise; nothing asked while `enabled` is false. */
@@ -104,13 +119,14 @@ export function neighbourRows(messages: readonly NeighbourMessage[] | undefined)
     if (received && m.delivered_via === 'typed') continue
     if (received && !m.delivered_at) continue // not given to it yet
     const name = received ? m.from_name : m.to_name
+    const repo = received ? m.from_repository : m.to_repository
     out.push({
       id: -m.id,
       kind: 'notice',
       ts: new Date(m.ts).toISOString(),
       text: firstLine(m.text),
       raw: m.text,
-      neighbour: { dir: received ? 'received' : 'sent', name, waiting: !received && !m.delivered_at },
+      neighbour: { dir: received ? 'received' : 'sent', name, waiting: !received && !m.delivered_at, ...(repo ? { repo } : {}) },
     })
   }
   return out
