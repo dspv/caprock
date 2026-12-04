@@ -12,6 +12,12 @@
  *    where two or more people commit to the listed repositories (the team
  *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
  *    its card says so and considers nothing (rule 11).
+ *  - `team-invite` is the same question for someone who just showed they have
+ *    a colleague: they copied or shared "Send Caprock to a colleague"
+ *    (`invite-used`), or sent "A colleague" to `found-via`
+ *    (`found-via-colleague`). Once, from the next time the app opens after
+ *    either, and never to an install that answered or dismissed `team-needs`
+ *    (nor `team-needs` after it): they ask the same thing.
  *  - `local-models` is a survey every install may see, at most twice.
  *  - `ads` and `youtube` are surveys; each install draws one of the two at
  *    random, locally, and is asked it once.
@@ -55,6 +61,10 @@ export type Offer = {
   drawn: boolean
   /** Asked only where the team signal holds (teamEligible, lib/nudges.ts). */
   team?: boolean
+  /** Asked only after the person showed they have a colleague (`invite-used`, `found-via-colleague`). */
+  invite?: boolean
+  /** Offers that ask the same question: once one is answered or dismissed, this one is not asked. */
+  sameAs?: OfferId
   /** The email field's label, when "hear when it's ready" would be wrong. */
   emailLabel?: string
   /**
@@ -92,6 +102,30 @@ const WORK_QUESTIONS: readonly OfferQuestion[] = [
   },
 ]
 
+/** The question for teams, shared by `team-needs` and `team-invite`. */
+const TEAM_QUESTIONS: readonly OfferQuestion[] = [
+  {
+    key: 'q1',
+    label: 'What matters most?',
+    options: [
+      { value: 'cost-shipped', label: 'What agents cost and shipped' },
+      { value: 'budgets-rules', label: 'Budgets and rules before the bill' },
+      { value: 'shared-memory', label: 'Sharing what agents learned' },
+      { value: 'other', label: 'Something else' },
+    ],
+  },
+  {
+    key: 'q2',
+    label: 'How many developers run agents?',
+    options: [
+      { value: '2-5', label: '2–5' },
+      { value: '6-20', label: '6–20' },
+      { value: '21-50', label: '21–50' },
+      { value: 'over-50', label: 'Over 50' },
+    ],
+  },
+]
+
 /** In the order they are tried: the first eligible one is the day's offer. */
 export const OFFERS: readonly Offer[] = [
   {
@@ -124,31 +158,22 @@ export const OFFERS: readonly Offer[] = [
     id: 'team-needs',
     title: 'What would your team need from Caprock?',
     line: 'Other people commit to your repositories. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
-    questions: [
-      {
-        key: 'q1',
-        label: 'What matters most?',
-        options: [
-          { value: 'cost-shipped', label: 'What agents cost and shipped' },
-          { value: 'budgets-rules', label: 'Budgets and rules before the bill' },
-          { value: 'shared-memory', label: 'Sharing what agents learned' },
-          { value: 'other', label: 'Something else' },
-        ],
-      },
-      {
-        key: 'q2',
-        label: 'How many developers run agents?',
-        options: [
-          { value: '2-5', label: '2–5' },
-          { value: '6-20', label: '6–20' },
-          { value: '21-50', label: '21–50' },
-          { value: 'over-50', label: 'Over 50' },
-        ],
-      },
-    ],
+    questions: TEAM_QUESTIONS,
     maxShows: 1,
     drawn: false,
     team: true,
+    sameAs: 'team-invite',
+    emailLabel: 'Email, if you want the developer to write back (optional)',
+  },
+  {
+    id: 'team-invite',
+    title: 'What would your team need from Caprock?',
+    line: 'You know someone else who runs coding agents. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
+    questions: TEAM_QUESTIONS,
+    maxShows: 1,
+    drawn: false,
+    invite: true,
+    sameAs: 'team-needs',
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -246,12 +271,22 @@ export function resetPendingDraw() {
   pending = null
 }
 
+/** When this page was opened: an invite moment before it counts as "the next time the app opens". */
+const PAGE_OPENED = Date.now()
+
+/** Whether the person showed they have a colleague (`invite-used`, `found-via-colleague`) before `opened`. */
+function inviteMoment(opened: number): boolean {
+  return [promptAt('invite-used'), promptAt('found-via-colleague')].some((t) => !!t && t < opened)
+}
+
 /**
  * Whether `offer` may be shown today, by its own marks and the shared ones.
  * `team` is the team signal: a question for teams is never asked without it.
  */
-export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false): boolean {
+export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED): boolean {
   if (offer.team && !team) return false
+  if (offer.invite && !inviteMoment(opened)) return false
+  if (offer.sameAs && (!isDue(kind(offer.sameAs, 'no'), now) || !isDue(kind(offer.sameAs, 'sent'), now))) return false
   if (!isDue(kind(offer.id, 'no'), now) || !isDue(kind(offer.id, 'sent'), now)) return false
   if (offer.until !== undefined && now >= offer.until) return false
   if (offer.drawn && currentDraw(rand) !== offer.id) return false
@@ -268,9 +303,9 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
  * The offer for today, or null: real use first, then the first offer in
  * OFFERS whose rules allow it. Records nothing.
  */
-export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false): Offer | null {
+export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED): Offer | null {
   if (!totals || totals.days < OFFER_MIN_DAYS) return null
-  return OFFERS.find((o) => !o.first && offerShowable(o, now, rand, team)) ?? null
+  return OFFERS.find((o) => !o.first && offerShowable(o, now, rand, team, opened)) ?? null
 }
 
 /**
