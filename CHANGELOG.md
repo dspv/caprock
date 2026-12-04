@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.216.1] - 2026-12-04
+
+### Changed
+
+- **ci:** the release commit's push to master starts no macOS job, so the
+  tag's macOS app build, which starts seconds later, no longer queues behind
+  four of them for GitHub's scarce macOS runners (v0.214.0's waited 16.5
+  minutes, got none, and the release took 33.5 minutes instead of about 12).
+  It takes both a `chore(release): ` title and a commit that changes only
+  what a release changes; any other push runs the macOS legs as before.
+
 ## [0.216.0] - 2026-12-04
 
 ### Added

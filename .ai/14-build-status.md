@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-04 — 0.216.1: the release commit starts no macOS jobs
+
+A CI-only patch (#1278): the release commit's push to master skips the four macOS legs, so the tag's macOS app build gets a runner at once. This release is the first one to exercise it.
+
 ### 2026-12-04 — 0.216.0: how did you find Caprock, send it to a colleague, the year card, OpenRouter, sessions that message across repositories
 
 A minor release. A first-run question asks how the user found Caprock, one
