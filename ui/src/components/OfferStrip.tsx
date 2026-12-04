@@ -25,7 +25,7 @@
 import { useEffect, useState } from 'react'
 import { api, errText, isPairedDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { markAnswered, usePromptsHydrated, usePromptStore } from '@/lib/prompts'
+import { notePrompt, usePromptsHydrated, usePromptStore } from '@/lib/prompts'
 import { teamEligible, useNudgeSlot } from '@/lib/nudges'
 import { useNarrowScreen } from '@/lib/phone'
 import {
@@ -103,7 +103,8 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
       if (!forced) {
         markOfferAnswered(offer, 'sent', now)
         // "A colleague": the team question may be asked once, from the next open (lib/offer.ts).
-        if (offer.id === 'found-via' && answers.q1 === 'colleague') markAnswered('found-via-colleague', now)
+        // A fact noted beside the answer, which markOfferAnswered records: not an answer itself.
+        if (offer.id === 'found-via' && answers.q1 === 'colleague') notePrompt('found-via-colleague', now)
       }
       setSent(true)
     } catch (err) {

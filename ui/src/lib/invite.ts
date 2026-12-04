@@ -9,7 +9,7 @@
  * sends them (rule 4).
  */
 import { copyText } from '@/lib/mdreader'
-import { markAnswered } from '@/lib/prompts'
+import { notePrompt } from '@/lib/prompts'
 
 /** Where the colleague lands; `ref=invite` is the only attribution. */
 export const INVITE_URL = 'https://caprock.dev/?ref=invite'
@@ -40,10 +40,19 @@ export function canShareText(): boolean {
   }
 }
 
+/**
+ * `invite-used` is kept here only: it lets the team question be asked once
+ * (lib/offer.ts). Noted, not an answer: sending Caprock to a colleague answers
+ * no strip, so it starts no "one strip a day" pause (lib/nudges.ts).
+ */
+function noteInvite() {
+  notePrompt('invite-used', Date.now())
+}
+
 /** The message on the clipboard; false when the page may not write it. */
 export async function copyInvite(): Promise<boolean> {
   const ok = await copyText(INVITE_MESSAGE)
-  if (ok) markAnswered('invite-used', Date.now()) // kept here only: it lets the team question be asked once (lib/offer.ts)
+  if (ok) noteInvite()
   return ok
 }
 
@@ -55,7 +64,7 @@ export async function copyInvite(): Promise<boolean> {
 export async function shareInvite(): Promise<'shared' | 'cancelled' | 'failed'> {
   try {
     await navigator.share({ text: INVITE_MESSAGE })
-    markAnswered('invite-used', Date.now())
+    noteInvite()
     return 'shared'
   } catch (e) {
     return (e as Error)?.name === 'AbortError' ? 'cancelled' : 'failed'
