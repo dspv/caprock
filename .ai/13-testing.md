@@ -282,6 +282,17 @@ already shipped were found by writing them (see
   wire shape (absent fields left out, `501` without a board);
   `prboard_test.go` covers the release gap.
 
+## The UI on older iPhones
+
+Caprock for iPhone installs on iOS 15 ([ios-app/README.md](../ios-app/README.md)),
+whose WebKit cannot parse regex lookbehind: one in a chunk fails the whole
+chunk. `ui/src/noLookbehind.test.ts` fails on a lookbehind in any UI source
+outside tests, and `scripts/check-no-lookbehind.py` on one in the built
+dashboard and phone page (`make e2e-prebuild`, so CI's e2e build, and the iOS
+release). `ui/src/lib/notAfter.test.ts` checks each rewrite against its old
+lookbehind version, on fixed edges and random text. Nothing runs the page on
+a real iOS 15 device or Simulator.
+
 ## Known gaps, and why they are open
 
 - **The QR encoder (`ui/src/lib/qr.ts`) is decoded by hand, not in CI.** Its

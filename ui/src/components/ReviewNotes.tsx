@@ -33,7 +33,9 @@ export function noteHeight(text: string, width: number, ch: number): number {
 export function wrappedLines(p: string, perRow: number): number {
   let rows = 1
   let col = 0
-  for (const word of p.split(/(?<= )/)) {
+  // Each word with the spaces after it (a space alone when they repeat); a
+  // match, not a split after each space by lookbehind: iOS before 16.4 has none.
+  for (const word of p.match(/[^ ]* |[^ ]+/g) ?? ['']) {
     const bare = word.trimEnd().length
     if (col > 0 && col + bare > perRow) { rows += 1; col = 0 }
     let w = word.length

@@ -15,8 +15,10 @@
  * access in try/catch: a blocked storage only means nothing is learned.
  * Nothing of it leaves the phone.
  */
+import { replaceNotAfter } from './notAfter'
 
 const KEY = 'caprock.dictation.learned.v1'
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 /** The most learned terms kept. */
 export const MAX_TERMS = 40
 /** The most fixes kept. */
@@ -222,8 +224,9 @@ export function applyLearnedFixes(text: string): string {
   for (const f of load().fixes) {
     if (f.n < FIX_AFTER) continue
     const words = f.heard.split(' ').map(escape).join('[^\\p{L}\\p{N}]+')
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu')
-    out = out.replace(re, () => f.typed)
+    // Not after a letter or digit: by hand, iOS before 16.4 has no lookbehind (lib/notAfter).
+    const re = new RegExp(`${words}(?![\\p{L}\\p{N}])`, 'giu')
+    out = replaceNotAfter(out, re, LETTER_OR_DIGIT, () => f.typed)
   }
   return out
 }

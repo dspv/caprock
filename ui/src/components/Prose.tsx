@@ -307,9 +307,18 @@ export type DocBlock =
  *  `reply`, ~~struck~~ words too. */
 export function docInlines(line: string, opts: DocOptions = {}): DocInline[] {
   const out: DocInline[] = []
-  const re = /!\[([^\]]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(https?:\/\/[^>\s]+)>|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|(?<![\w*])\*([^*\s][^*]*)\*(?!\w)|(?<!\w)_([^_\s][^_]*)_(?!\w)|\b(https?:\/\/[^\s<>"'`]+)|~~([^~\s](?:[^~]*[^~\s])?)~~/gi
+  const re = /!\[([^\]]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(https?:\/\/[^>\s]+)>|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*(?!\w)|_([^_\s][^_]*)_(?!\w)|\b(https?:\/\/[^\s<>"'`]+)|~~([^~\s](?:[^~]*[^~\s])?)~~/gi
   let last = 0
   for (let m = re.exec(line); m; m = re.exec(line)) {
+    // *italic* not after a word character or another *, _italic_ not after a
+    // word character: checked here, as iOS before 16.4 has no lookbehind. No
+    // later alternative can start with * or _, so a refused one goes on from
+    // the next character, as the lookbehind would have.
+    const before = m.index > 0 ? line[m.index - 1]! : ''
+    if ((m[9] !== undefined && /[\w*]/.test(before)) || (m[10] !== undefined && /\w/.test(before))) {
+      re.lastIndex = m.index + 1
+      continue
+    }
     if (m[12] !== undefined) {
       // Struck words, in a reply only; a document keeps its tildes.
       if (!opts.reply) continue

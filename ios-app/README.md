@@ -58,6 +58,14 @@ The bundle id is `dev.caprock.ios`, beside the desktop app's `dev.caprock.app`
 (`app/src-tauri/tauri.conf.json`), under CYBRIX LLC's developer account.
 iPhone only, portrait, iOS 15 or later.
 
+The page has to parse in iOS 15's WebKit, and Vite's default build target
+(`ui/vite.config.ts` sets none) assumes iOS 16.4: syntax newer than iOS 15 is
+shipped as written. Regex lookbehind is the one that broke it (the app showed
+its error screen on iOS 15.8); `ui/src/noLookbehind.test.ts` keeps it out of
+the sources and `scripts/check-no-lookbehind.py` out of the built page (CI's
+e2e build and `ios-release.yml`). `ui/src/lib/notAfter.ts` does a lookbehind
+by hand.
+
 ## The pairing link opens the app
 
 The QR the computer shows holds `https://m.caprock.dev/#/pair?…`. Read by
