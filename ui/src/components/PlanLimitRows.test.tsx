@@ -63,9 +63,28 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     show()
     const bat = own().querySelector<HTMLElement>('[data-plan-battery]')!
     expect(bat.querySelectorAll('[data-lit]')).toHaveLength(6)
+    // 62% left: six whole segments and two tenths of the seventh.
+    expect(bat.querySelector('[data-part]')!.getAttribute('data-part')).toBe('0.2')
     expect(bat.children).toHaveLength(10)
     expect(section().querySelector('[data-plan-tick]')).toBeNull()
     expect(bat.title).toBe('38% used')
+  })
+
+  it('fills the last segment to its share, in the window\'s tone', () => {
+    // 36% left of the week with 6 of 7 days to run: it runs out, so amber.
+    const rows = planRows([sub('default', 3, [win('seven_day', 64, 6 * 86400)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    const bat = own().querySelector<HTMLElement>('[data-plan-battery]')!
+    expect(bat.getAttribute('data-tone')).toBe('warn')
+    expect(bat.children).toHaveLength(10)
+    expect(bat.querySelectorAll('[data-lit]')).toHaveLength(3)
+    const part = bat.querySelectorAll<HTMLElement>('[data-part]')
+    expect(part).toHaveLength(1)
+    expect(part[0]!.getAttribute('data-part')).toBe('0.6')
+    expect(bat.children[3]).toBe(part[0])
+    const fill = part[0]!.firstElementChild as HTMLElement
+    expect(fill.style.width).toBe('60%')
+    expect(fill.className).toMatch(/bg-warn/)
   })
 
   it('says what is to spare in muted grey, no colour, when no more of the limit is gone than of the time', () => {

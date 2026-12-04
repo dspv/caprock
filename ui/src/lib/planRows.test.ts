@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentsLit, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -207,11 +207,37 @@ describe('the pace line: what is to spare, or when it runs out', () => {
 })
 
 describe('the segments and a window with no figure', () => {
-  it('lights one segment per 10% left, at least one while anything is', () => {
-    expect(segmentsLit(53)).toBe(5)
-    expect(segmentsLit(100)).toBe(10)
-    expect(segmentsLit(3)).toBe(1)
-    expect(segmentsLit(0)).toBe(0)
+  it('fills one segment per 10% left and the next to its exact share', () => {
+    const z = (n: number) => Array<number>(n).fill(0)
+    const one = (n: number) => Array<number>(n).fill(1)
+    expect(segmentFills(0)).toEqual(z(10))
+    expect(segmentFills(100)).toEqual(one(10))
+    expect(segmentFills(36)).toEqual([...one(3), 0.6, ...z(6)])
+    expect(segmentFills(53)).toEqual([...one(5), 0.3, ...z(4)])
+    // On a boundary every lit segment is whole, none partial.
+    expect(segmentFills(40)).toEqual([...one(4), ...z(6)])
+    expect(segmentFills(10)).toEqual([1, ...z(9)])
+    expect(segmentFills(90)).toEqual([...one(9), 0])
+    expect(segmentFills(99)).toEqual([...one(9), 0.9])
+  })
+
+  it('always draws ten segments whose fill adds up to what is left', () => {
+    for (let left = 0; left <= 100; left++) {
+      const f = segmentFills(left)
+      expect(f).toHaveLength(10)
+      expect(f.every((x) => x >= 0 && x <= 1)).toBe(true)
+      // Full segments first, then at most one partial, then empty ones.
+      expect(f.filter((x) => x > 0 && x < 1).length).toBeLessThanOrEqual(1)
+      expect([...f].sort((a, b) => b - a)).toEqual(f)
+      if (left >= 1) expect(f.reduce((a, b) => a + b, 0) * 10).toBeCloseTo(left, 9)
+    }
+  })
+
+  it('shows a sliver while anything is left, and nothing out of range', () => {
+    expect(segmentFills(0.4)[0]).toBe(0.1)
+    expect(segmentFills(1)[0]).toBe(0.1)
+    expect(segmentFills(-5)).toEqual(segmentFills(0))
+    expect(segmentFills(120)).toEqual(segmentFills(100))
   })
 
   it('says no reading yet, or reopened with its clock', () => {
