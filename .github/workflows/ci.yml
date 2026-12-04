@@ -27,6 +27,12 @@ on:
 # already there. Every Linux and Windows job a pull request ran is not run
 # again: it competed with pull requests for runners (one master run took 65
 # minutes wall). The nightly run and a run by hand still run everything.
+#
+# The release commit's push (`chore(release): X.Y.Z`, see `changes`) runs no
+# macOS job at all: it changes no code, the commit before it ran the macOS
+# legs on the same code, and its four macOS jobs started 0.2 minutes before
+# the tag's release.yml run and took the scarce macOS runners its universal
+# app build was waiting for (v0.214.0's never got one in 16.5 minutes).
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -41,18 +47,34 @@ jobs:
   # already compiles on every OS; the dashboard is not in it (the window loads
   # it from the daemon). A push to master, the nightly run and a run by hand
   # set every output true (a push then runs only what the note at the top
-  # says), and so does a pull request whose file list cannot be read.
+  # says), and so does a pull request whose file list cannot be read. One
+  # exception, the release commit's push, below.
   #
   # `code` is false for a pull request that touches nothing but the changelog,
   # its fragments, .ai/ and the Claude Code plugin's manifest (whose version
   # scripts/changelog.py bumps) — what a release pull request
   # (chore/release-X.Y.Z) is made of. Every job that builds or tests then
   # shows as skipped rather than running ten minutes over code that did not
-  # change; docs.yml still checks the files, master's push runs the macOS
-  # legs after the merge, and the tag's own release.yml verify re-checks the commit
+  # change; docs.yml still checks the files, the push of the commit before it
+  # ran the macOS legs on the same code (the release commit's own push skips
+  # them, below), and the tag's own release.yml verify re-checks the commit
   # (make check-go and check-ui) before anything ships. No test reads the
   # manifest; scripts/test_changelog.py tests the bump that writes it.
   # .ai/07-orchestrator.md is not docs-only: a Go test reads it.
+  #
+  # The release commit's push to master gets the outputs its pull request
+  # got: every one false, so `go`, `pty spike`, `app` and `app release
+  # cache` (on a push, macOS jobs alone) show as skipped and nothing takes a
+  # macOS runner from the tag's release.yml run, which starts seconds later.
+  # Both must hold: the head commit's message starts with "chore(release): "
+  # (the squash-merged title of the release pull request), and every file the
+  # push changed (compare before...after) is on the docs-only list above. A
+  # message alone could skip macOS for a commit that changed code, and the
+  # file list alone would skip it for every docs-only commit; together they
+  # match only the release. A list that cannot be read, is empty or is cut
+  # at the compare API's 300 files runs everything, as on any push. The
+  # macOS caches are not written on that push, and need not be: the release
+  # commit changes neither go.mod, go.sum nor Cargo.lock, so no key changes.
   #
   # `macos` is false for a pull request that touches nothing macOS builds or
   # runs differently, and then the macOS legs of `go` and `pty spike` are left
@@ -90,7 +112,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_MESSAGE: ${{ github.event.head_commit.message }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
         run: |
+          # code: false when every file is one of these (see above); the
+          # release commit's push reads the same list.
+          docs_only_re='^(CHANGELOG\.md|changes/.+|\.ai/.+\.md|plugins/caprock/\.claude-plugin/plugin\.json)$'
+          docs_only() { [ -n "$1" ] && ! grep -qvE "$docs_only_re" <<<"$1" && ! grep -qxF '.ai/07-orchestrator.md' <<<"$1"; }
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$PUSH_MESSAGE" == "chore(release): "* ]]; then
+            if pushed=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$PUSH_AFTER" --jq '.files[].filename') \
+              && [ "$(grep -c . <<<"$pushed")" -lt 300 ] && docs_only "$pushed"; then
+              echo "the release commit, changing only the changelog, its fragments, .ai/ and the plugin manifest: no macOS job"
+              printf 'app=false\ncode=false\nmacos=false\nserver=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "a chore(release) message, but the push changed more than a release does (or its files cannot be read): running as any push"
+          fi
           # server: the setup script in Ubuntu and Debian containers (server-container),
           # minutes long, so only when what it runs changed: on a pull request
           # its files, and always nightly, by hand (workflow_dispatch) or when
@@ -109,9 +146,7 @@ jobs:
           app=false
           if grep -qE '^(app/|\.cargo/|Makefile$|scripts/check-app-mic\.sh$|scripts/check-app-signature\.sh$|scripts/terminal-helper\.sh$|scripts/macos-selfsign-keychain\.sh$|\.github/workflows/ci\.yml$)' <<<"$files"; then app=true; fi
           code=true
-          if [ -n "$files" ] \
-            && ! grep -qvE '^(CHANGELOG\.md|changes/.+|\.ai/.+\.md|plugins/caprock/\.claude-plugin/plugin\.json)$' <<<"$files" \
-            && ! grep -qxF '.ai/07-orchestrator.md' <<<"$files"; then
+          if docs_only "$files"; then
             code=false
           fi
           echo "app=$app" | tee -a "$GITHUB_OUTPUT"
@@ -1069,8 +1104,12 @@ jobs:
   # The key's -parallel: since app-release.sh compiles x86_64 in a target
   # directory of its own (target/x86_64-parallel), the caches written before
   # held x86_64's dependencies where the release no longer looks.
+  # Skipped on the release commit's push (`changes` says macos=false there
+  # only): that commit leaves Cargo.lock and the toolchain alone, so the key
+  # the tag's build reads is the one the commit before it wrote.
   app-release-cache:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.macos == 'true'
     name: app release cache (macos universal)
     runs-on: macos-latest
     # As release.yml's app-macos-build: rust-cache hashes CARGO_* variables
@@ -1151,7 +1190,9 @@ jobs:
   # on, and what branch protection should require if it is ever turned on
   # (one name that always reports, rather than matrix legs that may be
   # skipped). A Windows or Linux job cancelled the same way still fails it.
-  # `pty spike` is informational (ADR-006): reported, never failing.
+  # `pty spike` is informational (ADR-006): reported, never failing. A job
+  # `changes` switched off (every code job on a release pull request, every
+  # macOS job on the release commit's push) reports `skipped`, which passes.
   verdict:
     if: ${{ always() && !github.event.pull_request.draft }}
     needs: [changes, no-dist, ui, e2e-build, e2e, go, server-container, pty-spike, make-windows, app, go-cache, app-cache, app-release-cache]

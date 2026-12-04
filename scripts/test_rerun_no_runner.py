@@ -132,6 +132,31 @@ class RerunNoRunnerTest(unittest.TestCase):
         self.assertDecision(out, "keep")
         self.assertIn("nothing to re-run", out)
 
+    def test_the_release_commits_skipped_macos_jobs_are_not_a_missing_runner(self):
+        # ci.yml's release-commit push: `changes` switches every macOS job
+        # off, and the jobs API lists each as skipped with no steps and its
+        # macOS label. Skipped is a pass, never "GitHub gave it no runner".
+        with tempfile.TemporaryDirectory() as d:
+            run = pathlib.Path(d) / "release-push.json"
+            skipped = ",".join(
+                '{"name":"%s","conclusion":"skipped","steps":[],"labels":["macos-latest"],'
+                '"started_at":"2026-12-04T10:00:00Z","completed_at":"2026-12-04T10:00:00Z"}' % n
+                for n in ("go (macos-latest)", "pty spike (macos-latest)",
+                          "app (macos-latest)", "app release cache (macos universal)"))
+            run.write_text('{"total_count":7,"jobs":[' + skipped
+                           + ',{"name":"changes","conclusion":"success","steps":[{"name":"x"}],'
+                           '"labels":["ubuntu-latest"]},'
+                           '{"name":"go cache (ubuntu-latest)","conclusion":"success",'
+                           '"steps":[{"name":"x"}],"labels":["ubuntu-latest"]},'
+                           '{"name":"app cache (windows-latest)","conclusion":"success",'
+                           '"steps":[{"name":"x"}],"labels":["windows-latest"]}]}',
+                           encoding="utf-8")
+            code, out = decide(run, 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "keep")
+        self.assertIn("nothing to re-run", out)
+        self.assertNotIn("without a runner", out)
+
     def test_unreadable_input_decides_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             bad = pathlib.Path(d) / "bad.json"
