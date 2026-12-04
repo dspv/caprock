@@ -52,8 +52,8 @@ vi.mock('@/lib/phone', async (orig) => {
 vi.mock('@/lib/cardimage', () => ({ renderCardPNG: vi.fn(async () => new Blob(['png'], { type: 'image/png' })) }))
 
 import { ShareMoment } from './Nudges'
-import { promptAt, resetPrompts, markAnswered } from '@/lib/prompts'
-import { resetNudgeSlots } from '@/lib/nudges'
+import { hydratePrompts, promptAt, resetPrompts, markAnswered } from '@/lib/prompts'
+import { resetNudgeSlots, setNudgeClock } from '@/lib/nudges'
 import { resetShareCache } from '@/lib/sharecache'
 import { localDay } from '@/lib/shareprompt'
 
@@ -170,6 +170,29 @@ describe('the moment strip', () => {
     render(<ShareMoment now={wed} />)
     expect(env.asked).toEqual([])
     expect(strip()).toBeNull()
+  })
+
+  it('held by the one-a-day pause, a moment is not marked offered, and is offered the next day', async () => {
+    // Another strip's turn ended earlier today (lib/nudges.ts, `nudge-ended`).
+    hydratePrompts({ 'nudge-ended': wed - 60 * 60 * 1000 })
+    setNudgeClock(() => wed)
+    const view = at(wed)
+    await waitFor(() => expect(env.asked).toContain('today'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(strip()).toBeNull()
+    expect(promptAt('share-record')).toBeUndefined()
+    view.unmount()
+    resetNudgeSlots()
+    resetShareCache()
+    // The next morning the record still stands: it is offered, and its answer
+    // marks the moment and starts the pause, the seven-day spacing apart.
+    const thu = new Date(2026, 9, 22, 9, 0).getTime()
+    setNudgeClock(() => thu)
+    at(thu)
+    await waitFor(() => expect(strip()).not.toBeNull())
+    fireEvent.click(screen.getByText('Not now'))
+    expect(promptAt('share-record')).toBe(thu)
+    expect(promptAt('nudge-ended')).toBe(thu)
   })
 
   it('no longer offers the week on a Sunday evening', async () => {

@@ -8,7 +8,7 @@ import { OfferStrip, OFFER_DISCLOSURE, OFFER_THANKS } from './OfferStrip'
 import { SetupStrip, resetSetupChip } from './SetupStrip'
 import { api, type PairState, type TelegramStatus } from '@/lib/api'
 import { hydratePrompts, isDue, markAnswered, promptAt, resetPrompts, resetPromptsHydrated } from '@/lib/prompts'
-import { NUDGE_PRIORITY, resetNudgeSlots } from '@/lib/nudges'
+import { NUDGE_PRIORITY, resetNudgeSlots, setNudgeClock } from '@/lib/nudges'
 import {
   currentDraw, drawnVariant, firstQuestion, forcedOffer, markOfferAnswered, markShown, offerById,
   offerForToday, OFFERS, resetPendingDraw,
@@ -366,6 +366,8 @@ describe('the first-run question', () => {
     vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
     vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
     // Mounted in the shells' order: the setup strip first.
+    // The queue's clock on the same day as the answers, so a pause would hold.
+    setNudgeClock(() => NOW)
     render(<><SetupStrip now={NOW} /><OfferStrip now={NOW} quietMs={0} /></>)
     expect(await screen.findByText('How did you find Caprock?')).toBeTruthy()
     await settle()
@@ -373,5 +375,31 @@ describe('the first-run question', () => {
     fireEvent.click(screen.getByText('Skip'))
     expect(await screen.findByRole('region', { name: 'Take Caprock with you' })).toBeTruthy()
     expect(screen.queryByText('How did you find Caprock?')).toBe(null)
+    // The one-a-day pause did not start: the first-run question is exempt.
+    expect(promptAt('nudge-ended')).toBeUndefined()
+  })
+
+  it('after Send and its thanks, the setup strip follows the same day, with no pause', async () => {
+    freshInstall()
+    vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
+    vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
+    setNudgeClock(() => NOW)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<><SetupStrip now={NOW} /><OfferStrip now={NOW} quietMs={0} /></>)
+      fireEvent.click(await screen.findByText('A video'))
+      fireEvent.click(screen.getByText('Send'))
+      await screen.findByText(THANKS)
+      expect(screen.queryByRole('region', { name: 'Take Caprock with you' })).toBe(null)
+      await act(async () => { vi.advanceTimersByTime(4_000) })
+      expect(await screen.findByRole('region', { name: 'Take Caprock with you' })).toBeTruthy()
+      expect(promptAt('nudge-ended')).toBeUndefined()
+      // Answering the setup strip does start the pause: it is no exemption.
+      fireEvent.click(screen.getByText('Later'))
+      await settle()
+      expect(promptAt('nudge-ended')).toBe(NOW)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

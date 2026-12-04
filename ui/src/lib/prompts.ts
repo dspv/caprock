@@ -22,6 +22,7 @@
 import { useSyncExternalStore } from 'react'
 
 export type PromptKind =
+  | 'nudge-ended'
   | 'share-week' | 'share-month'
   | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000'
   | 'teams-banner' | 'teams-nudge'
@@ -51,6 +52,9 @@ const KEY = 'caprock-prompts'
 const DAY = 24 * 60 * 60 * 1000
 
 const PERIOD_MS: Record<PromptKind, number> = {
+  // When the last bottom strip's turn ended (lib/nudges.ts): the others wait
+  // for the next calendar day. Read by the day, not by this period.
+  'nudge-ended': DAY,
   'share-week': 7 * DAY,
   'share-month': 30 * DAY,
   // The share card's moments (lib/shareprompt.ts): one mark per moment, read
@@ -199,8 +203,21 @@ export function isDue(kind: PromptKind, now: number): boolean {
 export function markAnswered(kind: PromptKind, now: number) {
   const patch: Store = { [kind]: now }
   if (kind === 'share-month') patch['share-week'] = now
+  for (const l of answerListeners) l(kind, now)
   write({ ...read(), ...patch })
   try { persist?.(patch) } catch { /* the local copy still holds */ }
+}
+
+const answerListeners = new Set<(kind: PromptKind, at: number) => void>()
+
+/**
+ * Hear every answer given in this window, before it is stored — lib/nudges.ts
+ * uses it to tell which strip on screen was just answered. Not called for
+ * answers arriving from the daemon (hydratePrompts).
+ */
+export function onAnswer(l: (kind: PromptKind, at: number) => void): () => void {
+  answerListeners.add(l)
+  return () => { answerListeners.delete(l) }
 }
 
 /**

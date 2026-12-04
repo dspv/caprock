@@ -8,7 +8,18 @@
  * wants something. So:
  *
  *  - **One at a time.** Every offer registers here while it is eligible, and
- *    only the highest-priority one renders. Answering it lets the next one in.
+ *    only the highest-priority one renders.
+ *  - **One a day.** When a strip's turn ends — it was answered or dismissed
+ *    on screen and then left the queue — the time is kept as `nudge-ended`
+ *    with the prompts, and no other strip wins until the next local calendar
+ *    day. A kind in NOT_HELD (one that answers something happening right
+ *    now) is never held; a kind in NO_PAUSE_AFTER (the first-run question)
+ *    starts no pause when it ends. Every other kind, and any kind added
+ *    later, waits and starts the pause. A
+ *    strip already on screen keeps its place (the setup strip, folded or not,
+ *    or one skipped item of it). No timer: the held strip shows the first
+ *    time the queue is computed on the next day — a strip's render, the
+ *    window regaining focus or becoming visible, an offer's own refresh.
  *  - **Only on the reader's own facts.** Each offer has a rule below, a pure
  *    function, tested: two or more people committing to the same code, real
  *    use for the star.
@@ -19,7 +30,7 @@
  */
 import { useEffect, useId, useSyncExternalStore } from 'react'
 import { api, isPairedDevice, type Settings } from '@/lib/api'
-import { hydratePrompts, syncPromptsWith } from '@/lib/prompts'
+import { hydratePrompts, markAnswered, onAnswer, promptAt, syncPromptsWith, type PromptKind } from '@/lib/prompts'
 import { isTauri } from '@/lib/appmode'
 import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
@@ -69,6 +80,54 @@ export function pickNudge(entries: { key: string; id: NudgeId; order: number }[]
   return best?.key ?? null
 }
 
+/**
+ * The kinds the one-a-day pause never holds back: each answers something
+ * happening right now, and a day later it would be about yesterday. Every
+ * kind not listed waits, including any added later.
+ *
+ * The ready server strip: memory ran short on this machine in the last days.
+ * Not the team offers: two committers in 30 days, or ten repositories, is a
+ * standing fact that is as true tomorrow.
+ */
+const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server'])
+
+/**
+ * The kinds whose end starts no pause: answering or skipping one lets the
+ * next strip in at once. A different notion from NOT_HELD: these are still
+ * held while a pause runs; they only start none.
+ *
+ * The first-run question: the one question of the first open, and the setup
+ * strip, which is how a new install sets Caprock up on day one, comes after
+ * it the same day.
+ */
+const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['first-question'])
+
+/** The first moment of the local calendar day after `t`. */
+export function nextLocalDay(t: number): number {
+  const d = new Date(t)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+}
+
+/**
+ * Whether the pause holds `id` back at `now`: a strip's turn ended at
+ * `endedAt` (the `nudge-ended` prompt), and it is still that local day.
+ */
+export function nudgeHeld(id: NudgeId, now: number, endedAt: number | undefined): boolean {
+  if (!endedAt || NOT_HELD.has(id)) return false
+  return now < nextLocalDay(endedAt)
+}
+
+/**
+ * Marks that are written while a strip is up but do not answer it: the offer
+ * survey's draw and days shown, folding and unfolding the setup strip, and
+ * the pause itself. Every other mark — a kind added later too — is an answer.
+ */
+function isAnswer(kind: PromptKind): boolean {
+  if (kind === 'nudge-ended' || kind === 'setup-collapsed' || kind === 'setup-expanded') return false
+  if (kind === 'offer-last' || kind.startsWith('offer-variant-')) return false
+  return !/^offer-.+-seen-\d+$/.test(kind)
+}
+
 /** The offers that sell something: never in the iOS app. */
 const SELLING: ReadonlySet<NudgeId> = new Set<NudgeId>(['teams-nudge', 'ready-server', 'brain-cloud', 'offer'])
 
@@ -76,15 +135,52 @@ const slots = new Map<string, { key: string; id: NudgeId; order: number }>()
 const listeners = new Set<() => void>()
 let counter = 0
 let winner: string | null = null
+let wonAt = 0
+/** The strip on screen when an answer was given here, until it leaves the queue. */
+let answered: { key: string; at: number } | null = null
+let clock: () => number = () => Date.now()
+
+onAnswer((kind, at) => {
+  if (!winner || !isAnswer(kind)) return
+  const on = slots.get(winner)
+  if (on && NO_PAUSE_AFTER.has(on.id)) return
+  answered = { key: winner, at }
+})
 
 function recompute() {
-  const next = pickNudge([...slots.values()])
+  // The answered strip has left the queue: its turn is over, and the pause
+  // runs from the answer's own time, the one its snooze counts from.
+  if (answered && !slots.has(answered.key)) {
+    const at = answered.at
+    answered = null
+    if (at > (promptAt('nudge-ended') ?? 0)) markAnswered('nudge-ended', at)
+  }
+  const now = clock()
+  const ended = promptAt('nudge-ended')
+  // A strip that was on screen before the pause began keeps its place; the
+  // rest wait it out. One that won only before a pause from another window
+  // arrived (the daemon's answers load after first paint) gives way.
+  const onScreen = (e: { key: string }) => e.key === winner && (!ended || wonAt <= ended)
+  const open = [...slots.values()].filter((e) => onScreen(e) || !nudgeHeld(e.id, now, ended))
+  const next = pickNudge(open)
   if (next === winner) return
   winner = next
+  wonAt = now
   for (const l of listeners) l()
 }
 
+// A window left open overnight: the queue is computed again when it is looked
+// at, not on a timer.
+let watching = false
+function watchReturn() {
+  if (watching || typeof window === 'undefined') return
+  watching = true
+  window.addEventListener('focus', recompute)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recompute() })
+}
+
 function subscribe(l: () => void) {
+  watchReturn()
   listeners.add(l)
   return () => { listeners.delete(l) }
 }
@@ -104,15 +200,31 @@ export function useNudgeSlot(id: NudgeId, offered: boolean): boolean {
     recompute()
     return () => { slots.delete(key); recompute() }
   }, [key, id, eligible])
+  // Every render asks again, so a strip held back yesterday shows on the
+  // first render of a new day. Cheap: nothing is told unless the winner moves.
+  useEffect(() => { if (eligible) recompute() })
   const won = useSyncExternalStore(subscribe, () => winner)
   return eligible && won === key
 }
 
-/** For tests: forget every registration. */
+/** For tests: forget every registration, and go back to the wall clock. */
 export function resetNudgeSlots() {
   slots.clear()
   winner = null
+  wonAt = 0
+  answered = null
   counter = 0
+  clock = () => Date.now()
+}
+
+/** For tests (rule 13): the time the queue is computed at. */
+export function setNudgeClock(now: () => number) {
+  clock = now
+}
+
+/** For tests: compute the queue now, as a focus or a render would. */
+export function recomputeNudges() {
+  recompute()
 }
 
 let syncing = false
@@ -126,7 +238,7 @@ export function usePromptSync() {
   useEffect(() => {
     if (syncing) return
     syncing = true
-    api.settings().then((s) => hydratePrompts(s.prompts)).catch(() => { /* an older daemon: local answers only */ })
+    api.settings().then((s) => { hydratePrompts(s.prompts); recompute() }).catch(() => { /* an older daemon: local answers only */ })
     if (!isPairedDevice()) {
       syncPromptsWith((patch) => {
         void api.saveSettings({ prompts: patch } as unknown as Settings).catch(() => { /* kept locally */ })
