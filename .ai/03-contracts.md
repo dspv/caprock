@@ -2146,14 +2146,19 @@ WS   /v1/live                          → server-push frames: {type:"event"|"se
 ```
 GET  /v1/week?start=YYYY-MM-DD          → Week — seven local days from `start`; omitted, the seven days ending today
 GET  /v1/week?period=today|7d|30d|all   → Week — the same card for a named window, in whole local days ending today
+GET  /v1/week?period=YYYY               → Week — one calendar year, clipped to the first event and to today
 ```
 
 `period` names the share dialog's windows: `today`, `7d` (the default
-window), `30d` (the last 30 local days, as the Cost screen's 30d range) and
-`all` (from the local day of the first recorded event). The response carries
+window), `30d` (the last 30 local days, as the Cost screen's 30d range),
+`all` (from the local day of the first recorded event) and a calendar year,
+four digits (`2026`, the year card): from 1 January, or the first recorded
+event's local day if that is later, to 31 December, or today if that is
+sooner, so `partial` is true until the year is over. A year after this one
+or before 2000 is `400`. The response carries
 `period`, `days[]` has one entry per day of the window, and every other field
 means what it means for a week. `period` and `start` together, or an unknown
-period, is `400`. Long windows are cached for 2 minutes instead of 30 s: on
+period, is `400`. Long windows (`30d`, `all` and a year) are cached for 2 minutes instead of 30 s: on
 a copy of the owner's 1 GB database (2026-10-04) `all` takes about 11 s
 cold, `30d` about 3 s, `7d` 1.5 s and `today` 0.3 s. The two payload readers
 (tool calls and the loop replay) run beside the rest, and the replay skips the
@@ -3653,7 +3658,7 @@ GitHub token is (§ GitHub, "Where the token lives"):
 
 `GET`/`PUT /v1/settings` carry `prompts` (2026-10-09): when each of the dashboard's own offers was last answered, a map of prompt id → Unix ms, stored in `config.json` so an answer given in the desktop app holds in a browser tab too ([04-ui.md § Product-led surfaces](04-ui.md#product-led-surfaces)). Ids in use: `star-done`, `star-dismissed`, `premium-limit`, `premium-cap`, `premium-hint`, `premium-banner`, `teams-nudge`, `share-week`, `share-month`, the share card's moments
 (`share-record`, `share-month-end`, `share-merged-100`, `share-merged-500`,
-`share-merged-1000`; 04-ui.md § Product-led surfaces), the offer survey's (`offer-variant-ads`, `offer-variant-youtube`, `offer-last`, and `offer-<id>-no`, `-sent`, `-seen-1`, `-seen-2` per offer; ADR-062), and `nudge-ended`, when the last bottom strip's turn ended: no other strip shows until the next local day (2026-12-04). `PUT` **merges**: each named id keeps the later of its stored time and the new one, `0` removes it, ids not named are untouched. An id must be `a-z`, `0-9` and `-`, at most 40 bytes; a negative time or more than 64 ids is a `400`. Absent from `GET` when empty. A paired device does not write it; its answers stay in its own browser.
+`share-merged-1000`, `share-year-2026`; 04-ui.md § Product-led surfaces), the offer survey's (`offer-variant-ads`, `offer-variant-youtube`, `offer-last`, and `offer-<id>-no`, `-sent`, `-seen-1`, `-seen-2` per offer; ADR-062), and `nudge-ended`, when the last bottom strip's turn ended: no other strip shows until the next local day (2026-12-04). `PUT` **merges**: each named id keeps the later of its stored time and the new one, `0` removes it, ids not named are untouched. An id must be `a-z`, `0-9` and `-`, at most 40 bytes; a negative time or more than 64 ids is a `400`. Absent from `GET` when empty. A paired device does not write it; its answers stay in its own browser.
 
 `GET /v1/team-signal` (2026-10-09) → `{authors, repos, window_days, checked_ms}`: how many distinct people committed to the listed repositories in the last 30 days, for the Caprock for Teams card (shown at `authors ≥ 2`). Read with `git log --all --no-merges --since=30.days.ago --format=%an%x09%ae` in at most 25 repositories, 2000 commits each, under the projects' git timeout; people are counted by lower-cased author name (one person, two addresses is one), bot authors left out; a repository whose git fails is skipped. Cached for six hours in the projects service. Counts only — no name or address leaves `internal/projects/authors.go` — and nothing leaves the machine. Not on a paired device's read list. `501` without the projects service.
 

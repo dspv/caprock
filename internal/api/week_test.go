@@ -134,6 +134,56 @@ func TestWeekPeriodsAreWholeLocalDaysEndingToday(t *testing.T) {
 	}
 }
 
+// A year is its calendar year, clipped to the first event and to today: the
+// year card's window (issue #1178).
+func TestWeekYearIsTheCalendarYearClipped(t *testing.T) {
+	e := newEnv(t)
+	cost := 3.0
+	at := func(ts time.Time, key string) {
+		ev := event.Event{SessionID: "y-" + key, Source: event.SourceTranscript, Kind: event.KindTurnAssistant,
+			Ts: ts, Key: key, Model: "claude-opus-5", CostUSD: &cost, Tokens: &event.TokenDelta{In: 1, Out: 1}}
+		if _, err := store.InsertEvent(context.Background(), e.st.DB(), &ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The env's clock is 2026-08-18 UTC.
+	at(time.Date(2025, 12, 20, 12, 0, 0, 0, time.UTC), "old")
+	at(time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC), "march")
+	at(e.now, "now")
+	cases := []struct {
+		period, start, end string
+		days               int
+		partial            bool
+		cost               float64
+	}{
+		// This year: from 1 January (the first event is the year before) to today.
+		{"2026", "2026-01-01", "2026-08-18", 230, true, 6},
+		// Last year: from the first event's day to 31 December, finished.
+		{"2025", "2025-12-20", "2025-12-31", 12, false, 3},
+	}
+	for _, c := range cases {
+		var w WeekResponse
+		if code := e.get(t, "/v1/week?period="+c.period, &w); code != 200 {
+			t.Fatalf("%s: status %d", c.period, code)
+		}
+		if w.Period != c.period || w.Start != c.start || w.End != c.end || len(w.Days) != c.days || w.Partial != c.partial || w.CostUSD != c.cost {
+			t.Fatalf("%s: period=%q %s..%s days=%d partial=%v cost=%v", c.period, w.Period, w.Start, w.End, len(w.Days), w.Partial, w.CostUSD)
+		}
+	}
+	// A year is a long window: kept in the long cache, not the week's.
+	e.api.weekLong.mu.Lock()
+	n := len(e.api.weekLong.m)
+	e.api.weekLong.mu.Unlock()
+	if n != 2 {
+		t.Fatalf("%d years in the long cache, want 2", n)
+	}
+	for _, p := range []string{"2027", "1999", "20x6", "02026"} {
+		if code := e.get(t, "/v1/week?period="+p, nil); code != 400 {
+			t.Fatalf("period %q answered %d, want 400", p, code)
+		}
+	}
+}
+
 // A start does not compute the share dialog's long Weeks. They read the
 // payload of every Bash, Edit and Write result in the window — the startup's
 // biggest reads on the owner's 2.2 GB database (2026-10-13) — for a dialog
