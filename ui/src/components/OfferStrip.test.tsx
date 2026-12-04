@@ -501,3 +501,69 @@ describe('the first-run question', () => {
     }
   })
 })
+
+// The question for teams, asked of an install that uses Caprock steadily and
+// shows neither sign. Once, never after another team card, yields to both.
+describe('the question for teams at steady use', () => {
+  const LATER = NOW + 3 * DAY
+  const ask = (days: number, team = false, opened = LATER) => offerForToday({ days }, LATER, () => 0.9, team, opened)?.id
+
+  it('is shown at 7 days without a sign, not at 6', () => {
+    expect(ask(7)).toBe('team-steady')
+    expect(ask(6)).not.toBe('team-steady')
+  })
+
+  it('is not shown where the team signal holds or an invite mark is set', () => {
+    expect(ask(9, true)).toBe('team-needs')
+    for (const mark of ['invite-used', 'found-via-colleague'] as const) {
+      resetPrompts()
+      markAnswered(mark, NOW)
+      expect(ask(9)).not.toBe('team-steady')
+      expect(ask(9, false, NOW)).not.toBe('team-steady')
+    }
+  })
+
+  it('is not shown after another team card was answered or dismissed, nor they after it', () => {
+    for (const id of ['team-needs', 'team-invite'] as const) {
+      resetPrompts()
+      markOfferAnswered(offerById(id), 'no', NOW)
+      expect(ask(9)).not.toBe('team-steady')
+    }
+    resetPrompts()
+    markOfferAnswered(offerById('team-steady'), 'sent', NOW)
+    expect(ask(9, true)).not.toBe('team-needs')
+    markAnswered('invite-used', NOW)
+    expect(ask(9)).not.toBe('team-invite')
+  })
+
+  it('is asked once, and never on a day another offer was shown', () => {
+    markShown(offerById('team-steady'), LATER)
+    expect(offerForToday({ days: 9 }, LATER + 2 * DAY, () => 0.9, false, LATER)?.id).not.toBe('team-steady')
+    resetPrompts()
+    markAnswered('offer-last', LATER)
+    expect(ask(9)).not.toBe('team-steady')
+  })
+
+  it('asks the team questions, with a line true for its trigger, no price, nothing unbuilt', () => {
+    const o = offerById('team-steady')
+    expect(o.questions).toEqual(offerById('team-needs').questions)
+    expect(o.emailLabel).toBe(offerById('team-needs').emailLabel)
+    expect(`${o.title} ${o.line}`).not.toMatch(/considering|soon|pilot|planned|\$|price|free/i)
+    expect(forcedOffer('?offer=team-steady')?.id).toBe('team-steady')
+  })
+
+  it('shows its card and sends {offer: team-steady, ...} only on Send', async () => {
+    const send = given(8)
+    act(() => hydratePrompts({ 'offer-found-via-no': NOW - DAY, 'offer-last': NOW - 3 * DAY }))
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText('What would your team need from Caprock?')).toBeTruthy()
+    expect(container.textContent).toMatch(/You run coding agents most weeks/)
+    fireEvent.click(screen.getByText('What agents cost and shipped'))
+    fireEvent.click(screen.getByText('2–5'))
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(OFFER_THANKS)
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-steady', answers: { q1: 'cost-shipped', q2: '2-5' } })
+    expect(isDue('offer-team-steady-sent', NOW + 1)).toBe(false)
+  })
+})

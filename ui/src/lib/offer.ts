@@ -18,6 +18,10 @@
  *    (`found-via-colleague`). Once, from the next time the app opens after
  *    either, and never to an install that answered or dismissed `team-needs`
  *    (nor `team-needs` after it): they ask the same thing.
+ *  - `team-steady` is the same question for an install that uses Caprock
+ *    steadily (7 or more days with sessions) and shows neither sign: not the
+ *    team signal, not an invite mark. Once, and never to an install that
+ *    answered or dismissed `team-needs` or `team-invite` (nor those after it).
  *  - `local-models` is a survey every install may see, at most twice.
  *  - `ads` and `youtube` are surveys; each install draws one of the two at
  *    random, locally, and is asked it once.
@@ -63,8 +67,10 @@ export type Offer = {
   team?: boolean
   /** Asked only after the person showed they have a colleague (`invite-used`, `found-via-colleague`). */
   invite?: boolean
+  /** Asked only after 7 or more days with sessions, with neither the team signal nor an invite mark. */
+  steady?: boolean
   /** Offers that ask the same question: once one is answered or dismissed, this one is not asked. */
-  sameAs?: OfferId
+  sameAs?: readonly OfferId[]
   /** The email field's label, when "hear when it's ready" would be wrong. */
   emailLabel?: string
   /**
@@ -102,7 +108,7 @@ const WORK_QUESTIONS: readonly OfferQuestion[] = [
   },
 ]
 
-/** The question for teams, shared by `team-needs` and `team-invite`. */
+/** The question for teams, shared by `team-needs`, `team-invite` and `team-steady`. */
 const TEAM_QUESTIONS: readonly OfferQuestion[] = [
   {
     key: 'q1',
@@ -162,7 +168,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     team: true,
-    sameAs: 'team-invite',
+    sameAs: ['team-invite', 'team-steady'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -173,7 +179,18 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     invite: true,
-    sameAs: 'team-needs',
+    sameAs: ['team-needs', 'team-steady'],
+    emailLabel: 'Email, if you want the developer to write back (optional)',
+  },
+  {
+    id: 'team-steady',
+    title: 'What would your team need from Caprock?',
+    line: 'You run coding agents most weeks. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
+    questions: TEAM_QUESTIONS,
+    maxShows: 1,
+    drawn: false,
+    steady: true,
+    sameAs: ['team-needs', 'team-invite'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -231,6 +248,9 @@ export function offerById(id: OfferId): Offer {
 /** Days with sessions before any offer is shown: someone who came back. */
 export const OFFER_MIN_DAYS = 2
 
+/** Days with sessions from which `team-steady` is asked: someone who works with agents every week. */
+export const OFFER_STEADY_DAYS = 7
+
 /** How long the keyboard must be still before a card appears. */
 export const OFFER_QUIET_MS = 20_000
 
@@ -283,10 +303,11 @@ function inviteMoment(opened: number): boolean {
  * Whether `offer` may be shown today, by its own marks and the shared ones.
  * `team` is the team signal: a question for teams is never asked without it.
  */
-export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED): boolean {
+export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED, days = 0): boolean {
   if (offer.team && !team) return false
+  if (offer.steady && (team || days < OFFER_STEADY_DAYS || !!promptAt('invite-used') || !!promptAt('found-via-colleague'))) return false
   if (offer.invite && !inviteMoment(opened)) return false
-  if (offer.sameAs && (!isDue(kind(offer.sameAs, 'no'), now) || !isDue(kind(offer.sameAs, 'sent'), now))) return false
+  if (offer.sameAs?.some((s) => !isDue(kind(s, 'no'), now) || !isDue(kind(s, 'sent'), now))) return false
   if (!isDue(kind(offer.id, 'no'), now) || !isDue(kind(offer.id, 'sent'), now)) return false
   if (offer.until !== undefined && now >= offer.until) return false
   if (offer.drawn && currentDraw(rand) !== offer.id) return false
@@ -305,7 +326,7 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
  */
 export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED): Offer | null {
   if (!totals || totals.days < OFFER_MIN_DAYS) return null
-  return OFFERS.find((o) => !o.first && offerShowable(o, now, rand, team, opened)) ?? null
+  return OFFERS.find((o) => !o.first && offerShowable(o, now, rand, team, opened, totals.days)) ?? null
 }
 
 /**
