@@ -380,7 +380,10 @@ differently (the list is in
 [10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)); a pull
 request that skips macOS still vets every package for darwin on Linux. A
 push to `master` runs the macOS legs and the cache writers only: the pull
-request already ran Ubuntu and Windows on the same tree. A macOS job GitHub
+request already ran Ubuntu and Windows on the same tree. The release
+commit's push (a `chore(release): ` message and only the files a release
+changes) runs no macOS job, so the tag's app build gets the macOS runner;
+the commit before it ran them on the same code. A macOS job GitHub
 never gave a runner fails nothing: `ci verdict`, the run's one pass/fail
 check, excuses it with a warning, and master's next run covers it.
 
