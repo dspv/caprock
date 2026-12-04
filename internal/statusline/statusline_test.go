@@ -505,6 +505,33 @@ func TestCostPrecisionFollowsMagnitude(t *testing.T) {
 	}
 }
 
+// Claude Code's own cost is shown only for a Claude model it prices itself,
+// and never on OpenRouter, where /model can move the session to a model it
+// does not know and its figure is a guess (ADR-124).
+func TestClaudeCodesCostOnlyWhereItKnowsThePrice(t *testing.T) {
+	line := func(modelID, baseURL string) string {
+		t.Setenv("ANTHROPIC_BASE_URL", baseURL)
+		var in input
+		if err := json.Unmarshal([]byte(`{"model":{"id":"`+modelID+`","display_name":"M"},"cost":{"total_cost_usd":0.0467}}`), &in); err != nil {
+			t.Fatal(err)
+		}
+		return renderWidth(in, nil, 200)
+	}
+	if got := line("claude-haiku-5-5", ""); !strings.Contains(got, "$0.05") {
+		t.Errorf("a Claude session lost its cost: %q", got)
+	}
+	for _, c := range []struct{ model, base string }{
+		{"anthropic/deepseek/deepseek-v4.1-flash[1m]", "https://openrouter.ai/api"},
+		{"claude-haiku-5-5", "https://openrouter.ai/api"},
+		{"deepseek-flash[1m]", "https://api.deepseek.com/anthropic"},
+		{"kimi-k3[1m]", "https://api.moonshot.ai/anthropic"},
+	} {
+		if got := line(c.model, c.base); strings.Contains(got, "$") {
+			t.Errorf("%s on %s shows Claude Code's guess: %q", c.model, c.base, got)
+		}
+	}
+}
+
 // fixture is the owner's real line in JSON form: everything the full line
 // shows, so each mode can be checked for what it keeps and what it drops.
 const fixture = `{"session_id":"s1","model":{"display_name":"Opus 5.5"},"context_window":{"used_percentage":28},` +
