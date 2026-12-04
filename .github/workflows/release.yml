@@ -281,7 +281,7 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-macos-universal
+          shared-key: app-macos-universal-parallel
           save-if: false
       # Developer ID signing and notarization, when the Apple secrets are set
       # (docs/RELEASING.md § The desktop app): exports APPLE_SIGNING_IDENTITY
