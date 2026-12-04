@@ -12,6 +12,103 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.216.0] - 2026-12-04
+
+### Added
+
+- **ui:** the first open asks one question in a strip above the status bar:
+  *How did you find Caprock?* — A colleague, A video, ChatGPT or another AI,
+  Search, A post or Other, one tap each. **Send** sends only that answer to
+  caprock.dev, as the card says; **Skip** and × send nothing. Answered either
+  way, it never comes back. It comes before *Take Caprock with you*, and is
+  not shown at phone width.
+- **ui:** Send Caprock to a colleague, from Settings → About this install and
+  from the share sheet: copies a one-line message with a
+  `caprock.dev/?ref=invite` link, or hands it to the system share menu where
+  there is one. The link carries only `ref=invite`, and Caprock sends nothing.
+- **neighbours:** `tell_session` now reaches a live session in another
+  repository on the same computer, by its session id, the start of one or its
+  name. A session in your own repository wins a name clash; a name that fits
+  several sessions elsewhere answers with the candidates and sends nothing;
+  `all` still means your repository only. The message names the session and
+  repository it came from, so the other agent can answer, and arrives as any
+  other: at that session's next step, or typed in at the prompt of a session
+  Caprock started. `neighbours` with `scope: "computer"` lists the sessions of
+  the other repositories, and the chat names a message's repository. Sessions
+  are still told at their hooks only about their own repository.
+- **ui:** *My year with agents*, a year card for 2026. From 15 December to
+  the end of January the share sheet has a *2026* period: pull requests
+  merged and sessions, twelve months of pull requests opened, the agents
+  used, the busiest day and the days with sessions, counted on this computer
+  by the Week card's rules. No money, repository, path or session name is on
+  it, and nothing leaves the computer unless you post it. Once, from 15
+  December, Caprock offers it with the same quiet strip as a record day,
+  under the same pauses.
+- **subscriptions:** Claude Code on OpenRouter, on your own OpenRouter key,
+  beside DeepSeek and Kimi in Settings → Subscriptions, New chat and the
+  places a session can continue at a limit. A session starts on Claude; pick
+  another model inside it with `/model`, which lists OpenRouter's models.
+  Claude turns through OpenRouter are priced like Claude's own; other models
+  show no price, and the subscription's 7-day line counts those turns as
+  unpriced. The status line no longer shows Claude Code's own cost guess for
+  a model that is not Claude.
+- **ui:** the question for teams, *What would your team need from Caprock?*,
+  is now also asked once of someone who showed they have a colleague: they
+  copied or shared *Send Caprock to a colleague*, or answered *A colleague* to
+  *How did you find Caprock?*. It comes the next time Caprock opens, never on
+  the same day as another question, and never to an install that already
+  answered or closed the team question. Nothing is sent until **Send**.
+- **ui:** the question for teams, *What would your team need from Caprock?*,
+  is now also asked once of someone who has used Caprock on 7 or more days
+  and has shown no sign of a team. It comes in a quiet moment, never on the
+  same day as another question, and never to an install that already answered
+  or closed the team question. Nothing is sent until **Send**.
+- **ui:** in the right panel, a merged pull request's row now shows how long
+  its CI ran beside its agent cost: the last green `ci.yml` run, from its
+  start to its end. A release just out shows its `release.yml` run the same
+  way. Hover for every run with its result and time. Nothing is shown until a
+  green run has finished, and no new GitHub request is made: the times come
+  from the runs list Caprock already reads.
+
+### Changed
+
+- **ci:** the e2e shards install the headless shell's system libraries from
+  `.deb` files a master-only CI job keeps in a cache, instead of downloading
+  them from the Ubuntu mirror on every shard, which at times served them so
+  slowly that a 4-minute shard took up to 19 minutes. apt still resolves and
+  hash-checks the same packages; a cache miss downloads them as before.
+- **ui:** the strips at the bottom of the window no longer come one right after
+  another. Once you answer or dismiss one, the next waits until tomorrow, in
+  the app and a browser tab alike. The ready server strip, which is about
+  memory running short now, is never held back. The first-run question is
+  the other exception: once it is answered or skipped, *Take Caprock with
+  you* follows the same day.
+- **ui:** The share card is now offered at a moment worth showing, not every
+  Sunday: a record day of pull requests opened, the 100th, 500th and 1,000th
+  merged pull request, and a month's last evening when it merged one. A strip
+  above the status strip shows a miniature of the card, *See the card* opens
+  the share sheet on that day, month or all time, and *Not now* puts that
+  moment away for good. At most one moment in any seven days, never on a
+  phone. The Sunday "Your week is done" toast and its other milestones are
+  gone; the Share button stays where it was. Nothing leaves the computer
+  unless you post the card.
+- **ci:** the macOS release compiles the desktop app for Apple silicon and
+  Intel at the same time instead of one after the other
+  (`scripts/app-universal-cargo.sh`, Tauri's runner in `app-release.sh`), so
+  the universal `.dmg` is ready sooner; what ships is built and signed as
+  before. The `app release cache (macos universal)` job can now be started by
+  hand on a branch, where it always compiles.
+
+### Fixed
+
+- **ui:** opening Mail no longer counts as answering the strip on screen, so
+  it no longer holds the other bottom strips back until the next day. Opening
+  Mail still puts the *New: Caprock Mail* strip away for good.
+- **ui:** Caprock for iPhone opens on iOS 15, as does the phone's page in
+  Safari before 16.4: it showed its error screen instead of the app.
+- **ui:** A crash report from the iPhone app says *iPhone app on iOS 15.8*,
+  not *browser on macOS*.
+
 ## [0.215.0] - 2026-12-04
 
 ### Changed
