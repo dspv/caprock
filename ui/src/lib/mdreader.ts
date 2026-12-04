@@ -10,6 +10,7 @@
  */
 import { api, ApiError, deviceToken } from './api'
 import type { WorktreeRef } from './changes'
+import { matchesNotAfter } from './notAfter'
 
 /**
  * The reference Claude Code, Codex and the others accept for a file in a
@@ -57,7 +58,9 @@ export function outlineOf(headings: readonly OutlineItem[]): OutlineItem[] {
  * home-relative (`~/notes.md`) or relative (`docs/setup.md`, `./a.md`),
  * with an optional `:line` after, or after an `@`. Never the tail of a URL.
  */
-const MD_PATH = /(?<![\w/\\.~%-])(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\\/])?(?:[\w.@+-]+[\\/])*[\w@+-][\w.@+-]*\.(?:md|mdx|markdown)(?::\d+)?(?![\w/\\-])/g
+const MD_PATH = /(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\\/])?(?:[\w.@+-]+[\\/])*[\w@+-][\w.@+-]*\.(?:md|mdx|markdown)(?::\d+)?(?![\w/\\-])/g
+/** What a path may not follow (a lookbehind, done by lib/notAfter: iOS before 16.4 has none). */
+const MD_PATH_NOT_AFTER = /[\w/\\.~%-]/
 
 export interface PathHit {
   start: number
@@ -68,8 +71,7 @@ export interface PathHit {
 
 export function mdPathsIn(text: string): PathHit[] {
   const out: PathHit[] = []
-  MD_PATH.lastIndex = 0
-  for (let m = MD_PATH.exec(text); m; m = MD_PATH.exec(text)) {
+  for (const m of matchesNotAfter(text, MD_PATH, MD_PATH_NOT_AFTER)) {
     // An agent's own `@path` reference: the path is what follows the `@`.
     const at = m[0].startsWith('@') ? 1 : 0
     out.push({ start: m.index + at, end: m.index + m[0].length, path: m[0].slice(at).replace(/:\d+$/, '') })

@@ -63,6 +63,9 @@ jobs:
       - name: build the phone's page (remote mode)
         working-directory: ui
         run: npx vite build --mode remote
+      # iOS 15 web views cannot parse regex lookbehind; the app installs there.
+      - name: no regex lookbehind in the page (iOS before 16.4)
+        run: python3 scripts/check-no-lookbehind.py ui/dist-remote
       - name: sync it into the iOS project
         working-directory: ios-app
         run: npx cap sync ios

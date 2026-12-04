@@ -82,7 +82,7 @@ const MAX_WORDS = 4
 export function promptTitle(prompt: string | undefined): string {
   // A dropped file's quoted path is one word, its name (lib/filepaths).
   const line = pathsAsNames(prompt ?? '').split('\n').map((l) => l.trim()).find((l) => l) ?? ''
-  const sentence = line.replace(/^["“”'`]+|["“”'`]+$/g, '').split(/(?<=[.!?])\s|[;:]\s|\s[—–-]\s/)[0] ?? ''
+  const sentence = firstSentence(line.replace(/^["“”'`]+|["“”'`]+$/g, ''))
   let words = sentence.split(/\s+/).filter(Boolean).map(word)
   while (words.length > 1 && OPENERS.has(bare(words[0]!))) words = words.slice(1)
   const out: string[] = []
@@ -97,6 +97,16 @@ export function promptTitle(prompt: string | undefined): string {
   while (out.length > 1 && SMALL.has(bare(out[out.length - 1]!))) out.pop()
   const text = out.join(' ').replace(/[,.!?;:…]+$/, '')
   return text ? text[0]!.toUpperCase() + text.slice(1) : ''
+}
+
+/**
+ * The text up to its first break: a space after `.`, `!` or `?` (the mark
+ * kept), `;` or `:` and a space, or a dash between spaces. iOS before 16.4
+ * has no regex lookbehind, so the mark is matched and put back.
+ */
+export function firstSentence(s: string): string {
+  const end = /([.!?])\s|[;:]\s|\s[—–-]\s/.exec(s)
+  return end ? s.slice(0, end.index + (end[1] ? 1 : 0)) : s
 }
 
 function bare(w: string): string {

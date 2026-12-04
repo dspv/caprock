@@ -210,6 +210,7 @@ e2e-prebuild: build-go ## Build bin/ and bin/e2e once for e2e shards to read (CA
 	cd ui && { [ -d node_modules ] || npm ci; }
 	cd ui && node_modules/.bin/vite build --outDir $(E2E_PREBUILT_DIR)/ui --emptyOutDir --logLevel warn
 	cd ui && node_modules/.bin/vite build --mode remote --outDir $(E2E_PREBUILT_DIR)/ui-remote --emptyOutDir --logLevel warn
+	python3 scripts/check-no-lookbehind.py $(E2E_PREBUILT_DIR)/ui $(E2E_PREBUILT_DIR)/ui-remote
 
 # --- desktop app (app/, Tauri v2; ADR-038) ----------------------------------
 # The app bundles the daemon as a Tauri sidecar, which Tauri looks for as

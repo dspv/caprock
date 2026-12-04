@@ -27,6 +27,7 @@
  * Settings link, a hover-only button, a tooltip) is marked `data-share-skip`
  * or matched by SHARE_CHROME, and is left out of the picture.
  */
+import { replaceNotAfter } from './notAfter'
 
 /** What a name is, which decides the word it is replaced with. */
 export type ShareNameKind = 'project' | 'session' | 'branch' | 'folder' | 'pull request' | 'person' | 'file' | 'path'
@@ -105,7 +106,7 @@ export class Aliaser {
   sweep(text: string): string {
     if (!this.hide) return text
     const re = this.pattern()
-    return re ? text.replace(re, (m) => this.map.get(m.toLowerCase()) ?? m) : text
+    return re ? replaceNotAfter(text, re, NAME_CHAR, ([m]) => this.map.get(m.toLowerCase()) ?? m) : text
   }
 
   /**
@@ -129,12 +130,17 @@ export class Aliaser {
   private pattern(): RegExp | null {
     if (this.re !== undefined) return this.re
     const pairs = this.pairs()
+    // Not after a name's own character: checked by sweep (lib/notAfter), iOS
+    // before 16.4 has no lookbehind.
     this.re = pairs.length
-      ? new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${pairs.map(([v]) => escapeRe(v)).join('|')})(?![\\p{L}\\p{N}_-])`, 'giu')
+      ? new RegExp(`(?:${pairs.map(([v]) => escapeRe(v)).join('|')})(?![\\p{L}\\p{N}_-])`, 'giu')
       : null
     return this.re
   }
 }
+
+/** A character a name can be part of: a name right after one is inside a longer word. */
+const NAME_CHAR = /[\p{L}\p{N}_-]/u
 
 /** A run of text between spaces and quotes: one word of an activity line. */
 const WORD = /[^\s"'“”‘’`()[\]{}<>]+/gu

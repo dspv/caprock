@@ -24,6 +24,7 @@
  * `browserAvailable`), so the action is drawn only there.
  */
 import type { IDecoration, IDisposable, IMarker, Terminal } from '@xterm/xterm'
+import { matchesNotAfter } from './notAfter'
 
 /** How far up from the bottom of the buffer an address is looked for. */
 export const SCAN_ROWS = 40
@@ -50,8 +51,10 @@ export interface DevUrl {
 const HOST = String.raw`(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|(?:[a-z0-9-]+\.)+localhost)`
 /** A full address: scheme, a local host, an optional port and path. */
 const WITH_SCHEME = new RegExp(String.raw`\bhttps?://${HOST}(?![\w.-])(?::\d{1,5})?(?:[/?#][^\s"'<>\`]*)?`, 'gi')
-/** A bare host and port, never inside a path or another address. */
-const BARE = new RegExp(String.raw`(?<![\w/.:@-])${HOST}:\d{2,5}(?:/[^\s"'<>\`]*)?`, 'gi')
+/** A bare host and port, never inside a path or another address: not after BARE_NOT_AFTER. */
+const BARE = new RegExp(String.raw`${HOST}:\d{2,5}(?:/[^\s"'<>\`]*)?`, 'gi')
+/** What a bare address may not follow (a lookbehind, done by lib/notAfter: iOS before 16.4 has none). */
+const BARE_NOT_AFTER = /[\w/.:@-]/
 /** A row is looked at only when it has one of these in it. */
 const HINT = /localhost|127\.\d|0\.0\.0\.0|\[::/i
 /** What a sentence leaves at an address's end. */
@@ -81,9 +84,10 @@ export function devUrlsIn(line: string): DevUrl[] {
   if (!mightHoldDevUrl(line)) return []
   const out: DevUrl[] = []
   const taken: [number, number][] = []
-  for (const re of [WITH_SCHEME, BARE]) {
+  for (const [re, notAfter] of [[WITH_SCHEME, null], [BARE, BARE_NOT_AFTER]] as const) {
     re.lastIndex = 0
-    for (let m = re.exec(line); m; m = re.exec(line)) {
+    const found = notAfter ? matchesNotAfter(line, re, notAfter) : line.matchAll(re)
+    for (const m of found) {
       const text = m[0].replace(TRAILING, '')
       const start = m.index
       const end = start + text.length
