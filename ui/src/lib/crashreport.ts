@@ -9,6 +9,7 @@
  */
 import { body, issueURL } from './feedback'
 import { isTauri } from './appmode'
+import { isNativeApp } from '../native/platform'
 import { servedVersion } from './staleui'
 
 /** Where an emailed report goes. */
@@ -31,10 +32,24 @@ export function scrub(text: string): string {
     .replace(/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?/g, '')
 }
 
+/**
+ * "iPhone app on iOS 15.8", "desktop app on macOS", "browser on Android".
+ * An iPhone says "like Mac OS X" and Android says "Linux", so they are asked
+ * first.
+ */
+export function platformOf(ua: string, shell: { native: boolean; tauri: boolean }): string {
+  const ios = /\b(?:iPhone|iPad|iPod)\b.*?\bOS (\d+)[_.](\d+)(?:[_.](\d+))?/.exec(ua)
+  const os = ios ? `iOS ${ios.slice(1).filter(Boolean).join('.')}`
+    : /\b(?:iPhone|iPad|iPod)\b/.test(ua) ? 'iOS'
+    : /Android/.test(ua) ? 'Android'
+    : /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'unknown OS'
+  const where = shell.native ? 'iPhone app' : shell.tauri ? 'desktop app' : 'browser'
+  return `${where} on ${os}`
+}
+
 function platform(): string {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent
-  const os = /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'unknown OS'
-  return `${isTauri() ? 'desktop app' : 'browser'} on ${os}`
+  return platformOf(ua, { native: isNativeApp(), tauri: isTauri() })
 }
 
 /** The first frames of a stack, without the page's origin. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listedJobs, type SessionRepoCI } from './api'
-import { crashIssueURL, crashMailURL, describeCrash, resetViewState, scrub } from './crashreport'
+import { crashIssueURL, crashMailURL, describeCrash, platformOf, resetViewState, scrub } from './crashreport'
 
 describe('listedJobs', () => {
   // 0.115.1 sent `"jobs": null` for a release run with no jobs listed yet,
@@ -41,6 +41,20 @@ describe('crash reports', () => {
     const mail = crashMailURL(c)
     expect(mail.startsWith('mailto:hi@caprock.dev?')).toBe(true)
     expect(mail.length).toBeLessThan(6000)
+  })
+
+  it('names the iPhone app and its iOS, not a browser on macOS', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
+    const app = { native: true, tauri: false }
+    const web = { native: false, tauri: false }
+    expect(platformOf(iphone, app)).toBe('iPhone app on iOS 15.8')
+    expect(platformOf(iphone.replace('15_8', '17_2_1'), web)).toBe('browser on iOS 17.2.1')
+    expect(platformOf('Mozilla/5.0 (iPad; CPU OS 16_4 like Mac OS X)', web)).toBe('browser on iOS 16.4')
+    expect(platformOf('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120', web)).toBe('browser on Android')
+    expect(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', { native: false, tauri: true })).toBe('desktop app on macOS')
+    expect(platformOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', web)).toBe('browser on Windows')
+    expect(platformOf('Mozilla/5.0 (X11; Linux x86_64)', web)).toBe('browser on Linux')
+    expect(platformOf('', web)).toBe('browser on unknown OS')
   })
 
   it('a reset forgets caches and the deck view, never tabs or settings', () => {
