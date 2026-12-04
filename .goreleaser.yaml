@@ -138,6 +138,8 @@ brews:
       Start it with:  caprock up
       Then open:      http://127.0.0.1:22776
 
+      Running coding agents in a team? Tell us what it would need: https://caprock.dev/brew/
+
 # Windows install via Scoop — the manifest is pushed to dspv/scoop-bucket on a
 # normal release (skipped on a prerelease or when the token is missing), so
 # Windows users run `scoop bucket add dspv https://github.com/dspv/scoop-bucket`
