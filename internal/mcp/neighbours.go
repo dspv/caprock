@@ -16,7 +16,9 @@ import (
 // messaging reaches only sessions under one config directory, and each of
 // Caprock's subscriptions is its own. neighbours reads; tell_session and
 // inbox are the server's only writes: a short message left in Caprock for
-// another live session, and reading one's own.
+// another live session, and reading one's own. Since issue #1267 a message
+// may go to a session in another repository on this computer (a project of
+// several repositories), and neighbours lists those with scope "computer".
 
 // neighbourText bounds a message, in bytes (store.NeighbourMessageMax).
 const neighbourText = 2 << 10
@@ -95,22 +97,27 @@ func (t *tools) neighbourTools() []Tool {
 			Title: "Sessions in this repository",
 			Description: "The other live coding-agent sessions working in this same repository checkout right now — on any subscription or agent, which Claude Code's own peer list does not show — " +
 				"each with its name, agent, subscription, branch, what it is working on and the files it edited in the last 30 minutes, " +
-				"plus the messages sessions here left each other in the last day (notes; query keeps those holding every word of it). " +
+				"plus the messages sessions here left each other in the last day (notes; query keeps those holding every word of it), and this session's messages to and from other repositories. " +
+				"With scope \"computer\" it also lists, as elsewhere, the live sessions of every other repository on this computer, each naming its repository. " +
 				"Call it before editing files another session may be changing, or to find whom to tell_session.",
 			Schema: obj(map[string]any{
 				"query": str("Words a note must hold, to find who said they work on what. Omit for the newest notes."),
+				"scope": map[string]any{"type": "string", "enum": []string{"repository", "computer"},
+					"description": "\"repository\" (the default): the sessions in this checkout. \"computer\": also every live session in another repository on this computer, as elsewhere."},
 			}),
 			Call: t.neighbours,
 		},
 		{
 			Name:  "tell_session",
-			Title: "Message a session in this repository",
-			Description: "Leave a short message (at most 2 KB) for another live session in this repository, on any subscription or agent: " +
-				"to is its session id, the start of one, its name from neighbours, or \"all\". A Claude Code session gets it at its next prompt or tool call; " +
-				"one Caprock started that sits at its prompt gets it typed in at once. The answer says, for each, delivered or waiting. " +
-				"Use it to say what you are taking on, to ask before changing a file another session is editing, or to hand over a finding.",
+			Title: "Message a session on this computer",
+			Description: "Leave a short message (at most 2 KB) for another live session, on any subscription or agent — in this repository, or in another repository on this computer: " +
+				"to is its session id, the start of one, its name, or \"all\" (every session in this repository, never beyond it). " +
+				"A session in this repository wins a name clash; a start of an id or a name that fits several sessions elsewhere answers with the candidates and sends nothing. " +
+				"A Claude Code session gets it at its next prompt or tool call; one Caprock started that sits at its prompt gets it typed in at once. " +
+				"The answer says, for each, delivered or waiting. Use it to say what you are taking on, to ask before changing a file another session is editing, or to hand over a finding; " +
+				"to answer a message from another repository, give its session id.",
 			Schema: obj(map[string]any{
-				"to":      str("The session: its id (or the start of it), its name as neighbours lists it, or \"all\" for every neighbour."),
+				"to":      str("The session: its id (or the start of it), its name as neighbours lists it (with scope \"computer\" for other repositories), or \"all\" for every neighbour in this repository."),
 				"message": str("What to tell it, at most 2 KB. Say who you are and what you need; it is not from the user."),
 			}, "to", "message"),
 			Writes: true,
@@ -119,7 +126,7 @@ func (t *tools) neighbourTools() []Tool {
 		{
 			Name:  "inbox",
 			Title: "Messages left for this session",
-			Description: "Messages other sessions in this repository left for this one that it has not been given yet, oldest first; reading them marks them delivered. " +
+			Description: "Messages other sessions (in this repository, or in another on this computer) left for this one that it has not been given yet, oldest first; reading them marks them delivered. " +
 				"A Claude Code session is handed them at its hooks without asking; call this from an agent whose hooks take no context (Codex, Gemini and others), " +
 				"or when told a message is waiting.",
 			Schema: obj(map[string]any{}),
@@ -150,9 +157,15 @@ var errNoSelf = errors.New("caprock could not tell which session this is (no liv
 func (t *tools) neighbours(ctx context.Context, args json.RawMessage) (any, error) {
 	var a struct {
 		Query string `json:"query"`
+		Scope string `json:"scope"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
+	}
+	switch a.Scope = strings.TrimSpace(a.Scope); a.Scope {
+	case "", "repository", "computer":
+	default:
+		return nil, errors.New(`scope is "repository" (the default) or "computer"`)
 	}
 	id, err := t.self(ctx)
 	if err != nil {
@@ -171,36 +184,70 @@ func (t *tools) neighbours(ctx context.Context, args json.RawMessage) (any, erro
 	if s := strings.TrimSpace(a.Query); s != "" {
 		q.Set("q", s)
 	}
+	if a.Scope == "computer" {
+		q.Set("scope", "computer")
+	}
 	var v struct {
 		On         bool             `json:"on"`
 		SessionID  string           `json:"session_id"`
 		Checkout   string           `json:"checkout"`
 		Neighbours []map[string]any `json:"neighbours"`
 		Notes      []map[string]any `json:"notes"`
+		Elsewhere  []map[string]any `json:"elsewhere"`
 	}
 	if err := t.c.get(ctx, "/v1/neighbours", q, &v); err != nil {
 		return nil, err
 	}
 	out := map[string]any{"on": v.On, "session_id": id, "checkout": v.Checkout, "neighbours": namedFirst(v.Neighbours, "name", "session_id"), "notes": namedFirst(noteRows(v.Notes), "from", "from_session", "to", "to_session", "at", "text")}
+	if a.Scope == "computer" {
+		// The sessions of other repositories: who and where first; their
+		// files are left out (they cannot write over this checkout's).
+		rows := make([]map[string]any, 0, len(v.Elsewhere))
+		for _, n := range v.Elsewhere {
+			r := map[string]any{}
+			for k, x := range n {
+				if k != "files" {
+					r[k] = x
+				}
+			}
+			rows = append(rows, r)
+		}
+		out["elsewhere"] = namedFirst(rows, "name", "session_id", "repository")
+	}
 	switch {
 	case !v.On:
 		out["note"] = "Turned off in Caprock: Settings → Sessions in one repository."
 	case id == "":
 		out["note"] = "Caprock does not know which session this is, so every live session here is listed; tell_session and inbox need it."
+	case len(v.Neighbours) == 0 && a.Scope == "computer" && len(v.Elsewhere) == 0:
+		out["note"] = "No other live session works on this computer now."
 	case len(v.Neighbours) == 0:
 		out["note"] = "No other live session works in this repository now."
 	}
 	return out, nil
 }
 
-// noteRows are the notes as the tool shows them: who, to whom, when, what.
+// noteRows are the notes as the tool shows them: who, to whom, when, what;
+// and each side's repository on a message between two repositories.
 func noteRows(in []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(in))
 	for _, n := range in {
 		ts, _ := n["ts"].(float64)
-		out = append(out, map[string]any{"from": n["from_name"], "from_session": n["from"], "to": n["to_name"], "to_session": n["to"], "at": when(int64(ts)), "text": n["text"]})
+		r := map[string]any{"from": n["from_name"], "from_session": n["from"], "to": n["to_name"], "to_session": n["to"], "at": when(int64(ts)), "text": n["text"]}
+		withRepos(r, n)
+		out = append(out, r)
 	}
 	return out
+}
+
+// withRepos copies a message's from_repository and to_repository, present
+// only on one between two repositories.
+func withRepos(dst, m map[string]any) {
+	for _, k := range []string{"from_repository", "to_repository"} {
+		if s, _ := m[k].(string); s != "" {
+			dst[k] = s
+		}
+	}
 }
 
 func (t *tools) tellSession(ctx context.Context, args json.RawMessage) (any, error) {
@@ -233,7 +280,7 @@ func (t *tools) tellSession(ctx context.Context, args json.RawMessage) (any, err
 	if err := t.c.post(ctx, "/v1/neighbours/tell", map[string]string{"from": id, "to": a.To, "text": a.Message}, &res); err != nil {
 		return nil, err
 	}
-	return map[string]any{"sent": namedFirst(res.Sent, "name", "to", "status", "note")}, nil
+	return map[string]any{"sent": namedFirst(res.Sent, "name", "to", "repository", "status", "note")}, nil
 }
 
 func (t *tools) inbox(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -253,7 +300,12 @@ func (t *tools) inbox(ctx context.Context, _ json.RawMessage) (any, error) {
 	out := make([]map[string]any, 0, len(res.Messages))
 	for _, m := range res.Messages {
 		ts, _ := m["ts"].(float64)
-		out = append(out, map[string]any{"from": m["from_name"], "from_session": m["from"], "at": when(int64(ts)), "text": m["text"]})
+		r := map[string]any{"from": m["from_name"], "from_session": m["from"], "at": when(int64(ts)), "text": m["text"]}
+		// From another repository: which, so the answer goes to its id.
+		if s, _ := m["from_repository"].(string); s != "" {
+			r["from_repository"] = s
+		}
+		out = append(out, r)
 	}
-	return map[string]any{"session_id": id, "messages": namedFirst(out, "from", "from_session", "at", "text")}, nil
+	return map[string]any{"session_id": id, "messages": namedFirst(out, "from", "from_session", "from_repository", "at", "text")}, nil
 }

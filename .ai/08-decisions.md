@@ -11777,3 +11777,28 @@ session runs, a restart that forgets one still leaves the new name showing
 everywhere, and no table or migration was worth that. Claude Code's own
 peer names (`ListAgents`, `SendMessage`) are its own; reading or changing
 them stays ruled out with its peer sockets.
+
+**Amended 2026-12-04 — a message may cross checkouts on one computer**
+(issue #1267). A project that spans several repositories (an app, its site,
+an operations repository) has sessions that must coordinate from different
+checkouts, and the person relayed their messages by hand. Now
+`tell_session` reaches any live session on the computer by its whole id,
+the start of one or its exact name; on each of those rungs the sender's
+checkout is asked first and wins, and a `to` that fits several sessions
+elsewhere answers with the candidates (name, id, repository) and sends
+nothing. A part of a name, and `all`, stay inside the checkout: a fuzzy
+match or a broadcast that reached every repository on the machine would put
+a message where nobody meant it. The message names the sender's whole id
+and its repository's folder, so the recipient's agent can answer, and
+arrives as every message does — at its hooks, typed at the prompt of a
+session Caprock started (rule 7 unchanged), or through `inbox`. It is stored
+with `checkout` `''`, so it is no checkout's note (no migration: the column
+keeps its meaning for every other row), and joins the notes of the two
+sessions it is between only. `neighbours` lists the live sessions of other
+repositories when asked (`scope: "computer"`). What did not change: the
+awareness block, the conflict warning and rename notices stay per checkout —
+a session is not told about every session on the machine — and the waiting
+counts were already kept per recipient in memory, so a hook with nothing
+waiting still asks the database nothing. Two worktrees of one repository
+are still not neighbours; a session may now message one in the other by
+its id or name, which is the explicit, one-off reach this case needs.

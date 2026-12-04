@@ -95,4 +95,11 @@ describe('the chat’s neighbour row', () => {
     render(<NeighbourLine m={{ id: -2, kind: 'notice', ts: '2026-12-03T12:00:00Z', text: 'ok', raw: 'ok', neighbour: { dir: 'sent', name: 'Fix login', waiting: true } }} />)
     expect(screen.getByRole('button', { name: /To Fix login: ok/ })).toHaveTextContent('waiting for its next step')
   })
+
+  it('a message with a session in another repository names that repository (issue #1267)', () => {
+    render(<NeighbourLine m={{ id: -3, kind: 'notice', ts: '2026-12-03T12:00:00Z', text: 'prices are final', raw: 'prices are final', neighbour: { dir: 'received', name: 'Pricing copy', waiting: false, repo: 'site' } }} />)
+    const row = screen.getByRole('button', { name: /From Pricing copy \(site\): prices are final/ })
+    expect(row).toHaveAttribute('title', expect.stringContaining('in repository site'))
+    expect(row.closest('[data-neighbour-msg]')).toHaveAttribute('data-neighbour-repo', 'site')
+  })
 })

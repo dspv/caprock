@@ -409,6 +409,9 @@ export interface Neighbour {
   files: string[]
   started_by_caprock: boolean
   receives: 'hooks' | 'typed' | 'inbox'
+  /** A session of another checkout (`elsewhere`): its repository's folder name and its checkout. */
+  repository?: string
+  checkout?: string
 }
 
 /** A message between two sessions; `direction` is from the asked session's side. */
@@ -424,6 +427,9 @@ export interface NeighbourMessage {
   delivered_at: number
   delivered_via?: 'hook' | 'typed' | 'inbox'
   direction?: 'sent' | 'received'
+  /** Each side's repository, on a message between two checkouts only (issue #1267). */
+  from_repository?: string
+  to_repository?: string
 }
 
 /** `GET /v1/neighbours?session=`: a session's neighbours, its messages and the checkout's notes. */
@@ -434,6 +440,8 @@ export interface NeighboursView {
   neighbours: Neighbour[]
   messages: NeighbourMessage[]
   notes: NeighbourMessage[]
+  /** With `scope=computer` only: the live sessions of other checkouts. */
+  elsewhere?: Neighbour[]
 }
 
 /** A session as POST /v1/sessions/remove lists it (ADR-037). */

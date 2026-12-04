@@ -220,7 +220,7 @@ another (`repo`). A linked git worktree counts as its repository.
 | `limits`               | The plan's usage windows: share used, when each resets                 |
 | `session_plan`         | A session's own task list and how far it has got                       |
 | `neighbours`           | The other live sessions in this repository, on any subscription        |
-| `tell_session`         | Leave one of them a short message (the one tool that writes)           |
+| `tell_session`         | Leave a session here, or in another repository, a short message        |
 | `inbox`                | Messages other sessions left for this one                              |
 
 **Sessions in one repository see each other.** Claude Code's own peer
@@ -240,6 +240,19 @@ step, its neighbours are told the old name's new one, and every list and
 message names it by the new name from then on (Claude Code's own peer list
 keeps the names Claude Code gave). Settings → *Sessions in one repository*
 turns it off.
+
+**Sessions in other repositories can be reached too.** A project that spans
+several repositories — an app, its site, its docs — has sessions in different
+checkouts that need to talk. `tell_session` reaches any live session on this
+computer by its session id, the start of one, or its exact name; a session in
+your own repository wins when two share a name, and a name that fits several
+elsewhere is answered with the candidates (name, id, repository) and nothing is
+sent. `all` still means the sessions in your repository only. The message tells
+the recipient which session and repository it came from, so its agent can answer
+to that id, and it arrives the same way as any other. `neighbours` with `scope:
+"computer"` lists the live sessions of the other repositories, each naming its
+repository. A session is still told at its hooks only about the sessions in its
+own checkout.
 
 **One agent that sees them all.** Ask the agent in one window "what is
 happening across my projects?" and it calls `fleet`: each live session's
@@ -282,7 +295,7 @@ know is an error that lists the ones it does.
 
 ## What it can and cannot do
 
-- **Read-only, but for a message to a neighbour.** No tool can start or stop
+- **Read-only, but for a message to another session.** No tool can start or stop
   a session, write a memory or change a setting, or type into a session
   Caprock did not start. The server sends `GET` requests to Caprock, and
   `POST` to exactly two routes: `tell_session`'s message and `inbox`'s read.

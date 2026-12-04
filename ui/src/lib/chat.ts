@@ -39,8 +39,11 @@ export interface ChatMessage {
   raw?: string
   /** Where a user message came from: 'telegram' for a forward to the paired bot (ADR-081). */
   via?: string
-  /** A message another session in the checkout sent this one, or this one sent it (ADR-123, lib/neighbours). */
-  neighbour?: { dir: 'sent' | 'received'; name: string; waiting: boolean }
+  /**
+   * A message another session in the checkout sent this one, or this one sent it (ADR-123, lib/neighbours);
+   * `repo` names the other session's repository when it works in another checkout (issue #1267).
+   */
+  neighbour?: { dir: 'sent' | 'received'; name: string; waiting: boolean; repo?: string }
 }
 
 const msCache = new Map<string, number>()

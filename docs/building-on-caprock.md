@@ -186,7 +186,7 @@ Loop alerts.
 
 Sessions in this repository.
 
-- **Input:** `query` (string).
+- **Input:** `query` (string), `scope` (string).
 - **Output:** `on`, `session_id`, `checkout`, `neighbours`, `notes`.
 
 ### `next_session_handoff`
@@ -247,7 +247,7 @@ What a session did.
 
 ### `tell_session`
 
-Message a session in this repository.
+Message a session on this computer.
 
 - **Input:** `message` (string, required), `to` (string, required).
 - **Output:** `sent`.

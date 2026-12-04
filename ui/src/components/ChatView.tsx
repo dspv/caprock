@@ -19,7 +19,7 @@
  */
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PipelineHostContext } from '@/lib/pipelineHost'
-import { mayHaveNeighbours, neighbourRows, useNeighbours, withNeighbourRows } from '@/lib/neighbours'
+import { mayHaveMessages, neighbourRows, useNeighbours, withNeighbourRows } from '@/lib/neighbours'
 import { api, errText, type Event, type QueueView } from '@/lib/api'
 import { downscalePhoto } from '@/lib/downscale'
 import { attachRefusal, droppedItems, videoParts } from '@/lib/attach'
@@ -375,13 +375,13 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   const [permission] = usePermission(sessionId)
   const start = startKey ? indexFrom(messages, startKey) : Math.max(0, messages.length - CHAT_WINDOW)
   const shown = messages.slice(start)
-  // What other sessions in this checkout told this one, and what it told
-  // them (ADR-123, lib/neighbours): quiet rows where they happened. Asked
-  // only when another live session could share the folder (where the app's
-  // session list is at hand; elsewhere while the session runs), at the slow
-  // pace.
+  // What other sessions told this one, and what it told them (ADR-123,
+  // lib/neighbours): quiet rows where they happened. A message may come from
+  // another repository on this computer (issue #1267), so it is asked when
+  // any other live session runs (where the app's session list is at hand;
+  // elsewhere while the session runs), at the slow pace.
   const host = useContext(PipelineHostContext)
-  const nearGate = host.sessions ? mayHaveNeighbours(host.sessions.find((x) => x.session_id === sessionId), host.sessions) : !ended
+  const nearGate = host.sessions ? mayHaveMessages(host.sessions.find((x) => x.session_id === sessionId), host.sessions) : !ended
   const near = useNeighbours(sessionId, nearGate, !ended)
   const nearRows = useMemo(() => neighbourRows(near?.messages), [near])
   const shownWithNeighbours = useMemo(() => withNeighbourRows(shown, nearRows, start === 0 && exhausted), [shown, nearRows, start, exhausted])
@@ -921,6 +921,7 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
         {m.via === 'telegram' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
         {m.via === 'auto_resume' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="auto_resume">sent by Caprock after an API error</div>}
         {m.via === 'neighbour' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour">from another session in this repository</div>}
+        {m.via === 'neighbour_elsewhere' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour_elsewhere">from a session in another repository</div>}
       </div>
     )
   }
@@ -946,20 +947,26 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
 /**
  * A message between this session and another in the same checkout (ADR-123):
  * one quiet system line, "From Fix login: …" or "To Fix login: …", the whole
- * message behind it. A sent one the other has not been given yet says so.
+ * message behind it. One with a session in another repository on this
+ * computer names it, "From Fix login (site): …" (issue #1267). A sent one
+ * the other has not been given yet says so.
  */
 export function NeighbourLine({ m }: { m: ChatMessage }) {
   const [open, setOpen] = useState(false)
   const n = m.neighbour!
   const long = (m.raw ?? '').trim() !== m.text
-  const head = n.dir === 'received' ? `From ${n.name}` : `To ${n.name}`
+  const who = n.repo ? `${n.name} (${n.repo})` : n.name
+  const head = n.dir === 'received' ? `From ${who}` : `To ${who}`
+  const about = n.repo
+    ? n.dir === 'received' ? `A message from a session in repository ${n.repo}, through Caprock` : `A message this session left for a session in repository ${n.repo}`
+    : n.dir === 'received' ? 'A message from another session in this repository, through Caprock' : 'A message this session left for another in this repository'
   return (
-    <div data-msg-id={m.id} data-neighbour-msg={n.dir} className="py-0.5">
+    <div data-msg-id={m.id} data-neighbour-msg={n.dir} data-neighbour-repo={n.repo || undefined} className="py-0.5">
       <button
         type="button"
         aria-expanded={long ? open : undefined}
         onClick={() => long && setOpen((v) => !v)}
-        title={`${n.dir === 'received' ? 'A message from another session in this repository, through Caprock' : 'A message this session left for another in this repository'} · ${m.ts}`}
+        title={`${about} · ${m.ts}`}
         className="flex w-full min-w-0 items-baseline gap-1.5 rounded-[6px] border-l-2 border-accent/50 px-2 py-1 max-sm:min-h-11 text-left text-[12px] text-fg-muted hover:bg-panel-2"
       >
         <span className="shrink-0 font-medium text-fg">{head}:</span>{' '}

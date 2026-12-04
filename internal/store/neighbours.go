@@ -10,7 +10,8 @@ import (
 
 // Neighbours (ADR-123): live agent sessions in one checkout, whatever
 // agent, subscription or config directory each runs on, told about each
-// other and able to leave each other short messages through Caprock. The
+// other and able to leave each other short messages through Caprock (and,
+// since issue #1267, a session in another checkout on the computer). The
 // grouping is the same-checkout overlap's (CheckoutOf); this file holds the
 // messages (migration 0108) and the reads the hooks need.
 
@@ -30,8 +31,10 @@ const (
 
 // NeighbourMessage is one row of neighbour_messages.
 type NeighbourMessage struct {
-	ID           int64  `json:"id"`
-	Ts           int64  `json:"ts"`
+	ID int64 `json:"id"`
+	Ts int64 `json:"ts"`
+	// Checkout is the sender's checkout, or "" for a message to a session
+	// in another checkout (issue #1267): no checkout's note.
 	Checkout     string `json:"checkout"`
 	From         string `json:"from"`
 	To           string `json:"to"`
@@ -147,18 +150,9 @@ func NeighbourNotes(ctx context.Context, q Querier, checkout string, sinceMs int
 	if err != nil {
 		return nil, err
 	}
-	words := strings.Fields(strings.ToLower(query))
 	out := []NeighbourMessage{}
 	for _, m := range all {
-		text := strings.ToLower(m.Text)
-		ok := true
-		for _, w := range words {
-			if !strings.Contains(text, w) {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if NoteHolds(m.Text, query) {
 			out = append(out, m)
 		}
 		if len(out) == limit {
@@ -166,6 +160,18 @@ func NeighbourNotes(ctx context.Context, q Querier, checkout string, sinceMs int
 		}
 	}
 	return out, nil
+}
+
+// NoteHolds says whether a note's text holds every word of query, case
+// folded; any text holds an empty query.
+func NoteHolds(text, query string) bool {
+	text = strings.ToLower(text)
+	for _, w := range strings.Fields(strings.ToLower(query)) {
+		if !strings.Contains(text, w) {
+			return false
+		}
+	}
+	return true
 }
 
 // PruneNeighbourMessages deletes the messages sent before beforeMs, and
