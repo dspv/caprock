@@ -79,6 +79,16 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-04 — 0.215.0: a plan limits bar that shows the part of a segment
+
+A minor release. The plan limits bar fills its last segment to its share:
+36% left shows three whole segments and six tenths of the fourth, in the same
+calm, amber or red, instead of four whole ones (#1263, closes #1262). CI
+behind it: macOS legs run on pull requests only for macOS code, e2e retries
+once and lists what passed only on retry, a release whose macOS build lost its
+runner is rerun (#1260); the patched wry and tao stay in the Rust cache, so
+app builds stop rebuilding Tauri (#1261).
+
 ### 2026-12-03 — 0.214.0: a pace line that says whether the limit lasts, a shorter New agent, a tab that closes when its session ends elsewhere
 
 A minor release. The plan limits' pace line says what the pace so far means

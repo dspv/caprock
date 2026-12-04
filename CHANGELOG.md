@@ -12,6 +12,14 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.215.0] - 2026-12-04
+
+### Changed
+
+- **ui:** the plan limits bar fills its last segment to its share: 36% left
+  shows three whole segments and six tenths of the fourth, in the same calm,
+  amber or red, instead of four whole ones that hid the 6%.
+
 ## [0.214.0] - 2026-12-03
 
 ### Added
