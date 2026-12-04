@@ -1061,9 +1061,16 @@ jobs:
   # cargo build, unsigned, and keeps nothing but the cache. The lookup makes
   # this a few seconds on a push that finds the cache already there (one key
   # per rustc version and Cargo.lock, as for the app job); the build runs
-  # only when one of those changed or the cache was evicted.
+  # only when one of those changed or the cache was evicted. By hand
+  # (`gh workflow run ci.yml --ref <branch>`) it always builds, hit or miss,
+  # so a branch that changes app-release.sh can time the release's compile
+  # before it merges; a branch's save is scoped to that branch, and an exact
+  # hit saves nothing.
+  # The key's -parallel: since app-release.sh compiles x86_64 in a target
+  # directory of its own (target/x86_64-parallel), the caches written before
+  # held x86_64's dependencies where the release no longer looks.
   app-release-cache:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     name: app release cache (macos universal)
     runs-on: macos-latest
     # As release.yml's app-macos-build: rust-cache hashes CARGO_* variables
@@ -1076,12 +1083,14 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+      # Skipped by hand, which leaves cache-hit empty: every step below runs.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         id: lookup
+        if: github.event_name == 'push'
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-macos-universal
+          shared-key: app-macos-universal-parallel
           lookup-only: true
           save-if: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1125,7 +1134,7 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-macos-universal
+          shared-key: app-macos-universal-parallel
       - name: universal app, cache only
         if: steps.lookup.outputs.cache-hit != 'true'
         run: scripts/app-release.sh v0.0.0 --warm-cache

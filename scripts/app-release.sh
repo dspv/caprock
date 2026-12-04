@@ -149,11 +149,17 @@ bash scripts/terminal-helper.sh app/src-tauri/binaries/caprock-pty-host-universa
 # that writes is the one a release needs (same targets, profile and flags).
 # The .app only: Tauri's own .dmg lays its window out through Finder and
 # skips that when CI=true, so the .dmg is scripts/app-dmg.sh's (below).
+# Tauri compiles the two architectures one after the other; its runner,
+# scripts/app-universal-cargo.sh, compiles them at the same time with Tauri's
+# own arguments and environment (x86_64 in target/x86_64-parallel), and
+# Tauri joins and bundles them as before.
 echo "→ Caprock.app"
 (cd app && { [[ -d node_modules ]] || npm ci; } && npx tauri build \
-  --target universal-apple-darwin --bundles app \
+  --target universal-apple-darwin --bundles app --runner "$REPO_ROOT/scripts/app-universal-cargo.sh" \
   --config "{\"version\":\"$VERSION\"}" ${UPDATER[@]+"${UPDATER[@]}"})
 if [[ "$WARM" == 1 ]]; then
+  archs="$(lipo -archs app/src-tauri/target/universal-apple-darwin/release/caprock-app)"
+  [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || die "the app binary is $archs, not universal"
   echo "  ok: compiled for aarch64 and x86_64 (warm-up: nothing kept)"
   exit 0
 fi
