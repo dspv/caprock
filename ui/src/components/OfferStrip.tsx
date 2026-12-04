@@ -48,6 +48,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
 }) {
   const forced = forcedOffer()
   const hist = useApi(() => api.history('all'), [], { live: false, intervalMs: 600_000, share: 'history:all' })
+  const week = useApi(() => api.history('7d'), [], { live: false, intervalMs: 600_000, share: 'history:7d' })
   const sig = useApi(() => api.teamSignal(), [], { live: false, intervalMs: 3_600_000 })
   usePromptStore() // re-render when any mark changes, here or from the daemon
   const hydrated = usePromptsHydrated()
@@ -69,7 +70,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   // asked again), never at phone width or on a paired device.
   const first = !isPairedDevice() && !narrow && !busy && hydrated ? firstQuestion(now) : null
   const today = first ?? (!isPairedDevice() && quiet && !busy && !sig.loading
-    ? offerForToday(hist.data?.totals, now, Math.random, teamEligible(sig.data)) : null)
+    ? offerForToday(hist.data?.totals, now, Math.random, teamEligible(sig.data), undefined, week.data?.totals.cost_usd ?? 0) : null)
   const offer = forced ?? held ?? today
   const mine = useNudgeSlot(offer?.first ? 'first-question' : 'offer', !!offer)
 
@@ -163,7 +164,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   )
 }
 
-function Choice({ q, value, onChange, bare = false }: { q: OfferQuestion; value: string; onChange: (v: string) => void; bare?: boolean }) {
+export function Choice({ q, value, onChange, bare = false }: { q: OfferQuestion; value: string; onChange: (v: string) => void; bare?: boolean }) {
   return (
     <div className="of-row" role="group" aria-label={q.label}>
       {!bare && <span className="of-q">{q.label}</span>}

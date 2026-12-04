@@ -19,8 +19,10 @@ const DAY = 24 * 60 * 60 * 1000
 const USED = { days: 5 }
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
 
-function given(days: number, authors = 1) {
-  vi.spyOn(api, 'history').mockResolvedValue({ totals: { days, sessions: days * 3 } } as unknown as Awaited<ReturnType<typeof api.history>>)
+function given(days: number, authors = 1, weekUsd = 0) {
+  vi.spyOn(api, 'history').mockImplementation(async (range) => ({
+    totals: { days, sessions: days * 3, cost_usd: range === '7d' ? weekUsd : weekUsd * 4 },
+  }) as unknown as Awaited<ReturnType<typeof api.history>>)
   vi.spyOn(api, 'teamSignal').mockResolvedValue({ authors, repos: 1, window_days: 30, checked_ms: NOW })
   return vi.spyOn(api, 'sendOffer').mockResolvedValue({ status: 'sent' })
 }
@@ -565,5 +567,84 @@ describe('the question for teams at steady use', () => {
     await screen.findByText(OFFER_THANKS)
     expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-steady', answers: { q1: 'cost-shipped', q2: '2-5' } })
     expect(isDue('offer-team-steady-sent', NOW + 1)).toBe(false)
+  })
+})
+
+// The question for teams, asked of an install whose priced calls in the last
+// 7 days total $200 or more, before the steady rule applies. Once, never after
+// another team card, yields to the team signal and the invite marks.
+describe('the question for teams at a heavy week', () => {
+  const LATER = NOW + 3 * DAY
+  const ask = (weekUsd: number, days = 3, team = false, opened = LATER) =>
+    offerForToday({ days }, LATER, () => 0.9, team, opened, weekUsd)?.id
+
+  it('is shown at $200 without a sign, not at $199', () => {
+    expect(ask(200)).toBe('team-spend')
+    expect(ask(199.99)).not.toBe('team-spend')
+    expect(ask(0)).not.toBe('team-spend')
+  })
+
+  it('is not shown where another team sign holds', () => {
+    expect(ask(500, 3, true)).toBe('team-needs')
+    expect(ask(500, 7)).toBe('team-steady')
+    for (const mark of ['invite-used', 'found-via-colleague'] as const) {
+      resetPrompts()
+      markAnswered(mark, NOW)
+      expect(ask(500)).not.toBe('team-spend')
+      expect(ask(500, 3, false, NOW)).not.toBe('team-spend')
+    }
+  })
+
+  it('is not shown after another team card was answered or dismissed, nor they after it', () => {
+    for (const id of ['team-needs', 'team-invite', 'team-steady', 'team-modal'] as const) {
+      resetPrompts()
+      markOfferAnswered(offerById(id), 'no', NOW)
+      expect(ask(500)).not.toBe('team-spend')
+    }
+    resetPrompts()
+    markOfferAnswered(offerById('team-spend'), 'sent', NOW)
+    expect(ask(500, 3, true)).not.toBe('team-needs')
+    expect(ask(500, 7)).not.toBe('team-steady')
+    markAnswered('invite-used', NOW)
+    expect(ask(500)).not.toBe('team-invite')
+  })
+
+  it('is asked once, and never on a day another offer was shown', () => {
+    markShown(offerById('team-spend'), LATER)
+    expect(offerForToday({ days: 3 }, LATER + 2 * DAY, () => 0.9, false, LATER, 500)?.id).not.toBe('team-spend')
+    resetPrompts()
+    markAnswered('offer-last', LATER)
+    expect(ask(500)).not.toBe('team-spend')
+  })
+
+  it('asks the team questions, with a line true for its trigger, no price, no figure, nothing unbuilt', () => {
+    const o = offerById('team-spend')
+    expect(o.questions).toEqual(offerById('team-needs').questions)
+    expect(o.emailLabel).toBe(offerById('team-needs').emailLabel)
+    expect(`${o.title} ${o.line}`).not.toMatch(/considering|soon|pilot|planned|\$|\d|price|free/i)
+    expect(forcedOffer('?offer=team-spend')?.id).toBe('team-spend')
+  })
+
+  it('shows its card from the 7-day history and sends {offer: team-spend, ...} only on Send', async () => {
+    const send = given(3, 1, 250)
+    act(() => hydratePrompts({ 'offer-found-via-no': NOW - DAY, 'offer-last': NOW - 3 * DAY }))
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText('What would your team need from Caprock?')).toBeTruthy()
+    expect(container.textContent).toMatch(/Caprock for Teams shows every laptop/)
+    fireEvent.click(screen.getByText('What agents cost and shipped'))
+    fireEvent.click(screen.getByText('2–5'))
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(OFFER_THANKS)
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-spend', answers: { q1: 'cost-shipped', q2: '2-5' } })
+    expect(isDue('offer-team-spend-sent', NOW + 1)).toBe(false)
+  })
+
+  it('is not shown at $199 a week', async () => {
+    given(3, 1, 199)
+    act(() => hydratePrompts({ 'offer-found-via-no': NOW - DAY, 'offer-last': NOW - 3 * DAY }))
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    await settle()
+    expect(screen.queryByText('What would your team need from Caprock?')).toBe(null)
   })
 })

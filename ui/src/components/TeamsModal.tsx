@@ -21,7 +21,13 @@
  * Rule 11: the team version is presented as the product. Nothing here says
  * pilot, coming soon or not built.
  */
+import { useState } from 'react'
 import { fmtUSD } from '@/lib/format'
+import { api, errText, isPairedDevice } from '@/lib/api'
+import { usePromptsHydrated, usePromptStore } from '@/lib/prompts'
+import { markOfferAnswered, teamModalQuestion, type Offer } from '@/lib/offer'
+import { Choice, OFFER_DISCLOSURE, OFFER_THANKS } from './OfferStrip'
+import './OfferStrip.css'
 import { AgentCharacter, type Character } from './Characters'
 import { Benefit, Icon, MiniCard, UpsellDialog } from './UpsellDialog'
 import { extTitle } from '@/lib/externalLinks'
@@ -29,12 +35,12 @@ import { sellsHere } from '@/native/platform'
 import { TEAMS_URL } from '@/lib/nudges'
 import { NotSoldHere } from './NotSoldHere'
 
-// Every link carries the card's own `ref=app` (lib/nudges.ts), so a visit
-// that starts in this window is counted as coming from the app, as one that
-// starts on the card is. It is the only attribution (rule 4).
-const TEAMS = TEAMS_URL
-const BOOK = 'https://caprock.dev/book/?ref=app'
-const PRICING = 'https://caprock.dev/pricing/?ref=app'
+// The window's three links carry their own `ref=app-modal`, so a visit that
+// starts here is told from one that starts on the banner or a card, which keep
+// `ref=app` (lib/nudges.ts). It is the only attribution (rule 4).
+const TEAMS = TEAMS_URL.replace('ref=app', 'ref=app-modal')
+const BOOK = 'https://caprock.dev/book/?ref=app-modal'
+const PRICING = 'https://caprock.dev/pricing/?ref=app-modal'
 
 export interface TeamsFact {
   costUSD: number
@@ -102,6 +108,80 @@ export function TeamsModal(props: { fact?: TeamsFact; onClose: () => void }) {
   return <TeamsOffer {...props} />
 }
 
+/**
+ * The team question, inline in the window (lib/offer.ts `team-modal`): the
+ * same two questions and optional email as the strip. Nothing is sent before
+ * Send, and the window's opening is not counted. Not shown on a paired phone,
+ * which may not send it, nor to an install that answered or dismissed a team
+ * card: those see the window as it was.
+ */
+function TeamQuestion() {
+  usePromptStore() // re-render when a mark changes, here or from the daemon
+  const hydrated = usePromptsHydrated()
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [email, setEmail] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  // Held once shown, so an answer sent here does not remove the thanks.
+  const [held, setHeld] = useState<Offer | null>(null)
+  const today = hydrated && !isPairedDevice() ? teamModalQuestion(Date.now()) : null
+  if (!held && today) setHeld(today)
+  const offer = held ?? today
+  if (!offer) return null
+  if (sent) return <p className="mb-3 text-[13px] text-fg-muted" role="status">{OFFER_THANKS}</p>
+
+  const emailOk = email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  const ready = offer.questions.every((q) => !!answers[q.key]) && emailOk && !sending
+  const send = async () => {
+    setSending(true)
+    setError('')
+    try {
+      const e = email.trim()
+      await api.sendOffer({ offer: offer.id, answers, ...(e ? { email: e } : {}) })
+      markOfferAnswered(offer, 'sent', Date.now())
+      setSent(true)
+    } catch (err) {
+      setError(errText(err) || 'Could not send. Nothing was saved; try again.')
+    } finally {
+      setSending(false)
+    }
+  }
+  return (
+    <form
+      aria-label={offer.title}
+      className="of-form mb-3 rounded-md border border-border bg-panel-2 px-3 py-2.5 text-[13px]"
+      style={{ ['--bn-tone' as string]: 'var(--color-accent)' }}
+      onSubmit={(e) => { e.preventDefault(); if (ready) void send() }}
+    >
+      <p className="font-semibold text-fg">{offer.title}</p>
+      {offer.questions.map((q) => (
+        <Choice key={q.key} q={q} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
+      ))}
+      <label className="of-row">
+        <span className="of-q">{offer.emailLabel}</span>
+        <input
+          type="email"
+          className="of-email"
+          value={email}
+          maxLength={254}
+          autoComplete="email"
+          aria-invalid={!emailOk || undefined}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </label>
+      {error && <p className="of-error" role="alert">{error}</p>}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={!ready}
+          className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-panel hover:bg-accent-strong disabled:opacity-50">
+          {sending ? 'Sending…' : 'Send'}
+        </button>
+        <span className="of-disclose">{OFFER_DISCLOSURE}</span>
+      </div>
+    </form>
+  )
+}
+
 function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }) {
   const measured = !!fact && fact.costUSD > 0 && fact.projects > 0
   return (
@@ -139,6 +219,7 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
           {fact!.window}. Your team has one of these on every laptop.
         </p>
       )}
+      <TeamQuestion />
       <ul className="space-y-2">
         <Benefit icon={Icon.pie}>Which repository and service is eating the budget</Benefit>
         <Benefit icon={Icon.loop}>Loops flagged on every machine, for anyone on the team to see</Benefit>

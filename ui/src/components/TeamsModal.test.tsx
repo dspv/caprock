@@ -1,21 +1,97 @@
 /**
- * The team window's links: each one carries the card's own `ref=app`, so a
- * visit that starts in the window is counted as coming from the app.
+ * The team window: its links carry their own `ref=app-modal`, and it asks the
+ * team question inline (lib/offer.ts `team-modal`), sending nothing until Send.
  */
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeamsModal } from './TeamsModal'
 import { TEAMS_URL } from '@/lib/nudges'
+import { api } from '@/lib/api'
+import { isDue, markAnswered, resetPrompts, resetPromptsHydrated, hydratePrompts } from '@/lib/prompts'
+import { forcedOffer, offerForToday } from '@/lib/offer'
+
+const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
+
+beforeEach(() => {
+  resetPrompts(); resetPromptsHydrated(); vi.restoreAllMocks()
+  hydratePrompts({})
+})
 
 describe('TeamsModal', () => {
-  it('opens the site with ref=app from every link', () => {
+  it('opens the site with ref=app-modal from every link', () => {
     render(<TeamsModal onClose={() => {}} />)
     const href = (name: string) => (screen.getByText(name).closest('a') as HTMLAnchorElement).href
-    expect(href('See the team page')).toBe(TEAMS_URL)
-    expect(href('Book a demo')).toBe('https://caprock.dev/book/?ref=app')
-    expect(href('Pricing')).toBe('https://caprock.dev/pricing/?ref=app')
+    expect(href('See the team page')).toBe('https://caprock.dev/teams/?ref=app-modal')
+    expect(href('Book a demo')).toBe('https://caprock.dev/book/?ref=app-modal')
+    expect(href('Pricing')).toBe('https://caprock.dev/pricing/?ref=app-modal')
     for (const name of ['See the team page', 'Book a demo', 'Pricing']) {
-      expect(new URL(href(name)).search).toBe('?ref=app')
+      expect(new URL(href(name)).search).toBe('?ref=app-modal')
     }
+  })
+
+  it('leaves the banner link on ref=app', () => {
+    expect(TEAMS_URL).toBe('https://caprock.dev/teams/?ref=app')
+  })
+
+  it('asks the team question and sends only on Send', async () => {
+    const send = vi.spyOn(api, 'sendOffer').mockResolvedValue({ status: 'sent' })
+    render(<TeamsModal onClose={() => {}} />)
+    await settle()
+    expect(screen.getByText('What would your team need from Caprock?')).toBeTruthy()
+    fireEvent.click(screen.getByText('Budgets and rules before the bill'))
+    fireEvent.click(screen.getByText('6–20'))
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await settle()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith({ offer: 'team-modal', answers: { q1: 'budgets-rules', q2: '6-20' } })
+    expect(isDue('offer-team-modal-sent', Date.now())).toBe(false)
+    expect(screen.getByRole('status').textContent).toContain('Thanks')
+  })
+
+  it('sends the email when one is typed', async () => {
+    const send = vi.spyOn(api, 'sendOffer').mockResolvedValue({ status: 'sent' })
+    render(<TeamsModal onClose={() => {}} />)
+    await settle()
+    fireEvent.click(screen.getByText('Sharing what agents learned'))
+    fireEvent.click(screen.getByText('2–5'))
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: 'a@b.co' } })
+    fireEvent.click(screen.getByText('Send'))
+    await settle()
+    expect(send).toHaveBeenCalledWith({ offer: 'team-modal', answers: { q1: 'shared-memory', q2: '2-5' }, email: 'a@b.co' })
+  })
+
+  it('sends nothing when the window is closed unanswered', async () => {
+    const send = vi.spyOn(api, 'sendOffer').mockResolvedValue({ status: 'sent' })
+    const onClose = vi.fn()
+    render(<TeamsModal onClose={onClose} />)
+    await settle()
+    fireEvent.click(screen.getByText('Close'))
+    expect(onClose).toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(isDue('offer-team-modal-no', Date.now())).toBe(true)
+  })
+
+  it.each(['team-needs', 'team-invite', 'team-steady'] as const)('is not asked after %s was answered', async (id) => {
+    markAnswered(`offer-${id}-sent` as 'offer-team-needs-sent', Date.now())
+    render(<TeamsModal onClose={() => {}} />)
+    await settle()
+    expect(screen.queryByText('What would your team need from Caprock?')).toBeNull()
+    expect(screen.getByText('Book a demo')).toBeTruthy()
+    expect(screen.getByText('See the team page')).toBeTruthy()
+  })
+
+  it.each(['team-needs', 'team-invite', 'team-steady'] as const)('is not asked after %s was dismissed', async (id) => {
+    markAnswered(`offer-${id}-no` as 'offer-team-needs-no', Date.now())
+    render(<TeamsModal onClose={() => {}} />)
+    await settle()
+    expect(screen.queryByText('What would your team need from Caprock?')).toBeNull()
+  })
+
+  it('is never a strip, and no team strip is picked and the team cards yield to it once answered', () => {
+    expect(forcedOffer('?offer=team-modal')).toBe(null)
+    markAnswered('offer-team-modal-sent', Date.now())
+    const now = Date.now()
+    expect(offerForToday({ days: 9 }, now, Math.random, true)?.id).toBe('local-models')
   })
 })
