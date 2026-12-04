@@ -10,7 +10,7 @@ import { FirstRun, SampleBanner, type AddChoice, type ProviderId, type Step } fr
 import { hue, initials, quote, replySubject, sender, shortDate } from './format'
 import { Icon } from './icons'
 import './mail.css'
-import { markAnswered } from '@/lib/prompts'
+import { notePrompt } from '@/lib/prompts'
 import { GO, K, KeySheet, type MailKey } from './keymap'
 import { filterFirst, isSpam } from './junk'
 import { ThemeButton, ThemePick } from './ThemePick'
@@ -211,8 +211,10 @@ export function MailScreen({ fill = false }: { fill?: boolean } = {}) {
   // fetched again only when something changed. Hidden tab: no polling.
   const version = useRef(-1)
   useEffect(() => {
-    // Having opened Mail answers the offer on Now for good.
-    markAnswered('mail-done', Date.now())
+    // Having opened Mail puts the offer on Now away for good. Noted, not an
+    // answer: opening a screen answers no strip, so it starts no "one strip
+    // a day" pause (lib/nudges.ts).
+    notePrompt('mail-done', Date.now())
     void firstState()
     api.settings().then(setSettings).catch(() => {})
   }, [firstState])
