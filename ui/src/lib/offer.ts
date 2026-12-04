@@ -26,6 +26,11 @@
  *    (components/TeamsModal.tsx), which a person opens by choice. It is never
  *    a strip: it is asked in the window, once, and never to an install that
  *    answered or dismissed any other team card (nor they after it).
+ *  - `team-spend` is the same question for an install whose priced calls in
+ *    the last 7 days total $200 or more (the daemon's own 7-day history, read
+ *    on this machine), before the steady rule applies: no team signal, no
+ *    invite mark, fewer than 7 days with sessions. Once, and never to an
+ *    install that answered or dismissed another team card (nor they after it).
  *  - `local-models` is a survey every install may see, at most twice.
  *  - `ads` and `youtube` are surveys; each install draws one of the two at
  *    random, locally, and is asked it once.
@@ -73,6 +78,8 @@ export type Offer = {
   invite?: boolean
   /** Asked only after 7 or more days with sessions, with neither the team signal nor an invite mark. */
   steady?: boolean
+  /** Asked only where the last 7 days' priced calls total OFFER_SPEND_USD or more, before the steady rule applies. */
+  spend?: boolean
   /** Asked inside the Teams window, never as a strip (`teamModalQuestion`). */
   modal?: boolean
   /** Offers that ask the same question: once one is answered or dismissed, this one is not asked. */
@@ -114,7 +121,7 @@ const WORK_QUESTIONS: readonly OfferQuestion[] = [
   },
 ]
 
-/** The question for teams, shared by `team-needs`, `team-invite`, `team-steady` and `team-modal`. */
+/** The question for teams, shared by `team-needs`, `team-invite`, `team-steady`, `team-spend` and `team-modal`. */
 const TEAM_QUESTIONS: readonly OfferQuestion[] = [
   {
     key: 'q1',
@@ -174,7 +181,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     team: true,
-    sameAs: ['team-invite', 'team-steady', 'team-modal'],
+    sameAs: ['team-invite', 'team-steady', 'team-spend', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -185,7 +192,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     invite: true,
-    sameAs: ['team-needs', 'team-steady', 'team-modal'],
+    sameAs: ['team-needs', 'team-steady', 'team-spend', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -196,7 +203,18 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     steady: true,
-    sameAs: ['team-needs', 'team-invite', 'team-modal'],
+    sameAs: ['team-needs', 'team-invite', 'team-spend', 'team-modal'],
+    emailLabel: 'Email, if you want the developer to write back (optional)',
+  },
+  {
+    id: 'team-spend',
+    title: 'What would your team need from Caprock?',
+    line: 'Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
+    questions: TEAM_QUESTIONS,
+    maxShows: 1,
+    drawn: false,
+    spend: true,
+    sameAs: ['team-needs', 'team-invite', 'team-steady', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -207,7 +225,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     modal: true,
-    sameAs: ['team-needs', 'team-invite', 'team-steady'],
+    sameAs: ['team-needs', 'team-invite', 'team-steady', 'team-spend'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -268,6 +286,9 @@ export const OFFER_MIN_DAYS = 2
 /** Days with sessions from which `team-steady` is asked: someone who works with agents every week. */
 export const OFFER_STEADY_DAYS = 7
 
+/** Priced calls in the last 7 days, in dollars, from which `team-spend` is asked. */
+export const OFFER_SPEND_USD = 200
+
 /** How long the keyboard must be still before a card appears. */
 export const OFFER_QUIET_MS = 20_000
 
@@ -320,9 +341,10 @@ function inviteMoment(opened: number): boolean {
  * Whether `offer` may be shown today, by its own marks and the shared ones.
  * `team` is the team signal: a question for teams is never asked without it.
  */
-export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED, days = 0): boolean {
+export function offerShowable(offer: Offer, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED, days = 0, weekUsd = 0): boolean {
   if (offer.team && !team) return false
   if (offer.steady && (team || days < OFFER_STEADY_DAYS || !!promptAt('invite-used') || !!promptAt('found-via-colleague'))) return false
+  if (offer.spend && (team || days >= OFFER_STEADY_DAYS || weekUsd < OFFER_SPEND_USD || !!promptAt('invite-used') || !!promptAt('found-via-colleague'))) return false
   if (offer.invite && !inviteMoment(opened)) return false
   if (offer.sameAs?.some((s) => !isDue(kind(s, 'no'), now) || !isDue(kind(s, 'sent'), now))) return false
   if (!isDue(kind(offer.id, 'no'), now) || !isDue(kind(offer.id, 'sent'), now)) return false
@@ -341,9 +363,9 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
  * The offer for today, or null: real use first, then the first offer in
  * OFFERS whose rules allow it. Records nothing.
  */
-export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED): Offer | null {
+export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false, opened: number = PAGE_OPENED, weekUsd = 0): Offer | null {
   if (!totals || totals.days < OFFER_MIN_DAYS) return null
-  return OFFERS.find((o) => !o.first && !o.modal && offerShowable(o, now, rand, team, opened, totals.days)) ?? null
+  return OFFERS.find((o) => !o.first && !o.modal && offerShowable(o, now, rand, team, opened, totals.days, weekUsd)) ?? null
 }
 
 /**

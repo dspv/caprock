@@ -68,6 +68,9 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 	if code := e.offer(t, `{"offer":"team-steady","answers":{"q1":"cost-shipped","q2":"2-5"},"email":"a@b.co"}`); code != http.StatusOK {
 		t.Fatalf("the question for teams at steady use: %d", code)
 	}
+	if code := e.offer(t, `{"offer":"team-spend","answers":{"q1":"shared-memory","q2":"6-20"},"email":"a@b.co"}`); code != http.StatusOK {
+		t.Fatalf("the question for teams at a heavy week: %d", code)
+	}
 	if code := e.offer(t, `{"offer":"team-modal","answers":{"q1":"budgets-rules","q2":"6-20"},"email":"a@b.co"}`); code != http.StatusOK {
 		t.Fatalf("the question for teams in the Teams window: %d", code)
 	}
@@ -76,8 +79,8 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 		t.Fatalf("the first-run question: %d", code)
 	}
 	bodies := got()
-	if len(bodies) != 7 {
-		t.Fatalf("site got %d bodies, want 7", len(bodies))
+	if len(bodies) != 8 {
+		t.Fatalf("site got %d bodies, want 8", len(bodies))
 	}
 	want := []map[string]any{
 		{"offer": "youtube", "answers": map[string]any{"q1": "8-12", "q2": "over-70"}, "email": "a@b.co"},
@@ -85,6 +88,7 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 		{"offer": "team-needs", "answers": map[string]any{"q1": "cost-shipped", "q2": "6-20"}},
 		{"offer": "team-invite", "answers": map[string]any{"q1": "shared-memory", "q2": "2-5"}, "email": "a@b.co"},
 		{"offer": "team-steady", "answers": map[string]any{"q1": "cost-shipped", "q2": "2-5"}, "email": "a@b.co"},
+		{"offer": "team-spend", "answers": map[string]any{"q1": "shared-memory", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "team-modal", "answers": map[string]any{"q1": "budgets-rules", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "found-via", "answers": map[string]any{"q1": "ai"}},
 	}
