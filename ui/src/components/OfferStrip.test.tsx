@@ -254,6 +254,104 @@ describe('OfferStrip', () => {
   })
 })
 
+// The question for teams, asked of someone who just showed they have a
+// colleague: they copied or shared the invite, or said "A colleague" to the
+// first-run question. Once, from the next open, never after team-needs.
+describe('the question for teams after an invite', () => {
+  const LATER = NOW + 3 * DAY // a later open: the moment is before this page
+  const ask = (opened = LATER, team = false) => offerForToday(USED, LATER, () => 0.9, team, opened)?.id
+
+  it('is not asked without the moment', () => {
+    expect(ask()).not.toBe('team-invite')
+  })
+
+  for (const mark of ['invite-used', 'found-via-colleague'] as const) {
+    it(`is asked once after ${mark}, from the next open, and without the team signal`, () => {
+      markAnswered(mark, NOW)
+      expect(ask(NOW)).not.toBe('team-invite') // the same open: not yet
+      expect(ask()).toBe('team-invite')
+      markShown(offerById('team-invite'), LATER)
+      expect(offerForToday(USED, LATER + 2 * DAY, () => 0.9, false, LATER)?.id).not.toBe('team-invite')
+    })
+  }
+
+  it('is not asked where team-needs was answered or dismissed, nor team-needs after it', () => {
+    markAnswered('invite-used', NOW)
+    markOfferAnswered(offerById('team-needs'), 'no', NOW)
+    expect(ask()).not.toBe('team-invite')
+    resetPrompts()
+    markAnswered('invite-used', NOW)
+    markOfferAnswered(offerById('team-invite'), 'sent', NOW)
+    expect(ask(LATER, true)).not.toBe('team-needs')
+  })
+
+  it('never shares a day with another offer', () => {
+    markAnswered('invite-used', NOW)
+    markAnswered('offer-last', LATER)
+    expect(ask()).not.toBe('team-invite')
+  })
+
+  it('asks the team questions, with a line true for its trigger, no price, nothing unbuilt', () => {
+    const o = offerById('team-invite')
+    expect(o.questions).toEqual(offerById('team-needs').questions)
+    expect(o.emailLabel).toBe(offerById('team-needs').emailLabel)
+    expect(`${o.title} ${o.line}`).not.toMatch(/considering|soon|pilot|planned|\$|price|free/i)
+    expect(o.line).not.toMatch(/commit to your repositories/)
+  })
+
+  it('records the moments: a copied invite, and "A colleague" on Send, not on Skip', async () => {
+    expect(promptAt('invite-used')).toBeUndefined()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => {}) } })
+    const { copyInvite } = await import('@/lib/invite')
+    expect(await copyInvite()).toBe(true)
+    expect(promptAt('invite-used')).toBeTruthy()
+
+    resetPrompts()
+    const send = given(0)
+    act(() => hydratePrompts({}))
+    const first = render(<OfferStrip now={NOW} quietMs={0} />)
+    fireEvent.click(await screen.findByText('A colleague'))
+    fireEvent.click(screen.getByText('Skip'))
+    expect(promptAt('found-via-colleague')).toBeUndefined()
+    first.unmount()
+
+    resetPrompts(); resetNudgeSlots()
+    act(() => hydratePrompts({}))
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    fireEvent.click(await screen.findByText('A colleague'))
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText('Thanks. That helps us decide.')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(promptAt('found-via-colleague')).toBe(NOW)
+  })
+
+  it('shows its card and sends {offer: team-invite, ...} only on Send', async () => {
+    const send = given(5)
+    markAnswered('invite-used', NOW - DAY)
+    act(() => hydratePrompts({ 'invite-used': NOW - DAY, 'offer-found-via-no': NOW - DAY, 'offer-last': NOW - 3 * DAY }))
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText('What would your team need from Caprock?')).toBeTruthy()
+    expect(container.textContent).toMatch(/You know someone else who runs coding agents/)
+    fireEvent.click(screen.getByText('Sharing what agents learned'))
+    fireEvent.click(screen.getByText('6–20'))
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(OFFER_THANKS)
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-invite', answers: { q1: 'shared-memory', q2: '6-20' } })
+    expect(isDue('offer-team-invite-sent', NOW + 1)).toBe(false)
+  })
+
+  it('is not shown in the open where the moment just happened', async () => {
+    given(5)
+    act(() => hydratePrompts({ 'offer-found-via-no': NOW - DAY }))
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    await settle()
+    markAnswered('invite-used', Date.now())
+    await settle()
+    expect(container.textContent).not.toMatch(/your team need/)
+  })
+})
+
 // "How did you find Caprock?" (#1180): from the first open, ahead of the
 // setup strip, one answer sent only on Send, never again after Send, Skip or ×.
 describe('the first-run question', () => {

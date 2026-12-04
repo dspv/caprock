@@ -29,6 +29,7 @@ export type PromptKind =
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'mail-later' | 'mail-done'
+  | 'invite-used' | 'found-via-colleague'
   | 'ready-server-later' | 'ready-server-soon'
   | 'brain-cloud-later' | 'brain-cloud-no'
   | OfferPromptKind
@@ -38,7 +39,7 @@ export type PromptKind =
  * draw-one questions this install drew, the day any offer last showed, and
  * per offer a final answer (`no`, `sent`) and the days it was shown.
  */
-export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs', 'found-via'] as const
+export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs', 'team-invite', 'found-via'] as const
 export type OfferId = (typeof OFFER_IDS)[number]
 const OFFER_MARKS = ['no', 'sent', 'seen-1', 'seen-2'] as const
 type OfferPromptKind = 'offer-variant-ads' | 'offer-variant-youtube' | 'offer-last'
@@ -95,6 +96,11 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // 2nd Brain Cloud, as the ready server's: Remind me later is two weeks, Not now two months.
   'brain-cloud-later': 14 * DAY,
   'brain-cloud-no': 60 * DAY,
+  // Why the team question may be asked of someone with a colleague (lib/offer.ts
+  // `team-invite`): the day they copied or shared the invite, and the day they
+  // sent "A colleague" as how they found Caprock. Facts, kept for good.
+  'invite-used': Number.POSITIVE_INFINITY,
+  'found-via-colleague': Number.POSITIVE_INFINITY,
   // The offer survey (lib/offer.ts, ADR-062): every mark is a fact kept for
   // good — a draw, a final answer, a day it was shown.
   ...OFFER_PERIODS,
