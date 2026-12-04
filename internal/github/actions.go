@@ -100,10 +100,13 @@ type CIRun struct {
 	// StartedAt is when this attempt started (GitHub's run_started_at).
 	StartedAt int64 `json:"started_at,omitempty"`
 	// HeadBranch is the branch, or for a tag push or a release the tag.
-	HeadBranch string  `json:"head_branch,omitempty"`
-	HeadSHA    string  `json:"head_sha,omitempty"`
-	WorkflowID int64   `json:"workflow_id,omitempty"`
-	Jobs       []CIJob `json:"jobs"`
+	HeadBranch string `json:"head_branch,omitempty"`
+	HeadSHA    string `json:"head_sha,omitempty"`
+	WorkflowID int64  `json:"workflow_id,omitempty"`
+	// Path is the workflow's file, as GitHub's path names it
+	// (".github/workflows/ci.yml"): which workflow a run is, whatever its name.
+	Path string  `json:"path,omitempty"`
+	Jobs []CIJob `json:"jobs"`
 	// Baseline is the median wall-clock span (run_started_at to updated_at)
 	// of the workflow's last successful runs (WithBaselines); absent with
 	// fewer than two of them.
@@ -185,12 +188,13 @@ type apiRun struct {
 	HeadBranch   string `json:"head_branch"`
 	HeadSHA      string `json:"head_sha"`
 	WorkflowID   int64  `json:"workflow_id"`
+	Path         string `json:"path"`
 }
 
 func (ar apiRun) run() CIRun {
 	return CIRun{ID: ar.ID, Name: ar.Name, Event: ar.Event, Status: ar.Status, Conclusion: ar.Conclusion, Attempt: ar.RunAttempt,
 		HTMLURL: ar.HTMLURL, CreatedAt: unixMS(ar.CreatedAt), UpdatedAt: unixMS(ar.UpdatedAt), StartedAt: unixMS(ar.RunStartedAt),
-		HeadBranch: ar.HeadBranch, HeadSHA: ar.HeadSHA, WorkflowID: ar.WorkflowID, Jobs: []CIJob{}}
+		HeadBranch: ar.HeadBranch, HeadSHA: ar.HeadSHA, WorkflowID: ar.WorkflowID, Path: ar.Path, Jobs: []CIJob{}}
 }
 
 type apiStep struct {

@@ -30,7 +30,8 @@
  * *state · extra · age* (CompactRows).
  */
 import { OSGlyph } from './OSGlyph'
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { RELEASE_WORKFLOW, runTimeLabel } from '@/lib/citime'
 import { createPortal } from 'react-dom'
 import type { ReleaseCI, SessionCI, SessionCIStats, SessionPRs, SessionRepoCI, SessionSummary, Work, WorkEntry, WorkRepo } from '@/lib/api'
 import { asBoard, type ShipsBy } from '@/lib/prboard'
@@ -823,6 +824,9 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   const next = merge ? undefined : nextHint(status, others.prs)
   const fold = merge ? undefined : releaseFold(status, { waiting: repo?.unreleased?.count || merged, batch, lastTag: repo?.tags?.last?.name, now, cards: board?.cards, main, releases: board?.releases, next })
   const keptText = statsKept.kept && statsKept.at ? asOfText(now - statsKept.at) : undefined
+  // The release just out: how long its release workflow ran, beside its cost
+  // (owner, 2026-12-04), from the Pipeline answer already kept; nothing without one.
+  const relCI = fold?.kind === 'out' ? runTimeLabel(board?.releases.find((r) => r.tag === status.last?.tag)?.ci_run, RELEASE_WORKFLOW) : undefined
   const label = (
     <SectionLabel right={!folded ? (keptText ? <span data-release-kept-age title="The pull requests and their checks as last read, drawn faint while they are read again" className="shrink-0 whitespace-nowrap text-[10.5px] text-fg-faint">{keptText}</span> : undefined) : (fold ? (
       // One line in a narrow panel: the parts that do not fit wrap under it
@@ -831,7 +835,7 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
       <span data-fold-only data-release-fold={fold.kind} data-release-kept={keptText ? '' : undefined} title={`${fold.text}\n${fold.title}${keptText ? `\n${keptText}, being read again` : ''}`} aria-label={fold.text}
         className={`flex h-[16px] min-w-0 flex-wrap items-center justify-end gap-x-1 overflow-hidden leading-[16px] tabular-nums ${STATUS_TEXT[fold.tone]}${keptText ? ` ${KEPT_CLASS}` : ''}`}>
         {fold.tone === 'active' && <span aria-hidden data-release-fold-pulse className="release-step-pulse block size-[6px] shrink-0 rounded-full bg-progress" />}
-        {fold.kind === 'out' ? <ReleasedParts fold={fold} tag={status.last?.tag ?? fold.text} repo={repoRoot ?? ''} /> : fold.text.split(' · ').map((part, i) => (
+        {fold.kind === 'out' ? <ReleasedParts fold={fold} tag={status.last?.tag ?? fold.text} repo={repoRoot ?? ''} ci={relCI} /> :fold.text.split(' · ').map((part, i) => (
           <span key={i} data-release-fold-part className={i === 0 ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{i > 0 && <span aria-hidden className="mr-1 text-fg-faint">·</span>}{part}</span>
         ))}
       </span>
@@ -886,7 +890,7 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
       <div data-release-plan={plan.name} className="grid min-w-0 gap-[10px]">
         <div data-release-group="head" className="grid min-w-0 gap-1.5">
           {!repo && !work.data ? <p className="text-[12px] text-fg-muted">Reading…</p>
-            : sealed ? <ReleasedHead fold={sealed} status={status} tag={status.last?.tag ?? sealed.text} repo={repoRoot ?? ''} title={head.title}
+            : sealed ? <ReleasedHead fold={sealed} status={status} tag={status.last?.tag ?? sealed.text} repo={repoRoot ?? ''} title={head.title} ci={relCI}
               tagged={repo?.tags?.last && repo.tags.last.name === status.last?.tag ? repo.tags.last.at : undefined} kept={keptText ? `${keptText}, being read again` : undefined} />
             : <NotesHead head={head} />}
           {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now}
@@ -1014,9 +1018,12 @@ function useReleaseBurst(ref: RefObject<HTMLElement | null>, repo: string, tag: 
  * other folded line. Unfolded (ReleasedHead) the room is the heading's own
  * width.
  */
-function ReleasedParts({ fold, tag, repo }: { fold: ReleaseFold; tag: string; repo: string }) {
+function ReleasedParts({ fold, tag, repo, ci }: { fold: ReleaseFold; tag: string; repo: string; ci?: { text: string; title: string } }) {
   const parts = fold.text.split(' · ')
   const hasCost = !!fold.cost
+  // How long the release workflow ran goes right after the cost (or the age
+  // when no cost was recorded), drawn as the cost is (owner, 2026-12-04).
+  const ciAfter = hasCost ? 2 : 1
   const costRef = useRef<HTMLSpanElement>(null)
   const ageW = useRef(0)
   const [tight, setTight] = useState(false)
@@ -1034,7 +1041,8 @@ function ReleasedParts({ fold, tag, repo }: { fold: ReleaseFold; tag: string; re
       const gap = head ? parseFloat(getComputedStyle(head).columnGap) || 0 : 0
       const lineGap = parseFloat(getComputedStyle(line).columnGap) || 0
       const avail = head ? head.clientWidth - (btn?.offsetWidth ?? 0) - gap : line.clientWidth
-      const need = (pill?.offsetWidth ?? 0) + ageW.current + cost.offsetWidth + 2 * lineGap
+      const t = line.querySelector<HTMLElement>('[data-release-ci-time]')
+      const need = (pill?.offsetWidth ?? 0) + ageW.current + cost.offsetWidth + 2 * lineGap + (t ? t.offsetWidth + lineGap : 0)
       setTight(avail > 0 && need > avail + 0.5)
     }
     measure()
@@ -1042,7 +1050,7 @@ function ReleasedParts({ fold, tag, repo }: { fold: ReleaseFold; tag: string; re
     const ro = new ResizeObserver(measure)
     ro.observe(head ?? line)
     return () => ro.disconnect()
-  }, [hasCost, fold.text])
+  }, [hasCost, fold.text, ci])
   return (
     <>
       {parts.map((part, i) => {
@@ -1050,9 +1058,16 @@ function ReleasedParts({ fold, tag, repo }: { fold: ReleaseFold; tag: string; re
         const cost = i === 2 && hasCost
         const age = i === 1
         return (
-          <span key={i} ref={cost ? costRef : undefined} data-release-fold-part data-release-fold-cost={cost ? '' : undefined} data-release-fold-age={age ? '' : undefined}
-            title={cost ? fold.cost!.title : undefined}
-            className={`whitespace-nowrap ${cost ? 'font-semibold text-fg' : 'text-fg-muted'}${age && tight ? ' hidden' : ''}`}>{i > 1 && <span aria-hidden className="mr-1 font-normal text-fg-faint">·</span>}{part}</span>
+          <Fragment key={i}>
+            <span ref={cost ? costRef : undefined} data-release-fold-part data-release-fold-cost={cost ? '' : undefined} data-release-fold-age={age ? '' : undefined}
+              title={cost ? fold.cost!.title : undefined}
+              className={`whitespace-nowrap ${cost ? 'font-semibold text-fg' : 'text-fg-muted'}${age && tight ? ' hidden' : ''}`}>{i > 1 && <span aria-hidden className="mr-1 font-normal text-fg-faint">·</span>}{part}</span>
+            {ci && i === ciAfter && (
+              <span data-release-fold-part data-release-ci-time title={ci.title} className="whitespace-nowrap font-semibold text-fg">
+                <span aria-hidden className="mr-1 font-normal text-fg-faint">·</span>{ci.text}
+              </span>
+            )}
+          </Fragment>
         )
       })}
     </>
@@ -1079,18 +1094,20 @@ function trackStep(x: StripStage, at: number | undefined, now: number): string {
  * where known. The one-time burst flies from the seal (one key with the
  * folded pill: whichever is seen first).
  */
-function ReleasedHead({ fold, status, tag, repo, title, tagged, kept }: {
+function ReleasedHead({ fold, status, tag, repo, title, tagged, kept, ci }: {
   fold: ReleaseFold; status: ReleaseStatus; tag: string; repo: string; title: string
   /** When git says the tag was made, if it is this release's. */
   tagged?: number
   /** Drawn from a kept copy being read again: the track faint, as the stepper was. */
   kept?: string
+  /** How long its release workflow ran (lib/citime runTimeLabel), after the cost; absent without a finished green run. */
+  ci?: { text: string; title: string }
 }) {
   const seal = useRef<HTMLSpanElement>(null)
   const burst = useReleaseBurst(seal, repo, tag, 'center')
   const line = useRef<HTMLParagraphElement>(null)
   const widths = useRef({ age: 0, prs: 0 })
-  // 0 all, 1 without *on N pull requests*, 2 the cost alone.
+  // 0 all, 1 without *on N pull requests*, 2 the cost (and the CI time) alone.
   const [drop, setDrop] = useState(0)
   const version = fold.out?.version ?? fold.text.split(' · ')[0]!.replace(/ released$/, '')
   const ago = fold.out?.ago ?? fold.text.split(' · ')[1] ?? ''
@@ -1098,17 +1115,18 @@ function ReleasedHead({ fold, status, tag, repo, title, tagged, kept }: {
   const prs = cost && cost.prs > 0 ? `on ${cost.prs} pull request${cost.prs === 1 ? '' : 's'}` : ''
   useLayoutEffect(() => {
     const el = line.current
-    if (!cost || !el) { setDrop(0); return }
+    if ((!cost && !ci) || !el) { setDrop(0); return }
     const measure = () => {
       const age = el.querySelector<HTMLElement>('[data-release-seal-age]')
       const on = el.querySelector<HTMLElement>('[data-release-seal-prs]')
       const c = el.querySelector<HTMLElement>('[data-release-fold-cost]')
+      const t = el.querySelector<HTMLElement>('[data-release-ci-time]')
       if (age && age.offsetWidth > 0) widths.current.age = age.offsetWidth
       if (on && on.offsetWidth > 0) widths.current.prs = on.offsetWidth
       const gap = parseFloat(getComputedStyle(el).columnGap) || 0
       const avail = el.clientWidth
       if (avail <= 0) return
-      const w = widths.current, cw = c?.offsetWidth ?? 0
+      const w = widths.current, cw = (c?.offsetWidth ?? 0) + (t ? gap + t.offsetWidth : 0)
       const all = w.age + gap + cw + (prs ? gap + w.prs : 0)
       setDrop(all <= avail + 0.5 ? 0 : w.age + gap + cw <= avail + 0.5 ? 1 : 2)
     }
@@ -1117,8 +1135,8 @@ function ReleasedHead({ fold, status, tag, repo, title, tagged, kept }: {
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [cost, prs, ago])
-  const said = [`${version} is out`, ago, cost ? `${cost.text}${prs ? ` ${prs}` : ''}` : ''].filter(Boolean).join(' · ')
+  }, [cost, prs, ago, ci])
+  const said = [`${version} is out`, ago, cost ? `${cost.text}${prs ? ` ${prs}` : ''}` : '', ci ? `CI ${ci.text}` : ''].filter(Boolean).join(' · ')
   const stages = stripStages(status, { out: true })
   const times: Partial<Record<StripStage['key'], number>> = { tag: tagged, published: status.last?.at }
   const now = Date.now()
@@ -1131,12 +1149,15 @@ function ReleasedHead({ fold, status, tag, repo, title, tagged, kept }: {
           <svg viewBox="0 0 16 16" className="size-[15px]" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.4 6.6 11.4 12.5 4.8" /></svg>
           {burst}
         </span>
-        <h3 data-release-version data-release-released title={`${title}${cost ? `\n${cost.title}` : ''}`} aria-label={said}
+        <h3 data-release-version data-release-released title={`${title}${cost ? `\n${cost.title}` : ''}${ci ? `\n${ci.title}` : ''}`} aria-label={said}
           className="m-0 min-w-0 cursor-help truncate text-[15px] font-semibold leading-[20px] tracking-[-0.01em] tabular-nums text-fg">{version} is out</h3>
         <p ref={line} data-release-seal-line aria-hidden className="m-0 flex h-[16px] min-w-0 gap-x-1 overflow-hidden whitespace-nowrap text-[12px] leading-[16px] tabular-nums text-fg-muted">
-          <span data-release-seal-age data-release-fold-age className={cost && drop >= 2 ? 'hidden' : 'shrink-0'}>{ago}{cost && <span aria-hidden className="ml-1 text-fg-faint">·</span>}</span>
+          <span data-release-seal-age data-release-fold-age className={(cost || ci) && drop >= 2 ? 'hidden' : 'shrink-0'}>{ago}{(cost || ci) && <span aria-hidden className="ml-1 text-fg-faint">·</span>}</span>
           {cost && <span data-release-fold-cost title={cost.title} className="shrink-0 font-semibold text-fg">{cost.text}</span>}
           {prs && <span data-release-seal-prs className={drop >= 1 ? 'hidden' : 'shrink-0'}>{prs}</span>}
+          {/* How long the release workflow ran, after the cost, as the cost is
+            * drawn (owner, 2026-12-04); every run on hover. */}
+          {ci && <span data-release-ci-time title={ci.title} className="shrink-0">{cost && <span aria-hidden className="mr-1 text-fg-faint">·</span>}<span className="font-semibold text-fg">{ci.text}</span></span>}
         </p>
       </div>
       <div data-release-track role="img" tabIndex={0} title={[track, kept].filter(Boolean).join('\n')} aria-label={track}

@@ -10,6 +10,7 @@
  */
 import type { BranchPR } from './branches'
 import { asSpendParts, type SpendPart } from './planShare'
+import { asRunTime, type RunTime } from './citime'
 
 export type Stage = 'draft' | 'open' | 'fix' | 'ready' | 'merged' | 'released'
 
@@ -43,6 +44,8 @@ export interface BoardCard {
   ci_ms?: number
   review?: string
   release?: string
+  /** Merged or released: how long its CI workflow ran (lib/citime); absent when the runs list has none of its runs, or from an older daemon. */
+  ci_run?: RunTime
   spend: PRSpend
   /** Its checks are from an earlier read: not re-confirmed this time. */
   stale?: boolean
@@ -77,6 +80,8 @@ export interface BoardRelease {
   parts?: SpendPart[]
   /** The listed pull requests may not reach back to the release before it. */
   partial?: boolean
+  /** How long its release workflow ran for its tag (lib/citime); absent when the runs list has none, or from an older daemon. */
+  ci_run?: RunTime
 }
 
 export interface BoardFlow {
@@ -191,9 +196,9 @@ export function asBoard(v: unknown): PRBoard | undefined {
     ships_by: o.ships_by === 'release' || o.ships_by === 'merge' ? o.ships_by : undefined,
     closed: (Array.isArray(o.closed) ? o.closed : []).filter((c) => c && typeof c === 'object' && typeof c.number === 'number')
       .map((c) => ({ number: c.number, closed_at: c.closed_at || undefined, spend: asSpend(c.spend) })),
-    cards: o.cards.filter((c) => c && typeof c === 'object' && STAGE_KEYS.has((c as BoardCard).stage)).map((c) => ({ ...c, spend: asSpend(c.spend) })),
+    cards: o.cards.filter((c) => c && typeof c === 'object' && STAGE_KEYS.has((c as BoardCard).stage)).map((c) => ({ ...c, spend: asSpend(c.spend), ci_run: asRunTime(c.ci_run) })),
     releases: (Array.isArray(o.releases) ? o.releases : []).filter((r) => r && typeof r === 'object' && typeof r.tag === 'string')
-      .map((r) => ({ ...r, prs: Array.isArray(r.prs) ? r.prs : [], cost_usd: num(r.cost_usd), sessions: num(r.sessions), parts: asSpendParts(r.parts), published_at: num(r.published_at), assets: fin(r.assets) })),
+      .map((r) => ({ ...r, prs: Array.isArray(r.prs) ? r.prs : [], cost_usd: num(r.cost_usd), sessions: num(r.sessions), parts: asSpendParts(r.parts), published_at: num(r.published_at), assets: fin(r.assets), ci_run: asRunTime(r.ci_run) })),
     flow: {
       counts, days: num(f.days) || 14, merged: num(f.merged), ttm_median_ms: f.ttm_median_ms || undefined, ttm_count: num(f.ttm_count),
       release_lag_median_ms: f.release_lag_median_ms || undefined, release_lag_count: num(f.release_lag_count),

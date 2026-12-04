@@ -120,6 +120,7 @@ import { SectionLabel, useFolded } from './Cockpit'
 import { JourneyBar, JourneyLegend, ReleaseNoteWord } from './Journey'
 import { CI_IDLE_MS, CI_RUNNING_MS, PRS_PENDING_MS, usePoll } from '@/lib/usePoll'
 import { costText, costTitle } from '@/lib/prboard'
+import { PR_WORKFLOW, runTimeLabel } from '@/lib/citime'
 import { titleIsNumber } from '@/lib/work'
 import { prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
@@ -629,6 +630,9 @@ function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum }: { r: Pip
   const said = releaseNote(r, ships)
   // What its agents cost and who is on it, when Caprock knows: a grey line.
   const cost = r.card ? costText(r.card.spend) : ''
+  // Merged, how long its CI ran beside the cost (owner, 2026-12-04): the last
+  // green ci.yml run, every run on hover; nothing without one.
+  const ciTime = r.card?.stage === 'merged' || r.card?.stage === 'released' ? runTimeLabel(r.card.ci_run, PR_WORKFLOW) : undefined
   const who = agent ? sessionTitle(agent.session) : r.card?.spend.agents.join(', ') ?? ''
   return (
     <li data-cockpit-ci-pr={r.number} data-cockpit-ci-pr-repo={r.foreign} data-stage={stageOf(r)} className="grid min-w-0 gap-1">
@@ -639,14 +643,16 @@ function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum }: { r: Pip
         {since ? <span className="num shrink-0 text-[10.5px] text-fg-faint" title={new Date(since).toLocaleString()}>{spanText(Math.max(0, now - since))}</span> : null}
       </span>
       <JourneyBar steps={steps} landing={landingOf(r.labels)?.word} />
-      {(cost || who || act || sum || auto) && (
+      {(cost || ciTime || who || act || sum || auto) && (
         <span data-cockpit-ci-pr-meta className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-fg-faint">
           {/* Its checks, counted as the folded line counts them (one function, the same read). */}
           {sum && <span data-cockpit-ci-row-checks={r.number} data-cockpit-ci-norunner={idle || undefined} className="inline-flex shrink-0"><CheckSummary s={sum} label={`#${r.number}: its checks`} beside className="shrink-0 text-[10.5px]" /></span>}
           {auto ? <AutoRerunWord a={auto} /> : idle > 0 && <AutoRerunSwitch />}
-          {(cost || who) && (
+          {(cost || ciTime || who) && (
             <span className="min-w-[4rem] flex-1 truncate" title={[r.card && cost ? costTitle(r.card.spend) : '', agent ? `${sessionTitle(agent.session)} — ${agent.word}` : ''].filter(Boolean).join('\n')}>
-              {cost && <span data-cockpit-ci-cost className="num">{cost}</span>}{cost && who ? ' · ' : ''}{who && <span data-cockpit-ci-agent>{who}</span>}
+              {cost && <span data-cockpit-ci-cost className="num">{cost}</span>}
+              {cost && ciTime ? ' · ' : ''}{ciTime && <span data-cockpit-ci-time className="num" title={ciTime.title}>{ciTime.text}</span>}
+              {(cost || ciTime) && who ? ' · ' : ''}{who && <span data-cockpit-ci-agent>{who}</span>}
             </span>
           )}
           {act}
