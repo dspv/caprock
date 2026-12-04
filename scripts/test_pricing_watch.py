@@ -305,6 +305,16 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(pw.lookup(self.rows, "anthropic/claude-opus-5-5")["id"], "claude-opus-5-5")
         self.assertIsNone(pw.lookup(self.rows, "gpt-6-sol"))
 
+    def test_openrouter_claude_ids(self):
+        # The same cases as internal/cost TestOpenRouterClaudeIDs.
+        self.assertEqual(pw.lookup(self.rows, "anthropic/claude-opus-5.5")["id"], "claude-opus-5-5")
+        self.assertEqual(pw.lookup(self.rows, "anthropic/claude-opus-5.5[1m]")["id"], "claude-opus-5-5")
+        self.assertEqual(pw.lookup(self.rows, "anthropic/claude-opus-5.5:extended")["id"], "claude-opus-5-5")
+        self.assertEqual(pw.lookup(self.rows, "~anthropic/claude-opus-5")["id"], "claude-opus-5")
+        self.assertIsNone(pw.lookup(self.rows, "anthropic/claude-opus-5.5:batch"))
+        self.assertIsNone(pw.lookup(self.rows, "claude-opus-5.5"))
+        self.assertIsNone(pw.lookup(self.rows, "openai/claude-opus-5.5"))
+
 
 def run(src_name, models, table, **kw):
     return pw.compare(table, [(source(src_name), models, "fixture", None)], "2026-11-17", **kw)

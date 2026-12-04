@@ -1245,7 +1245,13 @@ def normalize(model: str) -> str:
         m = m[:i]
     i = m.rfind("/")
     if i >= 0:
-        m = m[i + 1:]
+        vendor, m = m[:i], m[i + 1:]
+        # internal/cost claudeDots: under Anthropic's prefix, OpenRouter's
+        # "claude-haiku-5.5" is the table's "claude-haiku-5-5"; a suffix after
+        # "[" or ":" is left alone.
+        if vendor.rsplit("/", 1)[-1].lstrip("~") == "anthropic" and m.startswith("claude-"):
+            end = min([j for j in (m.find("["), m.find(":")) if j >= 0] or [len(m)])
+            m = re.sub(r"(\d)\.(?=\d)", r"\1-", m[:end]) + m[end:]
     return m
 
 
@@ -1256,8 +1262,12 @@ _SUFFIX = re.compile(r"(?:-\d{8})?(?:-v\d+(?::\d+)?)?(?:\[[^\]]*\])?(?::.*)?")
 
 def matches(m: str, row_id: str) -> bool:
     """internal/cost matchesID: the row's id, or it plus a suffix naming the
-    same model. claude-fable-5-2 is not claude-fable-5."""
-    return m.startswith(row_id) and _SUFFIX.fullmatch(m[len(row_id):]) is not None
+    same model. claude-fable-5-2 is not claude-fable-5, and OpenRouter's
+    ":batch" variant, priced differently, is not the model it names."""
+    if not m.startswith(row_id):
+        return False
+    rest = m[len(row_id):]
+    return ":batch" not in rest and _SUFFIX.fullmatch(rest) is not None
 
 
 def lookup(rows: list, model: str):

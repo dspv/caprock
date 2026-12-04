@@ -109,6 +109,60 @@ func TestObservedIDsKeepTheirRows(t *testing.T) {
 	}
 }
 
+// Claude Code on OpenRouter records Claude in OpenRouter's spelling: the
+// vendor ahead, the version dotted ("anthropic/claude-haiku-5.5", measured
+// 2026-12-04), possibly with Claude Code's "[1m]" or an OpenRouter variant
+// after a colon. Those are Anthropic's rows, priced from the table. Not
+// OpenRouter's ":batch" variant, which is billed at half (OpenRouter's model
+// list, read 2026-12-04), nor a dotted id with no Anthropic prefix.
+func TestOpenRouterClaudeIDs(t *testing.T) {
+	tb, err := Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"anthropic/claude-haiku-5.5":               "claude-haiku-5-5",
+		"anthropic/claude-haiku-5.5[1m]":           "claude-haiku-5-5",
+		"anthropic/claude-opus-5.5":                "claude-opus-5-5",
+		"anthropic/claude-opus-5.5:extended":       "claude-opus-5-5",
+		"Anthropic/Claude-Sonnet-5.5[1m]":          "claude-sonnet-5-5",
+		"anthropic/claude-sonnet-5":                "claude-sonnet-5",
+		"anthropic/claude-fable-5.2":               "claude-fable-5-2",
+		"anthropic/claude-fable-5.1":               "claude-fable-5-1",
+		"anthropic/claude-opus-4.8":                "claude-opus-4-8",
+		"anthropic/claude-haiku-4.5":               "claude-haiku-4-5",
+		"anthropic/claude-3.5-haiku":               "claude-3-5-haiku",
+		"anthropic/claude-sonnet-4.5-20250929":     "claude-sonnet-4-5",
+		"~anthropic/claude-opus-5":                 "claude-opus-5",
+		"anthropic/~anthropic/claude-opus-5.5[1m]": "claude-opus-5-5",
+	} {
+		row, ok := tb.Lookup(id)
+		if !ok || row.ID != want {
+			t.Errorf("Lookup(%q) = %q,%v; want %q", id, row.ID, ok, want)
+		}
+	}
+	for _, id := range []string{
+		"anthropic/claude-haiku-5.5:batch", // half price on OpenRouter
+		"anthropic/claude-opus-5.5[1m]:batch",
+		"claude-haiku-5.5",              // no vendor: not rewritten
+		"openai/claude-haiku-5.5",       // another vendor's id
+		"anthropic/claude-haiku-latest", // an alias, not a model
+		"deepseek/deepseek-v4.1-flash",  // no row: unpriced, never a guess
+	} {
+		if row, ok := tb.Lookup(id); ok {
+			t.Errorf("Lookup(%q) matched %q", id, row.ID)
+		}
+	}
+	// The same price as Anthropic's own id, turn for turn.
+	d := event.TokenDelta{In: 2, CacheWrite: 17_856, Out: 4}
+	at := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a, okA := tb.PriceAt("anthropic/claude-haiku-5.5", d, at)
+	b, okB := tb.PriceAt("claude-haiku-5-5", d, at)
+	if !okA || !okB || a != b {
+		t.Errorf("OpenRouter's id priced $%v (%v), Anthropic's $%v (%v)", a, okA, b, okB)
+	}
+}
+
 // withNow sets the clock a lookup without a timestamp reads.
 func withNow(t *testing.T, at time.Time) {
 	t.Helper()

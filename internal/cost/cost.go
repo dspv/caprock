@@ -269,7 +269,9 @@ func (t *Table) LookupAt(model string, at time.Time) (Model, bool) {
 //   - a Bedrock version alone, "-vN" or "-vN:N";
 //   - a bracket, "[1m]", which Claude Code's launchers append for a 1M
 //     context ("kimi-k3[1m]", "deepseek-flash[1m]");
-//   - a ":" and anything after it: Bedrock's ":0", an OpenRouter tag.
+//   - a ":" and anything after it: Bedrock's ":0", an OpenRouter tag — but
+//     not OpenRouter's ":batch", which is priced differently (since
+//     2026-12-04.1).
 //
 // (Vertex's "@20251101" never reaches here: normalizeModel cuts it off.)
 // Anything else is a different model. A bare prefix match priced
@@ -281,7 +283,14 @@ func matchesID(m, id string) bool {
 	if !strings.HasPrefix(m, id) {
 		return false
 	}
-	return modelSuffix.MatchString(m[len(id):])
+	rest := m[len(id):]
+	if strings.Contains(rest, ":batch") {
+		// OpenRouter's batch variant (anthropic/claude-haiku-5.5:batch) is
+		// half the price of the model it names (OpenRouter's model list, read
+		// 2026-12-04): the same row would double it, so it is left unpriced.
+		return false
+	}
+	return modelSuffix.MatchString(rest)
 }
 
 // modelSuffix is what may follow a row's id in an id it matches; see matchesID.
@@ -337,10 +346,42 @@ func normalizeModel(model string) string {
 	// what the owner's own database looked like: four spellings of MiniMax,
 	// 38 turns nobody could cost.
 	if i := strings.LastIndex(m, "/"); i >= 0 {
+		vendor := m[:i]
 		m = m[i+1:]
+		// OpenRouter spells Claude's versions with a dot: Claude Code on
+		// OpenRouter records "anthropic/claude-haiku-5.5" for the model
+		// Anthropic calls "claude-haiku-5-5" (measured 2026-12-04, Claude Code
+		// 2.1.336; OpenRouter's model list spells every Claude id that way).
+		// Under Anthropic's own vendor prefix, a dot between two digits of a
+		// claude- id is that hyphen; the suffix after a bracket or a colon is
+		// left alone. A dotted claude- id with no vendor is not touched: no
+		// route records one, and the matcher must not guess.
+		vendor = strings.TrimPrefix(vendor[strings.LastIndex(vendor, "/")+1:], "~")
+		if vendor == "anthropic" && strings.HasPrefix(m, "claude-") {
+			m = claudeDots(m)
+		}
 	}
 	return m
 }
+
+// claudeDots turns OpenRouter's "claude-opus-4.8[1m]" into Anthropic's
+// "claude-opus-4-8[1m]": each dot between two digits, before any "[" or ":",
+// becomes a hyphen.
+func claudeDots(m string) string {
+	end := len(m)
+	if i := strings.IndexAny(m, "[:"); i >= 0 {
+		end = i
+	}
+	b := []byte(m[:end])
+	for i := 1; i+1 < len(b); i++ {
+		if b[i] == '.' && isDigit(b[i-1]) && isDigit(b[i+1]) {
+			b[i] = '-'
+		}
+	}
+	return string(b) + m[end:]
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 const perMTok = 1_000_000
 
