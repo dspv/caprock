@@ -4817,8 +4817,10 @@ head_sha, state, runs[], runner_ms, by_os[], cost?, at, error?}`, `state` one of
 `running | fail | no_runner | pass | none` (`no_runner`: no run failed but
 for jobs GitHub never gave a machine, below). Each run `{id, name, event?, status,
 conclusion?, attempt?, html_url?, created_at?, updated_at?, started_at?,
-head_branch?, head_sha?, workflow_id?, jobs[], cost?, auto_rerun?}` (`started_at` is GitHub's
-`run_started_at`; `head_branch` is the tag for a tag push or a release); each
+head_branch?, head_sha?, workflow_id?, path?, jobs[], cost?, auto_rerun?}` (`started_at` is GitHub's
+`run_started_at`; `head_branch` is the tag for a tag push or a release;
+`path` the workflow's file, *.github/workflows/ci.yml*, from the same
+answer, 2026-12-04); each
 job `{id, run_id, name, status, conclusion?, started_at?, completed_at?,
 duration_ms?, labels[], os?, runner_name?, runner_group_name?, html_url?,
 steps[], no_runner?, cost?}`; each step
@@ -4951,7 +4953,7 @@ over the 14 local calendar days ending today:
 - **Board** (2026-10-14) — `board` `{cards[], releases[], flow,
   default_branch?, ships_by?, closed[]}`, the tab's Board view (`internal/api/prboard.go`). Each
   `BoardCard` `{number, stage, stage_at?, ci?, why?, failed[]?, os[]?, ci_ms?, review?, release?,
-  spend, stale?}` is a pull request of `prs` (its title, `author`, `author_avatar`
+  ci_run?, spend, stale?}` is a pull request of `prs` (its title, `author`, `author_avatar`
   and link are that entry's; `ci` is `running | fail | no_runner | pass |
   none`, and `no_runner` keeps it `open`, never `fix`); closed unmerged ones and merges before the 14
   days are left out. `stage` is `draft`, `open` (checks running, or not
@@ -4988,8 +4990,21 @@ over the 14 local calendar days ending today:
   newest first. `spend` is `store.PRSpend` (§ Pull request spend). Each
   `BoardRelease` is a `RepoRelease` plus `prs[]` (the listed merges it
   shipped), `cost_usd`, `sessions`, `parts?` (its pull requests' parts
-  summed, § Plan figures) and `partial` (the list may not reach
-  back to the release before it), newest first, at most 6. `flow`
+  summed, § Plan figures), `partial` (the list may not reach
+  back to the release before it) and `ci_run?`, newest first, at most 6.
+  `ci_run` (2026-12-04, `internal/api/prcitime.go`; on `merged` and
+  `released` cards and on releases) is how long a workflow ran for it,
+  read from the runs list above (`github.RepoRuns`) with no further GitHub
+  read: `{ms?, runs[]}`, each run `{id, attempt?, event?, status,
+  conclusion?, started_at?, ms?, url?}`, newest first. A card's runs are the
+  `ci.yml` workflow's (the run's `path`) on its head commit, and on its head
+  branch (not its base) created between its opening and its merge; a
+  release's are the `release.yml` workflow's whose `head_branch` is its tag.
+  A run's `ms` is `updated_at - started_at` once `completed` with both
+  stamps, absent otherwise; the top `ms` is the newest such run whose
+  conclusion is `success`, absent when none is. The list holds each run's
+  latest attempt only (`attempt` above 1: it was re-run); earlier attempts'
+  times are not read. Absent when the list has none of its runs. `flow`
   `{counts{stage}, days, merged, ttm_median_ms?, ttm_count,
   release_lag_median_ms?, release_lag_count, release_gap_median_ms?,
   release_gap_count, ci_median_ms?, cost_usd, series}`; `cost_usd` sums

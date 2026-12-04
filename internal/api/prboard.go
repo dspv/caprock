@@ -121,6 +121,9 @@ type BoardCard struct {
 	Review string `json:"review,omitempty"`
 	// Release is the tag it shipped in (released only).
 	Release string `json:"release,omitempty"`
+	// CIRun is how long the CI workflow ran for it, merged or released only,
+	// from the runs list (prcitime.go); absent when the list has none of its runs.
+	CIRun *RunTime `json:"ci_run,omitempty"`
 	// Spend is the agent work Caprock recorded for it (store.SpendByPR).
 	Spend store.PRSpend `json:"spend"`
 	// Stale says its checks are from an earlier read: this composition could
@@ -166,6 +169,9 @@ type BoardRelease struct {
 	// Partial says the listed pull requests may not reach back to the
 	// release before it, so some of its merges may be missing.
 	Partial bool `json:"partial,omitempty"`
+	// CIRun is how long the release workflow ran for its tag, from the runs
+	// list (prcitime.go); absent when the list has none of its runs.
+	CIRun *RunTime `json:"ci_run,omitempty"`
 }
 
 // BoardFlow is the strip above the board.
@@ -279,6 +285,7 @@ func buildBoard(in boardInput) PRBoard {
 				continue
 			}
 			c.Stage, c.StageAt = StageMerged, p.MergedAt
+			c.CIRun = prRunTime(p, in.runs)
 			if rel != nil {
 				c.Stage, c.StageAt, c.Release = StageReleased, rel.PublishedAt, rel.Tag
 				lags = append(lags, rel.PublishedAt-p.MergedAt)
@@ -333,6 +340,7 @@ func buildBoard(in boardInput) PRBoard {
 			prev = rels[i-1].PublishedAt
 		}
 		b.Partial = !in.listedAll && (prev == 0 || prev < oldestListed)
+		b.CIRun = releaseRunTime(b.Tag, in.runs)
 		out.Releases = append(out.Releases, *b)
 	}
 
