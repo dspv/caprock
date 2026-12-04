@@ -79,6 +79,20 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-04 — unreleased: Claude Code on OpenRouter (ADR-124)
+
+OpenRouter joins DeepSeek and Kimi as a provider on the user's own key
+(`dev.caprock.openrouter`): Settings → Subscriptions block, a limit-strip and
+automatic continue-on target, New chat, the secret share. Claude Code starts
+on Claude (Opus 5.5 with no model named, measured with a real key on
+2026-12-04); other models come from `/model` through Claude Code's gateway
+discovery, with no Caprock-side list. OpenRouter's dotted Claude ids are
+priced from the Claude rows (table `2026-12-04.1`, `:batch` excluded); other
+models stay unpriced and are counted in the seven-day line (*+ N unpriced
+turns*). The status line hides Claude Code's own cost guess off Claude and
+on OpenRouter. Not done: OpenRouter's billed figure for unpriced turns
+(OQ-38), the key for Codex or OpenCode, the key's limit and spend.
+
 ### 2026-12-04 — 0.215.0: a plan limits bar that shows the part of a segment
 
 A minor release. The plan limits bar fills its last segment to its share:

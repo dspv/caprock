@@ -2,8 +2,8 @@
  * The limit strip (ADR-090, V1): one quiet line under the terminal of a
  * Claude Code session Caprock started that stopped at its plan's usage
  * limit. It says which window and when it reopens, then offers each place
- * the session can go on — another Claude sign-in, DeepSeek or Kimi on the
- * user's key, Codex — as a small chip with its character, and Wait, which
+ * the session can go on — another Claude sign-in, DeepSeek, Kimi or
+ * OpenRouter on the user's key, Codex — as a small chip with its character, and Wait, which
  * only hides the strip for this limit. A click continues it there; the tab
  * follows the new session (AppShell, lib/continueOn's announceContinued).
  *
@@ -118,7 +118,7 @@ function StripBody({ session, onWait }: { session: SessionSummary; onWait: () =>
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {subs.data && choices.length === 0 && (
           <button type="button" onClick={() => openSettingsAt('subscriptions')} className="text-fg-faint underline-offset-2 hover:text-fg hover:underline">
-            Add DeepSeek or Kimi key
+            Add an API key
           </button>
         )}
         {quiet && choices.length > 0 && (

@@ -1,0 +1,6 @@
+-- callers: store.SpendBySubscription
+SELECT COALESCE(s.agent, 'claude'), s.subscription, COUNT(DISTINCT e.sid), COALESCE(SUM(e.cost_usd), 0), COALESCE(SUM(CASE WHEN e.cost_usd IS NULL AND COALESCE(e.tokens_in,0)+COALESCE(e.tokens_out,0)+COALESCE(e.cache_read,0)+COALESCE(e.cache_write,0) > 0 THEN 1 ELSE 0 END), 0) FROM events e JOIN sessions s ON s.sid = e.sid WHERE e.kind = 'turn.assistant' AND e.ts >= ? AND e.internal = 0 AND COALESCE(s.agent, 'claude') IN ('claude', 'codex') GROUP BY 1, 2
+    SEARCH e USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    USE TEMP B-TREE FOR GROUP BY
+    USE TEMP B-TREE FOR count(DISTINCT)

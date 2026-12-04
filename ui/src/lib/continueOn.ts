@@ -84,10 +84,18 @@ export function ownTarget(s: Pick<Session, 'subscription'>): string {
   return s.subscription || 'default'
 }
 
+/** Each provider's chip: DeepSeek's whale, Kimi in the wizard's hat, and
+ *  OpenRouter (Claude by default, ADR-124) in the propeller cap. */
+const PROVIDER_CHOICES: Record<'deepseek' | 'kimi' | 'openrouter', ContinueChoice> = {
+  deepseek: { target: 'deepseek', label: 'DeepSeek', who: 'deepseek', summary: false },
+  kimi: { target: 'kimi', label: 'Kimi', who: 'lead', face: 'wizard', summary: false },
+  openrouter: { target: 'openrouter', label: 'OpenRouter', who: 'lead', face: 'propeller', summary: false },
+}
+
 /**
  * Where a session can go on now, in the strip's order: other Claude Code
- * sign-ins, DeepSeek and Kimi (listed only while their keys are set), then
- * Codex when it is installed and signed in. Never the one it is on.
+ * sign-ins, DeepSeek, Kimi and OpenRouter (listed only while their keys are
+ * set), then Codex when it is installed and signed in. Never the one it is on.
  */
 export function continueChoices(current: string, subs: SubscriptionsResponse | undefined): ContinueChoice[] {
   if (!subs) return []
@@ -98,11 +106,9 @@ export function continueChoices(current: string, subs: SubscriptionsResponse | u
     if (!usable(s) || s.provider) continue
     out.push({ target: s.id, label: `Claude · ${s.label}`, who: 'lead', face: 'cap', summary: false })
   }
-  for (const p of ['deepseek', 'kimi'] as const) {
+  for (const p of ['deepseek', 'kimi', 'openrouter'] as const) {
     const s = claude?.subscriptions.find((x) => x.provider === p || x.id === p)
-    if (s && usable(s)) out.push(p === 'deepseek'
-      ? { target: 'deepseek', label: 'DeepSeek', who: 'deepseek', summary: false }
-      : { target: 'kimi', label: 'Kimi', who: 'lead', face: 'wizard', summary: false })
+    if (s && usable(s)) out.push(PROVIDER_CHOICES[p])
   }
   const codex = subs.agents.find((g) => g.agent === 'codex')
   if (codex?.installed) {
@@ -128,6 +134,7 @@ export function fallbackRows(saved: readonly string[], available: readonly Conti
 export function targetName(target: string, subs?: SubscriptionsResponse): string {
   if (target === 'deepseek') return 'DeepSeek'
   if (target === 'kimi') return 'Kimi'
+  if (target === 'openrouter') return 'OpenRouter'
   if (target === 'codex') return 'Codex'
   if (target === 'default') return 'Claude'
   for (const g of subs?.agents ?? []) {

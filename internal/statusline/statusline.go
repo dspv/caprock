@@ -223,6 +223,28 @@ const (
 // the line gets tight is not a badge.
 const brandMark = "\x1b[33m⛰\x1b[0m"
 
+// claudeCodeKnowsCost reports whether Claude Code's own cost figure can be
+// shown: the session is on a Claude model, which Claude Code prices from its
+// own list, and not on OpenRouter, where /model can switch the same session
+// to any model (ADR-124). For a model it does not know Claude Code still
+// prints a figure — measured 2026-12-04 on OpenRouter: $0.0467 for a turn of
+// deepseek-v4.1-flash that OpenRouter's list price ($0.05 in, $0.48 out per
+// 1M) puts under $0.001, with "costBasis": "unknown" —
+// and a guess is not shown (rule 6). Caprock's own price of the session, from
+// its table, is on the dashboard either way.
+// Claude Code always sends model.id; an input without one says nothing either
+// way and keeps the figure, as before.
+func claudeCodeKnowsCost(in input, baseURL string) bool {
+	if strings.Contains(strings.ToLower(baseURL), "openrouter.ai") {
+		return false
+	}
+	if in.Model == nil || strings.TrimSpace(in.Model.ID) == "" {
+		return true
+	}
+	id := strings.ToLower(strings.TrimSpace(in.Model.ID))
+	return strings.HasPrefix(strings.TrimPrefix(id, "anthropic/"), "claude-")
+}
+
 // render builds the one-line status at the default width.
 func render(in input) string { return renderWidth(in, nil, 0) }
 
@@ -245,7 +267,7 @@ func renderWidth(in input, st *stats, width int) string {
 	if in.ContextWindow != nil {
 		add(rankEssential, fmt.Sprintf("ctx %.0f%%", in.ContextWindow.UsedPercentage))
 	}
-	if in.Cost != nil && in.Cost.TotalCostUSD > 0 {
+	if in.Cost != nil && in.Cost.TotalCostUSD > 0 && claudeCodeKnowsCost(in, os.Getenv("ANTHROPIC_BASE_URL")) {
 		add(rankEssential, fmtUSD(in.Cost.TotalCostUSD))
 	}
 	// The daemon-supplied counters. Each is emitted only once it has something

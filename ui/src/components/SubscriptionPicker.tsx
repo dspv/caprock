@@ -185,6 +185,13 @@ export function SubscriptionPicker({
  * Under the picker: the chosen subscription is near a window's line, or not
  * signed in. `onUse` picks another for this session only.
  */
+/** Where a provider's session sends its work, said before it goes (rule 4). */
+const PROVIDER_NOTES: Record<NonNullable<Subscription['provider']>, string> = {
+  deepseek: 'Claude Code runs on DeepSeek Flash, whatever Model says: this session sends its prompts, files and tool output to api.deepseek.com, billed to your DeepSeek key. Caprock sends nothing.',
+  kimi: 'Claude Code runs on Kimi, whatever Model says: this session sends its prompts, files and tool output to api.moonshot.ai, billed to your Kimi key. Caprock sends nothing.',
+  openrouter: 'Claude Code starts on Claude through OpenRouter; /model picks another model there: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
+}
+
 export function SubscriptionNote({
   list,
   value,
@@ -201,7 +208,7 @@ export function SubscriptionNote({
     // Rule 4: say where the work goes before it goes there.
     return (
       <p role="note" className="text-[12px] leading-snug text-fg-muted">
-        Claude Code runs on DeepSeek Flash, whatever Model says: this session sends its prompts, files and tool output to api.deepseek.com, billed to your DeepSeek key. Caprock sends nothing.
+        {PROVIDER_NOTES[chosen.provider]}
       </p>
     )
   }

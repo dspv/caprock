@@ -56,6 +56,14 @@ func TestSpendBySubscription(t *testing.T) {
 	add("c", "codex", "cd34", "k4", 3, now)
 	add("old", "claude", "ab12", "k5", 100, now.Add(-30*24*time.Hour))
 	add("g", "gemini", "", "k6", 9, now)
+	// On OpenRouter, a turn on a model the table has no row for: tokens, no
+	// cost. Counted as unpriced, never as $0; a turn with no tokens is neither.
+	add("o", "claude", "openrouter", "k7", 0.25, now)
+	for key, tok := range map[string]*event.TokenDelta{"k8": {In: 10, Out: 2}, "k9": {CacheRead: 5}, "k10": {}} {
+		if _, err := InsertEvent(ctx, s.db, &event.Event{SessionID: "o", Source: event.SourceTranscript, Kind: event.KindTurnAssistant, Key: key, Ts: now, Tokens: tok}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	rows, err := SpendBySubscription(ctx, s.db, now.Add(-7*24*time.Hour).UnixMilli())
 	if err != nil {
@@ -65,8 +73,14 @@ func TestSpendBySubscription(t *testing.T) {
 	for _, r := range rows {
 		got[r.Agent+"|"+r.Subscription] = r
 	}
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("rows = %+v", rows)
+	}
+	if r := got["claude|openrouter"]; r.Sessions != 1 || r.CostUSD != 0.25 || r.Unpriced != 2 {
+		t.Fatalf("claude|openrouter = %+v", r)
+	}
+	if r := got["claude|ab12"]; r.Unpriced != 0 {
+		t.Fatalf("claude|ab12 unpriced = %d", r.Unpriced)
 	}
 	if r := got["claude|ab12"]; r.Sessions != 1 || r.CostUSD != 2.5 {
 		t.Fatalf("claude|ab12 = %+v", r)

@@ -25,6 +25,7 @@ describe('tagText', () => {
   it('names an added sign-in, DeepSeek after its key is gone, and a removed one', () => {
     expect(tagText([OWN, ZEN], 'zen', 'claude')?.label).toBe('Zen')
     expect(tagText([OWN], 'deepseek', 'claude')?.label).toBe('DeepSeek')
+    expect(tagText([OWN], 'openrouter', 'claude')).toEqual({ label: 'OpenRouter', title: 'Ran on OpenRouter, on your OpenRouter key' })
     expect(tagText([OWN], 'gone', 'claude')?.label).toBe('removed subscription')
   })
 })

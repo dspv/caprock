@@ -214,7 +214,7 @@ func retryOf(req SpawnRequest, cwd string) *SpawnRequest {
 	r.Cwd = cwd
 	r.Create = false
 	r.Worktree, r.WorktreeBase, r.WorktreePull, r.WorktreePR = "", "", false, 0
-	r.NativeResume, r.GeminiKey, r.DeepSeekKey, r.KimiKey, r.ConfigDir = "", "", "", "", ""
+	r.NativeResume, r.GeminiKey, r.DeepSeekKey, r.KimiKey, r.OpenRouterKey, r.ConfigDir = "", "", "", "", "", ""
 	return &r
 }
 

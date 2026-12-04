@@ -78,9 +78,14 @@ const DeepSeekID = "deepseek"
 // it cannot collide with a subscription id either.
 const KimiID = "kimi"
 
+// OpenRouterID names Claude Code on OpenRouter: the same as DeepSeekID, on
+// OpenRouter's Anthropic-compatible API with the user's OpenRouter key
+// (ADR-124). Not hex, so it cannot collide with a subscription id either.
+const OpenRouterID = "openrouter"
+
 // IsProvider reports whether id is one of the entries that are an API key
-// rather than a sign-in (DeepSeekID, KimiID).
-func IsProvider(id string) bool { return id == DeepSeekID || id == KimiID }
+// rather than a sign-in (DeepSeekID, KimiID, OpenRouterID).
+func IsProvider(id string) bool { return id == DeepSeekID || id == KimiID || id == OpenRouterID }
 
 // MaxLabel bounds a label.
 const MaxLabel = 40

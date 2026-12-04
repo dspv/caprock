@@ -14,9 +14,10 @@ import (
 // token is kept (ADR-024 amendment): the macOS login keychain, or a 0600 file
 // in the data directory. Never config.json, the database or a log.
 var (
-	deepSeekSecret = secret.Item{Service: "dev.caprock.deepseek", Label: "Caprock DeepSeek API key", File: "deepseek-api-key", Noun: "key"}
-	kimiSecret     = secret.Item{Service: "dev.caprock.kimi", Label: "Caprock Kimi API key", File: "kimi-api-key", Noun: "key"}
-	telegramSecret = secret.Item{Service: "dev.caprock.telegram", Label: "Caprock Telegram bot token", File: "telegram-bot-token", Noun: "token"}
+	deepSeekSecret   = secret.Item{Service: "dev.caprock.deepseek", Label: "Caprock DeepSeek API key", File: "deepseek-api-key", Noun: "key"}
+	kimiSecret       = secret.Item{Service: "dev.caprock.kimi", Label: "Caprock Kimi API key", File: "kimi-api-key", Noun: "key"}
+	openRouterSecret = secret.Item{Service: "dev.caprock.openrouter", Label: "Caprock OpenRouter API key", File: "openrouter-api-key", Noun: "key"}
+	telegramSecret   = secret.Item{Service: "dev.caprock.telegram", Label: "Caprock Telegram bot token", File: "telegram-bot-token", Noun: "token"}
 )
 
 // secretStores builds each item's store once.
@@ -105,8 +106,10 @@ func (d *Daemon) loadSecrets(ctx context.Context) {
 	cfg.DeepSeekAPIKey = read(deepSeekSecret, cfg.DeepSeekKeyStored, cfg.DeepSeekAPIKey)
 	cfg.ReportBotToken = read(telegramSecret, cfg.ReportBotStored, cfg.ReportBotToken)
 	cfg.KimiAPIKey = read(kimiSecret, cfg.KimiKeyStored, cfg.KimiAPIKey)
+	cfg.OpenRouterAPIKey = read(openRouterSecret, cfg.OpenRouterKeyStored, cfg.OpenRouterAPIKey)
 	d.cfgMu.Lock()
 	d.opt.Config.KimiAPIKey = cfg.KimiAPIKey
+	d.opt.Config.OpenRouterAPIKey = cfg.OpenRouterAPIKey
 	d.opt.Config.LegacyDeepSeekAPIKey, d.opt.Config.DeepSeekAPIKey, d.opt.Config.DeepSeekKeyStored = cfg.LegacyDeepSeekAPIKey, cfg.DeepSeekAPIKey, cfg.DeepSeekKeyStored
 	d.opt.Config.LegacyReportBotToken, d.opt.Config.ReportBotToken, d.opt.Config.ReportBotStored = cfg.LegacyReportBotToken, cfg.ReportBotToken, cfg.ReportBotStored
 	d.cfgMu.Unlock()
@@ -130,6 +133,8 @@ func applySecret(c *config.Config, item secret.Item, v string) {
 		c.DeepSeekAPIKey, c.DeepSeekKeyStored, c.LegacyDeepSeekAPIKey = v, v != "", ""
 	case kimiSecret.Service:
 		c.KimiAPIKey, c.KimiKeyStored = v, v != ""
+	case openRouterSecret.Service:
+		c.OpenRouterAPIKey, c.OpenRouterKeyStored = v, v != ""
 	case telegramSecret.Service:
 		c.ReportBotToken, c.ReportBotStored, c.LegacyReportBotToken = v, v != "", ""
 	}
@@ -148,6 +153,12 @@ func (d *Daemon) deepSeekKey(ctx context.Context) (string, error) {
 func (d *Daemon) kimiKey(ctx context.Context) (string, error) {
 	cfg := d.config()
 	return d.providerKey(ctx, kimiSecret, "Kimi", cfg.KimiKeyStored, cfg.KimiAPIKey)
+}
+
+// openRouterKey is deepSeekKey for the OpenRouter key.
+func (d *Daemon) openRouterKey(ctx context.Context) (string, error) {
+	cfg := d.config()
+	return d.providerKey(ctx, openRouterSecret, "OpenRouter", cfg.OpenRouterKeyStored, cfg.OpenRouterAPIKey)
 }
 
 func (d *Daemon) providerKey(ctx context.Context, item secret.Item, name string, stored bool, mem string) (string, error) {

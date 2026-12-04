@@ -41,7 +41,7 @@ type SecretShare interface {
 
 // SecretItem is one credential Send secrets offers. Never a value.
 type SecretItem struct {
-	// Name is how the wire names it: github, deepseek, kimi.
+	// Name is how the wire names it: github, deepseek, kimi, openrouter.
 	Name string `json:"name"`
 	// Label is how a person calls it: "GitHub token".
 	Label string `json:"label"`
@@ -126,7 +126,7 @@ func (s *Server) handleSendSecrets(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Names []string `json:"names"`
 	}
-	if !decodeLimited(w, r, 4<<10, &body, `{"names": ["github", "deepseek", "kimi"]}`) {
+	if !decodeLimited(w, r, 4<<10, &body, `{"names": ["github", "deepseek", "kimi", "openrouter"]}`) {
 		return
 	}
 	var names []string

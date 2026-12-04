@@ -208,6 +208,40 @@ describe('DeepSeek', () => {
     await waitFor(() => expect(m.save).toHaveBeenCalledWith({ kimi_api_key: 'sk-kimi-0000' }))
   })
 
+  // OpenRouter (owner, 2026-12-04, translated: "developers sometimes want to
+  // use other models too"): the same block, starting on Claude.
+  it('saves an OpenRouter key write-only and says Claude is the start and /model the rest', async () => {
+    m.save.mockClear()
+    m.settings.mockResolvedValue({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, openrouter_key_set: false })
+    m.list.mockResolvedValue(response([sub({})]))
+    render(<SubscriptionsSetting />)
+    const input = await screen.findByLabelText('OpenRouter API key')
+    expect(input).toHaveAttribute('type', 'password')
+    const block = screen.getByLabelText('OpenRouter')
+    expect(within(block).getAllByText(/openrouter\.ai/).length).toBeGreaterThan(0)
+    expect(block).toHaveTextContent(/starts on Claude/)
+    expect(block).toHaveTextContent(/Models other than Claude may fail on tools/)
+    expect(block).not.toHaveTextContent(/subscription key|BYOK|bring your own/i)
+    fireEvent.change(input, { target: { value: 'sk-or-0000' } })
+    fireEvent.click(within(block).getByRole('button', { name: 'Save key' }))
+    await waitFor(() => expect(m.save).toHaveBeenCalledWith({ openrouter_api_key: 'sk-or-0000' }))
+  })
+
+  it('counts the turns it could not price instead of hiding them in the week', async () => {
+    const or = sub({ id: 'openrouter', label: 'OpenRouter', default: false, dir: '', login_command: '', provider: 'openrouter', account: 'your OpenRouter API key', plan: { kind: 'metered', label: 'OpenRouter API' }, sessions_7d: 2, cost_7d_usd: 0.5, unpriced_turns_7d: 3 })
+    m.settings.mockResolvedValue({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, openrouter_key_set: true, openrouter_key_hint: 'sk-or-…0000' })
+    m.list.mockResolvedValue(response([sub({}), or]))
+    render(<SubscriptionsSetting />)
+    expect(await screen.findByText(/\+ 3 unpriced turns/)).toBeInTheDocument()
+  })
+
+  it('says in the launcher that an OpenRouter session goes to openrouter.ai', () => {
+    const or = sub({ id: 'openrouter', label: 'OpenRouter', default: false, dir: '', login_command: '', provider: 'openrouter' })
+    render(<SubscriptionNote list={[sub({}), or]} value="openrouter" onUse={() => {}} />)
+    expect(screen.getByRole('note')).toHaveTextContent(/openrouter\.ai/)
+    expect(screen.getByRole('note')).not.toHaveTextContent(/deepseek/i)
+  })
+
   it('is not a sign-in: no row, no Make default or Remove, and not counted toward the free number', async () => {
     m.list.mockResolvedValue(response([sub({}), sub({ id: 'a1', label: 'Work', default: false }), deepseek]))
     render(<SubscriptionsSetting />)

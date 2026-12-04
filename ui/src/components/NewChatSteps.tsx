@@ -2,7 +2,7 @@
  * New chat in three steps (ADR-091; owner approved the mockup 2026-11-05):
  *
  * 1. **Who works** — Claude on the user's subscription, another Claude
- *    sign-in, DeepSeek or Kimi on the user's key (only while it is set),
+ *    sign-in, DeepSeek, Kimi or OpenRouter on the user's key (only while it is set),
  *    Codex on a ChatGPT sign-in, then any other agent here (lib/newChat
  *    whoOptions). A sign-in's row says how much is left of its tightest
  *    current window ("62% of 5-hour left"), for the user's choice: nothing

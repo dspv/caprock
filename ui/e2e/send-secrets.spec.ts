@@ -44,6 +44,7 @@ test('Keys go to a linked computer on Send only, by name', async ({ app, page })
       { name: 'github', label: 'GitHub token', set: false, note: 'GitHub is connected through the GitHub CLI\'s sign-in here, which Caprock does not hold' },
       { name: 'deepseek', label: 'DeepSeek key', set: true },
       { name: 'kimi', label: 'Kimi key', set: true },
+      { name: 'openrouter', label: 'OpenRouter key', set: false },
     ],
   })))
   await page.route(new RegExp(`/v1/machines/${WIN}/secrets$`), (r) => {
@@ -83,6 +84,8 @@ test('Keys go to a linked computer on Send only, by name', async ({ app, page })
   const ds = card.getByRole('checkbox', { name: /DeepSeek key/ })
   const kimi = card.getByRole('checkbox', { name: /Kimi key/ })
   await expect(ds).not.toBeChecked()
+  // A key not kept here is listed, and cannot be ticked.
+  await expect(card.getByRole('checkbox', { name: /OpenRouter key/ })).toBeDisabled()
   await expect(card.getByRole('button', { name: 'Send' })).toBeDisabled()
   expect(sent).toEqual([])
 

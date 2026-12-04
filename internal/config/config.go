@@ -225,13 +225,19 @@ type Config struct {
 	// sign-ins (internal/agents/provider.go).
 	KimiAPIKey    string `json:"-"`
 	KimiKeyStored bool   `json:"kimi_key_stored,omitempty"`
+	// OpenRouterAPIKey is the user's OpenRouter key, kept exactly as the
+	// DeepSeek and Kimi keys are (never in this file; OpenRouterKeyStored
+	// records that the secret store holds one). Set, it offers "OpenRouter"
+	// beside the Claude Code sign-ins (internal/agents/provider.go, ADR-124).
+	OpenRouterAPIKey    string `json:"-"`
+	OpenRouterKeyStored bool   `json:"openrouter_key_stored,omitempty"`
 	// LimitAction is what Caprock does when a Claude Code session it started
 	// hits its plan's usage limit (ADR-090): "ask" (the default; the session
 	// shows the limit and the choices), "auto" (continue it on the first of
 	// LimitFallbacks that is available), or "wait" (leave it until the
 	// window resets). LimitFallbacks is the order "auto" tries, as
 	// subscription ids ("default", an added sign-in's id, "deepseek",
-	// "kimi", "codex"); one that is not available is skipped.
+	// "kimi", "openrouter", "codex"); one that is not available is skipped.
 	// LimitReturnAfterReset continues an automatically moved session back on
 	// the sign-in it left once that sign-in's window has reset.
 	LimitAction           string   `json:"limit_action,omitempty"`

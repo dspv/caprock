@@ -37,7 +37,10 @@ import type { BackgroundCounts } from './cockpit'
 import { tokShort } from './compact'
 import { fmtUSD } from './format'
 import type { PlanRow } from './planRows'
-import { DEEPSEEK_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
+import { DEEPSEEK_ID, KIMI_ID, OPENROUTER_ID, fullest, hasSubscriptions, leftPct } from './subscriptions'
+
+/** The providers on the user's own key, by subscription id. */
+const PROVIDER_NAMES: Record<string, string> = { [DEEPSEEK_ID]: 'DeepSeek', [KIMI_ID]: 'Kimi', [OPENROUTER_ID]: 'OpenRouter' }
 
 /** What a subscription is called beside a session, and its tooltip. */
 export interface TagText {
@@ -62,9 +65,10 @@ export function tagText(all: readonly Subscription[], id: string, agent: string)
     return { label: own.label, title: `Ran on your own sign-in${own.account ? `, ${own.account}` : ''}` }
   }
   const s = all.find((x) => x.id === id && (!x.agent || x.agent === agent)) ?? all.find((x) => x.id === id)
-  // DeepSeek is listed only while a key is set; a session that ran on it
+  // A provider is listed only while its key is set; a session that ran on it
   // still did after the key is removed.
-  if (!s && id === DEEPSEEK_ID) return { label: 'DeepSeek', title: 'Ran on DeepSeek, on your DeepSeek key' }
+  const provider = PROVIDER_NAMES[id]
+  if (!s && provider) return { label: provider, title: `Ran on ${provider}, on your ${provider} key` }
   if (!s) return { label: 'removed subscription', title: 'Ran on a subscription that has since been removed' }
   return { label: s.label, title: `Ran on the ${s.label} subscription${s.account ? `, ${s.account}` : ''}` }
 }

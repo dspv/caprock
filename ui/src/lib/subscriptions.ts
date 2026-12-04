@@ -22,6 +22,10 @@ export const DEEPSEEK_ID = 'deepseek'
 /** The id of Claude Code on Kimi, DeepSeek's twin (ADR-090). */
 export const KIMI_ID = 'kimi'
 
+/** The id of Claude Code on OpenRouter (ADR-124): Claude by default, any
+ *  model OpenRouter serves when picked inside the session. */
+export const OPENROUTER_ID = 'openrouter'
+
 /** The real sign-ins in a list, without a provider entry such as DeepSeek:
  *  what Settings manages, plans are set for, and the free number counts. */
 export function signIns(list: readonly Subscription[]): Subscription[] {

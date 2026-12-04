@@ -2058,6 +2058,10 @@ func (a *settingsAdapter) Get() api.Settings {
 		KimiKeyHint:         api.MaskKey(c.KimiAPIKey),
 		KimiAPIKey:          c.KimiAPIKey,
 		KimiKeyWhere:        a.d.secretWhere(kimiSecret, c.KimiAPIKey != "", c.KimiKeyStored),
+		OpenRouterKeySet:    c.OpenRouterAPIKey != "",
+		OpenRouterKeyHint:   api.MaskKey(c.OpenRouterAPIKey),
+		OpenRouterAPIKey:    c.OpenRouterAPIKey,
+		OpenRouterKeyWhere:  a.d.secretWhere(openRouterSecret, c.OpenRouterAPIKey != "", c.OpenRouterKeyStored),
 		LimitAction:         config.NormalizeLimitAction(c.LimitAction),
 		LimitFallbacks:      append([]string{}, c.LimitFallbacks...),
 		LimitReturn:         c.LimitReturnAfterReset,
@@ -2102,6 +2106,8 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	botChanged, dsChanged := botToken != cur.ReportBotToken, dsKey != cur.DeepSeekAPIKey
 	kimiKey := strings.TrimSpace(in.KimiAPIKey)
 	kimiChanged := kimiKey != cur.KimiAPIKey
+	orKey := strings.TrimSpace(in.OpenRouterAPIKey)
+	orChanged := orKey != cur.OpenRouterAPIKey
 	ctx := context.Background()
 	if botChanged {
 		if err := a.d.putSecret(ctx, telegramSecret, botToken); err != nil {
@@ -2118,6 +2124,11 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 			return fmt.Errorf("could not keep the Kimi key in the %s: %w", a.d.secretStore(kimiSecret).Kind(), err)
 		}
 	}
+	if orChanged {
+		if err := a.d.putSecret(ctx, openRouterSecret, orKey); err != nil {
+			return fmt.Errorf("could not keep the OpenRouter key in the %s: %w", a.d.secretStore(openRouterSecret).Kind(), err)
+		}
+	}
 	a.d.cfgMu.Lock()
 	if botChanged {
 		applySecret(&a.d.opt.Config, telegramSecret, botToken)
@@ -2127,6 +2138,9 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	}
 	if kimiChanged {
 		applySecret(&a.d.opt.Config, kimiSecret, kimiKey)
+	}
+	if orChanged {
+		applySecret(&a.d.opt.Config, openRouterSecret, orKey)
 	}
 	a.d.opt.Config.LimitAction = config.NormalizeLimitAction(in.LimitAction)
 	if a.d.opt.Config.LimitAction == config.LimitAsk {

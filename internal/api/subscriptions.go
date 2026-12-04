@@ -71,13 +71,19 @@ type Subscription struct {
 	KeychainItem string               `json:"keychain_item,omitempty"`
 	Windows      []SubscriptionWindow `json:"windows"`
 	// Sessions7d and Cost7dUSD are the last seven days of priced work on it.
+	// Unpriced7d counts that week's turns with tokens and no price (a model
+	// the pricing table has no row for, such as one picked on OpenRouter):
+	// Cost7dUSD leaves them out, and the page says so rather than show a sum
+	// that reads as the whole week's.
 	Sessions7d int64   `json:"sessions_7d"`
 	Cost7dUSD  float64 `json:"cost_7d_usd"`
+	Unpriced7d int64   `json:"unpriced_turns_7d,omitempty"`
 	// Running is how many sessions Caprock started are running on it.
 	Running   int   `json:"running"`
 	CreatedAt int64 `json:"created_at,omitempty"`
 	// Provider is set on an entry that is not a sign-in but a model provider
-	// Claude Code runs on with the user's own key: "deepseek" (id "deepseek").
+	// Claude Code runs on with the user's own key: "deepseek", "kimi" or
+	// "openrouter" (the id is the same).
 	// It is offered in the pickers like a sign-in, but it has no directory,
 	// no plan windows and no sign-in command, cannot be renamed, removed or
 	// made the default, and does not count toward the free number.

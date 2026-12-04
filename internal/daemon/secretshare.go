@@ -88,6 +88,7 @@ func (s *secretShare) shareables() []shareable {
 		},
 		{name: "deepseek", label: "DeepSeek key", get: d.deepSeekKey, put: s.keep(deepSeekSecret)},
 		{name: "kimi", label: "Kimi key", get: d.kimiKey, put: s.keep(kimiSecret)},
+		{name: "openrouter", label: "OpenRouter key", get: d.openRouterKey, put: s.keep(openRouterSecret)},
 	}
 }
 

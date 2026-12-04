@@ -29,7 +29,7 @@ import (
 // A Claude Code session that hit its plan's limit is carried on elsewhere,
 // three ways:
 //
-//   - On DeepSeek or Kimi: `claude --resume <id> --fork-session` in the same
+//   - On DeepSeek, Kimi or OpenRouter: `claude --resume <id> --fork-session` in the same
 //     configuration directory, with the provider's environment. The same
 //     conversation, under a new session id whose parent is the original.
 //   - On another Claude Code sign-in: Claude Code finds a conversation only
@@ -52,7 +52,7 @@ import (
 type targetKind int
 
 const (
-	targetProvider targetKind = iota + 1 // deepseek, kimi
+	targetProvider targetKind = iota + 1 // deepseek, kimi, openrouter
 	targetSignIn                         // a Claude Code sign-in: own or added
 	targetCodex                          // Codex: own or added
 )
@@ -166,6 +166,11 @@ func (d *Daemon) continueTarget(target string) (targetKind, string, error) {
 			return 0, "", api.ContinueRefusal{Msg: "no Kimi key is set; add it in Settings → Subscriptions"}
 		}
 		return targetProvider, "", nil
+	case subs.OpenRouterID:
+		if strings.TrimSpace(cfg.OpenRouterAPIKey) == "" {
+			return 0, "", api.ContinueRefusal{Msg: "no OpenRouter key is set; add it in Settings → Subscriptions"}
+		}
+		return targetProvider, "", nil
 	case subs.DefaultID:
 		return targetSignIn, "", nil
 	case agents.AgentCodex:
@@ -259,6 +264,14 @@ func (d *Daemon) continueOnClaude(ctx context.Context, sess store.Session, kind 
 		}
 		sr.Resume, sr.Fork = sess.SessionID, true
 		res.How = "resume"
+		if target == subs.OpenRouterID && agents.IsClaudeModel(sess.Model) {
+			// OpenRouter serves Claude (ADR-124): the same model, and the
+			// effort it ran at, carry on there as on another sign-in.
+			sr.Model = sess.Model
+			if sess.Effort != "" && agents.ValidEffort(agents.AgentClaude, sess.Effort) {
+				sr.Effort = sess.Effort
+			}
+		}
 		dir := ""
 		if srcIsProfile {
 			dir = srcConfig
@@ -343,6 +356,8 @@ func (d *Daemon) targetLabel(target string) string {
 		return "DeepSeek"
 	case subs.KimiID:
 		return "Kimi"
+	case subs.OpenRouterID:
+		return "OpenRouter"
 	case subs.DefaultID:
 		return d.config().OwnLabel(subs.AgentClaude)
 	case agents.AgentCodex:

@@ -540,6 +540,16 @@ claude.ai sign-in is not used and its plan limits do not apply.
   DeepSeek reports back has not been seen, so if it is not `deepseek-flash`
   those turns show as unpriced rather than mispriced.
 
+### Claude Code on OpenRouter
+
+The same way, on your own OpenRouter key: paste it in Settings →
+*Subscriptions* and pick **OpenRouter · your API key**. A session starts on
+Claude through `openrouter.ai`; inside it, `/model` lists OpenRouter's other
+models. Models other than Claude may fail on tools. Claude turns are priced
+like Claude's own; other models show no price, and Settings counts those
+turns as unpriced rather than guessing. The session sends OpenRouter what
+Claude Code would otherwise send Anthropic; Caprock itself sends nothing.
+
 ## Why
 
 - **See it** — live activity, tokens, cost, and loop alerts per session, plus

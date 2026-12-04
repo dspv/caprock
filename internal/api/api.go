@@ -459,6 +459,13 @@ type Settings struct {
 	KimiKeyHint  string       `json:"kimi_key_hint,omitempty"`
 	KimiAPIKey   string       `json:"-"`
 	KimiKeyWhere *SecretWhere `json:"kimi_key_where,omitempty"`
+	// OpenRouterKeySet, OpenRouterKeyHint and OpenRouterKeyWhere are the same
+	// three for the OpenRouter key (ADR-124); the key itself is write-only
+	// (openrouter_api_key in PUT).
+	OpenRouterKeySet   bool         `json:"openrouter_key_set"`
+	OpenRouterKeyHint  string       `json:"openrouter_key_hint,omitempty"`
+	OpenRouterAPIKey   string       `json:"-"`
+	OpenRouterKeyWhere *SecretWhere `json:"openrouter_key_where,omitempty"`
 	// LimitAction, LimitFallbacks and LimitReturn are Settings → When a
 	// limit is reached (ADR-090): "ask", "auto" or "wait"; the targets
 	// "auto" tries, in order; and whether a moved session goes back on its
@@ -2409,6 +2416,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		GeminiAPIKey   *string   `json:"gemini_api_key"`
 		DeepSeekAPIKey *string   `json:"deepseek_api_key"`
 		KimiAPIKey     *string   `json:"kimi_api_key"`
+		OpenRouterKey  *string   `json:"openrouter_api_key"`
 		LimitAction    *string   `json:"limit_action"`
 		LimitFallbacks *[]string `json:"limit_fallbacks"`
 		LimitReturn    *bool     `json:"limit_return_after_reset"`
@@ -2596,6 +2604,14 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.KimiAPIKey = k
+	}
+	if patch.OpenRouterKey != nil {
+		k := strings.TrimSpace(*patch.OpenRouterKey)
+		if strings.ContainsAny(k, "\r\n\x00") || len(k) > 512 {
+			s.failCode(w, http.StatusBadRequest, errors.New("that does not look like an OpenRouter API key"))
+			return
+		}
+		in.OpenRouterAPIKey = k
 	}
 	if patch.LimitAction != nil {
 		v := *patch.LimitAction

@@ -63,7 +63,7 @@ export function LimitSetting() {
   return (
     <Section id="limit-reached" title="When a limit is reached">
       <p className="text-[12px] leading-relaxed text-fg-muted">
-        When a Claude Code session Caprock started stops at its plan&rsquo;s 5-hour or weekly limit. Another Claude sign-in, DeepSeek or Kimi carry on the same conversation; Codex starts a new session from a summary of it.
+        When a Claude Code session Caprock started stops at its plan&rsquo;s 5-hour or weekly limit. Another Claude sign-in, DeepSeek, Kimi or OpenRouter carry on the same conversation; Codex starts a new session from a summary of it.
       </p>
       {st.data && (
         <div role="radiogroup" aria-label="When a limit is reached" className="grid gap-1.5">
@@ -76,7 +76,7 @@ export function LimitSetting() {
               </label>
               {a.value === 'auto' && action === 'auto' && (
                 <div className="ml-6 grid gap-1.5">
-                  {rows.length === 0 && <p data-keep className="text-[12px] text-fg-muted">Nothing to continue on yet: add a sign-in, a DeepSeek or Kimi key under Subscriptions, or sign in to Codex.</p>}
+                  {rows.length === 0 && <p data-keep className="text-[12px] text-fg-muted">Nothing to continue on yet: add a sign-in, a DeepSeek, Kimi or OpenRouter key under Subscriptions, or sign in to Codex.</p>}
                   {rows.length > 0 && (
                     <ol aria-label="Continue on, in this order" className="grid max-w-[520px] gap-1">
                       {rows.map((r, i) => {
