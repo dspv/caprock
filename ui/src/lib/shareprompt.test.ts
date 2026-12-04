@@ -1,94 +1,147 @@
 /**
- * A nudge that fires too often is worse than none: people stop reading the
- * banner, and then they stop reading every other banner beside it. Most of
- * these tests are about when it stays quiet.
+ * The share card's moments (lib/shareprompt.ts). An offer that fires too
+ * often is worse than none, so most of these are about when it stays quiet.
+ * Every time is a fixed local date (rule 13): never the wall clock. The
+ * figures are examples.
  */
 import { describe, expect, it } from 'vitest'
-import { findOccasion, weeklyTotals } from './shareprompt'
-import type { History, Summary } from './api'
+import {
+  baselineOf, findMoment, localDay, mergedStep, monthEndDue, spaced,
+  MOMENT_SPACING_MS, RECORD_MIN_DAYS, RECORD_MIN_PRS, type Baseline, type Marks,
+} from './shareprompt'
 
-const totals = (over: Partial<History['totals']> = {}) =>
-  ({ sessions: 50, cost_usd: 3000, days: 30, turns: 1000, tool_calls: 1,
-     owned_sessions: 0, files_touched: 1, avg_session_sec: 1, ...over }) as History['totals']
+const DAY = 24 * 60 * 60 * 1000
+// Local times, so the rules are the reader's evening wherever the test runs.
+const wed = new Date(2026, 9, 21, 15, 0).getTime() // Wed 21 Oct 2026, 15:00
+const day = localDay(wed)
 
-const week = (cost = 400) => ({ cost_usd: cost }) as Pick<Summary, 'cost_usd'>
+const base = (over: Partial<Baseline> = {}): Baseline =>
+  ({ day, bestBefore: 12, activeBefore: 30, mergedBefore: 40, ...over })
 
-/** `n` days of equal spend, newest first. */
-const series = (perDay: number[], start = '2026-08-27') =>
-  perDay.map((cost_usd, i) => {
-    const d = new Date(start)
-    d.setDate(d.getDate() - i)
-    return { day: d.toISOString().slice(0, 10), cost_usd }
-  })
+const today = (opened: number, merged = 0) => ({ prs_opened: opened, prs_merged: merged })
 
-describe('findOccasion', () => {
-  it('says nothing on a machine that has captured nothing', () => {
-    expect(findOccasion(totals({ sessions: 0, cost_usd: 0 }), [], week(0))).toBeNull()
-  })
-
-  it('calls out a round number just crossed', () => {
-    const o = findOccasion(totals({ cost_usd: 1040 }), [], week())
-    expect(o?.kind).toBe('milestone')
-    expect(o?.line).toContain('$1,000')
-  })
-
-  it('stops mentioning a milestone once the moment has gone', () => {
-    // $1,800 is past $1,000 and nowhere near $5,000. Still shouting about the
-    // first is how a prompt becomes wallpaper.
-    const o = findOccasion(totals({ cost_usd: 1800, days: 30 }), series([10, 10, 10]), week())
-    expect(o?.kind).not.toBe('milestone')
-  })
-
-  it('marks the first full week, once', () => {
-    const o = findOccasion(totals({ cost_usd: 300, days: 7 }), [], week(300))
-    expect(o?.kind).toBe('first-week')
-    // And not a month later.
-    expect(findOccasion(totals({ cost_usd: 300, days: 30 }), [], week(300))?.kind)
-      .not.toBe('first-week')
-  })
-
-  it('calls a record week only when it is clear of the last best', () => {
-    // 100 against a previous best of 90 is noise; while usage grows, "highest
-    // ever" is true nearly every week and the prompt would never stop.
-    const narrow = series([...Array(7).fill(100 / 7), ...Array(7).fill(90 / 7), ...Array(7).fill(80 / 7)])
-    expect(findOccasion(totals({ cost_usd: 270, days: 21 }), narrow, week())?.kind)
-      .not.toBe('record-week')
-
-    const clear = series([...Array(7).fill(200 / 7), ...Array(7).fill(90 / 7), ...Array(7).fill(80 / 7)])
-    expect(findOccasion(totals({ cost_usd: 370, days: 21 }), clear, week())?.kind)
-      .toBe('record-week')
-  })
-
-  it('needs a history before it can call anything a record', () => {
-    // Two weeks in, the "previous best" is one sample. That is not a record.
-    const thin = series([...Array(7).fill(50), ...Array(7).fill(1)])
-    expect(findOccasion(totals({ cost_usd: 357, days: 14 }), thin, week())?.kind)
-      .not.toBe('record-week')
-  })
-
-  it('prefers the rarest occasion when more than one is true', () => {
-    // A milestone and a record week at once: the milestone is the specific
-    // thing worth saying, the record is the fallback for everyone else.
-    const clear = series([...Array(7).fill(200), ...Array(7).fill(20), ...Array(7).fill(20)])
-    expect(findOccasion(totals({ cost_usd: 1040, days: 21 }), clear, week())?.kind)
-      .toBe('milestone')
+describe('baselineOf', () => {
+  it('takes the best earlier day, the earlier active days and the merges before today', () => {
+    const all = {
+      prs_merged: 120,
+      days: [
+        { day: '2026-10-18', prs_opened: 9, cost_usd: 1, active: true },
+        { day: '2026-10-19', prs_opened: 0, cost_usd: 0, active: false },
+        { day: '2026-10-20', prs_opened: 14, cost_usd: 1, active: true },
+        // Today is left out of the best day: it is the one being compared.
+        { day, prs_opened: 31, cost_usd: 1, active: true },
+      ],
+    }
+    expect(baselineOf(all, { prs_merged: 5 }, day)).toEqual({ day, bestBefore: 14, activeBefore: 2, mergedBefore: 115 })
   })
 })
 
-describe('weeklyTotals', () => {
-  it('groups days into weeks, newest first', () => {
-    const w = weeklyTotals(series([...Array(7).fill(10), ...Array(7).fill(5)]))
-    expect(w[0]).toBeCloseTo(70)
-    expect(w[1]).toBeCloseTo(35)
+describe('record day', () => {
+  it('fires when today beats every earlier day, past the floor', () => {
+    const m = findMoment(wed, { base: base(), today: today(31) }, {})
+    expect(m).toMatchObject({ kind: 'record-day', mark: 'share-record', period: 'today', figure: 31, label: 'PRs in a day' })
+    expect(m?.title).toBe('Your best day yet: 31 pull requests opened')
   })
+  it('a tie is not a record', () => {
+    expect(findMoment(wed, { base: base(), today: today(12) }, {})).toBeNull()
+    expect(findMoment(wed, { base: base(), today: today(13) }, {})?.kind).toBe('record-day')
+  })
+  it('needs RECORD_MIN_PRS opened today', () => {
+    const fresh = base({ bestBefore: 1 })
+    expect(findMoment(wed, { base: fresh, today: today(RECORD_MIN_PRS - 1) }, {})).toBeNull()
+    expect(findMoment(wed, { base: fresh, today: today(RECORD_MIN_PRS) }, {})?.kind).toBe('record-day')
+  })
+  it('needs RECORD_MIN_DAYS earlier days with sessions: the second day of use is no record', () => {
+    expect(findMoment(wed, { base: base({ bestBefore: 0, activeBefore: 1 }), today: today(40) }, {})).toBeNull()
+    expect(findMoment(wed, { base: base({ activeBefore: RECORD_MIN_DAYS - 1 }), today: today(40) }, {})).toBeNull()
+    expect(findMoment(wed, { base: base({ activeBefore: RECORD_MIN_DAYS }), today: today(40) }, {})?.kind).toBe('record-day')
+  })
+  it('ignores a baseline taken on another day', () => {
+    expect(findMoment(wed + DAY, { base: base(), today: today(31) }, {})).toBeNull()
+  })
+  it('is offered once that day, either answer; a later record day is a new moment', () => {
+    const answered: Marks = { 'share-record': wed - 60_000 }
+    expect(findMoment(wed, { base: base(), today: today(31) }, answered)).toBeNull()
+    const later = wed + 9 * DAY
+    expect(findMoment(later, { base: base({ day: localDay(later), bestBefore: 31 }), today: today(35) }, answered)?.kind).toBe('record-day')
+  })
+})
 
-  it('sums repeated entries for one day', () => {
-    // The daily series carries a row per project, so one date appears several
-    // times — treating those as separate days would divide a week by project.
-    const w = weeklyTotals([
-      { day: '2026-08-27', cost_usd: 10 },
-      { day: '2026-08-27', cost_usd: 15 },
-    ])
-    expect(w[0]).toBe(25)
+describe('round count merged', () => {
+  it('the 100th, then the 500th, then the 1,000th, while each is fresh', () => {
+    expect(mergedStep(99)).toBeUndefined()
+    expect(mergedStep(100)).toBe(100)
+    expect(mergedStep(124)).toBe(100)
+    expect(mergedStep(125)).toBeUndefined() // an install that already had 340 hears nothing of its 100th
+    expect(mergedStep(499)).toBeUndefined()
+    expect(mergedStep(500)).toBe(500)
+    expect(mergedStep(1000)).toBe(1000)
+    expect(mergedStep(1249)).toBe(1000)
+    expect(mergedStep(1250)).toBeUndefined()
+  })
+  it('counts the merges before today plus today\'s', () => {
+    expect(findMoment(wed, { base: base({ mergedBefore: 97 }), today: today(0, 2) }, {})).toBeNull()
+    const m = findMoment(wed, { base: base({ mergedBefore: 97 }), today: today(0, 3) }, {})
+    expect(m).toMatchObject({ kind: 'merged', mark: 'share-merged-100', period: 'all', figure: 100 })
+    expect(m?.title).toBe('Your 100th pull request is merged')
+    expect(findMoment(wed, { base: base({ mergedBefore: 999 }), today: today(0, 1) }, {})?.title).toBe('Your 1,000th pull request is merged')
+  })
+  it('each count is answered for good, and the next one has its own mark', () => {
+    const marks: Marks = { 'share-merged-100': wed - 30 * DAY }
+    expect(findMoment(wed, { base: base({ mergedBefore: 110 }), today: today(0) }, marks)).toBeNull()
+    expect(findMoment(wed, { base: base({ mergedBefore: 510 }), today: today(0) }, marks)?.mark).toBe('share-merged-500')
+  })
+})
+
+describe('month\'s end', () => {
+  const lastDay1759 = new Date(2026, 10, 30, 17, 59).getTime() // Mon 30 Nov 2026
+  const lastDay1800 = new Date(2026, 10, 30, 18, 0).getTime()
+  const lastDay2359 = new Date(2026, 10, 30, 23, 59).getTime()
+  const firstOfNext = new Date(2026, 11, 1, 18, 30).getTime()
+  const dayBefore = new Date(2026, 10, 29, 20, 0).getTime()
+  it('is due on the month\'s last day from 18:00 local, and only then', () => {
+    expect(monthEndDue(lastDay1759)).toBe(false)
+    expect(monthEndDue(lastDay1800)).toBe(true)
+    expect(monthEndDue(lastDay2359)).toBe(true)
+    expect(monthEndDue(dayBefore)).toBe(false)
+    expect(monthEndDue(firstOfNext)).toBe(false)
+    // Months of every length: February, a leap February, a 31-day month.
+    expect(monthEndDue(new Date(2027, 1, 28, 19, 0).getTime())).toBe(true)
+    expect(monthEndDue(new Date(2028, 1, 28, 19, 0).getTime())).toBe(false)
+    expect(monthEndDue(new Date(2028, 1, 29, 19, 0).getTime())).toBe(true)
+    expect(monthEndDue(new Date(2026, 11, 30, 19, 0).getTime())).toBe(false)
+    expect(monthEndDue(new Date(2026, 11, 31, 19, 0).getTime())).toBe(true)
+  })
+  it('names the month and its merged count, and needs one merged', () => {
+    const m = findMoment(lastDay1800, { month: { prs_merged: 48 } }, {})
+    expect(m).toMatchObject({ kind: 'month-end', mark: 'share-month-end', period: '30d', figure: 48, label: 'PRs in Nov' })
+    expect(m?.title).toBe('November is done: 48 pull requests merged')
+    expect(findMoment(lastDay1800, { month: { prs_merged: 1 } }, {})?.title).toBe('November is done: 1 pull request merged')
+    expect(findMoment(lastDay1800, { month: { prs_merged: 0 } }, {})).toBeNull()
+    expect(findMoment(lastDay1759, { month: { prs_merged: 48 } }, {})).toBeNull()
+  })
+  it('once a month; next month\'s end is a new moment', () => {
+    expect(findMoment(lastDay2359, { month: { prs_merged: 48 } }, { 'share-month-end': lastDay1800 })).toBeNull()
+    const decEnd = new Date(2026, 11, 31, 19, 0).getTime()
+    expect(findMoment(decEnd, { month: { prs_merged: 9 } }, { 'share-month-end': lastDay1800 })?.title).toBe('December is done: 9 pull requests merged')
+  })
+})
+
+describe('spacing', () => {
+  it('at most one moment in any seven days, whichever was answered', () => {
+    const facts = { base: base(), today: today(31) }
+    for (const k of ['share-merged-100', 'share-month-end', 'share-record', 'share-week'] as const) {
+      const marks: Marks = { [k]: wed - MOMENT_SPACING_MS + 60_000 }
+      expect(spaced(wed, marks)).toBe(false)
+      expect(findMoment(wed, facts, marks)).toBeNull()
+      expect(findMoment(wed, facts, { [k]: wed - MOMENT_SPACING_MS })?.kind).toBe('record-day')
+    }
+  })
+  it('a record day and a month\'s end come before a round count', () => {
+    const eve = new Date(2026, 10, 30, 19, 0).getTime()
+    const both = { base: base({ day: localDay(eve), mergedBefore: 100 }), today: today(31), month: { prs_merged: 48 } }
+    expect(findMoment(eve, both, {})?.kind).toBe('record-day')
+    expect(findMoment(eve, { ...both, today: today(3) }, {})?.kind).toBe('month-end')
+    expect(findMoment(eve, { ...both, today: today(3), month: undefined }, {})?.kind).toBe('merged')
   })
 })

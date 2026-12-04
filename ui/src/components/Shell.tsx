@@ -210,14 +210,14 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       </header>
       <main className={`flex-1 p-3 max-w-[1600px] w-full mx-auto ${immersive ? 'pt-[env(safe-area-inset-top)]' : ''}`}>{children}</main>
       {/* The star strip sits above the footer, never over content; one offer
-        * at a time (lib/nudges.ts). The share toast floats bottom-right. */}
+        * at a time (lib/nudges.ts), the share card's moment among them. */}
       {!immersive && !phoneHome && <SetupStrip app={app} />}
       {!immersive && !phoneHome && <ReadyServerStrip />}
       {!immersive && !phoneHome && <BrainCloudStrip />}
       {!immersive && !phoneHome && <MailStrip />}
       {!immersive && !phoneHome && <OfferStrip />}
       {!immersive && !phoneHome && <StarStrip app={app} />}
-      {!phoneHome && <ShareMoment />}
+      {!immersive && !phoneHome && <ShareMoment />}
       {!app && !immersive && !phoneHome && <SiteFooter />}
     </div>
   )

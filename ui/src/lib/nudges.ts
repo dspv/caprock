@@ -37,7 +37,6 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   // Answers something happening now (memory ran short today), so it ranks
   // above the general offers.
   'ready-server': 35,
-  'share-moment': 30,
   // "How did you find Caprock?" (lib/offer.ts, `found-via`): asked from the
   // first open, so above the setup strip, which is due then too and keeps
   // its place even folded.
@@ -53,6 +52,10 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   // A question about a feature that may be built (ADR-062): below every
   // offer about something that exists.
   offer: 21,
+  // The share card at a moment of pride (#1178): the least urgent offer that
+  // answers anything, but above the star, which never expires and would
+  // otherwise hold the slot through a record day that lasts one evening.
+  'share-moment': 15,
   star: 10,
 }
 

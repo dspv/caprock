@@ -280,7 +280,8 @@ describe('the first-run question', () => {
   it('outranks the setup strip, and nothing that sells or answers something happening now', () => {
     expect(NUDGE_PRIORITY['first-question']).toBeGreaterThan(NUDGE_PRIORITY.setup)
     expect(NUDGE_PRIORITY['first-question']).toBeGreaterThan(NUDGE_PRIORITY.offer)
-    expect(NUDGE_PRIORITY['first-question']).toBeLessThan(NUDGE_PRIORITY['share-moment'])
+    expect(NUDGE_PRIORITY['first-question']).toBeGreaterThan(NUDGE_PRIORITY['share-moment'])
+    expect(NUDGE_PRIORITY['first-question']).toBeLessThan(NUDGE_PRIORITY['ready-server'])
   })
 
   it('shows on the first open, with no days of use and no keyboard wait, as designed', async () => {

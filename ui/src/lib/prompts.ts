@@ -23,6 +23,7 @@ import { useSyncExternalStore } from 'react'
 
 export type PromptKind =
   | 'share-week' | 'share-month'
+  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000'
   | 'teams-banner' | 'teams-nudge'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
@@ -52,6 +53,14 @@ const DAY = 24 * 60 * 60 * 1000
 const PERIOD_MS: Record<PromptKind, number> = {
   'share-week': 7 * DAY,
   'share-month': 30 * DAY,
+  // The share card's moments (lib/shareprompt.ts): one mark per moment, read
+  // by its own rule there (a record day per day, a month's end per month, a
+  // round count for good), never through isDue.
+  'share-record': Number.POSITIVE_INFINITY,
+  'share-month-end': Number.POSITIVE_INFINITY,
+  'share-merged-100': Number.POSITIVE_INFINITY,
+  'share-merged-500': Number.POSITIVE_INFINITY,
+  'share-merged-1000': Number.POSITIVE_INFINITY,
   // The team card shows only to someone whose repositories have other
   // committers, the one reader it fits, so it comes back after two weeks
   // (owner, 2026-11-26).
