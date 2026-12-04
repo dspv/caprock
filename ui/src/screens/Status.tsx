@@ -70,6 +70,7 @@ import { VoiceInputSetting } from '@/components/VoiceInputSetting'
 import { CloseButton, dialogOpen } from '@/components/Dialog'
 import { escapeLeavesPage, useCloseSettings } from '@/lib/settingsClose'
 import { CaprockItself } from '@/components/ResourceMeter'
+import { InviteSetting } from '@/components/InviteColleague'
 import { signIns } from '@/lib/subscriptions'
 import { parseHash } from '@/lib/router'
 import { CopySkipped, copySkippedText, movedPct } from '@/components/MoveNotice'
@@ -524,6 +525,7 @@ function AboutSection({ s }: { s: Status }) {
         Caprock <span className="mono text-fg">{s.version}</span> · running for {fmtDuration(s.uptime_s * 1000)} ·{' '}
         <span className="num text-fg">{s.events.toLocaleString()}</span> events recorded
       </p>
+      <InviteSetting />
       <CaprockItself owner={!isPairedDevice()} />
       <Details summary="Details">
         {/* Scrolls inside itself on a narrow screen rather than pushing the
