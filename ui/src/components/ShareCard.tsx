@@ -14,8 +14,12 @@
  * publishes which repositories someone works on is a trap.
  */
 
-/** Which stretch a card is about. */
-export type SharePeriod = 'today' | '7d' | '30d' | 'all'
+/**
+ * Which stretch a card is about. `2026` is the calendar year, drawn as the
+ * year card (YearCard.tsx, lib/yearcard.ts) and offered only from 15 December
+ * 2026 to the end of January 2027.
+ */
+export type SharePeriod = 'today' | '7d' | '30d' | 'all' | '2026'
 
 /** What each period is called on the card and in the dialog. */
 export const PERIOD_LABEL: Record<SharePeriod, string> = {
@@ -23,6 +27,7 @@ export const PERIOD_LABEL: Record<SharePeriod, string> = {
   '7d': 'this week',
   '30d': 'this month',
   all: 'all time',
+  '2026': '2026',
 }
 
 /**

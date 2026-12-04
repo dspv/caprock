@@ -58,7 +58,7 @@ export function addDays(day: string, n: number): string {
 }
 
 /** A named window the card can be drawn for, as the share dialog names them. */
-export type StoryPeriod = 'today' | '7d' | '30d' | 'all'
+export type StoryPeriod = 'today' | '7d' | '30d' | 'all' | '2026'
 
 /**
  * How the card speaks about a window: the words after the headline figure
@@ -76,6 +76,7 @@ export function periodWords(period: StoryPeriod): PeriodWords {
     case 'today': return { when: 'today', noun: 'day' }
     case '30d': return { when: 'this month', noun: 'month' }
     case 'all': return { when: '— all time', noun: 'total' }
+    case '2026': return { when: 'in 2026', noun: 'year' }
     default: return { when: 'this week', noun: 'week' }
   }
 }

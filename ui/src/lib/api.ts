@@ -1583,7 +1583,7 @@ export interface WeekLoop {
   tax_priced_calls?: number
 }
 export interface Week {
-  /** The named window asked for (`today`, `7d`, `30d`, `all`); absent for a week picked by its first day. */
+  /** The named window asked for (`today`, `7d`, `30d`, `all`, or a year such as `2026`); absent for a week picked by its first day. */
   period?: string
   start: string
   end: string
@@ -3400,8 +3400,8 @@ export const api = {
   toolDrill: (tool: string, range: 'today' | '7d' | '30d' | 'all' = 'all', agent?: string) =>
     get<ToolDrill>(`/v1/tools/drill?tool=${encodeURIComponent(tool)}&range=${range}${agent && agent !== 'all' ? `&agent=${agent}` : ''}`),
   week: (start?: string) => get<Week>(`/v1/week${start ? `?start=${start}` : ''}`),
-  /** The same card for a named window: today, the last 7 or 30 days, or all time. */
-  weekFor: (period: 'today' | '7d' | '30d' | 'all') => get<Week>(`/v1/week?period=${period}`),
+  /** The same card for a named window: today, the last 7 or 30 days, all time, or a calendar year (the year card). */
+  weekFor: (period: 'today' | '7d' | '30d' | 'all' | '2026') => get<Week>(`/v1/week?period=${period}`),
   /** Turns the task runner on over the running daemon — no restart. Empty
    *  fields mean the daemon's own suggestion (see status.suggested_hive). */
   enableHive: (hive?: string, repo?: string) => post<{ hive: string; repo: string }>('/v1/hive', { hive: hive ?? '', repo: repo ?? '' }),

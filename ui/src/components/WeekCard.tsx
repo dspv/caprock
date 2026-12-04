@@ -227,7 +227,7 @@ function BiggestCallout({ week, noun }: { week: Week; noun: string }) {
  * Plain boxes rather than an SVG: the PNG is drawn from a clone with computed
  * styles inlined, and SVG fills given by a theme variable came out black in
  * the file while looking right on screen. */
-function Bars({ values, ticks, format }: { values: number[]; ticks: string[]; format: (v: number) => string }) {
+export function Bars({ values, ticks, format }: { values: number[]; ticks: string[]; format: (v: number) => string }) {
   const max = Math.max(...values, 1)
   return (
     <div className="wk-barrow" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${values.length}, 1fr)` }}>
