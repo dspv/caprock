@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-05 — unreleased: sessions from other apps, on the first open and in Settings
+
+Built: `internal/otherapps` scans, read-only, for the sessions Caprock already holds from other agent tools — Orca (its state file's tabs, live panes and the worktrees it created), the Claude and Codex apps (the marker at the top of their agent's transcript), Claude Code, Codex, OpenCode, Cursor, Gemini CLI — and detects T3 Code, Conductor and cmux. `GET /v1/other-apps`; the first open's card and Settings → Sessions from other apps, with Continue (a copy when still running elsewhere) and a switch per tool (`other_apps_off`). Not built: Orca's and the Codex app's own names, pins and archive, Codex threads whose files are gone, T3 Code's and Conductor's stores ([28-other-apps.md § Not built yet](28-other-apps.md#not-built-yet-stage-2)).
+
 ### 2026-12-04 — 0.216.1: the release commit starts no macOS jobs
 
 A CI-only patch (#1278): the release commit's push to master skips the four macOS legs, so the tag's macOS app build gets a runner at once. This release is the first one to exercise it.
