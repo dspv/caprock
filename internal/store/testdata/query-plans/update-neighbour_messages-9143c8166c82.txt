@@ -1,0 +1,3 @@
+-- callers: store.MarkNeighbourDelivered
+UPDATE neighbour_messages SET delivered_at = ?, delivered_via = ? WHERE delivered_at = 0 AND id IN (?,?)
+    SEARCH neighbour_messages USING INTEGER PRIMARY KEY (rowid=?)
