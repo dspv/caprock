@@ -54,7 +54,7 @@ export const YearCard = forwardRef<HTMLElement, { week: Week; look?: CardLook }>
               <div className="yr-crew">
                 {members.map((m) => (
                   <div className="yr-who" key={m.name}>
-                    <AgentCharacter who={m.who} size={40} />
+                    <AgentCharacter who={m.who} size={34} />
                     <span>{m.name}</span>
                   </div>
                 ))}
