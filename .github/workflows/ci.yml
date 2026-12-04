@@ -304,6 +304,37 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      # The headless shell's system libraries still come from apt on every
+      # shard: about 35 MB of .deb files (9 font packages, 10 mesa, drm and
+      # asound upgrades) that azure.archive.ubuntu.com sometimes serves at
+      # 40-60 kB/s, which made a 4-minute shard take 13-19 minutes (runs
+      # 47233509124, 47230450547, 47259888875, 2026-12-03/04) while the
+      # tests ran in their usual time. `go cache` keeps those .deb files from
+      # master, one key per runner image and Playwright version, and here
+      # they go into apt's own archive directory before the install: apt
+      # still resolves the same packages from the same fresh index and checks
+      # each file's hash against it, so the libraries and fonts are the ones
+      # it would download, and it downloads only what the cache lacks. A miss,
+      # an older image's files or a failed restore is today's download.
+      - name: runner image
+        id: image
+        run: |
+          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        continue-on-error: true
+        id: debcache
+        with:
+          path: ~/.cache/playwright-debs
+          key: playwright-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-${{ steps.pw.outputs.version }}
+          restore-keys: playwright-debs-${{ steps.image.outputs.os }}-
+      - name: system libraries' packages from the cache
+        if: steps.debcache.outputs.cache-matched-key != ''
+        continue-on-error: true
+        run: |
+          ls -l ~/.cache/playwright-debs
+          sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/
       - name: headless shell
         if: steps.pwcache.outputs.cache-hit != 'true'
         working-directory: ui
@@ -874,23 +905,56 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
           lookup-only: true
+      # And the .deb files of its system libraries (see the e2e job), one key
+      # per runner image and Playwright version: what `install-deps` fetched
+      # on this runner, taken from apt's archive directory.
+      - name: runner image
+        if: runner.os == 'Linux'
+        id: image
+        run: |
+          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        id: deblookup
+        with:
+          path: ~/.cache/playwright-debs
+          key: playwright-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-${{ steps.pw.outputs.version }}
+          lookup-only: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
+        if: runner.os == 'Linux' && (steps.pwlookup.outputs.cache-hit != 'true' || steps.deblookup.outputs.cache-hit != 'true')
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
+      - name: npm ci
+        if: runner.os == 'Linux' && (steps.pwlookup.outputs.cache-hit != 'true' || steps.deblookup.outputs.cache-hit != 'true')
+        working-directory: ui
+        run: npm ci
       - name: headless shell
         if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
         working-directory: ui
-        run: |
-          npm ci
-          npx playwright install chromium-headless-shell
+        run: npx playwright install chromium-headless-shell
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'Linux' && steps.pwlookup.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: headless shell's system libraries' packages
+        if: runner.os == 'Linux' && steps.deblookup.outputs.cache-hit != 'true'
+        id: debs
+        working-directory: ui
+        run: |
+          npx playwright install-deps chromium-headless-shell
+          mkdir -p ~/.cache/playwright-debs
+          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-debs/ {} +
+          ls -l ~/.cache/playwright-debs
+          if [ -n "$(ls -A ~/.cache/playwright-debs)" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux' && steps.debs.outputs.any == 'true'
+        with:
+          path: ~/.cache/playwright-debs
+          key: playwright-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}-${{ steps.pw.outputs.version }}
 
   # On a push to master, the Windows and Linux Rust caches the app job wrote
   # there before a push stopped running those two legs (see the note at the
