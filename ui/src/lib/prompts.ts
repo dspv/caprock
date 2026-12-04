@@ -24,7 +24,7 @@ import { useSyncExternalStore } from 'react'
 export type PromptKind =
   | 'nudge-ended'
   | 'share-week' | 'share-month'
-  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000'
+  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000' | 'share-year-2026'
   | 'teams-banner' | 'teams-nudge'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
@@ -65,6 +65,8 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'share-merged-100': Number.POSITIVE_INFINITY,
   'share-merged-500': Number.POSITIVE_INFINITY,
   'share-merged-1000': Number.POSITIVE_INFINITY,
+  // The year card, offered once from 2026-12-15 (lib/yearcard.ts).
+  'share-year-2026': Number.POSITIVE_INFINITY,
   // The team card shows only to someone whose repositories have other
   // committers, the one reader it fits, so it comes back after two weeks
   // (owner, 2026-11-26).
@@ -201,9 +203,24 @@ export function isDue(kind: PromptKind, now: number): boolean {
  * The reverse does not hold: dismissing a week says nothing about the month.
  */
 export function markAnswered(kind: PromptKind, now: number) {
+  keep(kind, now, true)
+}
+
+/**
+ * Record a mark that is not the person answering a strip: something they did
+ * elsewhere that the strips' rules read, such as opening Mail (`mail-done`,
+ * which puts the Mail strip away for good). Stored and synced exactly as an
+ * answer, but the strip on screen is not told, so it starts no "one strip a
+ * day" pause (lib/nudges.ts): opening a screen is not answering a nudge.
+ */
+export function notePrompt(kind: PromptKind, now: number) {
+  keep(kind, now, false)
+}
+
+function keep(kind: PromptKind, now: number, answer: boolean) {
   const patch: Store = { [kind]: now }
   if (kind === 'share-month') patch['share-week'] = now
-  for (const l of answerListeners) l(kind, now)
+  if (answer) for (const l of answerListeners) l(kind, now)
   write({ ...read(), ...patch })
   try { persist?.(patch) } catch { /* the local copy still holds */ }
 }
@@ -213,7 +230,8 @@ const answerListeners = new Set<(kind: PromptKind, at: number) => void>()
 /**
  * Hear every answer given in this window, before it is stored — lib/nudges.ts
  * uses it to tell which strip on screen was just answered. Not called for
- * answers arriving from the daemon (hydratePrompts).
+ * answers arriving from the daemon (hydratePrompts), nor for marks noted
+ * with notePrompt.
  */
 export function onAnswer(l: (kind: PromptKind, at: number) => void): () => void {
   answerListeners.add(l)

@@ -23,6 +23,8 @@ import { useApi } from '@/lib/useApi'
 import { api, isPairedDevice, type Week } from '@/lib/api'
 import { cardFilename, PERIOD_LABEL, screenLook, type CardLook, type SharePeriod } from './ShareCard'
 import { CARD_SIZE, WeekCard, type CardLayout } from './WeekCard'
+import { YEAR_CARD_SIZE, YearCard } from './YearCard'
+import { YEAR, YEAR_PERIOD, yearCardOpen, yearPostText } from '@/lib/yearcard'
 import { Scaled } from './Scaled'
 import { renderCardPNG } from '@/lib/cardimage'
 import { ShareActions, xPostURL } from './ShareActions'
@@ -135,6 +137,17 @@ const PERIOD_WORDS: Record<SharePeriod, string> = {
   '7d': 'this week',
   '30d': 'this month',
   all: 'all time',
+  '2026': 'your 2026',
+}
+
+/**
+ * The periods the sheet offers at `now`: the year only from 15 December 2026
+ * to the end of January 2027 (lib/yearcard.ts), or when the sheet was opened
+ * on it.
+ */
+export function sharePeriods(now: number, initial: SharePeriod): SharePeriod[] {
+  const base: SharePeriod[] = ['today', '7d', '30d', 'all']
+  return yearCardOpen(now) || initial === YEAR_PERIOD ? [...base, YEAR_PERIOD] : base
 }
 
 // How many share sheets are open, so the share toast steps aside while one
@@ -147,11 +160,14 @@ export function useShareSheetOpen(): boolean {
   return useSyncExternalStore((f) => { sheetSubs.add(f); return () => { sheetSubs.delete(f) } }, () => sheetsOpen > 0, () => false)
 }
 
-export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => void; initialPeriod?: SharePeriod }) {
+export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: () => void; initialPeriod?: SharePeriod; now?: number }) {
   useEffect(() => { sheetChanged(1); return () => sheetChanged(-1) }, [])
   // Which stretch the card is about. Defaults to the week: a working week is
   // the thing people actually finish and want to show.
   const [period, setPeriod] = useState<SharePeriod>(initialPeriod)
+  const [periods] = useState(() => sharePeriods(now ?? Date.now(), initialPeriod))
+  // The year is its own card, landscape only (YearCard.tsx).
+  const year = period === YEAR_PERIOD
   const [layout, setLayoutState] = useState<CardLayout>(() => remembered(LAYOUT_KEY, ['land', 'port'] as const, 'land'))
   // The ground the card is drawn on: the screen's by default, remembered once
   // chosen. A dark card stands out in a light feed and the paper one matches
@@ -193,7 +209,7 @@ export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => 
     return () => { live = false }
   }, [period])
 
-  const size = CARD_SIZE[layout]
+  const size = year ? YEAR_CARD_SIZE : CARD_SIZE[layout]
   const fileName = () => cardFilename().replace('caprock-', `caprock-${period}-${size.w}x${size.h}-`)
 
   /**
@@ -220,7 +236,7 @@ export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => 
 
   const words = periodWords(period)
   const empty = !!story && story.sessions === 0
-  const text = edited ?? ((story && postText(story, words.when, words.noun)) || xText(period))
+  const text = edited ?? ((story && (year ? yearPostText(story) : postText(story, words.when, words.noun))) || xText(period))
   const seg = (on: boolean) => `rounded-[5px] px-2 py-1 text-[12px] transition-colors ${on ? 'bg-panel text-fg font-medium shadow-sm' : 'text-fg-muted hover:text-fg'}`
   const group = 'inline-flex items-center gap-0.5 rounded-md border border-border bg-panel-2 p-0.5'
 
@@ -243,7 +259,7 @@ export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => 
             * segmented controls above the picture, so the picture can be big. */}
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className={group} role="group" aria-label="Period">
-              {(['today', '7d', '30d', 'all'] as SharePeriod[]).map((p) => (
+              {periods.map((p) => (
                 <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={seg(period === p)}>
                   {PERIOD_LABEL[p]}
                 </button>
@@ -257,14 +273,16 @@ export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => 
                   </button>
                 ))}
               </div>
-              <div className={group} role="group" aria-label="Card size">
-                {(['land', 'port'] as CardLayout[]).map((l) => (
-                  <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={seg(layout === l)}
-                    title={`${CARD_SIZE[l].w}×${CARD_SIZE[l].h} PNG`}>
-                    {l === 'land' ? 'Landscape' : 'Portrait'}
-                  </button>
-                ))}
-              </div>
+              {!year && (
+                <div className={group} role="group" aria-label="Card size">
+                  {(['land', 'port'] as CardLayout[]).map((l) => (
+                    <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={seg(layout === l)}
+                      title={`${CARD_SIZE[l].w}×${CARD_SIZE[l].h} PNG`}>
+                      {l === 'land' ? 'Landscape' : 'Portrait'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -272,12 +290,14 @@ export function ShareDialog({ onClose, initialPeriod = '7d' }: { onClose: () => 
             * decided — the buttons only choose where it goes. */}
           <div className="relative mb-4">
             {story && !empty ? (
-              <Scaled w={size.w} h={size.h} max={layout === 'port' ? 380 : 718}>
-                <WeekCard ref={card} week={story} layout={layout} when={words.when} noun={words.noun} look={look} plan={plan} />
+              <Scaled w={size.w} h={size.h} max={layout === 'port' && !year ? 380 : 718}>
+                {year
+                  ? <YearCard ref={card} week={story} look={look} />
+                  : <WeekCard ref={card} week={story} layout={layout} when={words.when} noun={words.noun} look={look} plan={plan} />}
               </Scaled>
             ) : (
               <div className="mx-auto overflow-hidden rounded-[10px] border border-border bg-panel-2"
-                style={{ aspectRatio: `${size.w} / ${size.h}`, maxWidth: layout === 'port' ? 380 : undefined }}>
+                style={{ aspectRatio: `${size.w} / ${size.h}`, maxWidth: layout === 'port' && !year ? 380 : undefined }}>
                 {empty ? (
                   <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-fg-muted">
                     Nothing ran {words.when.replace('— ', '')} on this machine, so there is no card yet.
@@ -327,6 +347,7 @@ export function xIntent(period: SharePeriod): string {
 
 /** The post's words while the figures are not there yet. */
 export function xText(period: SharePeriod): string {
+  if (period === YEAR_PERIOD) return `My year with agents, ${YEAR}, measured on my own machine with Caprock — free and open source.`
   const what = period === 'all' ? 'My coding agents, all time' : `My coding agents ${PERIOD_LABEL[period]}`
   return `${what}, measured on my own machine with Caprock — free and open source.`
 }

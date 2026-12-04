@@ -148,6 +148,28 @@ describe('the moment strip', () => {
     expect(promptAt('share-month-end')).toBe(novEnd)
   })
 
+  it('offers the year card once from 15 December, on the sheet\'s 2026, read from no extra period', async () => {
+    env.today = { prs_opened: 0, prs_merged: 0 }
+    const dec15 = new Date(2026, 11, 15, 10, 0).getTime()
+    const view = at(dec15)
+    await waitFor(() => expect(screen.queryByText('Your 2026 with agents, on one card')).not.toBeNull())
+    // Ten September days and today: days with sessions in 2026, from the all-time read.
+    expect(document.querySelector('[data-share-mini]')!.textContent).toBe('11days with sessions in 2026')
+    expect([...env.asked].sort()).toEqual(['all', 'today'])
+    fireEvent.click(screen.getByText('See the card'))
+    const dialog = await screen.findByRole('dialog', { name: 'Share your figures' })
+    expect(dialog.querySelector('[aria-pressed="true"]')?.textContent).toBe('2026')
+    expect(await screen.findByRole('img', { name: /My year with agents/ })).toBeTruthy()
+    expect(promptAt('share-year-2026')).toBe(dec15)
+    expect(outbound).not.toHaveBeenCalled()
+    view.unmount()
+    resetNudgeSlots()
+    // Answered: never offered again, even past the seven days.
+    at(dec15 + 10 * DAY)
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(screen.queryByText('Your 2026 with agents, on one card')).toBeNull()
+  })
+
   it('a month answered already is not read again', async () => {
     env.today = { prs_opened: 0, prs_merged: 0 }
     markAnswered('share-month-end', novEnd - 8 * DAY) // answered in November, more than seven days back

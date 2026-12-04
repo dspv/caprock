@@ -1,0 +1,24 @@
+/*
+ * The year card: WeekCard.css's landscape card (1200x675, its looks, its
+ * bars), laid out as a year — the figures and the twelve months on the left,
+ * a column of agents, the busiest day and the days with sessions on the
+ * right.
+ */
+.yr-card > .yr-eyebrow { margin-top: 26px; }
+.yr-card .yr-headline { font-size: 54px; margin-top: 10px; }
+.yr-card .yr-main { display: grid; grid-template-columns: 1fr 300px; column-gap: 48px; margin-top: 22px; }
+.yr-card .yr-left { min-width: 0; display: flex; flex-direction: column; }
+.yr-card .wk-heroes { margin-top: 0; }
+.yr-card .wk-hero .wk-hl { font-size: 20px; margin-top: 8px; }
+.yr-card .yr-bars { margin-top: 22px; padding-bottom: 24px; }
+.yr-card .yr-bars .wk-barrow { height: 150px; margin-top: 10px; }
+.yr-card .yr-bars .wk-bar { width: min(40px, 70%); }
+.yr-card .yr-bars .wk-barval { font-size: 13px; margin-bottom: 5px; }
+.yr-card .yr-side { display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--wk-line); padding-left: 28px; min-width: 0; }
+.yr-card .yr-block { min-width: 0; }
+.yr-card .yr-k { font: 500 13px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--wk-dim); }
+.yr-card .yr-v { font: 700 36px/1 var(--font-mono); letter-spacing: -0.03em; color: var(--wk-ink); font-variant-numeric: tabular-nums; margin-top: 8px; }
+.yr-card .yr-s { font: 500 15px/1.3 var(--font-sans); color: var(--wk-mute); margin-top: 4px; }
+.yr-card .yr-crew { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; }
+.yr-card .yr-who { display: flex; align-items: center; gap: 8px; min-width: 0; font: 600 15px/1.15 var(--font-sans); }
+.yr-card .yr-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

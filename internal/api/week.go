@@ -24,8 +24,9 @@ import (
 // path, a prompt or a session title: the card is made to be posted.
 type WeekResponse struct {
 	store.Week
-	// Period is the named window asked for (today, 7d, 30d, all), or empty
-	// for a week picked by its first day.
+	// Period is the named window asked for (today, 7d, 30d, all, or a
+	// calendar year such as 2026), or empty for a week picked by its first
+	// day.
 	Period string `json:"period,omitempty"`
 	// Start and End are the first and last local day, inclusive.
 	Start string `json:"start"`
@@ -103,7 +104,7 @@ func (s *Server) handleWeek(w http.ResponseWriter, r *http.Request) {
 // weekAnswer is the cached Week for one window.
 func (s *Server) weekAnswer(ctx context.Context, period string, from, to time.Time) (any, error) {
 	cache := s.week
-	if period == "30d" || period == "all" {
+	if period == "30d" || period == "all" || isYearPeriod(period) {
 		cache = s.weekLong
 	}
 	// Keyed by the window alone: the Week screen's default (no start) and the
@@ -127,13 +128,18 @@ func (s *Server) weekAnswer(ctx context.Context, period string, from, to time.Ti
 
 // weekPeriod is the window a named period covers, in whole local days ending
 // today: the same days the Cost screen's ranges use. "all" starts on the day
-// of the first event recorded.
+// of the first event recorded. A year ("2026") is that calendar year, from
+// 1 January or the first event's day if later, to 31 December or today if
+// sooner (the year card, issue #1178).
 func (s *Server) weekPeriod(ctx context.Context, period string) (time.Time, time.Time, error) {
 	now := s.d.Now()
 	loc := now.Location()
 	y, m, d := now.Date()
 	day := func(n int) time.Time { return time.Date(y, m, d+n, 0, 0, 0, 0, loc) }
 	to := day(1)
+	if isYearPeriod(period) {
+		return s.yearPeriod(ctx, period, now, to)
+	}
 	switch period {
 	case "today":
 		return day(0), to, nil
@@ -152,7 +158,51 @@ func (s *Server) weekPeriod(ctx context.Context, period string) (time.Time, time
 		f := time.UnixMilli(first).In(loc)
 		return time.Date(f.Year(), f.Month(), f.Day(), 0, 0, 0, 0, loc), to, nil
 	}
-	return time.Time{}, time.Time{}, errors.New("period must be today, 7d, 30d or all")
+	return time.Time{}, time.Time{}, errors.New("period must be today, 7d, 30d, all or a year (YYYY)")
+}
+
+// isYearPeriod is whether a period names a calendar year: four digits.
+func isYearPeriod(p string) bool {
+	if len(p) != 4 {
+		return false
+	}
+	for _, c := range p {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// yearPeriod is the window of one calendar year, clipped to what this machine
+// can have recorded: it starts on the later of 1 January and the first
+// event's day, and ends with the earlier of 31 December and today. A year
+// still to come, or one before 2000, is refused.
+func (s *Server) yearPeriod(ctx context.Context, period string, now, tomorrow time.Time) (time.Time, time.Time, error) {
+	loc := now.Location()
+	year := 0
+	for _, c := range period {
+		year = year*10 + int(c-'0')
+	}
+	if year < 2000 || year > now.Year() {
+		return time.Time{}, time.Time{}, errors.New("a year period must be a year from 2000 to this one")
+	}
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
+	to := time.Date(year+1, time.January, 1, 0, 0, 0, 0, loc)
+	if tomorrow.Before(to) {
+		to = tomorrow
+	}
+	first, err := store.FirstEventTs(ctx, s.d.Store.DB())
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if first > 0 {
+		f := time.UnixMilli(first).In(loc)
+		if fd := time.Date(f.Year(), f.Month(), f.Day(), 0, 0, 0, 0, loc); fd.After(from) && fd.Before(to) {
+			from = fd
+		}
+	}
+	return from, to, nil
 }
 
 // weekStart reads `start` as a local date. Unset means the seven days ending

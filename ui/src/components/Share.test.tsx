@@ -9,7 +9,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const plan = vi.hoisted(() => ({ kind: '' as string, label: '', usd: 0 }))
 const asked = vi.hoisted(() => ({ periods: [] as string[], hang: false }))
 // One week per period, so a card for the wrong period shows.
-const weekOf = vi.hoisted(() => (period: string) => ({
+const weekOf = vi.hoisted(() => (period: string) => period === '2026' ? ({
+  // The year card's window: 1 January to 15 December, a day a week with PRs.
+  period, start: '2026-01-01', end: '2026-12-15', partial: true, from_ms: 0, to_ms: 0,
+  days: Array.from({ length: 349 }, (_, i) => {
+    const d = new Date(2026, 0, 1 + i)
+    const day = `2026-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    return { day, prs_opened: i % 7 === 0 ? (day === '2026-10-15' ? 31 : 2) : 0, cost_usd: 99, active: i % 2 === 0 }
+  }),
+  sessions: 4321, scheduled_sessions: 600, active_days: 175, turns: 90000, cost_usd: 15400, models: [],
+  prs_opened: 130, prs_merged: 812, prs_source: 'github', merges_unresolved: 0,
+  commits: 1200, files_edited: 3000, lines_added: 90000, lines_removed: 1000, ci_wait_ms: 0, tool_ms: 0,
+  cost_per_merged_pr: 18.9,
+  agents: [
+    { agent: 'claude', subagent: false, turns: 80000, cost_usd: 14000, sessions: 4000 },
+    { agent: 'codex', subagent: false, turns: 10000, cost_usd: 1400, sessions: 321 },
+  ],
+  estimates: ['lines_added', 'lines_removed', 'cost_per_merged_pr'],
+}) : ({
   period, start: '2026-10-19', end: '2026-10-25', partial: true, from_ms: 0, to_ms: 0,
   days: Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-${19 + i}`, prs_opened: i, cost_usd: 200, active: true })),
   sessions: 556, scheduled_sessions: 480, active_days: 7, turns: 9000, cost_usd: 1540, models: [],
@@ -277,6 +294,65 @@ describe('ShareDialog', () => {
     // would bring the site's preview in its place.
     expect(url.searchParams.get('url')).toBeNull()
     expect(url.searchParams.get('text')).not.toMatch(/\$|https?:/)
+  })
+})
+
+// The year card (issue #1178): the period "2026" from 15 December 2026 to
+// the end of January 2027, the Week card's look, no money anywhere on it.
+describe('the year card', () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime()
+  const yearButton = () => screen.queryByRole('button', { name: '2026' })
+
+  it('is a period only from 15 December 2026 to the end of January 2027', async () => {
+    for (const [now, shown] of [[at(2026, 12, 14), false], [at(2026, 12, 15), true], [at(2027, 1, 31), true], [at(2027, 2, 1), false]] as const) {
+      const view = render(<ShareDialog onClose={() => {}} now={now} />)
+      await card()
+      expect(!!yearButton()).toBe(shown)
+      view.unmount()
+    }
+  })
+
+  it('draws the year: two figures, twelve months, the side column, the honesty line and no money', async () => {
+    render(<ShareDialog onClose={() => {}} now={at(2026, 12, 15)} />)
+    await card()
+    fireEvent.click(yearButton()!)
+    const c = await screen.findByRole('img', { name: /My year with agents/ })
+    expect(asked.periods).toContain('2026')
+    const text = c.textContent ?? ''
+    expect(text).toContain('One machine · hand-run sessions · 1 Jan to 15 Dec 2026')
+    expect(text).toContain('My year with agents')
+    expect([...c.querySelectorAll('.wk-fig')].map((n) => n.textContent)).toEqual(['812', '4,321'])
+    expect(text).toContain('PRs merged')
+    expect(text).toContain('sessions')
+    // Twelve months, October (the 31-PR day) the tallest and the only one lit so.
+    expect(c.querySelectorAll('.wk-barcol')).toHaveLength(12)
+    const top = [...c.querySelectorAll('.wk-barcol')].findIndex((col) => col.querySelector('.wk-bar-top'))
+    expect(top).toBe(9)
+    expect(c.querySelectorAll('.wk-bar-top')).toHaveLength(1)
+    expect(text).toContain('Agents used')
+    expect(text).toContain('Claude Code')
+    expect(text).toContain('Busiest day')
+    expect(text).toContain('Oct 15')
+    expect(text).toContain('31 PRs opened')
+    expect(text).toContain('Days with sessions')
+    expect(text).toContain('175')
+    expect(text).toContain('caprock.dev · What')
+    expect(text).toContain('measured locally · PRs from GitHub · hand-run sessions')
+    // Never money, never a price caveat.
+    expect(text).not.toMatch(/\$|¢|list price|not a bill/)
+    // Landscape only: no size switch for the year.
+    expect(screen.queryByRole('group', { name: 'Card size' })).toBeNull()
+    // The post's words: counts only, no link, no dollars.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit post text' }))
+    const words = (screen.getByLabelText('The words to post with the card') as HTMLTextAreaElement).value
+    expect(words).toMatch(/^My year with agents: 812 PRs merged and 4,321 sessions in 2026, over 175 days\./)
+    expect(words).not.toMatch(/\$|https?:/)
+  })
+
+  it('opens on the year when asked, even outside its window', async () => {
+    render(<ShareDialog onClose={() => {}} initialPeriod="2026" now={at(2026, 12, 1)} />)
+    await screen.findByRole('img', { name: /My year with agents/ })
+    expect(yearButton()).toHaveAttribute('aria-pressed', 'true')
   })
 })
 
