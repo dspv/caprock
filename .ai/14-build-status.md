@@ -79,7 +79,21 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
-### 2026-12-04 — unreleased: Claude Code on OpenRouter (ADR-124)
+### 2026-12-04 — 0.216.0: how did you find Caprock, send it to a colleague, the year card, OpenRouter, sessions that message across repositories
+
+A minor release. A first-run question asks how the user found Caprock, one
+answer and no email (#1180); Settings and the share sheet send Caprock to a
+colleague (#1179); the share card is offered at a moment of pride, and the
+2026 year card is in Share from 15 December (#1178, part); the team question
+comes after an invite and at weekly use (#1269); one bottom strip a day, and
+opening Mail starts no pause. Claude Code on OpenRouter (below, #1270).
+`tell_session` reaches a session in another repository on the same computer
+(#1268). The iPhone app opens on iOS 15: no regex lookbehind (#1274). The
+Pipeline panel shows how long CI ran next to a merged PR's cost and a
+release's (#1275). CI: e2e system libraries from cached `.deb` files (#1265),
+the universal macOS app's two architectures compiled at once (#1271).
+
+### 2026-12-04 — 0.216.0 part: Claude Code on OpenRouter (ADR-124)
 
 OpenRouter joins DeepSeek and Kimi as a provider on the user's own key
 (`dev.caprock.openrouter`): Settings → Subscriptions block, a limit-strip and
