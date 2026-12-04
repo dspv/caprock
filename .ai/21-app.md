@@ -2309,7 +2309,7 @@ tells a page where a file lives.
   names and yields none (a not-downloaded iCloud file can) panics there,
   inside an Objective-C method, where any panic aborts whatever the
   `panic` setting. Both crates are built from patched copies in
-  `app/src-tauri/patched/` (`[patch.crates-io]`; each patched spot is marked
+  `app/patched/` (`[patch.crates-io]`; each patched spot is marked
   `CAPROCK PATCH`; anything that is not a list of strings is skipped). A
   crate bump copies the new release in and carries the patch over, or drops
   the copy once upstream stops unwrapping; `shell.rs`'s

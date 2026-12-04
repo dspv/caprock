@@ -302,7 +302,7 @@ pub fn listen_for_drops<R: tauri::Runtime>(w: &WebviewWindow<R>) {
 /// Nothing in it may panic: it runs inside AppKit's drag callback, where a
 /// panic aborts the app whatever the build (0.141.0 and 0.147.0 aborted on
 /// a drag, in wry's and tao's own handlers before this one, now patched:
-/// `patched/`). Every path is passed on as it is — an iCloud file that is
+/// `app/patched/`). Every path is passed on as it is — an iCloud file that is
 /// not downloaded, a `.icloud` placeholder, a name in any script — and one
 /// that is not UTF-8 is recorded but not typed. A panic here all the same
 /// is caught where the build unwinds (debug, tests) and logged.
@@ -1205,15 +1205,16 @@ mod tests {
 
     // The abort itself was in wry's and tao's macOS drag handlers, which
     // unwrapped the pasteboard's file names. The app builds patched copies
-    // (patched/, [patch.crates-io] in Cargo.toml). A crate bump that copies a
+    // (app/patched/, [patch.crates-io] in Cargo.toml). A crate bump that copies a
     // new release in without the patch fails here, not on a user's drag.
     #[test]
     fn the_patched_drag_handlers_never_unwrap() {
         let toml = include_str!("../Cargo.toml");
-        assert!(toml.contains("wry = { path = \"patched/wry\" }"));
-        assert!(toml.contains("tao = { path = \"patched/tao\" }"));
-        let wry = include_str!("../patched/wry/src/wkwebview/drag_drop.rs").replace("\r\n", "\n");
-        let tao = include_str!("../patched/tao/src/platform_impl/macos/window_delegate.rs")
+        assert!(toml.contains("wry = { path = \"../patched/wry\" }"));
+        assert!(toml.contains("tao = { path = \"../patched/tao\" }"));
+        let wry =
+            include_str!("../../patched/wry/src/wkwebview/drag_drop.rs").replace("\r\n", "\n");
+        let tao = include_str!("../../patched/tao/src/platform_impl/macos/window_delegate.rs")
             .replace("\r\n", "\n");
         let code = |s: &str| -> String {
             s.lines()
