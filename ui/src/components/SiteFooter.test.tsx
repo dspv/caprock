@@ -36,7 +36,7 @@ describe('SiteFooter', () => {
     expect(dialog.textContent).toMatch(/never per seat/)
     expect(screen.getByRole('link', { name: 'See the team page' })).toHaveAttribute(
       'href',
-      'https://caprock.dev/teams/?ref=app',
+      'https://caprock.dev/teams/?ref=app-modal',
     )
   })
 

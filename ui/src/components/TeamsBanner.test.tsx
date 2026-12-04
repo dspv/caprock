@@ -69,7 +69,7 @@ describe('TeamsBanner', () => {
     fireEvent.click(await screen.findByText('What teams get'))
     const dialog = screen.getByRole('dialog', { name: 'Caprock for Teams' })
     expect(dialog.textContent).toMatch(/On this machine alone: \$2,471\.94 across 6 projects/)
-    expect(screen.getByRole('link', { name: 'Book a demo' })).toHaveAttribute('href', 'https://caprock.dev/book/?ref=app')
+    expect(screen.getByRole('link', { name: 'Book a demo' })).toHaveAttribute('href', 'https://caprock.dev/book/?ref=app-modal')
     expect(dialog.textContent).not.toMatch(/pilot|coming soon|not built|beta/i)
     // Dollar figures other than the reader's own may appear only inside the
     // picture, and the picture must say it is an example (rule 6).

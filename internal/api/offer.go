@@ -76,6 +76,12 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 			"q1": set("cost-shipped", "budgets-rules", "shared-memory", "other"),
 			"q2": set("2-5", "6-20", "21-50", "over-50"),
 		},
+		// The same question again, asked once inside the Teams window, which a
+		// person opens by choice.
+		"team-modal": {
+			"q1": set("cost-shipped", "budgets-rules", "shared-memory", "other"),
+			"q2": set("2-5", "6-20", "21-50", "over-50"),
+		},
 		// The first-run question, "How did you find Caprock?": one answer.
 		"found-via": {
 			"q1": set("colleague", "video", "ai", "search", "post", "other"),

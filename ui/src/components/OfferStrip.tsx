@@ -163,7 +163,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   )
 }
 
-function Choice({ q, value, onChange, bare = false }: { q: OfferQuestion; value: string; onChange: (v: string) => void; bare?: boolean }) {
+export function Choice({ q, value, onChange, bare = false }: { q: OfferQuestion; value: string; onChange: (v: string) => void; bare?: boolean }) {
   return (
     <div className="of-row" role="group" aria-label={q.label}>
       {!bare && <span className="of-q">{q.label}</span>}

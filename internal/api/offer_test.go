@@ -68,13 +68,16 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 	if code := e.offer(t, `{"offer":"team-steady","answers":{"q1":"cost-shipped","q2":"2-5"},"email":"a@b.co"}`); code != http.StatusOK {
 		t.Fatalf("the question for teams at steady use: %d", code)
 	}
+	if code := e.offer(t, `{"offer":"team-modal","answers":{"q1":"budgets-rules","q2":"6-20"},"email":"a@b.co"}`); code != http.StatusOK {
+		t.Fatalf("the question for teams in the Teams window: %d", code)
+	}
 	// The first-run question: one answer, and whatever the page adds stays here.
 	if code := e.offer(t, `{"offer":"found-via","answers":{"q1":"ai"},"version":"9","id":"x"}`); code != http.StatusOK {
 		t.Fatalf("the first-run question: %d", code)
 	}
 	bodies := got()
-	if len(bodies) != 6 {
-		t.Fatalf("site got %d bodies, want 6", len(bodies))
+	if len(bodies) != 7 {
+		t.Fatalf("site got %d bodies, want 7", len(bodies))
 	}
 	want := []map[string]any{
 		{"offer": "youtube", "answers": map[string]any{"q1": "8-12", "q2": "over-70"}, "email": "a@b.co"},
@@ -82,6 +85,7 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 		{"offer": "team-needs", "answers": map[string]any{"q1": "cost-shipped", "q2": "6-20"}},
 		{"offer": "team-invite", "answers": map[string]any{"q1": "shared-memory", "q2": "2-5"}, "email": "a@b.co"},
 		{"offer": "team-steady", "answers": map[string]any{"q1": "cost-shipped", "q2": "2-5"}, "email": "a@b.co"},
+		{"offer": "team-modal", "answers": map[string]any{"q1": "budgets-rules", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "found-via", "answers": map[string]any{"q1": "ai"}},
 	}
 	for i := range want {
@@ -108,6 +112,7 @@ func TestOfferRefusesWhatIsNotAnAnswer(t *testing.T) {
 		`{"offer":"local-models","answers":{"q1":"coding","q2":"mac-128"}}`,
 		`{"offer":"team-needs","answers":{"q1":"cost-shipped","q2":"1"}}`,
 		`{"offer":"team-needs","answers":{"q1":"a line of text","q2":"2-5"}}`,
+		`{"offer":"team-modal","answers":{"q1":"cost-shipped","q2":"1"}}`,
 		`{"offer":"found-via","answers":{}}`,
 		`{"offer":"found-via","answers":{"q1":"a newsletter"}}`,
 		`{"offer":"found-via","answers":{"q1":"search","q2":"2-5"}}`,
