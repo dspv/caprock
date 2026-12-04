@@ -155,7 +155,7 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 13. **Tests hold on a slow, loaded machine and in any order; PRs land one at a
     time.** No wall-clock asserts, every e2e spec owns its state, one golden
-    file per item, small changes in one `chore: batch` PR and features alone
+    file per item, small changes and small features in one batch PR, big features alone
     — see `.ai/13-testing.md` § Tests and PRs that survive a parallel, loaded
     pipeline.
 

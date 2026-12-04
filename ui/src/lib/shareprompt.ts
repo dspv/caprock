@@ -1,190 +1,230 @@
 /**
- * When the dashboard says "these are good numbers, show them off".
+ * When the app offers the share card: at a moment of pride, not on a weekday.
  *
  * The share button itself is always there — someone who wants to post their
- * figures should never have to wait for permission, and whether they are worth
- * posting is their call. This is the extra nudge, for the moments a person
- * might not notice they have something worth saying.
+ * figures should never have to wait for permission. This is the extra offer,
+ * for the moments a person might not notice they have something worth showing.
+ * A weekly offer (Sunday evening, "Your week is done") ran from October 2026
+ * and was replaced by these three (issue #1178): in 60 days it led to three
+ * cards opened and no visit back.
  *
- * Three occasions, chosen because each one happens to a different kind of
- * user: a round number rewards heavy use, the first full week arrives for
- * everybody exactly once, and a record week reaches people whose spend never
- * lands on a round figure.
- */
-import type { History, Summary, Week } from '@/lib/api'
-import { planMultiple, type CardPlan } from '@/lib/week'
-
-export interface Occasion {
-  /** Which occasion, so the prompt can be shown once per kind. */
-  kind: 'milestone' | 'first-week' | 'record-week'
-  /** The sentence, in the user's own numbers. */
-  line: string
-}
-
-const STEPS = [1000, 5000, 10_000, 25_000, 50_000, 100_000]
-
-const usd = (v: number) =>
-  v >= 1000 ? `$${Math.round(v).toLocaleString('en-US')}` : `$${v.toFixed(2)}`
-
-/**
- * A round number crossed recently.
+ * - **A record day**: today the most pull requests opened on any day so far.
+ * - **A round count merged**: the 100th, then the 500th, then the 1,000th.
+ * - **A month's end**: its last day, from 18:00 local, if it merged one.
  *
- * "Recently" is within a tenth of the step: crossing $10,000 is worth saying
- * for a while, but by $12,000 the moment has gone and a banner still shouting
- * about it is noise.
+ * Each moment is offered once (a mark per moment in lib/prompts.ts), and at
+ * most one moment is offered in any seven days. Every figure is the share
+ * card's own (GET /v1/week): hand-run sessions, GitHub's pull requests.
+ * Nothing here sends anything anywhere (rule 4).
  */
-function milestone(cost: number): Occasion | null {
-  const passed = STEPS.filter((v) => cost >= v).pop()
-  if (passed === undefined) return null
-  if (cost - passed > passed * 0.1) return null
-  return { kind: 'milestone', line: `You just passed ${usd(passed)} of Claude Code.` }
-}
-
-/** The first full week of data — the first moment there is a shape to show. */
-function firstWeek(days: number, cost: number): Occasion | null {
-  if (days < 7 || days > 10) return null
-  return { kind: 'first-week', line: `A week of Claude Code: ${usd(cost)} measured.` }
-}
-
-/**
- * A week that beat every week before it — by enough to mean something.
- *
- * A bare "highest ever" fires almost every week while usage is growing, and a
- * prompt that appears every week is one people stop reading. Twenty per cent
- * clear of the previous best is a jump somebody would actually mention.
- */
-function recordWeek(weeks: number[]): Occasion | null {
-  if (weeks.length < 3) return null
-  const [current, ...rest] = weeks
-  if (current === undefined) return null
-  const best = Math.max(...rest)
-  if (best <= 0 || current < best * 1.2) return null
-  return { kind: 'record-week', line: `Your biggest week yet: ${usd(current)}.` }
-}
-
-/** Weekly totals, newest first, from the daily series. */
-export function weeklyTotals(daily: { day: string; cost_usd: number }[]): number[] {
-  const byDay = new Map<string, number>()
-  for (const d of daily) byDay.set(d.day, (byDay.get(d.day) ?? 0) + d.cost_usd)
-  const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  const weeks: number[] = []
-  for (let i = 0; i < days.length; i += 7) {
-    weeks.push(days.slice(i, i + 7).reduce((a, d) => a + d[1], 0))
-  }
-  return weeks
-}
-
-/**
- * The occasion worth mentioning, if there is one.
- *
- * Order is deliberate: a milestone is the rarest and the most specific, so it
- * wins; the first week only ever fires once; a record week is the fallback
- * that reaches everyone else.
- */
-export function findOccasion(
-  totals: History['totals'],
-  daily: { day: string; cost_usd: number }[],
-  week: Pick<Summary, 'cost_usd'>,
-): Occasion | null {
-  if (totals.sessions === 0 || totals.cost_usd <= 0) return null
-  return (
-    milestone(totals.cost_usd)
-    ?? firstWeek(totals.days, week.cost_usd)
-    ?? recordWeek(weeklyTotals(daily))
-  )
-}
-
-/** A moment worth a share prompt, and the sentence for it. */
-export interface Moment {
-  kind: Occasion['kind'] | 'week-closed' | 'sessions' | 'tokens' | 'cache'
-  line: string
-}
-
-const SESSION_STEPS = [100, 500, 1000, 5000, 10_000]
-const BILLION = 1_000_000_000
-
-/** A round count crossed recently — within a tenth of the step, as for money. */
-function crossed(v: number, steps: number[]): number | undefined {
-  const passed = steps.filter((s) => v >= s).pop()
-  if (passed === undefined || v - passed > passed * 0.1) return undefined
-  return passed
-}
-
-/** The week the toast speaks of: the share card's own figures (GET /v1/week?period=7d). */
-export type MomentWeek = Pick<Week, 'sessions' | 'cost_usd' | 'prs_merged' | 'days'> & Partial<Pick<Week, 'period'>>
-
-/**
- * The toast's figures, the card's headline in one line: "33× your plan this
- * week · 48 PRs merged", or the dollars at API price without a flat plan.
- */
-export function momentFigures(week: MomentWeek, plan?: CardPlan): string {
-  const m = planMultiple({ ...week, period: week.period ?? '7d' } as Week, plan)
-  const cash = m ? `${m} your plan this week` : `${usd(week.cost_usd)} at API price this week`
-  const n = week.prs_merged
-  return n > 0 ? `${cash} · ${n.toLocaleString('en-US')} ${n === 1 ? 'PR' : 'PRs'} merged` : cash
-}
+import type { Week } from '@/lib/api'
+import type { SharePeriod } from '@/components/ShareCard'
+import type { PromptKind } from '@/lib/prompts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** The hour on Sunday, local time, a week is called closed. */
-export const WEEK_CLOSES_HOUR = 18
+/** "2026-10-09" in local time: the daemon's day key. */
+export function localDay(ms: number): string {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** At most one moment offered in any seven days, whichever it was. */
+export const MOMENT_SPACING_MS = 7 * DAY_MS
 
 /**
- * When the last week closed: the latest Sunday 18:00 local at or before
- * `now` (owner, 2026-10-25: he shares his week on X and Threads, weekly).
+ * A record day needs this many pull requests opened today. Without a floor,
+ * the second day anyone uses Caprock with one pull request is "a record".
  */
-export function weekClosedAt(now: number): number {
+export const RECORD_MIN_PRS = 5
+
+/** …and this many earlier days with sessions, so there is a record to beat. */
+export const RECORD_MIN_DAYS = 7
+
+/** The round counts of merged pull requests worth a card. */
+export const MERGED_STEPS = [100, 500, 1000] as const
+
+/**
+ * A round count is news while the total is within a quarter of it: past
+ * that (125 for the 100th), the moment has gone, and an install that already
+ * holds 340 merged pull requests is not told about its 100th.
+ */
+export const MERGED_FRESH = 0.25
+
+/** The hour, local time, on the month's last day from which its card is offered. */
+export const MONTH_END_HOUR = 18
+
+/** The marks, one per moment (lib/prompts.ts keeps them on the daemon). */
+export const RECORD_MARK = 'share-record' satisfies PromptKind
+export const MONTH_END_MARK = 'share-month-end' satisfies PromptKind
+export type MergedMark = `share-merged-${(typeof MERGED_STEPS)[number]}`
+export const mergedMark = (step: (typeof MERGED_STEPS)[number]): MergedMark => `share-merged-${step}`
+
+/**
+ * Every mark that counts toward the seven-day spacing: the three moments' and
+ * the retired weekly offer's (`share-week`), so an answer given to the old
+ * toast also holds for a week.
+ */
+export const SPACING_MARKS: PromptKind[] = [RECORD_MARK, MONTH_END_MARK, ...MERGED_STEPS.map(mergedMark), 'share-week']
+
+export type Marks = Partial<Record<PromptKind, number>>
+
+export interface Moment {
+  kind: 'record-day' | 'merged' | 'month-end'
+  /** The mark answering it sets. */
+  mark: PromptKind
+  /** The strip's title. */
+  title: string
+  /** The miniature card's big number and its short label. */
+  figure: number
+  label: string
+  /** The period the share sheet opens on. */
+  period: SharePeriod
+}
+
+/**
+ * What the record day and the round counts need from history, read once a
+ * local day from the all-time Week (the share card's `all`): the best day
+ * before today, how many earlier days had sessions, and how many pull
+ * requests were merged before today.
+ */
+export interface Baseline {
+  /** The local day it was taken on; a baseline from another day is not used. */
+  day: string
+  bestBefore: number
+  activeBefore: number
+  mergedBefore: number
+}
+
+/**
+ * The baseline from the all-time Week and today's, read together on `day`.
+ * Today's merges are taken out of the all-time count so that adding today's
+ * current count back later gives the running total without reading all of
+ * history again.
+ */
+export function baselineOf(all: Pick<Week, 'days' | 'prs_merged'>, today: Pick<Week, 'prs_merged'>, day: string): Baseline {
+  let bestBefore = 0
+  let activeBefore = 0
+  for (const d of all.days ?? []) {
+    if (d.day >= day) continue
+    if (d.prs_opened > bestBefore) bestBefore = d.prs_opened
+    if (d.active) activeBefore++
+  }
+  return { day, bestBefore, activeBefore, mergedBefore: Math.max(0, (all.prs_merged ?? 0) - (today.prs_merged ?? 0)) }
+}
+
+const fmt = (n: number) => n.toLocaleString('en-US')
+const prs = (n: number) => (n === 1 ? 'pull request' : 'pull requests')
+
+/** 100 → "100th", 1000 → "1,000th". */
+function ordinal(n: number): string {
+  const tens = n % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
+  return `${fmt(n)}${suffix}`
+}
+
+/** Today beats every earlier day, by the floor's rules. */
+export function recordDay(now: number, base: Baseline | undefined, openedToday: number | undefined): Moment | null {
+  if (!base || base.day !== localDay(now) || openedToday === undefined) return null
+  if (base.activeBefore < RECORD_MIN_DAYS || openedToday < RECORD_MIN_PRS || openedToday <= base.bestBefore) return null
+  return {
+    kind: 'record-day',
+    mark: RECORD_MARK,
+    title: `Your best day yet: ${fmt(openedToday)} pull requests opened`,
+    figure: openedToday,
+    label: 'PRs in a day',
+    period: 'today',
+  }
+}
+
+/** The round count the total has just reached, if it is still fresh. */
+export function mergedStep(total: number): (typeof MERGED_STEPS)[number] | undefined {
+  const step = [...MERGED_STEPS].reverse().find((s) => total >= s)
+  if (step === undefined || total >= step * (1 + MERGED_FRESH)) return undefined
+  return step
+}
+
+export function mergedMoment(total: number | undefined): Moment | null {
+  const step = total === undefined ? undefined : mergedStep(total)
+  if (step === undefined) return null
+  return {
+    kind: 'merged',
+    mark: mergedMark(step),
+    title: `Your ${ordinal(step)} pull request is merged`,
+    figure: step,
+    label: 'PRs merged',
+    period: 'all',
+  }
+}
+
+/** The last day of `now`'s month, from MONTH_END_HOUR local. */
+export function monthEndDue(now: number): boolean {
   const d = new Date(now)
-  const sunday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay(), WEEK_CLOSES_HOUR, 0, 0, 0)
-  if (sunday.getTime() > now) sunday.setDate(sunday.getDate() - 7)
-  return sunday.getTime()
-}
-
-/** How long after the close the first open still offers that week's card. */
-export const WEEK_OFFER_MS = 2 * DAY_MS
-
-/**
- * Whether the weekly card is due: a week closed within WEEK_OFFER_MS (Sunday
- * evening, or the first open after it up to Tuesday evening) and the share
- * toast was not answered since. Once per week, whichever way it is answered.
- */
-export function weekClosedDue(now: number, lastAnswered: number | undefined): boolean {
-  const closed = weekClosedAt(now)
-  return now - closed < WEEK_OFFER_MS && !(lastAnswered && lastAnswered >= closed)
+  const tomorrow = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+  return tomorrow.getDate() === 1 && d.getHours() >= MONTH_END_HOUR
 }
 
 /**
- * The share toast's occasion. The week that just closed comes first, when
- * `weekly` says it is due (weekClosedDue) and it merged at least one pull
- * request; otherwise, when `milestones` allows, a milestone this machine
- * already measures — a round number of sessions, a billion tokens, a week of
- * 95% cache hits, or one of findOccasion's money moments. Every figure is
- * the reader's own and the card's (hand-run sessions, GitHub's PRs). Nothing
- * to say without a session this week: an empty week is not a card anyone
- * posts.
+ * The month's card: on its last evening, with at least one pull request
+ * merged. The count is the sheet's *this month* (the `30d` Week), the
+ * figure the card it opens will show.
  */
-export function findMoment(
-  now: number,
-  week: MomentWeek,
-  hist: Pick<History, 'totals' | 'daily'> & { summary?: Pick<Summary, 'tokens_in' | 'tokens_out' | 'cache_read' | 'cache_write'> },
-  plan?: CardPlan,
-  hitRate = 0,
-  when: { weekly?: boolean; milestones?: boolean } = { weekly: now - weekClosedAt(now) < WEEK_OFFER_MS, milestones: true },
-): Moment | null {
-  if (!(week.sessions > 0) || !(week.cost_usd > 0) || !Array.isArray(week.days) || !hist.totals) return null
-  const figures = momentFigures(week, plan)
-  if (when.weekly && week.prs_merged > 0) return { kind: 'week-closed', line: `Your week is done. ${figures}` }
-  if (!when.milestones) return null
-  const s = hist.summary
-  const tokens = s ? s.tokens_in + s.tokens_out + s.cache_read + s.cache_write : 0
-  const sessions = crossed(hist.totals.sessions, SESSION_STEPS)
-  const money = findOccasion(hist.totals, hist.daily ?? [], week)
-  const lead: Moment | null =
-    sessions !== undefined ? { kind: 'sessions', line: `${sessions.toLocaleString('en-US')} sessions with Claude Code.` }
-    : tokens >= BILLION && tokens < BILLION * 1.1 ? { kind: 'tokens', line: 'A billion tokens through Claude Code.' }
-    : money ? money
-    : hitRate >= 0.95 ? { kind: 'cache', line: `${Math.floor(hitRate * 100)}% cache hits.` }
-    : null
-  if (!lead) return null
-  return { kind: lead.kind, line: `${lead.line} ${figures}` }
+export function monthEnd(now: number, mergedThisMonth: number | undefined): Moment | null {
+  if (!monthEndDue(now) || !(mergedThisMonth !== undefined && mergedThisMonth > 0)) return null
+  const month = new Date(now).toLocaleString('en-US', { month: 'long' })
+  return {
+    kind: 'month-end',
+    mark: MONTH_END_MARK,
+    title: `${month} is done: ${fmt(mergedThisMonth)} ${prs(mergedThisMonth)} merged`,
+    figure: mergedThisMonth,
+    label: `PRs in ${new Date(now).toLocaleString('en-US', { month: 'short' })}`,
+    period: '30d',
+  }
+}
+
+/** Whether this moment was already offered and answered, either way. */
+export function answered(m: Moment, now: number, marks: Marks): boolean {
+  const at = marks[m.mark]
+  if (!at) return false
+  // A record day and a month's end come round again: each day and each month
+  // is its own moment. A round count is answered for good.
+  if (m.kind === 'record-day') return localDay(at) === localDay(now)
+  if (m.kind === 'month-end') {
+    const a = new Date(at)
+    const n = new Date(now)
+    return a.getFullYear() === n.getFullYear() && a.getMonth() === n.getMonth()
+  }
+  return true
+}
+
+/** Whether seven days passed since any moment (or the old weekly offer) was answered. */
+export function spaced(now: number, marks: Marks): boolean {
+  const last = Math.max(0, ...SPACING_MARKS.map((k) => marks[k] ?? 0))
+  return !last || now - last >= MOMENT_SPACING_MS
+}
+
+/** What the strip knows, each part read separately (components/Nudges.tsx). */
+export interface MomentFacts {
+  base?: Baseline
+  /** GET /v1/week?period=today. */
+  today?: Pick<Week, 'prs_opened' | 'prs_merged'>
+  /** GET /v1/week?period=30d, read only on a month's last evening. */
+  month?: Pick<Week, 'prs_merged'>
+}
+
+/**
+ * The moment to offer now, if any. A record day and a month's end come first,
+ * since each lasts only this evening; a round count stays news for a while.
+ */
+export function findMoment(now: number, facts: MomentFacts, marks: Marks): Moment | null {
+  if (!spaced(now, marks)) return null
+  const total = facts.base && facts.base.day === localDay(now) && facts.today
+    ? facts.base.mergedBefore + facts.today.prs_merged
+    : undefined
+  const candidates = [
+    recordDay(now, facts.base, facts.today?.prs_opened),
+    monthEnd(now, facts.month?.prs_merged),
+    mergedMoment(total),
+  ]
+  return candidates.find((m): m is Moment => !!m && !answered(m, now, marks)) ?? null
 }

@@ -56,6 +56,8 @@
 }
 .bn[data-edge] .bn-art { width: 70px; height: 48px; }
 .bn-art svg { display: block; width: 100%; height: 100%; }
+/* A picture of the thing offered, drawn as itself (the share card's miniature). */
+.bn-pic { display: grid; place-items: center; min-width: 70px; }
 
 .bn-body { min-width: 0; }
 .bn-title {

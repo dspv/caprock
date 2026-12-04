@@ -195,6 +195,7 @@ BANNERS = """
     const t = Date.now();
     localStorage.setItem('caprock-prompts', JSON.stringify({
       'premium-banner': t, 'premium-hint': t, 'share-month': t, 'share-week': t,
+      'offer-found-via-no': t,
     }));
   } catch (e) {}
 """

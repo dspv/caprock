@@ -65,7 +65,7 @@ export function BreakdownPanel() {
             * machine. */}
           {/* Always here, whatever the figures say: whether they are worth
             * posting is the reader's call, not ours. The nudge beside it is
-            * the part that waits for an occasion — now a toast (ShareMoment). */}
+            * the part that waits for an occasion — now a strip (ShareMoment). */}
           <ShareCard />
         </span>
       }

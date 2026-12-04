@@ -170,6 +170,10 @@ export async function startStand({ bare = false, codex = false }: { bare?: boole
     writeFileSync(path.join(data, 'config.json'), JSON.stringify({
       port: dport, update_checks: false, open_browser: false, notify_approval: false,
       notify_finished: false, keep_awake: 'off', brain: { auto: false },
+      // An install past its first run: the first-run question (lib/offer.ts,
+      // `found-via`) is answered, so no spec finds it over its screen.
+      // first-run-question.spec.ts shows it on a page of its own.
+      prompts: { 'offer-found-via-no': Date.parse('2026-01-01T00:00:00Z') },
     }))
     writeFileSync(path.join(data, 'app-hotkey.json'), '{"accelerator": null}')
     if (codex) {

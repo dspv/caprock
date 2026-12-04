@@ -12,6 +12,11 @@
  * The question for teams is asked only where the team signal holds (GET
  * /v1/team-signal, counts only, read from git on this machine).
  *
+ * The first-run question ("How did you find Caprock?", lib/offer.ts
+ * `found-via`) is the same card with one row of choices, no email, Skip in
+ * place of "Not interested", from the first open and ahead of the setup
+ * strip; never at phone width.
+ *
  * A survey card is the headline, one line, two one-click questions and an
  * optional email. Send is the only thing that sends anything, and the line
  * under it says what and where. "Not interested" and × send nothing; every
@@ -20,10 +25,11 @@
 import { useEffect, useState } from 'react'
 import { api, errText, isPairedDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { usePromptStore } from '@/lib/prompts'
+import { usePromptsHydrated, usePromptStore } from '@/lib/prompts'
 import { teamEligible, useNudgeSlot } from '@/lib/nudges'
+import { useNarrowScreen } from '@/lib/phone'
 import {
-  forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
+  firstQuestion, forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
   useKeyboardQuiet, type Offer, type OfferQuestion,
 } from '@/lib/offer'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
@@ -44,6 +50,8 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const hist = useApi(() => api.history('all'), [], { live: false, intervalMs: 600_000, share: 'history:all' })
   const sig = useApi(() => api.teamSignal(), [], { live: false, intervalMs: 3_600_000 })
   usePromptStore() // re-render when any mark changes, here or from the daemon
+  const hydrated = usePromptsHydrated()
+  const narrow = useNarrowScreen()
   const quiet = useKeyboardQuiet(forced ? 0 : quietMs)
   const [sent, setSent] = useState(false)
   // The offer on screen, held once shown so an answer given in the card
@@ -56,16 +64,21 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
 
   // Not before the team signal has answered: the question for teams is tried
   // first, and a card picked a moment early would take its day.
-  const today = !isPairedDevice() && quiet && !busy && !sig.loading
-    ? offerForToday(hist.data?.totals, now, Math.random, teamEligible(sig.data)) : null
+  // The first-run question: from the first open, without the keyboard wait,
+  // once the daemon's answers are read (so one answered elsewhere is not
+  // asked again), never at phone width or on a paired device.
+  const first = !isPairedDevice() && !narrow && !busy && hydrated ? firstQuestion(now) : null
+  const today = first ?? (!isPairedDevice() && quiet && !busy && !sig.loading
+    ? offerForToday(hist.data?.totals, now, Math.random, teamEligible(sig.data)) : null)
   const offer = forced ?? held ?? today
-  const mine = useNudgeSlot('offer', !!offer)
+  const mine = useNudgeSlot(offer?.first ? 'first-question' : 'offer', !!offer)
 
   useEffect(() => {
     if (!mine || !offer || held) return
     setHeld(offer)
     // A forced card is a preview: it records nothing, so it can be shown again.
-    if (!forced) markShown(offer, now)
+    // The first-run question keeps no show marks: only an answer retires it.
+    if (!forced && !offer.first) markShown(offer, now)
   }, [mine, offer, held, forced, now])
 
   useEffect(() => {
@@ -78,14 +91,14 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const close = () => { if (!forced) markOfferAnswered(offer, 'no', now); setHeld(null); setAnswers({}) }
 
   if (sent) {
-    return <Banner id="offer" edge art="done" role="region" label="Question from Caprock" title={<span role="status">{OFFER_THANKS}</span>} />
+    return <Banner id="offer" edge art="done" role="region" label="Question from Caprock" title={<span role="status">{offer.first?.thanks ?? OFFER_THANKS}</span>} />
   }
 
   const send = async () => {
     setSending(true)
     setError('')
     try {
-      const e = email.trim()
+      const e = offer.first ? '' : email.trim()
       await api.sendOffer({ offer: offer.id, answers, ...(e ? { email: e } : {}) })
       if (!forced) markOfferAnswered(offer, 'sent', now)
       setSent(true)
@@ -96,8 +109,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
     }
   }
 
-  const emailOk = email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  // The first-run question has no email field: its card sends one answer.
+  const emailOk = !!offer.first || email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   const ready = offer.questions.every((q) => !!answers[q.key]) && emailOk && !sending
+  const dismiss = offer.first?.dismiss ?? 'Not interested'
   return (
     <Banner
       id="offer"
@@ -112,38 +127,41 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
           <span className="of-lede">{offer.line}</span>
           <form className="of-form" onSubmit={(e) => { e.preventDefault(); if (ready) void send() }}>
             {offer.questions.map((q) => (
-              <Choice key={q.key} q={q} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
+              // The first-run question's one question is its title: not said twice.
+              <Choice key={q.key} q={q} bare={!!offer.first} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
             ))}
-            <label className="of-row">
-              <span className="of-q">{offer.emailLabel ?? EMAIL_LABEL}</span>
-              <input
-                type="email"
-                className="of-email"
-                value={email}
-                maxLength={254}
-                autoComplete="email"
-                aria-invalid={!emailOk || undefined}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
+            {!offer.first && (
+              <label className="of-row">
+                <span className="of-q">{offer.emailLabel ?? EMAIL_LABEL}</span>
+                <input
+                  type="email"
+                  className="of-email"
+                  value={email}
+                  maxLength={254}
+                  autoComplete="email"
+                  aria-invalid={!emailOk || undefined}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+            )}
             {error && <p className="of-error" role="alert">{error}</p>}
           </form>
         </>
       }
-      foot={<span className="of-disclose">{OFFER_DISCLOSURE}</span>}
+      foot={<span className="of-disclose">{offer.first?.disclosure ?? OFFER_DISCLOSURE}</span>}
       actions={<>
         <BannerButton disabled={!ready} onClick={() => void send()}>{sending ? 'Sending…' : 'Send'}</BannerButton>
-        <BannerDismiss onClick={close}>Not interested</BannerDismiss>
-        <BannerDismiss icon onClick={close} aria-label="Close, not interested" title="Not interested" />
+        <BannerDismiss onClick={close}>{dismiss}</BannerDismiss>
+        <BannerDismiss icon onClick={close} aria-label={`Close, ${dismiss.toLowerCase()}`} title={dismiss} />
       </>}
     />
   )
 }
 
-function Choice({ q, value, onChange }: { q: OfferQuestion; value: string; onChange: (v: string) => void }) {
+function Choice({ q, value, onChange, bare = false }: { q: OfferQuestion; value: string; onChange: (v: string) => void; bare?: boolean }) {
   return (
     <div className="of-row" role="group" aria-label={q.label}>
-      <span className="of-q">{q.label}</span>
+      {!bare && <span className="of-q">{q.label}</span>}
       <span className="of-opts">
         {q.options.map((o) => (
           <button key={o.value} type="button" className="of-opt" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>

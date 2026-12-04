@@ -495,8 +495,14 @@ causes turned several unrelated PRs red. These rules stop them:
 - **Small changes ship as one batch PR; features ship alone.** Copy fixes,
   removed controls, key hints, small layout tweaks and other nits each live on
   their own branch, pushed without a PR, and are then collected into one PR
-  titled `chore: batch — …`, one commit per change. A feature, or anything that
-  touches the schema, a contract, pricing or CI, gets its own PR. Push to an
+  titled `chore: batch — …`, one commit per change. Small features that go
+  out together batch the same way: three nudges, prompts or settings rows
+  that share files (say `nudges.ts`) are one PR, one commit each, not three
+  PRs that conflict with each other (owner, 2026-12-04, translated: "three PRs
+  for such small things, given our CI, is shameful"). A PR of its own is for a
+  feature big enough to revert on its own, or anything that touches the
+  schema, a contract, pricing or CI. Before opening a PR, ask whether
+  another open or planned branch could ride in it. Push to an
   open PR once, when it is complete. Why: CI runs only on a push to a branch
   with an open PR and on a push to master, never on a commit or on a branch
   without a PR, and a full run is about 15–20 minutes on three operating
@@ -504,6 +510,6 @@ causes turned several unrelated PRs red. These rules stop them:
   merge moves master under the other open PRs (the conflicts above). One batch
   costs one run and one merge. A push to an open PR cancels its running CI and
   starts over: the 2026-11-17..12-01 audit counted 13 runs cancelled that way.
-  A feature stays alone so it can be reverted and bisected on its own. The
+  A big feature stays alone so it can be reverted and bisected on its own. The
   cost of a batch is that one failing test holds every change in it, which
   the root-fix rule above keeps rare.

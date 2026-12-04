@@ -5,9 +5,11 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { pickNudge, resetNudgeSlots, starEligible, teamEligible, useNudgeSlot, type NudgeId } from './nudges'
-import { hydratePrompts, isDue, markAnswered, resetPrompts } from './prompts'
-import { findMoment, weekClosedAt, weekClosedDue } from './shareprompt'
+import {
+  nextLocalDay, nudgeHeld, pickNudge, recomputeNudges, resetNudgeSlots, setNudgeClock, starEligible, teamEligible,
+  useNudgeSlot, type NudgeId,
+} from './nudges'
+import { hydratePrompts, isDue, markAnswered, promptAt, resetPrompts, type PromptKind } from './prompts'
 
 const DAY = 24 * 60 * 60 * 1000
 const T0 = Date.parse('2026-10-07T12:00:00Z') // a Wednesday
@@ -54,53 +56,6 @@ describe('team detection', () => {
   })
 })
 
-describe('share moment', () => {
-  const totals = { sessions: 40, owned_sessions: 0, turns: 0, tool_calls: 0, files_touched: 0, cost_usd: 300, avg_session_sec: 0, days: 20 }
-  const days = Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-0${i + 1}`, prs_opened: 0, cost_usd: 0, active: true }))
-  const week = { sessions: 12, cost_usd: 84.5, prs_merged: 3, days }
-  // Local times, so the rule is the reader's Sunday evening wherever the test runs.
-  const sundayEve = new Date(2026, 9, 25, 19, 0).getTime() // Sun 25 Oct 19:00
-  const closed = new Date(2026, 9, 25, 18, 0).getTime()
-  const wednesday = new Date(2026, 9, 21, 12, 0).getTime()
-  it('closes the week on Sunday at 18:00 local', () => {
-    expect(weekClosedAt(sundayEve)).toBe(closed)
-    expect(weekClosedAt(new Date(2026, 9, 25, 17, 59).getTime())).toBe(new Date(2026, 9, 18, 18, 0).getTime())
-    expect(weekClosedAt(new Date(2026, 9, 27, 9, 0).getTime())).toBe(closed)
-  })
-  it('offers the closed week once: Sunday evening or the first open after, until answered', () => {
-    expect(weekClosedDue(sundayEve, undefined)).toBe(true)
-    expect(weekClosedDue(new Date(2026, 9, 26, 8, 0).getTime(), undefined)).toBe(true) // Monday morning, first open
-    expect(weekClosedDue(sundayEve, closed - 1)).toBe(true) // answered before the close: a milestone, not this week
-    expect(weekClosedDue(sundayEve + 60_000, sundayEve)).toBe(false) // answered this week: once
-    expect(weekClosedDue(wednesday, undefined)).toBe(false) // midweek: not about a closed week
-    // Answered last Sunday: due again this Sunday, though fewer than seven days passed.
-    expect(weekClosedDue(sundayEve, new Date(2026, 9, 18, 21, 0).getTime())).toBe(true)
-  })
-  it('says nothing midweek without a milestone, or on an empty week', () => {
-    expect(findMoment(wednesday, week, { totals, daily: [] })).toBeNull()
-    expect(findMoment(sundayEve, { ...week, sessions: 0 }, { totals, daily: [] })).toBeNull()
-  })
-  it('speaks when the week closes, in the card\'s own figures', () => {
-    const m = findMoment(sundayEve, week, { totals, daily: [] })
-    expect(m).toEqual({ kind: 'week-closed', line: 'Your week is done. $84.50 at API price this week · 3 PRs merged' })
-    // A flat plan with a price: the multiple, as on the card.
-    const max = { kind: 'flat' as const, label: 'Max', usdPerMonth: 200 }
-    expect(findMoment(sundayEve, { ...week, cost_usd: 1540 }, { totals, daily: [] }, max)?.line)
-      .toBe('Your week is done. 33× your plan this week · 3 PRs merged')
-    // Not due (answered already): the milestones only.
-    expect(findMoment(sundayEve, week, { totals, daily: [] }, undefined, 0, { weekly: false, milestones: true })).toBeNull()
-  })
-  it('a closed week with nothing merged is not an occasion', () => {
-    expect(findMoment(sundayEve, { ...week, prs_merged: 0 }, { totals, daily: [] })).toBeNull()
-  })
-  it('names a milestone: 100 sessions, 95% cache hits', () => {
-    expect(findMoment(wednesday, week, { totals: { ...totals, sessions: 104 }, daily: [] })?.kind).toBe('sessions')
-    expect(findMoment(wednesday, week, { totals, daily: [] }, undefined, 0.96)?.line).toMatch(/^96% cache hits\. \$84\.50/)
-    // A milestone snoozed by an answer this week stays quiet.
-    expect(findMoment(wednesday, week, { totals: { ...totals, sessions: 104 }, daily: [] }, undefined, 0, { weekly: false, milestones: false })).toBeNull()
-  })
-})
-
 describe('one offer at a time', () => {
   it('picks the highest priority, then the first registered', () => {
     expect(pickNudge([])).toBeNull()
@@ -109,6 +64,9 @@ describe('one offer at a time', () => {
       { key: 'b', id: 'teams-nudge', order: 1 },
       { key: 'c', id: 'mail', order: 2 },
     ])).toBe('b')
+    // The share card's moment: the least urgent offer, above only the star.
+    expect(pickNudge([{ key: 'a', id: 'share-moment', order: 0 }, { key: 'b', id: 'offer', order: 1 }])).toBe('b')
+    expect(pickNudge([{ key: 'a', id: 'star', order: 0 }, { key: 'b', id: 'share-moment', order: 1 }])).toBe('b')
     expect(pickNudge([
       { key: 'a', id: 'mail', order: 3 },
       { key: 'b', id: 'mail', order: 1 },
@@ -135,6 +93,153 @@ describe('one offer at a time', () => {
     render(<><Dismissable /><Offer id="star" /></>)
     expect(screen.queryByText('star')).toBeNull()
     fireEvent.click(screen.getByText('cap'))
+    expect(screen.queryByText('star')).not.toBeNull()
+  })
+})
+
+describe('one strip a day', () => {
+  // Local times, so "the next day" is the reader's own midnight wherever the test runs.
+  const NOON = new Date(2026, 11, 4, 12, 0).getTime()
+  const LATE = new Date(2026, 11, 4, 23, 59).getTime()
+  const MORNING = new Date(2026, 11, 5, 0, 1).getTime()
+
+  /** A strip with an answer: the mark goes in, and its own rule stops holding, as every real strip does. */
+  function Answerable({ id, kind, at = NOON }: { id: NudgeId; kind: PromptKind; at?: number }) {
+    const [gone, setGone] = useState(false)
+    const mine = useNudgeSlot(id, !gone)
+    if (!mine) return null
+    return <button onClick={() => { markAnswered(kind, at); setGone(true) }}>answer {id}</button>
+  }
+  function Offer({ id, on = true }: { id: NudgeId; on?: boolean }) {
+    return useNudgeSlot(id, on) ? <p>{id}</p> : null
+  }
+
+  it('holds every kind until the next local day, except the ones about right now', () => {
+    expect(nextLocalDay(NOON)).toBe(new Date(2026, 11, 5).getTime())
+    expect(nudgeHeld('star', LATE, NOON)).toBe(true)
+    expect(nudgeHeld('star', MORNING, NOON)).toBe(false)
+    expect(nudgeHeld('star', NOON, undefined)).toBe(false)
+    expect(nudgeHeld('ready-server', NOON, NOON)).toBe(false)
+    for (const id of ['teams-nudge', 'share-moment', 'setup', 'brain-cloud', 'mail', 'offer'] as const) {
+      expect(nudgeHeld(id, LATE, NOON)).toBe(true)
+    }
+    // A kind added later is held by default.
+    expect(nudgeHeld('a-kind-added-later' as NudgeId, LATE, NOON)).toBe(true)
+  })
+
+  it('answered today: the next strip is held, and shows the next day', () => {
+    setNudgeClock(() => NOON)
+    render(<><Answerable id="mail" kind="mail-later" /><Offer id="star" /></>)
+    expect(screen.queryByText('star')).toBeNull()
+    fireEvent.click(screen.getByText('answer mail'))
+    expect(promptAt('nudge-ended')).toBe(NOON)
+    expect(screen.queryByText('star')).toBeNull()
+    // Late the same evening, a focus computes the queue again: still held.
+    setNudgeClock(() => LATE)
+    act(() => { recomputeNudges() })
+    expect(screen.queryByText('star')).toBeNull()
+    // The next morning, the first time the queue is computed, it shows.
+    setNudgeClock(() => MORNING)
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    expect(screen.queryByText('star')).not.toBeNull()
+  })
+
+  it('a strip about right now is not held back', () => {
+    setNudgeClock(() => NOON)
+    const view = render(<><Answerable id="mail" kind="mail-later" /><Offer id="star" /></>)
+    fireEvent.click(screen.getByText('answer mail'))
+    expect(screen.queryByText('star')).toBeNull()
+    act(() => { view.rerender(<><Answerable id="mail" kind="mail-later" /><Offer id="star" /><Offer id="ready-server" /></>) })
+    expect(screen.queryByText('ready-server')).not.toBeNull()
+    expect(screen.queryByText('star')).toBeNull()
+  })
+
+  it('the ready server strip answered starts the pause for the others too', () => {
+    setNudgeClock(() => NOON)
+    render(<><Answerable id="ready-server" kind="ready-server-later" /><Offer id="star" /></>)
+    fireEvent.click(screen.getByText('answer ready-server'))
+    expect(screen.queryByText('star')).toBeNull()
+  })
+
+  it('a strip on screen and unanswered stays: a skipped item, a fold, a pause from another window', () => {
+    setNudgeClock(() => NOON)
+    function Setup() {
+      return useNudgeSlot('setup', true)
+        ? <>
+            <button onClick={() => markAnswered('setup-phone-skip', NOON)}>skip phone</button>
+            <button onClick={() => markAnswered('setup-collapsed', NOON)}>fold</button>
+          </>
+        : null
+    }
+    render(<><Setup /><Offer id="star" /></>)
+    fireEvent.click(screen.getByText('skip phone'))
+    fireEvent.click(screen.getByText('fold'))
+    expect(screen.queryByText('fold')).not.toBeNull()
+    expect(promptAt('nudge-ended')).toBeUndefined()
+    // Another window ended a turn later today; the daemon's copy arrives here.
+    act(() => { hydratePrompts({ 'nudge-ended': NOON + 60_000 }); recomputeNudges() })
+    expect(screen.queryByText('fold')).not.toBeNull()
+  })
+
+  it('the first-run question, answered, lets the setup strip in at once; the setup strip then starts the pause', () => {
+    setNudgeClock(() => NOON)
+    render(<>
+      <Answerable id="setup" kind="setup-later" />
+      <Answerable id="first-question" kind="offer-found-via-no" />
+      <Offer id="star" />
+    </>)
+    expect(screen.queryByText('answer setup')).toBeNull()
+    fireEvent.click(screen.getByText('answer first-question'))
+    expect(screen.queryByText('answer setup')).not.toBeNull()
+    expect(promptAt('nudge-ended')).toBeUndefined()
+    fireEvent.click(screen.getByText('answer setup'))
+    expect(promptAt('nudge-ended')).toBe(NOON)
+    expect(screen.queryByText('star')).toBeNull()
+  })
+
+  it('the first-run question starts no pause, but waits out one already running', () => {
+    expect(nudgeHeld('first-question', LATE, NOON)).toBe(true)
+    expect(nudgeHeld('first-question', MORNING, NOON)).toBe(false)
+  })
+
+  it('a strip that leaves without an answer starts no pause', () => {
+    setNudgeClock(() => NOON)
+    const view = render(<><Offer id="mail" /><Offer id="star" /></>)
+    act(() => { view.rerender(<><Offer id="mail" on={false} /><Offer id="star" /></>) })
+    expect(screen.queryByText('star')).not.toBeNull()
+    expect(promptAt('nudge-ended')).toBeUndefined()
+  })
+
+  it('a strip that won only before the daemon\'s pause arrived gives way', () => {
+    setNudgeClock(() => NOON)
+    render(<Offer id="star" />)
+    expect(screen.queryByText('star')).not.toBeNull()
+    act(() => { hydratePrompts({ 'nudge-ended': NOON - 60_000 }); recomputeNudges() })
+    expect(screen.queryByText('star')).toBeNull()
+  })
+
+  it('the pause survives a reload of the stored answers', () => {
+    setNudgeClock(() => NOON)
+    const first = render(<><Answerable id="mail" kind="mail-later" /><Offer id="star" /></>)
+    fireEvent.click(screen.getByText('answer mail'))
+    first.unmount()
+    // A reload: the page's own state is gone, the stored answers are not.
+    resetNudgeSlots()
+    setNudgeClock(() => LATE)
+    const again = render(<Offer id="star" />)
+    expect(screen.queryByText('star')).toBeNull()
+    again.unmount()
+    // A fresh browser tab: nothing local, the daemon's answers loaded.
+    resetPrompts()
+    resetNudgeSlots()
+    hydratePrompts({ 'nudge-ended': NOON })
+    setNudgeClock(() => LATE)
+    const tab = render(<Offer id="star" />)
+    expect(screen.queryByText('star')).toBeNull()
+    tab.unmount()
+    resetNudgeSlots()
+    setNudgeClock(() => MORNING)
+    render(<Offer id="star" />)
     expect(screen.queryByText('star')).not.toBeNull()
   })
 })

@@ -4497,6 +4497,17 @@ and an optional email, or anyone proposes sending something the user did
 not see on the card. Adding an offer of the same shape is a row in the
 three schemas, not a new decision.
 
+*Amended 2026-12-04 (#1180, owner-approved design):* one offer keeps the
+same shape but not the calm rule — the first-run question `found-via`,
+*How did you find Caprock?* Word of mouth is invisible without telemetry,
+and asking on day two misses the moment the answer is fresh. It is asked
+from the first open, ahead of the setup strip, until answered, and never
+at phone width; it has one one-tap question and no email field (the
+daemon and the site refuse one), and its card says *Sends this one answer
+to caprock.dev. Nothing else.* Send is still the only thing that sends;
+Skip and × send nothing and retire it for good. Nothing else of this
+decision changes.
+
 ## ADR-063 — Second Brain: the sessions' decisions and findings, kept as a graph on this machine; free
 
 **Date:** 2026-10-14 · **Status:** accepted (owner, 2026-10-14)

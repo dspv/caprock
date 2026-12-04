@@ -22,7 +22,9 @@
 import { useSyncExternalStore } from 'react'
 
 export type PromptKind =
+  | 'nudge-ended'
   | 'share-week' | 'share-month'
+  | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000'
   | 'teams-banner' | 'teams-nudge'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
@@ -36,7 +38,7 @@ export type PromptKind =
  * draw-one questions this install drew, the day any offer last showed, and
  * per offer a final answer (`no`, `sent`) and the days it was shown.
  */
-export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs'] as const
+export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs', 'found-via'] as const
 export type OfferId = (typeof OFFER_IDS)[number]
 const OFFER_MARKS = ['no', 'sent', 'seen-1', 'seen-2'] as const
 type OfferPromptKind = 'offer-variant-ads' | 'offer-variant-youtube' | 'offer-last'
@@ -50,8 +52,19 @@ const KEY = 'caprock-prompts'
 const DAY = 24 * 60 * 60 * 1000
 
 const PERIOD_MS: Record<PromptKind, number> = {
+  // When the last bottom strip's turn ended (lib/nudges.ts): the others wait
+  // for the next calendar day. Read by the day, not by this period.
+  'nudge-ended': DAY,
   'share-week': 7 * DAY,
   'share-month': 30 * DAY,
+  // The share card's moments (lib/shareprompt.ts): one mark per moment, read
+  // by its own rule there (a record day per day, a month's end per month, a
+  // round count for good), never through isDue.
+  'share-record': Number.POSITIVE_INFINITY,
+  'share-month-end': Number.POSITIVE_INFINITY,
+  'share-merged-100': Number.POSITIVE_INFINITY,
+  'share-merged-500': Number.POSITIVE_INFINITY,
+  'share-merged-1000': Number.POSITIVE_INFINITY,
   // The team card shows only to someone whose repositories have other
   // committers, the one reader it fits, so it comes back after two weeks
   // (owner, 2026-11-26).
@@ -91,6 +104,22 @@ type Store = Partial<Record<PromptKind, number>>
 
 const listeners = new Set<() => void>()
 let persist: ((patch: Store) => void) | null = null
+let hydrated = false
+
+/**
+ * Whether the daemon's answers have been read in this page. A question asked
+ * from the first open (lib/offer.ts, `first`) waits for it, so one already
+ * answered in the app is not asked again in a browser tab whose own storage
+ * is still empty.
+ */
+export function usePromptsHydrated(): boolean {
+  return useSyncExternalStore(subscribe, () => hydrated)
+}
+
+/** For tests: back to "the daemon's answers not read yet". */
+export function resetPromptsHydrated() {
+  hydrated = false
+}
 
 function readLocal(): Store {
   try {
@@ -123,6 +152,10 @@ function write(s: Store) {
  * dismissal made in one window is never undone by an older one from another.
  */
 export function hydratePrompts(remote: Record<string, number> | undefined) {
+  if (!hydrated) {
+    hydrated = true
+    for (const l of listeners) l()
+  }
   if (!remote) return
   const cur = { ...read() }
   let changed = false
@@ -170,8 +203,21 @@ export function isDue(kind: PromptKind, now: number): boolean {
 export function markAnswered(kind: PromptKind, now: number) {
   const patch: Store = { [kind]: now }
   if (kind === 'share-month') patch['share-week'] = now
+  for (const l of answerListeners) l(kind, now)
   write({ ...read(), ...patch })
   try { persist?.(patch) } catch { /* the local copy still holds */ }
+}
+
+const answerListeners = new Set<(kind: PromptKind, at: number) => void>()
+
+/**
+ * Hear every answer given in this window, before it is stored — lib/nudges.ts
+ * uses it to tell which strip on screen was just answered. Not called for
+ * answers arriving from the daemon (hydratePrompts).
+ */
+export function onAnswer(l: (kind: PromptKind, at: number) => void): () => void {
+  answerListeners.add(l)
+  return () => { answerListeners.delete(l) }
 }
 
 /**

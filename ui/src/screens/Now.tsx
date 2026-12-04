@@ -298,7 +298,7 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
       )}
 
       {/* The share offer lives beside the figures it is about, in the ALL TIME
-        * panel and the ShareMoment toast. It used to be a second banner here, which put
+        * panel and the ShareMoment strip. It used to be a second banner here, which put
         * two invitations one above the other and made the screen read as a
         * page that wants something from you. */}
 

@@ -46,6 +46,7 @@ import { openExternal } from '@/lib/nudges'
 import { navigate } from '@/lib/router'
 import { DRAW_TIMEOUT_TEXT, DrawTimeout, withDrawLimit } from '@/lib/drawLimit'
 import { pageFontCSS } from '@/lib/fontEmbed'
+import { InviteSheetRow } from './InviteColleague'
 
 export interface ShareActionsProps {
   /**
@@ -292,6 +293,9 @@ export function ShareActions({ build, fileName, text, onText, link, disabled, on
         <textarea value={text} onChange={(e) => onText(e.target.value)} rows={2} aria-label="The words to post with the card"
           className="mt-2 w-full resize-y rounded-md border border-border bg-panel-2 px-2.5 py-2 text-[13px] text-fg outline-none focus:border-accent/60" />
       )}
+
+      {/* Send Caprock to a colleague: words and a link, never the card (InviteColleague.tsx). */}
+      <InviteSheetRow />
     </div>
   )
 }

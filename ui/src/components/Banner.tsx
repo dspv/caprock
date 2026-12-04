@@ -24,6 +24,7 @@ export function Banner({
   id,
   tone = 'accent',
   art,
+  picture,
   title,
   line,
   foot,
@@ -37,7 +38,9 @@ export function Banner({
   /** data-banner, for tests and screenshots. */
   id: string
   tone?: BannerTone
-  art: Scene
+  art?: Scene
+  /** In place of a scene: a picture of the thing offered (the share card's miniature). */
+  picture?: ReactNode
   title: ReactNode
   line?: ReactNode
   /** A small third line: a command, a path. */
@@ -54,7 +57,9 @@ export function Banner({
   return (
     <div className={`bn-wrap ${className}`}>
       <div className="bn" data-banner={id} data-tone={tone} data-edge={edge || undefined} role={role} aria-label={label}>
-        <div className="bn-art" aria-hidden="true"><BannerArt scene={art} /></div>
+        {picture
+          ? <div className="bn-pic" aria-hidden="true">{picture}</div>
+          : <div className="bn-art" aria-hidden="true"><BannerArt scene={art ?? 'cap'} /></div>}
         <div className="bn-body">
           <div className="bn-title">{title}</div>
           {line && <div className="bn-line">{line}</div>}
