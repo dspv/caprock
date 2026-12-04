@@ -156,6 +156,10 @@ scoops:
     homepage: "https://caprock.dev"
     description: "Mission control for Claude Code — watch, control and orchestrate your sessions"
     license: "Apache-2.0"
+    # Scoop manifests have no notes field; post_install is the way to print a
+    # line at install and update.
+    post_install:
+      - 'Write-Host "Running coding agents in a team? Tell us what it would need: https://caprock.dev/scoop/"'
     skip_upload: auto
 
 # winget, the package manager already present on every Windows 10 and 11
