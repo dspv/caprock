@@ -11802,3 +11802,68 @@ counts were already kept per recipient in memory, so a hook with nothing
 waiting still asks the database nothing. Two worktrees of one repository
 are still not neighbours; a session may now message one in the other by
 its id or name, which is the explicit, one-off reach this case needs.
+
+## ADR-124 — OpenRouter is a third provider for Claude Code, starting on Claude, other models by /model
+
+**Date:** 2026-12-04 · **Status:** accepted (the owner asked for it on
+2026-12-04 and decided the four points below). Amends ADR-090 (where a
+session continues). Contract: [03-contracts.md § Phase 1 additions](03-contracts.md#phase-1-additions)
+(**Subscriptions**, `openrouter_api_key`), [§ Pricing table](03-contracts.md#pricing-table) (dotted Claude ids);
+screens: [04-ui.md](04-ui.md), Settings → Subscriptions.
+
+**Context.** The owner, translated: "developers sometimes want to use other
+models too, and should be able to do it in Caprock." Claude Code already
+runs on two providers on the user's own key, DeepSeek and Kimi (ADR-090),
+each a fixed model set by environment. OpenRouter serves Claude and many
+other models behind one key and an Anthropic-compatible endpoint. Checked
+with a real key and Claude Code 2.1.336 on 2026-12-04:
+`ANTHROPIC_BASE_URL=https://openrouter.ai/api`, the key as
+`ANTHROPIC_AUTH_TOKEN` and an empty `ANTHROPIC_API_KEY` run a turn; with
+`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` Claude Code reads the
+endpoint's model list and offers it under `/model` ("From gateway");
+OpenRouter accepts Claude Code's own ids (`claude-haiku-5-5`), and the
+transcript records OpenRouter's (`anthropic/claude-haiku-5.5`). With no
+model named, the session ran on Claude Opus 5.5, recorded as
+`anthropic/claude-opus-5.5`.
+
+**The decision.**
+
+- **A provider like DeepSeek and Kimi:** `subscription: "openrouter"`, a key
+  in the secret store (`dev.caprock.openrouter`), the same block in
+  Settings → Subscriptions, listed under Claude Code while a key is set, a
+  continue-on target, a `limit_fallbacks` entry and a secret the user can
+  send to a linked computer (ADR-107). Claude Code only.
+- **It starts on Claude; other models are picked in the session.** Caprock
+  sets no model variable, so Claude Code starts on its own default Claude
+  model; a Claude model chosen at launch is kept, any other is dropped.
+  Other models come from `/model`, through gateway discovery. Settings says
+  in one sentence that models other than Claude may fail on tools.
+- **Caprock keeps no list of OpenRouter's models.** The list is the
+  gateway's, read by Claude Code. A Caprock-side list would be offered at
+  launch and would need a price row for each model (the test that guards
+  launch menus, § Pricing table).
+- **Prices: Claude's from the table, others none.** OpenRouter's Claude ids
+  (`anthropic/claude-opus-5.5`, with `[1m]` or a `:variant`) are matched to
+  the table's Claude rows: OpenRouter lists the same input and output
+  prices as those rows (its model list, read 2026-12-04). `:batch` is not
+  matched: OpenRouter bills it at half. Every other model's turns stay
+  unpriced, shown as price unknown, and the subscription's seven-day line
+  counts them (*+ N unpriced turns*) rather than leaving them out of sight.
+  The transcript carries no billed cost, only OpenRouter's generation id
+  (`requestId: "gen-…"`); reading OpenRouter's own figure is a later stage
+  ([OQ-38](12-risks.md#open-questions)). No figure is estimated.
+- **The status line shows no cost on OpenRouter.** Claude Code's own
+  `cost.total_cost_usd` prices every model it does not know at a Claude
+  rate; the status line now shows it only for a Claude model and never
+  with an OpenRouter base URL.
+- **Continuing on OpenRouter keeps a Claude model and its effort.** Unlike
+  DeepSeek and Kimi, whose models are not Claude, a session moved to
+  OpenRouter keeps the Claude model it ran on and the effort it last ran
+  at.
+
+**Rules out:** the same key for Codex or OpenCode; live spend or the key's
+limit; a generic "any Anthropic-compatible endpoint" provider; OAuth.
+
+**Revisit if** OpenRouter's Claude prices part from Anthropic's, Claude Code
+stops honouring gateway discovery, or the owner wants OpenRouter's own
+billed figures (OQ-38).

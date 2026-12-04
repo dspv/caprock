@@ -13,7 +13,7 @@ import { ApiError } from './api'
 
 /** One credential this computer can send. Never a value. */
 export interface SecretItem {
-  /** `github`, `deepseek` or `kimi`. */
+  /** `github`, `deepseek`, `kimi` or `openrouter`. */
   name: string
   label: string
   /** Held on this computer now. */
@@ -67,7 +67,7 @@ export function secretNames(names: readonly string[], items?: readonly SecretIte
 }
 
 /** The labels, for a computer that lists what arrived without asking for them. */
-export const SECRET_LABELS: Record<string, string> = { github: 'GitHub token', deepseek: 'DeepSeek key', kimi: 'Kimi key' }
+export const SECRET_LABELS: Record<string, string> = { github: 'GitHub token', deepseek: 'DeepSeek key', kimi: 'Kimi key', openrouter: 'OpenRouter key' }
 
 /** The newest arrival from each computer, by its device id. */
 export function latestByComputer(arrivals: readonly SecretArrival[] | undefined): Map<string, SecretArrival> {

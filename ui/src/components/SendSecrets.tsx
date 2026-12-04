@@ -1,7 +1,7 @@
 /**
  * *Send secrets* on a linked computer's page (ADR-107, issue #1095): tick
  * the credentials this computer keeps — the GitHub token Caprock holds, the
- * DeepSeek and Kimi keys — and press **Send**. They go to that computer
+ * DeepSeek, Kimi and OpenRouter keys — and press **Send**. They go to that computer
  * inside the end-to-end encrypted link and are kept in its secret store, as
  * if entered in its Settings. Nothing is ticked to begin with and nothing
  * is sent but on the click; the page only ever handles names
@@ -50,7 +50,7 @@ export function SendSecrets({ m }: { m: Pick<Machine, 'id' | 'name'> }) {
         </p>
       </div>
       {sendable.length === 0 && (
-        <p className="text-[12.5px] text-fg-faint" data-send-secrets-none>Nothing to send: this computer keeps no GitHub token, DeepSeek or Kimi key.</p>
+        <p className="text-[12.5px] text-fg-faint" data-send-secrets-none>Nothing to send: this computer keeps no GitHub token, DeepSeek, Kimi or OpenRouter key.</p>
       )}
       <ul className="grid min-w-0 gap-1">
         {items.map((i) => (

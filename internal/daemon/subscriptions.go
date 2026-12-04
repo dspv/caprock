@@ -179,7 +179,7 @@ func (d *Daemon) resolveSubscription(sr *agents.SpawnRequest, prev *store.Sessio
 }
 
 // resolveSubscriptionIn is resolveSubscription with the configuration
-// directory a provider session (DeepSeek, Kimi) runs in: dir, when the
+// directory a provider session (DeepSeek, Kimi, OpenRouter) runs in: dir, when the
 // conversation it continues is kept there (continue-on, ADR-090), else the
 // directory a continued provider session's own transcript is under, else the
 // user's own.
@@ -218,6 +218,17 @@ func (d *Daemon) resolveSubscriptionIn(sr *agents.SpawnRequest, prev *store.Sess
 			return err
 		}
 		if err := resolveKimi(sr, agent, key, prev != nil); err != nil {
+			return err
+		}
+		sr.ConfigDir = d.providerDir(prev, dir)
+		return nil
+	}
+	if id == subs.OpenRouterID {
+		key, err := d.openRouterKey(context.Background())
+		if err != nil {
+			return err
+		}
+		if err := resolveOpenRouter(sr, agent, key, prev != nil); err != nil {
 			return err
 		}
 		sr.ConfigDir = d.providerDir(prev, dir)
@@ -287,11 +298,35 @@ func resolveKimi(sr *agents.SpawnRequest, agent, key string, resumed bool) error
 	return nil
 }
 
-// providerDir is the configuration directory a DeepSeek or Kimi session
-// runs in: dir when the caller named one of Caprock's (continue-on), else
-// the added sign-in's directory a continued session's transcript is under,
-// else "" — the user's own. The provider's key replaces the sign-in's
-// credential either way (agents.withDeepSeek, withKimi); the directory is
+// resolveOpenRouter is resolveDeepSeek for OpenRouter (ADR-124): the key from
+// the daemon's settings. A Claude model the launcher picked is kept —
+// OpenRouter serves Claude under Claude Code's own ids — and anything else
+// (a DeepSeek or Kimi id a continued session ran on) is dropped, so the
+// session starts on Claude Code's default Claude model. Other models are
+// chosen inside the session.
+func resolveOpenRouter(sr *agents.SpawnRequest, agent, key string, resumed bool) error {
+	if agent != agents.AgentClaude {
+		return fmt.Errorf("on OpenRouter only Claude Code runs, not %s", agentName(agent))
+	}
+	if strings.TrimSpace(key) == "" {
+		if resumed {
+			return fmt.Errorf("this session ran on OpenRouter and no OpenRouter key is set; add it in Settings → Subscriptions to continue it")
+		}
+		return fmt.Errorf("no OpenRouter key is set; add it in Settings → Subscriptions")
+	}
+	sr.ConfigDir = ""
+	sr.OpenRouterKey = strings.TrimSpace(key)
+	if !agents.IsClaudeModel(sr.Model) {
+		sr.Model = ""
+	}
+	return nil
+}
+
+// providerDir is the configuration directory a DeepSeek, Kimi or OpenRouter
+// session runs in: dir when the caller named one of Caprock's (continue-on),
+// else the added sign-in's directory a continued session's transcript is
+// under, else "" — the user's own. The provider's key replaces the sign-in's
+// credential either way (agents.withDeepSeek, withKimi, withOpenRouter); the directory is
 // only where the conversation and its settings are.
 func (d *Daemon) providerDir(prev *store.Session, dir string) string {
 	if dir != "" && subs.OfDir(d.opt.DataDir, dir) != "" {
@@ -361,6 +396,9 @@ func (a *subsAdapter) List(ctx context.Context) (api.SubscriptionsResponse, erro
 		if agent == subs.AgentClaude && strings.TrimSpace(cfg.KimiAPIKey) != "" {
 			g.Subscriptions = append(g.Subscriptions, kimiView(spend, running))
 		}
+		if agent == subs.AgentClaude && strings.TrimSpace(cfg.OpenRouterAPIKey) != "" {
+			g.Subscriptions = append(g.Subscriptions, openRouterView(spend, running))
+		}
 		out.Agents = append(out.Agents, g)
 	}
 	return out, nil
@@ -377,7 +415,7 @@ func deepSeekView(spend map[string]store.SubscriptionSpend, running map[string]i
 		Windows: []api.SubscriptionWindow{},
 	}
 	if s, ok := spend[subs.AgentClaude+"|"+subs.DeepSeekID]; ok {
-		v.Sessions7d, v.Cost7dUSD = s.Sessions, s.CostUSD
+		v.Sessions7d, v.Cost7dUSD, v.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
 	}
 	v.Running = running[subs.AgentClaude+"|"+subs.DeepSeekID]
 	return v
@@ -392,9 +430,25 @@ func kimiView(spend map[string]store.SubscriptionSpend, running map[string]int) 
 		Windows: []api.SubscriptionWindow{},
 	}
 	if s, ok := spend[subs.AgentClaude+"|"+subs.KimiID]; ok {
-		v.Sessions7d, v.Cost7dUSD = s.Sessions, s.CostUSD
+		v.Sessions7d, v.Cost7dUSD, v.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
 	}
 	v.Running = running[subs.AgentClaude+"|"+subs.KimiID]
+	return v
+}
+
+// openRouterView is Claude Code on OpenRouter, shown as deepSeekView shows
+// DeepSeek.
+func openRouterView(spend map[string]store.SubscriptionSpend, running map[string]int) api.Subscription {
+	v := api.Subscription{
+		ID: subs.OpenRouterID, Agent: subs.AgentClaude, Label: "OpenRouter", Provider: subs.OpenRouterID,
+		SignedIn: true, Account: "your OpenRouter API key",
+		Plan:    &api.SubscriptionPlan{Kind: "metered", Label: "OpenRouter API"},
+		Windows: []api.SubscriptionWindow{},
+	}
+	if s, ok := spend[subs.AgentClaude+"|"+subs.OpenRouterID]; ok {
+		v.Sessions7d, v.Cost7dUSD, v.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
+	}
+	v.Running = running[subs.AgentClaude+"|"+subs.OpenRouterID]
 	return v
 }
 
@@ -425,7 +479,7 @@ func (a *subsAdapter) view(ctx context.Context, sub config.Subscription, p subs.
 		v.SignedIn = true
 	}
 	if s, ok := spend[sub.Agent+"|"+sub.ID]; ok {
-		v.Sessions7d, v.Cost7dUSD = s.Sessions, s.CostUSD
+		v.Sessions7d, v.Cost7dUSD, v.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
 	}
 	v.Running = running[sub.Agent+"|"+sub.ID]
 	if sub.Plan != nil {

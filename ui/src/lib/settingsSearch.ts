@@ -44,7 +44,7 @@ const SYNONYMS: [words: string[], title: RegExp][] = [
   [['font', 'shell', 'cursor', 'scrollback'], /^terminal$/i],
   [['keys', 'shortcut', 'shortcuts', 'hotkey', 'keyboard', 'chord'], /shortcut|hotkey|keyboard/i],
   [['pay', 'paid', 'price', 'pro', 'max', 'ultra', 'team', 'seat', 'billing'], /^plan$/i],
-  [['account', 'login', 'signin', 'sign', 'profile'], /subscriptions/i],
+  [['account', 'login', 'signin', 'sign', 'profile', 'openrouter', 'deepseek', 'kimi', 'provider'], /subscriptions/i],
   [['notification', 'notify', 'sound', 'banner'], /notifications/i],
   [['sleep', 'awake', 'caffeinate', 'lid'], /keep awake/i],
   [['update', 'upgrade', 'version', 'release'], /^updates$|about this install/i],

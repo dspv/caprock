@@ -105,6 +105,61 @@ func withKimi(env []string, key string) []string {
 	return withEnv(withoutEnv(env, providerConflicts), kimiEnv(key))
 }
 
+// Claude Code on OpenRouter (ADR-124): the same shape again, on OpenRouter's
+// Anthropic-compatible API with the user's own OpenRouter key
+// (subs.OpenRouterID).
+//
+// The variables: ANTHROPIC_BASE_URL at https://openrouter.ai/api, the key as
+// ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_API_KEY set and empty. Checked with a
+// real key and Claude Code 2.1.336 on 2026-12-04: with exactly this set, a
+// turn on Claude Code's own id (claude-haiku-5-5) and one on an OpenRouter id
+// (deepseek/deepseek-v4.1-flash) both answered, and the transcript names the
+// model in OpenRouter's spelling (anthropic/claude-haiku-5.5), which
+// internal/cost maps onto the Claude rows.
+//
+// No model is named. Unlike DeepSeek and Kimi, OpenRouter serves Claude under
+// Claude Code's own ids, so the session starts on Claude Code's default Claude
+// model, the launcher's Claude pick works as it does on a sign-in, and the
+// tiers (opus, sonnet, haiku) stay Claude's. Any other model is the user's
+// choice inside the session: CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY makes
+// Claude Code read the gateway's GET /v1/models and list those models under
+// /model (measured: OpenRouter answers, and the list is cached in the
+// configuration directory's cache/gateway-models.json). Caprock keeps no list
+// of OpenRouter models, so nothing it offers can go unpriced.
+
+// OpenRouterBaseURL is OpenRouter's Anthropic-compatible endpoint; Claude
+// Code appends /v1/messages.
+const OpenRouterBaseURL = "https://openrouter.ai/api"
+
+// openRouterEnv is the environment a Claude Code session on OpenRouter adds.
+// The key goes here and nowhere else, as DeepSeek's does.
+func openRouterEnv(key string) []string {
+	return []string{
+		"ANTHROPIC_BASE_URL=" + OpenRouterBaseURL,
+		"ANTHROPIC_AUTH_TOKEN=" + key,
+		// Set and empty, as OpenRouter's guide says: no Anthropic key rides
+		// along to OpenRouter as x-api-key.
+		"ANTHROPIC_API_KEY=",
+		"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
+	}
+}
+
+// withOpenRouter is env for a session on OpenRouter: the conflicting
+// variables removed, then OpenRouter's set over whatever the login shell
+// exported.
+func withOpenRouter(env []string, key string) []string {
+	return withEnv(withoutEnv(env, providerConflicts), openRouterEnv(key))
+}
+
+// IsClaudeModel reports whether model names a Claude model, in Claude Code's
+// spelling (claude-opus-5-5) or OpenRouter's (anthropic/claude-opus-5.5):
+// what a session on OpenRouter keeps from the launcher. Anything else is
+// dropped, and the session starts on Claude Code's default.
+func IsClaudeModel(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	return strings.HasPrefix(strings.TrimPrefix(m, "anthropic/"), "claude-")
+}
+
 // withoutEnv drops the named variables. Case-insensitive, because Windows
 // environment names are.
 func withoutEnv(env []string, names []string) []string {

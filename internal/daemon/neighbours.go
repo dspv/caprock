@@ -329,6 +329,8 @@ func (d *Daemon) subscriptionLabel(agent, id string) string {
 		return "DeepSeek"
 	case subs.KimiID:
 		return "Kimi"
+	case subs.OpenRouterID:
+		return "OpenRouter"
 	}
 	for _, s := range c.Subscriptions {
 		if s.ID == id && strings.TrimSpace(s.Label) != "" {

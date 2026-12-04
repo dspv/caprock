@@ -107,7 +107,7 @@ describe('the limit strip', () => {
     const strip = await screen.findByRole('status', { name: 'Usage limit' })
     expect(strip).toHaveTextContent('Weekly limit')
     expect(strip).not.toHaveTextContent('back at')
-    expect(await within(strip).findByRole('button', { name: 'Add DeepSeek or Kimi key' })).toBeInTheDocument()
+    expect(await within(strip).findByRole('button', { name: 'Add an API key' })).toBeInTheDocument()
     fireEvent.click(within(strip).getByRole('button', { name: 'Wait' }))
     expect(screen.queryByRole('status', { name: 'Usage limit' })).toBeNull()
     // A later limit shows again.

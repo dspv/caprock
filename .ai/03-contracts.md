@@ -531,7 +531,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`GET /v1/machines/secrets`** (loopback only, `501` without computers
     or the feature) answers `{secrets: [{name, label, set, note?}]}`: `github`
     (the token Caprock keeps — pasted or device flow; with the GitHub CLI's
-    sign-in it is `set: false` with a `note`), `deepseek`, `kimi`. Never a
+    sign-in it is `set: false` with a `note`), `deepseek`, `kimi`, `openrouter`. Never a
     value. The Telegram bot token is not offered.
   - **`POST /v1/machines/{id}/secrets`** `{names: [..]}` (loopback only)
     reads those from this machine's store and posts them, in one request,
@@ -3618,7 +3618,9 @@ page acts on it; the daemon never installs anything (ADR-042 as amended
 
 `PUT /v1/settings` also accepts `kimi_api_key`, the user's Kimi platform key for Claude Code on Kimi (see **Subscriptions** below), held to exactly the rules of `deepseek_api_key`: write-only, kept in the secret store under `dev.caprock.kimi` (file `kimi-api-key`; `kimi_key_stored` in `config.json` records that one is kept), `GET` reports `kimi_key_set`, `kimi_key_where` and `kimi_key_hint`, `""` clears it, `400` for a line break, a NUL or over 512 bytes. There is no older `config.json` copy to move.
 
-`PUT /v1/settings` also accepts Settings → *When a limit is reached* ([ADR-090](08-decisions.md), § Continue on another provider): `limit_action` — `"ask"` (the default, stored as absent), `"auto"` or `"wait"`, anything else `400`; `limit_fallbacks` — the targets `"auto"` tries, in order: `"default"`, `"deepseek"`, `"kimi"`, `"codex"` or a well-formed subscription id, duplicates dropped, at most 16, anything else `400` (whether one exists or is usable is decided when it is tried); and `limit_return_after_reset` (bool). `GET` always reports all three (`limit_fallbacks` `[]` when none).
+`PUT /v1/settings` also accepts `openrouter_api_key`, the user's OpenRouter key for Claude Code on OpenRouter ([ADR-124](08-decisions.md), § Subscriptions), held to exactly the same rules: write-only, kept in the secret store under `dev.caprock.openrouter` (file `openrouter-api-key`; `openrouter_key_stored` in `config.json`), `GET` reports `openrouter_key_set`, `openrouter_key_where` and `openrouter_key_hint`, `""` clears it, `400` for a line break, a NUL or over 512 bytes.
+
+`PUT /v1/settings` also accepts Settings → *When a limit is reached* ([ADR-090](08-decisions.md), § Continue on another provider): `limit_action` — `"ask"` (the default, stored as absent), `"auto"` or `"wait"`, anything else `400`; `limit_fallbacks` — the targets `"auto"` tries, in order: `"default"`, `"deepseek"`, `"kimi"`, `"openrouter"`, `"codex"` or a well-formed subscription id, duplicates dropped, at most 16, anything else `400` (whether one exists or is usable is decided when it is tried); and `limit_return_after_reset` (bool). `GET` always reports all three (`limit_fallbacks` `[]` when none).
 
 `PUT /v1/settings` also accepts Settings → *After an API error* ([ADR-105](08-decisions.md), § Resume after an API error): `resume_after_api_error` (bool; absent in the file means on). `GET` always reports it.
 
@@ -5335,12 +5337,13 @@ move (the subscription's ▾, Plan limits' *Continue here →*) and the
 automatic move call ([ADR-090](08-decisions.md),
 `internal/daemon/continueon.go`). `target` is a subscription id (a Claude
 Code or a Codex sign-in), `"default"` (the own Claude Code sign-in),
-`"deepseek"`, `"kimi"` or `"codex"` (the own Codex sign-in).
+`"deepseek"`, `"kimi"`, `"openrouter"` or `"codex"` (the own Codex sign-in).
 
-- **DeepSeek or Kimi**: `claude --resume <id> --fork-session --session-id
+- **DeepSeek, Kimi or OpenRouter**: `claude --resume <id> --fork-session --session-id
   <new>` in the configuration directory the conversation is in (the own one,
   or an added sign-in's), with the provider's environment (§ Subscriptions).
-  `how: "resume"`.
+  `how: "resume"`. OpenRouter keeps the session's Claude model and effort
+  ([ADR-124](08-decisions.md)); DeepSeek and Kimi keep neither.
 - **Another Claude Code sign-in**: Claude Code finds a conversation only
   under `<config dir>/projects/<the folder it began in, every character not
   an ASCII letter or digit made "-">/<id>.jsonl` (`ingest.ProjectDirName`;
@@ -5557,6 +5560,15 @@ while agents work; every other field is read on each request.
   "kimi"`, `label: "Kimi"`, listed after DeepSeek under `claude` while a
   Kimi key is set (`kimi_api_key`), `account: "your Kimi API key"`, `plan:
   {kind: "metered", label: "Kimi API"}`, and otherwise exactly as DeepSeek's.
+- **`provider: "openrouter"`** is the same entry for Claude Code on
+  OpenRouter: `id: "openrouter"`, `label: "OpenRouter"`, listed after Kimi
+  under `claude` while an OpenRouter key is set (`openrouter_api_key`),
+  `account: "your OpenRouter API key"`, `plan: {kind: "metered", label:
+  "OpenRouter API"}`, and otherwise exactly as DeepSeek's.
+- **`unpriced_turns_7d`** (optional, since 2026-12-04) counts, on any entry,
+  the turns of the same seven days that carried tokens and have no price
+  (a model with no table row), so `cost_7d_usd` is read as a floor rather
+  than a total; absent when there are none.
 
 - **`preferred`** marks, per agent, the one a new session starts on when the
   request names none — *Make default*, stored as `default_subscription:
@@ -5718,6 +5730,21 @@ removed from the login-shell environment; a `model` that does not start with
 `kimi-` is dropped; `400` with no key set or for another agent; the session
 records `sessions.subscription = "kimi"`. The page states no price, and
 Caprock shows none (rule 6; `12-risks.md` OQ-25).
+
+`subscription: "openrouter"` starts Claude Code on OpenRouter
+([ADR-124](08-decisions.md)) with `ANTHROPIC_BASE_URL=https://openrouter.ai/api`,
+`ANTHROPIC_AUTH_TOKEN` the stored key, `ANTHROPIC_API_KEY` set to empty, and
+`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`, which makes Claude Code read
+the endpoint's model list (`/v1/models`) and offer it under `/model`
+(measured with Claude Code 2.1.336 and a real key, 2026-12-04). No model
+variable is set: the session starts on Claude Code's own default Claude
+model, which OpenRouter accepts under Claude Code's ids. The same variables
+as DeepSeek's are removed from the login-shell environment; a `model` that is
+not a Claude id (`claude-…`, with or without `anthropic/`) is dropped; `400`
+with no key set or for another agent; the session records
+`sessions.subscription = "openrouter"`. Turns on Claude are priced from the
+table's Claude rows (§ Pricing table, model id matching); every other model's
+are unpriced (OQ-38).
 
 The daemon reads each subscription's transcripts as it reads the Default
 one's: Claude Code's under `<dir>/projects/`, Codex's under
@@ -10709,7 +10736,7 @@ A return after the reset ([ADR-090](08-decisions.md), § Continue on
 another provider, *When a limit is reached*): `session_id` the session an
 automatic move started, now carrying the work; `to_target` the move's
 `from`, in continue-on's terms (`default`, a subscription id, `deepseek`,
-`kimi`, `codex`); `return_at` when to go back (unix ms: the limit's reset
+`kimi`, `openrouter`, `codex`); `return_at` when to go back (unix ms: the limit's reset
 plus a minute). Written with the move (`store.SetLimitReturn`, one row per
 session, a later move replaces it), deleted when the session goes back, is
 moved by hand or is no longer held (`store.DeleteLimitReturn`). On the

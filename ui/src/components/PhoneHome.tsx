@@ -889,6 +889,9 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
           {picks.sub === 'deepseek' && (
             <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This chat runs on DeepSeek: its prompts, files and tool output go to api.deepseek.com on your DeepSeek key.</p>
           )}
+          {picks.sub === 'openrouter' && (
+            <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This chat runs on OpenRouter: its prompts, files and tool output go to openrouter.ai on your OpenRouter key.</p>
+          )}
         </>
       )}
       {/* Where New agent offers Add subscription: under Runs on, or under

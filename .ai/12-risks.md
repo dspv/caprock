@@ -535,6 +535,19 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   takes members of the team only; no guest without a licence. Revisit when a
   team asks to bring in a client or contractor ([ADR-110](08-decisions.md)).
 
+- `OQ-38` — **What OpenRouter billed for a model Caprock does not price.**
+  Claude Code on OpenRouter ([ADR-124](08-decisions.md)) can run any model
+  OpenRouter serves; Caprock prices only those with a table row (Claude's
+  through OpenRouter's ids), so the rest show *price unknown* and are
+  counted, never estimated (rule 6). The transcript records no billed
+  figure, only OpenRouter's generation id (`requestId: "gen-…"`, seen
+  2026-12-04). OpenRouter's API offers a generation's own record by that id
+  (`GET /api/v1/generation`) and the key's running spend
+  (`GET /api/v1/key`). Using them means a call from the daemon to
+  openrouter.ai with the user's key: an integration the user turns on
+  (rule 4), with its own decision. Decided by: the owner, when unpriced
+  OpenRouter turns are common enough to matter.
+
 ## What would falsify the whole plan
 
 - Anthropic ships an equivalent first-party mission control before Phase 1 — observe-only loses its reason to exist and only the orchestration/verification layer remains defensible.

@@ -137,7 +137,7 @@ export interface LimitHit {
 }
 
 /** Where a session can be continued (`POST /v1/sessions/{id}/continue-on`):
- *  a subscription id, 'default', 'deepseek', 'kimi' or 'codex'. */
+ *  a subscription id, 'default', 'deepseek', 'kimi', 'openrouter' or 'codex'. */
 export type ContinueTarget = string
 
 /** What continue-on answers, and what the `continued` live frame carries. */
@@ -1457,6 +1457,11 @@ export interface Settings {
   kimi_key_hint?: string
   kimi_key_where?: SecretWhere
   kimi_api_key?: string
+  /** The same three for the OpenRouter key (ADR-124), and the write-only key. */
+  openrouter_key_set?: boolean
+  openrouter_key_hint?: string
+  openrouter_key_where?: SecretWhere
+  openrouter_api_key?: string
   /** What happens when a session Caprock started hits its limit (ADR-090). */
   limit_action?: LimitAction
   /** The targets 'auto' tries, in order; unavailable ones are skipped. */
@@ -2617,14 +2622,19 @@ export interface Subscription {
   windows: SubscriptionWindow[]
   sessions_7d: number
   cost_7d_usd: number
+  /** That week's turns with no price (a model the pricing table has no row
+   *  for, such as one picked on OpenRouter): cost_7d_usd leaves them out.
+   *  Absent when there are none, or from a daemon older than it. */
+  unpriced_turns_7d?: number
   /** Sessions Caprock started that are running on it. */
   running: number
   created_at?: number
   /** Set on an entry that is not a sign-in but a model provider Claude Code
    *  runs on with the user's own key ("deepseek", id "deepseek"): offered in
    *  the pickers, never renamed, removed, made the default or counted;
-   *  "kimi" (id "kimi") is the same for Kimi (ADR-090). */
-  provider?: 'deepseek' | 'kimi'
+   *  "kimi" (id "kimi") is the same for Kimi (ADR-090), "openrouter" (id
+   *  "openrouter") for OpenRouter (ADR-124). */
+  provider?: 'deepseek' | 'kimi' | 'openrouter'
 }
 
 export interface SubscriptionsResponse {

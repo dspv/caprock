@@ -27,7 +27,7 @@ type ContinueOnResult struct {
 	// or its relay_from for a summary).
 	ContinuedFrom string `json:"continued_from"`
 	// Target is what it runs on now: a subscription id, "default",
-	// "deepseek", "kimi" or "codex".
+	// "deepseek", "kimi", "openrouter" or "codex".
 	Target string `json:"target"`
 	// From is what ContinuedFrom ran on, in the same terms: the target that
 	// undoes this move.
@@ -92,7 +92,7 @@ func (s *Server) handleContinueOn(w http.ResponseWriter, r *http.Request) {
 		Target string `json:"target"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err != nil || body.Target == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `say where: {"target": "<subscription id>" | "default" | "deepseek" | "kimi" | "codex"}`})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `say where: {"target": "<subscription id>" | "default" | "deepseek" | "kimi" | "openrouter" | "codex"}`})
 		return
 	}
 	res, err := c.ContinueOn(r.Context(), r.PathValue("id"), body.Target)
@@ -195,7 +195,7 @@ func (s *Server) handlePendingMove(w http.ResponseWriter, r *http.Request) {
 
 // LimitTargets are the fixed targets limit_fallbacks may name besides an
 // added sign-in's id.
-var LimitTargets = []string{subs.DefaultID, subs.DeepSeekID, subs.KimiID, "codex"}
+var LimitTargets = []string{subs.DefaultID, subs.DeepSeekID, subs.KimiID, subs.OpenRouterID, "codex"}
 
 // maxLimitFallbacks bounds the list; there are not this many accounts.
 const maxLimitFallbacks = 16
@@ -207,7 +207,7 @@ func cleanLimitFallbacks(in []string) ([]string, error) {
 	out := []string{}
 	for _, id := range in {
 		if !slices.Contains(LimitTargets, id) && !subs.ValidID(id) {
-			return nil, fmt.Errorf("limit_fallbacks: %q is not a subscription id, %q, %q, %q or %q", id, subs.DefaultID, subs.DeepSeekID, subs.KimiID, "codex")
+			return nil, fmt.Errorf("limit_fallbacks: %q is not a subscription id, %q, %q, %q, %q or %q", id, subs.DefaultID, subs.DeepSeekID, subs.KimiID, subs.OpenRouterID, "codex")
 		}
 		if !slices.Contains(out, id) {
 			out = append(out, id)

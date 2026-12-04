@@ -3,7 +3,7 @@
  * **Where**, then the chat itself.
  *
  * - **Who** lists what can answer on this machine: Claude on the user's own
- *   sign-in, any other Claude sign-in, DeepSeek and Kimi only while their
+ *   sign-in, any other Claude sign-in, DeepSeek, Kimi and OpenRouter only while their
  *   keys are set, Codex — the same availability the limit strip offers
  *   (lib/continueOn's continueChoices, ADR-090), so the two never disagree —
  *   then any other agent Caprock can start. The last pick is remembered.
@@ -36,11 +36,15 @@ export interface WhoOption {
   agent: SpawnAgent
   /** Sent as `subscription`; absent leaves the daemon's default. */
   subscription?: string
-  /** DeepSeek or Kimi: Claude Code on the user's key, on that provider's model. */
-  provider?: 'deepseek' | 'kimi'
+  /** DeepSeek, Kimi or OpenRouter: Claude Code on the user's key, on that
+   *  provider's model (OpenRouter's is Claude until another is picked). */
+  provider?: Provider
   who: Character
   face?: Face
 }
+
+type Provider = 'deepseek' | 'kimi' | 'openrouter'
+const PROVIDERS: readonly Provider[] = ['deepseek', 'kimi', 'openrouter']
 
 const OTHER: Partial<Record<string, { label: string; who: Character }>> = {
   gemini: { label: 'Gemini', who: 'gemini' },
@@ -70,10 +74,10 @@ export function whoOptions(agents: readonly SpawnAgent[], subs: SubscriptionsRes
     const own = subs ? 'default' : undefined
     out.push({ key: keyOf('claude', own), label: 'Claude', hint: 'Your Claude subscription', ...room('claude', own), agent: 'claude', subscription: own, who: 'lead', face: 'cap' })
     for (const c of choices) {
-      if (c.summary || c.target === 'default' || c.target === 'deepseek' || c.target === 'kimi') continue
+      if (c.summary || c.target === 'default' || PROVIDERS.some((p) => p === c.target)) continue
       out.push({ key: keyOf('claude', c.target), label: c.label, hint: 'Another Claude sign-in', ...room('claude', c.target), agent: 'claude', subscription: c.target, who: c.who, face: c.face })
     }
-    for (const p of ['deepseek', 'kimi'] as const) {
+    for (const p of PROVIDERS) {
       const c = choices.find((x) => x.target === p)
       if (c) out.push({ key: keyOf('claude', p), label: c.label, hint: `Your ${c.label} API key`, agent: 'claude', subscription: p, provider: p, who: c.who, face: c.face })
     }
@@ -163,6 +167,7 @@ export function inProjectFolder(s: Pick<SessionSummary, 'cwd' | 'chat'> | undefi
 export function providerName(s: Pick<SessionSummary, 'agent' | 'subscription'>): string {
   if (s.subscription === 'kimi') return 'Kimi'
   if (s.subscription === 'deepseek') return 'DeepSeek'
+  if (s.subscription === 'openrouter') return 'OpenRouter'
   switch ((s.agent ?? 'claude') as string) {
     case 'claude': return 'Anthropic'
     case 'codex': return 'OpenAI'

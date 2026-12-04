@@ -20,7 +20,7 @@ import { useState, type ReactNode } from 'react'
 import { api, errText, type Settings, type Subscription, type SubscriptionAgentId, type SubscriptionsResponse } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { fmtUSD } from '@/lib/format'
-import { currentWindows, forgetAgentPicks, forgetSubscription, resetText, signIns, windowLabel, DEEPSEEK_ID, KIMI_ID, NEAR_PCT } from '@/lib/subscriptions'
+import { currentWindows, forgetAgentPicks, forgetSubscription, resetText, signIns, windowLabel, DEEPSEEK_ID, KIMI_ID, OPENROUTER_ID, NEAR_PCT } from '@/lib/subscriptions'
 import { planFields, planText } from './AccountPlan'
 import { subscriptionsChanged, useSubscriptionsChanged } from './SubscriptionPicker'
 import { useSetupShell } from '@/lib/setupShell'
@@ -65,6 +65,7 @@ function SubscriptionsBody({ data, refresh }: { data: SubscriptionsResponse; ref
         <AgentGroup key={g.agent} agent={g.agent} list={signIns(g.subscriptions)} ignoredEnv={g.ignored_env ?? []} onSignIn={signIn} onSignOut={signOut} refresh={refresh}>
           {g.agent === 'claude' && <DeepSeekKey entry={g.subscriptions.find((s) => s.id === DEEPSEEK_ID)} refresh={refresh} />}
           {g.agent === 'claude' && <KimiKey entry={g.subscriptions.find((s) => s.id === KIMI_ID)} refresh={refresh} />}
+          {g.agent === 'claude' && <OpenRouterKey entry={g.subscriptions.find((s) => s.id === OPENROUTER_ID)} refresh={refresh} />}
         </AgentGroup>
       ))}
       {toRun && <CommandToRun what={toRun.what} command={toRun.command} onClose={() => setToRun(null)} />}
@@ -153,10 +154,44 @@ export function KimiKey({ entry, refresh }: { entry?: Subscription; refresh: () 
 }
 
 /**
- * One provider's key block: what it sends where, the write-only field, and
- * the provider's entry figures. Shared by DeepSeek and Kimi.
+ * Claude Code on OpenRouter (ADR-124): the same block on OpenRouter's
+ * Anthropic-compatible API. The session starts on Claude; any other model
+ * OpenRouter serves is picked inside it with /model, and the block says in
+ * one sentence that such a model may fail on tools (owner, 2026-12-04).
  */
-function ProviderKey({ name, entry, refresh, provider, placeholder, read, write, keyPage }: {
+export const OPENROUTER_PROVIDER: SecretProvider = {
+  name: 'OpenRouter',
+  host: 'openrouter.ai',
+  sentWhen: 'from the environment of a session you start on OpenRouter, when that session talks to the model.',
+  revokeAt: 'openrouter.ai/settings/keys',
+  revokeHow: 'delete the key there.',
+}
+
+export function OpenRouterKey({ entry, refresh }: { entry?: Subscription; refresh: () => void }) {
+  return (
+    <ProviderKey
+      name="OpenRouter" entry={entry} refresh={refresh} provider={OPENROUTER_PROVIDER} placeholder="sk-or-…"
+      read={(st) => ({ set: !!st?.openrouter_key_set, hint: st?.openrouter_key_hint, where: st?.openrouter_key_where })}
+      write={(key) => ({ openrouter_api_key: key })}
+      keyPage={{ href: 'https://openrouter.ai/settings/keys', text: 'openrouter.ai' }}
+      models={<>It starts on Claude; pick another model inside the session with <span className="mono text-fg">/model</span>. Models other than Claude may fail on tools.</>}
+    />
+  )
+}
+
+/** "7 days: 2 sessions, $1.20", and "+ 3 unpriced turns" when some of that
+ *  week's turns have no price: the sum leaves them out, and says so. */
+function weekText(s: Subscription): string {
+  const n = s.unpriced_turns_7d ?? 0
+  return `7 days: ${s.sessions_7d} session${s.sessions_7d === 1 ? '' : 's'}, ${fmtUSD(s.cost_7d_usd)}${n > 0 ? ` + ${n} unpriced turn${n === 1 ? '' : 's'}` : ''}`
+}
+
+/**
+ * One provider's key block: what it sends where, the write-only field, and
+ * the provider's entry figures. Shared by DeepSeek, Kimi and OpenRouter;
+ * `models` is a provider's own line about which models a session runs on.
+ */
+function ProviderKey({ name, entry, refresh, provider, placeholder, read, write, keyPage, models }: {
   name: string
   entry?: Subscription
   refresh: () => void
@@ -165,6 +200,7 @@ function ProviderKey({ name, entry, refresh, provider, placeholder, read, write,
   read: (st: Settings | undefined) => { set: boolean; hint?: string; where?: Settings['deepseek_key_where'] }
   write: (key: string) => Partial<Settings>
   keyPage: { href: string; text: string }
+  models?: ReactNode
 }) {
   const st = useApi(() => api.settings(), [], { live: false })
   const { set, hint, where } = read(st.data)
@@ -180,7 +216,7 @@ function ProviderKey({ name, entry, refresh, provider, placeholder, read, write,
         <span className="text-[13px] font-medium text-fg">{name}</span>
         <span className="text-[12px] text-fg-muted">{set ? 'key saved' : 'off'}</span>
         {entry && entry.running > 0 && <span className="text-[12px] text-fg-faint">· {entry.running} running</span>}
-        {entry && entry.sessions_7d > 0 && <span className="mono text-[11.5px] text-fg-faint">· 7 days: {entry.sessions_7d} session{entry.sessions_7d === 1 ? '' : 's'}, {fmtUSD(entry.cost_7d_usd)}</span>}
+        {entry && entry.sessions_7d > 0 && <span className="mono text-[11.5px] text-fg-faint">· {weekText(entry)}</span>}
       </div>
       {/* What it sends where stays visible with explanations off (rule 4). */}
       <p data-keep className="text-[12px] leading-snug text-fg-muted">
@@ -190,6 +226,7 @@ function ProviderKey({ name, entry, refresh, provider, placeholder, read, write,
         Pick <span className="text-fg">{name}</span> under Subscription in New agent or Quick chat, or continue a session there when it reaches its limit. {name} bills your key; the session does not use your Claude plan or its limits, and the key goes only into that session&rsquo;s environment. Get a key at{' '}
         <a className="link" href={keyPage.href} target="_blank" title={extTitle()} rel="noreferrer">{keyPage.text}</a>.
       </p>
+      {models && <p data-keep className="text-[12px] leading-snug text-fg-muted">{models}</p>}
       <SecretField
         label={`${name} API key`}
         what={`${name} key`}
@@ -297,7 +334,7 @@ function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: S
               {w.resets_at ? <span className="text-fg-faint"> resets {resetText(w.resets_at)}</span> : null}
             </span>
           ))}
-        {sub.sessions_7d > 0 && <span className="text-fg-faint"> · 7 days: {sub.sessions_7d} session{sub.sessions_7d === 1 ? '' : 's'}, {fmtUSD(sub.cost_7d_usd)}</span>}
+        {sub.sessions_7d > 0 && <span className="text-fg-faint"> · {weekText(sub)}</span>}
       </p>
       <p className="mono truncate text-[11px] text-fg-faint" title={sub.dir}>{sub.dir}{sub.default ? ' · your own sign-in' : ''}</p>
       {mode === 'remove' && (

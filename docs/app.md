@@ -368,6 +368,12 @@ others. Installing it: [install-app.md](install-app.md).
   nothing, and the key reaches only that session. Its card says *DeepSeek*
   and its cost is priced at DeepSeek's list price. Free. *Remove key* turns
   it off.
+- **Claude Code on OpenRouter.** The same, with an OpenRouter key:
+  **OpenRouter · your API key** starts Claude Code on Claude through
+  openrouter.ai, and `/model` inside the session picks any other model
+  OpenRouter serves (models other than Claude may fail on tools). Claude
+  turns are priced as Claude's; other models show no price, and the 7-day
+  line in Settings counts their turns as unpriced.
 - **The tab strip.** Only the tab in front looks selected: an accent top
   edge, the panel's colour and a bold title, and room for about 16
   characters of it; the others are shaded tabs of their own. A tab reads the session's name, then its
@@ -1401,18 +1407,21 @@ Caprock keeps four kinds of credential, and none of them is in
 `config.json`, its database or a log. Settings shows only a hint (`sk-…1a2b`)
 and says under each field where it is; the (i) beside it explains the rest.
 
-- **DeepSeek API key, Telegram bot token, a pasted GitHub token.** On macOS,
-  your login keychain (items `dev.caprock.deepseek`, `dev.caprock.telegram`,
-  `dev.caprock.github`; you can see them in Keychain Access). On Windows and
-  Linux, or if the keychain refuses, a file only your user can read in the
-  data directory: `deepseek-api-key`, `telegram-bot-token`, `github-token`.
+- **DeepSeek and OpenRouter API keys, Telegram bot token, a pasted GitHub
+  token.** On macOS, your login keychain (items `dev.caprock.deepseek`,
+  `dev.caprock.openrouter`, `dev.caprock.telegram`, `dev.caprock.github`; you
+  can see them in Keychain Access). On Windows and Linux, or if the keychain
+  refuses, a file only your user can read in the data directory:
+  `deepseek-api-key`, `openrouter-api-key`, `telegram-bot-token`,
+  `github-token`.
   The data directory is `~/Library/Application Support/caprock` on macOS,
   `%AppData%\caprock` on Windows and `~/.config/caprock` on Linux.
 - **Mail passwords.** Your system keychain: the macOS login keychain, Windows
   Credential Manager, or the Secret Service on Linux; without one,
   `mail-secrets.json` in the data directory, readable by you only.
 - **What each is sent to.** The DeepSeek key goes only to `api.deepseek.com`,
-  from the environment of a session you start on DeepSeek. The bot token goes
+  from the environment of a session you start on DeepSeek; the OpenRouter key
+  only to `openrouter.ai`, the same way. The bot token goes
   only to `api.telegram.org`. The GitHub token goes only to `api.github.com`.
   A mail password goes only to the mail servers you entered. With Mail's AI
   on, mail text goes only to the AI provider chosen in Mail's settings.
