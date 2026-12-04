@@ -209,9 +209,18 @@ export function usedWords(w: RowWindow): string {
   return w.left === undefined ? '' : `${100 - w.left}% used`
 }
 
-/** How many of the ten segments are lit: one per 10% left, at least one while anything is. */
-export function segmentsLit(left: number): number {
-  return Math.max(left > 0 ? 1 : 0, Math.min(10, Math.round(left / 10)))
+/**
+ * How full each of the ten segments is, 0 to 1: one whole segment per 10%
+ * left and the next filled to its exact share, so 36% left is three whole and
+ * 0.6 of the fourth rather than four whole (#1262). While anything is left the
+ * first segment shows at least a tenth, never an empty row.
+ */
+export function segmentFills(left: number): number[] {
+  const l = Math.max(0, Math.min(100, left))
+  return Array.from({ length: 10 }, (_, i) => {
+    const f = Math.max(0, Math.min(1, (l - i * 10) / 10))
+    return i === 0 && l > 0 ? Math.max(0.1, f) : f
+  })
 }
 
 /** What a window with no figure says: "no reading yet", or "reopened 11:40" once its reset passed. */

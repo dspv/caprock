@@ -13,7 +13,7 @@
  * - **Open** (the default): the own subscription's dot, name and plan button
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
- *   what is left; *~20% to spare* in muted grey or
+ *   what is left, the last filled to its share; *~20% to spare* in muted grey or
  *   *Runs out Sat ~13:00* in amber; the other window on one line with a thin bar; then,
  *   under a solid hairline (dashed means no reading), a small tile per other subscription —
  *   its name, *41% left*, a thin bar and the same pace line in small type. Another
@@ -35,7 +35,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentsLit, usedWords, windowTone, windowWords, paceTitle,
+  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -60,14 +60,20 @@ function ThinBar({ w, nowSec }: { w: RowWindow | undefined; nowSec: number }) {
   )
 }
 
-/** Ten segments of what is left. */
+/** Ten segments of what is left, the last one filled to its share (lib/planRows segmentFills). */
 function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
-  const lit = segmentsLit(w.left ?? 0)
+  const fills = segmentFills(w.left ?? 0)
   const tone = windowTone(w, nowSec)
   return (
-    <span aria-hidden data-plan-battery={lit} data-tone={tone} title={usedWords(w)} className="relative grid h-[12px] grid-cols-10 gap-[3px]">
-      {Array.from({ length: 10 }, (_, i) => (
-        <span key={i} data-lit={i < lit ? '' : undefined} className={`rounded-[2px] ${i < lit ? SEG[tone] : 'cockpit-track'}`} />
+    <span aria-hidden data-plan-battery={w.left ?? 0} data-tone={tone} title={usedWords(w)} className="relative grid h-[12px] grid-cols-10 gap-[3px]">
+      {fills.map((f, i) => (
+        f === 1
+          ? <span key={i} data-lit="" className={`rounded-[2px] ${SEG[tone]}`} />
+          : (
+            <span key={i} data-part={f > 0 ? f : undefined} className="cockpit-track overflow-hidden rounded-[2px]">
+              {f > 0 && <span className={`block h-full ${SEG[tone]}`} style={{ width: `${f * 100}%` }} />}
+            </span>
+          )
       ))}
     </span>
   )
