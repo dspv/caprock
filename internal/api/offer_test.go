@@ -62,14 +62,19 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 	if code := e.offer(t, `{"offer":"team-needs","answers":{"q1":"cost-shipped","q2":"6-20"},"authors":4}`); code != http.StatusOK {
 		t.Fatalf("the question for teams: %d", code)
 	}
+	// The first-run question: one answer, and whatever the page adds stays here.
+	if code := e.offer(t, `{"offer":"found-via","answers":{"q1":"ai"},"version":"9","id":"x"}`); code != http.StatusOK {
+		t.Fatalf("the first-run question: %d", code)
+	}
 	bodies := got()
-	if len(bodies) != 3 {
-		t.Fatalf("site got %d bodies, want 3", len(bodies))
+	if len(bodies) != 4 {
+		t.Fatalf("site got %d bodies, want 4", len(bodies))
 	}
 	want := []map[string]any{
 		{"offer": "youtube", "answers": map[string]any{"q1": "8-12", "q2": "over-70"}, "email": "a@b.co"},
 		{"offer": "local-models", "answers": map[string]any{"q1": "coding", "q2": "mac-24-64"}},
 		{"offer": "team-needs", "answers": map[string]any{"q1": "cost-shipped", "q2": "6-20"}},
+		{"offer": "found-via", "answers": map[string]any{"q1": "ai"}},
 	}
 	for i := range want {
 		if !reflect.DeepEqual(bodies[i], want[i]) {
@@ -95,6 +100,10 @@ func TestOfferRefusesWhatIsNotAnAnswer(t *testing.T) {
 		`{"offer":"local-models","answers":{"q1":"coding","q2":"mac-128"}}`,
 		`{"offer":"team-needs","answers":{"q1":"cost-shipped","q2":"1"}}`,
 		`{"offer":"team-needs","answers":{"q1":"a line of text","q2":"2-5"}}`,
+		`{"offer":"found-via","answers":{}}`,
+		`{"offer":"found-via","answers":{"q1":"a newsletter"}}`,
+		`{"offer":"found-via","answers":{"q1":"search","q2":"2-5"}}`,
+		`{"offer":"found-via","answers":{"q1":"search"},"email":"a@b.co"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"not an address"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"Name <a@b.co>"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"a@localhost"}`,

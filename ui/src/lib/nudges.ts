@@ -25,7 +25,7 @@ import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
 export type NudgeId =
-  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
+  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
 
 /**
  * Who wins when several are eligible. The offer tied to something happening
@@ -38,6 +38,10 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   // above the general offers.
   'ready-server': 35,
   'share-moment': 30,
+  // "How did you find Caprock?" (lib/offer.ts, `found-via`): asked from the
+  // first open, so above the setup strip, which is due then too and keeps
+  // its place even folded.
+  'first-question': 26,
   // Above the general offers: it sets up the product, it does not sell it.
   setup: 25,
   // 2nd Brain Cloud: a paid offer on the reader's own memories,

@@ -133,7 +133,8 @@ def main():
             localStorage.setItem('caprock.update.dismissed', 'offer');
             const t = Date.now();
             localStorage.setItem('caprock-prompts', JSON.stringify({
-              'premium-banner': t, 'premium-hint': t, 'share-month': t }));
+              'premium-banner': t, 'premium-hint': t, 'share-month': t,
+              'offer-found-via-no': t }));
           } catch (e) {}
         """)
         rpc(ws, "Emulation.setDeviceMetricsOverride",

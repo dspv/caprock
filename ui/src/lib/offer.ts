@@ -5,6 +5,9 @@
  * Caprock cannot see its users, so it talks to them inside the product.
  * Each offer has its own copy and show rule:
  *
+ *  - `found-via` asks how the person found Caprock: from the first open,
+ *    ahead of the setup strip, until answered (Send, Skip or ×), never at
+ *    phone width. One question, no email (issue #1180).
  *  - `team-needs` asks what a team would need from Caprock, once, and only
  *    where two or more people commit to the listed repositories (the team
  *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
@@ -13,8 +16,8 @@
  *  - `ads` and `youtube` are surveys; each install draws one of the two at
  *    random, locally, and is asked it once.
  *
- * Shared rules: after two days with sessions; one offer a day at most across
- * all of them; never again once answered. A survey sends nothing until Send,
+ * Shared rules (all but `found-via`): after two days with sessions; one offer
+ * a day at most across all of them; never again once answered. A survey sends nothing until Send,
  * and then only the chosen answers and the email if typed
  * (internal/api/offer.go). "Not interested" and × send nothing. Every mark is
  * kept with the other prompt answers on the daemon (lib/prompts.ts).
@@ -54,6 +57,17 @@ export type Offer = {
   team?: boolean
   /** The email field's label, when "hear when it's ready" would be wrong. */
   emailLabel?: string
+  /**
+   * The first-run question (`found-via`): asked from the first open rather
+   * than after two days, ahead of the setup strip (`first-question` in
+   * lib/nudges.ts), never at phone width, and until answered. One question,
+   * no email field; its own disclosure, Skip and thanks below.
+   */
+  first?: {
+    disclosure: string
+    dismiss: string
+    thanks: string
+  }
 }
 
 const WORK_QUESTIONS: readonly OfferQuestion[] = [
@@ -80,6 +94,32 @@ const WORK_QUESTIONS: readonly OfferQuestion[] = [
 
 /** In the order they are tried: the first eligible one is the day's offer. */
 export const OFFERS: readonly Offer[] = [
+  {
+    id: 'found-via',
+    title: 'How did you find Caprock?',
+    line: 'One question, asked once.',
+    questions: [
+      {
+        key: 'q1',
+        label: 'How did you find Caprock?',
+        options: [
+          { value: 'colleague', label: 'A colleague' },
+          { value: 'video', label: 'A video' },
+          { value: 'ai', label: 'ChatGPT or another AI' },
+          { value: 'search', label: 'Search' },
+          { value: 'post', label: 'A post' },
+          { value: 'other', label: 'Other' },
+        ],
+      },
+    ],
+    maxShows: 1,
+    drawn: false,
+    first: {
+      disclosure: 'Sends this one answer to caprock.dev. Nothing else.',
+      dismiss: 'Skip',
+      thanks: 'Thanks. That helps us decide.',
+    },
+  },
   {
     id: 'team-needs',
     title: 'What would your team need from Caprock?',
@@ -230,7 +270,20 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
  */
 export function offerForToday(totals: { days: number } | undefined, now: number, rand: () => number = Math.random, team = false): Offer | null {
   if (!totals || totals.days < OFFER_MIN_DAYS) return null
-  return OFFERS.find((o) => offerShowable(o, now, rand, team)) ?? null
+  return OFFERS.find((o) => !o.first && offerShowable(o, now, rand, team)) ?? null
+}
+
+/**
+ * The first-run question, or null once it was answered — Send, Skip or ×.
+ * No wait for days of use, the keyboard or one offer a day: it is the first
+ * thing the window asks, and it asks it until it has an answer. Records
+ * nothing; the strip's other gates (a phone, a permission prompt, the
+ * daemon's answers read) are the caller's.
+ */
+export function firstQuestion(now: number): Offer | null {
+  const o = OFFERS.find((x) => x.first)
+  if (!o || !isDue(kind(o.id, 'no'), now) || !isDue(kind(o.id, 'sent'), now)) return null
+  return o
 }
 
 /**

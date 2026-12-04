@@ -5,11 +5,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OfferStrip, OFFER_DISCLOSURE, OFFER_THANKS } from './OfferStrip'
-import { api } from '@/lib/api'
-import { isDue, markAnswered, resetPrompts } from '@/lib/prompts'
-import { resetNudgeSlots } from '@/lib/nudges'
+import { SetupStrip, resetSetupChip } from './SetupStrip'
+import { api, type PairState, type TelegramStatus } from '@/lib/api'
+import { hydratePrompts, isDue, markAnswered, promptAt, resetPrompts, resetPromptsHydrated } from '@/lib/prompts'
+import { NUDGE_PRIORITY, resetNudgeSlots } from '@/lib/nudges'
 import {
-  currentDraw, drawnVariant, forcedOffer, markOfferAnswered, markShown, offerById,
+  currentDraw, drawnVariant, firstQuestion, forcedOffer, markOfferAnswered, markShown, offerById,
   offerForToday, OFFERS, resetPendingDraw,
 } from '@/lib/offer'
 
@@ -34,7 +35,7 @@ describe('2nd Brain', () => {
 })
 
 beforeEach(() => {
-  resetPrompts(); resetNudgeSlots(); resetPendingDraw(); vi.restoreAllMocks()
+  resetPrompts(); resetPromptsHydrated(); resetNudgeSlots(); resetPendingDraw(); resetSetupChip(); vi.restoreAllMocks()
   history.replaceState(null, '', '/')
 })
 
@@ -250,5 +251,126 @@ describe('OfferStrip', () => {
     expect(isDue('offer-youtube-no', NOW)).toBe(true)
     expect(isDue('offer-variant-youtube', NOW)).toBe(true)
     expect(isDue('offer-last', NOW)).toBe(true)
+  })
+})
+
+// "How did you find Caprock?" (#1180): from the first open, ahead of the
+// setup strip, one answer sent only on Send, never again after Send, Skip or ×.
+describe('the first-run question', () => {
+  const CHOICES = ['A colleague', 'A video', 'ChatGPT or another AI', 'Search', 'A post', 'Other']
+  const DISCLOSURE = 'Sends this one answer to caprock.dev. Nothing else.'
+  const THANKS = 'Thanks. That helps us decide.'
+  /** A fresh install: no sessions yet, the daemon's (empty) answers read. */
+  function freshInstall() {
+    const send = given(0)
+    act(() => hydratePrompts({}))
+    return send
+  }
+
+  it('is due until answered, and is never one of the day-two offers', () => {
+    expect(firstQuestion(NOW)?.id).toBe('found-via')
+    for (let d = 0; d < 6; d++) expect(offerForToday(USED, NOW + d * DAY, () => 0.1, true)?.id).not.toBe('found-via')
+    markOfferAnswered(offerById('found-via'), 'no', NOW)
+    expect(firstQuestion(NOW + 400 * DAY)).toBe(null)
+    resetPrompts()
+    markOfferAnswered(offerById('found-via'), 'sent', NOW)
+    expect(firstQuestion(NOW + 400 * DAY)).toBe(null)
+  })
+
+  it('outranks the setup strip, and nothing that sells or answers something happening now', () => {
+    expect(NUDGE_PRIORITY['first-question']).toBeGreaterThan(NUDGE_PRIORITY.setup)
+    expect(NUDGE_PRIORITY['first-question']).toBeGreaterThan(NUDGE_PRIORITY.offer)
+    expect(NUDGE_PRIORITY['first-question']).toBeLessThan(NUDGE_PRIORITY['share-moment'])
+  })
+
+  it('shows on the first open, with no days of use and no keyboard wait, as designed', async () => {
+    freshInstall()
+    const { container } = render(<OfferStrip now={NOW} quietMs={20_000} />)
+    expect(await screen.findByText('How did you find Caprock?')).toBeTruthy()
+    expect(screen.getByText('One question, asked once.')).toBeTruthy()
+    expect([...container.querySelectorAll('.of-opt')].map((b) => b.textContent)).toEqual(CHOICES)
+    expect(screen.getByText(DISCLOSURE)).toBeTruthy()
+    expect(screen.getByText('Skip')).toBeTruthy()
+    expect(screen.getByLabelText('Close, skip')).toBeTruthy()
+    // No free text, no email: one tap is the whole answer.
+    expect(container.querySelector('input, textarea')).toBe(null)
+    expect((screen.getByText('Send') as HTMLButtonElement).disabled).toBe(true)
+    // Showing it records nothing: only an answer retires it.
+    expect(promptAt('offer-found-via-seen-1')).toBeUndefined()
+    expect(promptAt('offer-last')).toBeUndefined()
+  })
+
+  it('waits for the daemon\'s answers, so one given elsewhere is not asked again', async () => {
+    given(0)
+    const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+    await settle()
+    expect(container.textContent).toBe('')
+    act(() => hydratePrompts({ 'offer-found-via-no': NOW - DAY }))
+    await settle()
+    expect(container.textContent).toBe('')
+  })
+
+  it('sends exactly the one answer on Send, thanks, and never asks again', async () => {
+    const send = freshInstall()
+    const first = render(<OfferStrip now={NOW} quietMs={0} />)
+    fireEvent.click(await screen.findByText('ChatGPT or another AI'))
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(THANKS)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'found-via', answers: { q1: 'ai' } })
+    expect(isDue('offer-found-via-sent', NOW + 1)).toBe(false)
+    first.unmount()
+    resetNudgeSlots()
+    const again = render(<OfferStrip now={NOW + 400 * DAY} quietMs={0} />)
+    await settle()
+    expect(again.container.textContent).not.toMatch(/find Caprock/)
+  })
+
+  for (const label of ['Skip', 'Close, skip']) {
+    it(`sends nothing on "${label}", and never asks again`, async () => {
+      const send = freshInstall()
+      const first = render(<OfferStrip now={NOW} quietMs={0} />)
+      fireEvent.click(await screen.findByText('A colleague'))
+      fireEvent.click(label === 'Skip' ? screen.getByText('Skip') : screen.getByLabelText(label))
+      expect(send).not.toHaveBeenCalled()
+      expect(isDue('offer-found-via-no', NOW + 1)).toBe(false)
+      first.unmount()
+      resetNudgeSlots()
+      const again = render(<OfferStrip now={NOW + DAY} quietMs={0} />)
+      await settle()
+      expect(again.container.textContent).not.toMatch(/find Caprock/)
+      expect(send).not.toHaveBeenCalled()
+    })
+  }
+
+  it('is not shown at phone width', async () => {
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(max-width: 639px)', media: q, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      freshInstall()
+      const { container } = render(<OfferStrip now={NOW} quietMs={0} />)
+      await settle()
+      expect(container.textContent).toBe('')
+    } finally {
+      window.matchMedia = was
+    }
+  })
+
+  it('on a fresh install comes before the setup strip, which follows once it is answered', async () => {
+    freshInstall()
+    vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
+    vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
+    // Mounted in the shells' order: the setup strip first.
+    render(<><SetupStrip now={NOW} /><OfferStrip now={NOW} quietMs={0} /></>)
+    expect(await screen.findByText('How did you find Caprock?')).toBeTruthy()
+    await settle()
+    expect(screen.queryByRole('region', { name: 'Take Caprock with you' })).toBe(null)
+    fireEvent.click(screen.getByText('Skip'))
+    expect(await screen.findByRole('region', { name: 'Take Caprock with you' })).toBeTruthy()
+    expect(screen.queryByText('How did you find Caprock?')).toBe(null)
   })
 })

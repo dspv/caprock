@@ -728,7 +728,7 @@ def main():
               'premium-banner': t, 'premium-hint': t, 'premium-limit': t,
               'premium-cap': t, 'share-week': t, 'share-month': t,
               'teams-banner': t, 'teams-nudge': t, 'star-dismissed': t,
-              'setup-later': t,
+              'setup-later': t, 'offer-found-via-no': t,
             }));
             // Repos and CI/CD read the projects list and GitHub, and a copy
             // has neither (the scrub empties the list, the shot daemon has no

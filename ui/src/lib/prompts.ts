@@ -36,7 +36,7 @@ export type PromptKind =
  * draw-one questions this install drew, the day any offer last showed, and
  * per offer a final answer (`no`, `sent`) and the days it was shown.
  */
-export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs'] as const
+export const OFFER_IDS = ['ads', 'youtube', 'second-brain', 'local-models', 'team-needs', 'found-via'] as const
 export type OfferId = (typeof OFFER_IDS)[number]
 const OFFER_MARKS = ['no', 'sent', 'seen-1', 'seen-2'] as const
 type OfferPromptKind = 'offer-variant-ads' | 'offer-variant-youtube' | 'offer-last'
@@ -91,6 +91,22 @@ type Store = Partial<Record<PromptKind, number>>
 
 const listeners = new Set<() => void>()
 let persist: ((patch: Store) => void) | null = null
+let hydrated = false
+
+/**
+ * Whether the daemon's answers have been read in this page. A question asked
+ * from the first open (lib/offer.ts, `first`) waits for it, so one already
+ * answered in the app is not asked again in a browser tab whose own storage
+ * is still empty.
+ */
+export function usePromptsHydrated(): boolean {
+  return useSyncExternalStore(subscribe, () => hydrated)
+}
+
+/** For tests: back to "the daemon's answers not read yet". */
+export function resetPromptsHydrated() {
+  hydrated = false
+}
 
 function readLocal(): Store {
   try {
@@ -123,6 +139,10 @@ function write(s: Store) {
  * dismissal made in one window is never undone by an older one from another.
  */
 export function hydratePrompts(remote: Record<string, number> | undefined) {
+  if (!hydrated) {
+    hydrated = true
+    for (const l of listeners) l()
+  }
   if (!remote) return
   const cur = { ...read() }
   let changed = false

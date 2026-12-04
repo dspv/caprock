@@ -20,7 +20,8 @@ import (
 // when they press the button — the dashboard never calls it on its own.
 //
 // What leaves the machine is exactly the fields below — which offer, its
-// answers, the email if typed — and the card says so before the button is
+// answers, the email if typed (never for the first-run question, which has
+// no email field) — and the card says so before the button is
 // pressed. No identifier,
 // no install id, no usage figure, no path: the body is rebuilt here from
 // enums, so a field the dashboard did not mean to send cannot ride along.
@@ -63,8 +64,16 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 			"q1": set("cost-shipped", "budgets-rules", "shared-memory", "other"),
 			"q2": set("2-5", "6-20", "21-50", "over-50"),
 		},
+		// The first-run question, "How did you find Caprock?": one answer.
+		"found-via": {
+			"q1": set("colleague", "video", "ai", "search", "post", "other"),
+		},
 	}
 }()
+
+// offerNoEmail is every offer whose card has no email field: its card says
+// it sends "this one answer" and nothing else, so an email is refused.
+var offerNoEmail = map[string]bool{"found-via": true}
 
 // OfferAnswer is the body of POST /v1/offer.
 type OfferAnswer struct {
@@ -102,6 +111,9 @@ func (a *OfferAnswer) validate() error {
 	}
 	if a.Email == "" {
 		return nil
+	}
+	if offerNoEmail[a.Offer] {
+		return errors.New("this offer takes no email")
 	}
 	if len(a.Email) > 254 {
 		return errors.New("email is at most 254 characters")
