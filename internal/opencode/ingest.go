@@ -251,6 +251,9 @@ func (in *Ingester) info(s Session) rollup.SessionInfo {
 	return rollup.SessionInfo{Cwd: s.Directory, Model: s.Model, Agent: Agent, Title: sessionTitle(s.Title)}
 }
 
+// openRouterProvider is OpenCode's provider id for OpenRouter.
+const openRouterProvider = "openrouter"
+
 // turn stores one assistant turn with the cost OpenCode already computed, and
 // the prose it wrote.
 //
@@ -288,6 +291,20 @@ func (in *Ingester) turn(ctx context.Context, sid string, s Session, m Message, 
 	// Cost is OpenCode's figure, not ours. The pricing table is deliberately
 	// not applied — two different arithmetics over the same tokens would
 	// produce two different totals for the same session.
+	//
+	// Except on OpenRouter (ADR-125): OpenCode's figure there is its own
+	// guess from a catalog, and an agent's own price for a model Caprock
+	// cannot price was seen to be far off (ADR-124). A turn through OpenRouter
+	// is priced from Caprock's table — Claude's rows, which OpenRouter bills
+	// at the same rates — or left unpriced.
+	if m.Provider == openRouterProvider {
+		cost = 0
+		if in.rec != nil && in.rec.Table != nil && ev.Tokens != nil {
+			if usd, ok := in.rec.Table.PriceAt(m.Model, *ev.Tokens, ev.Ts); ok {
+				cost = usd
+			}
+		}
+	}
 	if cost > 0 {
 		ev.CostUSD = &cost
 	}

@@ -303,10 +303,12 @@ func resolveKimi(sr *agents.SpawnRequest, agent, key string, resumed bool) error
 // OpenRouter serves Claude under Claude Code's own ids — and anything else
 // (a DeepSeek or Kimi id a continued session ran on) is dropped, so the
 // session starts on Claude Code's default Claude model. Other models are
-// chosen inside the session.
+// chosen inside the session. Codex and OpenCode run on it too (ADR-125): the
+// same key, a Claude pick kept (spelled OpenRouter's way by the agents
+// package) and anything else replaced by its default Claude model.
 func resolveOpenRouter(sr *agents.SpawnRequest, agent, key string, resumed bool) error {
-	if agent != agents.AgentClaude {
-		return fmt.Errorf("on OpenRouter only Claude Code runs, not %s", agentName(agent))
+	if !agents.OnOpenRouter(agent) {
+		return fmt.Errorf("on OpenRouter only Claude Code, Codex and OpenCode run, not %s", agentName(agent))
 	}
 	if strings.TrimSpace(key) == "" {
 		if resumed {
@@ -346,6 +348,9 @@ func agentName(agent string) string {
 	}
 	if agent == subs.AgentClaude {
 		return "Claude Code"
+	}
+	if agent == agents.AgentOpenCode {
+		return "OpenCode"
 	}
 	return agent
 }
@@ -396,10 +401,25 @@ func (a *subsAdapter) List(ctx context.Context) (api.SubscriptionsResponse, erro
 		if agent == subs.AgentClaude && strings.TrimSpace(cfg.KimiAPIKey) != "" {
 			g.Subscriptions = append(g.Subscriptions, kimiView(spend, running))
 		}
-		if agent == subs.AgentClaude && strings.TrimSpace(cfg.OpenRouterAPIKey) != "" {
-			g.Subscriptions = append(g.Subscriptions, openRouterView(spend, running))
+		if strings.TrimSpace(cfg.OpenRouterAPIKey) != "" {
+			g.Subscriptions = append(g.Subscriptions, openRouterView(agent, spend, running))
 		}
 		out.Agents = append(out.Agents, g)
+	}
+	// OpenCode has no sign-ins of Caprock's to pick from, so it is listed only
+	// while an OpenRouter key is set (ADR-125): its own setup, and OpenRouter.
+	if strings.TrimSpace(cfg.OpenRouterAPIKey) != "" {
+		oc := agents.AgentOpenCode
+		own := api.Subscription{ID: subs.DefaultID, Agent: oc, Label: "Your OpenCode setup", Default: true, SignedIn: true, Windows: []api.SubscriptionWindow{}}
+		if s, ok := spend[oc+"|"]; ok {
+			own.Sessions7d, own.Cost7dUSD, own.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
+		}
+		own.Running = running[oc+"|"]
+		own.Preferred = true
+		out.Agents = append(out.Agents, api.SubscriptionAgent{
+			Agent: oc, Label: "OpenCode", Installed: d.mgr != nil && d.mgr.AgentAvailable(oc),
+			Subscriptions: []api.Subscription{own, openRouterView(oc, spend, running)}, IgnoredEnv: []string{},
+		})
 	}
 	return out, nil
 }
@@ -436,19 +456,19 @@ func kimiView(spend map[string]store.SubscriptionSpend, running map[string]int) 
 	return v
 }
 
-// openRouterView is Claude Code on OpenRouter, shown as deepSeekView shows
-// DeepSeek.
-func openRouterView(spend map[string]store.SubscriptionSpend, running map[string]int) api.Subscription {
+// openRouterView is one agent on OpenRouter — Claude Code, Codex or OpenCode
+// (ADR-125) — shown as deepSeekView shows DeepSeek, with that agent's spend.
+func openRouterView(agent string, spend map[string]store.SubscriptionSpend, running map[string]int) api.Subscription {
 	v := api.Subscription{
-		ID: subs.OpenRouterID, Agent: subs.AgentClaude, Label: "OpenRouter", Provider: subs.OpenRouterID,
+		ID: subs.OpenRouterID, Agent: agent, Label: "OpenRouter", Provider: subs.OpenRouterID,
 		SignedIn: true, Account: "your OpenRouter API key",
 		Plan:    &api.SubscriptionPlan{Kind: "metered", Label: "OpenRouter API"},
 		Windows: []api.SubscriptionWindow{},
 	}
-	if s, ok := spend[subs.AgentClaude+"|"+subs.OpenRouterID]; ok {
+	if s, ok := spend[agent+"|"+subs.OpenRouterID]; ok {
 		v.Sessions7d, v.Cost7dUSD, v.Unpriced7d = s.Sessions, s.CostUSD, s.Unpriced
 	}
-	v.Running = running[subs.AgentClaude+"|"+subs.OpenRouterID]
+	v.Running = running[agent+"|"+subs.OpenRouterID]
 	return v
 }
 

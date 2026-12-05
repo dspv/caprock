@@ -235,6 +235,39 @@ describe('DeepSeek', () => {
     expect(await screen.findByText(/\+ 3 unpriced turns/)).toBeInTheDocument()
   })
 
+  // The same key for Codex and OpenCode (ADR-125): the block names all three,
+  // and OpenCode's list (its own setup and OpenRouter) is not a sign-in group.
+  it('names Codex and OpenCode on the key, and shows no OpenCode sign-in group', async () => {
+    m.settings.mockResolvedValue({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, openrouter_key_set: true, openrouter_key_hint: 'sk-or-…0000' })
+    const r = response([sub({})])
+    r.agents.push({
+      agent: 'opencode', label: 'OpenCode', installed: true,
+      subscriptions: [
+        sub({ agent: 'opencode', label: 'Your OpenCode setup', dir: '', login_command: '', preferred: true }),
+        sub({ agent: 'opencode', id: 'openrouter', label: 'OpenRouter', default: false, dir: '', login_command: '', provider: 'openrouter' }),
+      ],
+    })
+    m.list.mockResolvedValue(r)
+    render(<SubscriptionsSetting />)
+    const block = await screen.findByLabelText('OpenRouter')
+    expect(block).toHaveTextContent(/Claude Code, Codex and OpenCode on your OpenRouter key/)
+    expect(screen.queryByText('Your OpenCode setup')).toBeNull()
+    expect(screen.queryByLabelText('OpenCode subscriptions')).toBeNull()
+  })
+
+  it('says in the launcher where Codex and OpenCode on OpenRouter run and send', () => {
+    for (const agent of ['codex', 'opencode'] as const) {
+      const own = sub({ agent })
+      const or = sub({ agent, id: 'openrouter', label: 'OpenRouter', default: false, dir: '', login_command: '', provider: 'openrouter' })
+      const { unmount } = render(<SubscriptionNote list={[own, or]} value="openrouter" onUse={() => {}} />)
+      const note = screen.getByRole('note')
+      expect(note).toHaveTextContent(agent === 'codex' ? /^Codex runs on Claude/ : /^OpenCode starts on Claude/)
+      expect(note).toHaveTextContent(/openrouter\.ai/)
+      expect(note).not.toHaveTextContent(/\/model/)
+      unmount()
+    }
+  })
+
   it('says in the launcher that an OpenRouter session goes to openrouter.ai', () => {
     const or = sub({ id: 'openrouter', label: 'OpenRouter', default: false, dir: '', login_command: '', provider: 'openrouter' })
     render(<SubscriptionNote list={[sub({}), or]} value="openrouter" onUse={() => {}} />)

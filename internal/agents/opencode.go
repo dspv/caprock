@@ -232,6 +232,11 @@ func opencodeV2Launch(in launchInput) (launch, error) {
 		l.args = append(l.args, "--auto")
 	}
 	opencodeBrain(cfg, in, 2)
+	// OpenRouter's key by reference (provider.go): the same provider block as
+	// OpenCode 1's, measured there; not yet run on OpenCode 2.
+	if in.OpenRouter {
+		openCodeOpenRouter(cfg)
+	}
 	if len(cfg) > 0 {
 		b, _ := json.Marshal(cfg)
 		l.env = append(l.env, "OPENCODE_CONFIG_CONTENT="+string(b))
