@@ -1,1 +1,0 @@
-import{jn as e}from"./index-CWhv1SAR.js";var t=e(),n=(0,t.createContext)(null);function r(){return(0,t.useContext)(n)}export{r as n,n as t};
