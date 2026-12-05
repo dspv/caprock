@@ -82,6 +82,27 @@ describe('the first open’s card', () => {
     expect(promptAt('other-apps-done')).toBeGreaterThan(0)
   })
 
+  it('says why a session cannot be continued, in words, and offers no copy it cannot make', async () => {
+    const why = 'Not ended in the Codex app yet. Caprock does not open a live Codex session as a copy (it would count its whole cost twice), so continue it here once it has ended there.'
+    vi.spyOn(api, 'otherApps').mockResolvedValue({
+      ...VIEW,
+      recent: [
+        { session_id: 'c1', title: 'Kiln speed-up', cwd: '/w/kiln', agent: 'codex', source: 'codex-app', source_name: 'Codex app', last_activity: Date.now() - 60_000, running: true, resume: { ok: false, reason: why } },
+        { session_id: 'c2', title: 'Old kiln', cwd: '/w/kiln', agent: 'codex', source: 'codex-app', source_name: 'Codex app', last_activity: Date.now() - 3_600_000, running: false, resume: { ok: false } },
+      ],
+    })
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    const live = container.querySelector('[data-other-session="c1"]')!
+    expect(live.querySelector('[data-other-why]')!.textContent).toBe(why)
+    expect(live.textContent).not.toContain('opens a copy')
+    expect(live.querySelector('button')).toBe(null)
+    // Even with no reason from the server, the row says what to do.
+    expect(container.querySelector('[data-other-session="c2"] [data-other-why]')!.textContent).toContain('continue it in the Codex app')
+    expect(container.textContent).not.toMatch(/can.t continue/)
+  })
+
   it('Got it puts it away', async () => {
     vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
     hydratePrompts({})
@@ -158,6 +179,9 @@ describe('what was open in Orca', () => {
     const hist = vi.spyOn(api, 'codexHistory').mockResolvedValue({ id: 'h1', items: [{ role: 'user', text: 'Tidy the heron module', at: 1 }, { role: 'agent', text: 'Done.', at: 2 }] })
     const { container } = render(<OtherAppsSetting />)
     await settle()
+    // The recent list has its own heading, so it does not read as more of Orca's tabs.
+    const heads = [...container.querySelectorAll('h4')].map((h) => h.textContent)
+    expect(heads).toEqual(['Open in Orca', 'Recent sessions', 'Codex history, read only'])
     const groups = [...container.querySelectorAll('[data-other-group]')].map((g) => g.getAttribute('data-other-group'))
     expect(groups).toEqual(['r::/w/otter', 'r::/w/lantern'])
     const tab = container.querySelector('[data-other-open] [data-other-session="o1"]')!

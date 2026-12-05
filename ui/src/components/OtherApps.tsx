@@ -111,12 +111,19 @@ function Row({ s, onContinue, hideGroup = false }: { s: OtherAppsSession; onCont
         {s.group && !hideGroup && <span className="truncate" title="Orca workspace">{s.group}</span>}
         {s.repo && <span className="mono truncate" title={s.repo}>{base(s.repo)}</span>}
         {s.archived && <span className="text-fg-faint">archived in {s.source_name}</span>}
-        {s.running && (
+        {s.running && s.resume?.ok !== false && (
           <span role="note" className="text-warn">
             Still running in {s.running_in ?? s.source_name}: continuing opens a copy beside it, and the original keeps running there.
           </span>
         )}
-        {s.resume && (
+        {/* A refusal always carries its reason in words, never a bare
+            "can't continue" with the reason on hover. */}
+        {s.resume && !s.resume.ok && (
+          <span role="note" className={s.running ? 'text-warn' : 'text-fg-muted'} data-other-why>
+            {s.resume.reason || `Caprock cannot continue it here; continue it in ${s.source_name.endsWith(' app') ? 'the ' : ''}${s.source_name}.`}
+          </span>
+        )}
+        {s.resume?.ok && (
           <span onClickCapture={onContinue}>
             <ContinueSession compact sessionID={s.session_id} cwd={s.cwd ?? ''} live={s.running} resume={s.resume} />
           </span>
@@ -271,10 +278,11 @@ function CodexHistory({ view }: { view: OtherAppsView }) {
 }
 
 /** The recent sessions and what could not be brought over. */
-export function OtherAppsList({ view, onContinue }: { view: OtherAppsView; onContinue?: () => void }) {
+export function OtherAppsList({ view, onContinue, heading }: { view: OtherAppsView; onContinue?: () => void; heading?: string }) {
   const notes = caveats(view)
   return (
     <div className="grid gap-2">
+      {heading && view.recent.length > 0 && <h4 className="text-[12px] font-medium text-fg">{heading}</h4>}
       {view.recent.length > 0 && (
         <ul aria-label="Recent sessions from other apps" className="grid">
           {view.recent.map((s) => <Row key={s.session_id} s={s} onContinue={onContinue} />)}
@@ -394,7 +402,7 @@ export function OtherAppsSetting() {
             </ul>
           )}
           <OpenInOrca view={view} />
-          <OtherAppsList view={view} />
+          <OtherAppsList view={view} heading="Recent sessions" />
           <CodexHistory view={view} />
         </>
       )}

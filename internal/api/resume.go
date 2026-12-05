@@ -167,6 +167,13 @@ func (s *Server) resumeState(sess store.Session) *ResumeInfo {
 	return info
 }
 
+// stillRunningReason is resumeOther's answer for a session that has not
+// ended; Sessions from other apps recognises it to say it in the other app's
+// words.
+func stillRunningReason(name string) string {
+	return "It is still running. Caprock continues a " + name + " session once it has ended."
+}
+
 // resumeOther answers for Codex, OpenCode and Hermes, whose conversations
 // live in their own stores rather than in a transcript Caprock can look for.
 // The agent's own id is the one its resume flag takes: for a session Caprock
@@ -209,7 +216,7 @@ func (s *Server) resumeOther(sess store.Session, agent string) *ResumeInfo {
 		// them; Claude Code's answer is a fork, and the forks these two CLIs
 		// make copy the history with its cost, which Caprock would count
 		// twice. So it waits for the session to end.
-		info.OK, info.Reason = false, "It is still running. Caprock continues a "+name+" session once it has ended."
+		info.OK, info.Reason = false, stillRunningReason(name)
 		return info
 	}
 	if agent == "hermes" && hermes.DBPath() == "" {

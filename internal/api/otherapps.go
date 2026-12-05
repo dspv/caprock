@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/dspv/caprock/internal/otherapps"
 	"github.com/dspv/caprock/internal/store"
@@ -58,10 +59,33 @@ func (s *Server) withResume(ctx context.Context, in []otherapps.Session) []Other
 		o := OtherAppsSession{Session: rs}
 		if sess, err := store.GetSession(ctx, s.d.Store.DB(), rs.SessionID); err == nil {
 			o.Resume = s.resumeInfo(ctx, sess)
+			notEndedInApp(o.Resume, rs.SourceName)
 		}
 		out = append(out, o)
 	}
 	return out
+}
+
+// notEndedInApp says resumeOther's "still running" in the other app's words.
+// Caprock does not open a live Codex (or OpenCode, Cursor, Hermes) session as
+// a copy, as it does a live Claude Code one: those agents' forks copy the
+// whole history with its cost, which Caprock would count twice, and two
+// processes on one thread would interleave their turns (resume.go). So the
+// row says why and what to do instead of a bare refusal.
+func notEndedInApp(info *ResumeInfo, app string) {
+	if info == nil || info.OK {
+		return
+	}
+	if strings.HasSuffix(app, " app") {
+		app = "the " + app // "the Codex app", as the Orca line says "Orca"
+	}
+	for _, name := range []string{"Codex", "OpenCode", "Cursor", "Hermes"} {
+		if info.Reason == stillRunningReason(name) {
+			info.Reason = "Not ended in " + app + " yet. Caprock does not open a live " + name +
+				" session as a copy (it would count its whole cost twice), so continue it here once it has ended there."
+			return
+		}
+	}
 }
 
 func (s *Server) handleCodexHistory(w http.ResponseWriter, r *http.Request) {

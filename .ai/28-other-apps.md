@@ -129,6 +129,13 @@ before Continue, and Continue then opens a copy beside it (`fork`), the same
 choice the session page makes ([04-ui.md § Continue, and why not](04-ui.md#continue-and-why-not)):
 never two writers on one conversation.
 
+That copy is Claude Code's only. Caprock continues a Codex, OpenCode or
+Cursor session once it has ended, because those agents' forks copy the whole
+history with its cost, which Caprock would count twice (`resume.go`). So a
+Codex app session not ended yet is not offered a copy; its row says so in
+words (*Not ended in the Codex app yet … continue it here once it has ended
+there*), and no row shows a refusal without its reason.
+
 ## Limits kept
 
 - Read-only outside Caprock's own data. SQLite is opened `mode=ro&immutable=1`,

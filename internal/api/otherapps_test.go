@@ -42,6 +42,23 @@ func TestOtherAppsEndpoint(t *testing.T) {
 	}
 }
 
+// A Codex session the other app has not ended is never a bare refusal: the
+// row says where it is open, why there is no copy, and what to do.
+func TestNotEndedInAppSaysWhyAndWhatToDo(t *testing.T) {
+	info := &ResumeInfo{Reason: stillRunningReason("Codex"), Command: "codex resume x"}
+	notEndedInApp(info, "Codex app")
+	want := "Not ended in the Codex app yet. Caprock does not open a live Codex session as a copy (it would count its whole cost twice), so continue it here once it has ended there."
+	if info.OK || info.Reason != want || info.Command == "" {
+		t.Fatalf("info = %+v", info)
+	}
+	other := &ResumeInfo{Reason: "The folder it ran in no longer exists: /x"}
+	notEndedInApp(other, "Codex app")
+	if other.Reason != "The folder it ran in no longer exists: /x" {
+		t.Fatalf("other reasons are left as they are: %q", other.Reason)
+	}
+	notEndedInApp(nil, "Orca")
+}
+
 func TestCodexHistoryEndpoint(t *testing.T) {
 	e := newEnv(t)
 	if code := e.get(t, "/v1/other-apps/codex-history/th-1", nil); code != http.StatusNotImplemented {
