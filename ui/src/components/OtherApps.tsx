@@ -11,7 +11,8 @@
  *  - **OtherAppsStrip**: the first open's card, in the bottom strips' place
  *    and look (Banner, edge form), above the first-run question, never
  *    blocking work. Shown until dismissed or a session is continued from it;
- *    only when something was found; never at phone width or on a paired
+ *    only when a session or a detect-only tool was found (then it says only
+ *    that its chats are not imported yet); never at phone width or on a paired
  *    device.
  *  - **OtherAppsSetting**: Settings → Sessions from other apps, the same
  *    list whenever wanted (#/settings/other-apps), with a switch per tool
@@ -35,10 +36,24 @@ import { Section } from './SettingsParts'
 
 const n = (v: number) => v.toLocaleString('en-US')
 
-/** The tools named in the headline: those found here, apps first. */
+/**
+ * The tools named in the headline: only those whose sessions are in the
+ * count. A tool Caprock only detects (T3 Code, Conductor) is never named
+ * there, so nobody reads "found" as "its chats are here".
+ */
 export function foundNames(v: OtherAppsView): string[] {
-  const found = v.sources.filter((s) => s.installed && !s.off && (s.sessions > 0 || s.kind === 'app'))
-  return found.map((s) => s.name)
+  return v.sources.filter((s) => !s.off && s.imported && s.sessions > 0).map((s) => s.name)
+}
+
+/** Tools found here whose own chats Caprock does not import yet. */
+export function detectOnlyNames(v: OtherAppsView): string[] {
+  return v.sources.filter((s) => s.installed && !s.off && !s.imported).map((s) => s.name)
+}
+
+/** The headline when only detect-only tools were found: it promises nothing. */
+export function notImportedWords(v: OtherAppsView): string {
+  const names = detectOnlyNames(v)
+  return `Found ${listWords(names)}: ${names.length === 1 ? 'its' : 'their'} chats are not imported yet`
 }
 
 /** "Orca, Claude Code and Codex". */
@@ -59,6 +74,7 @@ function areHere(count: number): string {
 
 /** The card's headline, in words and figures from the scan only. */
 export function headline(v: OtherAppsView): string {
+  if (v.sessions === 0 && detectOnlyNames(v).length > 0) return notImportedWords(v)
   return `${foundWords(v)}${n(v.sessions)}${areHere(v.sessions)}, ${n(v.recent_7d)} from the last 7 days`
 }
 
@@ -131,11 +147,30 @@ export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
   const due = usePromptDue('other-apps-done', Date.now())
   const ask = hydrated && due && !narrow && !busy && !isPairedDevice()
   const v = useApi(() => (ask ? api.otherApps() : Promise.resolve(null)), [ask], { live: false })
-  const found = !!v.data && v.data.sessions > 0
+  const found = !!v.data && (v.data.sessions > 0 || detectOnlyNames(v.data).length > 0)
   const mine = useNudgeSlot('other-apps', ask && found)
   if (!mine || !v.data) return null
   const view = v.data
   const done = () => markAnswered('other-apps-done', Date.now())
+  if (view.sessions === 0) {
+    // Only tools whose chats are not imported: say so, promise nothing.
+    return (
+      <Banner
+        id="other-apps"
+        edge
+        art="window"
+        role="region"
+        label="Sessions from other apps"
+        title={notImportedWords(view)}
+        line="Caprock does not read their own chat lists. Nothing was copied or moved."
+        actions={<>
+          <BannerButton kind="ghost" onClick={() => { done(); openSettingsSection('other-apps') }}>Details</BannerButton>
+          <BannerDismiss onClick={done}>Got it</BannerDismiss>
+          <BannerDismiss icon onClick={done} aria-label="Close, got it" title="Got it" />
+        </>}
+      />
+    )
+  }
   return (
     <Banner
       id="other-apps"

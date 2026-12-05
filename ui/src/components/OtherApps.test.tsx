@@ -17,6 +17,8 @@ function src(id: string, name: string, over: Partial<OtherAppsSource> = {}): Oth
   return { id, name, kind: 'agent', installed: true, switchable: false, off: false, sessions: 0, recent_7d: 0, imported: true, ...over }
 }
 
+const T3 = src('t3code', 'T3 Code', { kind: 'app', switchable: true, imported: false, note: 'T3 Code keeps its own list of chats, which Caprock does not read yet.' })
+
 const VIEW: OtherAppsView = {
   sessions: 1234,
   recent_7d: 56,
@@ -26,7 +28,7 @@ const VIEW: OtherAppsView = {
     src('claude-code', 'Claude Code', { sessions: 1000, recent_7d: 40 }),
     src('codex', 'Codex', { switchable: true, sessions: 234, recent_7d: 16 }),
     src('opencode', 'OpenCode', { installed: false }),
-    src('t3code', 'T3 Code', { kind: 'app', switchable: true, imported: false, note: 'T3 Code keeps its own list of chats, which Caprock does not read yet.' }),
+    T3,
   ],
   recent: [
     { session_id: 'a1', title: 'Tidy the lantern module', repo: '/w/lantern', cwd: '/w/lantern', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 60_000, running: true, running_in: 'Orca', resume: { ok: true } },
@@ -41,8 +43,13 @@ beforeEach(() => {
 describe('words', () => {
   it('names what was found, with the scan’s figures', () => {
     expect(listWords(['Orca', 'Claude Code', 'Codex'])).toBe('Orca, Claude Code and Codex')
-    // T3 Code is an app that was found, though nothing of it is imported.
-    expect(headline(VIEW)).toBe('Found Orca, Claude Code, Codex and T3 Code: 1,234 sessions are already here, 56 from the last 7 days')
+    // T3 Code was found, but its chats are not in the count: it is not named.
+    expect(headline(VIEW)).toBe('Found Orca, Claude Code and Codex: 1,234 sessions are already here, 56 from the last 7 days')
+  })
+
+  it('names a detect-only tool only as not imported', () => {
+    const only: OtherAppsView = { ...VIEW, sessions: 0, recent_7d: 0, recent: [], sources: [T3, src('conductor', 'Conductor', { kind: 'app', imported: false })] }
+    expect(headline(only)).toBe('Found T3 Code and Conductor: their chats are not imported yet')
   })
 
   it('admits what was not read', () => {
@@ -62,6 +69,9 @@ describe('the first open’s card', () => {
     const card = container.querySelector('[data-banner="other-apps"]')
     expect(card).not.toBe(null)
     expect(card!.textContent).toContain('1,234 sessions are already here')
+    expect(card!.querySelector('.bn-title')!.textContent).not.toContain('T3 Code')
+    // T3 Code appears only where it says its chats are not imported.
+    expect(container.textContent).toContain('T3 Code keeps its own list')
     const running = container.querySelector('[data-other-session="a1"]')!
     expect(running.textContent).toContain('Still running in Orca')
     // A running session is branched (a copy), never a second writer on the same id.
@@ -82,7 +92,7 @@ describe('the first open’s card', () => {
   })
 
   it('stays away when nothing was found, or once answered', async () => {
-    const spy = vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent: [] })
+    const spy = vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent: [], sources: VIEW.sources.slice(0, 4).map((s) => ({ ...s, sessions: 0 })) })
     hydratePrompts({})
     const first = render(<OtherAppsStrip />)
     await settle()
@@ -94,6 +104,17 @@ describe('the first open’s card', () => {
     const again = render(<OtherAppsStrip />)
     await settle()
     expect(again.container.querySelector('[data-banner="other-apps"]')).toBe(null)
+  })
+
+  it('with only detect-only tools, says their chats are not imported and promises nothing', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent_7d: 0, recent: [], sources: [T3] })
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    const card = container.querySelector('[data-banner="other-apps"]')!
+    expect(card.querySelector('.bn-title')!.textContent).toBe('Found T3 Code: its chats are not imported yet')
+    expect(card.textContent).not.toContain('already here')
+    expect(container.querySelector('[data-other-session]')).toBe(null)
   })
 
   it('waits while a session waits on a permission prompt', async () => {

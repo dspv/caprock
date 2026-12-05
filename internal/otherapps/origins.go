@@ -106,8 +106,7 @@ func isCodexDesktop(originator string) bool {
 
 // codexThreadsGone counts the threads in Codex's own list whose transcript
 // file no longer exists and that Caprock does not hold: their history lives
-// only in Codex's database now (seen 2026-12-05: 729 of 1,310 threads,
-// every one older than a week). desktop is how many of them the Codex app
+// only in Codex's database now. desktop is how many of them the Codex app
 // started. The database is opened read-only and immutable, which also makes
 // SQLite skip its -wal file: the newest few rows may be missed, and nothing
 // is ever written beside Codex's files.

@@ -62,25 +62,24 @@ How sure each row is:
 
 ## What is installed there, and already in Caprock
 
-On the same Mac, counted read-only from Caprock's database (opened immutable,
-so the newest rows may be missing) on 2026-12-05:
+On the same Mac, checked read-only against Caprock's database on 2026-12-05:
 
-| Tool        | Installed | In Caprock already                         |
-| ----------- | --------- | ------------------------------------------ |
-| Orca        | yes       | yes: 4 of the 5 sessions its tabs name     |
-| Claude Code | yes       | yes: 9,031 sessions not started by Caprock |
-| Codex CLI   | yes       | partly: 605 sessions; see below            |
-| Claude app  | yes       | no Code sessions found from it             |
-| Codex app   | yes       | no: its 8 threads' files were deleted      |
-| OpenCode    | data only | yes: 71 sessions                           |
-| Cursor      | yes       | yes: 64 sessions                           |
-| T3 Code     | no        | n/a                                        |
-| Conductor   | no        | n/a                                        |
-| cmux        | no        | n/a                                        |
+| Tool        | Installed | In Caprock already                                    |
+| ----------- | --------- | ----------------------------------------------------- |
+| Orca        | yes       | yes: the sessions its tabs name, as agent transcripts |
+| Claude Code | yes       | yes                                                   |
+| Codex CLI   | yes       | partly: threads whose files Codex deleted are not     |
+| Claude app  | yes       | yes, as Claude Code transcripts; none marked recently |
+| Codex app   | yes       | partly: its threads whose files were deleted are not  |
+| OpenCode    | data only | yes                                                   |
+| Cursor      | yes       | yes                                                   |
+| T3 Code     | no        | n/a                                                   |
+| Conductor   | no        | n/a                                                   |
+| cmux        | no        | n/a                                                   |
 
 - **Codex keeps threads after their files are gone.** Its `state_5.sqlite`
-  listed 1,310 threads; 729 had no transcript file left, every one older than
-  a week, their history kept only in `thread_history_1.sqlite`. Caprock reads
+  lists threads whose transcript file no longer exists, their history kept
+  only in `thread_history_1.sqlite`. Caprock reads
   the transcript files, so a thread whose file went before Caprock saw it is
   not here. The scan counts them ("not read") rather than hiding them.
 - **Orca keeps no copy of its own.** Its `ai-vault/session-search.sqlite`
