@@ -79,7 +79,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
-### 2026-12-05 — unreleased: Codex and OpenCode on the OpenRouter key (ADR-125)
+### 2026-12-05 — 0.218.0: Codex and OpenCode on the OpenRouter key (ADR-125); projects from Orca and the Codex app
 
 The OpenRouter key saved for Claude Code also starts Codex and OpenCode:
 *OpenRouter* in New agent's Subscription picker for both. Codex gets a model

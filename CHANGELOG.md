@@ -12,6 +12,24 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.218.0] - 2026-12-05
+
+### Added
+
+- **agents:** the OpenRouter key saved for Claude Code now starts Codex and
+  OpenCode too: pick *OpenRouter* under Subscription in New agent. Both start
+  on Claude; OpenCode's model list picks other OpenRouter models. The key goes
+  only into that session's environment, never into a config file. On
+  OpenRouter, OpenCode's own cost figure is replaced by Caprock's price for
+  Claude models and by no price for models Caprock does not price (ADR-125).
+- **ui:** coming from Orca or the Codex app, you find your projects offered
+  on the first-run card and in Settings → Sessions from other apps: "Add 4
+  projects from Orca" lists each with its folder, lets you leave any out, and
+  adds them in one click, with the names those apps gave them and Orca's pins.
+  Nothing is added until you click, a project Caprock already has is not
+  offered, and one you remove later is never brought back. Only names and
+  folders are read; no setup command, script or environment is carried.
+
 ## [0.217.0] - 2026-12-05
 
 ### Added
