@@ -12,6 +12,24 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.219.0] - 2026-12-06
+
+### Changed
+
+- **app:** a new startup screen. While Caprock finds or starts its daemon the
+  window shows the Caprock mark large, its C drawing itself and its green dot
+  beating, *Caprock* in big type, the current step and three bars for the
+  three stages, all sized to the window instead of a small icon over a line
+  of 13px text.
+- **phone:** going back to a session or a chat you already opened on the phone
+  shows it at once, up to date, and asks the computer nothing for the
+  conversation: a conversation you leave keeps following the live link (the
+  last ten), where each return used to fetch its newest 300 events again
+  through the relay. A chat now opens on the kept page too, and asks for the
+  light header without the session's events, about half the bytes of a first
+  open. A page the phone home asked ahead keeps following after its first
+  minute, so a session on Continue opens current with nothing to wait for.
+
 ## [0.218.1] - 2026-12-06
 
 ### Fixed

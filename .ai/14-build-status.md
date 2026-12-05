@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-06 — 0.219.0: a startup screen with the mark alive, and instant session switching on the phone
+
+The app's startup screen (#1287): Caprock's mark large, the C drawing itself and the green dot beating, *Caprock* in big type, the current step and three stage bars, sized to the window. On the phone, the last ten conversations left keep following the live link, so going back to one shows it at once and asks nothing for it (back to a session: 4 requests and 308 KB before, 3 and 1 KB after, by `SessionSwitchCost.test.tsx`); not yet measured on a real phone through the relay.
+
 ### 2026-12-06 — 0.218.1: plan limits never jump up on their own, and every percent names its window
 
 A hotfix (#1285). With several Claude Code sessions on one subscription an idle one's older, lower figure replaced the current one, so what is left rose with no reset; within a window the used percent now only grows. The folded line, the tiles and the account switch name the window (*5h left*, *week left*), so the move from the 5-hour figure to the weekly one when the 5-hour window reopens is visible.
