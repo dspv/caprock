@@ -114,7 +114,30 @@ type Report struct {
 	Recent7d int       `json:"recent_7d"`
 	Sources  []Source  `json:"sources"`
 	Recent   []Session `json:"recent"`
-	At       int64     `json:"at"`
+	// Open is what was open in Orca's tabs, workspace by workspace, in
+	// Orca's order: the set "Open what was open in Orca" brings back.
+	Open []Session `json:"open"`
+	// History is Codex's threads whose transcript files are gone: readable
+	// from Codex's own history store, never continued.
+	History []HistoryThread `json:"history"`
+	At      int64           `json:"at"`
+	// Names is each session another app names, for the daemon to carry
+	// into Caprock (store.CarryOtherAppNames); not part of the answer.
+	Names []NameCarry `json:"-"`
+}
+
+// NameCarry is one session's name in another app.
+type NameCarry struct {
+	SessionID, Source, Name string
+}
+
+// sessionMeta is what another app keeps about one of its sessions.
+type sessionMeta struct {
+	source, name     string
+	pinned, archived bool
+	open             bool // a tab open in Orca
+	group, groupID   string
+	order            int
 }
 
 // Source is one tool.
@@ -162,6 +185,16 @@ type Session struct {
 	// RunningIn names that app.
 	Running   bool   `json:"running"`
 	RunningIn string `json:"running_in,omitempty"`
+	// Name is what the app that started it calls it (an Orca tab's name, a
+	// Codex thread's, a T3 Code chat's); Pinned and Archived are its marks
+	// there; Group and GroupID the Orca workspace it sits in; Open that an
+	// Orca tab shows it.
+	Name     string `json:"name,omitempty"`
+	Pinned   bool   `json:"pinned,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
+	Group    string `json:"group,omitempty"`
+	GroupID  string `json:"group_id,omitempty"`
+	Open     bool   `json:"open,omitempty"`
 }
 
 const (
@@ -203,9 +236,26 @@ func Scan(env Env) Report {
 		srcs[id].Kind = "app"
 	}
 
-	// Which app each row belongs to, where the app's data proves it.
+	// Which app each row belongs to, where the app's data proves it, and
+	// what that app keeps about it.
 	app := make([]string, len(env.Rows))
 	live := map[int]string{}
+	metas := map[int]sessionMeta{}
+	// merge adds what an app keeps about a session; the first app to name,
+	// mark or group it keeps that field.
+	merge := func(i int, m sessionMeta) {
+		cur, ok := metas[i]
+		if !ok {
+			metas[i] = m
+			return
+		}
+		if cur.name == "" {
+			cur.name = m.name
+		}
+		cur.pinned = cur.pinned || m.pinned
+		cur.archived = cur.archived || m.archived
+		metas[i] = cur
+	}
 
 	// The agents: every session they wrote is theirs.
 	for _, r := range env.Rows {
@@ -250,6 +300,11 @@ func Scan(env Env) Report {
 				live[i] = Orca
 			}
 		}
+		for id, t := range st.tabs {
+			if i, ok := byID[id]; ok {
+				merge(i, sessionMeta{source: Orca, name: t.name, pinned: t.pinned, archived: t.archived, open: true, group: t.group, groupID: t.groupID, order: t.order})
+			}
+		}
 		if missing > 0 {
 			o.NotRead = missing
 			o.NotReadWhy = "listed in Orca's tabs, not in the agents' files"
@@ -259,11 +314,70 @@ func Scan(env Env) Report {
 		}
 	}
 
-	// The Claude and Codex apps: the marker their agent wrote at the top of
-	// its own transcript (Claude Code's entrypoint, Codex's originator).
+	// T3 Code: the chats its store binds to the agents' own sessions.
+	t3 := srcs[T3Code]
+	t3.Installed = anyExists(t3Dirs(env)) || exists(env.Applications, "T3 Code (Alpha).app") || exists(env.Applications, "T3 Code.app")
+	if t3.Installed && !t3.Off {
+		st := readT3(env)
+		t3.Problems = st.problems
+		if !st.found {
+			t3.Imported = false
+			t3.Note = "T3 Code's store (userdata/statev2.sqlite) was not found, so its chats are not told apart yet. Sessions it ran through Codex or Claude Code are counted under them."
+		}
+		for id, m := range st.meta {
+			if i, ok := byID[id]; ok {
+				if app[i] == "" {
+					app[i] = T3Code
+				}
+				merge(i, m)
+			}
+		}
+	}
+
 	ca, xa := srcs[ClaudeApp], srcs[CodexApp]
 	ca.Installed = anyExists(claudeAppDirs(env)) || exists(env.Applications, "Claude.app")
 	xa.Installed = anyExists(codexAppDirs(env)) || exists(env.Applications, "Codex.app")
+
+	// Codex's own thread list: names, pins and archive of the threads Caprock
+	// holds, which of them the Codex app started, and the threads whose
+	// transcript is gone, which Caprock can only show as history.
+	var history []HistoryThread
+	if x := srcs[Codex]; !x.Off && x.Installed {
+		cs := readCodexThreads(env, byID)
+		x.Problems = append(x.Problems, cs.problems...)
+		for id, m := range cs.meta {
+			i := byID[id]
+			if m.source == CodexApp && !xa.Off {
+				if app[i] == "" {
+					app[i] = CodexApp
+				}
+			} else {
+				m.source = Codex
+			}
+			merge(i, m)
+		}
+		for _, h := range cs.gone {
+			if h.Source == CodexApp && xa.Off {
+				h.Source, h.SourceName = Codex, names[Codex]
+			}
+			history = append(history, h)
+		}
+		if n := len(cs.gone); n > 0 {
+			x.NotRead = n
+			x.NotReadWhy = "kept only in Codex's own database; their transcript files were deleted (shown as read-only history)"
+		}
+		if cs.desktop > 0 && !xa.Off {
+			xa.NotRead = cs.desktop
+			xa.NotReadWhy = x.NotReadWhy
+			xa.Installed = true
+		}
+		if len(history) > HistoryMax {
+			history = history[:HistoryMax]
+		}
+	}
+
+	// The Claude and Codex apps: the marker their agent wrote at the top of
+	// its own transcript (Claude Code's entrypoint, Codex's originator).
 	since := now.Add(-MarkerWindow).UnixMilli()
 	if !ca.Off || !xa.Off {
 		reads := 0
@@ -292,29 +406,7 @@ func Scan(env Env) Report {
 		}
 		ca.CountedSince, xa.CountedSince = since, since
 	}
-	// Codex's own thread list: threads whose transcript is gone are not in
-	// Caprock and never will be; say how many.
-	if x := srcs[Codex]; !x.Off && x.Installed {
-		n, desktop, problem := codexThreadsGone(env, byID)
-		x.NotRead = n
-		if n > 0 {
-			x.NotReadWhy = "kept only in Codex's own database; their transcript files were deleted"
-		}
-		if problem != "" {
-			x.Problems = append(x.Problems, problem)
-		}
-		if desktop > 0 && !xa.Off {
-			xa.NotRead = desktop
-			xa.NotReadWhy = x.NotReadWhy
-			xa.Installed = true
-		}
-	}
-
-	// T3 Code, Conductor and cmux: detected, not read.
-	t3 := srcs[T3Code]
-	t3.Installed = anyExists(t3Dirs(env)) || exists(env.Applications, "T3 Code (Alpha).app") || exists(env.Applications, "T3 Code.app")
-	t3.Imported = false
-	t3.Note = "T3 Code keeps its own list of chats, which Caprock does not read yet. Sessions it ran through Codex or Claude Code that those agents saved themselves are counted under them."
+	// Conductor and cmux: detected, not read.
 	cd := srcs[Conductor]
 	cd.Installed = anyExists(conductorDirs(env)) || exists(env.Applications, "Conductor.app")
 	cd.Imported = false
@@ -350,39 +442,65 @@ func Scan(env Env) Report {
 			rep.Recent7d++
 		}
 	}
-	rep.Recent = recent(env, app, live, weekAgo)
+	rep.Recent = recent(env, app, live, metas, weekAgo)
+	rep.Open = openInOrca(env, app, live, metas)
+	rep.History = history
+	if rep.History == nil {
+		rep.History = []HistoryThread{}
+	}
+	for i, m := range metas {
+		if m.name != "" {
+			rep.Names = append(rep.Names, NameCarry{SessionID: env.Rows[i].SessionID, Source: m.source, Name: m.name})
+		}
+	}
+	sort.Slice(rep.Names, func(a, b int) bool { return rep.Names[a].SessionID < rep.Names[b].SessionID })
 	return rep
 }
 
-// recent is the card's list: what is running elsewhere first, then the
-// newest, all from the last seven days.
-func recent(env Env, app []string, live map[int]string, weekAgo int64) []Session {
+// session is row i as the card shows it.
+func session(env Env, i int, app []string, live map[int]string, metas map[int]sessionMeta) (Session, bool) {
+	r := env.Rows[i]
+	src := app[i]
+	if src == "" {
+		src = agentSource[r.Agent]
+	}
+	if src == "" {
+		return Session{}, false
+	}
+	s := Session{
+		SessionID: r.SessionID, Title: firstNonEmpty(r.Name, r.Title), Repo: firstNonEmpty(r.RepoPath, r.Project),
+		Cwd: r.Cwd, Agent: firstNonEmpty(r.Agent, "claude"), Source: src, SourceName: names[src], LastActivity: r.LastEventAt,
+	}
+	if in, ok := live[i]; ok {
+		s.Running, s.RunningIn = true, names[in]
+	} else if r.Status != "ended" && env.Now.UnixMilli()-r.LastEventAt < liveWindow.Milliseconds() {
+		s.Running, s.RunningIn = true, names[src]
+	}
+	if m, ok := metas[i]; ok {
+		s.Name, s.Pinned, s.Archived, s.Open, s.Group, s.GroupID = m.name, m.pinned, m.archived, m.open, m.group, m.groupID
+	}
+	return s, true
+}
+
+// recent is the card's list, all from the last seven days and none archived
+// in the app that started it: what is running elsewhere first, then what is
+// pinned there, then the newest.
+func recent(env Env, app []string, live map[int]string, metas map[int]sessionMeta, weekAgo int64) []Session {
 	var out []Session
 	for i, r := range env.Rows {
-		if r.LastEventAt < weekAgo {
+		if r.LastEventAt < weekAgo || metas[i].archived {
 			continue
 		}
-		src := app[i]
-		if src == "" {
-			src = agentSource[r.Agent]
+		if s, ok := session(env, i, app, live, metas); ok {
+			out = append(out, s)
 		}
-		if src == "" {
-			continue
-		}
-		s := Session{
-			SessionID: r.SessionID, Title: firstNonEmpty(r.Name, r.Title), Repo: firstNonEmpty(r.RepoPath, r.Project),
-			Cwd: r.Cwd, Agent: firstNonEmpty(r.Agent, "claude"), Source: src, SourceName: names[src], LastActivity: r.LastEventAt,
-		}
-		if in, ok := live[i]; ok {
-			s.Running, s.RunningIn = true, names[in]
-		} else if r.Status != "ended" && env.Now.UnixMilli()-r.LastEventAt < liveWindow.Milliseconds() {
-			s.Running, s.RunningIn = true, names[src]
-		}
-		out = append(out, s)
 	}
 	sort.SliceStable(out, func(a, b int) bool {
 		if out[a].Running != out[b].Running {
 			return out[a].Running
+		}
+		if out[a].Pinned != out[b].Pinned {
+			return out[a].Pinned
 		}
 		if out[a].LastActivity != out[b].LastActivity {
 			return out[a].LastActivity > out[b].LastActivity
@@ -391,6 +509,51 @@ func recent(env Env, app []string, live map[int]string, weekAgo int64) []Session
 	})
 	if len(out) > RecentMax {
 		out = out[:RecentMax]
+	}
+	return out
+}
+
+// OpenMax bounds the set "Open what was open in Orca" brings back.
+const OpenMax = 24
+
+// openInOrca is what Orca's tabs showed, held by Caprock, workspace by
+// workspace in Orca's own order, pinned tabs first in each.
+func openInOrca(env Env, app []string, live map[int]string, metas map[int]sessionMeta) []Session {
+	type item struct {
+		s     Session
+		order int
+	}
+	var items []item
+	for i, m := range metas {
+		if !m.open {
+			continue
+		}
+		if s, ok := session(env, i, app, live, metas); ok {
+			items = append(items, item{s, m.order})
+		}
+	}
+	first := map[string]int{} // a workspace sits where its first tab does
+	for _, it := range items {
+		if o, ok := first[it.s.GroupID]; !ok || it.order < o {
+			first[it.s.GroupID] = it.order
+		}
+	}
+	sort.SliceStable(items, func(a, b int) bool {
+		x, y := items[a], items[b]
+		if x.s.GroupID != y.s.GroupID {
+			return first[x.s.GroupID] < first[y.s.GroupID]
+		}
+		if x.s.Pinned != y.s.Pinned {
+			return x.s.Pinned
+		}
+		return x.order < y.order
+	})
+	out := make([]Session, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.s)
+	}
+	if len(out) > OpenMax {
+		out = out[:OpenMax]
 	}
 	return out
 }

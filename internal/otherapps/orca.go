@@ -12,23 +12,29 @@ import (
 // Orca (github.com/stablyai/orca) runs Claude Code, Codex, OpenCode and
 // others in terminals it opens, each in a worktree it can create. The agents
 // save their sessions in their own folders, which Caprock reads already; what
-// only Orca knows is which of them it started. Its state file,
+// only Orca knows is which of them it started, what it calls them, and how
+// they are organised. Its state file,
 // <userData>/profiles/<profile>/orca-data.json (seen with Orca 1.4.224, schema
-// version 1), says that in four places, each read here on its own so a
-// change to one does not lose the others:
+// version 1; field meanings from its source, src/shared/worktree/meta-types.ts
+// and src/shared/workspace-layout/terminal-tab-types.ts), says that in four
+// places, each read here on its own so a change to one does not lose the
+// others:
 //
-//   - workspaceSession.tabsByWorktree[*][*].aiVaultTitle.sessionId: the agent
-//     session an open tab shows;
-//   - workspaceSession.sleepingAgentSessionsByPaneKey[*].providerSession: the
-//     agent session a pane held, with its transcript path;
+//   - workspaceSession.tabsByWorktree[worktree id][]: the open tabs, each with
+//     the agent session it shows (aiVaultTitle.sessionId), Orca's name for it
+//     (customTitle, the user's; else aiVaultTitle.title) and isPinned;
+//   - workspaceSession.sleepingAgentSessionsByPaneKey[*]: the agent session a
+//     pane of a tab held (providerSession), with its tab and transcript path;
 //   - claudeLivePtySessionIds: Claude Code sessions live in an Orca pane now;
-//   - worktreeMeta: keyed "<repo id>::<path>", with orcaCreatedAt on the
-//     worktrees Orca created itself.
+//   - worktreeMeta[worktree id]: displayName, isPinned, isArchived and, on the
+//     worktrees Orca created itself, orcaCreatedAt. The id is
+//     "<repo id>::<path>".
 //
 // The file also holds Orca's settings, among them environment values and a
-// cookie. Nothing of those is decoded: the decoder is given only the fields
-// above and skips the rest. Orca's format changes often, so every part is
-// optional and a part that no longer parses is named, not fatal.
+// cookie, and each pane's launch environment. Nothing of those is decoded:
+// the decoder is given only the fields above and skips the rest. Orca's
+// format changes often, so every part is optional and a part that no longer
+// parses is named, not fatal.
 
 // maxOrcaFile bounds the state file read (seen at under 1 MB).
 const maxOrcaFile = 64 << 20
@@ -37,8 +43,17 @@ type orcaState struct {
 	sessions    map[string]struct{}
 	transcripts map[string]string
 	live        map[string]struct{}
-	worktrees   []string
-	problems    []string
+	worktrees   []string // paths of the worktrees Orca created
+	// tabs is each session an open tab or one of its panes holds, with
+	// what Orca calls it and the workspace it sits in.
+	tabs     map[string]orcaTab
+	problems []string
+}
+
+type orcaTab struct {
+	name, group, groupID string
+	pinned, archived     bool
+	order                int
 }
 
 type orcaFile struct {
@@ -47,13 +62,22 @@ type orcaFile struct {
 	LivePty          json.RawMessage `json:"claudeLivePtySessionIds"`
 }
 
+type orcaTabRow struct {
+	ID           string  `json:"id"`
+	WorktreeID   string  `json:"worktreeId"`
+	CustomTitle  *string `json:"customTitle"`
+	IsPinned     bool    `json:"isPinned"`
+	SortOrder    float64 `json:"sortOrder"`
+	AIVaultTitle *struct {
+		SessionID string `json:"sessionId"`
+		Title     string `json:"title"`
+	} `json:"aiVaultTitle"`
+}
+
 type orcaWorkspace struct {
-	TabsByWorktree map[string][]struct {
-		AIVaultTitle *struct {
-			SessionID string `json:"sessionId"`
-		} `json:"aiVaultTitle"`
-	} `json:"tabsByWorktree"`
-	Sleeping map[string]struct {
+	TabsByWorktree map[string][]orcaTabRow `json:"tabsByWorktree"`
+	Sleeping       map[string]struct {
+		TabID           string `json:"tabId"`
 		ProviderSession *struct {
 			ID             string `json:"id"`
 			TranscriptPath string `json:"transcriptPath"`
@@ -62,11 +86,14 @@ type orcaWorkspace struct {
 }
 
 type orcaWorktree struct {
+	DisplayName   string      `json:"displayName"`
+	IsPinned      bool        `json:"isPinned"`
+	IsArchived    bool        `json:"isArchived"`
 	OrcaCreatedAt json.Number `json:"orcaCreatedAt"`
 }
 
 func readOrca(env Env) orcaState {
-	st := orcaState{sessions: map[string]struct{}{}, transcripts: map[string]string{}, live: map[string]struct{}{}}
+	st := orcaState{sessions: map[string]struct{}{}, transcripts: map[string]string{}, live: map[string]struct{}{}, tabs: map[string]orcaTab{}}
 	for _, dir := range orcaDirs(env) {
 		files, _ := filepath.Glob(filepath.Join(dir, "profiles", "*", "orca-data.json"))
 		if exists(dir, "orca-data.json") {
@@ -101,26 +128,38 @@ func readOrcaFile(path string, st *orcaState) {
 		st.problems = append(st.problems, name+": not in a format Caprock knows")
 		return
 	}
+	// Worktrees first: a tab takes its workspace's name, pin and archive.
+	wts := map[string]orcaWorktree{}
+	if len(f.WorktreeMeta) > 0 {
+		var meta map[string]json.RawMessage
+		if err := json.Unmarshal(f.WorktreeMeta, &meta); err != nil {
+			st.problems = append(st.problems, name+": its worktrees are in a format Caprock does not know")
+		}
+		bad := 0
+		for key, raw := range meta {
+			var w orcaWorktree
+			if json.Unmarshal(raw, &w) != nil {
+				bad++
+				continue
+			}
+			wts[key] = w
+			if w.OrcaCreatedAt == "" {
+				continue // a worktree Orca did not create: no claim on it
+			}
+			if p := worktreePath(key); filepath.IsAbs(p) {
+				st.worktrees = append(st.worktrees, p)
+			}
+		}
+		if bad > 0 {
+			st.problems = append(st.problems, fmt.Sprintf("%s: %d of its worktrees are in a format Caprock does not know", name, bad))
+		}
+	}
 	if len(f.WorkspaceSession) > 0 {
 		var ws orcaWorkspace
 		if err := json.Unmarshal(f.WorkspaceSession, &ws); err != nil {
 			st.problems = append(st.problems, name+": its open tabs are in a format Caprock does not know")
 		} else {
-			for _, tabs := range ws.TabsByWorktree {
-				for _, t := range tabs {
-					if t.AIVaultTitle != nil && t.AIVaultTitle.SessionID != "" {
-						st.sessions[t.AIVaultTitle.SessionID] = struct{}{}
-					}
-				}
-			}
-			for _, s := range ws.Sleeping {
-				if p := s.ProviderSession; p != nil && p.ID != "" {
-					st.sessions[p.ID] = struct{}{}
-					if p.TranscriptPath != "" {
-						st.transcripts[p.ID] = p.TranscriptPath
-					}
-				}
-			}
+			readOrcaTabs(ws, wts, st)
 		}
 	}
 	if len(f.LivePty) > 0 {
@@ -135,25 +174,68 @@ func readOrcaFile(path string, st *orcaState) {
 			}
 		}
 	}
-	if len(f.WorktreeMeta) > 0 {
-		var meta map[string]json.RawMessage
-		if err := json.Unmarshal(f.WorktreeMeta, &meta); err != nil {
-			st.problems = append(st.problems, name+": its worktrees are in a format Caprock does not know")
-		}
-		for key, raw := range meta {
-			var w orcaWorktree
-			if json.Unmarshal(raw, &w) != nil || w.OrcaCreatedAt == "" {
-				continue // a worktree Orca did not create: no claim on it
+}
+
+func readOrcaTabs(ws orcaWorkspace, wts map[string]orcaWorktree, st *orcaState) {
+	byTab := map[string]orcaTab{}
+	keys := make([]string, 0, len(ws.TabsByWorktree))
+	for k := range ws.TabsByWorktree {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	n := 0
+	for _, key := range keys {
+		for _, t := range ws.TabsByWorktree[key] {
+			wid := firstNonEmpty(t.WorktreeID, key)
+			w := wts[wid]
+			tab := orcaTab{
+				group:    firstNonEmpty(w.DisplayName, filepath.Base(worktreePath(wid))),
+				groupID:  wid,
+				pinned:   t.IsPinned,
+				archived: w.IsArchived,
+				order:    n,
 			}
-			i := strings.LastIndex(key, "::")
-			if i < 0 {
-				continue
+			n++
+			if t.CustomTitle != nil {
+				tab.name = strings.TrimSpace(*t.CustomTitle)
 			}
-			if p := key[i+2:]; filepath.IsAbs(p) {
-				st.worktrees = append(st.worktrees, p)
+			if t.AIVaultTitle != nil {
+				if tab.name == "" {
+					tab.name = strings.TrimSpace(t.AIVaultTitle.Title)
+				}
+				if id := t.AIVaultTitle.SessionID; id != "" {
+					st.sessions[id] = struct{}{}
+					st.tabs[id] = tab
+				}
+			}
+			if t.ID != "" {
+				byTab[t.ID] = tab
 			}
 		}
 	}
+	for _, s := range ws.Sleeping {
+		p := s.ProviderSession
+		if p == nil || p.ID == "" {
+			continue
+		}
+		st.sessions[p.ID] = struct{}{}
+		if p.TranscriptPath != "" {
+			st.transcripts[p.ID] = p.TranscriptPath
+		}
+		if tab, ok := byTab[s.TabID]; ok {
+			if _, named := st.tabs[p.ID]; !named {
+				st.tabs[p.ID] = tab
+			}
+		}
+	}
+}
+
+// worktreePath is the path part of Orca's "<repo id>::<path>" worktree id.
+func worktreePath(id string) string {
+	if i := strings.LastIndex(id, "::"); i >= 0 {
+		return id[i+2:]
+	}
+	return id
 }
 
 // plainErr is an error without the path, which the caller names already.

@@ -307,6 +307,10 @@ type Deps struct {
 	// OtherApps scans for sessions from other agent tools that Caprock
 	// already holds (internal/otherapps). nil ⇒ GET /v1/other-apps returns 501.
 	OtherApps func(ctx context.Context) (otherapps.Report, error)
+	// CodexHistory reads one Codex thread whose transcript is gone from
+	// Codex's history store, read-only; ok false when there is none. nil ⇒
+	// GET /v1/other-apps/codex-history/{id} returns 501.
+	CodexHistory func(ctx context.Context, id string) (items []otherapps.HistoryItem, ok bool, err error)
 	// Tasks is the Phase 2 hive-backed task board (nil ⇒ endpoints return 501).
 	Tasks TaskController
 	// Settings reads and persists the user-editable settings (the subscription
@@ -901,6 +905,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/neighbours", s.handleNeighbours)
 	m.HandleFunc("POST /v1/neighbours/tell", s.handleNeighbourTell)
 	m.HandleFunc("GET /v1/other-apps", s.handleOtherApps)
+	m.HandleFunc("GET /v1/other-apps/codex-history/{id}", s.handleCodexHistory)
 	m.HandleFunc("POST /v1/neighbours/inbox", s.handleNeighbourInbox)
 	m.HandleFunc("GET /v1/terminals", s.handleTerminals)
 	m.HandleFunc("GET /v1/editors", s.handleEditors)

@@ -37,6 +37,29 @@ func TestOtherAppsEndpoint(t *testing.T) {
 	if v.Recent[1].Resume != nil {
 		t.Fatalf("a session the store does not hold has no resume: %+v", v.Recent[1].Resume)
 	}
+	if v.Open == nil || v.History == nil {
+		t.Fatalf("open and history are lists, never null: %+v", v)
+	}
+}
+
+func TestCodexHistoryEndpoint(t *testing.T) {
+	e := newEnv(t)
+	if code := e.get(t, "/v1/other-apps/codex-history/th-1", nil); code != http.StatusNotImplemented {
+		t.Fatalf("without a reader: %d", code)
+	}
+	e.api.d.CodexHistory = func(_ context.Context, id string) ([]otherapps.HistoryItem, bool, error) {
+		if id != "th-1" {
+			return nil, false, nil
+		}
+		return []otherapps.HistoryItem{{Role: "user", Text: "Tidy the heron module", At: 1}}, true, nil
+	}
+	var v CodexHistoryView
+	if code := e.get(t, "/v1/other-apps/codex-history/th-1", &v); code != http.StatusOK || len(v.Items) != 1 || v.ID != "th-1" {
+		t.Fatalf("status %d, %+v", code, v)
+	}
+	if code := e.get(t, "/v1/other-apps/codex-history/th-2", nil); code != http.StatusNotFound {
+		t.Fatalf("unknown thread: %d", code)
+	}
 }
 
 func TestOtherAppsSwitchesInSettings(t *testing.T) {
