@@ -5658,7 +5658,17 @@ while agents work; every other field is read on each request.
   OpenRouter: `id: "openrouter"`, `label: "OpenRouter"`, listed after Kimi
   under `claude` while an OpenRouter key is set (`openrouter_api_key`),
   `account: "your OpenRouter API key"`, `plan: {kind: "metered", label:
-  "OpenRouter API"}`, and otherwise exactly as DeepSeek's.
+  "OpenRouter API"}`, and otherwise exactly as DeepSeek's. Since ADR-125 the
+  same entry is also listed last under `codex` (`agent: "codex"`) and under
+  `opencode`, each with that agent's own `sessions_7d`, `cost_7d_usd`,
+  `unpriced_turns_7d` and `running`.
+- **`agent: "opencode"`** (since ADR-125) is a group listed after `codex`
+  only while an OpenRouter key is set: `label: "OpenCode"`, `installed`, and
+  two entries — `id: "default"`, `label: "Your OpenCode setup"`, `default`
+  and `preferred` true, `signed_in` true, no `dir` or commands (whatever
+  the user's own OpenCode is set up with) — and the `openrouter` entry.
+  `POST`, `PATCH` and `DELETE` do not take it (`agent` stays `claude` or
+  `codex` there).
 - **`unpriced_turns_7d`** (optional, since 2026-12-04) counts, on any entry,
   the turns of the same seven days that carried tokens and have no price
   (a model with no table row), so `cost_7d_usd` is read as a floor rather
@@ -5835,10 +5845,34 @@ variable is set: the session starts on Claude Code's own default Claude
 model, which OpenRouter accepts under Claude Code's ids. The same variables
 as DeepSeek's are removed from the login-shell environment; a `model` that is
 not a Claude id (`claude-…`, with or without `anthropic/`) is dropped; `400`
-with no key set or for another agent; the session records
-`sessions.subscription = "openrouter"`. Turns on Claude are priced from the
-table's Claude rows (§ Pricing table, model id matching); every other model's
-are unpriced (OQ-38).
+with no key set or for an agent other than Claude Code, Codex or OpenCode; the
+session records `sessions.subscription = "openrouter"`. Turns on Claude are
+priced from the table's Claude rows (§ Pricing table, model id matching);
+every other model's are unpriced (OQ-38).
+
+With `agent: "codex"` or `"opencode"` ([ADR-125](08-decisions.md)) the same
+subscription starts that agent on OpenRouter's OpenAI-compatible endpoint,
+`https://openrouter.ai/api/v1`, with the key in the child's environment as
+`OPENROUTER_API_KEY` and nowhere else (not the command line, not a config
+file). The model is the request's Claude `model` in OpenRouter's spelling
+(`claude-haiku-5-5` → `anthropic/claude-haiku-5.5`), or
+`anthropic/claude-opus-5.5` when it names none or names another model; a
+continued session with no Claude `model` keeps the one it ran on.
+
+- **Codex** gets, for this run only: `-c model_provider="openrouter"`,
+  `-c model_providers.openrouter={name="OpenRouter",base_url="https://openrouter.ai/api/v1",env_key="OPENROUTER_API_KEY",wire_api="responses"}`
+  and `-m <model>`. Nothing is written to `config.toml`.
+- **OpenCode** gets the model as `openrouter/<model>` (`-m` on 1,
+  `OPENCODE_CONFIG_CONTENT`'s `model` on 2) and, in
+  `OPENCODE_CONFIG_CONTENT`,
+  `{"provider":{"openrouter":{"options":{"apiKey":"{env:OPENROUTER_API_KEY}"}}}}`:
+  a reference OpenCode resolves from its environment, so the config text
+  carries no key, and a key in the user's own `opencode.json` does not win
+  over Caprock's.
+- **Cost.** Codex records no cost; its turns are priced from the table by
+  the rollout's model (`anthropic/claude-…`). An OpenCode turn whose provider
+  is `openrouter` drops OpenCode's own figure and is priced from the table at
+  ingest, or left unpriced when no row matches.
 
 The daemon reads each subscription's transcripts as it reads the Default
 one's: Claude Code's under `<dir>/projects/`, Codex's under

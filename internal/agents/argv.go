@@ -63,6 +63,10 @@ type launchInput struct {
 	// OpenCodeMajor is the major version of the OpenCode about to start
 	// (opencode.go); 0 when unknown, which builds OpenCode 1's command line.
 	OpenCodeMajor int
+	// OpenRouter is a Codex or OpenCode session on the user's OpenRouter key
+	// (ADR-125): the provider for this run only, the key in the environment
+	// (provider.go). Model is already in OpenRouter's spelling.
+	OpenRouter bool
 	// Now is the clock a new OpenCode 2 session id is stamped from; zero
 	// means the wall clock.
 	Now time.Time
@@ -248,6 +252,9 @@ func codexLaunch(in launchInput) (launch, error) {
 		l.sessionID = in.Resume
 	}
 	l.args = append(l.args, "--no-daemon", "-c", codexTrust(in.Cwd))
+	if in.OpenRouter {
+		l.args = append(l.args, codexOpenRouterArgs()...)
+	}
 	// Codex's own key for instructions added to its system ones (codex-cli
 	// 0.161.0: a rule set this way was followed, multi-line and quoted text
 	// included). AGENTS.md in the repository still applies beside it.
@@ -385,6 +392,9 @@ func opencodeLaunch(in launchInput) (launch, error) {
 	// the user's config (the repository's v1 config docs, read 2026-11-29).
 	cfg := map[string]any{}
 	opencodeBrain(cfg, in, 1)
+	if in.OpenRouter {
+		openCodeOpenRouter(cfg)
+	}
 	if len(cfg) > 0 {
 		b, _ := json.Marshal(cfg)
 		l.env = append(l.env, "OPENCODE_CONFIG_CONTENT="+string(b))

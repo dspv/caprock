@@ -706,6 +706,11 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		agent = AgentClaude
 	}
 	command := req.Command
+	sub := req.Subscription
+	if sub == "default" {
+		sub = ""
+	}
+	onDeepSeek, onKimi, onOpenRouter := sub == subs.DeepSeekID, sub == subs.KimiID, sub == subs.OpenRouterID
 	var args, extraEnv []string
 	port := 0
 	nativeID, typed := "", ""
@@ -730,6 +735,12 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		}
 		if agent == AgentClaude && m.BypassConsent != nil {
 			in.AllowBypass = m.BypassConsent(req.ConfigDir)
+		}
+		// Codex and OpenCode on OpenRouter (ADR-125): the provider for this
+		// run, and a Claude model unless the launcher picked another Claude.
+		if onOpenRouter && (agent == AgentCodex || agent == AgentOpenCode) {
+			in.OpenRouter = true
+			in.Model = openRouterLaunchModel(agent, in.Model, in.Resume != "")
 		}
 		if (agent == AgentClaude || agent == AgentCodex || agent == AgentGrok) && m.ProjectPrompt != nil {
 			in.SystemPrompt = m.ProjectPrompt(cwd)
@@ -799,18 +810,13 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 	// Only for Claude Code: the other agents are told on their command line,
 	// and writing ~/.claude.json for a Codex session would claim a folder for
 	// a program that never asked.
-	sub := req.Subscription
-	if sub == "default" {
-		sub = ""
-	}
-	onDeepSeek, onKimi, onOpenRouter := sub == subs.DeepSeekID, sub == subs.KimiID, sub == subs.OpenRouterID
 	switch {
 	case onDeepSeek && (agent != AgentClaude || req.DeepSeekKey == ""):
 		return nil, fmt.Errorf("DeepSeek runs Claude Code sessions on your DeepSeek key: set the key in Settings → Subscriptions")
 	case onKimi && (agent != AgentClaude || req.KimiKey == ""):
 		return nil, fmt.Errorf("a session on Kimi is Claude Code on your Kimi key: set the key in Settings → Subscriptions")
-	case onOpenRouter && (agent != AgentClaude || req.OpenRouterKey == ""):
-		return nil, fmt.Errorf("a session on OpenRouter is Claude Code on your OpenRouter key: set the key in Settings → Subscriptions")
+	case onOpenRouter && (!OnOpenRouter(agent) || req.OpenRouterKey == ""):
+		return nil, fmt.Errorf("a session on OpenRouter is Claude Code, Codex or OpenCode on your OpenRouter key: set the key in Settings → Subscriptions")
 	case !subs.IsProvider(sub) && sub != "" && (req.ConfigDir == "" || (agent != AgentClaude && agent != AgentCodex)):
 		return nil, fmt.Errorf("subscription %q cannot start a %s session", sub, agent)
 	}
@@ -855,8 +861,13 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 	if onKimi {
 		env = withKimi(env, req.KimiKey)
 	}
-	if onOpenRouter {
+	if onOpenRouter && agent == AgentClaude {
 		env = withOpenRouter(env, req.OpenRouterKey)
+	}
+	// Codex and OpenCode read the key from this one variable (provider.go);
+	// it is in this child's environment and nowhere else.
+	if onOpenRouter && agent != AgentClaude {
+		env = withEnv(env, []string{OpenRouterKeyEnv + "=" + req.OpenRouterKey})
 	}
 	// The Gemini CLI reads GEMINI_API_KEY from its environment, and the key the
 	// user pasted into the dashboard lives in the daemon's config — so it has

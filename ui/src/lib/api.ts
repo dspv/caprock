@@ -2665,6 +2665,11 @@ export interface InboxDraft {
 /** The agents that have subscriptions (ADR-048). */
 export type SubscriptionAgentId = 'claude' | 'codex'
 
+/** The agents GET /v1/subscriptions lists: those with sign-ins, and OpenCode
+ *  while an OpenRouter key is set — its own setup and OpenRouter, nothing to
+ *  add or sign in to (ADR-125). */
+export type SubscriptionListAgentId = SubscriptionAgentId | 'opencode'
+
 /** One plan window as last reported for a subscription. */
 export interface SubscriptionWindow {
   window: 'five_hour' | 'seven_day'
@@ -2683,7 +2688,7 @@ export interface SubscriptionPlan { kind: 'flat' | 'metered'; label?: string; us
  *  default). `preferred` is the one new sessions start on when none is picked. */
 export interface Subscription {
   id: string
-  agent: SubscriptionAgentId
+  agent: SubscriptionListAgentId
   label: string
   default: boolean
   preferred?: boolean
@@ -2719,13 +2724,14 @@ export interface Subscription {
    *  runs on with the user's own key ("deepseek", id "deepseek"): offered in
    *  the pickers, never renamed, removed, made the default or counted;
    *  "kimi" (id "kimi") is the same for Kimi (ADR-090), "openrouter" (id
-   *  "openrouter") for OpenRouter (ADR-124). */
+   *  "openrouter") for OpenRouter (ADR-124), listed under Codex and OpenCode
+   *  too (ADR-125). */
   provider?: 'deepseek' | 'kimi' | 'openrouter'
 }
 
 export interface SubscriptionsResponse {
   agents: {
-    agent: SubscriptionAgentId; label: string; installed: boolean; subscriptions: Subscription[]
+    agent: SubscriptionListAgentId; label: string; installed: boolean; subscriptions: Subscription[]
     /** Credential variables the login shell sets that a session on an added
      *  subscription runs without, so it runs on its own sign-in. Names only. */
     ignored_env?: string[]

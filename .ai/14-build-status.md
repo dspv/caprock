@@ -79,6 +79,22 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-05 — unreleased: Codex and OpenCode on the OpenRouter key (ADR-125)
+
+The OpenRouter key saved for Claude Code also starts Codex and OpenCode:
+*OpenRouter* in New agent's Subscription picker for both. Codex gets a model
+provider for the run with `-c` (OpenRouter's Responses API, the key read from
+`OPENROUTER_API_KEY`); OpenCode its built-in openrouter provider with the key
+referenced as `{env:OPENROUTER_API_KEY}` in `OPENCODE_CONFIG_CONTENT`. Both
+start on Claude (`anthropic/claude-opus-5.5`, or the launcher's Claude pick).
+Checked with a real key on 2026-12-05 on `anthropic/claude-haiku-5.5`: codex-cli
+0.163.0 and OpenCode 1.15.10 each answered and ran a shell command; a key
+in the user's own `opencode.json` would win over the variable alone, so the
+reference is needed. OpenCode's own cost is not kept on OpenRouter: Claude
+turns are priced from the table, others unpriced. Not done: OpenCode 2 not
+run on it; Codex has no in-session way to another OpenRouter model; the
+billed figure (OQ-38, what it would take is written there).
+
 ### 2026-12-05 — 0.217.0: sessions from other apps, on the first open and in Settings; the team question in the Teams window and for a heavy week
 
 Built: `internal/otherapps` scans, read-only, for the sessions Caprock already holds from other agent tools — Orca (its state file's tabs, live panes and the worktrees it created), the Claude and Codex apps (the marker at the top of their agent's transcript; Codex's thread list), T3 Code (its v2 store), Claude Code, Codex, OpenCode, Cursor, Gemini CLI — and detects Conductor and cmux. Orca's, the Codex app's and T3 Code's names are carried into Caprock once (`other_app_names`, migration 0109); their pins, archive and Orca's workspaces show on the card and in Settings; *Open what was open in Orca* resumes the set of tabs; Codex threads whose files are gone are readable as history (`GET /v1/other-apps/codex-history/{id}`). `GET /v1/other-apps`; the first open's card and Settings → Sessions from other apps, with Continue (a copy when still running elsewhere) and a switch per tool (`other_apps_off`). Not built: Conductor's store, a live-chat check of T3 Code, settings carried from other tools ([28-other-apps.md § Not built yet](28-other-apps.md#not-built-yet)).

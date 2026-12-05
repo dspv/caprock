@@ -15,6 +15,13 @@ export function hasSubscriptions(agent: string): agent is 'claude' | 'codex' {
   return agent === 'claude' || agent === 'codex'
 }
 
+/** Whether New agent offers a Subscription choice for the agent: the agents
+ *  with sign-ins, and OpenCode, whose list holds its own setup and OpenRouter
+ *  while an OpenRouter key is set (ADR-125). */
+export function canPickSubscription(agent: string): boolean {
+  return hasSubscriptions(agent) || agent === 'opencode'
+}
+
 /** The id of Claude Code on DeepSeek: a session in the user's own Claude
  *  Code setup whose model calls go to DeepSeek on the user's DeepSeek key. */
 export const DEEPSEEK_ID = 'deepseek'

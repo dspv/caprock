@@ -20,7 +20,7 @@ import { useState, type ReactNode } from 'react'
 import { api, errText, type Settings, type Subscription, type SubscriptionAgentId, type SubscriptionsResponse } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { fmtUSD } from '@/lib/format'
-import { currentWindows, forgetAgentPicks, forgetSubscription, resetText, signIns, windowLabel, DEEPSEEK_ID, KIMI_ID, OPENROUTER_ID, NEAR_PCT } from '@/lib/subscriptions'
+import { currentWindows, forgetAgentPicks, forgetSubscription, hasSubscriptions, resetText, signIns, windowLabel, DEEPSEEK_ID, KIMI_ID, OPENROUTER_ID, NEAR_PCT } from '@/lib/subscriptions'
 import { planFields, planText } from './AccountPlan'
 import { subscriptionsChanged, useSubscriptionsChanged } from './SubscriptionPicker'
 import { useSetupShell } from '@/lib/setupShell'
@@ -57,7 +57,9 @@ function SubscriptionsBody({ data, refresh }: { data: SubscriptionsResponse; ref
   }
   const signIn = (s: Subscription) => run(`sign ${s.label} in`, s.login_command)
   const signOut = (s: Subscription) => { if (s.logout_command) run(`sign ${s.label} out`, s.logout_command) }
-  const groups = data.agents.filter((g) => g.installed || signIns(g.subscriptions).length > 1)
+  // OpenCode's group (ADR-125) is only its own setup and OpenRouter: nothing
+  // to sign in to or add, so it is not a group here.
+  const groups = data.agents.filter((g): g is typeof g & { agent: SubscriptionAgentId } => hasSubscriptions(g.agent) && (g.installed || signIns(g.subscriptions).length > 1))
   return (
     <div className="grid gap-4">
       {groups.length === 0 && <p className="text-[12px] text-fg-faint">Neither Claude Code nor Codex is installed here.</p>}
@@ -174,7 +176,8 @@ export function OpenRouterKey({ entry, refresh }: { entry?: Subscription; refres
       read={(st) => ({ set: !!st?.openrouter_key_set, hint: st?.openrouter_key_hint, where: st?.openrouter_key_where })}
       write={(key) => ({ openrouter_api_key: key })}
       keyPage={{ href: 'https://openrouter.ai/settings/keys', text: 'openrouter.ai' }}
-      models={<>It starts on Claude; pick another model inside the session with <span className="mono text-fg">/model</span>. Models other than Claude may fail on tools.</>}
+      agents="Claude Code, Codex and OpenCode"
+      models={<>Each starts on Claude. Pick another model inside the session: <span className="mono text-fg">/model</span> in Claude Code, the model list in OpenCode; Codex stays on Claude. Models other than Claude may fail on tools, and a turn on a model Caprock has no price for shows none.</>}
     />
   )
 }
@@ -191,8 +194,10 @@ function weekText(s: Subscription): string {
  * the provider's entry figures. Shared by DeepSeek, Kimi and OpenRouter;
  * `models` is a provider's own line about which models a session runs on.
  */
-function ProviderKey({ name, entry, refresh, provider, placeholder, read, write, keyPage, models }: {
+function ProviderKey({ name, entry, refresh, provider, placeholder, read, write, keyPage, models, agents = 'Claude Code' }: {
   name: string
+  /** Which agents run on the key (OpenRouter: three, ADR-125). */
+  agents?: string
   entry?: Subscription
   refresh: () => void
   provider: SecretProvider
@@ -220,7 +225,7 @@ function ProviderKey({ name, entry, refresh, provider, placeholder, read, write,
       </div>
       {/* What it sends where stays visible with explanations off (rule 4). */}
       <p data-keep className="text-[12px] leading-snug text-fg-muted">
-        Claude Code on your {name} key: a session on it sends its prompts, files and tool output to {provider.host}. Caprock itself sends nothing.
+        {agents} on your {name} key: a session on it sends its prompts, files and tool output to {provider.host}. Caprock itself sends nothing.
       </p>
       <p className="text-[12px] leading-snug text-fg-muted">
         Pick <span className="text-fg">{name}</span> under Subscription in New agent or Quick chat, or continue a session there when it reaches its limit. {name} bills your key; the session does not use your Claude plan or its limits, and the key goes only into that session&rsquo;s environment. Get a key at{' '}
@@ -250,6 +255,9 @@ function ProviderKey({ name, entry, refresh, provider, placeholder, read, write,
 
 function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: Subscription; onSignIn: () => void; onSignOut: () => void; refresh: () => void; choice: boolean }) {
   const [mode, setMode] = useState<'' | 'rename' | 'remove'>('')
+  // Rows are sign-ins, which only Claude Code and Codex have (OpenCode's
+  // group is not shown here).
+  const agent: SubscriptionAgentId = sub.agent === 'codex' ? 'codex' : 'claude'
   const [name, setName] = useState(sub.label)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -260,7 +268,7 @@ function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: S
     setBusy(true)
     setError('')
     try {
-      await api.updateSubscription(sub.id, { agent: sub.agent, label: name })
+      await api.updateSubscription(sub.id, { agent, label: name })
       setMode('')
       refresh()
       subscriptionsChanged()
@@ -276,7 +284,7 @@ function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: S
     setBusy(true)
     setError('')
     try {
-      await api.updateSubscription(sub.id, { agent: sub.agent, make_default: true })
+      await api.updateSubscription(sub.id, { agent, make_default: true })
       forgetAgentPicks(sub.agent)
       refresh()
       subscriptionsChanged()
@@ -349,7 +357,7 @@ function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: S
           {sub.keychain_item
             ? <>On this Mac the sign-in itself is in the Keychain as <span className="mono text-fg">{sub.keychain_item}</span>, outside the folder.</>
             : <>If Codex keeps this sign-in in the system keyring, it is outside the folder.</>}
-          {' '}Sign out first and {AGENT_LABEL[sub.agent]} removes it; Caprock does not touch it.{' '}
+          {' '}Sign out first and {AGENT_LABEL[agent]} removes it; Caprock does not touch it.{' '}
           <button type="button" onClick={onSignOut} className="text-accent hover:underline">Sign out first</button>
         </p>
       )}
@@ -456,7 +464,7 @@ function AddSubscription({ data, onAdded, initialAgent, onCancel }: {
   /** Shown as Cancel when the form is opened from a dialog. */
   onCancel?: () => void
 }) {
-  const installed = data.agents.filter((g) => g.installed).map((g) => g.agent)
+  const installed = data.agents.flatMap((g) => (g.installed && hasSubscriptions(g.agent) ? [g.agent] : []))
   const [agent, setAgent] = useState<SubscriptionAgentId>(initialAgent === 'claude' || initialAgent === 'codex' ? initialAgent : installed[0] ?? 'claude')
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)

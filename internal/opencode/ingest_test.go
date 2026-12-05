@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/cost"
+	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/store"
 )
@@ -107,6 +108,45 @@ func TestIngestPricesNothingWhenCostIsZero(t *testing.T) {
 	}
 	if cost.Valid && cost.Float64 > 0 {
 		t.Errorf("an unpriced OpenCode turn acquired cost %v from the pricing table", cost.Float64)
+	}
+}
+
+// On OpenRouter (ADR-125) OpenCode's own figure is not kept: a Claude turn is
+// priced from Caprock's table, and a model the table does not know stays
+// unpriced, whatever OpenCode said.
+func TestIngestPricesOpenRouterTurnsFromTheTableOrNotAtAll(t *testing.T) {
+	h := newHarness(t)
+	h.f.session(sessionOpts{ID: "s", Directory: "/d", Title: "t", Model: "anthropic/claude-haiku-5.5"})
+	h.f.message(messageOpts{
+		ID: "m1", SessionID: "s", Model: "anthropic/claude-haiku-5.5", Provider: "openrouter", Cwd: "/d",
+		Cost: 99, TokensIn: 1_000_000, TokensOut: 1_000_000, Created: 1_796_000_000_000,
+	})
+	h.f.message(messageOpts{
+		ID: "m2", SessionID: "s", Model: "acme/not-a-priced-model", Provider: "openrouter", Cwd: "/d",
+		Cost: 7, TokensIn: 1000, TokensOut: 100, Created: 1_796_000_001_000,
+	})
+	h.poll()
+
+	table, err := cost.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, ok := table.PriceAt("anthropic/claude-haiku-5.5", event.TokenDelta{In: 1_000_000, Out: 1_000_000}, time.UnixMilli(1_796_000_000_000))
+	if !ok || want <= 0 || want >= 99 {
+		t.Fatalf("the table has no Claude Haiku 5.5 row to test against: %v %v", want, ok)
+	}
+	var claude, other sql.NullFloat64
+	if err := h.out.QueryRow(`SELECT cost_usd FROM events WHERE source='opencode' AND msg_id='m1'`).Scan(&claude); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.out.QueryRow(`SELECT cost_usd FROM events WHERE source='opencode' AND msg_id='m2'`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if !claude.Valid || claude.Float64 != want {
+		t.Errorf("Claude on OpenRouter cost %v, want the table's %v", claude, want)
+	}
+	if other.Valid && other.Float64 != 0 {
+		t.Errorf("an unpriced model on OpenRouter kept OpenCode's figure %v", other.Float64)
 	}
 }
 

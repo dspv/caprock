@@ -14,7 +14,7 @@ import { api, type Subscription } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { tagText } from '@/lib/accountSwitch'
 import { subColorOf, subColors } from '@/lib/subcolor'
-import { fullest, hasSubscriptions, isNear, leftPct, leftShort, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
+import { canPickSubscription, fullest, hasSubscriptions, isNear, leftPct, leftShort, leftText, resetText, windowLabel, withRoom } from '@/lib/subscriptions'
 
 // Every list on screen refreshes after a change made from any of them: a
 // plan set in Settings is the plan the cockpit's chip shows.
@@ -45,7 +45,7 @@ export function useSubscriptionList(wanted = true, intervalMs = 0): { all: Subsc
 
 /** One agent's subscriptions, the Default one first. */
 export function subscriptionsFor(all: readonly Subscription[], agent: string): Subscription[] {
-  return hasSubscriptions(agent) ? all.filter((s) => s.agent === agent) : []
+  return canPickSubscription(agent) ? all.filter((s) => s.agent === agent) : []
 }
 
 /**
@@ -192,6 +192,19 @@ const PROVIDER_NOTES: Record<NonNullable<Subscription['provider']>, string> = {
   openrouter: 'Claude Code starts on Claude through OpenRouter; /model picks another model there: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
 }
 
+/** OpenRouter's note for Codex and OpenCode (ADR-125): the same destination,
+ *  and where each picks another model. */
+const OPENROUTER_AGENT_NOTES: Partial<Record<Subscription['agent'], string>> = {
+  codex: 'Codex runs on Claude Opus 5.5 through OpenRouter, whatever Model says: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
+  opencode: 'OpenCode starts on Claude through OpenRouter; its model list picks another OpenRouter model there: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
+}
+
+/** What the note under the picker says for a provider entry. */
+export function providerNote(s: Pick<Subscription, 'agent' | 'provider'>): string {
+  if (!s.provider) return ''
+  return (s.provider === 'openrouter' && OPENROUTER_AGENT_NOTES[s.agent]) || PROVIDER_NOTES[s.provider]
+}
+
 export function SubscriptionNote({
   list,
   value,
@@ -208,7 +221,7 @@ export function SubscriptionNote({
     // Rule 4: say where the work goes before it goes there.
     return (
       <p role="note" className="text-[12px] leading-snug text-fg-muted">
-        {PROVIDER_NOTES[chosen.provider]}
+        {providerNote(chosen)}
       </p>
     )
   }

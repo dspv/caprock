@@ -85,7 +85,7 @@ import { BypassConsentNote, useBypassConsent } from './BypassConsent'
 import { defaultWorktreeName, WORKTREE_NAME } from '@/lib/slug'
 import { isMacPlatform } from '@/lib/appmode'
 import { AddSubscriptionFlow, SubscriptionNote, SubscriptionPicker, subscriptionsFor, useSubscriptionList } from './SubscriptionPicker'
-import { chosenId, preferredId, rememberedSubscription, rememberSubscription } from '@/lib/subscriptions'
+import { chosenId, hasSubscriptions, preferredId, rememberedSubscription, rememberSubscription } from '@/lib/subscriptions'
 import { SUBAGENT_MODELS, isSubagentModel, rememberSubagentModel, rememberedSubagentModel, type SubagentModel } from '@/lib/subagentModel'
 import { useGitHubStatus } from '@/lib/github'
 import { githubRepoOf, itemBranchName, itemPrompt, type GitHubItem } from '@/lib/fromGitHub'
@@ -408,7 +408,7 @@ function LocalAgentSheet({
     )])
   }
   // The closed select keeps the room left in sight: the name is cut first.
-  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker face list={subList} all={subscriptions.all} value={subId} onChange={chooseSub} onAdd={addingSub ? undefined : () => setAddingSub(true)} />])
+  if (canStart && subList.length > 1) cells.push(['subscription', <SubscriptionPicker face list={subList} all={subscriptions.all} value={subId} onChange={chooseSub} onAdd={addingSub || !hasSubscriptions(agent) ? undefined : () => setAddingSub(true)} />])
   // The agent's own default marked, kept as nothing passed (lib/effort.ts).
   if (canStart && effort.levels.length > 0) cells.push(['effort', <EffortPicker levels={effort.levels} value={effort.shown} def={effort.def} onChange={effort.choose} />])
   if (canStart && agent === 'claude') {
