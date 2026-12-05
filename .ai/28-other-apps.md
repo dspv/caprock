@@ -170,7 +170,8 @@ never two writers on one conversation.
   listed: the card and Settings → Sessions from other apps, pinned first, an
   archived session left off the card's recent list and marked in Settings.
 - **Grouping**: Orca's workspaces (`worktreeMeta.displayName`) head the *Open
-  in Orca* list; a session's row names its workspace.
+  in Orca* list, pinned workspaces first and pinned tabs first in each; a
+  session's row names its workspace.
 - **Open tabs**: *Open what was open in Orca* resumes each session Orca's
   tabs showed, the ordinary way (`POST /v1/spawn` with `resume`), one still
   running in Orca as a copy beside it. Nothing is typed into any of them, so
