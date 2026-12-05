@@ -1,0 +1,3 @@
+-- callers: store.CarryOtherAppNames
+UPDATE sessions SET name = ? WHERE session_id = ? AND name = ?
+    SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (session_id=?)

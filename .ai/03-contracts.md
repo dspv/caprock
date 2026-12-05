@@ -4204,8 +4204,69 @@ GET    /v1/overlap                   → {window_minutes, sessions: {id: {checko
 GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
 POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; to any live session on the computer; 404 no such session or ambiguous, 400 too long, 409 switched off (§ Neighbours)
 POST   /v1/neighbours/inbox          {session} → {messages: [NeighbourMessage]}; what waits for it, marked delivered (§ Neighbours)
+GET    /v1/other-apps                → OtherAppsView; sessions from other agent tools already here, read-only (§ Sessions from other apps)
+GET    /v1/other-apps/codex-history/{id} → {id, items}; a gone Codex thread's messages, read-only; 404 none (§ Sessions from other apps)
 GET    /v1/history?range=…           lifetime totals + tool distribution + model mix + daily
 ```
+
+### Sessions from other apps
+
+`GET /v1/other-apps` (`internal/api/otherapps.go`, `internal/otherapps`,
+`store.SessionsStartedElsewhere`; design and the per-tool table in
+[28-other-apps.md](28-other-apps.md)). Read-only everywhere: Caprock's own
+database is queried, other tools' files are opened for reading (SQLite with
+`mode=ro&immutable=1`), nothing is written. A scan runs per request, one at a
+time; a transcript's head, once read, is remembered for the daemon's life.
+Never fails on another tool's file: what could not be read is in the source's
+`problems` and `not_read`.
+
+- **`OtherAppsView`** — `{sessions, recent_7d, sources: [Source], recent:
+  [OtherAppsSession], open: [OtherAppsSession], history: [HistoryThread],
+  at}`. `sessions` counts every session Caprock holds that it did not start
+  (`owned = 0`, not a chat, of `claude`, `codex`, `opencode`, `cursor`,
+  `gemini`), each once; `recent_7d` those whose last event is within seven
+  days. `open`: what Orca's tabs showed, held here, at most 24, workspace by
+  workspace in Orca's order with pinned tabs first in each (the set *Open
+  what was open in Orca* resumes). `history`: Codex threads whose transcript
+  file is gone, at most 50, newest first; never null.
+- **`Source`** — `{id, name, kind: agent|app, installed, switchable, off,
+  sessions, recent_7d, counted_since?, not_read?, not_read_why?, imported,
+  note?, problems?}`. Ids: `orca`, `claude-code`, `codex`, `claude-app`,
+  `codex-app`, `opencode`, `cursor`, `gemini`, `t3code`, `conductor`, `cmux`.
+  An agent counts the sessions it wrote; an app counts only those its own data
+  or its agent's transcript marker attributes to it (`counted_since`: only
+  sessions active since then were checked for the marker). `imported: false`
+  with a `note` for a tool whose own chat list is not read.
+- **`OtherAppsSession`** — `{session_id, title, repo?, cwd?, agent, source,
+  source_name, last_activity, running, running_in?, name?, pinned?,
+  archived?, group?, group_id?, open?, resume?}`. In `recent`: at most 8 from
+  the last seven days, none archived in its app, running first, then pinned
+  there, then newest. `running`: the app lists it as live (Orca's
+  `claudeLivePtySessionIds`), or it is not ended and its agent wrote within
+  10 minutes. `name`, `pinned`, `archived`: the app's own (an Orca tab's
+  `customTitle` or AI Vault title and `isPinned`, its workspace's
+  `isArchived`; a Codex thread's `name`, `is_pinned`, `archived`; a T3 Code
+  chat's title, `pinnedAt`, `archived_at`). `group`/`group_id`: the Orca
+  workspace (`worktreeMeta.displayName`, the worktree id); `open`: an Orca
+  tab shows it. `resume` is the session page's `ResumeInfo`.
+- **`HistoryThread`** — `{id, title, cwd?, source: codex|codex-app,
+  source_name, updated_at}` (unix ms).
+- **`GET /v1/other-apps/codex-history/{id}`** → `{id, items: [{role:
+  user|agent, text, at}]}`: one Codex thread's messages from Codex's
+  `thread_history_<n>.sqlite`, read-only, at most 2,000, typed text and the
+  agent's answers only (no tool output). 404 when Codex keeps none for it;
+  nothing is read while `codex` is switched off.
+- **Names carried** (`other_app_names`, migration 0109): every 15 minutes
+  (first 45 s after start) the daemon scans and carries each name an app gave
+  a session into that session's own `name`, once and only while it is empty;
+  the table remembers each carry (`session_id` PK, `source`, `name` carried
+  or `''` when Caprock had its own, `carried_at` unix ms), so a name the user
+  clears or changes is never put back. When the app renames a session whose
+  Caprock name is still the one carried, the new name follows.
+- **Settings field `other_apps_off`** (`[string]`, never null; `config.json`
+  `other_apps_off`, omitted when empty): the switchable sources whose folders
+  are not read (`orca`, `claude-app`, `codex`, `codex-app`, `t3code`,
+  `conductor`, `cmux`). PUT replaces the list; an id without a switch is 400.
 
 **Same-checkout overlap** (`GET /v1/overlap`, `internal/api/overlap.go`,
 `store.Overlaps`). The live sessions (status not `ended`) grouped by

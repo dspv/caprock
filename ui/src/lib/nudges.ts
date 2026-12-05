@@ -36,7 +36,7 @@ import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
 export type NudgeId =
-  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
+  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'other-apps' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
 
 /**
  * Who wins when several are eligible. The offer tied to something happening
@@ -48,6 +48,10 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   // Answers something happening now (memory ran short today), so it ranks
   // above the general offers.
   'ready-server': 35,
+  // "Found Orca, Claude Code, Codex: N sessions are already here"
+  // (OtherAppsStrip): on the first open, before the first-run question,
+  // because it is the work someone just came from, not a question about us.
+  'other-apps': 27,
   // "How did you find Caprock?" (lib/offer.ts, `found-via`): asked from the
   // first open, so above the setup strip, which is due then too and keeps
   // its place even folded.
@@ -98,9 +102,10 @@ const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server'])
  *
  * The first-run question: the one question of the first open, and the setup
  * strip, which is how a new install sets Caprock up on day one, comes after
- * it the same day.
+ * it the same day. The card of sessions from other apps likewise: it is part
+ * of the first open, and the question follows it.
  */
-const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['first-question'])
+const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['other-apps', 'first-question'])
 
 /** The first moment of the local calendar day after `t`. */
 export function nextLocalDay(t: number): number {

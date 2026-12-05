@@ -1,0 +1,4 @@
+-- callers: store.SessionsStartedElsewhere
+SELECT session_id, native_id, agent, COALESCE(cwd, ''), COALESCE(repo_path, ''), COALESCE(project, ''), title, name, status, COALESCE(transcript_path, ''), COALESCE(last_event_at, 0) FROM sessions WHERE owned = 0 AND chat = 0 AND agent IN ('claude', '', 'codex', 'opencode', 'cursor', 'gemini') ORDER BY last_event_at DESC
+    SEARCH sessions USING INDEX idx_sessions_agent (agent=?)
+    USE TEMP B-TREE FOR ORDER BY

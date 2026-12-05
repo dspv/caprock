@@ -1,0 +1,215 @@
+/**
+ * Sessions from other apps: the first open's card says what was found in
+ * the scan's own figures, warns before continuing a session still running
+ * elsewhere, goes away for good once dismissed, and Settings shows the same
+ * list with a switch per tool. All data here is made up.
+ */
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { OtherAppsSetting, OtherAppsStrip, caveats, headline, listWords } from './OtherApps'
+import { api, type OtherAppsView, type OtherAppsSource } from '@/lib/api'
+import { hydratePrompts, promptAt, resetPrompts, resetPromptsHydrated } from '@/lib/prompts'
+import { resetNudgeSlots } from '@/lib/nudges'
+
+const settle = () => act(() => new Promise((r) => setTimeout(r, 30)))
+
+function src(id: string, name: string, over: Partial<OtherAppsSource> = {}): OtherAppsSource {
+  return { id, name, kind: 'agent', installed: true, switchable: false, off: false, sessions: 0, recent_7d: 0, imported: true, ...over }
+}
+
+const T3 = src('t3code', 'T3 Code', { kind: 'app', switchable: true, imported: false, note: 'T3 Code keeps its own list of chats, which Caprock does not read yet.' })
+
+const VIEW: OtherAppsView = {
+  sessions: 1234,
+  recent_7d: 56,
+  at: 0,
+  sources: [
+    src('orca', 'Orca', { kind: 'app', switchable: true, sessions: 40, recent_7d: 9, not_read: 3, not_read_why: 'listed in Orca’s tabs; their transcripts were deleted' }),
+    src('claude-code', 'Claude Code', { sessions: 1000, recent_7d: 40 }),
+    src('codex', 'Codex', { switchable: true, sessions: 234, recent_7d: 16 }),
+    src('opencode', 'OpenCode', { installed: false }),
+    T3,
+  ],
+  recent: [
+    { session_id: 'a1', title: 'Tidy the lantern module', repo: '/w/lantern', cwd: '/w/lantern', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 60_000, running: true, running_in: 'Orca', resume: { ok: true } },
+    { session_id: 'b2', title: 'Otter parser tests', repo: '/w/otter', cwd: '/w/otter', agent: 'codex', source: 'codex', source_name: 'Codex', last_activity: Date.now() - 3_600_000, running: false, resume: { ok: true } },
+  ],
+}
+
+beforeEach(() => {
+  resetPrompts(); resetPromptsHydrated(); resetNudgeSlots(); vi.restoreAllMocks()
+})
+
+describe('words', () => {
+  it('names what was found, with the scan’s figures', () => {
+    expect(listWords(['Orca', 'Claude Code', 'Codex'])).toBe('Orca, Claude Code and Codex')
+    // T3 Code was found, but its chats are not in the count: it is not named.
+    expect(headline(VIEW)).toBe('Found Orca, Claude Code and Codex: 1,234 sessions are already here, 56 from the last 7 days')
+  })
+
+  it('names a detect-only tool only as not imported', () => {
+    const only: OtherAppsView = { ...VIEW, sessions: 0, recent_7d: 0, recent: [], sources: [T3, src('conductor', 'Conductor', { kind: 'app', imported: false })] }
+    expect(headline(only)).toBe('Found T3 Code and Conductor: their chats are not imported yet')
+  })
+
+  it('admits what was not read', () => {
+    const c = caveats(VIEW)
+    expect(c[0]).toBe('Orca: 3 sessions not read (listed in Orca’s tabs; their transcripts were deleted).')
+    expect(c[1]).toContain('T3 Code keeps its own list')
+  })
+})
+
+describe('the first open’s card', () => {
+  it('shows the sessions, says which is still running, and is put away for good', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
+    vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new' } as Awaited<ReturnType<typeof api.spawn>>)
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    const card = container.querySelector('[data-banner="other-apps"]')
+    expect(card).not.toBe(null)
+    expect(card!.textContent).toContain('1,234 sessions are already here')
+    expect(card!.querySelector('.bn-title')!.textContent).not.toContain('T3 Code')
+    // T3 Code appears only where it says its chats are not imported.
+    expect(container.textContent).toContain('T3 Code keeps its own list')
+    const running = container.querySelector('[data-other-session="a1"]')!
+    expect(running.textContent).toContain('Still running in Orca')
+    // A running session is branched (a copy), never a second writer on the same id.
+    fireEvent.click(running.querySelector('button')!)
+    await settle()
+    expect(api.spawn).toHaveBeenCalledWith({ cwd: '/w/lantern', resume: 'a1', fork: true })
+    // Continuing from the card answers it.
+    expect(promptAt('other-apps-done')).toBeGreaterThan(0)
+  })
+
+  it('says why a session cannot be continued, in words, and offers no copy it cannot make', async () => {
+    const why = 'Not ended in the Codex app yet. Caprock does not open a live Codex session as a copy (it would count its whole cost twice), so continue it here once it has ended there.'
+    vi.spyOn(api, 'otherApps').mockResolvedValue({
+      ...VIEW,
+      recent: [
+        { session_id: 'c1', title: 'Kiln speed-up', cwd: '/w/kiln', agent: 'codex', source: 'codex-app', source_name: 'Codex app', last_activity: Date.now() - 60_000, running: true, resume: { ok: false, reason: why } },
+        { session_id: 'c2', title: 'Old kiln', cwd: '/w/kiln', agent: 'codex', source: 'codex-app', source_name: 'Codex app', last_activity: Date.now() - 3_600_000, running: false, resume: { ok: false } },
+      ],
+    })
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    const live = container.querySelector('[data-other-session="c1"]')!
+    expect(live.querySelector('[data-other-why]')!.textContent).toBe(why)
+    expect(live.textContent).not.toContain('opens a copy')
+    expect(live.querySelector('button')).toBe(null)
+    // Even with no reason from the server, the row says what to do.
+    expect(container.querySelector('[data-other-session="c2"] [data-other-why]')!.textContent).toContain('continue it in the Codex app')
+    expect(container.textContent).not.toMatch(/can.t continue/)
+  })
+
+  it('Got it puts it away', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
+    hydratePrompts({})
+    render(<OtherAppsStrip />)
+    await settle()
+    fireEvent.click(screen.getByText('Got it'))
+    expect(promptAt('other-apps-done')).toBeGreaterThan(0)
+  })
+
+  it('stays away when nothing was found, or once answered', async () => {
+    const spy = vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent: [], sources: VIEW.sources.slice(0, 4).map((s) => ({ ...s, sessions: 0 })) })
+    hydratePrompts({})
+    const first = render(<OtherAppsStrip />)
+    await settle()
+    expect(first.container.querySelector('[data-banner="other-apps"]')).toBe(null)
+    first.unmount()
+    spy.mockResolvedValue(VIEW)
+    resetNudgeSlots()
+    hydratePrompts({ 'other-apps-done': Date.now() })
+    const again = render(<OtherAppsStrip />)
+    await settle()
+    expect(again.container.querySelector('[data-banner="other-apps"]')).toBe(null)
+  })
+
+  it('with only detect-only tools, says their chats are not imported and promises nothing', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent_7d: 0, recent: [], sources: [T3] })
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    const card = container.querySelector('[data-banner="other-apps"]')!
+    expect(card.querySelector('.bn-title')!.textContent).toBe('Found T3 Code: its chats are not imported yet')
+    expect(card.textContent).not.toContain('already here')
+    expect(container.querySelector('[data-other-session]')).toBe(null)
+  })
+
+  it('waits while a session waits on a permission prompt', async () => {
+    const spy = vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip busy />)
+    await settle()
+    expect(container.querySelector('[data-banner="other-apps"]')).toBe(null)
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+const OPEN: OtherAppsView = {
+  ...VIEW,
+  open: [
+    { session_id: 'o1', title: 'auto', name: 'Lamp tab', group: 'otter', group_id: 'r::/w/otter', open: true, pinned: true, cwd: '/w/otter', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 60_000, running: true, running_in: 'Orca', resume: { ok: true } },
+    { session_id: 'o2', title: 'Kiln', group: 'otter', group_id: 'r::/w/otter', open: true, cwd: '/w/otter', agent: 'codex', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 120_000, running: false, resume: { ok: true } },
+    { session_id: 'o3', title: 'Shelf', group: 'lantern', group_id: 'r::/w/lantern', open: true, archived: true, cwd: '/w/lantern', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 3_600_000, running: false, resume: { ok: false, reason: 'gone' } },
+  ],
+  history: [{ id: 'h1', title: 'Old heron work', source: 'codex', source_name: 'Codex', updated_at: Date.now() - 86_400_000 * 30 }],
+}
+
+describe('what was open in Orca', () => {
+  it('opens each tab the ordinary way, a running one as a copy, and types nothing', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(OPEN)
+    const spawn = vi.spyOn(api, 'spawn').mockImplementation(async (req) => ({ session_id: `new-${req.resume}` }) as Awaited<ReturnType<typeof api.spawn>>)
+    hydratePrompts({})
+    render(<OtherAppsStrip />)
+    await settle()
+    fireEvent.click(screen.getByText('Open what was open in Orca (2)'))
+    await settle()
+    expect(spawn).toHaveBeenCalledTimes(2)
+    expect(spawn).toHaveBeenNthCalledWith(1, { cwd: '/w/otter', resume: 'o1', fork: true })
+    expect(spawn).toHaveBeenNthCalledWith(2, { cwd: '/w/otter', resume: 'o2', fork: false })
+    for (const [req] of spawn.mock.calls) expect(req).not.toHaveProperty('prompt')
+    expect(promptAt('other-apps-done')).toBeGreaterThan(0)
+  })
+
+  it('Settings shows them by workspace with their names and marks, and reads a gone Codex thread', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(OPEN)
+    const hist = vi.spyOn(api, 'codexHistory').mockResolvedValue({ id: 'h1', items: [{ role: 'user', text: 'Tidy the heron module', at: 1 }, { role: 'agent', text: 'Done.', at: 2 }] })
+    const { container } = render(<OtherAppsSetting />)
+    await settle()
+    // The recent list has its own heading, so it does not read as more of Orca's tabs.
+    const heads = [...container.querySelectorAll('h4')].map((h) => h.textContent)
+    expect(heads).toEqual(['Open in Orca', 'Recent sessions', 'Codex history, read only'])
+    const groups = [...container.querySelectorAll('[data-other-group]')].map((g) => g.getAttribute('data-other-group'))
+    expect(groups).toEqual(['r::/w/otter', 'r::/w/lantern'])
+    const tab = container.querySelector('[data-other-open] [data-other-session="o1"]')!
+    expect(tab.textContent).toContain('Lamp tab')
+    expect(tab.querySelector('[aria-label="Pinned in Orca"]')).not.toBe(null)
+    expect(container.querySelector('[data-other-open] [data-other-session="o3"]')!.textContent).toContain('archived in Orca')
+    fireEvent.click(screen.getByText('Read'))
+    await settle()
+    expect(hist).toHaveBeenCalledWith('h1')
+    expect(container.querySelector('[data-other-history]')!.textContent).toContain('Tidy the heron module')
+    // Settings hides muted paragraphs when explanations are off; the
+    // messages and the cannot-continue line are content and must stay.
+    const kept = [...container.querySelectorAll('[data-other-history] p')]
+    expect(kept.length).toBe(3)
+    expect(kept.every((p) => p.hasAttribute('data-keep'))).toBe(true)
+  })
+})
+
+describe('Settings → Sessions from other apps', () => {
+  it('lists the tools and turns one off by saving the whole list', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
+    const save = vi.spyOn(api, 'saveSettings').mockResolvedValue({} as Awaited<ReturnType<typeof api.saveSettings>>)
+    const { container } = render(<OtherAppsSetting />)
+    await settle()
+    expect(container.querySelector('[data-other-source="opencode"]')).toBe(null)
+    expect(container.querySelector('[data-other-source="t3code"]')!.textContent).toContain('chats not imported yet')
+    fireEvent.click(screen.getByLabelText('Read Orca’s folder'))
+    await settle()
+    expect(save).toHaveBeenCalledWith({ other_apps_off: ['orca'] })
+  })
+})

@@ -1,0 +1,2 @@
+-- callers: store.CarryOtherAppNames
+INSERT INTO other_app_names(session_id, source, name, carried_at) VALUES (?, ?, ?, ?)

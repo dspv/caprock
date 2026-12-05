@@ -253,6 +253,11 @@ type Config struct {
 	// leave each other messages through Caprock, whatever subscription or
 	// config directory each runs on (ADR-123). On unless switched off.
 	Neighbours *bool `json:"neighbours,omitempty"`
+	// OtherAppsOff lists the tools whose folders the scan of sessions from
+	// other apps does not read (Settings → Sessions from other apps,
+	// internal/otherapps): "orca", "claude-app", "codex", "codex-app",
+	// "t3code", "conductor", "cmux". Empty: all are read.
+	OtherAppsOff []string `json:"other_apps_off,omitempty"`
 	// CustomAgents are coding agents the user added by command (ADR-046), a
 	// paid feature: kept whatever the licence says, offered and started only
 	// while it is active. Edited through PUT /v1/agents/custom, which

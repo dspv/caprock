@@ -921,7 +921,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
-		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare,
+		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare, OtherApps: d.sessionsFromOtherApps, CodexHistory: d.codexHistory, AgentProcs: d.agentProcsNow,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
 		ModuleNotify: moduleNotifier{d: d},
 		AskGemini:    d.askGemini,
@@ -1124,6 +1124,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.goBg(func() { d.resourceLoop(ctx) })
 	d.goBg(func() { d.machineWatchLoop(ctx) })
 	d.goBg(func() { d.ioLoop(ctx) })
+	d.goBg(func() { d.otherAppsNamesLoop(ctx) })
 	if d.config().RetentionDays > 0 {
 		d.afterMove(ctx, func() { d.pruneLoop(ctx) })
 	}
@@ -2067,6 +2068,7 @@ func (a *settingsAdapter) Get() api.Settings {
 		LimitReturn:         c.LimitReturnAfterReset,
 		ResumeAfterAPIError: c.ResumeAfterAPIErrorOn(),
 		Neighbours:          c.NeighboursOn(),
+		OtherAppsOff:        append([]string{}, c.OtherAppsOff...),
 		ReportLastError:     a.d.reportLastError(),
 		ReportLastSentMs:    a.d.reportLastSent(),
 		AlertApproval:       c.AlertApprovalOn(),
@@ -2153,6 +2155,10 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	a.d.opt.Config.ResumeAfterAPIError = &resume
 	neighbours := in.Neighbours
 	a.d.opt.Config.Neighbours = &neighbours
+	a.d.opt.Config.OtherAppsOff = slices.Clone(in.OtherAppsOff)
+	if len(a.d.opt.Config.OtherAppsOff) == 0 {
+		a.d.opt.Config.OtherAppsOff = nil
+	}
 	justEnabled := in.UpdateChecks && !a.d.opt.Config.UpdateChecks
 	a.d.opt.Config.UpdateChecks = in.UpdateChecks
 	// Stored as a pointer so "never set" stays distinguishable from "turned

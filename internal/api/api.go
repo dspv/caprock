@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +48,7 @@ import (
 	"github.com/dspv/caprock/internal/narrate"
 	"github.com/dspv/caprock/internal/nativeterm"
 	"github.com/dspv/caprock/internal/obsidian"
+	"github.com/dspv/caprock/internal/otherapps"
 	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/planshare"
 	"github.com/dspv/caprock/internal/projects"
@@ -302,6 +304,19 @@ type Deps struct {
 	// and share of a week per API dollar, per sign-in (internal/planshare).
 	// nil ⇒ /v1/plan-share returns 501.
 	PlanShare func(ctx context.Context) (planshare.Response, error)
+	// OtherApps scans for sessions from other agent tools that Caprock
+	// already holds (internal/otherapps). nil ⇒ GET /v1/other-apps returns 501.
+	OtherApps func(ctx context.Context) (otherapps.Report, error)
+	// CodexHistory reads one Codex thread whose transcript is gone from
+	// Codex's history store, read-only; ok false when there is none. nil ⇒
+	// GET /v1/other-apps/codex-history/{id} returns 501.
+	CodexHistory func(ctx context.Context, id string) (items []otherapps.HistoryItem, ok bool, err error)
+	// AgentProcs is the live processes of Codex, OpenCode, Cursor and Hermes
+	// (otherapps.ReadProcs, cached), which decide whether a session another
+	// tool started is still running before Continue; nil, or a nil answer,
+	// is a table that cannot be read, and then such a session not ended is
+	// refused.
+	AgentProcs func(ctx context.Context) *otherapps.Procs
 	// Tasks is the Phase 2 hive-backed task board (nil ⇒ endpoints return 501).
 	Tasks TaskController
 	// Settings reads and persists the user-editable settings (the subscription
@@ -482,6 +497,10 @@ type Settings struct {
 	// sessions in one checkout are told about each other at their hooks and
 	// may message each other through the MCP tools. On unless turned off.
 	Neighbours bool `json:"neighbours"`
+	// OtherAppsOff is Settings → Sessions from other apps: the tools whose
+	// folders Caprock does not read for that card (internal/otherapps ids).
+	// Never null: an empty list is "read them all".
+	OtherAppsOff []string `json:"other_apps_off"`
 	// ReportLastError is why the last send failed, empty when it did not.
 	//
 	// A weekly message that silently stops arriving is the failure mode this
@@ -891,6 +910,8 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/overlap", s.handleOverlap)
 	m.HandleFunc("GET /v1/neighbours", s.handleNeighbours)
 	m.HandleFunc("POST /v1/neighbours/tell", s.handleNeighbourTell)
+	m.HandleFunc("GET /v1/other-apps", s.handleOtherApps)
+	m.HandleFunc("GET /v1/other-apps/codex-history/{id}", s.handleCodexHistory)
 	m.HandleFunc("POST /v1/neighbours/inbox", s.handleNeighbourInbox)
 	m.HandleFunc("GET /v1/terminals", s.handleTerminals)
 	m.HandleFunc("GET /v1/editors", s.handleEditors)
@@ -2422,6 +2443,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		LimitReturn    *bool     `json:"limit_return_after_reset"`
 		ResumeAPIError *bool     `json:"resume_after_api_error"`
 		Neighbours     *bool     `json:"neighbours"`
+		OtherAppsOff   *[]string `json:"other_apps_off"`
 		AlertApproval  *bool     `json:"alert_approval"`
 		AlertFinished  *bool     `json:"alert_finished"`
 		AlertReply     *bool     `json:"alert_reply"`
@@ -2637,6 +2659,20 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.Neighbours != nil {
 		in.Neighbours = *patch.Neighbours
+	}
+	if patch.OtherAppsOff != nil {
+		// The whole list, replaced; only the ids that have a switch.
+		off := []string{}
+		for _, id := range *patch.OtherAppsOff {
+			if !otherapps.Switchable(id) {
+				s.failCode(w, http.StatusBadRequest, fmt.Errorf("other_apps_off: %q has no switch", id))
+				return
+			}
+			if !slices.Contains(off, id) {
+				off = append(off, id)
+			}
+		}
+		in.OtherAppsOff = off
 	}
 	if patch.AlertApproval != nil {
 		in.AlertApproval = *patch.AlertApproval

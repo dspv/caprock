@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/event"
+	"github.com/dspv/caprock/internal/otherapps"
 	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/store"
 )
@@ -22,12 +23,16 @@ import (
 func TestResumeInfoFollowsTheDiskNotTheOwner(t *testing.T) {
 	e := newEnv(t)
 	fa := &fakeAgents{avail: true, held: map[string]bool{"running": true}}
-	e.srv.Config.Handler = New(Deps{Store: e.st, Version: "t", Token: "tok", Now: func() time.Time { return e.now }, Agents: fa})
+	proj := t.TempDir()
+	cwd := t.TempDir()
+	// The agents' live processes: one codex resuming cx-live in a terminal.
+	// Nothing else of theirs runs.
+	procs := otherapps.NewProcs([]otherapps.Process{{PID: 4242, Agent: "codex", Argv: []string{"codex", "resume", "cx-live-0000"}, Cwd: t.TempDir()}})
+	e.srv.Config.Handler = New(Deps{Store: e.st, Version: "t", Token: "tok", Now: func() time.Time { return e.now }, Agents: fa,
+		AgentProcs: func(context.Context) *otherapps.Procs { return procs }})
 	ctx := context.Background()
 	db := e.st.DB()
 
-	proj := t.TempDir()
-	cwd := t.TempDir()
 	transcript := func(id string) {
 		if err := os.WriteFile(filepath.Join(proj, id+".jsonl"), []byte("{}\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -64,7 +69,15 @@ func TestResumeInfoFollowsTheDiskNotTheOwner(t *testing.T) {
 	add("orphan", store.SessionPatch{Cwd: cwd, TranscriptPath: filepath.Join(proj, "orphan.jsonl")}, false, true)
 	add("cx", store.SessionPatch{Cwd: cwd, Agent: "codex"}, true, false)
 	// Codex still writing: two processes on one rollout would interleave.
-	add("cx-live", store.SessionPatch{Cwd: cwd, Agent: "codex"}, false, false)
+	// A codex process carries its id: still running, quiet or not.
+	add("cx-live-0000", store.SessionPatch{Cwd: cwd, Agent: "codex", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
+	// Read from the agents' files with no process of theirs on them: not
+	// ended yet by the 24-hour backstop, but nobody runs them, so they are
+	// continued at once, however recently written.
+	add("cx-quiet", store.SessionPatch{Cwd: cwd, Agent: "codex", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
+	add("cx-recent", store.SessionPatch{Cwd: cwd, Agent: "codex", LastEventAt: e.now.Add(-time.Minute).UnixMilli()}, false, false)
+	add("oc-quiet", store.SessionPatch{Cwd: cwd, Agent: "opencode", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
+	add("cu-quiet", store.SessionPatch{Cwd: cwd, Agent: "cursor", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
 	// OpenCode, started by Caprock and linked to OpenCode's own id.
 	add("oc-mine", store.SessionPatch{Cwd: cwd, Agent: "opencode"}, true, true)
 	if _, err := store.SetNativeID(ctx, db, "oc-mine", "ses_abc"); err != nil {
@@ -119,8 +132,18 @@ func TestResumeInfoFollowsTheDiskNotTheOwner(t *testing.T) {
 	if r := detail("cx").Resume; r == nil || !r.OK || !strings.HasSuffix(r.Command, "&& codex resume cx") {
 		t.Fatalf("codex: %+v", r)
 	}
-	if r := detail("cx-live").Resume; r == nil || r.OK || !strings.Contains(r.Reason, "still running") {
+	if r := detail("cx-live-0000").Resume; r == nil || r.OK || !strings.HasPrefix(r.Reason, "Still running where it was started.") {
 		t.Fatalf("live codex: %+v", r)
+	}
+	for _, id := range []string{"cx-quiet", "cx-recent", "oc-quiet"} {
+		if r := detail(id).Resume; r == nil || !r.OK {
+			t.Fatalf("%s, imported and quiet for hours: %+v", id, r)
+		}
+	}
+	// Cursor's quiet chat is past the running check too; what stops it here
+	// is its own (an editor chat lives in Cursor), said in words.
+	if r := detail("cu-quiet").Resume; r == nil || strings.Contains(r.Reason, "running") || r.Reason == "" {
+		t.Fatalf("cursor, imported and quiet: %+v", r)
 	}
 	// The agent's resume flag takes the agent's id, not Caprock's.
 	if r := detail("oc-mine").Resume; r == nil || !r.OK || !strings.HasSuffix(r.Command, "&& opencode --session ses_abc") {
@@ -248,8 +271,9 @@ func TestResumeInfoContinuesHermes(t *testing.T) {
 	if r := resume("hm-mine"); r == nil || !r.OK || !strings.HasSuffix(r.Command, "&& hermes chat --resume 20261015_102000_ef34ab") {
 		t.Fatalf("linked hermes: %+v", r)
 	}
-	// Two processes on one Hermes session: it waits for the first to end.
-	if r := resume("hm-live"); r == nil || r.OK || !strings.Contains(r.Reason, "still running") {
+	// Not ended, and no process table to say nobody runs it (this server
+	// has none): it waits rather than risk two processes on one session.
+	if r := resume("hm-live"); r == nil || r.OK || !strings.HasPrefix(r.Reason, "Caprock cannot read the running processes here") {
 		t.Fatalf("live hermes: %+v", r)
 	}
 	// Hermes finds a session by id from any folder, so the command drops the cd.

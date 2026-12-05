@@ -55,6 +55,7 @@ import { SubscriptionsSetting } from '@/components/SubscriptionsSetting'
 import { LimitSetting } from '@/components/LimitSetting'
 import { ApiErrorSetting } from '@/components/ApiErrorSetting'
 import { NeighboursSetting } from '@/components/NeighboursSetting'
+import { OtherAppsSetting } from '@/components/OtherApps'
 import { SpawnModeSetting } from '@/components/SpawnModeSetting'
 import { KeepAwakeSetting } from '@/components/KeepAwake'
 import { AgentCloseSetting } from '@/components/AgentCloseSetting'
@@ -207,6 +208,7 @@ export function StatusScreen() {
           {owner && <LimitSetting />}
           {owner && <ApiErrorSetting />}
           {owner && <NeighboursSetting />}
+          {owner && <OtherAppsSetting />}
           {owner && <CustomAgentsSection />}
           {owner && isTauri() && <DesktopNotifications />}
           {owner && isTauri() && <GlobalHotkey />}
@@ -234,6 +236,7 @@ export function StatusScreen() {
           {owner && <LimitSetting />}
           {owner && <ApiErrorSetting />}
           {owner && <NeighboursSetting />}
+          {owner && <OtherAppsSetting />}
           {owner && <CustomAgentsSection />}
           <GitHubSettings />
           {owner && isTauri() && <GlobalHotkey />}

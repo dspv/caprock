@@ -510,6 +510,71 @@ export interface ResumeInfo {
   permission_mode?: string
 }
 
+/** One agent tool in GET /v1/other-apps (.ai/03-contracts.md § Sessions from other apps). */
+export interface OtherAppsSource {
+  id: string
+  name: string
+  kind: 'agent' | 'app'
+  installed: boolean
+  switchable: boolean
+  off: boolean
+  sessions: number
+  recent_7d: number
+  counted_since?: number
+  not_read?: number
+  not_read_why?: string
+  imported: boolean
+  note?: string
+  problems?: string[]
+}
+
+/** A recent session from another tool, with how it can be continued here. */
+export interface OtherAppsSession {
+  session_id: string
+  title: string
+  repo?: string
+  cwd?: string
+  agent: string
+  source: string
+  source_name: string
+  last_activity: number
+  running: boolean
+  running_in?: string
+  /** The app's own name for it, and its marks there. */
+  name?: string
+  pinned?: boolean
+  archived?: boolean
+  /** The Orca workspace it sits in. */
+  group?: string
+  group_id?: string
+  /** An Orca tab shows it. */
+  open?: boolean
+  resume?: ResumeInfo
+}
+
+/** A Codex thread whose transcript is gone: readable, never continued. */
+export interface OtherAppsHistoryThread {
+  id: string
+  title: string
+  cwd?: string
+  source: string
+  source_name: string
+  updated_at: number
+}
+
+export interface OtherAppsHistoryItem { role: 'user' | 'agent'; text: string; at: number }
+
+export interface OtherAppsView {
+  sessions: number
+  recent_7d: number
+  sources: OtherAppsSource[]
+  recent: OtherAppsSession[]
+  /** What was open in Orca's tabs, workspace by workspace. */
+  open?: OtherAppsSession[]
+  history?: OtherAppsHistoryThread[]
+  at: number
+}
+
 export interface TokenDelta { in: number; out: number; cache_read: number; cache_write: number; cache_write_1h?: number }
 
 export interface Event {
@@ -1475,6 +1540,9 @@ export interface Settings {
   /** Settings → Sessions in one repository (ADR-123): sessions in one
    *  checkout see and message each other. On unless turned off. */
   neighbours?: boolean
+  /** Settings → Sessions from other apps: the tools whose folders are not
+   *  read for that card (GET /v1/other-apps). Absent on an older daemon. */
+  other_apps_off?: string[]
   update_checks: boolean
   plan_kind: '' | 'flat' | 'metered'
   plan_label: string
@@ -3386,6 +3454,8 @@ export const api = {
   clearAdminKey: () => post<AdminState>('/v1/admin', {}, 'DELETE'),
   /** How many people committed to the listed repositories in 30 days (counts only). */
   teamSignal: () => get<TeamSignal>('/v1/team-signal'),
+  otherApps: () => get<OtherAppsView>('/v1/other-apps'),
+  codexHistory: (id: string) => get<{ id: string; items: OtherAppsHistoryItem[] }>(`/v1/other-apps/codex-history/${encodeURIComponent(id)}`),
   windowStop: () => get<WindowStop>('/v1/window-stop'),
   keepAwake: () => get<KeepAwakeStatus>('/v1/keepawake'),
   gemini: () => get<GeminiStatus>('/v1/gemini'),
