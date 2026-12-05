@@ -14,7 +14,8 @@
 //     the marker the agent wrote into its own transcript, says so. Nothing is
 //     inferred from a folder name.
 //   - Never a secret. Each tool's file is decoded into the few fields named
-//     here (session ids, worktree paths, an originator); everything else in it
+//     here (session ids, worktree paths, an originator, project names and
+//     folders); everything else in it
 //     — settings, environment values, cookies — is skipped by the decoder and
 //     never held, logged or returned.
 //   - What could not be read is counted and named on its source, never
@@ -108,6 +109,12 @@ type Env struct {
 	// not available, and then a Codex, OpenCode, Cursor or Hermes session not
 	// ended counts as running while its agent wrote in the last ten minutes.
 	Procs *Procs
+	// Root is the folder a project at dir would have (its repository's root,
+	// as Add a project lists it); nil keeps dir. Known reports a folder
+	// Caprock has a project for, listed or removed; nil knows none. Both
+	// serve the projects offer (projects.go).
+	Root  func(dir string) string
+	Known func(root string) bool
 }
 
 // Report is the answer of GET /v1/other-apps.
@@ -124,7 +131,13 @@ type Report struct {
 	// History is Codex's threads whose transcript files are gone: readable
 	// from Codex's own history store, never continued.
 	History []HistoryThread `json:"history"`
-	At      int64           `json:"at"`
+	// Projects is what Orca and the Codex app list as projects that Caprock
+	// has no project for: offered, never added without the person's click.
+	Projects []ProjectOffer `json:"projects"`
+	// Home is the home folder the scan looked in, so a client can show a
+	// project's folder as ~/….
+	Home string `json:"home,omitempty"`
+	At   int64  `json:"at"`
 	// Names is each session another app names, for the daemon to carry
 	// into Caprock (store.CarryOtherAppNames); not part of the answer.
 	Names []NameCarry `json:"-"`
@@ -281,9 +294,11 @@ func Scan(env Env) Report {
 	// Orca: the sessions its tabs name and the worktrees it created.
 	o := srcs[Orca]
 	o.Installed = anyExists(orcaDirs(env)) || exists(env.Applications, "Orca.app")
+	var orcaRepos []orcaRepo
 	if o.Installed && !o.Off {
 		st := readOrca(env)
 		o.Problems = st.problems
+		orcaRepos = st.repos
 		missing, gone := 0, 0
 		for id := range st.sessions {
 			i, ok := byID[id]
@@ -381,6 +396,17 @@ func Scan(env Env) Report {
 			history = history[:HistoryMax]
 		}
 	}
+	// The Codex app's projects: its table, in ~/.codex beside the threads, so
+	// both switches must be on.
+	var codexProjects []codexProject
+	if x := srcs[Codex]; !x.Off && !xa.Off && x.Installed {
+		var problems []string
+		codexProjects, problems = readCodexProjects(env)
+		xa.Problems = append(xa.Problems, problems...)
+		if len(codexProjects) > 0 {
+			xa.Installed = true
+		}
+	}
 
 	// The Claude and Codex apps: the marker their agent wrote at the top of
 	// its own transcript (Claude Code's entrypoint, Codex's originator).
@@ -438,7 +464,7 @@ func Scan(env Env) Report {
 		}
 	}
 
-	rep := Report{At: now.UnixMilli()}
+	rep := Report{At: now.UnixMilli(), Home: env.Home}
 	for _, id := range Order {
 		rep.Sources = append(rep.Sources, *srcs[id])
 	}
@@ -453,6 +479,10 @@ func Scan(env Env) Report {
 	rep.History = history
 	if rep.History == nil {
 		rep.History = []HistoryThread{}
+	}
+	rep.Projects = offers(env, orcaRepos, codexProjects)
+	if rep.Projects == nil {
+		rep.Projects = []ProjectOffer{}
 	}
 	for i, m := range metas {
 		if m.name != "" {

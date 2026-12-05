@@ -18,12 +18,17 @@
  *    list whenever wanted (#/settings/other-apps), with a switch per tool
  *    whose folder Caprock reads for it.
  *
+ * Both offer the projects Orca and the Codex app list (ProjectsOffer), added
+ * only on a click and through Add a project's own call.
+ *
  * Continue is the session page's own (ContinueSession): a session still
  * running in the other app is said to be so first, and continuing it opens
  * a copy beside it, never a second writer on the same conversation.
  */
 import { useState } from 'react'
-import { api, errText, isPairedDevice, type OtherAppsHistoryItem, type OtherAppsSession, type OtherAppsSource, type OtherAppsView, type Settings } from '@/lib/api'
+import { api, errText, isPairedDevice, type OtherAppsHistoryItem, type OtherAppsProject, type OtherAppsSession, type OtherAppsSource, type OtherAppsView, type Settings } from '@/lib/api'
+import { folderName, projectsApi } from '@/lib/projects'
+import { tildePath } from '@/lib/projectSearch'
 import { navigate } from '@/lib/router'
 import { useApi } from '@/lib/useApi'
 import { fmtAgo } from '@/lib/format'
@@ -277,6 +282,107 @@ function CodexHistory({ view }: { view: OtherAppsView }) {
   )
 }
 
+/** "Add 4 projects from Orca", "Add 1 project from Orca and the Codex app". */
+export function offerWords(list: OtherAppsProject[]): string {
+  const apps = [...new Set(list.map((p) => p.source_name))].map((a) => (a.endsWith(' app') ? `the ${a}` : a))
+  return `Add ${n(list.length)} ${list.length === 1 ? 'project' : 'projects'} from ${listWords(apps)}`
+}
+
+/**
+ * Adds the offered projects the ordinary way (POST /v1/projects, as Add a
+ * project does), then gives each the other app's name when it differs from
+ * the folder's, and the pin Orca gave it. Nothing else is carried: no setup
+ * command, no environment. Returns how many were added and why any failed.
+ */
+export async function addOfferedProjects(list: OtherAppsProject[]): Promise<{ added: number; paths: string[]; failed: string[] }> {
+  let added = 0
+  const paths: string[] = []
+  const failed: string[] = []
+  for (const p of list) {
+    try {
+      const res = await projectsApi.add(p.repos && p.repos.length > 1 ? { repos: p.repos, name: p.name } : { path: p.path })
+      if (!('project' in res)) continue
+      const patch: { name?: string; pinned?: boolean } = {}
+      if (!p.repos && p.name && p.name !== folderName(res.project.root) && p.name !== res.project.name) patch.name = p.name
+      if (p.pinned && !res.project.pinned) patch.pinned = true
+      added++
+      paths.push(p.path)
+      if (Object.keys(patch).length) await projectsApi.patch(res.project.id, patch)
+    } catch (e) {
+      failed.push(`${p.name}: ${errText(e)}`)
+    }
+  }
+  return { added, paths, failed }
+}
+
+/**
+ * The offer to carry the other apps' projects over: each listed with its
+ * folder, a box to leave one out, and one button. Nothing is added before
+ * the click; a project Caprock has, or had and was removed, is never in it.
+ */
+export function ProjectsOffer({ view, onAdded }: { view: OtherAppsView; onAdded?: () => void }) {
+  const [skip, setSkip] = useState<Set<string>>(() => new Set())
+  const [gone, setGone] = useState<Set<string>>(() => new Set())
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ added: number; failed: string[] } | null>(null)
+  const list = (view.projects ?? []).filter((p) => !gone.has(p.path))
+  if (list.length === 0 && !note) return null
+  const picked = list.filter((p) => !skip.has(p.path))
+  return (
+    <div className="grid gap-1" data-other-projects>
+      {list.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[12px] font-medium text-fg">Projects in other apps</h4>
+            <BannerButton
+              disabled={busy || picked.length === 0}
+              onClick={async () => {
+                setBusy(true)
+                const r = await addOfferedProjects(picked)
+                setBusy(false)
+                setNote(r)
+                setGone((g) => new Set([...g, ...r.paths]))
+                if (r.added) onAdded?.()
+              }}
+            >
+              {busy ? 'Adding…' : offerWords(picked.length ? picked : list)}
+            </BannerButton>
+          </div>
+          <ul aria-label="Projects to add" className="grid">
+            {list.map((p) => (
+              <li key={p.path} className="flex min-w-0 items-baseline gap-2 border-t border-border py-1.5 text-[12px] first:border-t-0" data-other-project={p.name}>
+                <input
+                  type="checkbox"
+                  aria-label={`Add ${p.name}`}
+                  checked={!skip.has(p.path)}
+                  disabled={busy}
+                  onChange={(e) => setSkip((s) => { const x = new Set(s); if (e.target.checked) x.delete(p.path); else x.add(p.path); return x })}
+                  className="shrink-0 translate-y-[1px] accent-[var(--color-accent)]"
+                />
+                {p.pinned && <span className="shrink-0 text-[11px] text-accent" title={`Pinned in ${p.source_name}`} aria-label={`Pinned in ${p.source_name}`}>★</span>}
+                <span className="shrink-0 text-fg">{p.name}</span>
+                <span className="mono min-w-0 flex-1 truncate text-[11px] text-fg-muted" title={(p.repos ?? [p.path]).join('\n')}>
+                  {p.repos && p.repos.length > 1 ? `${n(p.repos.length)} folders: ${p.repos.map(base).join(', ')}` : tildePath(p.path, view.home)}
+                </span>
+                <span className="shrink-0 text-[11px] text-fg-faint">{p.source_name}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11px] leading-relaxed text-fg-faint" data-keep>
+            Only names and folders: no setup command, script or environment is carried. A project you remove in Caprock later is not offered again.
+          </p>
+        </>
+      )}
+      {note && (
+        <p role="status" className={`text-[11px] ${note.failed.length ? 'text-warn' : 'text-fg-muted'}`} data-keep>
+          {note.added > 0 && `${n(note.added)} ${note.added === 1 ? 'project' : 'projects'} added.`}
+          {note.failed.length > 0 && ` Not added: ${note.failed.join('; ')}.`}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** The recent sessions and what could not be brought over. */
 export function OtherAppsList({ view, onContinue, heading }: { view: OtherAppsView; onContinue?: () => void; heading?: string }) {
   const notes = caveats(view)
@@ -304,12 +410,13 @@ export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
   const due = usePromptDue('other-apps-done', Date.now())
   const ask = hydrated && due && !narrow && !busy && !isPairedDevice()
   const v = useApi(() => (ask ? api.otherApps() : Promise.resolve(null)), [ask], { live: false })
-  const found = !!v.data && (v.data.sessions > 0 || detectOnlyNames(v.data).length > 0)
+  const offered = v.data?.projects?.length ?? 0
+  const found = !!v.data && (v.data.sessions > 0 || offered > 0 || detectOnlyNames(v.data).length > 0)
   const mine = useNudgeSlot('other-apps', ask && found)
   if (!mine || !v.data) return null
   const view = v.data
   const done = () => markAnswered('other-apps-done', Date.now())
-  if (view.sessions === 0) {
+  if (view.sessions === 0 && offered === 0) {
     // Only tools whose chats are not imported: say so, promise nothing.
     return (
       <Banner
@@ -335,8 +442,12 @@ export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
       art="window"
       role="region"
       label="Sessions from other apps"
-      title={<>{foundWords(view)}<Fig>{n(view.sessions)}</Fig>{areHere(view.sessions)}</>}
-      line="Caprock reads your agents’ own files, so nothing was copied or moved. Pick one up where you left it:"
+      title={view.sessions > 0
+        ? <>{foundWords(view)}<Fig>{n(view.sessions)}</Fig>{areHere(view.sessions)}</>
+        : <>{offerWords(view.projects ?? [])}?</>}
+      line={view.sessions > 0
+        ? 'Caprock reads your agents’ own files, so nothing was copied or moved. Pick one up where you left it:'
+        : 'Your projects there, as Caprock projects: nothing is added until you say so.'}
       foot={<span>{n(view.recent_7d)} from the last 7 days. Read only: Caprock writes nothing into another app’s folder.</span>}
       actions={<>
         <OpenInOrcaButton view={view} onDone={done} />
@@ -345,8 +456,9 @@ export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
         <BannerDismiss icon onClick={done} aria-label="Close, got it" title="Got it" />
       </>}
     >
-      <div className="max-h-[40vh] overflow-y-auto px-4 pb-3">
-        <OtherAppsList view={view} onContinue={done} />
+      <div className="grid max-h-[40vh] gap-3 overflow-y-auto px-4 pb-3">
+        <ProjectsOffer view={view} />
+        <OtherAppsList view={view} onContinue={done} heading={offered > 0 && view.recent.length > 0 ? 'Recent sessions' : undefined} />
       </div>
     </Banner>
   )
@@ -376,7 +488,7 @@ export function OtherAppsSetting() {
   return (
     <Section id={OTHER_APPS_SECTION} title="Sessions from other apps">
       <p className="text-[12px] leading-relaxed text-fg-muted">
-        Sessions you ran in other agent tools — Orca, the Claude and Codex apps, T3 Code, Claude Code, Codex, OpenCode, Cursor — are in Caprock already, because it reads the agents’ own files. The names those apps gave them become their names here while they have none of their own; their pins, archive and Orca’s workspaces show below. Caprock only reads: it writes nothing into another app’s folder, and never reads a token or setting there. Turn a tool off to stop reading its folder.
+        Sessions you ran in other agent tools — Orca, the Claude and Codex apps, T3 Code, Claude Code, Codex, OpenCode, Cursor — are in Caprock already, because it reads the agents’ own files. The names those apps gave them become their names here while they have none of their own; their pins, archive and Orca’s workspaces show below. The projects Orca and the Codex app list can be added as Caprock projects, when you say so. Caprock only reads: it writes nothing into another app’s folder, and never reads a token or setting there. Turn a tool off to stop reading its folder.
       </p>
       {v.error && !view && <p role="alert" className="text-[12px] text-danger">{v.error.message}</p>}
       {view && (
@@ -401,6 +513,7 @@ export function OtherAppsSetting() {
               ))}
             </ul>
           )}
+          <ProjectsOffer view={view} onAdded={() => v.refresh?.()} />
           <OpenInOrca view={view} />
           <OtherAppsList view={view} heading="Recent sessions" />
           <CodexHistory view={view} />
