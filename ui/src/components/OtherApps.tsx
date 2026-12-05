@@ -234,7 +234,10 @@ function CodexHistory({ view }: { view: OtherAppsView }) {
   return (
     <div className="grid gap-1" data-other-history>
       <h4 className="text-[12px] font-medium text-fg">Codex history, read only</h4>
-      <p className="text-[11px] leading-relaxed text-fg-faint">
+      {/* data-keep: Settings hides muted paragraphs when explanations are
+          off; that these threads cannot be continued, and their messages,
+          are content, not explanation. */}
+      <p className="text-[11px] leading-relaxed text-fg-faint" data-keep>
         Codex deleted these threads’ transcript files and keeps their messages only in its own database, so no agent can continue them. Caprock reads them there and changes nothing.
       </p>
       <ul className="grid">
@@ -250,10 +253,10 @@ function CodexHistory({ view }: { view: OtherAppsView }) {
             {openID === h.id && (
               <div className="grid max-h-[40vh] gap-1.5 overflow-y-auto rounded border border-border p-2 text-[12px]" role="log" aria-label={`History of ${h.title || 'the thread'}`}>
                 {error && <p role="alert" className="text-danger">{error}</p>}
-                {!error && items === null && <p className="text-fg-faint">Reading…</p>}
-                {items?.length === 0 && <p className="text-fg-faint">No messages kept.</p>}
+                {!error && items === null && <p className="text-fg-faint" data-keep>Reading…</p>}
+                {items?.length === 0 && <p className="text-fg-faint" data-keep>No messages kept.</p>}
                 {items?.map((it, i) => (
-                  <p key={i} className={`whitespace-pre-wrap ${it.role === 'user' ? 'text-fg' : 'text-fg-muted'}`}>
+                  <p key={i} data-keep className={`whitespace-pre-wrap ${it.role === 'user' ? 'text-fg' : 'text-fg-muted'}`}>
                     <span className="mr-1 text-[10px] uppercase tracking-wide text-fg-faint">{it.role === 'user' ? 'You' : 'Codex'}</span>
                     {it.text}
                   </p>

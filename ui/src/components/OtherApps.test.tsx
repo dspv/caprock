@@ -168,6 +168,11 @@ describe('what was open in Orca', () => {
     await settle()
     expect(hist).toHaveBeenCalledWith('h1')
     expect(container.querySelector('[data-other-history]')!.textContent).toContain('Tidy the heron module')
+    // Settings hides muted paragraphs when explanations are off; the
+    // messages and the cannot-continue line are content and must stay.
+    const kept = [...container.querySelectorAll('[data-other-history] p')]
+    expect(kept.length).toBe(3)
+    expect(kept.every((p) => p.hasAttribute('data-keep'))).toBe(true)
   })
 })
 
