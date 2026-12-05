@@ -1,0 +1,3 @@
+-- callers: store.CarryOtherAppNames
+SELECT name FROM other_app_names WHERE session_id = ?
+    SEARCH other_app_names USING INDEX sqlite_autoindex_other_app_names_1 (session_id=?)
