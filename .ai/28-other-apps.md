@@ -51,9 +51,16 @@ How sure each row is:
   its threads with originator `Codex Desktop` or `codex_work_desktop`. Windows
   path is an assumption.
 - **Claude Code, Codex CLI, OpenCode** — seen, the files Caprock reads already.
-- **T3 Code** — docs only (its repository's `AGENTS.md` names
-  `~/.t3/userdata/state.sqlite`; a third-party guide names the desktop build's
-  `T3 Code (Alpha)` folder). Not installed here.
+- **T3 Code** — from source at commit `78f3c7da6db3` (2026-12-04), not run
+  with a live chat; not installed here. Its store is
+  `<base>/userdata/statev2.sqlite`, base being `$T3CODE_HOME` or `~/.t3`
+  (`apps/server/src/config.ts`; the older `state.sqlite` is its v1 store,
+  migrated from and not read here). It drives Claude Code through the Claude
+  Agent SDK and Codex through `codex app-server`, with `~/.claude` and
+  `~/.codex` as their homes unless its settings give either one of its own
+  (`apps/server/src/provider/Drivers/ClaudeHome.ts`, `CodexHomeLayout.ts`),
+  so its chats are in the agents' own files. The desktop build's
+  `T3 Code (Alpha)` folder is from a third-party guide.
 - **Conductor** — docs only: local chat history in
   `~/Library/Application Support/com.conductor.app`, with its own bundled
   Claude Code and Codex in `bin/`. Not installed here.
@@ -100,10 +107,16 @@ On the same Mac, checked read-only against Caprock's database on 2026-12-05:
   `originator` containing `desktop`. Only sessions active in the last 30 days
   are checked (the head of up to 3,000 new files a scan, each read once per
   daemon run); older ones stay under their agent.
-- **T3 Code and Conductor** are detected, not read. Both keep their own list
-  of chats; whether every chat is also in the agents' own files is not
-  verified, so the card says their chats are not imported yet, and anything
-  those agents saved themselves is counted under the agent.
+- **The Codex app** also counts a thread Codex's own list
+  (`state_<n>.sqlite`, `threads.originator`) marks as the app's, whatever its
+  age.
+- **T3 Code** counts a session its store binds to one of its chats
+  (`orchestration_v2_projection_provider_threads.payload_json`
+  `$.nativeThreadRef.nativeId`, joined to a thread not deleted). Without its
+  v2 store it is detected only, and the card says so.
+- **Conductor** is detected, not read: it is closed source, not installed
+  here, and no public source gives its store's format, so nothing is guessed.
+  Anything its bundled agents saved in their own folders counts under them.
 - **cmux** is detected; it is a terminal, and its sessions are the agents'.
 - Anything else is not attributed: a session started in a terminal is
   Claude Code's or Codex's, not a guess at which app's terminal it was.
@@ -122,8 +135,11 @@ never two writers on one conversation.
   which writes not even a `-shm` file beside another tool's database.
 - No secret is read into memory as a value or kept: each file is decoded into
   the named fields only. Orca's state file also holds environment values and
-  a cookie in its settings; the decoder skips them. Codex's thread list is
-  queried for `id`, `rollout_path` and `originator` only.
+  a cookie in its settings, and each pane's launch environment; the decoder
+  skips them. Codex's thread list is queried for `id`, `rollout_path`,
+  `originator`, `name`, `archived`, `is_pinned`, `cwd`, `title`,
+  `updated_at`; its history store for typed text and the agent's answers
+  only, never tool output; T3 Code's store for the columns named above.
 - Nothing is written into another tool's folder or into `~/.claude`.
 - A switch per tool in Settings → Sessions from other apps
   (`other_apps_off`): Orca, the Claude app, Codex's thread list, the Codex
@@ -132,21 +148,65 @@ never two writers on one conversation.
 - Orca's format changes often: each part of its file is decoded on its own,
   and a part that no longer parses is named on the card, not fatal.
 
-## Not built yet (stage 2)
+## What is carried over
 
-- **Orca's own names, pinned marks and worktree grouping.** Nearly free: the
-  tab titles (`aiVaultTitle.title`) and worktree names (`worktreeMeta.*.
-  displayName`, `displayNameIsPinned`) are in the same file the scan already
-  reads. Showing them needs a place to keep an imported name beside the
-  session's own (`sessions.name` is the user's), so a migration and a
-  contract change: estimated a day with tests.
-- **Codex threads whose files are gone.** Reading them means reading
-  `thread_history_1.sqlite` (`thread_items.item_json`), a second Codex parser
-  next to the rollout one: estimated two to three days, and the format is
-  Codex's internal one.
-- **The Codex app's names, archive and pins.** `threads.name`, `archived`,
-  `is_pinned` in `state_5.sqlite`: the same kind of work as Orca's names.
-- **T3 Code and Conductor stores.** Each needs the tool installed to see its
-  schema first (T3 Code's `state.sqlite` is open source; Conductor's is not),
-  then a reader of the chat list and a match to the agents' sessions by id:
-  estimated two days each once the format is seen.
+| Tool       | Chats | Names | Pins | Archive | Grouping  | Open tabs | Continue        |
+| ---------- | ----- | ----- | ---- | ------- | --------- | --------- | --------------- |
+| Orca       | yes   | yes   | yes  | yes     | workspace | yes       | yes             |
+| Codex app  | yes   | yes   | yes  | yes     | no        | n/a       | yes             |
+| Codex CLI  | yes   | yes   | yes  | yes     | no        | n/a       | gone: read only |
+| T3 Code    | yes   | yes   | yes  | yes     | no        | n/a       | yes             |
+| Claude app | yes   | none  | none | none    | no        | n/a       | yes             |
+| Conductor  | agent | no    | no   | no      | no        | n/a       | as its agent    |
+
+- **Names** become the session's own name in Caprock, once and only while it
+  has none (`other_app_names`, migration 0109): an Orca tab's `customTitle`,
+  else its AI Vault title; a Codex thread's `name`; a T3 Code chat's title.
+  A name the user clears or changes in Caprock is never put back; a rename in
+  the other app follows while Caprock still shows the carried one. The daemon
+  carries them 45 seconds after start and every 15 minutes.
+- **Pins and archive** have no session counterpart in Caprock (a work session
+  is neither pinned nor archived here), so they show where these sessions are
+  listed: the card and Settings → Sessions from other apps, pinned first, an
+  archived session left off the card's recent list and marked in Settings.
+- **Grouping**: Orca's workspaces (`worktreeMeta.displayName`) head the *Open
+  in Orca* list; a session's row names its workspace.
+- **Open tabs**: *Open what was open in Orca* resumes each session Orca's
+  tabs showed, the ordinary way (`POST /v1/spawn` with `resume`), one still
+  running in Orca as a copy beside it. Nothing is typed into any of them, so
+  no turn runs and nothing is spent by opening.
+- **Codex threads whose transcript is gone** are listed in Settings as
+  read-only history and read from Codex's `thread_history_<n>.sqlite`; no
+  agent can continue them, and the list says so.
+- **The Claude app** keeps no names, pins or archive for its Code tab on
+  disk: its `claude-code-sessions/` holds only scheduled tasks and
+  `git-worktrees.json` only worktree paths (seen, 3.1623.4). Nothing to read.
+
+## Not built yet
+
+- **Conductor's store.** Closed source and not installed here; no public
+  source documents its schema. With an installed copy: read its store's
+  schema (`~/Library/Application Support/com.conductor.app`), find where a
+  chat records its agent session id, then attribute and name its chats the
+  way T3 Code's are. Estimated a day once the schema is seen.
+- **T3 Code with a live chat.** Built from its source and migrations only; a
+  run with a live chat would confirm that `nativeThreadRef.nativeId` equals
+  the agents' session ids, and whether its desktop build keeps its store
+  under `~/.t3` or the `T3 Code (Alpha)` folder.
+- **Orca's other hosts.** Only the local profile's tabs are read; Orca's
+  `workspaceSessionsByHostId` (SSH and paired hosts) is not.
+
+## Settings worth carrying (not built)
+
+| From      | What                                          | Estimate    |
+| --------- | --------------------------------------------- | ----------- |
+| Orca      | Repositories and projects as Caprock projects | 1 day       |
+| Orca      | Per-project setup commands (`orca.yaml`)      | 1 to 2 days |
+| Orca      | Pinned and archived workspaces as projects    | half a day  |
+| Codex app | Projects (`projects` table) as projects       | half a day  |
+| Codex     | MCP servers (`config.toml`), names only       | 1 day       |
+| T3 Code   | Projects and their scripts                    | 1 day       |
+| Claude    | MCP servers in `claude_desktop_config.json`   | 1 day       |
+
+Each would read names and commands only, never an environment value or a
+token, and ask before adding anything to Caprock.

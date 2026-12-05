@@ -127,6 +127,50 @@ describe('the first open’s card', () => {
   })
 })
 
+const OPEN: OtherAppsView = {
+  ...VIEW,
+  open: [
+    { session_id: 'o1', title: 'auto', name: 'Lamp tab', group: 'otter', group_id: 'r::/w/otter', open: true, pinned: true, cwd: '/w/otter', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 60_000, running: true, running_in: 'Orca', resume: { ok: true } },
+    { session_id: 'o2', title: 'Kiln', group: 'otter', group_id: 'r::/w/otter', open: true, cwd: '/w/otter', agent: 'codex', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 120_000, running: false, resume: { ok: true } },
+    { session_id: 'o3', title: 'Shelf', group: 'lantern', group_id: 'r::/w/lantern', open: true, archived: true, cwd: '/w/lantern', agent: 'claude', source: 'orca', source_name: 'Orca', last_activity: Date.now() - 3_600_000, running: false, resume: { ok: false, reason: 'gone' } },
+  ],
+  history: [{ id: 'h1', title: 'Old heron work', source: 'codex', source_name: 'Codex', updated_at: Date.now() - 86_400_000 * 30 }],
+}
+
+describe('what was open in Orca', () => {
+  it('opens each tab the ordinary way, a running one as a copy, and types nothing', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(OPEN)
+    const spawn = vi.spyOn(api, 'spawn').mockImplementation(async (req) => ({ session_id: `new-${req.resume}` }) as Awaited<ReturnType<typeof api.spawn>>)
+    hydratePrompts({})
+    render(<OtherAppsStrip />)
+    await settle()
+    fireEvent.click(screen.getByText('Open what was open in Orca (2)'))
+    await settle()
+    expect(spawn).toHaveBeenCalledTimes(2)
+    expect(spawn).toHaveBeenNthCalledWith(1, { cwd: '/w/otter', resume: 'o1', fork: true })
+    expect(spawn).toHaveBeenNthCalledWith(2, { cwd: '/w/otter', resume: 'o2', fork: false })
+    for (const [req] of spawn.mock.calls) expect(req).not.toHaveProperty('prompt')
+    expect(promptAt('other-apps-done')).toBeGreaterThan(0)
+  })
+
+  it('Settings shows them by workspace with their names and marks, and reads a gone Codex thread', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue(OPEN)
+    const hist = vi.spyOn(api, 'codexHistory').mockResolvedValue({ id: 'h1', items: [{ role: 'user', text: 'Tidy the heron module', at: 1 }, { role: 'agent', text: 'Done.', at: 2 }] })
+    const { container } = render(<OtherAppsSetting />)
+    await settle()
+    const groups = [...container.querySelectorAll('[data-other-group]')].map((g) => g.getAttribute('data-other-group'))
+    expect(groups).toEqual(['r::/w/otter', 'r::/w/lantern'])
+    const tab = container.querySelector('[data-other-open] [data-other-session="o1"]')!
+    expect(tab.textContent).toContain('Lamp tab')
+    expect(tab.querySelector('[aria-label="Pinned in Orca"]')).not.toBe(null)
+    expect(container.querySelector('[data-other-open] [data-other-session="o3"]')!.textContent).toContain('archived in Orca')
+    fireEvent.click(screen.getByText('Read'))
+    await settle()
+    expect(hist).toHaveBeenCalledWith('h1')
+    expect(container.querySelector('[data-other-history]')!.textContent).toContain('Tidy the heron module')
+  })
+})
+
 describe('Settings → Sessions from other apps', () => {
   it('lists the tools and turns one off by saving the whole list', async () => {
     vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)

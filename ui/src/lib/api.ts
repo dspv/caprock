@@ -540,14 +540,38 @@ export interface OtherAppsSession {
   last_activity: number
   running: boolean
   running_in?: string
+  /** The app's own name for it, and its marks there. */
+  name?: string
+  pinned?: boolean
+  archived?: boolean
+  /** The Orca workspace it sits in. */
+  group?: string
+  group_id?: string
+  /** An Orca tab shows it. */
+  open?: boolean
   resume?: ResumeInfo
 }
+
+/** A Codex thread whose transcript is gone: readable, never continued. */
+export interface OtherAppsHistoryThread {
+  id: string
+  title: string
+  cwd?: string
+  source: string
+  source_name: string
+  updated_at: number
+}
+
+export interface OtherAppsHistoryItem { role: 'user' | 'agent'; text: string; at: number }
 
 export interface OtherAppsView {
   sessions: number
   recent_7d: number
   sources: OtherAppsSource[]
   recent: OtherAppsSession[]
+  /** What was open in Orca's tabs, workspace by workspace. */
+  open?: OtherAppsSession[]
+  history?: OtherAppsHistoryThread[]
   at: number
 }
 
@@ -3431,6 +3455,7 @@ export const api = {
   /** How many people committed to the listed repositories in 30 days (counts only). */
   teamSignal: () => get<TeamSignal>('/v1/team-signal'),
   otherApps: () => get<OtherAppsView>('/v1/other-apps'),
+  codexHistory: (id: string) => get<{ id: string; items: OtherAppsHistoryItem[] }>(`/v1/other-apps/codex-history/${encodeURIComponent(id)}`),
   windowStop: () => get<WindowStop>('/v1/window-stop'),
   keepAwake: () => get<KeepAwakeStatus>('/v1/keepawake'),
   gemini: () => get<GeminiStatus>('/v1/gemini'),
