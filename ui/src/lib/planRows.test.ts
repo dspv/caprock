@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -91,6 +91,16 @@ describe('what a row says', () => {
     const tie = planRows([sub('claude', 'default', 1, [win('five_hour', 50), win('seven_day', 50)])], { agent: 'claude' }, NOW)[0]!
     expect(tie.tight!.window).toBe('seven_day')
     expect(tighter(undefined, undefined)).toBeUndefined()
+  })
+
+  it('names the window after the percent, so a switch to the weekly one is visible', () => {
+    // 98% of the 5-hour used, 89% of the week: "2% 5h left"; the 5-hour
+    // window reopens and the same tile reads "11% week left", not a bare 11%
+    // that looks like the limit came back (owner, 2026-12-06).
+    const five = { window: 'five_hour', left: 2 } as const
+    const week = { window: 'seven_day', left: 11 } as const
+    expect(leftWords(tighter({ ...five, resetsAt: 0, reopened: false }, { ...week, resetsAt: 0, reopened: false })!)).toBe('5h left')
+    expect(leftWords(tighter({ ...five, resetsAt: 0, reopened: true }, { ...week, resetsAt: 0, reopened: false })!)).toBe('week left')
   })
 
   it('is calm above 40% left, amber at 40% or less, red under 15%', () => {

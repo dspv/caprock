@@ -3001,17 +3001,34 @@ type RateLimitSnapshot struct {
 // row at most this often per window (the latest-state row is always upserted).
 const rateLimitHistoryMinIntervalMs = 30_000
 
+// sameWindowSec: two readings whose resets_at are closer than this are the
+// same window (see RecordRateLimit).
+const sameWindowSec = 3600
+
 // RecordRateLimit upserts the latest state for a window and, throttled, appends a
 // history row for the "at current pace" slope. The latest row is always current;
 // history rows are sampled (≥30s apart) to avoid write amplification.
+//
+// The latest row never goes backwards. Every Claude Code process on one
+// subscription reports the figure from its own last API response, so an idle
+// session redrawing its status line sends an older, lower percent: taken as
+// is, "left" rose with no reset. Two readings are one window when their
+// resets_at are under an hour apart (processes may round it differently; a
+// new window moves it by five hours or a week): there the used percent only
+// grows and the later reset is kept. A reading from an earlier window never
+// replaces a later one; a later window replaces it whatever its percent.
 func RecordRateLimit(ctx context.Context, q Querier, s RateLimitSnapshot, sessionID string) error {
 	if _, err := q.ExecContext(ctx, `
 		INSERT INTO rate_limit_latest(window, ts, session_id, used_percentage, resets_at)
 		VALUES(?, ?, ?, ?, ?)
 		ON CONFLICT(window) DO UPDATE SET
 			ts = excluded.ts, session_id = excluded.session_id,
-			used_percentage = excluded.used_percentage, resets_at = excluded.resets_at`,
-		s.Window, s.Ts, sessionID, s.UsedPercentage, s.ResetsAt); err != nil {
+			used_percentage = CASE WHEN ABS(excluded.resets_at - rate_limit_latest.resets_at) < ?
+				THEN MAX(rate_limit_latest.used_percentage, excluded.used_percentage)
+				ELSE excluded.used_percentage END,
+			resets_at = MAX(rate_limit_latest.resets_at, excluded.resets_at)
+		WHERE excluded.resets_at > rate_limit_latest.resets_at - ?`,
+		s.Window, s.Ts, sessionID, s.UsedPercentage, s.ResetsAt, sameWindowSec, sameWindowSec); err != nil {
 		return err
 	}
 	// History insert, throttled: only when the newest history row for this window

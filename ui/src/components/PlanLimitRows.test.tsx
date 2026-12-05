@@ -155,8 +155,9 @@ describe('Plan limits: the others, small tiles', () => {
     expect(items.map((i) => i.getAttribute('data-plan-row'))).toEqual(['claude:zen', 'codex:default'])
     expect(items.map((i) => i.querySelector('[data-plan-left]')!.textContent)).toEqual(['34%', '55%'])
     expect(items.every((i) => i.querySelector('[data-plan-bar]'))).toBe(true)
-    // "34% left", and the same pace line as the big block, in small type.
-    expect(items[0]!.textContent).toContain('34% left')
+    // "34% 5h left" (the window named, owner 2026-12-06), and the same pace
+    // line as the big block, in small type.
+    expect(items[0]!.textContent).toContain('34% 5h left')
     expect(items.every((i) => i.querySelector('[data-plan-tile-pace]')?.textContent)).toBe(true)
     expect(items[1]!.title).toContain('7 days: 45 sessions')
     expect(items[1]!.title).toContain('45% used')
@@ -201,7 +202,7 @@ describe('Plan limits folded', () => {
   it('is the name line with N% left and the reset, one thin bar', () => {
     show({ open: false, plan: PLAN })
     expect(section()).toHaveAttribute('data-plan-open', 'false')
-    expect(own().querySelector('[data-plan-line]')!.textContent).toBe(`●Claude CodeUltra62%left· ${fiveReset}`)
+    expect(own().querySelector('[data-plan-line]')!.textContent).toBe(`●Claude CodeUltra62%5h left· ${fiveReset}`)
     expect(own().querySelector<HTMLElement>('[data-plan-left]')!.title).toBe('38% used')
     expect(own().querySelector<HTMLElement>(':scope > [data-plan-bar]')).not.toBeNull()
     expect(own().querySelector('[data-plan-big]')).toBeNull()

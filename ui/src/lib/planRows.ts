@@ -150,6 +150,16 @@ const LIMIT: Record<RowWindow['window'], string> = { five_hour: '5-hour limit', 
 /** A window's short name on its line: "5-hour", "Week". */
 export const WINDOW_NAME: Record<RowWindow['window'], string> = { five_hour: '5-hour', seven_day: 'Week' }
 
+/**
+ * "5h left" / "week left": the words after a bare percent. A tile shows the
+ * tighter window, so when the 5-hour one reopens the figure moves to the
+ * weekly one; unnamed, 2% left turned into 11% left with no visible reason
+ * (owner, 2026-12-06).
+ */
+export function leftWords(w: Pick<RowWindow, 'window'>): string {
+  return `${w.window === 'five_hour' ? '5h' : 'week'} left`
+}
+
 /** "of the weekly limit left": what the big percent is. */
 export function leftCaption(w: RowWindow): string {
   return `of the ${LIMIT[w.window]} left`
