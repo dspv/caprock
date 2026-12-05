@@ -182,7 +182,15 @@ func readOrcaTabs(ws orcaWorkspace, wts map[string]orcaWorktree, st *orcaState) 
 	for k := range ws.TabsByWorktree {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	// Pinned workspaces first, as Orca's sidebar shows them; then by id so
+	// the order is the same at every scan.
+	sort.Slice(keys, func(i, j int) bool {
+		pi, pj := wts[keys[i]].IsPinned, wts[keys[j]].IsPinned
+		if pi != pj {
+			return pi
+		}
+		return keys[i] < keys[j]
+	})
 	n := 0
 	for _, key := range keys {
 		for _, t := range ws.TabsByWorktree[key] {

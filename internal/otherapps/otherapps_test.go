@@ -233,13 +233,14 @@ func TestScanAttributesOnlyWhatTheToolsProve(t *testing.T) {
 		t.Fatalf("t3 chat = %+v", s)
 	}
 
-	// What was open in Orca, workspace by workspace in Orca's order, pinned
-	// tabs first; the archived workspace's tab is there and says so.
-	if got := strings.Join(ids(r.Open), " "); got != "oc-1 orca-live-1 orca-tab-1" {
+	// What was open in Orca, workspace by workspace (pinned workspaces
+	// first), pinned tabs first in each; the archived workspace's tab is
+	// there and says so.
+	if got := strings.Join(ids(r.Open), " "); got != "orca-live-1 orca-tab-1 oc-1" {
 		t.Fatalf("open = %s", got)
 	}
-	if !r.Open[0].Archived || r.Open[0].Group != "lantern" || r.Open[0].Name != "Shelved" {
-		t.Fatalf("open[0] = %+v", r.Open[0])
+	if l := r.Open[2]; !l.Archived || l.Group != "lantern" || l.Name != "Shelved" {
+		t.Fatalf("open[2] = %+v", l)
 	}
 
 	// Codex's threads whose files are gone, newest first; not the archived.
