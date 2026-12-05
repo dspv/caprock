@@ -87,7 +87,7 @@ describe('goKind and menuName', () => {
 
 describe('choiceNote', () => {
   it('says what is left, or why there is no figure', () => {
-    expect(choiceNote(ZEN, NOW_S)).toBe('62% left')
+    expect(choiceNote(ZEN, NOW_S)).toMatch(/^62% (5h|week) left$/)
     expect(choiceNote(OWN, NOW_S)).toBe('')
     expect(choiceNote(sub('claude', 'x', 'X', { signed_in: false }), NOW_S)).toBe('not signed in')
     expect(choiceNote(sub('claude', 'deepseek', 'DeepSeek', { provider: 'deepseek' } as Partial<Subscription>), NOW_S)).toBe('API key')

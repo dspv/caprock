@@ -135,12 +135,12 @@ export function menuName(s: Pick<Subscription, 'agent' | 'label' | 'default'>): 
   return s.label
 }
 
-/** A menu entry's muted right side: "62% left", "not signed in", "API key", or nothing known. */
+/** A menu entry's muted right side: "62% 5h left", "not signed in", "API key", or nothing known. */
 export function choiceNote(s: Subscription, nowSec = Date.now() / 1000): string {
   if (s.provider) return 'API key'
   if (!s.signed_in) return 'not signed in'
   const f = fullest(s, nowSec)
-  return f ? `${leftPct(f)}% left` : ''
+  return f ? `${leftPct(f)}% ${f.window === 'five_hour' ? '5h' : 'week'} left` : ''
 }
 
 /**

@@ -206,7 +206,7 @@ describe('the agent cockpit', () => {
     expect(plan()).toHaveAttribute('data-plan-open', 'false')
     expect(within(plan()).getByRole('button', { name: 'Plan limits' })).toHaveAttribute('aria-expanded', 'false')
     expect(plan().querySelector('[data-plan-big]')).toBeNull()
-    expect(plan().querySelector('[data-plan-line]')).toHaveTextContent(/59%left/)
+    expect(plan().querySelector('[data-plan-line]')).toHaveTextContent(/59%(5h|week) left/)
     expect(plan().querySelector('[data-plan-button]')).not.toBeNull()
     expect(ownLayout('s1')?.looks.plan).toBe('compact')
     expect(getLooks().plan).toBe('full') // the global layout is untouched
@@ -283,7 +283,7 @@ describe('the agent cockpit', () => {
       fireEvent.click(button)
       const menu = screen.getByRole('menu', { name: 'Move this conversation' })
       const items = within(menu).getAllByRole('menuitemradio')
-      expect(items.map((i) => i.textContent)).toEqual(['Dspvnow✓', 'Zen62% left', 'Codex'])
+      expect(items.map((i) => i.textContent)).toEqual(['Dspvnow✓', expect.stringMatching(/^Zen62% (5h|week) left$/), 'Codex'])
       expect(items.map((i) => i.getAttribute('data-go'))).toEqual(['current', 'move', 'relay'])
       expect(items[0]).toHaveAttribute('aria-checked', 'true')
       // Each entry leads with its agent's icon.

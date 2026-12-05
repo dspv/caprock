@@ -35,7 +35,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedWords, windowTone, windowWords, paceTitle,
+  WINDOW_NAME, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -136,7 +136,7 @@ function OwnFolded({ r, now }: { r: PlanRow; now: number }) {
         ? (
           <>
             <span data-plan-left title={usedWords(w)} className={`num font-semibold ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span>
-            <span className="text-fg-muted">left</span>
+            <span data-plan-left-words className="text-fg-muted">{leftWords(w)}</span>
             {at && <span data-plan-reset className="num text-[11px] text-fg-faint @max-[270px]:hidden">· {at}</span>}
           </>
         )
@@ -191,7 +191,7 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
         <SubDot sub={sub} />
         <span className="min-w-0 flex-1 truncate text-left">{r.name}</span>
         {w
-          ? <span title={usedWords(w)} className="shrink-0 whitespace-nowrap"><span data-plan-left className={`num font-medium ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span> <span className="text-fg-faint">left</span></span>
+          ? <span title={usedWords(w)} className="shrink-0 whitespace-nowrap"><span data-plan-left className={`num font-medium ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span> <span data-plan-left-words className="text-fg-faint">{leftWords(w)}</span></span>
           : <span data-plan-left className="shrink-0 text-fg-faint">—</span>}
       </span>
       <ThinBar w={w} nowSec={nowSec} />

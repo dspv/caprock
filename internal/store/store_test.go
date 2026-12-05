@@ -1141,6 +1141,43 @@ func TestWhereWeLeftOffHandsBackTheLastSubstantialTurn(t *testing.T) {
 	}
 }
 
+// Several Claude Code processes on one subscription each report their own
+// last figure; an idle one's older, lower percent must not make "left" rise
+// with no reset, and a reading from a past window must not replace the
+// current one (owner, 2026-12-06: 2% left turned into 11%).
+func TestRateLimitLatestNeverGoesBackwards(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	const reset = int64(1_900_000_000)
+	rec := func(ts int64, pct float64, resets int64) {
+		t.Helper()
+		if err := RecordRateLimit(ctx, s.db, RateLimitSnapshot{Window: "sub:b:five_hour", Ts: ts, UsedPercentage: pct, ResetsAt: resets}, "s1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(pct float64, resets int64) {
+		t.Helper()
+		got, ok, err := LatestRateLimit(ctx, s.db, "sub:b:five_hour")
+		if err != nil || !ok {
+			t.Fatalf("no latest reading: %v", err)
+		}
+		if got.UsedPercentage != pct || got.ResetsAt != resets {
+			t.Fatalf("latest = %v%% resets %d, want %v%% resets %d", got.UsedPercentage, got.ResetsAt, pct, resets)
+		}
+	}
+	rec(1_000, 98, reset)
+	rec(2_000, 89, reset) // an idle session's older figure, same window
+	want(98, reset)
+	rec(3_000, 90, reset+20) // same window, the reset rounded differently
+	want(98, reset+20)
+	rec(4_000, 99, reset-10) // higher figure, reset a few seconds off
+	want(99, reset+20)
+	rec(5_000, 100, reset-5*3600) // a reading from the window before
+	want(99, reset+20)
+	rec(6_000, 3, reset+5*3600) // the next window: a low figure is right
+	want(3, reset+5*3600)
+}
+
 // strconvQuote is json-safe quoting for the fixtures above.
 func strconvQuote(s string) string {
 	b, _ := json.Marshal(s)
