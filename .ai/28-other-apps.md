@@ -131,10 +131,17 @@ never two writers on one conversation.
 
 That copy is Claude Code's only. Caprock continues a Codex, OpenCode or
 Cursor session once it has ended, because those agents' forks copy the whole
-history with its cost, which Caprock would count twice (`resume.go`). So a
-Codex app session not ended yet is not offered a copy; its row says so in
-words (*Not ended in the Codex app yet … continue it here once it has ended
-there*), and no row shows a refusal without its reason.
+history with its cost, which Caprock would count twice (`resume.go`).
+
+Such a session read from the agent's files has no process Caprock can ask, so
+its status only turns *ended* after 24 hours of silence (`MarkEndedSessions`,
+the daemon's `EndAfter`). Waiting for that would refuse every Codex row from
+the last day on a new user's first run, though nobody runs them. So an
+imported one (not started by Caprock) silent for 10 minutes counts as at rest
+and can be continued (`atRest` in `resume.go`), the same 10 minutes the card
+uses for "still running". Only one written in the last 10 minutes waits; its
+row says so in words (*Not ended in the Codex app yet … continue it here
+once it has ended there*), and no row shows a refusal without its reason.
 
 ## Limits kept
 

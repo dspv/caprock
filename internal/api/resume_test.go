@@ -64,7 +64,12 @@ func TestResumeInfoFollowsTheDiskNotTheOwner(t *testing.T) {
 	add("orphan", store.SessionPatch{Cwd: cwd, TranscriptPath: filepath.Join(proj, "orphan.jsonl")}, false, true)
 	add("cx", store.SessionPatch{Cwd: cwd, Agent: "codex"}, true, false)
 	// Codex still writing: two processes on one rollout would interleave.
-	add("cx-live", store.SessionPatch{Cwd: cwd, Agent: "codex"}, false, false)
+	add("cx-live", store.SessionPatch{Cwd: cwd, Agent: "codex", LastEventAt: e.now.Add(-2 * time.Minute).UnixMilli()}, false, false)
+	// Read from Codex's files, no process behind it, silent for hours: not
+	// ended yet by the 24-hour backstop, but nobody is running it.
+	add("cx-quiet", store.SessionPatch{Cwd: cwd, Agent: "codex", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
+	add("oc-quiet", store.SessionPatch{Cwd: cwd, Agent: "opencode", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
+	add("cu-quiet", store.SessionPatch{Cwd: cwd, Agent: "cursor", LastEventAt: e.now.Add(-5 * time.Hour).UnixMilli()}, false, false)
 	// OpenCode, started by Caprock and linked to OpenCode's own id.
 	add("oc-mine", store.SessionPatch{Cwd: cwd, Agent: "opencode"}, true, true)
 	if _, err := store.SetNativeID(ctx, db, "oc-mine", "ses_abc"); err != nil {
@@ -121,6 +126,16 @@ func TestResumeInfoFollowsTheDiskNotTheOwner(t *testing.T) {
 	}
 	if r := detail("cx-live").Resume; r == nil || r.OK || !strings.Contains(r.Reason, "still running") {
 		t.Fatalf("live codex: %+v", r)
+	}
+	for _, id := range []string{"cx-quiet", "oc-quiet"} {
+		if r := detail(id).Resume; r == nil || !r.OK {
+			t.Fatalf("%s, imported and quiet for hours: %+v", id, r)
+		}
+	}
+	// Cursor's quiet chat is past the running check too; what stops it here
+	// is its own (an editor chat lives in Cursor), said in words.
+	if r := detail("cu-quiet").Resume; r == nil || strings.Contains(r.Reason, "still running") || r.Reason == "" {
+		t.Fatalf("cursor, imported and quiet: %+v", r)
 	}
 	// The agent's resume flag takes the agent's id, not Caprock's.
 	if r := detail("oc-mine").Resume; r == nil || !r.OK || !strings.HasSuffix(r.Command, "&& opencode --session ses_abc") {

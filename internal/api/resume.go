@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/chatimport"
@@ -167,6 +168,31 @@ func (s *Server) resumeState(sess store.Session) *ResumeInfo {
 	return info
 }
 
+// quietFor is how long an imported session has to be silent to count as at
+// rest: the same ten minutes Sessions from other apps uses for "still running
+// where it was started" (otherapps.liveWindow).
+const quietFor = 10 * time.Minute
+
+// atRest reports whether a session Caprock only read from another tool's files
+// is, as far as anything can tell, not running. Such a session has no process
+// Caprock can ask (store.ownsItsProcess), so its status stays "not ended"
+// until the 24-hour backstop (MarkEndedSessions) even when nobody has touched
+// it for hours: a new user's Codex thread from this morning would wait until
+// tomorrow. Silence is the only evidence there is, so ten minutes of it lets
+// it be continued. A session Caprock started has a pid and is judged by it.
+func atRest(sess store.Session, agent string, now int64) bool {
+	if sess.Owned {
+		return false
+	}
+	switch agent {
+	case "codex", "opencode", "cursor", "hermes":
+	default:
+		return false
+	}
+	last := max(sess.LastEventAt, sess.WorkedAt)
+	return last > 0 && now-last >= quietFor.Milliseconds()
+}
+
 // stillRunningReason is resumeOther's answer for a session that has not
 // ended; Sessions from other apps recognises it to say it in the other app's
 // words.
@@ -211,7 +237,7 @@ func (s *Server) resumeOther(sess store.Session, agent string) *ResumeInfo {
 			return info
 		}
 	}
-	if sess.Status != store.StatusEnded {
+	if sess.Status != store.StatusEnded && !atRest(sess, agent, s.d.Now().UnixMilli()) {
 		// Two processes on one thread would append to one rollout between
 		// them; Claude Code's answer is a fork, and the forks these two CLIs
 		// make copy the history with its cost, which Caprock would count
