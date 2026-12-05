@@ -42,12 +42,12 @@ const n = (v: number) => v.toLocaleString('en-US')
  * there, so nobody reads "found" as "its chats are here".
  */
 export function foundNames(v: OtherAppsView): string[] {
-  return v.sources.filter((s) => !s.off && s.imported && s.sessions > 0).map((s) => s.name)
+  return (v.sources ?? []).filter((s) => !s.off && s.imported && s.sessions > 0).map((s) => s.name)
 }
 
 /** Tools found here whose own chats Caprock does not import yet. */
 export function detectOnlyNames(v: OtherAppsView): string[] {
-  return v.sources.filter((s) => s.installed && !s.off && !s.imported).map((s) => s.name)
+  return (v.sources ?? []).filter((s) => s.installed && !s.off && !s.imported).map((s) => s.name)
 }
 
 /** The headline when only detect-only tools were found: it promises nothing. */
