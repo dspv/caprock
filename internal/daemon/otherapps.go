@@ -3,7 +3,9 @@ package daemon
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +67,7 @@ func (d *Daemon) sessionsFromOtherApps(ctx context.Context) (otherapps.Report, e
 	}
 	env := d.otherAppsEnv()
 	env.Procs = d.agentProcsNow(ctx)
+	env.Root, env.Known = projectFolders(ctx, d.store.DB())
 	env.Rows = make([]otherapps.Row, 0, len(rows))
 	for _, r := range rows {
 		env.Rows = append(env.Rows, otherapps.Row(r))
@@ -72,6 +75,62 @@ func (d *Daemon) sessionsFromOtherApps(ctx context.Context) (otherapps.Report, e
 	otherAppsMu.Lock()
 	defer otherAppsMu.Unlock()
 	return otherapps.Scan(env), nil
+}
+
+// projectFolders answers the projects offer's two questions: the folder a
+// project at dir would have (its repository's root, as projects.Service.Add
+// lists it), and whether Caprock has a project there already, listed or
+// removed, as its folder or as a member repository. A removed one counts, so
+// the offer never brings back what the person took off the list. If the
+// projects cannot be read, every folder is taken as known: nothing is offered
+// rather than something Caprock may have.
+func projectFolders(ctx context.Context, db store.Querier) (func(string) string, func(string) bool) {
+	root := func(dir string) string {
+		if r := store.ResolveRepoRoot(dir); r != "" {
+			return filepath.FromSlash(r)
+		}
+		return dir
+	}
+	ps, err := store.ListProjects(ctx, db, true)
+	if err != nil {
+		return root, func(string) bool { return true }
+	}
+	members, err := store.ProjectRepos(ctx, db)
+	if err != nil {
+		return root, func(string) bool { return true }
+	}
+	known := map[string]bool{}
+	add := func(p string) {
+		known[folderKey(p)] = true
+		if real, err := filepath.EvalSymlinks(filepath.FromSlash(p)); err == nil {
+			known[folderKey(real)] = true
+		}
+	}
+	for _, p := range ps {
+		add(p.Root)
+	}
+	for _, list := range members {
+		for _, m := range list {
+			add(m)
+		}
+	}
+	return root, func(dir string) bool {
+		if known[folderKey(dir)] {
+			return true
+		}
+		real, err := filepath.EvalSymlinks(dir)
+		return err == nil && known[folderKey(real)]
+	}
+}
+
+// folderKey is a folder as store.NormalizeDir keeps it, case folded where the
+// file system ignores case.
+func folderKey(p string) string {
+	k := store.NormalizeDir(p)
+	if runtime.GOOS == "windows" {
+		k = strings.ToLower(k)
+	}
+	return k
 }
 
 // codexHistory is one gone Codex thread's messages, read-only.

@@ -227,6 +227,47 @@ What the check sees, by host:
   disk: its `claude-code-sessions/` holds only scheduled tasks and
   `git-worktrees.json` only worktree paths (seen, 3.1623.4). Nothing to read.
 
+## Projects
+
+Someone who comes from Orca or the Codex app finds their projects offered on
+the first-run card and in Settings → Sessions from other apps: *Add 4
+projects from Orca*, each listed with its folder and a box to leave it out.
+Nothing is added before the click (`internal/otherapps/projects.go`,
+`ProjectsOffer` in `components/OtherApps.tsx`; contract in
+[03-contracts.md § Sessions from other apps](03-contracts.md#sessions-from-other-apps)).
+
+- **Added the one way projects are added**: `POST /v1/projects` with `{path}`
+  (or `{repos, name}`), as *Add a project* does, then `PATCH` for the other
+  app's name, when it differs from the folder's, and Orca's pin. No second
+  way to create a project.
+- **Names and folders only.** Orca's repositories are decoded for `id`,
+  `path`, `displayName`, `kind`, `connectionId`, `executionHostId` and
+  `hiddenAt`, its projects for `displayName` and `sourceRepoIds`; their hooks,
+  setup scripts, accounts and environment are never decoded. The Codex app's
+  `projects` table is queried for `id`, `name`, `position`, its
+  `project_roots` for `path`; `metadata` is not read.
+- **Not offered again**: a folder that is a Caprock project, listed or
+  removed, or a member repository of one. Removing an added project archives
+  its row, so it is never offered again (`daemon.projectFolders`). Folders that
+  no longer exist are not offered, and a folder both apps list is offered
+  once, from Orca.
+
+| Orca                     | Caprock                                          |
+| ------------------------ | ------------------------------------------------ |
+| Local repository         | a project at its folder (its repository's root)  |
+| Project name             | the project's name                               |
+| Pinned main workspace    | a pinned project                                 |
+| Other workspaces         | none: Caprock lists them as git worktrees        |
+| Pinned or archived ones  | none: Caprock has no pin or archive per worktree |
+| Hidden repository        | not offered                                      |
+| Repository on SSH/remote | not offered                                      |
+
+An Orca project groups one repository's copies on several hosts
+(`sourceRepoIds`), not several repositories, so it gives a name, not a
+multi-repo project. The Codex app's project with several folders becomes one
+project of those repositories (ADR-077). The Codex app keeps no pin or
+archive for a project; its order (`position`) is the offer's.
+
 ## Not built yet
 
 - **Conductor's store.** Closed source and not installed here; no public
@@ -243,15 +284,14 @@ What the check sees, by host:
 
 ## Settings worth carrying (not built)
 
-| From      | What                                          | Estimate    |
-| --------- | --------------------------------------------- | ----------- |
-| Orca      | Repositories and projects as Caprock projects | 1 day       |
-| Orca      | Per-project setup commands (`orca.yaml`)      | 1 to 2 days |
-| Orca      | Pinned and archived workspaces as projects    | half a day  |
-| Codex app | Projects (`projects` table) as projects       | half a day  |
-| Codex     | MCP servers (`config.toml`), names only       | 1 day       |
-| T3 Code   | Projects and their scripts                    | 1 day       |
-| Claude    | MCP servers in `claude_desktop_config.json`   | 1 day       |
+| From    | What                                        | Estimate    |
+| ------- | ------------------------------------------- | ----------- |
+| Orca    | Per-project setup commands (`orca.yaml`)    | 1 to 2 days |
+| Codex   | MCP servers (`config.toml`), names only     | 1 day       |
+| T3 Code | Projects and their scripts                  | 1 day       |
+| Claude  | MCP servers in `claude_desktop_config.json` | 1 day       |
 
 Each would read names and commands only, never an environment value or a
-token, and ask before adding anything to Caprock.
+token, and ask before adding anything to Caprock. Orca's repositories and
+projects, its pinned workspaces, and the Codex app's projects are carried
+now (§ Projects).

@@ -46,7 +46,9 @@ type orcaState struct {
 	worktrees   []string // paths of the worktrees Orca created
 	// tabs is each session an open tab or one of its panes holds, with
 	// what Orca calls it and the workspace it sits in.
-	tabs     map[string]orcaTab
+	tabs map[string]orcaTab
+	// repos is Orca's local repositories, for the projects offer.
+	repos    []orcaRepo
 	problems []string
 }
 
@@ -60,6 +62,11 @@ type orcaFile struct {
 	WorkspaceSession json.RawMessage `json:"workspaceSession"`
 	WorktreeMeta     json.RawMessage `json:"worktreeMeta"`
 	LivePty          json.RawMessage `json:"claudeLivePtySessionIds"`
+	// Repos and Projects are Orca's repositories and the projects grouping
+	// them (src/shared/repository/repo-types.ts, project/project-types.ts):
+	// only ids, paths, names, kind, host and hidden are decoded (projects.go).
+	Repos    json.RawMessage `json:"repos"`
+	Projects json.RawMessage `json:"projects"`
 }
 
 type orcaTabRow struct {
@@ -162,6 +169,7 @@ func readOrcaFile(path string, st *orcaState) {
 			readOrcaTabs(ws, wts, st)
 		}
 	}
+	readOrcaRepos(name, f, wts, st)
 	if len(f.LivePty) > 0 {
 		var ids []string
 		if err := json.Unmarshal(f.LivePty, &ids); err != nil {

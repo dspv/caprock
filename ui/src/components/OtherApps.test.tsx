@@ -6,8 +6,9 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { OtherAppsSetting, OtherAppsStrip, caveats, headline, listWords } from './OtherApps'
+import { OtherAppsSetting, OtherAppsStrip, caveats, headline, listWords, offerWords } from './OtherApps'
 import { api, type OtherAppsView, type OtherAppsSource } from '@/lib/api'
+import { projectsApi, type Project } from '@/lib/projects'
 import { hydratePrompts, promptAt, resetPrompts, resetPromptsHydrated } from '@/lib/prompts'
 import { resetNudgeSlots } from '@/lib/nudges'
 
@@ -211,5 +212,56 @@ describe('Settings → Sessions from other apps', () => {
     fireEvent.click(screen.getByLabelText('Read Orca’s folder'))
     await settle()
     expect(save).toHaveBeenCalledWith({ other_apps_off: ['orca'] })
+  })
+})
+
+describe('the projects offer', () => {
+  const PROJECTS: OtherAppsView['projects'] = [
+    { source: 'orca', source_name: 'Orca', name: 'Lantern site', path: '/w/lantern', pinned: true },
+    { source: 'orca', source_name: 'Orca', name: 'kiln', path: '/w/kiln' },
+    { source: 'codex-app', source_name: 'Codex app', name: 'Mill', path: '/w/mill-api', repos: ['/w/mill-api', '/w/mill-web'] },
+  ]
+  const project = (id: string, root: string, name: string) =>
+    ({ project: { id, root, name, pinned: false } as unknown as Project, created: true })
+
+  it('says what it adds, in words', () => {
+    expect(offerWords(PROJECTS!.slice(0, 2))).toBe('Add 2 projects from Orca')
+    expect(offerWords(PROJECTS!)).toBe('Add 3 projects from Orca and the Codex app')
+  })
+
+  it('adds nothing until the click, then adds the picked ones through Add a project', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, sessions: 0, recent_7d: 0, recent: [], projects: PROJECTS })
+    const add = vi.spyOn(projectsApi, 'add').mockImplementation(async (req) =>
+      'repos' in req && !('path' in req) ? project('3', '/w/mill-api', 'mill-api') : project('1', (req as { path: string }).path, 'lantern'))
+    const patch = vi.spyOn(projectsApi, 'patch').mockResolvedValue({} as Project)
+    hydratePrompts({})
+    const { container } = render(<OtherAppsStrip />)
+    await settle()
+    // The card shows for projects alone, with no session found.
+    expect(container.querySelector('.bn-title')!.textContent).toBe('Add 3 projects from Orca and the Codex app?')
+    expect(add).not.toHaveBeenCalled()
+    // Leave kiln out.
+    fireEvent.click(screen.getByLabelText('Add kiln'))
+    fireEvent.click(screen.getByText('Add 2 projects from Orca and the Codex app'))
+    await settle()
+    expect(add.mock.calls.map((c) => c[0])).toEqual([{ path: '/w/lantern' }, { repos: ['/w/mill-api', '/w/mill-web'], name: 'Mill' }])
+    // Orca's name where it differs from the folder's, and Orca's pin; nothing else.
+    expect(patch).toHaveBeenCalledWith('1', { name: 'Lantern site', pinned: true })
+    expect(patch).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[data-other-projects] [role="status"]')!.textContent).toContain('2 projects added.')
+    expect(container.querySelector('[data-other-project="Lantern site"]')).toBe(null)
+    expect(container.querySelector('[data-other-project="kiln"]')).not.toBe(null)
+  })
+
+  it('shows in Settings above the sessions, and says what fails', async () => {
+    vi.spyOn(api, 'otherApps').mockResolvedValue({ ...VIEW, projects: PROJECTS!.slice(1, 2) })
+    vi.spyOn(projectsApi, 'add').mockRejectedValue(new Error('/w/kiln is not a folder'))
+    const { container } = render(<OtherAppsSetting />)
+    await settle()
+    const heads = [...container.querySelectorAll('h4')].map((h) => h.textContent)
+    expect(heads[0]).toBe('Projects in other apps')
+    fireEvent.click(screen.getByText('Add 1 project from Orca'))
+    await settle()
+    expect(container.querySelector('[data-other-projects] [role="status"]')!.textContent).toContain('Not added: kiln: /w/kiln is not a folder.')
   })
 })

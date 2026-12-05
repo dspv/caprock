@@ -564,6 +564,20 @@ export interface OtherAppsHistoryThread {
 
 export interface OtherAppsHistoryItem { role: 'user' | 'agent'; text: string; at: number }
 
+/**
+ * A project Orca or the Codex app lists that Caprock has no project for,
+ * listed or removed. Added only on the person's click, through
+ * POST /v1/projects: `{path}`, or `{repos, name}` when it has several folders.
+ */
+export interface OtherAppsProject {
+  source: string
+  source_name: string
+  name: string
+  path: string
+  repos?: string[]
+  pinned?: boolean
+}
+
 export interface OtherAppsView {
   sessions: number
   recent_7d: number
@@ -572,6 +586,10 @@ export interface OtherAppsView {
   /** What was open in Orca's tabs, workspace by workspace. */
   open?: OtherAppsSession[]
   history?: OtherAppsHistoryThread[]
+  /** Projects to offer; absent on an older daemon. */
+  projects?: OtherAppsProject[]
+  /** The home folder the scan looked in, to show folders as ~/…. */
+  home?: string
   at: number
 }
 

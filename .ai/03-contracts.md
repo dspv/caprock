@@ -4222,7 +4222,8 @@ Never fails on another tool's file: what could not be read is in the source's
 
 - **`OtherAppsView`** — `{sessions, recent_7d, sources: [Source], recent:
   [OtherAppsSession], open: [OtherAppsSession], history: [HistoryThread],
-  at}`. `sessions` counts every session Caprock holds that it did not start
+  projects: [ProjectOffer], home?, at}` (`home`: the home folder scanned, to
+  show folders as `~/…`). `sessions` counts every session Caprock holds that it did not start
   (`owned = 0`, not a chat, of `claude`, `codex`, `opencode`, `cursor`,
   `gemini`), each once; `recent_7d` those whose last event is within seven
   days. `open`: what Orca's tabs showed, held here, at most 24, workspace by
@@ -4251,6 +4252,18 @@ Never fails on another tool's file: what could not be read is in the source's
   tab shows it. `resume` is the session page's `ResumeInfo`.
 - **`HistoryThread`** — `{id, title, cwd?, source: codex|codex-app,
   source_name, updated_at}` (unix ms).
+- **`ProjectOffer`** — `{source: orca|codex-app, source_name, name, path,
+  repos?, pinned?}`: a project Orca (`repos[]`, named by its `projects[]`) or
+  the Codex app (`projects` and `project_roots` in `state_<n>.sqlite`) lists
+  whose folder exists here and is no Caprock project, listed or removed, nor a
+  member repository of one; `path` is the folder a project would have (its
+  repository's root). `repos` (two or more) when the Codex project has several
+  folders. `pinned`: Orca pins the repository's own workspace. At most 200,
+  Orca's pinned first, then Orca's, then the Codex app's; a folder both list
+  appears once. Never null. Nothing is added by the scan: the client adds
+  each with `POST /v1/projects` (`{path}`, or `{repos, name}`), then `PATCH`
+  for the name and the pin. Read only while the source's switch is on (the
+  Codex app's needs `codex` and `codex-app`).
 - **`GET /v1/other-apps/codex-history/{id}`** → `{id, items: [{role:
   user|agent, text, at}]}`: one Codex thread's messages from Codex's
   `thread_history_<n>.sqlite`, read-only, at most 2,000, typed text and the
