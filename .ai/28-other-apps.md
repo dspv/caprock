@@ -123,25 +123,55 @@ On the same Mac, checked read-only against Caprock's database on 2026-12-05:
 
 ## Still running in the other app
 
-A recent session is marked running when Orca lists it as live, or when it has
-not ended and its agent wrote to it in the last 10 minutes. The card says so
-before Continue, and Continue then opens a copy beside it (`fork`), the same
-choice the session page makes ([04-ui.md § Continue, and why not](04-ui.md#continue-and-why-not)):
+A Claude Code session is marked running when Orca lists it as live, or when
+it has not ended and Claude Code wrote to it in the last 10 minutes. The card
+says so before Continue, and Continue then opens a copy beside it (`fork`),
+the same choice the session page makes ([04-ui.md § Continue, and why not](04-ui.md#continue-and-why-not)):
 never two writers on one conversation.
 
-That copy is Claude Code's only. Caprock continues a Codex, OpenCode or
-Cursor session once it has ended, because those agents' forks copy the whole
-history with its cost, which Caprock would count twice (`resume.go`).
+That copy is Claude Code's only. Caprock continues a Codex, OpenCode, Cursor
+or Hermes session only while nothing else runs it, because those agents'
+forks copy the whole history with its cost, which Caprock would count twice.
+Such a session read from the agent's files has no process of Caprock's
+behind it (its status only turns *ended* after 24 hours of silence,
+`MarkEndedSessions`), so the **process table** decides, never how long it has
+been quiet (`internal/otherapps/live.go`, read through `internal/procstat`,
+only this user's processes, only command line and working folder):
 
-Such a session read from the agent's files has no process Caprock can ask, so
-its status only turns *ended* after 24 hours of silence (`MarkEndedSessions`,
-the daemon's `EndAfter`). Waiting for that would refuse every Codex row from
-the last day on a new user's first run, though nobody runs them. So an
-imported one (not started by Caprock) silent for 10 minutes counts as at rest
-and can be continued (`atRest` in `resume.go`), the same 10 minutes the card
-uses for "still running". Only one written in the last 10 minutes waits; its
-row says so in words (*Not ended in the Codex app yet … continue it here
-once it has ended there*), and no row shows a refusal without its reason.
+| Found                                     | Not ended | Ended    |
+| ----------------------------------------- | --------- | -------- |
+| A process of the agent with the id        | refused   | refused  |
+| A process of the agent in its folder      | refused   | refused  |
+| A host naming no session (`app-server`)   | refused   | Continue |
+| A process whose argv or folder is unread  | refused   | Continue |
+| No process of the agent                   | Continue  | Continue |
+| No process table (platform or permission) | refused   | Continue |
+
+Nothing found means Continue at once, even a minute after the last write.
+The card's own "still running" mark reads the same answer, so the card and
+Continue never disagree; without a table it falls back to the 10-minute
+rule. Every refusal says why in words, with the app's name (*Still running
+in the Codex app …*, *`codex app-server` is running … Caprock cannot tell
+which sessions it holds*, *Caprock cannot read the running processes here
+…*).
+
+What the check sees, by host:
+
+- **CLI in a terminal, and Orca's panes** (Orca runs the agents' own CLIs
+  in its terminals): the agent's process, with `resume <id>` /
+  `--session <id>` on its command line when it was resumed, and its working
+  folder. Seen on all three OSes through `procstat`
+  (`gopsutil`'s command line and working folder).
+- **The Codex app, the IDE extensions and T3 Code** drive `codex
+  app-server` (T3 Code from its source; the Codex app not seen running
+  here), which names no thread and does not run in the session's folder.
+  The check cannot tell which threads it holds, so while it runs every
+  Codex session not ended is refused, with that reason.
+- **OpenCode's server** (`opencode serve`, `web`, `acp`) the same way.
+- **Not seen:** a process of another user, one inside a container or VM, or
+  on another machine sharing the folder; an agent renamed past recognition.
+  A process in the same folder holding a different session is refused all
+  the same: the check cannot tell them apart.
 
 ## Limits kept
 

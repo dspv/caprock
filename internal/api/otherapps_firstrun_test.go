@@ -21,11 +21,12 @@ import (
 )
 
 // The first run that matters most: a new user's Codex threads (CLI and app)
-// were all written before Caprock existed and nobody runs any of them now.
-// Imported from their files only, with no process behind them, each must be
-// offered Continue on the card — including this morning's, which the 24-hour
-// backstop has not ended yet. One written two minutes ago is taken to be live
-// and says why it waits.
+// were all written before Caprock existed. Imported from their files only,
+// whether each can be continued is decided by the process table, never by
+// how long it has been quiet: with no Codex process, every one is offered
+// Continue (this morning's, which the 24-hour backstop has not ended, and
+// one written two minutes ago); a process on one refuses it with the reason;
+// no table refuses what has not ended.
 func TestFirstRunImportedCodexSessionsCanBeContinued(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
@@ -100,35 +101,76 @@ func TestFirstRunImportedCodexSessionsCanBeContinued(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New(Deps{Store: st, Version: "t", Token: "tok", Now: time.Now, Agents: &fakeAgents{avail: true}})
-	s.d.OtherApps = func(context.Context) (otherapps.Report, error) {
-		var recent []otherapps.Session
-		for _, id := range []string{"cx-morning", "cx-app", "cx-old", "cx-just-now"} {
-			recent = append(recent, otherapps.Session{SessionID: id, Agent: "codex", Source: otherapps.Codex, SourceName: "Codex"})
+	// The card's answer with a given process table (nil: none readable).
+	card := func(procs *otherapps.Procs) map[string]*ResumeInfo {
+		t.Helper()
+		s := New(Deps{Store: st, Version: "t", Token: "tok", Now: time.Now, Agents: &fakeAgents{avail: true},
+			AgentProcs: func(context.Context) *otherapps.Procs { return procs }})
+		s.d.OtherApps = func(context.Context) (otherapps.Report, error) {
+			var recent []otherapps.Session
+			for _, id := range []string{"cx-morning", "cx-app", "cx-old", "cx-just-now"} {
+				recent = append(recent, otherapps.Session{SessionID: id, Agent: "codex", Source: otherapps.Codex, SourceName: "Codex"})
+			}
+			return otherapps.Report{Sessions: 4, Recent: recent}, nil
 		}
-		return otherapps.Report{Sessions: 4, Recent: recent}, nil
+		req := httptest.NewRequest("GET", "/v1/other-apps", nil)
+		req.Header.Set("Authorization", "Bearer tok")
+		rr := httptest.NewRecorder()
+		s.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+		}
+		var v OtherAppsView
+		if err := json.Unmarshal(rr.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		by := map[string]*ResumeInfo{}
+		for _, r := range v.Recent {
+			by[r.SessionID] = r.Resume
+		}
+		return by
 	}
-	req := httptest.NewRequest("GET", "/v1/other-apps", nil)
-	req.Header.Set("Authorization", "Bearer tok")
-	rr := httptest.NewRecorder()
-	s.ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
-	}
-	var v OtherAppsView
-	if err := json.Unmarshal(rr.Body.Bytes(), &v); err != nil {
-		t.Fatal(err)
-	}
-	by := map[string]*ResumeInfo{}
-	for _, r := range v.Recent {
-		by[r.SessionID] = r.Resume
-	}
-	for _, id := range []string{"cx-morning", "cx-app", "cx-old"} {
-		if r := by[id]; r == nil || !r.OK || !strings.Contains(r.Command, "codex resume "+id) {
-			t.Fatalf("%s, imported, nobody running it: %+v", id, r)
+	ok := func(by map[string]*ResumeInfo, ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			if r := by[id]; r == nil || !r.OK || !strings.Contains(r.Command, "codex resume "+id) {
+				t.Fatalf("%s should be continued: %+v", id, r)
+			}
 		}
 	}
-	if r := by["cx-just-now"]; r == nil || r.OK || !strings.HasPrefix(r.Reason, "Not ended in Codex yet.") {
-		t.Fatalf("written two minutes ago: %+v", r)
+	refused := func(by map[string]*ResumeInfo, prefix string, ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			if r := by[id]; r == nil || r.OK || !strings.HasPrefix(r.Reason, prefix) {
+				t.Fatalf("%s should be refused with %q: %+v", id, prefix, r)
+			}
+		}
 	}
+
+	// No process of Codex's anywhere: every one is continued at once, the
+	// one written two minutes ago too.
+	ok(card(otherapps.NewProcs(nil)), "cx-morning", "cx-app", "cx-old", "cx-just-now")
+
+	// A terminal still runs `codex resume cx-morning` (from another folder):
+	// that one is refused with the reason; the rest are continued.
+	terminal := otherapps.NewProcs([]otherapps.Process{{PID: 101, Agent: "codex", Argv: []string{"codex", "resume", "cx-morning"}, Cwd: t.TempDir()}})
+	by := card(terminal)
+	refused(by, "Still running in Codex.", "cx-morning")
+	ok(by, "cx-app", "cx-old", "cx-just-now")
+
+	// A codex process open in the sessions' folder: it might hold any of
+	// them, so all are refused, the ended one included.
+	refused(card(otherapps.NewProcs([]otherapps.Process{{PID: 102, Agent: "codex", Argv: []string{"codex"}, Cwd: project}})),
+		"A Codex process is open in its folder", "cx-morning", "cx-app", "cx-old", "cx-just-now")
+
+	// The Codex app's `codex app-server` names no thread: the ones not ended
+	// are refused (it may hold any of them); the one ended days ago is not.
+	by = card(otherapps.NewProcs([]otherapps.Process{{PID: 103, Agent: "codex", Argv: []string{"/Applications/Codex.app/Contents/Resources/codex", "app-server"}, Cwd: "/"}}))
+	refused(by, "`codex app-server` is running", "cx-morning", "cx-app", "cx-just-now")
+	ok(by, "cx-old")
+
+	// No process table at all: never guessed "not running".
+	by = card(nil)
+	refused(by, "Caprock cannot read the running processes here", "cx-morning", "cx-app", "cx-just-now")
+	ok(by, "cx-old")
 }

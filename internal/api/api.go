@@ -311,6 +311,12 @@ type Deps struct {
 	// Codex's history store, read-only; ok false when there is none. nil ⇒
 	// GET /v1/other-apps/codex-history/{id} returns 501.
 	CodexHistory func(ctx context.Context, id string) (items []otherapps.HistoryItem, ok bool, err error)
+	// AgentProcs is the live processes of Codex, OpenCode, Cursor and Hermes
+	// (otherapps.ReadProcs, cached), which decide whether a session another
+	// tool started is still running before Continue; nil, or a nil answer,
+	// is a table that cannot be read, and then such a session not ended is
+	// refused.
+	AgentProcs func(ctx context.Context) *otherapps.Procs
 	// Tasks is the Phase 2 hive-backed task board (nil ⇒ endpoints return 501).
 	Tasks TaskController
 	// Settings reads and persists the user-editable settings (the subscription

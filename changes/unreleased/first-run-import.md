@@ -10,8 +10,9 @@ kind: Added
   archived marks and Orca's workspaces come along, and one click opens again
   everything that was open in Orca's tabs, without sending anything to the
   agents. A session still running in the other app says so first, and
-  continuing it opens a copy beside it; a Codex app session not ended yet
-  says why it waits and what to do. Codex threads whose files Codex
+  continuing it opens a copy beside it; a Codex or OpenCode session that a
+  process on your machine still holds says so and waits, and one nobody
+  runs is continued at once. Codex threads whose files Codex
   deleted can be read in Settings as history. Settings → Sessions from other
   apps shows all of it any time, with a switch per tool. Caprock only reads:
   it writes nothing into another app's folder and reads no token or setting

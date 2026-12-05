@@ -19,7 +19,17 @@ import (
 var (
 	otherAppsMu      sync.Mutex
 	otherAppsOrigins = otherapps.NewOriginCache()
+	// agentProcs is the agents' live processes, read at most every few
+	// seconds: the card's "still running" and Continue's check both use it,
+	// so they never disagree.
+	agentProcs = otherapps.NewProcsCache(3 * time.Second)
 )
+
+// agentProcsNow is the agents' live processes, nil when the table cannot be
+// read.
+func (d *Daemon) agentProcsNow(ctx context.Context) *otherapps.Procs {
+	return agentProcs.Get(ctx)
+}
 
 const (
 	// otherAppsFirst waits out the start, when the daemon has more to do.
@@ -54,6 +64,7 @@ func (d *Daemon) sessionsFromOtherApps(ctx context.Context) (otherapps.Report, e
 		return otherapps.Report{}, err
 	}
 	env := d.otherAppsEnv()
+	env.Procs = d.agentProcsNow(ctx)
 	env.Rows = make([]otherapps.Row, 0, len(rows))
 	for _, r := range rows {
 		env.Rows = append(env.Rows, otherapps.Row(r))

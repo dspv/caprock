@@ -79,6 +79,12 @@ func notEndedInApp(info *ResumeInfo, app string) {
 	if strings.HasSuffix(app, " app") {
 		app = "the " + app // "the Codex app", as the Orca line says "Orca"
 	}
+	if info.live != nil {
+		// The process table refused it (resumeOther): the same words, with
+		// the app named.
+		info.Reason = liveWords(info.name, app, *info.live)
+		return
+	}
 	for _, name := range []string{"Codex", "OpenCode", "Cursor", "Hermes"} {
 		if info.Reason == stillRunningReason(name) {
 			info.Reason = "Not ended in " + app + " yet. Caprock does not open a live " + name +

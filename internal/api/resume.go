@@ -5,13 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/chatimport"
 	"github.com/dspv/caprock/internal/cursor"
 	"github.com/dspv/caprock/internal/hermes"
 	"github.com/dspv/caprock/internal/ingest"
+	"github.com/dspv/caprock/internal/otherapps"
 	"github.com/dspv/caprock/internal/store"
 )
 
@@ -39,6 +40,10 @@ type ResumeInfo struct {
 	// never asks is never continued by surprise — and one that always asked
 	// does not come back asking for nothing.
 	PermissionMode string `json:"permission_mode,omitempty"`
+	// live is the process table's answer when it refused, and name the
+	// agent's, for Sessions from other apps to say it in the app's words.
+	live *otherapps.Live
+	name string
 }
 
 // resumeInfo is nil when there is nothing to resume: a live session Caprock
@@ -168,29 +173,54 @@ func (s *Server) resumeState(sess store.Session) *ResumeInfo {
 	return info
 }
 
-// quietFor is how long an imported session has to be silent to count as at
-// rest: the same ten minutes Sessions from other apps uses for "still running
-// where it was started" (otherapps.liveWindow).
-const quietFor = 10 * time.Minute
+// liveRefuses is whether the process table's answer keeps a session another
+// tool started from being continued here. A process carrying its id or
+// running in its folder always does. A process that could hold it without
+// saying (a host such as `codex app-server`, or one Caprock cannot read), and
+// a table that cannot be read at all, do while the session has not ended:
+// where Caprock cannot tell, it refuses rather than risk two writers. Nothing
+// found means nobody runs it, and it is continued at once, however recently
+// it was written.
+func liveRefuses(l otherapps.Live, status string) bool {
+	switch l.State {
+	case otherapps.Running:
+		return true
+	case otherapps.CannotTell, otherapps.NoTable:
+		return status != store.StatusEnded
+	}
+	return false
+}
 
-// atRest reports whether a session Caprock only read from another tool's files
-// is, as far as anything can tell, not running. Such a session has no process
-// Caprock can ask (store.ownsItsProcess), so its status stays "not ended"
-// until the 24-hour backstop (MarkEndedSessions) even when nobody has touched
-// it for hours: a new user's Codex thread from this morning would wait until
-// tomorrow. Silence is the only evidence there is, so ten minutes of it lets
-// it be continued. A session Caprock started has a pid and is judged by it.
-func atRest(sess store.Session, agent string, now int64) bool {
-	if sess.Owned {
-		return false
+// costTwice is why a live session of these agents is not opened as a copy.
+func costTwice(name string) string {
+	return "Caprock does not open a live " + name + " session as a copy (it would count its whole cost twice)"
+}
+
+// liveWords is the refusal for a process-table answer, in app's words when
+// app is known ("the Codex app"), else in the agent's.
+func liveWords(name, app string, l otherapps.Live) string {
+	where := app
+	if where == "" {
+		where = "where it was started"
+	} else {
+		where = "in " + where
 	}
-	switch agent {
-	case "codex", "opencode", "cursor", "hermes":
-	default:
-		return false
+	switch {
+	case l.State == otherapps.Running && l.ByID:
+		return "Still running " + where + ". " + costTwice(name) + ", so continue it here once it has ended there."
+	case l.State == otherapps.Running:
+		return "A " + name + " process is open in its folder, and Caprock cannot tell whether it holds this session. " + costTwice(name) + ", so continue it here once that process has ended."
+	case l.State == otherapps.CannotTell && l.Host != "":
+		drivers := ""
+		if strings.HasPrefix(l.Host, "codex ") {
+			drivers = " (the Codex app, an editor or T3 Code runs it)"
+		}
+		return "`" + l.Host + "` is running" + drivers + ", and Caprock cannot tell which sessions it holds. " + costTwice(name) + ": close it, or continue this one here once it has ended there."
+	case l.State == otherapps.CannotTell:
+		return "A " + name + " process is running whose command line or folder Caprock cannot read, so it cannot tell whether it holds this session. " + costTwice(name) + ", so continue it here once it has ended."
 	}
-	last := max(sess.LastEventAt, sess.WorkedAt)
-	return last > 0 && now-last >= quietFor.Milliseconds()
+	// NoTable.
+	return "Caprock cannot read the running processes here, so it cannot tell whether it still runs " + where + ". " + costTwice(name) + ", so continue it here once it has ended there."
 }
 
 // stillRunningReason is resumeOther's answer for a session that has not
@@ -237,11 +267,24 @@ func (s *Server) resumeOther(sess store.Session, agent string) *ResumeInfo {
 			return info
 		}
 	}
-	if sess.Status != store.StatusEnded && !atRest(sess, agent, s.d.Now().UnixMilli()) {
-		// Two processes on one thread would append to one rollout between
-		// them; Claude Code's answer is a fork, and the forks these two CLIs
-		// make copy the history with its cost, which Caprock would count
-		// twice. So it waits for the session to end.
+	// Two processes on one thread would append to one rollout between them;
+	// Claude Code's answer is a fork, and the forks these CLIs make copy the
+	// history with its cost, which Caprock would count twice. So a session
+	// still running is not continued here.
+	if !sess.Owned && otherapps.ChecksProcess(agent) {
+		// Read from the agent's files, no process of Caprock's behind it: its
+		// status only turns ended after a day of silence (MarkEndedSessions),
+		// so the process table decides (otherapps/live.go).
+		var procs *otherapps.Procs
+		if s.d.AgentProcs != nil {
+			procs = s.d.AgentProcs(context.Background())
+		}
+		l := procs.Check(agent, sess.Cwd, sess.SessionID, native)
+		if liveRefuses(l, sess.Status) {
+			info.OK, info.Reason, info.live, info.name = false, liveWords(name, "", l), &l, name
+			return info
+		}
+	} else if sess.Status != store.StatusEnded {
 		info.OK, info.Reason = false, stillRunningReason(name)
 		return info
 	}

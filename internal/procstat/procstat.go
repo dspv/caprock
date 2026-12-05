@@ -195,6 +195,17 @@ func Exe(ctx context.Context, pid int32) string {
 	return exe
 }
 
+// Cwd is a process's working folder as the OS reports it; "" when it cannot
+// be read (another user's process, one that has exited, or a permission the
+// OS withholds).
+func Cwd(ctx context.Context, pid int32) string {
+	dir, err := (&process.Process{Pid: pid}).CwdWithContext(ctx)
+	if err != nil {
+		return ""
+	}
+	return dir
+}
+
 // Environ is a process's environment; nil when it cannot be read.
 func Environ(ctx context.Context, pid int32) []string {
 	env, err := (&process.Process{Pid: pid}).EnvironWithContext(ctx)

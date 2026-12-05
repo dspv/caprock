@@ -104,6 +104,10 @@ type Env struct {
 	// Origins remembers what a transcript's head said, across scans: the
 	// marker is written once, at the top, and never changes.
 	Origins *OriginCache
+	// Procs is the agents' live processes (live.go); nil when the table is
+	// not available, and then a Codex, OpenCode, Cursor or Hermes session not
+	// ended counts as running while its agent wrote in the last ten minutes.
+	Procs *Procs
 }
 
 // Report is the answer of GET /v1/other-apps.
@@ -207,7 +211,9 @@ const (
 	// maxMarkerReads caps the heads one scan reads for the first time.
 	maxMarkerReads = 3000
 	// liveWindow: a session not ended whose agent wrote within this long is
-	// taken to be running where it was started.
+	// taken to be running where it was started: Claude Code's (whose live
+	// copy is a fork), and the others' only when the process table cannot
+	// be read (Env.Procs).
 	liveWindow = 10 * time.Minute
 	// RecentMax is how many sessions the card lists.
 	RecentMax = 8
@@ -473,6 +479,14 @@ func session(env Env, i int, app []string, live map[int]string, metas map[int]se
 	}
 	if in, ok := live[i]; ok {
 		s.Running, s.RunningIn = true, names[in]
+	} else if ChecksProcess(s.Agent) && env.Procs != nil {
+		// The same evidence the resume rule uses (api.resumeOther), so the
+		// card and Continue never disagree: a process on it, or one that
+		// could hold it while it has not ended.
+		l := env.Procs.Check(s.Agent, r.Cwd, r.SessionID, r.NativeID)
+		if l.State == Running || (l.State == CannotTell && r.Status != "ended") {
+			s.Running, s.RunningIn = true, names[src]
+		}
 	} else if r.Status != "ended" && env.Now.UnixMilli()-r.LastEventAt < liveWindow.Milliseconds() {
 		s.Running, s.RunningIn = true, names[src]
 	}
