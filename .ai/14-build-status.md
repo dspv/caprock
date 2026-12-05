@@ -79,7 +79,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
-### 2026-12-05 — unreleased: sessions from other apps, on the first open and in Settings
+### 2026-12-05 — 0.217.0: sessions from other apps, on the first open and in Settings; the team question in the Teams window and for a heavy week
 
 Built: `internal/otherapps` scans, read-only, for the sessions Caprock already holds from other agent tools — Orca (its state file's tabs, live panes and the worktrees it created), the Claude and Codex apps (the marker at the top of their agent's transcript; Codex's thread list), T3 Code (its v2 store), Claude Code, Codex, OpenCode, Cursor, Gemini CLI — and detects Conductor and cmux. Orca's, the Codex app's and T3 Code's names are carried into Caprock once (`other_app_names`, migration 0109); their pins, archive and Orca's workspaces show on the card and in Settings; *Open what was open in Orca* resumes the set of tabs; Codex threads whose files are gone are readable as history (`GET /v1/other-apps/codex-history/{id}`). `GET /v1/other-apps`; the first open's card and Settings → Sessions from other apps, with Continue (a copy when still running elsewhere) and a switch per tool (`other_apps_off`). Not built: Conductor's store, a live-chat check of T3 Code, settings carried from other tools ([28-other-apps.md § Not built yet](28-other-apps.md#not-built-yet)).
 
