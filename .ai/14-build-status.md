@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-06 — 0.218.1: plan limits never jump up on their own, and every percent names its window
+
+A hotfix (#1285). With several Claude Code sessions on one subscription an idle one's older, lower figure replaced the current one, so what is left rose with no reset; within a window the used percent now only grows. The folded line, the tiles and the account switch name the window (*5h left*, *week left*), so the move from the 5-hour figure to the weekly one when the 5-hour window reopens is visible.
+
 ### 2026-12-05 — 0.218.0: Codex and OpenCode on the OpenRouter key (ADR-125); projects from Orca and the Codex app
 
 The OpenRouter key saved for Claude Code also starts Codex and OpenCode:
