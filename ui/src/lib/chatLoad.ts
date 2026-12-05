@@ -18,11 +18,20 @@
  * the chat then asks itself — as does LOAD_FRESH_MS passing untaken, which
  * also stops the listener. The page stays kept for showing either way
  * (lib/chatCache).
+ *
+ * **Followed.** A conversation that leaves the screen (ChatView, on a phone)
+ * or lands asked ahead keeps being followed: its events, as the chat held
+ * them, with every live event of that session merged in as it arrives
+ * (followChat). Opening it again takes that (unfollow) and asks nothing —
+ * it is what the chat would show had it stayed open. Only on a link that
+ * resumes without a gap (live.resumes); a `reset` stops it, and the chat
+ * then opens on the kept page and asks the fresh one. FOLLOWED at most, the
+ * oldest let go first, each with CHAT_PAGE_EVENTS events at most.
  */
 import { api, type Event } from './api'
 import { live } from './live'
 import { mergeEvents } from './chat'
-import { keepChat, keptChat } from './chatCache'
+import { CHAT_KEPT, keepChat, keptChat } from './chatCache'
 import { onMemoryReset } from './memoryResets'
 
 /** Events fetched when a chat opens, and per page back. */
@@ -36,6 +45,89 @@ export const PREFETCH_TOP = 5
 export const PREFETCH_EVERY_MS = 60_000
 /** Live events held beside a page; past this many the page is spoiled. */
 const BUFFER_MAX = 1000
+/** Conversations followed off screen, the most recently left first kept. */
+export const FOLLOWED = CHAT_KEPT
+/** Live events a followed conversation holds apart before merging them in. */
+const FOLD_AT = 64
+
+interface Follow {
+  events: readonly Event[]
+  /** Live events not merged in yet: merged on a read, or past FOLD_AT. */
+  pending: Event[]
+  /** `events` reach back to the session's first event. */
+  complete: boolean
+  off: () => void
+}
+
+const follows = new Map<string, Follow>()
+
+function fold(f: Follow) {
+  if (f.pending.length === 0) return
+  const merged = mergeEvents(f.events, f.pending)
+  f.pending = []
+  if (merged.length > CHAT_PAGE_EVENTS) {
+    f.events = merged.slice(-CHAT_PAGE_EVENTS)
+    f.complete = false
+  } else f.events = merged
+}
+
+/**
+ * Follows a conversation off screen from `events`, what the chat held of it
+ * up to now; `complete` when they reach back to its first event. Nothing
+ * when the live link cannot resume without a gap (live.resumes): the kept
+ * page (lib/chatCache) is all there is then.
+ */
+export function followChat(sessionId: string, events: readonly Event[], complete: boolean): void {
+  unfollow(sessionId)
+  if (!live.resumes || events.length === 0) return
+  const f: Follow = { events, pending: [], complete, off: () => {} }
+  if (events.length > CHAT_PAGE_EVENTS) {
+    f.events = events.slice(-CHAT_PAGE_EVENTS)
+    f.complete = false
+  }
+  f.off = live.onFrame((fr) => {
+    // The daemon no longer holds what was missed: what is followed has a hole.
+    if (fr.type === 'reset') { letGo(sessionId, f); return }
+    if ((fr.type !== 'event' && fr.type !== 'event_update') || fr.data.session_id !== sessionId) return
+    f.pending.push(fr.data)
+    if (f.pending.length >= FOLD_AT) fold(f)
+  })
+  follows.set(sessionId, f)
+  while (follows.size > FOLLOWED) {
+    const oldest = follows.keys().next().value
+    if (oldest === undefined) break
+    unfollow(oldest)
+  }
+}
+
+/** A followed conversation that can no longer be trusted: kept for showing only. */
+function letGo(sessionId: string, f: Follow) {
+  if (follows.get(sessionId) !== f) return
+  follows.delete(sessionId)
+  f.off()
+  fold(f)
+  keepChat(sessionId, f.events, CHAT_PAGE_EVENTS, false)
+}
+
+/** The followed conversation, current to the last live event; it stays followed. */
+export function followedChat(sessionId: string): { events: readonly Event[]; complete: boolean } | undefined {
+  const f = follows.get(sessionId)
+  if (!f) return undefined
+  fold(f)
+  return { events: f.events, complete: f.complete }
+}
+
+/** Stops following a conversation, handing back what was followed: the chat that opens it follows it from here. */
+export function unfollow(sessionId: string): { events: readonly Event[]; complete: boolean } | undefined {
+  const f = follows.get(sessionId)
+  if (!f) return undefined
+  follows.delete(sessionId)
+  f.off()
+  fold(f)
+  return { events: f.events, complete: f.complete }
+}
+
+onMemoryReset(() => { for (const id of [...follows.keys()]) unfollow(id) })
 
 interface Load {
   promise: Promise<readonly Event[]>
@@ -64,6 +156,8 @@ onMemoryReset(() => { for (const id of [...loads.keys()]) drop(id) })
 
 /** Starts asking for a session's newest page, unless a good one is already on its way. */
 export function startChatLoad(sessionId: string): void {
+  // Followed off screen: already current, nothing to ask.
+  if (follows.has(sessionId)) return
   const cur = loads.get(sessionId)
   if (cur && !cur.spoiled) return
   drop(sessionId)
@@ -83,6 +177,14 @@ export function startChatLoad(sessionId: string): void {
   })
   l.promise = api.recentEvents(sessionId, CHAT_PAGE_EVENTS).then((page) => {
     keepChat(sessionId, page, CHAT_PAGE_EVENTS)
+    // Not taken yet, on a link that resumes: followed from here, so it
+    // stays current past LOAD_FRESH_MS and opening it asks nothing.
+    if (loads.get(sessionId) === l && !l.spoiled && live.resumes) {
+      const buffer = l.buffer
+      drop(sessionId)
+      followChat(sessionId, mergeEvents(page, buffer), page.length < CHAT_PAGE_EVENTS)
+      return page
+    }
     if (loads.get(sessionId) === l) l.timer = setTimeout(() => { if (loads.get(sessionId) === l) drop(sessionId) }, LOAD_FRESH_MS)
     return page
   })
@@ -105,8 +207,9 @@ export function takeChatLoad(sessionId: string): Promise<readonly Event[]> | und
   return l.promise.then((page) => mergeEvents(page, buffer))
 }
 
-/** True while a page for this session is on its way or waits to be taken. */
+/** True while a page for this session is on its way, waits to be taken, or is followed. */
 export function chatLoadPending(sessionId: string): boolean {
+  if (follows.has(sessionId)) return true
   const l = loads.get(sessionId)
   return !!l && !l.spoiled
 }

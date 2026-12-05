@@ -28,10 +28,12 @@ import { ChatSheet } from './ChatStart'
 import { CloseIcon } from './AppIcons'
 
 /** The chat's files, newest first; refreshed when `bump` changes. */
+/** A chat's files, asked again whenever `bump` changes; nothing while it is null. */
 export function useChatFiles(sessionId: string, bump: unknown) {
   const [files, setFiles] = useState<ChatFile[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
+    if (bump === null) return
     let gone = false
     api.chatFiles(sessionId)
       .then((r) => { if (!gone) { setFiles(r.files ?? []); setError('') } })
