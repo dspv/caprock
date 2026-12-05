@@ -1,0 +1,1 @@
+import{jn as e}from"./index-wj3-iiab.js";var t=e(),n=(0,t.createContext)(null);function r(){return(0,t.useContext)(n)}export{r as n,n as t};

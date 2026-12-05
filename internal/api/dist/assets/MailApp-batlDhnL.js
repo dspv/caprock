@@ -1,1 +1,0 @@
-import{_ as e,g as t,jn as n}from"./index-CXHRWqNf.js";import{MailScreen as r}from"./MailScreen-CABj_nb-.js";var i=n(),a=e();function o(){return(0,i.useEffect)(()=>{document.title=`Caprock Mail`},[]),(0,a.jsx)(`div`,{"data-mail-view":!0,className:`fixed inset-0 bg-bg`,children:(0,a.jsx)(t,{label:`Mail`,children:(0,a.jsx)(r,{fill:!0})})})}export{o as default};
