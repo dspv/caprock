@@ -11861,9 +11861,76 @@ model named, the session ran on Claude Opus 5.5, recorded as
   OpenRouter keeps the Claude model it ran on and the effort it last ran
   at.
 
-**Rules out:** the same key for Codex or OpenCode; live spend or the key's
-limit; a generic "any Anthropic-compatible endpoint" provider; OAuth.
+**Rules out:** the same key for Codex or OpenCode (since allowed by
+ADR-125); live spend or the key's limit; a generic "any
+Anthropic-compatible endpoint" provider; OAuth.
 
 **Revisit if** OpenRouter's Claude prices part from Anthropic's, Claude Code
 stops honouring gateway discovery, or the owner wants OpenRouter's own
 billed figures (OQ-38).
+
+## ADR-125 — Codex and OpenCode run on the same OpenRouter key, starting on Claude
+
+**Date:** 2026-12-05 · **Status:** accepted (the owner asked for it on
+2026-12-05: one saved OpenRouter key starts any of the three agents). Amends
+ADR-124 (its *Rules out*). Contract: [03-contracts.md § Phase 1 additions](03-contracts.md#phase-1-additions)
+(**Subscriptions**: the `openrouter` entry under `codex` and `opencode`, the
+`opencode` group, `subscription: "openrouter"` for both agents); screens:
+[04-ui.md](04-ui.md), Settings → Subscriptions and New agent.
+
+**Context.** ADR-124 put Claude Code on the user's OpenRouter key through
+OpenRouter's Anthropic-compatible endpoint. Codex and OpenCode speak
+OpenAI-compatible APIs, which OpenRouter also serves
+(`https://openrouter.ai/api/v1`). Each agent has its own documented way to
+use such a provider. Checked with a real key on 2026-12-05, model
+`anthropic/claude-haiku-5.5`, in a throwaway HOME:
+
+- codex-cli 0.163.0 with a provider defined by `-c` (`base_url`, `env_key`
+  `OPENROUTER_API_KEY`, `wire_api` `responses`) answered and ran a shell
+  command; the rollout records `model_provider: "openrouter"`, the model as
+  `anthropic/claude-haiku-5.5` and OpenRouter's generation id as
+  `response_id`. Codex warns that it has no metadata for the model and uses
+  its fallback.
+- OpenCode 1.15.10 with `-m openrouter/anthropic/claude-haiku-5.5` answered
+  and ran a bash command. With a dummy key in the user's `opencode.json`
+  and the real one only in `OPENROUTER_API_KEY`, the run failed with 401:
+  the config file's key wins. With
+  `{"provider":{"openrouter":{"options":{"apiKey":"{env:OPENROUTER_API_KEY}"}}}}`
+  in `OPENCODE_CONFIG_CONTENT` the same run answered.
+
+**The decision.**
+
+- **The same entry, two more agents.** `subscription: "openrouter"` starts
+  Codex or OpenCode on the stored key; the entry is listed under each while
+  a key is set. OpenCode has no sign-ins of Caprock's, so its list exists
+  only then: *Your OpenCode setup* and *OpenRouter*. No new secret, no new
+  setting.
+- **The key only in the child's environment,** as `OPENROUTER_API_KEY`.
+  Codex reads it through `env_key`; OpenCode through a `{env:…}` reference
+  in config given to that process alone. Nothing is written to
+  `~/.codex/config.toml` or OpenCode's config, and the key is never on the
+  command line.
+- **Claude is the start.** A Claude model picked at launch is kept, spelled
+  OpenRouter's way; anything else (a Codex model from the launcher's list)
+  is replaced by `anthropic/claude-opus-5.5`, Claude Code's own default on
+  OpenRouter. A continued session keeps the model it ran on. Other models
+  are the user's choice inside the session: OpenCode's model list reads
+  OpenRouter's catalog. Codex's `/model` lists OpenAI's presets, which
+  OpenRouter does not serve under those names, so Codex on OpenRouter stays
+  on the model it started on; the note in New agent says so.
+- **Prices from the table or none.** Codex reports no cost, so its turns
+  are priced from the table by model, as before. OpenCode's own figure is
+  dropped for a turn whose provider is `openrouter` (an agent's price for a
+  model Caprock cannot price was seen to be far off, ADR-124); the turn is
+  priced from the table at ingest, or left unpriced and counted. OpenRouter's
+  billed figure stays OQ-38: the generation id is in Codex's rollout, and
+  reading it is a call to openrouter.ai that needs its own switch.
+
+**Rules out:** a list of OpenRouter models in Caprock; OpenRouter for Gemini
+CLI, Grok, Hermes or Cursor; continue-on to OpenRouter for Codex or OpenCode
+(continue-on stays Claude Code's, ADR-090); trusting an agent's self-reported
+price on OpenRouter.
+
+**Revisit if** Codex gains a way to list a custom provider's models, OpenCode
+2 is found to read the provider block differently (not yet run), or the
+owner turns on billed figures (OQ-38).

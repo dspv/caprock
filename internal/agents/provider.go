@@ -1,6 +1,9 @@
 package agents
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Claude Code on DeepSeek: a Claude Code session whose model calls go to
 // DeepSeek's Anthropic-compatible API on the user's own DeepSeek key, picked
@@ -149,6 +152,101 @@ func openRouterEnv(key string) []string {
 // exported.
 func withOpenRouter(env []string, key string) []string {
 	return withEnv(withoutEnv(env, providerConflicts), openRouterEnv(key))
+}
+
+// Codex and OpenCode on OpenRouter (ADR-125): the same key, through each
+// agent's own documented way to reach an OpenAI-compatible provider, and
+// still starting on Claude.
+//
+//   - Codex: a model provider defined for this run only with `-c`
+//     (developers.openai.com/codex/config-reference, `model_providers.<id>`
+//     with base_url, env_key and wire_api, and `model_provider`), reading the
+//     key from OPENROUTER_API_KEY in the child's environment. Nothing is
+//     written to config.toml. wire_api "responses": OpenRouter serves the
+//     Responses API at /api/v1/responses. Checked with a real key and
+//     codex-cli 0.163.0 on 2026-12-05: anthropic/claude-haiku-5.5 answered,
+//     ran a shell command, and the rollout names the model in that spelling
+//     with OpenRouter's generation id as response_id.
+//   - OpenCode: its built-in openrouter provider, with the key given as
+//     config for this process (OPENCODE_CONFIG_CONTENT) as
+//     "{env:OPENROUTER_API_KEY}", which OpenCode replaces with the variable
+//     when it reads the config — so the key itself is not in the config text.
+//     The variable alone is not enough: a key in the user's own opencode.json
+//     wins over it (measured with OpenCode 1.15.10 on 2026-12-05: a dummy key
+//     in the config file and the real one in the variable failed with 401;
+//     with this config the same run answered and ran a bash command).
+//
+// Claude is the default: a session started with no model, or with a model
+// that is not Claude, starts on OpenRouterDefaultModel; other models are the
+// user's choice inside the session. A continued session keeps the model it
+// ran on.
+
+// OpenRouterOpenAIBaseURL is OpenRouter's OpenAI-compatible endpoint.
+const OpenRouterOpenAIBaseURL = "https://openrouter.ai/api/v1"
+
+// OpenRouterKeyEnv is the variable Codex and OpenCode read the key from.
+const OpenRouterKeyEnv = "OPENROUTER_API_KEY"
+
+// OpenRouterDefaultModel is the Claude model a Codex or OpenCode session on
+// OpenRouter starts on when the launcher named none: Claude Code's own
+// default on OpenRouter (ADR-124), in OpenRouter's spelling, and a row of the
+// pricing table.
+const OpenRouterDefaultModel = "anthropic/claude-opus-5.5"
+
+// OnOpenRouter reports whether agent can run on the user's OpenRouter key.
+func OnOpenRouter(agent string) bool {
+	return agent == AgentClaude || agent == AgentCodex || agent == AgentOpenCode
+}
+
+// claudeID is a Claude id in Claude Code's or OpenRouter's spelling, with an
+// optional snapshot date and a bracket: family, major, minor.
+var claudeID = regexp.MustCompile(`^(?:anthropic/)?claude-([a-z]+)-(\d+)(?:[-.](\d{1,2}))?(?:-\d{8})?(?:\[[^\]]*\])?$`)
+
+// OpenRouterModel is a Claude model in OpenRouter's spelling
+// ("claude-haiku-5-5" and "anthropic/claude-haiku-5.5" both give
+// "anthropic/claude-haiku-5.5"), or "" when model is not a Claude id this
+// can spell.
+func OpenRouterModel(model string) string {
+	m := claudeID.FindStringSubmatch(strings.ToLower(strings.TrimSpace(model)))
+	if m == nil {
+		return ""
+	}
+	out := "anthropic/claude-" + m[1] + "-" + m[2]
+	if m[3] != "" {
+		out += "." + m[3]
+	}
+	return out
+}
+
+// openRouterLaunchModel is the model a Codex or OpenCode session on
+// OpenRouter is started with: the launcher's Claude pick in OpenRouter's
+// spelling, else OpenRouterDefaultModel — or, for a continued session with
+// no Claude pick, "" so it keeps the model it ran on. OpenCode names it
+// under its provider.
+func openRouterLaunchModel(agent, model string, resumed bool) string {
+	m := OpenRouterModel(model)
+	if m == "" && !resumed {
+		m = OpenRouterDefaultModel
+	}
+	if m != "" && agent == AgentOpenCode {
+		m = "openrouter/" + m
+	}
+	return m
+}
+
+// codexOpenRouterArgs defines OpenRouter as Codex's model provider for this
+// run. The key is not here: env_key names the variable Codex reads it from.
+func codexOpenRouterArgs() []string {
+	return []string{
+		"-c", `model_provider="openrouter"`,
+		"-c", `model_providers.openrouter={name="OpenRouter",base_url="` + OpenRouterOpenAIBaseURL + `",env_key="` + OpenRouterKeyEnv + `",wire_api="responses"}`,
+	}
+}
+
+// openCodeOpenRouter adds OpenRouter's key to an OpenCode config for one
+// process, as a reference to the variable rather than the key.
+func openCodeOpenRouter(cfg map[string]any) {
+	cfg["provider"] = map[string]any{"openrouter": map[string]any{"options": map[string]any{"apiKey": "{env:" + OpenRouterKeyEnv + "}"}}}
 }
 
 // IsClaudeModel reports whether model names a Claude model, in Claude Code's

@@ -545,8 +545,16 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   (`GET /api/v1/generation`) and the key's running spend
   (`GET /api/v1/key`). Using them means a call from the daemon to
   openrouter.ai with the user's key: an integration the user turns on
-  (rule 4), with its own decision. Decided by: the owner, when unpriced
-  OpenRouter turns are common enough to matter.
+  (rule 4), with its own decision. Codex and OpenCode on OpenRouter
+  ([ADR-125](08-decisions.md)) carry the same id: Codex's rollout as
+  `response_id: "gen-…"` beside each response's usage (codex-cli 0.163.0,
+  seen 2026-12-05); OpenCode's run output names none. What it would take: a
+  setting, off by default, that names what is sent (the key and the
+  generation ids) to where; a reader that asks `GET
+  /api/v1/generation?id=` once per unpriced turn, after OpenRouter has
+  settled it, and stores `total_cost` as that turn's cost with its source
+  marked as billed; tests against a fake endpoint. Decided by: the owner,
+  when unpriced OpenRouter turns are common enough to matter.
 
 ## What would falsify the whole plan
 
