@@ -9,6 +9,13 @@ const $ = (id) => document.getElementById(id)
 if (navigator.platform.startsWith('Mac')) document.documentElement.classList.add('mac')
 
 let last = ''
+// The page opens in the boot look (index.html's classes), so the C starts
+// drawing on the first paint rather than after the first status answer.
+let wasBooting = true
+
+// The three bars under the name: looking for a daemon, starting one, and the
+// dashboard about to take the window.
+const BOOT_STEP = { searching: 1, starting: 2, connected: 3 }
 
 function render(s) {
   const key = JSON.stringify(s)
@@ -17,7 +24,21 @@ function render(s) {
   for (const el of document.querySelectorAll('section[data-state]')) {
     el.hidden = !el.dataset.state.split(' ').includes(s.state)
   }
-  if (s.state === 'starting') $('step').textContent = s.step + '…'
+  const booting = s.state in BOOT_STEP
+  const root = document.documentElement
+  // The C draws itself only when the boot block first appears, not on every
+  // step change; a later return (the daemon restarted) just beats the dot.
+  if (booting && !wasBooting && !root.classList.contains('drawn')) root.classList.add('fresh', 'drawn')
+  else if (!booting) root.classList.remove('fresh')
+  root.classList.toggle('booting', booting)
+  wasBooting = booting
+  if (booting) {
+    const n = BOOT_STEP[s.state]
+    document.querySelectorAll('.bars span').forEach((el, i) => el.classList.toggle('on', i < n))
+  }
+  if (s.state === 'searching') $('step').textContent = 'Looking for the Caprock daemon'
+  if (s.state === 'connected') $('step').textContent = 'Opening the dashboard'
+  if (s.state === 'starting') $('step').textContent = s.step
   if (s.state === 'failed') $('error').textContent = s.error
   if (s.state === 'too_old') {
     const level = s.api_level ? `API level ${s.api_level}` : 'no API level'

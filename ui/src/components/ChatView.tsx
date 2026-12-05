@@ -27,7 +27,7 @@ import { VideoTile, videoTiles } from './VideoTile'
 import { shell } from '@/lib/shell'
 import { dialogOnScreen, DROP_PATHS_EVENT, DROP_ZONE_ATTR, dropZoneAt, type DroppedPaths } from '@/lib/xtermInput'
 import { compareEvents, isMessageEvent, mergeEvents, toMessages, toolInputText, type ChatMessage } from '@/lib/chat'
-import { CHAT_PAGE_EVENTS, takeChatLoad } from '@/lib/chatLoad'
+import { CHAT_PAGE_EVENTS, followChat, followedChat, takeChatLoad, unfollow } from '@/lib/chatLoad'
 import { keepChat, keptChat } from '@/lib/chatCache'
 import { BrainDropButton } from './BrainDrop'
 import { PhoneReply } from './PhoneReply'
@@ -124,7 +124,9 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   sessionId: string
   /** Keep this conversation's newest page on the device (lib/chatCache) and
    *  open on the kept page while the fresh one is asked: the phone's session
-   *  page, where every request crosses the relay. The fresh page replaces it. */
+   *  page and chat, where every request crosses the relay. The fresh page
+   *  replaces it. Left, the conversation stays followed on the live link
+   *  (lib/chatLoad followChat), and going back to it asks nothing. */
   remember?: boolean
   /** Where to go once messages this session never got were sent to a new
    *  session with another id; the session page by default. */
@@ -176,13 +178,22 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
    *  (*Background · 1 agent*) rather than nothing, which read as done. */
   background?: string
 }) {
-  // The kept page, when this device has one (lib/chatCache): shown from the
-  // first render, marked a preview until the fresh page replaces it.
-  const [kept] = useState(() => (remember ? keptChat(sessionId)?.events : undefined))
-  const [events, setEvents] = useState<readonly Event[]>(() => kept ?? [])
-  const eventsRef = useRef<readonly Event[]>(kept ?? [])
+  // Followed since it was last on screen (lib/chatLoad followChat): current,
+  // shown as it is, and nothing is asked. Else the kept page, when this
+  // device has one (lib/chatCache): shown from the first render, marked a
+  // preview until the fresh page replaces it.
+  const [followed] = useState(() => (remember ? followedChat(sessionId) : undefined))
+  const [kept] = useState(() => (remember && !followed ? keptChat(sessionId)?.events : undefined))
+  const opening = followed?.events ?? kept
+  const [events, setEvents] = useState<readonly Event[]>(() => opening ?? [])
+  const eventsRef = useRef<readonly Event[]>(opening ?? [])
   const [preview, setPreview] = useState(!!kept)
   const previewRef = useRef(!!kept)
+  /** Resets of the live link this view has had, and the last of them a
+   *  newest page asked after it has caught up with. Behind, what is held may
+   *  have a hole, and is not followed when the view closes. */
+  const resets = useRef(0)
+  const caughtUp = useRef(0)
   /** Live events that arrived over a preview: the fresh page is merged with
    *  these, never with the kept page it replaces. */
   const liveOverPreview = useRef<Event[]>([])
@@ -194,9 +205,11 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   const confirmed = useRef(false)
   const rememberRef = useRef(remember)
   rememberRef.current = remember
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(!!followed)
   const [error, setError] = useState('')
-  const [exhausted, setExhausted] = useState(false)
+  const [exhausted, setExhausted] = useState(!!followed?.complete)
+  const exhaustedRef = useRef(exhausted)
+  exhaustedRef.current = exhausted
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [startKey, setStartKey] = useState<Key | null>(null)
   const [received, setReceived] = useState(0)
@@ -231,6 +244,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     // Over a kept page only the first, fresh page counts: a reconnect waits
     // for it and then asks again, or is it when it failed.
     let first = asFirst
+    const asOf = resets.current
     if (!first && previewRef.current) {
       if (firstPending.current) { againAfterPreview.current = true; return }
       first = true
@@ -258,6 +272,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
         setStartKey(keyOf(msgs[Math.max(0, msgs.length - CHAT_WINDOW)]))
         setLoaded(true)
         setError('')
+        caughtUp.current = Math.max(caughtUp.current, asOf)
         if (rememberRef.current) keepChat(sessionId, next, CHAT_PAGE_EVENTS)
         if (againAfterPreview.current) {
           againAfterPreview.current = false
@@ -288,6 +303,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
         confirmed.current = true
       }
       setError('')
+      caughtUp.current = Math.max(caughtUp.current, asOf)
       // Kept in memory as it moves; written to storage on a whole new page.
       if (rememberRef.current && confirmed.current) keepChat(sessionId, eventsRef.current, CHAT_PAGE_EVENTS, first || hole)
     } catch (e) {
@@ -303,6 +319,27 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // merged in, as after a dropped connection — its live listener was off
   // while it was hidden.
   useEffect(() => {
+    // Followed while it was off screen: current to the last live event, so it
+    // is taken as the first page and nothing is asked (lib/chatLoad). This
+    // view's own listener, set up in the same commit, follows it from here.
+    const tracked = rememberRef.current ? unfollow(sessionId) : undefined
+    if (tracked) {
+      loadedFor.current = sessionId
+      eventsRef.current = tracked.events
+      setEvents(tracked.events)
+      previewRef.current = false
+      setPreview(false)
+      liveOverPreview.current = []
+      againAfterPreview.current = false
+      firstPending.current = false
+      confirmed.current = true
+      setLoaded(true)
+      setExhausted(tracked.complete)
+      const msgs = toMessages(tracked.events)
+      setStartKey(keyOf(msgs[Math.max(0, msgs.length - CHAT_WINDOW)]))
+      setError('')
+      return
+    }
     if (loadedFor.current === sessionId) { void loadNewest(false); return }
     loadedFor.current = sessionId
     const keptNow = rememberRef.current ? keptChat(sessionId)?.events : undefined
@@ -323,16 +360,15 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     setError('')
     void loadNewest(true)
   }, [loadNewest])
-  // What this view held is kept when it closes or moves to another session,
-  // so going back opens on it (lib/chatCache). Only a confirmed page.
-  useEffect(() => () => {
-    if (rememberRef.current && confirmed.current && loadedFor.current === sessionId && eventsRef.current.length > 0) {
-      keepChat(sessionId, eventsRef.current, CHAT_PAGE_EVENTS)
-    }
-  }, [sessionId])
-
   // Live events, batched to one update per frame. They are merged by id, so
   // one that the first page already held is dropped.
+  //
+  // When the view closes or moves to another session, what it held is kept,
+  // so going back opens on it (lib/chatCache), and followed while the live
+  // link stays whole, so going back opens on it current and asks nothing
+  // (lib/chatLoad followChat). Only a confirmed page, not behind a reset.
+  // Both here, after the last batch is merged in, with no frame between this
+  // listener going and the follower's starting.
   useEffect(() => {
     let batch: Event[] = []
     let pending = false
@@ -347,14 +383,21 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     }
     const off = live.onFrame((f) => {
       // The daemon no longer holds the frames this client missed (WP-12).
-      if (f.type === 'reset') { void loadNewest(false); return }
+      if (f.type === 'reset') { resets.current++; void loadNewest(false); return }
       // An event_update is a reply's words merged into a row already held
       // (03-contracts.md § Live socket): merged by id, it replaces that row.
       if ((f.type !== 'event' && f.type !== 'event_update') || f.data.session_id !== sessionId) return
       batch.push(f.data)
       if (!pending) { pending = true; nextFrame(flush) }
     })
-    return () => { alive = false; off() }
+    return () => {
+      off()
+      flush()
+      alive = false
+      if (!rememberRef.current || !confirmed.current || loadedFor.current !== sessionId || eventsRef.current.length === 0) return
+      keepChat(sessionId, eventsRef.current, CHAT_PAGE_EVENTS)
+      if (!previewRef.current && caughtUp.current >= resets.current) followChat(sessionId, eventsRef.current, exhaustedRef.current)
+    }
   }, [sessionId, commit, loadNewest])
 
   // Back from a dropped connection: the live socket replays the gap (WP-12),

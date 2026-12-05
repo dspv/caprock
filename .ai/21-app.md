@@ -1544,7 +1544,15 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   for when no daemon answers; on a dark system it is drawn in Dark Pastel's
   colours (`app/fallback/fallback.css`), the dashboard's default dark palette
   since 2026-10-13, so the window does not change palette once the daemon
-  answers. Both windows are transparent with no background colour of their
+  answers. While the daemon is being found or started the page is the
+  startup screen (owner, 2026-12-06: the old one was small and lifeless):
+  Caprock's mark drawn in SVG, its C drawing itself once and its green dot
+  then beating; *Caprock* large under it; the current step (*Looking for the
+  Caprock daemon*, the supervisor's own step, *Opening the dashboard*); and
+  three bars for those three stages. Every size follows the window
+  (`vmin`), which opens at 660x400. The pages with something to read or press
+  (welcome, stopped, needs an update, could not start) keep a smaller mark
+  so they fit that window. System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
   own; the first paint is the page's (the pre-paint script in
   `ui/index.html`, then `tokens.css`, which paints Dark Pastel for a dark
   `<html>` nothing has marked yet). Only the macOS window has a material

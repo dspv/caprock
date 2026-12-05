@@ -207,6 +207,16 @@ class LiveStore {
     this.listeners.add(l)
     return () => { this.listeners.delete(l) }
   }
+  /**
+   * True once a frame has given this client a position (`seq`): from here a
+   * dropped link resumes with `since` and gets every frame it missed, or a
+   * `reset` when the daemon no longer holds them (03-contracts.md § Live
+   * socket, replay). False before the first hello, and against a daemon
+   * from before replay, whose frames carry no seq.
+   */
+  get resumes(): boolean {
+    return this.lastSeq !== null
+  }
   onFrame = (fn: (f: Frame) => void) => {
     this.frameSubs.add(fn)
     return () => { this.frameSubs.delete(fn) }

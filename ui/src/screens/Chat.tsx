@@ -36,14 +36,21 @@ export function ChatScreen({ id }: { id: string }) {
   const phone = useNarrowScreen()
   const canControl = useCanControl()
   const now = useNow(15000)
-  const detail = useApi(() => api.session(id), [id], {
+  // The header alone (`light`): nothing here reads the detail's events or
+  // files — the conversation is ChatView's own page and the files their own
+  // list — and through the relay the events were most of the bytes (.ai/04-ui.md
+  // § From a phone, *Switching sessions*). A daemon from before the flag
+  // sends them anyway, and they are dropped unread.
+  const detail = useApi(() => api.session(id, { light: true }), [id], {
     intervalMs: 5000,
     cache: `session:${id}`,
     cacheTrim: (d) => ({ ...(d as SessionDetail), events: [], files: [] }),
+    share: `session-light:${id}`,
   })
   const s = detail.data
-  // Files are read again as the chat answers: its newest event moves.
-  const { files } = useChatFiles(id, `${s?.last_event_at ?? 0}:${s?.status ?? ''}`)
+  // Files are read again as the chat answers: its newest event moves. Not
+  // before the header is known, which would ask them twice.
+  const { files } = useChatFiles(id, s ? `${s.last_event_at}:${s.status}` : null)
   const [sheet, setSheet] = useState<null | 'files' | 'more'>(null)
   const [open, setOpen] = useState<ChatFile | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -166,6 +173,7 @@ export function ChatScreen({ id }: { id: string }) {
           canType={canType}
           ended={ended}
           phone={phone}
+          remember={phone}
           foldKeys
           chat
           agent={s?.agent}
