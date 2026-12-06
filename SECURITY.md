@@ -29,7 +29,10 @@ until you enable it, and each contacts exactly one host:
 - **What you send to caprock.dev with a click.** Nothing goes automatically;
   each is one request, only when you press its button, and the screen says
   what goes first: a survey answer ([ADR-062](.ai/08-decisions.md)), a bug
-  report you wrote ([ADR-073](.ai/08-decisions.md)), and a share card — the
+  report you wrote ([ADR-073](.ai/08-decisions.md)), a message from *Send
+  feedback* — your words, the kind, your email if given, and the version and
+  OS unless you leave the diagnostics out, never a screenshot
+  ([ADR-126](.ai/08-decisions.md)) — and a share card — the
   picture alone — when you press X, Threads or LinkedIn in a share sheet, so
   the post's link shows it ([ADR-086](.ai/08-decisions.md)). A shared
   picture can be removed from caprock.dev under Settings → Privacy; the

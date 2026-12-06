@@ -10,9 +10,23 @@ vi.mock('@/lib/nudges', async (orig) => ({
     opened.push(url)
   },
 }))
+// The daemon's POST /v1/feedback, standing in: what Send hands it, and
+// whether it answers ok or with the daemon's 502.
+const daemon = vi.hoisted(() => ({ bodies: [] as unknown[], fail: null as null | { status: number; error: string } }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
-  return { ...actual, api: { ...actual.api, status: () => Promise.reject(new Error('down')) } }
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      status: () => Promise.reject(new Error('down')),
+      sendFeedback: async (m: unknown) => {
+        daemon.bodies.push(m)
+        if (daemon.fail) throw new actual.ApiError(daemon.fail.status, `${daemon.fail.status}`, { error: daemon.fail.error })
+        return { ok: true }
+      },
+    },
+  }
 })
 
 // The desktop app's shell, switched on per test: its clipboard, its window
@@ -68,6 +82,8 @@ let refuse: boolean
 
 beforeEach(() => {
   opened.length = 0
+  daemon.bodies = []
+  daemon.fail = null
   browser.broken = false
   native.tauri = false
   native.capture = false
@@ -100,29 +116,38 @@ function openForm(screenName = 'Cost') {
   return screen.getByRole('dialog', { name: 'Feedback' })
 }
 const box = () => screen.getByRole('textbox', { name: "What's wrong?" }) as HTMLTextAreaElement
+const emailBox = () => screen.getByRole('textbox', { name: 'Your email, if you want an answer' }) as HTMLInputElement
 const sendButton = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement
+const githubButton = () => screen.getByRole('button', { name: 'Open as a GitHub issue' }) as HTMLButtonElement
+
+/** Send, and wait for the daemon's answer to land. */
+async function sendNow() {
+  await act(async () => { fireEvent.click(sendButton()) })
+}
 
 /** Owner, 2026-10-16: "just type what's wrong, maybe drop a screenshot, and send". */
 describe('the feedback box', () => {
-  it('is one focused box and Send, with everything else behind Details', () => {
+  it('is one focused box, an email line, Send and the GitHub way, with everything else behind Details', () => {
     openForm()
     expect(document.activeElement).toBe(box())
-    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getAllByRole('textbox')).toEqual([box(), emailBox()])
     expect(screen.queryByRole('radio')).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(sendButton().disabled).toBe(true)
-    expect(screen.getByText(/Opens a GitHub issue in your browser/)).toBeTruthy()
+    expect(githubButton().disabled).toBe(true)
+    expect(screen.getByText(/Send goes to Caprock \(caprock\.dev\), not GitHub: your words, the kind, version and OS, your email if given\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Bug', 'Idea', 'Question'])
     expect(screen.getByRole('checkbox', { name: 'Include diagnostics' })).toBeTruthy()
     expect(screen.getByText('Screen: Cost')).toBeTruthy()
   })
 
-  it('types and sends: the first line is the title, then thanks, then it closes', () => {
+  it('opens as a GitHub issue: the first line is the title, then thanks, then it closes', () => {
     vi.useFakeTimers()
     openForm()
     fireEvent.change(box(), { target: { value: 'History is blank\nafter a restart' } })
-    fireEvent.click(sendButton())
+    fireEvent.click(githubButton())
+    expect(daemon.bodies).toEqual([])
     expect(opened).toHaveLength(1)
     expect(opened[0]).toMatch(/^https:\/\/github\.com\/dspv\/caprock\/issues\/new\?/)
     const q = params(opened[0]!)
@@ -135,25 +160,26 @@ describe('the feedback box', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('sends with ⌘↩ on macOS, and never on a bare Enter', () => {
+  it('sends with ⌘↩ on macOS, and never on a bare Enter', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     openForm()
     expect(sendButton().querySelector('kbd')?.textContent).toBe('⌘↩')
     fireEvent.change(box(), { target: { value: 'What is session total' } })
     fireEvent.keyDown(box(), { key: 'Enter', code: 'Enter' })
+    expect(daemon.bodies).toHaveLength(0)
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter', code: 'Enter', metaKey: true }) })
+    expect(daemon.bodies).toHaveLength(1)
     expect(opened).toHaveLength(0)
-    fireEvent.keyDown(box(), { key: 'Enter', code: 'Enter', metaKey: true })
-    expect(opened).toHaveLength(1)
   })
 
-  it('sends with Ctrl+Enter on Windows and Linux, labelled that way', () => {
+  it('sends with Ctrl+Enter on Windows and Linux, labelled that way', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
     openForm()
     expect(sendButton().getAttribute('aria-keyshortcuts')).toBe('Control+Enter')
     expect(sendButton().querySelector('kbd')?.textContent).toBe('Ctrl+Enter')
     fireEvent.change(box(), { target: { value: 'Cost per branch' } })
-    fireEvent.keyDown(box(), { key: 'Enter', code: 'Enter', ctrlKey: true })
-    expect(opened).toHaveLength(1)
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter', code: 'Enter', ctrlKey: true }) })
+    expect(daemon.bodies).toHaveLength(1)
   })
 
   it('takes the kind and leaves the diagnostics out from Details', () => {
@@ -162,34 +188,33 @@ describe('the feedback box', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Idea' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Include diagnostics' }))
     fireEvent.change(box(), { target: { value: 'Show cost per branch' } })
-    fireEvent.click(sendButton())
+    fireEvent.click(githubButton())
     expect(params(opened[0]!).get('labels')).toBe('enhancement')
     expect(params(opened[0]!).get('body')).not.toContain('Screen: Lifetime')
   })
 
-  it('keeps the draft after Escape, and forgets it once sent', () => {
-    vi.useFakeTimers()
+  it('keeps the draft after Escape, and forgets it once sent', async () => {
     openForm()
     fireEvent.change(box(), { target: { value: 'The chart is crooked' } })
     fireEvent.keyDown(box(), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
     expect(box().value).toBe('The chart is crooked')
-    fireEvent.click(sendButton())
-    act(() => { vi.advanceTimersByTime(THANKS_MS) })
+    await sendNow()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
     expect(box().value).toBe('')
   })
 
-  it('keeps the words and offers Retry when the browser cannot be opened', () => {
+  it('keeps the words when the browser cannot be opened, and the GitHub way tries again', () => {
     browser.broken = true
     openForm()
     fireEvent.change(box(), { target: { value: 'Blank screen' } })
-    fireEvent.click(sendButton())
+    fireEvent.click(githubButton())
     expect(screen.getByRole('alert').textContent).toContain('Your words are kept')
     expect(box().value).toBe('Blank screen')
     browser.broken = false
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(githubButton())
     expect(opened).toHaveLength(1)
   })
 
@@ -215,8 +240,10 @@ describe('the feedback box', () => {
       fireEvent.drop(dialog, { dataTransfer: { files: [png('d.png')], types: ['Files'] } })
     })
     expect(screen.getAllByRole('img')).toHaveLength(1)
-    expect(sendButton().disabled).toBe(false) // a screenshot alone is a report
-    await act(async () => { fireEvent.click(sendButton()) })
+    // A screenshot alone is a report, but only GitHub can carry it.
+    expect(githubButton().disabled).toBe(false)
+    expect(sendButton().disabled).toBe(true)
+    await act(async () => { fireEvent.click(githubButton()) })
     expect(params(opened[0]!).get('title')).toBe('Screenshot from Cost')
   })
 
@@ -225,7 +252,7 @@ describe('the feedback box', () => {
     const a = png('a.png'); const b = png('b.png')
     await paste([a, b])
     fireEvent.change(box(), { target: { value: 'Chart is crooked' } })
-    await act(async () => { fireEvent.click(sendButton()) })
+    await act(async () => { fireEvent.click(githubButton()) })
     expect(params(opened[0]!).get('body')).toContain('Screenshots: 2 — paste them here')
     expect(written).toEqual([a])
     expect(screen.getByRole('status').textContent).toContain('Screenshot 1 of 2 is on your clipboard')
@@ -245,7 +272,7 @@ describe('the feedback box', () => {
     openForm()
     await paste([png('a.png'), png('b.png')])
     fireEvent.change(box(), { target: { value: 'Chart is crooked' } })
-    await act(async () => { fireEvent.click(sendButton()) })
+    await act(async () => { fireEvent.click(githubButton()) })
     expect(screen.getByRole('status').textContent).toContain('save the screenshots')
     expect(screen.queryByRole('button', { name: /Copy next/ })).toBeNull()
     const clicks: string[] = []
@@ -278,13 +305,96 @@ describe('the feedback box', () => {
   })
 })
 
+/** Send goes to Caprock itself, through the daemon (ADR-126). */
+describe('sending feedback directly', () => {
+  it('sends the words, the kind and the version line — nothing else — and thanks', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    openForm()
+    fireEvent.change(box(), { target: { value: '  History is blank\nafter a restart  ' } })
+    await sendNow()
+    expect(daemon.bodies).toEqual([{ text: 'History is blank\nafter a restart', kind: 'bug', diagnostics: true }])
+    expect(opened).toEqual([])
+    expect(screen.getByRole('status').textContent).toBe('Sent to Caprock — thank you')
+    expect(screen.getByText(/Leave an email next time/)).toBeTruthy()
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+
+    // The sheet stays until Done: it does not vanish under the reader's eyes.
+    act(() => { vi.advanceTimersByTime(THANKS_MS * 5) })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('carries the kind, the email and no version line when the diagnostics are left out', async () => {
+    openForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Question' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include diagnostics' }))
+    expect(screen.getByText(/not GitHub: your words, the kind, your email if given\./)).toBeTruthy()
+    fireEvent.change(box(), { target: { value: 'Does it read Codex too?' } })
+    fireEvent.change(emailBox(), { target: { value: ' someone@example.com ' } })
+    await sendNow()
+    expect(daemon.bodies).toEqual([{ text: 'Does it read Codex too?', kind: 'question', email: 'someone@example.com' }])
+    expect(screen.getByText(/the answer comes to your email/)).toBeTruthy()
+  })
+
+  it('never sends a screenshot, and says it goes only with a GitHub issue', async () => {
+    openForm()
+    await paste([png('a.png')])
+    expect(screen.getByText(/Screenshots go only with a GitHub issue\./)).toBeTruthy()
+    fireEvent.change(box(), { target: { value: 'Chart is crooked' } })
+    await sendNow()
+    expect(daemon.bodies).toEqual([{ text: 'Chart is crooked', kind: 'bug', diagnostics: true }])
+    expect(written).toEqual([])
+  })
+
+  it('keeps the words when it is not sent, says why, and leaves the GitHub way open', async () => {
+    daemon.fail = { status: 502, error: 'caprock.dev answered 503' }
+    openForm()
+    fireEvent.change(box(), { target: { value: 'Blank screen' } })
+    await sendNow()
+    const alert = screen.getByRole('alert').textContent!
+    expect(alert).toContain('Not sent: caprock.dev answered 503.')
+    expect(alert).toContain('Your words are kept')
+    expect(box().value).toBe('Blank screen')
+    expect(localStorage.getItem(DRAFT_KEY)).toBe('Blank screen')
+    expect(githubButton().disabled).toBe(false)
+    fireEvent.click(githubButton())
+    expect(params(opened[0]!).get('title')).toBe('Blank screen')
+  })
+
+  it('goes on a second try once the site answers', async () => {
+    daemon.fail = { status: 502, error: 'could not reach caprock.dev' }
+    openForm()
+    fireEvent.change(box(), { target: { value: 'Blank screen' } })
+    await sendNow()
+    expect(screen.getByRole('alert').textContent).toContain('could not reach caprock.dev')
+    daemon.fail = null
+    await sendNow()
+    expect(daemon.bodies).toHaveLength(2)
+    expect(screen.getByRole('status').textContent).toBe('Sent to Caprock — thank you')
+  })
+
+  it('refuses a text too long or an email that is not one, before asking the daemon', async () => {
+    openForm()
+    fireEvent.change(box(), { target: { value: 'x'.repeat(4801) } })
+    await sendNow()
+    expect(screen.getByRole('alert').textContent).toContain('At most 4,800 characters go directly')
+    fireEvent.change(box(), { target: { value: 'Short enough' } })
+    fireEvent.change(emailBox(), { target: { value: 'not an address' } })
+    await sendNow()
+    expect(screen.getByRole('alert').textContent).toContain('does not look like an address')
+    expect(daemon.bodies).toEqual([])
+  })
+})
+
 describe('the feedback box in the desktop app', () => {
   it('puts the screenshot on the clipboard through the shell, not the webview', async () => {
     native.tauri = true
     openForm()
     await paste([png('a.png')])
     fireEvent.change(box(), { target: { value: 'Chart is crooked' } })
-    await act(async () => { fireEvent.click(sendButton()) })
+    await act(async () => { fireEvent.click(githubButton()) })
     expect(native.clip).toHaveLength(1)
     expect(written).toEqual([])
     expect(screen.getByRole('status').textContent).toContain('is on your clipboard')

@@ -633,12 +633,15 @@ var controllerRoutes = map[string]bool{
 	// (moduleattention.go).
 	"PUT /v1/x/{id}/attention": true,
 
-	// Report a bug (ADR-073): the one outbound call a phone may make, because
+	// Report a bug (ADR-073): an outbound call a phone may make, because
 	// the phone is where a bug is often met, and the report is typed or
 	// dictated on its keyboard. It sends only what the user wrote and
 	// attached, on their click, to caprock.dev support; it acts on no session
 	// and changes nothing on the machine. A viewer cannot send one.
 	"POST /v1/support": true,
+	// Send feedback (ADR-126) on the same terms: the phone bar opens the
+	// dialog, and what goes is only what the user wrote, on their click.
+	"POST /v1/feedback": true,
 
 	// Re-run a failing pull request's checks on GitHub, from the phone's
 	// Fix CI row (owner, 2026-11-28): the failed jobs, else every finished

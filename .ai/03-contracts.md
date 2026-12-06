@@ -260,7 +260,8 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   § Inbox), archiving and deleting a chat (`PUT /v1/chats/{id}/archived`,
   `DELETE /v1/chats/{id}`: chats only, ADR-071 amending ADR-037), AI;DR on
   an answer (`POST /v1/events/{id}/tldr`, § AI;DR, ADR-072), sending a
-  bug report (`POST /v1/support`, § Report a bug, ADR-073), re-running a
+  bug report (`POST /v1/support`, § Report a bug, ADR-073), sending a
+  *Send feedback* message (`POST /v1/feedback`, § Send feedback, ADR-126), re-running a
   failing pull request's checks from the phone's Fix CI row (`POST
   /v1/sessions/{id}/prs/{number}/rerun`, 2026-11-28; `/update-branch` stays
   a computer's), and — to
@@ -2118,6 +2119,7 @@ PUT  /v1/tabs                          {viewer, sessions} → 204: the sessions 
 GET  /v1/tabs                          → TabsAnswer {known, at, sessions, items}: the computer's tabs the phone home mirrors (§ Open tabs)
 POST /v1/offer                         → {status: "sent"} — forward one offer-survey answer to caprock.dev on the user's click (§ Offer survey, ADR-062)
 POST /v1/support                       → {ok: true} — forward one bug report to Caprock support at caprock.dev on the user's click (§ Report a bug, ADR-073)
+POST /v1/feedback                      → {ok: true} — forward one Send feedback message to caprock.dev on the user's click (§ Send feedback, ADR-126)
 POST   /v1/share/card                  {png} → 201 SharedCard — upload the chosen share card to caprock.dev on the press of X, Threads or LinkedIn (§ Share card link, ADR-086)
 GET    /v1/share/cards                 → {items: SharedCard[]} — the cards this machine uploaded, newest first
 DELETE /v1/share/cards/{id}            → {removed, already_gone} — take one down on caprock.dev, then forget it
@@ -4022,6 +4024,32 @@ address for a preview stand or a test, which must never reach the real site.
 the error never carries the text, the email or the address. Nothing is
 retried and nothing is queued; the handler logs none of the report. The
 machine and a paired controller may send one; a viewer gets `403`.
+
+**Send feedback** ([ADR-126](08-decisions.md)). `POST /v1/feedback {text,
+kind, email?, diagnostics?}` forwards one message from the *Send feedback*
+dialog to caprock.dev, and the dashboard calls it only from that dialog's
+**Send** button (`components/Feedback.tsx`). `text` is trimmed, then 1 to
+4,800 UTF-16 code units (valid UTF-8); `kind` is `bug`, `idea` or
+`question`; `email`, when present, is one plain address of at most 254
+characters, trimmed; `diagnostics: true` asks for the version line. The body
+is read up to 64 KB. Anything else is `400 {error}` and nothing is sent. The
+daemon rebuilds the body from those fields and POSTs to
+`https://caprock.dev/api/feedback` with a 10 s limit:
+
+```json
+{"message": "…\n\n— Caprock <caprock version> (darwin/arm64)", "kind": "bug", "email": "me@example.com"}
+```
+
+The `— Caprock … (GOOS/GOARCH)` line, after a blank line, only with
+`diagnostics: true`; `email` left out when absent. The site counts `message`
+as JavaScript does and takes at most 5,000, which the text's limit leaves
+room for. No screenshot, identifier, path, transcript or log.
+`CAPROCK_FEEDBACK_URL` replaces the address for a preview stand or a test,
+which must never reach the real site. `200 {ok: true}` when the site answered
+2xx, `502 {error}` when it did not — the error never carries the text, the
+email or the address. Nothing is retried or queued; the handler logs none of
+the message. The machine and a paired controller may send one; a viewer gets
+`403`.
 
 **Share card link** ([ADR-086](08-decisions.md)). `POST /v1/share/card
 {png}` uploads one share card, and the dashboard calls it only from the

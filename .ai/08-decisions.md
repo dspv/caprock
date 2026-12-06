@@ -1531,6 +1531,8 @@ failure, and one click removes either.
 *Amended 2026-10-17 by [ADR-073](#adr-073--report-a-bug-on-a-click-to-caprockdev-never-github-the-sheet-names-every-field):*
 a controller may also send a bug report (`POST /v1/support`). It acts on no
 session and changes nothing on the machine; a viewer still cannot.
+*Amended 2026-12-06 by [ADR-126](#adr-126--send-feedback-goes-to-caprockdev-directly-a-github-issue-is-the-second-way):*
+and a *Send feedback* message (`POST /v1/feedback`), on the same terms.
 
 *Amended 2026-10-21 by [ADR-076](#adr-076--private-modules-a-slot-opened-by-a-signed-admin-key-holding-nothing-of-its-own):*
 a controller may also open the private modules the machine's admin key opens
@@ -5885,7 +5887,8 @@ message the user writes to us and sends with a click.
   says the email goes, and leaving it empty sends none.
 - **Offered** from the phone bar's **+** menu and, on a computer, from ⌘K
   *Report a bug…* (no new shortcut). *Send feedback* stays as it is for a
-  public GitHub issue. *Amended 2026-10-21:* the phone bar and its **+**
+  public GitHub issue (*amended 2026-12-06 by ADR-126:* its Send now goes
+  to caprock.dev too, the GitHub issue its second button). *Amended 2026-10-21:* the phone bar and its **+**
   menu were removed (owner: unused and in the way); ⌘K is the one entry,
   and `POST /v1/support` still takes a controller phone's report.
 
@@ -11934,3 +11937,61 @@ price on OpenRouter.
 **Revisit if** Codex gains a way to list a custom provider's models, OpenCode
 2 is found to read the provider block differently (not yet run), or the
 owner turns on billed figures (OQ-38).
+
+## ADR-126 — Send feedback goes to caprock.dev directly; a GitHub issue is the second way
+
+**Date:** 2026-12-06 · **Status:** proposed (asked for by the owner's
+session on 2026-12-06; rule 4's new sentence waits for the owner's OK in
+review, as ADR-073's did). Amends [ADR-073](#adr-073--report-a-bug-on-a-click-to-caprockdev-never-github-the-sheet-names-every-field)
+(its line *Send feedback stays as it is for a public GitHub issue*),
+[ADR-034](#adr-034--a-phone-the-owner-chooses-can-work-on-sessions-and-nothing-else)
+and rule 4's wording. Contract: [03-contracts.md § Send feedback](03-contracts.md);
+screen: [04-ui.md § Feedback](04-ui.md).
+
+**Context.** The *Send feedback* dialog only opened a prefilled GitHub
+issue in the browser. A person without a GitHub account, or who did not want
+a public issue, had no way to send anything from it. *Report a bug*
+(ADR-073) reaches Caprock privately, but it lives in ⌘K; the button people
+see is *Send feedback*. The site already takes a message at
+`https://caprock.dev/api/feedback` — `{message, email?, kind?}`, handed on to
+the maker — which its own feedback form uses.
+
+**Decision.**
+
+- **Send goes to caprock.dev.** The dialog's primary button posts through
+  `POST /v1/feedback` to `https://caprock.dev/api/feedback`, only on the
+  click (⌘↩ / Ctrl+Enter, as before). The daemon makes the request, server
+  to server, as for the survey and bug reports, so no browser origin is
+  involved; `CAPROCK_FEEDBACK_URL` replaces the address for a test.
+- **What goes is fixed by the daemon** (`internal/api/feedback.go`): the
+  text (trimmed, 1 to 4,800 UTF-16 code units — the site counts a message as
+  JavaScript does and refuses one over 5,000; the rest is room for the next
+  field), the kind (`bug`, `idea` or `question`), the email when typed, and —
+  only while *Include diagnostics* is ticked — one line the daemon appends,
+  `Caprock <version> (<GOOS/GOARCH>)`, the first of the diagnostics lines the
+  dialog shows. Never a screenshot, the other diagnostics lines, a log, path,
+  session or identifier. The body is rebuilt from those fields.
+- **The dialog says it before the button**: *Send goes to Caprock
+  (caprock.dev), not GitHub: your words, the kind, version and OS, your
+  email if given.* — without *version and OS* when the diagnostics are left
+  out, and *Screenshots go only with a GitHub issue.* when one is attached.
+  The email is an optional line, *Your email, if you want an answer*, kept
+  only while the dialog is up.
+- **Open as a GitHub issue stays, unchanged**, as the second button: the
+  prefilled issue, every diagnostics line, the screenshots by clipboard.
+- **Sent, the dialog thanks**, and stays until *Done*. **Not sent**, the
+  words stay (the draft too), the line says why, and the GitHub button is
+  right there. Nothing is retried on its own.
+- **A paired phone that controls may send one, a viewer may not** (amends
+  ADR-034, as ADR-073 did for `POST /v1/support`): the phone bar opens the
+  dialog, and it acts on no session.
+
+**Rules out:** sending screenshots or the full diagnostics this way (the
+GitHub issue carries them, and *Report a bug* carries screenshots); a
+background retry or an offline queue; logging the text or the email;
+remembering the email between openings.
+
+**Revisit if:** the site's endpoint starts keeping messages or answering
+differently; messages arrive that need the screenshots (then the dialog
+could send through `POST /v1/support` instead, which takes them); or the
+owner wants the version line always, or never.

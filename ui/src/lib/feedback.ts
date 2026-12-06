@@ -1,16 +1,19 @@
 /**
- * Turning a few words into a filed issue.
+ * Turning a few words into a message to Caprock, or a filed issue.
  *
- * Nothing is sent from here. The dashboard composes a GitHub issue URL and
- * opens it; the user sees the whole thing, edits it if they want, and presses
- * Submit themselves. That keeps the local-first promise intact — a promise
- * people install this product *because of* — while still getting us a report
- * with the context already in it.
+ * Two ways out, both only on the user's click. **Send** posts the words to
+ * caprock.dev through the daemon (`POST /v1/feedback`, ADR-126): the text, the
+ * kind, an email if typed, and the version line while diagnostics are kept —
+ * nothing else, and never a screenshot. It exists because a person without a
+ * GitHub account, or who wants no public issue, sent nothing at all. **Open
+ * as a GitHub issue** composes a GitHub issue URL and opens it; the user sees
+ * the whole thing, edits it if they want, and presses Submit themselves, with
+ * the full diagnostics and the screenshots.
  *
  * There is deliberately no rewriting of what the user typed. Making prose out
  * of "button is crooked" needs a model, and Caprock has no API calls; adding
- * one would mean either asking for a key or posting their words to a server,
- * which is the thing we are avoiding. Structure does the same job: their
+ * one would mean asking for a key or posting their words to a model's
+ * server. Structure does the same job: their
  * words verbatim (the first line as the title), a kind, and a diagnostics
  * block underneath.
  *
@@ -159,6 +162,52 @@ export function isSendable(box: string, shots = 0): boolean {
   return box.trim().length >= 3 || (shots > 0 && box.trim() === '')
 }
 
+/**
+ * The most a message sent directly may hold, in UTF-16 code units — a JS
+ * string's length, which is how caprock.dev counts it (it refuses over 5,000;
+ * the rest is room for the version line). The daemon checks the same
+ * (internal/api/feedback.go).
+ */
+export const DIRECT_MAX = 4800
+
+/** Worth sending directly: a few characters of text (a screenshot cannot go). */
+export function isDirectSendable(box: string): boolean {
+  return box.trim().length >= 3
+}
+
+/** The message as the daemon takes it (`POST /v1/feedback`). */
+export interface DirectMessage {
+  text: string
+  kind: FeedbackKind
+  email?: string
+  /** Adds the version line, "Caprock <version> (<OS>)", the daemon writes. */
+  diagnostics?: boolean
+}
+
+/**
+ * Why the message cannot go directly yet, or null when it can. The daemon
+ * checks the same and the email's shape more strictly; its answer is shown
+ * as it comes.
+ */
+export function directProblem(box: string, email: string): string | null {
+  const text = box.trim()
+  if (text.length < 3) return 'Write a few words first.'
+  if (text.length > DIRECT_MAX) return `At most ${DIRECT_MAX.toLocaleString('en-US')} characters go directly — shorten it, or open it as a GitHub issue.`
+  const e = email.trim()
+  if (e && (e.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e))) return 'That email does not look like an address.'
+  return null
+}
+
+/** The body the daemon is sent: the email only when typed, diagnostics only when kept. */
+export function directBody(box: string, kind: FeedbackKind, email: string, diagnostics: boolean): DirectMessage {
+  const e = email.trim()
+  return {
+    text: box.trim(),
+    kind,
+    ...(e ? { email: e } : {}),
+    ...(diagnostics ? { diagnostics: true } : {}),
+  }
+}
 /** A human name for a dashboard screen, for a report's title and context. */
 export function screenName(r: Route): string {
   switch (r.name) {

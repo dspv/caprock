@@ -7,7 +7,7 @@
  * here rather than left to whoever edits the file next.
  */
 import { describe, expect, it } from 'vitest'
-import { body, context, fromBox, isSendable, issueURL, KINDS, title, type Report } from './feedback'
+import { body, context, DIRECT_MAX, directBody, directProblem, fromBox, isDirectSendable, isSendable, issueURL, KINDS, title, type Report } from './feedback'
 import type { Status } from './api'
 
 const status = {
@@ -158,6 +158,31 @@ describe('isSendable', () => {
     expect(isSendable('History is blank')).toBe(true)
     expect(isSendable('', 1)).toBe(true)
     expect(isSendable('ok', 1)).toBe(false)
+  })
+})
+
+/** Send, directly to caprock.dev through the daemon (ADR-126). */
+describe('the direct message', () => {
+  it('is exactly the words, the kind, the email if typed and the diagnostics flag if kept', () => {
+    expect(directBody('  Blank chart \n', 'bug', '', true)).toEqual({ text: 'Blank chart', kind: 'bug', diagnostics: true })
+    expect(directBody('An idea', 'idea', ' someone@example.com ', false)).toEqual({ text: 'An idea', kind: 'idea', email: 'someone@example.com' })
+    // Nothing else can ride along: the keys are fixed.
+    expect(Object.keys(directBody('x y z', 'question', 'a@b.co', true)).sort()).toEqual(['diagnostics', 'email', 'kind', 'text'])
+  })
+
+  it('needs a few words; a screenshot alone cannot go', () => {
+    for (const empty of ['', '   ', 'ok']) expect(isDirectSendable(empty)).toBe(false)
+    expect(isDirectSendable('History is blank')).toBe(true)
+  })
+
+  it('says why it cannot go: too short, too long for the site, or an email that is not one', () => {
+    expect(directProblem('ok', '')).toBe('Write a few words first.')
+    expect(directProblem('x'.repeat(DIRECT_MAX), '')).toBeNull()
+    expect(directProblem('x'.repeat(DIRECT_MAX + 1), '')).toContain('At most 4,800 characters')
+    // The site counts UTF-16 units, as a JS length does: an emoji is two.
+    expect(directProblem('🙂'.repeat(DIRECT_MAX / 2 + 1), '')).toContain('At most')
+    expect(directProblem('Fine words', 'nope')).toBe('That email does not look like an address.')
+    expect(directProblem('Fine words', 'a@b.co')).toBeNull()
   })
 })
 
