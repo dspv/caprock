@@ -5888,6 +5888,15 @@ message the user writes to us and sends with a click.
   public GitHub issue. *Amended 2026-10-21:* the phone bar and its **+**
   menu were removed (owner: unused and in the way); ⌘K is the one entry,
   and `POST /v1/support` still takes a controller phone's report.
+  *Amended 2026-12-06 (#1293, #1294):* *Send feedback* no longer only opens
+  a public GitHub issue. Its dialog, *Message the developer*, chooses
+  between *Message Dima*, the default, which sends through this same route
+  — the words with their kind in front, the screenshots attached, and an
+  email in `email` or a Telegram name as a last line of the text, only if
+  typed — and *GitHub issue*, which opens one as before. Nothing new
+  leaves the machine: the line above its button names what goes. In about
+  200 installs a month nobody outside had filed an issue, and the owner
+  wanted people to be able to write to him directly.
 
 **Rules out:** filing it as a GitHub issue (public, and a report may hold
 personal data); attaching anything the user did not pick — a transcript, a
