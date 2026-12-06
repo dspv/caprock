@@ -10704,7 +10704,11 @@ recommend." Decided without him under his standing rule:
   now* not pressed in two weeks and *Remind me later* not in three; the
   switch Settings → Computers → *Suggest a ready server when this Mac is
   overloaded* on (on by default, the owner's ask). It holds the one offer
-  slot like every other offer.
+  slot like every other offer. *Amended 2026-12-07 (owner):* the switch is
+  gone and a linked computer no longer keeps the banner away — a Mac short
+  of memory three days in seven needs room whatever else it is linked to,
+  and the banner's *Remind me later* and *Not now* are how to quiet it. A
+  ready server of ours bought or on its way still does.
 - **"On sale" is the site's answer, asked rarely.** The owner's condition:
   a banner while servers are not on sale would sell nothing. The owner,
   2026-11-29, on a first draft that asked once a day (translated): "not

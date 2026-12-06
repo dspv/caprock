@@ -19,12 +19,12 @@ import (
 // banner's yes is serverorder.Suggest over its last week (memory short on 3
 // or more of the last 7 days), and only when
 //
-//   - Settings → Computers → *Suggest a ready server when this Mac is
-//     overloaded* is on (it is unless turned off),
 //   - its *Not now* was not pressed in the last 14 days, nor *Remind me
 //     later* in the last 3 (the prompts ReadyServerLater and
 //     ReadyServerSoon, kept with the dashboard's other answers),
-//   - no computer is linked here and no ready server is on its way, and
+//   - no ready server of ours is bought or on its way (since 2026-12-07 a
+//     linked computer no longer keeps it away, and the Settings switch is
+//     gone: owner), and
 //   - caprock.dev says ready servers are on sale (serverorder.OnSale).
 //
 // caprock.dev is asked that last, only at the moment the banner would
@@ -61,10 +61,13 @@ type saleAnswer struct {
 }
 
 // suggestGate is everything but the load and the sale that must hold for the
-// banner: the switch on, Not now not pressed within suggestQuiet nor Remind
-// me later within suggestSoon, no computer linked and no order on its way.
-func suggestGate(on bool, laterMs, soonMs int64, linked, ordering int, now time.Time) bool {
-	if !on || linked > 0 || ordering > 0 {
+// banner: Not now not pressed within suggestQuiet nor Remind me later within
+// suggestSoon, and no ready server of ours bought or on its way. A linked
+// computer no longer keeps it away, nor does a switch in Settings (owner,
+// 2026-12-07): a Mac short of memory three days in seven needs room whatever
+// else it is linked to, and the banner's own two answers are how to quiet it.
+func suggestGate(laterMs, soonMs int64, ordering int, now time.Time) bool {
+	if ordering > 0 {
 		return false
 	}
 	quiet := func(ms int64, d time.Duration) bool { return ms > 0 && now.Sub(time.UnixMilli(ms)) < d }
@@ -84,7 +87,8 @@ func (a *orderAdapter) ServerAdvice(ctx context.Context) api.ServerAdvice {
 	return a.advise(ctx, time.Now(), adviceHere(runtime.GOOS), a.d.load.all(), a.gateOpen)
 }
 
-// gateOpen is suggestGate over this daemon's settings, computers and orders.
+// gateOpen is suggestGate over this daemon's answers and orders (an order
+// still running or done, so a ready server already bought, counts).
 func (a *orderAdapter) gateOpen(now time.Time) bool {
 	cfg := a.d.config()
 	ordering := 0
@@ -95,7 +99,7 @@ func (a *orderAdapter) gateOpen(now time.Time) bool {
 			}
 		}
 	}
-	return suggestGate(cfg.SuggestReadyServerOn(), cfg.Prompts[ReadyServerLater], cfg.Prompts[ReadyServerSoon], len(a.d.machines.List()), ordering, now)
+	return suggestGate(cfg.Prompts[ReadyServerLater], cfg.Prompts[ReadyServerSoon], ordering, now)
 }
 
 // advise is ServerAdvice over the given load and gate: the sale is asked

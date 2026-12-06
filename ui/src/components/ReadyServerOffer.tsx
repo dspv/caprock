@@ -6,10 +6,11 @@
  *
  * - **The banner** (the edge strip, beside the Mail strip) shows only when
  *   `GET /v1/machines/server-advice` says `suggest`: memory ran short on 3
- *   or more of the last 7 days, no computer is linked here, no ready server
- *   is on its way, Settings → Computers' *Suggest a ready server when this
- *   Mac is overloaded* is on, and caprock.dev says ready servers are on
- *   sale (the daemon's gate, `internal/daemon/serveradvice.go`). It holds the
+ *   or more of the last 7 days, no ready server of ours is bought or on its
+ *   way, and caprock.dev says ready servers are on sale (the daemon's gate,
+ *   `internal/daemon/serveradvice.go`). Since 2026-12-07 a linked computer
+ *   no longer keeps it away and there is no Settings switch (owner): its
+ *   *Remind me later* and *Not now* are how to quiet it. It holds the
  *   one offer slot (lib/nudges.ts). The owner on the first draft
  *   (2026-11-30, translated): "the banner needs some benefit, some powerful
  *   conversion element; 'How it works' should be a noticeable button — not

@@ -42,7 +42,8 @@ for (const width of [1440, 390]) {
     await expect(big).toContainText('Recommended for you')
     await expect(big).toHaveAttribute('aria-checked', 'true')
     await expect(pick.locator('[data-ready-server-size="24"]')).toContainText('$39 / month')
-    await expect(page.getByText('Suggest a ready server when this', { exact: false })).toBeVisible()
+    // No switch for the banner (owner, 2026-12-07): its own answers quiet it.
+    await expect(page.getByText('Suggest a ready server when this', { exact: false })).toHaveCount(0)
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(over).toBeLessThanOrEqual(0)
 
