@@ -3,29 +3,33 @@
  * screenshot, send (owner, 2026-10-16, translated: "as short as humanly
  * possible: just type what's wrong, maybe drop a screenshot, and send").
  *
- * **The sheet.** One autofocused box, *What's wrong?*; the whole sheet is the
- * drop zone (an image dropped anywhere on it, or ⌘V of one anywhere while it
- * is up — a text paste is left alone); a thumbnail with a × per image, up to
- * four; an optional email line; **Send** (⌘↩, Ctrl+Enter off macOS) and
- * *Open as a GitHub issue*. Above them one quiet line says what goes where,
- * and a small *Details* opens the rest: the kind (Bug unless changed), the
- * diagnostics with a box to leave them out, *Choose image…* and, in the app
- * on macOS and Windows, *Capture window*. The first line of the box becomes
- * the issue's title (`fromBox`, lib/feedback.ts).
+ * **Two ways, chosen first** (owner, 2026-12-06: two buttons side by side
+ * were confusing). A segmented switch, **Write to Dmitriy** (always the one
+ * selected on open) | **GitHub issue**, and under it one line that says where
+ * it goes: *Private. Goes straight to Dmitriy, who makes Caprock. He reads
+ * every message.* or *Public. Opens GitHub in your browser. Needs a GitHub
+ * account.* Then one autofocused box; the whole sheet is the drop zone (an
+ * image dropped anywhere on it, or ⌘V of one anywhere while it is up — a
+ * text paste is left alone), up to four thumbnails with a × each, *Choose
+ * image…* and, in the app on macOS and Windows, *Capture window*. On
+ * Dmitriy's side an optional email line; on GitHub's the kind (Bug unless
+ * changed, for the issue's label) and *Details* with the diagnostics. ONE
+ * button names what happens, **Send to Dmitriy** or **Open on GitHub**, and
+ * ⌘↩ (Ctrl+Enter off macOS) does whichever is chosen.
  *
  * **The draft is kept** per viewer in localStorage until it is sent: Escape,
  * the × or a click outside close the sheet and the words are there next time.
  *
- * **Send goes to Caprock support** through the route *Report a bug* uses
+ * **Send to Dmitriy** goes through the route *Report a bug* uses
  * (`POST /v1/support`, lib/support.ts, ADR-073), only on the click: the words
- * with the kind in front (`[idea] …`), the screenshots attached (up to three,
- * made small as that sheet makes them), the email if typed, and the version
- * and OS the daemon adds. The line before the buttons names every field, in
- * the bug sheet's own words. Sent, the sheet thanks the user and carries the
- * one quiet line about a star; not sent, the words stay, the line says why,
- * and the GitHub way is right there.
+ * after `[feedback] `, the screenshots attached (up to three, made small as
+ * that sheet makes them), the email if typed, and the version and OS the
+ * daemon adds; a muted note by the button names every one of them. Sent,
+ * the sheet says *Sent to Dmitriy. Thank you.* with the one quiet line about
+ * a star; not sent, the words stay, a line says why, with *Open on GitHub
+ * instead*.
  *
- * **Open as a GitHub issue** is the way it always was: a prefilled issue in
+ * **Open on GitHub** is the way it always was: a prefilled issue in
  * the browser, submitted there. A URL cannot carry a file and Caprock
  * uploads nothing to GitHub, so screenshots go by clipboard: the first is
  * put there as the issue opens, and the sheet turns into a small *Attach
@@ -59,7 +63,6 @@ import { extProps } from '@/lib/externalLinks'
 import { isAppMode, isMacPlatform } from '@/lib/appmode'
 import { context, currentScreen, fromBox, isSendable, issueURL, KINDS, STAR_LINE, supportText, type FeedbackKind } from '@/lib/feedback'
 import { prepareShot, reportProblem, sendReport, SUPPORT_LIMITS } from '@/lib/support'
-import { BUG_PRIVACY_LEAD, BUG_PRIVACY_REST } from './BugReportSheet'
 import { keys, revealClass } from '@/lib/appkeys'
 import { useChipFit } from '@/lib/keyChipFit'
 import { accept, baseName, copyImage, imageTypeOfPath, imagesIn, MAX_SHOTS, nextShot, stepLine, toPNG, type Shot } from '@/lib/attachments'
@@ -182,6 +185,8 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<{ email: boolean } | null>(null)
   const [problem, setProblem] = useState('')
+  /** Where it goes: always opens on Dmitriy; nothing remembers the last side. */
+  const [mode, setMode] = useState<'dmitriy' | 'github'>('dmitriy')
   /** While the window is being captured the dialog is hidden, so the shot shows the app. */
   const [capturing, setCapturing] = useState(false)
   const canCapture = captureSupported()
@@ -319,7 +324,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   const send = async () => {
     if (!ready || sending || sent || thanks) return
     if (shots.length > SUPPORT_LIMITS.shots) {
-      setProblem(`At most ${SUPPORT_LIMITS.shots} screenshots go to Caprock support: remove one, or open it as a GitHub issue.`)
+      setProblem(`At most ${SUPPORT_LIMITS.shots} screenshots go to Dmitriy: remove one.`)
       return
     }
     setSending(true)
@@ -328,20 +333,20 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
     try {
       // Made small as the bug sheet makes them (lib/support.ts prepareShot).
       const screenshots = await Promise.all(shots.map((s) => prepareShot(new File([s.png], s.name, { type: 'image/png' }))))
-      const report = { text: supportText(box, kind, screen), email, screenshots }
+      const report = { text: supportText(box, screen), email, screenshots }
       const why = reportProblem(report)
       if (why) { setProblem(why); return }
       await sendReport(report)
       writeDraft('')
       setSent({ email: email.trim() !== '' })
     } catch (err) {
-      setProblem(`Not sent: ${errText(err)}. Your words are kept — try again, or open it as a GitHub issue.`)
+      setProblem(`Not sent: ${errText(err)}. Your words are kept.`)
     } finally {
       setSending(false)
     }
   }
 
-  // Open as a GitHub issue: unchanged from when it was the only way.
+  // Open on GitHub (and Open on GitHub instead): unchanged from when it was the only way.
   const openIssue = () => {
     if (!ready || thanks || sending) return
     const { title, text } = fromBox(box, screen)
@@ -362,9 +367,18 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
     void copying.then((ok) => setStep((s) => (s && s.i === 0 ? { ...s, copied: ok } : s)))
   }
 
-  // ⌘↩ / Ctrl+Enter sends from anywhere on the sheet; a bare Enter is a new line.
+  // The one button, and ⌘↩: whichever side is chosen.
+  const primary = () => { if (mode === 'github') openIssue(); else void send() }
+
+  const choose = (m: 'dmitriy' | 'github') => {
+    setMode(m)
+    setProblem('')
+    setFailed(false)
+  }
+
+  // ⌘↩ / Ctrl+Enter acts from anywhere on the sheet; a bare Enter is a new line.
   const onKey = (e: ReactKeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send() }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); primary() }
   }
 
   const copyAt = (i: number) => {
@@ -389,6 +403,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   }
 
   const quiet = 'rounded-[6px] border border-border-strong px-3 py-1 text-[13.5px] text-fg hover:border-accent/60 hover:text-accent'
+  const link = 'text-fg-muted underline decoration-dotted underline-offset-2 hover:text-accent'
   const live = !step && !thanks && !sent
 
   return (
@@ -461,10 +476,8 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
           <div className="grid gap-3 px-5 pb-4 pt-5" data-feedback-sent="">
             <div className="flex items-start">
               <div className="grid gap-1">
-                <p className="text-[16px] font-medium" role="status">Sent to Caprock — thank you</p>
-                <p className="text-[13.5px] text-fg-muted">
-                  {sent.email ? 'It went to the person who makes Caprock; the answer comes to your email.' : 'It went to the person who makes Caprock. Leave an email next time if you want an answer.'}
-                </p>
+                <p className="text-[16px] font-medium" role="status">Sent to Dmitriy. Thank you.</p>
+                {sent.email && <p className="text-[13.5px] text-fg-muted">He answers by email.</p>}
               </div>
               <CloseButton onClick={onClose} className="-mr-2 ml-auto" />
             </div>
@@ -496,24 +509,46 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
         ) : thanks ? (
           <p className="px-5 py-6 text-center text-[15px] font-medium" role="status">Opened on GitHub — thanks</p>
         ) : (
-          <form noValidate className="p-3 grid gap-2.5" onSubmit={(e) => { e.preventDefault(); void send() }}>
-            <div className="relative">
-              {/* Autofocused: the fewer deliberate actions between "I noticed
-                * something" and typing it, the more reports get written.
-                * Prose, so the sans face: `.input` sets mono outside any
-                * layer, where a font utility cannot reach it. */}
-              <textarea
-                autoFocus
-                aria-label="What's wrong?"
-                value={box}
-                onChange={(e) => edit(e.target.value)}
-                placeholder={`What's wrong? Drop or paste (${pasteKey}) a screenshot anywhere here.`}
-                rows={4}
-                className="input w-full resize-y pr-10 text-[15.5px] leading-relaxed"
-                style={{ fontFamily: 'var(--font-sans)' }}
-              />
-              <CloseButton onClick={onClose} className="absolute right-0.5 top-0.5" />
+          <form noValidate className="p-3 grid gap-2.5" onSubmit={(e) => { e.preventDefault(); primary() }}>
+            {/* Where it goes, chosen first and said in one line (owner,
+              * 2026-12-06: the two buttons side by side were confusing). */}
+            <div className="flex items-center gap-2">
+              <div role="radiogroup" aria-label="Where it goes" className="inline-flex rounded-[8px] border border-border-strong bg-panel-2/60 p-0.5">
+                {(['dmitriy', 'github'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    onClick={() => choose(m)}
+                    className={`rounded-[6px] px-3 py-1 text-[13.5px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
+                  >
+                    {m === 'dmitriy' ? 'Write to Dmitriy' : 'GitHub issue'}
+                  </button>
+                ))}
+              </div>
+              <CloseButton onClick={onClose} className="-mr-1 ml-auto" />
             </div>
+            <p className="px-0.5 text-[13px] leading-snug text-fg-muted" data-feedback-where="">
+              {mode === 'dmitriy'
+                ? <><b className="font-semibold text-fg">Private.</b> Goes straight to Dmitriy, who makes Caprock. He reads every message.</>
+                : <><b className="font-semibold text-fg">Public.</b> Opens GitHub in your browser. Needs a GitHub account.</>}
+            </p>
+
+            {/* Autofocused: the fewer deliberate actions between "I noticed
+              * something" and typing it, the more reports get written.
+              * Prose, so the sans face: `.input` sets mono outside any
+              * layer, where a font utility cannot reach it. */}
+            <textarea
+              autoFocus
+              aria-label="What's wrong, or what would help?"
+              value={box}
+              onChange={(e) => edit(e.target.value)}
+              placeholder="What's wrong, or what would help?"
+              rows={4}
+              className="input w-full resize-y text-[15.5px] leading-relaxed"
+              style={{ fontFamily: 'var(--font-sans)' }}
+            />
 
             {shots.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 px-0.5 pt-1">
@@ -535,43 +570,75 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
             )}
             {note && <p className="px-0.5 text-[13px] text-warn" role="status">{note}</p>}
 
-            {details && (
-              <div className="grid gap-2 rounded-[7px] border border-border px-3 py-2.5 text-[13px] text-fg-muted" data-feedback-details="">
-                <div className="flex items-center gap-1" role="radiogroup" aria-label="What is it">
-                  {KINDS.map((k) => (
-                    <button
-                      key={k.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={k.id === kind}
-                      onClick={() => setKind(k.id)}
-                      className={`rounded-[5px] border px-2 py-0.5 ${k.id === kind ? 'border-accent bg-accent/10 text-fg' : 'border-border-strong hover:text-fg'}`}
-                    >
-                      {k.label}
-                    </button>
-                  ))}
-                </div>
-                <label className="inline-flex items-center gap-1.5">
-                  <input type="checkbox" checked={withDiag} onChange={(e) => setWithDiag(e.target.checked)} className="accent-[var(--color-accent)]" />
-                  Include diagnostics
-                </label>
-                <ul className={`ml-5 grid gap-0.5 text-fg-faint num ${withDiag ? '' : 'line-through'}`}>
-                  {ctx.map((c) => <li key={c}>{c}</li>)}
-                </ul>
-                <p className="ml-5 text-[12px] text-fg-faint">These go with a GitHub issue. Send carries Caprock version and OS only, always.</p>
-                {shots.length < MAX_SHOTS && (
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => picker.current?.click()} className={quiet}>Choose image…</button>
-                    {canCapture && (
+            {/* Screenshots, either way: paste or drop anywhere, or these. */}
+            {shots.length < MAX_SHOTS && (
+              <div className="flex flex-wrap items-center gap-3 px-0.5 text-[12.5px] text-fg-faint">
+                <button type="button" onClick={() => picker.current?.click()} className={link}>Choose image…</button>
+                {canCapture && (
+                  <button
+                    type="button"
+                    onClick={() => void capture()}
+                    title="Attach a picture of this window — the app only, not your screen"
+                    className={link}
+                  >
+                    Capture window
+                  </button>
+                )}
+                <span>or paste ({pasteKey}) or drop a screenshot</span>
+              </div>
+            )}
+
+            {mode === 'dmitriy' ? (
+              /* For an answer: optional, kept only while the sheet is up. */
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                aria-label="Your email, if you want an answer"
+                placeholder="Your email, if you want an answer (optional)"
+                value={email}
+                maxLength={254}
+                onChange={(e) => { setEmail(e.target.value); setProblem('') }}
+                className="input w-full text-[14px]"
+                style={{ fontFamily: 'var(--font-sans)' }}
+              />
+            ) : (
+              /* GitHub's side: the kind, for the issue's label, and the
+               * diagnostics behind Details. */
+              <div className="grid gap-2 px-0.5 text-[13px] text-fg-muted">
+                <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1" role="radiogroup" aria-label="What is it">
+                    {KINDS.map((k) => (
                       <button
+                        key={k.id}
                         type="button"
-                        onClick={() => void capture()}
-                        title="Attach a picture of this window — the app only, not your screen"
-                        className={quiet}
+                        role="radio"
+                        aria-checked={k.id === kind}
+                        onClick={() => setKind(k.id)}
+                        className={`rounded-[5px] border px-2 py-0.5 ${k.id === kind ? 'border-accent bg-accent/10 text-fg' : 'border-border-strong hover:text-fg'}`}
                       >
-                        Capture window
+                        {k.label}
                       </button>
-                    )}
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={details}
+                    onClick={() => setDetails((v) => !v)}
+                    className="ml-auto whitespace-nowrap text-[12.5px] text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+                  >
+                    {details ? 'Hide details' : 'Details'}
+                  </button>
+                </div>
+                {details && (
+                  <div className="grid gap-1.5 rounded-[7px] border border-border px-3 py-2.5" data-feedback-details="">
+                    <label className="inline-flex items-center gap-1.5">
+                      <input type="checkbox" checked={withDiag} onChange={(e) => setWithDiag(e.target.checked)} className="accent-[var(--color-accent)]" />
+                      Include diagnostics
+                    </label>
+                    <ul className={`ml-5 grid gap-0.5 text-fg-faint num ${withDiag ? '' : 'line-through'}`}>
+                      {ctx.map((c) => <li key={c}>{c}</li>)}
+                    </ul>
                   </div>
                 )}
               </div>
@@ -589,60 +656,42 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               }}
             />
 
-            {/* For an answer: optional, kept only while the sheet is up. */}
-            <input
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              aria-label="Your email, if you want an answer"
-              placeholder="Your email, if you want an answer (optional)"
-              value={email}
-              maxLength={254}
-              onChange={(e) => { setEmail(e.target.value); setProblem('') }}
-              className="input w-full text-[14px]"
-              style={{ fontFamily: 'var(--font-sans)' }}
-            />
+            {problem && (
+              <p className="px-0.5 text-[13px] leading-snug text-warn" role="alert">
+                {problem}
+                {mode === 'dmitriy' && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      onClick={openIssue}
+                      {...extProps()}
+                      className="whitespace-nowrap text-fg-muted underline underline-offset-2 hover:text-accent"
+                    >
+                      Open on GitHub instead
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
+            {failed && <p className="px-0.5 text-[13px] text-warn" role="alert">Could not open the browser. Your words are kept.</p>}
 
-            {/* Rule 4: what goes, and where, before the button — the bug
-              * sheet's words (ADR-073), since Send is that same report. */}
-            <p className="px-0.5 text-[12.5px] leading-snug text-fg-faint" data-feedback-where="">
-              {problem ? (
-                <span className="text-warn" role="alert">{problem}</span>
-              ) : failed ? (
-                <span className="text-warn" role="alert">Could not open the browser. Your words are kept.</span>
-              ) : (
-                <><b className="font-medium text-fg-muted">{BUG_PRIVACY_LEAD}</b> {BUG_PRIVACY_REST}</>
-              )}
-              {' '}
-              <button
-                type="button"
-                aria-expanded={details}
-                onClick={() => setDetails((v) => !v)}
-                className="whitespace-nowrap text-fg-muted underline-offset-2 hover:text-fg hover:underline"
-              >
-                {details ? 'Hide details' : 'Details'}
-              </button>
-            </p>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 px-0.5">
-              <button
-                type="button"
-                onClick={openIssue}
-                disabled={!ready || sending}
-                {...extProps('A prefilled issue you submit on GitHub, with the screenshots and full diagnostics')}
-                className="h-[34px] shrink-0 rounded-[7px] border border-border-strong px-3 text-[13.5px] text-fg hover:border-accent/60 hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Open as a GitHub issue
-              </button>
+            <div className="flex items-center gap-3 px-0.5">
+              {/* Rule 4 (ADR-073): every field that goes, before the button. */}
+              <span className="min-w-0 text-[12px] leading-snug text-fg-faint" data-feedback-goes="">
+                {mode === 'dmitriy'
+                  ? 'Sends your words, the screenshots shown, your email if given, and Caprock version and OS. Nothing else.'
+                  : 'You review and submit it on GitHub.'}
+              </span>
               <button
                 type="submit"
                 disabled={!ready || sending}
                 aria-busy={sending || undefined}
-                title={`Send to Caprock support (${submitKey})`}
                 aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
-                className="inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[7px] bg-accent px-4 text-[14px] font-medium text-panel hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+                {...(mode === 'github' ? extProps(`A prefilled issue (${submitKey})`) : { title: `Send to Dmitriy (${submitKey})` })}
+                className="ml-auto inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[7px] bg-accent px-4 text-[14px] font-medium text-panel hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <span>{sending ? 'Sending…' : 'Send'}</span>
+                <span>{mode === 'github' ? 'Open on GitHub' : sending ? 'Sending…' : 'Send to Dmitriy'}</span>
                 <KeyChip primary>{submitKey}</KeyChip>
               </button>
             </div>

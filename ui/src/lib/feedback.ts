@@ -1,15 +1,15 @@
 /**
  * Turning a few words into a message to Caprock, or a filed issue.
  *
- * Two ways out, both only on the user's click. **Send** goes to Caprock
- * support at caprock.dev through the daemon, the route *Report a bug* uses
- * (`POST /v1/support`, ADR-073): the words with the kind in front, the
+ * Two ways out, both only on the user's click. **Write to Dmitriy** goes to
+ * Caprock support at caprock.dev through the daemon, the route *Report a bug*
+ * uses (`POST /v1/support`, ADR-073): the words after `[feedback] `, the
  * screenshots attached, an email if typed, and the version and OS the daemon
  * adds — nothing else. It exists because a person without a GitHub account,
- * or who wants no public issue, sent nothing at all. **Open as a GitHub
- * issue** composes a GitHub issue URL and opens it; the user sees the whole
- * thing, edits it if they want, and presses Submit themselves, with the full
- * diagnostics.
+ * or who wants no public issue, sent nothing at all. **GitHub issue**
+ * composes a GitHub issue URL and opens it; the user sees the whole thing,
+ * edits it if they want, and presses Submit themselves, with the kind's
+ * label and the diagnostics.
  *
  * There is deliberately no rewriting of what the user typed. Making prose out
  * of "button is crooked" needs a model, and Caprock has no API calls; adding
@@ -163,13 +163,14 @@ export function isSendable(box: string, shots = 0): boolean {
 }
 
 /**
- * The text Send hands Caprock support (`POST /v1/support`, lib/support.ts):
- * the kind first, in brackets, because the route has no field for it, then
- * the words as typed. A report that is only a screenshot is named after the
- * screen, as its GitHub issue would be titled.
+ * The text *Send to Dmitriy* hands Caprock support (`POST /v1/support`,
+ * lib/support.ts): `[feedback] ` first, so it reads apart from a *Report a
+ * bug* report (the route has no field for it, and that side asks no kind),
+ * then the words as typed. A report that is only a screenshot is named after
+ * the screen, as its GitHub issue would be titled.
  */
-export function supportText(box: string, kind: FeedbackKind, screen: string): string {
-  return `[${kind}] ${box.trim() || `Screenshot from ${screen}`}`
+export function supportText(box: string, screen: string): string {
+  return `[feedback] ${box.trim() || `Screenshot from ${screen}`}`
 }
 
 /** The quiet line in the thank-you, once a message went: the one place it asks. */

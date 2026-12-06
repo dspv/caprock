@@ -161,16 +161,15 @@ describe('isSendable', () => {
   })
 })
 
-/** Send, to Caprock support through POST /v1/support, which has no kind field. */
+/** Send to Dmitriy, through POST /v1/support, which has no kind field. */
 describe('supportText', () => {
-  it('puts the kind in front of the words, trimmed', () => {
-    expect(supportText('  Blank chart \n', 'bug', 'Cost')).toBe('[bug] Blank chart')
-    expect(supportText('Cost per branch', 'idea', 'Cost')).toBe('[idea] Cost per branch')
-    expect(supportText('Does it read Codex?', 'question', 'Cost')).toBe('[question] Does it read Codex?')
+  it('puts [feedback] in front of the words, trimmed', () => {
+    expect(supportText('  Blank chart \n', 'Cost')).toBe('[feedback] Blank chart')
+    expect(supportText('Cost per branch would help', 'Cost')).toBe('[feedback] Cost per branch would help')
   })
 
   it('names a screenshot-only report after the screen, as its issue title would', () => {
-    expect(supportText('   ', 'bug', 'Lifetime')).toBe('[bug] Screenshot from Lifetime')
+    expect(supportText('   ', 'Lifetime')).toBe('[feedback] Screenshot from Lifetime')
   })
 })
 
