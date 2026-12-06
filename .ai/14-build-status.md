@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-07 — 0.220.0: message the developer, a Teams line in the monthly report, a simpler ready server offer
+
+Send feedback became *Message the developer* (#1293, #1294): *Message Dima* by default, through the support route with an optional email or Telegram name, or a GitHub issue as before. The first weekly report of a month ends with one line about Caprock for Teams (#1292). The ready server banner no longer waits for no computer to be linked, and its Settings switch is gone (#1297, owner); the plan menu opens above when there is no room below, and the folded Context line while compacting stays inside the panel. The macOS app build no longer races on `capabilities.json` between its two architectures (#1295).
+
 ### 2026-12-06 — 0.219.1: the import card greets only a new install
 
 A hotfix (#1290): 0.219.0 showed *Found Orca, Claude Code, Codex…: N sessions are already here* to every install that updated, over the work of people already using Caprock. It now greets only a new install's first open (the daemon had kept no answer to any card or question) or an app with no session at all.
