@@ -2,7 +2,7 @@
 kind: Added
 ---
 - **feedback:** Send feedback is now *Message the developer*, with two ways
-  chosen at the top: **Write to Dima** (the default) sends your words
+  chosen at the top: **Message Dima** (the default) sends your words
   straight to the person who builds Caprock — privately, through the same
   route as *Report a bug*, with an optional email or Telegram name for an
   answer, no GitHub account needed; **GitHub issue** opens a public issue in

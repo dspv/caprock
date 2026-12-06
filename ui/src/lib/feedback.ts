@@ -1,7 +1,7 @@
 /**
  * Turning a few words into a message to Caprock, or a filed issue.
  *
- * Two ways out, both only on the user's click. **Write to Dima** goes to
+ * Two ways out, both only on the user's click. **Message Dima** goes to
  * Caprock support at caprock.dev through the daemon, the route *Report a bug*
  * uses (`POST /v1/support`, ADR-073): the words after `[feedback] `, the
  * screenshots attached, an email or a Telegram name if typed, and the version

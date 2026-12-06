@@ -4,7 +4,7 @@
  * possible: just type what's wrong, maybe drop a screenshot, and send").
  *
  * **Message the developer: two ways, chosen first** (owner, 2026-12-06: two
- * buttons side by side were confusing). A segmented switch, **Write to Dima**
+ * buttons side by side were confusing). A segmented switch, **Message Dima**
  * (always the one selected on open) | **GitHub issue**. On Dima's side a
  * small tinted card with a round *D*: *Dima builds Caprock. Your message goes
  * to him privately. He reads every one.*; on GitHub's one line, *Public.
@@ -532,7 +532,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                   onClick={() => choose(m)}
                   className={`rounded-[6px] px-3 py-1.5 text-[14px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
                 >
-                  {m === 'dima' ? 'Write to Dima' : 'GitHub issue'}
+                  {m === 'dima' ? 'Message Dima' : 'GitHub issue'}
                 </button>
               ))}
             </div>

@@ -117,7 +117,7 @@ function openForm(screenName = 'Cost') {
 }
 const box = () => screen.getByRole('textbox', { name: "What's wrong, or what would help?" }) as HTMLTextAreaElement
 const emailBox = () => screen.getByRole('textbox', { name: 'Your email or Telegram, if you want an answer' }) as HTMLInputElement
-const side = (name: 'Write to Dima' | 'GitHub issue') => screen.getByRole('radio', { name }) as HTMLButtonElement
+const side = (name: 'Message Dima' | 'GitHub issue') => screen.getByRole('radio', { name }) as HTMLButtonElement
 const where = () => document.querySelector('[data-feedback-where]')!.textContent
 const sendButton = () => screen.getByRole('button', { name: 'Send to Dima' }) as HTMLButtonElement
 const githubButton = () => screen.getByRole('button', { name: 'Open on GitHub' }) as HTMLButtonElement
@@ -135,10 +135,10 @@ function openOnGitHub() {
 
 /** Owner, 2026-12-06: two ways, chosen first, one button that says what happens. */
 describe('the feedback box', () => {
-  it('opens on Write to Dima: his card, one box, a screenshot area, a contact line and one button', () => {
+  it('opens on Message Dima: his card, one box, a screenshot area, a contact line and one button', () => {
     const dialog = openForm()
     expect(screen.getByRole('heading', { name: 'Message the developer' })).toBeTruthy()
-    expect(side('Write to Dima')).toHaveAttribute('aria-checked', 'true')
+    expect(side('Message Dima')).toHaveAttribute('aria-checked', 'true')
     expect(side('GitHub issue')).toHaveAttribute('aria-checked', 'false')
     expect(where()).toBe('Dima builds Caprock. Your message goes to him privately. He reads every one.')
     expect(document.activeElement).toBe(box())
@@ -175,7 +175,7 @@ describe('the feedback box', () => {
     fireEvent.click(side('GitHub issue'))
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
-    expect(side('Write to Dima')).toHaveAttribute('aria-checked', 'true')
+    expect(side('Message Dima')).toHaveAttribute('aria-checked', 'true')
   })
 
   it('opens on GitHub: the first line is the title, then thanks, then it closes', () => {
@@ -355,7 +355,7 @@ describe('the feedback box', () => {
   })
 })
 
-/** Write to Dima goes to Caprock support, through Report a bug's route (ADR-073). */
+/** Message Dima goes to Caprock support, through Report a bug's route (ADR-073). */
 describe('writing to Dima', () => {
   it('sends the words after [feedback] — nothing else — and thanks with one star line', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
