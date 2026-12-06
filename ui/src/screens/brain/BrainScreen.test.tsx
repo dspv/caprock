@@ -249,7 +249,10 @@ describe('the 2nd Brain screen', () => {
     await screen.findByRole('textbox', { name: 'Search memories' })
     expect(document.querySelector('[data-brain-phase="memories"]')).not.toBeNull()
     expect(document.querySelector('[data-brain-state]')!.textContent).toBe('Up to date')
-    expect(document.querySelector('[data-brain-state]')!.getAttribute('title')).toMatch(/^Last built \d\d:\d\d$/)
+    // The fixture was built moments ago, which is yesterday when the suite
+    // runs just after midnight: then the title carries the date too (the
+    // v0.219.0 release run failed at 00:01 UTC on 2026-12-06).
+    expect(document.querySelector('[data-brain-state]')!.getAttribute('title')).toMatch(/^Last built (\d{1,2} \S+ )?\d\d:\d\d$/)
     expect(document.querySelector('[data-brain-state-detail]')!.textContent).toBe(' · 2 memories · 1 new today · 3 topics · $0.15 in 24 h')
     expect(document.querySelector('[data-brain-strip]')!.getAttribute('data-brain-stage')).toBe('up_to_date')
     // What the next session gets: the project with the newest memory, the pick, and why none goes now.
