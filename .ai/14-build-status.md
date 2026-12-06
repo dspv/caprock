@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-06 — 0.219.1: the import card greets only a new install
+
+A hotfix (#1290): 0.219.0 showed *Found Orca, Claude Code, Codex…: N sessions are already here* to every install that updated, over the work of people already using Caprock. It now greets only a new install's first open (the daemon had kept no answer to any card or question) or an app with no session at all.
+
 ### 2026-12-06 — 0.219.0: a startup screen with the mark alive, and instant session switching on the phone
 
 The app's startup screen (#1287): Caprock's mark large, the C drawing itself and the green dot beating, *Caprock* in big type, the current step and three stage bars, sized to the window. On the phone, the last ten conversations left keep following the live link, so going back to one shows it at once and asks nothing for it (back to a session: 4 requests and 308 KB before, 3 and 1 KB after, by `SessionSwitchCost.test.tsx`); not yet measured on a real phone through the relay.

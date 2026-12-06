@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.219.1] - 2026-12-06
+
+### Fixed
+
+- **Sessions from other apps:** the import card greets only a new install's
+  first open, or an app with no session at all. 0.219.0 showed it to every
+  install that updated, over the work of people already using Caprock.
+  Settings → Sessions from other apps keeps the same list.
+
 ## [0.219.0] - 2026-12-06
 
 ### Changed
