@@ -50,6 +50,25 @@ describe('the plan button’s word', () => {
   })
 })
 
+describe('the plan menu’s place', () => {
+  // Low in the panel it ran past the window's bottom (owner, 2026-12-07).
+  it('opens above the button when only that fits, inside the window', () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 100, right: 220, width: 120, height: bottom - top, x: 100, y: top, toJSON: () => ({}) }) as DOMRect
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'BUTTON' ? rect(560, 580) : rect(0, 600)
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-plan-menu') ? 300 : 0
+    })
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true })
+    render(<PlanButton plan={{ plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }} fallsBack={false} stored={undefined} onSave={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Plan: Ultra/ }))
+    const menu = screen.getByRole('menu', { name: 'Plan' })
+    expect(menu.style.top).toBe(`${560 - 4 - 300}px`)
+    rects.mockRestore(); height.mockRestore()
+  })
+})
+
 describe('PlanButton', () => {
   it('marks the current plan in the accent with no tick, and a pick saves only on Confirm change', () => {
     const save = vi.fn()

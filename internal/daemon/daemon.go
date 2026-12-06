@@ -2096,7 +2096,6 @@ func (a *settingsAdapter) Get() api.Settings {
 	out.CompressToolOutput = c.CompressToolOutputOn()
 	out.CarrySignIns = c.CarrySignInsOn()
 	out.BrainShare = c.BrainShareOn()
-	out.SuggestReadyServer = c.SuggestReadyServerOn()
 	return out
 }
 
@@ -2221,10 +2220,6 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 	// One 2nd Brain across my computers: the same (ADR-118).
 	if share := in.BrainShare; a.d.opt.Config.BrainShare != nil || share != a.d.opt.Config.BrainShareOn() {
 		a.d.opt.Config.BrainShare = &share
-	}
-	// Suggest a ready server: likewise written only once switched (ADR-114).
-	if suggest := in.SuggestReadyServer; a.d.opt.Config.SuggestReadyServer != nil || suggest != a.d.opt.Config.SuggestReadyServerOn() {
-		a.d.opt.Config.SuggestReadyServer = &suggest
 	}
 	notifyApproval, notifyFinished := in.NotifyApproval, in.NotifyFinished
 	a.d.opt.Config.NotifyApproval = &notifyApproval

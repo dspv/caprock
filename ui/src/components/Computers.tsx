@@ -42,7 +42,6 @@ import { api, ApiError, errText, type PairedDevice, type RemoteState } from '@/l
 import { machineLook, machinesApi, orderApi, preparing, stopsOn, type Machine, type ServerOrderList } from '@/lib/machines'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
-import { isMacPlatform } from '@/lib/appmode'
 import { fmtAgo } from '@/lib/format'
 import { href } from '@/lib/router'
 import { extTitle } from '@/lib/externalLinks'
@@ -231,7 +230,7 @@ export function Computers() {
           </div>
           {info && <RelayInfo remote={pair.data?.remote} />}
           {role === 'main'
-            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /><BrainShareToggle /><SuggestServerToggle /></>
+            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /><BrainShareToggle /></>
             : (
               <SetupChecklist
                 link={<LinkStep remote={pair.data?.remote} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
@@ -275,42 +274,6 @@ export function CarryToggle() {
         onChange={(v) => void set(v)}
         label="Bring my Git and GitHub/GitLab sign-ins to computers I link"
         hint={<>When a computer you link here opens with them missing, Caprock sends it, through your end-to-end encrypted link and nowhere else: your Git name and email, and the GitHub CLI&apos;s and GitLab CLI&apos;s sign-ins on this computer (their tokens, handed to the same CLIs there), then makes an SSH key there and adds it to them. Never stored or logged by Caprock; each is removable from that computer&apos;s page. Off, each is a click there.</>}
-      />
-      {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
-    </div>
-  )
-}
-
-/**
- * Suggest a ready server when this computer is overloaded (ADR-114, amended
- * 2026-11-29): on unless turned off. Named with what it asks, always (rule 4).
- */
-export function SuggestServerToggle() {
-  const cfg = useApi(() => api.settings(), [], { live: false })
-  const [picked, setPicked] = useState<boolean | null>(null)
-  const [error, setError] = useState('')
-  if (!cfg.data) return null
-  const on = picked ?? cfg.data.suggest_ready_server !== false
-  const here = isMacPlatform() ? 'Mac' : 'computer'
-  const set = async (v: boolean) => {
-    setError('')
-    setPicked(v)
-    try {
-      await api.saveSettings({ suggest_ready_server: v } as Parameters<typeof api.saveSettings>[0])
-      cfg.refresh()
-    } catch (e) {
-      setPicked(null)
-      setError(errText(e))
-    }
-  }
-  return (
-    <div className="grid gap-1" data-suggest-server-toggle>
-      <Toggle
-        keep
-        checked={on}
-        onChange={(v) => void set(v)}
-        label={`Suggest a ready server when this ${here} is overloaded`}
-        hint={<>When this {here} ran short of memory again and again in the last day and no computer is linked here, a banner says so and offers a ready server. Caprock watches the load here, once a minute, and keeps a week of it on this {here}; only then does it ask caprock.dev, at most once a week and sending nothing, whether ready servers are on sale.</>}
       />
       {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
     </div>

@@ -543,10 +543,7 @@ type Settings struct {
 	CarrySignIns bool `json:"carry_sign_ins"`
 	// BrainShare makes 2nd Brain one memory across the user's linked
 	// computers (ADR-118); on unless turned off.
-	BrainShare bool `json:"brain_share"`
-	// SuggestReadyServer lets the dashboard suggest a ready server when this
-	// computer ran short of memory repeatedly (ADR-114); on unless turned off.
-	SuggestReadyServer      bool   `json:"suggest_ready_server"`
+	BrainShare              bool   `json:"brain_share"`
 	MorningSummaryLastMs    int64  `json:"morning_summary_last_sent_ms,omitempty"`
 	MorningSummaryLastError string `json:"morning_summary_last_error,omitempty"`
 	// NotifyApproval and NotifyFinished are the desktop app's OS
@@ -2455,7 +2452,6 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		CompressTools  *bool     `json:"compress_tool_output"`
 		CarrySignIns   *bool     `json:"carry_sign_ins"`
 		BrainShare     *bool     `json:"brain_share"`
-		SuggestServer  *bool     `json:"suggest_ready_server"`
 		NotifyApproval *bool     `json:"notify_approval"`
 		NotifyFinished *bool     `json:"notify_finished"`
 		// Merged, not replaced: each named prompt keeps the later time, 0 clears one, and
@@ -2697,9 +2693,6 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.CompressTools != nil {
 		in.CompressToolOutput = *patch.CompressTools
-	}
-	if patch.SuggestServer != nil {
-		in.SuggestReadyServer = *patch.SuggestServer
 	}
 	if patch.CarrySignIns != nil {
 		in.CarrySignIns = *patch.CarrySignIns

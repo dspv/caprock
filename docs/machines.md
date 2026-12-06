@@ -135,7 +135,7 @@ load once a minute and keeps a week of it on this computer; it goes
 nowhere.
 
 **When your Mac is overloaded.** If memory ran short on 3 or more of the
-last 7 days and no computer is linked yet, a banner at the bottom says so,
+last 7 days and you have no ready server yet, a banner at the bottom says so,
 names the size that fits and the lowest price, and offers a ready server;
 **Details and price…** opens a short dialog with the two sizes that
 continues to the same payment; its *How it works and prices compared*
@@ -147,8 +147,7 @@ banner for three days, *Not now* for two weeks.
 Only at that moment, and at most once a week, Caprock asks caprock.dev —
 sending nothing — whether ready servers are on sale, and keeps the answer
 for the week; it never shows while they are not, or while the answer is
-unknown. Settings → Computers → *Suggest a ready server when this Mac is
-overloaded* turns it off.
+unknown. To quiet it, use the banner's own *Remind me later* or *Not now*.
 
 The server is an Ubuntu machine in the EU, set up by the same script as the
 next section's (Git, Node.js, Claude Code, Codex, a headless Chromium, a

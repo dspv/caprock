@@ -829,11 +829,11 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     only when memory ran short — at least one episode — on 3 or more of
     the last 7 days, each day the 24 hours ending a whole number of days
     before now, and `suggest_reason` then says *Memory ran short on N of
-    the last 7 days.*; `suggest_ready_server` (`GET`/`PUT
-    /v1/settings`, a bool, on unless turned off) is on; the prompt
+    the last 7 days.*; the prompt
     `ready-server-later` (the settings' `prompts`, *Not now*) is not under
-    14 days old nor `ready-server-soon` (*Remind me later*) under 3; no computer is linked and no order is listed but expired or
-    stopped; and caprock.dev says ready servers are on sale — a plain `GET
+    14 days old nor `ready-server-soon` (*Remind me later*) under 3; no
+    order is listed but expired or stopped (a ready server bought or on its
+    way); and caprock.dev says ready servers are on sale — a plain `GET
     https://caprock.dev/api/server-order` (no body, query string, cookie
     or identifier), asked only when everything before it holds and at
     most once a week, yes only on `200 {"on_sale": true}`; any other
