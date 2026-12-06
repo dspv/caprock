@@ -578,10 +578,13 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               * layer, where a font utility cannot reach it. */}
             <textarea
               autoFocus
-              aria-label="What's wrong, or what would help?"
+              aria-label="Your message"
               value={box}
               onChange={(e) => edit(e.target.value)}
-              placeholder="What's wrong, or what would help?"
+              placeholder={mode === 'dima'
+                /* Dima reads it himself, so his side asks as he would. */
+                ? "Hey, what's up? Tell me what broke or what you need."
+                : 'Describe the bug or the idea.'}
               rows={4}
               className="input w-full resize-y text-[15.5px] leading-relaxed"
               style={{ fontFamily: 'var(--font-sans)' }}

@@ -115,7 +115,7 @@ function openForm(screenName = 'Cost') {
   fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
   return screen.getByRole('dialog', { name: 'Message the developer' })
 }
-const box = () => screen.getByRole('textbox', { name: "What's wrong, or what would help?" }) as HTMLTextAreaElement
+const box = () => screen.getByRole('textbox', { name: 'Your message' }) as HTMLTextAreaElement
 const emailBox = () => screen.getByRole('textbox', { name: 'Your email or Telegram, if you want an answer' }) as HTMLInputElement
 const side = (name: 'Message Dima' | 'GitHub issue') => screen.getByRole('radio', { name }) as HTMLButtonElement
 const where = () => document.querySelector('[data-feedback-where]')!.textContent
@@ -148,7 +148,7 @@ describe('the feedback box', () => {
     expect(side('Message Dima').querySelector('img')!.getAttribute('alt')).toBe('')
     expect(side('GitHub issue').querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
     expect(document.activeElement).toBe(box())
-    expect(box().placeholder).toBe("What's wrong, or what would help?")
+    expect(box().placeholder).toBe("Hey, what's up? Tell me what broke or what you need.")
     expect(screen.getByRole('button', { name: /^Add a screenshot/ }).textContent).toBe('Add a screenshotDrop it here, paste it, or click to choose')
     expect(screen.getAllByRole('textbox')).toEqual([box(), emailBox()])
     expect(emailBox().placeholder).toBe('Your email or Telegram, if you want an answer (optional)')
@@ -166,6 +166,7 @@ describe('the feedback box', () => {
     openForm()
     fireEvent.click(side('GitHub issue'))
     expect(where()).toBe('Public issue on GitHubThe Caprock team picks it up fast. Needs a GitHub account.')
+    expect(box().placeholder).toBe('Describe the bug or the idea.')
     expect(screen.queryByRole('textbox', { name: 'Your email or Telegram, if you want an answer' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Send to Dima' })).toBeNull()
     expect(githubButton().disabled).toBe(true)
