@@ -129,9 +129,21 @@ export function usePromptsHydrated(): boolean {
   return useSyncExternalStore(subscribe, () => hydrated)
 }
 
+let freshInstall = false
+
+/**
+ * Whether the daemon had no answers at all when this page first read them:
+ * a new install's first open. False until read, and false for good after
+ * any card or question was ever answered or shown on this computer.
+ */
+export function isFreshInstall(): boolean {
+  return freshInstall
+}
+
 /** For tests: back to "the daemon's answers not read yet". */
 export function resetPromptsHydrated() {
   hydrated = false
+  freshInstall = false
 }
 
 function readLocal(): Store {
@@ -166,6 +178,11 @@ function write(s: Store) {
  */
 export function hydratePrompts(remote: Record<string, number> | undefined) {
   if (!hydrated) {
+    // A daemon that has never kept an answer to any card or question is a new
+    // install: the one time the import card may greet someone (owner,
+    // 2026-12-06, translated: "only at the first launch of a new install;
+    // when someone uses Caprock they need nothing more").
+    freshInstall = !remote || Object.keys(remote).length === 0
     hydrated = true
     for (const l of listeners) l()
   }
