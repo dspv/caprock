@@ -139,3 +139,44 @@ func TestSendNeverPutsTheTokenInAnError(t *testing.T) {
 		t.Fatalf("error %q does not say which delivery failed", err)
 	}
 }
+
+// The month's first report is the one sent in the ISO week whose Monday falls
+// on the 1st to the 7th, on whatever day of that week it goes out.
+func TestOnlyTheMonthsFirstReportCarriesTheTeamsLine(t *testing.T) {
+	for _, c := range []struct {
+		sent string
+		want bool
+	}{
+		{"2027-01-04", true},  // Monday 4 Jan: January's first
+		{"2027-01-06", true},  // a late send, Wednesday of the same week
+		{"2027-01-10", true},  // Sunday of that week
+		{"2027-01-11", false}, // Monday 11 Jan
+		{"2027-01-25", false},
+		{"2027-02-01", true}, // Monday 1 Feb
+		{"2027-02-08", false},
+		{"2027-03-01", true},  // Monday 1 Mar
+		{"2026-09-02", false}, // Wednesday of the week that began 31 Aug
+		{"2026-09-09", true},  // Wednesday of the week that began 7 Sep
+	} {
+		at, err := time.Parse("2006-01-02", c.sent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := CarriesTeamsLine(at); got != c.want {
+			t.Errorf("sent %s: %v, want %v", c.sent, got, c.want)
+		}
+	}
+}
+
+func TestTheTeamsLineIsTheProductsWordsAndTheExactLink(t *testing.T) {
+	if !strings.HasSuffix(TeamsLine, " https://caprock.dev/teams/?ref=weekly-report") {
+		t.Errorf("the link is not exact: %q", TeamsLine)
+	}
+	if !strings.HasPrefix(TeamsLine, "Caprock for Teams shows every laptop's agents and cost on a server your team runs.") {
+		t.Errorf("the words are not the product's: %q", TeamsLine)
+	}
+	got := WithTeamsLine("Caprock · 1 Jan\n$40")
+	if !strings.HasSuffix(got, "\n\n"+TeamsLine) || !strings.HasPrefix(got, "Caprock · 1 Jan\n$40") {
+		t.Errorf("the line must only be appended:\n%s", got)
+	}
+}

@@ -177,6 +177,30 @@ func Message(r Report, basis string) string {
 	return b.String()
 }
 
+// TeamsURL is where the monthly Teams line points. The tag says which message
+// the visit came from; it carries nothing about the reader.
+const TeamsURL = "https://caprock.dev/teams/?ref=weekly-report"
+
+// TeamsLine is the one line about Caprock for Teams that ends the first report
+// of each calendar month, in the words the app already uses for it.
+const TeamsLine = "Caprock for Teams shows every laptop's agents and cost on a server your team runs. " + TeamsURL
+
+// CarriesTeamsLine reports whether the report sent at `at` is the month's
+// first. It is decided by the ISO week the report is sent in, the same week
+// the daemon's marker records, never by what was sent before: the week whose
+// Monday falls on the 1st to the 7th of a month is that month's first, and
+// every month has exactly one. A resend or a late send inside the week says
+// the same thing, and nothing is stored.
+func CarriesTeamsLine(at time.Time) bool {
+	monday := at.AddDate(0, 0, -((int(at.Weekday()) + 6) % 7))
+	return monday.Day() <= 7
+}
+
+// WithTeamsLine ends a message with the Teams line.
+func WithTeamsLine(msg string) string {
+	return msg + "\n\n" + TeamsLine
+}
+
 func money(v float64) string {
 	if v >= 100 {
 		return fmt.Sprintf("$%.0f", v)
