@@ -37,10 +37,9 @@ on 2026-10-27:
 - **Links that open elsewhere.** The bundled page contains ordinary links (a
   GitHub page, caprock.dev pages) that open in Safari when tapped. Opening a
   web page in Safari is not collection by the app.
-- **A bug report, feedback or survey answer written on the phone** goes to
-  the paired computer (`POST /v1/support` or `POST /v1/feedback` on its
-  daemon), and from the computer to caprock.dev only when the user presses
-  Send there; it is user-initiated,
+- **A bug report or survey answer written on the phone** goes to the paired
+  computer (`POST /v1/support` on its daemon), and from the computer to
+  Caprock support only when the user presses Send there; it is user-initiated,
   optional and infrequent, which Apple lists as optional to disclose. If a
   future version sends anything from the phone itself, these answers change
   with it.

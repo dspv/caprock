@@ -50,15 +50,12 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    Gemini, and access from anywhere, whose relay carries only end-to-end
    ciphertext ([ADR-058](.ai/08-decisions.md)): each off by default,
    revocable, to a destination the user chose, and saying where it is
-   switched on what it sends ([ADR-047](.ai/08-decisions.md)). Four more,
+   switched on what it sends ([ADR-047](.ai/08-decisions.md)). Three more,
    each only on the user's click, to caprock.dev, after the screen names
    what goes, and nothing sent automatically: a survey answer
    ([ADR-062](.ai/08-decisions.md)); a bug report the user wrote, with
    the screenshots they attached, an email if given, the version and the OS
-   — to Caprock support, never GitHub ([ADR-073](.ai/08-decisions.md)); a
-   message from *Send feedback*, its words, kind and an email if given, with
-   the version and OS only while its diagnostics are kept, never a
-   screenshot ([ADR-126](.ai/08-decisions.md)); and
+   — to Caprock support, never GitHub ([ADR-073](.ai/08-decisions.md)); and
    the share card the user chose, the picture alone, when they press X,
    Threads or LinkedIn, so the post's link shows it — removable from
    Settings ([ADR-086](.ai/08-decisions.md)). And one download, on the

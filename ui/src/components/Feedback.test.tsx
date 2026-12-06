@@ -10,8 +10,8 @@ vi.mock('@/lib/nudges', async (orig) => ({
     opened.push(url)
   },
 }))
-// The daemon's POST /v1/feedback, standing in: what Send hands it, and
-// whether it answers ok or with the daemon's 502.
+// The daemon's POST /v1/support (Report a bug's route), standing in: what
+// Send hands it, and whether it answers ok or with the daemon's 502.
 const daemon = vi.hoisted(() => ({ bodies: [] as unknown[], fail: null as null | { status: number; error: string } }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
@@ -20,7 +20,7 @@ vi.mock('@/lib/api', async (orig) => {
     api: {
       ...actual.api,
       status: () => Promise.reject(new Error('down')),
-      sendFeedback: async (m: unknown) => {
+      sendSupport: async (m: unknown) => {
         daemon.bodies.push(m)
         if (daemon.fail) throw new actual.ApiError(daemon.fail.status, `${daemon.fail.status}`, { error: daemon.fail.error })
         return { ok: true }
@@ -135,7 +135,9 @@ describe('the feedback box', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(sendButton().disabled).toBe(true)
     expect(githubButton().disabled).toBe(true)
-    expect(screen.getByText(/Send goes to Caprock \(caprock\.dev\), not GitHub: your words, the kind, version and OS, your email if given\./)).toBeTruthy()
+    // Report a bug's own words: Send is that same report (ADR-073).
+    expect(document.querySelector('[data-feedback-where] b')!.textContent).toBe('Sent to Caprock support (caprock.dev), not GitHub:')
+    expect(screen.getByText(/your text, the screenshots you attached, your email if given, Caprock version and OS\. Nothing else — no transcripts, no logs\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Bug', 'Idea', 'Question'])
     expect(screen.getByRole('checkbox', { name: 'Include diagnostics' })).toBeTruthy()
@@ -230,7 +232,7 @@ describe('the feedback box', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:shot-2')
   })
 
-  it('takes a screenshot dropped anywhere on the sheet, and sends it alone', async () => {
+  it('takes a screenshot dropped anywhere on the sheet, and opens it alone as an issue', async () => {
     const dialog = openForm()
     await act(async () => {
       fireEvent.dragOver(dialog, { dataTransfer: { files: [], types: ['Files'] } })
@@ -240,9 +242,9 @@ describe('the feedback box', () => {
       fireEvent.drop(dialog, { dataTransfer: { files: [png('d.png')], types: ['Files'] } })
     })
     expect(screen.getAllByRole('img')).toHaveLength(1)
-    // A screenshot alone is a report, but only GitHub can carry it.
+    // A screenshot alone is a report, either way.
     expect(githubButton().disabled).toBe(false)
-    expect(sendButton().disabled).toBe(true)
+    expect(sendButton().disabled).toBe(false)
     await act(async () => { fireEvent.click(githubButton()) })
     expect(params(opened[0]!).get('title')).toBe('Screenshot from Cost')
   })
@@ -305,14 +307,14 @@ describe('the feedback box', () => {
   })
 })
 
-/** Send goes to Caprock itself, through the daemon (ADR-126). */
+/** Send goes to Caprock support, through Report a bug's route (ADR-073). */
 describe('sending feedback directly', () => {
-  it('sends the words, the kind and the version line — nothing else — and thanks with one star line', async () => {
+  it('sends the words with the kind in front — nothing else — and thanks with one star line', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     openForm()
     fireEvent.change(box(), { target: { value: '  History is blank\nafter a restart  ' } })
     await sendNow()
-    expect(daemon.bodies).toEqual([{ text: 'History is blank\nafter a restart', kind: 'bug', diagnostics: true }])
+    expect(daemon.bodies).toEqual([{ text: '[bug] History is blank\nafter a restart' }])
     expect(opened).toEqual([])
     expect(screen.getByRole('status').textContent).toBe('Sent to Caprock — thank you')
     expect(screen.getByText(/Leave an email next time/)).toBeTruthy()
@@ -330,27 +332,49 @@ describe('sending feedback directly', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('carries the kind, the email and no version line when the diagnostics are left out', async () => {
+  it('carries the kind it was given and the email, trimmed', async () => {
     openForm()
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Question' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Include diagnostics' }))
-    expect(screen.getByText(/not GitHub: your words, the kind, your email if given\./)).toBeTruthy()
+    // The diagnostics' lines are a GitHub issue's; Send's version and OS are the daemon's.
+    expect(screen.getByText(/These go with a GitHub issue\. Send carries Caprock version and OS only, always\./)).toBeTruthy()
     fireEvent.change(box(), { target: { value: 'Does it read Codex too?' } })
     fireEvent.change(emailBox(), { target: { value: ' someone@example.com ' } })
     await sendNow()
-    expect(daemon.bodies).toEqual([{ text: 'Does it read Codex too?', kind: 'question', email: 'someone@example.com' }])
+    expect(daemon.bodies).toEqual([{ text: '[question] Does it read Codex too?', email: 'someone@example.com' }])
     expect(screen.getByText(/the answer comes to your email/)).toBeTruthy()
   })
 
-  it('never sends a screenshot, and says it goes only with a GitHub issue', async () => {
+  it('sends the screenshots attached, as the bug sheet sends them, and none from the clipboard way', async () => {
     openForm()
-    await paste([png('a.png')])
-    expect(screen.getByText(/Screenshots go only with a GitHub issue\./)).toBeTruthy()
+    await paste([png('a.png'), png('b.png')])
     fireEvent.change(box(), { target: { value: 'Chart is crooked' } })
-    await sendNow()
-    expect(daemon.bodies).toEqual([{ text: 'Chart is crooked', kind: 'bug', diagnostics: true }])
+    fireEvent.click(sendButton())
+    await vi.waitFor(() => expect(daemon.bodies).toHaveLength(1))
+    const body = daemon.bodies[0] as { text: string; screenshots: { name: string; type: string; data: string }[] }
+    expect(body.text).toBe('[bug] Chart is crooked')
+    expect(body.screenshots.map((s) => [s.name, s.type])).toEqual([['a.png', 'image/png'], ['b.png', 'image/png']])
+    expect(body.screenshots.every((s) => s.data.length > 0)).toBe(true)
     expect(written).toEqual([])
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Caprock — thank you'))
+  })
+
+  it('sends a screenshot alone, named after the screen', async () => {
+    openForm('Lifetime')
+    await paste([png('a.png')])
+    fireEvent.click(sendButton())
+    await vi.waitFor(() => expect(daemon.bodies).toHaveLength(1))
+    expect((daemon.bodies[0] as { text: string }).text).toBe('[bug] Screenshot from Lifetime')
+  })
+
+  it('takes at most three screenshots to Caprock support, and says so with four', async () => {
+    openForm()
+    await paste([png('1.png'), png('2.png'), png('3.png'), png('4.png')])
+    fireEvent.change(box(), { target: { value: 'Four views of it' } })
+    await sendNow()
+    expect(screen.getByRole('alert').textContent).toContain('At most 3 screenshots go to Caprock support')
+    expect(daemon.bodies).toEqual([])
+    expect(githubButton().disabled).toBe(false)
   })
 
   it('keeps the words when it is not sent, says why, and leaves the GitHub way open', async () => {
@@ -382,9 +406,9 @@ describe('sending feedback directly', () => {
 
   it('refuses a text too long or an email that is not one, before asking the daemon', async () => {
     openForm()
-    fireEvent.change(box(), { target: { value: 'x'.repeat(4801) } })
+    fireEvent.change(box(), { target: { value: 'x'.repeat(8000) } })
     await sendNow()
-    expect(screen.getByRole('alert').textContent).toContain('At most 4,800 characters go directly')
+    expect(screen.getByRole('alert').textContent).toContain('At most 8,000 characters')
     fireEvent.change(box(), { target: { value: 'Short enough' } })
     fireEvent.change(emailBox(), { target: { value: 'not an address' } })
     await sendNow()

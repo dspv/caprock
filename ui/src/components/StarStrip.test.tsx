@@ -9,7 +9,7 @@ vi.mock('@/lib/nudges', async (orig) => ({
 
 import { StarLink } from './StarStrip'
 
-/** Settings → About this install: a plain link, never a prompt (ADR-126). */
+/** Settings → About this install: a plain link, never a prompt. */
 describe('the Star on GitHub link', () => {
   it('opens the repository and marks itself as leaving the dashboard', () => {
     render(<StarLink />)

@@ -419,10 +419,10 @@ Tick each one, and note anything that is not true.
 ## How to report
 
 - **In the app:** **Send feedback**, near the bottom of the sidebar. Say
-  which step, what you expected and what happened, and leave your email if
-  you want an answer. **Send** takes it to Caprock at caprock.dev and
-  nowhere else; the line above the button says what is sent. A screenshot
-  goes only with **Open as a GitHub issue**.
+  which step, what you expected and what happened, attach a screenshot, and
+  leave your email if you want an answer. **Send** takes it to Caprock
+  support at caprock.dev and nowhere else; the line above the button says
+  what is sent.
 - **On GitHub:** an issue at
   [github.com/dspv/caprock/issues](https://github.com/dspv/caprock/issues),
   if you prefer it public.

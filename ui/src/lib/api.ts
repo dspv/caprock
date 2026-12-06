@@ -3247,8 +3247,6 @@ export const api = {
   sendOffer: (a: { offer: string; answers: Record<string, string>; email?: string }) => post<{ status: string }>('/v1/offer', a),
   /** Send one bug report to Caprock support at caprock.dev, through the daemon (ADR-073). Only on the user's click; lib/support.ts builds the body. */
   sendSupport: (r: { text: string; email?: string; screenshots?: { name: string; type: string; data: string }[] }) => post<{ ok: boolean }>('/v1/support', r),
-  /** Send one Send-feedback message to caprock.dev, through the daemon (ADR-126). Only on the user's click; lib/feedback.ts directBody builds the body. */
-  sendFeedback: (m: { text: string; kind: string; email?: string; diagnostics?: boolean }) => post<{ ok: boolean }>('/v1/feedback', m),
   /** Upload one share card (base64 PNG) to caprock.dev, through the daemon (ADR-086). Only on the press of X, Threads or LinkedIn. */
   shareCard: (png: string) => post<SharedCard>('/v1/share/card', { png }),
   /** The cards this machine uploaded, newest first. */

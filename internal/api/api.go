@@ -926,8 +926,6 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/offer", s.handleOffer)
 	// Report a bug: forwards one report to caprock.dev support on a click (support.go, ADR-073).
 	m.HandleFunc("POST /v1/support", s.handleSupport)
-	// Send feedback: forwards one message to caprock.dev on a click (feedback.go, ADR-126).
-	m.HandleFunc("POST /v1/feedback", s.handleFeedback)
 	// The share card's link: uploads the chosen card to caprock.dev on the
 	// press of X, Threads or LinkedIn, and takes it down again (sharecard.go, ADR-086).
 	m.HandleFunc("POST /v1/share/card", s.handleShareCard)

@@ -16,13 +16,14 @@
  * **The draft is kept** per viewer in localStorage until it is sent: Escape,
  * the × or a click outside close the sheet and the words are there next time.
  *
- * **Send goes to Caprock directly** (ADR-126): the daemon posts the words,
- * the kind, the email if typed and — while diagnostics are kept — the version
- * line to caprock.dev (`POST /v1/feedback`), only on the click. Never a
- * screenshot: with one attached the line says it goes only with a GitHub
- * issue. Sent, the sheet thanks the user and carries the one quiet line
- * about a star; not sent, the words stay, the line says why, and the GitHub
- * way is right there.
+ * **Send goes to Caprock support** through the route *Report a bug* uses
+ * (`POST /v1/support`, lib/support.ts, ADR-073), only on the click: the words
+ * with the kind in front (`[idea] …`), the screenshots attached (up to three,
+ * made small as that sheet makes them), the email if typed, and the version
+ * and OS the daemon adds. The line before the buttons names every field, in
+ * the bug sheet's own words. Sent, the sheet thanks the user and carries the
+ * one quiet line about a star; not sent, the words stay, the line says why,
+ * and the GitHub way is right there.
  *
  * **Open as a GitHub issue** is the way it always was: a prefilled issue in
  * the browser, submitted there. A URL cannot carry a file and Caprock
@@ -56,7 +57,9 @@ import { useApi } from '@/lib/useApi'
 import { openExternal, REPO_URL } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import { isAppMode, isMacPlatform } from '@/lib/appmode'
-import { context, currentScreen, directBody, directProblem, fromBox, isDirectSendable, isSendable, issueURL, KINDS, STAR_LINE, type FeedbackKind } from '@/lib/feedback'
+import { context, currentScreen, fromBox, isSendable, issueURL, KINDS, STAR_LINE, supportText, type FeedbackKind } from '@/lib/feedback'
+import { prepareShot, reportProblem, sendReport, SUPPORT_LIMITS } from '@/lib/support'
+import { BUG_PRIVACY_LEAD, BUG_PRIVACY_REST } from './BugReportSheet'
 import { keys, revealClass } from '@/lib/appkeys'
 import { useChipFit } from '@/lib/keyChipFit'
 import { accept, baseName, copyImage, imageTypeOfPath, imagesIn, MAX_SHOTS, nextShot, stepLine, toPNG, type Shot } from '@/lib/attachments'
@@ -187,7 +190,6 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   const status = useApi(() => api.status(), [], { live: false, intervalMs: 0 })
   const ctx = context(status.data, screen)
   const ready = isSendable(box, shots.length)
-  const direct = isDirectSendable(box)
   const isMac = isMacPlatform()
   const pasteKey = isMac ? '⌘V' : 'Ctrl+V'
   const picker = useRef<HTMLInputElement>(null)
@@ -312,17 +314,24 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
     writeDraft(text)
   }
 
-  // Send: to Caprock, through the daemon. The draft is cleared only once the
-  // site took it; a failure keeps every word and says why.
+  // Send: to Caprock support, through the daemon. The draft is cleared only
+  // once the site took it; a failure keeps every word and says why.
   const send = async () => {
-    if (!direct || sending || sent || thanks) return
-    const why = directProblem(box, email)
-    if (why) { setProblem(why); return }
+    if (!ready || sending || sent || thanks) return
+    if (shots.length > SUPPORT_LIMITS.shots) {
+      setProblem(`At most ${SUPPORT_LIMITS.shots} screenshots go to Caprock support: remove one, or open it as a GitHub issue.`)
+      return
+    }
     setSending(true)
     setProblem('')
     setFailed(false)
     try {
-      await api.sendFeedback(directBody(box, kind, email, withDiag))
+      // Made small as the bug sheet makes them (lib/support.ts prepareShot).
+      const screenshots = await Promise.all(shots.map((s) => prepareShot(new File([s.png], s.name, { type: 'image/png' }))))
+      const report = { text: supportText(box, kind, screen), email, screenshots }
+      const why = reportProblem(report)
+      if (why) { setProblem(why); return }
+      await sendReport(report)
       writeDraft('')
       setSent({ email: email.trim() !== '' })
     } catch (err) {
@@ -549,7 +558,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                 <ul className={`ml-5 grid gap-0.5 text-fg-faint num ${withDiag ? '' : 'line-through'}`}>
                   {ctx.map((c) => <li key={c}>{c}</li>)}
                 </ul>
-                <p className="ml-5 text-[12px] text-fg-faint">Send carries the version and OS only; a GitHub issue carries every line.</p>
+                <p className="ml-5 text-[12px] text-fg-faint">These go with a GitHub issue. Send carries Caprock version and OS only, always.</p>
                 {shots.length < MAX_SHOTS && (
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => picker.current?.click()} className={quiet}>Choose image…</button>
@@ -594,17 +603,15 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               style={{ fontFamily: 'var(--font-sans)' }}
             />
 
-            {/* Rule 4: what goes, and where, before the button. */}
+            {/* Rule 4: what goes, and where, before the button — the bug
+              * sheet's words (ADR-073), since Send is that same report. */}
             <p className="px-0.5 text-[12.5px] leading-snug text-fg-faint" data-feedback-where="">
               {problem ? (
                 <span className="text-warn" role="alert">{problem}</span>
               ) : failed ? (
                 <span className="text-warn" role="alert">Could not open the browser. Your words are kept.</span>
               ) : (
-                <>
-                  Send goes to Caprock (caprock.dev), not GitHub: your words, the kind{withDiag ? ', version and OS' : ''}, your email if given.
-                  {shots.length > 0 ? ' Screenshots go only with a GitHub issue.' : ''}
-                </>
+                <><b className="font-medium text-fg-muted">{BUG_PRIVACY_LEAD}</b> {BUG_PRIVACY_REST}</>
               )}
               {' '}
               <button
@@ -629,9 +636,9 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               </button>
               <button
                 type="submit"
-                disabled={!direct || sending}
+                disabled={!ready || sending}
                 aria-busy={sending || undefined}
-                title={`Send to Caprock (${submitKey})`}
+                title={`Send to Caprock support (${submitKey})`}
                 aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
                 className="inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[7px] bg-accent px-4 text-[14px] font-medium text-panel hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
               >
