@@ -53,9 +53,10 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    switched on what it sends ([ADR-047](.ai/08-decisions.md)). Three more,
    each only on the user's click, to caprock.dev, after the screen names
    what goes, and nothing sent automatically: a survey answer
-   ([ADR-062](.ai/08-decisions.md)); a bug report the user wrote, with
-   the screenshots they attached, an email if given, the version and the OS
-   — to Caprock support, never GitHub ([ADR-073](.ai/08-decisions.md)); and
+   ([ADR-062](.ai/08-decisions.md)); a bug report or message the user
+   wrote, with the screenshots they attached, an email or Telegram name if
+   given, the version and the OS — to Caprock support, never GitHub
+   ([ADR-073](.ai/08-decisions.md)); and
    the share card the user chose, the picture alone, when they press X,
    Threads or LinkedIn, so the post's link shows it — removable from
    Settings ([ADR-086](.ai/08-decisions.md)). And one download, on the
