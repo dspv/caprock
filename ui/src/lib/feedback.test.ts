@@ -7,7 +7,7 @@
  * here rather than left to whoever edits the file next.
  */
 import { describe, expect, it } from 'vitest'
-import { body, context, fromBox, isSendable, issueURL, KINDS, supportText, title, type Report } from './feedback'
+import { body, context, fromBox, isSendable, issueURL, KINDS, parseContact, supportText, title, type Report } from './feedback'
 import type { Status } from './api'
 
 const status = {
@@ -161,16 +161,37 @@ describe('isSendable', () => {
   })
 })
 
-/** Send, to Caprock support through POST /v1/support, which has no kind field. */
+/** Send to Dima, through POST /v1/support, which has no kind field. */
 describe('supportText', () => {
-  it('puts the kind in front of the words, trimmed', () => {
-    expect(supportText('  Blank chart \n', 'bug', 'Cost')).toBe('[bug] Blank chart')
-    expect(supportText('Cost per branch', 'idea', 'Cost')).toBe('[idea] Cost per branch')
-    expect(supportText('Does it read Codex?', 'question', 'Cost')).toBe('[question] Does it read Codex?')
+  it('puts [feedback] in front of the words, trimmed', () => {
+    expect(supportText('  Blank chart \n', 'Cost')).toBe('[feedback] Blank chart')
+    expect(supportText('Cost per branch would help', 'Cost')).toBe('[feedback] Cost per branch would help')
   })
 
   it('names a screenshot-only report after the screen, as its issue title would', () => {
-    expect(supportText('   ', 'bug', 'Lifetime')).toBe('[bug] Screenshot from Lifetime')
+    expect(supportText('   ', 'Lifetime')).toBe('[feedback] Screenshot from Lifetime')
+  })
+
+  it('ends with the Telegram name on a line of its own, since email takes an address only', () => {
+    expect(supportText('Blank chart', 'Cost', '@some_one')).toBe('[feedback] Blank chart\n\nContact: Telegram @some_one')
+  })
+})
+
+describe('parseContact', () => {
+  it('reads an address as an email and leaves its check to the route', () => {
+    expect(parseContact(' someone@example.com ')).toEqual({ email: 'someone@example.com' })
+    expect(parseContact('a@b')).toEqual({ email: 'a@b' })
+  })
+
+  it('reads @name, t.me/name and telegram.me/name as one Telegram name', () => {
+    for (const s of ['@some_one', 't.me/some_one', 'https://t.me/some_one/', 'telegram.me/some_one', 'T.ME/some_one']) {
+      expect(parseContact(s)).toEqual({ telegram: '@some_one' })
+    }
+  })
+
+  it('is no contact when empty, and refuses anything else', () => {
+    expect(parseContact('  ')).toEqual({})
+    for (const s of ['someone', '@abc', '@has space', 't.me/', 'https://example.com/x']) expect(parseContact(s)).toBeNull()
   })
 })
 
