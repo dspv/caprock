@@ -6,7 +6,7 @@
  * **Message the developer: two ways, chosen first** (owner, 2026-12-06: two
  * buttons side by side were confusing). A segmented switch, **Message Dima**
  * (always the one selected on open) | **GitHub issue**. On Dima's side a
- * small tinted card with a round *D*: *Dima builds Caprock. Your message goes
+ * small tinted card with his photo (bundled, never fetched): *Dima builds Caprock. Your message goes
  * to him privately. He reads every one.*; on GitHub's one line, *Public.
  * Opens GitHub in your browser. You need a GitHub account.* Then one
  * autofocused box and a dashed *Add a screenshot* area (click to choose; the
@@ -69,7 +69,8 @@ import { useChipFit } from '@/lib/keyChipFit'
 import { accept, baseName, copyImage, imageTypeOfPath, imagesIn, MAX_SHOTS, nextShot, stepLine, toPNG, type Shot } from '@/lib/attachments'
 import { captureSupported, shell } from '@/lib/shell'
 import { DROP_PATHS_EVENT } from '@/lib/xtermInput'
-import { BugIcon, ImageIcon } from './AppIcons'
+import { BugIcon, GitHubMarkIcon, ImageIcon } from './AppIcons'
+import dimaPhoto from '@/assets/dima.webp'
 import { CloseButton, DialogBackdrop } from './Dialog'
 import { KeyChip } from './Sheet'
 
@@ -530,15 +531,19 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                   role="radio"
                   aria-checked={mode === m}
                   onClick={() => choose(m)}
-                  className={`rounded-[6px] px-3 py-1.5 text-[14px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
+                  className={`inline-flex items-center justify-center gap-2 rounded-[6px] px-3 py-1.5 text-[14px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
                 >
-                  {m === 'dima' ? 'Message Dima' : 'GitHub issue'}
+                  {/* The label already says who: the photo here is decoration. */}
+                  {m === 'dima'
+                    ? <><img src={dimaPhoto} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 rounded-full object-cover" />Message Dima</>
+                    : <><GitHubMarkIcon size={16} />GitHub issue</>}
                 </button>
               ))}
             </div>
             {mode === 'dima' ? (
               <div className="flex items-center gap-3 rounded-[8px] bg-accent/10 px-3 py-2.5">
-                <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-[15px] font-semibold text-panel">D</span>
+                {/* Bundled (assets/dima.webp, 96 px), never fetched from GitHub. */}
+                <img src={dimaPhoto} alt="Dima" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full object-cover" data-feedback-photo="" />
                 <p className="text-[13.5px] leading-snug text-fg-muted" data-feedback-where="">
                   <b className="font-semibold text-fg">Dima builds Caprock.</b> Your message goes to him privately. He reads every one.
                 </p>

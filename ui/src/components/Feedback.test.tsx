@@ -141,6 +141,12 @@ describe('the feedback box', () => {
     expect(side('Message Dima')).toHaveAttribute('aria-checked', 'true')
     expect(side('GitHub issue')).toHaveAttribute('aria-checked', 'false')
     expect(where()).toBe('Dima builds Caprock. Your message goes to him privately. He reads every one.')
+    // His photo is bundled, never fetched from GitHub; in the switch it is
+    // decoration beside his name, and GitHub's mark is decoration too.
+    const photo = screen.getByRole('img', { name: 'Dima' }) as HTMLImageElement
+    expect(photo.getAttribute('src')).not.toMatch(/github/)
+    expect(side('Message Dima').querySelector('img')!.getAttribute('alt')).toBe('')
+    expect(side('GitHub issue').querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
     expect(document.activeElement).toBe(box())
     expect(box().placeholder).toBe("What's wrong, or what would help?")
     expect(screen.getByRole('button', { name: /^Add a screenshot/ }).textContent).toBe('Add a screenshotDrop it here, paste it, or click to choose')
@@ -268,12 +274,12 @@ describe('the feedback box', () => {
   it('takes pasted screenshots up to four, each with a ×', async () => {
     openForm()
     await paste([png('1.png'), png('2.png')])
-    expect(screen.getAllByRole('img')).toHaveLength(2)
+    expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(2)
     await paste([png('3.png'), png('4.png'), png('5.png')])
-    expect(screen.getAllByRole('img')).toHaveLength(4)
+    expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(4)
     expect(screen.getByText(/Up to 4 screenshots/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove screenshot 2' }))
-    expect(screen.getAllByRole('img')).toHaveLength(3)
+    expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(3)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:shot-2')
   })
 
@@ -286,7 +292,7 @@ describe('the feedback box', () => {
     await act(async () => {
       fireEvent.drop(dialog, { dataTransfer: { files: [png('d.png')], types: ['Files'] } })
     })
-    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(1)
     // A screenshot alone is a report, either way.
     expect(sendButton().disabled).toBe(false)
     fireEvent.click(side('GitHub issue'))
@@ -505,7 +511,7 @@ describe('the feedback box in the desktop app', () => {
     expect(backdrop.className).toContain('invisible')
     await vi.waitFor(() => expect(native.release).not.toBeNull())
     await act(async () => { native.release!() })
-    await vi.waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(1))
+    await vi.waitFor(() => expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(1))
     expect(native.captured).toBe(1)
     expect(backdrop.className).not.toContain('invisible')
   })
@@ -519,13 +525,13 @@ describe('the feedback box in the desktop app', () => {
         detail: { paths: ['/Users/me/Desktop/shot.PNG', '/Users/me/notes.txt'], x: 10, y: 10 },
       }))
     })
-    await vi.waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(1))
+    await vi.waitFor(() => expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(1))
     expect(screen.getByRole('status').textContent).toContain('Only images can be attached.')
 
     await act(async () => {
       window.dispatchEvent(new CustomEvent(DROP_PATHS_EVENT, { detail: { paths: ['C:\\big.jpg'], x: 10, y: 10 } }))
     })
     await vi.waitFor(() => expect(screen.getByRole('status').textContent).toContain('over 10 MB'))
-    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getAllByRole('img', { name: /^Screenshot/ })).toHaveLength(1)
   })
 })
