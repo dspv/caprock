@@ -12,6 +12,40 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.220.0] - 2026-12-07
+
+### Added
+
+- **feedback:** Send feedback is now *Message the developer*, with two ways
+  chosen at the top: **Message Dima** (the default) sends your words
+  straight to the person who builds Caprock — privately, through the same
+  route as *Report a bug*, with an optional email or Telegram name for an
+  answer, no GitHub account needed; **GitHub issue** opens a public issue in
+  your browser, as before. Screenshots go in an obvious *Add a screenshot*
+  area (drop, paste or click). One big button says what happens, *Send to
+  Dima* or *Open on GitHub*, and the note above it says exactly what goes:
+  your words, the screenshots shown (up to three), your email or Telegram
+  if given, Caprock version and OS. A message that does not go keeps every
+  word, says why, and offers *Open on GitHub instead*.
+- **feedback:** once a message is sent, the thank-you carries one quiet
+  line — "If Caprock helps you, a star on GitHub helps others find it." —
+  with a link to the repository, and Settings → About this install has a
+  plain **Star on GitHub** link. No pop-up, no counter.
+- **report:** the first weekly report of each month ends with one line about Caprock for Teams and a link to its
+  page. It is decided by the week the report goes out in, so a late send or *Send one now* that week reads the
+  same, and a computer that has joined a Teams server does not get it. Nothing else in the message changes.
+
+### Changed
+
+- **Ready server:** the offer for a Mac short of memory three days in seven
+  now shows even when another computer is linked, and its switch in
+  Settings → Computers is gone; the banner's *Remind me later* and *Not now*
+  quiet it. A ready server already bought or on its way still keeps it away.
+- **Plan limits:** the plan menu opens above its button when there is no room
+  below, instead of running past the window's bottom.
+- **Context:** while a session compacts, the folded line reads *compacting
+  8:40* alone and never runs past the panel's right edge.
+
 ## [0.219.1] - 2026-12-06
 
 ### Fixed
