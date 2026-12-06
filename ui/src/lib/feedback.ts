@@ -1,11 +1,11 @@
 /**
  * Turning a few words into a message to Caprock, or a filed issue.
  *
- * Two ways out, both only on the user's click. **Write to Dmitriy** goes to
+ * Two ways out, both only on the user's click. **Write to Dima** goes to
  * Caprock support at caprock.dev through the daemon, the route *Report a bug*
  * uses (`POST /v1/support`, ADR-073): the words after `[feedback] `, the
- * screenshots attached, an email if typed, and the version and OS the daemon
- * adds — nothing else. It exists because a person without a GitHub account,
+ * screenshots attached, an email or a Telegram name if typed, and the version
+ * and OS the daemon adds — nothing else. It exists because a person without a GitHub account,
  * or who wants no public issue, sent nothing at all. **GitHub issue**
  * composes a GitHub issue URL and opens it; the user sees the whole thing,
  * edits it if they want, and presses Submit themselves, with the kind's
@@ -163,15 +163,37 @@ export function isSendable(box: string, shots = 0): boolean {
 }
 
 /**
- * The text *Send to Dmitriy* hands Caprock support (`POST /v1/support`,
+ * The text *Send to Dima* hands Caprock support (`POST /v1/support`,
  * lib/support.ts): `[feedback] ` first, so it reads apart from a *Report a
  * bug* report (the route has no field for it, and that side asks no kind),
  * then the words as typed. A report that is only a screenshot is named after
- * the screen, as its GitHub issue would be titled.
+ * the screen, as its GitHub issue would be titled. A Telegram name given for
+ * an answer goes last, on a line of its own: the route's `email` takes an
+ * address only, and the site checks it as one.
  */
-export function supportText(box: string, screen: string): string {
-  return `[feedback] ${box.trim() || `Screenshot from ${screen}`}`
+export function supportText(box: string, screen: string, telegram?: string): string {
+  const words = `[feedback] ${box.trim() || `Screenshot from ${screen}`}`
+  return telegram ? `${words}\n\nContact: Telegram ${telegram}` : words
 }
+
+/**
+ * The one contact line, read as an email or a Telegram name. An address
+ * (something before an @) is an email, checked later as the route checks it;
+ * `@name`, `t.me/name` or `telegram.me/name` (with or without https://) is a
+ * Telegram name, kept as `@name` — 5 to 32 letters, digits or underscores, as
+ * Telegram allows. Empty is no contact; anything else is `null`.
+ */
+export function parseContact(raw: string): { email?: string; telegram?: string } | null {
+  const s = raw.trim()
+  if (!s) return {}
+  const tg = /^(?:@|(?:https?:\/\/)?(?:t|telegram)\.me\/)([A-Za-z0-9_]{5,32})\/?$/i.exec(s)
+  if (tg) return { telegram: `@${tg[1]}` }
+  if (s.indexOf('@') > 0) return { email: s }
+  return null
+}
+
+/** What the contact line says when it is neither. */
+export const CONTACT_PROBLEM = 'That is not an email or a Telegram name (@name or t.me/name).'
 
 /** The quiet line in the thank-you, once a message went: the one place it asks. */
 export const STAR_LINE = { before: 'If Caprock helps you, ', link: 'a star on GitHub', after: ' helps others find it.' } as const

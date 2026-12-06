@@ -3,31 +3,32 @@
  * screenshot, send (owner, 2026-10-16, translated: "as short as humanly
  * possible: just type what's wrong, maybe drop a screenshot, and send").
  *
- * **Two ways, chosen first** (owner, 2026-12-06: two buttons side by side
- * were confusing). A segmented switch, **Write to Dmitriy** (always the one
- * selected on open) | **GitHub issue**, and under it one line that says where
- * it goes: *Private. Goes straight to Dmitriy, who makes Caprock. He reads
- * every message.* or *Public. Opens GitHub in your browser. Needs a GitHub
- * account.* Then one autofocused box; the whole sheet is the drop zone (an
- * image dropped anywhere on it, or ⌘V of one anywhere while it is up — a
- * text paste is left alone), up to four thumbnails with a × each, *Choose
- * image…* and, in the app on macOS and Windows, *Capture window*. On
- * Dmitriy's side an optional email line; on GitHub's the kind (Bug unless
- * changed, for the issue's label) and *Details* with the diagnostics. ONE
- * button names what happens, **Send to Dmitriy** or **Open on GitHub**, and
- * ⌘↩ (Ctrl+Enter off macOS) does whichever is chosen.
+ * **Message the developer: two ways, chosen first** (owner, 2026-12-06: two
+ * buttons side by side were confusing). A segmented switch, **Write to Dima**
+ * (always the one selected on open) | **GitHub issue**. On Dima's side a
+ * small tinted card with a round *D*: *Dima builds Caprock. Your message goes
+ * to him privately. He reads every one.*; on GitHub's one line, *Public.
+ * Opens GitHub in your browser. You need a GitHub account.* Then one
+ * autofocused box and a dashed *Add a screenshot* area (click to choose; the
+ * whole sheet takes a drop, and ⌘V of an image anywhere while it is up — a
+ * text paste is left alone), the thumbnails inside it with a × each, and in
+ * the app on macOS and Windows *Capture window*. On Dima's side an optional
+ * email-or-Telegram line; on GitHub's the kind (Bug unless changed, for the
+ * issue's label) and *Details* with the diagnostics. ONE full-width button
+ * names what happens, **Send to Dima** or **Open on GitHub**, and ⌘↩
+ * (Ctrl+Enter off macOS) does whichever is chosen.
  *
  * **The draft is kept** per viewer in localStorage until it is sent: Escape,
  * the × or a click outside close the sheet and the words are there next time.
  *
- * **Send to Dmitriy** goes through the route *Report a bug* uses
+ * **Send to Dima** goes through the route *Report a bug* uses
  * (`POST /v1/support`, lib/support.ts, ADR-073), only on the click: the words
  * after `[feedback] `, the screenshots attached (up to three, made small as
- * that sheet makes them), the email if typed, and the version and OS the
- * daemon adds; a muted note by the button names every one of them. Sent,
- * the sheet says *Sent to Dmitriy. Thank you.* with the one quiet line about
- * a star; not sent, the words stay, a line says why, with *Open on GitHub
- * instead*.
+ * that sheet makes them), the email in `email` or a Telegram name as the
+ * text's last line, and the version and OS the daemon adds; a muted note
+ * under the button names every one of them. Sent, the sheet says *Sent to
+ * Dima. Thank you.* with the one quiet line about a star; not sent, the
+ * words stay, a line says why, with *Open on GitHub instead*.
  *
  * **Open on GitHub** is the way it always was: a prefilled issue in
  * the browser, submitted there. A URL cannot carry a file and Caprock
@@ -61,18 +62,21 @@ import { useApi } from '@/lib/useApi'
 import { openExternal, REPO_URL } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import { isAppMode, isMacPlatform } from '@/lib/appmode'
-import { context, currentScreen, fromBox, isSendable, issueURL, KINDS, STAR_LINE, supportText, type FeedbackKind } from '@/lib/feedback'
+import { CONTACT_PROBLEM, context, currentScreen, fromBox, isSendable, issueURL, KINDS, parseContact, STAR_LINE, supportText, type FeedbackKind } from '@/lib/feedback'
 import { prepareShot, reportProblem, sendReport, SUPPORT_LIMITS } from '@/lib/support'
 import { keys, revealClass } from '@/lib/appkeys'
 import { useChipFit } from '@/lib/keyChipFit'
 import { accept, baseName, copyImage, imageTypeOfPath, imagesIn, MAX_SHOTS, nextShot, stepLine, toPNG, type Shot } from '@/lib/attachments'
 import { captureSupported, shell } from '@/lib/shell'
 import { DROP_PATHS_EVENT } from '@/lib/xtermInput'
-import { BugIcon } from './AppIcons'
+import { BugIcon, ImageIcon } from './AppIcons'
 import { CloseButton, DialogBackdrop } from './Dialog'
 import { KeyChip } from './Sheet'
 
 const TIP = 'Say what’s wrong, drop a screenshot, send'
+/** The dialog's title, and its accessible name. */
+export const FEEDBACK_TITLE = 'Message the developer'
+const TITLE = FEEDBACK_TITLE
 /** The form's key from anywhere in the app (AppShell, lib/appkeys), in macOS spelling. */
 export const FEEDBACK_KEY = '⇧⌘F'
 const KEY = FEEDBACK_KEY
@@ -179,14 +183,14 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   const [dragging, setDragging] = useState(false)
   const [failed, setFailed] = useState(false)
   const [thanks, setThanks] = useState(false)
-  /** The email for an answer: kept only while the sheet is up, never stored. */
-  const [email, setEmail] = useState('')
-  /** Send to Caprock: on its way, gone, or why it did not go. */
+  /** An email or a Telegram name for an answer: kept only while the sheet is up, never stored. */
+  const [contact, setContact] = useState('')
+  /** Send to Dima: on its way, gone, or why it did not go. */
   const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState<{ email: boolean } | null>(null)
+  const [sent, setSent] = useState<{ by: 'email' | 'telegram' | null } | null>(null)
   const [problem, setProblem] = useState('')
-  /** Where it goes: always opens on Dmitriy; nothing remembers the last side. */
-  const [mode, setMode] = useState<'dmitriy' | 'github'>('dmitriy')
+  /** Where it goes: always opens on Dima; nothing remembers the last side. */
+  const [mode, setMode] = useState<'dima' | 'github'>('dima')
   /** While the window is being captured the dialog is hidden, so the shot shows the app. */
   const [capturing, setCapturing] = useState(false)
   const canCapture = captureSupported()
@@ -324,21 +328,23 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   const send = async () => {
     if (!ready || sending || sent || thanks) return
     if (shots.length > SUPPORT_LIMITS.shots) {
-      setProblem(`At most ${SUPPORT_LIMITS.shots} screenshots go to Dmitriy: remove one.`)
+      setProblem(`At most ${SUPPORT_LIMITS.shots} screenshots go to Dima: remove one.`)
       return
     }
+    const who = parseContact(contact)
+    if (!who) { setProblem(CONTACT_PROBLEM); return }
     setSending(true)
     setProblem('')
     setFailed(false)
     try {
       // Made small as the bug sheet makes them (lib/support.ts prepareShot).
       const screenshots = await Promise.all(shots.map((s) => prepareShot(new File([s.png], s.name, { type: 'image/png' }))))
-      const report = { text: supportText(box, screen), email, screenshots }
+      const report = { text: supportText(box, screen, who.telegram), email: who.email, screenshots }
       const why = reportProblem(report)
       if (why) { setProblem(why); return }
       await sendReport(report)
       writeDraft('')
-      setSent({ email: email.trim() !== '' })
+      setSent({ by: who.email ? 'email' : who.telegram ? 'telegram' : null })
     } catch (err) {
       setProblem(`Not sent: ${errText(err)}. Your words are kept.`)
     } finally {
@@ -370,7 +376,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
   // The one button, and ⌘↩: whichever side is chosen.
   const primary = () => { if (mode === 'github') openIssue(); else void send() }
 
-  const choose = (m: 'dmitriy' | 'github') => {
+  const choose = (m: 'dima' | 'github') => {
     setMode(m)
     setProblem('')
     setFailed(false)
@@ -415,7 +421,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Feedback"
+        aria-label={TITLE}
         data-feedback-sheet=""
         onDragOver={live ? onDragOver : undefined}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
@@ -476,8 +482,8 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
           <div className="grid gap-3 px-5 pb-4 pt-5" data-feedback-sent="">
             <div className="flex items-start">
               <div className="grid gap-1">
-                <p className="text-[16px] font-medium" role="status">Sent to Dmitriy. Thank you.</p>
-                {sent.email && <p className="text-[13.5px] text-fg-muted">He answers by email.</p>}
+                <p className="text-[16px] font-medium" role="status">Sent to Dima. Thank you.</p>
+                {sent.by && <p className="text-[13.5px] text-fg-muted">{sent.by === 'email' ? 'He answers by email.' : 'He answers on Telegram.'}</p>}
               </div>
               <CloseButton onClick={onClose} className="-mr-2 ml-auto" />
             </div>
@@ -509,31 +515,39 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
         ) : thanks ? (
           <p className="px-5 py-6 text-center text-[15px] font-medium" role="status">Opened on GitHub — thanks</p>
         ) : (
-          <form noValidate className="p-3 grid gap-2.5" onSubmit={(e) => { e.preventDefault(); primary() }}>
-            {/* Where it goes, chosen first and said in one line (owner,
-              * 2026-12-06: the two buttons side by side were confusing). */}
+          <form noValidate className="grid gap-3 px-4 pb-4 pt-3.5" onSubmit={(e) => { e.preventDefault(); primary() }}>
             <div className="flex items-center gap-2">
-              <div role="radiogroup" aria-label="Where it goes" className="inline-flex rounded-[8px] border border-border-strong bg-panel-2/60 p-0.5">
-                {(['dmitriy', 'github'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === m}
-                    onClick={() => choose(m)}
-                    className={`rounded-[6px] px-3 py-1 text-[13.5px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
-                  >
-                    {m === 'dmitriy' ? 'Write to Dmitriy' : 'GitHub issue'}
-                  </button>
-                ))}
-              </div>
-              <CloseButton onClick={onClose} className="-mr-1 ml-auto" />
+              <h2 className="text-[16px] font-semibold">{TITLE}</h2>
+              <CloseButton onClick={onClose} className="-mr-1.5 ml-auto" />
             </div>
-            <p className="px-0.5 text-[13px] leading-snug text-fg-muted" data-feedback-where="">
-              {mode === 'dmitriy'
-                ? <><b className="font-semibold text-fg">Private.</b> Goes straight to Dmitriy, who makes Caprock. He reads every message.</>
-                : <><b className="font-semibold text-fg">Public.</b> Opens GitHub in your browser. Needs a GitHub account.</>}
-            </p>
+            {/* Where it goes, chosen first (owner, 2026-12-06: the two
+              * buttons side by side were confusing). */}
+            <div role="radiogroup" aria-label="Where it goes" className="grid grid-cols-2 rounded-[8px] border border-border-strong bg-panel-2/60 p-0.5">
+              {(['dima', 'github'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => choose(m)}
+                  className={`rounded-[6px] px-3 py-1.5 text-[14px] ${mode === m ? 'bg-panel font-medium text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}
+                >
+                  {m === 'dima' ? 'Write to Dima' : 'GitHub issue'}
+                </button>
+              ))}
+            </div>
+            {mode === 'dima' ? (
+              <div className="flex items-center gap-3 rounded-[8px] bg-accent/10 px-3 py-2.5">
+                <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-[15px] font-semibold text-panel">D</span>
+                <p className="text-[13.5px] leading-snug text-fg-muted" data-feedback-where="">
+                  <b className="font-semibold text-fg">Dima builds Caprock.</b> Your message goes to him privately. He reads every one.
+                </p>
+              </div>
+            ) : (
+              <p className="px-0.5 text-[13.5px] leading-snug text-fg-muted" data-feedback-where="">
+                <b className="font-semibold text-fg">Public.</b> Opens GitHub in your browser. You need a GitHub account.
+              </p>
+            )}
 
             {/* Autofocused: the fewer deliberate actions between "I noticed
               * something" and typing it, the more reports get written.
@@ -550,8 +564,12 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               style={{ fontFamily: 'var(--font-sans)' }}
             />
 
+            {/* Screenshots, either way: the dashed area takes a click, the
+              * whole sheet a drop, and ⌘V anywhere an image (owner,
+              * 2026-12-06: it has to be obvious). */}
+            <div className="grid gap-2.5 rounded-[8px] border border-dashed border-border-strong px-3 py-2.5" data-feedback-shots="">
             {shots.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 px-0.5 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 {shots.map((s, i) => (
                   <div key={s.id} className="relative">
                     <img src={s.url} alt={`Screenshot ${i + 1}`} className="h-14 w-20 rounded-[5px] border border-border object-cover" />
@@ -568,37 +586,48 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                 ))}
               </div>
             )}
-            {note && <p className="px-0.5 text-[13px] text-warn" role="status">{note}</p>}
-
-            {/* Screenshots, either way: paste or drop anywhere, or these. */}
             {shots.length < MAX_SHOTS && (
-              <div className="flex flex-wrap items-center gap-3 px-0.5 text-[12.5px] text-fg-faint">
-                <button type="button" onClick={() => picker.current?.click()} className={link}>Choose image…</button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => picker.current?.click()}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-[6px] text-left text-fg-muted hover:text-accent"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[7px] bg-panel-2"><ImageIcon size={18} /></span>
+                  <span className="grid leading-snug">
+                    <span className="text-[14px] font-medium text-fg">{shots.length > 0 ? 'Add another' : 'Add a screenshot'}</span>
+                    <span className="text-[12.5px] text-fg-faint">Drop it here, paste it, or click to choose</span>
+                  </span>
+                </button>
                 {canCapture && (
                   <button
                     type="button"
                     onClick={() => void capture()}
                     title="Attach a picture of this window — the app only, not your screen"
-                    className={link}
+                    className={`shrink-0 text-[12.5px] ${link}`}
                   >
                     Capture window
                   </button>
                 )}
-                <span>or paste ({pasteKey}) or drop a screenshot</span>
               </div>
             )}
+            </div>
+            {note && <p className="px-0.5 text-[13px] text-warn" role="status">{note}</p>}
 
-            {mode === 'dmitriy' ? (
-              /* For an answer: optional, kept only while the sheet is up. */
+            {mode === 'dima' ? (
+              /* For an answer: optional, kept only while the sheet is up. An
+               * address goes as the route's email, a Telegram name as the
+               * text's last line (lib/feedback.ts parseContact). */
               <input
-                type="email"
+                type="text"
                 inputMode="email"
                 autoComplete="email"
-                aria-label="Your email, if you want an answer"
-                placeholder="Your email, if you want an answer (optional)"
-                value={email}
+                spellCheck={false}
+                aria-label="Your email or Telegram, if you want an answer"
+                placeholder="Your email or Telegram, if you want an answer (optional)"
+                value={contact}
                 maxLength={254}
-                onChange={(e) => { setEmail(e.target.value); setProblem('') }}
+                onChange={(e) => { setContact(e.target.value); setProblem('') }}
                 className="input w-full text-[14px]"
                 style={{ fontFamily: 'var(--font-sans)' }}
               />
@@ -659,7 +688,7 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
             {problem && (
               <p className="px-0.5 text-[13px] leading-snug text-warn" role="alert">
                 {problem}
-                {mode === 'dmitriy' && (
+                {mode === 'dima' && (
                   <>
                     {' '}
                     <button
@@ -676,11 +705,11 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
             )}
             {failed && <p className="px-0.5 text-[13px] text-warn" role="alert">Could not open the browser. Your words are kept.</p>}
 
-            <div className="flex items-center gap-3 px-0.5">
+            <div className="grid gap-2">
               {/* Rule 4 (ADR-073): every field that goes, before the button. */}
-              <span className="min-w-0 text-[12px] leading-snug text-fg-faint" data-feedback-goes="">
-                {mode === 'dmitriy'
-                  ? 'Sends your words, the screenshots shown, your email if given, and Caprock version and OS. Nothing else.'
+              <span className="px-0.5 text-[12px] leading-snug text-fg-faint" data-feedback-goes="">
+                {mode === 'dima'
+                  ? 'Sends your words, the screenshots shown, your email or Telegram if given, and Caprock version and OS. Nothing else.'
                   : 'You review and submit it on GitHub.'}
               </span>
               <button
@@ -688,10 +717,10 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                 disabled={!ready || sending}
                 aria-busy={sending || undefined}
                 aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
-                {...(mode === 'github' ? extProps(`A prefilled issue (${submitKey})`) : { title: `Send to Dmitriy (${submitKey})` })}
-                className="ml-auto inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[7px] bg-accent px-4 text-[14px] font-medium text-panel hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+                {...(mode === 'github' ? extProps(`A prefilled issue (${submitKey})`) : { title: `Send to Dima (${submitKey})` })}
+                className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-[8px] bg-accent px-4 text-[15px] font-semibold text-panel hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                <span>{mode === 'github' ? 'Open on GitHub' : sending ? 'Sending…' : 'Send to Dmitriy'}</span>
+                <span>{mode === 'github' ? 'Open on GitHub' : sending ? 'Sending…' : 'Send to Dima'}</span>
                 <KeyChip primary>{submitKey}</KeyChip>
               </button>
             </div>

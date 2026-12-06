@@ -4000,8 +4000,9 @@ went, written before the send), `morning_last_sent` (unix ms) and
 email?, screenshots?}` forwards one bug report to Caprock support, and the
 dashboard calls it only from the sheet's **Send to support** button
 (`components/BugReportSheet.tsx`) and from the *Send feedback* dialog's
-**Send to Dmitriy** (`components/Feedback.tsx`, whose `text` starts with
-`[feedback] `). `text` is 1 to 8,000 characters (Unicode
+**Send to Dima** (`components/Feedback.tsx`, whose `text` starts with
+`[feedback] ` and, when the user gave a Telegram name rather than an email,
+ends with a line `Contact: Telegram @name`). `text` is 1 to 8,000 characters (Unicode
 code points, valid UTF-8, not only whitespace), forwarded as typed. `email`,
 when present, is one plain address of at most 254 characters, trimmed.
 `screenshots` is at most 3 of `{name, type, data}`: `type` is `image/png`,

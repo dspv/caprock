@@ -1068,9 +1068,9 @@ describe('the app workspace', () => {
   it('opens Send feedback on ⇧⌘F from anywhere, and lists the key among all keys', async () => {
     await renderApp()
     act(() => { fireEvent.keyDown(window, { key: 'F', code: 'KeyF', metaKey: true, shiftKey: true }) })
-    const dialog = await screen.findByRole('dialog', { name: 'Feedback' })
+    const dialog = await screen.findByRole('dialog', { name: 'Message the developer' })
     fireEvent.keyDown(dialog, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Feedback' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Message the developer' })).toBeNull())
     await openFromPalette('Keyboard shortcuts')
     expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveTextContent('⇧⌘FSend feedback')
   })

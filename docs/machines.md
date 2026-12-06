@@ -420,8 +420,8 @@ Tick each one, and note anything that is not true.
 
 - **In the app:** **Send feedback**, near the bottom of the sidebar. Say
   which step, what you expected and what happened, attach a screenshot, and
-  leave your email if you want an answer. **Send to Dmitriy** takes it to
-  Caprock support at caprock.dev and nowhere else; the note beside the
+  leave your email or Telegram if you want an answer. **Send to Dima** takes
+  it to Caprock support at caprock.dev and nowhere else; the note above the
   button says what is sent.
 - **On GitHub:** an issue at
   [github.com/dspv/caprock/issues](https://github.com/dspv/caprock/issues),

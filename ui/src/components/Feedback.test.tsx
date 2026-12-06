@@ -113,13 +113,13 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(
 function openForm(screenName = 'Cost') {
   render(<FeedbackButton screen={screenName} />)
   fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
-  return screen.getByRole('dialog', { name: 'Feedback' })
+  return screen.getByRole('dialog', { name: 'Message the developer' })
 }
 const box = () => screen.getByRole('textbox', { name: "What's wrong, or what would help?" }) as HTMLTextAreaElement
-const emailBox = () => screen.getByRole('textbox', { name: 'Your email, if you want an answer' }) as HTMLInputElement
-const side = (name: 'Write to Dmitriy' | 'GitHub issue') => screen.getByRole('radio', { name }) as HTMLButtonElement
+const emailBox = () => screen.getByRole('textbox', { name: 'Your email or Telegram, if you want an answer' }) as HTMLInputElement
+const side = (name: 'Write to Dima' | 'GitHub issue') => screen.getByRole('radio', { name }) as HTMLButtonElement
 const where = () => document.querySelector('[data-feedback-where]')!.textContent
-const sendButton = () => screen.getByRole('button', { name: 'Send to Dmitriy' }) as HTMLButtonElement
+const sendButton = () => screen.getByRole('button', { name: 'Send to Dima' }) as HTMLButtonElement
 const githubButton = () => screen.getByRole('button', { name: 'Open on GitHub' }) as HTMLButtonElement
 
 /** Send, and wait for the daemon's answer to land. */
@@ -135,31 +135,33 @@ function openOnGitHub() {
 
 /** Owner, 2026-12-06: two ways, chosen first, one button that says what happens. */
 describe('the feedback box', () => {
-  it('opens on Write to Dmitriy: private, one box, an email line and one button', () => {
-    openForm()
-    expect(side('Write to Dmitriy')).toHaveAttribute('aria-checked', 'true')
+  it('opens on Write to Dima: his card, one box, a screenshot area, a contact line and one button', () => {
+    const dialog = openForm()
+    expect(screen.getByRole('heading', { name: 'Message the developer' })).toBeTruthy()
+    expect(side('Write to Dima')).toHaveAttribute('aria-checked', 'true')
     expect(side('GitHub issue')).toHaveAttribute('aria-checked', 'false')
-    expect(where()).toBe('Private. Goes straight to Dmitriy, who makes Caprock. He reads every message.')
+    expect(where()).toBe('Dima builds Caprock. Your message goes to him privately. He reads every one.')
     expect(document.activeElement).toBe(box())
     expect(box().placeholder).toBe("What's wrong, or what would help?")
+    expect(screen.getByRole('button', { name: /^Add a screenshot/ }).textContent).toBe('Add a screenshotDrop it here, paste it, or click to choose')
     expect(screen.getAllByRole('textbox')).toEqual([box(), emailBox()])
-    expect(emailBox().placeholder).toBe('Your email, if you want an answer (optional)')
+    expect(emailBox().placeholder).toBe('Your email or Telegram, if you want an answer (optional)')
     // No kind, no diagnostics, no second button on this side.
     expect(screen.queryByRole('radio', { name: 'Bug' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open on GitHub' })).toBeNull()
     expect(sendButton().disabled).toBe(true)
     // Rule 4 (ADR-073): every field that goes, before the button.
-    expect(document.querySelector('[data-feedback-goes]')!.textContent).toBe('Sends your words, the screenshots shown, your email if given, and Caprock version and OS. Nothing else.')
-    expect(document.body.textContent).not.toMatch(/telegram/i)
+    expect(document.querySelector('[data-feedback-goes]')!.textContent).toBe('Sends your words, the screenshots shown, your email or Telegram if given, and Caprock version and OS. Nothing else.')
+    expect(dialog.textContent).not.toMatch(/Dmitriy/)
   })
 
   it('on the GitHub side: public, the kind and Details, no email, and one button', () => {
     openForm()
     fireEvent.click(side('GitHub issue'))
-    expect(where()).toBe('Public. Opens GitHub in your browser. Needs a GitHub account.')
-    expect(screen.queryByRole('textbox', { name: 'Your email, if you want an answer' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Send to Dmitriy' })).toBeNull()
+    expect(where()).toBe('Public. Opens GitHub in your browser. You need a GitHub account.')
+    expect(screen.queryByRole('textbox', { name: 'Your email or Telegram, if you want an answer' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send to Dima' })).toBeNull()
     expect(githubButton().disabled).toBe(true)
     expect(['Bug', 'Idea', 'Question'].map((n) => screen.getByRole('radio', { name: n }).textContent)).toEqual(['Bug', 'Idea', 'Question'])
     expect(screen.queryByRole('checkbox')).toBeNull()
@@ -168,12 +170,12 @@ describe('the feedback box', () => {
     expect(screen.getByText('Screen: Cost')).toBeTruthy()
   })
 
-  it('always opens on Dmitriy, whatever side was chosen last time', () => {
+  it('always opens on Dima, whatever side was chosen last time', () => {
     openForm()
     fireEvent.click(side('GitHub issue'))
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Feedback' }))
-    expect(side('Write to Dmitriy')).toHaveAttribute('aria-checked', 'true')
+    expect(side('Write to Dima')).toHaveAttribute('aria-checked', 'true')
   })
 
   it('opens on GitHub: the first line is the title, then thanks, then it closes', () => {
@@ -353,8 +355,8 @@ describe('the feedback box', () => {
   })
 })
 
-/** Write to Dmitriy goes to Caprock support, through Report a bug's route (ADR-073). */
-describe('writing to Dmitriy', () => {
+/** Write to Dima goes to Caprock support, through Report a bug's route (ADR-073). */
+describe('writing to Dima', () => {
   it('sends the words after [feedback] — nothing else — and thanks with one star line', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     openForm()
@@ -362,7 +364,7 @@ describe('writing to Dmitriy', () => {
     await sendNow()
     expect(daemon.bodies).toEqual([{ text: '[feedback] History is blank\nafter a restart' }])
     expect(opened).toEqual([])
-    expect(screen.getByRole('status').textContent).toBe('Sent to Dmitriy. Thank you.')
+    expect(screen.getByRole('status').textContent).toBe('Sent to Dima. Thank you.')
     expect(screen.queryByText('He answers by email.')).toBeNull()
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
 
@@ -387,6 +389,15 @@ describe('writing to Dmitriy', () => {
     expect(screen.getByText('He answers by email.')).toBeTruthy()
   })
 
+  it('carries a Telegram name as the text\'s last line, since the route\'s email takes an address only', async () => {
+    openForm()
+    fireEvent.change(box(), { target: { value: 'Does it read Codex too?' } })
+    fireEvent.change(emailBox(), { target: { value: 't.me/some_one' } })
+    await sendNow()
+    expect(daemon.bodies).toEqual([{ text: '[feedback] Does it read Codex too?\n\nContact: Telegram @some_one' }])
+    expect(screen.getByText('He answers on Telegram.')).toBeTruthy()
+  })
+
   it('leaves an email typed before switching to GitHub out of the issue', () => {
     openForm()
     fireEvent.change(box(), { target: { value: 'Does it read Codex too?' } })
@@ -406,7 +417,7 @@ describe('writing to Dmitriy', () => {
     expect(body.screenshots.map((s) => [s.name, s.type])).toEqual([['a.png', 'image/png'], ['b.png', 'image/png']])
     expect(body.screenshots.every((s) => s.data.length > 0)).toBe(true)
     expect(written).toEqual([])
-    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Dmitriy. Thank you.'))
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Dima. Thank you.'))
   })
 
   it('sends a screenshot alone, named after the screen', async () => {
@@ -417,12 +428,12 @@ describe('writing to Dmitriy', () => {
     expect((daemon.bodies[0] as { text: string }).text).toBe('[feedback] Screenshot from Lifetime')
   })
 
-  it('takes at most three screenshots to Dmitriy, and says so with four', async () => {
+  it('takes at most three screenshots to Dima, and says so with four', async () => {
     openForm()
     await paste([png('1.png'), png('2.png'), png('3.png'), png('4.png')])
     fireEvent.change(box(), { target: { value: 'Four views of it' } })
     await sendNow()
-    expect(screen.getByRole('alert').textContent).toContain('At most 3 screenshots go to Dmitriy')
+    expect(screen.getByRole('alert').textContent).toContain('At most 3 screenshots go to Dima')
     expect(daemon.bodies).toEqual([])
   })
 
@@ -449,7 +460,7 @@ describe('writing to Dmitriy', () => {
     daemon.fail = null
     await sendNow()
     expect(daemon.bodies).toHaveLength(2)
-    expect(screen.getByRole('status').textContent).toBe('Sent to Dmitriy. Thank you.')
+    expect(screen.getByRole('status').textContent).toBe('Sent to Dima. Thank you.')
   })
 
   it('refuses a text too long or an email that is not one, before asking the daemon', async () => {
@@ -458,9 +469,12 @@ describe('writing to Dmitriy', () => {
     await sendNow()
     expect(screen.getByRole('alert').textContent).toContain('At most 8,000 characters')
     fireEvent.change(box(), { target: { value: 'Short enough' } })
-    fireEvent.change(emailBox(), { target: { value: 'not an address' } })
+    fireEvent.change(emailBox(), { target: { value: 'someone@nowhere' } })
     await sendNow()
     expect(screen.getByRole('alert').textContent).toContain('does not look like an address')
+    fireEvent.change(emailBox(), { target: { value: 'not a contact' } })
+    await sendNow()
+    expect(screen.getByRole('alert').textContent).toContain('That is not an email or a Telegram name (@name or t.me/name).')
     expect(daemon.bodies).toEqual([])
   })
 })
