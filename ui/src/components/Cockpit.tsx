@@ -1302,8 +1302,11 @@ function ContextMeter({ s }: { s: SessionSummary }) {
         title={nextCall > 0 ? `Every call now re-reads it for ${fmtUSD(nextCall)}` : undefined}>
         <LookLabel name="Context" full={false} onToggle={toggle} />
         <div className="min-w-[24px] flex-1">{meter('h-[5px]')}</div>
-        <span className="num shrink-0 whitespace-nowrap text-[11.5px] text-fg-muted">
-          {running ? <CompactingLine view={compact.view} brief /> : <span className={`font-medium ${ink}`}>{fmtPct(pct)}</span>}{ctx.window > 0 && <> · <span className="text-fg">{fmtTokens(shown.tokens)}</span> / {fmtTokens(ctx.window)}</>}
+        {/* While it compacts the line is *compacting 8:40* alone: with the
+          * tokens beside it the line ran past the panel's right edge (owner's
+          * screenshot, 2026-12-07). It may also shrink and clip, never push. */}
+        <span className="num min-w-0 truncate whitespace-nowrap text-[11.5px] text-fg-muted" data-context-figures>
+          {running ? <CompactingLine view={compact.view} brief /> : <><span className={`font-medium ${ink}`}>{fmtPct(pct)}</span>{ctx.window > 0 && <> · <span className="text-fg">{fmtTokens(shown.tokens)}</span> / {fmtTokens(ctx.window)}</>}</>}
         </span>
         <CompactIcon c={compact} />
       </section>

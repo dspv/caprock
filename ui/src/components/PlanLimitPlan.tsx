@@ -77,10 +77,20 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
     if (!open) return
     const b = button.current?.getBoundingClientRect()
     if (!b) return
-    const box = button.current?.closest('aside')?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth }
+    const aside = button.current?.closest('aside')?.getBoundingClientRect()
+    const box = { left: aside?.left ?? 0, right: aside?.right ?? window.innerWidth, top: aside?.top ?? 0, bottom: Math.min(aside?.bottom ?? window.innerHeight, window.innerHeight) }
     const width = Math.min(MENU_W, Math.max(0, box.right - box.left - 16))
     const left = Math.max(box.left + 8, Math.min(b.left, box.right - 8 - width))
-    setPlace({ position: 'fixed', top: b.bottom + 4, left, width })
+    // Below the button when it fits, above it when only that fits, else as
+    // much as the panel holds, scrolling inside: low in the panel it ran
+    // past the window's bottom (owner's screenshot, 2026-12-07).
+    const h = menu.current?.offsetHeight ?? 0
+    const below = box.bottom - 8 - (b.bottom + 4)
+    const above = b.top - 4 - (box.top + 8)
+    if (h <= below) setPlace({ position: 'fixed', top: b.bottom + 4, left, width })
+    else if (h <= above) setPlace({ position: 'fixed', top: b.top - 4 - h, left, width })
+    else if (above > below) setPlace({ position: 'fixed', top: box.top + 8, left, width, maxHeight: above, overflowY: 'auto' })
+    else setPlace({ position: 'fixed', top: b.bottom + 4, left, width, maxHeight: Math.max(120, below), overflowY: 'auto' })
   }, [open])
   useEffect(() => {
     if (open && place) (menu.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLElement>('[role="menuitemradio"]'))?.focus()
