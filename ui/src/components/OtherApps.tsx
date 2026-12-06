@@ -33,7 +33,7 @@ import { navigate } from '@/lib/router'
 import { useApi } from '@/lib/useApi'
 import { fmtAgo } from '@/lib/format'
 import { useNudgeSlot } from '@/lib/nudges'
-import { markAnswered, usePromptDue, usePromptsHydrated } from '@/lib/prompts'
+import { isFreshInstall, markAnswered, usePromptDue, usePromptsHydrated } from '@/lib/prompts'
 import { useNarrowScreen } from '@/lib/phone'
 import { ContinueSession } from './ContinueSession'
 import { Banner, BannerButton, BannerDismiss, Fig } from './Banner'
@@ -403,12 +403,18 @@ export function OtherAppsList({ view, onContinue, heading }: { view: OtherAppsVi
   )
 }
 
-/** The first open's card. */
-export function OtherAppsStrip({ busy = false }: { busy?: boolean }) {
+/**
+ * The first open's card: only on a new install's first open, or while
+ * Caprock has no session at all — never to someone already working in it
+ * (owner, 2026-12-06: 0.219.0 showed it to every install that updated).
+ * Settings → Sessions from other apps keeps the same list for anyone.
+ */
+export function OtherAppsStrip({ busy = false, sessions }: { busy?: boolean; sessions?: number }) {
   const hydrated = usePromptsHydrated()
   const narrow = useNarrowScreen()
   const due = usePromptDue('other-apps-done', Date.now())
-  const ask = hydrated && due && !narrow && !busy && !isPairedDevice()
+  const newcomer = hydrated && (isFreshInstall() || sessions === 0)
+  const ask = hydrated && due && newcomer && !narrow && !busy && !isPairedDevice()
   const v = useApi(() => (ask ? api.otherApps() : Promise.resolve(null)), [ask], { live: false })
   const offered = v.data?.projects?.length ?? 0
   const found = !!v.data && (v.data.sessions > 0 || offered > 0 || detectOnlyNames(v.data).length > 0)

@@ -60,6 +60,23 @@ describe('words', () => {
   })
 })
 
+describe('the first open’s card, only for a newcomer', () => {
+  // 0.219.0 showed it to every install that updated (owner, 2026-12-06).
+  it('is not shown to an install that already answered anything, unless it has no session at all', async () => {
+    const otherApps = vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
+    hydratePrompts({ 'invite-used': 1 })
+    const working = render(<OtherAppsStrip sessions={42} />)
+    await settle()
+    expect(working.container.querySelector('[data-banner="other-apps"]')).toBeNull()
+    expect(otherApps).not.toHaveBeenCalled()
+    working.unmount()
+
+    const empty = render(<OtherAppsStrip sessions={0} />)
+    await settle()
+    expect(empty.container.querySelector('[data-banner="other-apps"]')).not.toBeNull()
+  })
+})
+
 describe('the first open’s card', () => {
   it('shows the sessions, says which is still running, and is put away for good', async () => {
     vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)

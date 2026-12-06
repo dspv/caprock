@@ -2824,8 +2824,8 @@ export function AppShell() {
       <ReadyServerStrip />
       <BrainCloudStrip />
       <MailStrip />
-      {/* The sessions already here from other agent tools: the first open's card. */}
-      <OtherAppsStrip busy={data.permissions.size > 0} />
+      {/* The sessions already here from other agent tools: a new install's first open only. */}
+      <OtherAppsStrip busy={data.permissions.size > 0} sessions={data.sessions.length} />
       {/* A survey question, never while a session waits on a permission prompt (ADR-062). */}
       <OfferStrip busy={data.permissions.size > 0} />
       <StarStrip app />
