@@ -32,6 +32,18 @@
 # aarch64's output streams as usual; x86_64's goes to a file printed when it
 # ends. Either failing fails the call, after both outputs are shown.
 #
+# x86_64 starts once aarch64's build script has run, not at the same moment.
+# tauri-build writes the capabilities and ACL manifests into the crate's own
+# gen/schemas (not kept in git, so written fresh on every CI checkout), then
+# copies them into its OUT_DIR, where tauri-codegen reads them. Two build
+# scripts at once truncated and copied the same file: v0.219.1's x86_64 build
+# copied it empty and failed "failed to parse capabilities: EOF while parsing
+# a value" (2026-12-06). Once aarch64's script has written them, x86_64's
+# finds the same content and writes nothing (write_if_changed). On CI the
+# dependencies come from the Rust cache, so the wait is the few seconds
+# before the app crate's build script; it ends anyway when aarch64's cargo
+# does, or after ten minutes.
+#
 set -uo pipefail
 
 die() { echo "app-universal-cargo: $*" >&2; exit 1; }
@@ -65,11 +77,26 @@ case "$target" in
   aarch64-apple-darwin)
     rm -f "$stamp"
     log="$(mktemp -t caprock-cargo-x86_64)" || die "no temporary file"
-    echo "app-universal-cargo: x86_64-apple-darwin builds alongside (in $x86_dir); its output follows"
+    mark="$(mktemp -t caprock-cargo-mark)" || die "no temporary file"
+    arm_build="$base/aarch64-apple-darwin/$profile/build"
+    cargo "$@" &
+    arm_pid=$!
+    trap 'kill "$arm_pid" "${pid:-}" 2>/dev/null' EXIT
+    # Wait for aarch64's app build script to have copied the capabilities
+    # into its OUT_DIR (see the header), or for aarch64's cargo to end.
+    waited=0
+    while kill -0 "$arm_pid" 2>/dev/null && (( waited < 1200 )); do
+      if [[ -d "$arm_build" ]] && [[ -n "$(find "$arm_build" -path '*/caprock-app-*/out/capabilities.json' -newer "$mark" -print -quit 2>/dev/null)" ]]; then
+        break
+      fi
+      sleep 0.5
+      waited=$((waited + 1))
+    done
+    rm -f "$mark"
+    echo "app-universal-cargo: x86_64-apple-darwin builds alongside (in $x86_dir), from $((waited / 2)) s in; its output follows"
     CARGO_TARGET_DIR="$x86_dir" cargo "${x86_args[@]}" >"$log" 2>&1 &
     pid=$!
-    trap 'kill "$pid" 2>/dev/null' EXIT
-    cargo "$@"
+    wait "$arm_pid"
     arm=$?
     wait "$pid"
     x86=$?
