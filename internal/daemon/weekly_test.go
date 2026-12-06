@@ -16,6 +16,8 @@ import (
 	"github.com/dspv/caprock/internal/license"
 	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/store"
+	"github.com/dspv/caprock/internal/team"
+	"github.com/dspv/caprock/internal/weekly"
 )
 
 // The marker is what stops a restart from sending a second copy of a message
@@ -609,5 +611,59 @@ func TestANewBotForgetsTheReportsOldFailure(t *testing.T) {
 	}
 	if g := a.Get(); g.ReportLastError == "" {
 		t.Fatal("an unrelated settings save forgot a real failure")
+	}
+}
+
+// The first report of a month ends with one line about Caprock for Teams; the
+// next does not, and sending the same week again says the same thing (the
+// choice is the week's, nothing is stored). reportNow is Wed 9 Sep 2026, so
+// the report is for 31 Aug to 6 Sep, September's first.
+func TestTheFirstReportOfAMonthCarriesTheTeamsLine(t *testing.T) {
+	ctx := context.Background()
+	tg := &telegramStub{}
+	d, st := reportDaemon(t, tg.start(t), config.Config{ReportBotToken: "tok", ReportChatID: "chat"})
+	d.opt.DataDir = t.TempDir()
+	spend(ctx, t, d, "myrepo", 12.50)
+
+	d.weeklyOnce(ctx)
+	first := tg.last()
+	if !strings.HasSuffix(first, weekly.TeamsLine) || !strings.Contains(first, "https://caprock.dev/teams/?ref=weekly-report") {
+		t.Fatalf("the month's first report lacks the line:\n%s", first)
+	}
+	if !strings.Contains(first, d.reportBasis()) {
+		t.Errorf("the line must follow the basis, not replace it:\n%s", first)
+	}
+
+	// A test send of the same week shows the line too (it is the preview).
+	if err := d.SendReportNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if tg.last() != first {
+		t.Errorf("a resend of the week differs:\n%s\n---\n%s", first, tg.last())
+	}
+
+	// The next week, from Monday 14 Sep, is not the month's first.
+	d.rec.Now = func() time.Time { return reportNow.AddDate(0, 0, 7) }
+	if err := st.SetMeta(ctx, store.MetaReportWeek, isoWeek(reportNow)); err != nil {
+		t.Fatal(err)
+	}
+	d.weeklyOnce(ctx)
+	if strings.Contains(tg.last(), "Caprock for Teams") {
+		t.Errorf("the second report of the month repeats the line:\n%s", tg.last())
+	}
+}
+
+func TestATeamsMemberGetsNoTeamsLine(t *testing.T) {
+	ctx := context.Background()
+	tg := &telegramStub{}
+	d, _ := reportDaemon(t, tg.start(t), config.Config{ReportBotToken: "tok", ReportChatID: "chat"})
+	d.opt.DataDir = t.TempDir()
+	if err := team.Save(d.opt.DataDir, team.State{Server: "https://t.example", Team: "x", MachineID: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	spend(ctx, t, d, "myrepo", 12.50)
+	d.weeklyOnce(ctx)
+	if tg.count() != 1 || strings.Contains(tg.last(), "Caprock for Teams") {
+		t.Errorf("an enrolled computer got the line:\n%s", tg.last())
 	}
 }

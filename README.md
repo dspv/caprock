@@ -737,6 +737,8 @@ Built.
 **A weekly report** of what moved — spend, the projects that drove it, and
 what changed against the median of the last four weeks — sent to your own
 Telegram bot.
+The first report of each month ends with one line about Caprock for Teams and a link to
+its page; a computer that has joined a Teams server does not get it.
 
 **Where each tool failed.** On Lifetime a tool's row opens into its calls
 grouped by what they were about — Bash by command, Read and Edit by file,

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/store"
+	"github.com/dspv/caprock/internal/team"
 	"github.com/dspv/caprock/internal/weekly"
 )
 
@@ -129,7 +130,7 @@ func (d *Daemon) SendReportNow(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	msg := weekly.Message(rep, d.reportBasis())
+	msg := d.reportMessage(rep, d.rec.Now())
 	if err := d.sender().Send(ctx, cfg.ReportBotToken, cfg.ReportChatID, msg); err != nil {
 		// Recorded like a scheduled failure, so the panel explains it the same
 		// way — the reason is as useful now as it would be on a Monday.
@@ -200,7 +201,7 @@ func (d *Daemon) weeklyOnce(ctx context.Context) {
 		return
 	}
 
-	msg := weekly.Message(rep, d.reportBasis())
+	msg := d.reportMessage(rep, now)
 	err = d.sender().Send(ctx, cfg.ReportBotToken, cfg.ReportChatID, msg)
 
 	// Recorded in the store, not only in memory. A weekly message that stops
@@ -257,6 +258,17 @@ func (d *Daemon) buildWeekly(ctx context.Context, now time.Time) (weekly.Report,
 		})
 	}
 	return weekly.Build(days, end), nil
+}
+
+// reportMessage is the text of one report: the figures, and, on the first
+// report of a calendar month, one line about Caprock for Teams. Not on a
+// computer that has joined a Teams server, which already has it.
+func (d *Daemon) reportMessage(rep weekly.Report, at time.Time) string {
+	msg := weekly.Message(rep, d.reportBasis())
+	if weekly.CarriesTeamsLine(at) && !team.Enrolled(d.opt.DataDir) {
+		msg = weekly.WithTeamsLine(msg)
+	}
+	return msg
 }
 
 // reportBasis is the caveat that travels with the figures, in the message
