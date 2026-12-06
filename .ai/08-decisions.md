@@ -11979,9 +11979,13 @@ the maker — which its own feedback form uses.
   only while the dialog is up.
 - **Open as a GitHub issue stays, unchanged**, as the second button: the
   prefilled issue, every diagnostics line, the screenshots by clipboard.
-- **Sent, the dialog thanks**, and stays until *Done*. **Not sent**, the
-  words stay (the draft too), the line says why, and the GitHub button is
-  right there. Nothing is retried on its own.
+- **Sent, the dialog thanks and asks once for a star**, in one quiet line:
+  *If Caprock helps you, a star on GitHub helps others find it.* — no pop-up,
+  no counter, and it stays until *Done*. **Not sent**, the words stay (the
+  draft too), the line says why, and the GitHub button is right there.
+  Nothing is retried on its own.
+- **And a plain *Star on GitHub* link** in Settings → About this install,
+  after the version line: there whenever someone looks, asking nothing.
 - **A paired phone that controls may send one, a viewer may not** (amends
   ADR-034, as ADR-073 did for `POST /v1/support`): the phone bar opens the
   dialog, and it acts on no session.
@@ -11989,7 +11993,8 @@ the maker — which its own feedback form uses.
 **Rules out:** sending screenshots or the full diagnostics this way (the
 GitHub issue carries them, and *Report a bug* carries screenshots); a
 background retry or an offline queue; logging the text or the email;
-remembering the email between openings.
+remembering the email between openings; any star prompt beyond that one
+line.
 
 **Revisit if:** the site's endpoint starts keeping messages or answering
 differently; messages arrive that need the screenshots (then the dialog

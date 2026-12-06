@@ -20,8 +20,9 @@
  * the kind, the email if typed and — while diagnostics are kept — the version
  * line to caprock.dev (`POST /v1/feedback`), only on the click. Never a
  * screenshot: with one attached the line says it goes only with a GitHub
- * issue. Sent, the sheet thanks the user; not sent, the words stay, the line
- * says why, and the GitHub way is right there.
+ * issue. Sent, the sheet thanks the user and carries the one quiet line
+ * about a star; not sent, the words stay, the line says why, and the GitHub
+ * way is right there.
  *
  * **Open as a GitHub issue** is the way it always was: a prefilled issue in
  * the browser, submitted there. A URL cannot carry a file and Caprock
@@ -52,10 +53,10 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api, errText } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { openExternal } from '@/lib/nudges'
+import { openExternal, REPO_URL } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import { isAppMode, isMacPlatform } from '@/lib/appmode'
-import { context, currentScreen, directBody, directProblem, fromBox, isDirectSendable, isSendable, issueURL, KINDS, type FeedbackKind } from '@/lib/feedback'
+import { context, currentScreen, directBody, directProblem, fromBox, isDirectSendable, isSendable, issueURL, KINDS, STAR_LINE, type FeedbackKind } from '@/lib/feedback'
 import { keys, revealClass } from '@/lib/appkeys'
 import { useChipFit } from '@/lib/keyChipFit'
 import { accept, baseName, copyImage, imageTypeOfPath, imagesIn, MAX_SHOTS, nextShot, stepLine, toPNG, type Shot } from '@/lib/attachments'
@@ -459,6 +460,20 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
               <CloseButton onClick={onClose} className="-mr-2 ml-auto" />
             </div>
             <div className="flex items-center gap-3">
+              {/* The one place the app asks for a star after a report, once,
+                * in a line — no pop-up, no counter (lib/feedback.ts STAR_LINE). */}
+              <p className="min-w-0 text-[12.5px] leading-snug text-fg-faint" data-feedback-star="">
+                {STAR_LINE.before}
+                <button
+                  type="button"
+                  onClick={() => openExternal(REPO_URL)}
+                  {...extProps()}
+                  className="text-fg-muted underline decoration-dotted underline-offset-2 hover:text-accent"
+                >
+                  {STAR_LINE.link}
+                </button>
+                {STAR_LINE.after}
+              </p>
               <button
                 type="button"
                 onClick={onClose}

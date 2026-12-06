@@ -24,6 +24,7 @@ import { ThemePicker } from '@/components/ThemePicker'
 import { FaceDefaultSetting } from '@/components/SessionFace'
 import { api, isPairedDevice, type Status } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { StarLink } from '@/components/StarStrip'
 import { SettingsNav, sectionScrollMargin, useSettingsFrame } from '@/components/SettingsNav'
 import { NothingMatches, SettingsFilterContext, SettingsSearchField, useFindKey, useSettingsSearch, useShownIds } from '@/components/SettingsSearch'
 import { fmtDuration, fmtUSD } from '@/lib/format'
@@ -526,7 +527,8 @@ function AboutSection({ s }: { s: Status }) {
     <Section title="About this install">
       <p className="text-fg-muted">
         Caprock <span className="mono text-fg">{s.version}</span> · running for {fmtDuration(s.uptime_s * 1000)} ·{' '}
-        <span className="num text-fg">{s.events.toLocaleString()}</span> events recorded
+        <span className="num text-fg">{s.events.toLocaleString()}</span> events recorded ·{' '}
+        <StarLink />
       </p>
       <InviteSetting />
       <CaprockItself owner={!isPairedDevice()} />

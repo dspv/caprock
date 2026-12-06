@@ -208,6 +208,10 @@ export function directBody(box: string, kind: FeedbackKind, email: string, diagn
     ...(diagnostics ? { diagnostics: true } : {}),
   }
 }
+
+/** The quiet line in the thank-you, once a message went: the one place it asks. */
+export const STAR_LINE = { before: 'If Caprock helps you, ', link: 'a star on GitHub', after: ' helps others find it.' } as const
+
 /** A human name for a dashboard screen, for a report's title and context. */
 export function screenName(r: Route): string {
   switch (r.name) {

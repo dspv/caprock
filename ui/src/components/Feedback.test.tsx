@@ -307,7 +307,7 @@ describe('the feedback box', () => {
 
 /** Send goes to Caprock itself, through the daemon (ADR-126). */
 describe('sending feedback directly', () => {
-  it('sends the words, the kind and the version line — nothing else — and thanks', async () => {
+  it('sends the words, the kind and the version line — nothing else — and thanks with one star line', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     openForm()
     fireEvent.change(box(), { target: { value: '  History is blank\nafter a restart  ' } })
@@ -318,7 +318,12 @@ describe('sending feedback directly', () => {
     expect(screen.getByText(/Leave an email next time/)).toBeTruthy()
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
 
-    // The sheet stays until Done: it does not vanish under the reader's eyes.
+    // The star: one quiet line with a link, no pop-up, and the sheet stays
+    // until Done (it does not vanish under the reader's eyes).
+    const star = document.querySelector('[data-feedback-star]')!
+    expect(star.textContent).toBe('If Caprock helps you, a star on GitHub helps others find it.')
+    fireEvent.click(screen.getByRole('button', { name: 'a star on GitHub' }))
+    expect(opened).toEqual(['https://github.com/dspv/caprock'])
     act(() => { vi.advanceTimersByTime(THANKS_MS * 5) })
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
