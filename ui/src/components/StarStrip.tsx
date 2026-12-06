@@ -15,7 +15,26 @@ import { useApi } from '@/lib/useApi'
 import { markAnswered, usePromptDue } from '@/lib/prompts'
 import { openExternal, REPO_URL, starEligible, useNudgeSlot } from '@/lib/nudges'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
-import { extTitle } from '@/lib/externalLinks'
+import { extProps, extTitle } from '@/lib/externalLinks'
+
+/**
+ * A plain *Star on GitHub* link, for Settings → About this install beside the
+ * version: there whenever someone looks, never a prompt — no
+ * banner, no counter, no answer kept.
+ */
+export function StarLink() {
+  return (
+    <button
+      type="button"
+      data-star-link=""
+      onClick={() => openExternal(REPO_URL)}
+      {...extProps()}
+      className="text-fg-muted underline decoration-dotted underline-offset-2 hover:text-accent"
+    >
+      Star on GitHub
+    </button>
+  )
+}
 
 /** `app`: kept for the callers; the strip draws the same in the app and the dashboard. */
 export function StarStrip({ now = Date.now() }: { now?: number; app?: boolean }) {

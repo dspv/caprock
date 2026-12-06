@@ -1,23 +1,26 @@
 /**
- * Turning a few words into a filed issue.
+ * Turning a few words into a message to Caprock, or a filed issue.
  *
- * Nothing is sent from here. The dashboard composes a GitHub issue URL and
- * opens it; the user sees the whole thing, edits it if they want, and presses
- * Submit themselves. That keeps the local-first promise intact — a promise
- * people install this product *because of* — while still getting us a report
- * with the context already in it.
+ * Two ways out, both only on the user's click. **Send** goes to Caprock
+ * support at caprock.dev through the daemon, the route *Report a bug* uses
+ * (`POST /v1/support`, ADR-073): the words with the kind in front, the
+ * screenshots attached, an email if typed, and the version and OS the daemon
+ * adds — nothing else. It exists because a person without a GitHub account,
+ * or who wants no public issue, sent nothing at all. **Open as a GitHub
+ * issue** composes a GitHub issue URL and opens it; the user sees the whole
+ * thing, edits it if they want, and presses Submit themselves, with the full
+ * diagnostics.
  *
  * There is deliberately no rewriting of what the user typed. Making prose out
  * of "button is crooked" needs a model, and Caprock has no API calls; adding
- * one would mean either asking for a key or posting their words to a server,
- * which is the thing we are avoiding. Structure does the same job: their
+ * one would mean asking for a key or posting their words to a model's
+ * server. Structure does the same job: their
  * words verbatim (the first line as the title), a kind, and a diagnostics
  * block underneath.
  *
- * Screenshots cannot travel in a URL, and uploading them anywhere would be
- * the thing we are avoiding, so they go the way a person would carry them:
- * on the clipboard, one at a time, into GitHub's own comment box
- * (`lib/attachments.ts`).
+ * On the GitHub way screenshots cannot travel in the URL, so they go the way
+ * a person would carry them: on the clipboard, one at a time, into GitHub's
+ * own comment box (`lib/attachments.ts`).
  */
 import type { Status } from './api'
 import { isWorkspaceHash } from './appmode'
@@ -158,6 +161,19 @@ export function fromBox(box: string, screen: string): { title: string; text: str
 export function isSendable(box: string, shots = 0): boolean {
   return box.trim().length >= 3 || (shots > 0 && box.trim() === '')
 }
+
+/**
+ * The text Send hands Caprock support (`POST /v1/support`, lib/support.ts):
+ * the kind first, in brackets, because the route has no field for it, then
+ * the words as typed. A report that is only a screenshot is named after the
+ * screen, as its GitHub issue would be titled.
+ */
+export function supportText(box: string, kind: FeedbackKind, screen: string): string {
+  return `[${kind}] ${box.trim() || `Screenshot from ${screen}`}`
+}
+
+/** The quiet line in the thank-you, once a message went: the one place it asks. */
+export const STAR_LINE = { before: 'If Caprock helps you, ', link: 'a star on GitHub', after: ' helps others find it.' } as const
 
 /** A human name for a dashboard screen, for a report's title and context. */
 export function screenName(r: Route): string {

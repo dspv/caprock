@@ -3999,7 +3999,9 @@ went, written before the send), `morning_last_sent` (unix ms) and
 **Report a bug** ([ADR-073](08-decisions.md)). `POST /v1/support {text,
 email?, screenshots?}` forwards one bug report to Caprock support, and the
 dashboard calls it only from the sheet's **Send to support** button
-(`components/BugReportSheet.tsx`). `text` is 1 to 8,000 characters (Unicode
+(`components/BugReportSheet.tsx`) and from the *Send feedback* dialog's
+**Send** (`components/Feedback.tsx`, whose `text` starts with the kind it
+chose, `[bug] `, `[idea] ` or `[question] `). `text` is 1 to 8,000 characters (Unicode
 code points, valid UTF-8, not only whitespace), forwarded as typed. `email`,
 when present, is one plain address of at most 254 characters, trimmed.
 `screenshots` is at most 3 of `{name, type, data}`: `type` is `image/png`,

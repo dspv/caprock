@@ -7,7 +7,7 @@
  * here rather than left to whoever edits the file next.
  */
 import { describe, expect, it } from 'vitest'
-import { body, context, fromBox, isSendable, issueURL, KINDS, title, type Report } from './feedback'
+import { body, context, fromBox, isSendable, issueURL, KINDS, supportText, title, type Report } from './feedback'
 import type { Status } from './api'
 
 const status = {
@@ -158,6 +158,19 @@ describe('isSendable', () => {
     expect(isSendable('History is blank')).toBe(true)
     expect(isSendable('', 1)).toBe(true)
     expect(isSendable('ok', 1)).toBe(false)
+  })
+})
+
+/** Send, to Caprock support through POST /v1/support, which has no kind field. */
+describe('supportText', () => {
+  it('puts the kind in front of the words, trimmed', () => {
+    expect(supportText('  Blank chart \n', 'bug', 'Cost')).toBe('[bug] Blank chart')
+    expect(supportText('Cost per branch', 'idea', 'Cost')).toBe('[idea] Cost per branch')
+    expect(supportText('Does it read Codex?', 'question', 'Cost')).toBe('[question] Does it read Codex?')
+  })
+
+  it('names a screenshot-only report after the screen, as its issue title would', () => {
+    expect(supportText('   ', 'bug', 'Lifetime')).toBe('[bug] Screenshot from Lifetime')
   })
 })
 
