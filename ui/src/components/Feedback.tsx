@@ -5,10 +5,12 @@
  *
  * **Message the developer: two ways, chosen first** (owner, 2026-12-06: two
  * buttons side by side were confusing). A segmented switch, **Message Dima**
- * (always the one selected on open) | **GitHub issue**. On Dima's side a
- * small tinted card with his photo (bundled, never fetched): *Dima builds Caprock. Your message goes
- * to him privately. He reads every one.*; on GitHub's one line, *Public.
- * Opens GitHub in your browser. You need a GitHub account.* Then one
+ * (always the one selected on open) | **GitHub issue**. Under it one card,
+ * the same on both sides (a 40 px round icon, a bold line, a muted line):
+ * his photo (bundled, never fetched), *Dima builds Caprock* / *Private.
+ * Goes straight to him. He reads every message.*, or GitHub's mark, *Public
+ * issue on GitHub* / *The Caprock team picks it up fast. Needs a GitHub
+ * account.* Then one
  * autofocused box and a dashed *Add a screenshot* area (click to choose; the
  * whole sheet takes a drop, and ⌘V of an image anywhere while it is up — a
  * text paste is left alone), the thumbnails inside it with a × each, and in
@@ -56,7 +58,7 @@
  * (`DROP_PATHS_EVENT`, lib/xtermInput.ts) and is read by the shell only if it
  * is an image of at most 10 MB from that very drop.
  */
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { api, errText } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { openExternal, REPO_URL } from '@/lib/nudges'
@@ -173,6 +175,23 @@ function writeDraft(text: string) {
 export const THANKS_MS = 1200
 
 let shotSeq = 0
+
+/**
+ * Where it goes, under the switch: a 40 px round icon, a bold line and a
+ * muted line, each meant to fit one line at the sheet's width (pretty
+ * wrapping if a narrow window forces a second).
+ */
+function WhereCard({ icon, title, line }: { icon: ReactNode; title: string; line: string }) {
+  return (
+    <div className="flex min-h-[64px] items-center gap-3 rounded-[8px] bg-accent/10 px-3 py-3">
+      <span className="shrink-0">{icon}</span>
+      <div className="grid min-w-0 gap-0.5 leading-snug" data-feedback-where="">
+        <b className="text-[14px] font-semibold text-fg text-pretty">{title}</b>
+        <span className="text-[13px] text-fg-muted text-pretty">{line}</span>
+      </div>
+    </div>
+  )
+}
 
 export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: () => void }) {
   const [box, setBox] = useState(readDraft)
@@ -540,19 +559,18 @@ export function FeedbackDialog({ screen, onClose }: { screen: string; onClose: (
                 </button>
               ))}
             </div>
-            {mode === 'dima' ? (
-              <div className="flex items-center gap-3 rounded-[8px] bg-accent/10 px-3 py-2.5">
-                {/* Bundled (assets/dima.webp, 96 px), never fetched from GitHub. */}
-                <img src={dimaPhoto} alt="Dima" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full object-cover" data-feedback-photo="" />
-                <p className="text-[13.5px] leading-snug text-fg-muted" data-feedback-where="">
-                  <b className="font-semibold text-fg">Dima builds Caprock.</b> Your message goes to him privately. He reads every one.
-                </p>
-              </div>
-            ) : (
-              <p className="px-0.5 text-[13.5px] leading-snug text-fg-muted" data-feedback-where="">
-                <b className="font-semibold text-fg">Public.</b> Opens GitHub in your browser. You need a GitHub account.
-              </p>
-            )}
+            {/* One card on both sides, the same height, so the sheet does not
+              * jump when the switch moves (owner, 2026-12-06). */}
+            <WhereCard
+              icon={mode === 'dima'
+                /* Bundled (assets/dima.webp, 96 px), never fetched from GitHub. */
+                ? <img src={dimaPhoto} alt="Dima" width={40} height={40} className="h-10 w-10 rounded-full object-cover" data-feedback-photo="" />
+                : <span className="grid h-10 w-10 place-items-center rounded-full bg-panel text-fg"><GitHubMarkIcon size={22} /></span>}
+              title={mode === 'dima' ? 'Dima builds Caprock' : 'Public issue on GitHub'}
+              line={mode === 'dima'
+                ? 'Private. Goes straight to him. He reads every message.'
+                : 'The Caprock team picks it up fast. Needs a GitHub account.'}
+            />
 
             {/* Autofocused: the fewer deliberate actions between "I noticed
               * something" and typing it, the more reports get written.

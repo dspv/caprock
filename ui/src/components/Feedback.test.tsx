@@ -140,7 +140,7 @@ describe('the feedback box', () => {
     expect(screen.getByRole('heading', { name: 'Message the developer' })).toBeTruthy()
     expect(side('Message Dima')).toHaveAttribute('aria-checked', 'true')
     expect(side('GitHub issue')).toHaveAttribute('aria-checked', 'false')
-    expect(where()).toBe('Dima builds Caprock. Your message goes to him privately. He reads every one.')
+    expect(where()).toBe('Dima builds CaprockPrivate. Goes straight to him. He reads every message.')
     // His photo is bundled, never fetched from GitHub; in the switch it is
     // decoration beside his name, and GitHub's mark is decoration too.
     const photo = screen.getByRole('img', { name: 'Dima' }) as HTMLImageElement
@@ -165,7 +165,7 @@ describe('the feedback box', () => {
   it('on the GitHub side: public, the kind and Details, no email, and one button', () => {
     openForm()
     fireEvent.click(side('GitHub issue'))
-    expect(where()).toBe('Public. Opens GitHub in your browser. You need a GitHub account.')
+    expect(where()).toBe('Public issue on GitHubThe Caprock team picks it up fast. Needs a GitHub account.')
     expect(screen.queryByRole('textbox', { name: 'Your email or Telegram, if you want an answer' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Send to Dima' })).toBeNull()
     expect(githubButton().disabled).toBe(true)
