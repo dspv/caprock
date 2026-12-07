@@ -12,6 +12,41 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.221.1] - 2026-12-08
+
+### Fixed
+
+- **team:** On Windows, leaving a Caprock Teams server could fail with "the
+  process cannot access the file because it is being used by another process"
+  when the daemon was reading `team.json` at that moment. Removing it and
+  saving it over itself now wait for that read to finish.
+- **hooks:** on Windows a Claude Code session is recorded with Claude Code's
+  own process again, not the Git Bash each hook runs in, which is gone a
+  moment later. The session no longer reads as ended while it runs, and its
+  agent's `whoami` finds it, so `neighbours` and `tell_session` can name the
+  sender (#1299).
+- **hooks:** `caprock hooks status` no longer says `exists: false` for the
+  `caprock hook` command an install without a separate `caprock-hook` uses
+  (the desktop app, WinGet) while that program is there.
+- **pricing:** GPT-5.6 Sol costs what OpenAI charges since its promotion
+  ended. OpenAI's pricing page, read 2026-12-08, lists $5 input, $0.50 cache
+  read, $6.25 cache write and $30 output per 1M tokens (over 272K input
+  tokens $10, $1, $12.50 and $45); the promotional $4/$20 it had said lasted
+  until November 30, 2026 is gone. Turns up to 2026-11-30 keep the
+  promotional price; turns from 2026-12-01, which were priced at it, are
+  corrected on the next start. Sessions on MiniMax M4 ($0.80 input, $0.05
+  cache read, $3.10 output, read from MiniMax's pricing page 2026-12-08) now
+  show a cost, and Muse Spark 1.3 has Cursor's list price ($1.25, $0.15,
+  $4.25, read 2026-12-08) for Cursor's request overhead; before, neither had
+  a row and their turns were unpriced. Pricing table `2026-12-08.1`.
+- **ui:** outside October the face menu no longer shows the *Pumpkins* tab
+  because a session somewhere wears a pumpkin; that session keeps its face,
+  and its menu opens on the first tab. Only a pumpkin chosen as the default
+  in Settings → Appearance still keeps them shown.
+- **mail:** unsubscribing by mail no longer makes the list's unsubscribe
+  address a contact a moment later, when the copy filed in Sent comes back
+  through sync.
+
 ## [0.221.0] - 2026-12-07
 
 ### Added
