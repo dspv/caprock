@@ -542,6 +542,10 @@ var controllerRoutes = map[string]bool{
 
 	// Answer a permission prompt with a button (ADR-035).
 	"POST /v1/agents/{id}/permission": true,
+	// Answer a question dialog from its card in the chat (ADR-096,
+	// 2026-12-07): the option pressed, or the Other row's text typed, in a
+	// session Caprock started, as a button answers a permission prompt.
+	"POST /v1/agents/{id}/answer": true,
 
 	// Rename a session, as its tab and sidebar row do on the machine: a
 	// label in Caprock's own database, which runs nothing.

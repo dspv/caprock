@@ -8120,6 +8120,17 @@ Cursor's servers and are not read.
 
 **Withdrawn 2026-11-16** by [ADR-098](08-decisions.md): reverted in 0.178.1.
 
+**Amended 2026-12-07** (owner, translated: "in this case it's like I can't
+do anything from the phone. Fix it"): answering a question from its card
+returns, on the session chat's question card rather than Jarvis's, as `POST
+/v1/agents/{id}/answer` ([03-contracts.md § Answer a
+question](03-contracts.md#answer-a-question)). Only that mechanism comes
+back — the keys, the screen read before typing, 409 and 422, rule 7, a
+controller phone only — with its safety rules below unchanged; the keys were
+read again in Claude Code 2.1.337, which can hide the Other row, so a text
+answer now also needs the empty Other row on the screen. The Handled log,
+the resume after a limit reset and the V2 screen stay withdrawn.
+
 **Date:** 2026-11-16 · **Status:** accepted (owner approved the Jarvis V2
 mockup, 2026-11-16). Builds on
 [ADR-094](#adr-094--jarvis-v1-a-deterministic-digest-no-model), the
@@ -8296,6 +8307,11 @@ V2 created stay, unused, because an applied migration cannot be taken back.
 
 **Consequences.** Anything new on Jarvis comes back one piece at a time,
 shown to the owner on a live screen before it ships.
+
+**Amended 2026-12-07** (owner): the owner had disliked the V2 screen, not
+its answer mechanism. Answering a question dialog by tapping an option
+returns on the session chat's question card ([ADR-096](08-decisions.md),
+amended the same day); nothing else of V2 comes back with it.
 
 ## ADR-099 — Adding a computer is a checklist on the computer that runs agents, and the laptop reads its readiness
 

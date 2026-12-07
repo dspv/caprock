@@ -7,7 +7,7 @@
  * geometry, so this is the arithmetic a browser would hand it. The pixel
  * measurements in a real browser are in the PR.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Event } from '@/lib/api'
 import { live } from '@/lib/live'
@@ -23,6 +23,11 @@ const store = vi.hoisted(() => ({
   calls: [] as string[],
   undelivered: [] as { id: number; session_id: string; text: string; created_at: number; updated_at: number; undelivered_at?: number }[],
   resendTo: 's',
+  // A question the queue waits on, what the card answered, and the
+  // daemon's refusal when it has one (POST /v1/agents/{id}/answer).
+  asking: false,
+  answers: [] as string[],
+  answerErr: null as null | { status: number; error: string },
 }))
 
 vi.mock('@/lib/api', async (orig) => {
@@ -87,6 +92,10 @@ vi.mock('@/lib/api', async (orig) => {
         if (m) store.inputs.push(m.text, '\r')
         return view(id)
       },
+      answerQuestion: async (_id: string, a: { option: number } | { text: string }) => {
+        if (store.answerErr) throw new actual.ApiError(store.answerErr.status, 'refused', { error: store.answerErr.error })
+        store.answers.push('option' in a ? `option ${a.option}` : `text ${a.text}`)
+      },
       sessionCommands: async () => ({ agent: 'claude', commands: [
         { name: 'clear', description: 'Clear the conversation', source: 'builtin' },
         { name: 'compact', description: 'Compact the conversation', source: 'builtin' },
@@ -98,7 +107,7 @@ vi.mock('@/lib/api', async (orig) => {
 })
 
 function view(id: string) {
-  return { session_id: id, messages: store.queued.slice(), waiting: store.prompt ? 'permission' : store.busy ? 'turn' : '', undelivered: store.undelivered.slice() }
+  return { session_id: id, messages: store.queued.slice(), waiting: store.prompt ? 'permission' : store.asking ? 'question' : store.busy ? 'turn' : '', undelivered: store.undelivered.slice() }
 }
 
 const BASE = Date.UTC(2026, 9, 5, 12, 0, 0)
@@ -153,6 +162,9 @@ beforeEach(() => {
   store.calls = []
   store.undelivered = []
   store.resendTo = 's'
+  store.asking = false
+  store.answers = []
+  store.answerErr = null
   resetPickerCache()
   sessionStorage.clear()
   setPhase('live')
@@ -449,6 +461,75 @@ describe('ChatView', () => {
     // Answered: the line goes.
     await deliver([{ ...msg(3), kind: 'tool.post', tool: 'AskUserQuestion', payload: { tool_use_id: 'q', tool_response: 'SQLite' } }])
     expect(log().querySelector('[data-chat-question]')).toBeNull()
+  })
+
+  const asked = (questions: unknown[]): Event => ({ ...msg(2), kind: 'tool.pre', tool: 'AskUserQuestion', payload: { tool_name: 'AskUserQuestion', tool_use_id: 'q', tool_input: { questions } } })
+  const dbQuestion = { question: 'Which database?', options: [{ label: 'SQLite' }, { label: 'Postgres (Recommended)' }] }
+  const card = () => waitFor(() => { const el = log().querySelector('[data-chat-question]'); expect(el).toBeTruthy(); return el as HTMLElement })
+
+  it('a single question in a session the chat types into is answered with a tap', async () => {
+    store.events = [msg(1, 'Plan it'), asked([dbQuestion])]
+    render(<ChatView sessionId="s" canType agent="claude" phone />)
+    const q = await card()
+    const pg = within(q).getByRole('button', { name: /^Postgres.*Recommended$/ })
+    expect(pg.className).toContain('min-h-[44px]')
+    fireEvent.click(pg)
+    await waitFor(() => expect(q.querySelector('[data-question-chosen]')?.textContent).toBe('Answered: Postgres'))
+    expect(store.answers).toEqual(['option 1'])
+    // Nothing went in as keys: the daemon presses the option.
+    expect(store.inputs).toEqual([])
+  })
+
+  it('Other… answers in words', async () => {
+    store.events = [msg(1, 'Plan it'), asked([dbQuestion])]
+    render(<ChatView sessionId="s" canType agent="claude" phone />)
+    const q = await card()
+    fireEvent.click(within(q).getByRole('button', { name: 'Other…' }))
+    fireEvent.change(within(q).getByLabelText('Your answer'), { target: { value: 'MySQL' } })
+    fireEvent.click(within(q).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(store.answers).toEqual(['text MySQL']))
+    await waitFor(() => expect(q.textContent).toContain('Answered: MySQL'))
+  })
+
+  it('a refusal says why in one line and keeps Open in Terminal', async () => {
+    store.events = [msg(1, 'Plan it'), asked([dbQuestion])]
+    store.answerErr = { status: 409, error: 'that question is no longer on the screen' }
+    const open = vi.fn()
+    render(<ChatView sessionId="s" canType agent="claude" onOpenTerminal={open} />)
+    const q = await card()
+    fireEvent.click(within(q).getByRole('button', { name: 'SQLite' }))
+    await waitFor(() => expect(q.textContent).toContain('Not answered: that question is no longer on the screen'))
+    fireEvent.click(within(q).getByRole('button', { name: 'Open in Terminal' }))
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it('several questions, a multi-select, another agent or a watch-only device stay read-only', async () => {
+    for (const [questions, props] of [
+      [[dbQuestion, { question: 'Which port?', options: [{ label: '5432' }] }], { canType: true, agent: 'claude' }],
+      [[{ ...dbQuestion, multiSelect: true }], { canType: true, agent: 'claude' }],
+      [[dbQuestion], { canType: true, agent: 'codex' }],
+      [[dbQuestion], { canType: false, agent: 'claude' }],
+    ] as const) {
+      store.events = [msg(1, 'Plan it'), asked([...questions])]
+      const r = render(<ChatView sessionId="s" {...props} />)
+      const q = await card()
+      expect(q.textContent).toContain('Answered in the terminal')
+      expect(within(q).queryByRole('button', { name: 'SQLite' })).toBeNull()
+      r.unmount()
+    }
+  })
+
+  it('a message queued behind the question can be sent as its answer', async () => {
+    store.events = [msg(1, 'Plan it'), asked([dbQuestion])]
+    store.asking = true
+    store.queued = [{ id: 100, session_id: 's', text: 'Use MySQL', created_at: 0, updated_at: 0 }]
+    render(<ChatView sessionId="s" canType agent="claude" />)
+    const bubble = await waitFor(() => { const el = log().querySelector('[data-queued-id="100"]'); expect(el).toBeTruthy(); return el as HTMLElement })
+    expect(bubble.textContent).not.toContain('answer it in the terminal')
+    fireEvent.click(within(bubble).getByRole('button', { name: 'Send as answer' }))
+    await waitFor(() => expect(store.answers).toEqual(['text Use MySQL']))
+    await waitFor(() => expect(store.calls).toEqual(['cancel 100']))
+    await waitFor(() => expect(log().querySelector('[data-queued-id="100"]')).toBeNull())
   })
 
   it('offline, a message is held as "will send", and goes when the live socket is back', async () => {

@@ -20,7 +20,8 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { mayHaveMessages, neighbourRows, useNeighbours, withNeighbourRows } from '@/lib/neighbours'
-import { api, errText, type Event, type QueueView } from '@/lib/api'
+import { api, errText, type Event, type QueuedMessage, type QueueView } from '@/lib/api'
+import { questionsOf, tappableQuestion, type Tappable } from '@/lib/question'
 import { downscalePhoto } from '@/lib/downscale'
 import { attachRefusal, droppedItems, videoParts } from '@/lib/attach'
 import { VideoTile, videoTiles } from './VideoTile'
@@ -668,6 +669,34 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       return false
     }
   }, [sessionId, applyQueue, onResent])
+  // Answering the open question from its card (ADR-096, re-homed onto the
+  // chat 2026-12-07): only a single single-select question, in a Claude
+  // Code session this device can type into. The daemon reads the screen
+  // before it types and answers 409/422 for anything else.
+  const tap = useMemo(() => (question && canType && (!agent || agent === 'claude') ? tappableQuestion(question.input) : null), [question, canType, agent])
+  const [answer, setAnswer] = useState<QuestionAnswer | null>(null)
+  const answerFor = answer && question && answer.id === question.id ? answer : null
+  const answerQuestion = useCallback(async (a: { option: number } | { text: string }, chosen: string): Promise<boolean> => {
+    if (!question) return false
+    const id = question.id
+    setAnswer({ id, chosen, phase: 'sending' })
+    try {
+      await api.answerQuestion(sessionId, a)
+      setAnswer({ id, chosen, phase: 'sent' })
+      return true
+    } catch (e) {
+      setAnswer({ id, chosen, phase: 'failed', why: errText(e) })
+      return false
+    }
+  }, [question, sessionId])
+  // A queued message sent as the answer (Other): typed on the Other row,
+  // then taken out of the queue so it is not typed a second time.
+  const sendAsAnswer = useCallback(async (m: QueuedMessage): Promise<boolean> => {
+    if (!(await answerQuestion({ text: m.text }, m.text))) return false
+    return queueAct(() => api.queueCancel(sessionId, m.id))
+  }, [answerQuestion, queueAct, sessionId])
+  const canSendAsAnswer = !!tap?.other && answerFor?.phase !== 'sending' && answerFor?.phase !== 'sent'
+
   // Typed while it was live, then it ended: the field stays, so what waited
   // to be sent shows as a draft rather than vanishing with it.
   const [typable, setTypable] = useState(canType)
@@ -873,7 +902,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
               <span className="min-w-0 truncate" title="Claude Code picks the session up when it finishes">{background}</span>
             </div>
           )}
-          {!ended && question && <QuestionLine m={question} onOpenTerminal={onOpenTerminal} />}
+          {!ended && question && <QuestionLine m={question} tap={tap} answer={answerFor} phone={phone} onAnswer={answerQuestion} onOpenTerminal={onOpenTerminal} />}
           {prompt && !ended && <div className="py-1.5 empty:hidden" data-chat-permission><PermissionPrompt sessionId={sessionId} keys={false} onOpenTerminal={onOpenTerminal} /></div>}
           {showInput && msgQueue.messages.length > 0 && (
             <QueuedList
@@ -883,6 +912,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
               onEdit={(m, text) => queueAct(() => api.queueEdit(sessionId, m.id, text))}
               onCancel={(m) => queueAct(() => api.queueCancel(sessionId, m.id))}
               onSendNow={(m) => queueAct(() => api.queueSendNow(sessionId, m.id))}
+              onSendAsAnswer={canSendAsAnswer ? sendAsAnswer : undefined}
               originOf={(text) => originOf(sessionId, text)}
             />
           )}
@@ -1166,39 +1196,112 @@ function ChatStalled({ turn, agent, now, onSendAgain, onOpenTerminal }: {
  */
 const DESK_COLUMN = 'px-[max(12px,calc((100%-780px)/2))]'
 
-/** What AskUserQuestion asks, as its input carries it: each question and its options. */
-function questionsOf(input: unknown): { question: string; options: string[] }[] {
-  const qs = (input && typeof input === 'object' ? (input as { questions?: unknown }).questions : undefined)
-  if (!Array.isArray(qs)) return []
-  return qs.flatMap((q: unknown) => {
-    if (!q || typeof q !== 'object') return []
-    const { question, options } = q as { question?: unknown; options?: unknown }
-    if (typeof question !== 'string' || !question.trim()) return []
-    const opts = Array.isArray(options)
-      ? options.map((o: unknown) => (typeof o === 'string' ? o : o && typeof o === 'object' ? String((o as { label?: unknown }).label ?? '') : '')).filter(Boolean)
-      : []
-    return [{ question: question.trim(), options: opts }]
-  })
+/** An answer given from the question's card: what was chosen, and how it went. */
+interface QuestionAnswer {
+  /** The AskUserQuestion message it answers. */
+  id: number
+  /** The option's label, or the text sent on the Other row. */
+  chosen: string
+  phase: 'sending' | 'sent' | 'failed'
+  why?: string
 }
 
 /**
- * A question the agent asks with options (AskUserQuestion), while it waits:
- * what it asks and its options, read-only — they are picked in the terminal's
- * menu, which the chat cannot drive safely — and the one way there.
+ * A question the agent asks with options (AskUserQuestion), while it waits.
+ * A single single-select question in a Claude Code session this device can
+ * type into is answered here (ADR-096, on the chat since 2026-12-07): each
+ * option a button, and *Other…* for an answer in words. The daemon reads the
+ * screen before it presses anything; when it refuses, the card says why and
+ * keeps the way to the terminal. Several questions, a multi-select, or a
+ * session the chat cannot type into stay read-only: answered in the terminal.
  */
-function QuestionLine({ m, onOpenTerminal }: { m: ChatMessage; onOpenTerminal?: () => void }) {
-  const qs = questionsOf(m.input)
+function QuestionLine({ m, tap, answer, phone, onAnswer, onOpenTerminal }: {
+  m: ChatMessage
+  tap: Tappable | null
+  answer: QuestionAnswer | null
+  phone: boolean
+  onAnswer: (a: { option: number } | { text: string }, chosen: string) => Promise<boolean>
+  onOpenTerminal?: () => void
+}) {
+  const [otherOpen, setOtherOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const terminal = onOpenTerminal && <button type="button" className="link" onClick={onOpenTerminal}>Open in Terminal</button>
+  if (!tap) {
+    const qs = questionsOf(m.input)
+    return (
+      <div data-chat-question className="my-1.5 grid gap-1 rounded-[10px] border border-accent/50 bg-accent/10 px-3 py-2 text-[13px] text-fg">
+        {qs.length ? qs.map((q, i) => (
+          <div key={i} className="grid gap-0.5">
+            <p className="font-medium">{q.question}</p>
+            {q.options.length > 0 && <p className="text-[12.5px] text-fg-muted">{q.options.join(' · ')}</p>}
+          </div>
+        )) : <p className="font-medium">The agent asks you a question.</p>}
+        <p className="text-[12px] text-fg-muted">
+          Answered in the terminal{terminal ? ' · ' : '.'}
+          {terminal}
+        </p>
+      </div>
+    )
+  }
+  const sending = answer?.phase === 'sending'
+  const sent = answer?.phase === 'sent'
+  const tall = phone ? 'min-h-[44px]' : 'min-h-[32px]'
+  const sendOther = () => {
+    const text = draft.trim()
+    if (!text) return
+    void onAnswer({ text }, text).then((ok) => { if (ok) { setDraft(''); setOtherOpen(false) } })
+  }
   return (
-    <div data-chat-question className="my-1.5 grid gap-1 rounded-[10px] border border-accent/50 bg-accent/10 px-3 py-2 text-[13px] text-fg">
-      {qs.length ? qs.map((q, i) => (
-        <div key={i} className="grid gap-0.5">
-          <p className="font-medium">{q.question}</p>
-          {q.options.length > 0 && <p className="text-[12.5px] text-fg-muted">{q.options.join(' · ')}</p>}
+    <div data-chat-question data-answerable className="my-1.5 grid min-w-0 gap-2 rounded-[10px] border border-accent/50 bg-accent/10 px-3 py-2 text-[13px] text-fg">
+      <p className="font-medium [overflow-wrap:anywhere]">{tap.question}</p>
+      {sent ? (
+        <p role="status" className="text-[13px] [overflow-wrap:anywhere]" data-question-chosen>
+          <span className="text-fg-muted">Answered: </span>{answer.chosen}
+        </p>
+      ) : (
+        <div role="group" aria-label="Answer the question" className="flex min-w-0 flex-wrap gap-1.5">
+          {tap.options.map((o, i) => (
+            <button
+              key={i}
+              type="button"
+              disabled={sending}
+              aria-busy={sending && answer.chosen === o.label}
+              onClick={() => void onAnswer({ option: i }, o.label)}
+              className={`${tall} max-w-full rounded-[8px] border ${o.recommended ? 'border-accent' : 'border-border-strong'} bg-panel px-3 py-1 text-left text-[13px] text-fg [overflow-wrap:anywhere] hover:bg-panel-2 disabled:opacity-60`}
+            >
+              {o.label}{o.recommended && <span className="text-fg-muted"> · Recommended</span>}
+            </button>
+          ))}
+          {tap.other && !otherOpen && (
+            <button type="button" disabled={sending} onClick={() => setOtherOpen(true)} className={`${tall} rounded-[8px] border border-dashed border-border-strong px-3 py-1 text-[13px] text-fg-muted hover:text-fg disabled:opacity-60`}>
+              Other…
+            </button>
+          )}
         </div>
-      )) : <p className="font-medium">The agent asks you a question.</p>}
-      <p className="text-[12px] text-fg-muted">
-        Answered in the terminal{onOpenTerminal ? ' · ' : '.'}
-        {onOpenTerminal && <button type="button" className="link" onClick={onOpenTerminal}>Open in Terminal</button>}
+      )}
+      {tap.other && otherOpen && !sent && (
+        <form className="flex min-w-0 gap-1.5" onSubmit={(e) => { e.preventDefault(); sendOther() }}>
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setOtherOpen(false) } }}
+            aria-label="Your answer"
+            placeholder="Your answer"
+            autoFocus
+            disabled={sending}
+            className={`input ${tall} min-w-0 flex-1`}
+            style={{ fontSize: 16 }}
+          />
+          <button type="submit" disabled={sending || !draft.trim()} className={`${tall} shrink-0 rounded-sm bg-accent px-3 text-[13px] font-medium text-bg hover:brightness-110 disabled:opacity-50`}>
+            Send
+          </button>
+        </form>
+      )}
+      <p role="status" aria-live="polite" className={`text-[12px] ${answer?.phase === 'failed' ? 'text-danger' : 'text-fg-muted'}`}>
+        {sending ? 'Answering…'
+          : sent ? 'Sent to the agent.'
+          : answer?.phase === 'failed' ? <>Not answered: {answer.why}{terminal ? ' · ' : ''}{terminal}</>
+          : <>Or answer in the terminal{terminal ? ' · ' : '.'}{terminal}</>}
       </p>
     </div>
   )
