@@ -15,7 +15,7 @@
     "@aparajita/capacitor-biometric-auth": "10.0.0",
     "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor/app": "8.1.2",
-    "@capacitor/barcode-scanner": "3.1.4",
+    "@capacitor/barcode-scanner": "3.1.5",
     "@capacitor/core": "8.6.3",
     "@capacitor/keyboard": "8.0.6",
     "@capgo/capacitor-speech-recognition": "8.6.0",
@@ -34,18 +34,18 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.0",
     "typescript": "^7.0.0",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   }
 }
