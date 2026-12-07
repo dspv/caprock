@@ -264,7 +264,10 @@ whether Caprock started it and holds its terminal. `project_state` then
 says where one project stands. `fleet` and `project_state` answer in one
 line per item unless asked for `detail: "long"`. `whoami` finds the
 agent's own session by the process that started the server, and says when
-it could only guess from the folder. These tools read; none of them can
+it could only guess from the folder. That process is the one Claude Code's
+hooks report — on Windows, past the Git Bash each hook runs in — so a
+session started without Caprock's hooks answers `matched_by: "none"`, and
+`neighbours` and `tell_session` cannot name it as a sender. These tools read; none of them can
 answer a wait or type into a session.
 
 **What your modules publish.** A Caprock module — a private screen of your own

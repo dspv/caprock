@@ -335,6 +335,9 @@ type Handler struct {
 	// message queue marks a prompt that came from Telegram (ADR-081). It
 	// must not block.
 	Annotate func(ev *event.Event)
+	// AgentPID turns the pid the shim reported into the agent's own, past
+	// the shells that ran the hook (agentpid.go). nil records it as reported.
+	AgentPID func(pid int) int
 }
 
 func (h *Handler) afterMain(ev *event.Event, continued bool) {
@@ -398,13 +401,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad payload", http.StatusBadRequest)
 		return
 	}
-	// The shim reports the pid of the process that ran it — Claude Code itself.
-	// It is the only way the daemon can tell a quiet session from a gone one
-	// without guessing from a clock, since no hook payload carries a pid.
-	// Absent or unparseable is normal: an older shim does not send it, and a
-	// session without one simply falls back to the staleness sweep.
+	// The shim reports the pid of the process that ran it — Claude Code itself
+	// on macOS and Linux, a short-lived Git Bash on Windows, which AgentPID
+	// climbs past while the shim, and so that bash, still waits for this
+	// answer (#1299). It is the only way the daemon can tell a quiet session
+	// from a gone one without guessing from a clock, and how the MCP server
+	// finds its own session, since no hook payload carries a pid. Absent or
+	// unparseable is normal: an older shim does not send it, and a session
+	// without one simply falls back to the staleness sweep.
 	if v := r.Header.Get("X-Caprock-Ppid"); v != "" {
 		if pid, err := strconv.Atoi(v); err == nil && pid > 1 {
+			if h.AgentPID != nil {
+				pid = h.AgentPID(pid)
+			}
 			info.PID = pid
 		}
 	}

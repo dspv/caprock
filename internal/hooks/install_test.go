@@ -225,6 +225,36 @@ func TestInspectRecognisesSelfHookForm(t *testing.T) {
 	}
 }
 
+// With no caprock-hook beside the binary (the desktop app, WinGet) the
+// registered command is `<caprock> hook`, and its program is the file whose
+// existence status reports. It used to stat the whole command — a file named
+// "caprock.exe hook" — and say `exists: false` beside a working install
+// (#1299). The directory has a space, as "C:\Program Files" does.
+func TestInspectShimExistsForSelfHookForm(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Program Files")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "caprock.exe")
+	if err := os.WriteFile(exe, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := write(t, t.TempDir(), `{}`)
+	st, err := Inspect(p, exe+" hook")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.ShimExists || st.ShimPath != exe+" hook" {
+		t.Fatalf("self-hook program not found: %+v", st)
+	}
+	if st, _ := Inspect(p, filepath.Join(dir, "gone.exe")+" hook"); st.ShimExists {
+		t.Fatalf("a missing program reads as present: %+v", st)
+	}
+	if st, _ := Inspect(p, exe); !st.ShimExists {
+		t.Fatalf("a plain shim path is not found: %+v", st)
+	}
+}
+
 // Uninstall must also recognize the self-hook form (`caprock hook`), or a
 // brew/go-install user cannot cleanly remove hooks and ends up with duplicates.
 func TestUninstallRecognisesSelfHookForm(t *testing.T) {

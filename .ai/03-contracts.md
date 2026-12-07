@@ -8,7 +8,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 
 - Single Go binary `caprock-hook` (same repo, tiny), installed to Caprock's data dir. The daemon brings `<data_dir>/caprock-hook` up to date on every start (`hooks.EnsureShim`): a `caprock-hook` beside the running `caprock` is copied in whenever the bytes differ; with none beside it (the desktop app ships `caprock` alone) an existing data-dir shim is replaced by a copy of the running `caprock`, which runs as the shim when started under that name. Each write is a temporary file in the data dir renamed over the shim, so Claude Code never finds it missing or half-written; on Windows a running shim is left and replaced on the next start. Before this, a shim a Homebrew install had put there in August was still feeding hooks to a 0.147.0 daemon in October.
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
-- Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
+- Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` (the daemon climbs past a shell to the agent, § SQLite schema, "A session ends when its process does") → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
 - Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Since 2026-12-03 `PreToolUse` and `PostToolUse` print a `200`'s valid JSON too, read on the same 900ms budget the shim always waited on them (§ Neighbours: a neighbour's message, or a warning that one edited the file). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
 - Why a shim binary rather than Claude Code's native `type: "http"` hook: [ADR-009](08-decisions.md#adr-009--hook-transport-is-the-caprock-hook-shim-binary-not-claude-codes-native-http-hook-type).
@@ -8501,7 +8501,8 @@ count, so a cut falls between whole items and never in the 48 KiB clip.
   → `{session_id, matched_by, project, repo, cwd, agent, title, status,
   branch, model, started_at, started_by_caprock, controllable, note?,
   caprock_offers}`. `matched_by` is `parent_pid` (the shim reports the same
-  parent as `pid`), `directory` (the newest live session in the
+  parent as `pid` — on Windows past the Git Bash the hook ran in, which the
+  daemon climbs, #1299), `directory` (the newest live session in the
   repository: a guess, and `note` says so with the count when there are
   several) or `none` (`session_id` `""`, `note` naming why that happens,
   the other keys from the directory). `started_by_caprock` is `owned`;
@@ -10646,6 +10647,18 @@ Caprock records it for every session it spawns, and for a session started in a
 terminal the shim sends its parent — the Claude Code that ran it — as the
 `X-Caprock-Ppid` header on `POST /v1/hook`. A header rather than a body field,
 because the body is Claude Code's payload forwarded verbatim.
+
+The daemon records the agent behind that pid, not the pid itself
+(`hookd.AgentPID`, #1299): when the reported process is a shell (`sh`, `bash`,
+`dash`, `zsh`, `ash`, `ksh`, `cmd`, `powershell`, `pwsh`), it climbs to the
+first parent that is not one, at most four shells, stopping at a parent it
+cannot read or one that started after its child (a reused pid). On macOS and
+Linux `sh -c` execs the shim, so its parent is Claude Code and nothing is
+climbed. On Windows Claude Code runs each hook through Git Bash, which cannot
+exec — the shim's parent is a bash gone a moment later — and recording it
+ended the session on the next sweep and left `caprock mcp`, which finds its
+session by its own parent, matching nothing. The climb runs while the shim
+still waits for the answer, so the shells are still there to read.
 
 An upsert only ever raises a pid: an event carrying `0` means *this event did
 not know*, which must not erase one an earlier event did know.
