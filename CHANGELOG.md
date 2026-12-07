@@ -12,6 +12,53 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.221.0] - 2026-12-07
+
+### Added
+
+- **chat:** a question an agent asks with options is answered from its card in
+  the session's chat, on the phone as on the Mac: each option is a button, and
+  *Other…* answers in words. A message queued behind the question can be sent
+  as its answer instead of waiting for the terminal. Caprock reads the
+  terminal first and presses nothing unless that question is on the screen;
+  several questions at once, a multi-select, or a session Caprock did not
+  start are still answered in the terminal (`POST /v1/agents/{id}/answer`).
+- **ui:** a Holiday table for Claude's portrait: eight New Year's Eve faces
+  (a tangerine, Olivier salad, herring under a fur coat, champagne, aspic, a
+  caviar sandwich, Grandfather Frost and the midnight chimes) on a *Table*
+  tab of the face menu, with *A holiday dish per session* in Settings →
+  Appearance. From December 1 to January 14 the quiet hint says *try the
+  holiday table?*. The pumpkins are now offered in October only; anyone who
+  already chose a pumpkin keeps it, and keeps the tab.
+- **mcp:** coding agents can read what a Caprock module publishes to them.
+  A module names the store collections agents may read in its
+  `module.json` (`"agents": {"collections": [...], "about": "..."}`);
+  `module_docs` lists those modules and a collection's ids, newest first,
+  and `module_doc` reads one document as JSON, cut at 32 KB. Nothing a
+  module does not name is readable, a module the admin key does not open on
+  this computer is answered as unknown, and nothing is written.
+
+### Changed
+
+- **ui:** a shell's tab shows a faint `>_` before its name, so terminals and
+  agents tell apart at a glance; agent tabs are unchanged. A shell or agent
+  you open yourself (⌘T / New shell, ⇧⌘N / New agent) now opens right after
+  the tab in front instead of at the end of the strip, never among the page
+  tabs. Closing the tab in front takes you back to the tab you were on
+  before it, falling back to its neighbour when there is none.
+
+### Fixed
+
+- **app:** on macOS and Linux, switching back to Caprock (Cmd-Tab, a click on
+  its window) no longer opens the session that last sent a notification,
+  over the tab you were reading. A click on the notification itself still
+  opens it; on Windows, whose notifications report no clicks, the app
+  coming forward soon after one still stands in for its click.
+- **app:** a mouse's Back and Forward side buttons no longer move the
+  desktop app to the screen before (the Pipeline, the Dashboard, another
+  session) while you read a tab; in the app they do nothing. A dashboard in
+  a browser keeps them.
+
 ## [0.220.0] - 2026-12-07
 
 ### Added

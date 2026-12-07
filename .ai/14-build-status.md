@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-07 — 0.221.0: answer an agent's question from the chat, a holiday table, module documents for agents, calmer tabs
+
+An agent's question with options is answered from its card in the session's chat, on the phone as on the Mac (#1306). A Holiday table set of New Year's Eve faces; the pumpkins are offered in October only (#1307). A shell's tab shows a faint `>_`; ⌘T and ⇧⌘N open next to the tab in front, and closing a tab returns to the one before it (#1308, owner). The MCP tools `module_docs` and `module_doc` read the store collections a module names in its `module.json` (#1309, asked by the Ops session). On macOS and Linux, switching back to the window is no longer taken for a notification click, which had jumped to another session (#1310); a mouse's Back and Forward buttons do nothing in the desktop app (#1311, owner).
+
 ### 2026-12-07 — 0.220.0: message the developer, a Teams line in the monthly report, a simpler ready server offer
 
 Send feedback became *Message the developer* (#1293, #1294): *Message Dima* by default, through the support route with an optional email or Telegram name, or a GitHub issue as before. The first weekly report of a month ends with one line about Caprock for Teams (#1292). The ready server banner no longer waits for no computer to be linked, and its Settings switch is gone (#1297, owner); the plan menu opens above when there is no room below, and the folded Context line while compacting stays inside the panel. The macOS app build no longer races on `capabilities.json` between its two architectures (#1295).
