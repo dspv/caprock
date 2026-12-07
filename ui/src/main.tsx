@@ -6,7 +6,8 @@ import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/jetbrains-mono'
 import '@/design/tokens.css'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { isAppMode, isMailApp, isTrayRoute } from '@/lib/appmode'
+import { isAppMode, isMailApp, isTauri, isTrayRoute } from '@/lib/appmode'
+import { blockSideButtons } from '@/lib/mousenav'
 import { loadTerminalFont } from '@/lib/termfont'
 import { watchUiVersion } from '@/lib/staleui'
 import { applyUiScale } from '@/lib/uiscale'
@@ -57,6 +58,9 @@ if (remote) {
 
 // Out of sight, every CSS animation pauses (lib/visible, design/tokens.css).
 markPageVisibility()
+
+// In the desktop app a mouse's Back and Forward buttons do nothing (lib/mousenav).
+if (!remote && isTauri()) blockSideButtons()
 
 // Two entry points from one bundle: the dashboard, or the app's terminal-first
 // workspace (WP-04). Each is its own chunk, so the app's terminal route never

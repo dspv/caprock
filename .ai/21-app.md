@@ -2276,6 +2276,19 @@ empty space and the sidebar's top keep `data-tauri-drag-region`, and a press
 that moves still drags the window, while a press that does not lands on what
 is under it, as before. The popover and the other windows keep the default.
 
+## Mouse side buttons
+
+A mouse's Back and Forward buttons (buttons 3 and 4) do nothing in the
+desktop app (2026-12-07, owner, translated: "it should do nothing, I'd
+say"). The app routes by the URL hash, so a stray Back took the window to
+the screen before — the Pipeline, the Dashboard, another session — while
+the user was reading a tab. `ui/src/lib/mousenav.ts` swallows those buttons'
+mouse and pointer events in the capture phase in every Tauri window; a
+dashboard opened in a browser keeps its Back and Forward. A mouse whose own
+software turns a side button into a keystroke (⌘⇧[ / ⌘⇧], Ctrl+Tab) still
+switches tabs: that is the keystroke's job, and the page cannot tell it from
+the keyboard.
+
 ## Dropping a file
 
 A file dragged from Finder, Explorer or a file manager onto a terminal in the
