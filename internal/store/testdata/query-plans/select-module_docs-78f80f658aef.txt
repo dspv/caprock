@@ -1,0 +1,4 @@
+-- callers: store.ListModuleDocRefs
+SELECT doc_id, updated_at FROM module_docs WHERE module = ? AND collection = ? ORDER BY updated_at DESC, doc_id DESC LIMIT ?
+    SEARCH module_docs USING PRIMARY KEY (module=? AND collection=?)
+    USE TEMP B-TREE FOR ORDER BY

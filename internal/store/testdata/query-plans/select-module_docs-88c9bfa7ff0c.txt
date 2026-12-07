@@ -1,0 +1,3 @@
+-- callers: store.ListModuleDocRefs
+SELECT COUNT(*) FROM module_docs WHERE module = ? AND collection = ?
+    SEARCH module_docs USING PRIMARY KEY (module=? AND collection=?)
