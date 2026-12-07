@@ -55,3 +55,31 @@ func TestModuleDocs(t *testing.T) {
 		t.Errorf("another module's document went with it: %v", err)
 	}
 }
+
+// The ids an agent lists come newest first, without their data, with the
+// collection's count.
+func TestListModuleDocRefs(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t).DB()
+	for _, d := range []struct {
+		id string
+		at int64
+	}{{"2026-12-01", 100}, {"2026-12-03", 300}, {"2026-12-02", 200}, {"summary", 300}} {
+		if _, err := SetModuleDoc(ctx, db, "ops", "geo", d.id, []byte(`{"big":"x"}`), d.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := SetModuleDoc(ctx, db, "ops", "other", "z", []byte(`{}`), 999); err != nil {
+		t.Fatal(err)
+	}
+	refs, total, err := ListModuleDocRefs(ctx, db, "ops", "geo", 3)
+	if err != nil || total != 4 || len(refs) != 3 {
+		t.Fatalf("refs = %+v, total %d, %v", refs, total, err)
+	}
+	if refs[0].ID != "summary" || refs[1].ID != "2026-12-03" || refs[2].ID != "2026-12-02" || refs[0].UpdatedAt != 300 {
+		t.Errorf("order = %+v, want newest first, ties by id descending", refs)
+	}
+	if refs, total, err := ListModuleDocRefs(ctx, db, "ops", "none", 3); err != nil || total != 0 || refs == nil || len(refs) != 0 {
+		t.Errorf("an empty collection: %+v %d %v", refs, total, err)
+	}
+}

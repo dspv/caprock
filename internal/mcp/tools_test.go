@@ -24,7 +24,8 @@ import (
 )
 
 // fixture is a real daemon API over an in-memory store, seeded with one
-// repository's sessions, prose, memories, daily totals and a loop alert.
+// repository's sessions, prose, memories, daily totals and a loop alert,
+// with three installed modules (seedModules).
 type fixture struct {
 	st      *store.Store
 	srv     *httptest.Server
@@ -131,8 +132,10 @@ func newFixture(t *testing.T) *fixture {
 
 	tb, _ := cost.Embedded()
 	alert := &loop.Alert{Kind: "loop", SessionID: "s-new", Tool: "Bash", Count: 7, WindowMin: 5, Sample: "go test ./... " + leakedKey, FirstTs: now.Add(-4 * time.Minute), LastTs: now, TaxUSD: 0.4242}
+	dataDir, admin, verify := seedModules(t, db, ms)
 	srv := httptest.NewServer(api.New(api.Deps{
 		Store: st, Bus: bus.New(), Table: tb, Version: "test", Now: time.Now,
+		DataDir: dataDir, Admin: admin, AdminVerify: verify,
 		ActiveLoops: func(id string) *loop.Alert {
 			if id == "s-new" {
 				return alert
@@ -188,8 +191,8 @@ func callTool(t *testing.T, ts map[string]Tool, name string, args any) (map[stri
 
 func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
 	f := newFixture(t)
-	if len(f.tools) != 20 {
-		t.Errorf("%d tools, want 20", len(f.tools))
+	if len(f.tools) != 22 {
+		t.Errorf("%d tools, want 22", len(f.tools))
 	}
 	for name, tl := range f.tools {
 		if tl.Description == "" || tl.Schema["type"] != "object" {

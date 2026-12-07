@@ -38,6 +38,8 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['neighbours', 'the other live sessions in this repository, on any subscription'],
   ['tell_session', 'leave one of them a short message'],
   ['inbox', 'messages other sessions left for this one'],
+  ['module_docs', 'what your modules publish to agents'],
+  ['module_doc', 'one document a module publishes'],
 ]
 
 /** Which sessions get the server without Connect (ADR-115). */

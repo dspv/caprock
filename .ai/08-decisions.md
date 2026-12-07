@@ -6442,6 +6442,35 @@ lists them in a small menu above the button, each opening the module at its
 route. The accordion with 2nd Brain went with the row. Still no badge
 anywhere else (04-ui.md § Private modules).
 
+**Amended 2026-12-07: a module may publish documents to the user's agents.**
+The owner's Ops module keeps a summary written for agents (`geo/summary`,
+with details by date in `geo-run` and `seo-geo-analysis`), and agents had no
+way to read it: `caprock mcp` had a fixed tool set and the module store
+answers only the module's own screen. Now:
+
+- **The module declares what is readable.** `module.json`'s optional
+  `agents: {collections: [...], about}` names store collections by exact
+  name — no wildcards, validated like the id, a bad one refuses the
+  manifest. Nothing undeclared is readable, so a collection holding Telegram
+  answers or anything else private stays the screen's.
+- **Two read-only MCP tools, always listed** (ADR-078): `module_docs` lists
+  a collection's ids, newest first, at most 100; `module_doc` reads one,
+  cut at 32 KiB so the answer stays whole JSON. With no module or no
+  collection, either lists the modules that publish. Every answer goes
+  through the server's redaction like the rest.
+- **Only what is open now.** The daemon answers for a module that is
+  installed and named by the stored admin key at the moment of the call;
+  every other — unknown, removed, its key absent — is the same "not found",
+  so an agent on a computer without the key learns nothing of the module.
+- **The machine's alone, read-only.** `GET /v1/agent-docs…` on loopback, in
+  no paired device's route list; it reads the same store the screen writes
+  and writes nothing. No network (rule 4): the answer goes only into the
+  agent's own conversation, as every MCP answer does.
+
+**Rules out:** an agent writing a module's documents; wildcards or "every
+collection"; reading a module on a phone or linked computer through these
+routes; a module listed to agents without a declaration.
+
 ## ADR-077 — A project of chosen repositories: no folder of its own, the first one is home
 
 **Date:** 2026-10-18 · **Status:** accepted (owner, 2026-10-18, translated: "I

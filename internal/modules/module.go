@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // ManifestFile names a module and sits at the top of its folder, beside the
@@ -33,9 +35,69 @@ type Manifest struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
+	// Agents names what of the module's store the user's coding agents may
+	// read through `caprock mcp` (ADR-076, amended 2026-12-07). Absent, they
+	// read nothing of it.
+	Agents *AgentAccess `json:"agents,omitempty"`
 }
 
-var idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+// AgentAccess is module.json's "agents": the store collections agents may
+// read, by exact name, and one line on what is there.
+type AgentAccess struct {
+	Collections []string `json:"collections"`
+	About       string   `json:"about,omitempty"`
+}
+
+// Bounds on "agents": a short list of names, and one line about them.
+const (
+	maxAgentCollections = 32
+	maxAgentAbout       = 300
+)
+
+var (
+	idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	// collectionRe is the store's own rule for a collection's name
+	// (internal/api/modules.go): no wildcard or path can pass it.
+	collectionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+)
+
+// ValidCollection reports whether name can name a collection in a module's
+// store: 1 to 128 letters, digits, '.', '_' or '-', a letter or digit first.
+func ValidCollection(name string) bool { return collectionRe.MatchString(name) }
+
+// Publishes reports whether the manifest lets agents read collection.
+func (m Manifest) Publishes(collection string) bool {
+	return m.Agents != nil && slices.Contains(m.Agents.Collections, collection)
+}
+
+// checkAgents checks "agents": every collection a name the store takes,
+// none twice, at least one, and "about" a single short line.
+func checkAgents(a *AgentAccess) error {
+	if a == nil {
+		return nil
+	}
+	if len(a.Collections) == 0 {
+		return fmt.Errorf("%s: agents.collections names no collection (leave agents out to publish nothing)", ManifestFile)
+	}
+	if len(a.Collections) > maxAgentCollections {
+		return fmt.Errorf("%s: agents.collections names more than %d collections", ManifestFile, maxAgentCollections)
+	}
+	seen := map[string]bool{}
+	for _, c := range a.Collections {
+		if !ValidCollection(c) {
+			return fmt.Errorf("%s: agents.collections: %q is not a collection name (1 to 128 letters, digits, '.', '_' or '-', a letter or digit first; no wildcards)", ManifestFile, c)
+		}
+		if seen[c] {
+			return fmt.Errorf("%s: agents.collections names %q twice", ManifestFile, c)
+		}
+		seen[c] = true
+	}
+	a.About = strings.TrimSpace(a.About)
+	if utf8.RuneCountInString(a.About) > maxAgentAbout || strings.ContainsAny(a.About, "\r\n") {
+		return fmt.Errorf("%s: agents.about is one line of at most %d characters", ManifestFile, maxAgentAbout)
+	}
+	return nil
+}
 
 // ValidID reports whether id can name a module: lower-case letters, digits
 // and dashes, a letter first, at most 32. It is a path segment in a URL and a
@@ -64,6 +126,9 @@ func ReadManifest(dir string) (Manifest, error) {
 	}
 	if m.Name == "" || len(m.Name) > 40 {
 		return Manifest{}, fmt.Errorf("%s: name must be 1 to 40 characters", ManifestFile)
+	}
+	if err := checkAgents(m.Agents); err != nil {
+		return Manifest{}, err
 	}
 	if st, err := os.Stat(filepath.Join(dir, Entry)); err != nil || !st.Mode().IsRegular() {
 		return Manifest{}, fmt.Errorf("%s has no %s", dir, Entry)

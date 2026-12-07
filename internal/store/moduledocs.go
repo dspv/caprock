@@ -212,6 +212,38 @@ func ListModuleDocs(ctx context.Context, q Querier, module, collection, after st
 	return out, rows.Err()
 }
 
+// ModuleDocRef is a document named without its data: what an agent lists
+// before it reads one (ADR-076, amended 2026-12-07).
+type ModuleDocRef struct {
+	ID        string `json:"id"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// ListModuleDocRefs returns a collection's document ids, the most recently
+// written first (ties by id, last first), at most limit, and how many the
+// collection holds.
+func ListModuleDocRefs(ctx context.Context, q Querier, module, collection string, limit int) ([]ModuleDocRef, int, error) {
+	var total int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM module_docs WHERE module = ? AND collection = ?`, module, collection).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT doc_id, updated_at FROM module_docs
+		WHERE module = ? AND collection = ? ORDER BY updated_at DESC, doc_id DESC LIMIT ?`, module, collection, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []ModuleDocRef{}
+	for rows.Next() {
+		var d ModuleDocRef
+		if err := rows.Scan(&d.ID, &d.UpdatedAt); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, d)
+	}
+	return out, total, rows.Err()
+}
+
 // SetModuleDoc writes a document whole, keeping when it was first made.
 func SetModuleDoc(ctx context.Context, q Querier, module, collection, id string, data []byte, now int64) (ModuleDoc, error) {
 	if _, err := q.ExecContext(ctx, `INSERT INTO module_docs (module, collection, doc_id, data, created_at, updated_at)

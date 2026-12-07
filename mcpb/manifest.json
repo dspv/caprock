@@ -107,6 +107,14 @@
     {
       "name": "inbox",
       "description": "Messages other sessions left for this one"
+    },
+    {
+      "name": "module_docs",
+      "description": "What your Caprock modules publish to agents, and the ids in a published collection"
+    },
+    {
+      "name": "module_doc",
+      "description": "One document a Caprock module publishes to agents, as JSON"
     }
   ],
   "keywords": [

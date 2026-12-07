@@ -8556,6 +8556,36 @@ count, so a cut falls between whole items and never in the 48 KiB clip.
   first pending one (the digest's `plan`). No list, or an unknown id: an
   empty list and a `note`.
 
+**A module's published documents** (2026-12-07, ADR-076 amended). Code:
+`internal/mcp/moduledocs.go`. A private module's `module.json` may name
+store collections in `agents` (§ Private modules); these two read them,
+through `GET /v1/agent-docs…`, and nothing else of a module. Both are
+always listed.
+
+- **Discovery.** Either tool with no `module`, or with `module` and no
+  `collection`, answers `{modules: [{id, name, about?, collections[]}],
+  note}`: every module that publishes, or the one named. A `module` that is
+  not a module id, not installed, not named by the admin key or publishing
+  nothing is one `isError` answer, *No module "x" publishes documents to
+  agents on this computer.*, then *Modules that do: a, b.* or *None does.*
+  A `collection` the module does not name — any other name, a wildcard, a
+  path — is *module "x" does not publish collection "y" to agents; it
+  publishes a, b*, refused before a document request.
+- **`module_docs`** `{module?, collection?, limit? (100, at most 100)}` →
+  `GET /v1/agent-docs`, then `/v1/agent-docs/{module}/{collection}?limit=`
+  → `{module, collection, docs: [{id, updated_at}], total,
+  docs_not_shown?, note?}`, the most recently updated first.
+- **`module_doc`** `{module?, collection?, id?}` → `GET /v1/agent-docs`,
+  then `/v1/agent-docs/{module}/{collection}/{id}` → `{module, collection,
+  id, created_at, updated_at, data}`, `data` the document's JSON object
+  compacted. Over 32 KiB compacted, `data` is left out and the answer
+  carries `cut: true`, `bytes` (the compacted size), `data_text` (the
+  longest start of the compacted JSON whose string encoding fits 32 KiB, so
+  the answer stays whole under the 48 KiB clip), `fields` (the top-level
+  keys, sorted, at most 100) and a `note`. `id` is a string; a number is
+  taken as its digits. With module and collection but no `id`: an error
+  asking for one. Redacted like every answer (the whole text, above).
+
 `GET /v1/status` carries `executable` (2026-10-18): the binary the daemon
 runs from, with a Homebrew keg path (`<prefix>/Cellar/caprock/<v>/bin/caprock`)
 given as `<prefix>/bin/caprock`, which survives an upgrade; omitted when the
@@ -9770,7 +9800,8 @@ each handler checks again (`moduleCaller`). A viewer gets `403` on all of
 them, a device with no token `401` (`/x/` is not served to unpaired devices
 as the dashboard's files are), and a request relayed onto loopback by a proxy
 is a device, never the machine. `PUT` and `DELETE /v1/admin` are the
-machine's alone (`403` from any device).
+machine's alone (`403` from any device), and so is `/v1/agent-docs`
+(*Published to agents*, below).
 
 - **`GET /v1/admin`** → `{admin: false}` without a valid key (and to any
   caller that is neither the machine nor a controller); with one,
@@ -9950,6 +9981,35 @@ machine's alone (`403` from any device).
   list`, `caprock module remove <id>` (documents are kept). `caprock license
   set <CRA1 key>` stores the admin key; `caprock license clear --admin`
   clears it.
+- **Published to agents** (2026-12-07, ADR-076 amended). `module.json` may
+  carry `agents: {collections: ["<name>", …], about?: "<one line>"}`: the
+  store collections the user's coding agents may read through `caprock mcp`
+  (§ `caprock mcp`, *A module's published documents*). Each name is a
+  collection name as above, exact — no wildcard, no path — at most 32, none
+  twice, at least one; `about` is trimmed, one line of at most 300
+  characters. A manifest that breaks this does not install and is not a
+  module, like one with a bad id. Absent, nothing of the module is
+  readable. Read-only, the machine's alone — no paired device has these
+  routes, controller included, and each handler checks `isLocal` — and only
+  for a module that is installed and named by the admin key now:
+  - **`GET /v1/agent-docs`** → `{modules: [{id, name, about?,
+    collections[]}]}`, by id; `[]` without a key.
+  - **`GET /v1/agent-docs/{id}/{collection}[?limit=]`** → `{module,
+    collection, docs: [{id, updated_at}], total}`, newest `updated_at` first
+    (ties by id, descending), `limit` 1–100 (default 100; else 400), `total`
+    the collection's count. Reads ids and times only; the sort reads the
+    collection's rows, no index (agents ask rarely).
+  - **`GET /v1/agent-docs/{id}/{collection}/{docId}`** → `{module,
+    collection, doc: {id, data, created_at, updated_at}}`; 404 *no document
+    …* when absent.
+  - A module that is unknown, not installed, not named by the key, or with
+    no `agents` is `404` *no module "x" publishes documents to agents here*
+    — one answer for all, so nothing is learned of a module the key does
+    not open. A collection not in its `agents` is `403` naming those it
+    publishes, whether or not it holds documents; a name the store would
+    refuse is `400`; a device is `403`. Nothing here writes (only `GET` is
+    routed). Code: `internal/api/agentdocs.go`,
+    `store.ListModuleDocRefs`.
 - **On a paired phone** (ADR-076 amended 2026-10-21) the dashboard does not
   frame `/x/<id>/`. It fetches the module's files itself and runs one document
   built from them in `<iframe sandbox="allow-scripts allow-forms allow-modals
