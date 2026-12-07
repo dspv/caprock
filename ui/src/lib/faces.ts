@@ -25,6 +25,14 @@
  * dobermans are Dobies (owner, 2026-11-17); the stored ids keep `dobie-*`
  * and `random-dobermans`.
  *
+ * Seasons (owner, 2026-12-07): the pumpkins are offered in October only —
+ * the rest of the year their tab and Settings row are hidden, unless this
+ * viewer already chose a pumpkin somewhere, so a choice made never
+ * disappears. The Holiday table (a sixth group: tangerine, Olivier salad,
+ * herring under a fur coat, champagne, aspic, a caviar sandwich, Grandfather
+ * Frost and the midnight chimes) is featured from December 1 to January 14
+ * and selectable all year.
+ *
  * Kept per viewer, in this browser's storage. Storage that throws or holds
  * garbage reads as nothing chosen, so the hashed face still shows.
  */
@@ -40,24 +48,27 @@ export const PUMPKINS = ['pumpkin', 'pumpkin-witch', 'pumpkin-vampire', 'pumpkin
 export const NEW_YEAR = ['ny-santa', 'ny-snowman', 'ny-reindeer', 'ny-tree', 'ny-elf', 'ny-bauble', 'ny-santa-duck', 'ny-gingerbread'] as const
 /** The dobermans, in the breed's four coats with rust markings: a group and a pool of their own. */
 export const DOBERMANS = ['dobie-black', 'dobie-red', 'dobie-blue', 'dobie-fawn', 'dobie-floppy', 'dobie-tongue', 'dobie-cool', 'dobie-sleepy'] as const
+/** The Holiday table: the New Year's Eve dishes, Grandfather Frost and the midnight chimes; a group and a pool of their own. */
+export const TABLE = ['nyt-tangerine', 'nyt-olivier', 'nyt-herring', 'nyt-champagne', 'nyt-aspic', 'nyt-caviar', 'nyt-frost', 'nyt-chimes'] as const
 /** The faces-and-ducks pool: fixed at the sixteen it had, so the pumpkins moved nobody in it. */
 const FACES_AND_DUCKS = [...FACES, ...DUCKS] as const
-export const ALL_FACES = [...FACES, ...DUCKS, ...PUMPKINS, ...NEW_YEAR, ...DOBERMANS] as const
+export const ALL_FACES = [...FACES, ...DUCKS, ...PUMPKINS, ...NEW_YEAR, ...DOBERMANS, ...TABLE] as const
 export type ClaudeFace = (typeof FACES)[number]
 export type Duck = (typeof DUCKS)[number]
 export type Pumpkin = (typeof PUMPKINS)[number]
 export type NewYear = (typeof NEW_YEAR)[number]
 export type Dobie = (typeof DOBERMANS)[number]
-export type Face = ClaudeFace | Duck | Pumpkin | NewYear | Dobie
-/** A random pool — faces only (the default), ducks, pumpkins, New Year faces or dobies (the dobermans) only, or faces and ducks — or one fixed face for all. */
-export type FacePool = 'random' | 'random-ducks' | 'random-pumpkins' | 'random-newyear' | 'random-dobermans' | 'random-all'
+export type TableFace = (typeof TABLE)[number]
+export type Face = ClaudeFace | Duck | Pumpkin | NewYear | Dobie | TableFace
+/** A random pool — faces only (the default), ducks, pumpkins, New Year faces, the Holiday table or dobies (the dobermans) only, or faces and ducks — or one fixed face for all. */
+export type FacePool = 'random' | 'random-ducks' | 'random-pumpkins' | 'random-newyear' | 'random-table' | 'random-dobermans' | 'random-all'
 export type FaceDefault = FacePool | Face
-export const FACE_POOLS: readonly FacePool[] = ['random', 'random-ducks', 'random-pumpkins', 'random-newyear', 'random-dobermans', 'random-all']
+export const FACE_POOLS: readonly FacePool[] = ['random', 'random-ducks', 'random-pumpkins', 'random-newyear', 'random-table', 'random-dobermans', 'random-all']
 
 /** A set of faces: a tab in the face menu and a row in Settings → Appearance. The ids are stored nowhere. */
-export type FaceSet = 'faces' | 'ducks' | 'pumpkins' | 'newyear' | 'dobermans'
-/** The sets, in tab order. */
-export const FACE_SETS: readonly FaceSet[] = ['faces', 'ducks', 'pumpkins', 'newyear', 'dobermans']
+export type FaceSet = 'faces' | 'ducks' | 'pumpkins' | 'newyear' | 'table' | 'dobermans'
+/** The sets, in tab order; faceSetsShown says which of them show now. */
+export const FACE_SETS: readonly FaceSet[] = ['faces', 'ducks', 'pumpkins', 'newyear', 'table', 'dobermans']
 /**
  * Each set's names and emblem, shared by the face menu's tabs and Settings so
  * they cannot drift (owner, 2026-11-17, from a mockup): `short` is the word
@@ -69,6 +80,7 @@ export const FACE_SET: Record<FaceSet, { short: string; name: string; emblem: Fa
   ducks: { short: 'Duck', name: 'Ducks', emblem: 'duck', faces: DUCKS, pool: 'random-ducks' },
   pumpkins: { short: 'Pumpkin', name: 'Pumpkins', emblem: 'pumpkin', faces: PUMPKINS, pool: 'random-pumpkins' },
   newyear: { short: 'Winter', name: 'New Year faces', emblem: 'ny-tree', faces: NEW_YEAR, pool: 'random-newyear' },
+  table: { short: 'Table', name: 'Holiday table', emblem: 'nyt-tangerine', faces: TABLE, pool: 'random-table' },
   dobermans: { short: 'Dobie', name: 'Dobies', emblem: 'dobie-red', faces: DOBERMANS, pool: 'random-dobermans' },
 }
 
@@ -113,6 +125,14 @@ export const FACE_NAME: Record<Face, string> = {
   'dobie-tongue': 'Tongue out',
   'dobie-cool': 'Cool dobie',
   'dobie-sleepy': 'Sleepy dobie',
+  'nyt-tangerine': 'Tangerine',
+  'nyt-olivier': 'Olivier salad',
+  'nyt-herring': 'Herring under a fur coat',
+  'nyt-champagne': 'Champagne',
+  'nyt-aspic': 'Aspic',
+  'nyt-caviar': 'Caviar sandwich',
+  'nyt-frost': 'Grandfather Frost',
+  'nyt-chimes': 'Midnight chimes',
 }
 
 export const POOL_NAME: Record<FacePool, string> = {
@@ -120,6 +140,7 @@ export const POOL_NAME: Record<FacePool, string> = {
   'random-ducks': 'A duck per session',
   'random-pumpkins': 'A pumpkin per session',
   'random-newyear': 'A New Year face per session',
+  'random-table': 'A holiday dish per session',
   'random-dobermans': 'A dobie per session',
   'random-all': 'Faces and ducks',
 }
@@ -153,6 +174,10 @@ export function isDobie(v: unknown): v is Dobie {
   return typeof v === 'string' && (DOBERMANS as readonly string[]).includes(v)
 }
 
+export function isTableFace(v: unknown): v is TableFace {
+  return typeof v === 'string' && (TABLE as readonly string[]).includes(v)
+}
+
 export function isPool(v: unknown): v is FacePool {
   return typeof v === 'string' && (FACE_POOLS as readonly string[]).includes(v)
 }
@@ -162,6 +187,7 @@ function poolOf(pool: FacePool): readonly Face[] {
     case 'random-ducks': return DUCKS
     case 'random-pumpkins': return PUMPKINS
     case 'random-newyear': return NEW_YEAR
+    case 'random-table': return TABLE
     case 'random-dobermans': return DOBERMANS
     case 'random-all': return FACES_AND_DUCKS
     default: return FACES
@@ -202,6 +228,21 @@ export function loadFaceDefault(): FaceDefault {
     const v = localStorage.getItem(FACE_DEFAULT_KEY)
     return isFace(v) || isPool(v) ? v : 'random'
   } catch { return 'random' }
+}
+
+/** Whether this viewer chose a pumpkin: the default is one or their pool, or any session wears one by pick. */
+export function pumpkinsChosen(): boolean {
+  const d = loadFaceDefault()
+  return d === 'random-pumpkins' || isPumpkin(d) || Object.values(readPicks()).some(isPumpkin)
+}
+
+/**
+ * The sets the face menu and Settings show now, in tab order: every set,
+ * except the pumpkins outside October for a viewer who never chose one.
+ */
+export function faceSetsShown(now: number): FaceSet[] {
+  const pumpkins = pumpkinSeason(now) || pumpkinsChosen()
+  return FACE_SETS.filter((s) => s !== 'pumpkins' || pumpkins)
 }
 
 /** What a pool shows with no session to hash: the first of what it picks from. */
@@ -277,30 +318,43 @@ export function useFaceDefault(): [FaceDefault, (d: FaceDefault) => void] {
  *
  * In October it says "try a pumpkin?" instead (owner, 2026-10-16), with the
  * same rules and a record of its own, so finding the ducks never hides the
- * pumpkins, nor the other way round.
+ * pumpkins, nor the other way round. From December 1 to January 14 it says
+ * "try the holiday table?" (owner, 2026-12-07), again with a record of its own.
  */
 export const DUCK_HINT_KEY = 'caprock.faces.duckHint'
 export const PUMPKIN_HINT_KEY = 'caprock.faces.pumpkinHint'
+export const TABLE_HINT_KEY = 'caprock.faces.tableHint'
 export const DUCK_HINT_EVERY = 24 * 60 * 60 * 1000
 /** Closes asked for before the line stops for good. */
 export const DUCK_HINT_CLOSES = 2
 
-/** What the line offers: the ducks, or in October the pumpkins. */
-export type HintKind = 'ducks' | 'pumpkins'
+/** What the line offers: the ducks, in October the pumpkins, over the New Year holidays the Holiday table. */
+export type HintKind = 'ducks' | 'pumpkins' | 'table'
 
 /** Halloween season: all of October, on this machine's calendar. */
 export function pumpkinSeason(now: number): boolean {
   return new Date(now).getMonth() === 9
 }
 
+/** The New Year holidays: December 1 to January 14, on this machine's calendar. */
+export function tableSeason(now: number): boolean {
+  const d = new Date(now)
+  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 14)
+}
+
 export function hintKindAt(now: number): HintKind {
-  return pumpkinSeason(now) ? 'pumpkins' : 'ducks'
+  return pumpkinSeason(now) ? 'pumpkins' : tableSeason(now) ? 'table' : 'ducks'
+}
+
+/** Whether a face belongs to the set a hint offers. */
+export function inHintSet(kind: HintKind, face: Face): boolean {
+  return kind === 'pumpkins' ? isPumpkin(face) : kind === 'table' ? isTableFace(face) : isDuck(face)
 }
 
 type Hint = { shown: number; closed: number; done: boolean }
 
 function hintKey(kind: HintKind): string {
-  return kind === 'pumpkins' ? PUMPKIN_HINT_KEY : DUCK_HINT_KEY
+  return kind === 'pumpkins' ? PUMPKIN_HINT_KEY : kind === 'table' ? TABLE_HINT_KEY : DUCK_HINT_KEY
 }
 
 function readHint(kind: HintKind): Hint {

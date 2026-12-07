@@ -2,29 +2,42 @@
  * A session's portrait: Claude in the face this session wears (lib/faces.ts),
  * any other agent in its own mark. FacePicker is the small menu a click on
  * the hero's portrait opens: the eight faces, the rubber ducks, the
- * Halloween pumpkins, the New Year faces and the dobies, on five tabs,
- * and a way back to the default. DuckHint is the quiet "try a duck?"
- * line that now and then points at the ducks.
+ * Halloween pumpkins (October only, unless already chosen), the New Year
+ * faces, the Holiday table and the dobies, on tabs, and a way back to the
+ * default. DuckHint is the quiet "try a duck?" line that now and then
+ * points at the ducks, or at the season's set.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AgentCharacter, characterFor } from './Characters'
 import {
-  FACE_NAME, FACE_SET, FACE_SETS, POOL_NAME, duckHintClosed, duckHintDone, duckHintDue, duckHintShown, hasOwnFace, hintKindAt,
-  isDobie, isDuck, isNewYear, isPumpkin, setSessionFace, useFaceDefault, useSessionFace, type Face, type FaceDefault, type FacePool, type FaceSet, type HintKind,
+  FACE_NAME, FACE_SET, FACE_SETS, POOL_NAME, duckHintClosed, duckHintDone, duckHintDue, duckHintShown, faceSetsShown, hasOwnFace, hintKindAt, inHintSet,
+  isDobie, isDuck, isNewYear, isPumpkin, isTableFace, setSessionFace, useFaceDefault, useSessionFace, type Face, type FaceDefault, type FacePool, type FaceSet, type HintKind,
 } from '@/lib/faces'
 
 type Group = FaceSet
-/** The tabs, in order; arrow keys go round them, Home and End jump to the ends. */
-const GROUPS = FACE_SETS
 
 /** The tab a face is on. */
 function groupOf(face: Face): Group {
-  return isDuck(face) ? 'ducks' : isPumpkin(face) ? 'pumpkins' : isNewYear(face) ? 'newyear' : isDobie(face) ? 'dobermans' : 'faces'
+  return isDuck(face) ? 'ducks' : isPumpkin(face) ? 'pumpkins' : isNewYear(face) ? 'newyear' : isTableFace(face) ? 'table' : isDobie(face) ? 'dobermans' : 'faces'
 }
 
 /** The tabs a "try a …?" line points at: opening one counts as found. */
 function hintOf(g: Group): HintKind | undefined {
-  return g === 'ducks' || g === 'pumpkins' ? g : undefined
+  return g === 'ducks' || g === 'pumpkins' || g === 'table' ? g : undefined
+}
+
+/** What each line says, and the face it shows. */
+const HINT_LINE: Record<HintKind, { text: string; face: Face }> = {
+  ducks: { text: 'try a duck?', face: 'duck' },
+  pumpkins: { text: 'try a pumpkin?', face: 'pumpkin' },
+  table: { text: 'try the holiday table?', face: 'nyt-tangerine' },
+}
+
+/** A choice that counts as finding a set's line. */
+function markFound(v: FaceDefault | null) {
+  if (isDuck(v) || v === 'random-ducks' || v === 'random-all') duckHintDone()
+  if (isPumpkin(v) || v === 'random-pumpkins') duckHintDone('pumpkins')
+  if (isTableFace(v) || v === 'random-table') duckHintDone('table')
 }
 
 /** The random choices, each drawn as three of what it picks from. */
@@ -33,6 +46,7 @@ const POOL_ART: Record<FacePool, [Face, Face, Face]> = {
   'random-ducks': ['duck', 'duck-party', 'duck-sleepy'],
   'random-pumpkins': ['pumpkin', 'pumpkin-witch', 'pumpkin-ghost'],
   'random-newyear': ['ny-santa', 'ny-snowman', 'ny-tree'],
+  'random-table': ['nyt-tangerine', 'nyt-champagne', 'nyt-olivier'],
   'random-dobermans': ['dobie-black', 'dobie-cool', 'dobie-fawn'],
   'random-all': ['beanie', 'duck', 'crown'],
 }
@@ -40,19 +54,17 @@ const POOL_ART: Record<FacePool, [Face, Face, Face]> = {
 /**
  * Settings → Appearance: which face a session wears unless you picked one
  * for it — one at random per session (hashed from its id) from the faces,
- * the ducks, the pumpkins, the New Year faces, the dobies, or faces and
- * ducks, or the same for all. The sets and their pools come from FACE_SET,
- * as the face menu's tabs do.
+ * the ducks, the pumpkins (in October, or once chosen), the New Year
+ * faces, the Holiday table, the dobies, or faces and ducks, or the same for
+ * all. The sets and their pools come from FACE_SET, as the face menu's
+ * tabs do, and which sets show from faceSetsShown.
  */
 export function FaceDefaultSetting() {
   const [d, setD] = useFaceDefault()
+  const sets = faceSetsShown(Date.now())
   const tile = (value: FaceDefault, label: string, art: ReactNode) => (
     <button key={value} type="button" role="radio" aria-checked={d === value} title={label} aria-label={label}
-      onClick={() => {
-        setD(value)
-        if (isDuck(value) || value === 'random-ducks' || value === 'random-all') duckHintDone()
-        if (isPumpkin(value) || value === 'random-pumpkins') duckHintDone('pumpkins')
-      }}
+      onClick={() => { setD(value); markFound(value) }}
       className={`grid h-[52px] min-w-[52px] place-items-center rounded-[10px] border px-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${d === value ? 'border-accent bg-panel-2' : 'border-border hover:bg-panel-2'}`}>
       {art}
     </button>
@@ -63,13 +75,13 @@ export function FaceDefaultSetting() {
     <div className="space-y-1.5" data-face-default>
       <p className="text-[13px] text-fg">Claude&rsquo;s face</p>
       <div role="radiogroup" aria-label="Claude's face" className="space-y-1.5">
-        <div className="flex flex-wrap gap-1.5">{FACE_SETS.map((g) => pool(FACE_SET[g].pool))}{pool('random-all')}</div>
-        {FACE_SETS.map((g) => (
+        <div className="flex flex-wrap gap-1.5">{sets.map((g) => pool(FACE_SET[g].pool))}{pool('random-all')}</div>
+        {sets.map((g) => (
           <div key={g} className="flex flex-wrap gap-1.5" {...(g === 'faces' ? {} : { [`data-face-default-${g}`]: '' })}>{FACE_SET[g].faces.map(one)}</div>
         ))}
       </div>
       <p className="text-[12px] text-fg-muted">
-        Each session gets one at random and keeps it everywhere — from the eight faces, unless you pick the ducks, the pumpkins, the New Year faces, the dobies, or faces and ducks; click the portrait in a session to give it another.
+        Each session gets one at random and keeps it everywhere — from the eight faces, unless you pick {sets.includes('pumpkins') ? 'the ducks, the pumpkins' : 'the ducks'}, the New Year faces, the holiday table, the dobies, or faces and ducks; click the portrait in a session to give it another.
       </p>
     </div>
   )
@@ -136,9 +148,9 @@ export function PickableFace({ agent, sessionId, className, children, hint = fal
   const claude = characterFor(agent ?? 'claude') === 'lead'
   const face = useSessionFace(claude ? sessionId : undefined)
   const [open, setOpen] = useState<Group | null>(null)
-  // October offers the pumpkins; the rest of the year, the ducks.
+  // October offers the pumpkins, December 1 to January 14 the Holiday table; the rest of the year, the ducks.
   const kind = hintKindAt(Date.now())
-  const inIt = kind === 'pumpkins' ? isPumpkin(face) : isDuck(face)
+  const inIt = inHintSet(kind, face)
   const [hinted, hideHint] = useDuckHint(claude && hint && !open && !inIt, kind)
   const box = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -175,12 +187,12 @@ export function PickableFace({ agent, sessionId, className, children, hint = fal
   )
 }
 
-/** The small speech line beside the portrait: "try a duck?" (in October "try a pumpkin?") opens that tab, × closes it. */
+/** The small speech line beside the portrait: "try a duck?" (in season "try a pumpkin?" or "try the holiday table?") opens that tab, × closes it. */
 function DuckHint({ kind, onOpen, onClose }: { kind: HintKind; onOpen: () => void; onClose: () => void }) {
   return (
     <div data-duck-hint role="note" className="duck-hint absolute bottom-[3px] left-[calc(100%+9px)] z-10 flex items-center whitespace-nowrap rounded-[8px] border border-border bg-panel text-[11.5px] leading-[18px] text-fg-muted shadow-sm">
       <button type="button" onClick={onOpen} className="rounded-l-[8px] py-[1px] pl-2 pr-1 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]">
-        <span className="flex items-center gap-1">{kind === 'pumpkins' ? 'try a pumpkin?' : 'try a duck?'} <AgentCharacter who="lead" face={kind === 'pumpkins' ? 'pumpkin' : 'duck'} size={18} className="-my-[2px]" /></span>
+        <span className="flex items-center gap-1">{HINT_LINE[kind].text} <AgentCharacter who="lead" face={HINT_LINE[kind].face} size={18} className="-my-[2px]" /></span>
       </button>
       <button type="button" onClick={onClose} aria-label="Not now" title="Not now"
         className="rounded-r-[8px] py-[1px] pl-0.5 pr-1.5 text-fg-faint outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]">×</button>
@@ -192,12 +204,19 @@ export function FacePicker({ sessionId, at, group: initial, onDone }: { sessionI
   const face = useSessionFace(sessionId)
   const own = hasOwnFace(sessionId)
   const [group, setGroup] = useState<Group>(initial ?? groupOf(face))
+  // The tabs, in order, as they stand when the menu opens (the pumpkins only
+  // in October or once chosen); arrow keys go round them, Home and End jump
+  // to the ends.
+  const [groups] = useState<readonly Group[]>(() => {
+    const shown = faceSetsShown(Date.now())
+    const g = initial ?? groupOf(face)
+    return shown.includes(g) ? shown : FACE_SETS.filter((s) => shown.includes(s) || s === g)
+  })
   const menu = useRef<HTMLDivElement>(null)
   const show = (g: Group) => { setGroup(g); const k = hintOf(g); if (k) duckHintDone(k) }
   const pick = (f: Face | null) => {
     setSessionFace(sessionId, f)
-    if (isDuck(f)) duckHintDone()
-    if (isPumpkin(f)) duckHintDone('pumpkins')
+    markFound(f)
     onDone()
   }
   // Opening puts focus on the face worn, or the first of the tab shown.
@@ -211,8 +230,8 @@ export function FacePicker({ sessionId, at, group: initial, onDone }: { sessionI
     const tab = (e.target as HTMLElement).getAttribute?.('role') === 'tab'
     if (tab && (e.code === 'ArrowRight' || e.code === 'ArrowLeft' || e.code === 'Home' || e.code === 'End')) {
       e.preventDefault()
-      const next = e.code === 'Home' ? GROUPS[0]! : e.code === 'End' ? GROUPS[GROUPS.length - 1]!
-        : GROUPS[(GROUPS.indexOf(group) + (e.code === 'ArrowRight' ? 1 : GROUPS.length - 1)) % GROUPS.length]!
+      const next = e.code === 'Home' ? groups[0]! : e.code === 'End' ? groups[groups.length - 1]!
+        : groups[(groups.indexOf(group) + (e.code === 'ArrowRight' ? 1 : groups.length - 1)) % groups.length]!
       show(next)
       menu.current?.querySelector<HTMLButtonElement>(`[role="tab"][data-group="${next}"]`)?.focus()
       return
@@ -239,8 +258,8 @@ export function FacePicker({ sessionId, at, group: initial, onDone }: { sessionI
     <div ref={menu} role="menu" aria-label="This session's face" data-face-picker data-group={group} onKeyDown={onKey}
       style={at ? { top: at.top, left: at.left } : undefined}
       className="fixed z-50 w-[320px] rounded-[10px] border border-border-strong bg-panel p-2 shadow-lg">
-      <div role="tablist" aria-label="Kind" className="mb-1.5 grid grid-cols-5 gap-[2px] rounded-[8px] bg-panel-2 p-[3px]">
-        {GROUPS.map((g) => (
+      <div role="tablist" aria-label="Kind" className="mb-1.5 grid gap-[2px] rounded-[8px] bg-panel-2 p-[3px]" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }}>
+        {groups.map((g) => (
           <button key={g} type="button" role="tab" data-group={g} aria-selected={group === g} tabIndex={group === g ? 0 : -1}
             aria-label={FACE_SET[g].name} title={FACE_SET[g].name} onClick={() => show(g)} className={tabClass(g)}>
             <AgentCharacter who="lead" face={FACE_SET[g].emblem} size={32} className={group === g ? '' : 'opacity-55 group-hover:opacity-100'} />
