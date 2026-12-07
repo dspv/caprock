@@ -12,6 +12,7 @@ import {
   namingLeaf,
   parseWorkspace,
   pipelineInStore,
+  RECENT_TABS,
   stepStrip,
   stripStops,
   tabsOf,
@@ -186,16 +187,94 @@ describe('workspace tabs', () => {
     expect(workspaceReducer(after, { type: 'close-project', projectId: 'p1' })).toBe(after)
   })
 
-  it('closing the tab in front hands the front to its right neighbour, else its left', () => {
-    let ws = run(open('a'), open('b'), open('c'))
-    const [a, b] = tabsOf(ws, 'p1')
-    ws = workspaceReducer(ws, { type: 'activate', tabId: b!.id })
+  // Owner, 2026-12-07: closing the tab in front goes back to the tab you were on.
+  it('closing the tab in front goes back to the tab in front before it, not to its neighbour', () => {
+    let ws = run(open('a'), open('b'), open('c'), open('d'))
+    const [a, b, c, d] = tabsOf(ws, 'p1')
+    ws = workspaceReducer(ws, { type: 'activate', tabId: a!.id })
+    ws = workspaceReducer(ws, { type: 'activate', tabId: c!.id })
+    ws = workspaceReducer(ws, { type: 'close', tabId: c!.id })
+    expect(activeTab(ws)!.id).toBe(a!.id)
+    // Then the one before that, skipping tabs already closed.
+    ws = workspaceReducer(ws, { type: 'close', tabId: a!.id })
+    expect(activeTab(ws)!.id).toBe(d!.id)
+    ws = workspaceReducer(ws, { type: 'close', tabId: d!.id })
+    expect(activeTab(ws)!.id).toBe(b!.id)
+    ws = workspaceReducer(ws, { type: 'close', tabId: b!.id })
+    expect(activeTab(ws)).toBeUndefined()
+    expect(ws.recent ?? []).toEqual([])
+  })
+
+  it('goes back across projects, and the project in front follows', () => {
+    let ws = run(open('a', 'p1'), open('b', 'p2'), open('c', 'p1'))
+    ws = workspaceReducer(ws, { type: 'activate', tabId: ws.tabs[1]!.id })
+    ws = workspaceReducer(ws, { type: 'activate', tabId: ws.tabs[0]!.id })
+    ws = workspaceReducer(ws, { type: 'close', tabId: ws.tabs[0]!.id })
+    expect([activeTab(ws)!.title, ws.activeProject]).toEqual(['b', 'p2'])
+  })
+
+  it('with no tab remembered, closing the tab in front hands the front to its right neighbour, else its left', () => {
+    // A workspace stored before the history existed.
+    const stored = run(open('a'), open('b'), open('c'))
+    const [a, b] = stored.tabs
+    let ws: Workspace = { ...stored, activeByProject: { p1: b!.id } }
+    delete ws.recent
     ws = workspaceReducer(ws, { type: 'close', tabId: b!.id })
     expect(activeTab(ws)!.title).toBe('c')
+    ws = { ...ws }
+    delete ws.recent
     ws = workspaceReducer(ws, { type: 'close', tabId: activeTab(ws)!.id })
     expect(activeTab(ws)!.id).toBe(a!.id)
-    ws = workspaceReducer(ws, { type: 'close', tabId: a!.id })
-    expect(activeTab(ws)).toBeUndefined()
+  })
+
+  it('keeps the history short and free of closed tabs', () => {
+    let ws = EMPTY_WORKSPACE
+    for (let i = 0; i < 30; i++) ws = workspaceReducer(ws, open(`s${i}`))
+    expect(ws.recent).toHaveLength(RECENT_TABS)
+    expect(ws.recent![0]).toBe(activeTab(ws)!.id)
+    ws = workspaceReducer(ws, { type: 'close-project', projectId: 'p1' })
+    expect(ws.recent ?? []).toEqual([])
+    // An action that changes nothing keeps the same object.
+    const one = run(open('a'))
+    expect(workspaceReducer(one, { type: 'retitle', sessionId: 'a', title: 'a' })).toBe(one)
+  })
+
+  // Owner, 2026-12-07: ⌘T and New agent open beside the tab in front.
+  it('opens the user\'s new tab right after the tab in front, never among the pages', () => {
+    const titles = (w: Workspace) => w.tabs.map((t) => t.title)
+    let ws = run(open('a'), open('b'), open('c'))
+    ws = workspaceReducer(ws, { type: 'activate', tabId: ws.tabs[0]!.id })
+    ws = workspaceReducer(ws, { type: 'open', target: { kind: 'shell', sessionId: 'sh' }, projectId: 'p1', title: 'sh', next: true })
+    expect(titles(ws)).toEqual(['a', 'sh', 'b', 'c'])
+    expect(activeTab(ws)!.title).toBe('sh')
+    // Again: after the new one, now in front.
+    ws = workspaceReducer(ws, { type: 'open', target: { kind: 'session', sessionId: 'ag' }, projectId: 'p2', title: 'ag', next: true })
+    expect(titles(ws)).toEqual(['a', 'sh', 'ag', 'b', 'c'])
+    // A tab opened for the user, not by him, still goes last.
+    ws = workspaceReducer(ws, open('run'))
+    expect(titles(ws)).toEqual(['a', 'sh', 'ag', 'b', 'c', 'run'])
+    // A page in front: last before the pages, as without `next`.
+    ws = workspaceReducer(ws, { type: 'open', target: { kind: 'page', sessionId: 'page:1', url: 'https://example.com' }, projectId: 'p1', title: 'page' })
+    ws = workspaceReducer(ws, { type: 'open', target: { kind: 'shell', sessionId: 'sh2' }, projectId: 'p1', title: 'sh2', next: true })
+    expect(titles(ws)).toEqual(['a', 'sh', 'ag', 'b', 'c', 'run', 'sh2', 'page'])
+    // Nothing in front (a project's page): last, too.
+    ws = workspaceReducer(ws, { type: 'project', projectId: 'p1', view: true })
+    ws = workspaceReducer(ws, { type: 'open', target: { kind: 'shell', sessionId: 'sh3' }, projectId: 'p1', title: 'sh3', next: true })
+    expect(titles(ws)).toEqual(['a', 'sh', 'ag', 'b', 'c', 'run', 'sh2', 'sh3', 'page'])
+  })
+
+  it('restores the history, and loads a stored workspace without one', () => {
+    let ws = run(open('a'), open('b'))
+    ws = workspaceReducer(ws, { type: 'activate', tabId: ws.tabs[0]!.id })
+    const back = parseWorkspace(JSON.stringify(ws))
+    expect(back.recent).toEqual(ws.recent)
+    const raw = JSON.parse(JSON.stringify(ws)) as Workspace
+    delete raw.recent
+    const old = parseWorkspace(JSON.stringify(raw))
+    expect(old.tabs).toHaveLength(2)
+    expect(old.recent).toBeUndefined()
+    const bad = parseWorkspace(JSON.stringify({ ...raw, recent: ['gone', 7, ws.tabs[1]!.id, ws.tabs[1]!.id] }))
+    expect(bad.recent).toEqual([ws.tabs[1]!.id])
   })
 
   it('⌘1–8 pick by position and ⌘9 is always the last tab', () => {

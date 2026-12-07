@@ -559,7 +559,11 @@ export function TabStrip(props: TabStripProps) {
               }`}
             >
               {file !== undefined && <FileIcon size={13} className="text-fg-faint" />}
-              {alert && <span data-tab-alert={alert} aria-hidden className={`mx-0.5 inline-block h-[8px] w-[8px] shrink-0 rounded-full ${ALERT_DOT[alert]}`} />}
+              {/* A shell's tab says so at a glance: >_ before its name, as
+                * faint as a file's icon (owner, 2026-12-07). An agent's tab
+                * has none. */}
+              {file === undefined && isShell && <span data-tab-shell-icon aria-hidden className="flex shrink-0"><TerminalIcon size={13} className="text-fg-faint" /></span>}
+              {alert &&<span data-tab-alert={alert} aria-hidden className={`mx-0.5 inline-block h-[8px] w-[8px] shrink-0 rounded-full ${ALERT_DOT[alert]}`} />}
               {renaming === t.id && rename
                 ? <RenameField of={rename} onDone={() => setRenaming(null)} />
                 : <span data-row-title className={`flex-1 truncate ${active ? 'min-w-[16ch]' : 'min-w-[4ch]'}`}>{title}</span>}

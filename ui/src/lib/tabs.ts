@@ -109,8 +109,18 @@ export interface Tab {
 
 export interface Workspace {
   version: 1
-  /** Every open tab of every project, in strip order: the order opened (a new tab goes last), changed only by a drag or a close. Kept across restarts. */
+  /**
+   * Every open tab of every project, in strip order: the order opened (a new
+   * tab goes last, or right after the tab in front when the user asked for it
+   * — ⌘T, New agent), changed only by a drag or a close. Kept across restarts.
+   */
   tabs: Tab[]
+  /**
+   * The tabs that were in front, most recent first, at most RECENT_TABS:
+   * what closing the tab in front goes back to. Absent in a workspace stored
+   * before it existed, which reads as empty.
+   */
+  recent?: string[]
   /** The tab last in front, per project: what picking the project shows. */
   activeByProject: Record<string, string>
   /** The project in front; its remembered tab is the one shown. */
@@ -134,7 +144,17 @@ export interface Workspace {
 }
 
 export type WorkspaceAction =
-  | { type: 'open'; target: TabTarget; projectId: string; title: string; /** Where in the strip, as an index into `tabs` (a reopened tab goes back where it was); last when absent. */ at?: number }
+  | {
+    type: 'open'; target: TabTarget; projectId: string; title: string
+    /** Where in the strip, as an index into `tabs` (a reopened tab goes back where it was); last when absent. */
+    at?: number
+    /**
+     * Right after the tab in front, as the strip stands when the tab opens:
+     * what the user's own ⌘T and New agent ask for. Last, as without it,
+     * when nothing is in front or a page is.
+     */
+    next?: boolean
+  }
   | { type: 'close'; tabId: string }
   /** Every tab of a project, splits included; the sessions and shells in them keep running. */
   | { type: 'close-project'; projectId: string }
@@ -176,6 +196,9 @@ export type WorkspaceAction =
 
 /** Panes in one tab, at most: past four a terminal is too small to read. */
 export const MAX_PANES = 4
+
+/** Tabs remembered as having been in front: enough to close back through a long day's work. */
+export const RECENT_TABS = 20
 
 export const EMPTY_WORKSPACE: Workspace = { version: 1, tabs: [], activeByProject: {}, activeProject: '' }
 
@@ -350,7 +373,41 @@ function withActive(ws: Workspace, projectId: string, tabId: string | undefined)
   return { ...ws, activeByProject }
 }
 
+/** The first of `ids` among `tabs`: the most recent tab still open. */
+function mostRecent(ids: readonly string[] | undefined, tabs: readonly Tab[]): Tab | undefined {
+  for (const id of ids ?? []) {
+    const t = tabs.find((x) => x.id === id)
+    if (t) return t
+  }
+  return undefined
+}
+
+/**
+ * Keeps `recent` true to what came to the front: the tab now in front first,
+ * the one it replaced next (a workspace stored before `recent` existed starts
+ * with it), closed tabs dropped. Unchanged state stays the same object.
+ */
+function remembered(before: Workspace, after: Workspace): Workspace {
+  if (after === before) return before
+  const was = activeTab(before)?.id
+  const now = activeTab(after)?.id
+  const open = new Set(after.tabs.map((t) => t.id))
+  let recent = (after.recent ?? []).filter((id) => open.has(id))
+  if (now && now !== was) {
+    const head = was && open.has(was) ? [now, was] : [now]
+    recent = [...head, ...recent.filter((id) => !head.includes(id))]
+  }
+  recent = recent.slice(0, RECENT_TABS)
+  const old = after.recent ?? []
+  if (recent.length === old.length && recent.every((id, i) => id === old[i])) return after
+  return { ...after, recent }
+}
+
 export function workspaceReducer(ws: Workspace, a: WorkspaceAction): Workspace {
+  return remembered(ws, reduce(ws, a))
+}
+
+function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
   switch (a.type) {
     case 'open': {
       const existing = findTabBySession(ws, a.target.sessionId)
@@ -358,10 +415,14 @@ export function workspaceReducer(ws: Workspace, a: WorkspaceAction): Workspace {
       const pane: PaneLeaf = { type: 'pane', id: newId('pane'), target: a.target }
       const tab: Tab = { id: newId('tab'), projectId: a.projectId, root: pane, focusedPaneId: pane.id, title: a.title }
       // A page goes last; anything else goes last before the pages — or,
-      // reopened, back where it was, still before the pages.
+      // reopened, back where it was, still before the pages; or, asked for by
+      // the user (⌘T, New agent), right after the tab in front, unless that
+      // is a page.
       const pages = a.target.kind === 'page' ? -1 : ws.tabs.findIndex(isPageTab)
       const end = pages < 0 ? ws.tabs.length : pages
-      const at = a.at === undefined || a.target.kind === 'page' ? end : Math.max(0, Math.min(a.at, end))
+      const front = a.next ? activeTab(ws) : undefined
+      const want = front && !isPageTab(front) ? ws.tabs.indexOf(front) + 1 : a.at
+      const at = want === undefined || a.target.kind === 'page' ? end : Math.max(0, Math.min(want, end))
       const tabs = [...ws.tabs.slice(0, at), tab, ...ws.tabs.slice(at)]
       return { ...withActive({ ...ws, tabs }, a.projectId, tab.id), activeProject: a.projectId }
     }
@@ -369,23 +430,24 @@ export function workspaceReducer(ws: Workspace, a: WorkspaceAction): Workspace {
       const tab = ws.tabs.find((t) => t.id === a.tabId)
       if (!tab) return ws
       const tabs = ws.tabs.filter((t) => t.id !== tab.id)
-      // The neighbour to the right takes the front, else the one to the left —
-      // what every tabbed app does, so the hand already knows where it lands.
-      // In the one strip that neighbour may be another project's tab, and the
-      // project in front follows it.
+      // The tab that was in front before this one takes the front again — the
+      // way back to where the user just was (owner, 2026-12-07). With none
+      // remembered, the neighbour to the right, else the one to the left. In
+      // the one strip that tab may be another project's, and the project in
+      // front follows it.
       if (activeTab(ws)?.id === tab.id) {
         const at = ws.tabs.findIndex((t) => t.id === tab.id)
-        const next = tabs[Math.min(at, tabs.length - 1)]
+        const next = mostRecent(ws.recent, tabs) ?? tabs[Math.min(at, tabs.length - 1)]
         const left = withActive({ ...ws, tabs }, tab.projectId, undefined)
         return next ? { ...withActive(left, next.projectId, next.id), activeProject: next.projectId } : left
       }
       if (ws.activeByProject[tab.projectId] !== tab.id) return { ...ws, tabs }
       // A tab remembered for a project not in front: the project remembers
-      // its nearest sibling instead.
+      // its most recent other tab instead, else its nearest sibling.
       const siblings = tabsOf(ws, tab.projectId)
       const at = siblings.findIndex((t) => t.id === tab.id)
       const rest = siblings.filter((t) => t.id !== tab.id)
-      return withActive({ ...ws, tabs }, tab.projectId, rest[Math.min(at, rest.length - 1)]?.id)
+      return withActive({ ...ws, tabs }, tab.projectId, (mostRecent(ws.recent, rest) ?? rest[Math.min(at, rest.length - 1)])?.id)
     }
     case 'close-project': {
       if (!ws.tabs.some((t) => t.projectId === a.projectId)) return ws
@@ -564,7 +626,9 @@ export function workspaceReducer(ws: Workspace, a: WorkspaceAction): Workspace {
       if (at < 0) return ws
       const root = removePane(tab.root, a.paneId)
       if (!root) return workspaceReducer(ws, { type: 'close', tabId: tab.id })
-      // The focus goes where the closed pane's neighbour is, as with tabs.
+      // The focus goes where the closed pane's neighbour is: panes keep no
+      // history, as tabs do (`recent`). The last pane closes the tab, which
+      // goes back to the tab in front before it.
       const rest = leaves(root)
       const focusedPaneId = tab.focusedPaneId === a.paneId ? rest[Math.min(at, rest.length - 1)]!.id : tab.focusedPaneId
       return replaceTab(ws, { ...tab, root, focusedPaneId })
@@ -695,6 +759,11 @@ export function parseWorkspace(raw: string | null): Workspace {
     if (v.dashboard === true) ws.dashboard = true
     if (v.mail === true) ws.mail = true
     if (v.pipeline === true || hadPipeline) ws.pipeline = true
+    // Absent before 2026-12-07: no history, and closing falls back to the neighbour.
+    if (Array.isArray(v.recent)) {
+      const recent = [...new Set(v.recent.filter((id): id is string => typeof id === 'string' && ids.has(id)))].slice(0, RECENT_TABS)
+      if (recent.length > 0) ws.recent = recent
+    }
     return ws
   } catch {
     return EMPTY_WORKSPACE

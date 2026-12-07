@@ -171,8 +171,10 @@ One window, three regions:
   once, sometimes 2. I just want to switch between them with key combos"):
   ⌘1–⌘9 (Ctrl+Shift+1–9 off macOS) is the strip's Nth tab, ⌘9 the last,
   and the strip is in the order the tabs were opened — a new tab goes last
-  with the next number; only a close or a drag changes the numbers; a
-  restart keeps them. Every tab shows its digit, the one in front too,
+  with the next number, except the user's own ⌘T and ⇧⌘N, which open right
+  after the tab in front (2026-12-07); otherwise only a close or a drag
+  changes the numbers; a restart keeps them. Closing the tab in front goes
+  back to the tab in front before it ([04-ui.md](04-ui.md)). Every tab shows its digit, the one in front too,
   after its session's name and its project's dot and short name, and its
   sidebar row shows the same digit. The sidebar is **Flat** ("Tabs") —
   the tabbed sessions in the strip's order, then the ones running with no
