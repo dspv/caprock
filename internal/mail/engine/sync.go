@@ -498,6 +498,9 @@ func (w *worker) storeHeaders(ctx context.Context, a store.Account, f store.Fold
 		}
 		switch f.Role {
 		case "sent":
+			if w.e.hushed(m.MessageID) {
+				break // a mail Caprock wrote for the user, e.g. an unsubscribe
+			}
 			for _, t := range append(m.To, m.Cc...) {
 				_ = w.e.st.NoteContact(ctx, t, 5, m.Date)
 			}

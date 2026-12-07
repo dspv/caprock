@@ -32,6 +32,39 @@ type Engine struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
+	// quiet holds the Message-IDs of mail Caprock wrote for the user and
+	// sent with noContact (an unsubscribe). Its copy in Sent comes back
+	// through sync, which notes every sent recipient as a contact; a
+	// Message-ID here is passed over once and forgotten. Guarded by mu.
+	quiet map[string]bool
+}
+
+// hush marks a sent mail's Message-ID so its Sent copy makes no contact.
+func (e *Engine) hush(id string) {
+	if id == "" {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.quiet == nil {
+		e.quiet = map[string]bool{}
+	}
+	e.quiet[id] = true
+}
+
+// hushed reports whether a Sent copy's Message-ID was marked by hush, and
+// forgets it: the copy is synced once.
+func (e *Engine) hushed(id string) bool {
+	if id == "" {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.quiet[id] {
+		return false
+	}
+	delete(e.quiet, id)
+	return true
 }
 
 // New creates an engine. notify is called after anything changes locally.

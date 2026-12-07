@@ -195,6 +195,9 @@ func TestUnsubscribeFlow(t *testing.T) {
 	if !strings.Contains(sent, "Subject: unsubscribe") || !strings.Contains(sent, "please remove") {
 		t.Fatalf("subject and body: %s", sent)
 	}
+	// Its copy in Sent comes back through sync, which notes sent recipients
+	// as contacts: wait for it, so the check below sees the copy every time.
+	h.waitFor("sent copy", func() bool { return len(h.list("sent")) == 1 })
 	if cs, _ := h.st.SuggestContacts(ctx, "leave", 8); len(cs) != 0 {
 		t.Fatalf("unsubscribe address became a contact: %+v", cs)
 	}
