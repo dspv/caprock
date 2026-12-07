@@ -713,13 +713,15 @@ CURSOR_FAMILY_ID = {
     "grok-4.5": "cursor-grok-4.5",
     "muse-wonder": "cursor-muse-wonder",
     "muse-wonder-1.0": "cursor-muse-wonder",
+    "muse-spark-1.3": "cursor-muse-spark-1.3",
     "gemini-3.1-pro": "gemini-3.1-pro-preview",
     "sonnet-4": "claude-sonnet-4",
 }
 
 # Page names whose row carries Cursor's own figure, under cursor-: Cursor's
-# models (Composer, Grok) and Muse Wonder, which no vendor page of Meta's
-# prices for this table (pricing.json, 2026-11-17.3 note).
+# models (Composer, Grok) and Meta's Muse models, which no vendor page of
+# Meta's prices for this table (pricing.json, 2026-11-17.3 and 2026-12-08.1
+# notes).
 CURSOR_PRICED = ("composer", "grok", "muse")
 
 

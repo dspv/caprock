@@ -4,6 +4,7 @@
 
 | **Model** | **Input** \$ / M tokens | **Output** \$ / M tokens | **Prompt caching Read** \$ / M tokens |
 | :- | :-: | :-: | :-: |
+| **MiniMax-M4** | \$0.80 | \$3.10 | \$0.05 |
 | **MiniMax-M3.1-Flash** | \$0.15 | \$0.60 | \$0.015 |
 
 > [tab] Standard

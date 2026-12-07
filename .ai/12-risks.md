@@ -461,12 +461,16 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   readings (272,001 to 278,528 tokens for OpenAI) may be priced at the wrong
   tier. Decided by: a vendor's documentation stating the number, or a bill
   for a request in that band.
-- `OQ-28` — **What GPT-5.6 Sol costs after 2026-11-30.** OpenAI's pricing
-  page (read 2026-11-17) says "GPT-5.6 Sol's promotional pricing is
-  available until November 30, 2026" and gives no price after it. The
-  `gpt-5.6-sol` row keeps $4/$20 with no `until`. Decided by: the page read
-  on or after 2026-12-01; the new price goes in as a row from 2026-12-01,
-  with the current one given `until: "2026-11-30"`.
+- ~~`OQ-28` — What GPT-5.6 Sol costs after 2026-11-30.~~ Decided
+  2026-12-08 (table `2026-12-08.1`). OpenAI's pricing page (read
+  2026-11-17) said "GPT-5.6 Sol's promotional pricing is available until
+  November 30, 2026" and gave no price after it. Read again on 2026-12-08,
+  <https://developers.openai.com/api/docs/pricing.md> lists $5.00 input,
+  $0.50 cached input, $6.25 30-minute cache write and $30.00 output per 1M
+  (over 272K input tokens $10.00, $1.00, $12.50 and $45.00), the footnote is
+  gone, and the model page agrees. The $4/$20 row now has
+  `until: "2026-11-30"` and the new price is the row from 2026-12-01; turns
+  from 2026-12-01 the table had priced at the promotion are corrected.
 - `OQ-29` — **What `deepseek-chat` costs now.** It is the default model of
   Caprock Mail's AI on the `deepseek` provider (`internal/mail/ai`), and it
   has no row, so those calls are unpriced. DeepSeek's change log

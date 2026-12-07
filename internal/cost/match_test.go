@@ -219,11 +219,59 @@ func TestDatedChangesInTheTable(t *testing.T) {
 		{"gemini-2.5-pro", day(2026, 11, 30), 1.25, 10},
 		{"gemini-2.5-pro", day(2026, 12, 1), 0.75, 3.75}, // routed to 3.8 Flash
 		{"gemini-2.5-pro", day(2027, 1, 1), 1.5, 7.5},
+		// GPT-5.6 Sol's promotion ended on 2026-11-30 (2026-12-08.1, OQ-28).
+		{"gpt-5.6-sol", day(2026, 11, 30), 4, 20},
+		{"gpt-5.6-sol", day(2026, 12, 1), 5, 30},
 	} {
 		row, ok := tb.LookupAt(tc.model, tc.at)
 		if !ok || row.Input != tc.input || row.Output != tc.output {
 			t.Errorf("%s on %s: $%v/$%v (ok %v), want $%v/$%v", tc.model, tc.at.Format("2006-01-02"), row.Input, row.Output, ok, tc.input, tc.output)
 		}
+	}
+}
+
+// GPT-5.6 Sol's promotional $4/$20 ran through 2026-11-30 (UTC, inclusive);
+// OpenAI's page lists $5/$30 since, and over 272K input tokens $10/$45 in
+// place of $8/$30 (2026-12-08.1). A turn is priced at its own time, so the
+// last second of November keeps the promotion and the first of December does
+// not, at both prompt sizes, and a lookup with no timestamp reads the clock.
+func TestGPT56SolPromotionEndsOn30November(t *testing.T) {
+	tb, err := Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := time.Date(2026, 11, 30, 23, 59, 59, 0, time.UTC)
+	first := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	short := event.TokenDelta{In: 10_000, CacheRead: 100_000, CacheWrite: 1_000, Out: 2_000}
+	long := event.TokenDelta{In: 10_000, CacheRead: 300_000, CacheWrite: 1_000, Out: 2_000}
+	for _, tc := range []struct {
+		name string
+		d    event.TokenDelta
+		at   time.Time
+		want float64
+	}{
+		{"short, last promotional second", short, last, (10_000*4 + 100_000*0.40 + 1_000*5 + 2_000*20) / mtok},
+		{"short, first December second", short, first, (10_000*5 + 100_000*0.50 + 1_000*6.25 + 2_000*30) / mtok},
+		{"long, last promotional second", long, last, (10_000*8 + 300_000*0.80 + 1_000*10 + 2_000*30) / mtok},
+		{"long, first December second", long, first, (10_000*10 + 300_000*1.00 + 1_000*12.50 + 2_000*45) / mtok},
+	} {
+		got, ok := tb.PriceAt("gpt-5.6-sol", tc.d, tc.at)
+		if !ok || math.Abs(got-tc.want) > 1e-9 {
+			t.Errorf("%s: $%.6f (ok %v), want $%.6f", tc.name, got, ok, tc.want)
+		}
+	}
+	withNow(t, time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC))
+	if row, _ := tb.Lookup("gpt-5.6-sol"); row.Input != 5 || row.Output != 30 {
+		t.Errorf("on 2026-12-08 the price is $5/$30, got $%v/$%v", row.Input, row.Output)
+	}
+	var found bool
+	for _, c := range tb.Corrections {
+		if c.Model == "gpt-5.6-sol" && c.From == "2026-12-01" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("2026-12-08.1 lists no correction for gpt-5.6-sol from 2026-12-01")
 	}
 }
 
@@ -284,6 +332,8 @@ func TestTiersInTheTable(t *testing.T) {
 		{"kimi-k3[1m]", event.TokenDelta{In: 1_000, CacheWrite: 1_000, CacheRead: 1_000, Out: 1_000}, (1_000*3 + 1_000*3 + 1_000*0.30 + 1_000*15) / mtok},
 		// Gemini 4 Neon (2026-11-29.2): $3 input, $0.15 cache read, $15 output at every prompt size.
 		{"gemini-4-neon", event.TokenDelta{In: 300_000, CacheRead: 100_000, Out: 2_000}, (300_000*3 + 100_000*0.15 + 2_000*15) / mtok},
+		// MiniMax M4 (2026-12-08.1): $0.80 input, $0.05 cache read, $3.10 output, no tier.
+		{"minimax-m4", event.TokenDelta{In: 600_000, CacheRead: 100_000, Out: 2_000}, (600_000*0.80 + 100_000*0.05 + 2_000*3.10) / mtok},
 	} {
 		got, ok := tb.PriceAt(tc.model, tc.d, at)
 		if !ok || math.Abs(got-tc.want) > 1e-9 {
