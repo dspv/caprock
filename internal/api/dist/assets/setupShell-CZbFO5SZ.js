@@ -1,0 +1,1 @@
+import{In as e}from"./index-CIS6C8WZ.js";var t=e(),n=(0,t.createContext)(null);function r(){return(0,t.useContext)(n)}export{r as n,n as t};
