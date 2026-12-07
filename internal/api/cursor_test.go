@@ -28,6 +28,7 @@ func TestCursorNamesMapToPricedRows(t *testing.T) {
 		"grok-4.5-fast":      "cursor-grok-4.5",
 		"muse-wonder":        "cursor-muse-wonder",
 		"muse-wonder-1.0":    "cursor-muse-wonder",
+		"muse-spark-1.3":     "cursor-muse-spark-1.3",
 		"gemini-3.1-pro":     "gemini-3.1-pro-preview",
 		"sonnet-4":           "claude-sonnet-4",
 		"sonnet-4-thinking":  "claude-sonnet-4",

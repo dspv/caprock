@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "2026-12-04.1",
+  "version": "2026-12-08.1",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "fetched_at": "2026-11-28",
+  "fetched_at": "2026-12-08",
   "currency": "USD",
   "unit": "per_million_tokens",
   "notes": [
+    "2026-12-08.1 acts on the pricing-watch issue (#957) of 2026-12-07. gpt-5.6-sol: https://developers.openai.com/api/docs/pricing.md, read 2026-12-08, standard tier, lists $5.00 input, $0.50 cached input, $6.25 30-minute cache write ($12.50 12-hour), $30.00 output per 1M, and over 272K input tokens $10.00/$1.00/$12.50 ($25.00 12-hour)/$45.00; the model page https://developers.openai.com/api/docs/models/gpt-5.6-sol.md (same date) gives the same $5/$0.5/$6.25/$30 and \"Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request\". The page's footnote of 2026-11-17, \"GPT-5.6 Sol's promotional pricing is available until November 30, 2026\", is gone, and the API changelog (https://developers.openai.com/api/docs/changelog.md, same date) has no later entry for the price; its entry of Aug 21 introduced the $4/$20 promotion. So the $4/$20 row (with its $8/$0.80/$10/$30 tier) now ends with `until` 2026-11-30, the last day the page named, and the new price is the row from 2026-12-01, as OQ-28 in .ai/12-risks.md set out; OQ-28 is closed. cache_write_1h carries the 30-minute rate as on the other gpt-5.6 and gpt-6 rows. Turns up to 2026-11-30 keep the promotional price. Turns from 2026-12-01 that this table priced at $4/$20 were priced at a rate that no longer applied, so they are a correction from 2026-12-01 (the existing all-turns gpt-5.6-sol correction for the long-context tier reprices them the same way, at the row in force at each turn's own time). minimax-m4 read from https://platform.minimax.io/docs/guides/pricing-paygo.md on 2026-12-08: $0.80 input, $0.05 cache read, $3.10 output per 1M, one price with no prompt-size tier; no cache write and no context window are stated, so the write columns equal input as on the other MiniMax rows and context_window is 0. The same page now lists MiniMax-M3 under \"Legacy Models\", at the figures the minimax-m3 row has. cursor-muse-spark-1.3 read from https://cursor.com/docs/models on 2026-12-08: Muse Spark 1.3 (Meta, Cursor's model id muse-spark-1.3) $1.25 input, $0.15 cache read, $4.25 output per 1M, cache write \"-\" (\"Cached input is billed at $0.15 per million tokens with no separate cache-write charge\"), so both write columns are 0; it is listed under \"Older models\" (\"no longer appear in the model list ... A model you can still pick bills at these rates\"). Like Muse Wonder it is Cursor's figure at the model's API list price, named as such and not read from Meta, so it sits under cursor-, and internal/api cursorFamilyIDs maps muse-spark-1.3 to it. Context window not stated (\"Up to 1M tokens in Max Mode\" is Max Mode's limit, not the model's window), so 0. Neither new row has a correction: their ids matched no row, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); a Cursor chat is never priced from the table (ADR-095).",
     "2026-12-04.1 changes no price and adds no row: it changes how an id is matched, for Claude Code on OpenRouter (ADR-124). Claude Code on OpenRouter records Claude in OpenRouter's spelling, the vendor ahead and the version dotted (anthropic/claude-haiku-5.5 for a session started on claude-haiku-5-5; measured 2026-12-04 with Claude Code 2.1.336), and OpenRouter's model list (https://openrouter.ai/api/v1/models, read 2026-12-04) spells every Claude id that way. Under Anthropic's vendor prefix a dot between two digits of a claude- id now reads as Anthropic's hyphen (internal/cost claudeDots), so those turns are priced by the Claude rows; the same list gives every Claude id the input and output price its row here has (cache prices were not compared). OpenRouter's :batch variant is no longer matched by the model it names: the same list prices it at half (anthropic/claude-haiku-5.5:batch $0.05/$0.25 against $0.10/$0.50), so it is left unpriced rather than doubled. A model through OpenRouter that has no row (deepseek/deepseek-v4.1-flash, for one) stays unpriced: OpenRouter's own figure for a turn is not in the transcript Claude Code writes. No correction: the dotted ids matched no row before, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); no :batch turn has been seen.",
     "2026-11-29.2 adds gemini-4-neon, read from https://aistudio.google.com/docs/pricing (as the other Gemini 4 rows were) and its model page https://aistudio.google.com/docs/models/gemini-4-neon.md on 2026-11-28, Standard paid tier: $3.00 input, $0.15 cache read, $15.00 output per 1M (output includes thinking tokens), implicit caching only, so cache writes are 0 as on the other Gemini rows; one price at every prompt length and no dated change; 1,048,576-token context window. No correction: the id matched no row, so its turns were unpriced, not mispriced. The same pricing-watch issue (#957) listed four more ids that get no row. gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare, gpt-6-astra-healthcare and gpt-6.1-sol-healthcare are OpenAI's \"Healthcare model configurations\" (https://developers.openai.com/api/docs/pricing, read 2026-11-28, at the same figures as the base models with the footnote \"promotional pricing is available at least through December 31, 2026\"); Codex's catalog (https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json, same date) does not list them, so, like gpt-6.2-astra-law, they are on the watch's ignore list. genie-4 is Google's \"real-time interactive world generation model\" that streams video through the Interactions API ($1.50 input, $9.00 text output, $17.50 video with audio, same page and date); no agent Caprock watches runs it, so it is ignored with the other video and image models.",
     "2026-11-29.1 changes no price: it adds the top-level schema field, the table's format version (1), so a program that reads this file (it is a published contract, docs/building-on-caprock.md, ADR-116) can tell a format it does not know from a price it does not know. No correction.",
@@ -44,7 +45,7 @@
     "Kimi rows read on 2026-11-17 from https://platform.kimi.ai/docs/pricing/chat (the table is rendered in the browser; the figures are in the page source) and https://platform.kimi.ai/docs/guide/context-caching.md: kimi-k3 $3.00 input, $3.00 5m write, $6.00 1h write, $0.30 cache read, $15.00 output; kimi-k3.1-pro $2.00/$2.00/$4.00/$0.20/$10.00; kimi-k3.1-pro-highspeed $4.00/$4.00/$8.00/$0.20/$20.00, all 1,048,576 context with \"no tiering by context length\". K2 series (262,144 context): kimi-k2.7-code $0.95 input, $0.19 cache read, $4.00 output; kimi-k2.7-code-highspeed $1.90/$0.38/$8.00; kimi-k2.6 $0.95/$0.16/$4.00; the page lists no cache write for K2, so the write columns equal input as on the DeepSeek and MiniMax rows. K2 closed to new users on 2026-10-31 and is planned for retirement by the end of December 2026. Caprock launches Claude Code on Kimi with kimi-k3[1m] and kimi-k2.7-code (internal/agents/provider.go); before 2026-11-17.1 no Kimi row existed, so those turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "Gemini 4 rows read from https://aistudio.google.com/docs/pricing and the model pages on 2026-11-17: gemini-4-carbon and gemini-4-argon $2.00 input, $0.10 cache read, $10.00 output per 1M through 2026-11-30 and $4.00/$0.20/$20.00 from 2026-12-01 (two rows each, the change entered in advance); gemini-4-hydrogen $1.50/$0.075/$7.50 with no dated change; gemini-3-flash-preview $0.50/$0.05/$3.00 for text, image and video input (audio input $1.00 and its cache $0.10 are not modelled). All four have a 1,048,576-token context window on their model pages. Implicit caching only, so cache writes are 0 as on the other Gemini rows. No correction: none had a row, so their turns were unpriced.",
     "gemini-2.5-pro is retired by routing: the pricing page (read 2026-11-17) says that \"Effective December 1, 2026, all API requests to gemini-2.5-pro will automatically route to Gemini 3.8 Flash (gemini-3.8-flash) and be billed at Gemini 3.8 Flash rates\". So it has three rows: its own price (with the over-200k tier) through 2026-11-30, 3.8 Flash's $0.75/$0.075/$3.75 through 2026-12-31, and 3.8 Flash's $1.50/$0.15/$7.50 from 2027-01-01. gemini-2.5-flash routes to Gemini 3.5 Flash-Lite at its rates, which are the same as its own, so it needs no change.",
-    "OpenAI long context, read from https://developers.openai.com/api/docs/pricing on 2026-11-17: \"Short context: <=272K input tokens. Long context: >272K input tokens.\" Over 272K the gpt-6 and gpt-5.6 rows bill input, cached input and both cache writes at 2x and output at 1.5x: gpt-6-astra $20/$2.00/$25/$75, gpt-6.1-sol $4/$0.20/$5/$15, gpt-6.1-terra $2/$0.10/$2.50/$7.50, gpt-6-sol $4/$0.40/$5/$15, gpt-6-luna $0.20/$0.02/$0.25/$0.75, gpt-5.6-sol $8/$0.80/$10/$30, gpt-5.6-terra $4/$0.40/$5/$18, gpt-5.6-luna $0.40/$0.04/$0.50/$1.80 (input / cached / 30m write / output). They are `tiers` above 272,000 since 2026-11-17.1 (whether \"272K\" is 272,000 or 278,528 tokens is not stated: OQ-27). Codex prices a turn from one request's tokens, so the tier is applied per turn. On the owner's machine 97 gpt-6.1-sol turns were over 272K ($4.38 stored, $8.28 at the long-context rate); they and any other tiered OpenAI turns are corrected. The page's footnote \"GPT-5.6 Sol's promotional pricing is available until November 30, 2026\" gives no price after it, so gpt-5.6-sol keeps $4/$20 and the end of the promotion is an open question (OQ-28).",
+    "OpenAI long context, read from https://developers.openai.com/api/docs/pricing on 2026-11-17: \"Short context: <=272K input tokens. Long context: >272K input tokens.\" Over 272K the gpt-6 and gpt-5.6 rows bill input, cached input and both cache writes at 2x and output at 1.5x: gpt-6-astra $20/$2.00/$25/$75, gpt-6.1-sol $4/$0.20/$5/$15, gpt-6.1-terra $2/$0.10/$2.50/$7.50, gpt-6-sol $4/$0.40/$5/$15, gpt-6-luna $0.20/$0.02/$0.25/$0.75, gpt-5.6-sol $8/$0.80/$10/$30, gpt-5.6-terra $4/$0.40/$5/$18, gpt-5.6-luna $0.40/$0.04/$0.50/$1.80 (input / cached / 30m write / output). They are `tiers` above 272,000 since 2026-11-17.1 (whether \"272K\" is 272,000 or 278,528 tokens is not stated: OQ-27). Codex prices a turn from one request's tokens, so the tier is applied per turn. On the owner's machine 97 gpt-6.1-sol turns were over 272K ($4.38 stored, $8.28 at the long-context rate); they and any other tiered OpenAI turns are corrected. The page's footnote \"GPT-5.6 Sol's promotional pricing is available until November 30, 2026\" gives no price after it, so gpt-5.6-sol keeps $4/$20 and the end of the promotion is an open question (OQ-28). Closed in 2026-12-08.1: $4/$20 through 2026-11-30, $5/$30 from 2026-12-01 (its note).",
     "Older OpenAI ids Codex can run, added in 2026-11-17.1 from https://developers.openai.com/api/docs/pricing (standard tier, read 2026-11-17), input / cached input / output per 1M: gpt-5.5 $5.00/$0.50/$30.00 (over 272K $10.00/$1.00/$45.00), gpt-5.4 $2.50/$0.25/$15.00 (over 272K $5.00/$0.50/$22.50), gpt-5.4-mini $0.75/$0.075/$4.50, gpt-5.4-nano $0.20/$0.02/$1.25, gpt-5.2 $1.75/$0.175/$14.00, gpt-5.1 and gpt-5 $1.25/$0.125/$10.00, gpt-5-mini $0.25/$0.025/$2.00, gpt-5-nano $0.05/$0.005/$0.40, gpt-4.1 $2.00/$0.50/$8.00, gpt-4.1-mini $0.40/$0.10/$1.60, o3 $2.00/$0.50/$8.00. The page lists no cache write for them (0, as on gpt-5-codex). Their context windows were not read, so context_window is 0 and the context badge says so. -pro models are not rows: Codex does not run them. These rows could only be added once the matcher stopped treating a row id as a bare prefix: a gpt-5 row would otherwise have priced every later gpt-5.x id and an o3 row o3-pro. A Cursor turn on one of these ids is still never priced from the table (ADR-095).",
     "minimax-m3.1-flash read from https://platform.minimax.io/docs/guides/pricing-paygo on 2026-11-17: $0.15 input, $0.015 cache read, $0.60 output per 1M; no cache write and no context window are stated, so the write columns equal input as on the other MiniMax rows and context_window is 0. Before 2026-11-17.1 it would have been priced as minimax-m3 by prefix, at twice the price; no turn of it is stored. The same page gives minimax-m3 a second Standard tier over 512K input tokens, $0.60/$0.12/$2.40 (both tiers \"Permanent 50% off\"); the row carries it since 2026-11-17.1, with the same \"512K\" ambiguity as OpenAI's 272K (OQ-27). The Priority tier (1.5x) is not modelled: the transcript does not say a request used it.",
     "minimax-m2.7 is not on MiniMax's own pages any more (read 2026-11-17), and neither are M2 or M2.5. Its row is OpenCode Zen's price (https://opencode.ai/docs/zen/, read 2026-11-17: MiniMax M2.7 $0.30 input, $1.20 output, $0.06 cached read), which Zen says it sells \"at cost\" — a reseller's figure, named as such. Before 2026-11-17.1 the minimax-m2 row priced it by prefix at the same figures; the matcher no longer does that. Context window not stated, so 0. The minimax-m2 row itself cannot be re-verified from MiniMax and is kept for history.",
@@ -116,6 +117,11 @@
     {
       "model": "minimax-m3",
       "reason": "Prompts over 512K input tokens bill at double; not modelled before 2026-11-17.1."
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "from": "2026-12-01",
+      "reason": "OpenAI's promotional $4/$20 ended on 2026-11-30 and the price is $5/$30 from 2026-12-01; until 2026-12-08.1 the table priced those turns at the promotional rate."
     }
   ],
   "models": [
@@ -399,6 +405,16 @@
       "cache_read": 0.003,
       "output": 0.6,
       "context_window": 1000000
+    },
+    {
+      "id": "minimax-m4",
+      "display": "MiniMax M4",
+      "input": 0.8,
+      "cache_write_5m": 0.8,
+      "cache_write_1h": 0.8,
+      "cache_read": 0.05,
+      "output": 3.1,
+      "context_window": 0
     },
     {
       "id": "minimax-m3.1-flash",
@@ -786,6 +802,7 @@
       "cache_read": 0.4,
       "output": 20.0,
       "context_window": 1050000,
+      "until": "2026-11-30",
       "tiers": [
         {
           "above_prompt_tokens": 272000,
@@ -794,6 +811,26 @@
           "cache_write_1h": 10.0,
           "cache_read": 0.8,
           "output": 30.0
+        }
+      ]
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "display": "GPT-5.6 Sol",
+      "input": 5.0,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 6.25,
+      "cache_read": 0.5,
+      "output": 30.0,
+      "context_window": 1050000,
+      "tiers": [
+        {
+          "above_prompt_tokens": 272000,
+          "input": 10.0,
+          "cache_write_5m": 12.5,
+          "cache_write_1h": 12.5,
+          "cache_read": 1.0,
+          "output": 45.0
         }
       ]
     },
@@ -1225,6 +1262,16 @@
       "cache_write_1h": 0.0,
       "cache_read": 0.2,
       "output": 20.0,
+      "context_window": 0
+    },
+    {
+      "id": "cursor-muse-spark-1.3",
+      "display": "Muse Spark 1.3 (Meta, at Cursor's list price)",
+      "input": 1.25,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.15,
+      "output": 4.25,
       "context_window": 0
     }
   ]

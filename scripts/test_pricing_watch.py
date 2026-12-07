@@ -116,6 +116,23 @@ class OpenAITest(unittest.TestCase):
         f = pw.compare(table, [(source("openai"), models, "fixture", None)])
         self.assertEqual(f["changed"][0]["diff"], {"cache_read above 272,000 tokens": {"table": 0.4, "page": 0.2}})
 
+    def test_live_table_prices_sol_after_the_promotion(self):
+        # Issue #957: the page lists gpt-5.6-sol at $5/$30 since the promotion
+        # ended on 2026-11-30. From 2026-12-01 the table's row says the same;
+        # on 2026-11-30 the promotional row is still in force, so the page's
+        # figure reads as a change against it.
+        table = json.loads((pw.ROOT / "pricing" / "pricing.json").read_text(encoding="utf-8"))
+        sol = self.m["gpt-5.6-sol"]
+        self.assertEqual((sol.prices["input"], sol.prices["cache_read"], sol.prices["output"]), (5.0, 0.5, 30.0))
+        self.assertEqual(sol.tier_prices["output"], 45.0)
+        for today in ("2026-12-01", "2026-12-08"):
+            f = pw.compare(table, [(source("openai"), [sol], "fixture", None)], today)
+            self.assertEqual(f["missing"], [], today)
+            self.assertEqual(f["changed"], [], today)
+            self.assertEqual(pw.exit_code(f), 0, today)
+        f = pw.compare(table, [(source("openai"), [sol], "fixture", None)], "2026-11-30")
+        self.assertEqual(f["changed"][0]["diff"]["input"], {"table": 4.0, "page": 5.0})
+
     def test_short_and_long_context_rows(self):
         cyber = self.m["gpt-6-cyber"]
         self.assertEqual(cyber.prices["input"], 20.0)
@@ -404,13 +421,24 @@ class DeepSeekTest(unittest.TestCase):
 class MiniMaxTest(unittest.TestCase):
     def test_standard_tab_and_tier(self):
         m = by_id(pw.parse_minimax(fixture("minimax.md.txt")))
-        self.assertEqual(sorted(m), ["minimax-m3", "minimax-m3.1-flash"])
+        self.assertEqual(sorted(m), ["minimax-m3", "minimax-m3.1-flash", "minimax-m4"])
         self.assertEqual(m["minimax-m3.1-flash"].prices["cache_read"], 0.015)
+        self.assertEqual(m["minimax-m4"].prices, {"input": 0.8, "output": 3.1, "cache_read": 0.05,
+                                                  "cache_write_5m": None, "cache_write_1h": None})
         m3 = m["minimax-m3"]
         self.assertEqual(m3.prices["input"], 0.3)  # not struck $0.60, not Priority $0.45
         self.assertEqual(m3.tier_prices["output"], 2.4)
         self.assertTrue(source("minimax").owns("minimax-m3"))
         self.assertFalse(source("minimax").owns("minimax-m2.7"))  # Zen's figure
+
+    def test_live_table_prices_m4(self):
+        # Issue #957: minimax-m4 has a row since 2026-12-08.1, at the page's price.
+        table = json.loads((pw.ROOT / "pricing" / "pricing.json").read_text(encoding="utf-8"))
+        models = pw.parse_minimax(fixture("minimax.md.txt"))
+        f = pw.compare(table, [(source("minimax"), models, "fixture", None)], "2026-12-08")
+        self.assertEqual(f["missing"], [])
+        self.assertEqual(f["changed"], [])
+        self.assertEqual(pw.exit_code(f), 0)
 
 
 class KimiTest(unittest.TestCase):
@@ -440,6 +468,10 @@ class CursorTest(unittest.TestCase):
         self.assertEqual(self.m["cursor-grok-4.7-500k-fast"].prices["cache_read"], 1.5)
         self.assertEqual(self.m["cursor-grok-4.5-fast"].prices["output"], 18.0)
         self.assertEqual(self.m["cursor-muse-wonder"].prices["input"], 4.0)
+        # "Older models" has a Provider column; the prices are still read by name.
+        self.assertEqual(self.m["cursor-muse-spark-1.3"].prices,
+                         {"input": 1.25, "output": 4.25, "cache_read": 0.15,
+                          "cache_write_5m": None, "cache_write_1h": None})
         self.assertIn("claude-opus-5.5", self.m)
         self.assertIn("gpt-5.6-sol", self.m)
         self.assertNotIn("grok-4.7", self.m)
