@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AgentCharacter, characterFor } from './Characters'
 import {
-  FACE_NAME, FACE_SET, FACE_SETS, POOL_NAME, duckHintClosed, duckHintDone, duckHintDue, duckHintShown, faceSetsShown, hasOwnFace, hintKindAt, inHintSet,
+  FACE_NAME, FACE_SET, POOL_NAME, duckHintClosed, duckHintDone, duckHintDue, duckHintShown, faceSetsShown, hasOwnFace, hintKindAt, inHintSet,
   isDobie, isDuck, isNewYear, isPumpkin, isTableFace, setSessionFace, useFaceDefault, useSessionFace, type Face, type FaceDefault, type FacePool, type FaceSet, type HintKind,
 } from '@/lib/faces'
 
@@ -203,14 +203,14 @@ function DuckHint({ kind, onOpen, onClose }: { kind: HintKind; onOpen: () => voi
 export function FacePicker({ sessionId, at, group: initial, onDone }: { sessionId: string; at?: { top: number; left: number }; group?: Group; onDone: () => void }) {
   const face = useSessionFace(sessionId)
   const own = hasOwnFace(sessionId)
-  const [group, setGroup] = useState<Group>(initial ?? groupOf(face))
   // The tabs, in order, as they stand when the menu opens (the pumpkins only
-  // in October or once chosen); arrow keys go round them, Home and End jump
-  // to the ends.
-  const [groups] = useState<readonly Group[]>(() => {
-    const shown = faceSetsShown(Date.now())
+  // in October or when the default is one); arrow keys go round them, Home
+  // and End jump to the ends. A session wearing a hidden set's face opens on
+  // the first tab.
+  const [groups] = useState<readonly Group[]>(() => faceSetsShown(Date.now()))
+  const [group, setGroup] = useState<Group>(() => {
     const g = initial ?? groupOf(face)
-    return shown.includes(g) ? shown : FACE_SETS.filter((s) => shown.includes(s) || s === g)
+    return groups.includes(g) ? g : groups[0]!
   })
   const menu = useRef<HTMLDivElement>(null)
   const show = (g: Group) => { setGroup(g); const k = hintOf(g); if (k) duckHintDone(k) }

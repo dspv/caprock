@@ -308,13 +308,15 @@ describe('pumpkins out of season', () => {
     expect(screen.queryByRole('radio', { name: 'Lantern pumpkin' })).toBeNull()
     expect(screen.getByRole('radio', { name: 'A holiday dish per session' })).toBeInTheDocument()
   })
-  it('stay, and keep working, for a session that wears one', () => {
+  it('stay hidden from the menu when a session wears one, which keeps its face', () => {
     setSessionFace('o2', 'pumpkin-witch')
     expect(faceFor('o2')).toBe('pumpkin-witch')
-    expect(faceSetsShown(Date.now())).toContain('pumpkins')
+    expect(faceSetsShown(Date.now())).not.toContain('pumpkins')
     openPicker('o2')
-    expect(screen.getByRole('tab', { name: 'Pumpkins' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('menuitemradio', { name: 'Witch pumpkin' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('tab', { name: 'Pumpkins' })).toBeNull()
+    expect(screen.queryByRole('menuitemradio', { name: 'Witch pumpkin' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Faces' })).toHaveAttribute('aria-selected', 'true')
+    expect(faceFor('o2')).toBe('pumpkin-witch')
   })
   it('stay in Settings for a viewer whose default is a pumpkin or their pool', () => {
     saveFaceDefault('random-pumpkins')

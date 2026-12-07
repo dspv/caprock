@@ -27,8 +27,8 @@
  *
  * Seasons (owner, 2026-12-07): the pumpkins are offered in October only —
  * the rest of the year their tab and Settings row are hidden, unless this
- * viewer already chose a pumpkin somewhere, so a choice made never
- * disappears. The Holiday table (a sixth group: tangerine, Olivier salad,
+ * viewer's default is a pumpkin. A session already wearing one keeps it
+ * (2026-12-08: a pick no longer keeps the tab). The Holiday table (a sixth group: tangerine, Olivier salad,
  * herring under a fur coat, champagne, aspic, a caviar sandwich, Grandfather
  * Frost and the midnight chimes) is featured from December 1 to January 14
  * and selectable all year.
@@ -230,15 +230,20 @@ export function loadFaceDefault(): FaceDefault {
   } catch { return 'random' }
 }
 
-/** Whether this viewer chose a pumpkin: the default is one or their pool, or any session wears one by pick. */
+/**
+ * Whether this viewer's default in Settings is a pumpkin or their pool. A
+ * session that wears one by pick does not count: it keeps its face, but the
+ * menu offers no pumpkins outside October (owner, 2026-12-08, translated:
+ * "I asked you to hide the pumpkins in the face menu and you left them").
+ */
 export function pumpkinsChosen(): boolean {
   const d = loadFaceDefault()
-  return d === 'random-pumpkins' || isPumpkin(d) || Object.values(readPicks()).some(isPumpkin)
+  return d === 'random-pumpkins' || isPumpkin(d)
 }
 
 /**
  * The sets the face menu and Settings show now, in tab order: every set,
- * except the pumpkins outside October for a viewer who never chose one.
+ * except the pumpkins outside October unless the default is a pumpkin.
  */
 export function faceSetsShown(now: number): FaceSet[] {
   const pumpkins = pumpkinSeason(now) || pumpkinsChosen()
