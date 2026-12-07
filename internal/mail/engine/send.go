@@ -181,6 +181,10 @@ func (e *Engine) Send(ctx context.Context, d Draft) error {
 			}
 		}
 		e.liftKnown(ctx) // whoever the user just wrote to is no longer junk
+	} else {
+		// Its copy in Sent comes back through sync, which would make the
+		// recipient a contact after all; mark it before the copy exists.
+		e.hush(parseHeader(raw).MessageID)
 	}
 	// Gmail files sent mail itself; everywhere else we append to Sent.
 	if !strings.HasSuffix(strings.ToLower(a.SMTPHost), "gmail.com") {
