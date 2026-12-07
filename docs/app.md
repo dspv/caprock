@@ -534,8 +534,11 @@ others. Installing it: [install-app.md](install-app.md).
   page shows when it has none. Picking a tab makes its project current.
   ⌃Tab and dragging run along the whole strip. The strip is in the order
   you opened the tabs: a new tab goes at the end and gets the next number,
-  and the numbers change only when you close a tab or drag one; they are
-  the same after a restart. ⌘1–⌘9 bring the Nth tab to the front (⌘9 the
+  except a shell or agent you open yourself (⌘T, ⇧⌘N), which opens right
+  after the tab in front; otherwise the numbers change only when you close
+  a tab or drag one; they are the same after a restart. Closing the tab in
+  front takes you back to the tab you were on before it. A shell's tab
+  shows a faint `>_` before its name; an agent's tab has none. ⌘1–⌘9 bring the Nth tab to the front (⌘9 the
   last), and every tab shows its key, the one in front too, as does its
   row in the sidebar. A tab reads its session's name (double-click to
   rename it) and, after it, its project's dot and short name. ⌥⌘↓ / ⌥⌘↑ go to the next / previous session of

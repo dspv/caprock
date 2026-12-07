@@ -719,3 +719,38 @@ describe("the tab strip's + button", () => {
     }
   })
 })
+
+// Owner, 2026-12-07: a shell's tab carries >_ before its name; an agent's tab none.
+describe("a shell tab's icon", () => {
+  it('shows on a shell tab, faint, and never on an agent tab', () => {
+    const agentTab: Tab = { ...tab('agent'), root: { type: 'pane', id: 'agent-pane', target: { kind: 'session', sessionId: 'agent' } } }
+    // A session pane whose session is a shell (one the shell took over) is a shell too.
+    const shellSession: Tab = { ...tab('took'), root: { type: 'pane', id: 'took-pane', target: { kind: 'session', sessionId: 'took' } } }
+    render(
+      <TabStrip
+        tabs={[tab('sh'), agentTab, shellSession]}
+        activeTabId="sh"
+        sessions={new Map([
+          ['agent', { session_id: 'agent', kind: 'agent', agent: 'claude', status: 'idle' } as SessionSummary],
+          ['took', { session_id: 'took', kind: 'shell', status: 'idle' } as SessionSummary],
+        ])}
+        permissions={new Set()}
+        inspectorOpen={false}
+        sidebarOpen
+        onActivate={() => {}}
+        onDetach={() => {}}
+        onMove={() => {}}
+        onNewAgent={() => {}}
+        onNewShell={() => {}}
+        onToggleInspector={() => {}}
+      />,
+    )
+    const [sh, agent, took] = screen.getAllByRole('tab')
+    const icon = sh!.querySelector('[data-tab-shell-icon]')
+    expect(icon).not.toBeNull()
+    expect(icon!.getAttribute('aria-hidden')).toBe('true')
+    expect(icon!.querySelector('svg')!.getAttribute('class')).toContain('text-fg-faint')
+    expect(agent!.querySelector('[data-tab-shell-icon]')).toBeNull()
+    expect(took!.querySelector('[data-tab-shell-icon]')).not.toBeNull()
+  })
+})
