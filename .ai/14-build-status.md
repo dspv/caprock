@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-08 — 0.221.1: Claude's own pid on Windows, leaving a team on Windows, GPT-5.6 Sol's price, no pumpkins out of season
+
+On Windows, Claude Code runs hooks through Git Bash, so the pid the shim reported was a short-lived bash: the session was ended while still running and the MCP server's `whoami` matched nothing. The daemon now climbs past the shells to the agent (#1314, refs #1299, reported by the Ops session); `caprock hooks status` no longer says the shim is missing on installs without a separate `caprock-hook`. Removing or rewriting `team.json` on Windows waits out a reader's open handle, which had failed `caprock team leave` and a CI test (#1313). Pricing `2026-12-08.1`: GPT-5.6 Sol's promotion ends on 2026-11-30 (OQ-28 closed), MiniMax M4 and Cursor's Muse Spark 1.3 priced (#1315). Outside October the face menu no longer shows the Pumpkins tab because a session wears one, only for a pumpkin default (#1317, owner); and an unsubscribe mail's Sent copy no longer makes the list's address a contact on sync, found as a flaky `TestUnsubscribeFlow` (#1317).
+
 ### 2026-12-07 — 0.221.0: answer an agent's question from the chat, a holiday table, module documents for agents, calmer tabs
 
 An agent's question with options is answered from its card in the session's chat, on the phone as on the Mac (#1306). A Holiday table set of New Year's Eve faces; the pumpkins are offered in October only (#1307). A shell's tab shows a faint `>_`; ⌘T and ⇧⌘N open next to the tab in front, and closing a tab returns to the one before it (#1308, owner). The MCP tools `module_docs` and `module_doc` read the store collections a module names in its `module.json` (#1309, asked by the Ops session). On macOS and Linux, switching back to the window is no longer taken for a notification click, which had jumped to another session (#1310); a mouse's Back and Forward buttons do nothing in the desktop app (#1311, owner).
