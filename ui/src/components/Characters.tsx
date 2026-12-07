@@ -13,7 +13,7 @@
  */
 
 import { useId } from 'react'
-import { isDobie, isDuck, isNewYear, isPumpkin, type ClaudeFace, type Dobie, type Duck, type Face, type NewYear, type Pumpkin } from '@/lib/faces'
+import { isDobie, isDuck, isNewYear, isPumpkin, isTableFace, type ClaudeFace, type Dobie, type Duck, type Face, type NewYear, type Pumpkin, type TableFace } from '@/lib/faces'
 
 export type Character = 'lead' | 'crowd' | 'codex' | 'opencode' | 'gemini' | 'deepseek' | 'hermes' | 'cursor'
 
@@ -598,6 +598,192 @@ function NewYearBody({ face, outline }: { face: NewYear; outline: { stroke: stri
 }
 
 /*
+ * The Holiday table (lib/faces.ts): the New Year's Eve table — a tangerine,
+ * Olivier salad in its bowl, herring under a fur coat, a champagne bottle
+ * with a blank label, aspic, a caviar sandwich — with Grandfather Frost and
+ * the midnight chimes, in the same 80x80 box on the same shadow, each with
+ * the pebble's eyes near where the pebble has them.
+ */
+const TANGERINE = '#f5962a'
+const BEET = '#c2466e'
+const CAVIAR = '#e0443e'
+const FROST_BLUE = '#4a78c2'
+const FROST_DEEP = '#3a5f9e'
+const BRICK = '#c0504a'
+const BRICK_DEEP = '#9e3a35'
+/** The heap of roe on the sandwich, bottom row first. */
+const ROE: readonly [number, number][] = [
+  [20, 26], [25.5, 26], [31, 26], [36.5, 26], [42, 26], [47.5, 26], [53, 26], [58.5, 26],
+  [23, 21.5], [28.5, 21.5], [34, 21.5], [39.5, 21.5], [45, 21.5], [50.5, 21.5], [56, 21.5],
+  [28, 17], [33.5, 17], [39, 17], [44.5, 17], [50, 17], [36, 12.8], [41.5, 12.8],
+]
+
+function TableBody({ face, outline }: { face: TableFace; outline: { stroke: string; strokeWidth: number } }) {
+  const id = useId()
+  const eyes = (cy = 46, r = 4, dx = 9) => (
+    <>
+      <circle cx={40 - dx} cy={cy} r={r} fill={INK} /><circle cx={40 + dx} cy={cy} r={r} fill={INK} />
+      <circle cx={41.3 - dx} cy={cy - 1.4} r={r * 0.32} fill="#fff" /><circle cx={41.3 + dx} cy={cy - 1.4} r={r * 0.32} fill="#fff" />
+    </>
+  )
+  const cheeks = (c: string, cy = 53, dx = 17) => (<><circle cx={40 - dx} cy={cy} r="3.2" fill={c} opacity=".75" /><circle cx={40 + dx} cy={cy} r="3.2" fill={c} opacity=".75" /></>)
+  const smile = (y = 55, w = 6, sw = 3) => <path d={`M${40 - w} ${y}c${w * 0.6} ${w * 0.6} ${w * 1.4} ${w * 0.6} ${w * 2} 0`} stroke={INK} strokeWidth={sw} fill="none" strokeLinecap="round" />
+  switch (face) {
+    case 'nyt-tangerine':
+      // A tangerine: a round peel with a leaf on its stem, a shine and pores.
+      return (
+        <>
+          <Shadow rx={22} />
+          <circle cx="40" cy="47" r="24" fill={TANGERINE} {...outline} />
+          <ellipse cx="29" cy="33" rx="6" ry="3.2" fill="#ffc27e" opacity=".6" transform="rotate(-35 29 33)" />
+          <path d="M40 23.5v-5" stroke={STEM} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M41 19c4-6 12-7 17-4-3 5-10 7-17 4z" fill="#5f9e6e" {...outline} />
+          <path d="M43.5 18.2c4-1.8 8-2.4 12-2.2" stroke="#4a8559" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+          <circle cx="21" cy="47" r=".9" fill="#d9781c" /><circle cx="25" cy="60" r=".9" fill="#d9781c" /><circle cx="58" cy="58" r=".9" fill="#d9781c" />
+          <circle cx="60" cy="42" r=".9" fill="#d9781c" /><circle cx="48" cy="65" r=".9" fill="#d9781c" /><circle cx="32" cy="66" r=".9" fill="#d9781c" />
+          {eyes()}
+          {smile()}
+          {cheeks('#e0663a')}
+        </>
+      )
+    case 'nyt-olivier':
+      // Olivier salad: a heaped mound of diced potato, carrot, egg and peas in a blue bowl.
+      return (
+        <>
+          <Shadow rx={27} />
+          <path d="M17 42c0-12 10-20 23-20s23 8 23 20z" fill="#efe3b8" {...outline} />
+          <rect x="25" y="31" width="5" height="5" rx="1" fill="#f39a3d" /><rect x="47" y="33" width="5" height="5" rx="1" fill="#f7f0d8" stroke="#d9cfae" strokeWidth=".8" />
+          <rect x="37" y="34" width="4.5" height="4.5" rx="1" fill="#e8a3a0" /><rect x="40" y="25.5" width="4.5" height="4.5" rx="1" fill="#f39a3d" />
+          <circle cx="33" cy="27.5" r="2.3" fill="#7fb35a" /><circle cx="33" cy="38" r="2.3" fill="#7fb35a" /><circle cx="54" cy="38.5" r="2.3" fill="#7fb35a" /><circle cx="49" cy="27" r="2.3" fill="#7fb35a" />
+          <path d="M40 22c-.5-3.5 1-6 3.5-7.5M43.5 14.5c1.5-1 3.5-1 4.5.5M42 17c-1.5-1.5-3.5-1.5-4.5-.5" stroke="#4f9a5a" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <path d="M10 42h60c0 16-13 28-30 28S10 58 10 42z" fill="#86a9dc" {...outline} />
+          <rect x="8" y="38.5" width="64" height="6" rx="3" fill="#b8cdf0" {...outline} />
+          {eyes(53)}
+          {smile(61, 5, 2.6)}
+          {cheeks('#5f8fd6', 59, 18)}
+        </>
+      )
+    case 'nyt-herring':
+      // Herring under a fur coat: a layered slab on a plate — potato, herring,
+      // carrot, beetroot on top — with grated egg and a dill sprig.
+      return (
+        <>
+          <Shadow rx={30} />
+          <ellipse cx="40" cy="69" rx="32" ry="4.5" fill={CREAM} {...outline} />
+          <clipPath id={`${id}-hr`}><rect x="13" y="24" width="54" height="44" rx="7" /></clipPath>
+          <g clipPath={`url(#${id}-hr)`}>
+            <rect x="13" y="24" width="54" height="29" fill={BEET} />
+            <rect x="13" y="53" width="54" height="5" fill="#f39a3d" />
+            <rect x="13" y="58" width="54" height="4.5" fill="#c9c3b8" />
+            <rect x="13" y="62.5" width="54" height="6" fill="#efe3b8" />
+          </g>
+          <rect x="13" y="24" width="54" height="44" rx="7" fill="none" {...outline} />
+          <circle cx="20" cy="25" r="1.6" fill="#f2d16b" /><circle cx="27" cy="24" r="1.4" fill="#fff" /><circle cx="34" cy="25" r="1.6" fill="#f2d16b" />
+          <circle cx="47" cy="24" r="1.4" fill="#fff" /><circle cx="53" cy="25" r="1.6" fill="#f2d16b" /><circle cx="60" cy="24.5" r="1.4" fill="#fff" />
+          <path d="M40 25c0-5 2-8 5-10M42 19.5c-2-1.5-4.5-1.5-6 0M43.5 16.5c1.5-1.8 4-2 5.5-1" stroke="#4f9a5a" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          {eyes(38)}
+          {smile(45.5, 5, 2.6)}
+          {cheeks('#e8a0b8', 44, 18)}
+        </>
+      )
+    case 'nyt-champagne':
+      // Champagne: a green bottle, gold foil at the neck, a blank label, bubbles rising.
+      return (
+        <>
+          <Shadow rx={18} />
+          <path d="M35 12h10v14c0 4 11 8 11 18v22c0 3-2 5-5 5H29c-3 0-5-2-5-5V44c0-10 11-14 11-18z" fill="#2f5a3e" {...outline} />
+          <path d="M34 7h12v17c0 2.5-2.7 4-6 4s-6-1.5-6-4z" fill={GOLD} {...outline} />
+          <path d="M34.5 19.5h11" stroke={GOLD_DEEP} strokeWidth="1.6" strokeLinecap="round" />
+          <rect x="35.5" y="3" width="9" height="5" rx="2" fill="#d9b07a" {...outline} />
+          <ellipse cx="40" cy="53" rx="13" ry="11" fill={ICING} {...outline} />
+          <path d="M28.5 44v18" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".3" />
+          {eyes(51, 3, 5)}
+          {smile(57, 3, 2.2)}
+          <circle cx="54" cy="13" r="2" fill="none" stroke={GOLD} strokeWidth="1.4" />
+          <circle cx="59" cy="21" r="1.4" fill="none" stroke={GOLD} strokeWidth="1.2" />
+          <circle cx="51" cy="5" r="1.2" fill="none" stroke={GOLD} strokeWidth="1.1" />
+        </>
+      )
+    case 'nyt-aspic':
+      // Aspic: a wobbly amber block on a plate, carrot and herbs set inside it.
+      return (
+        <>
+          <Shadow rx={30} />
+          <ellipse cx="40" cy="67" rx="31" ry="5" fill={CREAM} {...outline} />
+          <path d="M18 66c-3-6 1-12-1-18s2-12 1-16c0-4 3-6 7-6h30c4 0 7 2 7 6-1 4 3 10 1 16s2 12-1 18z" fill="#e8b86a" opacity=".85" {...outline} />
+          <path d="M25 31h24" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".55" />
+          <circle cx="25" cy="60" r="3" fill="#f39a3d" /><circle cx="25" cy="60" r="1.4" fill="#f7b267" />
+          <circle cx="55" cy="37" r="3" fill="#f39a3d" /><circle cx="55" cy="37" r="1.4" fill="#f7b267" />
+          <ellipse cx="56" cy="59" rx="3" ry="1.6" fill="#5f9e6e" transform="rotate(-30 56 59)" />
+          <ellipse cx="24" cy="39" rx="3" ry="1.6" fill="#5f9e6e" transform="rotate(25 24 39)" />
+          <circle cx="45" cy="63" r="1.8" fill="#7fb35a" />
+          {eyes()}
+          <path d="M33 56c2-2 3.5 2 5.5 0s3.5 2 5.5 0 3.5 2 3.5 0" stroke={INK} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M11 40c-2 2-2 5 0 7M69 40c2 2 2 5 0 7" stroke={INK} strokeWidth="1.6" fill="none" strokeLinecap="round" opacity=".35" />
+        </>
+      )
+    case 'nyt-caviar':
+      // A caviar sandwich: a slice of bread, a layer of butter, a heap of red roe.
+      return (
+        <>
+          <Shadow rx={24} />
+          <path d="M14 38c-5-6-3-19 9-21 4-.6 7 .5 9 2 5-3.5 11-3.5 16 0 2-1.5 5-2.6 9-2 12 2 14 15 9 21v27c0 3-2 5-5 5H19c-3 0-5-2-5-5z" fill="#c98a4a" {...outline} />
+          <path d="M18 39c-3.5-4.5-2-14 6-15.5 3-.4 6 .6 8 2.5 5-3.5 11-3.5 16 0 2-1.9 5-2.9 8-2.5 8 1.5 9.5 11 6 15.5v24c0 1.6-1.2 3-3 3H21c-1.8 0-3-1.4-3-3z" fill="#f3dcae" />
+          <path d="M16 28c5-5 43-5 48 0v3.5c-16 3-32 3-48 0z" fill="#f7e08a" {...outline} />
+          {ROE.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.8" fill={CAVIAR} />)}
+          {ROE.map(([x, y], i) => <circle key={`s${i}`} cx={x - 0.9} cy={y - 0.9} r=".8" fill="#fff" opacity=".75" />)}
+          {eyes(47)}
+          {smile(56)}
+          {cheeks('#e3807f', 54)}
+        </>
+      )
+    case 'nyt-frost':
+      // Grandfather Frost: a blue coat and round fur-trimmed hat, a long white beard.
+      return (
+        <>
+          <Shadow rx={26} />
+          <path d="M10 73c2-10 13-16 30-16s28 6 30 16z" fill={FROST_BLUE} {...outline} />
+          <path d="M13 71c1-4 3-7 6-9M67 71c-1-4-3-7-6-9" stroke={SNOW} strokeWidth="3.4" fill="none" strokeLinecap="round" />
+          <path d={PEBBLE} fill={AMBER_SOFT} />
+          <path d="M18 33c0-14 9-22 22-22s22 8 22 22z" fill={FROST_BLUE} {...outline} />
+          <path d="M40 15.5v10M35.7 18l8.6 5M44.3 18l-8.6 5" stroke={SNOW} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M24 30c1-6 4-10 8-12" stroke={FROST_DEEP} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          <rect x="15" y="29" width="50" height="9" rx="4.5" fill={SNOW} {...outline} />
+          <path d="M15 49c3 4 7 6 11 6h28c4 0 8-2 11-6 2 10-2 18-8 23-5 4-10 6-17 7-7-1-12-3-17-7-6-5-10-13-8-23z" fill={SNOW} {...outline} />
+          <path d="M26 62c2 4 5 7 8 9M54 62c-2 4-5 7-8 9M40 66v8" stroke={SNOW_SHADE} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          {eyes()}
+          <circle cx="22.5" cy="50" r="3" fill="#e3807f" opacity=".75" /><circle cx="57.5" cy="50" r="3" fill="#e3807f" opacity=".75" />
+          <ellipse cx="40" cy="60.5" rx="3" ry="2.2" fill={INK} />
+          <path d="M40 55.5c-3-3.5-9-3.5-12 .5 3.5 2.5 9 2.5 12-.5zM40 55.5c3-3.5 9-3.5 12 .5-3.5 2.5-9 2.5-12-.5z" fill="#fff" {...outline} />
+          <circle cx="40" cy="52.5" r="2.8" fill="#e8907a" />
+        </>
+      )
+    case 'nyt-chimes':
+      // The midnight chimes: a red brick clock tower, both hands at twelve, ringing.
+      return (
+        <>
+          <Shadow rx={22} />
+          <path d="M15 32c-2 3-2 7 0 10M11 29c-3.5 5-3.5 11 0 16M65 32c2 3 2 7 0 10M69 29c3.5 5 3.5 11 0 16" stroke={GOLD} strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <path d="M26 24L40 5l14 19z" fill="#3d6b52" strokeLinejoin="round" {...outline} />
+          <circle cx="40" cy="5" r="2.6" fill={GOLD} {...outline} />
+          <rect x="24" y="26" width="32" height="45" rx="2" fill={BRICK} {...outline} />
+          <rect x="22.5" y="22" width="35" height="5" rx="1.5" fill="#e9dcc4" {...outline} />
+          <path d="M24 48.5h32M24 66h32M31 66v5M49 66v5M40 48.5v-1" stroke={BRICK_DEEP} strokeWidth="1" strokeLinecap="round" />
+          <circle cx="40" cy="37" r="9.5" fill={ICING} stroke={GOLD} strokeWidth="2" />
+          <path d="M40 29v1.8M40 43.2v1.8M32 37h1.8M46.2 37h1.8" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M40 37v-4.5" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M40 37v-7" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="40" cy="37" r="1.3" fill={GOLD_DEEP} />
+          {eyes(55, 3.4, 7)}
+          {smile(61, 3.5, 2.4)}
+          <circle cx="28.5" cy="60" r="2.4" fill="#f08a6a" opacity=".7" /><circle cx="51.5" cy="60" r="2.4" fill="#f08a6a" opacity=".7" />
+          <path d="M35 71v-3.5a5 5 0 0 1 10 0V71z" fill="#7a2a26" />
+        </>
+      )
+  }
+}
+
+/*
  * The dobermans (lib/faces.ts): one head, front-on, in the same 80x80 box on
  * the same shadow — cropped ears, a narrow wedge head with a long muzzle, the
  * breed's rust markings (eyebrow dots, cheeks and muzzle round a dark bridge,
@@ -717,7 +903,8 @@ export function Body({ who, face = 'cap' }: { who: Character; face?: Face }) {
   if (who === 'lead' && isNewYear(face)) return <NewYearBody face={face} outline={outline} />
   if (who === 'lead' && isDobie(face)) return <DobieBody dobie={face} outline={outline} />
   if (who === 'lead' && isPumpkin(face)) return <PumpkinBody pumpkin={face} outline={outline} />
-  if (who === 'lead' && !isDuck(face) && !isPumpkin(face) && !isNewYear(face) && !isDobie(face) && face !== 'cap') return <FaceBody face={face} outline={outline} />
+  if (who === 'lead' && isTableFace(face)) return <TableBody face={face} outline={outline} />
+  if (who === 'lead' && !isDuck(face) && !isPumpkin(face) && !isNewYear(face) && !isDobie(face) && !isTableFace(face) && face !== 'cap') return <FaceBody face={face} outline={outline} />
   switch (who) {
     case 'lead':
       // Claude Code: an amber pebble in a hard hat.

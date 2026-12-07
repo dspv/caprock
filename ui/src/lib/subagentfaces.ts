@@ -140,7 +140,7 @@ export function subagentSummary(working: number, hour: Pick<SubagentHour, 'peak'
 /**
  * The face a subagent wears: the one the viewer chose for Claude in
  * Settings, or, when that is any random pool, one from every set — faces,
- * ducks, pumpkins, New Year, dobermans — picked by the key's hash, the same
+ * ducks, pumpkins, New Year, dobermans, the Holiday table — picked by the key's hash, the same
  * key, the same face, on every render (owner, 2026-11-17: subagents draw
  * from all the sets).
  */

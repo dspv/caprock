@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { DOBERMANS, NEW_YEAR, isDobie, isNewYear, DUCKS, DUCK_HINT_EVERY, PUMPKIN_HINT_KEY, pumpkinSeason, FACES, PUMPKINS, FACES_KEY, FACE_DEFAULT_KEY, FACE_NAME, MAX_PICKS, duckHintDone, duckHintDue, faceFor, hashedFace, hasOwnFace, isDuck, isPumpkin, saveFaceDefault, setSessionFace } from './faces'
+import { DOBERMANS, NEW_YEAR, TABLE, TABLE_HINT_KEY, isDobie, isNewYear, isTableFace, tableSeason, faceSetsShown, DUCKS, DUCK_HINT_EVERY, PUMPKIN_HINT_KEY, pumpkinSeason, FACES, PUMPKINS, FACES_KEY, FACE_DEFAULT_KEY, FACE_NAME, MAX_PICKS, duckHintDone, duckHintDue, faceFor, hashedFace, hasOwnFace, isDuck, isPumpkin, saveFaceDefault, setSessionFace } from './faces'
 import { DUCK_HINT_LINGER, DUCK_HINT_QUIET, FaceDefaultSetting, PickableFace, SessionCharacter } from '@/components/SessionFace'
 
-afterEach(() => { localStorage.clear(); vi.restoreAllMocks() })
+// A neutral day, neither October nor the New Year holidays, unless a test says otherwise.
+const onDate = (d: Date) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(d) }
+beforeEach(() => onDate(new Date(2027, 5, 14, 9)))
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('faces', () => {
   it('gives a session the same face every time, and spreads sessions over all eight', () => {
@@ -152,6 +155,8 @@ describe('rubber ducks', () => {
 })
 
 describe('pumpkins', () => {
+  // October, when the pumpkins are on offer to everyone.
+  beforeEach(() => onDate(new Date(2027, 9, 16, 11)))
   it('move nobody: the faces pool and the faces-and-ducks pool keep their hashes', () => {
     for (let i = 0; i < 100; i++) expect(FACES).toContain(hashedFace(`p-${i}`))
     saveFaceDefault('random-all')
@@ -219,10 +224,17 @@ describe('New Year faces and dobies', () => {
     render(<PickableFace agent="claude" sessionId="n4"><SessionCharacter agent="claude" sessionId="n4" /></PickableFace>)
     fireEvent.click(screen.getByRole('button', { name: "Change this session's face" }))
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Face', 'Duck', 'Pumpkin', 'Winter', 'Dobie'])
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Faces', 'Ducks', 'Pumpkins', 'New Year faces', 'Dobies'])
-    expect(tabs.map((t) => t.getAttribute('title'))).toEqual(['Faces', 'Ducks', 'Pumpkins', 'New Year faces', 'Dobies'])
-    expect(tabs.map((t) => t.querySelector('svg')?.getAttribute('data-face'))).toEqual(['beanie', 'duck', 'pumpkin', 'ny-tree', 'dobie-red'])
+    // June: no pumpkins for a viewer who never chose one.
+    expect(tabs.map((t) => t.textContent)).toEqual(['Face', 'Duck', 'Winter', 'Table', 'Dobie'])
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Faces', 'Ducks', 'New Year faces', 'Holiday table', 'Dobies'])
+    expect(tabs.map((t) => t.getAttribute('title'))).toEqual(['Faces', 'Ducks', 'New Year faces', 'Holiday table', 'Dobies'])
+    expect(tabs.map((t) => t.querySelector('svg')?.getAttribute('data-face'))).toEqual(['beanie', 'duck', 'ny-tree', 'nyt-tangerine', 'dobie-red'])
+  })
+  it('in October the tabs are all six, the pumpkins after the ducks', () => {
+    onDate(new Date(2027, 9, 3, 12))
+    render(<PickableFace agent="claude" sessionId="n6"><SessionCharacter agent="claude" sessionId="n6" /></PickableFace>)
+    fireEvent.click(screen.getByRole('button', { name: "Change this session's face" }))
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Face', 'Duck', 'Pumpkin', 'Winter', 'Table', 'Dobie'])
   })
   it('Home and End jump to the first and the last tab', () => {
     render(<PickableFace agent="claude" sessionId="n5"><SessionCharacter agent="claude" sessionId="n5" /></PickableFace>)
@@ -243,6 +255,8 @@ describe('New Year faces and dobies', () => {
     expect(screen.getByRole('tab', { name: 'Dobies' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getAllByRole('menuitemradio').map((b) => b.getAttribute('aria-label'))).toEqual(DOBERMANS.map((p) => FACE_NAME[p]))
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Dobies' }), { code: 'ArrowLeft' })
+    expect(screen.getByRole('tab', { name: 'Holiday table' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Holiday table' }), { code: 'ArrowLeft' })
     expect(screen.getByRole('tab', { name: 'New Year faces' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getAllByRole('menuitemradio').map((b) => b.getAttribute('aria-label'))).toEqual(NEW_YEAR.map((p) => FACE_NAME[p]))
     act(() => { fireEvent.click(screen.getByRole('menuitemradio', { name: 'Snowman' })) })
@@ -276,6 +290,105 @@ describe('New Year faces and dobies', () => {
     const svgs = Array.from(container.querySelectorAll('svg'))
     expect(svgs.map((s) => s.getAttribute('data-face'))).toEqual(all)
     for (const s of svgs) expect(s.querySelectorAll('path, ellipse, circle').length).toBeGreaterThan(5)
+  })
+})
+
+describe('pumpkins out of season', () => {
+  const openPicker = (id: string) => {
+    render(<PickableFace agent="claude" sessionId={id}><SessionCharacter agent="claude" sessionId={id} /></PickableFace>)
+    fireEvent.click(screen.getByRole('button', { name: "Change this session's face" }))
+  }
+  it('are hidden from the face menu and Settings outside October', () => {
+    expect(faceSetsShown(Date.now())).not.toContain('pumpkins')
+    openPicker('o1')
+    expect(screen.queryByRole('tab', { name: 'Pumpkins' })).toBeNull()
+    fireEvent.keyDown(document, { code: 'Escape' })
+    render(<FaceDefaultSetting />)
+    expect(screen.queryByRole('radio', { name: 'A pumpkin per session' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Lantern pumpkin' })).toBeNull()
+    expect(screen.getByRole('radio', { name: 'A holiday dish per session' })).toBeInTheDocument()
+  })
+  it('stay, and keep working, for a session that wears one', () => {
+    setSessionFace('o2', 'pumpkin-witch')
+    expect(faceFor('o2')).toBe('pumpkin-witch')
+    expect(faceSetsShown(Date.now())).toContain('pumpkins')
+    openPicker('o2')
+    expect(screen.getByRole('tab', { name: 'Pumpkins' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('menuitemradio', { name: 'Witch pumpkin' })).toHaveAttribute('aria-checked', 'true')
+  })
+  it('stay in Settings for a viewer whose default is a pumpkin or their pool', () => {
+    saveFaceDefault('random-pumpkins')
+    expect(isPumpkin(faceFor('o3'))).toBe(true)
+    render(<FaceDefaultSetting />)
+    expect(screen.getByRole('radio', { name: 'A pumpkin per session' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Lantern pumpkin' }))
+    expect(faceFor('o3')).toBe('pumpkin-lantern')
+    expect(screen.getByRole('radio', { name: 'Lantern pumpkin' })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+describe('the Holiday table', () => {
+  it('is eight faces with their own names, a pool, and moves nobody', () => {
+    expect(TABLE).toHaveLength(8)
+    expect(TABLE.map((f) => FACE_NAME[f])).toEqual(['Tangerine', 'Olivier salad', 'Herring under a fur coat', 'Champagne', 'Aspic', 'Caviar sandwich', 'Grandfather Frost', 'Midnight chimes'])
+    for (let i = 0; i < 100; i++) expect(FACES).toContain(hashedFace(`t-${i}`))
+    saveFaceDefault('random-all')
+    for (let i = 0; i < 300; i++) expect(isTableFace(faceFor(`t-${i}`))).toBe(false)
+    saveFaceDefault('random-table')
+    expect([...new Set(Array.from({ length: 300 }, (_, i) => faceFor(`t-${i}`)))].sort()).toEqual([...TABLE].sort())
+    expect(faceFor(undefined)).toBe('nyt-tangerine')
+  })
+  it('is offered all year, and picked from its tab', () => {
+    expect(faceSetsShown(Date.now())).toContain('table')
+    render(<PickableFace agent="claude" sessionId="t1"><SessionCharacter agent="claude" sessionId="t1" /></PickableFace>)
+    fireEvent.click(screen.getByRole('button', { name: "Change this session's face" }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Holiday table' }))
+    expect(screen.getAllByRole('menuitemradio').map((b) => b.getAttribute('aria-label'))).toEqual(TABLE.map((p) => FACE_NAME[p]))
+    act(() => { fireEvent.click(screen.getByRole('menuitemradio', { name: 'Grandfather Frost' })) })
+    expect(faceFor('t1')).toBe('nyt-frost')
+  })
+  it('every one of them draws, with eyes', () => {
+    const { container } = render(<>{TABLE.map((p) => { setSessionFace(`d-${p}`, p); return <SessionCharacter key={p} agent="claude" sessionId={`d-${p}`} /> })}</>)
+    const svgs = Array.from(container.querySelectorAll('svg'))
+    expect(svgs.map((s) => s.getAttribute('data-face'))).toEqual([...TABLE])
+    for (const s of svgs) {
+      expect(s.querySelectorAll('path, ellipse, circle, rect').length).toBeGreaterThan(5)
+      // Two dark pupils, each with its white catchlight.
+      expect(s.querySelectorAll('circle[fill="#201c16"]').length).toBeGreaterThanOrEqual(2)
+      expect(s.querySelectorAll('circle[fill="#fff"]').length).toBeGreaterThanOrEqual(2)
+    }
+  })
+  it('is in season from December 1 to January 14', () => {
+    expect(tableSeason(new Date(2026, 11, 1, 0, 5).getTime())).toBe(true)
+    expect(tableSeason(new Date(2027, 0, 14, 23, 55).getTime())).toBe(true)
+    expect(tableSeason(new Date(2027, 0, 15, 0, 5).getTime())).toBe(false)
+    expect(tableSeason(new Date(2026, 10, 30, 23, 55).getTime())).toBe(false)
+  })
+})
+
+describe('the "try the holiday table?" line in December', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2027, 11, 10, 11)) })
+  afterEach(() => { vi.useRealTimers() })
+  const portrait = (id = 'y1') => (
+    <PickableFace agent="claude" sessionId={id} hint><SessionCharacter agent="claude" sessionId={id} /></PickableFace>
+  )
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+
+  it('offers the table even to someone done with the ducks, and opens its tab', () => {
+    duckHintDone()
+    render(portrait())
+    wait(DUCK_HINT_QUIET + 1000)
+    expect(screen.queryByText(/try a duck\?/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /try the holiday table/ }))
+    expect(screen.getByRole('tab', { name: 'Holiday table' })).toHaveAttribute('aria-selected', 'true')
+    expect(JSON.parse(localStorage.getItem(TABLE_HINT_KEY)!).done).toBe(true)
+    expect(duckHintDue(Date.now() + 100 * DUCK_HINT_EVERY, 'table')).toBe(false)
+  })
+  it('not on a session already at the table', () => {
+    setSessionFace('y2', 'nyt-aspic')
+    render(portrait('y2'))
+    wait(DUCK_HINT_QUIET + 1000)
+    expect(screen.queryByText(/try the holiday table\?/)).toBeNull()
   })
 })
 

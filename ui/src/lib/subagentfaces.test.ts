@@ -3,7 +3,7 @@ import {
   DEFAULT_SUBAGENT_LOOK, MATRIX_TILES, SUBAGENT_LOOKS, SUBAGENT_LOOK_KEY, clockTime, getSubagentLook, isSubagentLook, peakMinute, readSubagentLook, resetSubagentLookForTest,
   matrixRoom, setSubagentLook, sparkPoints, subagentFace, subagentSummary,
 } from './subagentfaces'
-import { ALL_FACES, DOBERMANS, DUCKS, FACES, FACE_POOLS, NEW_YEAR, PUMPKINS } from './faces'
+import { ALL_FACES, DOBERMANS, DUCKS, FACES, FACE_POOLS, NEW_YEAR, PUMPKINS, TABLE } from './faces'
 
 const M = 60_000
 
@@ -67,7 +67,7 @@ describe('subagentFace', () => {
     for (const p of FACE_POOLS) expect(subagentFace('a1', p)).toBe(f)
     // Different keys reach every set.
     const seen = Array.from({ length: 400 }, (_, i) => subagentFace(`k${i}`, 'random-ducks'))
-    for (const set of [FACES, DUCKS, PUMPKINS, NEW_YEAR, DOBERMANS] as const) expect(seen.some((s) => (set as readonly string[]).includes(s))).toBe(true)
+    for (const set of [FACES, DUCKS, PUMPKINS, NEW_YEAR, DOBERMANS, TABLE] as const) expect(seen.some((s) => (set as readonly string[]).includes(s))).toBe(true)
   })
 })
 
