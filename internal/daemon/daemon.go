@@ -779,7 +779,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Hook receiver. Decide is wired unconditionally: it is a method that
 	// answers nil while no board exists, so the Stop-loop starts working the
 	// moment the task runner is turned on rather than only on the next restart.
-	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Tool: d.toolContext, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate}
+	hh := &hookd.Handler{Token: rt.Token, Recorder: d.rec, Log: d.log, Decide: d.stopDecision, Handoff: d.handoff, Recall: d.promptRecall, Tool: d.toolContext, Observe: d.observeHook, AfterMain: d.afterMain, Annotate: d.queue.annotate, AgentPID: hookd.AgentPID}
 	// Cursor's hooks, when the user has installed them: its CLI's chats, and
 	// an editor chat only when no editor database is being read (ADR-095).
 	ch := &cursor.HookHandler{Token: rt.Token, Recorder: d.rec, Log: d.log, Link: d.link, Editor: d.cursorKnows, Preamble: d.startContext}

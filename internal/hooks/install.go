@@ -49,7 +49,7 @@ func (s Status) Complete() bool { return len(s.Missing) == 0 && s.ShimExists }
 // Inspect reads settings.json and reports which events carry our shim.
 func Inspect(settingsPath, shimPath string) (Status, error) {
 	st := Status{SettingsPath: settingsPath, ShimPath: shimPath}
-	if _, err := os.Stat(shimPath); err == nil {
+	if _, err := os.Stat(shimProgram(shimPath)); err == nil {
 		st.ShimExists = true
 	}
 	root, err := readSettings(settingsPath)
@@ -65,6 +65,20 @@ func Inspect(settingsPath, shimPath string) (Status, error) {
 		}
 	}
 	return st, nil
+}
+
+// shimProgram is the file a registered command runs: the command itself for
+// the data-dir shim, the executable for the fallback `<caprock> hook` form.
+// Stat-ing the whole fallback command looked for a file named "caprock.exe
+// hook", so `caprock hooks status` said `exists: false` on every install
+// without a caprock-hook beside the binary — the desktop app, WinGet (#1299).
+// A cut, not Fields: the path may hold spaces ("C:\Program Files\…"). Any
+// executable name counts, since a renamed build registers `<self> hook` too.
+func shimProgram(cmd string) string {
+	if p, ok := strings.CutSuffix(cmd, " hook"); ok && p != "" {
+		return p
+	}
+	return cmd
 }
 
 // Install merges our entries into settings.json (creating the file if absent),
