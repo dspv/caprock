@@ -131,6 +131,18 @@
       "required": [],
       "args": null,
       "output": ["session_id", "messages"]
+    },
+    "module_docs": {
+      "input": {"module": "string", "collection": "string", "limit": "integer"},
+      "required": [],
+      "args": {},
+      "output": ["modules", "modules[].id", "modules[].name", "modules[].about", "modules[].collections", "note"]
+    },
+    "module_doc": {
+      "input": {"module": "string", "collection": "string", "id": "string"},
+      "required": [],
+      "args": {"module": "ops", "collection": "geo", "id": "summary"},
+      "output": ["module", "collection", "id", "created_at", "updated_at", "data"]
     }
   }
 }

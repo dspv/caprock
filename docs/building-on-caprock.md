@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 20 tools.
+Contract version **1**, 22 tools.
 
 ### `ci_status`
 
@@ -181,6 +181,20 @@ Loop alerts.
 
 - **Input:** `project` (string).
 - **Output:** `memories`, `topics`, `topics[].title`, `topics[].memories`, `projects`, `projects[].project`, `projects[].count`.
+
+### `module_doc`
+
+Read a module's document.
+
+- **Input:** `collection` (string), `id` (string), `module` (string).
+- **Output:** `module`, `collection`, `id`, `created_at`, `updated_at`, `data`.
+
+### `module_docs`
+
+A module's published documents.
+
+- **Input:** `collection` (string), `limit` (integer), `module` (string).
+- **Output:** `modules`, `modules[].id`, `modules[].name`, `modules[].about`, `modules[].collections`, `note`.
 
 ### `neighbours`
 

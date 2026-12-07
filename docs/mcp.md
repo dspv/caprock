@@ -222,6 +222,8 @@ another (`repo`). A linked git worktree counts as its repository.
 | `neighbours`           | The other live sessions in this repository, on any subscription        |
 | `tell_session`         | Leave a session here, or in another repository, a short message        |
 | `inbox`                | Messages other sessions left for this one                              |
+| `module_docs`          | What your Caprock modules publish to agents, and a collection's ids    |
+| `module_doc`           | One document a module publishes, as JSON                               |
 
 **Sessions in one repository see each other.** Claude Code's own peer
 messaging reaches only the sessions that share its config directory, and each
@@ -265,6 +267,16 @@ agent's own session by the process that started the server, and says when
 it could only guess from the folder. These tools read; none of them can
 answer a wait or type into a session.
 
+**What your modules publish.** A Caprock module — a private screen of your own
+installed under an admin key — can let agents read some of its data by naming
+those store collections in its `module.json` (`"agents": {"collections":
+[...], "about": "..."}`). `module_docs` with no arguments lists the modules
+that do; with a module and a collection, the ids of its documents, newest
+first; `module_doc` reads one as JSON, cut at 32 KB. A collection the module
+does not name cannot be read, and a module that is not installed, or that
+your admin key does not open on this computer, is answered as if it did not
+exist. Nothing here writes to a module.
+
 Costs are Caprock's own figures at API list prices; on a Pro or Max plan they
 are what the same usage would cost on the API, not what you were billed.
 `cost` names the pricing table it used and says `partial: true` when some of
@@ -307,7 +319,7 @@ know is an error that lists the ones it does.
   prompts and code already go. Adding the server is that choice. Caprock sends
   nothing anywhere itself; `ci_status` reads GitHub only through the
   connection you made in Caprock's Settings, as its CI panel does.
-- **Trimmed.** Lists stop at 50 items (10 unless asked), long prose is cut,
+- **Trimmed.** Lists stop at 50 items (10 unless asked; a module's ids at 100), long prose is cut,
   and one answer is at most 48 KiB. Paths of transcripts, process ids and
   commands Caprock used to start sessions are never included.
 - **Redacted.** Text shaped like a credential — `sk-…` API keys, GitHub,

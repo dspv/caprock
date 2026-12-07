@@ -52,6 +52,11 @@ func (s *Server) routeModules(m *http.ServeMux) {
 	m.HandleFunc("DELETE /v1/x/{id}/docs/{collection}/{doc}", s.handleModuleDocDelete)
 	m.HandleFunc("GET /x/{id}", s.handleModulePage)
 	m.HandleFunc("GET /x/{id}/{path...}", s.handleModulePage)
+	// What a module publishes to the user's coding agents, read by `caprock
+	// mcp` (agentdocs.go): the machine's alone, read-only.
+	m.HandleFunc("GET /v1/agent-docs", s.handleAgentDocModules)
+	m.HandleFunc("GET /v1/agent-docs/{id}/{collection}", s.handleAgentDocList)
+	m.HandleFunc("GET /v1/agent-docs/{id}/{collection}/{doc}", s.handleAgentDocGet)
 }
 
 // moduleCaller reports whether r may use what the admin key opens: a request

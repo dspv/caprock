@@ -196,3 +196,47 @@ func TestInstalledSkipsFolderWithAnotherID(t *testing.T) {
 		t.Errorf("Installed = %+v", got)
 	}
 }
+
+// "agents" names the collections agents may read through caprock mcp, by
+// exact name; a manifest that gets it wrong is not a module, like one with a
+// bad id.
+func TestManifestAgents(t *testing.T) {
+	dir := t.TempDir()
+	writeModule(t, dir, `{"id":"ops","name":"Ops","agents":{"collections":["geo","geo-run","seo-geo-analysis"],"about":"  The GEO summary and its runs.  "}}`)
+	m, err := ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Agents == nil || len(m.Agents.Collections) != 3 || m.Agents.About != "The GEO summary and its runs." {
+		t.Fatalf("agents = %+v", m.Agents)
+	}
+	if !m.Publishes("geo-run") || m.Publishes("telegram") || m.Publishes("geo*") {
+		t.Error("Publishes reads more than the names listed")
+	}
+
+	writeModule(t, dir, `{"id":"ops","name":"Ops"}`)
+	if m, err := ReadManifest(dir); err != nil || m.Agents != nil || m.Publishes("geo") {
+		t.Errorf("no agents field: %+v %v, want nothing published", m, err)
+	}
+
+	for name, tc := range map[string]struct{ agents, why string }{
+		"empty":         {`{"collections":[]}`, "names no collection"},
+		"no list":       {`{}`, "names no collection"},
+		"wildcard":      {`{"collections":["geo*"]}`, "not a collection name"},
+		"all":           {`{"collections":["*"]}`, "not a collection name"},
+		"path":          {`{"collections":["../docs"]}`, "not a collection name"},
+		"slash":         {`{"collections":["a/b"]}`, "not a collection name"},
+		"blank":         {`{"collections":[""]}`, "not a collection name"},
+		"twice":         {`{"collections":["geo","geo"]}`, "twice"},
+		"about lines":   {`{"collections":["geo"],"about":"one\ntwo"}`, "one line"},
+		"about is long": {`{"collections":["geo"],"about":"` + strings.Repeat("a", 301) + `"}`, "one line"},
+		"not an object": {`["geo"]`, "not readable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeModule(t, dir, `{"id":"ops","name":"Ops","agents":`+tc.agents+`}`)
+			if _, err := ReadManifest(dir); err == nil || !strings.Contains(err.Error(), tc.why) {
+				t.Errorf("err = %v, want it to say %q", err, tc.why)
+			}
+		})
+	}
+}
