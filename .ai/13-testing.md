@@ -345,10 +345,19 @@ tests that pass by skipping the interesting case.
   lives in the **`ptyspike`** job, which drives spawn → stream → write → resize →
   kill with a child kept alive for the duration, on all three OSes.
 - **`WriteFileAtomic`'s torn-file test is POSIX-only.** Windows cannot rename
-  over a file another process holds open, so the function degrades to
-  remove-then-rename there — documented in the code as "not atomic but the best
+  over a file another process holds open, so the function first waits out a
+  reader's handle (about two seconds at most) and then degrades to
+  remove-then-rename — documented in the code as "not atomic but the best
   available". The test asserts the guarantee where it exists rather than
   lowering the bar everywhere.
+- **Delete a file another goroutine may be reading with `config.RemoveFile`,
+  not `os.Remove`.** Go opens files without `FILE_SHARE_DELETE`, so on Windows
+  a delete fails with "being used by another process" while any `os.ReadFile`
+  of it is in flight. `RemoveFile` and `WriteFileAtomic` retry only that
+  error, only on Windows. Why: `TestControllerFollowsTheEnrolment` failed on
+  Windows (2026-12-07) when the Teams reporting goroutine read `team.json` as
+  the test left the team; `caprock team leave` from the CLI races the daemon
+  the same way.
 - **Permission-bit assertions skip on Windows**, which does not model them.
 - **Opening a native terminal is tested as argv, not as a window.**
   `internal/nativeterm` builds each terminal's command as data and the tests

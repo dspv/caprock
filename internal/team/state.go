@@ -125,10 +125,14 @@ func Save(dataDir string, s State) error {
 
 // Forget removes every trace of the enrolment on this computer: the state,
 // the last-sent copy, the team rules and their record, and the machine secret.
+// The daemon's reporting round may be reading team.json at that moment (a
+// `caprock team leave` from the CLI, or the Service the dashboard has not
+// stopped yet); config.RemoveFile waits that read out on Windows, which
+// otherwise refuses to delete a file another handle has open.
 func Forget(ctx context.Context, dataDir string, sec secret.Store) error {
 	var errs []error
 	for _, f := range []string{StateFile, LastSentFile, RulesFile, GivenFile} {
-		if err := os.Remove(filepath.Join(dataDir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := config.RemoveFile(filepath.Join(dataDir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}

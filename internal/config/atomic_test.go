@@ -157,6 +157,41 @@ func TestWriteFileAtomicNeverExposesAPartialFile(t *testing.T) {
 	}
 }
 
+// A reader holding the file open for a moment must not make a delete or an
+// overwrite fail. On Windows a plain os.Remove does fail then (Go opens files
+// without FILE_SHARE_DELETE), which is what turned the Teams controller test
+// red: its reporting goroutine read team.json while the test left the team.
+// The handle is closed right after the calls start, so whichever attempt
+// lands first, they must end in success; no timing is asserted.
+func TestRemoveAndOverwriteWaitOutAnOpenReader(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "team.json")
+	for _, op := range []struct {
+		name string
+		do   func() error
+	}{
+		{"overwrite", func() error { return WriteFileAtomic(path, []byte("new"), 0o600) }},
+		{"remove", func() error { return RemoveFile(path) }},
+	} {
+		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- op.do() }()
+		_ = f.Close()
+		if err := <-done; err != nil {
+			t.Errorf("%s with a reader open: %v", op.name, err)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("after RemoveFile: stat = %v; want not exist", err)
+	}
+}
+
 // Load must survive whatever is on disk: the config file is user-editable, and
 // a syntax error there should not stop the daemon from starting.
 func TestLoadToleratesABadFile(t *testing.T) {

@@ -713,9 +713,11 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		cleanup()
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		// Windows cannot rename over an open/existing file in some cases; fall back
-		// to remove + rename, which is not atomic but is the best available.
+	// Windows refuses to rename over a file another handle has open, even a
+	// reader's for the microseconds of an os.ReadFile; wait that out first.
+	if err := retryBusy(func() error { return os.Rename(tmpName, path) }); err != nil {
+		// Still refused: fall back to remove + rename, which is not atomic but
+		// is the best available.
 		if isWindows() {
 			_ = os.Remove(path)
 			if err2 := os.Rename(tmpName, path); err2 == nil {
@@ -726,6 +728,39 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return nil
+}
+
+// RemoveFile is os.Remove that, on Windows, waits out another handle having
+// the file open. Go opens files without FILE_SHARE_DELETE, so while any
+// goroutine or process is in the middle of reading the file (or an antivirus
+// is scanning it) Windows refuses the delete with a sharing violation, where
+// POSIX would just unlink it. A missing file is returned as os.Remove returns
+// it.
+func RemoveFile(path string) error {
+	return retryBusy(func() error { return os.Remove(path) })
+}
+
+// busyWaits is how long retryBusy sleeps before each further attempt: about
+// two seconds in all, far longer than a read holds a handle, short enough that
+// a file someone keeps open for good still fails promptly.
+var busyWaits = []time.Duration{
+	5 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond,
+	80 * time.Millisecond, 160 * time.Millisecond, 320 * time.Millisecond, 500 * time.Millisecond,
+	500 * time.Millisecond,
+}
+
+// retryBusy runs op again while it fails only because another handle has the
+// file open (Windows; never on POSIX), and returns its last error.
+func retryBusy(op func() error) error {
+	err := op()
+	for _, d := range busyWaits {
+		if err == nil || !sharingBusy(err) {
+			return err
+		}
+		time.Sleep(d)
+		err = op()
+	}
+	return err
 }
 
 // MemoryOn reports whether a session should be told what the last one left in
