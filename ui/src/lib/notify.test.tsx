@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NotifyFrame } from './live'
 import { live } from './live'
-import { CLICK_WINDOW_MS, Notifier, machineSessionHash, promptRoute, useOsNotifications, type Viewing } from './notify'
+import { CLICK_WINDOW_MS, Notifier, clicksReported, machineSessionHash, promptRoute, useOsNotifications, type Viewing } from './notify'
 
 const approval = (over: Partial<NotifyFrame> = {}): NotifyFrame => ({
   id: 'approval-s1-1',
@@ -117,6 +117,25 @@ describe('Notifier', () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ session_id: 's1' }))
     n.focused()
     expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it('never takes the window coming forward for a click where the shell reports clicks', async () => {
+    // A Cmd-Tab back to the app opened the session that had just finished,
+    // over the tab being read (owner, 2026-12-07).
+    const open = vi.fn()
+    const n = new Notifier({
+      invoke: vi.fn(async () => undefined), open, stillWaiting: async () => true,
+      viewing: () => ({ focused: false }), later: (fn) => fn(), clicksReported: true,
+    })
+    expect(await n.receive(approval({ id: 'f', kind: 'finished', prompt_id: undefined, actions: undefined }))).toBe(true)
+    n.focused()
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('reports clicks everywhere but Windows', () => {
+    expect(clicksReported('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')).toBe(true)
+    expect(clicksReported('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36')).toBe(true)
+    expect(clicksReported('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/120.0')).toBe(false)
   })
 
   it('does not open anything later, after an answer elsewhere, or when the window was in front', async () => {

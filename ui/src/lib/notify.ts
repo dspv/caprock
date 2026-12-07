@@ -70,6 +70,13 @@ interface NotifierDeps {
   /** Whether an approval's prompt still waits; true when it cannot be told. */
   stillWaiting: (n: NotifyFrame) => Promise<boolean>
   open: (n: NotifyFrame) => void
+  /**
+   * The shell reports a click on a notification itself (macOS, Linux):
+   * the window coming forward is then never taken for one. A plain Cmd-Tab
+   * back to the app used to open the session that last notified, over the
+   * tab the user was reading (owner, 2026-12-07).
+   */
+  clicksReported?: boolean
   now?: () => number
   /** Runs fn after ms; a test runs it at once. */
   later?: (fn: () => void, ms: number) => void
@@ -114,7 +121,7 @@ export class Notifier {
     if (isWatched(n, this.deps.viewing())) return false
     if (n.prompt_id && !(await this.deps.stillWaiting(n))) return false
     if (isWatched(n, this.deps.viewing())) return false
-    if (!this.deps.viewing().focused) this.pending = { n, at: this.now() }
+    if (!this.deps.viewing().focused && !this.deps.clicksReported) this.pending = { n, at: this.now() }
     try {
       if (n.machine) {
         // Its buttons answer there, through the link (the shell's `machine`).
@@ -184,6 +191,15 @@ export class Notifier {
   }
 }
 
+/**
+ * Whether this OS's shell reports notification clicks (`caprock:open-session`,
+ * `caprock:open-route`): macOS and Linux do; Windows shows them through the
+ * plain plugin, which reports nothing, so there coming forward stands in.
+ */
+export function clicksReported(ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+  return !/Windows/.test(ua)
+}
+
 function tauriInvoke(): Invoke | null {
   const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: Invoke } }).__TAURI_INTERNALS__
   const invoke = internals?.invoke
@@ -220,6 +236,7 @@ export function useOsNotifications(sessionId: string | undefined): void {
       viewing: () => ({ focused: document.hasFocus(), sessionId: front.current }),
       stillWaiting: promptStillWaits,
       open: (n) => { location.hash = n.session_id ? promptRoute(n) : (notifyRoute(n.route) ?? location.hash) },
+      clicksReported: clicksReported(),
     })
     const off = live.onFrame((f) => {
       if (f.type === 'notify') void notifier.receive(f.data)
