@@ -1149,6 +1149,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/agents/{id}/signal", s.handleAgentSignal)
 	m.HandleFunc("GET /v1/agents/{id}/permission", s.handlePermission)
 	m.HandleFunc("POST /v1/agents/{id}/permission", s.handleAnswerPermission)
+	m.HandleFunc("POST /v1/agents/{id}/answer", s.handleAnswerQuestion)
 	m.HandleFunc("GET /v1/sessions/{id}/permission-mode", s.handlePermissionMode)
 	m.HandleFunc("POST /v1/agents/{id}/permission-mode", s.handleSetPermissionMode)
 	m.HandleFunc("POST /v1/paste", s.handlePaste)

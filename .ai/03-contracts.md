@@ -250,7 +250,8 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   `POST /v1/agents`, `GET /v1/agents/models`, `GET /v1/agents/catalog`, `GET /v1/recent-dirs`,
   `GET /v1/browse`, `GET /v1/browse/stat` and `GET /v1/browse/repos` (rooted inside home, see below), `GET /v1/sessions/{id}/relay`, `GET /v1/agents/{id}/term`,
   `POST /v1/agents/{id}/input`, `POST /v1/agents/{id}/signal`,
-  `POST /v1/agents/{id}/permission`, `PUT /v1/sessions/{id}/name` (a label in
+  `POST /v1/agents/{id}/permission`, `POST /v1/agents/{id}/answer` (a
+  question's option or Other text, § Answer a question), `PUT /v1/sessions/{id}/name` (a label in
   Caprock's own database), `PUT /v1/folder-labels` (Work / Personal on a
   folder under home, § Folder labels, ADR-091), `PUT /v1/sessions/{id}/needs` (a mark in the
   daemon's memory, § Needs you and Done), the message queue (`POST /v1/agents/{id}/queue`,
@@ -1868,6 +1869,42 @@ Everything on this socket used to be treated as keystrokes, so there was no way 
 A text frame that is not valid control JSON is still written through as input, so a dashboard that predates this against a newer daemon keeps typing rather than going mute.
 
 **Refusals, and asking why.** The upgrade is refused with **409** `session is not owned by caprock` when this daemon does not hold the session's terminal (its process is gone, or its pty-host died, say with a restart of the background service), and with **501** `spawning unavailable` only when, on top of that, no agent can be started here: a session the daemon holds is served whether or not a new one could be started (a daemon started with a bare `PATH` used to refuse every open terminal). A browser is never told why an upgrade failed — the socket just closes, 1006 — so a **plain `GET` on the same route, without `Upgrade: websocket`, is the terminal's diagnosis**: **204** when the socket would be accepted, otherwise the same refusal with its reason (409, 501, or 403 for a shell asked for from a phone). It starts nothing and subscribes to nothing. A paired device sends its token as `X-Caprock-Device`. The dashboard asks after three sockets in a row closed without opening, at most every 15 s, and shows the answer with what to do; a 409 still standing when asked again 10 s or more later ends the terminal (`ui/src/lib/termv2.ts`; [04-ui.md](04-ui.md) § the terminal's connection).
+
+### Answer a question
+
+ADR-096 (re-homed from Jarvis V2's card onto the session chat, 2026-12-07).
+Code: `internal/agents/question.go`, `internal/api/answer.go`,
+`ui/src/lib/question.ts`, `QuestionLine` in `ui/src/components/ChatView.tsx`.
+
+```
+POST /v1/agents/{id}/answer {"option": <0-based>} | {"text": "…"} → 204
+```
+
+- **What it does.** Presses the option of the question dialog (Claude Code's
+  `AskUserQuestion`) the session waits on, or types `text` on the dialog's
+  Other row and submits it, as a permission button answers a permission
+  prompt. Exactly one of the two; `text` is made one line,
+  control characters dropped, at most 2000 runes, and is a bracketed paste
+  when the session turned paste on.
+- **Only where Caprock may type** (rule 7): a Claude Code session Caprock
+  started and holds; never Codex or OpenCode. A paired device needs the
+  controller role (`controllerRoutes`); a watch-only one is refused 403 by
+  the gate.
+- **Nothing pressed blind.** The session must be waiting on that dialog (its
+  activity's need is a question and its newest permission prompt is
+  `AskUserQuestion`), and the screen is read first: the numbered options at
+  the bottom must start with the dialog's labels, in order, with the
+  selection marker on one, and for `text` the row after them must be the
+  empty Other row (*Type something.*). Otherwise 409 and nothing typed.
+- **Keys** (Claude Code's own, read from its bundled JavaScript: 2.1.325 and
+  again 2.1.337): an option is its digit; free text is the Other row's digit
+  (N+1), the text and Enter, 150 ms apart; in the preview view (options with
+  previews) the digit then Enter, and no Other row (`text` is 422).
+- **Statuses.** 204 typed. 400 a body naming neither or both, or a negative option.
+  403 a session Caprock did not start or does not hold. 409 that dialog is
+  not on the screen, or the option is not one it has. 422 a dialog only the
+  terminal answers: several questions, a multi-select, more than 8
+  options, another agent. Every error is `{error}`.
 
 ### Permission mode of a running session
 
@@ -4177,6 +4214,7 @@ POST   /v1/agents/{id}/compact       → {sent, queued?, queue: QueueView}; /com
 POST   /v1/agents/{id}/signal        {action: pause|resume|kill|end} → 204 (owned PTYs only; end = SIGTERM, SIGKILL after 5s)
 GET    /v1/agents/{id}/permission    → {permission: {id, tool, detail, always?, since, queued?, agent_id?, agent_type?, waiting?, from_screen?} | null}; the oldest prompt an owned session waits on, queued = how many more are outstanding, waiting = all of them when two or more, from_screen = read off the terminal (no hook reported it)
 POST   /v1/agents/{id}/permission    {id, choice: allow|always|deny|dismiss} → 204; 409 when that prompt is not the oldest outstanding, or no permission menu is on screen at all (the prompt is dropped); 422 {error} when the menu on screen has no such option, or more than one prompt is outstanding (nothing typed); dismiss types nothing and drops that prompt, any of them
+POST   /v1/agents/{id}/answer        {option: <0-based>} | {text} → 204; presses the option of the question dialog (AskUserQuestion) the session waits on, or types text on its Other row (§ Answer a question); 400 neither or both, 403 not started by Caprock, 409 that dialog is not on the screen, 422 one only the terminal answers; nothing typed on an error
 WS     /v1/agents/{id}/term          bidirectional stream (xterm.js): binary = keystrokes, text = control; snapshot on connect, closes on exit; subprotocol caprock.term.v2 [?since=&client=] = protocol v2
 POST   /v1/paste                     {name, type, data:base64} → {path}; writes a pasted or dropped file so Claude Code can read it
 GET    /v1/inbox                     → {items, max}; what was saved for later (§ Inbox)

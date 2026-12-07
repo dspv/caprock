@@ -84,7 +84,7 @@ var controllerMayAlso = map[string]bool{
 	"POST /v1/agents": true, "GET /v1/agents/models": true, "GET /v1/agents/catalog": true, "GET /v1/subscriptions": true, "GET /v1/recent-dirs": true, "GET /v1/browse": true, "GET /v1/browse/stat": true, "GET /v1/browse/repos": true,
 	"GET /v1/sessions/{id}/relay": true, "GET /v1/agents/{id}/term": true, "GET /v1/agents/{id}/exit": true,
 	"POST /v1/agents/{id}/input": true, "POST /v1/agents/{id}/signal": true, "POST /v1/paste": true,
-	"POST /v1/agents/{id}/permission": true, "POST /v1/agents/{id}/permission-mode": true,
+	"POST /v1/agents/{id}/permission": true, "POST /v1/agents/{id}/permission-mode": true, "POST /v1/agents/{id}/answer": true,
 	// Re-run a failing pull request's checks, from the phone's Fix CI row (2026-11-28).
 	"POST /v1/sessions/{id}/prs/{number}/rerun": true,
 	"PUT /v1/sessions/{id}/name":                true, "PUT /v1/folder-labels": true,
@@ -275,6 +275,7 @@ func TestRefusalsSayWhatToDo(t *testing.T) {
 	}{
 		{"POST /v1/agents/{id}/input", viewer.Token, viewerRefusal},
 		{"POST /v1/agents/{id}/permission", viewer.Token, viewerRefusal},
+		{"POST /v1/agents/{id}/answer", viewer.Token, viewerRefusal},
 		{"POST /v1/paste", viewer.Token, viewerRefusal},
 		{"PUT /v1/settings", controller.Token, controllerRefusal},
 		{"POST /v1/pair/code", controller.Token, controllerRefusal},

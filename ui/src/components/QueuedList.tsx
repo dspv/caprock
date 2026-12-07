@@ -10,7 +10,7 @@ import { useState } from 'react'
 import type { QueuedMessage, QueueWaiting } from '@/lib/api'
 import { waitingLabel } from '@/lib/queue'
 
-export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow, originOf }: {
+export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow, onSendAsAnswer, originOf }: {
   /** Where the app sent one from, when it did in this window (lib/appSend). */
   originOf?: (text: string) => string | undefined
   messages: readonly QueuedMessage[]
@@ -19,21 +19,29 @@ export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendN
   onEdit: (m: QueuedMessage, text: string) => Promise<boolean>
   onCancel: (m: QueuedMessage) => Promise<boolean>
   onSendNow: (m: QueuedMessage) => Promise<boolean>
+  /** Given while the question the queue waits on can be answered from the
+   *  chat: the message goes as the answer (its Other row) instead of
+   *  waiting for the terminal (ADR-096, 2026-12-07). */
+  onSendAsAnswer?: (m: QueuedMessage) => Promise<boolean>
 }) {
   const prompt = waiting === 'permission' || waiting === 'question'
+  const asAnswer = waiting === 'question' ? onSendAsAnswer : undefined
   return (
     <section aria-label="Queued messages" aria-live="polite" className="grid gap-1.5 py-1.5" data-chat-queue>
       {messages.map((m, i) => (
-        <QueuedBubble key={m.id} m={m} origin={originOf?.(m.text)} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} />
+        <QueuedBubble key={m.id} m={m} origin={originOf?.(m.text)} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} onSendAsAnswer={asAnswer} />
       ))}
       {error && <div role="alert" className="text-right text-[12px] text-danger">{error}</div>}
     </section>
   )
 }
 
-const BTN = 'min-h-[32px] px-1 text-[12px] text-fg-muted underline underline-offset-2 hover:text-fg disabled:opacity-50'
+/** Under a queued message while the question it waits on can be answered here. */
+const ASKED_LABEL = 'Waiting: the agent asked a question'
 
-function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel, onSendNow }: {
+const BTN ='min-h-[32px] px-1 text-[12px] text-fg-muted underline underline-offset-2 hover:text-fg disabled:opacity-50'
+
+function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel, onSendNow, onSendAsAnswer }: {
   origin?: string
   m: QueuedMessage
   n: number
@@ -43,6 +51,7 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
   onEdit: (m: QueuedMessage, text: string) => Promise<boolean>
   onCancel: (m: QueuedMessage) => Promise<boolean>
   onSendNow: (m: QueuedMessage) => Promise<boolean>
+  onSendAsAnswer?: (m: QueuedMessage) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(m.text)
@@ -80,7 +89,7 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
           <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</div>
         )}
         <div className="flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] text-fg-faint">
-          {!editing && <span className="mr-auto">{waitingLabel(waiting)}{total > 1 ? ` · ${n} of ${total}` : ''}</span>}
+          {!editing && <span className="mr-auto">{onSendAsAnswer ? ASKED_LABEL : waitingLabel(waiting)}{total > 1 ? ` · ${n} of ${total}` : ''}</span>}
           {editing ? (
             <>
               <button type="button" className="min-h-[44px] sm:min-h-[30px] rounded-sm border border-border-strong px-3 text-[13px] text-fg disabled:opacity-50" disabled={busy} onClick={discard}>Discard changes</button>
@@ -97,6 +106,17 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
             <>
               <button type="button" className={BTN} disabled={busy} onClick={() => { setDraft(m.text); setEditing(true) }} aria-label={`Edit the queued message: ${m.text}`}>Edit</button>
               <button type="button" className={BTN} disabled={busy} onClick={() => void run(() => onCancel(m))} aria-label={`Cancel the queued message: ${m.text}`}>Cancel</button>
+              {onSendAsAnswer && (
+                <button
+                  type="button"
+                  className="min-h-[44px] px-1 text-[12px] font-medium text-accent underline underline-offset-2 hover:brightness-110 disabled:opacity-50 sm:min-h-[32px]"
+                  disabled={busy}
+                  title="Answer the agent's question with this message, as its Other answer"
+                  onClick={() => void run(() => onSendAsAnswer(m))}
+                >
+                  Send as answer
+                </button>
+              )}
               {sendNow && (
                 <button
                   type="button"

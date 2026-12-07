@@ -3776,6 +3776,11 @@ export const api = {
   /** Answer it: the daemon presses the key, while `promptId` is still the one waiting (409 otherwise). */
   answerPermission: (id: string, promptId: string, choice: PermissionChoice) =>
     post<void>(`/v1/agents/${encodeURIComponent(id)}/permission`, { id: promptId, choice }),
+  /** Answer the question dialog (AskUserQuestion) the session waits on: an
+   *  option (0-based) or text on its Other row (ADR-096). 409 when that
+   *  dialog is not on the screen, 422 for one only the terminal answers. */
+  answerQuestion: (id: string, answer: { option: number } | { text: string }) =>
+    post<void>(`/v1/agents/${encodeURIComponent(id)}/answer`, answer),
   /** A session's permission mode and, for one Caprock started, what can change it (ADR-054). */
   permissionMode: (id: string) => get<PermissionModeView>(`/v1/sessions/${encodeURIComponent(id)}/permission-mode`),
   /** Switch an owned session's mode by Shift+Tab, or with `restart`, resume it in a new process in that mode. */
