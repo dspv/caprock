@@ -31,6 +31,18 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    ignore:
+      # Capacitor and its plugins move together: a plugin's major names the
+      # Capacitor major it needs as a peer (#1303, speech-recognition 9.0.0
+      # wanted @capacitor/core 9 under 8.6.3 and npm ci failed). Bumped alone
+      # they can never install; the Capacitor major is one hand-made PR across
+      # ui/ and ios-app/ with the native iOS project.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@capgo/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@aparajita/*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-dependencies:
         patterns:
