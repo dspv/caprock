@@ -31,6 +31,17 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    ignore:
+      # Capacitor moves as one stack: a plugin's major (#1304, keyboard 9)
+      # needs @capacitor/core 9, which the @aparajita plugins, pinned to
+      # Capacitor ^8, do not allow yet. Majors are taken by hand, together,
+      # in ui/ and ios-app/.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@capgo/capacitor-*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@aparajita/capacitor-*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-dependencies:
         patterns:
