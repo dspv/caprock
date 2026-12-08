@@ -170,7 +170,7 @@ const STATE_TEXT: Record<CockpitState, string> = {
 }
 
 /** The cockpit's sections below the permission card, in reading order. */
-export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, release, processes, title, place, headExtra }: {
+export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, release, processes, title, place, headExtra, headChip }: {
   s: SessionSummary
   sessionId: string
   hasPermission: boolean
@@ -181,6 +181,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   place?: HeroPlace
   /** Lines the inspector puts under the name row (another account, the attempts). */
   headExtra?: ReactNode
+  /** A small control on the name row itself, after the place: the *N here* pill (components/NeighboursHere). */
+  headChip?: ReactNode
   /** The working tree's changes, drawn by the inspector (it owns the diff fetch). */
   changes?: ReactNode
   /** The session's pull requests and their checks (CockpitCI), placed and folded with the rest. */
@@ -274,7 +276,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   }
   return (
     <>
-      <Hero s={s} sessionId={sessionId} state={state} asking={hasPermission || !!permission} now={now} background={hasPermission || permission ? 0 : backgroundAgents(s) + backgroundTasks(s)} subs={subs} permission={permission} figures={figures} usual={summary?.usual} onChip={openFromChip} title={title} place={place} extra={headExtra} move={move} />
+      <Hero s={s} sessionId={sessionId} state={state} asking={hasPermission || !!permission} now={now} background={hasPermission || permission ? 0 : backgroundAgents(s) + backgroundTasks(s)} subs={subs} permission={permission} figures={figures} usual={summary?.usual} onChip={openFromChip} title={title} place={place} extra={headExtra} chip={headChip} move={move} />
       {move.dialog}
       {arranging
         ? <ArrangeSections order={order} onDone={() => setArranging(false)} />
@@ -553,7 +555,7 @@ function useLeadWrapped(lead: RefObject<HTMLSpanElement | null>): boolean {
  *   (a bar and the percent), when it started ("Up 39d"). What the
  *   daemon does not report is left out.
  */
-function Hero({ s, sessionId, state, asking, now, background, subs, permission, figures, usual, onChip, title, place, extra, move }: { s: SessionSummary; sessionId: string; state: CockpitState; asking: boolean; now: number; background: number; subs?: SubagentsNow; permission?: Permission | null; figures: SpendFigures; usual?: Usual; onChip: (id: string) => void; title?: string; place?: HeroPlace; extra?: ReactNode; move: AccountMove }) {
+function Hero({ s, sessionId, state, asking, now, background, subs, permission, figures, usual, onChip, title, place, extra, chip, move }: { s: SessionSummary; sessionId: string; state: CockpitState; asking: boolean; now: number; background: number; subs?: SubagentsNow; permission?: Permission | null; figures: SpendFigures; usual?: Usual; onChip: (id: string) => void; title?: string; place?: HeroPlace; extra?: ReactNode; chip?: ReactNode; move: AccountMove }) {
   const since = s.worked_at || s.last_event_at
   const saysBackground = background > 0 && state === 'working'
   const working = subs?.working.length ?? 0
@@ -626,6 +628,9 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
               {place.branch && <span className="mono break-all text-[11px] text-fg-faint">{place.branch}</span>}
             </span>
           )}
+          {/* The other sessions in this checkout, a pill that never wraps
+            * (owner, 2026-12-08, variant A+): nothing when there are none. */}
+          {chip}
           <span ref={lead} data-hero-lead data-wrapped={wrapped || undefined} className="ml-auto flex shrink-0 items-center gap-1.5 data-[wrapped]:ml-0">
             <p data-hero-state className={`whitespace-nowrap text-[11.5px] font-medium leading-[20px] ${STATE_TEXT[state]}`} role="status"
               title={saysBackground ? backgroundLabel(backgroundCounts(s)) : undefined} aria-label={saysBackground ? backgroundLabel(backgroundCounts(s)) : undefined}>

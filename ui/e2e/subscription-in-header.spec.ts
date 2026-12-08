@@ -14,7 +14,9 @@
  * changes nothing, Zen is a move asked in one line under the block, and
  * Confirm calls continue-on with Zen (held at the page, so nothing moves).
  * Codex opens the relay's dialog instead. At 280 px nothing reaches past the
- * inspector, a long name ellipsizes and the subscription stays whole.
+ * inspector, a long name ellipsizes and the subscription stays whole. Two
+ * neighbours, stubbed at the page, put a *2 here* pill on the name row that
+ * adds no line, and its list's states stand in one right-aligned column.
  */
 import type { Locator, Page, Route } from '@playwright/test'
 import { expect, stopAgent, test, type App } from './fixtures'
@@ -42,8 +44,21 @@ const SUBS = {
   ],
 }
 
+/** Two other sessions in the folder, stubbed at the page: the *2 here* pill on the name row. */
+const neighbour = (id: string, name: string, sub: string, doing?: string) => ({
+  session_id: id, name, agent: 'claude', agent_label: 'Claude Code', subscription: sub, subscription_label: sub === 'zen' ? 'Zen' : 'Dspv',
+  branch: 'fix/retry', status: 'active', ...(doing ? { doing } : {}), files: [], started_by_caprock: false, receives: 'hooks',
+})
+
 async function stub(page: Page): Promise<void> {
   await page.route(/\/v1\/subscriptions$/, (r) => (r.request().method() === 'GET' ? r.fulfill(json(SUBS)) : r.fallback()))
+  await page.route(/\/v1\/neighbours\?/, (r) => {
+    const sid = new URL(r.request().url()).searchParams.get('session') ?? ''
+    return r.fulfill(json({
+      on: true, session_id: sid, checkout: '/tmp', messages: [], notes: [],
+      neighbours: [neighbour('nb-hdr-1', 'Fix login', 'zen', 'Running tests in payments/'), neighbour('nb-hdr-2', 'A router rewrite with a much longer name', 'default')],
+    }))
+  })
 }
 
 async function setWidth(page: Page, px: number): Promise<void> {
@@ -154,6 +169,44 @@ async function body(app: App, page: Page): Promise<void> {
     return { cut: title.scrollWidth > title.clientWidth, inside: b.left >= box.left && b.right <= box.right + 0.5, whole: h.querySelector<HTMLElement>('[data-hero-account]')!.scrollWidth <= h.querySelector<HTMLElement>('[data-hero-account]')!.clientWidth + 0.5 }
   })
   expect(fit).toEqual({ cut: true, inside: true, whole: true })
+
+  // The *2 here* pill sits on the name row, whole and inside it, after the
+  // folder; it adds no line to the hero, and its list's states line up in
+  // one right-aligned column (owner, 2026-12-08).
+  const pill = head.locator('> [data-neighbours]')
+  await expect(pill).toHaveText(/^\s*2 here\s*$/)
+  const sits = await head.evaluate((h) => {
+    const p = h.querySelector<HTMLElement>(':scope > [data-neighbours]')!
+    const b = p.getBoundingClientRect()
+    const box = h.getBoundingClientRect()
+    const withIt = box.height
+    p.style.display = 'none'
+    const without = h.getBoundingClientRect().height
+    p.style.display = ''
+    const place = h.querySelector(':scope > [data-hero-place]')
+    return {
+      inside: b.left >= box.left - 0.5 && b.right <= box.right + 0.5,
+      whole: p.scrollWidth <= p.clientWidth + 0.5,
+      after: !place || !!(place.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING),
+      noLine: withIt === without,
+    }
+  })
+  expect(sits).toEqual({ inside: true, whole: true, after: true, noLine: true })
+  await pill.click()
+  const here = page.getByRole('menu', { name: 'Sessions in this folder' })
+  await expect(here.locator('[data-neighbour]')).toHaveCount(2)
+  await expect(here.locator('[data-neighbour="nb-hdr-1"] [data-neighbour-sub]')).toHaveText('Running tests in payments/ · fix/retry')
+  await expect(here.locator('[data-neighbour="nb-hdr-2"] [data-neighbour-sub]')).toHaveText('fix/retry')
+  const edges = await here.locator('[data-neighbour-state]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)))
+  expect(new Set(edges).size, 'the states in one right-aligned column').toBe(1)
+  const starts = await here.locator('[data-neighbour-name]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)))
+  expect(new Set(starts).size, 'the names start at one edge').toBe(1)
+  const [hm, hs] = await Promise.all([here.boundingBox(), inspector.boundingBox()])
+  expect(hm!.x).toBeGreaterThanOrEqual(hs!.x)
+  expect(hm!.x + hm!.width).toBeLessThanOrEqual(hs!.x + hs!.width + 0.5)
+  await page.keyboard.press('Escape')
+  await expect(here).toHaveCount(0)
+  await expect(pill).toBeFocused()
 
   // The menu opened at 280 px stays inside the inspector.
   await acct.click()

@@ -6,9 +6,11 @@
  * messages they leave each other (MCP `tell_session`); the dashboard shows
  * two things of it:
  *
- * - **The inspector's Neighbours line** — *Sessions here:* and each by name,
- *   a click away from its tab, with a × that closes it until another session
- *   joins (components/NeighboursLine).
+ * - **The hero's *N here ▾* pill** — on the inspector's name row, after the
+ *   folder and branch; it opens a short list of them, each with its state,
+ *   what it does and a warning when it edits the files this session does,
+ *   a click away from its tab (components/NeighboursHere; owner, 2026-12-08,
+ *   translated: the old "Sessions here" line "spoils the whole look").
  * - **The chat's system rows** — each message a session sent or received, a
  *   quiet line where it happened: "From Fix login: …", "To Fix login: …"; one
  *   to or from a session in another repository on this computer names it:
@@ -16,11 +18,11 @@
  *   Caprock started is its prompt already, so it gets no row of its own on
  *   the receiving side.
  *
- * Asked at the slow pace (`GET /v1/neighbours?session=`): for the line only
+ * Asked at the slow pace (`GET /v1/neighbours?session=`): for the pill only
  * when another live session could share the folder at all, for the chat's
  * rows when another live session runs anywhere.
  */
-import { api, type NeighbourMessage, type NeighboursView, type SessionSummary } from './api'
+import { api, type Neighbour, type NeighbourMessage, type NeighboursView, type SessionSummary } from './api'
 import type { ChatMessage } from './chat'
 import { useApi } from './useApi'
 import { SLOW_LIVE_MS } from './refresh'
@@ -46,7 +48,7 @@ export function mayHaveNeighbours(s: Place | undefined, sessions: readonly Place
  * Whether a session could have messages from or to another session at all:
  * it runs, and another live session runs anywhere on this computer — a
  * message may cross checkouts (issue #1267). The chat's rows ask by this;
- * the Neighbours line by mayHaveNeighbours, as it lists this checkout only.
+ * the *N here* pill by mayHaveNeighbours, as it lists this checkout only.
  */
 export function mayHaveMessages(s: Place | undefined, sessions: readonly Place[] | undefined): boolean {
   if (!s || s.status === 'ended') return false
@@ -66,38 +68,74 @@ export function useNeighbours(sessionId: string | undefined, enabled: boolean, l
   return on ? got.data : undefined
 }
 
-/** The Neighbours line's lead: "Sessions here" (owner, 2026-12-03, translated:
- * "make it shorter, like: sessions here and a list, without the subscription"). */
-export function neighboursLabel(): string {
-  return 'Sessions here'
+/** The pill on the hero's name row: "2 here" (owner, 2026-12-08, variant A+). */
+export function hereLabel(count: number): string {
+  return `${count} here`
 }
 
-const DISMISS_KEY = 'caprock.neighbours.dismissed.'
+/** "4m", "3h", "2d": how long since, short enough for a row's right edge; '' under a minute. */
+export function shortSince(ms: number | undefined, now: number): string {
+  if (!ms) return ''
+  const m = Math.floor(Math.max(0, now - ms) / 60_000)
+  if (m < 1) return ''
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  return h < 48 ? `${h}h` : `${Math.floor(h / 24)}d`
+}
 
-/** The neighbours a session's line was closed over, from this browser; [] when none or storage is refused. */
-export function readDismissed(sessionId: string): string[] {
-  try {
-    const v = localStorage.getItem(DISMISS_KEY + sessionId)
-    return v ? v.split('\n').filter(Boolean) : []
-  } catch {
-    return []
+/** How a neighbour's row colours its state: working green, waiting and looping amber, the rest faint. */
+export type HereTone = 'ok' | 'warn' | 'faint'
+
+export interface HereRow {
+  session_id: string
+  name: string
+  /** "working", "waiting", "idle 4m", "done 3h". */
+  state: string
+  tone: HereTone
+  /** The second line: what it does and its branch, "Running tests · fix/retry"; '' when it says neither. */
+  sub: string
+  /** Files this session and the neighbour both edited lately, relative to the checkout; [] when none. */
+  shared: string[]
+  /** The second line instead of `sub` when `shared` has any: "⚠ also edits api/x.go", "api/x.go +2". */
+  warn: string
+  /** The row's tooltip: the agent and its sign-in, branch, what it is working on, the files it edited lately. */
+  title: string
+}
+
+type Live = Pick<SessionSummary, 'session_id' | 'status' | 'activity' | 'last_event_at' | 'worked_at'>
+
+/** The file name a row names, its folder dropped when that keeps it short. */
+function shortFile(f: string): string {
+  return f.length > 28 ? f.split('/').pop() || f : f
+}
+
+/**
+ * A neighbour as a row of the *N here* popup. Its state comes from the app's
+ * own session list when it has the neighbour (the same reading as the
+ * cockpit's), else from the daemon's status; `shared` are the files both
+ * edited in the last half hour (`GET /v1/overlap`, its peer's `files`).
+ */
+export function hereRow(n: Neighbour, live: Live | undefined, shared: readonly string[], now: number): HereRow {
+  let state: string
+  let tone: HereTone = 'faint'
+  const since = shortSince(live ? live.worked_at || live.last_event_at : undefined, now)
+  const h = (live?.status ?? n.status) === 'ended' ? 'ended' : live?.activity?.health
+  if (h === 'working') {
+    state = 'working'
+    tone = 'ok'
+  } else if (h === 'waiting-on-you') {
+    state = 'waiting'
+    tone = 'warn'
+  } else if (h === 'looping' || h === 'error') {
+    state = 'looping?'
+    tone = 'warn'
+  } else {
+    state = [h === 'done' || h === 'ended' ? 'done' : 'idle', since].filter(Boolean).join(' ')
   }
-}
-
-/** Remembers that the line was closed over these neighbours; storage refused only means it shows again on reload. */
-export function writeDismissed(sessionId: string, ids: readonly string[]): void {
-  try {
-    localStorage.setItem(DISMISS_KEY + sessionId, ids.join('\n'))
-  } catch {
-    // Private window or blocked storage: the close holds until reload.
-  }
-}
-
-/** Whether a closed line stays closed: every neighbour now was there when it was closed. A new one brings it back. */
-export function stillDismissed(ids: readonly string[], dismissed: readonly string[]): boolean {
-  if (dismissed.length === 0) return false
-  const seen = new Set(dismissed)
-  return ids.every((id) => seen.has(id))
+  const files = [...shared]
+  const warn = files.length === 0 ? '' : files.length === 1 ? `⚠ also edits ${shortFile(files[0]!)}` : `⚠ also edits ${shortFile(files[0]!)} +${files.length - 1}`
+  const title = `${n.name} · ${n.agent_label} on ${n.subscription_label}${n.branch ? ` · ${n.branch}` : ''}${n.doing ? `\nWorking on: ${n.doing}` : ''}${n.files.length ? `\nEdited lately: ${n.files.slice(0, 5).join(', ')}` : ''}${files.length ? `\nAlso edited by this session: ${files.join(', ')}` : ''}`
+  return { session_id: n.session_id, name: n.name, state, tone, sub: [n.doing?.trim(), n.branch].filter(Boolean).join(' · '), shared: files, warn, title }
 }
 
 /** A message's first line, for its row. */
