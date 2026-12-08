@@ -12,6 +12,59 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.222.1] - 2026-12-09
+
+### Added
+
+- **docs:** `.ai/29-milestone-2026-12.md`, a milestone summary of where Caprock
+  stands at 0.222.0: releases, merged pull requests, ADRs and migrations since
+  v0.1.0, measured from git and GitHub on 2026-12-09, what shipped by theme with
+  the version it first appeared in, the pace per month, and what is still open.
+- **docs:** the README shows a chart of merged pull requests and releases per
+  month since the first commit, light and dark, measured from git tags and
+  GitHub on 2026-12-09; `scripts/pace-chart.py` redraws it.
+
+### Changed
+
+- **perf:** an idle daemon does less. The reads of live sessions (resource
+  meter, idle and end sweeps, keep-awake, the summary's active count, the
+  projects page) go through a new index of the sessions not ended instead of
+  reading every session ever recorded (migration 0112), and the idle sweep
+  takes the write lock only when a session is due. The pull request tracker
+  no longer sums every project's sessions and spend every 15 s, and those
+  sums are kept for a few seconds while nothing moved. The Hermes and
+  OpenCode readers skip a poll while the other tool's database is unchanged;
+  the Codex reader walks every transcript folder at most every 45 s, looking
+  only at files written lately and today's folder in between. The Talks
+  outbox sleeps until its next retry instead of waking every 2 s.
+- **perf:** the Session page, the phone home's lists and the Cost summary ask
+  the daemon at most every 2 s instead of every 400 ms while agents work, and
+  an unchanged answer redraws nothing. The Session timeline keeps the rows
+  that arrived live and the pages loaded with "load earlier" when the page
+  refreshes, instead of starting over. A kept answer equal to the last one is
+  not rewritten to browser storage, shared answers are let go after half a
+  second, timeline rows out of view are not laid out, and the last few
+  timers (cockpit subagents, Compare attempts, PR fix checks, shared dev
+  servers, Jarvis, a phone's role check) stop while the window is hidden.
+
+### Fixed
+
+- **limits:** a plan limit already used up says *Used up · back 01:00* (or just
+  *Used up* when its reset is not known) in red, instead of a forecast of when
+  it runs out. A runs-out time that would already be past is no longer shown,
+  and the Cost page's gauge says *Used up.* rather than a pace forecast.
+- **ui:** every card the status strip opens now sits right above the item
+  clicked. *This Mac 13.6/16 GB* opened its memory card pinned to the
+  window's right edge, far from the figure; the memory card, Caprock's
+  doctor (from *caprock* or the orphans chip), keep awake, the database, the
+  update notice and the version now start at the item's left edge, moved in
+  only as far as the window's edge asks, as the agent's resource popover
+  already did.
+- **ui:** Free up's confirmation fits the memory card. Its first sentence ran
+  past the card's right edge and was cut off, and its border met the
+  card's: the cards took the strip's one-line rule. Every strip card now
+  wraps its text.
+
 ## [0.222.0] - 2026-12-08
 
 ### Added

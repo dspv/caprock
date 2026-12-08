@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-09 — 0.222.1: lighter when idle, a used-up limit says when it comes back, strip cards open where clicked
+
+A used-up limit window reads *Used up · back <reset>* instead of a runs-out time already passed (#1331, owner). From a read-only performance audit: live-session reads use a partial index instead of scanning every session ever stored, the idle check takes the write lock only when a session is due, the pull-request tracker no longer sums project activity every 15 s, the Hermes, OpenCode and Codex readers skip a pass when the other tool's store has not moved, and the Talks outbox sleeps until its next retry (#1332); the session page, the phone's lists and the cost page refetch at most every 2 s, the session timeline keeps live rows and earlier pages across a refetch, unchanged answers are not rewritten to local storage, finished shared requests are freed, and seven timers pause while the window is hidden (#1333). Every card the status strip opens appears above the item clicked, and the free-up panel fits its card (#1334, owner). Docs: a milestone page and a pace chart in the README (#1329, #1330).
+
 ### 2026-12-08 — 0.222.0: hand-overs on the user's behalf, `caprock new` with a phone link, open on start, the sessions-here pill
 
 Hand-overs: a session passes another a task on the user's behalf that cannot be forged, approved on the paired phone or with one click on the computer, with standing *Always allow* rules (ADR-127, #1324, #1327); `tell_session` bodies arrive quoted. `caprock new` starts a session from the command line and prints a link that opens it on the phone (ADR-126, #1323); `open_tab` on `POST /v1/agents` and `caprock new --open` open it as a background tab, deferred until the app is open (#1326). The neighbours line on the right gave way to a small *N here* pill after the folder, its menu listing what each one does and where they overlap (#1322, owner). Every release's notes end with one fixed line about Caprock for Teams (#1318).
