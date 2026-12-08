@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="340" viewBox="0 0 800 340" role="img" aria-labelledby="t">
+  <title id="t">Caprock pace per month. Merged pull requests: Aug 7, Sep 84, Oct 715, Nov 290, Dec 127. Releases: Aug 90, Sep 54, Oct 159, Nov 67, Dec 20.</title>
+  <defs>
+    <pattern id="hatch-prs" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#4fbf6b" stroke-width="2.5"/></pattern>
+    <pattern id="hatch-rel" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#feb157" stroke-width="2.5"/></pattern>
+  </defs>
+  <rect x="0.5" y="0.5" width="799" height="339" rx="18" fill="#212221" stroke="#3e3f3e"/>
+  <text x="40" y="50" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.4" fill="#e3e1db">Shipped every month since the first commit</text>
+  <text x="40.0" y="92.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="600" letter-spacing="1.2" fill="#b0aea7"><tspan fill="#4fbf6b">&#9632;</tspan> MERGED PULL REQUESTS</text>
+  <text x="460.0" y="92.0" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#97958e">1,223 in all</text>
+  <line x1="40.0" y1="262.0" x2="460.0" y2="262.0" stroke="#3e3f3e" stroke-width="1"/>
+  <line x1="40.0" y1="228.0" x2="460.0" y2="228.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="40.0" y1="194.0" x2="460.0" y2="194.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="40.0" y1="160.0" x2="460.0" y2="160.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="40.0" y1="126.0" x2="460.0" y2="126.0" stroke="#2f302f" stroke-width="1"/>
+  <path d="M58.5,262.0 V262.0 Q58.5,260.8 59.7,260.8 H104.3 Q105.5,260.8 105.5,262.0 V262.0 Z" fill="#4fbf6b"/>
+  <text x="82.0" y="252.8" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">7</text>
+  <text x="82.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Aug</text>
+  <path d="M142.5,262.0 V251.7 Q142.5,247.7 146.5,247.7 H185.5 Q189.5,247.7 189.5,251.7 V262.0 Z" fill="#4fbf6b"/>
+  <text x="166.0" y="239.7" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">84</text>
+  <text x="166.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Sep</text>
+  <path d="M226.5,262.0 V144.4 Q226.5,140.4 230.5,140.4 H269.5 Q273.5,140.4 273.5,144.4 V262.0 Z" fill="#4fbf6b"/>
+  <text x="250.0" y="132.4" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">715</text>
+  <text x="250.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Oct</text>
+  <path d="M310.5,262.0 V216.7 Q310.5,212.7 314.5,212.7 H353.5 Q357.5,212.7 357.5,216.7 V262.0 Z" fill="#4fbf6b"/>
+  <text x="334.0" y="204.7" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">290</text>
+  <text x="334.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Nov</text>
+  <path d="M394.5,262.0 V244.4 Q394.5,240.4 398.5,240.4 H437.5 Q441.5,240.4 441.5,244.4 V262.0 Z" fill="#4fbf6b" fill-opacity="0.18" stroke="#4fbf6b" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M394.5,262.0 V244.4 Q394.5,240.4 398.5,240.4 H437.5 Q441.5,240.4 441.5,244.4 V262.0 Z" fill="url(#hatch-prs)"/>
+  <text x="418.0" y="232.4" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">127</text>
+  <text x="418.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Dec*</text>
+  <text x="508.0" y="92.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="600" letter-spacing="1.2" fill="#b0aea7"><tspan fill="#feb157">&#9632;</tspan> RELEASES</text>
+  <text x="760.0" y="92.0" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#97958e">390 in all</text>
+  <line x1="508.0" y1="262.0" x2="760.0" y2="262.0" stroke="#3e3f3e" stroke-width="1"/>
+  <line x1="508.0" y1="228.0" x2="760.0" y2="228.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="508.0" y1="194.0" x2="760.0" y2="194.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="508.0" y1="160.0" x2="760.0" y2="160.0" stroke="#2f302f" stroke-width="1"/>
+  <line x1="508.0" y1="126.0" x2="760.0" y2="126.0" stroke="#2f302f" stroke-width="1"/>
+  <path d="M519.1,262.0 V204.8 Q519.1,200.8 523.1,200.8 H543.3 Q547.3,200.8 547.3,204.8 V262.0 Z" fill="#feb157"/>
+  <text x="533.2" y="192.8" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">90</text>
+  <text x="533.2" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Aug</text>
+  <path d="M569.5,262.0 V229.3 Q569.5,225.3 573.5,225.3 H593.7 Q597.7,225.3 597.7,229.3 V262.0 Z" fill="#feb157"/>
+  <text x="583.6" y="217.3" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">54</text>
+  <text x="583.6" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Sep</text>
+  <path d="M619.9,262.0 V157.9 Q619.9,153.9 623.9,153.9 H644.1 Q648.1,153.9 648.1,157.9 V262.0 Z" fill="#feb157"/>
+  <text x="634.0" y="145.9" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">159</text>
+  <text x="634.0" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Oct</text>
+  <path d="M670.3,262.0 V220.4 Q670.3,216.4 674.3,216.4 H694.5 Q698.5,216.4 698.5,220.4 V262.0 Z" fill="#feb157"/>
+  <text x="684.4" y="208.4" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">67</text>
+  <text x="684.4" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Nov</text>
+  <path d="M720.7,262.0 V252.4 Q720.7,248.4 724.7,248.4 H744.9 Q748.9,248.4 748.9,252.4 V262.0 Z" fill="#feb157" fill-opacity="0.18" stroke="#feb157" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <path d="M720.7,262.0 V252.4 Q720.7,248.4 724.7,248.4 H744.9 Q748.9,248.4 748.9,252.4 V262.0 Z" fill="url(#hatch-rel)"/>
+  <text x="734.8" y="240.4" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#e3e1db">20</text>
+  <text x="734.8" y="283.0" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" fill="#b0aea7">Dec*</text>
+  <text x="40" y="316" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#97958e">Measured from git tags and merged pull requests, 2026-12-09. August from the 18th; * December to the 9th.</text>
+</svg>
