@@ -110,7 +110,7 @@ export function MoveConfirm({ sessionId, s, sub, busy, onDone }: { sessionId: st
   return (
     <div role="group" aria-label={`Move this conversation to ${sub.label}`} data-move-confirm
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone() } }}
-      className="col-span-2 grid min-w-0 gap-1.5 rounded-[6px] border border-[var(--app-hairline)] bg-panel-2 px-2 py-1.5 text-[12px] leading-snug">
+      className="col-span-full grid min-w-0 gap-1.5 rounded-[6px] border border-[var(--app-hairline)] bg-panel-2 px-2 py-1.5 text-[12px] leading-snug">
       <p className="min-w-0 break-words text-fg">{question}</p>
       {stops && <p data-move-stops className="min-w-0 break-words text-[11.5px] text-warn">{stops}</p>}
       {cost && <p data-move-cost className="min-w-0 break-words text-[11.5px] text-fg-muted">{cost}</p>}
