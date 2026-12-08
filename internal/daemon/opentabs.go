@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/config"
 )
 
@@ -47,12 +48,28 @@ type tabReport struct {
 	Sessions []string `json:"sessions"`
 }
 
+// A pending open is a session POST /v1/agents was asked to open as a tab
+// (`open_tab`, 03-contracts.md § Open tabs): kept until a window claims it,
+// for at most pendingOpenTTL, and only the pendingOpenMax newest.
+const (
+	pendingOpenTTL = 24 * time.Hour
+	pendingOpenMax = 20
+)
+
 type openTabs struct {
 	path string // "" keeps the lists in memory only (tests)
 	now  func() time.Time
 
 	mu      sync.Mutex
 	viewers map[string]tabReport
+	// pending are the opens no window has claimed yet, oldest first.
+	pending []api.PendingTab
+}
+
+// tabsFile is open-tabs.json.
+type tabsFile struct {
+	Viewers map[string]tabReport `json:"viewers"`
+	Pending []api.PendingTab     `json:"pending,omitempty"`
 }
 
 func newOpenTabs(dataDir string) *openTabs {
@@ -69,12 +86,14 @@ func (t *openTabs) load() {
 	if err != nil {
 		return
 	}
-	var f struct {
-		Viewers map[string]tabReport `json:"viewers"`
+	var f tabsFile
+	if json.Unmarshal(b, &f) != nil {
+		return
 	}
-	if json.Unmarshal(b, &f) == nil && f.Viewers != nil {
+	if f.Viewers != nil {
 		t.viewers = f.Viewers
 	}
+	t.pending = f.Pending
 }
 
 // report replaces a viewer's list.
@@ -113,13 +132,78 @@ func (t *openTabs) saveLocked() error {
 	if t.path == "" {
 		return nil
 	}
-	b, err := json.Marshal(struct {
-		Viewers map[string]tabReport `json:"viewers"`
-	}{t.viewers})
+	b, err := json.Marshal(tabsFile{Viewers: t.viewers, Pending: t.pending})
 	if err != nil {
 		return err
 	}
 	return config.WriteFileAtomic(t.path, b, 0o600)
+}
+
+// AddPending records that a window should open p's session as a tab
+// (POST /v1/agents with open_tab). A session already pending is moved to the
+// end with the new details; past pendingOpenMax the oldest go.
+func (t *openTabs) AddPending(p api.PendingTab) error {
+	if t == nil {
+		return errors.New("open tabs are not kept")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if p.At == 0 {
+		p.At = t.now().UnixMilli()
+	}
+	t.pending = slices.DeleteFunc(t.pending, func(x api.PendingTab) bool { return x.SessionID == p.SessionID })
+	t.pending = append(t.expiredDroppedLocked(), p)
+	if n := len(t.pending); n > pendingOpenMax {
+		t.pending = slices.Clone(t.pending[n-pendingOpenMax:])
+	}
+	return t.saveLocked()
+}
+
+// Pending is every open no window has claimed, oldest first, expired ones
+// dropped.
+func (t *openTabs) Pending() []api.PendingTab {
+	if t == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	kept := t.expiredDroppedLocked()
+	if len(kept) != len(t.pending) {
+		t.pending = kept
+		_ = t.saveLocked()
+	}
+	return slices.Clone(t.pending)
+}
+
+// ClaimPending takes a session's pending open off the list and reports
+// whether it was there: of two windows asking, exactly one gets true.
+func (t *openTabs) ClaimPending(sessionID string) bool {
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at := slices.IndexFunc(t.pending, func(x api.PendingTab) bool { return x.SessionID == sessionID })
+	if at < 0 {
+		return false
+	}
+	live := t.now().Sub(time.UnixMilli(t.pending[at].At)) <= pendingOpenTTL
+	t.pending = slices.Delete(slices.Clone(t.pending), at, at+1)
+	_ = t.saveLocked()
+	return live
+}
+
+// expiredDroppedLocked is the pending list without the opens older than
+// pendingOpenTTL, in a new slice.
+func (t *openTabs) expiredDroppedLocked() []api.PendingTab {
+	now := t.now()
+	out := make([]api.PendingTab, 0, len(t.pending)+1)
+	for _, p := range t.pending {
+		if now.Sub(time.UnixMilli(p.At)) <= pendingOpenTTL {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // open is every session some viewer that reported within tabReportTTL has

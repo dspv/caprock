@@ -65,8 +65,9 @@ func newAttemptGroup() string {
 // <worktree>-1 … -n, in order; the first failure stops the rest and is
 // reported beside the ones that started. The base is pulled once, for the
 // first copy, and the rest start from the commit the first started from, so
-// every attempt starts from the same code.
-func (s *Server) spawnAttempts(w http.ResponseWriter, r *http.Request, req map[string]any, n int) {
+// every attempt starts from the same code. With openTab each attempt that
+// started is opened as a tab in the background, in order.
+func (s *Server) spawnAttempts(w http.ResponseWriter, r *http.Request, req map[string]any, n int, openTab bool) {
 	ctx := context.WithoutCancel(r.Context())
 	name, _ := req["worktree"].(string)
 	base, _ := req["worktree_base"].(string)
@@ -122,6 +123,16 @@ func (s *Server) spawnAttempts(w http.ResponseWriter, r *http.Request, req map[s
 	out := map[string]any{"session_id": ids[0], "cwd": firstCwd, "session_ids": ids, "attempt_group": group}
 	if failed != "" {
 		out["error"] = failed
+	}
+	if openTab {
+		name, _ := req["name"].(string)
+		opened := true
+		for _, id := range ids {
+			opened = s.openTabLater(id, name, "") && opened // each attempt has a copy of its own
+		}
+		if opened {
+			out["open_tab"] = true
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

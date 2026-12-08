@@ -21,6 +21,7 @@ type newDaemonStub struct {
 	spawned  []map[string]any
 	renamed  []string
 	echoName bool // a daemon that takes name on POST /v1/agents
+	echoOpen bool // a daemon that takes open_tab on POST /v1/agents
 	spawn    func(w http.ResponseWriter) bool
 	pair     string // GET /v1/pair/state's body
 	subs     string // GET /v1/subscriptions' body; "" answers 501
@@ -48,9 +49,12 @@ func (f *newDaemonStub) server(t *testing.T) string {
 		if f.spawn != nil && f.spawn(w) {
 			return
 		}
-		out := map[string]string{"session_id": "sess-1", "cwd": req["cwd"].(string)}
+		out := map[string]any{"session_id": "sess-1", "cwd": req["cwd"].(string)}
 		if n, _ := req["name"].(string); n != "" && f.echoName {
 			out["name"] = n
+		}
+		if req["open_tab"] == true && f.echoOpen {
+			out["open_tab"] = true
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	})
@@ -119,6 +123,46 @@ func TestNewStartsNamedSessionAndPrintsPhoneLink(t *testing.T) {
 	}
 	if len(f.renamed) != 0 {
 		t.Errorf("a daemon that took the name was asked to rename: %v", f.renamed)
+	}
+}
+
+// --open sends open_tab and reports it, in JSON and in the plain output; a
+// daemon that ignores the field is said so on stderr, and nothing is sent
+// without the flag.
+func TestNewOpenAsksForATab(t *testing.T) {
+	f := &newDaemonStub{echoName: true, echoOpen: true, pair: remoteOnState()}
+	base := f.server(t)
+	var out bytes.Buffer
+	if err := runNew(base, newOptions{Cwd: t.TempDir(), Agent: "claude", Open: true, JSON: true}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if f.spawned[0]["open_tab"] != true {
+		t.Fatalf("spawn body = %v", f.spawned[0])
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got["open_tab"] != true {
+		t.Fatalf("--json lacks open_tab: %v %s", err, out.String())
+	}
+	out.Reset()
+	if err := runNew(base, newOptions{Cwd: t.TempDir(), Agent: "claude", Open: true}, &out, io.Discard); err != nil || !strings.Contains(out.String(), "tab      opens in the Caprock app") {
+		t.Fatalf("plain output: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := runNew(base, newOptions{Cwd: t.TempDir(), Agent: "claude", JSON: true}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, sent := f.spawned[2]["open_tab"]; sent || strings.Contains(out.String(), "open_tab") {
+		t.Fatalf("without --open: %v %s", f.spawned[2], out.String())
+	}
+
+	old := &newDaemonStub{pair: remoteOnState()}
+	var errOut bytes.Buffer
+	out.Reset()
+	if err := runNew(old.server(t), newOptions{Cwd: t.TempDir(), Agent: "claude", Open: true, JSON: true}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "open_tab") || !strings.Contains(errOut.String(), "cannot open it as a tab") {
+		t.Fatalf("an older daemon: %s / %s", out.String(), errOut.String())
 	}
 }
 

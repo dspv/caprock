@@ -47,6 +47,7 @@ type newOptions struct {
 	Agent        string
 	Mode         string
 	Subscription string
+	Open         bool
 	JSON         bool
 }
 
@@ -60,6 +61,9 @@ type newResult struct {
 	Link      string `json:"link"`
 	LocalLink string `json:"local_link"`
 	LinkNote  string `json:"link_note,omitempty"`
+	// OpenTab is true when --open was asked for and Caprock will open the
+	// session as a tab in the computer's app; absent otherwise.
+	OpenTab bool `json:"open_tab,omitempty"`
 }
 
 func newCmd() *cobra.Command {
@@ -76,11 +80,15 @@ func newCmd() *cobra.Command {
 			"with only phone access on the Wi-Fi or Tailscale it is that address, which works on that network; with\n" +
 			"neither there is no phone link and the output says so.\n\n" +
 			"The prompt is --prompt, or a file with --prompt-file, or standard input with --prompt-file -.\n\n" +
+			"With --open the session also becomes an open tab in the Caprock app on this computer, in the background\n" +
+			"(the tab in front stays in front), and so shows under Continue on a paired phone. With no Caprock window\n" +
+			"open, the tab opens the next time one opens, within 24 hours, unless the session has ended by then.\n\n" +
 			"Exit codes: 0 started; 1 Caprock refused or failed the start; 2 a wrong flag or folder;\n" +
 			"3 Caprock is not running; 4 bypass needs its one-time consent in Caprock on this computer first.",
 		Example: "  caprock new --cwd ~/code/shop --name \"Fix checkout\" --prompt \"The checkout test fails; fix it\"\n" +
 			"  git diff | caprock new --cwd . --name Review --prompt-file -\n" +
-			"  caprock new --cwd . --name Nightly --prompt-file task.md --mode acceptEdits --subscription Work --json",
+			"  caprock new --cwd . --name Nightly --prompt-file task.md --mode acceptEdits --subscription Work --json\n" +
+			"  caprock new --cwd . --name Docs --prompt \"Update the README\" --open",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := o.resolve(promptFile, cmd.InOrStdin(), cmd.Flags().Changed("prompt")); err != nil {
@@ -100,7 +108,8 @@ func newCmd() *cobra.Command {
 	c.Flags().StringVar(&o.Agent, "agent", "claude", "the agent to start: claude, codex, opencode, gemini, …")
 	c.Flags().StringVar(&o.Mode, "mode", "", "the permission mode: "+strings.Join(agents.PermissionModes, ", ")+" (default: Caprock's setting)")
 	c.Flags().StringVar(&o.Subscription, "subscription", "", "the subscription to run on, by its id or its label in Settings → Subscriptions")
-	c.Flags().BoolVar(&o.JSON, "json", false, "print {session_id, name, cwd, link, local_link} as JSON")
+	c.Flags().BoolVar(&o.Open, "open", false, "also open the session as a tab in the Caprock app, in the background")
+	c.Flags().BoolVar(&o.JSON, "json", false, "print {session_id, name, cwd, link, local_link, open_tab?} as JSON")
 	return c
 }
 
@@ -173,10 +182,14 @@ func runNew(base string, o newOptions, out, errOut io.Writer) error {
 	if o.Name != "" {
 		body["name"] = o.Name
 	}
+	if o.Open {
+		body["open_tab"] = true
+	}
 	var started struct {
 		SessionID string `json:"session_id"`
 		Cwd       string `json:"cwd"`
 		Name      string `json:"name"`
+		OpenTab   bool   `json:"open_tab"`
 		Error     string `json:"error"`
 		Code      string `json:"code"`
 	}
@@ -197,9 +210,13 @@ func runNew(base string, o newOptions, out, errOut io.Writer) error {
 		}
 		return codedError{code: newExitFailed, msg: msg}
 	}
-	res := newResult{SessionID: started.SessionID, Cwd: started.Cwd, Name: started.Name}
+	res := newResult{SessionID: started.SessionID, Cwd: started.Cwd, Name: started.Name, OpenTab: o.Open && started.OpenTab}
 	if res.Cwd == "" {
 		res.Cwd = o.Cwd
+	}
+	if o.Open && !started.OpenTab {
+		// A daemon from before open_tab ignores it, and says nothing back.
+		fmt.Fprintln(errOut, "note: the session started, but this Caprock cannot open it as a tab; open it from the sidebar or update Caprock")
 	}
 	if o.Name != "" && started.Name == "" {
 		// A daemon from before POST /v1/agents took a name ignores it: name
@@ -226,6 +243,9 @@ func runNew(base string, o newOptions, out, errOut io.Writer) error {
 		fmt.Fprintf(out, "name     %s\n", res.Name)
 	}
 	fmt.Fprintf(out, "folder   %s\n", res.Cwd)
+	if res.OpenTab {
+		fmt.Fprintln(out, "tab      opens in the Caprock app")
+	}
 	if res.Link != "" {
 		fmt.Fprintf(out, "phone    %s\n", res.Link)
 	} else {

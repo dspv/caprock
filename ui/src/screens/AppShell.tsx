@@ -9,7 +9,7 @@
  * click, never repaints from nothing and never drops a socket that was in use.
  */
 import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { api, ApiError, errText, isPairedDevice, type SessionSummary, type SpawnRequest } from '@/lib/api'
+import { api, ApiError, errText, isPairedDevice, type PendingTab, type SessionSummary, type SpawnRequest } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { talksApi } from '@/lib/talks'
 import { APP_ROUTE, isMacPlatform, isTauri, isWorkspaceHash } from '@/lib/appmode'
@@ -59,6 +59,7 @@ import { RemoteSessionPane } from '@/components/RemoteSessionPane'
 import { onShellNamed } from '@/lib/sessionNames'
 import { idleEnded } from '@/lib/idleEnd'
 import { useReportTabs } from '@/lib/reportTabs'
+import { usePendingTabOpens } from '@/lib/pendingTabs'
 import { clearMoves, clearedParts } from '@/lib/clearChain'
 import { endedUnexpectedly, type EndedAgent } from '@/lib/endedAgent'
 import { endedElsewhereToast, endedTabAction, endedTabSessions } from '@/lib/endedTabs'
@@ -2469,6 +2470,31 @@ export function AppShell() {
     openSession(s, placeOf(id)?.node.project.id ?? activeProjectId)
   }, [sessionsById, openSession, placeOf, activeProjectId, goHash])
   openSessionRef.current = openSessionById
+  // A session started with open_tab (POST /v1/agents, `caprock new --open`;
+  // lib/pendingTabs.ts) gets a tab at the end of the strip, in the
+  // background: the tab in front, the project in front and the route stay.
+  // One this window does not list yet waits for the list; one that ended
+  // meanwhile is left to Recently closed.
+  const [toOpen, setToOpen] = useState<readonly PendingTab[]>([])
+  const queueOpen = useCallback((p: PendingTab) => {
+    setToOpen((q) => (q.some((x) => x.session_id === p.session_id) ? q : [...q, p]))
+    refresh()
+  }, [refresh])
+  const hasTabHere = useCallback((id: string) => !!findTabBySession(wsRef.current, id), [])
+  // A paired device's browser never takes one: the daemon refuses it anyway.
+  usePendingTabOpens(queueOpen, hasTabHere, !isPairedDevice())
+  useEffect(() => {
+    if (toOpen.length === 0) return
+    const waiting: PendingTab[] = []
+    for (const p of toOpen) {
+      const s = sessionsById.get(p.session_id)
+      if (!s) { waiting.push(p); continue }
+      if (s.status === 'ended') continue
+      const kind = s.kind === 'shell' ? 'shell' : attachable(s) ? 'session' : 'observe'
+      dispatch({ type: 'open', background: true, target: { kind, sessionId: s.session_id }, projectId: placeOf(s.session_id)?.node.project.id ?? activeProjectId, title: sessionTitle(s) })
+    }
+    if (waiting.length !== toOpen.length) setToOpen(waiting)
+  }, [toOpen, sessionsById, placeOf, activeProjectId])
   // *End* on a Home row (lib/sessionJump.ts): what *Close and end the agent*
   // does — the cockpit's `kill` — and a tab that shows only this session
   // closes with it. Only a session Caprock started is ever offered (rule 7).

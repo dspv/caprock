@@ -1357,6 +1357,19 @@ export interface TabsAnswer {
   items: SessionSummary[]
 }
 
+/**
+ * A session `POST /v1/agents` was asked to open as a tab (`open_tab`) that no
+ * window has opened yet (03-contracts.md § Open tabs): `GET /v1/tabs/pending`
+ * and the `tab_open` frame.
+ */
+export interface PendingTab {
+  session_id: string
+  /** When it was asked for, unix ms. */
+  at: number
+  name?: string
+  cwd?: string
+}
+
 /** `GET /v1/stats/limits`: the plan windows, as the summary carries them. */
 export interface LimitsAnswer {
   rate_limits?: RateLimits
@@ -2863,6 +2876,8 @@ export interface SpawnRequest {
   /** One prompt, N attempts (ADR-052): 2 to 4 sessions, one new copy each
    *  (`<worktree>-1` …), the same first message; needs `worktree`. */
   attempts?: number
+  /** Also open the session as a tab in the computer's app, in the background (§ Open tabs). */
+  open_tab?: boolean
 }
 
 /** What POST /v1/agents answers; the attempt fields only for `attempts` > 1. */
@@ -3504,6 +3519,10 @@ export const api = {
   putTabs: (viewer: string, sessions: string[]) => post<void>('/v1/tabs', { viewer, sessions }, 'PUT'),
   /** The computer's open tabs in strip order (GET /v1/tabs), for the phone home's Continue. */
   tabs: () => get<TabsAnswer>('/v1/tabs'),
+  /** The sessions waiting to be opened as a tab here (GET /v1/tabs/pending), oldest first; ended ones left out. */
+  pendingTabs: () => get<{ pending: PendingTab[] }>('/v1/tabs/pending'),
+  /** Takes a pending open before opening its tab: `claimed` is true for exactly one window. */
+  claimPendingTab: (sessionId: string) => post<{ claimed: boolean }>(`/v1/tabs/pending/${encodeURIComponent(sessionId)}/claim`, {}),
   summary: (range: 'today' | '7d' | '30d' | 'all' | `${number}d` = 'today', agent?: string, machines?: 'all') =>
     get<Summary>(`/v1/stats/summary?range=${range}${agent && agent !== 'all' ? `&agent=${agent}` : ''}${machines ? `&machines=${machines}` : ''}`),
   /** The plan windows alone (`GET /v1/stats/limits`): the summary's rate_limits and codex_rate_limits without the rest. */

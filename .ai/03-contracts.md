@@ -2157,6 +2157,8 @@ GET  /v1/settings                      → user-stated settings (plan, update ch
 PUT  /v1/settings                      → store them
 PUT  /v1/tabs                          {viewer, sessions} → 204: the sessions this dashboard has a tab for, in strip order (§ Open tabs)
 GET  /v1/tabs                          → TabsAnswer {known, at, sessions, items}: the computer's tabs the phone home mirrors (§ Open tabs)
+GET  /v1/tabs/pending                  → {pending: [PendingTab]}: sessions started with open_tab no window has opened yet, ended ones dropped (§ Open tabs)
+POST /v1/tabs/pending/{id}/claim       → {claimed}: a window takes one before opening its tab; true for exactly one (§ Open tabs)
 POST /v1/offer                         → {status: "sent"} — forward one offer-survey answer to caprock.dev on the user's click (§ Offer survey, ADR-062)
 POST /v1/support                       → {ok: true} — forward one bug report to Caprock support at caprock.dev on the user's click (§ Report a bug, ADR-073)
 POST   /v1/share/card                  {png} → 201 SharedCard — upload the chosen share card to caprock.dev on the press of X, Threads or LinkedIn (§ Share card link, ADR-086)
@@ -4198,7 +4200,7 @@ machine, never from a forge's API (rule 4):
   guarded recent folder without checking that it still exists.
 
 ```
-POST   /v1/agents                    {cwd?, chat?, create?, worktree?, worktree_base?, worktree_pull?, worktree_pr?, agent?, subscription?, model?, permission_mode?, effort?, subagent_model?, resume?, fork?, command?, args?, attempts?, prompt?, relay_from?, end_when_done?, automation?, name?} → {session_id, cwd, name?, session_ids?, attempt_group?, error?}
+POST   /v1/agents                    {cwd?, chat?, create?, worktree?, worktree_base?, worktree_pull?, worktree_pr?, agent?, subscription?, model?, permission_mode?, effort?, subagent_model?, resume?, fork?, command?, args?, attempts?, prompt?, relay_from?, end_when_done?, automation?, name?, open_tab?} → {session_id, cwd, name?, open_tab?, session_ids?, attempt_group?, error?}
 GET    /v1/attempts/{group}          → {group, base?, attempts: [AttemptView]}; 404 for an unknown group
 GET    /v1/agents/models?agent=      {agent, default?, models:[{id,label}]}
 GET    /v1/agents/catalog            → {agents: [CatalogEntry], home?}
@@ -4846,21 +4848,34 @@ echoes the name it set, so a caller can tell a daemon from before the field
 (which ignores it and echoes nothing) and rename instead. No migration: the
 column is `sessions.name`. A phone may send it.
 
+**`open_tab` on `POST /v1/agents`** — open the new session as a tab in the
+computer's app, in the background (2026-12-08, `caprock new --open`;
+§ Open tabs, *Pending opens*). `true`, `false` or absent; anything else is
+`400`. It is never handed to the agent. The response carries
+`open_tab: true` once the pending open is kept, so a caller can tell a
+daemon from before the field (which ignores it and says nothing). With
+`attempts`, each attempt that started is opened. A phone may send it; the
+tab opens on the computer.
+
 **`caprock new`** (`cmd/caprock/new.go`) — a session started from a script,
 with a link that opens it on the phone. It reads the running daemon's port
 from `runtime.json`, resolves `--subscription` by id or by label from
 `GET /v1/subscriptions`, sends `POST /v1/agents {cwd, agent, prompt?,
-permission_mode?, subscription?, name?}` and reads `GET /v1/pair/state` for
-the link. Flags: `--cwd` (required; an existing folder, `~` expanded),
-`--name`, `--prompt` or `--prompt-file <file|->` (`-` is standard input,
-read only when asked, so a caller with an open stdin never hangs),
-`--agent` (default `claude`), `--mode` (checked against
-`agents.PermissionModes` for Claude Code), `--subscription`, `--json`.
-Exit codes: `0` started, `1` refused or failed by the daemon, `2` a wrong
-flag or folder, `3` Caprock is not running, `4` bypass needs its one-time
-consent (`409 bypass_consent`). Output, one per line: `started`, `name`,
-`folder`, `phone`, `local`; `--json` prints
-`{session_id, name, cwd, link, local_link, link_note?}`.
+permission_mode?, subscription?, name?, open_tab?}` and reads
+`GET /v1/pair/state` for the link. Flags: `--cwd` (required; an existing
+folder, `~` expanded), `--name`, `--prompt` or `--prompt-file <file|->`
+(`-` is standard input, read only when asked, so a caller with an open
+stdin never hangs), `--agent` (default `claude`), `--mode` (checked against
+`agents.PermissionModes` for Claude Code), `--subscription`, `--open`
+(sends `open_tab: true`), `--json`. Exit codes: `0` started, `1` refused or
+failed by the daemon, `2` a wrong flag or folder, `3` Caprock is not
+running, `4` bypass needs its one-time consent (`409 bypass_consent`).
+Output, one per line: `started`, `name`, `folder`, `tab` (with `--open`,
+when the daemon took it), `phone`, `local`; `--json` prints
+`{session_id, name, cwd, link, local_link, link_note?, open_tab?}`, with
+`open_tab: true` when the daemon took it. A daemon that ignored `--open`
+starts the session all the same, and a note on standard error says the tab
+was not opened.
 
 - **The phone link** is, while access from anywhere is on,
   `<remote app>/#/session/<id>?machine=<relay host id>&name=<machine name>`
@@ -4943,6 +4958,40 @@ same order, as `GET /v1/sessions` describes it, shells left out. `known` is
 false (and the arrays empty, `at` 0) when no viewer counts. A paired device,
 viewer or controller, may read it (`pairedDeviceRoutes`); it may not report
 (`PUT` stays the machine's). `501` when the daemon keeps no list.
+
+**Pending opens** (2026-12-08; `open_tab` on `POST /v1/agents`, `caprock new
+--open`). Tabs live in the browser, so the daemon cannot open one; it keeps
+a pending open for the window to take, and never writes a viewer's list for
+it (a made-up viewer would take the phone's mirror from the real one).
+
+- **Kept.** `PendingTab` `{"session_id", "at": <unix ms>, "name"?,
+  "cwd"?}` (`cwd` absent for attempts), in `open-tabs.json` beside the
+  viewers (`"pending": [...]`, oldest first; absent in a file from before),
+  so a restarted daemon and a window opened in the morning still have it.
+  At most 20, the oldest dropped first; one older than 24 hours is gone. The
+  same session asked for again moves to the end.
+- **Said.** A `tab_open` frame on `/v1/live` with the `PendingTab`, local
+  only (`LocalOnly`): a paired device never receives it.
+- **`GET /v1/tabs/pending`** → `{"pending": [PendingTab]}`, oldest first.
+  A session that ended — `ended` in the store, or its process no longer held
+  by the agent manager — is dropped from the list and left out: Recently
+  closed is where an ended session is found.
+- **`POST /v1/tabs/pending/{id}/claim`** → `{"claimed": bool}`, always
+  `200`. It takes the open off the list under the keeper's lock, so of two
+  windows asking at once exactly one gets `true`; an unknown, already
+  claimed or expired open is `false`. Only a window that got `true` opens
+  the tab.
+- **The machine's alone.** Neither route is in `pairedDeviceRoutes` or
+  `computerRoutes`: a phone or another computer gets `403`, so only this
+  computer's app consumes an open. `501` when the daemon keeps none, and
+  then `POST /v1/agents` leaves `open_tab` out of its answer.
+- **The window** (`ui/src/lib/pendingTabs.ts`, mounted by the app workspace
+  only, and not on a paired device) reads the list when it starts, on each
+  `tab_open` frame and on every `hello` and `reset`; claims each; and opens
+  what it won in the background (04-ui.md § The app workspace), then
+  reports its tabs as usual with `PUT /v1/tabs` — which is how
+  `GET /v1/tabs`, and the phone's Continue, come to list it. A session it
+  already has a tab for is claimed and not opened twice.
 
 **`GET /v1/sessions/{id}/prs`** → `SessionPRs` `{connected, prs, fetched_at,
 refreshing?}`: the session's latest
