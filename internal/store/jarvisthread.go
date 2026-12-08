@@ -6,7 +6,7 @@ import (
 	"errors"
 )
 
-// The Jarvis conversation (migrations 0083 and 0111, ADR-128): one thread of
+// The Jarvis conversation (migrations 0083 and 0112, ADR-128): one thread of
 // messages, Jarvis's and the person's, oldest first. A Jarvis message about
 // one item (a needs-you item, the day's brief, a batch of finished work) is
 // one row found by its key and edited in place.
