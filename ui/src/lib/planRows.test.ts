@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -201,6 +201,41 @@ describe('the pace line: what is to spare, or when it runs out', () => {
     expect(paceLine(cur('five_hour', 30, 0), NOW)).toBe('')
     expect(paceTitle(cur('five_hour', 30, 0), NOW)).toBe('')
     expect(paceLine({ window: 'five_hour', resetsAt: NOW - 1, reopened: true }, NOW)).toBe('')
+  })
+
+  it('says a used-up window is used up and when it comes back, never when it runs out (owner, 2026-12-09)', () => {
+    // 0% of the week left with a day to run: it has already run out.
+    const w = cur('seven_day', 0, 86_400)
+    const back = resetClock((NOW + 86_400) * 1000, NOW * 1000)
+    expect(usedUp(w)).toBe(true)
+    expect(paceLine(w, NOW)).toBe(`Used up · back ${back}`)
+    expect(paceLine(w, NOW)).not.toMatch(/Runs out/)
+    expect(paceTitle(w, NOW)).toBe(`100% used, resets ${back}`)
+    expect(windowTone(w, NOW)).toBe('danger')
+    // The same within the hour, on a 5-hour window.
+    expect(paceLine(cur('five_hour', 0, 600), NOW)).toBe(`Used up · back ${resetClock((NOW + 600) * 1000, NOW * 1000)}`)
+  })
+
+  it('says only "Used up" when the reset is not known', () => {
+    const w = cur('five_hour', 0, 0)
+    expect(paceLine(w, NOW)).toBe('Used up')
+    expect(paceTitle(w, NOW)).toBe('100% used')
+    expect(windowTone(w, NOW)).toBe('danger')
+  })
+
+  it('is not used up with anything left, nor once the window reopened', () => {
+    expect(usedUp(cur('five_hour', 1, 600))).toBe(false)
+    expect(usedUp({ window: 'five_hour', resetsAt: NOW - 1, reopened: true })).toBe(false)
+    expect(usedUp(undefined)).toBe(false)
+  })
+
+  it('draws no runs-out time that is already past', () => {
+    // 99% of the week used in its first hour: the 1% left lasts under a
+    // minute, which the hour's rounding puts before now (20 past).
+    const now = Math.floor(NOW / 3600) * 3600 + 20 * 60
+    const w: RowWindow = { window: 'seven_day', resetsAt: now + 604_800 - 3600, reopened: false, left: 1, tone: leftTone(1) }
+    expect(pace(w, now)).toBe('behind')
+    expect(paceLine(w, now)).toBe('')
   })
 
   it('colours only a window that runs out before its reset: amber, red under 15% left', () => {

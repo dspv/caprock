@@ -78,9 +78,17 @@ describe('plan limits in plain words', () => {
     expect(f?.urgent).toBe(false)
     expect(forecastLine({ ...w, limit_at: NOW + 20 * 60_000 }, NOW)?.urgent).toBe(true)
     expect(forecastLine({ used_percentage: 9, resets_at: at(259) }, NOW)).toBeNull()
+    // A forecast time already past says nothing (owner, 2026-12-09).
+    expect(forecastLine({ ...w, limit_at: NOW - 60_000 }, NOW)).toBeNull()
     render(<PlanLimitsPanel now={NOW} limits={{ five_hour: w }} codex={undefined} />)
     const line = screen.getByText(/At this pace you'll hit 100%/)
     expect(line.className).toContain('text-warn')
+  })
+
+  it('says a used-up window is used up, never when it runs out', () => {
+    const w = { used_percentage: 99.7, resets_at: at(60), forecast: '~0m to limit at current pace', limit_at: NOW + 60_000 }
+    expect(forecastLine(w, NOW)).toEqual({ text: 'Used up.', urgent: true })
+    expect(forecastLine({ used_percentage: 100, resets_at: at(60) }, NOW)?.text).toBe('Used up.')
   })
 
   it('gives no advice while nothing is near its limit', () => {

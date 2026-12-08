@@ -14,7 +14,8 @@
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
  *   what is left, the last filled to its share; *~20% to spare* in muted grey or
- *   *Runs out Sat ~13:00* in amber; the other window on one line with a thin bar; then,
+ *   *Runs out Sat ~13:00* in amber, or, once nothing is left, *Used up · back
+ *   01:00* in red and never a runs-out time; the other window on one line with a thin bar; then,
  *   under a solid hairline (dashed means no reading), a small tile per other subscription —
  *   its name, *41% left*, a thin bar and the same pace line in small type. Another
  *   Claude Code sign-in's tile is a move of this same conversation there
@@ -35,7 +36,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedWords, windowTone, windowWords, paceTitle,
+  WINDOW_NAME, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -173,7 +174,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
       </div>
       <Battery w={w} nowSec={nowSec} />
       {/* One line, whole at the 324px block; narrower (a scrollbar, a 280px inspector) it truncates, the full line in its title, never pushing the block past its edge. */}
-      {line && <p data-plan-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${p === 'behind' ? INK[tone] : 'text-fg-muted'}`}>{line}</p>}
+      {line && <p data-plan-pace={usedUp(w) ? 'used-up' : p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-[11.5px] leading-[15px] ${usedUp(w) || p === 'behind' ? INK[tone] : 'text-fg-muted'}`}>{line}</p>}
       {!(other === 'five_hour' && r.fiveHidden) && <WindowLine kind={other} w={other === 'five_hour' ? r.five : r.week} now={now} />}
     </div>
   )
@@ -196,7 +197,7 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
       </span>
       <ThinBar w={w} nowSec={nowSec} />
       {/* The same question the big block answers: does it last until the reset (owner, 2026-12-03). */}
-      {line && <span data-plan-tile-pace={p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-left ${p === 'behind' ? INK[windowTone(w!, nowSec)] : 'text-fg-faint'}`}>{line}</span>}
+      {line && <span data-plan-tile-pace={usedUp(w) ? 'used-up' : p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-left ${usedUp(w) || p === 'behind' ? INK[windowTone(w!, nowSec)] : 'text-fg-faint'}`}>{line}</span>}
     </>
   )
   const look = 'grid w-full min-w-0 gap-1 rounded-[6px] border border-[var(--app-hairline)] px-2 py-1.5 text-[11.5px] leading-[15px]'

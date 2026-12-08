@@ -255,7 +255,7 @@ export function findAttention({ sessions, alerts, now, limits, windowStop, waiti
       project: '',
       severity: pct >= 95 ? 'high' : 'medium',
       title: `Claude's ${name} limit: ${pct}% used`,
-      detail: `resets ${resetClock(resetMs, now)} — in ${countdown(resetMs - now)}; at 100% Claude Code pauses until then${w.forecast ? ` · ${w.forecast}` : ''}`,
+      detail: `resets ${resetClock(resetMs, now)} — in ${countdown(resetMs - now)}; at 100% Claude Code pauses until then${w.forecast && pct < 100 ? ` · ${w.forecast}` : ''}`,
       // Only when the answer is known to be "no licence": an unknown state
       // offers nothing rather than selling a stop to someone who owns it.
     })

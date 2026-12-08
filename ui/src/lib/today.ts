@@ -56,7 +56,8 @@ function planWindow(label: string, name: string, w: RateWindow, now: number): To
     resetMs: r.resetsAt ? w.resets_at * 1000 : undefined,
     stale: r.stale,
     tone: windowTone(r.pct),
-    forecast: w.forecast || undefined,
+    // A used-up window has no runs-out forecast (owner, 2026-12-09).
+    forecast: r.pct >= 100 ? undefined : w.forecast || undefined,
   }
 }
 

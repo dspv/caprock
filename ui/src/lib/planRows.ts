@@ -143,6 +143,14 @@ export function pace(w: RowWindow | undefined, nowSec: number): Pace | undefined
   return Math.round(t) > w.left ? 'behind' : 'ahead'
 }
 
+/**
+ * Nothing left of a current window: 100% used, or 0% left once rounded
+ * (leftPct). It has run out already, so it gets no forecast (paceLine).
+ */
+export function usedUp(w: RowWindow | undefined): boolean {
+  return !!w && !w.reopened && w.left !== undefined && w.left <= 0
+}
+
 /** What the window is called in the pace line: "the week", "the 5 hours". */
 const SPAN: Record<RowWindow['window'], string> = { five_hour: 'the 5 hours', seven_day: 'the week' }
 /** The big figure's caption: "of the weekly limit left". */
@@ -172,8 +180,18 @@ export function leftCaption(w: RowWindow): string {
  * reset if it goes on as fast as so far. Behind: "Runs out Sat ~13:00", when
  * it is used up at that pace. A labelled estimate: the measured figures stay
  * in paceTitle. "" without a pace.
+ *
+ * A window already used up has no forecast: "Runs out ~01:00" beside *0% week
+ * left* said it would run out when it already had (owner, 2026-12-09,
+ * translated: "for this case there should be something else, like 'ran
+ * out'"). It says "Used up · back Fri 02:00", its reset, or "Used up" when the
+ * reset is not known. A forecast that lands in the past says nothing.
  */
 export function paceLine(w: RowWindow | undefined, nowSec: number): string {
+  if (usedUp(w)) {
+    const at = resetText(w, nowSec * 1000)
+    return at ? `Used up · back ${at}` : 'Used up'
+  }
   const p = pace(w, nowSec)
   if (!p || !w) return ''
   const len = WINDOW_SECONDS[w.window]
@@ -188,13 +206,19 @@ export function paceLine(w: RowWindow | undefined, nowSec: number): string {
   // the hour for a week, to five minutes for the 5 hours: it is an estimate.
   const step = w.window === 'seven_day' ? 3600 : 300
   const out = Math.round((nowSec + (w.left! * elapsed) / used) / step) * step
+  if (out <= nowSec) return ''
   const time = new Date(out * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return `Runs out ${resetClock(out * 1000, nowSec * 1000).replace(time, `~${time}`)}`
 }
 
 /** "58% used, 42% of the week gone, at this pace": the measured figures
- * behind the pace line, for its tooltip; "" without a pace. */
+ * behind the pace line, for its tooltip; "" without a pace. Used up: "100%
+ * used, resets 01:00", no pace. */
 export function paceTitle(w: RowWindow | undefined, nowSec: number): string {
+  if (usedUp(w)) {
+    const at = resetText(w, nowSec * 1000)
+    return `${usedWords(w!)}${at ? `, resets ${at}` : ''}`
+  }
   if (!pace(w, nowSec) || !w) return ''
   return `${100 - w.left!}% used, ${100 - Math.round(timeLeftPct(w, nowSec)!)}% of ${SPAN[w.window]} gone, at this pace`
 }
@@ -205,9 +229,11 @@ export function paceTitle(w: RowWindow | undefined, nowSec: number): string {
  * translated: "colour yellow and red only if the limits are not enough; if
  * they are enough we don't colour"): amber then, red when under 15% is left
  * too. Enough until the reset is calm, however little is left. Without a
- * pace (no reset time known) the thresholds of what is left decide.
+ * pace (no reset time known) the thresholds of what is left decide. A window
+ * used up is red, whatever the pace.
  */
 export function windowTone(w: RowWindow, nowSec: number): LeftTone {
+  if (usedUp(w)) return 'danger'
   const p = pace(w, nowSec)
   if (!p) return w.tone ?? 'calm'
   if (p === 'ahead') return 'calm'

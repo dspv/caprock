@@ -17,6 +17,13 @@ describe('plan pace', () => {
     expect(p.outAt).toBe(now + 20 * 60_000)
     expect(p.urgent).toBe(true)
   })
+  it('calls a used-up window out with no runs-out time, whatever the forecast says', () => {
+    const w = { used_percentage: 99.6, resets_at: resetIn(60), limit_at: now + 60_000 }
+    const p = pace(w, WINDOW_MS.five_hour, now, { forecasts: true, stale: false })
+    expect(p.verdict).toBe('out')
+    expect(p.outAt).toBeUndefined()
+    expect(p.urgent).toBe(true)
+  })
   it('gives no verdict for an agent that is never forecast, or a stale reading', () => {
     expect(pace({ used_percentage: 5, resets_at: resetIn(60) }, WINDOW_MS.seven_day, now, { forecasts: false, stale: false }).verdict).toBe('unknown')
     expect(pace({ used_percentage: 5, resets_at: resetIn(60) }, WINDOW_MS.five_hour, now, { forecasts: true, stale: true }).verdict).toBe('unknown')
