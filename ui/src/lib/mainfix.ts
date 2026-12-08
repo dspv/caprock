@@ -40,6 +40,7 @@ import { ciTone, investigateMessage, keyStep, NO_RUNNER_TITLE } from './ci'
 import { AGENT_GRACE_MS, deliveryText, forceErrText, PROGRESS_MAX_MS, typeable } from './prforce'
 import type { MainChecks } from './releasestatus'
 import { PipelineHostContext } from './pipelineHost'
+import { everyWhileVisible } from './visible'
 import { sessionTitle } from './sidebar'
 import { queueWhy, spawnInstead, WATCH_ONLY, type Ask } from './usePRForce'
 
@@ -279,8 +280,8 @@ export function useMainFix(o: MainFixOptions) {
       save()
       bump((x) => x + 1)
     }
-    const t = window.setInterval(() => { void check() }, 3_000)
-    return () => { stop = true; window.clearInterval(t) }
+    const off = everyWhileVisible(() => { void check() }, 3_000)
+    return () => { stop = true; off() }
   }, [pending]) // eslint-disable-line react-hooks/exhaustive-deps
   const run = async (kind: MainAction) => {
     setConfirm(undefined)

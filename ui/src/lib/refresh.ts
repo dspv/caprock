@@ -47,7 +47,9 @@ const flights = new Map<string, { promise: Promise<unknown>; settledAt: number }
 /**
  * Asks `fn` once for everyone asking `key` at about the same time: a request
  * still in flight is joined, and one that settled under SHARE_MS ago is
- * handed over. A failed answer is never handed over late.
+ * handed over. A failed answer is never handed over late. A settled answer is
+ * let go SHARE_MS after it landed: kept, every question ever asked — a whole
+ * session's detail per session opened — stayed in memory for the page's life.
  */
 export function shared<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const f = flights.get(key)
@@ -56,6 +58,7 @@ export function shared<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const promise = fn().then(
     (v) => {
       entry.settledAt = Date.now()
+      setTimeout(() => { if (flights.get(key) === entry) flights.delete(key) }, SHARE_MS)
       return v
     },
     (e: unknown) => {
@@ -66,6 +69,11 @@ export function shared<T>(key: string, fn: () => Promise<T>): Promise<T> {
   entry.promise = promise
   flights.set(key, entry)
   return promise
+}
+
+/** How many questions are held (tests). */
+export function sharedHeld(): number {
+  return flights.size
 }
 
 /** Forgets every shared answer (tests; a reset of the live link). */

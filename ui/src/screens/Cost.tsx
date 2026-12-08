@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { api, isPairedDevice, type DailyStat } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { ScreenShown } from '@/lib/refresh'
+import { NOW_LIVE_MS, ScreenShown } from '@/lib/refresh'
 import { landOn, onLandingAsked } from '@/lib/screenPlace'
 import { cacheLevel } from '@/lib/cachelevel'
 import { fmtModel, fmtPct, fmtTokens, fmtTokensShort, fmtUSD, fmtUSDWhole } from '@/lib/format'
@@ -47,7 +47,7 @@ export function CostScreen({ section }: { section?: string } = {}) {
   // computer linked; All asks the same summary with ?machines=all.
   const [scope, setScope, canAcross] = useCostScope()
   const across = canAcross && scope === 'all'
-  const summary = useApi(() => api.summary(range, undefined, across ? 'all' : undefined), [range, across], { intervalMs: 5000 })
+  const summary = useApi(() => api.summary(range, undefined, across ? 'all' : undefined), [range, across], { intervalMs: 5000, liveMs: NOW_LIVE_MS, keepUnchanged: true })
   const daily = useApi(() => api.daily(30), [], { intervalMs: 30000 })
   // Whether this machine has Cursor at all, so its panel (and the switch for
   // its hooks) shows before the range has a Cursor turn.

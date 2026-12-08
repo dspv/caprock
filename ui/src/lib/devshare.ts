@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { api, errText, type DevShare } from './api'
 import { devUrlOf } from './devservers'
+import { everyWhileVisible } from './visible'
 
 /** How often the list is read again while something is shared. */
 export const POLL_MS = 15_000
@@ -33,14 +34,14 @@ interface State { shares: DevShare[]; idleMin: number; loaded: boolean }
 
 let state: State = { shares: [], idleMin: 30, loaded: false }
 const subs = new Set<() => void>()
-let timer: ReturnType<typeof setInterval> | null = null
+let timer: (() => void) | null = null
 let loading: Promise<void> | null = null
 
 function set(next: Partial<State>) {
   state = { ...state, ...next }
   for (const f of subs) f()
-  if (state.shares.length && !timer) timer = setInterval(() => { void refresh() }, POLL_MS)
-  if (!state.shares.length && timer) { clearInterval(timer); timer = null }
+  if (state.shares.length && !timer) timer = everyWhileVisible(() => { void refresh() }, POLL_MS)
+  if (!state.shares.length && timer) { timer(); timer = null }
 }
 
 /** Reads the list from the daemon; a failure leaves it as it was. */
@@ -55,7 +56,7 @@ export function refresh(): Promise<void> {
 
 /** Tests: back to nothing known. */
 export function resetDevShares(): void {
-  if (timer) clearInterval(timer)
+  timer?.()
   timer = null
   loading = null
   state = { shares: [], idleMin: 30, loaded: false }

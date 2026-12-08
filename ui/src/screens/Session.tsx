@@ -4,6 +4,7 @@ import { api, ApiError, isPairedDevice, type CostSeries, type DiffResult, type E
 import { markEnding } from '@/lib/recentlyClosed'
 import { useCanControl } from '@/lib/useCanControl'
 import { useApi } from '@/lib/useApi'
+import { NOW_LIVE_MS } from '@/lib/refresh'
 import { live, useLiveLink } from '@/lib/live'
 import { LoopAlertCard } from '@/components/LoopAlertCard'
 import { useLoopHidden } from '@/lib/loopalert'
@@ -114,6 +115,11 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
     cacheTrim: (d) => ({ ...(d as SessionDetail), events: [], files: [] }),
     // Shown under one key either way (events and files are never kept), asked under two.
     share: light ? `session-light:${id}` : `session:${id}`,
+    // A busy session sends several live frames a second; at the 400 ms default
+    // the whole detail was asked again on each, for a header that moves by
+    // cents. The timeline follows the live socket itself (Timeline below).
+    liveMs: NOW_LIVE_MS,
+    keepUnchanged: true,
   })
   // The chat's first page is asked with the header, not after it: on a
   // phone each is a round trip through the relay, and one after the other
@@ -585,7 +591,6 @@ function Timeline({ id, initial, series, unpriced, now, at }: { id: string; init
       setLoadingEarlier(false)
     }
   }
-  useEffect(() => { setEvents(initial); setExhausted(false); earlier.current = 0; held.current = initial.length; lastId.current = initial.length ? initial[initial.length - 1]!.id : 0 }, [initial])
   // Append live events for this session as they arrive, a batch at a time
   // (lib/framebatch): one render per FRAME_BATCH_MS, not one per event.
   const incoming = useFrameBatch<Event>((batch) => {
@@ -607,6 +612,28 @@ function Timeline({ id, initial, series, unpriced, now, at }: { id: string; init
     })
     return () => { off(); incoming.cancel() }
   }, [id, incoming])
+  // Seeded from the detail once per session, then it follows the live stream.
+  // It used to start over on every answer to the detail: each refetch threw
+  // away the live rows since and every "load earlier" page the reader asked
+  // for. A later answer only adds what the socket missed (a reconnect).
+  const seeded = useRef(id)
+  useEffect(() => {
+    if (seeded.current !== id) {
+      seeded.current = id
+      incoming.cancel()
+      setEvents(initial)
+      setExhausted(false)
+      earlier.current = 0
+      held.current = initial.length
+      lastId.current = initial.length ? initial[initial.length - 1]!.id : 0
+      return
+    }
+    for (const e of initial) {
+      if (e.id <= lastId.current) continue
+      lastId.current = e.id
+      incoming.push(e)
+    }
+  }, [id, initial, incoming])
   // The whole session's cost, from the daemon's series (lib/sessionCost):
   // priced turns and their sum, with the unpriced ones beside them, so a
   // session on a model with no published price is not $0.00 and a Cursor
@@ -715,6 +742,9 @@ function toolOf(e: Event, toolByUse: Map<string, string>): string | undefined {
   return toolByUse.get(String((e.payload as { tool_use_id?: unknown } | undefined)?.tool_use_id ?? ''))
 }
 
+/** A timeline row off screen skips layout and paint (EventRow). */
+const TIMELINE_ROW_STYLE = { contentVisibility: 'auto', containIntrinsicSize: 'auto 24px' } as const
+
 /**
  * Memoised, and handed only what it shows: a new event or a clock tick redraws
  * the rows it changes, not the thousands of older ones under them.
@@ -757,6 +787,10 @@ const EventRow = memo(function EventRow({ e, now, tool, inMinute }: {
       className={`border-b border-border/60 last:border-0 hover:bg-panel-2 animate-flash ${
         inMinute ? 'bg-accent/10 border-l-2 border-l-accent' : ''
       }`}
+      // Up to TIMELINE_HELD rows and more: the ones scrolled out of the list's
+      // view are not laid out or painted. A row is one line (~24 px) folded;
+      // `auto` keeps an opened row's measured height once it has been drawn.
+      style={TIMELINE_ROW_STYLE}
     >
       <button className="w-full text-left flex items-baseline gap-2 px-3 py-[3px]" onClick={() => setOpen(!open)}>
         <span className="num text-[10px] text-fg-faint w-14 shrink-0">{fmtAgo(e.ts, now)}</span>

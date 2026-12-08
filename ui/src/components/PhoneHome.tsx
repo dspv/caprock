@@ -21,7 +21,7 @@
  * .ai/04-ui.md § The phone home.
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ScreenShown } from '@/lib/refresh'
+import { NOW_LIVE_MS, ScreenShown } from '@/lib/refresh'
 import { useLiveLink } from '@/lib/live'
 import { PREFETCH_TOP, prefetchChats } from '@/lib/chatLoad'
 import { api, errText, isPairedDevice, type ChatList, type InboxItem, type SessionSummary, type SpawnRequest, type Subscription } from '@/lib/api'
@@ -183,7 +183,7 @@ function useChatPicks(projects: readonly Project[]) {
 
 export function PhoneHome() {
   const canControl = useCanControl()
-  const sessions = useApi(() => api.sessionsWithTotal(false, '', 60), [], { intervalMs: 5000 })
+  const sessions = useApi(() => api.sessionsWithTotal(false, '', 60), [], { intervalMs: 5000, liveMs: NOW_LIVE_MS, keepUnchanged: true })
   const projectsRes = useApi(() => projectsApi.list(), [], { intervalMs: 60000 })
   const projects = useMemo(() => byUse(projectsRes.data ?? []), [projectsRes.data])
   const inbox = useInbox()
@@ -194,13 +194,13 @@ export function PhoneHome() {
   // as often as the sessions, so a tab opened, closed or dragged on the Mac
   // follows within seconds); kept in this browser so a reopened page draws
   // the rows where they were instead of reading them anew.
-  const tabs = useApi(() => api.tabs(), [], { intervalMs: 5000, cache: 'tabs:phone' })
+  const tabs = useApi(() => api.tabs(), [], { intervalMs: 5000, cache: 'tabs:phone', liveMs: NOW_LIVE_MS, keepUnchanged: true })
   // Chats have their own section and screen (ADR-071); Continue is the work.
   const cont = useMemo(() => {
     const t = tabs.data && { ...tabs.data, items: (tabs.data.items ?? []).filter((s) => !isChat(s)) }
     return continueRows(t, !!tabs.error && !tabs.data, list.filter((s) => !isChat(s)))
   }, [tabs.data, tabs.error, list])
-  const chats = useApi(() => api.chats({ limit: CHATS_SHOWN }), [], { intervalMs: 5000, cache: 'chats:home' })
+  const chats = useApi(() => api.chats({ limit: CHATS_SHOWN }), [], { intervalMs: 5000, cache: 'chats:home', liveMs: NOW_LIVE_MS, keepUnchanged: true })
   // A row tapped here opens with its header already drawn (lib/sessionPeek).
   useEffect(() => { rememberSessions(list) }, [list])
   useEffect(() => { rememberSessions(tabs.data?.items) }, [tabs.data])

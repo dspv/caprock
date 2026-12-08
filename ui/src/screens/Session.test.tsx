@@ -4,6 +4,7 @@ import { describe, SessionScreen, TIMELINE_HELD } from './Session'
 import { live } from '@/lib/live'
 import { SessionCard } from './Now'
 import { writeCache } from '@/lib/swr'
+import { clearShared } from '@/lib/refresh'
 import type { DiffResult, Event, SessionDetail, SessionSummary } from '@/lib/api'
 
 const detail = vi.hoisted(() => ({ value: {} as SessionDetail }))
@@ -499,6 +500,29 @@ d('Timeline order and history', () => {
     expect(container.textContent).not.toContain('first')
     expect(screen.getByText('load earlier events')).toBeInTheDocument()
   }, 20_000)
+
+  // It used to start over on every answer to the detail, so each refetch threw
+  // away the rows the socket had brought and the pages the reader went back for.
+  it('keeps live rows and earlier pages across a refetch, and adds what the socket missed', async () => {
+    setup([ev(500, 'held')])
+    render(<SessionScreen id="s" tab="timeline" />)
+    const link = await screen.findByText('load earlier events')
+    earlier.value = [ev(499, 'older')]
+    link.click()
+    await screen.findByText(/older/)
+    await act(async () => { live.handle({ type: 'event', data: ev(501, 'arrived live') }) })
+    await screen.findByText(/arrived live/)
+    // The daemon's next answer: a new object, with an event the socket never sent.
+    setup([ev(500, 'held'), ev(501, 'arrived live'), ev(502, 'missed by the socket')])
+    // Not the answer shared from a moment ago (lib/refresh SHARE_MS): a new one.
+    clearShared()
+    // A status frame takes the live tick at once: the detail is asked again.
+    await act(async () => { live.handle({ type: 'status', data: { session_id: 's', kind: 'submit', at: 1 } }) })
+    await screen.findByText(/missed by the socket/)
+    expect(screen.getByText(/older/)).toBeInTheDocument()
+    expect(screen.getAllByText(/arrived live/)).toHaveLength(1)
+    expect(screen.getByText(/Events · \d+ shown/).textContent).toContain('4 shown')
+  })
 
   it('says when there is nothing older left', async () => {
     setup([ev(1, 'only')])

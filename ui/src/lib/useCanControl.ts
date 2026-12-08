@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, isPairedDevice } from './api'
+import { everyWhileVisible } from './visible'
 
 // The role this device holds, shared by every component that asks. '' until
 // the daemon has answered, which draws a viewer's screen: showing controls that
 // then disappear is worse than the reverse.
 let role: '' | 'viewer' | 'controller' = ''
 const listeners = new Set<() => void>()
-let timer = 0
+let stopTimer: (() => void) | undefined
 
 // How often a phone re-asks. The owner can take control away at any moment;
 // the daemon enforces it at once, and this keeps the screen honest about it.
@@ -40,7 +41,8 @@ export function useCanControl(): boolean {
     listeners.add(changed)
     if (listeners.size === 1) {
       void load()
-      timer = window.setInterval(load, RECHECK_MS)
+      // Not while the page is hidden; once on showing if a check came due.
+      stopTimer = everyWhileVisible(() => { void load() }, RECHECK_MS)
       // And on every screen change: a phone the owner just demoted should not
       // keep drawing controls for another 15 s on the next screen it opens.
       window.addEventListener('focus', load)
@@ -49,7 +51,8 @@ export function useCanControl(): boolean {
     return () => {
       listeners.delete(changed)
       if (listeners.size === 0) {
-        window.clearInterval(timer)
+        stopTimer?.()
+        stopTimer = undefined
         window.removeEventListener('focus', load)
         window.removeEventListener('hashchange', load)
       }
