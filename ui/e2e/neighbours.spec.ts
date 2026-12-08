@@ -6,8 +6,9 @@
  * starts on the own sign-in; B is a session the user started on the Zen
  * subscription, known only by its hooks (posted as the shim would, with a
  * transcript under the data directory's profiles/zen). The hook answers are
- * read as Claude Code reads them; then the inspector names B on A's tab and
- * A's chat shows the message it got and the one it sent.
+ * read as Claude Code reads them; then A's tab has a *1 here* pill on the
+ * inspector's name row whose list names B, warns that B edits A's file,
+ * and A's chat shows the message it got and the one it sent.
  *
  * With CAPROCK_E2E_SHOTS set it saves neighbours-inspector.png and
  * neighbours-chat.png there, in the dark theme.
@@ -93,16 +94,44 @@ test('sessions on two subscriptions in one repository see each other, and a mess
     expect(warn).toContain('"e2e nb login"')
     expect(warn).toContain('api/checkout.go')
 
-    // The inspector on A's tab names B with its sign-in; a click goes to it.
+    // The inspector on A's tab: a "1 here" pill on the name row, after the
+    // folder (owner, 2026-12-08, variant A+), and no line of its own under it.
     if (process.env.CAPROCK_E2E_SHOTS) await page.emulateMedia({ colorScheme: 'dark' })
     await app.open()
     await app.row('e2e nb checkout').first().click()
     await expect(app.tabs.getByRole('tab', { name: /^e2e nb checkout/, selected: true })).toBeVisible()
     const inspector = page.getByRole('complementary', { name: 'Inspector' })
-    const line = inspector.locator('[data-neighbours]')
-    await expect(line).toHaveText(/^Sessions here:\s*e2e nb login\s*×$/)
-    await expect(line.getByRole('button', { name: 'e2e nb login' })).toHaveAttribute('title', /Claude Code on zen/)
+    const head = inspector.locator('[data-hero-head]')
+    const pill = head.locator('> [data-neighbours]')
+    await expect(pill).toHaveText(/^\s*⚠?\s*1 here\s*$/)
+    await expect(inspector.locator('.cockpit-hero > [data-neighbours]')).toHaveCount(0)
+    // The pill takes no line of its own: the name row is as tall without it.
+    const tall = await head.evaluate((h) => {
+      const p = h.querySelector<HTMLElement>(':scope > [data-neighbours]')!
+      const withIt = h.getBoundingClientRect().height
+      p.style.display = 'none'
+      const without = h.getBoundingClientRect().height
+      p.style.display = ''
+      return { withIt, without, whole: p.scrollWidth <= p.clientWidth + 0.5 }
+    })
+    expect(tall.withIt).toBe(tall.without)
+    expect(tall.whole, 'the pill never wraps').toBe(true)
+
+    // Its list: B with its state, and, as B edited api/checkout.go that A
+    // edits too, the warning in place of what it does; a row goes to B.
+    await pill.click()
+    const menu = page.getByRole('menu', { name: 'Sessions in this folder' })
+    await expect(menu).toBeVisible()
+    const rowB = menu.locator(`[data-neighbour="${b}"]`)
+    await expect(rowB.locator('[data-neighbour-name]')).toHaveText('e2e nb login')
+    await expect(rowB.locator('[data-neighbour-state]')).toHaveText(/^(working|waiting|looping\?|(idle|done)( \d+[mhd])?)$/)
+    await expect(rowB).toHaveAttribute('title', /Claude Code on zen/)
+    await expect(rowB.locator('[data-neighbour-sub="warn"]')).toHaveText('⚠ also edits api/checkout.go')
+    await expect(rowB).toBeFocused()
     if (process.env.CAPROCK_E2E_SHOTS) await inspector.screenshot({ path: path.join(process.env.CAPROCK_E2E_SHOTS, 'neighbours-inspector.png') })
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(pill).toBeFocused()
 
     // A's chat: the message it got, and the one it sent, still waiting.
     await page.locator('[data-view-switch]').click()

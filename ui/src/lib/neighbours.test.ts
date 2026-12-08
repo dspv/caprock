@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mayHaveMessages, mayHaveNeighbours, neighbourRows, neighboursLabel, stillDismissed, withNeighbourRows } from './neighbours'
-import type { NeighbourMessage, SessionSummary } from './api'
+import { hereLabel, hereRow, mayHaveMessages, mayHaveNeighbours, neighbourRows, shortSince, withNeighbourRows } from './neighbours'
+import type { Health, Neighbour, NeighbourMessage, SessionSummary } from './api'
 import type { ChatMessage } from './chat'
 
 const s = (session_id: string, repo_root: string, status: SessionSummary['status'] = 'active', cwd = repo_root) => ({ session_id, repo_root, cwd, status })
@@ -18,18 +18,50 @@ describe('mayHaveNeighbours', () => {
   })
 })
 
-describe('neighboursLabel', () => {
-  it('is short and does not count', () => {
-    expect(neighboursLabel()).toBe('Sessions here')
+describe('hereLabel and shortSince', () => {
+  it('counts the pill and says how long in a few characters', () => {
+    expect(hereLabel(2)).toBe('2 here')
+    const now = Date.parse('2026-12-08T12:00:00Z')
+    expect(shortSince(undefined, now)).toBe('')
+    expect(shortSince(now - 30_000, now)).toBe('')
+    expect(shortSince(now - 4 * 60_000, now)).toBe('4m')
+    expect(shortSince(now - 3 * 3_600_000, now)).toBe('3h')
+    expect(shortSince(now - 3 * 86_400_000, now)).toBe('3d')
   })
 })
 
-describe('stillDismissed', () => {
-  it('holds while every neighbour was there when the line was closed', () => {
-    expect(stillDismissed(['b'], [])).toBe(false)
-    expect(stillDismissed(['b'], ['b', 'c'])).toBe(true)
-    expect(stillDismissed([], ['b'])).toBe(true)
-    expect(stillDismissed(['b', 'd'], ['b', 'c'])).toBe(false)
+describe('hereRow', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  const n: Neighbour = {
+    session_id: 'b', name: 'Fix login', agent: 'claude', agent_label: 'Claude Code', subscription_label: 'Zen', status: 'active',
+    files: ['api/checkout.go'], started_by_caprock: false, receives: 'hooks', doing: 'Running tests in payments/', branch: 'fix/retry',
+  }
+  const live = (health: Health | undefined, status: SessionSummary['status'] = 'active') =>
+    ({ session_id: 'b', status, last_event_at: now - 4 * 60_000, activity: health ? { health } : undefined }) as SessionSummary
+
+  it('says the state as the app reads it, with how long when it rests', () => {
+    expect(hereRow(n, live('working'), [], now)).toMatchObject({ state: 'working', tone: 'ok' })
+    expect(hereRow(n, live('waiting-on-you'), [], now)).toMatchObject({ state: 'waiting', tone: 'warn' })
+    expect(hereRow(n, live('idle'), [], now)).toMatchObject({ state: 'idle 4m', tone: 'faint' })
+    expect(hereRow(n, live('done'), [], now)).toMatchObject({ state: 'done 4m', tone: 'faint' })
+    expect(hereRow(n, live(undefined, 'ended'), [], now).state).toBe('done 4m')
+    // Not in the app's list: the daemon's status alone, no time.
+    expect(hereRow(n, undefined, [], now).state).toBe('idle')
+  })
+
+  it('second line: what it does and its branch, just the branch without a doing', () => {
+    expect(hereRow(n, undefined, [], now).sub).toBe('Running tests in payments/ · fix/retry')
+    expect(hereRow({ ...n, doing: undefined }, undefined, [], now).sub).toBe('fix/retry')
+    expect(hereRow({ ...n, doing: undefined, branch: undefined }, undefined, [], now).sub).toBe('')
+  })
+
+  it('warns when it edits this session’s files, naming the first and counting the rest', () => {
+    expect(hereRow(n, undefined, [], now).warn).toBe('')
+    expect(hereRow(n, undefined, ['api/checkout.go'], now).warn).toBe('⚠ also edits api/checkout.go')
+    const two = hereRow(n, undefined, ['api/checkout.go', 'api/cart.go', 'ui/x.ts'], now)
+    expect(two.warn).toBe('⚠ also edits api/checkout.go +2')
+    expect(two.title).toContain('Also edited by this session: api/checkout.go, api/cart.go, ui/x.ts')
+    expect(two.title).toContain('Claude Code on Zen · fix/retry')
   })
 })
 

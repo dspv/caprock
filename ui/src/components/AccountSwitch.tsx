@@ -11,7 +11,7 @@
  *   was picked from; Codex is a **relay** from a summary, in its dialog
  *   (ADR-032). A move waits while the session is in a turn.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api, errText, isPairedDevice, type SessionSummary, type Subscription } from '@/lib/api'
 import { AFTER_TURN, choiceNote, goKind, headerAccount, moveCostLine, moveQuestion, moveStops, offersContinue, type Choice } from '@/lib/accountSwitch'
@@ -26,6 +26,7 @@ import { subColorOf } from '@/lib/subcolor'
 import type { SpawnAgent } from './AgentPicker'
 import { AgentGlyph } from './AgentMarks'
 import { ChevronIcon } from './AppIcons'
+import { useAnchoredMenu } from '@/lib/useAnchoredMenu'
 
 type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status' | 'activity' | 'background_work' | 'context'>
 
@@ -138,47 +139,9 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
   const wanted = !!s.subscription || hasSubscriptions(agent)
   const { all, loaded } = useSubscriptionList(wanted)
   const colors = useSubColorsOf(all)
-  const [open, setOpen] = useState(false)
-  const [place, setPlace] = useState<CSSProperties | null>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const close = useCallback((refocus: boolean) => {
-    setOpen(false)
-    if (refocus) button.current?.focus()
-  }, [])
-
-  // The menu is drawn on the page's top layer, kept inside the inspector:
-  // under the button, moved left as far as it must to fit.
-  useLayoutEffect(() => {
-    if (!open) return
-    const b = button.current?.getBoundingClientRect()
-    if (!b) return
-    const box = button.current?.closest('aside')?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth }
-    const width = Math.min(MENU_W, Math.max(0, box.right - box.left - 16))
-    const left = Math.max(box.left + 8, Math.min(b.left, box.right - 8 - width))
-    setPlace({ position: 'fixed', top: b.bottom + 4, left, width })
-  }, [open])
-  // Into the menu once it is placed (a hidden one cannot take the focus).
-  useEffect(() => {
-    if (open && place) menu.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-checked="true"]):not([aria-disabled="true"])')?.focus()
-  }, [open, place])
-  useEffect(() => {
-    if (!open) { setPlace(null); return }
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (!menu.current?.contains(t) && !button.current?.contains(t)) close(false)
-    }
-    const gone = () => close(false)
-    document.addEventListener('mousedown', away)
-    window.addEventListener('resize', gone)
-    // The inspector scrolls under a menu fixed to the page: it goes.
-    document.addEventListener('scroll', gone, true)
-    return () => {
-      document.removeEventListener('mousedown', away)
-      window.removeEventListener('resize', gone)
-      document.removeEventListener('scroll', gone, true)
-    }
-  }, [open, close])
+  // The menu on the page's top layer, kept inside the inspector, with its
+  // keys and closing (lib/useAnchoredMenu, shared with the *N here* pill).
+  const { open, setOpen, close, place, button, menu, onKey } = useAnchoredMenu(MENU_W, '[role^="menuitem"]:not([aria-checked="true"]):not([aria-disabled="true"])')
 
   if (!wanted || !loaded) return null
   const acct = headerAccount(all, agent, s.subscription, canStart(s))
@@ -190,15 +153,6 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
     return <span data-hero-account className="shrink-0 whitespace-nowrap text-[12px] leading-[20px] text-fg-muted" title={acct.title}>{name}</span>
   }
 
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
-    next?.focus()
-  }
   const pick = (c: Choice) => {
     if (c.kind === 'current') { close(true); return }
     if (c.kind === 'move' && move.busy) return
