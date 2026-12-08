@@ -33,6 +33,14 @@ Other downloads: [macOS .dmg](https://github.com/dspv/caprock/releases/latest/do
 
 Running agents on several machines for a team? [Caprock Teams](https://caprock.dev/?ref=gh-team) puts them all on one screen, on a server in your own network.
 
+Built in the open: releases and merged pull requests per month since the first commit
+([where Caprock stands, in full](.ai/29-milestone-2026-12.md)).
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/pace-light.svg">
+  <img alt="Merged pull requests per month: August 7, September 84, October 715, November 290, December 127 to the 9th. Releases per month: August 90, September 54, October 159, November 67, December 20 to the 9th. Measured from git tags and merged pull requests on 2026-12-09." src="docs/readme/pace.svg" width="800">
+</picture>
+
 <p align="center"><a href="docs/contributing-with-ai.md"><picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/contribute-light.svg">
   <img alt="Contribute with your AI: copy the prompt below, paste it into your agent, and it opens the pull request" src="docs/readme/contribute.svg" width="880">

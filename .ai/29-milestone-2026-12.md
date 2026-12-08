@@ -55,6 +55,15 @@ requests.
 | 2026-11 | 67       | 38    | 290        | 453     |
 | 2026-12 | 20       | 15    | 126        | 201     |
 
+The README draws the releases and merged pull requests from this table as a
+chart, `docs/readme/pace.svg` and `docs/readme/pace-light.svg`. To redraw it
+with today's figures, run `python3 scripts/pace-chart.py` (it asks `gh` for the
+merged pull requests; pass a saved `gh pr list --json mergedAt` file instead to
+work offline, and `--today YYYY-MM-DD` to cut at a date), then update the
+`alt` text in README.md to the numbers it prints. Its first drawing, on
+2026-12-09, counted 127 merged pull requests in December where the table above
+has 126: one more merged on the 9th.
+
 ## What appeared
 
 Grouped by theme; the version is the first one whose CHANGELOG section
