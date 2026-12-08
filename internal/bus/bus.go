@@ -96,6 +96,10 @@ const (
 	// showing it reads GET /v1/talks/{id} again. Local only: a Talk is
 	// read on the machine.
 	FrameTalks FrameType = "talks"
+	// FrameHandover says a hand-over was asked for or decided (ADR-127):
+	// {id, status}, so the card on the computer and the phone reads GET
+	// /v1/handovers again.
+	FrameHandover FrameType = "handover"
 )
 
 // Frame is what goes over /v1/live. Seq is set by Publish: one more than the

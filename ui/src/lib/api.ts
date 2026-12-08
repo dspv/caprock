@@ -444,6 +444,40 @@ export interface NeighboursView {
   elsewhere?: Neighbour[]
 }
 
+/** A hand-over (ADR-127): one session asks to give another a task on the user's behalf. */
+export interface Handover {
+  id: number
+  ts: number
+  from: string
+  from_name: string
+  from_repository?: string
+  to: string
+  to_name: string
+  to_repository?: string
+  task: string
+  task_sha256: string
+  why?: string
+  /** The newest prompt the user typed into the asking session: a hint, not proof. */
+  owner_prompt?: string
+  status: 'pending' | 'approved' | 'declined' | 'expired' | 'failed'
+  expires_at: number
+  decided_at?: number
+  approved_by_owner: boolean
+  approved_via?: 'phone' | 'trust'
+  approved_on?: string
+  trust_until?: number
+  trusted_by?: number
+  delivered_at?: number
+  note?: string
+}
+
+/** `GET /v1/handovers`: the hand-overs, the phones that approve, and what this screen may do. */
+export interface HandoversView {
+  handovers: Handover[]
+  approvers: { device_id: string; name: string; enrolled_at: number }[]
+  here: { can_approve: boolean; why?: string; enrolled: boolean }
+}
+
 /** A session as POST /v1/sessions/remove lists it (ADR-037). */
 export interface RemovalCandidate {
   session_id: string
@@ -3291,6 +3325,14 @@ export const api = {
   overlap: () => get<Overlap>('/v1/overlap'),
   /** A session's neighbours in its checkout, on any subscription, and the messages it sent and received (lib/neighbours.ts). */
   neighbours: (sessionId: string) => get<NeighboursView>(`/v1/neighbours?session=${encodeURIComponent(sessionId)}`),
+  /** Hand-overs (ADR-127): one session's task for another, waiting for the user's phone. */
+  handovers: (status = 'pending') => get<HandoversView>(`/v1/handovers?status=${encodeURIComponent(status)}`),
+  /** Approve on a paired phone: the phone's signature over lib/handover's message, its public key enrolled on the first. */
+  approveHandover: (id: number, body: { public_key: string; signature: string; trust_minutes: number }) =>
+    post<Handover>(`/v1/handovers/${id}/approve`, body),
+  declineHandover: (id: number) => post<Handover>(`/v1/handovers/${id}/decline`, {}),
+  /** On the computer: forget a phone's approval key; it enrols a new one at its next Approve. */
+  forgetHandoverApprover: (deviceId: string) => post<void>(`/v1/handovers/approvers/${encodeURIComponent(deviceId)}`, undefined, 'DELETE'),
   events: (id: string, after = 0, limit = 500) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?after=${after}&limit=${limit}`),
   /** The events immediately preceding `before`, oldest-first — paging back
    *  through a long session without refetching from its start. */

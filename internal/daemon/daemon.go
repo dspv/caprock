@@ -921,7 +921,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
-		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare, OtherApps: d.sessionsFromOtherApps, CodexHistory: d.codexHistory, AgentProcs: d.agentProcsNow,
+		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Handovers: handoversAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare, OtherApps: d.sessionsFromOtherApps, CodexHistory: d.codexHistory, AgentProcs: d.agentProcsNow,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
 		ModuleNotify: moduleNotifier{d: d},
 		AskGemini:    d.askGemini,

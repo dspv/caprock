@@ -132,6 +132,18 @@
       "args": null,
       "output": ["session_id", "messages"]
     },
+    "hand_over": {
+      "input": {"to": "string", "task": "string", "why": "string"},
+      "required": ["to", "task"],
+      "args": null,
+      "output": ["id", "status", "approved_by_owner", "to", "to_name", "task", "task_sha256"]
+    },
+    "verify_assignment": {
+      "input": {"id": "integer"},
+      "required": ["id"],
+      "args": null,
+      "output": ["id", "status", "approved_by_owner"]
+    },
     "module_docs": {
       "input": {"module": "string", "collection": "string", "limit": "integer"},
       "required": [],

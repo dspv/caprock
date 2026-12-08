@@ -105,6 +105,7 @@ import { StartExitToast } from '@/components/StartExitToast'
 import { announceContinued, movedAway, onContinued } from '@/lib/continueOn'
 import { live } from '@/lib/live'
 import { ComputerAsks } from '@/components/ComputerAsks'
+import { HandOverAsks } from '@/components/HandOverAsks'
 import { AppUpdateAsk } from '@/components/AppUpdateAsk'
 import { AppAutoUpdate } from '@/components/AppAutoUpdate'
 import { checkByHand } from '@/lib/checkbanner'
@@ -2855,6 +2856,8 @@ export function AppShell() {
       <StartExitToast />
       {/* Another computer asking to control this one (ADR-067). */}
       <ComputerAsks />
+      {/* A session asking to hand another a task on the user's behalf (ADR-127). */}
+      <HandOverAsks />
       {isTauri() && <AppUpdateAsk />}
       {isTauri() && <AppAutoUpdate />}
 

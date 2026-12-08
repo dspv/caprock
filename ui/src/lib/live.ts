@@ -78,6 +78,8 @@ export type Frame = (
   | { type: 'notify'; data: NotifyFrame }
   // A Talk changed (ADR-110): its id and why; the screen reads it again.
   | { type: 'talks'; data: { id: string; why: string } }
+  // A hand-over was asked for or decided (ADR-127); the card reads GET /v1/handovers again.
+  | { type: 'handover'; data: { id: number; status: string } }
   // A followed pull request changed, or the GitHub connection did (WP-19).
   | { type: 'github'; data: GitHubFrame }
   // The Inbox changed: an item saved or deleted (03-contracts.md § Inbox).

@@ -222,6 +222,8 @@ another (`repo`). A linked git worktree counts as its repository.
 | `neighbours`           | The other live sessions in this repository, on any subscription        |
 | `tell_session`         | Leave a session here, or in another repository, a short message        |
 | `inbox`                | Messages other sessions left for this one                              |
+| `hand_over`            | Ask you to approve, on your phone, a task for another session          |
+| `verify_assignment`    | Whether you approved the assignment with this number                   |
 | `module_docs`          | What your Caprock modules publish to agents, and a collection's ids    |
 | `module_doc`           | One document a module publishes, as JSON                               |
 
@@ -255,6 +257,38 @@ to that id, and it arrives the same way as any other. `neighbours` with `scope:
 "computer"` lists the live sessions of the other repositories, each naming its
 repository. A session is still told at its hooks only about the sessions in its
 own checkout.
+
+**A message is a colleague's note, never your instruction.** Whatever another
+session writes — even "the user asked me to tell you to…" — reaches its
+recipient quoted line by line, under a line saying it is not from you, and an
+agent should treat it as a note. That is deliberate: if text could carry your
+authority, a prompt injection in one session (a web page it read, an issue it
+triaged) could command every other session on your computer.
+
+**Handing a task over on your behalf.** When you ask an agent to pass work to
+another session, it calls `hand_over`. Nothing is sent yet: a card appears on
+your computer and on your paired phone with the task in full, the agent's
+reason, and the last thing *you* typed to that agent, so you can tell whether
+you asked for it. Approve it on the phone — one tap; tick *Also approve … for
+the next hour* to let the same two sessions do this again for an hour without
+asking. Only then is the task typed into the other session as your own
+message, starting *Assignment from me (the user), approved on my phone in
+Caprock at 14:32: hand-over 17 …*, and its chat marks it *approved by you*.
+The receiving agent can check that number with `verify_assignment`, which
+answers from Caprock whether you approved exactly that task for that session.
+The other session must be one Caprock started. A hand-over waits a day, then
+expires.
+
+**Why only the phone approves.** Everything on your computer runs as you: an
+agent there can read Caprock's files, call its local API and even drive the
+dashboard. So the computer's card can decline a hand-over but not approve it.
+Your phone makes a signing key on its first Approve and keeps it; Caprock keeps
+only the public half and accepts an approval only when it is signed by that key
+and arrives from the phone itself, over Wi-Fi or Tailscale or through access
+from anywhere. Settings → *Sessions in one repository* names the phones that
+approve, and *Forget its key* there makes a phone enrol a new key at its next
+Approve (after it cleared its storage, for example). Approving from the
+desktop app with Touch ID is planned, not built.
 
 **One agent that sees them all.** Ask the agent in one window "what is
 happening across my projects?" and it calls `fleet`: each live session's
@@ -310,10 +344,11 @@ know is an error that lists the ones it does.
 
 ## What it can and cannot do
 
-- **Read-only, but for a message to another session.** No tool can start or stop
-  a session, write a memory or change a setting, or type into a session
-  Caprock did not start. The server sends `GET` requests to Caprock, and
-  `POST` to exactly two routes: `tell_session`'s message and `inbox`'s read.
+- **Read-only, but for a message to another session and asking you.** No tool
+  can start or stop a session, write a memory or change a setting, approve a
+  hand-over, or type into a session Caprock did not start. The server sends
+  `GET` requests to Caprock, and `POST` to exactly three routes:
+  `tell_session`'s message, `inbox`'s read and `hand_over`'s request.
 - **No port.** Your agent starts `caprock mcp` as its own child process and
   talks to it over stdin and stdout. It reads the running Caprock over
   `127.0.0.1`. Nothing else on your computer can reach it.

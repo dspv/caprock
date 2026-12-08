@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 22 tools.
+Contract version **1**, 24 tools.
 
 ### `ci_status`
 
@@ -153,6 +153,13 @@ Read one memory.
 
 - **Input:** `id` (integer, required).
 - **Output:** `memory`, `memory.id`, `memory.kind`, `memory.title`, `memory.summary`, `links`, `links[].relation`, `links[].id`, `links[].kind`, `links[].title`.
+
+### `hand_over`
+
+Ask the user to hand a session a task.
+
+- **Input:** `task` (string, required), `to` (string, required), `why` (string).
+- **Output:** `id`, `status`, `approved_by_owner`, `to`, `to_name`, `task`, `task_sha256`.
 
 ### `inbox`
 
@@ -265,6 +272,13 @@ Message a session on this computer.
 
 - **Input:** `message` (string, required), `to` (string, required).
 - **Output:** `sent`.
+
+### `verify_assignment`
+
+Check an assignment's hand-over.
+
+- **Input:** `id` (integer, required).
+- **Output:** `id`, `status`, `approved_by_owner`.
 
 ### `whoami`
 
