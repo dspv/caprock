@@ -217,4 +217,20 @@ async function body(app: App, page: Page): Promise<void> {
   await expect(ask.getByRole('button', { name: 'Moving…' })).toBeDisabled()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
+
+  // Picked from the header, the question sits under the name row and the
+  // hero keeps its one column: a col-span-2 there made the grid a second,
+  // implicit column and squeezed the name, the folder and the figures into
+  // half the panel (owner, 2026-12-08).
+  const heroBox = await inspector.locator('.cockpit-hero').boundingBox()
+  await acct.click()
+  await menu.getByRole('menuitemradio', { name: /Zen/ }).click()
+  const headAsk = inspector.locator('.cockpit-hero > [data-move-confirm]')
+  await expect(headAsk).toBeVisible()
+  const [headW, askW, heroW] = await Promise.all([head.boundingBox(), headAsk.boundingBox(), inspector.locator('.cockpit-hero').boundingBox()])
+  expect(Math.round(heroW!.width)).toBe(Math.round(heroBox!.width))
+  expect(Math.round(headW!.width)).toBe(Math.round(heroW!.width))
+  expect(Math.round(askW!.width)).toBe(Math.round(heroW!.width))
+  await headAsk.getByRole('button', { name: 'Cancel' }).click()
+  await expect(headAsk).toHaveCount(0)
 }
