@@ -210,6 +210,17 @@ type ProjectActivity struct {
 	CostToday    float64
 }
 
+// SessionsMark is what a kept ProjectActivityByDir answer checks beside the
+// EventsMark: the newest session's sid (a new session takes a higher one)
+// and how many sessions are not ended (one ending moves it). Two reads, by
+// rowid and through the live-session index (migration 0112): a session that
+// ends or starts without an event of its own still shows at once.
+func SessionsMark(ctx context.Context, q Querier) (maxSid, live int64, err error) {
+	err = q.QueryRowContext(ctx, `SELECT COALESCE((SELECT MAX(sid) FROM sessions), 0),
+		(SELECT COUNT(*) FROM sessions WHERE status != 'ended')`).Scan(&maxSid, &live)
+	return maxSid, live, err
+}
+
 // ProjectActivityByDir aggregates sessions and today's spend by directory key
 // (the repository root, else the cwd), the same key RecentDirs groups by.
 // The caller attributes each key to the project that contains it.

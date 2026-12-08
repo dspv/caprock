@@ -284,7 +284,10 @@ exists for sessions that were deleted. Under a filter that row collected the
 
 ## The live stream
 
-The poller reads the database every five seconds, which is right for history
+A poll first compares the database's and its `-wal`'s size and modification
+time with those the last complete poll read (`internal/dbsig`, as the Cursor
+reader does); while they match it asks the database nothing, and a poll in
+which a session failed leaves the next one open. The poller reads the database every five seconds, which is right for history
 and for cost but visibly late on the Now screen: a session that just answered
 showed up seconds after it did. When `opencode serve` is running — which is
 whenever a TUI is open — Caprock subscribes to its SSE stream and re-reads the

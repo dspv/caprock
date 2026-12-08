@@ -2,8 +2,10 @@ package rollup
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -319,6 +321,53 @@ func TestMarkIdle(t *testing.T) {
 	}
 	if f := drain(sub); len(f) != 1 || f[0].Type != bus.FrameSession {
 		t.Fatalf("frames %+v", f)
+	}
+}
+
+// A sweep with nothing to flip takes no write lock. It runs every 30 s on a
+// machine that is mostly quiet, and a BEGIN IMMEDIATE for nothing holds the
+// lock against ingest; here another connection holds it the whole time, so a
+// sweep that asked for it would wait out busy_timeout and fail.
+func TestMarkIdleWithNothingDueTakesNoWriteLock(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "c.db")
+	st, err := store.Open(ctx, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	tb, err := cost.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(st, tb, bus.New(), nil)
+	base := time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC)
+	r.Now = func() time.Time { return base }
+	if _, err := r.Record(ctx, &event.Event{SessionID: "s", Source: event.SourceHook, Kind: event.KindTurnUser, Ts: base}, SessionInfo{}); err != nil {
+		t.Fatal(err)
+	}
+
+	holder, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	conn, err := holder.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = conn.ExecContext(ctx, `ROLLBACK`) })
+
+	r.Now = func() time.Time { return base.Add(time.Minute) }
+	if err := r.MarkIdle(ctx, 5*time.Minute, 24*time.Hour); err != nil {
+		t.Fatalf("a sweep with nothing due asked for the write lock: %v", err)
+	}
+	if s, _ := store.GetSession(ctx, st.DB(), "s"); s.Status != store.StatusActive {
+		t.Fatalf("status %s", s.Status)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/dbsig"
 	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/ingest"
 	"github.com/dspv/caprock/internal/rollup"
@@ -50,6 +51,10 @@ type Ingester struct {
 	// Link files a session under the Caprock session that started it, when
 	// Caprock did (internal/sessionlink). Nil keeps Hermes's own ids.
 	Link *sessionlink.Linker
+
+	// Gate skips a pass while state.db and its -wal are as the last
+	// complete pass read them; its Path is state.db's, "" reads every pass.
+	Gate dbsig.Gate
 }
 
 // Stats is what the daemon reports about the Hermes reader.
@@ -97,8 +102,13 @@ func (in *Ingester) Run(ctx context.Context) error {
 	}
 }
 
-// Once reads everything that changed since the last pass.
+// Once reads everything that changed since the last pass. A database that
+// has not moved since the last pass that read every session is not asked.
 func (in *Ingester) Once(ctx context.Context) error {
+	sig, changed := in.Gate.Changed()
+	if !changed {
+		return nil
+	}
 	sessions, err := Sessions(ctx, in.db)
 	if err != nil {
 		return err
@@ -108,6 +118,7 @@ func (in *Ingester) Once(ctx context.Context) error {
 		byID[s.ID] = s
 	}
 	background := 0
+	failed := false
 	for _, s := range sessions {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -125,6 +136,7 @@ func (in *Ingester) Once(ctx context.Context) error {
 		if err := in.session(ctx, s, byID); err != nil {
 			// One unreadable session must not stop the rest.
 			in.log.Debug("hermes session failed", "component", "hermes", "session", s.ID, "err", err)
+			failed = true
 			continue
 		}
 		in.mu.Lock()
@@ -136,6 +148,10 @@ func (in *Ingester) Once(ctx context.Context) error {
 	in.stats.Background = background
 	in.stats.LastPoll = time.Now().UnixMilli()
 	in.mu.Unlock()
+	if !failed {
+		// A session that failed is read again next pass, database moved or not.
+		in.Gate.Read(sig)
+	}
 	return nil
 }
 

@@ -1,0 +1,3 @@
+-- callers: store.IdleCandidates
+SELECT session_id FROM sessions WHERE status = 'active' AND status != 'ended' AND last_event_at < ?
+    SEARCH sessions USING INDEX idx_sessions_live (last_event_at<?)

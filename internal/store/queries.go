@@ -769,7 +769,24 @@ func SetSessionStatus(ctx context.Context, q Querier, id, status string) error {
 // MarkIdleSessions flips active sessions with no event since `before` (unix ms) to idle.
 // Returns the ids that changed.
 func MarkIdleSessions(ctx context.Context, q Querier, before int64) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT session_id FROM sessions WHERE status = 'active' AND last_event_at < ?`, before)
+	ids, err := IdleCandidates(ctx, q, before)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE sessions SET status = 'idle' WHERE status = 'active' AND status != 'ended' AND last_event_at < ?`, before); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// IdleCandidates lists the active sessions with no event since `before`
+// (unix ms): the ones MarkIdleSessions would flip, read without changing
+// anything, so the sweep opens a write transaction only when there is
+// something to write. `status != 'ended'` is redundant beside 'active' and
+// there for the live-session index (migration 0112), whose condition a
+// statement must repeat term for term to use it.
+func IdleCandidates(ctx context.Context, q Querier, before int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT session_id FROM sessions WHERE status = 'active' AND status != 'ended' AND last_event_at < ?`, before)
 	if err != nil {
 		return nil, err
 	}
@@ -783,20 +800,14 @@ func MarkIdleSessions(ctx context.Context, q Querier, before int64) ([]string, e
 		ids = append(ids, id)
 	}
 	// A scan that stopped early (cancelled context, read error) leaves a short
-	// list that looks complete. The UPDATE below changes every matching row, so
-	// reporting a subset would have the daemon emit events for some of the
-	// sessions it just changed and stay silent about the rest.
+	// list that looks complete. MarkIdleSessions's UPDATE changes every
+	// matching row, so reporting a subset would have the daemon emit events
+	// for some of the sessions it just changed and stay silent about the rest.
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
 		return nil, err
 	}
 	_ = rows.Close()
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	if _, err := q.ExecContext(ctx, `UPDATE sessions SET status = 'idle' WHERE status = 'active' AND last_event_at < ?`, before); err != nil {
-		return nil, err
-	}
 	return ids, nil
 }
 
@@ -822,6 +833,25 @@ func MarkIdleSessions(ctx context.Context, q Querier, before int64) ([]string, e
 // rather than a day from now (see goneFromDisk). Imported history (OpenCode,
 // Codex, DeepSeek, Hermes, Cursor) stays on the clock alone.
 func MarkEndedSessions(ctx context.Context, q Querier, before int64) ([]string, error) {
+	ids, err := EndCandidates(ctx, q, before)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	// Updated by id rather than by the time test: the decision was made per
+	// session in EndCandidates, and re-deriving it in SQL would end sessions
+	// whose process is alive but which happen to be older than `before` — the
+	// exact bug this function was rewritten to remove.
+	if err := updateStatusByID(ctx, q, ids, StatusEnded); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// EndCandidates lists the sessions MarkEndedSessions would end, read without
+// changing anything, so the sweep opens a write transaction only when there
+// is something to write. It reads the sessions not ended alone, through the
+// live-session index (migration 0112).
+func EndCandidates(ctx context.Context, q Querier, before int64) ([]string, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT session_id, COALESCE(pid, 0), COALESCE(last_event_at, 0), COALESCE(agent, 'claude'), COALESCE(owned, 0),
 		        COALESCE(cwd, ''), COALESCE(transcript_path, ''), COALESCE(has_transcript, 0)
@@ -880,16 +910,6 @@ func MarkEndedSessions(ctx context.Context, q Querier, before int64) ([]string, 
 		return nil, err
 	}
 	_ = rows.Close()
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	// Updated by id rather than by the time test: the decision was made per
-	// session above, and re-deriving it in SQL would end sessions whose process
-	// is alive but which happen to be older than `before` — the exact bug this
-	// function was rewritten to remove.
-	if err := updateStatusByID(ctx, q, ids, StatusEnded); err != nil {
-		return nil, err
-	}
 	return ids, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/dbsig"
 	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/sessionlink"
@@ -55,6 +56,11 @@ type Ingester struct {
 	// Caprock did (see internal/sessionlink). Nil leaves every session under
 	// OpenCode's own id.
 	Link *sessionlink.Linker
+
+	// Gate skips a poll while opencode.db and its -wal are as the last
+	// complete poll read them; its Path is the database's, "" reads every
+	// poll. Touch reads its one session whatever the gate says.
+	Gate dbsig.Gate
 }
 
 // Stats is what the daemon reports about OpenCode ingest.
@@ -135,17 +141,29 @@ func (in *Ingester) Run(ctx context.Context) error {
 	}
 }
 
-// once reads everything that changed since the last poll.
+// once reads everything that changed since the last poll. A database that
+// has not moved since the last poll that read every session is not asked.
 func (in *Ingester) once(ctx context.Context) error {
 	in.writing.Lock()
 	defer in.writing.Unlock()
 
+	sig, changed := in.Gate.Changed()
+	if !changed {
+		return nil
+	}
 	sessions, err := Sessions(ctx, in.db)
 	if err != nil {
 		return err
 	}
 	in.stats.LastPoll = time.Now().UnixMilli()
 
+	failed := false
+	defer func() {
+		if !failed && ctx.Err() == nil {
+			// A session that failed is read again next poll, moved or not.
+			in.Gate.Read(sig)
+		}
+	}()
 	for _, s := range sessions {
 		in.mu.Lock()
 		prev, ok := in.seen[s.ID]
@@ -157,6 +175,7 @@ func (in *Ingester) once(ctx context.Context) error {
 			// One unreadable session must not stop the rest.
 			in.log.Debug("opencode session failed", "component", "opencode",
 				"session", s.ID, "err", err)
+			failed = true
 			continue
 		}
 		in.mu.Lock()

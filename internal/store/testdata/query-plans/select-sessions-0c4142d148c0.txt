@@ -1,3 +1,0 @@
--- callers: store.buildSummary
-SELECT COUNT(*) FROM sessions WHERE status = 'active' AND last_event_at >= ?
-    SCAN sessions

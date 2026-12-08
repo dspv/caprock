@@ -1,3 +1,3 @@
 -- callers: store.EndSupersededSiblings
 UPDATE sessions SET status = ? WHERE pid = ? AND session_id <> ? AND status <> ?
-    SCAN sessions
+    SCAN sessions USING INDEX idx_sessions_live

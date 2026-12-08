@@ -535,6 +535,20 @@ and `Parse` is the same parser run once over a whole file.
   offered and how many the store already held) read 1 record decoded and
   0.8 offered per pass instead of the whole file.
 
+## Which files a poll looks at
+
+The roots hold every rollout Codex ever wrote, a file a day or more for
+months, and each 5 s poll walked them all to find the one or two being
+written: most of what the importer cost on a machine where Codex was idle.
+Now a poll walks every root at most every 45 s (`fullWalkEvery`), and on a
+kick (`Ingester.Kick`, a message sent from Caprock). The polls in between
+stat only the files written within the last 24 hours (`liveFor`) or still
+holding a tail, plus a file whose prose sync failed, and list today's
+`YYYY/MM/DD` folder of each root, local and UTC, where a new thread's file
+appears. Anything else that changed — an old thread resumed after a day, a
+file archived or deleted — waits for the next walk; only a walk forgets a
+file it no longer finds (`forgetMoved`). `TestPassesBetweenWalksReadOnlyLiveFilesAndToday`.
+
 ## Restarts
 
 The files already read are remembered in the store (`meta.codex_seen`: path,

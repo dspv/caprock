@@ -147,6 +147,10 @@ type Service struct {
 
 	// activity keeps the Repos section's answers (activity.go).
 	repoActivity activityCache
+	// dirActivity keeps the last store.ProjectActivityByDir answer
+	// (dirActivityCache); dirActivityReads counts the reads, for tests.
+	dirActivity      dirActivityCache
+	dirActivityReads atomic.Int64
 
 	// changeLocks holds one mutex per worktree folder: writes to one index
 	// never race (changes.go).
@@ -400,6 +404,23 @@ func (s *Service) List(ctx context.Context) ([]View, error) {
 	return out, nil
 }
 
+// ListGit returns every listed project with its git state and worktrees but
+// no activity: its sessions, spend and last activity are left zero. The pull
+// request tracker reads the list every 15 s for remotes and branches alone,
+// and summing every session's activity for it was most of what an idle
+// daemon did.
+func (s *Service) ListGit(ctx context.Context) ([]View, error) {
+	ps, err := store.ListProjects(ctx, s.Store.DB(), false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]View, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, s.view(p, projectActivity{}))
+	}
+	return out, nil
+}
+
 // Get returns one project, archived or not.
 func (s *Service) Get(ctx context.Context, id int64) (View, error) {
 	p, err := store.GetProject(ctx, s.Store.DB(), id)
@@ -429,7 +450,7 @@ func (s *Service) activity(ctx context.Context) (projectActivity, error) {
 	now := s.Now()
 	y, m, d := now.Date()
 	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location()).UnixMilli()
-	byDir, err := store.ProjectActivityByDir(ctx, s.Store.DB(), midnight)
+	byDir, err := s.activityByDir(ctx, now, midnight)
 	if err != nil {
 		return out, err
 	}
@@ -461,6 +482,62 @@ func (s *Service) activity(ctx context.Context) (projectActivity, error) {
 		}
 	}
 	return out, nil
+}
+
+// dirActivityKept is how long a ProjectActivityByDir answer is reused while
+// no event, session start or session end has moved since it was read. The
+// rest of what it says — an idle flip, a subagent's live window running out —
+// moves no mark and shows within this long.
+const dirActivityKept = 5 * time.Second
+
+// dirActivityCache is the last ProjectActivityByDir answer and the marks it
+// was read at. Every project frame (publish, on each .git change of any
+// listed repository) and every GET /v1/projects asked for it again, each
+// summing every session and today's spend; a burst of git activity across a
+// few repositories read it dozens of times for the same answer.
+type dirActivityCache struct {
+	sync.Mutex
+	byDir    map[string]*store.ProjectActivity // read-only once kept
+	at       time.Time
+	midnight int64
+	events   store.EventsMark
+	maxSid   int64
+	live     int64
+}
+
+// activityByDir is store.ProjectActivityByDir since midnight, reused while
+// the events mark, the sessions mark and midnight are the ones it was read
+// at and it is younger than dirActivityKept. The marks are read before the
+// answer, so a write in between makes the kept answer newer than its marks,
+// never older: the next call reads again.
+func (s *Service) activityByDir(ctx context.Context, now time.Time, midnight int64) (map[string]*store.ProjectActivity, error) {
+	db := s.Store.DB()
+	events, err := store.ReadEventsMark(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	maxSid, live, err := store.SessionsMark(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	c := &s.dirActivity
+	c.Lock()
+	if c.byDir != nil && c.midnight == midnight && c.maxSid == maxSid && c.live == live && c.events.Same(events) &&
+		!now.Before(c.at) && now.Sub(c.at) < dirActivityKept {
+		byDir := c.byDir
+		c.Unlock()
+		return byDir, nil
+	}
+	c.Unlock()
+	s.dirActivityReads.Add(1)
+	byDir, err := store.ProjectActivityByDir(ctx, db, midnight)
+	if err != nil {
+		return nil, err
+	}
+	c.Lock()
+	c.byDir, c.at, c.midnight, c.events, c.maxSid, c.live = byDir, now, midnight, events, maxSid, live
+	c.Unlock()
+	return byDir, nil
 }
 
 // attribute is the project a session's directory key belongs to: the

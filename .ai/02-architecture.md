@@ -472,6 +472,7 @@ cmd/caprock-pty-host/ # the terminal holder on its own (thin main over internal/
 internal/shim/        # shim logic: stdin → POST, silent, Stop request-response; `cursor` and `gemini` answer those agents
 internal/statusline/  # `caprock statusline`: Claude Code status JSON → one-line render + best-effort rate-limit POST; `--rich` adds the daemon's session counters under a hard budget
 internal/codex/       # OpenAI Codex: rollout-transcript parser + poller (read-only, priced by our own table)
+internal/dbsig/       # another tool's SQLite database changed? its and its -wal's size and mtime, so the Hermes and OpenCode pollers skip an unchanged one
 internal/service/     # `caprock service`: autostart via launchd / systemd user unit / Startup folder
 internal/userenv/     # the user's login-shell environment for processes Caprock starts (not launchd's bare one)
 internal/tcc/         # macOS: a daemon with a temporary HOME stays out of the account's Desktop/Documents/Downloads (ADR-040); Guarded = the places background reads skip (ADR-044); Responsible = who macOS asks about for a pid (ADR-106)

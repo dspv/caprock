@@ -1,0 +1,5 @@
+-- callers: store.NextTalkOutbox
+SELECT MIN(o.next_at) FROM talk_outbox o WHERE o.seq = (SELECT MIN(seq) FROM talk_outbox WHERE talk = o.talk)
+    SEARCH o USING INDEX idx_talk_outbox_next
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH talk_outbox USING COVERING INDEX sqlite_autoindex_talk_outbox_1 (talk=?)
