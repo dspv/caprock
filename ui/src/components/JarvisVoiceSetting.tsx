@@ -12,7 +12,7 @@ import { useApi } from '@/lib/useApi'
 import { Choice, Section } from './SettingsParts'
 
 /** "Russian" in Russian, from escapes: the repository holds no Cyrillic (rule 5). */
-const RUSSIAN_NATIVE = 'Русский'
+const RUSSIAN_NATIVE = '\u0420\u0443\u0441\u0441\u043a\u0438\u0439'
 
 export function JarvisVoiceSetting() {
   const st = useApi<JarvisVoiceView>(() => api.jarvisVoice(), [], { live: false })

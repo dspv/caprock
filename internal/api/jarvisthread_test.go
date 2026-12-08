@@ -181,10 +181,10 @@ func TestJarvisVoice(t *testing.T) {
 	// "I did the commit", "I already asked", "I am ready", "fix the tests",
 	// as escapes (no Cyrillic in the repo).
 	for i, p := range []string{
-		"я сделал коммит",
-		"я уже просил",
-		"я готов",
-		"почини тесты",
+		"\u044f \u0441\u0434\u0435\u043b\u0430\u043b \u043a\u043e\u043c\u043c\u0438\u0442",
+		"\u044f \u0443\u0436\u0435 \u043f\u0440\u043e\u0441\u0438\u043b",
+		"\u044f \u0433\u043e\u0442\u043e\u0432",
+		"\u043f\u043e\u0447\u0438\u043d\u0438 \u0442\u0435\u0441\u0442\u044b",
 	} {
 		raw, _ := json.Marshal(map[string]string{"prompt": p})
 		f.add("ru", time.Duration(10-i)*time.Minute, event.Event{Kind: event.KindTurnUser, Payload: raw})
