@@ -9605,16 +9605,21 @@ One digest for a person running several agents at once
 ([ADR-094](08-decisions.md)): what needs them, every live agent with what it
 is doing now and its plan, and the day so far. Deterministic: no model is
 asked, nothing is written, no DDL. Code: `internal/api/jarvis.go`,
-`store.DaySpend` in `internal/store/workspend.go`.
+`internal/api/jarvisbrief.go` (the brief, the CI rows, Handled),
+`store.DaySpend` in `internal/store/workspend.go`, `store.EndedSince`,
+`IdleEndedSince` and `SpendBetween` in `internal/store/jarvisbrief.go`,
+`github.KeptRedOnBranch` in `internal/github/kept.go`.
 
 ```
 GET /v1/jarvis → JarvisDigest
 ```
 
 - **`JarvisDigest`** — `{generated_at, headline, needs_you: [JarvisNeed],
-  agents: [JarvisAgent], projects: [{name, live, waiting}]}`; the three
-  lists are `[]`, never `null`. `generated_at` is the daemon's clock (unix
-  ms).
+  agents: [JarvisAgent], projects: [{name, live, waiting}], brief:
+  JarvisBrief, handled: [JarvisHandled]}`; the lists are `[]`, never
+  `null`. `generated_at` is the daemon's clock (unix ms). `brief` and
+  `handled` came 2026-12-08: a reader must take their absence (an older
+  daemon) as nothing to show.
 - **`headline`** — `{working, waiting_you, stuck, live, sessions_today,
   cost_today_usd}`. The first four count the live sessions by `state`.
   `sessions_today` and `cost_today_usd` cover every session with an event
@@ -9651,8 +9656,26 @@ GET /v1/jarvis → JarvisDigest
   typed into (rule 7). Always `true` on an approval, which is the task
   runner's own.
 - **`JarvisNeed`** — `{kind, session_id, project, title, detail?, since,
-  approval_id?, controllable}`, ordered `permission`, `question`,
-  `approval`, `loop`, then oldest `since` first.
+  approval_id?, controllable, dir?, branch?, workflow?, job?, url?}`,
+  ordered `permission`, `question`, `approval`, `loop`, `ci`, then oldest
+  `since` first.
+  - `ci`: a listed project of kind repo whose default branch is red in the
+    GitHub reads Caprock already keeps — `github.Service.KeptRedOnBranch`:
+    the default branch's CI as `MainCI` kept it (with jobs), else the
+    repository's runs list as `RepoRuns` kept it (no jobs) — read no more
+    than 24 hours ago; nothing is sent to GitHub, no git is run, and
+    nothing while GitHub is not connected. The project's `remote_url` and
+    `default_branch` as recorded on it pick the repository and branch (no
+    recorded branch: the newest kept `MainCI` read of the repository).
+    Red is `github.RedOnBranch`: the newest run of each workflow on the
+    branch finished `failure`, `timed_out` or `startup_failure`, and not
+    only for jobs GitHub never gave a machine; a workflow whose newest run
+    is still going is not red. One row per project, its newest red
+    workflow: `title` "CI red on <branch>: <workflow>", `detail` "Failed
+    job: <job>" and "· N more red workflows", `since` the run's
+    `updated_at`, `session_id` `""`, `controllable` true, `dir` the
+    project's root, `branch`, `workflow`, `job` (`""` from the runs list),
+    `url` the failed job's page, else the run's.
   - `permission`: a permission dialog. `title` "Wants to run: <command>",
     "Wants to edit: <file>", "Wants to write: <file>", else "Wants to use
     <tool>: <target>"; `detail` the command's description (else the
@@ -9670,6 +9693,33 @@ GET /v1/jarvis → JarvisDigest
   - `since` (unix ms) is the narration's `at` — the event the wait rests on
     — else `last_activity_at`. `title` is one line of at most 120
     characters, `detail` at most 600.
+- **`JarvisBrief`** — `{since, finished: [{session_id, project, title, at,
+  live}], finished_count, broken: [{project, branch, workflow, url?, at}],
+  spend_today_usd, spend_yesterday_usd}`: facts only; the screen writes
+  the words. `since` is local midnight, or 12 hours back when that is
+  earlier (at 08:00 it reaches back to 20:00). `finished` names the newest
+  three of `finished_count`: sessions that ended in the window
+  (`store.EndedSince`: `daily_sessions` from the window's day joined to
+  `sessions`, chats, shells, an error exit 1–127 and a usage-limit end left
+  out; `title` as the session list describes it) and live agents idle at
+  their prompt whose last activity is in it (`live` true). `broken` is the
+  `ci` rows. `spend_today_usd` is the headline's;
+  `spend_yesterday_usd` is `store.SpendBetween` over the previous local
+  day (the same covering range scan as `DaySpend`). At API list price.
+- **`JarvisHandled`** — `{kind, at, session_id?, project?, title?,
+  after_ms?}`, newest first, the last 24 hours, at most 20 idle ends:
+  `idle_end` — a session Caprock ended for sitting idle with no tab
+  (`sessions.idle_ended_at`, migration 0067; `after_ms` how long it had
+  idled; `store.IdleEndedSince`, a scan of `sessions`) — and `morning` —
+  the morning summary sent (the meta row `morning_last_sent`). Nothing else
+  Caprock does on its own leaves a record to read (an end when done, a
+  move at a usage limit); `jarvis_handled` (0082) stays unused.
+- **Kept 30 s.** The ended sessions, yesterday's spend and `handled` are
+  read at most every 30 s and when the window's day moves
+  (`jarvisSlowTTL`); the rest of the digest is read per request. Measured
+  2026-12-08 on a copy of the owner's database (3.2 GB, 1,489,171 events,
+  12,630 sessions) with the sqlite3 shell, warm: the idle-end scan 49 ms,
+  the ended-sessions read 2.8 ms, yesterday's spend 3.0 ms.
 - **Cost.** Measured 2026-11-15 on a copy of the owner's database (1.81 GB,
   989,423 events, 16 live sessions, 59 sessions today), without an agent
   manager: 7.1 ms median warm (p90 7.5 ms, max 8.4 ms over 50 reads),
@@ -9680,7 +9730,8 @@ GET /v1/jarvis → JarvisDigest
 **Unused tables.** Migrations 0082 (`jarvis_handled`) and 0083
 (`jarvis_thread`) came with Jarvis V2, which was withdrawn
 ([ADR-098](08-decisions.md)). An applied migration stays, so the tables
-are still created and nothing reads or writes them;
+are still created and nothing reads or writes them (Handled for you, since
+2026-12-08, reads what is recorded elsewhere, not `jarvis_handled`);
 `internal/store/jarvishandled.go` and `jarvisthread.go` keep their store
 code for a later version. The DDL is in the migration files.
 

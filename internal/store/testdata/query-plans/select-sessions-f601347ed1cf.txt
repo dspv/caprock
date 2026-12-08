@@ -1,0 +1,4 @@
+-- callers: store.IdleEndedSince
+SELECT session_id, COALESCE(project, ''), COALESCE(agent, 'claude'), COALESCE(name, ''), COALESCE(title, ''), COALESCE(prompt, ''), COALESCE(last_event_at, 0), COALESCE(exit_code, 0), COALESCE(limit_hit_at, 0), idle_ended_at, idle_ended_after FROM sessions WHERE idle_ended_at >= ? ORDER BY idle_ended_at DESC LIMIT ?
+    SCAN sessions
+    USE TEMP B-TREE FOR ORDER BY

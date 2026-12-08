@@ -754,6 +754,12 @@ type Server struct {
 	// recent keeps each listed session's reads of its own events between
 	// requests, by events generation (recentcache.go).
 	recent recentCache
+	// keptRed reads a branch's red workflows from GitHub's kept reads for
+	// the Jarvis digest; nil ⇒ d.GitHub's (jarvisbrief.go). A seam for tests.
+	keptRed func(github.Repo, string) ([]github.RedRun, time.Time, bool)
+	// jslow keeps the Jarvis brief's and Handled's store reads for
+	// jarvisSlowTTL (jarvisbrief.go).
+	jslow jarvisSlowCache
 	// moves are the owner's "needs me?" / "not needed" over a guessed turn
 	// (needmove.go).
 	moves needMoves

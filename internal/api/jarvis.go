@@ -60,6 +60,10 @@ type JarvisDigest struct {
 	NeedsYou    []JarvisNeed       `json:"needs_you"`
 	Agents      []JarvisAgent      `json:"agents"`
 	Projects    []JarvisProjectRow `json:"projects"`
+	// Brief is the facts of the few sentences on top (jarvisbrief.go).
+	Brief JarvisBrief `json:"brief"`
+	// Handled is what Caprock did on its own in the last 24 hours.
+	Handled []JarvisHandled `json:"handled"`
 }
 
 // JarvisHeadline counts the live sessions by state, and today's work across
@@ -88,6 +92,13 @@ type JarvisNeed struct {
 	Since        int64  `json:"since"`
 	ApprovalID   string `json:"approval_id,omitempty"`
 	Controllable bool   `json:"controllable"`
+	// The CI row's (kind ci): the project's folder, its default branch, the
+	// red workflow and its first failed job, and the page on GitHub.
+	Dir      string `json:"dir,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+	Job      string `json:"job,omitempty"`
+	URL      string `json:"url,omitempty"`
 }
 
 // JarvisAgent is one live session.
@@ -136,7 +147,8 @@ func (s *Server) handleJarvis(w http.ResponseWriter, r *http.Request) {
 // Jarvis builds the digest.
 func (s *Server) Jarvis(ctx context.Context) (JarvisDigest, error) {
 	now := s.d.Now()
-	out := JarvisDigest{GeneratedAt: now.UnixMilli(), NeedsYou: []JarvisNeed{}, Agents: []JarvisAgent{}, Projects: []JarvisProjectRow{}}
+	out := JarvisDigest{GeneratedAt: now.UnixMilli(), NeedsYou: []JarvisNeed{}, Agents: []JarvisAgent{}, Projects: []JarvisProjectRow{},
+		Brief: JarvisBrief{Finished: []JarvisBriefSession{}, Broken: []JarvisBriefCI{}}, Handled: []JarvisHandled{}}
 	db := s.d.Store.DB()
 	day, _ := s.rangeFrom("today")
 
@@ -202,6 +214,17 @@ func (s *Server) Jarvis(ctx context.Context) (JarvisDigest, error) {
 	}
 	out.Headline.Live = len(out.Agents)
 	out.NeedsYou = append(out.NeedsYou, s.jarvisApprovals(ctx)...)
+	ci, err := s.jarvisCI(ctx, now)
+	if err != nil {
+		return out, err
+	}
+	out.NeedsYou = append(out.NeedsYou, ci...)
+	slow, err := s.slowJarvis(ctx, now)
+	if err != nil {
+		return out, err
+	}
+	out.Brief = s.jarvisBrief(slow, out.Agents, ci, out.Headline.CostTodayUSD)
+	out.Handled = append(out.Handled, slow.handled...)
 
 	// Waiting on you first, then stuck, working, idle; newest activity first
 	// within a state.
@@ -214,7 +237,7 @@ func (s *Server) Jarvis(ctx context.Context) (JarvisDigest, error) {
 		return x.LastActivityAt > y.LastActivityAt
 	})
 	// Most urgent first; within a kind, the one waiting longest first.
-	kind := map[string]int{NeedsPermission: 0, NeedsQuestion: 1, NeedsApproval: 2, NeedsLoop: 3}
+	kind := map[string]int{NeedsPermission: 0, NeedsQuestion: 1, NeedsApproval: 2, NeedsLoop: 3, NeedsCI: 4}
 	sort.SliceStable(out.NeedsYou, func(i, j int) bool {
 		x, y := out.NeedsYou[i], out.NeedsYou[j]
 		if kind[x.Kind] != kind[y.Kind] {

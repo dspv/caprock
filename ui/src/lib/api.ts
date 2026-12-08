@@ -4222,8 +4222,9 @@ export interface WorkPR {
 
 /** One thing waiting on the person (GET /v1/jarvis `needs_you`). */
 export interface JarvisNeed {
-  kind: 'permission' | 'question' | 'approval' | 'loop'
-  /** '' for an orchestrator approval with no session. */
+  /** `ci` is a project's default branch red on GitHub Actions (from Caprock's kept reads). */
+  kind: 'permission' | 'question' | 'approval' | 'loop' | 'ci'
+  /** '' for an orchestrator approval or a CI row, which name no session. */
   session_id: string
   project: string
   /** Short, one line, plain words: "Wants to run: git push origin feat/x". */
@@ -4236,6 +4237,48 @@ export interface JarvisNeed {
   approval_id?: string
   /** Caprock started the session and holds its terminal, so it may type into it (rule 7). */
   controllable: boolean
+  /** A CI row's: the project's folder, its default branch, the red workflow, its first failed job, the page on GitHub. */
+  dir?: string
+  branch?: string
+  workflow?: string
+  job?: string
+  url?: string
+}
+
+/** A finished session the brief names (GET /v1/jarvis `brief.finished`). */
+export interface JarvisBriefSession {
+  session_id: string
+  project: string
+  title: string
+  /** Unix ms. */
+  at: number
+  /** Still open at its prompt; otherwise it ended. */
+  live: boolean
+}
+
+/** The facts of the brief's lines; the words are the screen's (GET /v1/jarvis `brief`). */
+export interface JarvisBrief {
+  /** Unix ms: local midnight, or 12 hours back when that is earlier. */
+  since: number
+  /** The newest finished, at most 3; finished_count counts them all. */
+  finished: JarvisBriefSession[]
+  finished_count: number
+  /** Each project whose default branch is red. */
+  broken: { project: string; branch: string; workflow: string; url?: string; at: number }[]
+  /** At API list price. */
+  spend_today_usd: number
+  spend_yesterday_usd: number
+}
+
+/** One thing Caprock did on its own in the last 24 hours (GET /v1/jarvis `handled`). */
+export interface JarvisHandled {
+  kind: 'idle_end' | 'morning'
+  at: number
+  session_id?: string
+  project?: string
+  title?: string
+  /** How long it had sat idle (idle_end). */
+  after_ms?: number
 }
 
 /** The agent's own task list, folded (GET /v1/jarvis). */
@@ -4287,6 +4330,9 @@ export interface JarvisDigest {
   agents: JarvisAgent[]
   /** Projects with live sessions, most live first. */
   projects: { name: string; live: number; waiting: number }[]
+  /** Absent from a daemon older than the brief. */
+  brief?: JarvisBrief
+  handled?: JarvisHandled[]
 }
 
 /** One live agent session on the Work board (GET /v1/work). */

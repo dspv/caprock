@@ -8096,6 +8096,33 @@ says how far its plan is, and the events say what it cost today.
 is asking: it reads as the Now screen narrates it, no better. The task
 runner's approvals name no session.
 
+**Amended 2026-12-08: a brief, a CI row, Not now, Handled for you** (step
+one of "Jarvis like Claude Duet": the patterns people like in Duet's morning
+brief and approval cards, built on Caprock's own data, one piece at a time
+as ADR-098 asks). Still deterministic, no model, zero tokens — Duet's users
+complain its brief and check-ins eat their plan's limits.
+
+- **The brief is facts from the daemon, words from the screen.** The digest
+  gains `brief`: what finished since local midnight (or 12 hours back, when
+  that is earlier, so a morning look covers the evening), the red default
+  branches, today's and yesterday's spend at list price. The screen writes
+  them as short labelled lines — *Today*/*Overnight*, *Broke*, *Spend* —
+  each fact a link to its session, run or the Cost screen, so a later
+  version can translate them. Nothing but done, broke and spend.
+- **A red default branch needs you.** A `ci` row comes from the GitHub
+  reads Caprock already keeps (the session deck, the PRs & CI tab, the Now
+  screen's CI/CD section), never a new poll: a branch nobody looked at in a
+  day shows nothing rather than costing the person's API quota. Its *Hand
+  to agent* is the command line's route, so rule 7 holds as it does there.
+- **Not now is per browser, an hour.** It is a person putting a card off,
+  not a decision about the work; it needs no daemon state, and the card
+  comes back if it still waits. Answered in the terminal, a card leaves on
+  its own.
+- **Handled for you lists only what is recorded.** Idle ends
+  (`idle_ended_at`) and the morning summary (`morning_last_sent`); an end
+  when done and a move at a usage limit leave only log lines, so they wait
+  for a record of their own. `jarvis_handled` stays unused.
+
 ## ADR-095 — Cursor is read from its own database, at Cursor's own cost, its CLI through opt-in hooks; its overhead is estimated beside Claude Code's
 
 **Date:** 2026-11-16 · **Status:** accepted (owner asked for it, 2026-11-16).

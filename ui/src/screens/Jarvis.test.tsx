@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { JNOW, jarvisFixture } from '@/lib/jarvis.fixture'
+import { JNOW, jarvisBriefFixture, jarvisFixture } from '@/lib/jarvis.fixture'
 
 const h = vi.hoisted(() => ({
   reads: 0,
@@ -30,7 +30,7 @@ vi.mock('@/lib/projects', async (orig) => {
 
 import { JarvisScreen, JarvisView } from './Jarvis'
 import { ScreenShown } from '@/lib/refresh'
-import { JARVIS_MUTED_KEY } from '@/lib/jarvis'
+import { JARVIS_MUTED_KEY, JARVIS_NOT_NOW_KEY, NOT_NOW_MS } from '@/lib/jarvis'
 import { JARVIS_POLL_MS } from '@/lib/useJarvis'
 
 afterEach(() => {
@@ -207,6 +207,57 @@ describe('Jarvis', () => {
     render(<JarvisView digest={{ ...jarvisFixture(), agents: [], needs_you: [] }} now={JNOW} />)
     expect(document.querySelector('[data-jarvis-empty]')).toHaveTextContent('Nothing running. Start something: @project what to do')
     expect(command()).toBeInTheDocument()
+  })
+
+  it('shows the brief as labelled lines whose facts open their source', () => {
+    const open = vi.fn()
+    render(<JarvisView digest={jarvisBriefFixture()} now={JNOW} onOpenSession={open} />)
+    const lines = [...document.querySelectorAll('[data-jarvis-brief-line]')]
+    expect(lines.map((l) => l.getAttribute('data-jarvis-brief-line'))).toEqual(['finished', 'broke', 'spend'])
+    expect(lines[0]).toHaveTextContent('Today4 sessions finished: Release notes (caprock), Fix the login (caprock-web) and 2 more.')
+    fireEvent.click(within(lines[0] as HTMLElement).getByRole('button', { name: 'Release notes' }))
+    expect(open).toHaveBeenCalledWith('e1')
+    expect(within(lines[2] as HTMLElement).getByRole('link', { name: '$12.40 today, $48.10 yesterday' })).toHaveAttribute('href', '#/cost')
+    // The broke line carries its actions right there.
+    expect(within(lines[1] as HTMLElement).getByRole('button', { name: 'Hand to agent' })).toBeInTheDocument()
+  })
+
+  it('puts a red default branch after the others, and hands it to an agent through the command line’s route', async () => {
+    render(<JarvisView digest={jarvisBriefFixture()} now={JNOW} />)
+    await act(async () => {})
+    const kinds = [...document.querySelectorAll('[data-jarvis-need]')].map((n) => n.getAttribute('data-jarvis-need'))
+    expect(kinds.at(-1)).toBe('ci')
+    const ci = document.querySelector('[data-jarvis-need="ci"]') as HTMLElement
+    expect(ci).toHaveTextContent('CI red on master: CI')
+    expect(ci).toHaveTextContent('Failed job: test (windows-latest)')
+    expect(ci).toHaveTextContent('40m ago')
+    // No agent of api is live: a new session starts in its folder with the task.
+    fireEvent.click(within(ci).getByRole('button', { name: 'Hand to agent' }))
+    await waitFor(() => expect(h.spawns).toHaveLength(1))
+    expect(h.spawns[0]).toMatchObject({ cwd: '/w/api', prompt: 'Fix the red CI on master: CI / test (windows-latest). https://github.com/ada/api/actions/runs/1/job/2' })
+  })
+
+  it('hides a card on Not now and brings it back an hour later', async () => {
+    const { rerender } = render(<JarvisView digest={jarvisBriefFixture()} now={JNOW} />)
+    fireEvent.click(within(document.querySelector('[data-jarvis-need="ci"]') as HTMLElement).getByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(document.querySelector('[data-jarvis-need="ci"]')).toBeNull())
+    expect(localStorage.getItem(JARVIS_NOT_NOW_KEY)).toContain('ci:api')
+    rerender(<JarvisView digest={jarvisBriefFixture()} now={JNOW + NOT_NOW_MS + 1} />)
+    expect(document.querySelector('[data-jarvis-need="ci"]')).not.toBeNull()
+  })
+
+  it('folds Handled for you after Needs you', () => {
+    render(<JarvisView digest={jarvisBriefFixture()} now={JNOW} />)
+    const d = document.querySelector('[data-jarvis-handled]') as HTMLDetailsElement
+    expect(d.open).toBe(false)
+    expect(d).toHaveTextContent('Handled for you · 2 in the last 24 hours')
+    expect([...d.querySelectorAll('[data-jarvis-handled-item]')].map((i) => i.textContent)).toEqual([
+      'Ended Tidy the inbox in notes after 2 h idle with no tab open1h ago', 'Sent the morning summary to Telegram5h ago'])
+    // V1's digest, without the brief: no brief, no Handled.
+    cleanup()
+    view()
+    expect(document.querySelector('[data-jarvis-brief]')).toBeNull()
+    expect(document.querySelector('[data-jarvis-handled]')).toBeNull()
   })
 
   it('reads every few seconds while shown, and nothing while hidden', async () => {
