@@ -342,7 +342,7 @@ type fakeWorktrees struct {
 	subjects []string
 }
 
-func (w *fakeWorktrees) List(context.Context) ([]projects.View, error) {
+func (w *fakeWorktrees) ListGit(context.Context) ([]projects.View, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]projects.View(nil), w.views...), nil

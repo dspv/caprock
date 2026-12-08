@@ -587,10 +587,28 @@ func touchedPath(ev *event.Event) string {
 // MarkIdle flips sessions silent for longer than idleAfter to idle, and sessions
 // silent for longer than endAfter (when > 0) to ended, publishing their new
 // state. Called periodically by the daemon.
+//
+// The candidates are read first, outside any transaction: on a quiet machine
+// there is nothing to flip on almost every pass, and a write transaction
+// (BEGIN IMMEDIATE) taken every 30 s for nothing holds the write lock against
+// ingest. Only when a session is due is the work done again inside one, so a
+// session heard from in between is judged on its new state.
 func (r *Recorder) MarkIdle(ctx context.Context, idleAfter, endAfter time.Duration) error {
 	before := r.Now().Add(-idleAfter).UnixMilli()
+	due, err := store.IdleCandidates(ctx, r.Store.DB(), before)
+	if err != nil {
+		return err
+	}
+	if len(due) == 0 && endAfter > 0 {
+		if due, err = store.EndCandidates(ctx, r.Store.DB(), r.Now().Add(-endAfter).UnixMilli()); err != nil {
+			return err
+		}
+	}
+	if len(due) == 0 {
+		return nil
+	}
 	var ids []string
-	err := r.Store.WithTx(ctx, func(q store.Querier) error {
+	err = r.Store.WithTx(ctx, func(q store.Querier) error {
 		var err error
 		ids, err = store.MarkIdleSessions(ctx, q, before)
 		if err != nil {

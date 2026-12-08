@@ -1,3 +1,0 @@
--- callers: store.MarkIdleSessions
-SELECT session_id FROM sessions WHERE status = 'active' AND last_event_at < ?
-    SCAN sessions

@@ -277,7 +277,7 @@ func (s *Service) targets(ctx context.Context) ([]target, error) {
 	if s.Projects == nil {
 		return nil, nil
 	}
-	views, err := s.Projects.List(ctx)
+	views, err := s.Projects.ListGit(ctx)
 	if err != nil {
 		return nil, err
 	}

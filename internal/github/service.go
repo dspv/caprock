@@ -56,7 +56,9 @@ type Config interface {
 // Worktrees is what the service needs from the projects list
 // (projects.Service).
 type Worktrees interface {
-	List(ctx context.Context) ([]projects.View, error)
+	// ListGit is the list with git state and no activity: the tracker reads
+	// remotes and branches every discoverEvery, never sessions or spend.
+	ListGit(ctx context.Context) ([]projects.View, error)
 	Changes(ctx context.Context, id int64, worktree string) (projects.Changes, error)
 	Push(ctx context.Context, id int64, worktree string) (projects.RemoteResult, projects.Changes, error)
 	AddRemote(ctx context.Context, id int64, name, url string) (projects.Changes, error)

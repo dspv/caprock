@@ -1228,6 +1228,10 @@ outcome card in `outcome.go`), `internal/api/talks.go`,
   Talk that is not with that person, or an `open` for none; `429` an
   `open` while 10 Talks with that person are open here. A failure
   waits 5 s doubling to 5 minutes; a `401` ends the person's Talks here.
+  The outbox posts at once on every send and otherwise sleeps until the
+  earliest retry falls due (each Talk's oldest waiting envelope deciding,
+  `store.NextTalkOutbox`), at least 1 s and at most 5 minutes; with nothing
+  waiting it sleeps until a send wakes it.
   **`GET /v1/talks/inbox/{talk}`** → `{have, state}`, what that side holds.
   Nothing is stored anywhere between the two machines.
 - **`/v1/live`.** `{type: "talks", data: {id, why}}` (to this machine's
@@ -6615,7 +6619,13 @@ WS     /v1/live "shells" frame             → {shells: [Shell]}: every running 
   `cost_today` count the sessions whose repository root (else cwd) lies in
   `root`, the longest listed root winning: `live` is not ended, `waiting` is
   live with a main-thread `agent.stop` or a `permission.prompt` as its newest
-  event, and `cost_today` is the non-internal events since local midnight. A
+  event, and `cost_today` is the non-internal events since local midnight.
+  The sums behind them (`store.ProjectActivityByDir`) are kept for up to
+  5 s while the events mark (`store.ReadEventsMark`), the sessions mark
+  (`store.SessionsMark`: the newest sid and how many are not ended) and
+  midnight are unchanged, so a burst of `.git` changes or list reads sums
+  them once; an idle flip or a subagent's window running out moves no mark
+  and shows within those 5 s. A
   `project` frame with `removed: true` and only `id` is sent on unlisting.
 - **Multi-repo projects** (2026-10-12, [ADR-055](08-decisions.md);
   2026-10-18, [ADR-077](08-decisions.md); `internal/projects/multirepo.go`,
@@ -10509,7 +10519,8 @@ POST   /v1/projects/{id}/github/repo  {name, owner?, private?, description?, pro
   GitHub's status. The last one is also `health.error`.
 - **Polling.** The followed set is every worktree (and main checkout) of a
   listed repository project whose `origin` is on github.com and whose branch
-  is not the default; it is re-read from the projects list every 15 s. A
+  is not the default; it is re-read from the projects list every 15 s
+  (`projects.Service.ListGit`: git state only, no session activity). A
   repository is polled (open pulls, then each followed one's pull, check
   runs, status and reviews) at most every **60 s**, doubling to **8
   minutes** while nothing changes; every `GET` is conditional on its last
@@ -13136,6 +13147,16 @@ CREATE INDEX IF NOT EXISTS idx_events_handoff ON events(sid, ts)
 ```
 
 `store.HandoffCoverage` (the status screen's memory line: how many repositories hold a passage a new session could be handed, and since when) is read once a minute while the dashboard polls status. It asks for a main-thread assistant passage of at least `store.HandoffMinRunes` (400) characters in the last fortnight, per project, and the oldest such passage. Stopping at the first passage per project still walked `idx_events_attr_work` and opened the payload of every assistant turn it passed, for its sidechain flag and its length. This partial index holds only the passages that qualify, by session and time; the query names its five conditions character for character (`store.handoffWhere`, built from `store.proseText` and `store.proseSidechain`), so SQLite takes them as implied by the index and the statement reads no column of the table (`TestHandoffCoverageReadsNoPayload` reads the program's `EXPLAIN` for it). Each figure is a seek per session: `EXISTS` for the count, `MIN(ts)` for the date. The floor is a literal in the index, so `HandoffCoverage` refuses a shorter one, a longer one adds its own length test over the passages already long enough, and changing the floor is a new migration. `json_valid` guards each extraction as in `idx_events_prose` (§ Prose search DDL): a malformed payload is NULL in the index's `WHERE`, never a failed `INSERT`. `TestHandoffCoverageMatchesThePayloadWalk` holds the answers equal to the earlier payload walk over randomised turns on both sides of every condition. A copy of the owner's database (2026-11-22): 48 MB read cold a call before, about 2.4 MB after, the same 8 repositories and the same oldest date.
+
+### Live sessions DDL (migration 0112)
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_sessions_live ON sessions(last_event_at) WHERE status != 'ended';
+```
+
+The daemon asks about its live sessions every few seconds even on an idle machine: the resource meter's pids (`store.LivePIDs`, every 5 s), the idle and end sweeps (`rollup.MarkIdle`, every 30 s), the keep-awake check (every 15 s), the summary's active count and the projects page's live and waiting sessions (`store.ProjectActivityByDir`). Each read every row of `sessions` to find the few not ended — 1.15–1.5 ms a read on a database used for months, 0.01 ms through this index (measured 2026-12-09). SQLite uses a partial index only for a statement that repeats its condition term for term, so the statements that test `status = 'active'` also say `status != 'ended'` (redundant beside it, and there for the index): `store.IdleCandidates` / `MarkIdleSessions`' `UPDATE` and the summary's active count `SEARCH sessions USING INDEX idx_sessions_live (last_event_at<?)` / `(last_event_at>?)` where they `SCAN sessions` before; the reads that already said `status != 'ended'` (`LivePIDs`, `store.EndCandidates`, the live-session and limit/API-error lists, `ProjectActivityByDir`'s waiting count, `store.SessionsMark`) now scan the index instead of the table (`internal/store/testdata/query-plans/`).
+
+`rollup.MarkIdle` reads `IdleCandidates` and `EndCandidates` outside any transaction and opens its write transaction (`BEGIN IMMEDIATE`) only when one of them names a session, doing the work again inside it, so a session heard from in between is judged on its new state; a sweep with nothing to flip holds no write lock (`TestMarkIdleWithNothingDueTakesNoWriteLock`).
 
 ### Touch attribution DDL (migration 0012)
 

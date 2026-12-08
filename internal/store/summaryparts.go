@@ -710,8 +710,10 @@ func buildSummary(ctx context.Context, q Querier, from int64, spark SparkSpec, a
 	sort.SliceStable(s.Models, func(i, j int) bool { return s.Models[i].CostUSD > s.Models[j].CostUSD })
 	// "Active" means active now, so it is not range-scoped, but it is bounded
 	// in time: a first-run backfill marks every historical session active
-	// before the reaper gets to them.
-	active, activeArgs := `SELECT COUNT(*) FROM sessions WHERE status = 'active' AND last_event_at >= ?`, []any{nowMs() - int64(activeWindow/time.Millisecond)}
+	// before the reaper gets to them. The redundant `status != 'ended'` is
+	// the live-session index's own condition, so the count reads only the
+	// sessions not ended (migration 0112).
+	active, activeArgs := `SELECT COUNT(*) FROM sessions WHERE status = 'active' AND status != 'ended' AND last_event_at >= ?`, []any{nowMs() - int64(activeWindow/time.Millisecond)}
 	if agent != "" {
 		active, activeArgs = active+` AND COALESCE(agent,'claude') = ?`, append(activeArgs, string(agent))
 	}

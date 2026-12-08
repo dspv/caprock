@@ -1,0 +1,7 @@
+-- callers: store.SessionsMark
+SELECT COALESCE((SELECT MAX(sid) FROM sessions), 0), (SELECT COUNT(*) FROM sessions WHERE status != 'ended')
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH sessions
+    SCALAR SUBQUERY 2
+        SCAN sessions USING INDEX idx_sessions_live

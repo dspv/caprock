@@ -1,0 +1,13 @@
+-- The sessions not ended, by when they were last heard from — verbatim from
+-- .ai/03-contracts.md § Live sessions DDL.
+--
+-- The daemon asks about its live sessions every few seconds even when
+-- nothing happens: the resource meter's pids (every 5 s), the idle sweep and
+-- the end sweep (every 30 s, the idle one inside a write transaction), the
+-- keep-awake check (every 15 s), the summary's active count and the projects
+-- page's live sessions. Each read every row of sessions — a few thousand on a
+-- machine used for months, measured 1.15–1.5 ms a read on 2026-12-09 — to
+-- find the handful still running. This index holds only those rows, so the
+-- reads that say `status != 'ended'` (term for term, so SQLite can use it)
+-- touch the live sessions alone (measured 0.01 ms).
+CREATE INDEX IF NOT EXISTS idx_sessions_live ON sessions(last_event_at) WHERE status != 'ended';

@@ -1040,19 +1040,57 @@ func (e *Engine) wakeOutbox() {
 	}
 }
 
-// outboxLoop delivers what waits, on every send and every two seconds.
+// The outbox's sleep between tries is kept between these: never a spin on a
+// row a failing database leaves due, and a look at least every few minutes,
+// the longest a failed delivery waits (deliverOne).
+const (
+	outboxMinWait = time.Second
+	outboxMaxWait = 5 * time.Minute
+)
+
+// outboxLoop delivers what waits: at once on every send (wakeOutbox), and
+// otherwise when the earliest retry falls due. With nothing waiting it sleeps
+// until a send wakes it — it used to ask the database every two seconds for
+// the life of the daemon, Talks or none.
 func (e *Engine) outboxLoop(ctx context.Context) {
-	t := time.NewTicker(2 * time.Second)
-	defer t.Stop()
 	for {
 		e.deliverDue(ctx)
+		var due <-chan time.Time
+		var timer *time.Timer
+		if wait, ok := e.outboxWait(ctx); ok {
+			timer = time.NewTimer(wait)
+			due = timer.C
+		}
 		select {
 		case <-ctx.Done():
-			return
 		case <-e.wake:
-		case <-t.C:
+		case <-due:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+		if ctx.Err() != nil {
+			return
 		}
 	}
+}
+
+// outboxWait is how long the outbox sleeps before its earliest try falls due,
+// within outboxMinWait and outboxMaxWait; false when nothing waits or nothing
+// can be delivered, and the outbox sleeps until woken.
+func (e *Engine) outboxWait(ctx context.Context) (time.Duration, bool) {
+	if e.opt.Deliver == nil {
+		return 0, false
+	}
+	next, ok, err := store.NextTalkOutbox(ctx, e.opt.DB)
+	if err != nil {
+		return outboxMinWait, true // a read that failed is tried again soon
+	}
+	if !ok {
+		return 0, false
+	}
+	wait := time.Duration(next-e.now()) * time.Millisecond
+	return min(max(wait, outboxMinWait), outboxMaxWait), true
 }
 
 // deliverDue tries every Talk's oldest waiting envelope once.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -98,6 +99,9 @@ type Ingester struct {
 
 	// kick asks Run for a pass now rather than at the next tick (Kick).
 	kick chan struct{}
+	// walkedAt is when Run's last full walk of the roots was (tick). Only
+	// Run's goroutine touches it.
+	walkedAt time.Time
 
 	// tails keeps the parser of each plain rollout that changed recently
 	// between passes, by path. Only Run's goroutine touches it.
@@ -245,36 +249,123 @@ func (in *Ingester) Stats() Stats {
 func (in *Ingester) Run(ctx context.Context) error {
 	t := time.NewTicker(in.every)
 	defer t.Stop()
-	if err := in.once(ctx); err != nil && ctx.Err() == nil {
+	if err := in.tick(ctx, time.Now(), false); err != nil && ctx.Err() == nil {
 		in.log.Warn("codex import failed", "component", "codex", "err", err)
 	}
 	for {
+		kicked := false
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-in.kick:
-			if err := in.once(ctx); err != nil && ctx.Err() == nil {
-				in.log.Warn("codex import failed", "component", "codex", "err", err)
-			}
+			// Rare (a message sent from Caprock), and the thread it went to
+			// may be one no pass has seen yet: a full walk.
+			kicked = true
 		case <-t.C:
-			if err := in.once(ctx); err != nil && ctx.Err() == nil {
-				in.log.Warn("codex import failed", "component", "codex", "err", err)
-			}
+		}
+		if err := in.tick(ctx, time.Now(), kicked); err != nil && ctx.Err() == nil {
+			in.log.Warn("codex import failed", "component", "codex", "err", err)
 		}
 	}
 }
 
-// once imports every transcript that changed since the last pass.
+// fullWalkEvery is how often a pass walks every transcript root. The roots
+// hold every rollout Codex ever wrote, a file a day or more for months, and
+// walking them all every 5 s to find the one or two being written was most of
+// what the reader cost on a machine where Codex was idle. In between, a pass
+// looks only at the files written lately and today's folders (quickList).
+const fullWalkEvery = 45 * time.Second
+
+// liveFor is how recently a transcript must have been written for a pass
+// between full walks to stat it again: a day, so a thread picked up again
+// after lunch or overnight shows at the next tick, not the next walk.
+const liveFor = 24 * time.Hour
+
+// tick is one pass of Run at now: every root walked when walk is set or
+// fullWalkEvery has passed since the last walk (or the clock went back),
+// otherwise only the live files and today's folders.
+func (in *Ingester) tick(ctx context.Context, now time.Time, walk bool) error {
+	full := walk || in.walkedAt.IsZero() || now.Before(in.walkedAt) || now.Sub(in.walkedAt) >= fullWalkEvery
+	if !full {
+		return in.scan(ctx, in.quickList(now), false)
+	}
+	files, err := ListAll(in.dirs)
+	if err != nil {
+		return err
+	}
+	in.walkedAt = now
+	return in.scan(ctx, files, true)
+}
+
+// quickList is what a pass between full walks looks at: every file written
+// within liveFor of now or still holding a tail — a session being written —
+// stat'ed again, and the rollouts in today's YYYY/MM/DD folder of each root,
+// local and UTC, where Codex starts a new thread's file. Anything else that
+// changed (an old thread resumed after a day, a file archived) waits for the
+// next full walk, at most fullWalkEvery.
+func (in *Ingester) quickList(now time.Time) []Transcript {
+	paths := map[string]bool{}
+	in.mu.Lock()
+	for p, st := range in.seen {
+		// size -1 is a file whose prose failed to sync: due again now.
+		if now.Sub(st.mod) < liveFor || st.size < 0 {
+			paths[p] = true
+		}
+	}
+	in.mu.Unlock()
+	for p := range in.tails {
+		paths[p] = true
+	}
+	var out []Transcript
+	for p := range paths {
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			out = append(out, Transcript{Path: p, Modified: fi.ModTime(), Size: fi.Size()})
+		}
+	}
+	days := map[string]bool{}
+	for _, t := range []time.Time{now, now.UTC()} {
+		days[t.Format(filepath.Join("2006", "01", "02"))] = true
+	}
+	for _, root := range in.dirs {
+		for day := range days {
+			ts, err := List(filepath.Join(root, day))
+			if err != nil {
+				continue
+			}
+			for _, f := range ts {
+				if !paths[f.Path] {
+					paths[f.Path] = true
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Modified.After(out[j].Modified) })
+	return out
+}
+
+// once walks every root and imports every transcript that changed since the
+// last pass.
 func (in *Ingester) once(ctx context.Context) error {
 	files, err := ListAll(in.dirs)
 	if err != nil {
 		return err
 	}
+	return in.scan(ctx, files, true)
+}
+
+// scan imports the transcripts among files that changed since the last
+// pass. full says files is every transcript under the roots: only then is a
+// file missing from it taken as moved or deleted (forgetMoved).
+func (in *Ingester) scan(ctx context.Context, files []Transcript, full bool) error {
 	if !in.loaded {
 		in.loaded = true
 		in.restoreSeen(ctx)
 	}
-	changed := in.forgetMoved(files)
+	changed := false
+	if full {
+		changed = in.forgetMoved(files)
+	}
 	var work Work
 	in.pass = &work
 	defer func() {

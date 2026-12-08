@@ -1,3 +1,0 @@
--- callers: store.MarkIdleSessions
-UPDATE sessions SET status = 'idle' WHERE status = 'active' AND last_event_at < ?
-    SCAN sessions

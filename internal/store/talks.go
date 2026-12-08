@@ -298,6 +298,18 @@ func DueTalkOutbox(ctx context.Context, q Querier, now int64) ([]TalkOutboxRow, 
 	return out, rows.Err()
 }
 
+// NextTalkOutbox is when the outbox's earliest try falls due (unix ms), over
+// each Talk's oldest waiting envelope as DueTalkOutbox reads them; ok is
+// false when nothing waits. The outbox sleeps until then.
+func NextTalkOutbox(ctx context.Context, q Querier) (next int64, ok bool, err error) {
+	var n sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT MIN(o.next_at) FROM talk_outbox o
+		WHERE o.seq = (SELECT MIN(seq) FROM talk_outbox WHERE talk = o.talk)`).Scan(&n); err != nil {
+		return 0, false, err
+	}
+	return n.Int64, n.Valid, nil
+}
+
 // FailTalkOutbox counts one failed delivery and sets the next try.
 func FailTalkOutbox(ctx context.Context, q Querier, talk string, seq, next int64, why string) error {
 	_, err := q.ExecContext(ctx, `UPDATE talk_outbox SET tries = tries + 1, next_at = ?, last_error = ? WHERE talk = ? AND seq = ?`, next, why, talk, seq)

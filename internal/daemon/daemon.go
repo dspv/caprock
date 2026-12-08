@@ -2922,6 +2922,7 @@ func (d *Daemon) startOpenCode(ctx context.Context) bool {
 		return false
 	}
 	in := opencode.NewIngester(ocdb, d.rec, d.log, 5*time.Second)
+	in.Gate.Path = p
 	in.Link = d.link
 	d.ocIn = in
 	go func() {
@@ -3340,6 +3341,7 @@ func (d *Daemon) startHermes(ctx context.Context) bool {
 		return false
 	}
 	in := hermes.NewIngester(db, d.rec, d.log, 5*time.Second)
+	in.Gate.Path = p
 	in.Link = d.link
 	d.hmIn = in
 	go func() {

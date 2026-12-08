@@ -200,7 +200,11 @@ leaves the machine.
   the reply that asked for the tools usually carries none of it, so *What it
   went on* reads a Hermes turn as "no tool call" more often than it was. The
   totals are exact; the split by kind of work is not, for Hermes.
-- **Live latency**: polled every five seconds, like OpenCode's database.
+- **Live latency**: polled every five seconds, like OpenCode's database. A
+  pass whose `state.db` and `state.db-wal` have the size and modification
+  time the last complete pass read asks the database nothing
+  (`internal/dbsig`); a pass in which a session failed leaves the next one
+  open.
 - **Hermes's webhooks and shell hooks** are not used; cost lives only in the
   database.
 
