@@ -205,3 +205,21 @@ func PairLink(s *Settings, k *Keys, code, name string) string {
 	}
 	return strings.TrimRight(s.AppURL(), "/") + "/#/pair?" + q.Encode()
 }
+
+// SessionLink opens one session of this machine on a paired phone: the
+// phone's page at app, told which machine (its relay id, which the phone's
+// list of machines is keyed by) and what to call it when the phone is not
+// paired with it. Like a pairing link, all of it after the #, and no key,
+// code or token: a phone that is not paired gets nothing from it but the
+// machine's name (`caprock new`, ui/src/remote/boot.ts parseSessionLink).
+func SessionLink(app, hostID, name, sessionID string) string {
+	q := url.Values{}
+	q.Set("machine", hostID)
+	if name != "" {
+		if r := []rune(name); len(r) > 24 {
+			name = string(r[:24])
+		}
+		q.Set("name", name)
+	}
+	return strings.TrimRight(app, "/") + "/#/session/" + url.PathEscape(sessionID) + "?" + q.Encode()
+}

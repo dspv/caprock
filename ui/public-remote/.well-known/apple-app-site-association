@@ -7,7 +7,12 @@
           {
             "/": "/",
             "#": "/pair*",
-            "comment": "The computer's pairing QR (https://m.caprock.dev/#/pair?...) opens Caprock for iPhone; every other address stays in Safari."
+            "comment": "The computer's pairing QR (https://m.caprock.dev/#/pair?...) opens Caprock for iPhone."
+          },
+          {
+            "/": "/",
+            "#": "/session/*",
+            "comment": "A session link from caprock new (https://m.caprock.dev/#/session/<id>?machine=...) opens that session in Caprock for iPhone; every other address stays in Safari."
           }
         ]
       }

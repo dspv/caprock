@@ -9,7 +9,23 @@
  * own, and the camera opens links in Safari).
  */
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { abandonPairing, currentChannel, currentMachine, forgetMachine, install, keepStorage, machines, notPairedHere, parsePairLink, prepare, selectMachine } from './boot'
+import {
+  abandonPairing,
+  currentChannel,
+  currentMachine,
+  dismissUnpairedLink,
+  forgetMachine,
+  install,
+  keepStorage,
+  machines,
+  notPairedHere,
+  parsePairLink,
+  parseSessionLink,
+  prepare,
+  selectMachine,
+  unpairedLink,
+  type UnpairedLink,
+} from './boot'
 import { PAIR_FAILED_EVENT } from '@/screens/Pair'
 import { needsPairing, type Channel, type ChannelState, type Problem } from './transport'
 import { promptInstall, useInstallOffer, type InstallOffer } from './install'
@@ -33,10 +49,11 @@ if (machine) install(machine)
 // The token is the pairing: ask the browser to keep it (boot.keepStorage).
 if (machine?.token) keepStorage()
 
-// A pairing link opened while the page is already up changes only the hash,
-// which loads nothing; start over so prepare() reads it.
+// A pairing link or a session link (`caprock new`) opened while the page is
+// already up changes only the hash, which loads nothing; start over so
+// prepare() reads it.
 window.addEventListener('hashchange', () => {
-  if (parsePairLink(window.location.hash)) window.location.reload()
+  if (parsePairLink(window.location.hash) || parseSessionLink(window.location.hash)) window.location.reload()
 })
 
 // A scanned code that did not work (spent by the camera's tab, expired)
@@ -73,6 +90,7 @@ export function machineBarShown(link: Pick<Link, 'state' | 'problem' | 'everOpen
 export default function RemoteRoot() {
   const link = useChannel()
   const [pairing, setPairing] = useState(false)
+  const [unpaired, setUnpaired] = useState(unpairedLink)
   const route = useRoute()
   const narrow = useNarrowScreen()
   const several = machines().length > 1
@@ -90,6 +108,21 @@ export default function RemoteRoot() {
     })
     return () => provideMachineSwitch(null)
   }, [several])
+  // A session link for a computer this phone is not paired with: said, with
+  // the way to pair, rather than a blank page or another computer's session.
+  if (unpaired && !pairing) {
+    return (
+      <NotPairedWith
+        link={unpaired}
+        other={machine?.token ? machine.name : ''}
+        onPair={() => setPairing(true)}
+        onDismiss={() => {
+          dismissUnpairedLink()
+          setUnpaired(null)
+        }}
+      />
+    )
+  }
   if (!machine) return <AddMachine first />
   // On the list, but no token here and no pairing under way: say exactly
   // that, not a pairing form or a connection error (Vova, 2026-10-15).
@@ -432,6 +465,51 @@ function NotPairedHere({ name, onPair }: { name: string; onPair: () => void }) {
       <button type="button" onClick={onPair} className="mt-6 min-h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-bg">
         Pair this browser
       </button>
+    </div>
+  )
+}
+
+/**
+ * A session link (`caprock new`) for a computer this phone is not paired
+ * with. Most often it is not the phone but the browser: a link tapped in
+ * Slack or Mail opens in that app's own browser, which keeps no pairing, so
+ * the page says that first and offers the link to copy into the browser (or
+ * the app) that is paired.
+ */
+export function NotPairedWith({ link, other, onPair, onDismiss }: { link: UnpairedLink; other: string; onPair: () => void; onDismiss: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const name = link.name || 'that computer'
+  const copy = () => {
+    void navigator.clipboard?.writeText(link.href).then(
+      () => setCopied(true),
+      () => { /* the address bar still has it */ },
+    )
+  }
+  return (
+    <div role="alert" data-testid="not-paired-with" className="mx-auto max-w-md px-6 pb-10 pt-[max(2rem,env(safe-area-inset-top))]">
+      <h1 className="text-[22px] font-semibold leading-tight text-fg">This phone isn’t paired with {name}</h1>
+      <p className="mt-2 text-[16px] leading-snug text-fg-muted">
+        The link opens a session on {name}, and this browser holds no pairing for it.
+      </p>
+      <p className="mt-3 text-[16px] leading-snug text-fg-muted">
+        <b className="font-semibold text-fg">Opened from Slack, Mail or another app?</b> Its browser keeps no pairing of its own: open the link in the browser
+        you paired, or in the Caprock app.
+      </p>
+      <p className="mt-3 text-[16px] leading-snug text-fg-muted">
+        Not paired yet? On {name}: <b className="font-semibold text-fg">Caprock → Settings → Use on your phone → Connect a phone</b>, scan it with this
+        phone, then open the link again.
+      </p>
+      <button type="button" onClick={copy} className="mt-6 min-h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-bg">
+        {copied ? 'Link copied' : 'Copy the link'}
+      </button>
+      <button type="button" onClick={onPair} className="mt-3 min-h-12 w-full rounded-xl border border-border text-[17px] font-semibold text-fg">
+        Pair this browser
+      </button>
+      {other && (
+        <button type="button" onClick={onDismiss} className="mt-3 min-h-12 w-full rounded-xl text-[16px] text-fg-muted underline">
+          Open {other} instead
+        </button>
+      )}
     </div>
   )
 }

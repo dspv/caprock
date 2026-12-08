@@ -368,6 +368,21 @@ caprock sessions rm --cwd-prefix /private/tmp/scratch        # what would go, an
 caprock sessions rm --cwd-prefix /private/tmp/scratch --yes  # remove them
 ```
 
+A script can start a session and hand you a link to it: `caprock new` starts
+one in a folder, with a name and a first prompt, and prints a link that opens
+it in Caprock on your phone (while access from anywhere is on), where you can
+answer it. Post the link wherever you read on your phone; tapped there, it
+opens the Caprock app, or the phone's page in the browser you paired.
+
+```bash
+caprock new --cwd ~/code/shop --name "Fix checkout" --prompt "The checkout test fails; fix it"
+git diff | caprock new --cwd . --name Review --prompt-file - --json
+```
+
+`--json` prints `{session_id, name, cwd, link, local_link}`. Exit codes: 3 when
+Caprock is not running, 4 when bypass mode still needs its one-time consent in
+Caprock, 2 for a wrong flag or folder.
+
 ## Ask Caprock from your agents
 
 `caprock mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so

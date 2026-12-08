@@ -13,7 +13,7 @@
  */
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { CaprockMark } from '@/components/AppIcons'
-import { machines, parsePairLink } from '@/remote/boot'
+import { machines, parsePairLink, parseSessionLink } from '@/remote/boot'
 import { ScanButton } from './ScanButton'
 import { DEMO_KEY, NOT_A_LINK, openPairLink } from './pairing'
 import { keepPairing, lockWanted, restorePairing } from './keychain'
@@ -87,7 +87,10 @@ export default function NativeRoot() {
       if (!live) return
       setLocked(lock)
       setShown(!lock)
-      setPhase(startPhase({ demo, machines: machines().length, pairLink: !!parsePairLink(window.location.hash) }))
+      // A session link counts as a pairing link here: with no machine yet,
+      // the phone's page says which computer it is not paired with.
+      const linked = !!parsePairLink(window.location.hash) || !!parseSessionLink(window.location.hash)
+      setPhase(startPhase({ demo, machines: machines().length, pairLink: linked }))
     })()
     return () => { live = false }
   }, [])

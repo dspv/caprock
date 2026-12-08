@@ -19,7 +19,7 @@ vi.mock('@capacitor/app', () => ({
 }))
 
 import { isNativeApp, sellsHere } from './platform'
-import { DEMO_KEY, NOT_A_LINK, OPENED_KEY, openOpenedLink, openPairLink, pairHash } from './pairing'
+import { DEMO_KEY, NOT_A_LINK, OPENED_KEY, openOpenedLink, openPairLink, pairHash, sessionHash } from './pairing'
 import { listenForOpenedLinks } from './opened'
 import { startPhase, Welcome } from './NativeRoot'
 import { roleWords } from './Settings'
@@ -128,6 +128,26 @@ describe('pairing links', () => {
     const refusing = { getItem: () => { throw new Error('no') }, setItem: () => {}, removeItem: () => {} }
     expect(openOpenedLink(LINK, loc, refusing, fakeHist())).toBe(true)
     expect(openOpenedLink(LINK, fakeLoc(), null, fakeHist())).toBe(true)
+  })
+
+  // `caprock new` prints this; tapped in Slack it opens the app (universal link).
+  const SESSION = `https://m.caprock.dev/#/session/3f2a-1?machine=${KEY}&name=Studio`
+
+  it('opens a session link iOS opened the app with at that session, once, and leaves the demo', () => {
+    expect(sessionHash(SESSION)).toBe(`#/session/3f2a-1?machine=${KEY}&name=Studio`)
+    expect(sessionHash('https://m.caprock.dev/#/session/3f2a-1')).toBe('') // no machine: not a session link
+    const loc = fakeLoc()
+    const hist = fakeHist()
+    const store = fakeStore({ [DEMO_KEY]: '1' })
+    expect(openOpenedLink(SESSION, loc, store, hist)).toBe(true)
+    // The page reloads at the link; remote/boot's prepare() picks the machine.
+    expect(hist.replaceState).toHaveBeenCalledWith(null, '', sessionHash(SESSION))
+    expect(loc.reload).toHaveBeenCalledOnce()
+    expect(store.m.get(OPENED_KEY)).toBe(SESSION)
+    expect(store.m.has(DEMO_KEY)).toBe(false)
+    const again = fakeLoc()
+    expect(openOpenedLink(SESSION, again, store, fakeHist())).toBe(false)
+    expect(again.reload).not.toHaveBeenCalled()
   })
 
   it('hands both a launch link and a link opened later to the same opener', async () => {

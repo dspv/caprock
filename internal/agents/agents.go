@@ -126,10 +126,14 @@ type SpawnRequest struct {
 	// Second Brain never reads it and hands it nothing (store.
 	// MarkBrainAutomation, written in the spawn's transaction). Nothing else
 	// in Caprock changes for it.
-	Automation bool     `json:"automation,omitempty"`
-	Args       []string `json:"args,omitempty"` // extra args
-	Cols       int      `json:"cols,omitempty"`
-	Rows       int      `json:"rows,omitempty"`
+	Automation bool `json:"automation,omitempty"`
+	// Name is the session's name, the one Rename sets (sessions.name),
+	// written in the spawn's transaction so the session never shows without
+	// it. The API has made it one line already; "" leaves it unnamed.
+	Name string   `json:"name,omitempty"`
+	Args []string `json:"args,omitempty"` // extra args
+	Cols int      `json:"cols,omitempty"`
+	Rows int      `json:"rows,omitempty"`
 }
 
 // Agent is a live owned session.
@@ -986,6 +990,11 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		}
 		if req.Automation {
 			if err := store.MarkBrainAutomation(ctx, q, sessionID, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+		}
+		if req.Name != "" {
+			if _, err := store.SetName(ctx, q, sessionID, req.Name); err != nil {
 				return err
 			}
 		}

@@ -3748,6 +3748,20 @@ func (s *Server) handleSpawn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 		return
 	}
+	// The session's name, set with the session rather than by a rename after
+	// it (`caprock new --name`): a string, made one line as a rename makes it.
+	if v, ok := req["name"]; ok {
+		n, isStr := v.(string)
+		if !isStr {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is a string, or absent"})
+			return
+		}
+		if n = sessionName(n); n == "" {
+			delete(req, "name")
+		} else {
+			req["name"] = n
+		}
+	}
 	// A scheduled job's session: a boolean or absent (§ Second Brain).
 	if v, ok := req["automation"]; ok {
 		if _, isBool := v.(bool); !isBool {
@@ -3820,7 +3834,13 @@ func (s *Server) handleSpawn(w http.ResponseWriter, r *http.Request) {
 		// machine should be traceable to the device that did.
 		s.d.Log.Info("session started from a paired device", "component", "api", "session", id, "device", dev.ID, "device_name", dev.Name)
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"session_id": id, "cwd": cwd})
+	out := map[string]string{"session_id": id, "cwd": cwd}
+	if n, _ := req["name"].(string); n != "" {
+		// Echoed, so a caller can tell this daemon set it: an older one
+		// ignores the field, and the caller renames instead.
+		out["name"] = n
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleAgentModels lists the models an agent's own CLI offers, for the

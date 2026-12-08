@@ -28,6 +28,9 @@ type RemoteState struct {
 	Relay   string `json:"relay"`
 	App     string `json:"app"`
 	HostID  string `json:"host_id,omitempty"`
+	// Name is what a pairing link calls this machine (its host name, the
+	// pairing link's n=), so a session link can say which computer it is for.
+	Name string `json:"name,omitempty"`
 	// Link is the pairing link the QR draws: the phone's page with the relay,
 	// this machine's id and key, and the code when one is live.
 	Link string `json:"link,omitempty"`

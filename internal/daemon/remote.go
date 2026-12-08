@@ -172,6 +172,7 @@ func (d *Daemon) RemoteState(code string) api.RemoteState {
 		Status:  "off",
 		Relay:   d.remoteSet.RelayURL(),
 		App:     d.remoteSet.AppURL(),
+		Name:    machineName(),
 	}
 	if d.remoteHost != nil {
 		hs := d.remoteHost.State()

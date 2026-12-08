@@ -422,7 +422,7 @@ because every distinction tells a guesser how close they are.
 app?}`, loopback-only) turns it on or off, remembered in `remote.json` (mode
 0600, with the machine's two keys) and answers the state; `GET /v1/pair/state`
 and `POST /v1/pair/code` carry it as `remote: {enabled, status
-(off|connecting|online|offline), error?, phones, relay, app, host_id, link?}`,
+(off|connecting|online|offline), error?, phones, relay, app, host_id, name?, link?}`,
 where `link` is the pairing link the QR draws — the phone's page with `r`
 (relay), `h` (host id), `k` (static key), `c` (the live code) and `n` (name)
 after the `#`. `enabled` at the top of the state is the network listener
@@ -4194,7 +4194,7 @@ machine, never from a forge's API (rule 4):
   guarded recent folder without checking that it still exists.
 
 ```
-POST   /v1/agents                    {cwd?, chat?, create?, worktree?, worktree_base?, worktree_pull?, worktree_pr?, agent?, subscription?, model?, permission_mode?, effort?, subagent_model?, resume?, fork?, command?, args?, attempts?, prompt?, relay_from?, end_when_done?, automation?} → {session_id, cwd, session_ids?, attempt_group?, error?}
+POST   /v1/agents                    {cwd?, chat?, create?, worktree?, worktree_base?, worktree_pull?, worktree_pr?, agent?, subscription?, model?, permission_mode?, effort?, subagent_model?, resume?, fork?, command?, args?, attempts?, prompt?, relay_from?, end_when_done?, automation?, name?} → {session_id, cwd, name?, session_ids?, attempt_group?, error?}
 GET    /v1/attempts/{group}          → {group, base?, attempts: [AttemptView]}; 404 for an unknown group
 GET    /v1/agents/models?agent=      {agent, default?, models:[{id,label}]}
 GET    /v1/agents/catalog            → {agents: [CatalogEntry], home?}
@@ -4700,6 +4700,46 @@ reason `automation` and no span (`store.MarkBrainAutomation`), the
 extraction's own record that it was told not to read the session — not a
 column on the session, and no migration: the extraction is the only reader
 of the mark. A phone may send it.
+
+**`name` on `POST /v1/agents`** — the session's name, the one
+`PUT /v1/sessions/{id}/name` sets (2026-12-08, `caprock new --name`). A
+string, made one line and clipped as a rename makes it (`sessionName`);
+blank is no name; anything else is `400`. Written in the spawn's own
+transaction (`store.SetName` beside `UpsertSession`), so the session never
+shows without it; with `attempts` every attempt carries it. The response
+echoes the name it set, so a caller can tell a daemon from before the field
+(which ignores it and echoes nothing) and rename instead. No migration: the
+column is `sessions.name`. A phone may send it.
+
+**`caprock new`** (`cmd/caprock/new.go`) — a session started from a script,
+with a link that opens it on the phone. It reads the running daemon's port
+from `runtime.json`, resolves `--subscription` by id or by label from
+`GET /v1/subscriptions`, sends `POST /v1/agents {cwd, agent, prompt?,
+permission_mode?, subscription?, name?}` and reads `GET /v1/pair/state` for
+the link. Flags: `--cwd` (required; an existing folder, `~` expanded),
+`--name`, `--prompt` or `--prompt-file <file|->` (`-` is standard input,
+read only when asked, so a caller with an open stdin never hangs),
+`--agent` (default `claude`), `--mode` (checked against
+`agents.PermissionModes` for Claude Code), `--subscription`, `--json`.
+Exit codes: `0` started, `1` refused or failed by the daemon, `2` a wrong
+flag or folder, `3` Caprock is not running, `4` bypass needs its one-time
+consent (`409 bypass_consent`). Output, one per line: `started`, `name`,
+`folder`, `phone`, `local`; `--json` prints
+`{session_id, name, cwd, link, local_link, link_note?}`.
+
+- **The phone link** is, while access from anywhere is on,
+  `<remote app>/#/session/<id>?machine=<relay host id>&name=<machine name>`
+  (`remote.SessionLink`; the name clipped to 24 runes as a pairing link's
+  `n=`). With only phone access on the Wi-Fi or Tailscale it is
+  `<LAN url>/#/session/<id>`, with a note that it opens on that network
+  only; with neither, `link` is empty and `link_note` says how to turn
+  access from anywhere on. Like a pairing link, everything is after the
+  `#`, and it carries no key, code or token: the machine's relay id and
+  name are what its pairing QR already shows.
+- **The local link** is `http://127.0.0.1:<port>/#/session/<id>`.
+- **`RemoteState.name`** (`GET /v1/pair/state`'s `remote`, `POST
+  /v1/pair/remote`) is that machine name — the host name a pairing link
+  calls it — added for the session link; optional, ignored by older readers.
 
 **Ending idle sessions** (`internal/daemon/endidle.go`; owner,
 2026-10-21). An agent session Caprock started that no tab shows — a chat from
