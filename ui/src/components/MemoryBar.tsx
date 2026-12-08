@@ -152,7 +152,7 @@ export function MemoryPopover({ m: frame, owner, front, sessions, onOpenSession,
   const parts = memoryParts(m)
   return (
     <div role="dialog" aria-label="Memory" data-memory-popover={m.level} style={place}
-      className="z-40 grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overflow-x-hidden rounded-[10px] border border-border-strong bg-panel p-3 text-[11.5px] text-fg shadow-lg">
+      className="z-40 grid grid-cols-[minmax(0,1fr)] gap-3 whitespace-normal overflow-y-auto overflow-x-hidden rounded-[10px] border border-border-strong bg-panel p-3 text-[11.5px] text-fg shadow-lg">
       <div className="flex items-start gap-2">
         <div className="grid flex-1 gap-0.5">
           <span data-memory-headline className={`text-[13px] font-semibold ${m.level === 'critical' ? 'text-danger' : m.level === 'tight' ? 'text-warn' : ''}`}>{memoryHeadline(m)}</span>

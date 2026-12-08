@@ -131,4 +131,66 @@ test('every status-strip card opens right above the item clicked', async ({ app,
   const i = (await strip.locator('[data-memory-bar]').boundingBox())!
   expect(c.x).toBeGreaterThanOrEqual(i.x - 0.5)
   expect(c.x).toBeLessThanOrEqual(i.x + i.width)
+  await page.keyboard.press('Escape')
+  await expect(mem).toHaveCount(0)
+})
+
+/**
+ * The cards hang inside the strip, whose one line is `white-space: nowrap`;
+ * a card inherited it, so the Free up confirmation's first sentence ran past
+ * the card's right edge, clipped, and the panel's border met the card's
+ * (owner, 2026-12-09, translated: "there's another border bug here").
+ */
+test('the free-up panel and every line in the strip cards fit their card', async ({ app, page }) => {
+  test.setTimeout(120_000)
+  const alpha = app.session('alpha')
+  await stubLoad(page, alpha.id)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await app.open()
+  await app.row(alpha.name).first().click()
+  const strip = page.locator('[data-status-strip]')
+  await expect(strip.locator('[data-orphan-figure]')).toBeVisible()
+
+  /**
+   * Nothing in the card reaches its border; the free-up panel and all in it
+   * end inside the card's padding; no line of text is cut (a name truncated
+   * on purpose carries an ellipsis). A close button's -mr-1 reaching into
+   * the padding is by design.
+   */
+  const fits = (card: string) => page.evaluate((sel) => {
+    const c = document.querySelector(sel) as HTMLElement
+    const r = c.getBoundingClientRect()
+    const cs = getComputedStyle(c)
+    const border = r.right - parseFloat(cs.borderRightWidth) + 0.5
+    const content = border - parseFloat(cs.paddingRight)
+    const panel = c.querySelector('[data-free-up-confirm]')
+    const bad: string[] = []
+    for (const el of c.querySelectorAll<HTMLElement>('*')) {
+      if (el.getClientRects().length === 0) continue
+      const e = el.getBoundingClientRect()
+      const what = `${el.tagName.toLowerCase()} "${(el.innerText ?? '').slice(0, 40)}"`
+      const limit = panel && (el === panel || panel.contains(el)) ? content : border
+      if (e.right > limit) bad.push(`${what} ends at ${Math.round(e.right)} past ${Math.round(limit)}`)
+      const text = el.children.length === 0 && (el.textContent ?? '').trim() !== ''
+      if ((text || el === panel) && getComputedStyle(el).textOverflow !== 'ellipsis' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
+        bad.push(`${what} clips: ${el.scrollWidth} > ${el.clientWidth}`)
+      }
+    }
+    return { white: cs.whiteSpace, bad }
+  }, card)
+
+  for (const [item, card] of [['[data-memory-bar]', '[data-memory-popover]'], ['[data-caprock-load]', '[data-footprint-panel]']] as const) {
+    await strip.locator(item).click()
+    await expect(page.locator(card)).toBeVisible()
+    const open = page.locator(card).locator('[data-free-up]')
+    await expect(open, card).toBeVisible()
+    await open.click()
+    await expect(page.locator(card).locator('[data-free-up-confirm]'), card).toBeVisible()
+    const f = await fits(card)
+    expect(f.white, card).toBe('normal')
+    expect(f.bad, card).toEqual([])
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.locator(card)).toHaveCount(0)
+  }
 })

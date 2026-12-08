@@ -94,7 +94,7 @@ function DbWorkPopover({ work, start, error, snooze, anchor, onClose }: { work: 
     <>
       <span aria-hidden className="fixed inset-0 z-40" onClick={onClose} />
       <div role="dialog" aria-label="Database" data-db-work-popover style={place}
-        className="z-50 grid gap-2.5 overflow-y-auto rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-[13px] text-fg-muted shadow-lg">
+        className="z-50 grid gap-2.5 overflow-y-auto whitespace-normal rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-[13px] text-fg-muted shadow-lg">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-[15px] font-semibold text-fg"><DatabaseIcon size={15} />Database</span>
           <button type="button" aria-label="Close" title="Close (Esc)" onClick={onClose}

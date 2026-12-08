@@ -256,7 +256,7 @@ export function AppUpdateNotice() {
           role="dialog"
           aria-label={offer.kind === 'failed' ? 'The update did not install' : `Caprock ${latest}`}
           style={place}
-          className="app-fade-in z-40 grid gap-2.5 overflow-y-auto rounded-[10px] border border-[var(--app-hairline-strong)] bg-panel p-3 text-[12px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
+          className="app-fade-in z-40 grid gap-2.5 overflow-y-auto whitespace-normal rounded-[10px] border border-[var(--app-hairline-strong)] bg-panel p-3 text-[12px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
         >
           {offer.kind === 'failed' ? (
             <>

@@ -117,7 +117,7 @@ export function VersionPanel({ shown, title, status, onStatus }: {
       </button>
       {open && (
         <div role="dialog" aria-label="Caprock version" data-version-panel style={place}
-          className="app-fade-in z-40 grid gap-3 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]">
+          className="app-fade-in z-40 grid gap-3 overflow-y-auto whitespace-normal rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]">
           <div className="flex items-center gap-2">
             <span className="mr-auto text-[16px] font-semibold">Caprock <span className="mono">{shown}</span></span>
             {available

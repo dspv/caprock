@@ -245,7 +245,7 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
   return (
     <ClosePanel.Provider value={onClose}>
       <div role="dialog" aria-label="Caprock on this computer" data-footprint-panel style={place}
-        className={`app-fade-in flex flex-col max-h-[calc(100vh-48px)] w-[462px] max-w-[calc(100vw-24px)] gap-4 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[15px] leading-[1.45] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] ${className}`}>
+        className={`app-fade-in flex flex-col whitespace-normal max-h-[calc(100vh-48px)] w-[462px] max-w-[calc(100vw-24px)] gap-4 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[15px] leading-[1.45] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] ${className}`}>
         <div className="flex flex-col gap-0.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[16px] font-semibold">Caprock resources</span>
