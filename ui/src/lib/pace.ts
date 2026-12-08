@@ -29,10 +29,12 @@ export function pace(w: RateWindow, lenMs: number, now: number, opts: { forecast
   const elapsed = Math.max(0, Math.min(100, 100 * (1 - (resetMs - now) / lenMs)))
   const pct = Math.round(w.used_percentage)
   if (opts.stale || !opts.forecasts) return { pct, elapsed, resetMs, verdict: 'unknown', urgent: false }
+  // Used up already: out, with no runs-out time (owner, 2026-12-09).
+  if (pct >= 100) return { pct, elapsed, resetMs, verdict: 'out', urgent: true }
   if (w.limit_at && w.limit_at < resetMs && w.limit_at > now) {
     return { pct, elapsed, resetMs, verdict: 'out', outAt: w.limit_at, urgent: w.limit_at - now < 30 * 60_000 }
   }
-  return { pct, elapsed, resetMs, verdict: pct >= 100 ? 'out' : 'ok', urgent: pct >= 100 }
+  return { pct, elapsed, resetMs, verdict: 'ok', urgent: false }
 }
 
 /**

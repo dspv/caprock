@@ -61,7 +61,7 @@ export function RateLimitRow({ label, w, now, source = 'Claude Code' }: { label:
         <span className={`font-mono tabular-nums ${color}`}>{pct}%</span>
         {resetsAt && <span className="text-fg-faint">resets {resetsAt}</span>}
         {stale && <span className="text-fg-faint" title={`${source} has not refreshed this window recently`}>reset time stale</span>}
-        {w.forecast && <span className="text-warn">{w.forecast}</span>}
+        {w.forecast && pct < 100 && <span className="text-warn">{w.forecast}</span>}
       </span>
     </div>
   )
@@ -193,8 +193,12 @@ function gaugeColor(pct: number): string {
  * Codex is never forecast.
  */
 export function forecastLine(w: RateWindow, now: number): { text: string; urgent: boolean } | null {
+  // Used up already (100% once rounded): no forecast of when it runs out
+  // (owner, 2026-12-09). A forecast time already past says nothing either.
+  if (Math.round(w.used_percentage) >= 100) return { text: 'Used up.', urgent: true }
   if (!w.forecast) return null
-  if (!w.limit_at || w.limit_at <= now) return { text: `At this pace: ${w.forecast.replace(/^~/, 'about ')}.`, urgent: false }
+  if (w.limit_at && w.limit_at <= now) return null
+  if (!w.limit_at) return { text: `At this pace: ${w.forecast.replace(/^~/, 'about ')}.`, urgent: false }
   const resetMs = w.resets_at * 1000
   const early = resetMs - w.limit_at
   const urgent = w.limit_at - now < 30 * 60_000
