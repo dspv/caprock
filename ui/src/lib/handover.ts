@@ -1,5 +1,5 @@
 /**
- * Hand-overs on the phone (ADR-127): the key that approves them and the
+ * Hand-overs on the phone (ADR-127): the key that approves them there and the
  * text it signs.
  *
  * The key is an Ed25519 pair made here, on the phone, the first time the
@@ -7,15 +7,17 @@
  * half is sent with that first approval and pinned by the daemon; the
  * private half never leaves the phone — not to the computer, not to the
  * relay. So nothing on the computer (its files, its loopback API, an agent
- * running there as the same user) can make an approval: only this phone,
- * signing exactly the hand-over it shows. The text is built from the
+ * running there as the same user) can make this phone's approval: only this
+ * phone, signing exactly the hand-over it shows. (The computer's own
+ * dashboard approves with one click since 2026-12-08, an accepted risk named
+ * in ADR-127's amendment; it signs nothing.) The text is built from the
  * fields on the card, the task hashed here, and must match
  * internal/handover.Message byte for byte (the known-answer vector in
  * handover.test.ts and handover_test.go holds both to it).
  */
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import type { Handover } from './api'
+import type { Handover, HandoverAlways, HandoverApproveBody } from './api'
 
 export const HANDOVER_CONTEXT = 'caprock-handover-approve-v1'
 /** The one trust an approval may grant: the same two sessions, for an hour. */
@@ -44,17 +46,23 @@ export function taskHash(task: string): string {
   return hex(sha256(new TextEncoder().encode(task)))
 }
 
-/** What an approval signs: internal/handover.Message. */
-export function approvalMessage(h: Pick<Handover, 'id' | 'from' | 'to' | 'task'>, trustMinutes: number): string {
+/**
+ * What an approval signs: internal/handover.MessageAlways. A standing rule
+ * adds a last line `always=<pair|repository>`; no rule adds none, so the
+ * text is what it was before rules existed.
+ */
+export function approvalMessage(h: Pick<Handover, 'id' | 'from' | 'to' | 'task'>, trustMinutes: number, always: HandoverAlways = ''): string {
   const oneLine = (s: string) => s.replace(/[\r\n]/g, ' ')
-  return [
+  const lines = [
     HANDOVER_CONTEXT,
     `id=${h.id}`,
     `from=${oneLine(h.from)}`,
     `to=${oneLine(h.to)}`,
     `task_sha256=${taskHash(h.task)}`,
     `trust_minutes=${trustMinutes}`,
-  ].join('\n')
+  ]
+  if (always) lines.push(`always=${always}`)
+  return lines.join('\n')
 }
 
 /** This phone's secret key, made and kept on first use; null where storage is refused. */
@@ -74,8 +82,17 @@ export function phoneKey(): Uint8Array | null {
   }
 }
 
-/** The approval body for a hand-over as shown, signed with key. */
-export function signApproval(h: Pick<Handover, 'id' | 'from' | 'to' | 'task'>, key: Uint8Array, trustMinutes = 0): { public_key: string; signature: string; trust_minutes: number } {
-  const msg = new TextEncoder().encode(approvalMessage(h, trustMinutes))
-  return { public_key: b64url(ed25519.getPublicKey(key)), signature: b64url(ed25519.sign(msg, key)), trust_minutes: trustMinutes }
+/** The approval body for a hand-over as shown, signed with key, with the rule it sets if any. */
+export function signApproval(
+  h: Pick<Handover, 'id' | 'from' | 'to' | 'task'>,
+  key: Uint8Array,
+  trustMinutes = 0,
+  always: HandoverAlways = '',
+): HandoverApproveBody & { public_key: string; signature: string } {
+  const msg = new TextEncoder().encode(approvalMessage(h, trustMinutes, always))
+  const body: HandoverApproveBody & { public_key: string; signature: string } = {
+    public_key: b64url(ed25519.getPublicKey(key)), signature: b64url(ed25519.sign(msg, key)), trust_minutes: trustMinutes,
+  }
+  if (always) body.always = always
+  return body
 }

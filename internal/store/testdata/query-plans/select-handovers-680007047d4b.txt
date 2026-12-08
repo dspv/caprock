@@ -1,3 +1,0 @@
--- callers: store.ActiveTrust
-SELECT id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note FROM handovers WHERE from_session = ? AND to_session = ? AND trust_until > ? AND decided_by <> 'trust' AND signature <> '' ORDER BY trust_until DESC LIMIT 1
-    SEARCH handovers USING INDEX idx_handovers_pair (from_session=? AND to_session=? AND trust_until>?)

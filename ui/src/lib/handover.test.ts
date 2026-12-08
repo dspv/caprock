@@ -21,6 +21,15 @@ describe('hand-over approval', () => {
     expect(body.trust_minutes).toBe(60)
   })
 
+  it('adds the standing rule as a last line, and nothing without one (as Go)', () => {
+    expect(approvalMessage(h, 0, 'repository')).toBe(
+      'caprock-handover-approve-v1\nid=17\nfrom=sess-a\nto=sess-b\ntask_sha256=1ea326bb1d102e1c625cc62bd7bfe3cc4fa8e944dddc1abe7d250ed0cb6838ed\ntrust_minutes=0\nalways=repository',
+    )
+    expect(approvalMessage(h, TRUST_MINUTES, '')).toBe(approvalMessage(h, TRUST_MINUTES))
+    expect(signApproval(h, seed, 0, 'pair').always).toBe('pair')
+    expect('always' in signApproval(h, seed, 0)).toBe(false)
+  })
+
   it('hashes non-ASCII tasks as UTF-8', () => {
     // "café ✓" in UTF-8, as Go's []byte(task) hashes it.
     expect(taskHash('café ✓')).toMatch(/^[0-9a-f]{64}$/)

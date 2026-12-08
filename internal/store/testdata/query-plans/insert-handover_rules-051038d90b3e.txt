@@ -1,0 +1,2 @@
+-- callers: store.AddHandoverRule
+INSERT INTO handover_rules (created_at, from_repo, from_name, to_repo, to_name, created_via, created_by, from_handover) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(from_repo, from_name, to_repo, to_name) DO NOTHING

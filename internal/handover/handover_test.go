@@ -45,7 +45,18 @@ func TestKnownAnswerVector(t *testing.T) {
 	if !Verify(pub, sig, msg) {
 		t.Fatal("the vector does not verify")
 	}
+	// A standing rule adds one last line (ui/src/lib/handover.test.ts checks
+	// the same text); no rule adds none.
+	if got := MessageAlways(17, "sess-a", "sess-b", "Run the tests and fix what fails.", 0, AlwaysRepository); got != vectorAlways {
+		t.Errorf("message with a rule:\n%s\nwant:\n%s", got, vectorAlways)
+	}
+	if MessageAlways(17, "sess-a", "sess-b", "Run the tests and fix what fails.", TrustMinutes, "") != vectorMessage {
+		t.Error("no rule changed the text")
+	}
 }
+
+const vectorAlways = "caprock-handover-approve-v1\nid=17\nfrom=sess-a\nto=sess-b\ntask_sha256=" +
+	"1ea326bb1d102e1c625cc62bd7bfe3cc4fa8e944dddc1abe7d250ed0cb6838ed\ntrust_minutes=0\nalways=repository"
 
 // A signature holds for exactly what was shown: another number, session,
 // task, trust or key fails it.
@@ -65,6 +76,7 @@ func TestVerifyRefusesAnythingElse(t *testing.T) {
 		"another to":   Message(17, "sess-a", "sess-x", "Run the tests.", 0),
 		"another task": Message(17, "sess-a", "sess-b", "Delete the repository.", 0),
 		"a trust":      Message(17, "sess-a", "sess-b", "Run the tests.", TrustMinutes),
+		"a rule":       MessageAlways(17, "sess-a", "sess-b", "Run the tests.", 0, AlwaysPair),
 	} {
 		if Verify(pub, sig, m) {
 			t.Errorf("%s: verified", name)

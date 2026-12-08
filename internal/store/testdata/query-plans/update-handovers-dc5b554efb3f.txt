@@ -1,0 +1,3 @@
+-- callers: store.DecideHandoverByRule
+UPDATE handovers SET status = 'approved', decided_at = ?, decided_by = 'rule', rule_id = ? WHERE id = ? AND status = 'pending'
+    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

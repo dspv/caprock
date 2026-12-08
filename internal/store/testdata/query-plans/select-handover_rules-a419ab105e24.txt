@@ -1,0 +1,3 @@
+-- callers: store.AddHandoverRule
+SELECT id, created_at, from_repo, from_name, to_repo, to_name, created_via, created_by, from_handover, uses, last_used_at FROM handover_rules WHERE from_repo = ? AND from_name = ? AND to_repo = ? AND to_name = ?
+    SEARCH handover_rules USING INDEX idx_handover_rules_key (from_repo=? AND from_name=? AND to_repo=? AND to_name=?)
