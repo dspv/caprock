@@ -1,0 +1,4 @@
+-- callers: store.JarvisWaiting
+SELECT id, at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id FROM jarvis_thread INDEXED BY idx_jarvis_thread_waiting WHERE status IN ('open', 'snoozed') ORDER BY id
+    SEARCH jarvis_thread USING INDEX idx_jarvis_thread_waiting (status=?)
+    USE TEMP B-TREE FOR ORDER BY

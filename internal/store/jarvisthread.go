@@ -1,9 +1,15 @@
 package store
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
 
-// The Jarvis thread (migration 0083, ADR-097): what the person said to
-// Jarvis and what Jarvis said back, oldest first.
+// The Jarvis conversation (migrations 0083 and 0111, ADR-128): one thread of
+// messages, Jarvis's and the person's, oldest first. A Jarvis message about
+// one item (a needs-you item, the day's brief, a batch of finished work) is
+// one row found by its key and edited in place.
 
 // Jarvis thread roles.
 const (
@@ -11,12 +17,11 @@ const (
 	JarvisRoleJarvis = "jarvis"
 )
 
-// Jarvis thread kinds: what made a row.
+// Jarvis needs-you statuses; ” is a plain message.
 const (
-	JarvisKindSay        = "say"
-	JarvisKindReply      = "reply"
-	JarvisKindDone       = "done"
-	JarvisKindAutoAnswer = "auto_answer"
+	JarvisOpen     = "open"
+	JarvisSnoozed  = "snoozed"
+	JarvisResolved = "resolved"
 )
 
 // JarvisThreadKeep is how many rows the thread keeps; older ones are pruned
@@ -25,84 +30,141 @@ const JarvisThreadKeep = 2000
 
 // JarvisMessage is one row of the thread.
 type JarvisMessage struct {
-	ID        int64
-	At        int64
-	Role      string
-	Kind      string
+	ID          int64
+	At          int64
+	UpdatedAt   int64
+	Role        string
+	Kind        string
+	Key         string
+	Status      string
+	SnoozeUntil int64
+	// Data is the message's facts as JSON; Text is what the person typed.
+	Data      string
 	Text      string
 	Project   string
 	SessionID string
-	Via       string
-	Pending   bool
-	// Brain is true when a model ran for the row; CostUSD is what that run
-	// cost as the agent reported it, 0 when unknown.
-	Brain   bool
-	CostUSD float64
 }
 
-// AppendJarvisMessage stores m and returns its id, pruning the thread to
-// JarvisThreadKeep rows.
-func AppendJarvisMessage(ctx context.Context, q Querier, m JarvisMessage) (int64, error) {
-	res, err := q.ExecContext(ctx, `INSERT INTO jarvis_thread (at, role, kind, text, project, session_id, via, pending, brain, cost_usd)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.At, m.Role, m.Kind, m.Text, m.Project, m.SessionID, m.Via, b2i(m.Pending), b2i(m.Brain), m.CostUSD)
+const jarvisCols = `id, at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id`
+
+func scanJarvis(sc interface{ Scan(...any) error }) (JarvisMessage, error) {
+	var m JarvisMessage
+	err := sc.Scan(&m.ID, &m.At, &m.UpdatedAt, &m.Role, &m.Kind, &m.Key, &m.Status, &m.SnoozeUntil, &m.Data, &m.Text, &m.Project, &m.SessionID)
+	return m, err
+}
+
+// PutJarvisMessage inserts m when its ID is 0 (setting it) and replaces the
+// row otherwise. An insert prunes the thread to JarvisThreadKeep rows every
+// hundredth row.
+func PutJarvisMessage(ctx context.Context, q Querier, m *JarvisMessage) error {
+	if m.ID != 0 {
+		_, err := q.ExecContext(ctx, `UPDATE jarvis_thread SET at = ?, updated_at = ?, role = ?, kind = ?, key = ?, status = ?, snooze_until = ?, data = ?, text = ?, project = ?, session_id = ? WHERE id = ?`,
+			m.At, m.UpdatedAt, m.Role, m.Kind, m.Key, m.Status, m.SnoozeUntil, m.Data, m.Text, m.Project, m.SessionID, m.ID)
+		return err
+	}
+	res, err := q.ExecContext(ctx, `INSERT INTO jarvis_thread (at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.At, m.UpdatedAt, m.Role, m.Kind, m.Key, m.Status, m.SnoozeUntil, m.Data, m.Text, m.Project, m.SessionID)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
+	if m.ID, err = res.LastInsertId(); err != nil {
+		return err
 	}
-	if id%100 == 0 {
-		_, _ = q.ExecContext(ctx, `DELETE FROM jarvis_thread WHERE id <= ?`, id-JarvisThreadKeep)
+	if m.ID%100 == 0 {
+		_, _ = q.ExecContext(ctx, `DELETE FROM jarvis_thread WHERE id <= ?`, m.ID-JarvisThreadKeep)
 	}
-	return id, nil
+	return nil
 }
 
-// UpdateJarvisMessage replaces a row's text, session, project, pending flag
-// and cost (a brain reply that arrived).
-func UpdateJarvisMessage(ctx context.Context, q Querier, m JarvisMessage) error {
-	_, err := q.ExecContext(ctx, `UPDATE jarvis_thread SET text = ?, project = ?, session_id = ?, pending = ?, brain = ?, cost_usd = ? WHERE id = ?`,
-		m.Text, m.Project, m.SessionID, b2i(m.Pending), b2i(m.Brain), m.CostUSD, m.ID)
-	return err
-}
-
-// JarvisThread is the newest limit rows, oldest first.
-func JarvisThread(ctx context.Context, q Querier, limit int) ([]JarvisMessage, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 200
-	}
-	rows, err := q.QueryContext(ctx, `SELECT id, at, role, kind, text, project, session_id, via, pending, brain, cost_usd
-		FROM (SELECT * FROM jarvis_thread ORDER BY id DESC LIMIT ?) ORDER BY id`, limit)
+// JarvisWaiting is every needs-you message still open or snoozed.
+func JarvisWaiting(ctx context.Context, q Querier) ([]JarvisMessage, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+jarvisCols+` FROM jarvis_thread INDEXED BY idx_jarvis_thread_waiting
+		WHERE status IN ('open', 'snoozed') ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []JarvisMessage{}
 	for rows.Next() {
-		var m JarvisMessage
-		var pending, brain int
-		if err := rows.Scan(&m.ID, &m.At, &m.Role, &m.Kind, &m.Text, &m.Project, &m.SessionID, &m.Via, &pending, &brain, &m.CostUSD); err != nil {
+		m, err := scanJarvis(rows)
+		if err != nil {
 			return nil, err
 		}
-		m.Pending, m.Brain = pending != 0, brain != 0
 		out = append(out, m)
 	}
 	return out, rows.Err()
 }
 
-// JarvisBrainSpend is what the brain's runs cost since fromMs, as the agent
-// reported it, and how many runs there were.
-func JarvisBrainSpend(ctx context.Context, q Querier, fromMs int64) (usd float64, runs int, err error) {
-	err = q.QueryRowContext(ctx, `SELECT COALESCE(SUM(cost_usd), 0), COUNT(*) FROM jarvis_thread WHERE at >= ? AND brain != 0`, fromMs).Scan(&usd, &runs)
-	return usd, runs, err
+// JarvisByKey is the newest message with this key; found is false with none.
+func JarvisByKey(ctx context.Context, q Querier, key string) (JarvisMessage, bool, error) {
+	m, err := scanJarvis(q.QueryRowContext(ctx, `SELECT `+jarvisCols+` FROM jarvis_thread WHERE key = ? ORDER BY id DESC LIMIT 1`, key))
+	if errors.Is(err, sql.ErrNoRows) {
+		return JarvisMessage{}, false, nil
+	}
+	return m, err == nil, err
 }
 
-// SettleJarvisPending turns the rows a restart left pending into note,
-// returning how many it changed.
-func SettleJarvisPending(ctx context.Context, q Querier, note string) (int64, error) {
-	res, err := q.ExecContext(ctx, `UPDATE jarvis_thread SET pending = 0, text = ? WHERE pending != 0`, note)
-	if err != nil {
-		return 0, err
+// JarvisLastOfKind is the newest message of a kind; found is false with none.
+func JarvisLastOfKind(ctx context.Context, q Querier, kind string) (JarvisMessage, bool, error) {
+	m, err := scanJarvis(q.QueryRowContext(ctx, `SELECT `+jarvisCols+` FROM jarvis_thread WHERE kind = ? ORDER BY id DESC LIMIT 1`, kind))
+	if errors.Is(err, sql.ErrNoRows) {
+		return JarvisMessage{}, false, nil
 	}
-	return res.RowsAffected()
+	return m, err == nil, err
+}
+
+// JarvisMessageByID is one message; found is false with none.
+func JarvisMessageByID(ctx context.Context, q Querier, id int64) (JarvisMessage, bool, error) {
+	m, err := scanJarvis(q.QueryRowContext(ctx, `SELECT `+jarvisCols+` FROM jarvis_thread WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return JarvisMessage{}, false, nil
+	}
+	return m, err == nil, err
+}
+
+// JarvisThread is the newest limit rows (at most 200), in the order they
+// show: by at, then id — a needs-you item that comes back after Not now moves
+// its at, and so moves down.
+func JarvisThread(ctx context.Context, q Querier, limit int) ([]JarvisMessage, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 200
+	}
+	rows, err := q.QueryContext(ctx, `SELECT `+jarvisCols+` FROM (SELECT * FROM jarvis_thread ORDER BY id DESC LIMIT ?) ORDER BY at, id`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []JarvisMessage{}
+	for rows.Next() {
+		m, err := scanJarvis(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// UserPrompts is the newest limit prompts the person typed themselves, newest
+// first: turn.user events with no via (a neighbour's note, an automatic
+// resume and other injected prompts carry one), for inferring how Jarvis
+// speaks to them (ADR-128). Read through idx_events_kind_ts.
+func UserPrompts(ctx context.Context, q Querier, limit int) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT COALESCE(json_extract(payload,'$.prompt'), '') FROM events INDEXED BY idx_events_kind_ts
+		WHERE kind = 'turn.user' AND COALESCE(json_extract(payload,'$.via'), '') = '' ORDER BY ts DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, rows.Err()
 }

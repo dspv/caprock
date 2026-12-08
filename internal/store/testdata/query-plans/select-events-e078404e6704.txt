@@ -1,0 +1,3 @@
+-- callers: store.UserPrompts
+SELECT COALESCE(json_extract(payload,'$.prompt'), '') FROM events INDEXED BY idx_events_kind_ts WHERE kind = 'turn.user' AND COALESCE(json_extract(payload,'$.via'), '') = '' ORDER BY ts DESC LIMIT ?
+    SEARCH events USING INDEX idx_events_kind_ts (kind=?)

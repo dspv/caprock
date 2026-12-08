@@ -3851,6 +3851,17 @@ export const api = {
   work: () => get<Work>('/v1/work').then((w) => (w && Array.isArray(w.sessions) ? { ...w, sessions: tidySessions(w.sessions) } : w)),
   /** The Jarvis digest: what needs you, every live agent, the day so far (ADR-094); deterministic, no model. */
   jarvis: () => get<JarvisDigest>('/v1/jarvis'),
+  /** Jarvis's conversation (ADR-128): the newest messages, in the person's language. */
+  jarvisThread: () => get<JarvisThreadView>('/v1/jarvis/thread'),
+  /** Not now on a waiting item: back in an hour if it still waits. */
+  jarvisNotNow: (id: number) => post<{ id: number; snooze_until: number }>(`/v1/jarvis/thread/${id}/notnow`, {}),
+  /** What was pressed on a waiting item, so it says so when it goes away. */
+  jarvisActed: (id: number, action: string, label?: string) => post<{ id: number }>(`/v1/jarvis/thread/${id}/acted`, { action, ...(label ? { label } : {}) }),
+  /** What the person wrote, with what the screen's routing did with it. */
+  jarvisSay: (body: JarvisSay) => post<{ messages: JarvisMessage[] }>('/v1/jarvis/say', body),
+  /** How Jarvis speaks: chosen in Settings, else inferred from the person's prompts. */
+  jarvisVoice: () => get<JarvisVoiceView>('/v1/jarvis/voice'),
+  setJarvisVoice: (v: JarvisVoice | { inferred: true }) => post<JarvisVoiceView>('/v1/jarvis/voice', v, 'PUT'),
   /** The chat field's send: typed in now at the prompt, otherwise queued. */
   queueSend: (id: string, text: string) => post<QueueSendResult>(`/v1/agents/${encodeURIComponent(id)}/queue`, { text }),
   queueEdit: (id: string, qid: number, text: string) => post<QueueView>(`/v1/agents/${encodeURIComponent(id)}/queue/${qid}`, { text }, 'PATCH'),
@@ -4222,9 +4233,8 @@ export interface WorkPR {
 
 /** One thing waiting on the person (GET /v1/jarvis `needs_you`). */
 export interface JarvisNeed {
-  /** `ci` is a project's default branch red on GitHub Actions (from Caprock's kept reads). */
-  kind: 'permission' | 'question' | 'approval' | 'loop' | 'ci'
-  /** '' for an orchestrator approval or a CI row, which name no session. */
+  kind: 'permission' | 'question' | 'approval' | 'loop'
+  /** '' for an orchestrator approval with no session. */
   session_id: string
   project: string
   /** Short, one line, plain words: "Wants to run: git push origin feat/x". */
@@ -4237,7 +4247,61 @@ export interface JarvisNeed {
   approval_id?: string
   /** Caprock started the session and holds its terminal, so it may type into it (rule 7). */
   controllable: boolean
-  /** A CI row's: the project's folder, its default branch, the red workflow, its first failed job, the page on GitHub. */
+}
+
+/** How Jarvis speaks to the person (ADR-128). */
+export interface JarvisVoice {
+  lang: 'en' | 'ru'
+  formal: boolean
+  /** Grammatical gender it addresses them in; n is neutral phrasing. */
+  gender: 'm' | 'f' | 'n'
+}
+
+/** GET /v1/jarvis/voice. */
+export interface JarvisVoiceView {
+  voice: JarvisVoice
+  /** Chosen in Settings; false, inferred from the person's own prompts. */
+  set: boolean
+  inferred: {
+    lang: 'en' | 'ru'
+    lang_confidence: number
+    gender: 'm' | 'f' | 'n'
+    gender_confidence: number
+    gender_evidence: number
+    prompts: number
+  }
+}
+
+/** A button in a Jarvis message; the screen knows what each id does. */
+export interface JarvisAction {
+  id: 'allow' | 'deny' | 'option' | 'reply' | 'continue' | 'approve' | 'reject' | 'stop' | 'open' | 'open_url' | 'hand_off' | 'not_now' | 'overview'
+  label: string
+  primary?: boolean
+  danger?: boolean
+  /** The agent's recommended option. */
+  star?: boolean
+  option?: number
+  session_id?: string
+  url?: string
+}
+
+/** A small link to where a fact came from. */
+export interface JarvisSource {
+  label: string
+  session_id?: string
+  url?: string
+  route?: 'cost' | 'tasks' | 'overview'
+}
+
+/** A waiting item's facts, for its actions. */
+export interface JarvisItem {
+  kind: 'permission' | 'question' | 'approval' | 'loop' | 'ci'
+  reason?: 'dialog' | 'plan' | 'asks' | 'stopped'
+  session_id?: string
+  project?: string
+  title?: string
+  approval_id?: string
+  controllable: boolean
   dir?: string
   branch?: string
   workflow?: string
@@ -4245,40 +4309,55 @@ export interface JarvisNeed {
   url?: string
 }
 
-/** A finished session the brief names (GET /v1/jarvis `brief.finished`). */
-export interface JarvisBriefSession {
-  session_id: string
-  project: string
-  title: string
-  /** Unix ms. */
-  at: number
-  /** Still open at its prompt; otherwise it ended. */
-  live: boolean
+/** A brief's category line, or one finished turn of a done message. */
+export interface JarvisLine {
+  kind: string
+  label?: string
+  text: string
+  actions?: JarvisAction[]
+  sources?: JarvisSource[]
+  need?: JarvisItem
 }
 
-/** The facts of the brief's lines; the words are the screen's (GET /v1/jarvis `brief`). */
-export interface JarvisBrief {
-  /** Unix ms: local midnight, or 12 hours back when that is earlier. */
-  since: number
-  /** The newest finished, at most 3; finished_count counts them all. */
-  finished: JarvisBriefSession[]
-  finished_count: number
-  /** Each project whose default branch is red. */
-  broken: { project: string; branch: string; workflow: string; url?: string; at: number }[]
-  /** At API list price. */
-  spend_today_usd: number
-  spend_yesterday_usd: number
+/** One message of Jarvis's conversation, in the person's words. */
+export interface JarvisMessage {
+  id: number
+  at: number
+  updated_at: number
+  role: 'jarvis' | 'user'
+  kind: 'brief' | 'need' | 'done' | 'said' | 'reply'
+  status?: 'open' | 'snoozed' | 'resolved'
+  snooze_until?: number
+  label?: string
+  text: string
+  detail?: string
+  detail_code?: boolean
+  lines?: JarvisLine[]
+  actions?: JarvisAction[]
+  sources?: JarvisSource[]
+  note?: string
+  need?: JarvisItem
+  reply?: boolean
+  reply_hint?: string
 }
 
-/** One thing Caprock did on its own in the last 24 hours (GET /v1/jarvis `handled`). */
-export interface JarvisHandled {
-  kind: 'idle_end' | 'morning'
-  at: number
-  session_id?: string
+/** GET /v1/jarvis/thread. */
+export interface JarvisThreadView {
+  messages: JarvisMessage[]
+  voice: JarvisVoice
+  /** The screen's own words in the person's language. */
+  strings: Record<string, string>
+}
+
+/** POST /v1/jarvis/say. */
+export interface JarvisSay {
+  text: string
+  outcome?: 'queued' | 'started' | 'error' | 'hint'
   project?: string
+  session_id?: string
   title?: string
-  /** How long it had sat idle (idle_end). */
-  after_ms?: number
+  of?: number
+  note?: string
 }
 
 /** The agent's own task list, folded (GET /v1/jarvis). */
@@ -4330,9 +4409,6 @@ export interface JarvisDigest {
   agents: JarvisAgent[]
   /** Projects with live sessions, most live first. */
   projects: { name: string; live: number; waiting: number }[]
-  /** Absent from a daemon older than the brief. */
-  brief?: JarvisBrief
-  handled?: JarvisHandled[]
 }
 
 /** One live agent session on the Work board (GET /v1/work). */

@@ -2700,7 +2700,7 @@ POST /v1/shutdown                      → 200 (bearer-token gated; `caprock dow
 POST /v1/statusline                    → 204 (bearer-token gated) {session_id, five_hour?, seven_day?} — records rate-limit windows, then runs the plan-window stop's check
 GET  /v1/statusline/{id}               → 200 (bearer-token gated) session counters for the status line; zeros for an unknown session
 GET  /healthz                          → {status:"ok", version}
-WS   /v1/live[?since=<seq>]            → every frame is {type, seq, data} (§ Live socket, replay); first frame is {type:"hello", seq, data:{server_time, reset}}; a "session" frame carries {session, stats}; an "event_update" frame carries an Event already sent as "event", rewritten in place (same id, new payload) — today a reply's words merged into its first transcript line (store.MergeAssistantText), which with thinking on has none: a screen holding that id replaces it, anything counting events ignores the frame; when the line and its merge are written in one commit, the "event" frame already carries the merged payload and the "event_update" follows it unchanged, so a client taking both in one go must let the later replace the earlier; a "permission" frame carries {session_id, permission | null}; a "queue" frame carries an owned session's QueueView after any change (§ Queued messages); an "inbox" frame carries {id, deleted} after an item is saved or deleted (§ Inbox); a "brain" frame carries {id, op: added|changed|deleted, kind?, title?, auto?, session?, project?, run?, agent?} after 2nd Brain changes, {op: progress, phase: start|done, session?, project?, agent?, run?, added?} when an automatic read begins or ends, or {op: handoff, session, project, memories} when a new session was handed memories (§ 2nd Brain), or {op: sync} when a round with another computer changed it (§ 2nd Brain across computers); a "project" frame carries a Project and an "op" frame an Op (§ Projects and shells); a "notify" frame an alert for the app (§ Notify frame); a "status" frame carries {session_id, kind, at} when input moved an owned session's status before any event (§ Nudges); a "devices" frame carries {} when the paired devices changed (§ Who may connect); a "machines" frame carries {id, why, session_id?} when something changed on another computer this one reaches, local only (§ Other computers); `?types=a,b` sends only those types and the housekeeping ones (§ Live socket, replay); an "admin" frame carries {} when a private module's attention was set or cleared, so a dashboard showing modules reads GET /v1/admin again (§ Private modules); a "continued" frame carries a ContinueOnResult when a session was continued on another provider or sign-in, by a button or by Caprock (auto true) — the toast and its Undo (§ Continue on another provider); a "footprint" frame carries GET /v1/footprint's answer without the orphan list when it changed, checked every 10 s while a live client is connected (§ Footprint); a "shells" frame carries {shells: [Shell]}, every running shell as GET /v1/shells answers, after a start and when the list changed, checked every 10 s while a live client is connected (§ Projects and shells); a "handover" frame carries {id, status} when a hand-over was asked for or decided, so its card reads GET /v1/handovers again (§ Hand-overs)
+WS   /v1/live[?since=<seq>]            → every frame is {type, seq, data} (§ Live socket, replay); first frame is {type:"hello", seq, data:{server_time, reset}}; a "session" frame carries {session, stats}; an "event_update" frame carries an Event already sent as "event", rewritten in place (same id, new payload) — today a reply's words merged into its first transcript line (store.MergeAssistantText), which with thinking on has none: a screen holding that id replaces it, anything counting events ignores the frame; when the line and its merge are written in one commit, the "event" frame already carries the merged payload and the "event_update" follows it unchanged, so a client taking both in one go must let the later replace the earlier; a "permission" frame carries {session_id, permission | null}; a "queue" frame carries an owned session's QueueView after any change (§ Queued messages); an "inbox" frame carries {id, deleted} after an item is saved or deleted (§ Inbox); a "brain" frame carries {id, op: added|changed|deleted, kind?, title?, auto?, session?, project?, run?, agent?} after 2nd Brain changes, {op: progress, phase: start|done, session?, project?, agent?, run?, added?} when an automatic read begins or ends, or {op: handoff, session, project, memories} when a new session was handed memories (§ 2nd Brain), or {op: sync} when a round with another computer changed it (§ 2nd Brain across computers); a "project" frame carries a Project and an "op" frame an Op (§ Projects and shells); a "notify" frame an alert for the app (§ Notify frame); a "status" frame carries {session_id, kind, at} when input moved an owned session's status before any event (§ Nudges); a "devices" frame carries {} when the paired devices changed (§ Who may connect); a "machines" frame carries {id, why, session_id?} when something changed on another computer this one reaches, local only (§ Other computers); `?types=a,b` sends only those types and the housekeeping ones (§ Live socket, replay); an "admin" frame carries {} when a private module's attention was set or cleared, so a dashboard showing modules reads GET /v1/admin again (§ Private modules); a "continued" frame carries a ContinueOnResult when a session was continued on another provider or sign-in, by a button or by Caprock (auto true) — the toast and its Undo (§ Continue on another provider); a "footprint" frame carries GET /v1/footprint's answer without the orphan list when it changed, checked every 10 s while a live client is connected (§ Footprint); a "shells" frame carries {shells: [Shell]}, every running shell as GET /v1/shells answers, after a start and when the list changed, checked every 10 s while a live client is connected (§ Projects and shells); a "handover" frame carries {id, status} when a hand-over was asked for or decided, so its card reads GET /v1/handovers again (§ Hand-overs); a "jarvis" frame carries {ids, voice?} when Jarvis's conversation changed — the messages written or edited, or voice true when its voice was chosen and every message is reworded — so the thread reads GET /v1/jarvis/thread again (§ Jarvis thread)
 ```
 
 **Permission prompts** ([ADR-035](08-decisions.md)). `permission` is the
@@ -9604,7 +9604,8 @@ GET /v1/work → Work
 One digest for a person running several agents at once
 ([ADR-094](08-decisions.md)): what needs them, every live agent with what it
 is doing now and its plan, and the day so far. Deterministic: no model is
-asked, nothing is written, no DDL. Code: `internal/api/jarvis.go`,
+asked, nothing is written, no DDL. It is what Jarvis's conversation is
+written from (§ Jarvis thread) and what its Overview draws. Code: `internal/api/jarvis.go`,
 `internal/api/jarvisbrief.go` (the brief, the CI rows, Handled),
 `store.DaySpend` in `internal/store/workspend.go`, `store.EndedSince`,
 `IdleEndedSince` and `SpendBetween` in `internal/store/jarvisbrief.go`,
@@ -9628,7 +9629,11 @@ GET /v1/jarvis → JarvisDigest
 - **Live** — every session not ended, shells left out, at most 200, as on
   the Work board.
 - **`JarvisAgent`** — `{session_id, project, dir, agent, title, state, now,
-  plan, cost_today_usd, started_at, last_activity_at, controllable}`.
+  plan, cost_today_usd, started_at, last_activity_at, controllable,
+  last_line?}`. `last_line` (2026-12-08, ADR-128) is the last non-empty line
+  of the newest main-thread Stop's `last_assistant_message` among the events
+  the summary read, Markdown marks trimmed, one line of at most 120
+  characters; absent when there is none.
   `dir` is the session's cwd; `agent` its kind (`claude` when unrecorded);
   `title` the session list's `description` (name, agent title or first
   prompt). `last_activity_at` is the later of `worked_at` and
@@ -9656,9 +9661,22 @@ GET /v1/jarvis → JarvisDigest
   typed into (rule 7). Always `true` on an approval, which is the task
   runner's own.
 - **`JarvisNeed`** — `{kind, session_id, project, title, detail?, since,
-  approval_id?, controllable, dir?, branch?, workflow?, job?, url?}`,
-  ordered `permission`, `question`, `approval`, `loop`, `ci`, then oldest
-  `since` first.
+  approval_id?, controllable, dir?, branch?, workflow?, job?, url?, reason?,
+  tool?, verb?, target?, options?, other?, session_title?}`, ordered
+  `permission`, `question`, `approval`, `loop`, `ci`, then oldest `since`
+  first. The last seven came 2026-12-08 (ADR-128) so the conversation can
+  word an item in any language from facts rather than from `title`:
+  `reason` on a question — `dialog` (an AskUserQuestion dialog), `plan`,
+  `asks` (an ended turn that asks) or `stopped` (an error stop); `tool`
+  on a permission and a loop; `verb` and `target` on a permission — `run`
+  and the command (at most 600 characters), `edit` or `write` and the file's
+  name, else `use` and the tool's name with the call's short detail;
+  `options` on a dialog a tap can answer (one question, single-select, 1–8
+  options, the session chat's rule) — `[{label, recommended?, index}]`,
+  `label` without the agent's "(Recommended)" marker, `index` its place in
+  the dialog, which `POST /v1/agents/{id}/answer` takes — and `other`, true
+  when the dialog has an Other row (none has one when an option carries a
+  preview); `session_title` the agent's `title`.
   - `ci`: a listed project of kind repo whose default branch is red in the
     GitHub reads Caprock already keeps — `github.Service.KeptRedOnBranch`:
     the default branch's CI as `MainCI` kept it (with jobs), else the
@@ -9727,13 +9745,125 @@ GET /v1/jarvis → JarvisDigest
   and task list; `store.DaySpend` 0.9 ms.
 - **Who.** A read open to every paired device, as the Work board is.
 
-**Unused tables.** Migrations 0082 (`jarvis_handled`) and 0083
-(`jarvis_thread`) came with Jarvis V2, which was withdrawn
-([ADR-098](08-decisions.md)). An applied migration stays, so the tables
-are still created and nothing reads or writes them (Handled for you, since
-2026-12-08, reads what is recorded elsewhere, not `jarvis_handled`);
-`internal/store/jarvishandled.go` and `jarvisthread.go` keep their store
-code for a later version. The DDL is in the migration files.
+**Jarvis's tables.** Migration 0082 (`jarvis_handled`) came with Jarvis V2,
+which was withdrawn ([ADR-098](08-decisions.md)); an applied migration
+stays, so the table is still created and nothing reads or writes it
+(Handled reads what is recorded elsewhere). 0083's `jarvis_thread` is in use
+again since 2026-12-08 as the conversation (§ Jarvis thread).
+
+### Jarvis thread
+
+Jarvis as one conversation that writes first ([ADR-128](08-decisions.md)):
+the same rows on the computer and the phone. Deterministic: written by the
+daemon from the Jarvis digest (§ Jarvis), no model. Code: `internal/jarvis`
+(the engine `Sync`, `Render`, the catalogs `locales/en.json` and
+`locales/ru.json`, `Infer`), `internal/api/jarvisthread.go`,
+`internal/daemon/jarvis.go`, `internal/store/jarvisthread.go`.
+
+```
+GET  /v1/jarvis/thread[?limit=N]     → JarvisThreadView {messages: [JarvisMessage], voice: Voice, strings: {title, subtitle, placeholder, send, sending, overview, empty, today, yesterday, watch_only}}
+POST /v1/jarvis/thread/{id}/notnow   → {id, snooze_until}; 404 no such message; 409 it no longer waits
+POST /v1/jarvis/thread/{id}/acted    {action, label?} → {id}; 400 unknown action; 409 not a waiting item
+POST /v1/jarvis/say                  {text, outcome?, project?, session_id?, title?, of?, note?} → {messages: [the person's, Jarvis's answer]}
+GET  /v1/jarvis/voice                → {voice: Voice, set, inferred: Inferred}
+PUT  /v1/jarvis/voice                {lang, formal, gender} | {inferred: true} → as GET
+```
+
+- **Writing.** Every 5 s (`jarvisLoop`) and on `GET /v1/jarvis/thread` (at
+  most every 2 s, with `opened` true) the daemon reads the digest and
+  `jarvis.Engine.Sync` writes the difference; changed ids go out in one
+  `jarvis` live frame `{ids}`. Keys: `brief:<YYYY-MM-DD>`,
+  `need:<kind>:<session id | approval id | project>`, `done:<ms>`.
+  - **Needs.** A digest need with no waiting row gets one (`status` open),
+    unless it has waited over 24 hours (`since`), then it is only counted
+    in the brief. A waiting row whose need changed (its `NeedData.Need`) is
+    edited (`updated_at`). One missing from two syncs in a row turns
+    `resolved`, its `ended` `acted` when the person pressed something
+    (`acted`/`acted_label`), else `gone` (it ended elsewhere). A snoozed
+    one whose `snooze_until` passed and still waits turns open again with
+    `at` moved to now, so it comes back at the bottom.
+  - **Brief.** One row per local day, written once and not edited: when the
+    hour is outside quiet hours, or from 06:00 to 23:00 on an `opened`
+    sync. Lines: finished (since the digest's `brief.since`; "overnight"
+    when that is before local midnight), one per `broken` CI row, spend
+    yesterday, waiting count, older count.
+  - **Done.** A live agent with `controllable` true that was `working` on
+    the previous sync and is `idle` now; with its `last_line`. A done row
+    newer than one minute takes further finishes (`DoneData.Finishes`).
+    Nothing from 23:00 to 07:00.
+  - **Quiet hours** (`jarvis.Quiet`): 23:00–07:00 local, needs only.
+- **`JarvisMessage`** — `{id, at, updated_at, role: jarvis|user, kind:
+  brief|need|done|said|reply, status?: open|snoozed|resolved,
+  snooze_until?, label?, text, detail?, detail_code?, lines?: [{kind,
+  label?, text, actions?, sources?, need?}], actions?: [Action], sources?:
+  [Source], note?, need?: JarvisNeed (kind, session_id, controllable, …),
+  reply?, reply_hint?}`, already in words in the voice; oldest first, the
+  newest 200 at most. **`Action`** — `{id, label, primary?, danger?,
+  star?, option?, session_id?, url?}`; ids `allow`, `deny`, `option` (with
+  `option`, the dialog index), `approve_plan`, `keep_planning`, `continue`,
+  `approve`, `reject`, `stop`, `open`, `hand_off`, `overview`, `not_now`.
+  **`Source`** — `{label, session_id?, url?, route?}`, `route` one of
+  `cost`, `tasks`, `overview`. The client performs an action through the
+  endpoints the Overview already uses (§ Permission prompts, the question
+  answer, the queue, task approvals, the signal) and then posts `acted`,
+  which only records what was pressed (`allow`, `deny`, `option`, `reply`,
+  `continue`, `approve`, `reject`, `stop`, `hand_off`).
+- **`say`.** Stores the person's line (`role` user, `kind` said, `text`) and
+  Jarvis's answer (`kind` reply) from the client's routing: `outcome`
+  `queued` (with `project`, `session_id`, `title`, and `of` when it chose
+  the most recent of several), `started`, `error` (`note`), `hint` (no
+  project named); empty is plain text, which gets *I can't read plain text
+  yet …* — until a `JarvisBrain` is set, which then answers. `text` 1–4000
+  characters.
+- **Voice** — `{lang: en|ru, formal, gender: m|f|n}`, kept in the meta key
+  `jarvis_voice` once `PUT`; `{inferred: true}` deletes it. Until then the
+  inferred one: **`Inferred`** — `{lang, lang_confidence, gender,
+  gender_confidence, gender_evidence, prompts}` from the newest 400
+  `turn.user` rows with an empty `via` (`store.UserPrompts`), cached 6 h. A
+  prompt counts for a language when most of its letters are in that
+  script; `lang` is the majority. For Russian, the forms right after the
+  first-person pronoun (up to two words between) that mark gender in the
+  past tense or short adjectives; `gender` needs ≥3 forms with ≥80%
+  agreeing, else `n`. `PUT` publishes `{ids: [], voice: true}`.
+- **Words.** `jarvis.Render` looks a key up as `key.<formal|informal>.<g>`,
+  `key.<formal|informal>`, `key.<g>`, `key`, then the English catalog;
+  `jarvis.N` adds the CLDR plural form (`one`/`other`; `one`/`few`/`many`
+  for Russian). `ru.json` holds only ASCII (`\u` escapes), checked by a
+  test, so `make lang-check` passes it (ADR-128).
+- **Who.** Paired devices read the thread and the voice; a controlling
+  device may `notnow`, `acted` and `say`; `PUT /v1/jarvis/voice` is this
+  machine's only (§ Who may connect).
+
+### Jarvis thread DDL (migrations 0083, 0112)
+
+[0083_jarvis_thread.sql](../internal/store/migrations/0083_jarvis_thread.sql),
+[0112_jarvis_conversation.sql](../internal/store/migrations/0112_jarvis_conversation.sql)
+(which deletes V2's rows first)
+
+```sql
+CREATE TABLE IF NOT EXISTS jarvis_thread (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  at           INTEGER NOT NULL,              -- unix ms, posted
+  role         TEXT NOT NULL,                 -- jarvis, user
+  kind         TEXT NOT NULL DEFAULT '',      -- brief, need, done, said, reply
+  text         TEXT NOT NULL,                 -- what the person typed; '' for Jarvis's
+  project      TEXT NOT NULL DEFAULT '',
+  session_id   TEXT NOT NULL DEFAULT '',
+  via          TEXT NOT NULL DEFAULT '',      -- V2's, unused
+  pending      INTEGER NOT NULL DEFAULT 0,    -- V2's, unused
+  brain        INTEGER NOT NULL DEFAULT 0,    -- V2's, unused
+  cost_usd     REAL NOT NULL DEFAULT 0,       -- V2's, unused
+  key          TEXT NOT NULL DEFAULT '',      -- 0112: brief:<day>, need:<kind>:<id>, done:<ms>
+  status       TEXT NOT NULL DEFAULT '',      -- 0112: '', open, snoozed, resolved
+  snooze_until INTEGER NOT NULL DEFAULT 0,    -- 0112: unix ms
+  data         TEXT NOT NULL DEFAULT '',      -- 0112: the facts as JSON, put into words when read
+  updated_at   INTEGER NOT NULL DEFAULT 0     -- 0112: unix ms, last edit
+);
+CREATE INDEX IF NOT EXISTS idx_jarvis_thread_at ON jarvis_thread(at);
+CREATE INDEX IF NOT EXISTS idx_jarvis_thread_waiting ON jarvis_thread(status, key) WHERE status IN ('open', 'snoozed');
+```
+
+Kept to the newest 2,000 rows (pruned on each insert).
 
 ### Pipeline agents
 

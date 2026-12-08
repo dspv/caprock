@@ -545,6 +545,9 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`DROP TABLE codex_exec_runs`,
 		// 0111
 		`DROP TABLE handover_rules`, `ALTER TABLE handovers DROP COLUMN rule_id`,
+		// 0112
+		`DROP INDEX idx_jarvis_thread_waiting`, `ALTER TABLE jarvis_thread DROP COLUMN key`, `ALTER TABLE jarvis_thread DROP COLUMN status`,
+		`ALTER TABLE jarvis_thread DROP COLUMN snooze_until`, `ALTER TABLE jarvis_thread DROP COLUMN data`, `ALTER TABLE jarvis_thread DROP COLUMN updated_at`,
 	} {
 		if _, err := st.DB().Exec(q); err != nil {
 			t.Fatal(err)

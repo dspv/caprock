@@ -35,6 +35,7 @@ var plainPayloadReads = map[string]string{
 	"internal/store/brain_gaps.go:BrainOldWindow":                    "turn.user and turn.assistant",
 	"internal/store/brain_runs.go:BrainPassagesBetween":              "turn.user and turn.assistant",
 	"internal/store/brainuse.go:brainUseTurnOf":                      "turn.user and turn.assistant; its tool.pre read goes through ZPayloadE",
+	"internal/store/jarvisthread.go:UserPrompts":                     "turn.user",
 	"internal/store/compaction_stats.go:ReinitCompactionStat":        "context.compacted and turn.assistant",
 	"internal/store/compaction_stats.go:mainCallWhere":               "turn.assistant",
 	"internal/store/compaction_stats.go:SetCompactionSummary":        "turn.assistant",

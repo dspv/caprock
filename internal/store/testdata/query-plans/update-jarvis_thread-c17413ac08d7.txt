@@ -1,0 +1,3 @@
+-- callers: store.PutJarvisMessage
+UPDATE jarvis_thread SET at = ?, updated_at = ?, role = ?, kind = ?, key = ?, status = ?, snooze_until = ?, data = ?, text = ?, project = ?, session_id = ? WHERE id = ?
+    SEARCH jarvis_thread USING INTEGER PRIMARY KEY (rowid=?)

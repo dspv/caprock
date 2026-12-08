@@ -676,7 +676,7 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   ['⌘O', 'Add a project'],
   ['⌘K', 'Command palette'],
   ['⌘J', 'Next session waiting on you'],
-  [JARVIS_KEY, 'Jarvis: every agent, what needs you, one command line; there, back'],
+  [JARVIS_KEY, 'Jarvis: one conversation, what needs you and what is done; there, back'],
   ['⇧⌘H', 'Add to 2nd Brain: keep a line of your own'],
   ['⌘1–8, ⌘9', 'The Nth tab, in the order opened, as its badge says; ⌘9 the last'],
   ['⌥⌘↓, ⌥⌘↑', 'Next and previous session of the project in front'],

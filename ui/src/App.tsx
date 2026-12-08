@@ -16,6 +16,7 @@ import { PairScreen } from '@/screens/Pair'
 import { PipelineScreen } from '@/screens/Pipeline'
 import { WorkScreen } from '@/screens/Work'
 import { JarvisScreen } from '@/screens/Jarvis'
+import { JarvisChatScreen } from '@/screens/JarvisChat'
 import { FilesScreen } from '@/screens/Files'
 import { ChatsScreen } from '@/screens/Chats'
 import { TalkScreen, TalksScreen } from '@/screens/Talks'
@@ -149,7 +150,7 @@ export function Dashboard({ route, inApp = false, shown = true, scroller = pageS
       case 'pipeline': return <PipelineScreen repo={r.repo} of={r.of} pr={r.pr} />
       case 'work': return <WorkScreenHosted />
       // Its own way to a session's tab: PipelineHostContext, read inside.
-      case 'jarvis': return <JarvisScreen />
+      case 'jarvis': return r.overview ? <JarvisScreen /> : <JarvisChatScreen />
       case 'files': return <FilesScreen project={r.project} wt={r.wt} />
       case 'chats': return <ChatsScreen key={r.archived ? 'archived' : 'open'} archived={r.archived} />
       case 'chat': return <ChatScreen key={r.id} id={r.id} />

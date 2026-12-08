@@ -55,6 +55,7 @@ var viewerMay = map[string]bool{
 	"GET /v1/tabs":  true,                                                                    // the computer's open tabs, which the phone home's Continue mirrors
 	"GET /v1/chats": true, "GET /v1/chats/{id}/files": true, "GET /v1/chats/{id}/file": true, // Chats and their files (ADR-071)
 	"GET /v1/handovers": true, "GET /v1/handovers/{id}": true, // hand-overs waiting for the owner, read (ADR-127)
+	"GET /v1/jarvis/thread": true, "GET /v1/jarvis/voice": true, // Jarvis's conversation and its voice, read (ADR-128)
 	"GET /v1/brain": true, "GET /v1/brain/status": true, "GET /v1/brain/handoff": true, "GET /v1/brain/spend": true, "GET /v1/brain/decisions": true, "GET /v1/brain/dictation": true, "GET /v1/brain/nodes/{id}": true, "GET /v1/brain/conflicts": true, // Second Brain, read-only (ADR-063)
 	"GET /v1/projects": true, "GET /v1/projects/ops": true, "GET /v1/projects/{id}/worktrees": true, "GET /v1/projects/{id}/repos": true,
 	"GET /v1/projects/{id}/changes": true, "GET /v1/projects/{id}/changes/diff": true,
@@ -96,6 +97,8 @@ var controllerMayAlso = map[string]bool{
 	"POST /v1/tasks/{id}/approve": true, "POST /v1/tasks/{id}/reject": true,
 	// Approve or decline a hand-over (ADR-127); the handler takes an approval only from a phone.
 	"POST /v1/handovers/{id}/approve": true, "POST /v1/handovers/{id}/decline": true,
+	// Jarvis's conversation (ADR-128): Not now, what was pressed, a message to Jarvis.
+	"POST /v1/jarvis/thread/{id}/notnow": true, "POST /v1/jarvis/thread/{id}/acted": true, "POST /v1/jarvis/say": true,
 	// Save to the Inbox from the phone, and delete from it.
 	"POST /v1/inbox": true, "DELETE /v1/inbox/{id}": true,
 	// AI;DR under an answer (ADR-072).

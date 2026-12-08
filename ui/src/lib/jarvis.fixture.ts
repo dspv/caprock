@@ -28,29 +28,3 @@ export function jarvisFixture(): JarvisDigest {
     ],
   }
 }
-
-/** The fixture with a red default branch, a brief and Handled for you, as a daemon with the brief answers. */
-export function jarvisBriefFixture(): JarvisDigest {
-  const d = jarvisFixture()
-  const midnight = new Date(JNOW)
-  midnight.setHours(0, 0, 0, 0)
-  d.needs_you.push({ kind: 'ci', session_id: '', project: 'api', title: 'CI red on master: CI', detail: 'Failed job: test (windows-latest)',
-    since: JNOW - 40 * 60_000, controllable: true, dir: '/w/api', branch: 'master', workflow: 'CI', job: 'test (windows-latest)',
-    url: 'https://github.com/ada/api/actions/runs/1/job/2' })
-  d.brief = {
-    since: midnight.getTime(),
-    finished: [
-      { session_id: 'e1', project: 'caprock', title: 'Release notes', at: JNOW - 3_600_000, live: false },
-      { session_id: 'e2', project: 'caprock-web', title: 'Fix the login', at: JNOW - 7_200_000, live: false },
-    ],
-    finished_count: 4,
-    broken: [{ project: 'api', branch: 'master', workflow: 'CI', url: 'https://github.com/ada/api/actions/runs/1/job/2', at: JNOW - 40 * 60_000 }],
-    spend_today_usd: 12.4,
-    spend_yesterday_usd: 48.1,
-  }
-  d.handled = [
-    { kind: 'idle_end', at: JNOW - 3_600_000, session_id: 'e3', project: 'notes', title: 'Tidy the inbox', after_ms: 2 * 3_600_000 },
-    { kind: 'morning', at: JNOW - 5 * 3_600_000 },
-  ]
-  return d
-}

@@ -404,6 +404,12 @@ var pairedDeviceRoutes = map[string]bool{
 	// The Jarvis digest (ADR-094): the same reads as the session list and
 	// the Work board, folded into one answer; nothing on it writes.
 	"GET /v1/jarvis": true,
+	// Jarvis's conversation (ADR-128): the same thread the computer shows,
+	// and the voice it is written in. A read syncs the thread with the
+	// digest, as the daemon's own loop does: messages of Caprock's own,
+	// never typed anywhere. Choosing the voice is a setting, the machine's.
+	"GET /v1/jarvis/thread": true,
+	"GET /v1/jarvis/voice":  true,
 	// The Pipeline's agent figures: what an hour of agent work costs and
 	// how many agents worked, per repository; read-only.
 	"GET /v1/pipeline/agents": true,
@@ -548,6 +554,14 @@ var controllerRoutes = map[string]bool{
 	// user's own claude on the tap, kept in Caprock's own database; nothing
 	// is typed into the session.
 	"POST /v1/events/{id}/tldr": true,
+
+	// Jarvis's conversation (ADR-128): Not now on a waiting item, the note
+	// of what was pressed on it, and a message to Jarvis with what the
+	// screen's own routing did (the queue and the start above are the
+	// routes that type). Marks in Caprock's own database; nothing is run.
+	"POST /v1/jarvis/thread/{id}/notnow": true,
+	"POST /v1/jarvis/thread/{id}/acted":  true,
+	"POST /v1/jarvis/say":                true,
 
 	// Answer a permission prompt with a button (ADR-035).
 	"POST /v1/agents/{id}/permission": true,

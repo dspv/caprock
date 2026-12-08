@@ -1,0 +1,6 @@
+-- callers: store.JarvisThread
+SELECT id, at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id FROM (SELECT * FROM jarvis_thread ORDER BY id DESC LIMIT ?) ORDER BY at, id
+    CO-ROUTINE (subquery-1)
+        SCAN jarvis_thread
+    SCAN (subquery-1)
+    USE TEMP B-TREE FOR ORDER BY

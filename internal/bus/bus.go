@@ -105,6 +105,10 @@ const (
 	// A window claims it with POST /v1/tabs/pending/{id}/claim. Local only:
 	// a phone never opens it.
 	FrameTabOpen FrameType = "tab_open"
+	// FrameJarvis says Jarvis's conversation changed (ADR-128): {ids} — the
+	// messages written or edited — so the thread on the computer and the
+	// phone reads GET /v1/jarvis/thread again.
+	FrameJarvis FrameType = "jarvis"
 )
 
 // Frame is what goes over /v1/live. Seq is set by Publish: one more than the

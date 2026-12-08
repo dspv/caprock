@@ -1106,6 +1106,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.loadReportState(ctx)
 	d.goBg(func() { d.weeklyLoop(ctx) })
 	d.goBg(func() { d.morningLoop(ctx) })
+	d.goBg(func() { d.jarvisLoop(ctx) })
 	d.afterMove(ctx, func() { d.backfillToolLinks(ctx) })
 	d.afterMove(ctx, func() { d.repairEmptyText(ctx) })
 	d.afterMove(ctx, func() {

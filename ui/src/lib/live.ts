@@ -82,6 +82,8 @@ export type Frame = (
   | { type: 'handover'; data: { id: number; status: string } }
   // A session started with open_tab waits to be opened as a tab (lib/pendingTabs.ts); local only.
   | { type: 'tab_open'; data: PendingTab }
+  // Jarvis's conversation changed (ADR-128): the thread reads GET /v1/jarvis/thread again.
+  | { type: 'jarvis'; data: { ids: number[]; voice?: boolean } }
   // A followed pull request changed, or the GitHub connection did (WP-19).
   | { type: 'github'; data: GitHubFrame }
   // The Inbox changed: an item saved or deleted (03-contracts.md § Inbox).

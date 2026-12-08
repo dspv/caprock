@@ -277,6 +277,15 @@ export function PhoneHome() {
       )}
       {waiting[0] && <Waiting session={waiting[0]} others={waiting.slice(1)} now={now} />}
       <LimitsLine glance={limitsGlance(limits.data, now)} />
+      {/* Jarvis: the same conversation the computer shows (ADR-128). */}
+      <a href={href({ name: 'jarvis' })} data-phone-jarvis
+        className="flex min-h-[56px] min-w-0 items-center gap-3 rounded-[12px] border border-border bg-panel px-3 py-2 text-fg no-underline active:bg-panel-2">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-medium leading-[1.3]">Jarvis</span>
+          <span className="block truncate text-[13px] text-fg-muted">What needs you and what is done, in one conversation</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-fg-faint"><ChevronIcon size={16} /></span>
+      </a>
       <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere}>
         <Dock
           projects={projects}

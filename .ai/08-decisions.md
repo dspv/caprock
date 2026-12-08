@@ -8102,6 +8102,13 @@ brief and approval cards, built on Caprock's own data, one piece at a time
 as ADR-098 asks). Still deterministic, no model, zero tokens — Duet's users
 complain its brief and check-ins eat their plan's limits.
 
+*The screen parts below were superseded the same day by
+[ADR-128](#adr-128--jarvis-is-one-conversation-that-writes-first-deterministic-in-the-persons-language)*
+(the owner rejected rows on a dashboard): the brief, the CI rows and the
+digest's facts stay and feed the conversation; the brief's lines, Not now
+per browser and Handled for you are not drawn on the overview any more, and
+Not now is the daemon's.
+
 - **The brief is facts from the daemon, words from the screen.** The digest
   gains `brief`: what finished since local midnight (or 12 hours back, when
   that is earlier, so a morning look covers the evening), the red default
@@ -12326,3 +12333,110 @@ computer's card part of "The card", and the first item of "Rules out":
 The Touch ID path above stays the way to make a computer approval that an
 agent on the computer cannot make; until it is built, one click is what the
 owner chose.
+
+## ADR-128 — Jarvis is one conversation that writes first, deterministic, in the person's language
+
+**Date:** 2026-12-08 · **Status:** accepted (owner, 2026-12-08, translated:
+"Jarvis is not a screen but a conversation partner; one conversation on the
+Mac and the phone; it writes first; you answer with a word or a button; it
+hands work to agents and reports 'done'; everything else stays hidden until
+needed" — confirmed "yes, exactly"). Supersedes the screen parts of
+[ADR-094](#adr-094--jarvis-v1-a-deterministic-digest-no-model)'s amendment
+of 2026-12-08 (the brief lines, Not now per browser and Handled for you on
+the dashboard); keeps its facts. Takes migration 0083's `jarvis_thread`
+(ADR-097, withdrawn by ADR-098) back into use. Contract:
+[03-contracts.md § Jarvis thread](03-contracts.md#jarvis-thread); screen:
+[04-ui.md § Jarvis](04-ui.md#jarvis).
+
+**Context.** The first step of "Jarvis like Claude Duet" put a brief, a CI
+row, Not now and Handled for you on the V1 screen. The owner rejected it on
+sight (translated: "what is this crap"): more rows on a dashboard is still a
+dashboard. What people like in Duet is one quiet main thread that only
+speaks when something is done or needs a decision, a brief of category
+one-liners each with an action, approval cards with a primary button and
+*Not now*, and every fact linked to its source; what they complain of is
+tool-call noise in the chat, slowness, duplicate briefs and the plan's
+limits burnt by polling. Jarvis V2 (ADR-096–098) had a thread too and was
+withdrawn as incomprehensible next to V1: a chat, decision cards, Handled
+and a model all at once, with nothing obvious about what to do.
+
+**Decision.**
+
+- **One thread, stored.** `jarvis_thread` (0083, reshaped by 0112: `key`,
+  `status`, `snooze_until`, `data`, `updated_at`; V2's rows dropped) is the
+  conversation. The computer and the phone read the same rows (`GET
+  /v1/jarvis/thread`) and re-read on a `jarvis` live frame. #/jarvis is the
+  thread; V1's screen of every agent is #/jarvis/overview, one link in the
+  thread's header, so nothing the owner used is lost.
+- **Jarvis writes first, from Caprock's own facts — no model, no tokens.**
+  Every 5 s the daemon reads the Jarvis digest (the one the V1 screen read
+  every 3 s while open) and `internal/jarvis` writes the difference: a new
+  needs-you item is one new message; a changed one is edited in place; one
+  missing from two reads in a row is marked resolved where it stands and
+  says how ("Allowed" when Allow was pressed in Jarvis, else "Answered in
+  the terminal"). One message per item, never a second, never a duplicate
+  brief: an item's key is its kind and session (task, project), the brief's
+  its local day. The brief comes once a day when quiet hours end (07:00),
+  or from 06:00 when the person opens Jarvis. *Done* comes when an agent
+  Caprock started turns from working to idle, with the last line it wrote;
+  finishes within a minute join one message. No tool call, no progress,
+  nothing else is ever posted.
+- **Calm by rule.** Between 23:00 and 07:00 local nothing but needs-you is
+  posted (the brief covers the night; done is not posted then). An item
+  that has waited over 24 hours when first seen gets no message; the brief
+  counts it under *Older* with Overview. *Not now* is the daemon's now, not
+  the browser's: snoozed for an hour on every device, back at the bottom if
+  it still waits, resolved quietly if it went away.
+- **Buttons run existing paths.** Allow and Deny answer the permission
+  prompt by its id (ADR-035); an option answers the question dialog by its
+  index, the agent's recommended one first and starred (ADR-096 amended);
+  a reply goes on the dialog's Other row or through the agent's queue;
+  Continue, Stop, Approve, Deny on a task, and Hand to agent (the command
+  line's route) are what V1 already did. Rule 7 is unchanged: a session
+  Caprock did not start offers Open alone, and the message says why.
+- **The person writes back** in a reply box: `@project what to do` routes as
+  V1's command line did (the project's live agent Caprock started through
+  its queue, else a new session in its folder) and the thread says where it
+  went. Plain text gets an honest answer — Jarvis cannot read it yet and how
+  to address a project. The brain (the person's own agent, opt-in, ADR-097's
+  footing) is the next step: `api.JarvisBrain` is the seam, nil until then.
+- **Words are the daemon's, in the person's voice.** Messages are stored as
+  facts (`data`) and put into words when read, through `internal/jarvis`'s
+  catalogs (`locales/en.json`, `locales/ru.json`): a key may have register
+  (`.formal`/`.informal`), gender (`.m`/`.f`/`.n`) and plural
+  (`.one`/`.few`/`.many`/`.other`) variants, falling back to English.
+  Changing the voice rewords the whole thread. Settings → How Jarvis speaks
+  to you chooses language, the formal or informal "you", and the gender it
+  addresses the person in; until chosen it is inferred on the machine from
+  the last 400 prompts the person typed (`turn.user` with no `via`, injected
+  blocks and code left out): the language by which script most prompts are
+  written in; for Russian the gender from first-person past-tense verbs and
+  short adjectives right after the pronoun, kept only from three such forms
+  with 80% agreeing, else neutral phrasing. Nothing leaves the machine.
+- **The Russian catalog is escaped JSON.** Rule 5 keeps Cyrillic out of
+  every file and `make lang-check` has no exclusion but the generated dist.
+  A translation catalog is product data, not prose for the repository's
+  readers, so `locales/ru.json` holds every non-ASCII character as a JSON
+  `\u` escape: it passes the check unchanged, the JSON reader decodes it,
+  and a test fails if the file ever holds a non-ASCII byte. This is the one
+  place that is allowed; Go code that must name Russian letters (the
+  inference) uses `\u` escapes too, and its tests build their fixtures from
+  escapes. Editing the catalog means decoding, editing and re-escaping it
+  outside the repository.
+
+**Rules out.** A dashboard of rows as Jarvis's face; a message per tool
+call or per progress step; a second message for an item already posted; a
+model or any token spent on writing a message; anything typed into a
+session Caprock did not start; any of this leaving the machine.
+
+**Not built.** The brain (plain text understood; routine questions answered
+on their own): next. Sessions the person merely follows (done is for
+sessions Caprock started). A push notification for a needs-you message on
+the phone beyond what the existing alerts send. Languages other than English
+and Russian. Telegram as a second face of the same thread.
+
+**Revisit if** the owner finds the thread noisy (the first lever is the
+resolve and batching windows, then quiet hours as a setting); the brain
+arrives (it writes `reply` rows through the same seam); or a third language
+is asked for (the escaped-catalog rule then wants a generator in
+`scripts/`).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,6 +100,27 @@ type JarvisNeed struct {
 	Workflow string `json:"workflow,omitempty"`
 	Job      string `json:"job,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// For the conversation (ADR-128), so its words can be another language's:
+	// a question's reason (dialog, plan, asks, stopped); a permission's tool,
+	// what it does (run, edit, write, use) and to what; a question dialog's
+	// options when a tap can answer it (one question, single-select, 1–8
+	// options) and whether it has an Other row; the session's title.
+	Reason       string         `json:"reason,omitempty"`
+	Tool         string         `json:"tool,omitempty"`
+	Verb         string         `json:"verb,omitempty"`
+	Target       string         `json:"target,omitempty"`
+	Options      []JarvisOption `json:"options,omitempty"`
+	Other        bool           `json:"other,omitempty"`
+	SessionTitle string         `json:"session_title,omitempty"`
+}
+
+// JarvisOption is one answer of a question dialog: its label without the
+// agent's "(Recommended)" marker, whether it was marked so, and its place in
+// the dialog (what POST /v1/agents/{id}/answer takes).
+type JarvisOption struct {
+	Label       string `json:"label"`
+	Recommended bool   `json:"recommended,omitempty"`
+	Index       int    `json:"index"`
 }
 
 // JarvisAgent is one live session.
@@ -119,6 +141,9 @@ type JarvisAgent struct {
 	// Controllable: Caprock started the session and holds its terminal, so
 	// it may type into it (rule 7).
 	Controllable bool `json:"controllable"`
+	// LastLine is the last line of what it wrote when its newest turn
+	// ended (the Stop hook's last message), "" when unknown.
+	LastLine string `json:"last_line,omitempty"`
 }
 
 // JarvisPlan is the agent's own task list.
@@ -196,6 +221,7 @@ func (s *Server) Jarvis(ctx context.Context) (JarvisDigest, error) {
 			Controllable: sess.Owned && s.d.Agents != nil && s.d.Agents.Holds(sess.SessionID),
 		}
 		a.Now = jarvisNow(sum.Activity, a.State, last)
+		a.LastLine = lastLineOf(last)
 		out.Agents = append(out.Agents, a)
 		switch a.State {
 		case JarvisWorking:
@@ -303,7 +329,7 @@ func jarvisNeed(sum SessionSummary, a JarvisAgent, last []event.Event) (JarvisNe
 	if act.Health != narrate.HealthWaiting {
 		return JarvisNeed{}, false
 	}
-	n := JarvisNeed{SessionID: a.SessionID, Project: a.Project, Since: a.LastActivityAt, Controllable: a.Controllable, Kind: NeedsQuestion}
+	n := JarvisNeed{SessionID: a.SessionID, Project: a.Project, Since: a.LastActivityAt, Controllable: a.Controllable, Kind: NeedsQuestion, SessionTitle: a.Title}
 	if !act.At.IsZero() {
 		n.Since = act.At.UnixMilli()
 	}
@@ -317,18 +343,23 @@ func jarvisNeed(sum SessionSummary, a JarvisAgent, last []event.Event) (JarvisNe
 		n.Kind = NeedsPermission
 		if hasPrompt {
 			n.Title, n.Detail = permissionLine(prompt.Tool, toolInputOf(prompt.Payload))
+			n.Tool = prompt.Tool
+			n.Verb, n.Target = permissionTarget(prompt.Tool, toolInputOf(prompt.Payload))
 		}
 		if n.Title == "" {
 			n.Title = capitalize(act.Phrase)
 		}
 	case narrate.NeedQuestion:
+		n.Reason = "dialog"
 		if hasPrompt {
 			n.Title, n.Detail = questionLine(toolInputOf(prompt.Payload))
+			n.Options, n.Other = questionOptions(toolInputOf(prompt.Payload))
 		}
 		if n.Title == "" {
 			n.Title = "Asks you a question"
 		}
 	case narrate.NeedPlan:
+		n.Reason = "plan"
 		n.Title = "Has a plan for you to approve"
 		if hasPrompt {
 			var in struct {
@@ -338,6 +369,7 @@ func jarvisNeed(sum SessionSummary, a JarvisAgent, last []event.Event) (JarvisNe
 			n.Detail = clipText(in.Plan)
 		}
 	case narrate.NeedAsks:
+		n.Reason = "asks"
 		n.Title = oneLine(act.Need.Text, jarvisTitleRunes)
 		if utf8.RuneCountInString(act.Need.Text) > jarvisTitleRunes || strings.Contains(act.Need.Text, "\n") {
 			n.Detail = act.Need.Text
@@ -349,6 +381,9 @@ func jarvisNeed(sum SessionSummary, a JarvisAgent, last []event.Event) (JarvisNe
 		// An error stop ("stopped: rate limit"), or a waiting turn the
 		// narration gave no reason for.
 		n.Title = capitalize(act.Phrase)
+		if strings.HasPrefix(strings.ToLower(act.Phrase), "stopped") {
+			n.Reason = "stopped"
+		}
 	}
 	n.Title = oneLine(n.Title, jarvisTitleRunes)
 	return n, true
@@ -358,7 +393,7 @@ func jarvisNeed(sum SessionSummary, a JarvisAgent, last []event.Event) (JarvisNe
 func loopNeed(sum SessionSummary, a JarvisAgent) JarvisNeed {
 	la := sum.Loop
 	what := firstOf(la.Sample, la.Tool, "the same call")
-	n := JarvisNeed{Kind: NeedsLoop, SessionID: a.SessionID, Project: a.Project, Controllable: a.Controllable,
+	n := JarvisNeed{Kind: NeedsLoop, SessionID: a.SessionID, Project: a.Project, Controllable: a.Controllable, Tool: la.Tool, SessionTitle: a.Title,
 		Title: oneLine("Stuck repeating "+firstNonEmpty(la.Tool, "a call"), jarvisTitleRunes)}
 	if la.Count > 0 {
 		n.Title = oneLine("Stuck: ran "+firstNonEmpty(la.Tool, "the same call")+" "+strconv.Itoa(la.Count)+" times", jarvisTitleRunes)
@@ -538,6 +573,112 @@ func questionLine(input json.RawMessage) (string, string) {
 		detail += "\n(+" + strconv.Itoa(len(in.Questions)-1) + " more)"
 	}
 	return q.Question, clipText(detail)
+}
+
+// permissionTarget is what a permission dialog would do, as words can be put
+// around it in any language: run and the command, edit or write and the
+// file's name, else use and the call's short detail (or the tool's name).
+func permissionTarget(tool string, input json.RawMessage) (verb, target string) {
+	var in map[string]any
+	_ = json.Unmarshal(input, &in)
+	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
+	switch tool {
+	case "Bash", "exec":
+		if c := str("command"); c != "" {
+			return "run", clipText(c)
+		}
+	case "Edit", "MultiEdit", "NotebookEdit":
+		if f := callDetail(tool, input); f != "" {
+			return "edit", f
+		}
+	case "Write":
+		if f := callDetail(tool, input); f != "" {
+			return "write", f
+		}
+	}
+	name := tool
+	if strings.HasPrefix(tool, "mcp__") {
+		if parts := strings.SplitN(strings.TrimPrefix(tool, "mcp__"), "__", 2); len(parts) == 2 {
+			name = parts[0] + " " + parts[1]
+		}
+	}
+	if d := callDetail(tool, input); d != "" && name != "" {
+		return "use", name + ": " + d
+	}
+	return "use", name
+}
+
+// questionOptions is an AskUserQuestion dialog's options when a tap can
+// answer it — one question, single-select, 1–8 options, as the session
+// chat's question card decides (ui lib/question.ts, ADR-096) — and whether
+// it has an Other row (a dialog with previews has none). nil otherwise.
+func questionOptions(input json.RawMessage) ([]JarvisOption, bool) {
+	var in struct {
+		Questions []struct {
+			Question    string            `json:"question"`
+			MultiSelect bool              `json:"multiSelect"`
+			Options     []json.RawMessage `json:"options"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal(input, &in) != nil || len(in.Questions) != 1 || in.Questions[0].MultiSelect || strings.TrimSpace(in.Questions[0].Question) == "" {
+		return nil, false
+	}
+	var out []JarvisOption
+	previews := false
+	for i, raw := range in.Questions[0].Options {
+		var o struct {
+			Label   string          `json:"label"`
+			Preview json.RawMessage `json:"preview"`
+		}
+		if json.Unmarshal(raw, &o) != nil {
+			var s string
+			if json.Unmarshal(raw, &s) != nil {
+				continue
+			}
+			o.Label = s
+		}
+		if strings.TrimSpace(o.Label) == "" {
+			continue
+		}
+		if len(o.Preview) > 0 && string(o.Preview) != "null" {
+			previews = true
+		}
+		label := strings.TrimSpace(recommendedMark.ReplaceAllString(o.Label, " "))
+		if label == "" {
+			label = strings.TrimSpace(o.Label)
+		}
+		out = append(out, JarvisOption{Label: label, Recommended: recommendedMark.MatchString(o.Label), Index: i})
+	}
+	if len(out) == 0 || len(out) > 8 {
+		return nil, false
+	}
+	return out, !previews
+}
+
+// recommendedMark is the agent's "(Recommended)" after an option's label.
+var recommendedMark = regexp.MustCompile(`(?i)\s*\(recommended\)\s*`)
+
+// lastLineOf is the last non-empty line of the newest Stop's last message
+// among the events, clipped to a line.
+func lastLineOf(last []event.Event) string {
+	for i := len(last) - 1; i >= 0; i-- {
+		e := last[i]
+		if e.Kind != event.KindAgentStop || e.AgentID != "" {
+			continue
+		}
+		msg := strings.TrimSpace(narrate.LastMessage(e.Payload))
+		if msg == "" {
+			return ""
+		}
+		lines := strings.Split(msg, "\n")
+		for j := len(lines) - 1; j >= 0; j-- {
+			if t := strings.Trim(strings.TrimSpace(lines[j]), "*_`#>- "); t != "" {
+				return oneLine(t, jarvisTitleRunes)
+			}
+		}
+		return ""
+	}
+	return ""
 }
 
 // toolInputOf is an event payload's tool_input.

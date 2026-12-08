@@ -760,6 +760,9 @@ type Server struct {
 	// jslow keeps the Jarvis brief's and Handled's store reads for
 	// jarvisSlowTTL (jarvisbrief.go).
 	jslow jarvisSlowCache
+	// jthread is Jarvis's conversation: its engine, the voice it speaks in
+	// (jarvisthread.go, ADR-128).
+	jthread jarvisThreadState
 	// moves are the owner's "needs me?" / "not needed" over a guessed turn
 	// (needmove.go).
 	moves needMoves
@@ -1157,6 +1160,13 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/queue", s.handleQueueBoard)
 	m.HandleFunc("GET /v1/work", s.handleWork)
 	m.HandleFunc("GET /v1/jarvis", s.handleJarvis)
+	// Jarvis as one conversation (ADR-128, jarvisthread.go).
+	m.HandleFunc("GET /v1/jarvis/thread", s.handleJarvisThread)
+	m.HandleFunc("POST /v1/jarvis/thread/{id}/notnow", s.handleJarvisNotNow)
+	m.HandleFunc("POST /v1/jarvis/thread/{id}/acted", s.handleJarvisActed)
+	m.HandleFunc("POST /v1/jarvis/say", s.handleJarvisSay)
+	m.HandleFunc("GET /v1/jarvis/voice", s.handleJarvisVoice)
+	m.HandleFunc("PUT /v1/jarvis/voice", s.handlePutJarvisVoice)
 	m.HandleFunc("GET /v1/pipeline/agents", s.handlePipelineAgents)
 	m.HandleFunc("GET /v1/agents/{id}/queue", s.handleQueue)
 	m.HandleFunc("POST /v1/agents/{id}/queue", s.handleQueueSend)

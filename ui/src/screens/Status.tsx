@@ -40,6 +40,7 @@ import { TelegramChat } from '@/components/TelegramChat'
 import { DesktopNotifications } from '@/components/DesktopNotifications'
 import { StoragePanel } from '@/components/Storage'
 import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
+import { JarvisVoiceSetting } from '@/components/JarvisVoiceSetting'
 import { GlobalHotkey } from '@/components/GlobalHotkey'
 import { isAppMode, isMacPlatform, isTauri } from '@/lib/appmode'
 import { useSidebarMode, type SidebarMode } from '@/lib/sidebarMode'
@@ -186,6 +187,8 @@ export function StatusScreen() {
       {owner && s.teams && <TeamsSetting />}
       {/* Talks (ADR-110): the people you talk with through your agents. */}
       {owner && <TalksSetting />}
+      {/* Jarvis's language, register and how it addresses you (ADR-128). */}
+      {owner && <JarvisVoiceSetting />}
       {/* After the phone and Telegram, in the desktop app what you change
         * while working: how a new agent starts, how the window and terminal
         * look, which editor opens. */}

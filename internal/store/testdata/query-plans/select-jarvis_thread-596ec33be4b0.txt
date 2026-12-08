@@ -1,0 +1,3 @@
+-- callers: store.JarvisMessageByID
+SELECT id, at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id FROM jarvis_thread WHERE id = ?
+    SEARCH jarvis_thread USING INTEGER PRIMARY KEY (rowid=?)

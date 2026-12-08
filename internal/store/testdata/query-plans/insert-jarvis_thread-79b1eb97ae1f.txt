@@ -1,0 +1,2 @@
+-- callers: store.PutJarvisMessage
+INSERT INTO jarvis_thread (at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

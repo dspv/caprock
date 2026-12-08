@@ -1,0 +1,3 @@
+-- callers: store.JarvisByKey
+SELECT id, at, updated_at, role, kind, key, status, snooze_until, data, text, project, session_id FROM jarvis_thread WHERE key = ? ORDER BY id DESC LIMIT 1
+    SCAN jarvis_thread
