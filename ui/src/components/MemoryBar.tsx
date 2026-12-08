@@ -20,10 +20,11 @@
  * The totals come with each `resources` frame; the popover asks
  * GET /v1/system/memory on open and again with each frame while open.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { api, errText, type SessionSummary } from '@/lib/api'
 import { fmtMem, onResources, useMachineMemory } from '@/lib/resources'
 import { sessionTitle } from '@/lib/sidebar'
+import { useAbove } from '@/lib/placeAbove'
 import {
   agentStateText, beyondUsedNote, fmtUsedOf, heavyLine, heavyText, levelReason, memoryHeadline, memoryParts, partsBeyondUsed, restartFresh, stripMachineName, usedPct, VM_NOTE,
   type MachineMemory, type MemoryAgent, type MemoryReport,
@@ -61,6 +62,7 @@ export function MemoryBar({ owner, front, sessions, onOpenSession }: {
   const m = useMachineMemory()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
     const onDown = (e: globalThis.MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
@@ -79,7 +81,7 @@ export function MemoryBar({ owner, front, sessions, onOpenSession }: {
   ].filter(Boolean).join('\n')
   return (
     <span ref={box} data-strip-seg className="relative inline-flex items-center gap-2.5">
-      <button type="button" data-memory-bar={m.level} aria-haspopup="dialog" aria-expanded={open} title={title}
+      <button ref={button} type="button" data-memory-bar={m.level} aria-haspopup="dialog" aria-expanded={open} title={title}
         onClick={() => setOpen((o) => !o)}
         className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-accent ${TONE[m.level].text}`}>
         {m.level === 'critical' ? (
@@ -101,20 +103,22 @@ export function MemoryBar({ owner, front, sessions, onOpenSession }: {
           </>
         )}
       </button>
-      {open && <MemoryPopover m={m} owner={owner} front={front} sessions={sessions} onOpenSession={onOpenSession} onClose={() => setOpen(false)} />}
+      {open && <MemoryPopover m={m} owner={owner} front={front} sessions={sessions} onOpenSession={onOpenSession} onClose={() => setOpen(false)} anchor={button} />}
     </span>
   )
 }
 
-/** The popover above the strip. */
-export function MemoryPopover({ m: frame, owner, front, sessions, onOpenSession, onClose }: {
+/** The popover above the strip: over `anchor`, the item clicked (lib/placeAbove). */
+export function MemoryPopover({ m: frame, owner, front, sessions, onOpenSession, onClose, anchor }: {
   m: MachineMemory
   owner: boolean
   front?: string
   sessions?: SessionSummary[]
   onOpenSession?: (id: string) => void
   onClose: () => void
+  anchor?: RefObject<HTMLElement | null>
 }) {
+  const place = useAbove(anchor, 360)
   const [rep, setRep] = useState<MemoryReport>()
   const [note, setNote] = useState<string>()
   const load = useCallback(() => api.systemMemory(front).then(setRep).catch(() => { /* an older daemon: the frame's totals stand */ }), [front])
@@ -147,8 +151,8 @@ export function MemoryPopover({ m: frame, owner, front, sessions, onOpenSession,
   const elsewhere = agents.some((a) => !a.owned)
   const parts = memoryParts(m)
   return (
-    <div role="dialog" aria-label="Memory" data-memory-popover={m.level}
-      className="fixed bottom-[30px] right-3 z-40 grid max-h-[calc(100vh-60px)] w-[min(360px,calc(100vw-24px))] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overflow-x-hidden rounded-[10px] border border-border-strong bg-panel p-3 text-[11.5px] text-fg shadow-lg">
+    <div role="dialog" aria-label="Memory" data-memory-popover={m.level} style={place}
+      className="z-40 grid grid-cols-[minmax(0,1fr)] gap-3 whitespace-normal overflow-y-auto overflow-x-hidden rounded-[10px] border border-border-strong bg-panel p-3 text-[11.5px] text-fg shadow-lg">
       <div className="flex items-start gap-2">
         <div className="grid flex-1 gap-0.5">
           <span data-memory-headline className={`text-[13px] font-semibold ${m.level === 'critical' ? 'text-danger' : m.level === 'tight' ? 'text-warn' : ''}`}>{memoryHeadline(m)}</span>

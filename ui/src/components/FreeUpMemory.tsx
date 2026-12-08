@@ -96,7 +96,7 @@ export function FreeUpMemory({ footprint, memory, front, sessions, onDone }: {
   }
 
   return (
-    <div data-free-up-box className="flex flex-col gap-2">
+    <div data-free-up-box className="flex min-w-0 flex-col gap-2">
       {!open && (
         total > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +155,7 @@ function FreeUpConfirm({ plan, busy, onRun, onCancel }: {
   return (
     <div role="alertdialog" aria-label="Free up memory" data-free-up-confirm
       onKeyDown={(e) => { if (e.code === 'Escape') { e.stopPropagation(); onCancel() } }}
-      className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--app-hairline-strong)] bg-[var(--app-hairline)] px-2.5 py-2">
+      className="flex w-full min-w-0 flex-col gap-2.5 whitespace-normal break-words rounded-[8px] border border-[var(--app-hairline-strong)] bg-[var(--app-hairline)] px-2.5 py-2">
       <p data-free-up-what className="text-fg">{WHAT_HAPPENS} <span className="text-fg-muted">Untick anything you want to keep.</span></p>
       <Group id="leftovers" title="Leftovers" items={plan.leftovers} picked={picked} busy={busy} onToggle={toggle}
         line="Nothing uses these: test copies whose agent has finished, commands whose window or script closed, finished sessions."

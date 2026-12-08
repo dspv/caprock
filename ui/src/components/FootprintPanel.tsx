@@ -12,12 +12,13 @@
  * while the page is visible. Before its first answer, and from a
  * daemon without it, the strip falls back to the resource meter's memory.
  */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { api, errText, type SessionSummary } from '@/lib/api'
 import { fmtAgo } from '@/lib/format'
 import { fmtCPU, fmtMem, useResources } from '@/lib/resources'
 import { age, doctorHeadline, doctorRows, fmtBytes, footprintText, footprintTitle, orphanFigure, plainName, safeToStop, startedFrom, useFootprint, useFootprintWithOrphans, warnings, windowUsage, type DoctorRow, type DoctorRowKey, type Footprint, type Orphan, type OrphanStopResult } from '@/lib/footprint'
 import { useNow } from '@/lib/useNow'
+import { useAbove } from '@/lib/placeAbove'
 import { useMenuDismiss } from './Cockpit'
 import { FreeUpMemory } from './FreeUpMemory'
 
@@ -78,12 +79,16 @@ export function CaprockFootprint({ owner, front, sessions }: { owner: boolean; f
   const narrow = useNarrow()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  // What the panel opens over: the figure or the orphans chip clicked, or
+  // the whole segment when the palette's *Caprock doctor* opens it.
+  const at = useRef<HTMLElement | null>(null)
+  const toggle = (e: { currentTarget: HTMLElement }) => { at.current = e.currentTarget; setOpen((o) => !o) }
   useMenuDismiss(open, box, () => setOpen(false))
   const f = fp.data
   const has = Boolean(f)
   useEffect(() => {
     if (!has) return
-    const show = () => setOpen(true)
+    const show = () => { at.current = box.current; setOpen(true) }
     window.addEventListener(DOCTOR_EVENT, show)
     return () => window.removeEventListener(DOCTOR_EVENT, show)
   }, [has])
@@ -110,7 +115,7 @@ export function CaprockFootprint({ owner, front, sessions }: { owner: boolean; f
     // segment then holds nothing without one.
     <span ref={box} data-strip-seg className={`relative inline-flex items-center gap-2.5 ${orphans ? '' : 'max-[819px]:hidden'}`}>
       <button type="button" data-caprock-load data-warn={warn || undefined} aria-expanded={open} aria-haspopup="dialog"
-        onClick={() => setOpen((o) => !o)} title={open ? undefined : footprintTitle(f)}
+        onClick={toggle} title={open ? undefined : footprintTitle(f)}
         className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-accent max-[819px]:hidden ${warn ? 'text-warn' : 'text-fg-muted hover:text-fg'}`}>
         {warn && <span aria-hidden data-warn-dot className="h-[6px] w-[6px] rounded-full bg-warn" />}
         caprock <span className={`num ${ink}`}>{fmtMem(f.memory.total_mem_bytes)}</span>
@@ -127,14 +132,14 @@ export function CaprockFootprint({ owner, front, sessions }: { owner: boolean; f
         * figure. Opens the same doctor, which lists them. */}
       {orphans && (
         <button type="button" data-orphan-figure aria-expanded={open} aria-haspopup="dialog"
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
           title={open ? undefined : `${orphanFigure(f.orphans)} — processes that look abandoned. Click to review them.`}
           className="num inline-flex h-[18px] items-center gap-1 whitespace-nowrap rounded-full border border-warn/40 bg-warn/10 px-2 text-[11px] text-warn outline-none hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-accent">
           <span aria-hidden className="h-[5px] w-[5px] rounded-full bg-warn" />
           {orphans}
         </button>
       )}
-      {open && <FootprintPanel f={f} owner={owner} front={front} sessions={sessions} onCheck={fp.refresh} onClose={() => setOpen(false)} />}
+      {open && <FootprintPanel f={f} owner={owner} front={front} sessions={sessions} onCheck={fp.refresh} onClose={() => setOpen(false)} anchor={at} />}
     </span>
   )
 }
@@ -159,7 +164,7 @@ type Confirming = { at: DoctorRowKey; items: Orphan[] }
  * *Show breakdown*. Nothing is stopped without the confirmation, which lists
  * every process with its own checkbox (ADR-059).
  */
-export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onStripCheck, onClose, className = 'fixed bottom-[30px] right-3 z-40' }: {
+export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onStripCheck, onClose, anchor, className = anchor ? 'z-40' : 'fixed bottom-[30px] right-3 z-40' }: {
   f: Footprint
   owner: boolean
   /** The session whose tab is in front: Free up memory never offers it. */
@@ -169,8 +174,11 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
   /** Ask the daemon again now: *Check now*, and after a stop. */
   onCheck?: () => void
   onClose?: () => void
+  /** The strip's item clicked: the panel opens right above it (lib/placeAbove). */
+  anchor?: RefObject<HTMLElement | null>
   className?: string
 }) {
+  const place = useAbove(anchor, 462)
   // While open, the panel asks for the footprint with the orphan list taken
   // now; the strip's answer (counts only) stands in until it lands.
   const full = useFootprintWithOrphans()
@@ -236,8 +244,8 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
   const looking = owner && !head.ok && f.orphans && !f.orphans.scanned && f.orphans.count > 0
   return (
     <ClosePanel.Provider value={onClose}>
-      <div role="dialog" aria-label="Caprock on this computer" data-footprint-panel
-        className={`app-fade-in flex flex-col max-h-[calc(100vh-48px)] w-[462px] max-w-[calc(100vw-24px)] gap-4 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[15px] leading-[1.45] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] ${className}`}>
+      <div role="dialog" aria-label="Caprock on this computer" data-footprint-panel style={place}
+        className={`app-fade-in flex flex-col whitespace-normal max-h-[calc(100vh-48px)] w-[462px] max-w-[calc(100vw-24px)] gap-4 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[15px] leading-[1.45] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] ${className}`}>
         <div className="flex flex-col gap-0.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[16px] font-semibold">Caprock resources</span>

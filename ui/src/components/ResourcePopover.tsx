@@ -13,7 +13,8 @@
  * paths drawn again only when a sample lands or the pointer moves to another
  * sample. Nothing animates.
  */
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { useAbove } from '@/lib/placeAbove'
 import { createPortal } from 'react-dom'
 import type { SessionSummary } from '@/lib/api'
 import { sessionTitle } from '@/lib/sidebar'
@@ -183,15 +184,8 @@ export function ResourcePopover({ sessionId, sessions, anchor, onOpenSession, on
   const rep = useResources()
   const [win, setWin] = useState<WindowKey>('15m')
   const [hover, setHover] = useState<number>()
-  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' })
-  useLayoutEffect(() => {
-    const r = anchor.current?.getBoundingClientRect()
-    if (!r) return
-    const vw = window.innerWidth
-    const width = Math.min(380, vw - 16)
-    const left = Math.max(8, Math.min(r.left, vw - width - 8))
-    setPos({ left, bottom: window.innerHeight - r.top + 6, width, maxHeight: r.top - 14 })
-  }, [anchor])
+  // Right above the figures, as every strip card (lib/placeAbove).
+  const pos = useAbove(anchor, 380)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(true) } }
     document.addEventListener('keydown', onKey, true)
