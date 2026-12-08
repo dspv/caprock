@@ -19,6 +19,7 @@ import { openExternal } from '@/lib/nudges'
 import { checkByHand } from '@/lib/checkbanner'
 import { fmtAgo } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
+import { useAbove } from '@/lib/placeAbove'
 import { upgradeCommands } from './AppUpdateNotice'
 import { AppUpdateProgress, UpdateCommands } from './AppUpdateState'
 import { CloseIcon } from './AppIcons'
@@ -45,6 +46,9 @@ export function VersionPanel({ shown, title, status, onStatus }: {
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
   const box = useRef<HTMLSpanElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  // Right above the version, moved in from the window's edge (lib/placeAbove).
+  const place = useAbove(button, 320, open)
   const now = useNow(open ? 15_000 : 3_600_000)
   // The update card sits in the same corner; while this panel is open it says
   // the same thing with its own Update button, so the card steps aside
@@ -102,7 +106,7 @@ export function VersionPanel({ shown, title, status, onStatus }: {
 
   return (
     <span ref={box} className="relative inline-flex">
-      <button type="button" data-version onClick={() => setOpen((o) => !o)} aria-expanded={open}
+      <button ref={button} type="button" data-version onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="flex items-center gap-1.5 text-fg-faint hover:text-accent" title={open ? undefined : [apart ? `The daemon runs ${daemon}` : available ? `Caprock ${latest} is available` : 'Version and updates', title].filter(Boolean).join('\n')}>
         {(available || apart) && <span aria-hidden data-version-apart={apart || undefined} className={`h-[6px] w-[6px] rounded-full ${apart ? 'bg-warn' : 'bg-accent'}`} />}
         {/* The strip shows the release part only: a build from source reads
@@ -112,8 +116,8 @@ export function VersionPanel({ shown, title, status, onStatus }: {
         <span className="mono" data-version-short>{stripVersion(shown)}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Caprock version" data-version-panel
-          className="app-fade-in absolute bottom-[22px] right-0 z-40 grid w-[320px] max-w-[calc(100vw-24px)] gap-3 rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]">
+        <div role="dialog" aria-label="Caprock version" data-version-panel style={place}
+          className="app-fade-in z-40 grid gap-3 overflow-y-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]">
           <div className="flex items-center gap-2">
             <span className="mr-auto text-[16px] font-semibold">Caprock <span className="mono">{shown}</span></span>
             {available

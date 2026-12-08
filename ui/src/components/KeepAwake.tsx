@@ -9,7 +9,8 @@
  * `KeepAwakeIndicator` is the status strip's mark, drawn only while the
  * daemon is actually holding the machine awake.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useAbove } from '@/lib/placeAbove'
 import { api, errText, isPairedDevice, type KeepAwakeMode, type KeepAwakeStatus, type Settings } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { Choice, Section } from './SettingsParts'
@@ -111,6 +112,7 @@ export function KeepAwakeSetting() {
 export function KeepAwakeIndicator() {
   const owner = !isPairedDevice()
   const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const st = useApi(() => (owner ? api.keepAwake() : Promise.resolve(undefined)), [owner], { live: false, intervalMs: open ? 3_000 : 15_000, keepUnchanged: true })
   const s = st.data
   // Always drawn, off included, so the status and the way back are one click
@@ -130,6 +132,7 @@ export function KeepAwakeIndicator() {
   return (
     <span className="relative">
       <button
+        ref={button}
         type="button"
         data-keep-awake
         data-holding={holding ? 'true' : 'false'}
@@ -145,13 +148,14 @@ export function KeepAwakeIndicator() {
         {/* Under 820 px the cup alone, its colour and dot still saying it (StatusStrip). */}
         <span className="max-[819px]:hidden">{off ? 'awake off' : holding ? 'awake' : 'may sleep'}</span>
       </button>
-      {open && <KeepAwakePopover status={s} onClose={() => setOpen(false)} onChanged={st.refresh} />}
+      {open && <KeepAwakePopover status={s} anchor={button} onClose={() => setOpen(false)} onChanged={st.refresh} />}
     </span>
   )
 }
 
-/** What keep-awake is doing and the three modes, above the status strip. */
-function KeepAwakePopover({ status, onClose, onChanged }: { status?: KeepAwakeStatus; onClose: () => void; onChanged: () => void }) {
+/** What keep-awake is doing and the three modes, right above the mark (lib/placeAbove). */
+function KeepAwakePopover({ status, anchor, onClose, onChanged }: { status?: KeepAwakeStatus; anchor: RefObject<HTMLElement | null>; onClose: () => void; onChanged: () => void }) {
+  const place = useAbove(anchor, 300)
   const [mode, setMode] = useState<KeepAwakeMode>(status?.mode ?? 'working')
   const [error, setError] = useState('')
   useEffect(() => {
@@ -173,8 +177,8 @@ function KeepAwakePopover({ status, onClose, onChanged }: { status?: KeepAwakeSt
   return (
     <>
       <span aria-hidden className="fixed inset-0 z-40" onClick={onClose} />
-      <div role="dialog" aria-label="Keep awake" data-keep-awake-popover
-        className="absolute bottom-[calc(100%+8px)] right-0 z-50 grid w-[300px] gap-3 rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-fg shadow-lg">
+      <div role="dialog" aria-label="Keep awake" data-keep-awake-popover style={place}
+        className="z-50 grid gap-3 overflow-y-auto rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-fg shadow-lg">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-[15px] font-semibold"><CoffeeIcon size={15} />Keep awake</span>
           <button type="button" aria-label="Close" title="Close (Esc)" onClick={onClose}

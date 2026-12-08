@@ -8,7 +8,8 @@
  * for the offer, **Pack now** and *Not now*. Absent when there is nothing to
  * say.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useAbove } from '@/lib/placeAbove'
 import { dbWorkChip, dbWorkDetail, dbWorkText, dbWorkTitle, fmtSeconds, useDbWork, type DbWork } from '@/lib/dbWork'
 import { fmtBytes } from '@/lib/format'
 import { CloseIcon, DatabaseIcon } from './AppIcons'
@@ -55,12 +56,14 @@ export function WorkBar({ value, strong, height = 3 }: { value?: number; strong?
 export function DbWorkIndicator() {
   const { work, start, error, snooze } = useDbWork()
   const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   if (!work) return null
   const bar = running(work)
   const lit = work.kind === 'offer' || work.kind === 'packing'
   return (
     <span className="relative">
       <button
+        ref={button}
         type="button"
         data-db-work={work.kind}
         aria-expanded={open}
@@ -73,13 +76,14 @@ export function DbWorkIndicator() {
         <span className="num">{dbWorkChip(work)}</span>
         {bar && <span className="inline-block w-[44px]"><WorkBar value={share(work)} strong={work.kind === 'packing'} /></span>}
       </button>
-      {open && <DbWorkPopover work={work} start={start} error={error} snooze={snooze} onClose={() => setOpen(false)} />}
+      {open && <DbWorkPopover work={work} start={start} error={error} snooze={snooze} anchor={button} onClose={() => setOpen(false)} />}
     </span>
   )
 }
 
-/** The details above the strip: what is happening, the estimate, and the pack's buttons. */
-function DbWorkPopover({ work, start, error, snooze, onClose }: { work: DbWork; start: () => Promise<void>; error: string; snooze: () => void; onClose: () => void }) {
+/** The details right above the item (lib/placeAbove): what is happening, the estimate, and the pack's buttons. */
+function DbWorkPopover({ work, start, error, snooze, anchor, onClose }: { work: DbWork; start: () => Promise<void>; error: string; snooze: () => void; anchor: RefObject<HTMLElement | null>; onClose: () => void }) {
+  const place = useAbove(anchor, 320)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -89,8 +93,8 @@ function DbWorkPopover({ work, start, error, snooze, onClose }: { work: DbWork; 
   return (
     <>
       <span aria-hidden className="fixed inset-0 z-40" onClick={onClose} />
-      <div role="dialog" aria-label="Database" data-db-work-popover
-        className="absolute bottom-[calc(100%+8px)] right-0 z-50 grid w-[320px] gap-2.5 rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-[13px] text-fg-muted shadow-lg">
+      <div role="dialog" aria-label="Database" data-db-work-popover style={place}
+        className="z-50 grid gap-2.5 overflow-y-auto rounded-[10px] border border-border-strong bg-panel p-3.5 text-left text-[13px] text-fg-muted shadow-lg">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-[15px] font-semibold text-fg"><DatabaseIcon size={15} />Database</span>
           <button type="button" aria-label="Close" title="Close (Esc)" onClick={onClose}

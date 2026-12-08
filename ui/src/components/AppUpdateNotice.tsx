@@ -29,6 +29,7 @@ import { everyWhileVisible } from '@/lib/visible'
 import { askSoon, onWindowFront } from '@/lib/updatesoon'
 import { checkByHand, checkingByHand, reportCheck, useCheckResult } from '@/lib/checkbanner'
 import { extTitle } from '@/lib/externalLinks'
+import { useAbove } from '@/lib/placeAbove'
 import { cardOwnsFailure, updateCard, useUpdateCard } from '@/lib/updatecard'
 
 /** UpdateBanner's key: "not now" in either place hides that version in both. */
@@ -87,6 +88,8 @@ export function AppUpdateNotice() {
   const byHand = useCheckResult()
   const [retrying, setRetrying] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  // The details open right above the notice, moved in from the window's edge (lib/placeAbove).
+  const place = useAbove(box, 400, open)
   const card = useUpdateCard()
 
   useEffect(() => {
@@ -252,7 +255,8 @@ export function AppUpdateNotice() {
         <div
           role="dialog"
           aria-label={offer.kind === 'failed' ? 'The update did not install' : `Caprock ${latest}`}
-          className="app-fade-in absolute bottom-[22px] right-0 z-40 grid w-[400px] max-w-[calc(100vw-24px)] gap-2.5 rounded-[10px] border border-[var(--app-hairline-strong)] bg-panel p-3 text-[12px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
+          style={place}
+          className="app-fade-in z-40 grid gap-2.5 overflow-y-auto rounded-[10px] border border-[var(--app-hairline-strong)] bg-panel p-3 text-[12px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
         >
           {offer.kind === 'failed' ? (
             <>
