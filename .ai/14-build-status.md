@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-08 — 0.221.2: Recently closed keeps every closed conversation, More… only what was hidden, the move question fits
+
+Recently closed now lists an agent conversation however it went while the window was open — hidden from a row with no tab, stopped, `/exit`, a crash or a kill elsewhere, the idle end — not only a closed tab; the owner lost a session he hid from a row with no tab (#1320). More… at the end of the sidebar holds only the projects and rows hidden by hand, and is gone when nothing is; other projects are a ⌘K or History away (#1320, owner). Picking another subscription from the session's name no longer squeezes the inspector into half its width while it asks to move: the question carried `col-span-2` into a one-column grid (#1319, owner).
+
 ### 2026-12-08 — 0.221.1: Claude's own pid on Windows, leaving a team on Windows, GPT-5.6 Sol's price, no pumpkins out of season
 
 On Windows, Claude Code runs hooks through Git Bash, so the pid the shim reported was a short-lived bash: the session was ended while still running and the MCP server's `whoami` matched nothing. The daemon now climbs past the shells to the agent (#1314, refs #1299, reported by the Ops session); `caprock hooks status` no longer says the shim is missing on installs without a separate `caprock-hook`. Removing or rewriting `team.json` on Windows waits out a reader's open handle, which had failed `caprock team leave` and a CI test (#1313). Pricing `2026-12-08.1`: GPT-5.6 Sol's promotion ends on 2026-11-30 (OQ-28 closed), MiniMax M4 and Cursor's Muse Spark 1.3 priced (#1315). Outside October the face menu no longer shows the Pumpkins tab because a session wears one, only for a pumpkin default (#1317, owner); and an unsubscribe mail's Sent copy no longer makes the list's address a contact on sync, found as a flaky `TestUnsubscribeFlow` (#1317).

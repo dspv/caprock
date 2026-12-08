@@ -12,6 +12,30 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.221.2] - 2026-12-08
+
+### Changed
+
+- **ui:** the sidebar's *More…* lists only what you hid by hand — hidden
+  projects and hidden session rows — and is gone when nothing is hidden. It
+  no longer lists every project not in play; ⌘K and New agent's Project
+  field reach any project.
+
+### Fixed
+
+- **ui:** picking another subscription from the session's name in the
+  inspector no longer squeezes the panel into half its width while it asks
+  *Move this conversation to …?*: the name, the folder, the face and the
+  figures keep their places and the question takes the full width under
+  them.
+- **ui:** Recently closed now holds every agent conversation that left the
+  sidebar, not only closed tabs: a row with no tab hidden from its × or
+  menu, a watched session's tab put away with *Hide from the list*, and any
+  session the sidebar listed as running that ends — /exit, ■ or *Stop the
+  session…*, *End* on a Home row with no tab, the idle end, another
+  terminal — tab or no tab. A tab's own entry is never replaced; quick
+  chats and background helpers stay out unless ended from this window.
+
 ## [0.221.1] - 2026-12-08
 
 ### Fixed
