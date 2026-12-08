@@ -376,6 +376,10 @@ var pairedDeviceRoutes = map[string]bool{
 	"GET /v1/brain/dictation":                 true, // the names the phone's dictation expects; a read
 	"GET /v1/brain/conflicts":                 true, // conflicting decisions; resolving them is the machine's
 	"GET /v1/brain/nodes/{id}":                true,
+	// Hand-overs waiting for the owner, and one by number (ADR-127): the
+	// card the phone answers. Approving is a controller's, below.
+	"GET /v1/handovers":      true,
+	"GET /v1/handovers/{id}": true,
 
 	// The permission prompt an owned session waits on (ADR-035); the live
 	// socket already carries it to a viewer.
@@ -534,6 +538,11 @@ var controllerRoutes = map[string]bool{
 	"DELETE /v1/inbox/{id}":       true,
 	"POST /v1/tasks/{id}/approve": true,
 	"POST /v1/tasks/{id}/reject":  true,
+	// Approve or decline a session's hand-over to another (ADR-127). The
+	// approval is the phone's alone: signed with the key it enrolled, and
+	// refused by the handler from anywhere but the phone (handoverPhone).
+	"POST /v1/handovers/{id}/approve": true,
+	"POST /v1/handovers/{id}/decline": true,
 
 	// AI;DR on an answer the phone already shows (ADR-072): a call to the
 	// user's own claude on the tap, kept in Caprock's own database; nothing

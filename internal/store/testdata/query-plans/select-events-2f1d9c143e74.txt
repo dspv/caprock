@@ -1,0 +1,5 @@
+-- callers: store.LatestOwnerPrompt
+SELECT COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.prompt'), json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.text'), ''), COALESCE(json_extract((CASE WHEN typeof(payload) = 'blob' THEN zjson(payload) ELSE payload END),'$.via'), '') FROM events INDEXED BY idx_events_user_turn WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND kind = 'turn.user' AND COALESCE(agent_id, '') = '' ORDER BY ts DESC, id DESC LIMIT 12
+    SEARCH events USING INDEX idx_events_user_turn (sid=?)
+    SCALAR SUBQUERY 1
+        SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (session_id=?)

@@ -1,0 +1,2 @@
+-- callers: store.AddHandover
+INSERT INTO handovers (ts, from_session, to_session, task, why, owner_prompt, status) VALUES (?, ?, ?, ?, ?, ?, ?)

@@ -284,6 +284,9 @@ type Deps struct {
 	// Neighbours lets sessions in one checkout see and message each other
 	// (ADR-123). nil ⇒ /v1/neighbours returns 501.
 	Neighbours NeighboursController
+	// Handovers holds one session's task for another until the user approves
+	// it on a paired phone (ADR-127). nil ⇒ /v1/handovers returns 501.
+	Handovers HandoverController
 	// Board assembles the Queue view (GET /v1/queue). nil ⇒ 501.
 	Board QueueBoarder
 	// Work assembles the Work board (GET /v1/work, ADR-064). nil ⇒ 501.
@@ -910,6 +913,12 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/other-apps", s.handleOtherApps)
 	m.HandleFunc("GET /v1/other-apps/codex-history/{id}", s.handleCodexHistory)
 	m.HandleFunc("POST /v1/neighbours/inbox", s.handleNeighbourInbox)
+	m.HandleFunc("GET /v1/handovers", s.handleHandovers)
+	m.HandleFunc("POST /v1/handovers", s.handleHandoverAsk)
+	m.HandleFunc("GET /v1/handovers/{id}", s.handleHandover)
+	m.HandleFunc("POST /v1/handovers/{id}/approve", s.handleHandoverApprove)
+	m.HandleFunc("POST /v1/handovers/{id}/decline", s.handleHandoverDecline)
+	m.HandleFunc("DELETE /v1/handovers/approvers/{device}", s.handleHandoverForget)
 	m.HandleFunc("GET /v1/terminals", s.handleTerminals)
 	m.HandleFunc("GET /v1/editors", s.handleEditors)
 	m.HandleFunc("POST /v1/editors/open", s.handleOpenEditor)

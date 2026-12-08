@@ -1,0 +1,3 @@
+-- callers: store.GetHandoverApprover
+SELECT device_id, public_key, enrolled_at FROM handover_approvers WHERE device_id = ?
+    SEARCH handover_approvers USING INDEX sqlite_autoindex_handover_approvers_1 (device_id=?)

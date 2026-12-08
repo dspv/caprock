@@ -995,6 +995,8 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
         {m.via === 'auto_resume' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="auto_resume">sent by Caprock after an API error</div>}
         {m.via === 'neighbour' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour">from another session in this repository</div>}
         {m.via === 'neighbour_elsewhere' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour_elsewhere">from a session in another repository</div>}
+        {/* A hand-over the user approved on their phone (ADR-127): typed in as theirs. */}
+        {m.via === 'assignment' && <div className="mt-0.5 text-[11px] text-ok" data-via="assignment">assignment · approved by you</div>}
       </div>
     )
   }

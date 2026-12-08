@@ -567,9 +567,12 @@ func (p *phone) finish(id uint32) {
 	}
 }
 
-// markPeer writes the key this channel proved onto a replayed request, so
-// the gate can hold a computer's token to it; nothing for a phone.
+// markPeer marks a replayed request as the relay's (SetRelayed, which a
+// hand-over approval needs, ADR-127) and writes the key this channel
+// proved onto it, so the gate can hold a computer's token to it; no key
+// for a phone.
 func (p *phone) markPeer(h http.Header) {
+	SetRelayed(h)
 	if k := p.proven.Load(); k != nil {
 		SetPeerKey(h, *k)
 	}

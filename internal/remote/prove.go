@@ -90,6 +90,27 @@ func peerMAC(key string) string {
 // can do it too. Nothing outside the process can.
 func SetPeerKey(h http.Header, key string) { h.Set(PeerHeader, key+"."+peerMAC(key)) }
 
+// RelayHeader marks a request this process's Host replayed from the relay
+// channel (a phone or a computer away from the desk), with a MAC only this
+// process can make. Via says the same but is a claim anything on loopback
+// can make; this one cannot be written by a client of the channel (its
+// headers are allowlisted, requestHeaders) or by anything else on the
+// machine, which never sees peerSecret. A hand-over's approval (ADR-127)
+// is taken from a phone through the relay only when it carries this.
+const RelayHeader = "X-Caprock-Relayed"
+
+const relayLabel = "caprock-relayed-v1"
+
+// SetRelayed marks h as replayed by this process's Host; a test in this
+// process can do it too. Nothing outside the process can.
+func SetRelayed(h http.Header) { h.Set(RelayHeader, peerMAC(relayLabel)) }
+
+// Relayed reports whether r was replayed by this process's Host.
+func Relayed(r *http.Request) bool {
+	v := r.Header.Get(RelayHeader)
+	return v != "" && hmac.Equal([]byte(v), []byte(peerMAC(relayLabel)))
+}
+
 // PeerKey is the key the channel a request came through proved, or "" when
 // it proved none or the header was not written by this process's Host.
 func PeerKey(r *http.Request) string {

@@ -273,7 +273,7 @@ func (t *tools) list() []Tool {
 			Schema:      obj(map[string]any{}),
 			Call:        t.loopAlerts,
 		},
-	}, slices.Concat(t.jarvisTools(), t.neighbourTools(), t.moduleTools())...)
+	}, slices.Concat(t.jarvisTools(), t.neighbourTools(), t.handoverTools(), t.moduleTools())...)
 }
 
 // --- arguments ---

@@ -20,9 +20,9 @@ import (
 var ErrNotRunning = errors.New("caprock is not running on this computer: start it with `caprock up`, or open the Caprock app, then ask again")
 
 // Client reads the local daemon's API. GET is offered for every path; the
-// one write is post, which reaches only the neighbours' two routes
-// (postPaths, ADR-123): a tool cannot reach any other endpoint that changes
-// anything, whatever its arguments say.
+// one write is post, which reaches only the neighbours' two routes and the
+// hand-over request (postPaths, ADR-123, ADR-127): a tool cannot reach any
+// other endpoint that changes anything, whatever its arguments say.
 type Client struct {
 	// Base returns the daemon's origin ("http://127.0.0.1:22776"). Read on
 	// every call, so a daemon started or restarted after the agent is found.
@@ -50,9 +50,12 @@ func RuntimeBase(dataDir func() (string, error)) func() (string, error) {
 const maxBody = 32 << 20
 
 // postPaths are the only routes post reaches: a message to another live
-// session in the same checkout, and reading one's own (ADR-123). Neither
-// types into a process, starts or stops one, or changes a setting.
-var postPaths = map[string]bool{"/v1/neighbours/tell": true, "/v1/neighbours/inbox": true}
+// session, reading one's own (ADR-123), and asking the user to approve a
+// hand-over (ADR-127), which delivers nothing until the user's phone signs
+// it. None types into a process, starts or stops one, changes a setting,
+// or approves anything: /v1/handovers/{id}/approve is not here, and the
+// daemon refuses it from this computer anyway.
+var postPaths = map[string]bool{"/v1/neighbours/tell": true, "/v1/neighbours/inbox": true, "/v1/handovers": true}
 
 // post sends body as JSON to one of postPaths and reads the answer into v.
 func (c *Client) post(ctx context.Context, path string, body any, v any) error {
