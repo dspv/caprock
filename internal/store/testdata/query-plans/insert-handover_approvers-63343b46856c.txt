@@ -1,0 +1,2 @@
+-- callers: store.EnrollHandoverApprover
+INSERT INTO handover_approvers (device_id, public_key, enrolled_at) VALUES (?, ?, ?) ON CONFLICT(device_id) DO NOTHING

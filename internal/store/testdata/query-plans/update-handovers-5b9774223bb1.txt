@@ -1,0 +1,3 @@
+-- callers: store.DecideHandover
+UPDATE handovers SET status = ?, decided_at = ?, decided_by = ?, signature = ?, trust_until = ?, trusted_by = ? WHERE id = ? AND status = 'pending'
+    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

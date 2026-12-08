@@ -1,0 +1,4 @@
+-- callers: store.ListHandoverApprovers
+SELECT device_id, public_key, enrolled_at FROM handover_approvers ORDER BY enrolled_at, device_id
+    SCAN handover_approvers
+    USE TEMP B-TREE FOR ORDER BY

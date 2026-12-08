@@ -1,0 +1,3 @@
+-- callers: store.NoteHandoverDelivery
+UPDATE handovers SET status = 'failed', note = ? WHERE id = ?
+    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

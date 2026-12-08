@@ -1,0 +1,3 @@
+-- callers: store.CountPendingFrom
+SELECT COUNT(*) FROM handovers WHERE from_session = ? AND status = 'pending'
+    SEARCH handovers USING INDEX idx_handovers_status (status=?)
