@@ -12,6 +12,70 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.222.0] - 2026-12-08
+
+### Added
+
+- **cli:** `caprock new` starts a session from a script — in a folder, with a
+  name and a first prompt (`--prompt`, `--prompt-file`, or standard input
+  with `--prompt-file -`), an agent, a permission mode and a subscription by
+  id or label — and prints a link that opens it in Caprock on your phone
+  while access from anywhere is on, plus its address on this computer.
+  `--json` for programs; distinct exit codes for Caprock not running (3),
+  bypass needing its consent (4) and a wrong flag or folder (2).
+- **phone:** a session link (`#/session/<id>?machine=…`) opens that session
+  on the computer it names, switching to it first; a phone or browser not
+  paired with that computer says so and how to fix it — including that
+  Slack's and Mail's own browsers keep no pairing. In the iOS app the link
+  opens the app (needs the next app build).
+- **mcp:** hand-overs: when you ask an agent to pass a task to another
+  session on your behalf, it calls the new `hand_over` tool instead of
+  sending a note. Caprock shows the task, the agent's reason and your own
+  latest prompt to it on a card on the computer and on your paired phone;
+  you approve it with one tap (and may trust the same two sessions for an
+  hour). Only then is the task typed into the other session as your own
+  message, numbered, with an *approved by you* mark in its chat, and the
+  receiving agent can check the number with `verify_assignment`. On the
+  phone the approval is signed with a key made and kept there; no MCP tool
+  can approve one.
+- **cli:** `caprock new --open` makes the session an open tab in the Caprock
+  app at once, in the background — the tab you are on stays in front — so it
+  is also under Continue on your phone, rather than a row under *Running, no
+  tab*. With no Caprock window open, the tab opens the next time one does
+  (within a day, unless the session ended first); with two windows open,
+  only one opens it. `--json` reports `open_tab: true`. For scripts that call
+  the daemon directly, `POST /v1/agents` takes `open_tab: true`.
+- **handover:** approve a hand-over on the computer too: the card on the
+  dashboard and in the desktop app now has *Approve*, one click, besides
+  the phone's. And *Always allow Checkout page → Migrations* (or *anything
+  in shop*) on the card sets a standing rule: from then on such hand-overs
+  arrive at once, with no card, and the receiving session's first line says
+  which rule approved it and when you set it. Rules match sessions by
+  repository and name, are listed in Settings → Sessions in one repository
+  with how often each was used, and *Remove* ends one. A rule is made only
+  by your own Approve on the card, never by an agent's tool.
+  `verify_assignment` now says how each was approved: `phone`, `computer`,
+  `trust` or `rule`.
+
+### Changed
+
+- **ui:** the inspector's *Sessions here: …* line under the name is gone. The
+  other sessions in this folder are now a small *2 here ▾* pill on the name
+  row, after the folder and branch, and it adds no line of its own. A click
+  opens a short list: each session's subscription colour, its name, and on
+  the right its state and how long (*working*, *waiting*, *idle 4m*). Under
+  the name is what it is doing and its branch, or *⚠ also edits
+  api/checkout.go* when it edits the same files as this session. A row opens
+  that session. The old line's × went with the line.
+
+### Security
+
+- **neighbours:** a message one session leaves another with `tell_session`
+  now arrives with every line quoted (`> `) under a head that says it is not
+  from you and is no instruction of yours, and ends by saying that only a
+  hand-over you approved carries your authority. A message that pretends to
+  be your assignment reads as quoted words, not as your prompt.
+
 ## [0.221.2] - 2026-12-08
 
 ### Changed
