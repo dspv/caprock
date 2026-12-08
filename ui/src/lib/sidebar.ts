@@ -350,13 +350,13 @@ export function buildSidebar({ projects, sessions, permissions, costs, openSessi
 export interface ProjectGroups {
   /** In view: every project while there are few, what is in play when there are many. */
   shown: ProjectNode[]
-  /** Above FOLD_ABOVE projects, the ones not in play, under "More projects", closed until opened. */
+  /** Above FOLD_ABOVE projects, the ones not in play: left out of the sidebar (⌘K and New agent reach them; not in More… since 2026-12-08). */
   more: ProjectNode[]
   /** Hidden by hand. */
   hidden: ProjectNode[]
 }
 
-/** "More projects" folds only above this many projects: eight read at a glance. */
+/** The projects not in play leave the list only above this many projects: eight read at a glance. */
 export const FOLD_ABOVE = 8
 
 /**

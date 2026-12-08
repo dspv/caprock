@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { subagentModelLabel } from '@/lib/subagentModel'
 import { api, ApiError, isPairedDevice, type CostSeries, type DiffResult, type Event, type SessionDetail, type SessionSummary } from '@/lib/api'
+import { markEnding } from '@/lib/recentlyClosed'
 import { useCanControl } from '@/lib/useCanControl'
 import { useApi } from '@/lib/useApi'
 import { live, useLiveLink } from '@/lib/live'
@@ -957,6 +958,7 @@ function OwnedControls({ id }: { id: string }) {
   const [busy, setBusy] = useState('')
   const act = async (action: 'pause' | 'resume' | 'kill') => {
     setBusy(action)
+    if (action === 'kill') markEnding(id)
     try { await api.signal(id, action) } catch { /* shown via live update */ } finally { setBusy('') }
   }
   return (

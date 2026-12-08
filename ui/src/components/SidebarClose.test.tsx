@@ -24,6 +24,7 @@ import { branchLabel } from '@/lib/sessionLabels'
 import { tabLabels } from '@/lib/tablabels'
 import type { Tab } from '@/lib/tabs'
 import { HIDDEN_KEY, HIDDEN_SESSIONS_KEY, Sidebar, type SidebarProps } from './Sidebar'
+import { loadRecentlyClosed } from '@/lib/recentlyClosed'
 
 // These read the labels in their macOS spelling; lib/appkeys.test.ts covers
 // Windows and Linux.
@@ -250,7 +251,7 @@ describe('closing in the sidebar', () => {
     expect(row.getAttribute('title')).toContain(`Context recovery · Claude Code · ${branchLabel(branch)}`)
   })
 
-  it('hides a row with no tab from its ×, signalling nothing; it is gone until More… shows it again', () => {
+  it('hides a row with no tab from its ×, signalling nothing, onto Recently closed; it is gone until More… shows it again', () => {
     const sessions = [
       live({ session_id: 'a2', title: 'Write the docs', started_at: 2 }),
       live({ session_id: 'x1', title: 'Context recovery', owned: false, started_at: 3 }),
@@ -271,16 +272,23 @@ describe('closing in the sidebar', () => {
     expect(list.querySelector('[data-live-row="x1"]')).toBeNull()
     expect(signal).not.toHaveBeenCalled()
 
+    // Closed by its × as far as the user can tell, so on Recently closed
+    // too (owner, 2026-12-08, translated: "I closed the session somehow
+    // wrongly and now it is not in Recently closed").
+    expect(loadRecentlyClosed().map((e) => [e.sessionId, e.title, e.projectId])).toEqual([['x1', 'Context recovery', 'alpha'], ['a2', 'Write the docs', 'alpha']])
+
     // No line under the project for them: More… at the end of the list.
     expect(document.querySelector('[data-more-rows], [data-hidden-row]')).toBeNull()
     const more = document.querySelector('[data-sidebar-more]') as HTMLElement
     expect(more.getAttribute('title')).toBe('2 hidden')
     fireEvent.click(more)
-    const menu = screen.getByRole('menu', { name: 'More projects and hidden rows' })
+    const menu = screen.getByRole('menu', { name: 'Hidden projects and rows' })
     expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Write the docs · alphashow', 'Context recovery · alphashow'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Write the docs/ }))
     expect(list.querySelector('[data-live-row="a2"]')).not.toBeNull()
     expect(Object.keys(JSON.parse(localStorage.getItem(HIDDEN_SESSIONS_KEY)!))).toEqual(['x1'])
+    // Shown again, it is a row once more, not a closed one.
+    expect(loadRecentlyClosed().map((e) => e.sessionId)).toEqual(['x1'])
   })
 
   it('offers the same from the keyboard: Shift+F10 on a row with no tab opens Open, Rename…, Hide, Stop…', () => {
@@ -301,6 +309,8 @@ describe('closing in the sidebar', () => {
     expect(props.onCloseTab).toHaveBeenCalledWith('t1')
     expect(Object.keys(JSON.parse(localStorage.getItem(HIDDEN_SESSIONS_KEY)!))).toEqual(['a1'])
     expect(signal).not.toHaveBeenCalled()
+    // Its tab's close writes Recently closed (AppShell noteClosed), with its place in the strip; hiding adds nothing.
+    expect(loadRecentlyClosed()).toEqual([])
   })
 
   it('marks what waits on you on its row, a session from another terminal included, and never hides one that asks', () => {

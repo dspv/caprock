@@ -20,6 +20,7 @@
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, errText, type JarvisAgent, type JarvisDigest, type JarvisNeed } from '@/lib/api'
+import { markEnding } from '@/lib/recentlyClosed'
 import { fmtAgo, fmtUSD } from '@/lib/format'
 import { href, navigate } from '@/lib/router'
 import { useNow } from '@/lib/useNow'
@@ -382,7 +383,7 @@ function StopButton({ sessionId, onStopped }: { sessionId: string; onStopped: ()
   const press = async () => {
     if (!armed) { setArmed(true); return }
     setBusy(true); setError('')
-    try { await api.signal(sessionId, 'kill'); setArmed(false); onStopped() } catch (e) { setError(errText(e)) } finally { setBusy(false) }
+    try { markEnding(sessionId); await api.signal(sessionId, 'kill'); setArmed(false); onStopped() } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
   return (
     <button type="button" data-jarvis-stop disabled={busy} onClick={() => void press()}

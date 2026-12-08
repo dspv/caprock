@@ -62,7 +62,7 @@ import { useReportTabs } from '@/lib/reportTabs'
 import { clearMoves, clearedParts } from '@/lib/clearChain'
 import { endedUnexpectedly, type EndedAgent } from '@/lib/endedAgent'
 import { endedElsewhereToast, endedTabAction, endedTabSessions } from '@/lib/endedTabs'
-import { closedEntries, forgetClosed, loadRecentlyClosed, recordClosed, reopenPlan, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
+import { closedEntries, forgetClosed, loadRecentlyClosed, markEnding, recordClosed, reopenPlan, shownClosed, useRecentlyEnded, type ClosedTab } from '@/lib/recentlyClosed'
 import { AGENT_SAVED_TOAST, isShellLeaf, liveShells, planAgentClose, planChatClose, planClose, planProjectClose, planTabsChatClose, shellNames, type AgentClosePlan, type ChatClosePlan, type ClosePlan, type ClosingShell, type ProjectShellsOutcome } from '@/lib/closeShell'
 import { baseName, fileKey } from '@/lib/files'
 import { useWorkspaceData } from '@/lib/useWorkspaceData'
@@ -1407,6 +1407,7 @@ export function AppShell() {
    */
   const stopChats = useCallback((ids: readonly string[]) => {
     if (ids.length === 0) return
+    for (const id of ids) markEnding(id)
     void Promise.all(ids.map((id) => api.signal(id, 'end').catch((e) => setToast(`Could not stop the session: ${errText(e)}`))))
       .then(() => refresh())
   }, [refresh])
@@ -1475,6 +1476,16 @@ export function AppShell() {
       })
     }
   }, [ws.tabs, sessionsById, closeEndedTab, onPaneExit, onPaneGone])
+  /**
+   * Every agent conversation the sidebar listed as running that has ended
+   * since the last poll goes on Recently closed (lib/recentlyClosed.ts
+   * `endedSince`; owner, 2026-12-08): /exit, ■ or Stop…, End on a Home row,
+   * Caprock's idle end, another terminal closing it — whether it had a tab
+   * or not. What a tab's close already wrote stays as it is
+   * (`recordMissing`). The first poll only takes note: what ended before the
+   * window opened is History's.
+   */
+  useRecentlyEnded(model.projects, sessionsById, data.loaded)
   /** The daemon's shells now, id to program; the last poll's when it cannot answer. */
   const liveNow = useCallback(async () => {
     try {
@@ -2341,7 +2352,7 @@ export function AppShell() {
           refresh()
         }}
         onOpenDashboard={() => { location.hash = `#/session/${encodeURIComponent(id)}` }}
-        onHide={() => { dispatch({ type: 'close', tabId: tab.id }); hideSessionRow(id) }}
+        onHide={() => { noteClosed(tab.id); dispatch({ type: 'close', tabId: tab.id }); hideSessionRow(id) }}
         onClose={() => { noteClosed(tab.id); dispatch({ type: 'close', tabId: tab.id }) }}
       />
     )
