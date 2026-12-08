@@ -227,3 +227,12 @@ release:
   # scripts/app-latest.sh, which marks the release Latest once every app file
   # is there (and leaves the previous release Latest when one is missing).
   make_latest: false
+  # One fixed line at the foot of every release's notes, after the CHANGELOG
+  # entry that release.yml passes in with --release-notes (goreleaser adds the
+  # footer to custom notes too). It is not part of CHANGELOG.md, so no entry
+  # carries it twice.
+  footer: |
+
+    ---
+
+    Running coding agents as a team? [Caprock for Teams](https://caprock.dev/teams/?ref=release-notes) shows every agent on every machine: what it is doing now and what it cost per pull request, however you pay.
