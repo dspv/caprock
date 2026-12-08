@@ -100,14 +100,14 @@ export function useSubagents(sessionId: string, enabled: boolean, recent = 0, ho
   }, [sessionId, enabled, tick, recent, hour])
   useEffect(() => {
     if (!enabled) return
-    const poll = setInterval(() => setTick((t) => t + 1), SUBAGENTS_POLL_MS)
+    const poll = everyWhileVisible(() => setTick((t) => t + 1), SUBAGENTS_POLL_MS)
     const off = live.onFrame((f) => {
       if (f.type !== 'event' || f.data.session_id !== sessionId || !f.data.agent_id || pending.current) return
       const wait = Math.max(0, last.current + SUBAGENTS_THROTTLE_MS - Date.now())
       pending.current = setTimeout(() => { pending.current = undefined; setTick((t) => t + 1) }, wait)
     })
     return () => {
-      clearInterval(poll)
+      poll()
       off()
       if (pending.current) { clearTimeout(pending.current); pending.current = undefined }
     }

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useApi } from './useApi'
 import { live } from './live'
-import { LivePace, NOW_LIVE_MS, SLOW_LIVE_MS, shared } from './refresh'
+import { LivePace, NOW_LIVE_MS, SHARE_MS, SLOW_LIVE_MS, clearShared, shared, sharedHeld } from './refresh'
 import { PANEL_FOLDS_KEY } from '@/components/ui'
 import { BreakdownPanel } from '@/components/Breakdown'
 import type { History } from './api'
@@ -147,5 +147,19 @@ describe('shared', () => {
     expect(n).toBe(1)
     await shared('x', fail).catch(() => {})
     expect(n).toBe(2)
+  })
+
+  // Kept, every question ever asked stayed in memory for the page's life: a
+  // whole session's detail for each session opened.
+  it('hands a settled answer over for SHARE_MS, then lets it go', async () => {
+    clearShared()
+    let n = 0
+    const ask = () => { n++; return Promise.resolve(n) }
+    expect(await shared('session:a', ask)).toBe(1)
+    expect(await shared('session:a', ask)).toBe(1)
+    expect(sharedHeld()).toBe(1)
+    await act(async () => { vi.advanceTimersByTime(SHARE_MS) })
+    expect(sharedHeld()).toBe(0)
+    expect(await shared('session:a', ask)).toBe(2)
   })
 })

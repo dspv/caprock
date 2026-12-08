@@ -76,18 +76,45 @@ export function readCache<T>(key: string): Cached<T> | undefined {
   }
 }
 
-/** Keep `data` as the latest answer to `key`, within the size caps. */
+/**
+ * An answer equal to the kept one is not written again until its `at` is this
+ * old: the kept copy says when it was fetched, to within this.
+ */
+export const REWRITE_SAME_MS = 60_000
+
+/**
+ * Keep `data` as the latest answer to `key`, within the size caps.
+ *
+ * A screen asks the same question every few seconds and the answer is mostly
+ * the one already kept: rewriting it — and walking every kept entry to trim —
+ * on each refetch was main-thread work and a disk write for nothing (perf
+ * audit, 2026-12-09). An equal answer is written only to move its `at`, at
+ * most once per REWRITE_SAME_MS, and the caps are checked only when an entry
+ * is new or grew.
+ */
 export function writeCache<T>(key: string, data: T, at = Date.now()) {
   const s = storage()
   if (!s) return
   try {
-    const raw = JSON.stringify({ data, at }) // `at` last: trim reads it off the tail
+    const body = JSON.stringify(data)
+    // `at` last: trim reads it off the tail.
+    const raw = body === undefined ? JSON.stringify({ at }) : `{"data":${body},"at":${at}}`
+    const k = PREFIX + key
     if (raw.length > MAX_ENTRY) {
-      s.removeItem(PREFIX + key) // an older, smaller answer would now be the wrong one
+      s.removeItem(k) // an older, smaller answer would now be the wrong one
       return
     }
-    s.setItem(PREFIX + key, raw)
-    trim(s)
+    const old = s.getItem(k)
+    if (old !== null && body !== undefined) {
+      const head = `{"data":${body},"at":`
+      const m = AT_TAIL.exec(old.slice(-32))
+      if (m && old.length === head.length + m[1]!.length + 1 && old.startsWith(head)) {
+        const was = Number(m[1])
+        if (at >= was && at - was < REWRITE_SAME_MS) return
+      }
+    }
+    s.setItem(k, raw)
+    if (old === null || raw.length > old.length) trim(s)
   } catch {
     /* quota or storage refused: the screen works without it */
   }

@@ -14,6 +14,7 @@ import { noteQueue } from './queuedMarks'
 import { sessionTitle } from './sidebar'
 import { sendFromApp } from './appSend'
 import { PipelineHostContext } from './pipelineHost'
+import { everyWhileVisible } from './visible'
 
 export type ForceKind = 'conflict' | 'ci' | 'rerun' | 'update'
 export const FORCE_LABEL: Record<ForceKind, string> = {
@@ -263,8 +264,8 @@ export function usePRForce(o: PRForceOptions) {
         tell(`${g.problem === 'conflict' ? 'Resolve conflict' : 'Fix CI'} on #${num}: ${deliveryText(true, name)}`, `#${num}: ${deliveryText(true, name)}`, g.to)
       }
     }
-    const t = window.setInterval(() => { void check() }, 3_000)
-    return () => { stop = true; window.clearInterval(t) }
+    const off = everyWhileVisible(() => { void check() }, 3_000)
+    return () => { stop = true; off() }
   }, [pendingKey, sessionId])
   const force = async (p: SessionPRLive, kind: ForceKind) => {
     setConfirm(undefined)

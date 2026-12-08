@@ -15,6 +15,7 @@ import type { Dot } from '@/lib/sidebar'
 import { fmtDuration, fmtUSD } from '@/lib/format'
 import { agentName } from './Projects'
 import { CloseIcon } from './AppIcons'
+import { everyWhileVisible } from '@/lib/visible'
 
 const REFRESH_MS = 5000
 
@@ -71,8 +72,8 @@ export function AttemptsCompare({
       .then((r) => { if (alive) { setData(r); setError(''); setNow(Date.now()) } })
       .catch((e: unknown) => { if (alive) setError(errText(e)) })
     void load()
-    const id = window.setInterval(() => { void load() }, REFRESH_MS)
-    return () => { alive = false; window.clearInterval(id) }
+    const stop = everyWhileVisible(() => { void load() }, REFRESH_MS)
+    return () => { alive = false; stop() }
   }, [group])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }

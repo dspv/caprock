@@ -10,7 +10,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api, type JarvisDigest } from './api'
 import { live, useLiveConn } from './live'
 import { ScreenShown } from './refresh'
-import { onPageVisibility, pageHidden } from './visible'
+import { everyWhileVisible, onPageVisibility, pageHidden } from './visible'
 import { changesWork, WORK_READ_MS } from './useWork'
 
 /** The steady read while the screen is in front. */
@@ -48,11 +48,11 @@ export function useJarvis(): JarvisRead {
   useEffect(() => { if (shown && missed.current) read() }, [shown, read])
   useEffect(() => onPageVisibility((hidden) => { if (!hidden && missed.current) read() }), [read])
 
-  // Every few seconds while in front; the timer is not even set otherwise.
+  // Every few seconds while in front; the timer is not even set otherwise,
+  // nor while the window is hidden (the visibility read above catches up).
   useEffect(() => {
     if (!shown) return
-    const t = setInterval(read, JARVIS_POLL_MS)
-    return () => clearInterval(t)
+    return everyWhileVisible(read, JARVIS_POLL_MS)
   }, [shown, read])
 
   useEffect(() => {

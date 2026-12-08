@@ -7,7 +7,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useApi } from './useApi'
-import { CACHE_VERSION, MAX_ENTRY, readCache, writeCache } from './swr'
+import { CACHE_VERSION, MAX_ENTRY, REWRITE_SAME_MS, readCache, writeCache } from './swr'
 
 vi.mock('./live', () => ({ useLiveTick: () => 0 }))
 
@@ -73,6 +73,38 @@ describe('stale-while-revalidate', () => {
     expect(readCache('session:s4')).toBeUndefined()
     expect(readCache('session:s5')).toBeDefined()
     expect(readCache('session:s34')).toBeDefined()
+  })
+
+  // A screen asks every few seconds and the answer is mostly the kept one:
+  // each was a localStorage write and a walk over every kept entry.
+  it('does not write an unchanged answer again until its time is a minute old', () => {
+    writeCache('same', { cost: 1 }, 1000)
+    const set = vi.spyOn(Storage.prototype, 'setItem')
+    const walk = vi.spyOn(Storage.prototype, 'key')
+    writeCache('same', { cost: 1 }, 2000)
+    expect(set).not.toHaveBeenCalled()
+    expect(walk).not.toHaveBeenCalled()
+    expect(readCache('same')?.at).toBe(1000)
+    // Older than REWRITE_SAME_MS: written, so the kept copy says when it was fetched.
+    writeCache('same', { cost: 1 }, 1000 + REWRITE_SAME_MS)
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(readCache('same')?.at).toBe(1000 + REWRITE_SAME_MS)
+    // A changed answer of the same size is written, without a walk to trim.
+    walk.mockClear()
+    writeCache('same', { cost: 2 }, 1000 + REWRITE_SAME_MS + 1)
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(walk).not.toHaveBeenCalled()
+    expect(readCache<{ cost: number }>('same')?.data.cost).toBe(2)
+    // One that grew is trimmed.
+    writeCache('same', { cost: 20 }, 1000 + REWRITE_SAME_MS + 2)
+    expect(walk).toHaveBeenCalled()
+  })
+
+  it('writes an answer again after the storage was cleared', () => {
+    writeCache('gone', { v: 1 }, 1000)
+    localStorage.clear()
+    writeCache('gone', { v: 1 }, 1001)
+    expect(readCache('gone')?.at).toBe(1001)
   })
 
   it('holds the total under its cap by dropping the oldest', () => {
