@@ -100,6 +100,11 @@ const (
 	// {id, status}, so the card on the computer and the phone reads GET
 	// /v1/handovers again.
 	FrameHandover FrameType = "handover"
+	// FrameTabOpen says a session started with open_tab waits to be opened
+	// as a tab (03-contracts.md § Open tabs): {session_id, at, name?, cwd?}.
+	// A window claims it with POST /v1/tabs/pending/{id}/claim. Local only:
+	// a phone never opens it.
+	FrameTabOpen FrameType = "tab_open"
 )
 
 // Frame is what goes over /v1/live. Seq is set by Publish: one more than the

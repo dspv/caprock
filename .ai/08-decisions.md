@@ -12047,6 +12047,32 @@ switching access from anywhere on; links for another computer's sessions
 reach a waiting session), or the association file must claim more of
 `m.caprock.dev`.
 
+**Amended 2026-12-08: `--open`, an open tab at once.** Asked for on the
+owner's behalf: a session `caprock new` started landed under *Running, no
+tab*, so it was neither a tab on the Mac nor under Continue on the phone,
+which mirrors the app's tabs (`GET /v1/tabs`). `POST /v1/agents` takes
+`open_tab`, and `caprock new --open` sends it
+([03-contracts.md § Open tabs](03-contracts.md), *Pending opens*;
+[04-ui.md § The app workspace](04-ui.md)).
+
+- **The daemon asks; a window opens.** Tabs live in the browser. The daemon
+  keeps a pending open (in `open-tabs.json`, so it outlives a restart and a
+  night with the app closed; 20 at most, 24 hours at most) and says so with
+  a local-only `tab_open` frame; the app opens the tab and reports its list
+  as always. It never writes a viewer's list itself: a made-up viewer would
+  replace the real one the phone mirrors.
+- **In the background.** Last in the strip; the tab in front, the project
+  and the route do not move. Opening it in front would take the screen from
+  whatever the user was doing because a script ran.
+- **Exactly one window.** A window claims an open before opening it; the
+  claim is atomic in the daemon, so with two windows one opens it. Phones
+  and other computers cannot list or claim one (`403`).
+- **Ended first, not opened.** A session that ended before any window took
+  it is dropped: Recently closed is where an ended session is found.
+
+Rule 7 is untouched: the session is one Caprock started. **Rules out:** an
+open that comes to the front; the daemon writing to a viewer's list.
+
 ## ADR-127 — A task handed to another session carries the user's authority only when the user's phone signs it
 
 **Date:** 2026-12-08 · **Status:** accepted (the owner asked for it and named

@@ -377,9 +377,14 @@ opens the Caprock app, or the phone's page in the browser you paired.
 ```bash
 caprock new --cwd ~/code/shop --name "Fix checkout" --prompt "The checkout test fails; fix it"
 git diff | caprock new --cwd . --name Review --prompt-file - --json
+caprock new --cwd . --name Docs --prompt "Update the README" --open
 ```
 
-`--json` prints `{session_id, name, cwd, link, local_link}`. Exit codes: 3 when
+`--open` also makes it an open tab in the Caprock app on this computer, in the
+background (the tab you are on stays in front), so it is under Continue on
+your phone too; with no Caprock window open, the tab opens the next time one
+does. `--json` prints `{session_id, name, cwd, link, local_link}`, and
+`open_tab: true` with `--open`. Exit codes: 3 when
 Caprock is not running, 4 when bypass mode still needs its one-time consent in
 Caprock, 2 for a wrong flag or folder.
 

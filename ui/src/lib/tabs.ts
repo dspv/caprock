@@ -154,6 +154,13 @@ export type WorkspaceAction =
      * when nothing is in front or a page is.
      */
     next?: boolean
+    /**
+     * Into the strip without coming to the front: last (before the pages),
+     * the tab in front and the project in front left as they are, and a
+     * session that already has a tab left alone. A session started with
+     * `open_tab` (lib/pendingTabs.ts).
+     */
+    background?: boolean
   }
   | { type: 'close'; tabId: string }
   /** Every tab of a project, splits included; the sessions and shells in them keep running. */
@@ -411,9 +418,15 @@ function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
   switch (a.type) {
     case 'open': {
       const existing = findTabBySession(ws, a.target.sessionId)
+      if (existing && a.background) return ws
       if (existing) return { ...withActive(ws, existing.projectId, existing.id), activeProject: existing.projectId }
       const pane: PaneLeaf = { type: 'pane', id: newId('pane'), target: a.target }
       const tab: Tab = { id: newId('tab'), projectId: a.projectId, root: pane, focusedPaneId: pane.id, title: a.title }
+      if (a.background) {
+        const pages = ws.tabs.findIndex(isPageTab)
+        const at = pages < 0 ? ws.tabs.length : pages
+        return { ...ws, tabs: [...ws.tabs.slice(0, at), tab, ...ws.tabs.slice(at)] }
+      }
       // A page goes last; anything else goes last before the pages — or,
       // reopened, back where it was, still before the pages; or, asked for by
       // the user (⌘T, New agent), right after the tab in front, unless that

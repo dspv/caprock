@@ -7,7 +7,7 @@
 // a ping every 10 s, and 25 s of silence means the socket is dead.
 // Retries follow lib/reconnect.ts, the policy every socket shares (WP-13).
 import { useRef, useSyncExternalStore } from 'react'
-import type { ContinueOnResult, Event, LoopAlert, Permission, QueueView, Session, Stats, TaskFrame } from './api'
+import type { ContinueOnResult, Event, LoopAlert, PendingTab, Permission, QueueView, Session, Stats, TaskFrame } from './api'
 import { deviceToken } from './api'
 import type { ApiShell, OpFrame, ProjectFrame } from './projects'
 import type { Footprint } from './footprint'
@@ -80,6 +80,8 @@ export type Frame = (
   | { type: 'talks'; data: { id: string; why: string } }
   // A hand-over was asked for or decided (ADR-127); the card reads GET /v1/handovers again.
   | { type: 'handover'; data: { id: number; status: string } }
+  // A session started with open_tab waits to be opened as a tab (lib/pendingTabs.ts); local only.
+  | { type: 'tab_open'; data: PendingTab }
   // A followed pull request changed, or the GitHub connection did (WP-19).
   | { type: 'github'; data: GitHubFrame }
   // The Inbox changed: an item saved or deleted (03-contracts.md § Inbox).

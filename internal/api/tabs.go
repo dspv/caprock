@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/store"
 )
 
@@ -73,6 +74,88 @@ type TabsAnswer struct {
 	// Items is each of those that is a session in the store, in the same
 	// order, as GET /v1/sessions describes it. Shells are left out.
 	Items []SessionSummary `json:"items"`
+}
+
+// PendingTab is a session POST /v1/agents was asked to open as a tab
+// (open_tab) that no window has opened yet (03-contracts.md § Open tabs).
+type PendingTab struct {
+	SessionID string `json:"session_id"`
+	// At is when it was asked for, unix ms.
+	At   int64  `json:"at"`
+	Name string `json:"name,omitempty"`
+	Cwd  string `json:"cwd,omitempty"`
+}
+
+// PendingTabKeeper keeps the pending opens, on disk, so a window that opens
+// after a daemon restart still gets them (daemon/opentabs.go).
+type PendingTabKeeper interface {
+	AddPending(p PendingTab) error
+	// Pending is every open not yet claimed and not expired, oldest first.
+	Pending() []PendingTab
+	// ClaimPending takes one off the list; true for exactly one caller.
+	ClaimPending(sessionID string) bool
+}
+
+// openTabLater records a pending open for a session just started and tells
+// the windows on this computer; false when this daemon keeps none.
+func (s *Server) openTabLater(id, name, cwd string) bool {
+	if s.d.PendingTabs == nil {
+		return false
+	}
+	p := PendingTab{SessionID: id, At: s.d.Now().UnixMilli(), Name: name, Cwd: cwd}
+	if err := s.d.PendingTabs.AddPending(p); err != nil {
+		s.d.Log.Warn("could not keep a tab to open", "component", "api", "session", id, "err", err)
+		return false
+	}
+	if s.d.Bus != nil {
+		s.d.Bus.Publish(bus.Frame{Type: bus.FrameTabOpen, Data: p, LocalOnly: true})
+	}
+	return true
+}
+
+// PendingTabsAnswer is GET /v1/tabs/pending.
+type PendingTabsAnswer struct {
+	Pending []PendingTab `json:"pending"`
+}
+
+// handlePendingTabs is GET /v1/tabs/pending: the sessions waiting to be
+// opened as a tab, oldest first. One that ended meanwhile is dropped from
+// the list and left out: Recently closed is where an ended session is found.
+func (s *Server) handlePendingTabs(w http.ResponseWriter, r *http.Request) {
+	if s.d.PendingTabs == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("open tabs are not kept by this daemon"))
+		return
+	}
+	out := PendingTabsAnswer{Pending: []PendingTab{}}
+	for _, p := range s.d.PendingTabs.Pending() {
+		if s.pendingTabEnded(r, p.SessionID) {
+			s.d.PendingTabs.ClaimPending(p.SessionID)
+			continue
+		}
+		out.Pending = append(out.Pending, p)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// pendingTabEnded reports whether a pending open's session is over: the
+// store says it ended, or its process is gone.
+func (s *Server) pendingTabEnded(r *http.Request, id string) bool {
+	if sess, err := store.GetSession(r.Context(), s.d.Store.DB(), id); err == nil && sess.Status == store.StatusEnded {
+		return true
+	}
+	return s.d.Agents != nil && !s.d.Agents.Holds(id)
+}
+
+// handleClaimPendingTab is POST /v1/tabs/pending/{id}/claim: a window takes
+// a pending open before opening the tab. {claimed: true} for exactly one
+// window; every other, and one asking for an expired or unknown open, gets
+// false and opens nothing.
+func (s *Server) handleClaimPendingTab(w http.ResponseWriter, r *http.Request) {
+	if s.d.PendingTabs == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("open tabs are not kept by this daemon"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"claimed": s.d.PendingTabs.ClaimPending(r.PathValue("id"))})
 }
 
 // handleGetTabs is GET /v1/tabs: the list the phone mirrors. Only the

@@ -178,6 +178,10 @@ type Deps struct {
 	// order: the window on screen whose tabs changed last; ok is false when
 	// no viewer's report counts. nil ⇒ 501.
 	LatestTabs func() (sessions []string, at int64, ok bool)
+	// PendingTabs keeps the sessions POST /v1/agents was asked to open as a
+	// tab (open_tab) until a window claims one (tabs.go). nil ⇒ open_tab is
+	// ignored and the pending routes answer 501.
+	PendingTabs PendingTabKeeper
 	// WindowStop returns the plan-window stop's state for GET
 	// /v1/window-stop: the share, whether a licence is active, the figures it
 	// acts on and how fresh they are, and the sessions it has paused. nil ⇒ 501.
@@ -1040,6 +1044,8 @@ func New(d Deps) *Server {
 	m.HandleFunc("PUT /v1/settings", s.handlePutSettings)
 	m.HandleFunc("PUT /v1/tabs", s.handlePutTabs)
 	m.HandleFunc("GET /v1/tabs", s.handleGetTabs)
+	m.HandleFunc("GET /v1/tabs/pending", s.handlePendingTabs)
+	m.HandleFunc("POST /v1/tabs/pending/{id}/claim", s.handleClaimPendingTab)
 	m.HandleFunc("POST /v1/report/test", s.handleTestReport)
 	m.HandleFunc("POST /v1/alerts/test", s.handleTestAlert)
 	m.HandleFunc("POST /v1/morning/test", s.handleTestMorning)
@@ -3778,6 +3784,18 @@ func (s *Server) handleSpawn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Open the session as a tab in the computer's app, in the background
+	// (§ Open tabs): a boolean or absent, and never handed to the agent.
+	openTab := false
+	if v, ok := req["open_tab"]; ok {
+		b, isBool := v.(bool)
+		if !isBool {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "open_tab is true or false"})
+			return
+		}
+		openTab = b
+		delete(req, "open_tab")
+	}
 	// A resume the detail screen would refuse is refused here too, with the
 	// same reason: otherwise a stale button opens a terminal that prints "No
 	// conversation found" and dies. An id the store has never seen is let
@@ -3828,7 +3846,7 @@ func (s *Server) handleSpawn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n > 1 {
-		s.spawnAttempts(w, r, req, n)
+		s.spawnAttempts(w, r, req, n, openTab)
 		return
 	}
 	delete(req, "attempts")
@@ -3843,11 +3861,15 @@ func (s *Server) handleSpawn(w http.ResponseWriter, r *http.Request) {
 		// machine should be traceable to the device that did.
 		s.d.Log.Info("session started from a paired device", "component", "api", "session", id, "device", dev.ID, "device_name", dev.Name)
 	}
-	out := map[string]string{"session_id": id, "cwd": cwd}
-	if n, _ := req["name"].(string); n != "" {
+	out := map[string]any{"session_id": id, "cwd": cwd}
+	name, _ := req["name"].(string)
+	if name != "" {
 		// Echoed, so a caller can tell this daemon set it: an older one
 		// ignores the field, and the caller renames instead.
-		out["name"] = n
+		out["name"] = name
+	}
+	if openTab && s.openTabLater(id, name, cwd) {
+		out["open_tab"] = true
 	}
 	writeJSON(w, http.StatusOK, out)
 }
