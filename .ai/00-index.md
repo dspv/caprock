@@ -32,6 +32,7 @@ Caprock is a local, open-source **mission control for Claude Code**: a single st
 | [26-server.md](26-server.md)                       | A server in one click on the user's own provider: build plan         | Working on New server, the setup script, provider APIs |
 | [27-talks.md](27-talks.md)                         | Talks: two people's agents talk; person link, guard, phases          | Working on Talks, person links, team rooms             |
 | [28-other-apps.md](28-other-apps.md)               | Sessions from other apps: where each tool keeps data, attribution    | Orca, the Claude/Codex apps, T3 Code, Conductor, cmux  |
+| [29-milestone-2026-12.md](29-milestone-2026-12.md) | Where Caprock stands at 0.222.0: measured numbers, features, open    | Looking back over what shipped since v0.1.0            |
 
 These files absorbed the hand-off specification (`CaprockV2-SPEC.md`, deleted after the loss audit recorded in [docs/migration-audit.md](../docs/migration-audit.md)). The spec is not a separate source of truth — **these files are**. (Numbering is non-contiguous by design — 11 was never used; nothing is missing.)
 
