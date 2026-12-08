@@ -162,6 +162,27 @@ async function body(app: App, page: Page): Promise<void> {
   expect(m!.x).toBeGreaterThanOrEqual(side!.x)
   expect(m!.x + m!.width).toBeLessThanOrEqual(side!.x + side!.width + 0.5)
   await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Picked from the header, the question sits under the name row and the
+  // hero keeps its one column: a col-span-2 there made the grid a second,
+  // implicit column and squeezed the name, the folder and the figures into
+  // half the panel (owner, 2026-12-08). Asked here, before the inspector
+  // scrolls (a scroll closes the menu); taken back with Escape, so the
+  // keyboard checks below still see a keyboard user.
+  const heroBox = await inspector.locator('.cockpit-hero').boundingBox()
+  await acct.click()
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitemradio', { name: /Zen/ }).click()
+  const headAsk = inspector.locator('.cockpit-hero > [data-move-confirm]')
+  await expect(headAsk).toBeVisible()
+  const [headW, askW, heroW] = await Promise.all([head.boundingBox(), headAsk.boundingBox(), inspector.locator('.cockpit-hero').boundingBox()])
+  expect(Math.round(heroW!.width)).toBe(Math.round(heroBox!.width))
+  expect(Math.round(headW!.width)).toBe(Math.round(heroW!.width))
+  expect(Math.round(askW!.width)).toBe(Math.round(heroW!.width))
+  await expect(headAsk.getByRole('button', { name: 'Confirm' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(headAsk).toHaveCount(0)
 
   // Plan limits (owner, 2026-12-02, mockup B+C): the session's own, big,
   // with its plan button; Zen and Codex as tiles, Zen a move.
@@ -217,20 +238,4 @@ async function body(app: App, page: Page): Promise<void> {
   await expect(ask.getByRole('button', { name: 'Moving…' })).toBeDisabled()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
-
-  // Picked from the header, the question sits under the name row and the
-  // hero keeps its one column: a col-span-2 there made the grid a second,
-  // implicit column and squeezed the name, the folder and the figures into
-  // half the panel (owner, 2026-12-08).
-  const heroBox = await inspector.locator('.cockpit-hero').boundingBox()
-  await acct.click()
-  await menu.getByRole('menuitemradio', { name: /Zen/ }).click()
-  const headAsk = inspector.locator('.cockpit-hero > [data-move-confirm]')
-  await expect(headAsk).toBeVisible()
-  const [headW, askW, heroW] = await Promise.all([head.boundingBox(), headAsk.boundingBox(), inspector.locator('.cockpit-hero').boundingBox()])
-  expect(Math.round(heroW!.width)).toBe(Math.round(heroBox!.width))
-  expect(Math.round(headW!.width)).toBe(Math.round(heroW!.width))
-  expect(Math.round(askW!.width)).toBe(Math.round(heroW!.width))
-  await headAsk.getByRole('button', { name: 'Cancel' }).click()
-  await expect(headAsk).toHaveCount(0)
 }
