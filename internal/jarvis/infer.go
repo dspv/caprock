@@ -38,8 +38,8 @@ const (
 
 // Russian letters the inference reads, as escapes (no Cyrillic in the repo).
 const (
-	ruI      = "\u044f"  // the first-person pronoun
-	ruL      = "\u043b"  // the masculine past-tense ending
+	ruI      = "\u044f"       // the first-person pronoun
+	ruL      = "\u043b"       // the masculine past-tense ending
 	ruLa     = "\u043b\u0430" // the feminine past-tense ending
 	ruLsya   = "\u043b\u0441\u044f"
 	ruLas    = "\u043b\u0430\u0441\u044c"
@@ -59,12 +59,12 @@ const (
 // says of themselves: ready, sure, glad, obliged, tired, busy, agreed. The
 // feminine adds the ending a.
 var shortAdjectives = map[string]bool{
-	"\u0433\u043e\u0442\u043e\u0432":    true,
-	"\u0443\u0432\u0435\u0440\u0435\u043d":   true,
-	"\u0440\u0430\u0434":      true,
-	"\u0434\u043e\u043b\u0436\u0435\u043d":   true,
-	"\u0443\u0441\u0442\u0430\u043b":    true,
-	"\u0437\u0430\u043d\u044f\u0442":    true,
+	"\u0433\u043e\u0442\u043e\u0432":                   true,
+	"\u0443\u0432\u0435\u0440\u0435\u043d":             true,
+	"\u0440\u0430\u0434":                               true,
+	"\u0434\u043e\u043b\u0436\u0435\u043d":             true,
+	"\u0443\u0441\u0442\u0430\u043b":                   true,
+	"\u0437\u0430\u043d\u044f\u0442":                   true,
 	"\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d": true,
 }
 
