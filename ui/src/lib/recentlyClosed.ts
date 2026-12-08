@@ -21,9 +21,25 @@
  * tab became a shell, and the owner could not find the session anywhere
  * (2026-11-20, translated). Its row says *ended unexpectedly*, its project
  * and the time; reopening it resumes it the same way.
+ *
+ * Every other way a conversation leaves the sidebar puts it on the list too
+ * (owner, 2026-12-08, translated: "I closed the session somehow wrongly and
+ * now it is not in Recently closed"): a row with no tab hidden from its × or
+ * menu (`hiddenEntry`), and a session that ends while the sidebar lists it as
+ * running — /exit, ■ or *Stop the session…*, *End* on a Home row with no
+ * tab, Caprock ending it for sitting idle, another terminal closing it —
+ * noticed by comparing one poll with the next (`useRecentlyEnded`, over
+ * `runningAgents` and `endedSince`). Those never displace what a tab's close wrote
+ * (`recordMissing`). Background sessions — scouts, helpers (lib/sidebar.ts
+ * `isBackgroundSession`) — are left out of that unless this window asked
+ * them to end (`markEnding`), so they do not push the user's own off the
+ * list.
  */
+import { useEffect, useRef } from 'react'
 import type { SessionSummary } from './api'
 import { leaves, type Tab } from './tabs'
+import { isQuickChat } from './quickchat'
+import { isBackgroundSession, OTHER_FOLDERS_ID, type ProjectNode } from './sidebar'
 
 export const RECENTLY_CLOSED_KEY = 'caprock.app.recently-closed'
 /** Said on window when the list changes, so the sidebar reads it again. */
@@ -106,6 +122,141 @@ export function withClosed(list: readonly ClosedTab[], entries: readonly ClosedT
 export function recordClosed(entries: readonly ClosedTab[]): void {
   if (entries.length === 0) return
   save(withClosed(loadRecentlyClosed(), entries))
+}
+
+/**
+ * `entries` added to `list` only where the list does not carry that session
+ * yet: a session that ended after its tab closed keeps the entry the close
+ * wrote (its title and its place in the strip). Pure.
+ */
+export function withMissing(list: readonly ClosedTab[], entries: readonly ClosedTab[]): ClosedTab[] {
+  const have = new Set(list.map((e) => e.sessionId))
+  const fresh = entries.filter((e) => !have.has(e.sessionId))
+  return fresh.length === 0 ? [...list] : withClosed(list, fresh)
+}
+
+/** Adds the sessions the list does not carry yet (`withMissing`). */
+export function recordMissing(entries: readonly ClosedTab[]): void {
+  if (entries.length === 0) return
+  const list = loadRecentlyClosed()
+  const next = withMissing(list, entries)
+  if (next.length !== list.length || next.some((e, i) => e !== list[i])) save(next)
+}
+
+/**
+ * What hiding a row with no tab puts on the list: hidden from its × or menu,
+ * it is gone from the sidebar as a closed tab is, and the user looks for it
+ * here. Only an agent conversation: never a shell, and never a quick chat
+ * (`skip`), which lives on the Chats screen.
+ */
+export function hiddenEntry(projects: readonly ProjectNode[], sessionId: string, skip: (s: SessionSummary) => boolean = isQuickChat, now = Date.now()): ClosedTab | undefined {
+  for (const n of projects) {
+    for (const w of n.worktrees) {
+      const x = w.sessions.find((y) => y.session.session_id === sessionId)
+      if (!x) continue
+      if (x.isShell || x.open || x.session.chat || skip(x.session)) return undefined
+      return { sessionId, title: x.title || 'session', projectId: n.project.id, ...(x.session.cwd ? { cwd: x.session.cwd } : {}), closedAt: now, ...(n.project.name ? { project: n.project.name } : {}) }
+    }
+  }
+  return undefined
+}
+
+/** An agent conversation the sidebar lists as running, as one poll saw it (`runningAgents`). */
+export interface RunningAgent {
+  title: string
+  projectId: string
+  project?: string
+  cwd?: string
+  /** A scout or helper (lib/sidebar.ts isBackgroundSession): listed only once this window asked it to end. */
+  background: boolean
+}
+
+/**
+ * The agent conversations the sidebar lists as running now, by session id:
+ * no shell, no quick chat or chat (`skip`), nothing ended. The next poll
+ * reads it against the sessions (`endedSince`).
+ */
+export function runningAgents(projects: readonly ProjectNode[], skip: (s: SessionSummary) => boolean = isQuickChat, now = Date.now()): Map<string, RunningAgent> {
+  const out = new Map<string, RunningAgent>()
+  for (const n of projects) {
+    for (const w of n.worktrees) {
+      for (const x of w.sessions) {
+        const s = x.session
+        if (x.isShell || s.status === 'ended' || s.chat || skip(s)) continue
+        out.set(s.session_id, {
+          title: x.title || 'session',
+          projectId: n.project.id,
+          ...(n.project.name && n.project.id !== OTHER_FOLDERS_ID ? { project: n.project.name } : {}),
+          ...(s.cwd ? { cwd: s.cwd } : {}),
+          background: isBackgroundSession(s, { now, hasPermission: !!x.asks, inProject: n.project.id !== OTHER_FOLDERS_ID }),
+        })
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * The sessions `before` listed as running that have ended now, as entries
+ * for the list, at the time they ended (Caprock's idle end says when) or
+ * `now`. A background one only when this window asked it to end (`asked`).
+ * One stopped at its limit and continued elsewhere (ADR-090) is left out:
+ * the conversation goes on under the new session.
+ */
+export function endedSince(
+  before: ReadonlyMap<string, RunningAgent>,
+  sessions: ReadonlyMap<string, SessionSummary>,
+  asked: ReadonlySet<string> = new Set(),
+  now = Date.now(),
+): ClosedTab[] {
+  const out: ClosedTab[] = []
+  for (const [id, r] of before) {
+    const s = sessions.get(id)
+    if (!s || s.status !== 'ended' || s.limit_hit) continue
+    if (r.background && !asked.has(id)) continue
+    out.push({
+      sessionId: id,
+      title: r.title,
+      projectId: r.projectId,
+      ...(s.cwd || r.cwd ? { cwd: s.cwd || r.cwd } : {}),
+      closedAt: s.idle_ended_at || now,
+      ...(r.project ? { project: r.project } : {}),
+    })
+  }
+  return out
+}
+
+/** The sessions this window asked to end (`markEnding`), read by `endedSince`; in memory only. */
+const endingAsked = new Set<string>()
+const ENDING_ASKED_MAX = 200
+
+/** Says this window asked a session to end (■, Stop…, End, a closing tab): it goes on the list once it has, background or not. */
+export function markEnding(sessionId: string): void {
+  endingAsked.delete(sessionId)
+  endingAsked.add(sessionId)
+  if (endingAsked.size > ENDING_ASKED_MAX) endingAsked.delete(endingAsked.values().next().value as string)
+}
+
+/** The sessions asked to end so far (`markEnding`). */
+export function endingMarked(): ReadonlySet<string> {
+  return endingAsked
+}
+
+/**
+ * Puts on the list every agent conversation the sidebar listed as running
+ * that has ended since the last poll (`runningAgents`, `endedSince`), without
+ * displacing what a tab's close wrote (`recordMissing`). Nothing until the
+ * session list has answered (`ready`); the first list only takes note, so
+ * what ended before the window opened stays History's.
+ */
+export function useRecentlyEnded(projects: readonly ProjectNode[], sessions: ReadonlyMap<string, SessionSummary>, ready: boolean): void {
+  const before = useRef<Map<string, RunningAgent> | null>(null)
+  useEffect(() => {
+    if (!ready) return
+    const prev = before.current
+    before.current = runningAgents(projects)
+    if (prev) recordMissing(endedSince(prev, sessions, endingMarked()))
+  }, [projects, sessions, ready])
 }
 
 /** Drops a session from the list: it was reopened. */

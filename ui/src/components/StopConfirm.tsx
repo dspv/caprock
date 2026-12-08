@@ -7,6 +7,7 @@
  */
 import { useState } from 'react'
 import { api, errText } from '@/lib/api'
+import { markEnding } from '@/lib/recentlyClosed'
 
 export type StopWhat = 'session' | 'shell'
 
@@ -22,6 +23,8 @@ export function StopConfirm({ sessionId, what, onDone }: { sessionId: string; wh
     setBusy(true)
     setError('')
     try {
+      // A session stopped from here goes on Recently closed once it has ended (lib/recentlyClosed.ts).
+      if (what === 'session') markEnding(sessionId)
       await api.signal(sessionId, 'kill')
       setBusy(false)
       onDone()

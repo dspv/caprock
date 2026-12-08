@@ -1,9 +1,13 @@
+import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from './api'
 import type { Tab } from './tabs'
+import { buildSidebar } from './sidebar'
+import type { Project } from './projects'
 import {
-  RECENTLY_CLOSED_EVENT, RECENTLY_CLOSED_KEY, RECENTLY_CLOSED_MAX, closedAgo, closedEntries, forgetClosed,
-  loadRecentlyClosed, parseRecentlyClosed, recordClosed, reopenPlan, shownClosed, withClosed, type ClosedTab,
+  RECENTLY_CLOSED_EVENT, RECENTLY_CLOSED_KEY, RECENTLY_CLOSED_MAX, closedAgo, closedEntries, endedSince, forgetClosed,
+  hiddenEntry, loadRecentlyClosed, markEnding, parseRecentlyClosed, recordClosed, recordMissing, reopenPlan,
+  runningAgents, shownClosed, useRecentlyEnded, withClosed, withMissing, type ClosedTab,
 } from './recentlyClosed'
 
 const NOW = Date.UTC(2026, 9, 20, 12, 0)
@@ -133,4 +137,87 @@ it('says its age quietly', () => {
   expect(closedAgo(NOW - 2 * 60_000, NOW)).toBe('2 min')
   expect(closedAgo(NOW - 61 * 60_000, NOW)).toBe('1 h')
   expect(closedAgo(NOW - 3 * 24 * 3600_000, NOW)).toBe('3 d')
+})
+
+// Owner, 2026-12-08 (translated): "I closed the session somehow wrongly and
+// now it is not in Recently closed. I want Recently closed to have the
+// closed sessions there." Every route a conversation leaves by.
+describe('a conversation that leaves the sidebar without a tab closing', () => {
+  const T = Date.now()
+  const proj = (id: string): Project => ({ id, root: `/w/${id}`, name: id, kind: 'folder', last_activity: T, pinned: true })
+  const live = (p: Partial<SessionSummary>) => ({
+    session_id: 's', cwd: '/w/alpha', project: 'alpha', model: '', started_at: T - 60_000, last_event_at: T, status: 'active',
+    git_branch: '', owned: true, title: 'Work', activity: { phrase: '', at: '', health: 'working' }, ...p,
+  }) as SessionSummary
+  const model = (sessions: SessionSummary[], open: string[] = []) =>
+    buildSidebar({ projects: [proj('alpha')], sessions, permissions: new Set(), costs: new Map(), openSessions: new Set(open), now: T })
+  const byId = (list: SessionSummary[]) => new Map(list.map((s) => [s.session_id, s]))
+  const QUICK_CHAT = '/data/chats/2026-12-08-101500'
+
+  it('lists the running agents only: no shell, no quick chat, no chat, nothing ended', () => {
+    const list = [
+      live({ session_id: 'a1', title: 'Fix the login' }),
+      live({ session_id: 'sh', kind: 'shell' }),
+      live({ session_id: 'qc', cwd: QUICK_CHAT }),
+      live({ session_id: 'ch', chat: true }),
+      live({ session_id: 'e1', status: 'ended' }),
+    ]
+    const r = runningAgents(model(list, ['e1']).projects, undefined, T)
+    expect([...r.keys()]).toEqual(['a1'])
+    expect(r.get('a1')).toMatchObject({ title: 'Fix the login', projectId: 'alpha', project: 'alpha', cwd: '/w/alpha', background: false })
+  })
+
+  it('puts one that ended since on the list (/exit, ■, End, another terminal), at the time Caprock ended it for idling, else now', () => {
+    const before = runningAgents(model([live({ session_id: 'a1' }), live({ session_id: 'a2', title: 'Idle one' }), live({ session_id: 'a3' })]).projects, undefined, T)
+    const after = byId([
+      live({ session_id: 'a1', status: 'ended' }),
+      live({ session_id: 'a2', status: 'ended', idle_ended_at: T - 5 }),
+      live({ session_id: 'a3' }),
+    ])
+    expect(endedSince(before, after, new Set(), T)).toEqual([
+      { sessionId: 'a1', title: 'Work', projectId: 'alpha', cwd: '/w/alpha', closedAt: T, project: 'alpha' },
+      { sessionId: 'a2', title: 'Idle one', projectId: 'alpha', cwd: '/w/alpha', closedAt: T - 5, project: 'alpha' },
+    ])
+  })
+
+  it('leaves out a background one unless this window asked it to end, and one continued elsewhere at its limit', () => {
+    // Untitled, started long ago: a helper (lib/sidebar.ts isBackgroundSession).
+    const helper = live({ session_id: 'bg', title: undefined, started_at: T - 2 * 86_400_000 })
+    const before = runningAgents(model([helper, live({ session_id: 'lim' })]).projects, undefined, T)
+    expect(before.get('bg')!.background).toBe(true)
+    const after = byId([{ ...helper, status: 'ended' }, live({ session_id: 'lim', status: 'ended', limit_hit: { at: T } })])
+    expect(endedSince(before, after, new Set(), T)).toEqual([])
+    expect(endedSince(before, after, new Set(['bg']), T).map((e) => e.sessionId)).toEqual(['bg'])
+  })
+
+  it('never displaces what a tab close wrote, and adds the rest by when they ended', () => {
+    const tab = { ...entry('a1', NOW + 10), title: 'Tab name', at: 2 }
+    expect(withMissing([tab], [entry('a1', NOW + 50), entry('a2', NOW + 20)])).toEqual([entry('a2', NOW + 20), tab])
+    recordClosed([tab])
+    recordMissing([entry('a1', NOW + 50)])
+    expect(loadRecentlyClosed()).toEqual([tab])
+  })
+
+  it('takes a row hidden by hand with no tab, not one with a tab, a shell or a quick chat', () => {
+    const list = [live({ session_id: 'a1', title: 'Fix the login' }), live({ session_id: 't1' }), live({ session_id: 'sh', kind: 'shell' }), live({ session_id: 'qc', cwd: QUICK_CHAT })]
+    const m = model(list, ['t1'])
+    expect(hiddenEntry(m.projects, 'a1', undefined, T)).toEqual({ sessionId: 'a1', title: 'Fix the login', projectId: 'alpha', cwd: '/w/alpha', closedAt: T, project: 'alpha' })
+    expect(hiddenEntry(m.projects, 't1', undefined, T)).toBeUndefined()
+    expect(hiddenEntry(m.projects, 'sh', undefined, T)).toBeUndefined()
+    expect(hiddenEntry(m.projects, 'qc', undefined, T)).toBeUndefined()
+    expect(hiddenEntry(m.projects, 'nope', undefined, T)).toBeUndefined()
+  })
+
+  it('records from one poll to the next, never from the first, and a background one ended from here', () => {
+    const helper = live({ session_id: 'bg', title: undefined, started_at: T - 2 * 86_400_000 })
+    const first = [live({ session_id: 'a1' }), live({ session_id: 'old', status: 'ended' }), helper]
+    const { rerender } = renderHook(({ list, ready }) => useRecentlyEnded(model(list).projects, byId(list), ready), { initialProps: { list: first, ready: false } })
+    rerender({ list: first, ready: true })
+    // The first list only takes note: what ended before the window opened is History's.
+    expect(loadRecentlyClosed()).toEqual([])
+    markEnding('bg')
+    const second = [live({ session_id: 'a1', status: 'ended' }), live({ session_id: 'old', status: 'ended' }), { ...helper, status: 'ended' as const }]
+    rerender({ list: second, ready: true })
+    expect(loadRecentlyClosed().map((e) => e.sessionId).sort()).toEqual(['a1', 'bg'])
+  })
 })

@@ -116,7 +116,10 @@ describe('the sidebar', () => {
     expect(listed()).toEqual(['alpha', 'beta', 'stale'])
   })
 
-  it('above eight projects, keeps the ones not in play behind one More…, which opens them as a list', () => {
+  // Owner, 2026-12-08 (translated): "More… under Running, no tab — just a
+  // heap of folders there, I don't want that". More… is what was hidden by
+  // hand; the projects not in play are reached from ⌘K and New agent.
+  it('above eight projects, leaves the ones not in play out of the list and out of More…', () => {
     const many = buildSidebar({
       projects: [proj('alpha', 1, true), proj('beta', 2, true), ...['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].map((id) => proj(id, 30))],
       sessions: [],
@@ -124,18 +127,19 @@ describe('the sidebar', () => {
       costs: new Map(),
       openSessions: new Set(),
     })
-    const { props } = renderSidebar({ model: many })
+    renderSidebar({ model: many })
     expect(listed()).toEqual(['alpha', 'beta'])
     expect(screen.queryByRole('button', { name: /More projects/ })).toBeNull()
+    // Nothing hidden: no More… line at all.
+    expect(document.querySelector('[data-sidebar-more]')).toBeNull()
+    // One hidden by hand: More… lists it alone, not the seven others.
+    fireEvent.click(screen.getByRole('button', { name: 'Close project beta' }))
     const more = document.querySelector('[data-sidebar-more]') as HTMLElement
     expect(more.textContent).toBe('More…')
-    expect(more.getAttribute('title')).toBe('7 more projects')
+    expect(more.getAttribute('title')).toBe('1 hidden')
     fireEvent.click(more)
-    const menu = screen.getByRole('menu', { name: 'More projects and hidden rows' })
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].map((id) => `${id}open`))
-    fireEvent.click(within(menu).getByRole('menuitem', { name: /^p3/ }))
-    expect(props.onSelectProject).toHaveBeenCalledWith('p3')
-    expect(screen.queryByRole('menu')).toBeNull()
+    const menu = screen.getByRole('menu', { name: 'Hidden projects and rows' })
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['betashow'])
   })
 
   it('lists, after the current project\'s tabs, what of it still runs with no tab, muted; a click opens it', () => {

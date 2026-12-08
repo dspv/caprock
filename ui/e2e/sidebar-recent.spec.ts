@@ -49,6 +49,30 @@ test('a closed tab is listed under Recently closed and comes back on a click and
   await expect(page.locator('[data-theme-menu]')).toHaveCount(0)
 })
 
+// Owner, 2026-12-08 (translated): "I closed the session somehow wrongly and
+// now it is not in Recently closed". One with no tab that ends — here
+// stopped from outside the page, as another terminal or a phone does — is
+// listed there too, not only a closed tab.
+test('a session with no tab that ends is listed under Recently closed', async ({ app }) => {
+  const cwd = app.session('beta').cwd
+  const r = await fetch(`${app.stand.daemonURL}/v1/agents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cwd }) })
+  const { session_id: id } = await r.json() as { session_id: string }
+  expect(r.ok && id, `spawn in ${cwd}`).toBeTruthy()
+  const name = 'e2e epsilon'
+  try {
+    await fetch(`${app.stand.daemonURL}/v1/sessions/${id}/name`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+    await app.open()
+    await expect(app.sidebar.locator(`[data-live-row="${id}"]`)).toBeVisible({ timeout: 15_000 })
+    await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
+    const closed = app.sidebar.getByRole('region', { name: 'Recently closed' })
+    await expect(closed).toHaveCount(1, { timeout: 15_000 })
+    if ((await closed.locator('[data-closed-toggle]').getAttribute('aria-expanded')) !== 'true') await closed.locator('[data-closed-toggle]').click()
+    await expect(closed.locator(`[data-closed-row="${id}"]`)).toContainText(name)
+  } finally {
+    await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
+  }
+})
+
 test('a helper started in a temp folder folds under Background, opened on a click and remembered', async ({ app, page }) => {
   // A session another tool started in a temp folder no project holds, the
   // way an ops run is: untitled, outside every listed project.

@@ -98,14 +98,14 @@ describe('the sessions under a project', () => {
     setup(mix(), [])
     expect(rows()).toEqual(['w1', 'wt', 'b1'])
     fireEvent.click(document.querySelector('[data-sidebar-more]')!)
-    const menu = screen.getByRole('menu', { name: 'More projects and hidden rows' })
+    const menu = screen.getByRole('menu', { name: 'Hidden projects and rows' })
     expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Idle one · alphashow'])
     fireEvent.click(within(menu).getByRole('menuitem'))
     expect(rows()).toEqual(['w1', 'wt', 'i1', 'b1'])
     expect(document.querySelector('[data-sidebar-more]')).toBeNull()
   })
 
-  it('puts other projects and hidden projects and rows in one More… list: open one, or show one again', () => {
+  it('puts hidden projects and rows in one More… list: show one again', () => {
     localStorage.setItem(HIDDEN_KEY, JSON.stringify({ beta: Date.now() }))
     localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify({ wt: Date.now() }))
     setup(mix(), [])

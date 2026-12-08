@@ -58,14 +58,21 @@
  * or ⌥⇧↑ ⌥⇧↓) and then when each session started (lib/rowOrder.ts).
  *
  * The list stays short: projects in play (running, waiting, a tab open,
- * pinned, current) are listed; the rest, the projects hidden by hand and
- * the session rows hidden by hand wait behind one quiet More… at the end of
- * the list, which opens them as one list (owner, 2026-10-13, translated:
- * "'More projects' and 'Hidden' I'd hide in one button like 'More…', and
- * it opens a list right away"): a project there opens on a click, a hidden
- * one or a hidden session comes back. Hidden wins over running; the project
- * in front stays listed even while hidden, and one comes back by itself
- * when it needs you again (lib/sidebar.ts projectHidden).
+ * pinned, current) are listed. The projects hidden by hand and the session
+ * rows hidden by hand wait behind one quiet More… at the end of the list,
+ * which opens them as one list (owner, 2026-10-13, translated: "'More
+ * projects' and 'Hidden' I'd hide in one button like 'More…', and it opens a
+ * list right away"): a click brings one back. With nothing hidden there is
+ * no More… line. The projects merely not in play (above eight) were listed
+ * there too until 2026-12-08 (owner, translated: "just a heap of folders
+ * there, I don't want that"); they are reached from ⌘K (every project, and
+ * *New agent in …*) and New agent's Project field. Hidden wins over running;
+ * the project in front stays listed even while hidden, and one comes back by
+ * itself when it needs you again (lib/sidebar.ts projectHidden).
+ *
+ * A session row with no tab hidden from its × or menu goes on Recently
+ * closed too, as a closed tab does; shown again from More…, it leaves it
+ * (lib/recentlyClosed.ts hiddenEntry).
  *
  * Every open tab has a row, in Tree and in Flat (owner, 2026-10-16,
  * translated: "the tabs in the top strip don't match what's on the left"):
@@ -83,7 +90,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { groupProjects, isBackgroundSession, OTHER_FOLDERS_ID, rowHidden, type HiddenProjects, type HiddenSessions, type ProjectNode, type SidebarModel } from '@/lib/sidebar'
 import { leaves, namingLeaf, type Tab } from '@/lib/tabs'
-import { loadRecentlyClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
+import { forgetClosed, hiddenEntry, loadRecentlyClosed, recordClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
 import { RecentlyClosed } from './RecentlyClosed'
 import type { SettingsSection } from '@/lib/router'
 import type { TabLabel } from '@/lib/tablabels'
@@ -94,11 +101,11 @@ import { buildToday } from '@/lib/today'
 import { useNow } from '@/lib/useNow'
 import { FLAT_ORDER, flatRows, keepsProject, leadKey, ProjectRow, SessionList, type SidebarRow } from './ProjectRow'
 import { ProjectMenu, type ProjectMenuAt } from './ProjectMenu'
-import { MenuBox, MenuItem, MenuSeparator, type MenuAt } from './RowMenu'
+import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
 import { ShareDialog, ShareGlyph } from './Share'
 import { createPortal } from 'react-dom'
 import { SidebarFooter } from './SidebarFooter'
-import { CaprockMark, ChatIcon, EyeIcon, ListIcon, FolderIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon, SparkIcon, TerminalIcon } from './AppIcons'
+import { CaprockMark, ChatIcon, EyeIcon, ListIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon, SparkIcon, TerminalIcon } from './AppIcons'
 import { MachineRows } from './MachineRows'
 import { BrainSidebar } from './BrainSidebar'
 import { SubColorContext, useSubColorsOf } from './SubColor'
@@ -276,8 +283,20 @@ export function Sidebar(props: SidebarProps) {
   const [folds, setFolds] = useState<Set<string>>(() => loadIds(FOLDS_KEY))
   const [hiddenSessions, setHiddenSessions] = useState<HiddenSessions>(() => loadHiddenSessions())
   // Hiding a row unlists it here and nowhere else: nothing is signalled, so
-  // it is safe on a session another terminal started (rule 7).
+  // it is safe on a session another terminal started (rule 7). A row with no
+  // tab hidden from its × or menu goes on Recently closed, where a closed
+  // tab goes (owner, 2026-12-08); shown again from More…, it leaves it.
+  const projectsRef = useRef(model.projects)
+  projectsRef.current = model.projects
   const onHideSession = useCallback((sessionId: string, hide: boolean) => {
+    if (hide) {
+      const entry = hiddenEntry(projectsRef.current, sessionId)
+      // Newest first, as it was just put away; a place in the strip from an earlier close is kept.
+      const at = entry && loadRecentlyClosed().find((e) => e.sessionId === sessionId)?.at
+      if (entry) recordClosed([at === undefined ? entry : { ...entry, at }])
+    } else {
+      forgetClosed(sessionId)
+    }
     setHiddenSessions((cur) => {
       const next = new Map(cur)
       if (hide) next.set(sessionId, Date.now())
@@ -310,17 +329,16 @@ export function Sidebar(props: SidebarProps) {
     const front = [...groups.more, ...groups.hidden].find((n) => n.project.id === activeProjectId)
     return front ? [...groups.shown, front] : groups.shown
   }, [groups, activeProjectId])
-  const moreProjects = groups.more.filter((n) => n.project.id !== activeProjectId)
   const hiddenProjects = groups.hidden.filter((n) => n.project.id !== activeProjectId)
   // Session rows hidden by hand that are still live: More… shows them again.
   const hiddenRows = useMemo(() => model.projects.flatMap((n) => n.worktrees.flatMap((w) => w.sessions)
     .filter((x) => !x.isShell && x.session.status !== 'ended' && rowHidden(x, hiddenSessions))
     .map((x) => ({ x, project: n.project.name }))), [model.projects, hiddenSessions])
-  const moreCount = moreProjects.length + hiddenProjects.length + hiddenRows.length
-  const moreTitle = [
-    moreProjects.length ? `${moreProjects.length} more ${moreProjects.length === 1 ? 'project' : 'projects'}` : '',
-    hiddenProjects.length + hiddenRows.length ? `${hiddenProjects.length + hiddenRows.length} hidden` : '',
-  ].filter(Boolean).join(' · ')
+  // More… holds only what was hidden by hand; the projects not in play are
+  // not listed there (owner, 2026-12-08, translated: "just a heap of folders
+  // there, I don't want that") — ⌘K and a new agent's folder picker reach them.
+  const moreCount = hiddenProjects.length + hiddenRows.length
+  const moreTitle = `${moreCount} hidden`
   const [moreAt, setMoreAt] = useState<MenuAt | null>(null)
   // Flat or Tree (lib/sidebarMode.ts; Tree for a viewer from before 2026-10-14): Flat
   // is every listed project's sessions as one list in the tabs' order
@@ -731,8 +749,8 @@ export function Sidebar(props: SidebarProps) {
                 {flat.length === 0 && openRows.length === 0 && !closedSection && <p className="px-2 py-1 text-[12px] text-fg-faint">No agent sessions running.</p>}
               </>
             )}
-            {/* One quiet line for the rest: other projects, and what was
-              * hidden by hand (owner, 2026-10-13). */}
+            {/* One quiet line for what was hidden by hand (owner,
+              * 2026-10-13); none hidden, no line (2026-12-08). */}
             {moreCount > 0 && (
               <button
                 type="button"
@@ -795,11 +813,7 @@ export function Sidebar(props: SidebarProps) {
       )}
       {sharing && createPortal(<ShareDialog onClose={() => setSharing(false)} />, document.body)}
       {moreAt && (
-        <MenuBox at={moreAt} label="More projects and hidden rows" width={260} onClose={() => setMoreAt(null)}>
-          {moreProjects.map((n) => (
-            <MenuItem key={n.project.id} icon={<FolderIcon size={14} />} label={n.project.name} hint="open" onClick={() => { setMoreAt(null); props.onSelectProject(n.project.id) }} />
-          ))}
-          {moreProjects.length > 0 && hiddenProjects.length + hiddenRows.length > 0 && <MenuSeparator />}
+        <MenuBox at={moreAt} label="Hidden projects and rows" width={260} onClose={() => setMoreAt(null)}>
           {hiddenProjects.map((n) => (
             <MenuItem key={n.project.id} icon={<EyeIcon size={14} />} label={n.project.name} hint="show" onClick={() => { setMoreAt(null); onHide(n.project.id, false) }} />
           ))}
