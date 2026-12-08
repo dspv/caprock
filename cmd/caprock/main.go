@@ -57,6 +57,11 @@ func main() {
 		if errors.As(err, &ec) {
 			os.Exit(ec.code)
 		}
+		var ce codedError
+		if errors.As(err, &ce) {
+			fmt.Fprintln(os.Stderr, "error:", ce.msg)
+			os.Exit(ce.code)
+		}
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
@@ -80,7 +85,7 @@ func newRoot() *cobra.Command {
 		SilenceErrors: true,
 		Version:       version.Version,
 	}
-	root.AddCommand(upCmd(), downCmd(), statusCmd(), reportCmd(), exportCmd(), sessionsCmd(), tasksCmd(), taskCmd(), hooksCmd(), hookCmd(), statuslineCmd(), licenseCmd(), serviceCmd(), versionCmd(), ptyHostCmd(), worktreeSetupCmd(), doctorCmd(), remoteCmd(), pairCmd(), setupCmd(), machinesCmd(), joinCmd(), moduleCmd(), mcpCmd(), urlCmd(), teamCmd())
+	root.AddCommand(upCmd(), downCmd(), statusCmd(), reportCmd(), exportCmd(), sessionsCmd(), newCmd(), tasksCmd(), taskCmd(), hooksCmd(), hookCmd(), statuslineCmd(), licenseCmd(), serviceCmd(), versionCmd(), ptyHostCmd(), worktreeSetupCmd(), doctorCmd(), remoteCmd(), pairCmd(), setupCmd(), machinesCmd(), joinCmd(), moduleCmd(), mcpCmd(), urlCmd(), teamCmd())
 	return root
 }
 

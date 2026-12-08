@@ -33,6 +33,9 @@ function checkAASA(path, where) {
   if (!d.some((x) => (x.appIDs ?? []).includes(appID))) fail(`${where}: no details entry for ${appID}`)
   const pair = d.flatMap((x) => x.components ?? []).filter((c) => c['/'] === '/' && c['#'] === '/pair*' && !c.exclude)
   if (pair.length !== 1) fail(`${where}: expected one component matching "/" with "#": "/pair*"`)
+  // A session link from `caprock new` (#/session/<id>?machine=…) opens the app too.
+  const sess = d.flatMap((x) => x.components ?? []).filter((c) => c['/'] === '/' && c['#'] === '/session/*' && !c.exclude)
+  if (sess.length !== 1) fail(`${where}: expected one component matching "/" with "#": "/session/*"`)
 }
 
 checkAASA('../../ui/public-remote/.well-known/apple-app-site-association', 'ui/public-remote')
@@ -42,4 +45,4 @@ if (process.argv.includes('--built')) {
 }
 
 if (bad) process.exit(1)
-console.log(`The pairing link opens ${appID}: entitlement, association file${process.argv.includes('--built') ? ' and the remote build' : ''} agree.`)
+console.log(`The pairing and session links open ${appID}: entitlement, association file${process.argv.includes('--built') ? ' and the remote build' : ''} agree.`)

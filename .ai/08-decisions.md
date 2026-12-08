@@ -11992,3 +11992,48 @@ price on OpenRouter.
 **Revisit if** Codex gains a way to list a custom provider's models, OpenCode
 2 is found to read the provider block differently (not yet run), or the
 owner turns on billed figures (OQ-38).
+
+## ADR-126 — `caprock new` starts a named session and prints a link that opens it on the phone
+
+**Date:** 2026-12-08 · **Status:** accepted (the owner asked for it on
+2026-12-08, translated: "a program on my Mac starts a Claude Code session in
+a given folder with a given name and first prompt, and gives me a link;
+tapped on my phone, it opens that session in Caprock where I can answer
+it"). Contract: [03-contracts.md § `caprock new`](03-contracts.md) (`name`
+on `POST /v1/agents`, `RemoteState.name`, the link); screens:
+[04-ui.md](04-ui.md) (*A session link opens that session*, the iOS app).
+
+**Context.** `POST /v1/agents` and `PUT /v1/sessions/{id}/name` already did
+the starting and the naming, as two calls a script had to find the port
+for. The phone's page opened `#/session/<id>` only on whichever machine was
+current, and the iOS app took only pairing links.
+
+**The decision.**
+
+- **One command, one call.** `caprock new` sends the name with the start;
+  the daemon writes it in the spawn's transaction and echoes it. A daemon
+  from before the field echoes nothing, and the command renames instead.
+- **The link names the machine, and nothing secret.** `#/session/<id>?
+  machine=<relay host id>&name=<host name>` on the phone's page: the id the
+  phone's list of machines is keyed by, and the name its pairing QR already
+  shows. No key, code or token, so a leaked link opens nothing on a phone
+  that is not paired; that phone is told which computer, and how to pair.
+- **Only while access from anywhere is on** is the link the phone's page.
+  With only the Wi-Fi/Tailscale address it is that address, said to work on
+  that network; with neither there is no phone link, and the output says how
+  to get one. The command never turns access on itself.
+- **The in-app browser is the common miss.** Slack's or Mail's browser has
+  storage of its own and no pairing, so the not-paired screen says that
+  first and offers the link to copy. With the iOS app installed the link is
+  a universal link (`/session/*` in the association file) and opens the
+  app, which selects the machine as the page does.
+- **Standard input only when asked** (`--prompt-file -`): a program that
+  starts the command with an open stdin must not hang it.
+
+**Rules out:** a link that carries a pairing code or token; the command
+switching access from anywhere on; links for another computer's sessions
+(`#/m/<machine>/session/…` stays the computer-to-computer route).
+
+**Revisit if** the phone gains push (a link would no longer be needed to
+reach a waiting session), or the association file must claim more of
+`m.caprock.dev`.

@@ -5,7 +5,7 @@
  * reads it on the reload, stores the machine and sends the code to the
  * pairing screen. Pure but for the navigation, so the tests can read it.
  */
-import { parsePairLink } from '@/remote/boot'
+import { parsePairLink, parseSessionLink } from '@/remote/boot'
 import { reloadAt } from '@/lib/reloadat'
 
 /** The `#/pair?…` part of whatever the code or the paste held, or '' when it is not a Caprock pairing link. */
@@ -13,6 +13,13 @@ export function pairHash(raw: string): string {
   const t = raw.trim()
   const hash = t.includes('#') ? t.slice(t.indexOf('#')) : ''
   return hash && parsePairLink(hash) ? hash : ''
+}
+
+/** The `#/session/…?machine=…` part of a session link (`caprock new`), or '' when it is not one. */
+export function sessionHash(raw: string): string {
+  const t = raw.trim()
+  const hash = t.includes('#') ? t.slice(t.indexOf('#')) : ''
+  return hash && parseSessionLink(hash) ? hash : ''
 }
 
 export const NOT_A_LINK = 'That is not a Caprock pairing link. On your computer: Caprock → Settings → Use on your phone → Connect a phone, then scan its code or tap Copy link.'
@@ -47,20 +54,28 @@ function session(): Store | null {
 }
 
 /**
- * A link iOS opened the app with: the pairing QR scanned by the iPhone's
- * Camera app opens https://m.caprock.dev/#/pair?… here as a universal link
- * (ADR-083). It goes through openPairLink, the path the in-app scanner's code
- * takes, so the two behave the same. Each link opens once: iOS keeps the
- * launch link for the life of the app, and openPairLink reloads the page. A
- * link opened during the demo leaves it, as pairing does. False when the
- * link is not a pairing link or was opened already.
+ * A link iOS opened the app with, as a universal link (ADR-083):
+ * - **a pairing link** — the QR scanned by the iPhone's Camera app opens
+ *   https://m.caprock.dev/#/pair?… here. It goes through openPairLink, the
+ *   path the in-app scanner's code takes, so the two behave the same.
+ * - **a session link** — https://m.caprock.dev/#/session/<id>?machine=…, which
+ *   `caprock new` prints and the owner taps in Slack or Mail. The page reloads
+ *   at it and remote/boot.ts's prepare() selects that machine and opens the
+ *   session, or says the phone is not paired with it.
+ * Each link opens once: iOS keeps the launch link for the life of the app,
+ * and opening reloads the page. A link opened during the demo leaves it, as
+ * pairing does. False when the link is neither or was opened already.
  */
 export function openOpenedLink(url: string, loc: Location = window.location, store: Store | null = session(), hist: Hist = window.history): boolean {
-  if (!pairHash(url)) return false
+  const pair = pairHash(url)
+  const sess = pair ? '' : sessionHash(url)
+  if (!pair && !sess) return false
   try {
     if (store?.getItem(OPENED_KEY) === url) return false
     store?.setItem(OPENED_KEY, url)
     store?.removeItem(DEMO_KEY)
   } catch { /* storage refused: open it anyway */ }
-  return openPairLink(url, loc, hist)
+  if (pair) return openPairLink(url, loc, hist)
+  reloadAt(sess, loc, hist)
+  return true
 }

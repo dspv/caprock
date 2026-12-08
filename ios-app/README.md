@@ -86,8 +86,12 @@ by itself, instead of Safari (a universal link). Three pieces:
   Workers assets) as `application/json` through `ui/public-remote/_headers`,
   with no redirect. It names `47538322FW.dev.caprock.ios` (the team in
   `project.pbxproj`'s `DEVELOPMENT_TEAM`, which is also the `APPLE_TEAM_ID`
-  the release uses) and matches path `/` with a fragment starting `/pair`
-  only: every other `m.caprock.dev` address stays in Safari.
+  the release uses) and matches path `/` with a fragment starting `/pair`,
+  or matching `/session/*` — the session link `caprock new` prints, which
+  opens that session in the app: every other `m.caprock.dev` address stays
+  in Safari. The app's own handling of a session link is in its build, so an
+  app from before it opens such a link on its usual page; ship the build
+  that has it before the association file that claims the link.
 - **The app:** `ui/src/native/opened.ts` takes the link from
   `@capacitor/app` and opens it through `ui/src/native/pairing.ts`, the
   in-app scanner's own path ([`.ai/04-ui.md` § The iOS app](../.ai/04-ui.md#the-ios-app)).

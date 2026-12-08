@@ -144,6 +144,34 @@ async function freshRoot() {
   return (await import('./RemoteRoot')).default
 }
 
+describe('a session link (caprock new)', () => {
+  it('for a computer this phone is not paired with, says which, and how — not a blank page', async () => {
+    stubRelay({ code: 1000, open: false })
+    storeMachine('tok')
+    window.history.replaceState(null, '', `#/session/3f2a-1?machine=${'z'.repeat(43)}&name=Studio`)
+    const Root = await freshRoot()
+    render(<Root />)
+    const box = screen.getByTestId('not-paired-with')
+    expect(box.textContent).toContain('This phone isn’t paired with Studio')
+    expect(box.textContent).toContain('Opened from Slack, Mail or another app?')
+    expect(screen.getByRole('button', { name: 'Copy the link' })).toBeTruthy()
+    // The computer it is paired with is a tap away.
+    expect(screen.getByRole('button', { name: 'Open Mac mini instead' })).toBeTruthy()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('for the computer it is paired with, opens on the session', async () => {
+    stubRelay({ code: 1000, open: false })
+    storeMachine('tok')
+    window.history.replaceState(null, '', `#/session/3f2a-1?machine=${id}&name=Mac%20mini`)
+    const Root = await freshRoot()
+    render(<Root />)
+    expect(screen.queryByTestId('not-paired-with')).toBeNull()
+    expect(window.location.hash).toBe('#/session/3f2a-1')
+    window.history.replaceState(null, '', '#/')
+  })
+})
+
 describe('the page, opened again', () => {
   it('with nothing stored, says this browser is not paired and where to pair, before the steps', () => {
     render(<RemoteRoot />)

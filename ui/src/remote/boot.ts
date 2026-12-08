@@ -79,6 +79,64 @@ export function parsePairLink(hash: string): { machine: Machine; code: string } 
   return { machine: { id, key, relay, name: (q.get('n') ?? '').slice(0, 64) || 'Caprock', token: '' }, code: code.length === 6 ? code : '' }
 }
 
+/**
+ * A session link (`caprock new`, internal/remote.SessionLink):
+ * `#/session/<id>?machine=<relay id>&name=<computer>`. The machine is the id
+ * this phone's list is keyed by; the name is only for saying which computer
+ * when this phone is not paired with it. Any other parameter (tab, at) is the
+ * session screen's and is kept. Null when the hash is not one — a plain
+ * `#/session/<id>` is the current machine's, as it always was.
+ */
+export interface SessionLink {
+  session: string
+  machine: string
+  name: string
+  /** The dashboard's own address for the session, without machine and name. */
+  hash: string
+}
+
+export function parseSessionLink(hash: string): SessionLink | null {
+  const [path, query] = hash.replace(/^#\/?/, '').split('?')
+  const m = /^session\/([^/]+)$/.exec(path ?? '')
+  if (!m || !query) return null
+  const q = new URLSearchParams(query)
+  const machine = q.get('machine') ?? ''
+  if (!/^[A-Za-z0-9_-]{43}$/.test(machine)) return null
+  let session = ''
+  try {
+    session = decodeURIComponent(m[1] ?? '')
+  } catch {
+    return null
+  }
+  if (!session) return null
+  const name = (q.get('name') ?? '').trim().slice(0, 64)
+  q.delete('machine')
+  q.delete('name')
+  const rest = q.toString()
+  return { session, machine, name, hash: `#/session/${encodeURIComponent(session)}${rest ? `?${rest}` : ''}` }
+}
+
+/** A session link for a machine this phone is not paired with: what the page says instead of the session. */
+export interface UnpairedLink {
+  /** The computer's name, from the link; '' when it had none. */
+  name: string
+  session: string
+  /** The whole link as opened, to copy into a browser that is paired. */
+  href: string
+}
+
+let unpaired: UnpairedLink | null = null
+
+/** The session link prepare() could not open here, or null. */
+export function unpairedLink(): UnpairedLink | null {
+  return unpaired
+}
+
+/** The page has said it; the dashboard of the current machine goes on. */
+export function dismissUnpairedLink() {
+  unpaired = null
+}
+
 /** wss:// anywhere; ws:// only to this device itself, for development. */
 export function relayAllowed(raw: string): boolean {
   try {
@@ -97,7 +155,26 @@ export function relayAllowed(raw: string): boolean {
  */
 export function prepare(loc: Location = window.location, hist: History = history): Machine | undefined {
   const ms = machines()
-  const link = parsePairLink(loc.hash)
+  unpaired = null
+  // A session link: onto the machine it names, then the session's own
+  // address, before the dashboard reads the hash. A machine not on this
+  // phone's list is said by the page (unpairedLink), never a blank screen or
+  // another machine's session.
+  const sl = parseSessionLink(loc.hash)
+  if (sl) {
+    const target = ms.find((m) => m.id === sl.machine)
+    if (!target) {
+      unpaired = { name: sl.name, session: sl.session, href: loc.href || '' }
+      hist.replaceState(null, '', loc.pathname + '#/')
+    } else {
+      if (target.id !== currentId()) {
+        keepCurrentToken(ms)
+        selectMachine(target.id)
+      }
+      hist.replaceState(null, '', loc.pathname + sl.hash)
+    }
+  }
+  const link = sl ? null : parsePairLink(loc.hash)
   if (link) {
     const old = ms.find((m) => m.id === link.machine.id)
     const next = ms.filter((m) => m.id !== link.machine.id)
@@ -193,6 +270,19 @@ export function abandonPairing(): boolean {
   write(DEVICE_TOKEN_KEY, cur.token)
   write(PAIRING_KEY, null)
   return true
+}
+
+/**
+ * Before a switch prepare() makes itself: a token that is only where the
+ * dashboard reads it — a pairing that just finished, or a record from an
+ * older page — goes onto the current machine's record, where the next
+ * switch back finds it (the same rules as prepare's own, below).
+ */
+function keepCurrentToken(ms: Machine[]) {
+  const cur = ms.find((m) => m.id === currentId()) ?? ms[0]
+  const token = raw(DEVICE_TOKEN_KEY)
+  if (!cur || !token || (cur.token && raw(PAIRING_KEY) !== cur.id)) return
+  saveMachines(ms.map((m) => (m.id === cur.id ? { ...m, token } : m)))
 }
 
 /** Makes another machine current; the caller reloads. The conversations kept
