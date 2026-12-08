@@ -1,0 +1,3 @@
+-- callers: store.ListHandoverRules
+SELECT id, created_at, from_repo, from_name, to_repo, to_name, created_via, created_by, from_handover, uses, last_used_at FROM handover_rules ORDER BY id
+    SCAN handover_rules

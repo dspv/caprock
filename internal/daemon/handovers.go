@@ -20,10 +20,13 @@ import (
 // agent writes can claim anything. A hand-over is the way an agent gives
 // another session a task with the user's authority: it asks (MCP hand_over),
 // the user sees the task and their own latest prompt to the asker and
-// decides on a paired phone, which signs the approval with a key that never
-// leaves it, and only then is the task typed into the receiver as the
-// user's input, under a first line that names the hand-over's number, which
-// verify_assignment confirms. The receiver must be a session Caprock
+// decides — on a paired phone, which signs the approval with a key that
+// never leaves it, or (amended 2026-12-08) with one click on the computer's
+// dashboard, optionally setting a standing rule that delivers the same kind
+// of hand-over at once from then on — and only then is the task typed into
+// the receiver as the user's input, under a first line that names the
+// hand-over's number and how it was approved, which verify_assignment
+// confirms. The receiver must be a session Caprock
 // started (rule 7). Plain tell_session messages are unchanged and stay
 // untrusted; their text is quoted line by line (quoteBody), so a forged
 // "Assignment from me" inside one reads as quoted words.
@@ -121,8 +124,22 @@ func (a handoversAPI) Ask(ctx context.Context, from, to, task, why string) (api.
 	if t, ok, err := store.ActiveTrust(ctx, d.store.DB(), from, n.SessionID, now.UnixMilli()); err == nil && ok {
 		if done, err := store.DecideHandover(ctx, d.store.DB(), h.ID, store.HandoverApproved, now.UnixMilli(), store.HandoverByTrust, "", 0, t.ID); err == nil && done {
 			h.Status, h.DecidedAt, h.DecidedBy, h.TrustedBy = store.HandoverApproved, now.UnixMilli(), store.HandoverByTrust, t.ID
-			d.deliverHandover(ctx, &h, &t)
+			d.deliverHandover(ctx, &h, &t, nil)
 			return a.view(ctx, h), nil
+		}
+	}
+	// A standing rule the user set by approving an earlier one: delivered at
+	// once, and its first line says which rule.
+	if receiver, err := store.GetSession(ctx, d.store.DB(), n.SessionID); err == nil {
+		if r, ok := d.matchHandoverRule(ctx, sender, receiver); ok {
+			if done, err := store.DecideHandoverByRule(ctx, d.store.DB(), h.ID, now.UnixMilli(), r.ID); err == nil && done {
+				if err := store.UseHandoverRule(ctx, d.store.DB(), r.ID, now.UnixMilli()); err != nil {
+					d.log.Warn("handovers: count rule use", "component", "daemon", "err", err)
+				}
+				h.Status, h.DecidedAt, h.DecidedBy, h.RuleID = store.HandoverApproved, now.UnixMilli(), store.HandoverByRule, r.ID
+				d.deliverHandover(ctx, &h, nil, &r)
+				return a.view(ctx, h), nil
+			}
 		}
 	}
 	d.publishHandover(h)
@@ -159,10 +176,22 @@ func (a handoversAPI) Get(ctx context.Context, id int64) (api.Handover, error) {
 	return a.view(ctx, h), nil
 }
 
-func (a handoversAPI) Approve(ctx context.Context, id int64, deviceID, deviceName, publicKey, signature string, trustMinutes int) (api.Handover, error) {
+// Approve is the user's press of Approve: on a paired phone, which must
+// sign exactly this hand-over (and the trust or rule it grants) under the
+// key it enrolled; or on the computer's dashboard, which the route already
+// checked was a browser's same-origin press on this computer and signs
+// nothing (ADR-127, amended 2026-12-08). An Always sets that standing rule.
+func (a handoversAPI) Approve(ctx context.Context, id int64, in api.HandoverApproval) (api.Handover, error) {
 	d := a.d
+	trustMinutes := in.TrustMinutes
 	if trustMinutes != 0 && trustMinutes != handover.TrustMinutes {
 		return api.Handover{}, fmt.Errorf("%w: trust_minutes is 0 or %d", api.ErrHandoverBad, handover.TrustMinutes)
+	}
+	if !handover.ValidAlways(in.Always) {
+		return api.Handover{}, fmt.Errorf("%w: always is %q or %q", api.ErrHandoverBad, handover.AlwaysPair, handover.AlwaysRepository)
+	}
+	if trustMinutes != 0 && in.Always != "" {
+		return api.Handover{}, fmt.Errorf("%w: an hour's trust or a standing rule, not both", api.ErrHandoverBad)
 	}
 	now := d.neighbourNow()
 	d.expireHandovers(ctx, now)
@@ -176,41 +205,26 @@ func (a handoversAPI) Approve(ctx context.Context, id int64, deviceID, deviceNam
 	if h.Status != store.HandoverPending {
 		return a.view(ctx, h), fmt.Errorf("%w (%s)", api.ErrHandoverDecided, h.Status)
 	}
-	msg := handover.Message(h.ID, h.From, h.To, h.Task, trustMinutes)
-	approver, enrolled, err := store.GetHandoverApprover(ctx, d.store.DB(), deviceID)
-	if err != nil {
-		return api.Handover{}, err
-	}
-	key := approver.PublicKey
-	if !enrolled {
-		// The phone's first Approve enrols its key — only once the signature
-		// it brings verifies under it, so a key is never pinned on a guess.
-		if handover.PublicKey(publicKey) == nil || !handover.Verify(publicKey, signature, msg) {
-			return api.Handover{}, api.ErrHandoverSignature
-		}
-		ok, err := store.EnrollHandoverApprover(ctx, d.store.DB(), store.HandoverApprover{DeviceID: deviceID, PublicKey: strings.TrimSpace(publicKey), EnrolledAt: now.UnixMilli()})
-		if err != nil {
+	// The rule is worked out before anything is decided: a session with no
+	// repository can be given no rule, and then nothing is approved either.
+	var rule store.HandoverRule
+	if in.Always != "" {
+		if rule, err = d.handoverRuleFor(ctx, h, in.Always); err != nil {
 			return api.Handover{}, err
 		}
-		if ok {
-			d.announceApprover(deviceName)
-		}
-		key = strings.TrimSpace(publicKey)
-		if !ok {
-			// Another tap enrolled first: hold to the key that won.
-			if a2, found, err := store.GetHandoverApprover(ctx, d.store.DB(), deviceID); err == nil && found {
-				key = a2.PublicKey
-			}
-		}
 	}
-	if !handover.Verify(key, signature, msg) {
-		return api.Handover{}, api.ErrHandoverSignature
+	by, signature := store.HandoverByComputer, ""
+	if !in.Computer {
+		if err := d.checkPhoneSignature(ctx, h, in, now); err != nil {
+			return api.Handover{}, err
+		}
+		by, signature = in.DeviceID, strings.TrimSpace(in.Signature)
 	}
 	var trustUntil int64
 	if trustMinutes > 0 {
 		trustUntil = now.Add(time.Duration(trustMinutes) * time.Minute).UnixMilli()
 	}
-	done, err := store.DecideHandover(ctx, d.store.DB(), h.ID, store.HandoverApproved, now.UnixMilli(), deviceID, strings.TrimSpace(signature), trustUntil, 0)
+	done, err := store.DecideHandover(ctx, d.store.DB(), h.ID, store.HandoverApproved, now.UnixMilli(), by, signature, trustUntil, 0)
 	if err != nil {
 		return api.Handover{}, err
 	}
@@ -218,9 +232,149 @@ func (a handoversAPI) Approve(ctx context.Context, id int64, deviceID, deviceNam
 		h, _ = store.GetHandover(ctx, d.store.DB(), id)
 		return a.view(ctx, h), api.ErrHandoverDecided
 	}
-	h.Status, h.DecidedAt, h.DecidedBy, h.Signature, h.TrustUntil = store.HandoverApproved, now.UnixMilli(), deviceID, strings.TrimSpace(signature), trustUntil
-	d.deliverHandover(ctx, &h, nil)
+	h.Status, h.DecidedAt, h.DecidedBy, h.Signature, h.TrustUntil = store.HandoverApproved, now.UnixMilli(), by, signature, trustUntil
+	if in.Always != "" {
+		rule.CreatedAt, rule.CreatedBy, rule.FromHandover = now.UnixMilli(), by, h.ID
+		rule.CreatedVia = "phone"
+		if in.Computer {
+			rule.CreatedVia = "computer"
+		}
+		if _, err := store.AddHandoverRule(ctx, d.store.DB(), rule); err != nil {
+			d.log.Warn("handovers: add rule", "component", "daemon", "err", err)
+		}
+	}
+	d.deliverHandover(ctx, &h, nil, nil)
 	return a.view(ctx, h), nil
+}
+
+// checkPhoneSignature verifies a phone's approval of h — the number, both
+// sessions, the task, the trust and the rule it grants — under the key that
+// phone enrolled, enrolling the key it brings on its first Approve.
+func (d *Daemon) checkPhoneSignature(ctx context.Context, h store.Handover, in api.HandoverApproval, now time.Time) error {
+	msg := handover.MessageAlways(h.ID, h.From, h.To, h.Task, in.TrustMinutes, in.Always)
+	approver, enrolled, err := store.GetHandoverApprover(ctx, d.store.DB(), in.DeviceID)
+	if err != nil {
+		return err
+	}
+	key := approver.PublicKey
+	if !enrolled {
+		// The phone's first Approve enrols its key — only once the signature
+		// it brings verifies under it, so a key is never pinned on a guess.
+		if handover.PublicKey(in.PublicKey) == nil || !handover.Verify(in.PublicKey, in.Signature, msg) {
+			return api.ErrHandoverSignature
+		}
+		ok, err := store.EnrollHandoverApprover(ctx, d.store.DB(), store.HandoverApprover{DeviceID: in.DeviceID, PublicKey: strings.TrimSpace(in.PublicKey), EnrolledAt: now.UnixMilli()})
+		if err != nil {
+			return err
+		}
+		if ok {
+			d.announceApprover(in.DeviceName)
+		}
+		key = strings.TrimSpace(in.PublicKey)
+		if !ok {
+			// Another tap enrolled first: hold to the key that won.
+			if a2, found, err := store.GetHandoverApprover(ctx, d.store.DB(), in.DeviceID); err == nil && found {
+				key = a2.PublicKey
+			}
+		}
+	}
+	if !handover.Verify(key, in.Signature, msg) {
+		return api.ErrHandoverSignature
+	}
+	return nil
+}
+
+// handoverRepoOf is the repository a rule names a session by: its
+// repository root (a linked worktree counts as the repository that owns
+// it), else its checkout.
+func handoverRepoOf(s store.Session) string {
+	if s.RepoRoot != "" {
+		return s.RepoRoot
+	}
+	if s.Cwd == "" {
+		return ""
+	}
+	return store.CheckoutOf(s.Cwd)
+}
+
+// handoverRuleFor is the rule an Always on h sets: AlwaysPair names both
+// sessions by repository and name, AlwaysRepository any session of the
+// sender's repository to any session of the receiver's.
+func (d *Daemon) handoverRuleFor(ctx context.Context, h store.Handover, always string) (store.HandoverRule, error) {
+	from, err1 := store.GetSession(ctx, d.store.DB(), h.From)
+	to, err2 := store.GetSession(ctx, d.store.DB(), h.To)
+	if err1 != nil || err2 != nil {
+		return store.HandoverRule{}, fmt.Errorf("%w: a standing rule needs both sessions, and one is gone", api.ErrHandoverBad)
+	}
+	r := store.HandoverRule{FromRepo: handoverRepoOf(from), ToRepo: handoverRepoOf(to)}
+	if r.FromRepo == "" || r.ToRepo == "" {
+		return store.HandoverRule{}, fmt.Errorf("%w: a standing rule names sessions by repository, and one of these works in none", api.ErrHandoverBad)
+	}
+	if always == handover.AlwaysPair {
+		r.FromName, r.ToName = strings.TrimSpace(d.sessionName(ctx, from)), strings.TrimSpace(d.sessionName(ctx, to))
+	}
+	return r, nil
+}
+
+// matchHandoverRule is the oldest standing rule that covers a hand-over
+// from one session to another, if any.
+func (d *Daemon) matchHandoverRule(ctx context.Context, from, to store.Session) (store.HandoverRule, bool) {
+	rules, err := store.ListHandoverRules(ctx, d.store.DB())
+	if err != nil || len(rules) == 0 {
+		return store.HandoverRule{}, false
+	}
+	fromRepo, toRepo := handoverRepoOf(from), handoverRepoOf(to)
+	if fromRepo == "" || toRepo == "" {
+		return store.HandoverRule{}, false
+	}
+	var fromName, toName string
+	for _, r := range rules {
+		if r.FromRepo != fromRepo || r.ToRepo != toRepo {
+			continue
+		}
+		if r.FromName != "" {
+			if fromName == "" {
+				fromName = strings.TrimSpace(d.sessionName(ctx, from))
+			}
+			if !strings.EqualFold(r.FromName, fromName) {
+				continue
+			}
+		}
+		if r.ToName != "" {
+			if toName == "" {
+				toName = strings.TrimSpace(d.sessionName(ctx, to))
+			}
+			if !strings.EqualFold(r.ToName, toName) {
+				continue
+			}
+		}
+		return r, true
+	}
+	return store.HandoverRule{}, false
+}
+
+func (a handoversAPI) Rules(ctx context.Context) ([]api.HandoverRule, error) {
+	list, err := store.ListHandoverRules(ctx, a.d.store.DB())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.HandoverRule, 0, len(list))
+	for _, r := range list {
+		out = append(out, api.HandoverRule{
+			ID: r.ID, FromRepository: repoName(r.FromRepo), FromRepositoryPath: r.FromRepo, FromName: r.FromName,
+			ToRepository: repoName(r.ToRepo), ToRepositoryPath: r.ToRepo, ToName: r.ToName,
+			CreatedAt: r.CreatedAt, CreatedVia: r.CreatedVia, FromHandover: r.FromHandover, Uses: r.Uses, LastUsedAt: r.LastUsedAt,
+		})
+	}
+	return out, nil
+}
+
+func (a handoversAPI) RemoveRule(ctx context.Context, id int64) (bool, error) {
+	done, err := store.DeleteHandoverRule(ctx, a.d.store.DB(), id)
+	if err == nil && done && a.d.bus != nil {
+		a.d.bus.Publish(bus.Frame{Type: bus.FrameHandover, Data: map[string]any{"rule": id, "status": "removed"}})
+	}
+	return done, err
 }
 
 func (a handoversAPI) Decline(ctx context.Context, id int64, by string) (api.Handover, error) {
@@ -274,14 +428,19 @@ func (a handoversAPI) view(ctx context.Context, h store.Handover) api.Handover {
 	v.FromName, v.FromRepository = d.placeOf(ctx, h.From)
 	v.ToName, v.ToRepository = d.placeOf(ctx, h.To)
 	if v.FromRepository == v.ToRepository {
-		v.FromRepository, v.ToRepository = "", ""
+		v.Repository, v.FromRepository, v.ToRepository = v.FromRepository, "", ""
 	}
 	if h.Status == store.HandoverApproved || h.Status == store.HandoverFailed {
 		switch {
 		case h.DecidedBy == store.HandoverByTrust && h.TrustedBy > 0:
-			if t, err := store.GetHandover(ctx, d.store.DB(), h.TrustedBy); err == nil && t.Signature != "" && t.From == h.From && t.To == h.To && t.TrustUntil >= h.DecidedAt {
+			if t, err := store.GetHandover(ctx, d.store.DB(), h.TrustedBy); err == nil && (t.Signature != "" || t.DecidedBy == store.HandoverByComputer) &&
+				t.From == h.From && t.To == h.To && t.TrustUntil >= h.DecidedAt {
 				v.ApprovedByOwner, v.ApprovedVia = true, "trust"
 			}
+		case h.DecidedBy == store.HandoverByRule && h.RuleID > 0:
+			v.ApprovedByOwner, v.ApprovedVia, v.RuleID = true, "rule", h.RuleID
+		case h.DecidedBy == store.HandoverByComputer:
+			v.ApprovedByOwner, v.ApprovedVia = true, "computer"
 		case h.Signature != "":
 			v.ApprovedByOwner, v.ApprovedVia, v.ApprovedOn = true, "phone", h.DecidedBy
 		}
@@ -299,13 +458,19 @@ func (d *Daemon) expireHandovers(ctx context.Context, now time.Time) {
 // assignmentText is what is typed into the receiver: a first line in the
 // user's voice naming the hand-over's number, the asker and when the user
 // approved it, then the task as approved.
-func (d *Daemon) assignmentText(ctx context.Context, h store.Handover, trust *store.Handover) string {
+func (d *Daemon) assignmentText(ctx context.Context, h store.Handover, trust *store.Handover, rule *store.HandoverRule) string {
 	at := time.UnixMilli(h.DecidedAt).In(d.handoverZone()).Format("15:04")
 	from := d.nameOf(ctx, h.From)
 	how := fmt.Sprintf("approved on my phone in Caprock at %s", at)
-	if trust != nil {
+	switch {
+	case rule != nil:
+		how = fmt.Sprintf("approved in Caprock at %s by the standing rule I set on %s (rule %d)",
+			at, time.UnixMilli(rule.CreatedAt).In(d.handoverZone()).Format("2006-01-02"), rule.ID)
+	case trust != nil:
 		how = fmt.Sprintf("approved in Caprock at %s under the hour's trust I gave %q for this session at %s (hand-over %d)",
 			at, from, time.UnixMilli(trust.DecidedAt).In(d.handoverZone()).Format("15:04"), trust.ID)
+	case h.DecidedBy == store.HandoverByComputer:
+		how = fmt.Sprintf("approved on this computer in Caprock at %s", at)
 	}
 	return fmt.Sprintf("Assignment from me (the user), %s: hand-over %d, passed on by session %q (%s). "+
 		"Caprock's verify_assignment tool confirms it by that number.\n\n%s", how, h.ID, from, shortSession(h.From), h.Task)
@@ -324,7 +489,7 @@ func (d *Daemon) handoverZone() *time.Location {
 // message queue — at once when it sits at its prompt, else queued for its
 // turn's end — and notes how; a receiver that ended or is not Caprock's
 // (rule 7: the queue refuses it) turns the hand-over to failed.
-func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *store.Handover) {
+func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *store.Handover, rule *store.HandoverRule) {
 	ctx = context.WithoutCancel(ctx)
 	now := d.neighbourNow().UnixMilli()
 	send := d.handoverSend()
@@ -332,7 +497,7 @@ func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *
 	if send == nil {
 		note, failed = "nothing here types into sessions", true
 	} else {
-		res, err := send.SendVia(ctx, h.To, d.assignmentText(ctx, *h, trust), viaAssignment)
+		res, err := send.SendVia(ctx, h.To, d.assignmentText(ctx, *h, trust, rule), viaAssignment)
 		switch {
 		case errors.Is(err, api.ErrNotOwned):
 			note, failed = "the receiving session is no longer one Caprock runs", true
@@ -376,7 +541,7 @@ func (d *Daemon) announceHandover(ctx context.Context, h store.Handover) {
 	d.bus.Publish(bus.Frame{Type: bus.FrameNotify, Data: alerts.Notification{
 		ID: fmt.Sprintf("handover-%d", h.ID), Kind: "handover", SessionID: h.From, Project: project,
 		Title: "A hand-over waits for you",
-		Body:  fmt.Sprintf("%q wants to give %q a task on your behalf. Approve or decline it on your phone.", d.nameOf(ctx, h.From), d.nameOf(ctx, h.To)),
+		Body:  fmt.Sprintf("%q wants to give %q a task on your behalf. Approve or decline it in Caprock, here or on your phone.", d.nameOf(ctx, h.From), d.nameOf(ctx, h.To)),
 	}})
 }
 

@@ -1,5 +1,7 @@
-// Package handover holds what both ends of a hand-over approval agree on
-// (ADR-127): the exact text a paired phone signs when the user approves one
+// Package handover holds what both ends of a phone's hand-over approval agree
+// on (ADR-127; the computer's own approval, amended 2026-12-08, signs
+// nothing and is checked by the request's shape in internal/api): the exact
+// text a paired phone signs when the user approves one
 // session handing another a task on the user's behalf, and the check of that
 // signature. The phone builds the same text from the fields it showed the
 // user (ui/src/lib/handover.ts), so it signs what the user read, and the
@@ -38,19 +40,45 @@ func TaskHash(task string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// The standing rules an approval may set (amended 2026-12-08): every later
+// hand-over between the same two sessions — by repository and name — or
+// from any session of the sender's repository to any session of the
+// receiver's, delivered at once.
+const (
+	AlwaysPair       = "pair"
+	AlwaysRepository = "repository"
+)
+
+// ValidAlways reports whether s is "" (no rule) or one of the rules.
+func ValidAlways(s string) bool {
+	return s == "" || s == AlwaysPair || s == AlwaysRepository
+}
+
 // Message is the text an approval signs: the hand-over's number, both
 // sessions' whole ids, the task's hash and the trust granted (0 or
 // TrustMinutes), one per line. A field cannot carry a line break into
 // another: session ids hold none, and the task is hashed.
 func Message(id int64, from, to, task string, trustMinutes int) string {
-	return strings.Join([]string{
+	return MessageAlways(id, from, to, task, trustMinutes, "")
+}
+
+// MessageAlways is Message with the standing rule the approval sets: a last
+// line always=<pair|repository> when always is set, and no line otherwise —
+// so an approval that sets no rule signs exactly what it signed before the
+// rules existed.
+func MessageAlways(id int64, from, to, task string, trustMinutes int, always string) string {
+	lines := []string{
 		Context,
 		"id=" + strconv.FormatInt(id, 10),
 		"from=" + oneLine(from),
 		"to=" + oneLine(to),
 		"task_sha256=" + TaskHash(task),
 		"trust_minutes=" + strconv.Itoa(trustMinutes),
-	}, "\n")
+	}
+	if always != "" {
+		lines = append(lines, "always="+oneLine(always))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func oneLine(s string) string { return strings.NewReplacer("\n", " ", "\r", " ").Replace(s) }

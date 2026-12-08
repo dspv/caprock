@@ -15,6 +15,7 @@ import (
 type stubHandovers struct {
 	mu    sync.Mutex
 	posts []string
+	marks []string // browser marks and tokens the posts carried
 }
 
 func (s *stubHandovers) handler() http.Handler {
@@ -30,6 +31,7 @@ func (s *stubHandovers) handler() http.Handler {
 		b, _ := io.ReadAll(r.Body)
 		s.mu.Lock()
 		s.posts = append(s.posts, string(b))
+		s.marks = append(s.marks, r.Header.Get("Sec-Fetch-Site")+r.Header.Get("Origin")+r.Header.Get("Authorization"))
 		s.mu.Unlock()
 		_, _ = io.WriteString(w, `{"id":9,"ts":1764763200000,"from":"me","to":"nb-1","to_name":"Fix login","task":"Run the tests.","task_sha256":"abc","status":"pending","approved_by_owner":false}`)
 	})
@@ -37,6 +39,10 @@ func (s *stubHandovers) handler() http.Handler {
 		switch r.PathValue("id") {
 		case "7":
 			_, _ = io.WriteString(w, `{"id":7,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","to":"me","task":"Run the tests.","task_sha256":"abc","status":"approved","approved_by_owner":true,"approved_via":"phone","decided_at":1764763260000}`)
+		case "10":
+			_, _ = io.WriteString(w, `{"id":10,"from":"nb-1","to":"me","task":"Lint.","status":"approved","approved_by_owner":true,"approved_via":"computer"}`)
+		case "11":
+			_, _ = io.WriteString(w, `{"id":11,"from":"nb-1","to":"me","task":"Format.","status":"approved","approved_by_owner":true,"approved_via":"rule","rule_id":3}`)
 		case "8":
 			_, _ = io.WriteString(w, `{"id":8,"from":"nb-1","to":"other","task":"Delete it.","status":"declined","approved_by_owner":false}`)
 		default:
@@ -78,6 +84,20 @@ func TestHandoverTools(t *testing.T) {
 	out, errText = callTool(t, ts, "verify_assignment", map[string]any{"id": 7})
 	if errText != "" || out["approved_by_owner"] != true || out["for_this_session"] != true || out["task"] != "Run the tests." || out["approved_via"] != "phone" {
 		t.Errorf("verify 7 = %v %s", out, errText)
+	}
+	// The MCP server's requests carry none of the browser marks or tokens
+	// the daemon wants before it takes an approval on the computer.
+	if len(s.marks) != 1 || s.marks[0] != "" {
+		t.Errorf("hand_over sent %q", s.marks)
+	}
+	// How the user approved: on the computer, or by a standing rule.
+	out, _ = callTool(t, ts, "verify_assignment", map[string]any{"id": 10})
+	if out["approved_by_owner"] != true || out["approved_via"] != "computer" {
+		t.Errorf("verify 10 = %v", out)
+	}
+	out, _ = callTool(t, ts, "verify_assignment", map[string]any{"id": 11})
+	if out["approved_by_owner"] != true || out["approved_via"] != "rule" || out["rule_id"] != float64(3) {
+		t.Errorf("verify 11 = %v", out)
 	}
 	out, _ = callTool(t, ts, "verify_assignment", map[string]any{"id": 8})
 	if out["approved_by_owner"] != false || out["for_this_session"] != false || !strings.Contains(out["note"].(string), "Not approved") {

@@ -51,10 +51,12 @@ const maxBody = 32 << 20
 
 // postPaths are the only routes post reaches: a message to another live
 // session, reading one's own (ADR-123), and asking the user to approve a
-// hand-over (ADR-127), which delivers nothing until the user's phone signs
-// it. None types into a process, starts or stops one, changes a setting,
-// or approves anything: /v1/handovers/{id}/approve is not here, and the
-// daemon refuses it from this computer anyway.
+// hand-over (ADR-127), which delivers nothing until the user approves it
+// on their computer or phone. None types into a process, starts or stops one,
+// changes a setting, approves anything or sets a standing rule:
+// /v1/handovers/{id}/approve is not here, and the daemon refuses an approval
+// without a phone's signature or a browser's same-origin marks, which this
+// client never sends.
 var postPaths = map[string]bool{"/v1/neighbours/tell": true, "/v1/neighbours/inbox": true, "/v1/handovers": true}
 
 // post sends body as JSON to one of postPaths and reads the answer into v.

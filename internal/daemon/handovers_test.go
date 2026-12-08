@@ -51,6 +51,11 @@ func (k phoneKey) sign(h api.Handover, trust int) string {
 	return base64.RawURLEncoding.EncodeToString(ed25519.Sign(k.priv, []byte(handover.Message(h.ID, h.From, h.To, h.Task, trust))))
 }
 
+// phoneApprove is a phone's press of Approve as the route hands it on.
+func phoneApprove(ctx context.Context, a handoversAPI, id int64, device, name, pub, sig string, trust int) (api.Handover, error) {
+	return a.Approve(ctx, id, api.HandoverApproval{DeviceID: device, DeviceName: name, PublicKey: pub, Signature: sig, TrustMinutes: trust})
+}
+
 // hoWorld is the neighbours' world with A (the asker, started by the user)
 // and B (started by Caprock) in one repository, and a fake queue.
 func hoWorld(t *testing.T) (*nbWorld, *fakeSender, handoversAPI) {
@@ -93,7 +98,7 @@ func TestHandoverWaitsForThePhonesSignature(t *testing.T) {
 		"another task": phone.sign(api.Handover{ID: h.ID, From: "a", To: "b", Task: "Delete the database."}, 0),
 		"another key":  other.sign(h, 0),
 	} {
-		if _, err := a.Approve(ctx, h.ID, "phone-1", "iPhone", phone.pub, sig, 0); !errors.Is(err, api.ErrHandoverSignature) {
+		if _, err := phoneApprove(ctx, a, h.ID, "phone-1", "iPhone", phone.pub, sig, 0); !errors.Is(err, api.ErrHandoverSignature) {
 			t.Errorf("%s: Approve = %v, want a signature refusal", name, err)
 		}
 	}
@@ -101,7 +106,7 @@ func TestHandoverWaitsForThePhonesSignature(t *testing.T) {
 		t.Fatalf("a refused approval changed it: %+v, sent %v", got, fs.calls)
 	}
 
-	got, err := a.Approve(ctx, h.ID, "phone-1", "iPhone", phone.pub, phone.sign(h, 0), 0)
+	got, err := phoneApprove(ctx, a, h.ID, "phone-1", "iPhone", phone.pub, phone.sign(h, 0), 0)
 	if err != nil || got.Status != store.HandoverApproved || !got.ApprovedByOwner || got.ApprovedVia != "phone" {
 		t.Fatalf("Approve = %+v, %v", got, err)
 	}
@@ -116,7 +121,7 @@ func TestHandoverWaitsForThePhonesSignature(t *testing.T) {
 		t.Errorf("typed %q into %s via %s", text, id, via)
 	}
 	// Decided once.
-	if _, err := a.Approve(ctx, h.ID, "phone-1", "iPhone", phone.pub, phone.sign(h, 0), 0); !errors.Is(err, api.ErrHandoverDecided) {
+	if _, err := phoneApprove(ctx, a, h.ID, "phone-1", "iPhone", phone.pub, phone.sign(h, 0), 0); !errors.Is(err, api.ErrHandoverDecided) {
 		t.Errorf("approved twice: %v", err)
 	}
 	if _, err := a.Decline(ctx, h.ID, "computer"); !errors.Is(err, api.ErrHandoverDecided) {
@@ -129,11 +134,11 @@ func TestHandoverWaitsForThePhonesSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Approve(ctx, h2.ID, "phone-1", "iPhone", other.pub, other.sign(h2, 0), 0); !errors.Is(err, api.ErrHandoverSignature) {
+	if _, err := phoneApprove(ctx, a, h2.ID, "phone-1", "iPhone", other.pub, other.sign(h2, 0), 0); !errors.Is(err, api.ErrHandoverSignature) {
 		t.Errorf("a second key for an enrolled phone approved: %v", err)
 	}
 	// Another phone enrols its own key on its first Approve.
-	if got, err := a.Approve(ctx, h2.ID, "phone-2", "iPad", other.pub, other.sign(h2, 0), 0); err != nil || !got.ApprovedByOwner {
+	if got, err := phoneApprove(ctx, a, h2.ID, "phone-2", "iPad", other.pub, other.sign(h2, 0), 0); err != nil || !got.ApprovedByOwner {
 		t.Errorf("a second phone's first approval = %+v, %v", got, err)
 	}
 	if list, _ := a.Approvers(ctx); len(list) != 2 {
@@ -196,10 +201,10 @@ func TestHandoverTrustForAnHour(t *testing.T) {
 	phone := newPhoneKey(t, 3)
 	h, _ := a.Ask(ctx, "a", "b", "First task.", "")
 	// A trust the signature does not cover is refused.
-	if _, err := a.Approve(ctx, h.ID, "p", "iPhone", phone.pub, phone.sign(h, 0), handover.TrustMinutes); !errors.Is(err, api.ErrHandoverSignature) {
+	if _, err := phoneApprove(ctx, a, h.ID, "p", "iPhone", phone.pub, phone.sign(h, 0), handover.TrustMinutes); !errors.Is(err, api.ErrHandoverSignature) {
 		t.Fatalf("trust not signed for: %v", err)
 	}
-	if _, err := a.Approve(ctx, h.ID, "p", "iPhone", phone.pub, phone.sign(h, handover.TrustMinutes), handover.TrustMinutes); err != nil {
+	if _, err := phoneApprove(ctx, a, h.ID, "p", "iPhone", phone.pub, phone.sign(h, handover.TrustMinutes), handover.TrustMinutes); err != nil {
 		t.Fatal(err)
 	}
 	w.advance(30 * time.Minute)
@@ -223,6 +228,113 @@ func TestHandoverTrustForAnHour(t *testing.T) {
 	}
 }
 
+// One click on the computer's dashboard approves (amended 2026-12-08): the
+// route checked the press; the first line and verify_assignment say "on
+// this computer", and its hour's trust holds as a phone's does.
+func TestHandoverApprovedOnTheComputer(t *testing.T) {
+	w, fs, a := hoWorld(t)
+	ctx := context.Background()
+	h, _ := a.Ask(ctx, "a", "b", "Run the linter.", "")
+	got, err := a.Approve(ctx, h.ID, api.HandoverApproval{Computer: true, TrustMinutes: handover.TrustMinutes})
+	if err != nil || got.Status != store.HandoverApproved || !got.ApprovedByOwner || got.ApprovedVia != "computer" || got.ApprovedOn != "" {
+		t.Fatalf("Approve = %+v, %v", got, err)
+	}
+	if len(fs.calls) != 1 || !strings.Contains(fs.calls[0], "|assignment|Assignment from me (the user), approved on this computer in Caprock at 12:00: hand-over 1,") {
+		t.Fatalf("typed %v", fs.calls)
+	}
+	if v, _ := a.Get(ctx, h.ID); v.ApprovedVia != "computer" || !v.ApprovedByOwner {
+		t.Errorf("Get = %+v", v)
+	}
+	w.advance(10 * time.Minute)
+	h2, _ := a.Ask(ctx, "a", "b", "And the formatter.", "")
+	if h2.Status != store.HandoverApproved || h2.ApprovedVia != "trust" || h2.TrustedBy != h.ID {
+		t.Errorf("under the computer's trust = %+v", h2)
+	}
+	// An hour's trust and a standing rule are one choice, not both.
+	h3, _ := a.Ask(ctx, "b", "a", "Reply.", "")
+	if _, err := a.Approve(ctx, h3.ID, api.HandoverApproval{Computer: true, TrustMinutes: handover.TrustMinutes, Always: handover.AlwaysPair}); !errors.Is(err, api.ErrHandoverBad) {
+		t.Errorf("trust and rule: %v", err)
+	}
+	if _, err := a.Approve(ctx, h3.ID, api.HandoverApproval{Computer: true, Always: "forever"}); !errors.Is(err, api.ErrHandoverBad) {
+		t.Errorf("an unknown rule: %v", err)
+	}
+}
+
+// "Always allow Alpha → Beta" set on the computer delivers their next
+// hand-over at once, says so in its first line and in verify_assignment,
+// reaches no other pair, and stops when the rule is removed. A phone sets a
+// rule only when its signature covers it; "anything from this repository"
+// covers every session there.
+func TestHandoverStandingRules(t *testing.T) {
+	w, fs, a := hoWorld(t)
+	ctx := context.Background()
+	w.session("c", w.repo, "", "claude", "Gamma", "main", 5*time.Minute)
+	if err := store.MarkOwned(ctx, w.d.store.DB(), "c", "", "claude", 0); err != nil {
+		t.Fatal(err)
+	}
+	w.d.forgetLive()
+
+	h, _ := a.Ask(ctx, "a", "b", "First.", "")
+	if _, err := a.Approve(ctx, h.ID, api.HandoverApproval{Computer: true, Always: handover.AlwaysPair}); err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := a.Rules(ctx)
+	if len(rules) != 1 || rules[0].FromName != "Alpha" || rules[0].ToName != "Beta" || rules[0].FromRepository != "shop" ||
+		rules[0].ToRepository != "shop" || rules[0].CreatedVia != "computer" || rules[0].FromHandover != h.ID {
+		t.Fatalf("rules = %+v", rules)
+	}
+	w.advance(time.Hour)
+	h2, err := a.Ask(ctx, "a", "Beta", "Second.", "")
+	if err != nil || h2.Status != store.HandoverApproved || h2.ApprovedVia != "rule" || !h2.ApprovedByOwner || h2.RuleID != rules[0].ID {
+		t.Fatalf("under the rule = %+v, %v", h2, err)
+	}
+	if len(fs.calls) != 2 || !strings.Contains(fs.calls[1], "approved in Caprock at 13:00 by the standing rule I set on 2026-12-03 (rule 1): hand-over 2,") {
+		t.Errorf("typed %v", fs.calls)
+	}
+	if rules, _ := a.Rules(ctx); rules[0].Uses != 1 || rules[0].LastUsedAt == 0 {
+		t.Errorf("use not counted: %+v", rules)
+	}
+	// Not for another pair.
+	if h3, _ := a.Ask(ctx, "a", "c", "Third.", ""); h3.Status != store.HandoverPending {
+		t.Errorf("the pair rule reached Gamma: %+v", h3)
+	}
+	// Removed, it delivers nothing more.
+	if ok, err := a.RemoveRule(ctx, rules[0].ID); !ok || err != nil {
+		t.Fatalf("RemoveRule = %v, %v", ok, err)
+	}
+	if h4, _ := a.Ask(ctx, "a", "b", "Fourth.", ""); h4.Status != store.HandoverPending {
+		t.Errorf("a removed rule delivered: %+v", h4)
+	}
+	// Approved under it before, it stays the user's.
+	if v, _ := a.Get(ctx, h2.ID); !v.ApprovedByOwner || v.ApprovedVia != "rule" {
+		t.Errorf("after removal = %+v", v)
+	}
+
+	// From the phone: a signature that does not cover the rule sets none.
+	phone := newPhoneKey(t, 11)
+	pending, _ := a.List(ctx, store.HandoverPending)
+	p := pending[0]
+	in := api.HandoverApproval{DeviceID: "p", DeviceName: "iPhone", PublicKey: phone.pub, Signature: phone.sign(p, 0), Always: handover.AlwaysRepository}
+	if _, err := a.Approve(ctx, p.ID, in); !errors.Is(err, api.ErrHandoverSignature) {
+		t.Fatalf("a rule the signature does not cover: %v", err)
+	}
+	if rules, _ := a.Rules(ctx); len(rules) != 0 {
+		t.Fatalf("rule set without a signature: %+v", rules)
+	}
+	in.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(phone.priv, []byte(handover.MessageAlways(p.ID, p.From, p.To, p.Task, 0, handover.AlwaysRepository))))
+	if got, err := a.Approve(ctx, p.ID, in); err != nil || got.ApprovedVia != "phone" {
+		t.Fatalf("signed with the rule = %+v, %v", got, err)
+	}
+	rules, _ = a.Rules(ctx)
+	if len(rules) != 1 || rules[0].FromName != "" || rules[0].ToName != "" || rules[0].CreatedVia != "phone" {
+		t.Fatalf("repository rule = %+v", rules)
+	}
+	// Anything from this repository: Beta → Gamma, never asked before.
+	if h5, _ := a.Ask(ctx, "b", "c", "Fifth.", ""); h5.Status != store.HandoverApproved || h5.ApprovedVia != "rule" {
+		t.Errorf("repository rule = %+v", h5)
+	}
+}
+
 // A receiver gone by the time the user approves turns it to failed, still
 // approved by the user, and says why.
 func TestHandoverToAGoneSession(t *testing.T) {
@@ -231,7 +343,7 @@ func TestHandoverToAGoneSession(t *testing.T) {
 	phone := newPhoneKey(t, 5)
 	h, _ := a.Ask(ctx, "a", "b", "Task.", "")
 	fs.err = api.ErrNotOwned
-	got, err := a.Approve(ctx, h.ID, "p", "iPhone", phone.pub, phone.sign(h, 0), 0)
+	got, err := phoneApprove(ctx, a, h.ID, "p", "iPhone", phone.pub, phone.sign(h, 0), 0)
 	if err != nil || got.Status != store.HandoverFailed || !got.ApprovedByOwner || !strings.Contains(got.Note, "no longer one Caprock runs") {
 		t.Errorf("Approve = %+v, %v", got, err)
 	}

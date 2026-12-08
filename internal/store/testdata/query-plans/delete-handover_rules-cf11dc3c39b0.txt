@@ -1,0 +1,3 @@
+-- callers: store.DeleteHandoverRule
+DELETE FROM handover_rules WHERE id = ?
+    SEARCH handover_rules USING INTEGER PRIMARY KEY (rowid=?)

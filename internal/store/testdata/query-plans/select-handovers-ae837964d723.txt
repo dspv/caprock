@@ -1,4 +1,0 @@
--- callers: store.ListHandovers
-SELECT id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note FROM handovers WHERE status IN (?) ORDER BY id DESC LIMIT ?
-    SEARCH handovers USING INDEX idx_handovers_status (status=?)
-    USE TEMP B-TREE FOR ORDER BY

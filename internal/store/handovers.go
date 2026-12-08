@@ -21,9 +21,15 @@ const (
 	HandoverFailed   = "failed" // approved, and the receiver could not be given it
 )
 
-// HandoverByTrust is decided_by for a hand-over approved under an hour's
-// trust the user granted on an earlier, signed approval.
-const HandoverByTrust = "trust"
+// decided_by for an approval that is not a phone's (whose decided_by is its
+// device id): under an hour's trust the user granted on an earlier
+// approval, on the computer's dashboard (amended 2026-12-08; also who
+// declined there), or by a standing rule.
+const (
+	HandoverByTrust    = "trust"
+	HandoverByComputer = "computer"
+	HandoverByRule     = "rule"
+)
 
 // Handover is one row of handovers.
 type Handover struct {
@@ -42,13 +48,15 @@ type Handover struct {
 	TrustedBy   int64
 	DeliveredAt int64
 	Note        string
+	// RuleID is the standing rule that approved it (decided_by "rule").
+	RuleID int64
 }
 
-const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note`
+const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id`
 
 func scanHandover(sc interface{ Scan(...any) error }) (Handover, error) {
 	var h Handover
-	err := sc.Scan(&h.ID, &h.Ts, &h.From, &h.To, &h.Task, &h.Why, &h.OwnerPrompt, &h.Status, &h.DecidedAt, &h.DecidedBy, &h.Signature, &h.TrustUntil, &h.TrustedBy, &h.DeliveredAt, &h.Note)
+	err := sc.Scan(&h.ID, &h.Ts, &h.From, &h.To, &h.Task, &h.Why, &h.OwnerPrompt, &h.Status, &h.DecidedAt, &h.DecidedBy, &h.Signature, &h.TrustUntil, &h.TrustedBy, &h.DeliveredAt, &h.Note, &h.RuleID)
 	return h, err
 }
 
@@ -146,11 +154,24 @@ func ExpireHandovers(ctx context.Context, q Querier, cutoff, at int64) (int64, e
 	return res.RowsAffected()
 }
 
-// ActiveTrust is the signed approval whose trust from -> to still holds at
-// now, if any.
+// DecideHandoverByRule approves a pending hand-over under a standing rule;
+// false when it was no longer pending.
+func DecideHandoverByRule(ctx context.Context, q Querier, id, at, ruleID int64) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE handovers SET status = 'approved', decided_at = ?, decided_by = 'rule', rule_id = ?
+		WHERE id = ? AND status = 'pending'`, at, ruleID, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// ActiveTrust is the user's own approval — signed on a phone, or made on the
+// computer's dashboard — whose trust from -> to still holds at now, if any.
 func ActiveTrust(ctx context.Context, q Querier, from, to string, now int64) (Handover, bool, error) {
 	h, err := scanHandover(q.QueryRowContext(ctx, `SELECT `+handoverCols+` FROM handovers
-		WHERE from_session = ? AND to_session = ? AND trust_until > ? AND decided_by <> 'trust' AND signature <> ''
+		WHERE from_session = ? AND to_session = ? AND trust_until > ? AND decided_by NOT IN ('trust', 'rule')
+		  AND (signature <> '' OR decided_by = 'computer')
 		ORDER BY trust_until DESC LIMIT 1`, from, to, now))
 	if errors.Is(err, sql.ErrNoRows) {
 		return h, false, nil
@@ -214,6 +235,75 @@ func ForgetHandoverApprover(ctx context.Context, q Querier, device string) (bool
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// HandoverRule is one standing rule (migration 0111): every hand-over from
+// a session of FromRepo named FromName (any when "") to a session of ToRepo
+// named ToName (any when "") is delivered at once. Names are case-folded.
+type HandoverRule struct {
+	ID           int64
+	CreatedAt    int64
+	FromRepo     string
+	FromName     string
+	ToRepo       string
+	ToName       string
+	CreatedVia   string
+	CreatedBy    string
+	FromHandover int64
+	Uses         int64
+	LastUsedAt   int64
+}
+
+const handoverRuleCols = `id, created_at, from_repo, from_name, to_repo, to_name, created_via, created_by, from_handover, uses, last_used_at`
+
+// AddHandoverRule stores a rule and returns it with its number; a rule with
+// the same key already there is returned as it is.
+func AddHandoverRule(ctx context.Context, q Querier, r HandoverRule) (HandoverRule, error) {
+	if _, err := q.ExecContext(ctx, `INSERT INTO handover_rules (created_at, from_repo, from_name, to_repo, to_name, created_via, created_by, from_handover)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(from_repo, from_name, to_repo, to_name) DO NOTHING`,
+		r.CreatedAt, r.FromRepo, r.FromName, r.ToRepo, r.ToName, r.CreatedVia, r.CreatedBy, r.FromHandover); err != nil {
+		return r, err
+	}
+	var out HandoverRule
+	err := q.QueryRowContext(ctx, `SELECT `+handoverRuleCols+` FROM handover_rules WHERE from_repo = ? AND from_name = ? AND to_repo = ? AND to_name = ?`,
+		r.FromRepo, r.FromName, r.ToRepo, r.ToName).Scan(&out.ID, &out.CreatedAt, &out.FromRepo, &out.FromName, &out.ToRepo, &out.ToName,
+		&out.CreatedVia, &out.CreatedBy, &out.FromHandover, &out.Uses, &out.LastUsedAt)
+	return out, err
+}
+
+// ListHandoverRules is every standing rule, oldest first.
+func ListHandoverRules(ctx context.Context, q Querier) ([]HandoverRule, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+handoverRuleCols+` FROM handover_rules ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []HandoverRule{}
+	for rows.Next() {
+		var r HandoverRule
+		if err := rows.Scan(&r.ID, &r.CreatedAt, &r.FromRepo, &r.FromName, &r.ToRepo, &r.ToName,
+			&r.CreatedVia, &r.CreatedBy, &r.FromHandover, &r.Uses, &r.LastUsedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// DeleteHandoverRule removes a rule; true when there was one.
+func DeleteHandoverRule(ctx context.Context, q Querier, id int64) (bool, error) {
+	res, err := q.ExecContext(ctx, `DELETE FROM handover_rules WHERE id = ?`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// UseHandoverRule counts a hand-over a rule delivered.
+func UseHandoverRule(ctx context.Context, q Querier, id, at int64) error {
+	_, err := q.ExecContext(ctx, `UPDATE handover_rules SET uses = uses + 1, last_used_at = ? WHERE id = ?`, at, id)
+	return err
 }
 
 // LatestOwnerPrompt is the newest prompt the person typed into a session's

@@ -12053,7 +12053,8 @@ reach a waiting session), or the association file must claim more of
 the shape: a separate kind of message, "assignment from the owner", with a
 visible confirmation, executed by the receiver as the owner's command, and
 "make it impossible to forge"; the mechanism was decided under his standing
-rule). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
+rule). **Amended 2026-12-08** (below: approve on the computer too, and
+standing rules). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
 screens: [04-ui.md § Hand-overs](04-ui.md#hand-overs); user docs:
 [docs/mcp.md](../docs/mcp.md).
 
@@ -12203,3 +12204,72 @@ start; a trust longer than an hour or wider than one pair of sessions.
 **Revisit if** the desktop app gains the Touch ID path above; Claude Code
 gains a documented way to mark a prompt's origin that an agent cannot
 write; or the phone's key moves into the iOS Keychain behind Face ID.
+
+**Amended 2026-12-08 — approve on the computer too, and standing rules.**
+The owner, the same day (translated): "approving on the phone every time is
+inconvenient, bro." His standing rule when overloaded puts convenience
+first, and a hand-over he has to walk to his phone for is one he stops
+using. So, replacing "Why the phone, and why not the computer", the
+computer's card part of "The card", and the first item of "Rules out":
+
+- **Approve on the computer, one click.** The card on the dashboard and in
+  the desktop app has *Approve* (and the hour's tick) as the phone's has.
+  The daemon accepts it only from a browser-shaped, same-origin request of
+  the dashboard (`handoverComputer` in `internal/api/handovers.go`): a
+  loopback peer that nothing forwarded, a loopback `Host`, `Sec-Fetch-Site:
+  same-origin` and a loopback `Origin`, and no device token and no bearer
+  token. That cheaply blocks the MCP server (a Go client sends neither mark,
+  and its post allowlist does not name the route), the CLI and any script
+  using `runtime.json`'s token, a plain `curl`, a stolen phone token on
+  loopback, and every other web page (the CSRF guard, and `Sec-Fetch-Site`
+  is not settable by script). Nothing is signed; `decided_by` is
+  `computer`.
+- **The security trade-off, accepted.** The dashboard cannot hold a secret
+  that an agent running on the same machine as the same user could not also
+  reach. A computer approval therefore accepts the risk that a local agent
+  able to run shell commands — T2 above, which can set `Sec-Fetch-Site` and
+  `Origin` on its own `curl`, or drive a browser on the dashboard — could
+  approve a hand-over, or set a standing rule, without the user. Such an
+  agent could already do the task itself, or type into the receiving
+  session through `POST /v1/agents/{id}/input`, without any hand-over;
+  approving one gives it nothing it did not have. T1 — an agent that only
+  writes text and calls MCP tools, which is what a prompt injection gets
+  first — still cannot approve, set a rule, or forge an assignment: no MCP
+  tool reaches the route and the route refuses its shape. The phone's
+  signed path is unchanged and stays the way to approve from elsewhere.
+- **Where it was approved is kept and shown.** The first line typed into
+  the receiver says *approved on this computer in Caprock at 14:32* or
+  *approved on my phone …*; `verify_assignment` answers `approved_via`:
+  `phone`, `computer`, `trust` or `rule`. An hour's trust granted on the
+  computer holds as one granted on the phone does.
+- **Always allow — standing rules** (`handover_rules`, migration 0111). On
+  the card, *Always allow A → B* approves this hand-over and sets a rule;
+  *Always allow anything in shop* (or *from shop to api*) sets a wider one.
+  Every later hand-over a rule covers is approved at once, with no card,
+  and typed in under *approved in Caprock at 14:32 by the standing rule I
+  set on 2026-12-08 (rule 3)*. The rule's key: the sender's **repository
+  root** and **session name**, the receiver's repository root and session
+  name, with an empty name meaning any session of that repository (the
+  "anything" rule leaves both names empty). Sessions come and go, so ids
+  would match nothing next week; a repository root counts a linked
+  worktree as the repository that owns it, so agents in worktrees match;
+  names are compared ignoring case, as the card showed them, so a renamed
+  session falls back to the card — a rule fails closed. A rule is made only
+  by the same human press that approves a hand-over — on the computer's
+  dashboard, or on the phone where the signed text gains a last line
+  `always=pair|repository` (absent when no rule is set, so the v1 text is
+  unchanged) — never by an MCP tool or from Settings directly. Settings →
+  Sessions in one repository lists every rule with where and when it was
+  set and how often it delivered, and *Remove* (on the computer) ends it;
+  hand-overs it already delivered stay the user's. An hour's trust and a
+  rule are one choice per press, not both.
+- **Residual risk the rules add.** A session name is a label: an agent with
+  shell access could rename its session (`PUT /v1/sessions/{id}/name`) to
+  match a rule's sender in the same repository — again T2, which needs no
+  rule to act. A prompt injection inside a session that a rule already
+  covers rides that rule; that is what "always" means, and why the card
+  offers the narrow pair first and Settings shows each rule's use.
+
+The Touch ID path above stays the way to make a computer approval that an
+agent on the computer cannot make; until it is built, one click is what the
+owner chose.

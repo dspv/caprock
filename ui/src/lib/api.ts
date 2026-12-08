@@ -454,6 +454,8 @@ export interface Handover {
   to: string
   to_name: string
   to_repository?: string
+  /** The repository both work in, when they share it (then the two above are absent). */
+  repository?: string
   task: string
   task_sha256: string
   why?: string
@@ -463,19 +465,51 @@ export interface Handover {
   expires_at: number
   decided_at?: number
   approved_by_owner: boolean
-  approved_via?: 'phone' | 'trust'
+  /** How the user approved it: signed on the phone, one click on the computer, an hour's trust, or a standing rule. */
+  approved_via?: 'phone' | 'computer' | 'trust' | 'rule'
   approved_on?: string
   trust_until?: number
   trusted_by?: number
+  rule_id?: number
   delivered_at?: number
   note?: string
 }
 
-/** `GET /v1/handovers`: the hand-overs, the phones that approve, and what this screen may do. */
+/** The standing rules an Approve may set (amended 2026-12-08). */
+export type HandoverAlways = '' | 'pair' | 'repository'
+
+/** `POST /v1/handovers/{id}/approve`: a phone signs; the computer's dashboard sends no key. */
+export interface HandoverApproveBody {
+  public_key?: string
+  signature?: string
+  trust_minutes: number
+  always?: HandoverAlways
+}
+
+/** A standing rule: hand-overs from a session of one repository (named, or any) to one of another are delivered at once. */
+export interface HandoverRule {
+  id: number
+  from_repository: string
+  from_repository_path: string
+  /** Absent: any session there. */
+  from_name?: string
+  to_repository: string
+  to_repository_path: string
+  to_name?: string
+  created_at: number
+  created_via: 'computer' | 'phone'
+  from_handover?: number
+  uses: number
+  last_used_at?: number
+}
+
+/** `GET /v1/handovers`: the hand-overs, the phones that approve, the standing rules, and what this screen may do. */
 export interface HandoversView {
   handovers: Handover[]
   approvers: { device_id: string; name: string; enrolled_at: number }[]
-  here: { can_approve: boolean; why?: string; enrolled: boolean }
+  /** Absent from a daemon older than the rules. */
+  rules?: HandoverRule[]
+  here: { can_approve: boolean; via?: 'computer' | 'phone'; why?: string; enrolled: boolean }
 }
 
 /** A session as POST /v1/sessions/remove lists it (ADR-037). */
@@ -3325,14 +3359,18 @@ export const api = {
   overlap: () => get<Overlap>('/v1/overlap'),
   /** A session's neighbours in its checkout, on any subscription, and the messages it sent and received (lib/neighbours.ts). */
   neighbours: (sessionId: string) => get<NeighboursView>(`/v1/neighbours?session=${encodeURIComponent(sessionId)}`),
-  /** Hand-overs (ADR-127): one session's task for another, waiting for the user's phone. */
+  /** Hand-overs (ADR-127): one session's task for another, waiting for the user's approval. */
   handovers: (status = 'pending') => get<HandoversView>(`/v1/handovers?status=${encodeURIComponent(status)}`),
-  /** Approve on a paired phone: the phone's signature over lib/handover's message, its public key enrolled on the first. */
-  approveHandover: (id: number, body: { public_key: string; signature: string; trust_minutes: number }) =>
-    post<Handover>(`/v1/handovers/${id}/approve`, body),
+  /**
+   * Approve: on a paired phone, its signature over lib/handover's message (its public key enrolled on the first);
+   * on the computer's dashboard, one click with no signature. `always` also sets that standing rule.
+   */
+  approveHandover: (id: number, body: HandoverApproveBody) => post<Handover>(`/v1/handovers/${id}/approve`, body),
   declineHandover: (id: number) => post<Handover>(`/v1/handovers/${id}/decline`, {}),
   /** On the computer: forget a phone's approval key; it enrols a new one at its next Approve. */
   forgetHandoverApprover: (deviceId: string) => post<void>(`/v1/handovers/approvers/${encodeURIComponent(deviceId)}`, undefined, 'DELETE'),
+  /** On the computer: remove a standing rule; its hand-overs wait for the user again. */
+  removeHandoverRule: (id: number) => post<void>(`/v1/handovers/rules/${id}`, undefined, 'DELETE'),
   events: (id: string, after = 0, limit = 500) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?after=${after}&limit=${limit}`),
   /** The events immediately preceding `before`, oldest-first — paging back
    *  through a long session without refetching from its start. */

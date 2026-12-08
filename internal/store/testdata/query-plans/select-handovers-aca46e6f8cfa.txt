@@ -1,3 +1,0 @@
--- callers: store.GetHandover
-SELECT id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note FROM handovers WHERE id = ?
-    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

@@ -222,7 +222,7 @@ another (`repo`). A linked git worktree counts as its repository.
 | `neighbours`           | The other live sessions in this repository, on any subscription        |
 | `tell_session`         | Leave a session here, or in another repository, a short message        |
 | `inbox`                | Messages other sessions left for this one                              |
-| `hand_over`            | Ask you to approve, on your phone, a task for another session          |
+| `hand_over`            | Ask you to approve a task for another session, here or on your phone   |
 | `verify_assignment`    | Whether you approved the assignment with this number                   |
 | `module_docs`          | What your Caprock modules publish to agents, and a collection's ids    |
 | `module_doc`           | One document a module publishes, as JSON                               |
@@ -269,26 +269,45 @@ triaged) could command every other session on your computer.
 another session, it calls `hand_over`. Nothing is sent yet: a card appears on
 your computer and on your paired phone with the task in full, the agent's
 reason, and the last thing *you* typed to that agent, so you can tell whether
-you asked for it. Approve it on the phone — one tap; tick *Also approve … for
-the next hour* to let the same two sessions do this again for an hour without
-asking. Only then is the task typed into the other session as your own
-message, starting *Assignment from me (the user), approved on my phone in
-Caprock at 14:32: hand-over 17 …*, and its chat marks it *approved by you*.
+you asked for it. Approve it on the computer or on the phone — one click or
+one tap; tick *Also approve … for the next hour* to let the same two sessions
+do this again for an hour without asking. Only then is the task typed into
+the other session as your own message, starting *Assignment from me (the
+user), approved on this computer in Caprock at 14:32: hand-over 17 …* (or
+*on my phone*), and its chat marks it *approved by you*.
 The receiving agent can check that number with `verify_assignment`, which
-answers from Caprock whether you approved exactly that task for that session.
-The other session must be one Caprock started. A hand-over waits a day, then
-expires.
+answers from Caprock whether you approved exactly that task for that session,
+and how: on your phone, on the computer, under the hour's trust or by a
+standing rule. The other session must be one Caprock started. A hand-over
+waits a day, then expires.
 
-**Why only the phone approves.** Everything on your computer runs as you: an
-agent there can read Caprock's files, call its local API and even drive the
-dashboard. So the computer's card can decline a hand-over but not approve it.
-Your phone makes a signing key on its first Approve and keeps it; Caprock keeps
-only the public half and accepts an approval only when it is signed by that key
-and arrives from the phone itself, over Wi-Fi or Tailscale or through access
-from anywhere. Settings → *Sessions in one repository* names the phones that
-approve, and *Forget its key* there makes a phone enrol a new key at its next
-Approve (after it cleared its storage, for example). Approving from the
-desktop app with Touch ID is planned, not built.
+**Always allow.** *Always allow Checkout page → Migrations* on the card
+approves this one and sets a standing rule: from then on a hand-over between
+those two arrives at once, with no card, and its first line says *approved
+… by the standing rule I set on 2026-12-08 (rule 3)*. *Always allow anything
+in shop* covers every session of that repository. A rule names sessions by
+repository and name, not by id, so it outlives the sessions; a session
+renamed since no longer matches, and its hand-over shows a card again.
+Settings → *Sessions in one repository* lists your rules with how often each
+was used, and *Remove* ends one. Only your own press on a card makes a rule;
+no agent tool can.
+
+**What can approve, and the trade-off.** No agent tool can approve a
+hand-over or set a rule: Caprock takes an approval only from your phone,
+signed with a key the phone made and keeps, or from the Caprock dashboard on
+this computer, a click in the browser page or the app. Caprock checks that
+the click came from the dashboard's own page (the marks a browser puts on a
+same-origin request), which keeps out agent tools, the CLI, scripts using
+Caprock's token and other web pages. It cannot keep out an agent that runs
+shell commands on your computer and fakes those marks, or drives a browser:
+everything on your computer runs as you, so the dashboard holds no secret
+such an agent could not reach. Such an agent could already do the task
+itself, so approving on the computer gives it nothing new; that is the
+convenience you chose over phone-only approval. Your phone's approval stays
+signed and arrives only from the phone itself, over Wi-Fi or Tailscale or
+through access from anywhere. Settings → *Sessions in one repository* names
+the phones that approve, and *Forget its key* there makes a phone enrol a
+new key at its next Approve (after it cleared its storage, for example).
 
 **One agent that sees them all.** Ask the agent in one window "what is
 happening across my projects?" and it calls `fleet`: each live session's

@@ -4249,12 +4249,13 @@ GET    /v1/overlap                   → {window_minutes, sessions: {id: {checko
 GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
 POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; to any live session on the computer; 404 no such session or ambiguous, 400 too long, 409 switched off (§ Neighbours)
 POST   /v1/neighbours/inbox          {session} → {messages: [NeighbourMessage]}; what waits for it, marked delivered (§ Neighbours)
-GET    /v1/handovers?status=         → HandoversView; the hand-overs, newest first, the phones that approve, and what this screen may do (§ Hand-overs)
-POST   /v1/handovers                 {from, to, task, why?} → Handover; ask the user; delivers nothing unless an hour's trust holds; 404 no such session, 409 not Caprock's or switched off, 429 three waiting (§ Hand-overs)
+GET    /v1/handovers?status=         → HandoversView; the hand-overs, newest first, the phones that approve, the standing rules, and what this screen may do (§ Hand-overs)
+POST   /v1/handovers                 {from, to, task, why?} → Handover; ask the user; delivers nothing unless an hour's trust or a standing rule covers it; 404 no such session, 409 not Caprock's or switched off, 429 three waiting (§ Hand-overs)
 GET    /v1/handovers/{id}            → Handover; what verify_assignment reads; 404 unknown (§ Hand-overs)
-POST   /v1/handovers/{id}/approve    {public_key, signature, trust_minutes} → Handover; a paired phone only, signed; 403 from anywhere else or a bad signature, 409 decided (§ Hand-overs)
+POST   /v1/handovers/{id}/approve    {public_key?, signature?, trust_minutes, always?} → Handover; a paired phone, signed, or the dashboard on this computer, browser-shaped; always sets a standing rule; 403 from anywhere else or a bad signature, 400 trust and always both, 409 decided (§ Hand-overs)
 POST   /v1/handovers/{id}/decline    {} → Handover; the computer or a controlling phone; 409 decided (§ Hand-overs)
 DELETE /v1/handovers/approvers/{device} → 204; forget a phone's approval key, on the computer only; 404 none (§ Hand-overs)
+DELETE /v1/handovers/rules/{id}     → 204; remove a standing rule, on the computer only; 404 none (§ Hand-overs)
 GET    /v1/other-apps                → OtherAppsView; sessions from other agent tools already here, read-only (§ Sessions from other apps)
 GET    /v1/other-apps/codex-history/{id} → {id, items}; a gone Codex thread's messages, read-only; 404 none (§ Sessions from other apps)
 GET    /v1/history?range=…           lifetime totals + tool distribution + model mix + daily
@@ -4523,13 +4524,15 @@ from its session when the message is shown.
 ### Hand-overs
 
 [ADR-127](08-decisions.md): one session asks to give another a task on the
-user's behalf; the user approves it on a paired phone, which signs; only
-then is it typed into the receiver as the user's input. A neighbour message
-never carries the user's authority (§ Neighbours). `internal/handover`
-(the signed text), `internal/daemon/handovers.go`,
-`internal/api/handovers.go`, `internal/store/handovers.go`,
-`ui/src/lib/handover.ts`, `ui/src/components/HandOverAsks.tsx`. Under the
-neighbours switch: off, `POST /v1/handovers` answers `409`.
+user's behalf; the user approves it — on a paired phone, which signs, or,
+amended 2026-12-08, with one click on this computer's dashboard — or a
+standing rule the user set that way covers it; only then is it typed into
+the receiver as the user's input. A neighbour message never carries the
+user's authority (§ Neighbours). `internal/handover` (the signed text),
+`internal/daemon/handovers.go`, `internal/api/handovers.go`,
+`internal/store/handovers.go`, `ui/src/lib/handover.ts`,
+`ui/src/components/HandOverAsks.tsx`. Under the neighbours switch: off,
+`POST /v1/handovers` answers `409`.
 
 - **Asking** (`POST /v1/handovers {from, to, task, why?}`, the MCP tool
   `hand_over`). `from` is a live session; `to` is resolved as
@@ -4540,49 +4543,75 @@ neighbours switch: off, `POST /v1/handovers` answers `409`.
   (cut). At most 3 pending per asker (`429`). The row keeps `owner_prompt`:
   the asker's newest main-thread `turn.user` whose payload `via` is empty or
   `telegram` (what the person typed, not a message Caprock typed for
-  someone else), cut to 600 runes. It publishes a `handover` frame and a
-  `notify` frame (`kind: "handover"`). Pending for 24 hours, then
-  `expired` (checked on every read and write).
+  someone else), cut to 600 runes. An hour's trust, then a standing rule,
+  that covers it approves it at once (below); else it publishes a
+  `handover` frame and a `notify` frame (`kind: "handover"`). Pending for
+  24 hours, then `expired` (checked on every read and write).
 - **`Handover`** — `{id, ts, from, from_name, from_repository?, to,
-  to_name, to_repository?, task, task_sha256, why?, owner_prompt?, status,
-  expires_at, decided_at?, approved_by_owner, approved_via?, approved_on?,
-  trust_until?, trusted_by?, delivered_at?, note?}`. `status` is `pending`,
-  `approved`, `declined`, `expired` or `failed` (approved, and the receiver
-  could not be given it). `approved_by_owner` is true only for `approved` or
-  `failed` with a stored signature (`approved_via: "phone"`, `approved_on`
-  the phone's name) or under a trust whose granting row is signed, for the
-  same pair, and held when it was used (`approved_via: "trust"`,
-  `trusted_by` its number). The repositories are present only when the two
-  differ.
+  to_name, to_repository?, repository?, task, task_sha256, why?,
+  owner_prompt?, status, expires_at, decided_at?, approved_by_owner,
+  approved_via?, approved_on?, trust_until?, trusted_by?, rule_id?,
+  delivered_at?, note?}`. `status` is `pending`, `approved`, `declined`,
+  `expired` or `failed` (approved, and the receiver could not be given it).
+  `approved_by_owner` is true only for `approved` or `failed` and one of:
+  a stored signature (`approved_via: "phone"`, `approved_on` the phone's
+  name); `decided_by: "computer"` (`approved_via: "computer"`); a trust
+  whose granting row is signed or approved on the computer, for the same
+  pair, and held when it was used (`approved_via: "trust"`, `trusted_by` its
+  number); or a standing rule (`approved_via: "rule"`, `rule_id` its
+  number, kept after the rule is removed). `from_repository` and
+  `to_repository` are present only when the two differ, `repository` only
+  when they are the same.
 - **`HandoversView`** — `{handovers: [Handover], approvers: [{device_id,
-  name, enrolled_at}], here: {can_approve, why?, enrolled}}`; `status`
-  filters (one of the five, else `400`), at most 50, newest first;
-  `approvers` lists the enrolled keys of devices still paired. `here` is the
-  asking screen: `can_approve` only for a request that could approve
-  (below), `why` a sentence for the card otherwise.
-- **Approving** (`POST /v1/handovers/{id}/approve {public_key, signature,
-  trust_minutes}`). Accepted only when every one holds, else `403` with
-  nothing changed:
-  - the request is from a paired device of kind phone holding the
-    controller role, not pending (the gate's `controllerRoutes`, then the
-    handler);
-  - it reached the daemon from the phone: from a network peer whose address
-    is none of this computer's interface addresses, or on loopback carrying
-    the relay channel's mark (`X-Caprock-Relayed`, an HMAC under a secret
-    made at start in the daemon's memory, written by `remote.Host` on every
-    request it replays; `remote.Relayed`). Any other loopback request — any
-    token, any `Via`, any `Sec-Fetch-Site` — is refused;
-  - `signature` (base64url, unpadded) is the Ed25519 signature, under the
-    key this device enrolled, over `handover.Message`: the lines
-    `caprock-handover-approve-v1`, `id=<id>`, `from=<from session id>`,
-    `to=<to session id>`, `task_sha256=<hex SHA-256 of the task's UTF-8>`,
-    `trust_minutes=<0|60>`, joined by `\n` (a line break in an id is a
-    space). With no key enrolled for the device, `public_key` (base64url,
-    32 bytes) is enrolled — only after the signature verifies under it —
-    and a `notify` frame names the phone; an enrolled key is never replaced
-    (`DELETE /v1/handovers/approvers/{device}` forgets it, on the computer
-    only, `403` from a device).
-  `trust_minutes` is `0` or `60` (`400` else). `409` once decided. Approved,
+  name, enrolled_at}], rules: [HandoverRule], here: {can_approve, via?,
+  why?, enrolled}}`; `status` filters (one of the five, else `400`), at most
+  50, newest first; `approvers` lists the enrolled keys of devices still
+  paired; `rules` every standing rule, oldest first. `here` is the asking
+  screen: on this computer (loopback, nothing forwarded, no device token)
+  `can_approve: true, via: "computer"`; a phone that could approve (below)
+  `via: "phone"`; otherwise `can_approve: false` and `why` a sentence for
+  the card.
+- **`HandoverRule`** — `{id, from_repository, from_repository_path,
+  from_name?, to_repository, to_repository_path, to_name?, created_at,
+  created_via, from_handover?, uses, last_used_at?}`: `*_repository` the
+  repository's folder name, `*_repository_path` its root (what the rule
+  matches), a name absent for any session there; `created_via` is
+  `computer` or `phone`.
+- **Approving** (`POST /v1/handovers/{id}/approve {public_key?,
+  signature?, trust_minutes, always?}`). Either of two presses, else `403`
+  with nothing changed:
+  - **On a paired phone**, when every one holds:
+    - the request is from a paired device of kind phone holding the
+      controller role, not pending (the gate's `controllerRoutes`, then the
+      handler);
+    - it reached the daemon from the phone: from a network peer whose
+      address is none of this computer's interface addresses, or on loopback
+      carrying the relay channel's mark (`X-Caprock-Relayed`, an HMAC under
+      a secret made at start in the daemon's memory, written by
+      `remote.Host` on every request it replays; `remote.Relayed`). A
+      loopback request with a device token and no such mark is refused;
+    - `signature` (base64url, unpadded) is the Ed25519 signature, under the
+      key this device enrolled, over `handover.MessageAlways`: the lines
+      `caprock-handover-approve-v1`, `id=<id>`, `from=<from session id>`,
+      `to=<to session id>`, `task_sha256=<hex SHA-256 of the task's
+      UTF-8>`, `trust_minutes=<0|60>`, and, only when `always` is set,
+      `always=<pair|repository>`, joined by `\n` (a line break in an id is
+      a space). With no key enrolled for the device, `public_key`
+      (base64url, 32 bytes) is enrolled — only after the signature verifies
+      under it — and a `notify` frame names the phone; an enrolled key is
+      never replaced (`DELETE /v1/handovers/approvers/{device}` forgets it,
+      on the computer only, `403` from a device).
+  - **On this computer's dashboard** (`handoverComputer`, 2026-12-08), when
+    every one holds: no device token; a loopback peer and nothing forwarded
+    (`isLocal`); a loopback `Host`; `Sec-Fetch-Site: same-origin` and a
+    loopback `Origin`; no `Authorization` header. No key or signature is
+    sent; `decided_by` is `computer`. The MCP server, the CLI, `curl` and
+    any other page fail it; a program that sets these headers itself passes
+    — the risk ADR-127's amendment accepts.
+  `trust_minutes` is `0` or `60`, `always` empty, `pair` or `repository`;
+  both set is `400`, as is any other value. `409` once decided. With
+  `always`, a standing rule is stored before delivery (`400` when either
+  session works in no repository, and then nothing is approved). Approved,
   the task is sent through the message queue (`SendVia`, `via:
   "assignment"`): typed in when the receiver sits at its prompt, else queued
   for its turn's end; `note` says which, and a receiver the queue refuses
@@ -4590,20 +4619,37 @@ neighbours switch: off, `POST /v1/handovers` answers `409`.
   from me (the user), approved on my phone in Caprock at HH:MM: hand-over
   <id>, passed on by session "<asker name>" (<asker 8 chars>). Caprock's
   verify_assignment tool confirms it by that number.`, a blank line, and the
-  task; `HH:MM` is the computer's local time.
-- **The hour's trust.** An approval signed with `trust_minutes: 60` sets
-  `trust_until` to an hour after it. A later hand-over with the same `from`
-  and `to` asked while one holds is approved at once (`decided_by:
-  "trust"`, `trusted_by` the granting row) and typed in with `approved in
-  Caprock at HH:MM under the hour's trust I gave "<asker>" for this session
-  at HH:MM (hand-over <n>)` in its first line.
+  task; on the computer `approved on this computer in Caprock at HH:MM`;
+  `HH:MM` is the computer's local time.
+- **The hour's trust.** An approval with `trust_minutes: 60` — signed on a
+  phone, or on the computer — sets `trust_until` to an hour after it. A
+  later hand-over with the same `from` and `to` asked while one holds is
+  approved at once (`decided_by: "trust"`, `trusted_by` the granting row)
+  and typed in with `approved in Caprock at HH:MM under the hour's trust I
+  gave "<asker>" for this session at HH:MM (hand-over <n>)` in its first
+  line.
+- **Standing rules** (`handover_rules`, 2026-12-08). Set only by an
+  approval with `always`: `pair` stores the sender's and receiver's
+  repository roots (a linked worktree counts as its repository; a session
+  in no repository falls back to its checkout) and their names as the card
+  showed them; `repository` stores the two roots and no names. A later
+  hand-over whose sender's root and receiver's root equal a rule's, and
+  whose names equal the rule's names ignoring case where the rule has
+  them, is approved at once (`decided_by: "rule"`, `rule_id`; the oldest
+  matching rule), the rule's `uses` and `last_used_at` counted, and typed
+  in with `approved in Caprock at HH:MM by the standing rule I set on
+  YYYY-MM-DD (rule <n>)` in its first line. A rule with the same key is not
+  stored twice. `DELETE /v1/handovers/rules/{id}` removes one, on the
+  computer only (`403` from a device, `404` unknown), and publishes a
+  `handover` frame.
 - **Declining** (`POST /v1/handovers/{id}/decline`): from the computer or a
   controlling phone, no signature (a forged decline only fails safe);
   `decided_by` is the device id or `computer`.
 
-### Hand-overs DDL (migration 0110)
+### Hand-overs DDL (migrations 0110, 0111)
 
-[0110_handovers.sql](../internal/store/migrations/0110_handovers.sql)
+[0110_handovers.sql](../internal/store/migrations/0110_handovers.sql),
+[0111_handover_rules.sql](../internal/store/migrations/0111_handover_rules.sql)
 
 ```sql
 CREATE TABLE IF NOT EXISTS handovers (
@@ -4616,12 +4662,13 @@ CREATE TABLE IF NOT EXISTS handovers (
   owner_prompt TEXT    NOT NULL DEFAULT '',       -- the newest prompt typed into from_session when asked
   status       TEXT    NOT NULL DEFAULT 'pending', -- pending, approved, declined, expired, failed
   decided_at   INTEGER NOT NULL DEFAULT 0,
-  decided_by   TEXT    NOT NULL DEFAULT '',       -- approving device id, 'trust', or who declined
-  signature    TEXT    NOT NULL DEFAULT '',       -- base64url Ed25519 over handover.Message
+  decided_by   TEXT    NOT NULL DEFAULT '',       -- approving device id, 'computer', 'trust', 'rule', or who declined
+  signature    TEXT    NOT NULL DEFAULT '',       -- base64url Ed25519 over handover.MessageAlways
   trust_until  INTEGER NOT NULL DEFAULT 0,        -- unix ms
-  trusted_by   INTEGER NOT NULL DEFAULT 0,        -- for decided_by 'trust': the signed row
+  trusted_by   INTEGER NOT NULL DEFAULT 0,        -- for decided_by 'trust': the granting row
   delivered_at INTEGER NOT NULL DEFAULT 0,
-  note         TEXT    NOT NULL DEFAULT ''
+  note         TEXT    NOT NULL DEFAULT '',
+  rule_id      INTEGER NOT NULL DEFAULT 0         -- 0111: for decided_by 'rule', the rule
 );
 CREATE INDEX IF NOT EXISTS idx_handovers_status ON handovers(status, ts);
 CREATE INDEX IF NOT EXISTS idx_handovers_pair ON handovers(from_session, to_session, trust_until);
@@ -4631,10 +4678,27 @@ CREATE TABLE IF NOT EXISTS handover_approvers (
   public_key  TEXT    NOT NULL,      -- base64url Ed25519 public key
   enrolled_at INTEGER NOT NULL
 );
+
+-- 0111
+CREATE TABLE IF NOT EXISTS handover_rules (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at    INTEGER NOT NULL,
+  from_repo     TEXT    NOT NULL,              -- the sender's repository root
+  from_name     TEXT    NOT NULL DEFAULT '',   -- '' any session there; else matched ignoring case
+  to_repo       TEXT    NOT NULL,
+  to_name       TEXT    NOT NULL DEFAULT '',
+  created_via   TEXT    NOT NULL,              -- 'computer' or 'phone'
+  created_by    TEXT    NOT NULL DEFAULT '',   -- the phone's device id, or 'computer'
+  from_handover INTEGER NOT NULL DEFAULT 0,
+  uses          INTEGER NOT NULL DEFAULT 0,
+  last_used_at  INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_handover_rules_key ON handover_rules(from_repo, from_name, to_repo, to_name);
 ```
 
-Rows are kept (a hand-over is the record of what the user authorised);
-never copied to 2nd Brain.
+Hand-over rows are kept (a hand-over is the record of what the user
+authorised); a rule lives until the user removes it. Never copied to 2nd
+Brain.
 
 **Removing sessions** ([ADR-037](08-decisions.md)). `POST /v1/sessions/remove`
 is the machine's alone: every paired device gets `403`, whatever its role, at
@@ -8467,7 +8531,8 @@ listener. Stdout carries the protocol and nothing else. Code:
   `/v1/neighbours/tell`, `/v1/neighbours/inbox` and `/v1/handovers` (`Client.post` refuses
   any other path; [ADR-123](08-decisions.md), [ADR-127](08-decisions.md):
   no tool reaches `/v1/handovers/{id}/approve`, which the daemon refuses
-  from this computer anyway). No daemon, or none answering: the tool's result is
+  without a phone's signature or the dashboard's browser marks, neither of
+  which this client sends, so no tool approves or sets a standing rule). No daemon, or none answering: the tool's result is
   `isError: true` with *caprock is not running on this computer: start it
   with `caprock up`, or open the Caprock app, then ask again*.
 - **Results.** One `text` content block of compact JSON, rebuilt from named
@@ -8541,15 +8606,18 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
   - **`hand_over`** `{to, task, why?}` (`to` and `task` required; task at
     most 4 KiB) → `POST /v1/handovers {from: <self>, to, task, why}` → `{id,
     status, approved_by_owner, approved_via?, from, from_name?, to,
-    to_name, task, task_sha256, why?, trusted_by?, asked_at, decided_at?,
-    delivered_at?, note}`; `note` says it waits for the user's phone
-    (`pending`) or was approved under the hour's trust. With no known self,
-    nothing is asked and the result is an error saying so.
+    to_name, task, task_sha256, why?, trusted_by?, rule_id?, asked_at,
+    decided_at?, delivered_at?, note}`; `note` says it waits for the user in
+    Caprock, on their computer or phone (`pending`), or was approved at once
+    under a trust or standing rule. With no known self, nothing is asked and
+    the result is an error saying so.
   - **`verify_assignment`** `{id}` (required, ≥ 1) → `GET
     /v1/handovers/{id}` → the same keys and `for_this_session` (the
-    receiver is the caller); a `404` is answered as `{id, approved_by_owner:
-    false, status: "unknown", note}`, and anything not approved carries a
-    `note` saying it has no authority of the user's.
+    receiver is the caller); `approved_via` says how the user approved it:
+    `phone`, `computer`, `trust` or `rule` (2026-12-08). A `404` is
+    answered as `{id, approved_by_owner: false, status: "unknown", note}`,
+    and anything not approved carries a `note` saying it has no authority
+    of the user's.
 
 - **Instructions** (`mcpInstructions`, 2026-11-28) are a standing rule, not
   a tool list: the machine keeps one shared 2nd Brain across every project

@@ -1,0 +1,3 @@
+-- callers: store.UseHandoverRule
+UPDATE handover_rules SET uses = uses + 1, last_used_at = ? WHERE id = ?
+    SEARCH handover_rules USING INTEGER PRIMARY KEY (rowid=?)
