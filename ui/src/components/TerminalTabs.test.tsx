@@ -34,6 +34,10 @@ const tab = (id: string): Tab => ({
   title: id,
 })
 
+// An agent's tab with no session listed yet: named by its title. A shell's
+// tab is its icon (owner, 2026-12-09), so tests of the full tab use this.
+const sessTab = (id: string): Tab => ({ ...tab(id), root: { type: 'pane', id: `${id}-pane`, target: { kind: 'session', sessionId: id } } })
+
 function strip() {
   const onMove = vi.fn()
   const onActivate = vi.fn()
@@ -136,7 +140,7 @@ describe('TabStrip', () => {
     const onMove = vi.fn()
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="one"
         sessions={new Map()}
         permissions={new Set()}
@@ -241,10 +245,10 @@ describe('a file tab', () => {
   // can't see the 4th one's title. I don't care which agent it is … the
   // session name is very important."
   it('names a session tab by its session, the project its coloured short name and the agent only in the tooltip', () => {
-    const other: Tab = { ...tab('solo'), projectId: 'q' }
+    const other: Tab = { ...sessTab('solo'), projectId: 'q' }
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two'), other]}
+        tabs={[sessTab('one'), sessTab('two'), other]}
         activeTabId="one"
         sessions={new Map()}
         permissions={new Set()}
@@ -260,8 +264,8 @@ describe('a file tab', () => {
       />,
     )
     const [one, , solo] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement]
-    expect(one.querySelector('[data-row-title]')?.textContent).toBe('Shell 1')
-    expect(solo.querySelector('[data-row-title]')?.textContent).toBe('Shell 1')
+    expect(one.querySelector('[data-row-title]')?.textContent).toBe('one')
+    expect(solo.querySelector('[data-row-title]')?.textContent).toBe('solo')
     // No dots (owner, 2026-10-14, translated: "the indicators tell me nothing at all").
     expect(one.querySelector('[data-project-dot], [role="img"]')).toBeNull()
     expect(one.querySelector('[data-tab-project]')!.textContent).toBe('caprock')
@@ -270,11 +274,11 @@ describe('a file tab', () => {
     expect(hueOf(one)).not.toBe('')
     expect(one.querySelector('[data-tab-project]')!.getAttribute('data-tab-color')).not.toBe(solo.querySelector('[data-tab-project]')!.getAttribute('data-tab-color'))
     expect(hueOf(one)).not.toBe(hueOf(solo))
-    expect(one.getAttribute('aria-label')).toBe('Shell 1 · caprock')
-    expect(solo.getAttribute('aria-label')).toBe('Shell 1 · caprock-web')
+    expect(one.getAttribute('aria-label')).toBe('one · caprock')
+    expect(solo.getAttribute('aria-label')).toBe('solo · caprock-web')
     // No agent mark on the tab; it is named in the tooltip.
     expect(one.querySelector('[aria-label="Shell"], [aria-label="Claude Code"]')).toBeNull()
-    expect(one.getAttribute('title')).toBe('Shell 1 · Shell · caprock')
+    expect(one.getAttribute('title')).toBe('one · Claude Code · caprock')
     expect(one.querySelector('[data-tab-subtitle], [data-project-chip]')).toBeNull()
   })
 
@@ -360,7 +364,7 @@ describe('a file tab', () => {
   it('puts the jump key in the ×\'s slot at the right end on every tab: the × on hover, and beside the key in front', () => {
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="one"
         digits={new Map([['one', 1], ['two', 2]])}
         sessions={new Map()}
@@ -444,7 +448,7 @@ describe('a file tab', () => {
     )
     const a = draw(true)
     const pinned = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? t.getAttribute('data-tab-index'))
-    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Mail', '0'])
+    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Mail', 'Shell 1'])
     const p = document.querySelector('[data-pipeline-tab]')!
     expect(p).toHaveAttribute('aria-selected', 'true')
     expect(p.querySelector('[data-tab-key]')!.textContent).toBe('⌘P')
@@ -558,7 +562,7 @@ describe("a tab's project name", () => {
   it('is never capped short: on a tab behind, the title gives way first, and the tooltip names both in full', () => {
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="two"
         sessions={new Map()}
         permissions={new Set()}
@@ -586,7 +590,7 @@ describe("a tab's project name", () => {
     const title = one.querySelector('[data-row-title]') as HTMLElement
     expect(title.className).toMatch(/min-w-\[4ch\]/)
     expect(title.className).toMatch(/flex-1/)
-    expect(one.getAttribute('title')).toContain('Shell 1')
+    expect(one.getAttribute('title')).toContain('one')
     expect(one.getAttribute('title')).toContain('uncensored-chat-app')
   })
 
@@ -752,5 +756,52 @@ describe("a shell tab's icon", () => {
     expect(icon!.querySelector('svg')!.getAttribute('class')).toContain('text-fg-faint')
     expect(agent!.querySelector('[data-tab-shell-icon]')).toBeNull()
     expect(took!.querySelector('[data-tab-shell-icon]')).not.toBeNull()
+  })
+
+  // Owner, 2026-12-09: a shell's tab is its icon — no key, no project, and
+  // beside the icon only what it holds: its name, else what runs in it.
+  it('folds a shell tab to its icon, with the name given it or what runs in it beside', () => {
+    const named: Tab = { ...tab('named'), root: { type: 'pane', id: 'named-pane', target: { kind: 'shell', sessionId: 'named', name: 'tunnel' } } }
+    render(
+      <TabStrip
+        tabs={[tab('idle'), tab('ssh'), named, sessTab('agent')]}
+        activeTabId="idle"
+        digits={new Map([['idle', 1], ['ssh', 2], ['named', 3], ['agent', 4]])}
+        sessions={new Map([
+          ['ssh', { session_id: 'ssh', kind: 'shell', status: 'active', program: 'ssh' } as SessionSummary],
+          ['named', { session_id: 'named', kind: 'shell', status: 'active', program: 'cloudflared' } as SessionSummary],
+        ])}
+        permissions={new Set()}
+        projectName={() => 'caprock'}
+        inspectorOpen={false}
+        sidebarOpen
+        onActivate={() => {}}
+        onDetach={() => {}}
+        onMove={() => {}}
+        onNewAgent={() => {}}
+        onNewShell={() => {}}
+        onToggleInspector={() => {}}
+      />,
+    )
+    const [idle, ssh, nm, agent] = screen.getAllByRole('tab').filter((t) => t.hasAttribute('data-tab-index')) as HTMLElement[]
+    for (const t of [idle!, ssh!, nm!]) {
+      expect(t.hasAttribute('data-tab-slim')).toBe(true)
+      expect(t.querySelector('[data-tab-key]')).toBeNull()
+      expect(t.querySelector('[data-tab-project]')).toBeNull()
+      expect(t.className).not.toContain('flex-1')
+    }
+    expect(idle!.querySelector('[data-row-title]')).toBeNull()
+    expect(ssh!.querySelector('[data-row-title]')!.textContent).toBe('ssh')
+    expect(nm!.querySelector('[data-row-title]')!.textContent).toBe('tunnel')
+    // The rest is in the tooltip: its full name, the project, the key.
+    expect(ssh!.getAttribute('title')).toContain('Shell 2 · ssh')
+    expect(ssh!.getAttribute('title')).toContain('caprock')
+    expect(ssh!.getAttribute('title')).toContain('⌘2')
+    // × in front only: behind, one over the icon took the click that should
+    // bring the shell forward.
+    expect(idle!.querySelector('button')).not.toBeNull()
+    expect(ssh!.querySelector('button')).toBeNull()
+    expect(agent!.hasAttribute('data-tab-slim')).toBe(false)
+    expect(agent!.querySelector('[data-tab-key]')).not.toBeNull()
   })
 })

@@ -504,6 +504,15 @@ export function TabStrip(props: TabStripProps) {
           const file = label?.file
           const s = label?.session
           const isShell = !!label?.isShell
+          // A shell's tab is its icon, so the agents stand out in the strip
+          // (owner, 2026-12-09, translated: "make shells more modest in size,
+          // they stand out like this"; "shrink a shell down to its icon"): a
+          // faint >_ and, beside it, the one word for what it holds — the
+          // name the user gave it, else what runs at its prompt (a tunnel,
+          // ssh); an idle shell is the icon alone. No jump key, no project:
+          // both are in its tooltip. A shell with an agent in it is named
+          // after that agent like any agent's tab.
+          const slim = isShell && label?.file === undefined && !label?.inside
           const title = label?.title ?? t.title
           const active = t.id === activeTabId
           const project = props.projectName?.(t.projectId)
@@ -530,6 +539,64 @@ export function TabStrip(props: TabStripProps) {
           const agent = file === undefined ? (inside ? `${agentGlyphLabel(inside.agent, false)} · in ${label?.shellName ?? 'a shell'}` : agentGlyphLabel(s?.agent, isShell)) : undefined
           const rename = renameOf(label)
           const tip = [file ?? title, agent, label?.branch, label?.machine !== undefined ? [label.folder, `on ${label.machine}`].filter(Boolean).join(' ') : project].filter(Boolean).join(' · ') + (alert ? ` — ${ALERT_WORD[alert]}` : '') + (digit ? ` — ${keys(`⌘${digit}`)}` : '')
+          if (slim) {
+            const short = label?.shellShort ?? ''
+            return (
+              <div
+                key={t.id}
+                role="tab"
+                tabIndex={active ? 0 : -1}
+                aria-selected={active}
+                data-tab-index={i}
+                aria-label={project ? `${title} · ${project}` : title}
+                aria-description={alert ? ALERT_WORD[alert] : undefined}
+                data-dragging={dragging === t.id || undefined}
+                onPointerDown={press(t.id)}
+                onClick={() => {
+                  if (dragged.current) { dragged.current = false; return }
+                  props.onActivate(t.id)
+                }}
+                onAuxClick={(e) => { if (e.button === 1) props.onDetach(t.id) }}
+                onDoubleClick={rename ? () => setRenaming(t.id) : undefined}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') props.onActivate(t.id) }}
+                onPointerEnter={active || !s ? undefined : () => props.onWarm?.(t.id)}
+                onFocus={active || !s ? undefined : () => props.onWarm?.(t.id)}
+                title={tip}
+                data-project={t.projectId}
+                data-session-id={s?.session_id}
+                data-tab-slim=""
+                className={`group relative flex h-[32px] min-w-[30px] max-w-[180px] shrink-0 cursor-default select-none items-center justify-center gap-1 rounded-t-[9px] px-2 text-[11.5px] transition-colors duration-100 motion-reduce:transition-none ${
+                  active ? 'app-tab-front app-slab text-fg-muted' : 'app-tab-back text-fg-faint hover:text-fg-muted'
+                }`}
+              >
+                <span data-tab-shell-icon aria-hidden className="relative flex shrink-0">
+                  <TerminalIcon size={13} className="text-fg-faint" />
+                  {alert && <span data-tab-alert={alert} aria-hidden className={`absolute -right-[4px] -top-[3px] inline-block h-[7px] w-[7px] rounded-full ${ALERT_DOT[alert]}`} />}
+                </span>
+                {renaming === t.id && rename
+                  ? <RenameField of={rename} onDone={() => setRenaming(null)} />
+                  : short && <span data-row-title className="min-w-0 truncate">{short}</span>}
+                <HotMark sessionId={s?.session_id} />
+                <QueuedMark sessionId={s?.session_id} />
+                {/* × on the tab in front only. Behind, a tab this narrow has
+                  * no room for one beside the icon, and one laid over it on
+                  * hover sat where a click lands — closing the shell, a tunnel
+                  * with it, instead of bringing it forward. Behind, a middle
+                  * click closes it. */}
+                {active && (
+                  <button
+                    type="button"
+                    aria-label={`${closeWord(false, true)} ${title}`}
+                    title={closeTitle(false, true, false, false)}
+                    onClick={(e) => { e.stopPropagation(); props.onDetach(t.id) }}
+                    className="flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg"
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                )}
+              </div>
+            )
+          }
           return (
             <div
               key={t.id}

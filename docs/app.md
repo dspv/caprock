@@ -538,7 +538,8 @@ others. Installing it: [install-app.md](install-app.md).
   after the tab in front; otherwise the numbers change only when you close
   a tab or drag one; they are the same after a restart. Closing the tab in
   front takes you back to the tab you were on before it. A shell's tab
-  shows a faint `>_` before its name; an agent's tab has none. ⌘1–⌘9 bring the Nth tab to the front (⌘9 the
+  is just a faint `>_`, with its name or what runs in it (`ssh`, a tunnel)
+  beside it; the project and key are in its tooltip. ⌘1–⌘9 still reach it. ⌘1–⌘9 bring the Nth tab to the front (⌘9 the
   last), and every tab shows its key, the one in front too, as does its
   row in the sidebar. A tab reads its session's name (double-click to
   rename it) and, after it, its project's dot and short name. ⌥⌘↓ / ⌥⌘↑ go to the next / previous session of
