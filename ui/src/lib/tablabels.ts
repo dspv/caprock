@@ -42,6 +42,13 @@ export interface TabLabel {
   /** A shell's tab: the name the user gave it (TabTarget.name), '' for none. */
   shellTitle?: string
   /**
+   * A shell's tab with no agent in it: the one word its icon carries — the
+   * name the user gave it, else the agent it took over, else what runs at its
+   * prompt; '' for an idle shell, which shows its icon alone (owner,
+   * 2026-12-09).
+   */
+  shellShort?: string
+  /**
    * A session on another computer (ADR-067, issue #1085): the computer's
    * name, drawn as the outlined tag its sidebar rows carry, in place of a
    * project, so the tab never reads as this machine's.
@@ -182,7 +189,8 @@ export function tabLabels(
       // agent's name (lib/endedAgent.ts): "shell" alone hid which session it
       // was (owner, 2026-11-20). A name the user gave the tab wins.
       const name = shellTitle || leaf.target.ended?.title || shellName
-      out.set(t.id, { title: `${name}${program ? ` · ${program}` : ''}${more}`, shellName, shellTitle, program, branch, isShell, session: s, dot })
+      const shellShort = shellTitle || leaf.target.ended?.title || program || ''
+      out.set(t.id, { title: `${name}${program ? ` · ${program}` : ''}${more}`, shellName, shellTitle, shellShort, program, branch, isShell, session: s, dot })
       continue
     }
     const chat = isQuickChat(s) || (!s && !!startedChat(leaf.target.sessionId))

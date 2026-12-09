@@ -504,10 +504,15 @@ export function TabStrip(props: TabStripProps) {
           const file = label?.file
           const s = label?.session
           const isShell = !!label?.isShell
-          // A shell's tab is narrower than an agent's, so the agents stand
-          // out in the strip (owner, 2026-12-09, translated: "make shells
-          // more modest in size, they stand out like this").
-          const slim = isShell && label?.file === undefined
+          // A shell's tab is its icon, so the agents stand out in the strip
+          // (owner, 2026-12-09, translated: "make shells more modest in size,
+          // they stand out like this"; "shrink a shell down to its icon"): a
+          // faint >_ and, beside it, the one word for what it holds — the
+          // name the user gave it, else what runs at its prompt (a tunnel,
+          // ssh); an idle shell is the icon alone. No jump key, no project:
+          // both are in its tooltip. A shell with an agent in it is named
+          // after that agent like any agent's tab.
+          const slim = isShell && label?.file === undefined && !label?.inside
           const title = label?.title ?? t.title
           const active = t.id === activeTabId
           const project = props.projectName?.(t.projectId)
@@ -534,6 +539,58 @@ export function TabStrip(props: TabStripProps) {
           const agent = file === undefined ? (inside ? `${agentGlyphLabel(inside.agent, false)} · in ${label?.shellName ?? 'a shell'}` : agentGlyphLabel(s?.agent, isShell)) : undefined
           const rename = renameOf(label)
           const tip = [file ?? title, agent, label?.branch, label?.machine !== undefined ? [label.folder, `on ${label.machine}`].filter(Boolean).join(' ') : project].filter(Boolean).join(' · ') + (alert ? ` — ${ALERT_WORD[alert]}` : '') + (digit ? ` — ${keys(`⌘${digit}`)}` : '')
+          if (slim) {
+            const short = label?.shellShort ?? ''
+            return (
+              <div
+                key={t.id}
+                role="tab"
+                tabIndex={active ? 0 : -1}
+                aria-selected={active}
+                data-tab-index={i}
+                aria-label={project ? `${title} · ${project}` : undefined}
+                aria-description={alert ? ALERT_WORD[alert] : undefined}
+                data-dragging={dragging === t.id || undefined}
+                onPointerDown={press(t.id)}
+                onClick={() => {
+                  if (dragged.current) { dragged.current = false; return }
+                  props.onActivate(t.id)
+                }}
+                onAuxClick={(e) => { if (e.button === 1) props.onDetach(t.id) }}
+                onDoubleClick={rename ? () => setRenaming(t.id) : undefined}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') props.onActivate(t.id) }}
+                onPointerEnter={active || !s ? undefined : () => props.onWarm?.(t.id)}
+                onFocus={active || !s ? undefined : () => props.onWarm?.(t.id)}
+                title={tip}
+                data-project={t.projectId}
+                data-session-id={s?.session_id}
+                data-tab-slim=""
+                className={`group relative flex h-[32px] min-w-[30px] max-w-[180px] shrink-0 cursor-default select-none items-center justify-center gap-1 rounded-t-[9px] px-2 text-[11.5px] transition-colors duration-100 motion-reduce:transition-none ${
+                  active ? 'app-tab-front app-slab text-fg-muted' : 'app-tab-back text-fg-faint hover:text-fg-muted'
+                }`}
+              >
+                <span data-tab-shell-icon aria-hidden className="relative flex shrink-0">
+                  <TerminalIcon size={13} className="text-fg-faint" />
+                  {alert && <span data-tab-alert={alert} aria-hidden className={`absolute -right-[4px] -top-[3px] inline-block h-[7px] w-[7px] rounded-full ${ALERT_DOT[alert]}`} />}
+                </span>
+                {renaming === t.id && rename
+                  ? <RenameField of={rename} onDone={() => setRenaming(null)} />
+                  : short && <span data-row-title className="min-w-0 truncate">{short}</span>}
+                <HotMark sessionId={s?.session_id} />
+                <QueuedMark sessionId={s?.session_id} />
+                {/* × in front; behind, on hover, over the tab's right end. */}
+                <button
+                  type="button"
+                  aria-label={`${closeWord(false, true)} ${title}`}
+                  title={closeTitle(false, true, false, false)}
+                  onClick={(e) => { e.stopPropagation(); props.onDetach(t.id) }}
+                  className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg ${active ? '' : 'absolute right-[5px] top-[6px] invisible bg-[var(--app-chrome-bg)] group-hover:visible group-focus-within:visible'}`}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </div>
+            )
+          }
           return (
             <div
               key={t.id}
@@ -558,9 +615,8 @@ export function TabStrip(props: TabStripProps) {
               data-project={t.projectId}
               data-remote-tab={label?.machine !== undefined ? '' : undefined}
               data-session-id={s?.session_id}
-              data-tab-slim={slim || undefined}
-              className={`group relative flex h-[32px] ${slim ? 'max-w-[190px] basis-[130px]' : 'max-w-[340px] basis-[220px]'} flex-1 cursor-default select-none items-center gap-1 rounded-t-[9px] pl-2 pr-1 text-[12.5px] transition-colors duration-100 motion-reduce:transition-none ${
-                active ? (file !== undefined ? 'app-tab-front min-w-[232px] bg-bg font-semibold text-fg' : `app-tab-front ${slim ? 'min-w-[150px]' : 'min-w-[232px]'} app-slab font-semibold text-fg`) : `app-tab-back ${slim ? 'min-w-[72px]' : 'min-w-[92px]'} text-fg-muted hover:text-fg`
+              className={`group relative flex h-[32px] max-w-[340px] flex-1 basis-[220px] cursor-default select-none items-center gap-1 rounded-t-[9px] pl-2 pr-1 text-[12.5px] transition-colors duration-100 motion-reduce:transition-none ${
+                active ? (file !== undefined ? 'app-tab-front min-w-[232px] bg-bg font-semibold text-fg' : 'app-tab-front min-w-[232px] app-slab font-semibold text-fg') : 'app-tab-back min-w-[92px] text-fg-muted hover:text-fg'
               }`}
             >
               {file !== undefined && <FileIcon size={13} className="text-fg-faint" />}
@@ -571,7 +627,7 @@ export function TabStrip(props: TabStripProps) {
               {alert &&<span data-tab-alert={alert} aria-hidden className={`mx-0.5 inline-block h-[8px] w-[8px] shrink-0 rounded-full ${ALERT_DOT[alert]}`} />}
               {renaming === t.id && rename
                 ? <RenameField of={rename} onDone={() => setRenaming(null)} />
-                : <span data-row-title className={`flex-1 truncate ${active ? (slim ? 'min-w-[7ch]' : 'min-w-[16ch]') : 'min-w-[4ch]'}`}>{title}</span>}
+                : <span data-row-title className={`flex-1 truncate ${active ? 'min-w-[16ch]' : 'min-w-[4ch]'}`}>{title}</span>}
               {/* Its project, faint after the name: fixed, never edited
                 * (owner, 2026-10-14). Whole while the tab has room — the
                 * title is cut first, down to a few letters — and it scrolls

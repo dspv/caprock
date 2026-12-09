@@ -34,6 +34,10 @@ const tab = (id: string): Tab => ({
   title: id,
 })
 
+// An agent's tab with no session listed yet: named by its title. A shell's
+// tab is its icon (owner, 2026-12-09), so tests of the full tab use this.
+const sessTab = (id: string): Tab => ({ ...tab(id), root: { type: 'pane', id: `${id}-pane`, target: { kind: 'session', sessionId: id } } })
+
 function strip() {
   const onMove = vi.fn()
   const onActivate = vi.fn()
@@ -241,10 +245,10 @@ describe('a file tab', () => {
   // can't see the 4th one's title. I don't care which agent it is … the
   // session name is very important."
   it('names a session tab by its session, the project its coloured short name and the agent only in the tooltip', () => {
-    const other: Tab = { ...tab('solo'), projectId: 'q' }
+    const other: Tab = { ...sessTab('solo'), projectId: 'q' }
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two'), other]}
+        tabs={[sessTab('one'), sessTab('two'), other]}
         activeTabId="one"
         sessions={new Map()}
         permissions={new Set()}
@@ -260,8 +264,8 @@ describe('a file tab', () => {
       />,
     )
     const [one, , solo] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement]
-    expect(one.querySelector('[data-row-title]')?.textContent).toBe('Shell 1')
-    expect(solo.querySelector('[data-row-title]')?.textContent).toBe('Shell 1')
+    expect(one.querySelector('[data-row-title]')?.textContent).toBe('one')
+    expect(solo.querySelector('[data-row-title]')?.textContent).toBe('solo')
     // No dots (owner, 2026-10-14, translated: "the indicators tell me nothing at all").
     expect(one.querySelector('[data-project-dot], [role="img"]')).toBeNull()
     expect(one.querySelector('[data-tab-project]')!.textContent).toBe('caprock')
@@ -270,11 +274,11 @@ describe('a file tab', () => {
     expect(hueOf(one)).not.toBe('')
     expect(one.querySelector('[data-tab-project]')!.getAttribute('data-tab-color')).not.toBe(solo.querySelector('[data-tab-project]')!.getAttribute('data-tab-color'))
     expect(hueOf(one)).not.toBe(hueOf(solo))
-    expect(one.getAttribute('aria-label')).toBe('Shell 1 · caprock')
-    expect(solo.getAttribute('aria-label')).toBe('Shell 1 · caprock-web')
+    expect(one.getAttribute('aria-label')).toBe('one · caprock')
+    expect(solo.getAttribute('aria-label')).toBe('solo · caprock-web')
     // No agent mark on the tab; it is named in the tooltip.
     expect(one.querySelector('[aria-label="Shell"], [aria-label="Claude Code"]')).toBeNull()
-    expect(one.getAttribute('title')).toBe('Shell 1 · Shell · caprock')
+    expect(one.getAttribute('title')).toBe('one · Claude Code · caprock')
     expect(one.querySelector('[data-tab-subtitle], [data-project-chip]')).toBeNull()
   })
 
@@ -360,7 +364,7 @@ describe('a file tab', () => {
   it('puts the jump key in the ×\'s slot at the right end on every tab: the × on hover, and beside the key in front', () => {
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="one"
         digits={new Map([['one', 1], ['two', 2]])}
         sessions={new Map()}
@@ -558,7 +562,7 @@ describe("a tab's project name", () => {
   it('is never capped short: on a tab behind, the title gives way first, and the tooltip names both in full', () => {
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="two"
         sessions={new Map()}
         permissions={new Set()}
@@ -576,10 +580,9 @@ describe("a tab's project name", () => {
     const [one, two] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement]
     const project = one.querySelector('[data-tab-project]') as HTMLElement
     expect(project.textContent).toBe('uncensored-chat-app')
-    // The tab in front keeps its title; its project is what gives way there
-    // (2026-10-15: its title read "ca…"). A shell's tab is narrower (owner,
-    // 2026-12-09), so it keeps 7 characters, "Shell 1"; an agent's keeps 16.
-    expect(two.querySelector('[data-row-title]')!.className).toMatch(/min-w-\[7ch\]/)
+    // The tab in front keeps 16 characters of its title; its project is
+    // what gives way there (2026-10-15: its title read "ca…").
+    expect(two.querySelector('[data-row-title]')!.className).toMatch(/min-w-\[16ch\]/)
     // No cap of its own (it was max-w-[9ch]): it shrinks only once the title
     // is down to its few letters.
     expect(project.className).not.toMatch(/max-w/)
@@ -587,7 +590,7 @@ describe("a tab's project name", () => {
     const title = one.querySelector('[data-row-title]') as HTMLElement
     expect(title.className).toMatch(/min-w-\[4ch\]/)
     expect(title.className).toMatch(/flex-1/)
-    expect(one.getAttribute('title')).toContain('Shell 1')
+    expect(one.getAttribute('title')).toContain('one')
     expect(one.getAttribute('title')).toContain('uncensored-chat-app')
   })
 
@@ -755,15 +758,21 @@ describe("a shell tab's icon", () => {
     expect(took!.querySelector('[data-tab-shell-icon]')).not.toBeNull()
   })
 
-  // Owner, 2026-12-09: a shell's tab is narrower than an agent's.
-  it('makes a shell tab narrower than an agent tab, in front or behind', () => {
-    const agentTab: Tab = { ...tab('agent'), root: { type: 'pane', id: 'agent-pane', target: { kind: 'session', sessionId: 'agent' } } }
+  // Owner, 2026-12-09: a shell's tab is its icon — no key, no project, and
+  // beside the icon only what it holds: its name, else what runs in it.
+  it('folds a shell tab to its icon, with the name given it or what runs in it beside', () => {
+    const named: Tab = { ...tab('named'), root: { type: 'pane', id: 'named-pane', target: { kind: 'shell', sessionId: 'named', name: 'tunnel' } } }
     render(
       <TabStrip
-        tabs={[tab('sh'), tab('sh2'), agentTab]}
-        activeTabId="sh"
-        sessions={new Map([['agent', { session_id: 'agent', kind: 'agent', agent: 'claude', status: 'idle' } as SessionSummary]])}
+        tabs={[tab('idle'), tab('ssh'), named, sessTab('agent')]}
+        activeTabId="idle"
+        digits={new Map([['idle', 1], ['ssh', 2], ['named', 3], ['agent', 4]])}
+        sessions={new Map([
+          ['ssh', { session_id: 'ssh', kind: 'shell', status: 'active', program: 'ssh' } as SessionSummary],
+          ['named', { session_id: 'named', kind: 'shell', status: 'active', program: 'cloudflared' } as SessionSummary],
+        ])}
         permissions={new Set()}
+        projectName={() => 'caprock'}
         inspectorOpen={false}
         sidebarOpen
         onActivate={() => {}}
@@ -774,12 +783,24 @@ describe("a shell tab's icon", () => {
         onToggleInspector={() => {}}
       />,
     )
-    const [front, back, agent] = screen.getAllByRole('tab')
-    expect(front!.hasAttribute('data-tab-slim')).toBe(true)
-    expect(front!.className).toContain('min-w-[150px]')
-    expect(front!.className).toContain('max-w-[190px]')
-    expect(back!.className).toContain('min-w-[72px]')
+    const [idle, ssh, nm, agent] = screen.getAllByRole('tab').filter((t) => t.hasAttribute('data-tab-index')) as HTMLElement[]
+    for (const t of [idle!, ssh!, nm!]) {
+      expect(t.hasAttribute('data-tab-slim')).toBe(true)
+      expect(t.querySelector('[data-tab-key]')).toBeNull()
+      expect(t.querySelector('[data-tab-project]')).toBeNull()
+      expect(t.className).not.toContain('flex-1')
+    }
+    expect(idle!.querySelector('[data-row-title]')).toBeNull()
+    expect(ssh!.querySelector('[data-row-title]')!.textContent).toBe('ssh')
+    expect(nm!.querySelector('[data-row-title]')!.textContent).toBe('tunnel')
+    // The rest is in the tooltip: its full name, the project, the key.
+    expect(ssh!.getAttribute('title')).toContain('Shell 2 · ssh')
+    expect(ssh!.getAttribute('title')).toContain('caprock')
+    expect(ssh!.getAttribute('title')).toContain('⌘2')
+    // × in front; behind, on hover.
+    expect(idle!.querySelector('button')!.className).not.toContain('invisible')
+    expect(ssh!.querySelector('button')!.className).toContain('group-hover:visible')
     expect(agent!.hasAttribute('data-tab-slim')).toBe(false)
-    expect(agent!.className).toContain('max-w-[340px]')
+    expect(agent!.querySelector('[data-tab-key]')).not.toBeNull()
   })
 })
