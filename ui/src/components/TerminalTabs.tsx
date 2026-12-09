@@ -504,6 +504,10 @@ export function TabStrip(props: TabStripProps) {
           const file = label?.file
           const s = label?.session
           const isShell = !!label?.isShell
+          // A shell's tab is narrower than an agent's, so the agents stand
+          // out in the strip (owner, 2026-12-09, translated: "make shells
+          // more modest in size, they stand out like this").
+          const slim = isShell && label?.file === undefined
           const title = label?.title ?? t.title
           const active = t.id === activeTabId
           const project = props.projectName?.(t.projectId)
@@ -554,8 +558,9 @@ export function TabStrip(props: TabStripProps) {
               data-project={t.projectId}
               data-remote-tab={label?.machine !== undefined ? '' : undefined}
               data-session-id={s?.session_id}
-              className={`group relative flex h-[32px] max-w-[340px] flex-1 basis-[220px] cursor-default select-none items-center gap-1 rounded-t-[9px] pl-2 pr-1 text-[12.5px] transition-colors duration-100 motion-reduce:transition-none ${
-                active ? (file !== undefined ? 'app-tab-front min-w-[232px] bg-bg font-semibold text-fg' : 'app-tab-front min-w-[232px] app-slab font-semibold text-fg') : 'app-tab-back min-w-[92px] text-fg-muted hover:text-fg'
+              data-tab-slim={slim || undefined}
+              className={`group relative flex h-[32px] ${slim ? 'max-w-[190px] basis-[130px]' : 'max-w-[340px] basis-[220px]'} flex-1 cursor-default select-none items-center gap-1 rounded-t-[9px] pl-2 pr-1 text-[12.5px] transition-colors duration-100 motion-reduce:transition-none ${
+                active ? (file !== undefined ? 'app-tab-front min-w-[232px] bg-bg font-semibold text-fg' : `app-tab-front ${slim ? 'min-w-[150px]' : 'min-w-[232px]'} app-slab font-semibold text-fg`) : `app-tab-back ${slim ? 'min-w-[72px]' : 'min-w-[92px]'} text-fg-muted hover:text-fg`
               }`}
             >
               {file !== undefined && <FileIcon size={13} className="text-fg-faint" />}
@@ -566,7 +571,7 @@ export function TabStrip(props: TabStripProps) {
               {alert &&<span data-tab-alert={alert} aria-hidden className={`mx-0.5 inline-block h-[8px] w-[8px] shrink-0 rounded-full ${ALERT_DOT[alert]}`} />}
               {renaming === t.id && rename
                 ? <RenameField of={rename} onDone={() => setRenaming(null)} />
-                : <span data-row-title className={`flex-1 truncate ${active ? 'min-w-[16ch]' : 'min-w-[4ch]'}`}>{title}</span>}
+                : <span data-row-title className={`flex-1 truncate ${active ? (slim ? 'min-w-[7ch]' : 'min-w-[16ch]') : 'min-w-[4ch]'}`}>{title}</span>}
               {/* Its project, faint after the name: fixed, never edited
                 * (owner, 2026-10-14). Whole while the tab has room — the
                 * title is cut first, down to a few letters — and it scrolls

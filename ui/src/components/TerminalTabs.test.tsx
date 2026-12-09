@@ -576,9 +576,10 @@ describe("a tab's project name", () => {
     const [one, two] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement]
     const project = one.querySelector('[data-tab-project]') as HTMLElement
     expect(project.textContent).toBe('uncensored-chat-app')
-    // The tab in front keeps 16 characters of its title; its project is
-    // what gives way there (2026-10-15: its title read "ca…").
-    expect(two.querySelector('[data-row-title]')!.className).toMatch(/min-w-\[16ch\]/)
+    // The tab in front keeps its title; its project is what gives way there
+    // (2026-10-15: its title read "ca…"). A shell's tab is narrower (owner,
+    // 2026-12-09), so it keeps 7 characters, "Shell 1"; an agent's keeps 16.
+    expect(two.querySelector('[data-row-title]')!.className).toMatch(/min-w-\[7ch\]/)
     // No cap of its own (it was max-w-[9ch]): it shrinks only once the title
     // is down to its few letters.
     expect(project.className).not.toMatch(/max-w/)
@@ -752,5 +753,33 @@ describe("a shell tab's icon", () => {
     expect(icon!.querySelector('svg')!.getAttribute('class')).toContain('text-fg-faint')
     expect(agent!.querySelector('[data-tab-shell-icon]')).toBeNull()
     expect(took!.querySelector('[data-tab-shell-icon]')).not.toBeNull()
+  })
+
+  // Owner, 2026-12-09: a shell's tab is narrower than an agent's.
+  it('makes a shell tab narrower than an agent tab, in front or behind', () => {
+    const agentTab: Tab = { ...tab('agent'), root: { type: 'pane', id: 'agent-pane', target: { kind: 'session', sessionId: 'agent' } } }
+    render(
+      <TabStrip
+        tabs={[tab('sh'), tab('sh2'), agentTab]}
+        activeTabId="sh"
+        sessions={new Map([['agent', { session_id: 'agent', kind: 'agent', agent: 'claude', status: 'idle' } as SessionSummary]])}
+        permissions={new Set()}
+        inspectorOpen={false}
+        sidebarOpen
+        onActivate={() => {}}
+        onDetach={() => {}}
+        onMove={() => {}}
+        onNewAgent={() => {}}
+        onNewShell={() => {}}
+        onToggleInspector={() => {}}
+      />,
+    )
+    const [front, back, agent] = screen.getAllByRole('tab')
+    expect(front!.hasAttribute('data-tab-slim')).toBe(true)
+    expect(front!.className).toContain('min-w-[150px]')
+    expect(front!.className).toContain('max-w-[190px]')
+    expect(back!.className).toContain('min-w-[72px]')
+    expect(agent!.hasAttribute('data-tab-slim')).toBe(false)
+    expect(agent!.className).toContain('max-w-[340px]')
   })
 })
