@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-10 — 0.223.0: status signs in the sidebar, a shell tab folded to its icon
+
+A sidebar row shows its state as a 14px sign instead of a word — a spinning ring working, a check done, a grey point idle, an amber ! needs you, a red × failed — so session titles get about 50px back (#1338, owner). A shell's tab is folded to its `>_` icon with only its name or what runs in it beside it, its × on the tab in front only (#1336, owner). A shell, file or page row no longer wears the default subscription's colour stripe (#1337, owner).
+
 ### 2026-12-09 — 0.222.1: lighter when idle, a used-up limit says when it comes back, strip cards open where clicked
 
 A used-up limit window reads *Used up · back <reset>* instead of a runs-out time already passed (#1331, owner). From a read-only performance audit: live-session reads use a partial index instead of scanning every session ever stored, the idle check takes the write lock only when a session is due, the pull-request tracker no longer sums project activity every 15 s, the Hermes, OpenCode and Codex readers skip a pass when the other tool's store has not moved, and the Talks outbox sleeps until its next retry (#1332); the session page, the phone's lists and the cost page refetch at most every 2 s, the session timeline keeps live rows and earlier pages across a refetch, unchanged answers are not rewritten to local storage, finished shared requests are freed, and seven timers pause while the window is hidden (#1333). Every card the status strip opens appears above the item clicked, and the free-up panel fits its card (#1334, owner). Docs: a milestone page and a pace chart in the README (#1329, #1330).
