@@ -80,6 +80,9 @@ type Report struct {
 	// Tools are the steps past ready that a linked laptop runs here
 	// (tools.go, issue #1088): never counted by Ready.
 	Tools []Tool `json:"tools,omitempty"`
+	// CloneDir is where a clone goes here by default (Inputs.CloneDir): a
+	// join key's repositories are cloned into it (internal/joinplan).
+	CloneDir string `json:"clone_dir,omitempty"`
 }
 
 // The steps an agent's row can be at.
@@ -177,7 +180,7 @@ type Inputs struct {
 
 // Build words the checklist.
 func Build(in Inputs) Report {
-	r := Report{OS: in.GOOS}
+	r := Report{OS: in.GOOS, CloneDir: in.CloneDir}
 	for _, a := range in.Agents {
 		r.Agents = append(r.Agents, agentRow(in.GOOS, in.Shell, a))
 	}
@@ -205,13 +208,15 @@ func AgentOn(id string, installed bool, chosen map[string]bool) bool {
 //
 //   - Windows: winget's Git for Windows package (Git.Git), the install
 //     Claude Code's setup page points at (code.claude.com/docs/en/setup,
-//     read 2026-11-20). It asks for an administrator once.
+//     read 2026-11-20), for the user only: `--scope user`, which its
+//     manifest offers with the same installer (read 2026-12-10), into
+//     %LOCALAPPDATA%\Programs\Git, with no administrator prompt (#1095).
 //   - macOS: the Command Line Tools, which carry Git; macOS opens its own
 //     installer window.
 func GitInstall(goos string) string {
 	switch goos {
 	case "windows":
-		return "winget install --id Git.Git -e --source winget"
+		return "winget install --id Git.Git -e --source winget --scope user --accept-package-agreements --accept-source-agreements"
 	case "darwin":
 		return "xcode-select --install"
 	}
@@ -227,7 +232,7 @@ func gitItem(goos string, g Git) Item {
 	it.State, it.Command = Missing, GitInstall(goos)
 	switch goos {
 	case "windows":
-		it.Detail = "Claude Code needs it on Windows. Install runs winget in a terminal; Windows asks once for an administrator."
+		it.Detail = "Claude Code needs it on Windows. Install runs winget in a terminal, for this user only: no administrator prompt."
 	case "darwin":
 		it.Detail = "Agents use it for your repositories. Install opens Apple's installer for the Command Line Tools, which carry Git."
 	default:

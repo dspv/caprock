@@ -112,6 +112,101 @@ test('Add with a key: the key once, then the joined computer opens with its step
   await expect(note).toBeHidden()
 })
 
+// Variant A of #1095 (2026-12-10): what the new computer needs is ticked
+// before the key is made and travels with it; once it has joined, this
+// computer's daemon sets it up and the page shows each step live, while its
+// own checklist waits rather than run the same steps beside it.
+test('Add with a key, set up as ticked: the plan goes with the key and the joined page shows each step', async ({ app, page }) => {
+  test.setTimeout(60_000)
+  const now = Date.now()
+  const pc = { id: WIN, name: 'Win PC1', relay: 'wss://relay.invalid', added_at: now, status: 'online', kind: 'machine', role: 'controller', version: '0.224.0', last_seen: now, streams: 0 }
+  let machines: unknown[] = []
+  let joined = false
+  let made: unknown
+  const ran: string[] = []
+  const steps = [
+    { id: 'tool:git', kind: 'tool', label: 'Git', state: 'ok', detail: 'Installed.' },
+    { id: 'tool:node', kind: 'tool', label: 'Node.js', state: 'running' },
+    { id: 'bypass', kind: 'bypass', label: "Claude Code's bypass warning", state: 'pending' },
+    { id: 'repo:1', kind: 'repo', label: 'Clone app', state: 'pending' },
+  ]
+  let done = false
+
+  await page.route(/\/v1\/machines\/join-key$/, (r) => {
+    const m = r.request().method()
+    if (m === 'POST') {
+      made = r.request().postDataJSON()
+      return r.fulfill(json({ state: 'waiting', expires_at: now + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online', setup: true, key: KEY }))
+    }
+    if (m === 'DELETE') return r.fulfill(json({ withdrawn: true }))
+    return r.fulfill(json(joined
+      ? { state: 'joined', machine: pc, joiner: 'Win PC1', setup: true }
+      : { state: 'waiting', expires_at: now + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online', setup: true }))
+  })
+  await page.route(/\/v1\/machines\/[^/]+\/join-setup$/, (r) => r.fulfill(json(done
+    ? { steps: steps.map((s) => ({ ...s, state: 'ok', detail: 'Done.' })), done: true }
+    : { steps, done: false })))
+  await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines })) : r.fallback())
+  await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: machines.length ? [{ id: WIN, name: 'Win PC1', status: 'online', at: now, sessions: [] }] : [] })))
+  await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.fulfill(json({ auto: true, offer: { gitlab: [] }, sent: [] })))
+  await page.route(/\/v1\/machines\/secrets$/, (r) => r.fulfill(json({ secrets: [] })))
+  await page.route(/\/v1\/secrets\/received$/, (r) => r.fulfill(json({ arrivals: [] })))
+  await page.route(/\/v1\/m\/[^/]+\//, (r) => {
+    const p = new URL(r.request().url()).pathname.replace(/^\/v1\/m\/[^/]+/, '')
+    if (r.request().method() !== 'GET') ran.push(p)
+    if (p === '/v1/sessions') return r.fulfill(json([]))
+    if (p === '/v1/setup/runs') return r.fulfill(json({ runs: [] }))
+    if (p === '/v1/setup') {
+      return r.fulfill(json({
+        os: 'windows',
+        items: [{ key: 'git', state: 'missing', label: 'Git', detail: 'Claude Code on Windows needs Git.', command: 'winget install --id Git.Git -e --source winget --scope user' }],
+        agents: [],
+      }))
+    }
+    if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 8, mem_total: 16 * 2 ** 30, mem_available: 8 * 2 ** 30 } }))
+    // Once the key's setup is over, the checklist sets up what is left.
+    if (p === '/v1/setup/run') return r.fulfill(json({ key: 'git', step: 'git', shell: 'sh-1', state: 'running', started_at: now }))
+    return r.fulfill(json({ error: 'not in this test' }, 404))
+  })
+  await noPhonesThere(page)
+  await page.routeWebSocket(/\/v1\/m\//, () => {})
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await app.open()
+  await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
+  await page.getByRole('radio', { name: /This is where I work/ }).click()
+
+  // The ticks: every tool and the sign-ins by default; the bypass warning
+  // only on the user's own "I accept"; a repository typed.
+  const plan = page.locator('[data-join-plan]')
+  await expect(plan.getByRole('checkbox', { name: /I accept Claude Code/ })).not.toBeChecked()
+  await plan.getByRole('checkbox', { name: 'Python' }).uncheck()
+  await plan.getByRole('checkbox', { name: /I accept Claude Code/ }).check()
+  await plan.locator('[data-join-repos]').fill('https://github.com/o/app')
+  await page.getByRole('button', { name: 'Add with a key' }).click()
+  const panel = page.locator('[data-join-key="waiting"]')
+  await expect(panel).toBeVisible()
+  expect(made).toEqual({ tools: ['git', 'node', 'gh'], sign_ins: true, accept_bypass: true, repos: ['https://github.com/o/app'] })
+  await expect(panel.locator('[data-join-windows]')).toContainText(`irm https://caprock.dev/win.ps1 | iex; & "$env:LOCALAPPDATA\\Caprock\\caprock.exe" join ${KEY}`)
+  await expect(panel.locator('[data-join-key-safe]')).toContainText('sets it up as you ticked')
+  await shoot(page, 'planned')
+
+  machines = [pc]
+  joined = true
+  await expect(page).toHaveURL(new RegExp(`#/m/${WIN}\\?joined=1$`), { timeout: 10_000 })
+  const setup = page.getByRole('region', { name: 'Setting up Win PC1' })
+  await expect(setup).toBeVisible()
+  await expect(setup.locator('[data-join-setup-line]')).toHaveText('1 of 4 done · Node.js…')
+  await expect(setup.locator('[data-join-step="tool:node"]')).toHaveAttribute('data-state', 'running')
+  await shoot(page, 'setting-up')
+  // The checklist waits while the daemon drives: nothing run from the page.
+  await expect(page.getByRole('region', { name: 'Set up this computer' })).toContainText('Git')
+  expect(ran).toEqual([])
+
+  done = true
+  await expect(page.locator('[data-join-setup="done"]')).toContainText('Win PC1 is set up', { timeout: 10_000 })
+  await expect(page.locator('[data-join-setup-line]')).toHaveText('Set up from the key: all 4 done.')
+})
+
 test('Join with a key on the new computer says what it did and what is next', async ({ app, page }) => {
   test.setTimeout(60_000)
   const asked: unknown[] = []

@@ -20,6 +20,9 @@ import (
 const (
 	ToolNode = "node"
 	ToolGH   = "gh"
+	// ToolPython is Python 3 (issue #1095, variant A of 2026-12-10): a key
+	// may install it; the laptop's page lists it behind More.
+	ToolPython = "python"
 	// ToolGHAuth is the GitHub CLI's sign-in, by device flow: the code is
 	// shown on the laptop (GET /v1/setup/runs).
 	ToolGHAuth = "gh_auth"
@@ -75,18 +78,43 @@ type ToolFacts struct {
 	GLabHosts []ForgeHost
 	// SSHKey: ~/.ssh/id_ed25519.pub exists (SSHKeyPath).
 	SSHKey bool
+	// Python: Python 3 is installed (not the Microsoft Store's stub).
+	Python bool
+	// Caprock is this computer's own caprock binary, in full: on Windows
+	// Node.js and the GitHub CLI install through `caprock setup install`,
+	// for the user only (internal/userinstall). "" names it bare.
+	Caprock string
 }
 
 // The winget packages: the ids in the winget-pkgs repository
-// (manifests/o/OpenJS/NodeJS/LTS, manifests/g/GitHub/cli, read 2026-11-26).
-// The two --accept flags answer winget's first-run agreement prompt, which
-// would otherwise wait for a Y nobody at that computer types.
+// (manifests/o/OpenJS/NodeJS/LTS, manifests/g/GitHub/cli, read 2026-11-26;
+// manifests/p/Python/Python/3/14, read 2026-12-10). The two --accept flags
+// answer winget's first-run agreement prompt, which would otherwise wait for
+// a Y nobody at that computer types.
+//
+// Installed for the user only, with no administrator prompt (issue #1095,
+// variant A, 2026-12-10): Python with `--scope user`, which its manifest
+// offers (python.org's installer with InstallAllUsers=0, into
+// %LOCALAPPDATA%\Programs\Python, its folder added to the user PATH). Node.js
+// and the GitHub CLI have only machine-wide MSIs in winget, which ask for an
+// administrator on that PC's own screen, so on Windows they install from
+// their vendors' own portable archives through `caprock setup install`
+// (internal/userinstall). The GitLab CLI keeps winget's package.
 const (
-	wingetNode = "winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements"
-	wingetGH   = "winget install --id GitHub.cli -e --source winget --accept-package-agreements --accept-source-agreements"
+	wingetPython = "winget install --id Python.Python.3.14 -e --source winget --scope user --accept-package-agreements --accept-source-agreements"
 	// manifests/g/GLab/GLab, read 2026-11-29.
 	wingetGLab = "winget install --id GLab.GLab -e --source winget --accept-package-agreements --accept-source-agreements"
 )
+
+// UserInstall is the command that installs tool id for the user only through
+// caprock (internal/userinstall), in PowerShell, the shell tab's shell on
+// Windows: the call operator and caprock's path in single quotes.
+func UserInstall(caprock, id string) string {
+	if caprock == "" {
+		return "caprock setup install " + id
+	}
+	return "& '" + strings.ReplaceAll(caprock, "'", "''") + "' setup install " + id
+}
 
 // GLabLogin is the GitLab CLI's own sign-in, typed into a shell tab there:
 // it asks for the host and a token or a browser sign-in in that terminal.
@@ -99,15 +127,15 @@ const GLabLogin = "glab auth login"
 const GHLogin = "gh auth login --web --hostname github.com --git-protocol https"
 
 // ToolInstall is the command that installs tool id here, "" where there is no
-// single one.
-func ToolInstall(goos, id string, brew bool) string {
+// single one. caprock is this computer's caprock binary (ToolFacts.Caprock).
+func ToolInstall(goos, id string, brew bool, caprock string) string {
 	switch goos {
 	case "windows":
 		switch id {
-		case ToolNode:
-			return wingetNode
-		case ToolGH:
-			return wingetGH
+		case ToolNode, ToolGH:
+			return UserInstall(caprock, id)
+		case ToolPython:
+			return wingetPython
 		case ToolGLab:
 			return wingetGLab
 		}
@@ -122,6 +150,8 @@ func ToolInstall(goos, id string, brew bool) string {
 			return "brew install gh"
 		case ToolGLab:
 			return "brew install glab"
+		case ToolPython:
+			return "brew install python"
 		}
 	}
 	return ""
@@ -130,12 +160,15 @@ func ToolInstall(goos, id string, brew bool) string {
 // BuildTools words the tools.
 func BuildTools(goos string, f ToolFacts) []Tool {
 	out := []Tool{
-		installTool(goos, ToolNode, "Node.js", f.Node, f.Brew,
+		installTool(goos, ToolNode, "Node.js", f.Node, f,
 			"npm and the agents installed with it use it.",
 			"sudo apt install nodejs npm (Debian, Ubuntu), sudo dnf install nodejs (Fedora), sudo pacman -S nodejs npm (Arch)"),
-		installTool(goos, ToolGH, "GitHub CLI", f.GH, f.Brew,
+		installTool(goos, ToolGH, "GitHub CLI", f.GH, f,
 			"Agents open pull requests and read CI with it.",
 			"sudo apt install gh (Debian, Ubuntu), sudo dnf install gh (Fedora), sudo pacman -S github-cli (Arch)"),
+		installTool(goos, ToolPython, "Python", f.Python, f,
+			"Agents run Python scripts and tools with it.",
+			"sudo apt install python3 (Debian, Ubuntu), sudo dnf install python3 (Fedora), sudo pacman -S python (Arch)"),
 	}
 	auth := Tool{ID: ToolGHAuth, Label: "Sign in to GitHub"}
 	switch {
@@ -155,7 +188,7 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 		id.State, id.Detail = Missing, "Commits there need a name and an email: brought from this computer's Git."
 	}
 	out = append(out, id)
-	out = append(out, installTool(goos, ToolGLab, "GitLab CLI", f.GLab, f.Brew,
+	out = append(out, installTool(goos, ToolGLab, "GitLab CLI", f.GLab, f,
 		"Agents open merge requests with it.",
 		"its release archive, gitlab.com/gitlab-org/cli/-/releases (a server set up with Caprock's script has it)"))
 	gl := Tool{ID: ToolGLabAuth, Label: "Sign in to GitLab"}
@@ -198,17 +231,21 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 	return append(out, by, ch)
 }
 
-func installTool(goos, id, label string, found, brew bool, why, linux string) Tool {
+func installTool(goos, id, label string, found bool, f ToolFacts, why, linux string) Tool {
 	t := Tool{ID: id, Label: label}
 	if found {
 		t.State, t.Detail = OK, "Installed."
 		return t
 	}
-	t.State, t.Command = Missing, ToolInstall(goos, id, brew)
+	t.State, t.Command = Missing, ToolInstall(goos, id, f.Brew, f.Caprock)
 	switch {
-	case goos == "windows":
+	case goos == "windows" && id == ToolGLab:
 		t.Detail = why + " Install runs winget there; Windows may ask for an administrator on that PC's own screen."
-	case goos == "darwin" && brew:
+	case goos == "windows" && id == ToolPython:
+		t.Detail = why + " Install runs winget there, for that user only: no administrator prompt."
+	case goos == "windows":
+		t.Detail = why + " Install downloads it from its maker for that user only, checks it, and adds it to that user's PATH: no administrator prompt."
+	case goos == "darwin" && f.Brew:
 		t.Detail = why + " Install runs Homebrew there."
 	case goos == "darwin":
 		t.Detail = why + " Install Homebrew there first (brew.sh), then it installs from here."
@@ -226,11 +263,14 @@ type ToolFinder struct {
 	GOOS string
 	Dirs []string
 	Env  func(string) string
-	// IsFile reports whether a path is a regular file. Swapped by tests.
+	// IsFile reports whether a path is a regular file, and Glob lists the
+	// folders a pattern names. Swapped by tests.
 	IsFile func(string) bool
+	Glob   func(string) ([]string, error)
 }
 
-// Found reports whether tool id (ToolNode, ToolGH, "brew") is installed.
+// Found reports whether tool id (ToolNode, ToolGH, ToolGLab, ToolPython,
+// "brew") is installed.
 func (f ToolFinder) Found(id string) bool {
 	isFile := f.IsFile
 	if isFile == nil {
@@ -241,21 +281,25 @@ func (f ToolFinder) Found(id string) bool {
 		env = os.Getenv
 	}
 	bin := id
-	if id == ToolNode {
-		bin = "node"
+	if id == ToolPython {
+		bin = "python3"
 	}
 
 	names := []string{bin}
 	dirs := append([]string(nil), f.Dirs...)
 	switch f.GOOS {
 	case "windows":
+		if id == ToolPython {
+			bin = "python"
+		}
 		names = []string{bin + ".exe", bin + ".cmd"}
 		var sub []string
 		switch id {
 		case ToolNode:
 			sub = []string{"nodejs"}
 		case ToolGH:
-			sub = []string{"GitHub CLI"}
+			// The MSI's folder, and the portable archive's (userinstall).
+			sub = []string{"GitHub CLI", filepath.Join("GitHub CLI", "bin")}
 		case ToolGLab:
 			sub = []string{"glab"}
 		}
@@ -270,6 +314,16 @@ func (f ToolFinder) Found(id string) bool {
 			for _, s := range sub {
 				dirs = append(dirs, filepath.Join(la, "Programs", s))
 			}
+			if id == ToolPython {
+				// python.org's installer for one user: Python313, Python314, ...
+				glob := f.Glob
+				if glob == nil {
+					glob = filepath.Glob
+				}
+				if m, _ := glob(filepath.Join(la, "Programs", "Python", "Python3*")); len(m) > 0 {
+					dirs = append(dirs, m...)
+				}
+			}
 		}
 	case "darwin":
 		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
@@ -277,7 +331,7 @@ func (f ToolFinder) Found(id string) bool {
 		dirs = append(dirs, "/usr/bin", "/usr/local/bin", "/bin")
 	}
 	for _, d := range dirs {
-		if d == "" {
+		if d == "" || (id == ToolPython && pythonStub(f.GOOS, d)) {
 			continue
 		}
 		for _, n := range names {
@@ -285,6 +339,31 @@ func (f ToolFinder) Found(id string) bool {
 				return true
 			}
 		}
+	}
+	if id == ToolPython && f.GOOS == "darwin" {
+		// /usr/bin/python3 is Apple's stub until the Command Line Tools are
+		// there, as Git's is (macShim); theirs is the real one.
+		for _, p := range []string{"/Library/Developer/CommandLineTools/usr/bin/python3", "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"} {
+			if isFile(p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// pythonStub reports whether dir holds only a stand-in for Python: on
+// Windows the Microsoft Store's app execution alias in
+// %LOCALAPPDATA%\Microsoft\WindowsApps, which opens the Store when run; on a
+// Mac /usr/bin, whose python3 offers the Command Line Tools until they are
+// there.
+func pythonStub(goos, dir string) bool {
+	d := strings.ToLower(strings.TrimRight(strings.ReplaceAll(dir, "\\", "/"), "/"))
+	switch goos {
+	case "windows":
+		return strings.HasSuffix(d, "/microsoft/windowsapps")
+	case "darwin":
+		return d == "/usr/bin"
 	}
 	return false
 }

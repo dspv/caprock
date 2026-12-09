@@ -33,6 +33,7 @@ import { keys } from '@/lib/appkeys'
 import { basename, fmtAgo } from '@/lib/format'
 import { Empty, Skeleton } from '@/components/ui'
 import { RemoteSetup } from '@/components/RemoteSetup'
+import { JoinSetup } from '@/components/JoinSetup'
 import { SendSecrets } from '@/components/SendSecrets'
 import { PairPhoneThere } from '@/components/PairPhoneThere'
 
@@ -93,6 +94,9 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
   const lastTime = st.down || spec.stale
   // New agent opens on this computer only in the app (AppActionsContext).
   const canStart = !!actions.newAgentOn && st.online && ready(rep)
+  // A join key's plan being set up there by this computer's daemon: the
+  // checklist below waits rather than start the same steps beside it.
+  const [driving, setDriving] = useState(false)
   const lastKnown = [f?.mem_total ? `${gb(f.mem_total)} GB memory` : '', f?.cpus ? `${f.cpus} cores` : '', m.version ? `Caprock ${m.version}` : ''].filter(Boolean).join(', ')
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5" data-machine={m.id}>
@@ -130,8 +134,10 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
       </header>
       {/* Just joined with a key made here (ADR-108): what is left is offered, nothing runs. */}
       {joined && <JoinedNote m={m} online={st.online} />}
+      {/* What the key's plan sets up there, step by step (ADR-108, 2026-12-10). */}
+      <JoinSetup id={m.id} name={m.name} onRunning={setDriving} />
       {/* What it still needs, run there by itself where it can (#1088, ADR-113). */}
-      {st.online && <RemoteSetup m={m} />}
+      {st.online && <RemoteSetup m={m} paused={driving} />}
       {/* Keys copied there on a click, through the link (ADR-107, #1095). */}
       {st.online && <SendSecrets m={m} />}
       {/* A phone code asked from it through the link, its QR drawn here (OQ-33). */}
@@ -177,7 +183,8 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
 /**
  * The line a computer's page opens with right after it joined with a key
  * made here (ADR-108, `#/m/<id>?joined=1`): what the join did, and that what
- * is left there — the checklist below and Send secrets — waits for clicks.
+ * is left there is set up below — the key's plan first, then the checklist —
+ * and Send secrets waits for ticks.
  */
 function JoinedNote({ m, online }: { m: Machine; online: boolean }) {
   return (

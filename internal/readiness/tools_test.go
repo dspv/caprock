@@ -18,11 +18,14 @@ func tool(t *testing.T, ts []Tool, id string) Tool {
 	return Tool{}
 }
 
-// A fresh Windows PC (the owner's, 2026-11-26): Node.js and the GitHub CLI
-// install with winget, answering its agreement prompt; the sign-in waits for
-// the CLI; Claude Code's two rows are there because it is installed.
+// A fresh Windows PC (the owner's, 2026-11-26): every tool installs for that
+// user only (#1095, 2026-12-10) — Node.js and the GitHub CLI through
+// caprock's own per-user install, Python with winget's user scope, the
+// GitLab CLI with winget, each answering its agreement prompt; the sign-in
+// waits for the CLI; Claude Code's two rows are there because it is
+// installed.
 func TestToolsOnAFreshWindowsPC(t *testing.T) {
-	ts := BuildTools("windows", ToolFacts{Claude: true})
+	ts := BuildTools("windows", ToolFacts{Claude: true, Caprock: `C:\Users\Ada O'Neil\AppData\Local\Caprock\caprock.exe`})
 	ids := []string{}
 	for _, x := range ts {
 		ids = append(ids, x.ID)
@@ -30,14 +33,30 @@ func TestToolsOnAFreshWindowsPC(t *testing.T) {
 			t.Errorf("%s: %s %q", x.ID, x.State, x.Detail)
 		}
 	}
-	if got := strings.Join(ids, ","); got != "node,gh,gh_auth,git_identity,glab,glab_auth,ssh_key,bypass,chrome_default" {
+	if got := strings.Join(ids, ","); got != "node,gh,python,gh_auth,git_identity,glab,glab_auth,ssh_key,bypass,chrome_default" {
 		t.Fatalf("order %s", got)
 	}
-	for _, id := range []string{ToolNode, ToolGH, ToolGLab} {
+	for _, id := range []string{ToolPython, ToolGLab} {
 		c := tool(t, ts, id).Command
 		if !strings.HasPrefix(c, "winget install --id ") || !strings.Contains(c, "--accept-source-agreements") || !strings.Contains(c, "--accept-package-agreements") {
 			t.Errorf("%s: %q", id, c)
 		}
+	}
+	if c := tool(t, ts, ToolPython).Command; !strings.Contains(c, "Python.Python.3.14") || !strings.Contains(c, "--scope user") {
+		t.Errorf("python is not for the user only: %q", c)
+	}
+	// PowerShell's call operator, the path quoted with its ' doubled.
+	for _, id := range []string{ToolNode, ToolGH} {
+		x := tool(t, ts, id)
+		if want := `& 'C:\Users\Ada O''Neil\AppData\Local\Caprock\caprock.exe' setup install ` + id; x.Command != want {
+			t.Errorf("%s: %q, want %q", id, x.Command, want)
+		}
+		if !strings.Contains(x.Detail, "no administrator prompt") || strings.Contains(x.Detail, "may ask for an administrator") {
+			t.Errorf("%s detail: %q", id, x.Detail)
+		}
+	}
+	if c := UserInstall("", ToolNode); c != "caprock setup install node" {
+		t.Errorf("bare: %q", c)
 	}
 	if c := tool(t, ts, ToolGHAuth).Command; c != "" {
 		t.Errorf("sign-in offered before the CLI is there: %q", c)
@@ -50,7 +69,7 @@ func TestToolsOnAFreshWindowsPC(t *testing.T) {
 }
 
 func TestToolsDone(t *testing.T) {
-	ts := BuildTools("darwin", ToolFacts{Node: true, GH: true, GHSignedIn: true, Claude: true, Bypass: true, Chrome: true,
+	ts := BuildTools("darwin", ToolFacts{Node: true, GH: true, Python: true, GHSignedIn: true, Claude: true, Bypass: true, Chrome: true,
 		GitName: "Ada", GitEmail: "ada@example.com", GLab: true, GLabHosts: []ForgeHost{{Host: "gitlab.com"}}, SSHKey: true})
 	for _, x := range ts {
 		if x.State != OK || x.Command != "" {
@@ -63,7 +82,7 @@ func TestToolsDone(t *testing.T) {
 // its two rows are left out.
 func TestGHSignInAndNoClaude(t *testing.T) {
 	ts := BuildTools("linux", ToolFacts{GH: true, Node: true})
-	if len(ts) != 7 {
+	if len(ts) != 8 {
 		t.Fatalf("%d tools: %+v", len(ts), ts)
 	}
 	if c := tool(t, ts, ToolGHAuth).Command; c != GHLogin || !strings.Contains(c, "--web") {
@@ -84,6 +103,12 @@ func TestInstallCommandsByOS(t *testing.T) {
 	if noBrew.Command != "" || !strings.Contains(noBrew.Detail, "Homebrew") {
 		t.Errorf("mac without brew %+v", noBrew)
 	}
+	if c := tool(t, BuildTools("darwin", ToolFacts{Brew: true}), ToolPython).Command; c != "brew install python" {
+		t.Errorf("mac python %q", c)
+	}
+	if py := tool(t, BuildTools("linux", ToolFacts{}), ToolPython); py.Command != "" || !strings.Contains(py.Detail, "apt install python3") {
+		t.Errorf("linux python %+v", py)
+	}
 	lin := tool(t, BuildTools("linux", ToolFacts{}), ToolGH)
 	if lin.Command != "" || !strings.Contains(lin.Detail, "apt install gh") {
 		t.Errorf("linux %+v", lin)
@@ -101,7 +126,7 @@ func TestToolsAreNotItems(t *testing.T) {
 	}
 	in.Tools = &ToolFacts{Claude: true}
 	r := Build(in)
-	if !r.Ready() || len(r.Tools) != 9 {
+	if !r.Ready() || len(r.Tools) != 10 {
 		t.Fatalf("with facts: ready %v, %d tools", r.Ready(), len(r.Tools))
 	}
 	for _, it := range r.Items {
@@ -133,7 +158,39 @@ func TestToolFinder(t *testing.T) {
 	if !win.Found(ToolNode) || !win.Found(ToolGH) {
 		t.Fatal("installer folders not looked in")
 	}
+	// The per-user installs (#1095): the GitHub CLI's portable archive keeps
+	// gh.exe in bin; Python from winget's user scope in Programs\Python.
+	delete(files, "C:/Program Files/GitHub CLI/gh.exe")
+	files["C:/Users/me/AppData/Local/Programs/GitHub CLI/bin/gh.exe"] = true
+	if !win.Found(ToolGH) {
+		t.Fatal("the portable GitHub CLI was not found")
+	}
+	// The Microsoft Store's python.exe, on every user's PATH, opens the Store:
+	// it is not Python.
+	store := ToolFinder{GOOS: "windows", Env: env, IsFile: is, Dirs: []string{`C:\Users\me\AppData\Local\Microsoft\WindowsApps`},
+		Glob: func(p string) ([]string, error) {
+			if filepath.ToSlash(p) == "C:/Users/me/AppData/Local/Programs/Python/Python3*" {
+				return []string{"C:/Users/me/AppData/Local/Programs/Python/Python314"}, nil
+			}
+			return nil, nil
+		}}
+	files["C:/Users/me/AppData/Local/Microsoft/WindowsApps/python.exe"] = true
+	if store.Found(ToolPython) {
+		t.Fatal("the Store's python.exe counted as Python")
+	}
+	files["C:/Users/me/AppData/Local/Programs/Python/Python314/python.exe"] = true
+	if !store.Found(ToolPython) {
+		t.Fatal("Python for this user was not found")
+	}
 	mac := ToolFinder{GOOS: "darwin", IsFile: is}
+	files["/usr/bin/python3"] = true
+	if mac.Found(ToolPython) {
+		t.Fatal("Apple's python3 stub counted as Python")
+	}
+	files["/opt/homebrew/bin/python3"] = true
+	if !mac.Found(ToolPython) {
+		t.Fatal("Homebrew's python3 was not found")
+	}
 	files["/opt/homebrew/bin/brew"] = true
 	if !mac.Found("brew") || mac.Found(ToolGH) {
 		t.Fatal("mac")

@@ -764,6 +764,10 @@ var computerRoutes = map[string]bool{
 	// signed out again on its Remove; an SSH key made here for git.
 	"POST /v1/setup/carry":        true,
 	"POST /v1/setup/carry/remove": true,
+	// How the setup a join key's plan runs here stands, from the computer
+	// that made the key and drives it (ADR-108 amended 2026-12-10): kept for
+	// `caprock join` here to print, nothing run.
+	"POST /v1/setup/progress": true,
 	// One 2nd Brain across the owner's computers (ADR-118): the home's
 	// round, its memories in and this computer's back, through the link.
 	"POST /v1/brain/sync": true,

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/api"
+	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
 	"github.com/dspv/caprock/internal/serverscript"
@@ -56,6 +57,14 @@ func (a *joinAdapter) mgr() *peers.JoinDesk {
 			Log:     a.d.log,
 			Pair:    a.d.machines.Pair,
 			Base:    base,
+			// A key made with a plan (ADR-108 amended 2026-12-10): this
+			// daemon, not a page, sets the computer up once it has joined.
+			Joined: func(st peers.Status, plan joinplan.Plan, steps []joinplan.Step) {
+				if a.d.api == nil {
+					return
+				}
+				a.d.goBg(func() { a.d.api.DriveJoinSetup(base, st.ID, machineName(), plan, steps) })
+			},
 		})
 	})
 	return a.desk
@@ -69,7 +78,12 @@ func (a *joinAdapter) close() {
 	}
 }
 
-func (a *joinAdapter) NewJoinKey() (peers.NewJoinKey, error) { return a.mgr().New() }
+func (a *joinAdapter) NewJoinKey(plan joinplan.Plan, steps []joinplan.Step) (peers.NewJoinKey, error) {
+	if len(steps) == 0 {
+		return a.mgr().New()
+	}
+	return a.mgr().NewPlanned(plan, steps)
+}
 
 func (a *joinAdapter) JoinKeyState() peers.JoinState { return a.mgr().State() }
 

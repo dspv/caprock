@@ -99,7 +99,7 @@ func setupStepCommand(rep readiness.Report, step, agent string) string {
 				return a.Command
 			}
 		}
-	case readiness.ToolNode, readiness.ToolGH, readiness.ToolGHAuth, readiness.ToolGLab, readiness.ToolGLabAuth:
+	case readiness.ToolNode, readiness.ToolGH, readiness.ToolGHAuth, readiness.ToolGLab, readiness.ToolGLabAuth, readiness.ToolPython:
 		for _, t := range rep.Tools {
 			if t.ID == step && t.State != readiness.OK {
 				return t.Command
@@ -124,7 +124,7 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		Step  string `json:"step"`
 		Agent string `json:"agent,omitempty"`
 	}
-	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|gh_auth|glab|glab_auth|chrome_default", "agent"?: "<id>"}`) {
+	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|python|gh_auth|glab|glab_auth|chrome_default", "agent"?: "<id>"}`) {
 		return
 	}
 	if body.Step == readiness.ToolChrome {

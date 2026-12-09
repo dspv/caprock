@@ -1705,6 +1705,16 @@ asks what each computer is:
   and press **Add**. Each linked computer then says whether it is ready —
   online, its agent, signed in, its projects, OS and memory — with **Start
   an agent there**, or the one step it still needs.
+- **Add a computer with one key**, on your laptop: tick what the new
+  computer needs — Git, Node.js, the GitHub CLI and Python, installed for
+  that user only (no administrator prompt on Windows); your Git and GitHub
+  sign-ins; *I accept Claude Code's bypass warning there*, only if you tick
+  it; repositories to clone — then **Add with a key**. On a Windows PC you
+  paste one PowerShell line once: it installs Caprock and joins. Your
+  laptop then sets the PC up by itself; the PC's terminal prints each step
+  and ends *Done. You can close this window; the rest is on the main
+  computer.*, and the PC's page on your laptop shows the same steps live.
+  A terminal already open there needs reopening to see the new tools.
 
 Right-click a computer in the sidebar to **Rename** it. Over SSH, `caprock
 setup` prints the same checklist and `caprock setup --link` the link. The

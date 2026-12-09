@@ -42,6 +42,8 @@ var computerMayAlso = map[string]bool{
 	"GET /v1/pair/phones": true, "POST /v1/pair/phones/code": true, "DELETE /v1/pair/phones/code": true,
 	// Git and forge sign-ins the owner's other computer brought (ADR-113).
 	"POST /v1/setup/carry": true, "POST /v1/setup/carry/remove": true,
+	// A join key's setup, as the computer that drives it says (ADR-108, 2026-12-10).
+	"POST /v1/setup/progress": true,
 	// One 2nd Brain across the owner's computers: the home's round (ADR-118).
 	"POST /v1/brain/sync": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
@@ -66,6 +68,8 @@ var neverAComputer = []string{
 	"PUT /v1/brain/sync/home", "POST /v1/brain/sync/now",
 	// Join keys (ADR-108): a computer that could mint one could add controllers here.
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
+	// What a key's plan sets up: driven from here, printed here (ADR-108, 2026-12-10).
+	"GET /v1/machines/{id}/join-setup", "GET /v1/join/progress",
 	// A server's setup script holds a join key (ADR-109).
 	"POST /v1/machines/server-script", "POST /v1/machines/server-ssh",
 	// A ready server's order holds one too (ADR-114).

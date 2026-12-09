@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/remote"
 )
 
@@ -29,7 +30,9 @@ import (
 //   - POST /v1/join/hello {secret, name}: the secret checks against the hash
 //     kept here; the answer is this machine's relay key (the one every
 //     channel to a computer proves) and its name, so the new computer can
-//     mint a code that pre-approves this machine and no other.
+//     mint a code that pre-approves this machine and no other — and, for a
+//     key made with a plan (ADR-108 amended 2026-12-10), the plan's steps,
+//     so `caprock join` there can wait for them and print each.
 //   - POST /v1/join/link {secret, link}: the new computer's pairing link
 //     with that code. This machine pairs with it as `caprock machines add`
 //     does (Manager.Pair); the key is spent once that succeeds.
@@ -94,6 +97,11 @@ type JoinOptions struct {
 	// other side pairs back. With Back set, a link is paired only when it
 	// names the very key its channel proved.
 	Back func(ctx context.Context, proven string) (string, error)
+	// Joined is told, once, that a key made with a plan (NewPlanned) has
+	// linked computer st, with the plan and its steps: the daemon drives
+	// the setup from there (ADR-108 amended 2026-12-10). Never called for a
+	// key without one.
+	Joined func(st Status, plan joinplan.Plan, steps []joinplan.Step)
 }
 
 // JoinState is GET /v1/machines/join-key: never the key.
@@ -113,6 +121,8 @@ type JoinState struct {
 	// Server says the key was made by New server (ServerJoinTTL), so the
 	// screen that made the other kind knows its own key was withdrawn.
 	Server bool `json:"server,omitempty"`
+	// Setup says the key carries a plan: what it sets up once used.
+	Setup bool `json:"setup,omitempty"`
 }
 
 // NewJoinKey is POST /v1/machines/join-key's answer: the key, once.
@@ -138,6 +148,8 @@ type joinKey struct {
 	stop    context.CancelFunc
 	tries   int
 	server  bool
+	plan    joinplan.Plan
+	steps   []joinplan.Step
 	state   string
 	joiner  string
 	machine *Status
@@ -174,7 +186,16 @@ func (j *JoinDesk) New() (NewJoinKey, error) { return j.open(false) }
 func (j *JoinDesk) NewServer() (NewJoinKey, error) { return j.open(true) }
 
 func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
-	nk, _, err := j.make(server)
+	nk, _, err := j.make(server, joinplan.Plan{}, nil)
+	return nk, err
+}
+
+// NewPlanned is New for a key that sets the new computer up once used: the
+// plan the user ticked and its steps stay here, beside the key's hash, for
+// as long as the key is open; the new computer is told the steps on hello,
+// and Joined is called once it has linked.
+func (j *JoinDesk) NewPlanned(plan joinplan.Plan, steps []joinplan.Step) (NewJoinKey, error) {
+	nk, _, err := j.make(false, plan, steps)
 	return nk, err
 }
 
@@ -201,7 +222,9 @@ type KeptJoinKey struct {
 
 // NewKept is NewServer for a key that must outlive this daemon: the same key,
 // and what Reopen needs to open it again after a restart.
-func (j *JoinDesk) NewKept() (NewJoinKey, KeptJoinKey, error) { return j.make(true) }
+func (j *JoinDesk) NewKept() (NewJoinKey, KeptJoinKey, error) {
+	return j.make(true, joinplan.Plan{}, nil)
+}
 
 // ErrKeptExpired is a kept key whose time is up.
 var ErrKeptExpired = errors.New("that key has expired")
@@ -227,12 +250,12 @@ func (j *JoinDesk) Reopen(kk KeptJoinKey) (JoinState, error) {
 	keys := &remote.Keys{Sign: ed25519.NewKeyFromSeed(kk.Sign), Static: st}
 	var hash [32]byte
 	copy(hash[:], kk.Hash)
-	j.start(keys, hash, kk.Relay, expires, true)
+	j.start(keys, hash, kk.Relay, expires, true, joinplan.Plan{}, nil)
 	return j.State(), nil
 }
 
 // make makes a key and opens it; the kept form is filled for any key.
-func (j *JoinDesk) make(server bool) (NewJoinKey, KeptJoinKey, error) {
+func (j *JoinDesk) make(server bool, plan joinplan.Plan, steps []joinplan.Step) (NewJoinKey, KeptJoinKey, error) {
 	if j.opt.Controller == nil || j.opt.Controller() == "" {
 		return NewJoinKey{}, KeptJoinKey{}, ErrNoIdentity
 	}
@@ -250,7 +273,7 @@ func (j *JoinDesk) make(server bool) (NewJoinKey, KeptJoinKey, error) {
 	}
 	hash := sha256.Sum256(jk.Secret)
 	expires := time.Now().Add(ttl)
-	j.start(keys, hash, relay, expires, server)
+	j.start(keys, hash, relay, expires, server, plan, steps)
 	kk := KeptJoinKey{
 		Sign:    keys.Sign.Seed(),
 		Static:  keys.Static.Bytes(),
@@ -262,8 +285,8 @@ func (j *JoinDesk) make(server bool) (NewJoinKey, KeptJoinKey, error) {
 }
 
 // start opens the rendezvous for a key, replacing any open one.
-func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires time.Time, server bool) {
-	k := &joinKey{hash: hash, expires: expires, relay: relay, server: server, state: JoinWaiting}
+func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires time.Time, server bool, plan joinplan.Plan, steps []joinplan.Step) {
+	k := &joinKey{hash: hash, expires: expires, relay: relay, server: server, plan: plan, steps: steps, state: JoinWaiting}
 	ctx, stop := context.WithDeadline(j.opt.Base, k.expires)
 	k.stop = stop
 	k.host = remote.NewHost(remote.Options{
@@ -294,7 +317,7 @@ func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires
 		}
 		j.mu.Unlock()
 	}()
-	j.log.Info("a join key is open", "component", "peers", "relay", relay, "expires_in", time.Until(expires).Round(time.Second).String(), "server", server)
+	j.log.Info("a join key is open", "component", "peers", "relay", relay, "expires_in", time.Until(expires).Round(time.Second).String(), "server", server, "steps", len(steps))
 }
 
 // State is how the open key stands.
@@ -305,7 +328,7 @@ func (j *JoinDesk) State() JoinState {
 	if k == nil {
 		return JoinState{State: JoinNone}
 	}
-	st := JoinState{State: k.state, Relay: k.relay, Joiner: k.joiner, Machine: k.machine, Error: k.err, Server: k.server}
+	st := JoinState{State: k.state, Relay: k.relay, Joiner: k.joiner, Machine: k.machine, Error: k.err, Server: k.server, Setup: len(k.steps) > 0}
 	if k.state == JoinWaiting && !time.Now().Before(k.expires) {
 		st.State = JoinExpired
 	}
@@ -394,7 +417,11 @@ func (j *JoinDesk) handler(k *joinKey) http.Handler {
 				k.state, k.joiner = JoinJoining, cleanName(req.Name)
 			}
 			j.mu.Unlock()
-			joinAnswer(w, http.StatusOK, map[string]string{"controller": j.opt.Controller(), "name": j.opt.Name})
+			hello := map[string]any{"controller": j.opt.Controller(), "name": j.opt.Name}
+			if len(k.steps) > 0 {
+				hello["steps"] = k.steps
+			}
+			joinAnswer(w, http.StatusOK, hello)
 		case "link":
 			j.link(w, r, k, req.Link)
 		default:
@@ -462,8 +489,11 @@ func (j *JoinDesk) link(w http.ResponseWriter, r *http.Request, k *joinKey, link
 		k.state, k.machine, k.err = JoinJoined, &st, ""
 	}
 	j.mu.Unlock()
-	j.log.Info("a computer joined with a key", "component", "peers", "machine", st.ID, "name", st.Name, "status", st.Status)
+	j.log.Info("a computer joined with a key", "component", "peers", "machine", st.ID, "name", st.Name, "status", st.Status, "steps", len(k.steps))
 	joinAnswer(w, http.StatusOK, answer)
+	if len(k.steps) > 0 && j.opt.Joined != nil {
+		go j.opt.Joined(st, k.plan, append([]joinplan.Step(nil), k.steps...))
+	}
 	// Spent: the rendezvous hangs up once the answer is on its way.
 	go func() {
 		time.Sleep(2 * time.Second)
@@ -520,6 +550,9 @@ type Joined struct {
 	// offers one back (JoinOptions.Back): a Talks invitation's other half.
 	// Holds a code, so never answered on.
 	Link string `json:"-"`
+	// Steps are what the issuer sets up here now, for a key made with a
+	// plan (ADR-108 amended 2026-12-10): `caprock join` waits for them.
+	Steps []joinplan.Step `json:"steps,omitempty"`
 }
 
 // Errors a join tells apart.
@@ -550,8 +583,9 @@ func Join(ctx context.Context, raw string, opt JoinWithOptions) (Joined, error) 
 	secret := base64.RawURLEncoding.EncodeToString(jk.Secret)
 
 	var hello struct {
-		Controller string `json:"controller"`
-		Name       string `json:"name"`
+		Controller string          `json:"controller"`
+		Name       string          `json:"name"`
+		Steps      []joinplan.Step `json:"steps"`
 	}
 	if err := joinCall(ctx, c, "hello", joinRequest{Secret: secret, Name: opt.Name}, &hello); err != nil {
 		return Joined{}, err
@@ -573,7 +607,7 @@ func Join(ctx context.Context, raw string, opt JoinWithOptions) (Joined, error) 
 		}
 		return Joined{}, err
 	}
-	return Joined{Controller: hello.Controller, ControllerName: cleanName(hello.Name), Status: got.Status, Link: got.Link}, nil
+	return Joined{Controller: hello.Controller, ControllerName: cleanName(hello.Name), Status: got.Status, Link: got.Link, Steps: hello.Steps}, nil
 }
 
 // joinCall is one POST to the rendezvous.

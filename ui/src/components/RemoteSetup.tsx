@@ -19,7 +19,8 @@
  *   highlighted.
  * - **Needs <name>'s own screen**: the Chrome extension and site sign-ins,
  *   each with **Done there**, kept on this computer.
- * - **More**: GitLab when this computer has none, and the SSH key with
+ * - **More**: GitLab when this computer has none, Python while missing (a
+ *   join key installs it when ticked), and the SSH key with
  *   nothing to add it to.
  *
  * Done steps fold into one *N done* line, the whole list folds by **Hide**,
@@ -61,7 +62,12 @@ export const IDLE_POLL_MS = 15_000
 const BUTTON = 'shrink-0 rounded-[6px] bg-accent px-3 py-1 text-[12.5px] font-semibold text-panel hover:brightness-110 disabled:opacity-50'
 const QUIET = 'shrink-0 rounded-[6px] border border-border-strong px-2.5 py-1 text-[12.5px] text-fg hover:bg-panel-2 disabled:opacity-50'
 
-export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'> }) {
+/**
+ * `paused`: a join key's plan is being set up there by this computer's
+ * daemon (components/JoinSetup); nothing runs by itself here meanwhile, so a
+ * step is not started twice.
+ */
+export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean }) {
   const actions = useAppActions()
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -101,7 +107,7 @@ export function RemoteSetup({ m }: { m: Pick<Machine, 'id' | 'name' | 'setup_don
   // an older read landing in that millisecond cannot start one twice.
   const read = (at: number) => at > 0 && at >= acted
   const caughtUp = read(setup.loadedAt) && read(runs.loadedAt) && (read(carry.loadedAt) || !!carry.error)
-  const auto = settled && !pending && caughtUp ? nextAuto(steps, tried.current) : undefined
+  const auto = !paused && settled && !pending && caughtUp ? nextAuto(steps, tried.current) : undefined
 
   const refresh = () => { setup.refresh(); runs.refresh(); carry.refresh() }
   const act = async (s: RemoteStep, fn: () => Promise<unknown>) => {

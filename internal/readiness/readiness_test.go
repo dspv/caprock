@@ -61,7 +61,8 @@ func TestNothingInstalledOnWindows(t *testing.T) {
 		t.Fatalf("order %v", keys)
 	}
 	git := item(t, r, KeyGit)
-	if git.Command != "winget install --id Git.Git -e --source winget" || !strings.Contains(git.Detail, "Claude Code needs it on Windows") {
+	// For this user only: no administrator prompt on the PC's own screen (#1095).
+	if git.Command != "winget install --id Git.Git -e --source winget --scope user --accept-package-agreements --accept-source-agreements" || !strings.Contains(git.Detail, "Claude Code needs it on Windows") || !strings.Contains(git.Detail, "no administrator prompt") {
 		t.Fatalf("git: %+v", git)
 	}
 	if strings.Contains(git.Detail, "Restart") {

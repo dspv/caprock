@@ -40,6 +40,7 @@ import (
 	"github.com/dspv/caprock/internal/gitdiff"
 	"github.com/dspv/caprock/internal/github"
 	"github.com/dspv/caprock/internal/gitremote"
+	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/keepawake"
 	"github.com/dspv/caprock/internal/license"
 	"github.com/dspv/caprock/internal/loop"
@@ -720,6 +721,12 @@ type Server struct {
 	// (setuprun.go, issue #1088).
 	setupMu   sync.Mutex
 	setupRuns map[string]*setupRun
+	// joinSetups are the setups this computer drives on computers that
+	// joined with a key made here, by computer id; joinHere is the one
+	// another computer drives here, as it last said (joinsetup.go).
+	joinMu     sync.Mutex
+	joinSetups map[string]*joinplan.Progress
+	joinHere   *joinplan.Progress
 	// shellsSent is the shell list last sent as a "shells" frame (PublishShells).
 	shellsMu   sync.Mutex
 	shellsSent []byte
@@ -983,6 +990,12 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/machines/join-key", s.handleJoinKeyState)
 	m.HandleFunc("DELETE /v1/machines/join-key", s.handleWithdrawJoinKey)
 	m.HandleFunc("POST /v1/join", s.handleJoin)
+	// What a key's plan sets up (joinsetup.go): its progress here for the
+	// page, pushed to the computer being set up, and read there by `caprock
+	// join`.
+	m.HandleFunc("GET /v1/machines/{id}/join-setup", s.handleJoinSetup)
+	m.HandleFunc("POST /v1/setup/progress", s.handleSetupProgress)
+	m.HandleFunc("GET /v1/join/progress", s.handleJoinProgress)
 
 	// Talks (ADR-110, talks.go). The owner's routes are loopback only, in
 	// the handlers, and on no device's allowlist; the inbox two are a

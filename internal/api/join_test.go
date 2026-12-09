@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
@@ -16,10 +17,13 @@ type fakeJoin struct {
 	key    string
 	joined string
 	err    error
+	plan   joinplan.Plan
+	steps  []joinplan.Step
 }
 
-func (f *fakeJoin) NewJoinKey() (peers.NewJoinKey, error) {
-	return peers.NewJoinKey{JoinState: peers.JoinState{State: peers.JoinWaiting, ExpiresAt: 1}, Key: f.key}, nil
+func (f *fakeJoin) NewJoinKey(plan joinplan.Plan, steps []joinplan.Step) (peers.NewJoinKey, error) {
+	f.plan, f.steps = plan, steps
+	return peers.NewJoinKey{JoinState: peers.JoinState{State: peers.JoinWaiting, ExpiresAt: 1, Setup: len(steps) > 0}, Key: f.key}, nil
 }
 
 func (f *fakeJoin) JoinKeyState() peers.JoinState {
