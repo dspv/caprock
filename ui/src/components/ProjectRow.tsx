@@ -862,7 +862,9 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
   const n = onClose ? 1 : 0
   // Its subscription's stripe: an agent's session, or the agent inside a shell (lib/subcolor.ts).
   const subOf = isFile || label?.machine !== undefined ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session)
-  const sub = subColorOf(useSubColorContext(), subOf?.agent, subOf?.subscription)
+  const colors = useSubColorContext()
+  // No session, no colour: subColorOf reads a missing agent as Claude, which painted a shell or file in the default subscription's.
+  const sub = subOf ? subColorOf(colors, subOf.agent, subOf.subscription) : undefined
   const subTip = sub ? `on ${sub.name}` : ''
   if (variant === 'open') {
     // A file, a page or the Files tab has no phase; an agent's tab before the list answers is idle.
