@@ -12,6 +12,25 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.223.0] - 2026-12-10
+
+### Changed
+
+- **ui:** a shell's tab is folded to its `>_` icon, with only its name or what
+  runs in it (`ssh`, a tunnel) beside it; its project and key are in the
+  tooltip, so the agents stand out in the tab strip.
+- **ui:** a sidebar row shows its session's state as a small sign instead
+  of a word — a spinning ring working, a blue check done, a grey point idle,
+  an amber ! when it needs you, a red × failed — so the title has more room.
+  The word is in the tooltip and read to screen readers.
+
+### Fixed
+
+- **ui:** with more than one subscription in use, a shell, file or page open
+  as a tab no longer wears the default subscription's colour stripe in the
+  sidebar, and in front it gets the thin ring instead of the accent edge,
+  which read as a subscription colour too.
+
 ## [0.222.1] - 2026-12-09
 
 ### Added
