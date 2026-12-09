@@ -113,4 +113,26 @@ describe('subscription stripes in the sidebar', () => {
     expect(front.classList.contains('app-row-selected')).toBe(true)
     expect(front.closest('li')!.querySelector('[data-sub-stripe="Zen"]')).not.toBeNull()
   })
+
+  it('marks the sidebar while stripes show, so a shell in front wears the ring, not an accent edge read as a colour', async () => {
+    h.subs = { agents: [
+      { agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [sub('claude', 'default', 'Dspv'), sub('claude', 'zen', 'Zen')] },
+    ] }
+    const shell: Tab = { id: 'sh', projectId: 'alpha', title: 'Shell 1', focusedPaneId: 'p1', root: { type: 'pane', id: 'p1', target: { kind: 'shell', sessionId: 'shx' } } }
+    setup([shell], 'sh')
+    await waitFor(() => expect(document.querySelector('aside[data-sub-stripes]')).not.toBeNull())
+    const front = document.querySelector('[data-open-row="sh"]')!
+    expect(front.getAttribute('data-sub')).toBeNull()
+    expect(front.closest('li')!.querySelector('[data-sub-stripe]')).toBeNull()
+  })
+
+  it('leaves the sidebar unmarked with a single subscription', async () => {
+    h.subs = { agents: [
+      { agent: 'claude', label: 'Claude Code', installed: true, subscriptions: [sub('claude', 'default', 'Own sign-in')] },
+    ] }
+    setup()
+    await waitFor(() => expect(h.asked).toBeGreaterThan(0))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(document.querySelector('aside[data-sub-stripes]')).toBeNull()
+  })
 })

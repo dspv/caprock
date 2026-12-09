@@ -561,7 +561,7 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <SubColorContext.Provider value={subColorMap}>
-    <aside className="app-sidebar flex h-full min-h-0 flex-col border-r border-[var(--app-hairline)]" aria-label="Projects">
+    <aside className="app-sidebar flex h-full min-h-0 flex-col border-r border-[var(--app-hairline)]" aria-label="Projects" data-sub-stripes={subColorMap.size > 0 ? '' : undefined}>
       {/* The actions block, a band of its own (owner and a designer,
         * 2026-11-05, translated: "visually separate the New agent / Add
         * project block"): the brand and search, one prominent New agent,

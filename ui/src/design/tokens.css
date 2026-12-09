@@ -891,9 +891,14 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
 /* A row with a subscription stripe (components/SubColor.tsx, owner,
  * 2026-12-02): the left edge is the stripe's, so the tab in front trades its
  * accent edge for a thin accent ring — still its tint and bold title, never
- * two colours side by side at the edge. */
+ * two colours side by side at the edge. While the sidebar shows stripes
+ * (data-sub-stripes), a row with none — a shell, a file — trades it too: an
+ * accent edge there read as a subscription's colour a shell does not have
+ * (owner, 2026-12-09). */
 [data-app] .app-row.app-row-selected[data-sub],
-[data-app] .app-row.app-row-selected[data-sub]:hover {
+[data-app] .app-row.app-row-selected[data-sub]:hover,
+[data-app] [data-sub-stripes] .app-row.app-row-selected,
+[data-app] [data-sub-stripes] .app-row.app-row-selected:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 /* The Open rows' phase chip (lib/phase.ts; owner, 2026-11-05, mockup V1):
