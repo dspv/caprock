@@ -47,11 +47,11 @@ others. Installing it: [install-app.md](install-app.md).
   current project's name is bold; a session row with a tab shows that
   tab's key (⌘1, ⌘2 …), and a click on a project opens its page. Muted, come the sessions Caprock started
   in the project that still run with no tab; click one to open it as a tab.
-  Sessions started in another terminal come last. Each row says its
-  state with a dot and a word at its right: *working* (green, the dot
-  breathing), *waiting* (amber — it needs you), *idle* (faint) or *done*.
-  On a narrow row the word for *working* and *idle* gives its room to the
-  title; *waiting* always says it. In the *Tabs* list a row does not draw
+  Sessions started in another terminal come last. Each row shows its
+  state as a small sign at its right, so the title keeps its room: a
+  spinning green ring *working*, an amber *!* when it needs you, a blue
+  check *done*, a grey point *idle*, a red × *failed*. Point at the sign
+  for the word. In the *Tabs* list a row does not draw
   its project's name — hover it to see it. The *Today* card above the list
   folds to one line with its chevron; right-click it to hide it, and turn
   it back on in Settings → Appearance (while it is hidden, the list's

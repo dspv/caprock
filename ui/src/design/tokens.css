@@ -901,18 +901,22 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
 [data-app] [data-sub-stripes] .app-row.app-row-selected:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
-/* The Open rows' phase chip (lib/phase.ts; owner, 2026-11-05, mockup V1):
- * the phase's colour as the word on a 16% tint of it. Done is blue, a colour
+/* The sidebar rows' phase colours (lib/phase.ts; owner, 2026-11-05, mockup V1;
+ * a sign since 2026-12-09). Done is blue, a colour
  * no palette's tokens carry (--color-info is the brand amber), so it has its
  * own, one step darker on a light ground. */
 [data-app] { --phase-done: #7fa9e3; }
 [data-app][data-theme="light"] { --phase-done: #2b62b8; }
-[data-app] .app-phase { --phase: var(--color-fg-faint); color: var(--phase); background: color-mix(in srgb, var(--phase) 16%, transparent); }
-[data-app] .app-phase[data-phase="working"] { --phase: var(--color-ok); }
-[data-app] .app-phase[data-phase="needs-you"] { --phase: var(--color-warn); }
-[data-app] .app-phase[data-phase="done"] { --phase: var(--phase-done); }
-[data-app] .app-phase[data-phase="failed"] { --phase: var(--color-danger); }
-[data-app] .app-phase[data-phase="idle"] { color: var(--color-fg-muted); background: color-mix(in srgb, var(--color-fg) 8%, transparent); }
+/* The sidebar rows' phase sign (components/PhaseSign.tsx; owner, 2026-12-09):
+ * the chip's colours on a 14px sign, no tint behind it. */
+[data-app] .app-sign { color: var(--color-fg-faint); }
+[data-app] .app-sign[data-phase="working"] { color: var(--color-ok); }
+[data-app] .app-sign[data-phase="needs-you"] { color: var(--color-warn); }
+[data-app] .app-sign[data-phase="done"] { color: var(--phase-done); }
+[data-app] .app-sign[data-phase="failed"] { color: var(--color-danger); }
+[data-app] .app-sign-spin { animation: app-sign-spin 1.1s linear infinite; transform-origin: 50% 50%; }
+@keyframes app-sign-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-app] .app-sign-spin { animation: none; } }
 /* The actions block on top (components/Sidebar.tsx): a band of its own, as
  * the footer is below, so New agent, Chat and Project read apart from the
  * list (owner, 2026-11-05). */

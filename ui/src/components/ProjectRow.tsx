@@ -98,6 +98,7 @@ import { idleEndedRecently, idleEndedText, idleEndedWord } from '@/lib/idleEnd'
 import { PHASE_WORD, phaseOf, projectSummary, type Phase } from '@/lib/phase'
 import { subColorOf } from '@/lib/subcolor'
 import { SubStripe, useSubColorContext } from './SubColor'
+import { PhaseSign } from './PhaseSign'
 
 const DOT_CLASS: Record<Dot, string> = {
   working: 'bg-ok',
@@ -122,21 +123,15 @@ export function StatusDot({ dot }: { dot: Dot }) {
 }
 
 /**
- * An Open row's phase as a chip (lib/phase.ts) — the row's one status mark:
- * session rows carry no dot (owner, 2026-12-02, translated: "these lamps
- * duplicate the status and take space — remove the dots"). So every phase
- * says it at any width but idle, which gives its room to the title on a
- * narrow row (under 230px): no chip there reads as nothing happening.
- * A permission prompt is in its tooltip and accessible name.
+ * An Open row's phase — the row's one status mark, since session rows carry
+ * no dot (owner, 2026-12-02) — as a 14px sign, no longer a word chip (owner,
+ * 2026-12-09: the words took the title's room; components/PhaseSign.tsx).
+ * The word is its tooltip and accessible name; a permission prompt says so
+ * there.
  */
 function PhaseChip({ phase, asks }: { phase: Phase; asks?: boolean }) {
-  const drop = phase === 'idle' ? '@max-[230px]/srow:hidden' : ''
-  return (
-    <span data-phase-chip={phase} className={`app-phase ${drop} shrink-0 whitespace-nowrap rounded-full px-[7px] text-[11px] font-semibold leading-[17px]`} data-phase={phase}
-      title={phase === 'needs-you' ? (asks ? 'Needs you: it asks permission' : 'Needs you: your turn') : undefined}>
-      {PHASE_WORD[phase]}
-    </span>
-  )
+  const tip = phase === 'needs-you' ? (asks ? 'Needs you: it asks permission' : 'Needs you: your turn') : undefined
+  return <PhaseSign data-phase-chip={phase} phase={phase} word={PHASE_WORD[phase]} tip={tip} />
 }
 
 /** A stalled row's words in place of its state: *no reply 2d*, amber; never dropped on a narrow row. */
@@ -152,15 +147,6 @@ const STATE_WORD: Record<Dot, string> = {
   looping: 'looping',
   idle: 'idle',
   ended: 'done',
-}
-
-const STATE_CLASS: Record<Dot, string> = {
-  working: 'text-ok',
-  waiting: 'font-semibold text-warn',
-  done: 'text-fg-faint',
-  looping: 'text-danger',
-  idle: 'text-fg-faint',
-  ended: 'text-fg-faint',
 }
 
 /** A short cost: "$0.42", "$12", "$1.2k". Nothing at all below a cent. */
@@ -752,21 +738,15 @@ function tabAgent(l?: TabLabel): string {
 }
 
 /**
- * The state word at a row's right — the row's one status mark, since
- * session rows carry no dot (owner, 2026-12-02). None for a file; a shell
- * says only what is happening in it. "asks" for a permission prompt. Every
- * word stays at any width, the tab in front's too, but "idle", which gives
- * its room to the title below 220px: no word there reads as nothing
- * happening.
+ * The state at a row's right — the row's one status mark, since session
+ * rows carry no dot (owner, 2026-12-02) — as the Open rows' sign (owner,
+ * 2026-12-09; components/PhaseSign.tsx), its word the tooltip and accessible
+ * name. None for a file; a shell says only what is happening in it. "asks"
+ * for a permission prompt.
  */
 function StateWord({ dot, asks }: { dot: Dot; asks?: boolean }) {
-  const drop = dot === 'idle' ? '@max-[220px]/srow:hidden' : ''
-  return (
-    <span data-state={dot} className={`shrink-0 text-[12px] ${drop} ${STATE_CLASS[dot]}`}
-      title={dot === 'waiting' ? (asks ? 'Waiting on you: it asks permission' : 'Waiting on you: your turn') : undefined}>
-      {dot === 'waiting' && asks ? 'asks' : STATE_WORD[dot]}
-    </span>
-  )
+  const tip = dot === 'waiting' ? (asks ? 'Waiting on you: it asks permission' : 'Waiting on you: your turn') : undefined
+  return <PhaseSign data-state={dot} phase={phaseOf(dot)} word={dot === 'waiting' && asks ? 'asks' : STATE_WORD[dot]} tip={tip} />
 }
 
 /**
