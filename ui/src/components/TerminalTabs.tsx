@@ -548,7 +548,7 @@ export function TabStrip(props: TabStripProps) {
                 tabIndex={active ? 0 : -1}
                 aria-selected={active}
                 data-tab-index={i}
-                aria-label={project ? `${title} · ${project}` : undefined}
+                aria-label={project ? `${title} · ${project}` : title}
                 aria-description={alert ? ALERT_WORD[alert] : undefined}
                 data-dragging={dragging === t.id || undefined}
                 onPointerDown={press(t.id)}
@@ -578,16 +578,22 @@ export function TabStrip(props: TabStripProps) {
                   : short && <span data-row-title className="min-w-0 truncate">{short}</span>}
                 <HotMark sessionId={s?.session_id} />
                 <QueuedMark sessionId={s?.session_id} />
-                {/* × in front; behind, on hover, over the tab's right end. */}
-                <button
-                  type="button"
-                  aria-label={`${closeWord(false, true)} ${title}`}
-                  title={closeTitle(false, true, false, false)}
-                  onClick={(e) => { e.stopPropagation(); props.onDetach(t.id) }}
-                  className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg ${active ? '' : 'absolute right-[5px] top-[6px] invisible bg-[var(--app-chrome-bg)] group-hover:visible group-focus-within:visible'}`}
-                >
-                  <CloseIcon size={12} />
-                </button>
+                {/* × on the tab in front only. Behind, a tab this narrow has
+                  * no room for one beside the icon, and one laid over it on
+                  * hover sat where a click lands — closing the shell, a tunnel
+                  * with it, instead of bringing it forward. Behind, a middle
+                  * click closes it. */}
+                {active && (
+                  <button
+                    type="button"
+                    aria-label={`${closeWord(false, true)} ${title}`}
+                    title={closeTitle(false, true, false, false)}
+                    onClick={(e) => { e.stopPropagation(); props.onDetach(t.id) }}
+                    className="flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg"
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                )}
               </div>
             )
           }

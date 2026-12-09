@@ -41,7 +41,9 @@ for (const { platform, mods } of PLATFORMS) {
       await expect(tabs).toHaveCount(3)
       // Each tab marked by its place, on its own element (as tab-drag.spec.ts).
       await tabs.evaluateAll((els) => els.forEach((e, i) => e.setAttribute('data-e2e-tab', String(i))))
-      const names = await tabs.evaluateAll((els) => els.map((e) => e.textContent ?? ''))
+      // By accessible name: an idle shell's tab is its icon alone, no text
+      // (owner, 2026-12-09), but its name says "Shell 1 · <project>".
+      const names = await tabs.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent ?? ''))
       expect(names[0]).toMatch(/e2e alpha/)
       expect(names[1]).toMatch(/Shell/)
       expect(names[2]).toMatch(/e2e beta/)

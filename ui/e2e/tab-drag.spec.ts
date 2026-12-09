@@ -37,22 +37,25 @@ test('a dragged tab follows the pointer and lands in the slot its neighbours ope
     const front = await selected()
     expect(front).toBe('2')
 
-    // Press the first tab and drag it right until its middle is 20px past the second's.
+    // Press the first tab at its middle and drag it right until its middle is
+    // 20px past the second's. Sizes come from the tabs themselves: a shell's
+    // tab is only its icon (owner, 2026-12-09), about 30px wide.
     const first = tabs.nth(0)
     const a = (await first.boundingBox())!
     const b = (await tabs.nth(1).boundingBox())!
     const y = a.y + a.height / 2
-    await page.mouse.move(a.x + 30, y)
+    const mid = a.x + a.width / 2
+    await page.mouse.move(mid, y)
     await page.mouse.down()
-    await page.mouse.move(a.x + 40, y, { steps: 2 })
-    await page.mouse.move(a.x + 30 + (b.x + b.width / 2 + 20) - (a.x + a.width / 2), y, { steps: 8 })
+    await page.mouse.move(mid + 8, y, { steps: 2 })
+    await page.mouse.move(b.x + b.width / 2 + 20, y, { steps: 8 })
     await expect(first).toHaveAttribute('data-dragging', 'true')
     const moved = (await first.boundingBox())!
-    expect(moved.x).toBeGreaterThan(a.x + 40)
+    expect(moved.x).toBeGreaterThan(a.x + 8)
     expect(await first.evaluate((e) => e.style.transform)).toMatch(/^translateX\(\d+(\.\d+)?px\)$/)
     await page.waitForTimeout(250)
     // The second tab slid left into the first one's place.
-    expect((await tabs.nth(1).boundingBox())!.x).toBeLessThan(b.x - 20)
+    expect((await tabs.nth(1).boundingBox())!.x).toBeLessThan(b.x - a.width / 2)
     if (shots) await page.screenshot({ path: path.join(shots, 'mid-drag.png'), clip: { x: 0, y: 0, width: 1440, height: 80 } })
     await page.mouse.up()
     await page.waitForTimeout(250)
@@ -65,7 +68,7 @@ test('a dragged tab follows the pointer and lands in the slot its neighbours ope
 
     // Escape mid-drag: back where it was, nothing moves.
     const c = (await tabs.nth(0).boundingBox())!
-    await page.mouse.move(c.x + 30, y)
+    await page.mouse.move(c.x + c.width / 2, y)
     await page.mouse.down()
     await page.mouse.move(c.x + 300, y, { steps: 10 })
     await expect(tabs.nth(0)).toHaveAttribute('data-dragging', 'true')
@@ -76,7 +79,7 @@ test('a dragged tab follows the pointer and lands in the slot its neighbours ope
     expect((await tabs.nth(0).boundingBox())!.x).toBeCloseTo(c.x, 0)
 
     // Released well below the strip: nothing moves either.
-    await page.mouse.move(c.x + 30, y)
+    await page.mouse.move(c.x + c.width / 2, y)
     await page.mouse.down()
     await page.mouse.move(c.x + 300, y, { steps: 10 })
     await page.mouse.move(c.x + 300, y + 300, { steps: 5 })

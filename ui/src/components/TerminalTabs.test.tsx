@@ -140,7 +140,7 @@ describe('TabStrip', () => {
     const onMove = vi.fn()
     render(
       <TabStrip
-        tabs={[tab('one'), tab('two')]}
+        tabs={[sessTab('one'), sessTab('two')]}
         activeTabId="one"
         sessions={new Map()}
         permissions={new Set()}
@@ -448,7 +448,7 @@ describe('a file tab', () => {
     )
     const a = draw(true)
     const pinned = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? t.getAttribute('data-tab-index'))
-    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Mail', '0'])
+    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Mail', 'Shell 1'])
     const p = document.querySelector('[data-pipeline-tab]')!
     expect(p).toHaveAttribute('aria-selected', 'true')
     expect(p.querySelector('[data-tab-key]')!.textContent).toBe('⌘P')
@@ -797,9 +797,10 @@ describe("a shell tab's icon", () => {
     expect(ssh!.getAttribute('title')).toContain('Shell 2 · ssh')
     expect(ssh!.getAttribute('title')).toContain('caprock')
     expect(ssh!.getAttribute('title')).toContain('⌘2')
-    // × in front; behind, on hover.
-    expect(idle!.querySelector('button')!.className).not.toContain('invisible')
-    expect(ssh!.querySelector('button')!.className).toContain('group-hover:visible')
+    // × in front only: behind, one over the icon took the click that should
+    // bring the shell forward.
+    expect(idle!.querySelector('button')).not.toBeNull()
+    expect(ssh!.querySelector('button')).toBeNull()
     expect(agent!.hasAttribute('data-tab-slim')).toBe(false)
     expect(agent!.querySelector('[data-tab-key]')).not.toBeNull()
   })
