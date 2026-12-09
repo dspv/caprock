@@ -88,7 +88,9 @@ describe('the sessions under a project', () => {
     expect(row.querySelector('[aria-label="Claude Code"]')).toBeNull()
     expect(row.querySelector('[data-row-dot]')).toBeNull()
     expect(row.querySelector('[role="img"]')).toBeNull()
+    // The state as a sign (owner, 2026-12-09), its word for a screen reader.
     const word = row.querySelector('[data-state="working"]')!
+    expect(word.querySelector('[data-phase-sign="working"]')).not.toBeNull()
     expect(word.textContent).toBe('working')
     expect(word.className).not.toContain('hidden')
   })
@@ -241,7 +243,7 @@ describe('one selected row', () => {
       expect(wt).toHaveAttribute('data-waiting', 'true')
       expect(wt.className).not.toContain('app-row-selected')
       expect(wt.querySelector('[data-row-dot]')).toBeNull()
-      expect(wt.querySelector('[data-state="waiting"]')!.className).toContain('text-warn')
+      expect(wt.querySelector('[data-state="waiting"] [data-phase-sign]')!.getAttribute('data-phase')).toBe('needs-you')
       cleanup()
     }
   })
