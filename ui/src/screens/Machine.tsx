@@ -96,8 +96,11 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
   // New agent opens on this computer only in the app (AppActionsContext).
   const canStart = !!actions.newAgentOn && st.online && ready(rep)
   // A join key's plan being set up there by this computer's daemon: the
-  // checklist below waits rather than start the same steps beside it.
-  const [driving, setDriving] = useState(false)
+  // checklist below waits rather than start the same steps beside it. A page
+  // opened right after a join starts paused until JoinSetup's first answer:
+  // started unpaused, the checklist's read could answer first and run Git's
+  // step beside the daemon's (a flaky e2e, 2026-12-10).
+  const [driving, setDriving] = useState(!!joined)
   const lastKnown = [f?.mem_total ? `${gb(f.mem_total)} GB memory` : '', f?.cpus ? `${f.cpus} cores` : '', m.version ? `Caprock ${m.version}` : ''].filter(Boolean).join(', ')
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5" data-machine={m.id}>
