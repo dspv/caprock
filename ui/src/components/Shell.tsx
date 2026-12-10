@@ -48,6 +48,7 @@ import { BackHome } from './WhereAmI'
 import { extTitle } from '@/lib/externalLinks'
 import { useModules } from '@/lib/modules'
 
+// No *new* marks in this row (owner, 2026-12-10, translated: "the NEW tags everywhere have to go, that's certain"): four of them made a first look read as thirteen products. `phase` stays for a word a screen may need again.
 const NAV: { route: Route; label: string; phase?: string; icon?: ReactNode }[] = [
   // "Home", not "Now" (owner, 2026-10-14, translated: "'Now' as the name of
   // the main button is depressing — it's not clear that it's the main one,
@@ -57,14 +58,14 @@ const NAV: { route: Route; label: string; phase?: string; icon?: ReactNode }[] =
   // because it is what Home's Work strip opens and the page the owner asked
   // to see as a project manager. ⇧⌘W opens it.
   { route: { name: 'work' }, label: 'Work' },
-  // Jarvis (.ai/04-ui.md § Jarvis): every agent on one screen, and acting on
-  // them from it. ⇧⌘J opens it; in the app it is the sidebar's first row.
-  { route: { name: 'jarvis' }, label: 'Jarvis', phase: 'new' },
+  // Jarvis (.ai/04-ui.md § Jarvis) left this row on 2026-12-10 (owner,
+  // translated: "Jarvis, just hide it for now"): ⇧⌘J and the palette still
+  // open it, and its route stays.
   // Chats (ADR-071): conversations started to ask something, kept, counted
   // and searchable apart from the work sessions.
-  { route: { name: 'chats' }, label: 'Chats', phase: 'new' },
+  { route: { name: 'chats' }, label: 'Chats' },
   // Talks (ADR-110): your agent and a person's agent, talking for you two.
-  { route: { name: 'talks' }, label: 'Talks', phase: 'new' },
+  { route: { name: 'talks' }, label: 'Talks' },
   { route: { name: 'cost' }, label: 'Cost' },
   // 'History' read as a log of past sessions. The screen is the opposite: one
   // set of lifetime totals — every session, every day, what it all cost —
@@ -86,7 +87,7 @@ const NAV: { route: Route; label: string; phase?: string; icon?: ReactNode }[] =
   { route: { name: 'notes' }, label: 'Memory' },
   // Second Brain (ADR-063): what Memory holds, kept as a graph. Beside it,
   // because it is built from the same words.
-  { route: { name: 'brain' }, label: '2nd Brain', phase: 'new', icon: <BrainGlyph size={14} className="-mt-px" /> },
+  { route: { name: 'brain' }, label: '2nd Brain', icon: <BrainGlyph size={14} className="-mt-px" /> },
   { route: { name: 'tasks' }, label: 'Tasks' },
   // Caprock Mail left this row on 2026-12-10: it is an app of its own
   // (ADR-057), opened from Settings.
