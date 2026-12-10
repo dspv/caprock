@@ -1,9 +1,11 @@
 /**
- * The hand-over card (ADR-127): the task, the asker's reason and the user's
- * own latest prompt to it; Approve on the phone signs, on the computer it is
- * one unsigned click (amended 2026-12-08); Always allow sets a standing rule.
+ * The hand-over card (ADR-127): one line, the task in two, a closed Details
+ * holding the rest; Approve on the phone signs, on the computer it is one
+ * unsigned click (amended 2026-12-08); Always allow sets a standing rule.
+ * Three buttons with keys (owner, 2026-12-10), pressed as macOS and as
+ * Windows and Linux spell them.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import type { Frame } from '@/lib/live'
@@ -17,6 +19,7 @@ const h = vi.hoisted(() => ({
   decline: vi.fn(),
   paired: false,
   canControl: true,
+  mac: true,
   subs: new Set<(f: Frame) => void>(),
 }))
 
@@ -27,6 +30,10 @@ vi.mock('@/lib/api', async (orig) => {
     isPairedDevice: () => h.paired,
     api: { ...actual.api, handovers: h.handovers, approveHandover: h.approve, declineHandover: h.decline },
   }
+})
+vi.mock('@/lib/appmode', async (orig) => {
+  const actual = await orig<typeof import('@/lib/appmode')>()
+  return { ...actual, isMacPlatform: () => h.mac }
 })
 vi.mock('@/lib/live', () => ({
   live: { onFrame: (fn: (f: Frame) => void) => { h.subs.add(fn); return () => { h.subs.delete(fn) } } },
@@ -47,59 +54,153 @@ function view(via: 'computer' | 'phone'): HandoversView {
   }
 }
 
+/** A key pressed on window, as a terminal tab with the keyboard would let it through. */
+function press(key: string, mods: Partial<KeyboardEventInit> = {}): KeyboardEvent {
+  const e = new KeyboardEvent('keydown', { key, code: key === '.' ? 'Period' : key, bubbles: true, cancelable: true, ...mods })
+  act(() => { document.body.dispatchEvent(e) })
+  return e
+}
+
+/** Waits until the last press is done: a key while busy is ignored. */
+const idle = () => waitFor(() => expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false))
+
+const details = () => screen.getByTestId('handover-asks').querySelector('details[data-handover-details]') as HTMLDetailsElement
+
 beforeEach(() => {
   h.handovers.mockReset()
   h.approve.mockReset().mockResolvedValue({ ...pending, status: 'approved' })
   h.decline.mockReset().mockResolvedValue({ ...pending, status: 'declined' })
   h.paired = false
   h.canControl = true
+  h.mac = true
   try { localStorage.clear() } catch { /* */ }
 })
 afterEach(cleanup)
 
 describe('the hand-over card', () => {
-  it('on the computer: shows the task and the user’s own prompt, and approves with one click, unsigned', async () => {
+  it('is one line, the task in two, and the rest in a closed Details', async () => {
+    h.handovers.mockResolvedValue({ ...view('computer'), handovers: [pending, { ...pending, id: 13 }] })
+    render(<HandOverAsks />)
+    const card = await screen.findByTestId('handover-asks')
+    expect(card.querySelector('p')?.textContent).toBe('Checkout page hands Migrations a task')
+    const summary = card.querySelector('[data-handover-summary]')!
+    expect(summary.textContent).toBe(pending.task)
+    expect(summary.className).toContain('line-clamp-2')
+    // Closed by default; what it holds is there to open.
+    expect(details().open).toBe(false)
+    expect(details().querySelector('[data-handover-task]')?.textContent).toContain(pending.task)
+    expect(details().textContent).toContain('Why: it owns the migrations')
+    expect(details().querySelector('[data-handover-prompt]')?.textContent).toContain(pending.owner_prompt)
+    expect(details().textContent).toContain('numbered 12')
+    expect(details().textContent).toContain('1 more waiting after this one')
+    expect(details().textContent).toContain('rules are listed in Settings → Sessions in one repository')
+    // No hour's tick any more.
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('has exactly three buttons, each with its key, and the hour is never sent', async () => {
     h.handovers.mockResolvedValue(view('computer'))
     render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
-    expect(screen.getByText(/wants to hand/).textContent).toContain('Checkout page wants to hand Migrations a task on your behalf')
-    expect(screen.getByText(/Your latest prompt to Checkout page/).textContent).toContain(pending.owner_prompt)
-    expect(screen.getByText(/Why: it owns the migrations/)).toBeTruthy()
+    await screen.findByTestId('handover-asks')
+    const row = screen.getByRole('button', { name: 'Approve' }).parentElement!
+    const buttons = [...row.querySelectorAll('button')]
+    expect(buttons.map((b) => b.textContent)).toEqual(['Decline⌘.', 'Always allow⇧⌘↩', 'Approve⌘↩'])
+    expect(screen.getByRole('button', { name: 'Always allow' }).title).toBe('Approve and never ask again for Checkout page → Migrations')
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(h.approve).toHaveBeenCalledWith(12, { trust_minutes: 0 }))
     // Nothing signs on the computer: no key is made or kept here.
     expect(localStorage.getItem('caprock.handover.key')).toBeNull()
-  })
-
-  it('on the computer: the hour’s trust, and Decline', async () => {
-    h.handovers.mockResolvedValue(view('computer'))
-    render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(h.approve).toHaveBeenCalledWith(12, { trust_minutes: 60 }))
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
     await waitFor(() => expect(h.decline).toHaveBeenCalledWith(12))
   })
 
-  it('on the computer: Always allow sets the pair’s rule, or the repository’s', async () => {
+  it('on the computer: Always allow sets the pair’s rule, and the one in Details the repository’s', async () => {
     h.handovers.mockResolvedValue(view('computer'))
     render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox')) // a rule is its own choice: the hour's tick is not sent with it
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow Checkout page → Migrations' }))
+    await screen.findByTestId('handover-asks')
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
     await waitFor(() => expect(h.approve).toHaveBeenCalledWith(12, { trust_minutes: 0, always: 'pair' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow anything in shop' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow anything in shop', hidden: true }))
     await waitFor(() => expect(h.approve).toHaveBeenLastCalledWith(12, { trust_minutes: 0, always: 'repository' }))
-    expect(screen.getByText(/rules are listed in Settings → Sessions in one repository/)).toBeTruthy()
+  })
+
+  it('opens Details for one card and closes it again for the next', async () => {
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<HandOverAsks />)
+    await screen.findByTestId('handover-asks')
+    details().open = true
+    fireEvent(details(), new Event('toggle'))
+    expect(details().open).toBe(true)
+    h.handovers.mockResolvedValue({ ...view('computer'), handovers: [{ ...pending, id: 14 }] })
+    for (const fn of h.subs) fn({ type: 'handover', data: { id: 14, status: 'pending' } })
+    await waitFor(() => expect(details().textContent).toContain('numbered 14'))
+    expect(details().open).toBe(false)
+  })
+
+  it('on macOS: ⌘↩ approves, ⇧⌘↩ always allows, ⌘. declines, and each key stays the card’s', async () => {
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<HandOverAsks />)
+    await screen.findByTestId('handover-asks')
+    const e = press('Enter', { metaKey: true })
+    expect(e.defaultPrevented).toBe(true)
+    await waitFor(() => expect(h.approve).toHaveBeenLastCalledWith(12, { trust_minutes: 0 }))
+    await idle()
+    press('Enter', { metaKey: true, shiftKey: true })
+    await waitFor(() => expect(h.approve).toHaveBeenLastCalledWith(12, { trust_minutes: 0, always: 'pair' }))
+    await idle()
+    press('.', { metaKey: true })
+    await waitFor(() => expect(h.decline).toHaveBeenCalledWith(12))
+    // The Windows spelling is nothing on a Mac.
+    const off = press('Enter', { ctrlKey: true, altKey: true })
+    expect(off.defaultPrevented).toBe(false)
+    expect(h.approve).toHaveBeenCalledTimes(2)
+  })
+
+  it('on Windows and Linux: Ctrl+Alt+Enter, Ctrl+Alt+Shift+Enter and Ctrl+Alt+., never a bare Ctrl+Enter', async () => {
+    h.mac = false
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<HandOverAsks />)
+    await screen.findByTestId('handover-asks')
+    const row = screen.getByRole('button', { name: 'Approve' }).parentElement!
+    expect([...row.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['Ctrl+Alt+.', 'Ctrl+Alt+Shift+Enter', 'Ctrl+Alt+Enter'])
+    // Ctrl+Enter is the terminal's new line: it goes through untouched.
+    expect(press('Enter', { ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(press('Enter', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false)
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(press('Enter', { ctrlKey: true, altKey: true }).defaultPrevented).toBe(true)
+    await waitFor(() => expect(h.approve).toHaveBeenLastCalledWith(12, { trust_minutes: 0 }))
+    await idle()
+    press('Enter', { ctrlKey: true, altKey: true, shiftKey: true })
+    await waitFor(() => expect(h.approve).toHaveBeenLastCalledWith(12, { trust_minutes: 0, always: 'pair' }))
+    await idle()
+    press('.', { ctrlKey: true, altKey: true })
+    await waitFor(() => expect(h.decline).toHaveBeenCalledWith(12))
+  })
+
+  it('keys do nothing with no card, and leave a sheet its own ⌘↩', async () => {
+    h.handovers.mockResolvedValue({ ...view('computer'), handovers: [] })
+    render(<HandOverAsks />)
+    await waitFor(() => expect(h.handovers).toHaveBeenCalledTimes(1))
+    expect(press('Enter', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(press('.', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(h.decline).not.toHaveBeenCalled()
+    cleanup()
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<><div role="dialog"><textarea data-testid="sheet-field" /></div><HandOverAsks /></>)
+    await screen.findByTestId('handover-asks')
+    const e = new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })
+    act(() => { screen.getByTestId('sheet-field').dispatchEvent(e) })
+    expect(e.defaultPrevented).toBe(false)
+    expect(h.approve).not.toHaveBeenCalled()
   })
 
   it('on the phone: Always allow signs the rule with the hand-over', async () => {
     h.paired = true
     h.handovers.mockResolvedValue(view('phone'))
     render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow Checkout page → Migrations' }))
+    await screen.findByTestId('handover-asks')
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
     await waitFor(() => expect(h.approve).toHaveBeenCalledTimes(1))
     const [, body] = h.approve.mock.calls[0] as [number, { public_key: string; signature: string; trust_minutes: number; always: string }]
     expect(body.always).toBe('pair')
@@ -109,32 +210,37 @@ describe('the hand-over card', () => {
     expect(ed25519.verify(sig, new TextEncoder().encode(approvalMessage(pending, 0)), pub)).toBe(false)
   })
 
-  it('on the phone: Approve signs exactly the hand-over shown, with the hour’s trust when ticked', async () => {
+  it('on the phone: Approve signs exactly the hand-over shown, with no trust', async () => {
     h.paired = true
     h.handovers.mockResolvedValue(view('phone'))
     render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox'))
+    await screen.findByTestId('handover-asks')
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(h.approve).toHaveBeenCalledTimes(1))
     const [id, body] = h.approve.mock.calls[0] as [number, { public_key: string; signature: string; trust_minutes: number }]
     expect(id).toBe(12)
-    expect(body.trust_minutes).toBe(60)
+    expect(body.trust_minutes).toBe(0)
     const pub = Uint8Array.from(atob(body.public_key.replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt(0))
     const sig = Uint8Array.from(atob(body.signature.replace(/-/g, '+').replace(/_/g, '/') + '=='), (c) => c.charCodeAt(0))
-    const msg = new TextEncoder().encode(approvalMessage(pending, 60))
-    expect(ed25519.verify(sig, msg, pub)).toBe(true)
+    expect(ed25519.verify(sig, new TextEncoder().encode(approvalMessage(pending, 0)), pub)).toBe(true)
     // The key stays on the phone: the next approval signs with the same one.
     expect(localStorage.getItem('caprock.handover.key')).toBeTruthy()
   })
 
-  it('on a phone that only views: no buttons', async () => {
+  it('on a phone that only views: no buttons, no keys, and why it cannot approve in sight', async () => {
     h.paired = true
     h.canControl = false
-    h.handovers.mockResolvedValue({ ...view('phone'), here: { can_approve: false, why: 'this phone can read Caprock, not control it', enrolled: false } })
+    h.handovers.mockResolvedValue({ ...view('phone'), here: { can_approve: false, why: 'this phone can read Caprock, not control it.', enrolled: false } })
     render(<HandOverAsks />)
-    expect(await screen.findByText(pending.task)).toBeTruthy()
+    const card = await screen.findByTestId('handover-asks')
     expect(screen.queryByRole('button')).toBeNull()
+    const where = card.querySelector('[data-handover-where]')!
+    expect(where.closest('details')).toBeNull()
+    expect(where.textContent).toBe('this phone can read Caprock, not control it. Approves: iPhone.')
+    expect(press('Enter', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(press('.', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(h.approve).not.toHaveBeenCalled()
+    expect(h.decline).not.toHaveBeenCalled()
   })
 
   it('goes when nothing waits, and comes back on a handover frame', async () => {

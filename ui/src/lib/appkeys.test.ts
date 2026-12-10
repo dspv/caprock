@@ -257,6 +257,7 @@ describe('zoom keys', () => {
 import { JARVIS_KEY, LINK_CHOOSE_CLICK, LINK_OPEN_CLICK, PHONE_MODE_KEY, SHORTCUTS } from './appkeys'
 import { choosesBrowser, opensLink } from './termlinks'
 import { AGENT_CANCEL_KEY, AGENT_KEEP_KEY, AGENT_STOP_KEY, agentCloseKey } from './agentClose'
+import { HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel } from './handover'
 
 describe('every listed shortcut, on every OS', () => {
   // Phone mode is a browser tab's key, not an app chord: pressed below
@@ -325,6 +326,41 @@ describe('every listed shortcut, on every OS', () => {
         expect(matchAppShortcut(e, isMac)).toBeNull()
       }
     }
+  })
+
+  // Owner, 2026-12-10: the hand-over card's three buttons have keys. Off
+  // macOS Ctrl+Enter is the terminal's new line, so each takes Alt there.
+  it(`the hand-over card: ${HANDOVER_APPROVE_KEY}, ${HANDOVER_ALWAYS_KEY}, ${HANDOVER_DECLINE_KEY}, as Ctrl+Alt on Windows and Linux`, () => {
+    const all = [HANDOVER_APPROVE_KEY, HANDOVER_ALWAYS_KEY, HANDOVER_DECLINE_KEY]
+    expect(all.map((k) => handoverKeyLabel(k, true))).toEqual(['⌘↩', '⇧⌘↩', '⌘.'])
+    const off = all.map((k) => handoverKeyLabel(k, false))
+    expect(off).toEqual(['Ctrl+Alt+Enter', 'Ctrl+Alt+Shift+Enter', 'Ctrl+Alt+.'])
+    for (const label of off) expect(isPlainKeyLabel(label), label).toBe(true)
+    // Pressed as each OS spells them, they reach their button.
+    const pressOff = (label: string) => {
+      const parts = label.split('+')
+      const key = parts.at(-1)!
+      return event(key === '.' ? 'Period' : key, key, { ctrlKey: parts.includes('Ctrl'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt') })
+    }
+    expect(off.map((l) => handoverKey(pressOff(l), false))).toEqual(['approve', 'always', 'decline'])
+    const macs = [event('Enter', 'Enter', { metaKey: true }), event('Enter', 'Enter', { metaKey: true, shiftKey: true }), event('Period', '.', { metaKey: true })]
+    expect(macs.map((e) => handoverKey(e, true))).toEqual(['approve', 'always', 'decline'])
+    // Neither OS's spelling is the other's; the near misses (a terminal's
+    // Ctrl+Enter, a sheet's Ctrl+Shift+Enter, ⌥⌘↩) are nothing.
+    for (const e of macs) expect(handoverKey(e, false)).toBeNull()
+    for (const l of off) expect(handoverKey(pressOff(l), true)).toBeNull()
+    expect(handoverKey(event('Enter', 'Enter', { ctrlKey: true }), false)).toBeNull()
+    expect(handoverKey(event('Enter', 'Enter', { ctrlKey: true, shiftKey: true }), false)).toBeNull()
+    expect(handoverKey(event('Enter', 'Enter', { metaKey: true, altKey: true }), true)).toBeNull()
+    expect(handoverKey(event('Enter', 'Enter', {}), true)).toBeNull()
+    // No app chord takes them on either OS, so they never collide with one,
+    // and no listed shortcut reads the same.
+    for (const e of [...macs, ...off.map(pressOff)]) {
+      expect(matchAppShortcut(e, true)).toBeNull()
+      expect(matchAppShortcut(e, false)).toBeNull()
+    }
+    const listed = new Set(SHORTCUTS.flatMap(([k]) => k.split(', ')).flatMap((c) => [keys(c, true), keys(c, false)]))
+    for (const l of [...all, ...off]) expect(listed.has(l), l).toBe(false)
   })
 
   const codeOf = (ch: string) => (/[A-Z]/.test(ch) ? `Key${ch}` : /[0-9]/.test(ch) ? `Digit${ch}` : ({ ',': 'Comma', '\\': 'Backslash', '.': 'Period', '-': 'Minus', '=': 'Equal', '+': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch)

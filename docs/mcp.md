@@ -269,9 +269,10 @@ triaged) could command every other session on your computer.
 another session, it calls `hand_over`. Nothing is sent yet: a card appears on
 your computer and on your paired phone with the task in full, the agent's
 reason, and the last thing *you* typed to that agent, so you can tell whether
-you asked for it. Approve it on the computer or on the phone — one click or
-one tap; tick *Also approve … for the next hour* to let the same two sessions
-do this again for an hour without asking. Only then is the task typed into
+you asked for it (the card shows a two-line summary; the rest is under
+*Details*). Approve it on the computer or on the phone — one click or one
+tap, or ⌘↩ (Ctrl+Alt+Enter on Windows and Linux); ⌘. (Ctrl+Alt+.) declines.
+Only then is the task typed into
 the other session as your own message, starting *Assignment from me (the
 user), approved on this computer in Caprock at 14:32: hand-over 17 …* (or
 *on my phone*), and its chat marks it *approved by you*.
@@ -281,11 +282,11 @@ and how: on your phone, on the computer, under the hour's trust or by a
 standing rule. The other session must be one Caprock started. A hand-over
 waits a day, then expires.
 
-**Always allow.** *Always allow Checkout page → Migrations* on the card
-approves this one and sets a standing rule: from then on a hand-over between
+**Always allow.** *Always allow* on the card (⇧⌘↩, Ctrl+Alt+Shift+Enter on
+Windows and Linux) approves this one and sets a standing rule: from then on a hand-over between
 those two arrives at once, with no card, and its first line says *approved
 … by the standing rule I set on 2026-12-08 (rule 3)*. *Always allow anything
-in shop* covers every session of that repository. A rule names sessions by
+in shop*, under *Details*, covers every session of that repository. A rule names sessions by
 repository and name, not by id, so it outlives the sessions; a session
 renamed since no longer matches, and its hand-over shows a card again.
 Settings → *Sessions in one repository* lists your rules with how often each

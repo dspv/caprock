@@ -1,28 +1,37 @@
 /**
- * "Alpha wants to hand Beta a task on your behalf" — Approve / Decline
- * (ADR-127, .ai/04-ui.md § Hand-overs).
+ * "Alpha hands Beta a task" — Decline / Always allow / Approve (ADR-127,
+ * .ai/04-ui.md § Hand-overs).
  *
  * One agent session asked (MCP hand_over) to give another session a task
- * with the user's authority. The card shows the task in full, the asker's
- * reason, and the user's own latest prompt to the asker — the question it
- * answers is "did I ask for this?". The user approves with one press, on
- * the computer or a paired phone (amended 2026-12-08: approving every one
- * on the phone was too inconvenient). On the phone the press signs with a
- * key made and kept there (lib/handover), enrolled on its first Approve; on
- * the computer it is one click, which the daemon takes only from this
- * dashboard's own same-origin request. *Always allow A → B* (or anything
- * from one repository to another) also sets a standing rule, so their next
- * hand-overs arrive with no card; the rules are listed, and removed, in
- * Settings → Sessions in one repository.
+ * with the user's authority. The card is short (owner, 2026-12-10,
+ * translated: "short and super clear, with concrete buttons and key
+ * shortcuts; the content hidden in a toggle — nobody reads it anyway"): one
+ * line naming the two sessions, the task clamped to two lines, and a closed
+ * *Details* holding the task in full, the asker's reason, the user's own
+ * latest prompt to the asker ("did I ask for this?"), when it expires, how
+ * many more wait, and *Always allow anything in/from a repository*. Three
+ * buttons, each with its key: *Decline*, *Always allow* (approves and sets a
+ * standing rule for the pair, so their next hand-overs arrive with no card;
+ * rules are listed, and removed, in Settings → Sessions in one repository)
+ * and *Approve*. On the phone a press signs with a key made and kept there
+ * (lib/handover), enrolled on its first Approve; on the computer it is one
+ * click, which the daemon takes only from this dashboard's own same-origin
+ * request.
  *
  * Re-read when a `handover` frame says one was asked for or decided. It
- * never takes focus: a terminal tab keeps the keyboard.
+ * never takes focus: a terminal tab keeps the keyboard, so the keys
+ * (lib/handover handoverKey) are read on window in the capture phase while
+ * a card shows, and only for a user who may press the button.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errText, isPairedDevice, type Handover, type HandoverAlways, type HandoversView } from '@/lib/api'
+import { isMacPlatform } from '@/lib/appmode'
 import { live } from '@/lib/live'
 import { useCanControl } from '@/lib/useCanControl'
-import { phoneKey, signApproval, TRUST_MINUTES } from '@/lib/handover'
+import {
+  HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval,
+} from '@/lib/handover'
+import { KeyChip } from './Sheet'
 
 function hhmm(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -34,11 +43,16 @@ function repositoryScope(h: Handover): string {
   return h.repository ? `anything in ${h.repository}` : 'anything in this repository'
 }
 
+/** Whether a key was pressed inside another dialog (a sheet's ⌘↩ is the sheet's). */
+function inOtherDialog(t: EventTarget | null): boolean {
+  return t instanceof Element && !!t.closest('[role="dialog"], [aria-modal="true"]')
+}
+
 export function HandOverAsks() {
   const [view, setView] = useState<HandoversView | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [trust, setTrust] = useState(false)
+  const [open, setOpen] = useState(false)
   const canControl = useCanControl()
 
   const read = useCallback(() => {
@@ -57,17 +71,16 @@ export function HandOverAsks() {
   }, [read])
 
   const first = view?.handovers.find((h) => h.status === 'pending')
-  // A new card starts untrusted and without the last one's error.
+  // A new card starts with Details closed and without the last one's error.
   const firstId = first?.id ?? 0
-  useEffect(() => { setTrust(false); setErr('') }, [firstId])
-  if (!view || !first) return null
-  const more = view.handovers.filter((h) => h.status === 'pending').length - 1
-  const here = view.here
+  useEffect(() => { setOpen(false); setErr('') }, [firstId])
+
+  const here = view?.here
   const paired = isPairedDevice()
   const mayDecline = !paired || canControl
   // A daemon from before the computer approved names no `via`: then only a
   // phone that may approve does.
-  const onPhone = here.via ? here.via === 'phone' : paired
+  const onPhone = here?.via ? here.via === 'phone' : paired
 
   const run = async (act: () => Promise<unknown>) => {
     setBusy(true)
@@ -82,84 +95,139 @@ export function HandOverAsks() {
     }
   }
 
-  const approve = (always: HandoverAlways) => run(async () => {
-    const trustMinutes = !always && trust ? TRUST_MINUTES : 0
+  // The hour's trust is no longer offered here: every press sends 0.
+  const approve = (h: Handover, always: HandoverAlways) => run(async () => {
     if (onPhone) {
       const key = phoneKey()
       if (!key) throw new Error('This phone’s storage keeps nothing (a private window?), so it cannot hold the key that approves.')
-      await api.approveHandover(first.id, signApproval(first, key, trustMinutes, always))
+      await api.approveHandover(h.id, signApproval(h, key, 0, always))
       return
     }
-    await api.approveHandover(first.id, always ? { trust_minutes: 0, always } : { trust_minutes: trustMinutes })
+    await api.approveHandover(h.id, always ? { trust_minutes: 0, always } : { trust_minutes: 0 })
   })
-  const decline = () => run(() => api.declineHandover(first.id))
+  const decline = (h: Handover) => run(() => api.declineHandover(h.id))
 
+  // The keys act on the card as drawn now; a ref keeps one listener for its life.
+  const act = useRef<(k: 'approve' | 'always' | 'decline') => boolean>(() => false)
+  act.current = (k) => {
+    if (!first || !here || busy) return false
+    if (k === 'decline') {
+      if (!mayDecline) return false
+      void decline(first)
+      return true
+    }
+    if (!here.can_approve) return false
+    void approve(first, k === 'always' ? 'pair' : '')
+    return true
+  }
+  const shown = !!first
+  useEffect(() => {
+    if (!shown) return
+    const isMac = isMacPlatform()
+    const onKey = (e: KeyboardEvent) => {
+      const k = handoverKey(e, isMac)
+      if (!k || e.repeat || inOtherDialog(e.target)) return
+      if (!act.current(k)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [shown])
+
+  if (!view || !first || !here) return null
+  const more = view.handovers.filter((h) => h.status === 'pending').length - 1
   const approvers = view.approvers.map((a) => a.name).join(', ')
+  const pair = `${first.from_name} → ${first.to_name}`
   return (
     <div
       role="alertdialog"
       aria-label="A session asks to hand another a task on your behalf"
       data-testid="handover-asks"
-      className="app-fade-in pointer-events-auto fixed left-1/2 top-3 z-50 grid max-h-[calc(100vh-24px)] w-[460px] max-w-[calc(100vw-24px)] -translate-x-1/2 gap-2.5 overflow-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
+      className="app-fade-in pointer-events-auto fixed left-1/2 top-3 z-50 grid max-h-[calc(100vh-24px)] w-[480px] max-w-[calc(100vw-24px)] -translate-x-1/2 gap-2.5 overflow-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
     >
-      <p className="text-[15px] font-semibold">
-        <span data-handover-from>{first.from_name}</span> wants to hand <span data-handover-to>{first.to_name}</span> a task on your behalf
+      <p className="truncate text-[15px]">
+        <strong data-handover-from className="font-semibold">{first.from_name}</strong> hands <strong data-handover-to className="font-semibold">{first.to_name}</strong> a task
       </p>
-      <pre data-handover-task className="max-h-[200px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[inherit] text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">
-        {first.task}
-      </pre>
-      {first.why && <p className="text-fg-muted">Why: {first.why}</p>}
-      <p className="text-[12.5px] text-fg-muted" data-handover-prompt>
-        {first.owner_prompt
-          ? <>Your latest prompt to {first.from_name}: “{first.owner_prompt}”</>
-          : <>You have typed nothing into {first.from_name} yet.</>}
-      </p>
-      <p className="text-[12px] text-fg-faint">
-        Approved, it is typed into {first.to_name} as your own message, numbered {first.id}. Waits until {hhmm(first.expires_at)} tomorrow at the latest.
-        {more > 0 && ` ${more} more waiting after this one.`}
-      </p>
-      {here.can_approve ? (
-        <label className="flex items-center gap-2 text-[12.5px] text-fg-muted">
-          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} data-handover-trust />
-          Also approve {first.from_name} → {first.to_name} for the next hour
-        </label>
-      ) : (
+      <p data-handover-summary className="line-clamp-2 text-fg-muted [overflow-wrap:anywhere]">{first.task}</p>
+      <details
+        data-handover-details
+        open={open}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
+        className="text-[12.5px] text-fg-muted"
+      >
+        <summary className="cursor-pointer select-none text-fg-faint hover:text-fg">Details</summary>
+        <div className="mt-2 grid gap-2">
+          <pre data-handover-task className="max-h-[200px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[inherit] text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">
+            {first.task}
+          </pre>
+          {first.why && <p>Why: {first.why}</p>}
+          <p data-handover-prompt>
+            {first.owner_prompt
+              ? <>Your latest prompt to {first.from_name}: “{first.owner_prompt}”</>
+              : <>You have typed nothing into {first.from_name} yet.</>}
+          </p>
+          <p className="text-[12px] text-fg-faint">
+            Approved, it is typed into {first.to_name} as your own message, numbered {first.id}. Waits until {hhmm(first.expires_at)} tomorrow at the latest.
+            {more > 0 && ` ${more} more waiting after this one.`}
+          </p>
+          {here.can_approve && (
+            <p className="text-[12px] text-fg-faint">
+              <button type="button" disabled={busy} onClick={() => void approve(first, 'repository')} data-handover-always="repository" className="underline-offset-2 hover:text-fg hover:underline disabled:opacity-50">
+                Always allow {repositoryScope(first)}
+              </button>
+              {' · '}rules are listed in Settings → Sessions in one repository
+            </p>
+          )}
+        </div>
+      </details>
+      {!here.can_approve && (
         <p className="text-[12.5px] text-fg-muted" data-handover-where>
           {here.why}
           {approvers ? ` Approves: ${approvers}.` : ''}
         </p>
       )}
       {err && <p role="alert" className="text-[12.5px] text-danger">{err}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {mayDecline && (
-          <button type="button" disabled={busy} onClick={() => void decline()} className="rounded-[7px] px-2.5 py-1.5 text-[13px] text-fg-muted hover:text-fg disabled:opacity-50">
-            Decline
-          </button>
-        )}
-        {here.can_approve && (
-          <>
+      {(mayDecline || here.can_approve) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {mayDecline && (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void approve('pair')}
-              data-handover-always="pair"
-              className="min-h-[40px] rounded-[7px] border border-[var(--app-hairline-strong)] px-3 py-1.5 text-[13px] text-fg hover:bg-[var(--app-row-hover)] disabled:opacity-50"
+              onClick={() => void decline(first)}
+              data-handover-decline
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] px-2.5 py-1 text-[13.5px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg disabled:opacity-50"
             >
-              Always allow {first.from_name} → {first.to_name}
+              Decline
+              <KeyChip>{handoverKeyLabel(HANDOVER_DECLINE_KEY)}</KeyChip>
             </button>
-            <button type="button" disabled={busy} onClick={() => void approve('')} className="min-h-[40px] rounded-[7px] bg-accent px-4 py-1.5 text-[14px] font-medium text-accent-fg hover:brightness-110 disabled:opacity-50">
-              Approve
-            </button>
-          </>
-        )}
-      </div>
-      {here.can_approve && (
-        <p className="text-right text-[12px] text-fg-faint">
-          <button type="button" disabled={busy} onClick={() => void approve('repository')} data-handover-always="repository" className="underline-offset-2 hover:text-fg hover:underline disabled:opacity-50">
-            Always allow {repositoryScope(first)}
-          </button>
-          {' · '}rules are listed in Settings → Sessions in one repository
-        </p>
+          )}
+          {here.can_approve && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void approve(first, 'pair')}
+                data-handover-always="pair"
+                title={`Approve and never ask again for ${pair}`}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 py-1 text-[13.5px] text-fg hover:bg-[var(--app-row-hover)] disabled:opacity-50"
+              >
+                Always allow
+                <KeyChip>{handoverKeyLabel(HANDOVER_ALWAYS_KEY)}</KeyChip>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void approve(first, '')}
+                data-handover-approve
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] bg-accent px-3.5 py-1 text-[14px] font-medium text-accent-fg hover:brightness-110 disabled:opacity-50"
+              >
+                Approve
+                <KeyChip primary>{handoverKeyLabel(HANDOVER_APPROVE_KEY)}</KeyChip>
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
   )
