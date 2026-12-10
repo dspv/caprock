@@ -2531,7 +2531,6 @@ export function AppShell() {
               onReopenClosed={reopenClosed}
               onPipeline={onPipelineButton}
               pipelineActive={pipelineShown}
-              onJarvis={openJarvis}
               jarvisActive={jarvisShown}
             />
           </div>

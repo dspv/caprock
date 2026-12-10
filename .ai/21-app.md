@@ -534,10 +534,10 @@ One window, three regions:
   2nd Brain sits on the footer and has its height. The plan windows are the
   inspector's Plan limits rows, one per subscription used in seven days
   (`components/PlanLimitRows.tsx`, `lib/planRows.ts`); spend is on Home and
-  Cost; what waits is on its row, the Jarvis row's count and ⌘J. While the
+  Cost; what waits is on its row and ⌘J. While the
   sidebar is open the status strip still drops its plan windows, and it
   never shows the spend (owner, 2026-10-23). `lib/today.ts` still sums
-  what runs and waits for the sidebar (the Jarvis count, 2nd Brain's orb).
+  what runs and waits for the sidebar (2nd Brain's orb).
 - **Project menu** (owner, same day: "a way to hide or close projects";
   the hover-only eye was not found). The row's ⋯ — on hover or focus — a
   right-click on the row, or

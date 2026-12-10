@@ -802,8 +802,8 @@ others. Installing it: [install-app.md](install-app.md).
   go back to where you were. It reads GitHub only while it is in front.
   ⇧⌘B, its key before, still works; ⌘B is no longer the app's (the Add
   project sheet keeps its own).
-- **Jarvis.** The first row of the sidebar, or ⇧⌘J (Ctrl+Alt+Shift+J on
-  Windows and Linux), shows every agent on the machine on one screen: what
+- **Jarvis.** Jarvis in the Dashboard's menu, or ⇧⌘J (Ctrl+Alt+Shift+J on
+  Windows and Linux), or ⌘K, shows every agent on the machine on one screen: what
   needs you, with its action right there (the permission card, a reply,
   Approve or Deny, Stop), one row per agent, and a command line at the
   bottom — `@project what to do` sends it to that project's agent, or
