@@ -121,8 +121,11 @@ async function base64Of(file: File): Promise<string> {
 const nextFrame: (fn: () => void) => void =
   typeof requestAnimationFrame === 'function' ? (fn) => { requestAnimationFrame(fn) } : (fn) => { setTimeout(fn, 16) }
 
-export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false }: {
+export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false, onSwitchModel }: {
   sessionId: string
+  /** A request the agent's sign-in refused for its model: offered as
+   *  Switch model under the failure (screens/Chat). Absent, the line alone. */
+  onSwitchModel?: (m: ChatMessage) => void
   /** Keep this conversation's newest page on the device (lib/chatCache) and
    *  open on the kept page while the fresh one is asked: the phone's session
    *  page and chat, where every request crosses the relay. The fresh page
@@ -885,7 +888,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div role="status" aria-label="Loading the conversation" data-chat-loading><ChatSkeleton /></div>
           )}
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
-          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} />)}
+          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
@@ -983,7 +986,9 @@ function ClearedParts({ ids, onPath, plain, phone }: { ids: readonly string[]; o
 }
 
 /** A finished message never changes, so it renders once. */
-const Message = memo(function Message({ m, onPath, plain = false, phone = false, origin }: { m: ChatMessage; onPath?: (path: string) => void; plain?: boolean; phone?: boolean; origin?: string }) {
+const Message = memo(function Message({ m, onPath, plain = false, phone = false, origin, onSwitch }: { m: ChatMessage; onPath?: (path: string) => void; plain?: boolean; phone?: boolean; origin?: string; onSwitch?: (m: ChatMessage) => void }) {
+  if (m.kind === 'failure') return <FailureLine m={m} onSwitch={onSwitch} />
+
   if (m.kind === 'user') {
     return (
       <div data-msg-id={m.id} className="flex flex-col items-end py-1.5">
@@ -1017,7 +1022,7 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
   if (m.kind === 'notice') return <NoticeLine m={m} />
   // On a phone, as in the app's Chat view: each call in plain words, in the text's face.
   return <ToolLine m={m} plain={plain || phone} />
-}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode && a.m.neighbour?.waiting === b.m.neighbour?.waiting)
+}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && !a.onSwitch === !b.onSwitch && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode && a.m.neighbour?.waiting === b.m.neighbour?.waiting)
 
 /**
  * A message between this session and another in the same checkout (ADR-123):
@@ -1056,6 +1061,23 @@ export function NeighbourLine({ m }: { m: ChatMessage }) {
 }
 
 /** What Claude Code told itself (a background task done, a reminder): one quiet line, the text behind it. */
+/**
+ * A request the agent ended on an error, under the prompt it failed on: the
+ * reason in a line, and for a model the sign-in refused, Switch model.
+ */
+function FailureLine({ m, onSwitch }: { m: ChatMessage; onSwitch?: (m: ChatMessage) => void }) {
+  return (
+    <div data-msg-id={m.id} data-chat-failure className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5" title={m.raw}>
+      <p role="status" className="min-w-0 flex-1 text-[13px] leading-snug text-danger">{m.text}</p>
+      {m.refusedModel && onSwitch && (
+        <button type="button" data-chat-switch-model onClick={() => onSwitch(m)} className="min-h-10 shrink-0 rounded-full border border-border-strong bg-bg px-3.5 text-[14px] font-medium text-fg hover:bg-panel-2">
+          Switch model
+        </button>
+      )}
+    </div>
+  )
+}
+
 function NoticeLine({ m }: { m: ChatMessage }) {
   const [open, setOpen] = useState(false)
   return (

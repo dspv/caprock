@@ -13,7 +13,7 @@
  */
 import type { Event } from './api'
 
-export type ChatKind = 'user' | 'assistant' | 'tool' | 'notice'
+export type ChatKind = 'user' | 'assistant' | 'tool' | 'notice' | 'failure'
 
 export interface ChatMessage {
   /** The event's id: stable, unique, the React key. */
@@ -44,6 +44,10 @@ export interface ChatMessage {
    * `repo` names the other session's repository when it works in another checkout (issue #1267).
    */
   neighbour?: { dir: 'sent' | 'received'; name: string; waiting: boolean; repo?: string }
+  /** A `failure`'s model the agent's sign-in refused, offered to switch from. */
+  refusedModel?: string
+  /** A `failure`'s prompt: the message it failed on, sent again on another model. */
+  retry?: string
 }
 
 const msCache = new Map<string, number>()
@@ -137,10 +141,26 @@ function textOf(e: Event): string {
   return String((e.kind === 'turn.user' ? p.prompt ?? p.text : p.text) ?? '')
 }
 
+/**
+ * A Codex request that ended on an error (the daemon stores it as `throttle`
+ * with `message` and, for a model the sign-in cannot use, `model`). Without a
+ * line of its own the chat sat under the prompt saying nothing (2026-12-10).
+ */
+function isCodexFailure(e: Event): boolean {
+  return e.kind === 'throttle' && (e.source as string) === 'codex'
+}
+
+/** The line a failed Codex request shows under its prompt. */
+export function failureLine(model: string, message: string): string {
+  if (model) return `Codex refused: the model ${model} is not available on this ChatGPT sign-in. Pick another model.`
+  return `Codex stopped: ${message || 'its request failed'}`
+}
+
 /** Whether an event becomes a message of its own (a tool result joins its call). */
 export function isMessageEvent(e: Event): boolean {
   if (!isMainThread(e)) return false
   if (e.kind === 'tool.pre') return true
+  if (isCodexFailure(e)) return true
   if (e.kind === 'turn.user' || e.kind === 'turn.assistant') return textOf(e).trim() !== ''
   return false
 }
@@ -378,6 +398,12 @@ export function toMessages(events: readonly Event[], opts: { ended?: boolean } =
       if (r?.interrupted || (!r && ended)) msg.interrupted = true
       else if (r) Object.assign(msg, { result: r.text, failed: r.failed, exitCode: r.exitCode })
       out.push(msg)
+    } else if (isCodexFailure(e)) {
+      const p = payloadOf(e)
+      const model = typeof p.model === 'string' ? p.model : ''
+      const message = typeof p.message === 'string' ? p.message : ''
+      const asked = [...out].reverse().find((m) => m.kind === 'user')
+      out.push({ id: e.id, kind: 'failure', ts: e.ts, text: failureLine(model, message), raw: message, ...(model ? { refusedModel: model } : {}), ...(asked ? { retry: asked.text } : {}) })
     } else {
       const text = textOf(e)
       const notice = e.kind === 'turn.user' ? noticeLine(text) : null

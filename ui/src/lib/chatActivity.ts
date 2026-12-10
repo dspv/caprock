@@ -115,8 +115,8 @@ export function donePhrase(tool: string, input: unknown): string {
 
 /**
  * The open turn in `events` (server order), or null when there is none: no
- * prompt yet, the main thread's Stop after the last prompt, or the session
- * over. A harness notice (a background task done) is not a prompt.
+ * prompt yet, the main thread's Stop or StopFailure after the last prompt, or
+ * the session over. A harness notice (a background task done) is not a prompt.
  */
 export function openTurn(events: readonly Event[], ended = false): TurnState | null {
   if (ended) return null
@@ -125,7 +125,8 @@ export function openTurn(events: readonly Event[], ended = false): TurnState | n
   for (let k = events.length - 1; k >= 0; k--) {
     const e = events[k]!
     if (!mainThread(e)) continue
-    if (e.kind === 'agent.stop' || e.kind === 'session.end') return null
+    // A turn that ended on an error (StopFailure, a Codex request refused) is over too.
+    if (e.kind === 'agent.stop' || e.kind === 'session.end' || e.kind === 'throttle') return null
     if (e.kind === 'tool.post') {
       const use = (e.payload as { tool_use_id?: unknown } | null)?.tool_use_id
       if (typeof use === 'string') done.add(use)

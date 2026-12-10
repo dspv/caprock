@@ -30,7 +30,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { type CatalogEntry, type SpawnRequest } from '@/lib/api'
 import { isMacPlatform } from '@/lib/appmode'
-import { agentLabel, isCustomAgent, SPAWN_AGENTS, useAgentCatalog, type SpawnAgent } from './AgentPicker'
+import { agentLabel, isCustomAgent, knownCatalogEntry, SPAWN_AGENTS, useAgentCatalog, type SpawnAgent } from './AgentPicker'
 import { AgentObservedNote, AgentSetupNote } from './AgentSetup'
 import { DEFAULT_MODELS, GEMINI_MODELS, listedModels, MODELS } from './SpawnDialog'
 import { Sheet, SheetButton } from './Sheet'
@@ -55,7 +55,11 @@ export function rememberedQuickChoice(agents: readonly SpawnAgent[]): QuickChoic
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<QuickChoice> | null
     if (v && typeof v.agent === 'string' && knownAgent(v.agent) && (agents.length === 0 || agents.includes(v.agent))) {
-      return { agent: v.agent, model: typeof v.model === 'string' ? v.model : DEFAULT_MODELS[v.agent] ?? '', ...quickSubscription(v.agent) }
+      // Every start on the remembered choice — ⌥⌘N, the Now screen's Quick
+      // chat, a phone's New chat — sends only a model the catalog still
+      // offers this sign-in (availableChoice).
+      const c: QuickChoice = { agent: v.agent, model: typeof v.model === 'string' ? v.model : DEFAULT_MODELS[v.agent] ?? '', ...quickSubscription(v.agent) }
+      return availableChoice(c, knownCatalogEntry(c.agent))
     }
   } catch { /* private mode, a malformed value: the default */ }
   const agent = agents.includes('claude') || agents.length === 0 ? 'claude' : agents[0]!
@@ -91,7 +95,22 @@ export function quickChatRequest(c: QuickChoice): SpawnRequest {
 export function quickModels(agent: SpawnAgent, entry?: CatalogEntry): [value: string, label: string][] {
   if (agent === 'claude') return MODELS
   if (agent === 'gemini') return GEMINI_MODELS
-  return listedModels(agent, entry)
+  // Only the models this sign-in can use (owner, 2026-12-10): one Codex
+  // refused here is left out of a chat's choice, not listed last.
+  return listedModels(agent, entry && { ...entry, models: (entry.models ?? []).filter((m) => !m.refused) })
+}
+
+/**
+ * The choice as it can start: a remembered model the agent's catalog no
+ * longer lists, or one its sign-in refused, falls back to the agent's own
+ * default rather than being sent (2026-12-10: a phone sent a Codex model the
+ * catalog had dropped, and the chat failed on its first request). Claude's
+ * and Gemini's lists are Caprock's own, and an agent that lists nothing
+ * keeps what was picked.
+ */
+export function availableChoice(c: QuickChoice, entry?: CatalogEntry): QuickChoice {
+  if (!c.model || !entry?.models?.length || c.agent === 'claude' || c.agent === 'gemini') return c
+  return quickModels(c.agent, entry).some(([v]) => v === c.model) ? c : { ...c, model: '' }
 }
 
 /** The model's short name for a tab and its hint: "Opus 5.5"; '' for the agent's own default. */

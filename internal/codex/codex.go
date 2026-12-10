@@ -117,6 +117,10 @@ type Session struct {
 	// Results are what each tool call handed back, paired to its call by
 	// CallID.
 	Results []ToolResult
+	// Failures are the requests Codex ended on an error: a `task_complete`
+	// carrying `error` (a model the sign-in cannot use, a refused request).
+	// Empty for imported and subagent threads.
+	Failures []Failure
 	// Limits is the most recent plan-limit sample in the transcript, when the
 	// session carried one.
 	Limits *Limits
@@ -391,7 +395,28 @@ type eventKind struct {
 	// LastAgentMessage is a `task_complete`'s final answer (null when the
 	// request ended without one), decoded only for that kind.
 	LastAgentMessage json.RawMessage `json:"last_agent_message"`
+	// Error is the reason a `task_complete` ended its request without an
+	// answer, where Codex wrote one (2026-12-10: `{"message": "<the API's
+	// error JSON>", "codex_error_info": "other"}`).
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
 }
+
+// Failure is one request Codex ended on an error (Session.Failures).
+type Failure struct {
+	At   time.Time
+	Key  string
+	Line int64
+	// Message is the error's own words: the API's message when Codex wrapped
+	// its JSON, else what Codex wrote, clipped.
+	Message string
+	// Model is the model the error says this sign-in cannot use, or "".
+	Model string
+}
+
+// MaxFailureMessage caps a Failure's message, in runes.
+const MaxFailureMessage = 400
 
 // userItem is the part of an `item_completed` item read here: a `UserMessage`
 // item is exactly what the person typed. The `response_item` message with role
