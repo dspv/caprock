@@ -12,6 +12,45 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.224.0] - 2026-12-10
+
+### Added
+
+- **computers:** a new computer sets itself up from one key. Under Settings →
+  Computers → Add a computer you tick what it needs — Git, Node.js, the
+  GitHub CLI and Python, installed for that user only with no administrator
+  prompt on Windows; your Git and GitHub/GitLab sign-ins, through the
+  end-to-end encrypted link; Claude Code's bypass warning, only when you
+  tick *I accept*; repositories to clone — and the key carries it. On a
+  Windows PC you paste one PowerShell line once: it installs Caprock and
+  joins. Your main computer's Caprock then runs every step there by itself,
+  without its page open; the PC's terminal prints one line per step and
+  ends *Done. You can close this window; the rest is on the main
+  computer.*, and the PC's page on the main computer shows the same steps
+  live. `caprock machines key` takes `--tool`, `--sign-ins`,
+  `--accept-bypass` and `--repo`; `caprock setup install node|gh` installs
+  either for the user from its maker's archive, SHA-256 checked (#1095).
+
+### Changed
+
+- **ui:** The Jarvis row at the top of the sidebar is hidden for now. Jarvis
+  is still one click away in the Dashboard's menu, on ⇧⌘J
+  (Ctrl+Alt+Shift+J on Windows and Linux) and in the ⌘K palette.
+- **ui:** Caprock Mail is an app of its own, no longer part of Caprock's
+  window: the Mail item in the dashboard's nav, the sidebar's Mail row, the
+  Mail tab, the palette's *Open Mail*, ⇧⌘M (Ctrl+Shift+M) and the *New:
+  Caprock Mail* banner are gone. Settings → Caprock Mail → *Open Caprock
+  Mail* opens it in its own window, and the morning summary's *Open mail*
+  still leads to it. Your accounts and mail are untouched, and a Mail tab
+  kept from before is simply not restored.
+- **ui:** The Pipeline opens inside the Dashboard tab, as Cost and Week do,
+  instead of adding a tab of its own every time: from the Dashboard's menu,
+  ⌘P (Ctrl+Shift+P on Windows and Linux), the sidebar's *Pipeline* and the
+  palette alike. Want the old tab back? **Pin as tab** at the end of the
+  Pipeline's head pins it beside the Dashboard tab, kept across restarts
+  until you close it. A Pipeline tab an earlier version opened by itself is
+  not restored.
+
 ## [0.223.0] - 2026-12-10
 
 ### Changed
