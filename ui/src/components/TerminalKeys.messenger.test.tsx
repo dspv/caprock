@@ -32,6 +32,17 @@ describe('TerminalKeys — the phone chat as a messenger', () => {
     expect(container.querySelector('[data-composer="messenger"]')).not.toBeNull()
   })
 
+  it('keeps the mic beside an attachment until words are typed, with Send', async () => {
+    touch(true)
+    render(<TerminalKeys send={vi.fn()} messenger voice foldKeys attach={async () => ['/data/paste/a.jpg']} sendPaths={vi.fn(async () => {})} />)
+    fireEvent.change(screen.getByTestId('photo-picker-photos'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } })
+    await screen.findByRole('list', { name: 'Attachments' })
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Type to the session'), { target: { value: 'what is this' } })
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
+  })
+
   it('+ holds Photos, Files, Keys and the dictation language', () => {
     touch(true)
     const send = vi.fn()

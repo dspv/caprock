@@ -741,7 +741,8 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
     <AttachedChips attached={attached} onRemove={(i) => { dropAttached(i); field.current?.focus() }} />
   )
 
-  const hasText = !!text.trim() || attached.length > 0
+  const typed = !!text.trim()
+  const hasText = typed || attached.length > 0
   const hideButton = touch && focused && (
     <button
       type="button"
@@ -841,7 +842,11 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
               {renderField('input composer-field composer-pill w-full min-w-0 resize-none overflow-y-auto', { fontSize: 16, lineHeight: '22px', paddingTop: 10, paddingBottom: 10, paddingLeft: 14, paddingRight: 14, maxHeight: fieldCap, overscrollBehavior: 'contain' })}
             </div>
             {hideButton}
-            {voice && (!hasText || listening) && (
+            {/* The mic stays beside an attachment until words are typed: it
+              * went with the first photo, so a photo could not be dictated
+              * about (owner, 2026-12-10, translated: "when you attach a file
+              * the microphone disappears; it should stay"). */}
+            {voice && (!typed || listening) && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
