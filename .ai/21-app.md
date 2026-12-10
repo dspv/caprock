@@ -1801,7 +1801,9 @@ and the points below say where the build settled what this plan left open.
   issue tracker).
 - **Size.** The terminal in use sizes the PTY, as tmux's `latest`
   ([03-contracts.md § Terminal socket, protocol v2](03-contracts.md#terminal-socket-protocol-v2)).
-  Typing makes a terminal the one in use on the daemon's side; on a desktop
+  Typing makes a terminal the one in use on the daemon's side — not the
+  terminal's own answers to the program (a cursor report, its colours),
+  which every attached terminal sends at once; on a desktop
   (`TerminalPane`, and `TerminalView` on a fine pointer) so does looking at it
   — the window gaining focus or coming into view, the tab coming to the front,
   a click in the pane — sent as `{"focus":true}`, debounced to one claim per

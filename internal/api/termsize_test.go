@@ -231,6 +231,42 @@ func TestTermV2TwoClientsTheOneInUseSizesThePTY(t *testing.T) {
 	}
 }
 
+// The bug (user report, 0.224.0): Codex asks for the cursor after each
+// resize, every attached terminal answers, and each answer claimed the PTY
+// for its own size — the desktop and the phone took it from each other
+// without end. An answer is typed and claims nothing.
+func TestTermV2ATerminalAnswerDoesNotClaimThePTY(t *testing.T) {
+	ft := newFakeTerm(1 << 10)
+	srv, ag := v2Server(t, ft)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	desk := dialV2(ctx, t, srv, "?client=desk")
+	defer func() { _ = desk.CloseNow() }()
+	mustHello(ctx, t, desk)
+	mustFrame(ctx, t, desk)
+	_ = desk.Write(ctx, websocket.MessageText, []byte(`{"resize":{"cols":150,"rows":40}}`))
+	waitFor(t, func() bool { return len(ag.sized()) == 2 })
+
+	phone := dialV2(ctx, t, srv, "?client=phone")
+	defer func() { _ = phone.CloseNow() }()
+	mustHello(ctx, t, phone)
+	mustFrame(ctx, t, phone)
+	_ = phone.Write(ctx, websocket.MessageText, []byte(`{"resize":{"cols":45,"rows":30}}`))
+	waitFor(t, func() bool { return len(ag.sized()) == 4 })
+
+	_ = phone.Write(ctx, websocket.MessageBinary, input(1, "\x1b[12;40R"))
+	waitFor(t, func() bool { return len(ft.typedNow()) == 1 })
+	_ = phone.Write(ctx, websocket.MessageText, []byte(`{"ping":1}`))
+	for {
+		if f := mustFrame(ctx, t, phone); f.text["pong"] != nil {
+			break
+		}
+	}
+	if n := len(ag.sized()); n != 4 {
+		t.Fatalf("the phone's cursor report resized the PTY: %v", ag.sized())
+	}
+}
+
 // The bug (Vova, 2026-10-13): a session open on the laptop and then on a
 // phone, the phone types, the phone is put away — and the laptop stayed
 // drawn at the phone's width until the session was reopened. Going out of
