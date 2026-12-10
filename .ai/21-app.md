@@ -342,8 +342,8 @@ One window, three regions:
   themes. The pinned Dashboard tab is not a session and looks it
   (`.app-tab-dash`): an amber grid icon, an amber-tinted fill and a
   three-quarter-accent frame while it is behind, the full accent on every side in
-  front, and a hairline divider after it; the Pipeline and Mail tabs after
-  it stay quiet until brought forward (`.app-tab-sys`), so the Dashboard is
+  front, and a hairline divider after it; the Pipeline tab after
+  it stays quiet until brought forward (`.app-tab-sys`), so the Dashboard is
   the tab the eye finds (owner, 2026-10-28; [04-ui.md](04-ui.md) § The app
   workspace). The + is an amber outline (`.app-primary`, like the sidebar's New
   agent) that opens a menu (`components/NewMenu.tsx`, portalled): *New
@@ -1577,8 +1577,9 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   with their work packages).
 - **Mail opens in a window of its own, never as a workspace tab** (owner,
   2026-10-15, translated: "it should be native — either call the installed
-  app, or show a big banner to go there"). The sidebar's *Mail*, ⇧⌘M and the
-  palette ask `open_mail_app` first: on macOS the installed Caprock Mail
+  app, or show a big banner to go there"; since 2026-12-10 Mail is an app of
+  its own, ADR-057). Settings' *Open Caprock Mail* and a `#/mail` link ask
+  `open_mail_app` first: on macOS the installed Caprock Mail
   preview (`app/mail-mac`, bundle id `dev.caprock.mail.preview`, in
   /Applications or ~/Applications) is launched or brought forward with
   `open`. Without it, `open_mail_window` opens a second window of the app,
@@ -1591,9 +1592,9 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   the window reloading itself across an update and is refused quietly
   (`shell.rs` `navigation`, and the preview's `app/mail-mac/policy.swift`,
   which also sends only clicked links to the browser and refuses the page's
-  old port after the daemon moved). The Mail tab is
-  left for a browser (under a banner that opens `/?mail=1` in a browser
-  window) and for a shell older than these commands. .ai/04-ui.md § Mail.
+  old port after the daemon moved). A shell older than these commands gets
+  `/?mail=1` in the system browser, and a browser a browser window of its
+  own; there is no Mail tab any more. .ai/04-ui.md § Mail.
 - **The daemon supervisor** reads `runtime.json`, starts the bundled binary
   when no daemon answers, and never stops a daemon it did not start — save
   one case on macOS: a Homebrew formula's daemon, moved onto the app's own

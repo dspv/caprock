@@ -29,7 +29,6 @@ import { screenName } from '@/lib/feedback'
 import { ShareButton } from '@/components/Share'
 import { SiteFooter } from '@/components/SiteFooter'
 import { StarStrip } from '@/components/StarStrip'
-import { MailStrip } from '@/components/MailStrip'
 import { ReadyServerStrip } from '@/components/ReadyServerOffer'
 import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
@@ -88,9 +87,8 @@ const NAV: { route: Route; label: string; phase?: string; icon?: ReactNode }[] =
   // because it is built from the same words.
   { route: { name: 'brain' }, label: '2nd Brain', phase: 'new', icon: <BrainGlyph size={14} className="-mt-px" /> },
   { route: { name: 'tasks' }, label: 'Tasks' },
-  // Caprock Mail: a separate kind of work, so it sits last. Marked new until
-  // people have found it; the offer on Now points here once (lib/nudges.ts).
-  { route: { name: 'mail' }, label: 'Mail', phase: 'new' },
+  // Caprock Mail left this row on 2026-12-10: it is an app of its own
+  // (ADR-057), opened from Settings.
 ]
 // The graph is deliberately not in NAV. Without a running orchestrator it can
 // only draw session ids around a hub — topology, not work — which costs a
@@ -215,7 +213,6 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {!immersive && !phoneHome && <SetupStrip app={app} />}
       {!immersive && !phoneHome && <ReadyServerStrip />}
       {!immersive && !phoneHome && <BrainCloudStrip />}
-      {!immersive && !phoneHome && <MailStrip />}
       {!immersive && !phoneHome && <OtherAppsStrip />}
       {!immersive && !phoneHome && <OfferStrip />}
       {!immersive && !phoneHome && <StarStrip app={app} />}

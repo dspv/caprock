@@ -504,11 +504,11 @@ describe('the sidebar', () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     try {
       localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-      renderSidebar({ onSettings: vi.fn(), onMail: vi.fn(), onPipeline: vi.fn() })
+      renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn() })
       const footer = document.querySelector('[data-sidebar-footer]')!
       expect(footer.getAttribute('data-folded-keys')).toBe('shown')
       const chips = [...footer.querySelectorAll('[data-key-slot] > kbd')]
-      expect(chips.map((k) => k.textContent)).toEqual(['⇧⌘F', '⇧⌘M', '⌘D', '⌘,', '⌘P', '⌥⌘P'])
+      expect(chips.map((k) => k.textContent)).toEqual(['⇧⌘F', '⌘D', '⌘,', '⌘P', '⌥⌘P'])
       for (const k of chips) expect(k).not.toHaveClass('invisible')
       // The New agent chip's size, never the small faint one (owner,
       // 2026-10-15, translated: "the shortcuts there are tiny").
@@ -525,12 +525,10 @@ describe('the sidebar', () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     try {
       localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-      const onMail = vi.fn(), onSettingsSection = vi.fn(), onPipeline = vi.fn()
-      const { props } = renderSidebar({ onSettings: vi.fn(), onSettingsSection, onMail, onPipeline })
+      const onSettingsSection = vi.fn(), onPipeline = vi.fn()
+      const { props } = renderSidebar({ onSettings: vi.fn(), onSettingsSection, onPipeline })
       const footer = document.querySelector('[data-sidebar-footer]')!
       const chip = (k: string) => [...footer.querySelectorAll<HTMLElement>('[data-key-slot] > kbd')].find((c) => c.textContent === k)!
-      fireEvent.click(chip('⇧⌘M'))
-      expect(onMail).toHaveBeenCalledTimes(1)
       fireEvent.click(chip('⌘D'))
       expect(props.onDashboard).toHaveBeenCalledTimes(1)
       fireEvent.click(chip('⌘,'))
@@ -556,7 +554,7 @@ describe('the sidebar', () => {
   it('ends the list above the footer: siblings in one column, nothing drawn under the footer', () => {
     for (const folded of [false, true]) {
       localStorage.setItem(FOLDS_KEY, JSON.stringify(folded ? ['footer'] : []))
-      const { unmount } = renderSidebar({ onSettings: vi.fn(), onMail: vi.fn(), onPipeline: vi.fn() })
+      const { unmount } = renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn() })
       const aside = document.querySelector('aside.app-sidebar')!
       const list = document.querySelector('[data-sidebar-scroll]')!
       const footer = document.querySelector('[data-sidebar-footer]')!
@@ -583,14 +581,14 @@ describe('the sidebar', () => {
       const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platformName)
       try {
         localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-        renderSidebar({ onSettings: vi.fn(), onMail: vi.fn(), onPipeline: vi.fn() })
+        renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn() })
         const footer = document.querySelector('[data-sidebar-footer]')!
         const row = footer.querySelector('[data-folded-keys]')!
         expect(row.getAttribute('data-folded-keys')).toBe('prefixed')
         expect(footer.querySelector('[data-key-prefix]')!.textContent!.trim()).toBe('Ctrl+Shift +')
         const chips = [...row.querySelectorAll<HTMLElement>('[data-key-slot] > kbd[data-key-chip]')]
-        expect(chips.map((k) => k.textContent)).toEqual(['Alt+F', 'M', 'D', ',', 'P', 'Alt+P'])
-        const full = ['Ctrl+Alt+Shift+F', 'Ctrl+Shift+M', 'Ctrl+Shift+D', 'Ctrl+Shift+,', 'Ctrl+Shift+P', 'Ctrl+Alt+Shift+P']
+        expect(chips.map((k) => k.textContent)).toEqual(['Alt+F', 'D', ',', 'P', 'Alt+P'])
+        const full = ['Ctrl+Alt+Shift+F', 'Ctrl+Shift+D', 'Ctrl+Shift+,', 'Ctrl+Shift+P', 'Ctrl+Alt+Shift+P']
         chips.forEach((k, i) => {
           expect(k).toHaveClass('app-kbd-key', 'app-kbd-compact')
           expect(k).not.toHaveClass('invisible')
@@ -621,30 +619,16 @@ describe('the sidebar', () => {
     expect(pipelineLabel(true, false)).toBe('Pipeline is in front — click to go back to where you were (Ctrl+Shift+P)')
   })
 
-  // Owner, 2026-10-14 (translated): "put it on the main screen as a button —
-  // in the left bottom too — and it opens another system tab with its own key combo".
-  it('has a Mail row with its key that opens Mail, marked while Mail is in front, and an icon when folded', () => {
-    localStorage.removeItem(FOLDS_KEY)
-    const onMail = vi.fn()
-    const first = renderSidebar({ onMail, mailActive: true, dashboardActive: true })
-    const mail = screen.getByRole('button', { name: /^Mail/ })
-    expect(mail.textContent).toMatch(/(⇧⌘M|Ctrl\+Shift\+M)$/)
-    expect(mail.getAttribute('aria-current')).toBe('true')
-    // Mail in front is not the Dashboard in front.
-    expect(screen.getByRole('button', { name: /^Dashboard/ }).getAttribute('aria-current')).toBeNull()
-    fireEvent.click(mail)
-    expect(onMail).toHaveBeenCalledTimes(1)
-    first.unmount()
-
-    localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-    const folded = renderSidebar({ onMail })
-    fireEvent.click(screen.getByRole('button', { name: /^Mail \((⇧⌘M|Ctrl\+Shift\+M)\)$/ }))
-    expect(onMail).toHaveBeenCalledTimes(2)
-    folded.unmount()
-
-    localStorage.removeItem(FOLDS_KEY)
-    renderSidebar()
-    expect(screen.queryByRole('button', { name: /^Mail/ })).toBeNull()
+  // Owner, 2026-12-10: Mail is an app of its own (ADR-057), opened from
+  // Settings; the footer has no Mail row, open or folded.
+  it('has no Mail row, open or folded', () => {
+    for (const folded of [false, true]) {
+      localStorage.setItem(FOLDS_KEY, JSON.stringify(folded ? ['footer'] : []))
+      const { unmount } = renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn() })
+      expect(screen.queryByRole('button', { name: /^Mail/ })).toBeNull()
+      expect(document.querySelector('[data-sidebar-footer]')!.textContent).not.toMatch(/⇧⌘M|Ctrl\+Shift\+M/)
+      unmount()
+    }
   })
 
   it('shows Send feedback’s key on its row', () => {
@@ -661,7 +645,7 @@ describe('the sidebar', () => {
     const ro = captureResizeObservers()
     try {
       localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-      renderSidebar({ onSettings: vi.fn(), onMail: vi.fn(), onPipeline: vi.fn() })
+      renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn() })
       const footer = document.querySelector('[data-sidebar-footer]') as HTMLElement
       const layout = (width: number) => stubLayout({
         '[data-sidebar-footer]': { clientWidth: width },
@@ -669,22 +653,22 @@ describe('the sidebar', () => {
         'kbd[data-key-chip]': { width: 40 },
       })
       const dropped = () => [...footer.querySelectorAll('[data-key-chip]')].filter((k) => k.hasAttribute('data-dropped')).map((k) => k.textContent)
-      // 6 keys of 40px, the theme's ⌥⌘P among them, and the 22px arrow:
-      // 262px (jsdom draws no padding or gaps), so all fit a 270px row.
-      let undo = layout(270)
+      // 5 keys of 40px, the theme's ⌥⌘P among them, and the 22px arrow:
+      // 222px (jsdom draws no padding or gaps), so all fit a 230px row.
+      let undo = layout(230)
       try { act(() => ro.fire()) } finally { undo() }
       expect(dropped()).toEqual([])
-      // At 240px, 22px are missing: three keys go, the rightmost of a tie first.
-      undo = layout(240)
+      // At 200px, 22px are missing: three keys go, the rightmost of a tie first.
+      undo = layout(200)
       try { act(() => ro.fire()) } finally { undo() }
       expect(dropped()).toEqual(['⌘,', '⌘P', '⌥⌘P'])
       for (const k of footer.querySelectorAll('[data-key-chip]')) expect(k).toHaveClass('app-kbd-key')
       // Each dropped key is still in its icon's tooltip.
       expect(screen.getByRole('button', { name: /^Settings: phone, Telegram \(⌘,\)$/ })).toBeTruthy()
       // So narrow that no key is left: no empty line of slots.
-      undo = layout(150)
+      undo = layout(110)
       try { act(() => ro.fire()) } finally { undo() }
-      expect(dropped()).toHaveLength(6)
+      expect(dropped()).toHaveLength(5)
       expect([...footer.querySelectorAll('[data-key-slot] > kbd')].filter((k) => !k.hasAttribute('data-key-chip'))).toHaveLength(0)
     } finally { platform.mockRestore(); ro.restore() }
   })
@@ -698,7 +682,7 @@ describe('the sidebar', () => {
       const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platformName)
       try {
         localStorage.removeItem(FOLDS_KEY)
-        renderSidebar({ onSettings: vi.fn(), onMail: vi.fn(), onPipeline: vi.fn(), onQuickChat: vi.fn() })
+        renderSidebar({ onSettings: vi.fn(), onPipeline: vi.fn(), onQuickChat: vi.fn() })
         const chips = [...document.querySelectorAll<HTMLElement>('.app-kbd-reveal')]
         expect(chips.length).toBeGreaterThanOrEqual(8)
         for (const k of chips) {

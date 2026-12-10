@@ -259,15 +259,6 @@ export function usePromptSync() {
  * with sessions and ten sessions in all — someone who has come back, not
  * someone still finding out what the window is.
  */
-/**
- * The Mail offer: after real use (two days with sessions), never on a first
- * run, and only while no mail account exists. Opening Mail answers it.
- */
-export const MAIL_MIN_DAYS = 2
-export function mailEligible(totals: { days: number } | undefined, accounts: number | undefined): boolean {
-  return !!totals && totals.days >= MAIL_MIN_DAYS && accounts === 0
-}
-
 export const STAR_MIN_DAYS = 3
 export const STAR_MIN_SESSIONS = 10
 export function starEligible(totals: { days: number; sessions: number } | undefined): boolean {

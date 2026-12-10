@@ -325,7 +325,8 @@ window's link rule (`shell::allow_navigation`: the daemon's own pages stay,
 any other link opens in the browser), saves downloads the same way, follows
 a daemon that moved port or was replaced, and may call `open_external` alone
 (`capabilities/mail.json`). Only when both answer `false`, or the shell is
-older than these commands, does the page open its Mail tab.
+older than these commands, does the page open `/?mail=1` in the system
+browser: Caprock's window has no Mail tab since 2026-12-10 (ADR-057).
 `notify` shows one OS notification (`{title, body, id?, sessionId?,
 promptId?, actions?, machine?}`); the page decides when (`ui/src/lib/notify.ts`,
 WP-09). On macOS, inside the `.app`, it goes through UNUserNotificationCenter

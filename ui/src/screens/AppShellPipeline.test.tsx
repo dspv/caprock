@@ -12,7 +12,6 @@ import { AppShell } from './AppShell'
 // on a busy machine that alone timed the test out (6.1 s under load).
 import '@/App'
 import '@/screens/Pipeline'
-import '@/screens/mail/MailScreen'
 
 vi.mock('@/components/TerminalPane', () => ({
   TerminalPane: ({ sessionId, active }: { sessionId: string; active: boolean }) => (
@@ -139,10 +138,8 @@ describe('the Pipeline in the app, and no session deck', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
   })
 
-  it('sits between the Dashboard and Mail tabs, and the dashboard’s nav leads to it rather than drawing it again', async () => {
+  it('sits right after the Dashboard tab, and the dashboard’s nav leads to it rather than drawing it again', async () => {
     await openAgent()
-    act(() => { fireEvent.keyDown(window, { key: 'M', code: 'KeyM', metaKey: true, shiftKey: true }) })
-    await screen.findByRole('tab', { name: 'Mail' })
     act(() => { fireEvent.keyDown(window, { key: 'd', code: 'KeyD', metaKey: true }) })
     const nav = await screen.findByRole('link', { name: 'Pipeline' }, { timeout: 5000 })
     // The nav's link, followed as the browser would.
@@ -153,7 +150,7 @@ describe('the Pipeline in the app, and no session deck', () => {
     expect(document.querySelector('[data-dashboard-view]')).toHaveAttribute('hidden')
     expect(document.querySelectorAll('[data-prs-tab]')).toHaveLength(1)
     const order = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? '')
-    expect(order.slice(0, 3)).toEqual(['Dashboard', 'Pipeline', 'Mail'])
+    expect(order.slice(0, 2)).toEqual(['Dashboard', 'Pipeline'])
     // ⌘P from it: back to the dashboard it was opened from.
     cmdP()
     await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
@@ -161,9 +158,9 @@ describe('the Pipeline in the app, and no session deck', () => {
   })
 
   // Owner, 2026-10-16, translated: "there must be a button to return to the
-  // dashboard". The Pipeline and Mail tabs have no dashboard header, so each
-  // carries a bar with ← Dashboard and the page's name (components/WhereAmI).
-  it('leads back to the Dashboard tab from the Pipeline and Mail tabs, and says which page each is', async () => {
+  // dashboard". The Pipeline tab has no dashboard header, so it carries a
+  // bar with ← Dashboard and the page's name (components/WhereAmI).
+  it('leads back to the Dashboard tab from the Pipeline tab, and says which page it is', async () => {
     await openAgent()
     act(() => { fireEvent.keyDown(window, { key: 'd', code: 'KeyD', metaKey: true }) })
     const nav = await screen.findByRole('link', { name: 'Pipeline' }, { timeout: 5000 })
@@ -174,14 +171,6 @@ describe('the Pipeline in the app, and no session deck', () => {
     fireEvent.click(bar.querySelector('[data-back-dashboard]')!)
     await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
     expect(pipelineTab()).toHaveAttribute('aria-selected', 'false')
-
-    act(() => { fireEvent.keyDown(window, { key: 'M', code: 'KeyM', metaKey: true, shiftKey: true }) })
-    await screen.findByRole('tab', { name: 'Mail' })
-    const mailBar = await waitFor(() => document.querySelector('[data-mail-view] [data-tab-page-bar]')!)
-    expect(mailBar.querySelector('[data-page-title]')).toHaveTextContent('Mail')
-    fireEvent.click(mailBar.querySelector('[data-back-dashboard]')!)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
-    expect(document.querySelector('[data-mail-view]')).toBeNull()
   })
 
   it('opens the Pipeline from the sidebar footer’s button, and goes back on it', async () => {

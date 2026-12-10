@@ -38,11 +38,14 @@ const P: Record<string, string> = {
   plug: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
   mic: 'M9 3h6v11H9zM5 11a7 7 0 0 0 14 0M12 18v3',
   people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-5-6.7',
+  mail: 'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM4 7l8 6 8-6',
 }
 
 const BY_TITLE: [RegExp, string][] = [
   // Talks (ADR-110): the people your agent talks with.
   [/^talks$/i, 'people'],
+  // Caprock Mail, an app of its own (ADR-057): the envelope.
+  [/^caprock mail/i, 'mail'],
   [/^new sessions/i, 'play'],
   [/keep awake/i, 'coffee'],
   [/saved prompts/i, 'bookmark'],

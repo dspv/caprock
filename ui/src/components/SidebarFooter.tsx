@@ -13,10 +13,9 @@
  * The theme button moved here from the Settings row, as its own square: the
  * Dashboard row gave up the width (same request).
  *
- * Mail has a row of its own above Dashboard (owner, 2026-10-14, translated:
- * "put it on the main screen as a button — in the left bottom too — and it
- * opens another system tab with its own key combo"): the envelope, *Mail*,
- * ⇧⌘M. It opens the Mail tab, or brings it to the front.
+ * Mail had a row of its own above Dashboard from 2026-10-14 until
+ * 2026-12-10, when it became an app of its own (ADR-057), opened from
+ * Settings.
  *
  * Collapsed, the block is one row of icons, the same actions and the way back.
  *
@@ -63,7 +62,7 @@ import { ThemeMenu } from './ThemePicker'
 import { FEEDBACK_KEY, FeedbackButton } from './Feedback'
 import { CompressHintIcon, CompressHintRow } from './CompressHint'
 import { useCompressHint, type CompressOffer } from '@/lib/compressHint'
-import { ChevronIcon, PipelineIcon, DashboardIcon, MailIcon, MoonIcon, SettingsIcon, SunIcon } from './AppIcons'
+import { ChevronIcon, PipelineIcon, DashboardIcon, MoonIcon, SettingsIcon, SunIcon } from './AppIcons'
 import { ModuleButton, moduleKeyLabel, useModuleList } from './ModuleButtons'
 import type { ModuleInfo } from '@/lib/api'
 
@@ -73,10 +72,6 @@ export interface SidebarFooterProps {
   onToggleFold: () => void
   dashboardActive: boolean
   onDashboard: () => void
-  /** Mail in its own window (⇧⌘M); absent, no Mail row. */
-  onMail?: () => void
-  /** The Mail tab is in front. */
-  mailActive?: boolean
   onSettings?: () => void
   /** Settings on the phone or Telegram section; absent: plain Settings. */
   onSettingsSection?: (section: SettingsSection) => void
@@ -90,14 +85,11 @@ export interface SidebarFooterProps {
   moduleActive?: boolean
 }
 
-/** Mail's key, in macOS spelling; `keys()` writes it for this OS. */
-export const MAIL_KEY = '⇧⌘M'
-
 export { DASHBOARD_KEY, PIPELINE_KEY, THEME_KEY }
 
 /** Every button in the footer's icon rows: one size, one hover. */
 const SQUARE = 'flex shrink-0 items-center justify-center text-fg-muted transition-colors hover:bg-[var(--app-row-hover)] hover:text-fg motion-reduce:transition-none'
-/** A labelled 32px row: Mail, Dashboard, the two halves under it, Settings. */
+/** A labelled 32px row: Dashboard, the two halves under it, Settings. */
 const ROW = 'app-row flex h-[32px] min-w-0 items-center gap-2 rounded-[8px] border border-[var(--app-hairline-strong)] px-2 text-left text-[13px] text-fg'
 /** The folded row's icons: as wide as their column, 32px tall, never under 32px. */
 const ICON = `${SQUARE} h-[32px] w-full min-w-[32px] rounded-[7px]`
@@ -163,18 +155,6 @@ export function SidebarFooter(props: SidebarFooterProps) {
         <div className="min-w-0 flex-1"><FeedbackButton variant="row" /></div>
         <FooterToggle open onToggle={props.onToggleFold} />
       </div>
-      {props.onMail && (
-        <KeyRow
-          data-mail-button
-          aria-current={props.mailActive ? 'true' : undefined}
-          aria-keyshortcuts={isMacPlatform() ? 'Shift+Meta+M' : 'Control+Shift+M'}
-          title={`Mail: every inbox in one place (${keys(MAIL_KEY)})`}
-          onClick={props.onMail}
-          icon={<MailIcon size={15} className="shrink-0 text-accent" />}
-          label="Mail"
-          keyLabel={keys(MAIL_KEY)}
-        />
-      )}
       <KeyRow
         aria-current={props.dashboardActive ? 'true' : undefined}
         onClick={props.onDashboard}
@@ -225,7 +205,7 @@ function chipClass(fits: boolean): string {
 }
 
 /** A labelled 32px row with its key at the end, left out when it does not fit. */
-function KeyRow({ icon, label, keyLabel, ...rest }: { icon: ReactNode; label: string; keyLabel: string; title: string; onClick: () => void; 'aria-current'?: 'true'; 'aria-keyshortcuts'?: string; 'data-mail-button'?: boolean }) {
+function KeyRow({ icon, label, keyLabel, ...rest }: { icon: ReactNode; label: string; keyLabel: string; title: string; onClick: () => void; 'aria-current'?: 'true'; 'aria-keyshortcuts'?: string }) {
   const [ref, fits] = useChipFit<HTMLButtonElement>([keyLabel])
   return (
     <button ref={ref} type="button" data-nav-row {...rest} className={`${ROW} relative`}>
@@ -283,10 +263,6 @@ function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer; mods:
   const chips = foldedKeys()
   const slots: { key?: string; node: ReactNode }[] = [
     { key: keys(FEEDBACK_KEY), node: <FeedbackButton variant="icon" className={ICON} iconSize={GLYPH} /> },
-    ...(props.onMail ? [{
-      key: keys(MAIL_KEY),
-      node: <IconButton label={`Mail (${keys(MAIL_KEY)})`} onClick={props.onMail}><MailIcon size={GLYPH} className="text-accent" /></IconButton>,
-    }] : []),
     { key: keys(DASHBOARD_KEY), node: <IconButton label={`Dashboard (${keys(DASHBOARD_KEY)})`} onClick={props.onDashboard}><DashboardIcon size={GLYPH} /></IconButton> },
     ...(props.onSettings ? [{
       key: keys('⌘,'),

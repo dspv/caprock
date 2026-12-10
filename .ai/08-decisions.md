@@ -3870,7 +3870,8 @@ dashboard and a desktop app on three OSes.
 - **Offered once.** A *Mail* item marked *new* sits last in the dashboard's
   screen row (not in the app's project sidebar), and one banner offers it
   through the nudge system after two days of use, only while no account
-  exists; opening Mail or dismissing it answers it.
+  exists; opening Mail or dismissing it answers it. (Superseded 2026-12-10,
+  below: neither is shown any more.)
 
 - **AI through the provider the user picks** (amended 2026-10-15; the
   owner, translated: "Why only Ollama — just let the user authorise any
@@ -3948,6 +3949,34 @@ dashboard and a desktop app on three OSes.
   other inbox mail, one click, nothing moved without it. In the sample
   mailboxes the POST is not sent.
 
+- **A separate app on the same local backend** (amended 2026-12-10; owner,
+  2026-12-10, after a first-time user's review: Mail out of Caprock's
+  window entirely, kept as an application of its own, with a direct link
+  between the two). Caprock's window no longer shows Mail: no dashboard nav
+  item, sidebar footer row, Mail tab, palette entry, ⇧⌘M, or *New: Caprock
+  Mail* strip; a workspace stored with the Mail tab restores without it.
+  Mail is the page `/?mail=1` on the same daemon, which the Caprock Mail
+  preview (`app/mail-mac`) and the desktop app's *Caprock Mail* window
+  (`open_mail_window`) load; `#/mail` draws the same page alone, or in the
+  app layout opens it outside and goes back. The link between the two:
+  Settings → *Caprock Mail* → *Open Caprock Mail* (the preview app, else
+  the app's Mail window, else a browser window), and the morning summary's
+  *Open mail* (ADR-092), unchanged. Mail itself links to nothing in
+  Caprock. Nothing moves: `internal/mail`, `/v1/mail/*`, `mail.db`, the
+  keychain items, the AI triage, the morning summary's digest and every
+  rule above stay as they are, so a user's accounts and mail are untouched.
+  **For now** Mail stays in this repository and this binary. A full split
+  into its own repository is a later step, and needs: a daemon of its own
+  on its own loopback port and `runtime.json`, with `internal/mail` as its
+  only package tree; its own pairing gate and CSRF guard (or a token
+  Caprock's daemon hands it), and the OAuth redirect moved to that port in
+  both providers' registrations; its own release pipeline — signing,
+  notarization, the updater feed, Homebrew and the three-OS CI matrix;
+  a one-time import of the existing `mail.db` from Caprock's data
+  directory, and of the account passwords, OAuth refresh tokens and AI
+  provider keys from Caprock's keychain service (or the 0600 secret file)
+  into its own; and the morning summary reading Mail's digest across that
+  boundary, or dropping its mail section.
 - **Adding an account is an address and a password.** Server settings come
   from a table of about 40 consumer and hosting services, each entry citing
   the provider's own settings page (QQ Mail, NetEase, Naver and Spectrum are

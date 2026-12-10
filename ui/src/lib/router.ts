@@ -20,7 +20,8 @@ export type Route =
   | { name: 'notes' }
   // section: a deep link to one part of Settings (#/settings/phone, #/settings/telegram, #/settings/brain).
   | { name: 'settings'; section?: SettingsSection }
-  // Caprock Mail (internal/mail): every inbox the user added.
+  // Caprock Mail (internal/mail), an app of its own (ADR-057): Mail alone in
+  // the plain dashboard and the phone's page (App), opened outside in the app.
   | { name: 'mail' }
   // Second Brain (ADR-063); `node` opens one memory's detail.
   | { name: 'brain'; node?: number }

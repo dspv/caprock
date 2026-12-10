@@ -131,11 +131,6 @@ export interface Workspace {
    */
   dashboard?: boolean
   /**
-   * The Mail tab is in the strip, pinned after the Dashboard tab: there from
-   * the first time Mail is opened until it is closed. Absent reads as false.
-   */
-  mail?: boolean
-  /**
    * The Pipeline tab is in the strip, pinned right after the Dashboard tab:
    * there from the first time the Pipeline is opened until it is closed.
    * Absent reads as false.
@@ -175,8 +170,6 @@ export type WorkspaceAction =
   | { type: 'project'; projectId: string; view?: boolean }
   /** Puts the pinned Dashboard tab in the strip, or takes it out. */
   | { type: 'dashboard'; open: boolean }
-  /** Puts the pinned Mail tab in the strip, or takes it out. */
-  | { type: 'mail'; open: boolean }
   /** Puts the pinned Pipeline tab in the strip, or takes it out. */
   | { type: 'pipeline'; open: boolean }
   | { type: 'retitle'; sessionId: string; title: string }
@@ -266,7 +259,7 @@ export function numberedTabs(tabs: readonly Tab[]): Tab[] {
 }
 
 /** A pinned tab of the app's own, drawn at the strip's start in this order (components/TerminalTabs). */
-export type PinnedTab = 'dashboard' | 'pipeline' | 'mail'
+export type PinnedTab = 'dashboard' | 'pipeline'
 
 /** A place in the strip: a pinned tab, or a workspace tab by its id. */
 export type StripStop = { pinned: PinnedTab } | { tab: string }
@@ -277,7 +270,7 @@ export type StripStop = { pinned: PinnedTab } | { tab: string }
  * other computers' sessions and pages alike, whatever their project.
  */
 export function stripStops(tabs: readonly Tab[], pinned: Readonly<Record<PinnedTab, boolean>>): StripStop[] {
-  const order: PinnedTab[] = ['dashboard', 'pipeline', 'mail']
+  const order: PinnedTab[] = ['dashboard', 'pipeline']
   return [...order.filter((p) => pinned[p]).map((p) => ({ pinned: p })), ...tabs.map((t) => ({ tab: t.id }))]
 }
 
@@ -514,13 +507,6 @@ function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
       if (a.open) return { ...ws, dashboard: true }
       const rest = { ...ws }
       delete rest.dashboard
-      return rest
-    }
-    case 'mail': {
-      if (!!ws.mail === a.open) return ws
-      if (a.open) return { ...ws, mail: true }
-      const rest = { ...ws }
-      delete rest.mail
       return rest
     }
     case 'pipeline': {
@@ -770,7 +756,8 @@ export function parseWorkspace(raw: string | null): Workspace {
     // order they were opened; only `dashboard` is new, and absent means shut.
     const ws: Workspace = { version: 1, tabs, activeByProject, activeProject: typeof v.activeProject === 'string' ? v.activeProject : '' }
     if (v.dashboard === true) ws.dashboard = true
-    if (v.mail === true) ws.mail = true
+    // A Mail tab (`mail: true`, before 2026-12-10) is not restored: Mail is
+    // an app of its own now (ADR-057), opened from Settings.
     if (v.pipeline === true || hadPipeline) ws.pipeline = true
     // Absent before 2026-12-07: no history, and closing falls back to the neighbour.
     if (Array.isArray(v.recent)) {

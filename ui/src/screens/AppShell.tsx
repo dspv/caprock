@@ -69,8 +69,7 @@ import { baseName, fileKey } from '@/lib/files'
 import { useWorkspaceData } from '@/lib/useWorkspaceData'
 import { useShellTray } from '@/lib/tray'
 import { CLOSE_TAB_EVENT, OPEN_SESSION_EVENT } from '@/lib/shell'
-import { openMailBrowserWindow, openMailOutside } from '@/lib/mailwindow'
-import { MailWindowBanner } from '@/screens/mail/MailWindowBanner'
+import { mailWindowURL, openCaprockMail, openMailBrowserWindow } from '@/lib/mailwindow'
 import { useOsNotifications } from '@/lib/notify'
 import { useTheme } from '@/lib/theme'
 import { useDaemonVersion } from '@/lib/useDaemonVersion'
@@ -86,7 +85,6 @@ import { currentScreen } from '@/lib/feedback'
 import { StatusStrip } from '@/components/StatusStrip'
 import { openCaprockDoctor } from '@/components/FootprintPanel'
 import { StarStrip } from '@/components/StarStrip'
-import { MailStrip } from '@/components/MailStrip'
 import { ReadyServerStrip } from '@/components/ReadyServerOffer'
 import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
@@ -144,7 +142,7 @@ import { ChatEnded, ChatHint, type ChatPane } from '@/components/QuickChatPane'
 import { useSpawnableAgents } from '@/components/AgentPicker'
 import { AddProjectSheet } from '@/components/AddProjectSheet'
 import { CommandPalette, type PaletteItem } from '@/components/CommandPalette'
-import { BranchIcon, ChatIcon, DashboardIcon, DeckIcon, GlobeIcon, MailIcon, ExternalIcon, FileIcon, FolderIcon, FolderPlusIcon, InspectorIcon, PhoneIcon, PlusIcon, SearchIcon, SettingsIcon, SparkIcon, TerminalIcon } from '@/components/AppIcons'
+import { BranchIcon, ChatIcon, DashboardIcon, DeckIcon, GlobeIcon, ExternalIcon, FileIcon, FolderIcon, FolderPlusIcon, InspectorIcon, PhoneIcon, PlusIcon, SearchIcon, SettingsIcon, SparkIcon, TerminalIcon } from '@/components/AppIcons'
 import type { PaneStatus } from '@/components/TerminalPane'
 import { EditorMenu, type EditorMenuAt } from '@/components/EditorMenu'
 import { joinPath, preferredName, useEditors } from '@/lib/editors'
@@ -173,13 +171,11 @@ import { SAVED_SECTION_ID } from '@/components/SavedPromptsSetting'
 export { worktreeSlug }
 
 const Dashboard = lazy(() => import('@/App').then((m) => ({ default: m.Dashboard })))
-const MailScreen = lazy(() => import('@/screens/mail/MailScreen').then((m) => ({ default: m.MailScreen })))
 const PipelineScreen = lazy(() => import('@/screens/Pipeline').then((m) => ({ default: m.PipelineScreen })))
 const PairScreen = lazy(() => import('@/screens/Pair').then((m) => ({ default: m.PairScreen })))
 
 const UI_KEY = 'caprock.app.ui'
 
-/** A route that is a pinned system tab of its own (Mail, Pipeline), not a dashboard screen. */
 /**
  * planChatClose's two tests, for any close: a session is a quick chat Caprock
  * started whose agent has not exited in this window (its folder, or this
@@ -193,9 +189,9 @@ function chatTests(endedChats: ReadonlySet<string>): [(s: SessionSummary) => boo
   ]
 }
 
+/** A route that is a pinned system tab of its own (the Pipeline), not a dashboard screen. */
 function isSystemTabHash(h: string): boolean {
-  const name = parseHash(h).name
-  return name === 'mail' || name === 'pipeline'
+  return parseHash(h).name === 'pipeline'
 }
 
 interface UiPrefs {
@@ -293,7 +289,6 @@ const SCREENS: [string, string, string][] = [
   ['brain', '2nd Brain', 'what your sessions decided and found, as a graph'],
   ['tasks', 'Tasks', 'the board'],
   ['queue', 'Queue', 'what each agent is doing, what waits, roughly when it is done'],
-  ['mail', 'Mail', 'every inbox in one place, on this machine'],
 ]
 
 /** The next session waiting on you after the one in front, wrapping; the first when the one in front is not waiting. Stale ones are skipped. */
@@ -364,10 +359,10 @@ export function AppShell() {
   const isMac = isMacPlatform()
   const [hash, goHash] = useHash()
   const workspaceShown = isWorkspaceHash(hash)
-  // Mail is a tab of its own, not the Dashboard tab's (owner, 2026-10-14):
-  // #/mail brings the Mail tab to the front.
+  // #/mail: Caprock Mail, an app of its own (ADR-057, amended 2026-12-10);
+  // it opens outside this window, never as a tab (below).
   const mailShown = !workspaceShown && parseHash(hash).name === 'mail'
-  // So is the Pipeline (owner, 2026-10-15, translated: "I want the Pipeline
+  // The Pipeline is a tab of its own (owner, 2026-10-15, translated: "I want the Pipeline
   // shown in the dashboard too, and as a separate page with its own tab —
   // among the system tabs, next to the dashboard"): #/pipeline brings the
   // Pipeline tab to the front, from the dashboard's nav and Home's card too.
@@ -584,51 +579,20 @@ export function AppShell() {
     // In the same render as the dispatch: on the old hash the tab reopened.
     if (!isWorkspaceHash(location.hash) && !isSystemTabHash(location.hash)) goHash(APP_ROUTE)
   }, [goHash])
-  // Mail opens in a window of its own (owner, 2026-10-15): in the desktop
-  // app the installed Caprock Mail preview, else the app's own Mail window
-  // (lib/mailwindow.ts). The Mail tab is the browser's, under a banner that
-  // leads to a window, and an older shell's, which has neither command.
-  const [mailTabOk, setMailTabOk] = useState(() => !isTauri())
-  // Where #/mail came from, to go back to once Mail opened outside.
+  // Caprock Mail is an app of its own (owner, 2026-12-10; ADR-057): no tab,
+  // no key, no sidebar row here. A #/mail link (the morning summary's *Open
+  // mail*, an old bookmark) opens it outside (lib/mailwindow.ts) and the page
+  // goes back to where it was. A browser that blocks the window shows Mail
+  // alone in this one (`/?mail=1`).
   const beforeMail = useRef(APP_ROUTE)
   useEffect(() => { if (!mailShown) beforeMail.current = hash }, [hash, mailShown])
-  // A Mail tab kept from before, in an app that opens Mail outside: gone.
   useEffect(() => {
-    if (!mailTabOk && ws.mail) dispatch({ type: 'mail', open: false })
-  }, [mailTabOk, ws.mail])
-  // #/mail from anywhere else (the dashboard's Mail, the Mail strip's
-  // button): in the app, Mail opens outside and the page goes back.
-  useEffect(() => {
-    if (!mailShown || mailTabOk) return
-    void openMailOutside().then((ok) => {
-      if (!ok) { setMailTabOk(true); return }
-      if (parseHash(location.hash).name === 'mail') goHash(beforeMail.current || APP_ROUTE)
-    })
-  }, [mailShown, mailTabOk, goHash])
-  // The Mail tab: in the strip from the first time Mail is opened (the
-  // sidebar's Mail row, ⇧⌘M, the dashboard's Mail, the palette) until its ×.
-  useEffect(() => {
-    if (mailShown && mailTabOk && !ws.mail) dispatch({ type: 'mail', open: true })
-  }, [mailShown, mailTabOk, ws.mail])
-  const showMailTab = useCallback(() => { if (parseHash(location.hash).name !== 'mail') goHash('#/mail') }, [goHash])
-  /** The sidebar's Mail, ⇧⌘M and the palette. */
-  const onMail = useCallback(() => {
-    if (mailTabOk) {
-      // A browser on the Mail tab already: Mail alone in a window (the banner's button).
-      if (!isTauri() && parseHash(location.hash).name === 'mail') openMailBrowserWindow()
-      else showMailTab()
-      return
-    }
-    void openMailOutside().then((ok) => {
-      if (ok) return
-      setMailTabOk(true)
-      showMailTab()
-    })
-  }, [mailTabOk, showMailTab])
-  const closeMail = useCallback(() => {
-    dispatch({ type: 'mail', open: false })
-    if (parseHash(location.hash).name === 'mail') goHash(APP_ROUTE)
-  }, [goHash])
+    if (!mailShown) return
+    const back = () => { if (parseHash(location.hash).name === 'mail') goHash(beforeMail.current || APP_ROUTE) }
+    if (isTauri()) { void openCaprockMail().then(back); return }
+    if (openMailBrowserWindow()) back()
+    else location.replace(mailWindowURL())
+  }, [mailShown, goHash])
   const projectName = useCallback((id: string) => projectsById.get(id)?.name, [projectsById])
   /** A tab picked in the strip or in the sidebar's list. */
   const onActivateTab = useCallback((id: string) => {
@@ -906,24 +870,22 @@ export function AppShell() {
   }, [ws.tabs, onActivateTab])
   /**
    * ⌥⌘← ⌥⌘→ and ⌃Tab: the tab before or after the one in front, in the strip
-   * as it is drawn — the pinned Dashboard, Pipeline and Mail tabs, then every
+   * as it is drawn — the pinned Dashboard and Pipeline tabs, then every
    * agent, shell, file and page tab of every project — round the end. Until
    * 2026-12-01 the arrows stepped the projects and ⌃Tab skipped the pinned
    * tabs, so neither visited what the strip shows.
    */
   const stepTab = useCallback((delta: 1 | -1) => {
-    const stops = stripStops(ws.tabs, { dashboard: ws.dashboard || dashboardShown, pipeline: ws.pipeline || pipelineShown, mail: ws.mail || (mailShown && mailTabOk) })
+    const stops = stripStops(ws.tabs, { dashboard: ws.dashboard || dashboardShown, pipeline: ws.pipeline || pipelineShown })
     const front: StripStop | undefined = dashboardShown ? { pinned: 'dashboard' }
       : pipelineShown ? { pinned: 'pipeline' }
-        : mailShown ? { pinned: 'mail' }
-          : workspaceShown && current ? { tab: current.id } : undefined
+        : workspaceShown && current ? { tab: current.id } : undefined
     const next = stepStrip(stops, front, delta)
     if (!next) return
     if ('tab' in next) onActivateTab(next.tab)
     else if (next.pinned === 'dashboard') activateDashboardTab()
-    else if (next.pinned === 'pipeline') activatePipelineTab()
-    else showMailTab()
-  }, [ws.tabs, ws.dashboard, ws.pipeline, ws.mail, dashboardShown, pipelineShown, mailShown, mailTabOk, workspaceShown, current, onActivateTab, activateDashboardTab, activatePipelineTab, showMailTab])
+    else activatePipelineTab()
+  }, [ws.tabs, ws.dashboard, ws.pipeline, dashboardShown, pipelineShown, workspaceShown, current, onActivateTab, activateDashboardTab, activatePipelineTab])
   /**
    * ⌥⌘↓ ⌥⌘↑: the row below or above under the project in front (the front
    * tab's), round the end, in either sidebar mode. A tab comes to the
@@ -1718,7 +1680,7 @@ export function AppShell() {
         if (openChangesRef.current) openChangesRef.current()
         else setToast('Changes shows a git project’s diff: bring a session in one to the front.')
         break
-      // From a terminal or the Mail tab to the dashboard, where it was left;
+      // From a terminal or the Pipeline tab to the dashboard, where it was left;
       // there, to Home at its top; from Home at its top, back to the terminals.
       case 'dashboard':
         if (dashboardShown && isHomeHash(location.hash) && (dashScroll.current?.scrollTop ?? 0) < 4) goHash(APP_ROUTE)
@@ -1741,7 +1703,6 @@ export function AppShell() {
         break
       case 'settings': onSettings(); break
       case 'feedback': setFeedbackAt(currentScreen(location.hash, true)); break
-      case 'mail': onMail(); break
       // A private module's screen on the dashboard (ADR-076, ModuleButtons).
       case 'module': { const m = moduleAt(c.index); if (m) onRoute(`#/x/${m.id}`); break }
       case 'zoom': stepUiScale(c.step); break
@@ -1753,7 +1714,7 @@ export function AppShell() {
         break
       }
     }
-  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepTab, stepSession, onMail, dashboardShown, goHash, prefs.sidebar, reopenLastClosed])
+  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepTab, stepSession, dashboardShown, goHash, prefs.sidebar, reopenLastClosed])
 
   // The app's keys, before anything else on the page sees them. The terminal
   // already lets them through (xtermInput), and they are never its keys.
@@ -1934,7 +1895,6 @@ export function AppShell() {
         ? [{ id: 'a-copies', group: 'Actions' as const, label: 'Clean up copies…', detail: `${activeProject.name}: worktrees, sizes, merged`, icon: <BranchIcon size={14} />, run: () => onCleanCopies(activeProject.id) }]
         : []),
       { id: 'a-dashboard', group: 'Actions', label: 'Open the dashboard', hint: keys(DASHBOARD_KEY), icon: <DashboardIcon size={14} />, run: onDashboard },
-      { id: 'a-mail', group: 'Actions', label: 'Open Mail', detail: 'every inbox in one place, in its own window', hint: keys('⇧⌘M'), icon: <MailIcon size={14} />, run: onMail },
       { id: 'a-settings', group: 'Actions', label: 'Settings', detail: 'permission mode, theme, terminal, notifications, phone', hint: keys('⌘,'), icon: <SettingsIcon size={14} />, run: onSettings },
       { id: 'a-phone', group: 'Actions', label: 'Open Caprock on your phone', detail: 'pair with a QR code, then add it to the home screen', icon: <SettingsIcon size={14} />, run: openPhoneSettings },
       { id: 'a-telegram', group: 'Actions', label: 'Connect Telegram', detail: 'messages when a session needs you; reply from the chat', icon: <SettingsIcon size={14} />, run: () => openSettingsSection('telegram') },
@@ -2022,7 +1982,7 @@ export function AppShell() {
       }
     }
     return items
-  }, [data.sessions, onCompare, savedItems, manageSaved, ws.tabs, labels, model.projects, model.inbox, sessionsById, projectsById, openSessions, prefs.inspector, current, onNewAgent, onNewShell, onQuickChatNow, onQuickChatChooser, goHash, onAddProject, onDashboard, onMail, toggleTheme, onSettings, run, showWorkspace, openSession, openSplit, onSelectProject, onOpenInbox, jumpToWaiting, splitShell, detach, editors, focusedSession?.cwd, openInEditor, source, onOpenChanges, fileScope, focused?.kind, activeProject, activeProjectId, onCleanCopies, onFromTemplate, talkPeople])
+  }, [data.sessions, onCompare, savedItems, manageSaved, ws.tabs, labels, model.projects, model.inbox, sessionsById, projectsById, openSessions, prefs.inspector, current, onNewAgent, onNewShell, onQuickChatNow, onQuickChatChooser, goHash, onAddProject, onDashboard, toggleTheme, onSettings, run, showWorkspace, openSession, openSplit, onSelectProject, onOpenInbox, jumpToWaiting, splitShell, detach, editors, focusedSession?.cwd, openInEditor, source, onOpenChanges, fileScope, focused?.kind, activeProject, activeProjectId, onCleanCopies, onFromTemplate, talkPeople])
 
   // Every session the daemon knows, by what it was about; one that is open or
   // live is already in the list above under its own id.
@@ -2537,8 +2497,6 @@ export function AppShell() {
               source={data.source}
               activeProjectId={activeProjectId}
               dashboardActive={!workspaceShown}
-              mailActive={mailShown}
-              onMail={onMail}
               tabs={ws.tabs}
               tabLabels={labels}
               activeTabId={current?.id}
@@ -2592,7 +2550,6 @@ export function AppShell() {
                 onClose: closeDashboard,
               } : undefined}
               pipeline={ws.pipeline || pipelineShown ? { active: pipelineShown, onActivate: activatePipelineTab, onClose: closePipeline } : undefined}
-              mail={ws.mail || (mailShown && mailTabOk) ? { active: mailShown, onActivate: showMailTab, onClose: closeMail } : undefined}
               paneTools={workspaceShown && !focusedPage}
               sessions={sessionsById}
               permissions={data.permissions}
@@ -2762,22 +2719,6 @@ export function AppShell() {
                   </div>
                 )}
               </div>
-              {mailShown && mailTabOk && (
-                /* Mail fills its tab: no dashboard header, its own three
-                  * columns, under the bar that says where this is and leads
-                  * back (components/WhereAmI.tsx). */
-                <div data-mail-view className="absolute inset-0 flex flex-col bg-bg">
-                  <TabPageBar title="Mail" onDashboard={onDashboard} />
-                  {!isTauri() && <div className="shrink-0 p-3 pb-2"><MailWindowBanner /></div>}
-                  <div className="relative min-h-0 flex-1">
-                    <ErrorBoundary label="Mail">
-                      <Suspense fallback={null}>
-                        <MailScreen fill />
-                      </Suspense>
-                    </ErrorBoundary>
-                  </div>
-                </div>
-              )}
               {/* The Pipeline fills its tab: no dashboard header, the page
                 * at the dashboard's width. Kept mounted while its tab is in
                 * the strip, so it comes back where it was left; hidden, it
@@ -2867,7 +2808,6 @@ export function AppShell() {
       <SetupStrip app />
       <ReadyServerStrip />
       <BrainCloudStrip />
-      <MailStrip />
       {/* The sessions already here from other agent tools: a new install's first open only. */}
       <OtherAppsStrip busy={data.permissions.size > 0} sessions={data.sessions.length} />
       {/* A survey question, never while a session waits on a permission prompt (ADR-062). */}

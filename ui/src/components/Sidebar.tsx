@@ -221,10 +221,6 @@ export interface SidebarProps {
   onFolderMenu?: (e: React.MouseEvent, path: string, label: string) => void
   onAddProject: () => void
   onDashboard: () => void
-  /** Opens Mail in its own window (⇧⌘M; lib/mailwindow.ts); absent, the footer has no Mail row. */
-  onMail?: () => void
-  /** The Mail tab is in front (then `dashboardActive` is true too: no terminal is). */
-  mailActive?: boolean
   onSettings?: () => void
   /** Settings on the phone or Telegram section: the row's "phone, Telegram"
    *  words, and the row itself (owner, 2026-10-13). Absent: plain Settings. */
@@ -776,7 +772,7 @@ export function Sidebar(props: SidebarProps) {
         )}
         {/* The other computers and what runs there, each row tagged by its
           * computer; with none linked, one quiet "+ Add a machine" (ADR-067). */}
-        {props.onRoute && <MachineRows onOpen={props.onRoute} onSettingsSection={props.onSettingsSection} dashboardActive={props.dashboardActive && !props.mailActive && !props.pipelineActive} />}
+        {props.onRoute && <MachineRows onOpen={props.onRoute} onSettingsSection={props.onSettingsSection} dashboardActive={props.dashboardActive && !props.pipelineActive} />}
       </div>
 
       {/* 2nd Brain under the list (ADR-063), never in its scroll, so its
@@ -790,10 +786,8 @@ export function Sidebar(props: SidebarProps) {
       <SidebarFooter
         folded={folds.has('footer')}
         onToggleFold={() => toggleFold('footer')}
-        dashboardActive={props.dashboardActive && !props.mailActive && !props.pipelineActive && !props.jarvisActive}
+        dashboardActive={props.dashboardActive && !props.pipelineActive && !props.jarvisActive}
         onDashboard={props.onDashboard}
-        mailActive={props.mailActive}
-        onMail={props.onMail}
         onSettings={props.onSettings}
         onSettingsSection={props.onSettingsSection}
         onPipeline={props.onPipeline}
@@ -801,7 +795,7 @@ export function Sidebar(props: SidebarProps) {
         // Private modules an admin key opens (ADR-076), as square buttons
         // beside Settings; nothing without one.
         onModule={props.onRoute}
-        moduleActive={props.dashboardActive && !props.mailActive && !props.pipelineActive}
+        moduleActive={props.dashboardActive && !props.pipelineActive}
       />
       {actionsAt && (
         <MenuBox at={actionsAt} label="More actions" width={240} onClose={() => setActionsAt(null)}>

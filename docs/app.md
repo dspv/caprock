@@ -178,13 +178,13 @@ others. Installing it: [install-app.md](install-app.md).
   A click on *Pipeline* opens the Pipeline in its own tab, right after the
   Dashboard tab; from it, a click goes back to where you were. The button
   is in the accent while the Pipeline is in front.
-  **Mail** sits above *Dashboard*, with its key, ⇧⌘M. It opens Mail in a
-  window of its own, with nothing of Caprock around it: on a Mac with the
-  Caprock Mail preview app (`app/mail-mac`) in Applications, that app; otherwise a second
-  Caprock window titled *Caprock Mail*, brought to the front when it is
-  already open. In a browser it opens a Mail tab after the Dashboard and
-  Pipeline tabs, under a banner, *Mail works best in its own window*, whose
-  button (or ⇧⌘M again) opens Mail alone in a browser window. With no mail
+  **Caprock Mail** is an app of its own, no longer in this sidebar, its
+  tabs or its keys: **Settings → Caprock Mail → Open Caprock Mail** opens it
+  with nothing of Caprock around it — on a Mac with the Caprock Mail preview
+  app (`app/mail-mac`) in Applications, that app; otherwise a second Caprock
+  window titled *Caprock Mail*, brought to the front when it is already
+  open; in a browser, a browser window of its own. Your accounts and mail
+  are the same as before. With no mail
   account yet it opens straight on a sample inbox — two made-up accounts on a
   server inside Caprock, nothing real read or sent — with a line on top and
   *Add account*: Google, Microsoft, iCloud, Other, or import from Apple Mail
@@ -1055,7 +1055,6 @@ On macOS:
 | ⌘K          | Command palette                                                                     |
 | ⌘,          | Settings                                                                            |
 | ⇧⌘F         | Send feedback                                                                       |
-| ⇧⌘M         | Mail, in a window of its own                                                        |
 | ⇧⌘X         | Files: two panels over the project and its agents’ worktrees                        |
 | ⌥3–⌥8       | In Files: view, editor, copy, move or rename, new folder, delete to the Trash       |
 | ⌘+ ⌘− ⇧⌘0   | Interface size: bigger, smaller, default                                            |

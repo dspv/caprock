@@ -436,19 +436,18 @@ describe('a file tab', () => {
 
   // Owner, 2026-10-15, translated: "as a separate page with its own tab —
   // among the system tabs, next to the dashboard".
-  it('pins the Pipeline tab right after the Dashboard tab and before Mail, folded to its glyph and ⌘P', () => {
+  it('pins the Pipeline tab right after the Dashboard tab, before the terminals, folded to its glyph and ⌘P', () => {
     const onActivate = vi.fn()
     const onClose = vi.fn()
     const draw = (active: boolean) => render(
       <TabStrip tabs={[tab('one')]} activeTabId={undefined} sessions={new Map()} permissions={new Set()} inspectorOpen={false} sidebarOpen
         onActivate={() => {}} onDetach={() => {}} onMove={() => {}} onNewAgent={() => {}} onNewShell={() => {}} onToggleInspector={() => {}}
         dashboard={{ active: false, label: 'Dashboard', onActivate: () => {}, onClose: () => {} }}
-        pipeline={{ active, onActivate, onClose }}
-        mail={{ active: false, onActivate: () => {}, onClose: () => {} }} />,
+        pipeline={{ active, onActivate, onClose }} />,
     )
     const a = draw(true)
     const pinned = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? t.getAttribute('data-tab-index'))
-    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Mail', 'Shell 1'])
+    expect(pinned).toEqual(['Dashboard', 'Pipeline', 'Shell 1'])
     const p = document.querySelector('[data-pipeline-tab]')!
     expect(p).toHaveAttribute('aria-selected', 'true')
     expect(p.querySelector('[data-tab-key]')!.textContent).toBe('⌘P')
