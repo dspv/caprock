@@ -3743,6 +3743,17 @@ and needs store approval.
   installed web app on an `https` origin, which Caprock does not serve yet
   (OQ-12), and the user docs say they do nothing today.
 
+**Amended 2026-12-10 (owner).** The field has left the phone home (it had
+moved into the folded Chats section on 2026-10-19). Translated: "when
+opening a new chat there are duplicate New chat buttons, and the input
+field is tiny and awkward … choosing the model before starting is not
+necessary if it can be chosen once the chat screen is open". *New chat*
+opens a screen of its own, `#/chats/new`, with the model chip in its bar
+and the chat's composer, whose **+** holds *Save to Inbox*; *New session*
+beside it opens *Start in a project*; the home's Chats lists only the
+running chats, with *Earlier* to the rest (04-ui.md § The phone home, §
+Chats).
+
 **Not chosen.**
 
 - **A native app now.** Store review and signing for both platforms, for

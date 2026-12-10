@@ -1873,23 +1873,23 @@ What the phone opens to:
 - **Continue**: the sessions of the last two days, waiting and working ones
   first. Tap one to open its chat. Plain chats are not here; they have their
   own list.
-- **Chats**: your three newest chats, and **All chats** for the rest — the
-  Chats screen, where you search, rename, archive and delete them. A chat
+- **Chats**: your newest chats that are still running, and **Earlier** for
+  the rest — the Chats screen, with the ended ones, where you search,
+  rename, archive and delete them. A chat
   opens as a conversation; **Files** lists what it wrote, and each file opens
   in a viewer (Markdown, a web page with its scripts off, PDF, images) with
   **Download**.
-- **Saved**: what you saved, newest first.
-- **The field at the bottom.** **New chat** starts a chat at once, on the
-  model on the chip beside it (tap the chip to change it; it is
-  remembered). Type first and your words are its first message. Pick a
-  project on the project chip to start in that project instead: your words
-  start the session there, and an empty field opens *Start in a project*,
-  where you also choose the agent and what it runs on — a second
-  subscription, or DeepSeek on your own key.
-- **Save** keeps a note, a link, photos or files (the paperclip button) on this
-  computer. It shows in *Quick chat with…* on the computer under *Saved*, where
-  **Start a chat** turns it into a first message, its photos included, and
-  **Delete** removes it.
+- **New chat**, beside Chats, opens an empty chat: pick the model on the
+  chip at the top (it is remembered), then type or dictate in the field at
+  the bottom, as in a messenger. Your first message starts the chat. **+**
+  beside the field attaches photos or files, and **Save to Inbox** there
+  keeps what you typed and attached instead.
+- **Session** (with a folder icon), beside it, opens *Start in a project*, where you pick
+  the project, the agent and what it runs on — a second subscription, or
+  DeepSeek on your own key — and an optional first message.
+- **Saved**: what you saved, newest first. It shows in *Quick chat with…*
+  on the computer under *Saved*, where **Start a chat** turns it into a
+  first message, its photos included, and **Delete** removes it.
 - **Full dashboard**, the last row, or **⋯** at the top right, opens
   everything else: a new session, all projects and sessions, Settings,
   and Feedback.

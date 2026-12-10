@@ -171,7 +171,7 @@ export function heldLabel(h: { text: string; paths?: readonly string[] }): strin
   return h.text ? `${files} ${h.text}` : files
 }
 
-export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false }: {
+export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false, rawKeys = true, extraItem }: {
   send: (bytes: string) => void
   /** Set to a function that puts words back into the field (after what it
    *  holds), for a message that was not sent and is taken back to edit. */
@@ -214,6 +214,12 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
    *  Keys, the dictation language), the field as a pill, the mic while it
    *  is empty and Send once it is not (.ai/04-ui.md § From a phone). */
   messenger?: boolean
+  /** False where there is no session yet to send a key to (the phone's New
+   *  chat): no Keys in the + menu and no key grid. */
+  rawKeys?: boolean
+  /** One more row in the messenger's + menu, handed what the field holds:
+   *  the words and the attached files' paths (the New chat's Save to Inbox). */
+  extraItem?: { title: string; note: string; icon: React.ReactNode; onPick: (text: string, paths: readonly string[]) => void }
 }) {
   // A started message, else what was in the field when the page went.
   const [text, setText] = useState(() => initial || loadDraft(sessionId))
@@ -820,7 +826,8 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
                     ) : (
                       <>
                         {attachPick && <AttachMenuItems onPick={(which) => { setPlus(false); attachPick.open(which) }} />}
-                        <MenuItem onClick={() => { setPlus(false); setKeysOpen((v) => !v) }} icon={<KeysIcon />} title={keysOpen ? 'Hide keys' : 'Keys'} note="Esc, Tab, arrows, Enter, Ctrl+C" />
+                        {rawKeys && <MenuItem onClick={() => { setPlus(false); setKeysOpen((v) => !v) }} icon={<KeysIcon />} title={keysOpen ? 'Hide keys' : 'Keys'} note="Esc, Tab, arrows, Enter, Ctrl+C" />}
+                        {extraItem && <MenuItem onClick={() => { setPlus(false); extraItem.onPick(textNow.current, attachedNow.current.map((a) => a.path)) }} icon={extraItem.icon} title={extraItem.title} note={extraItem.note} />}
                         {voice && (
                           <MenuItem
                             onClick={() => {
@@ -873,7 +880,7 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
             )}
           </div>
         </div>
-        {keysOpen && <KeyGrid onKey={sendKey} />}
+        {keysOpen && rawKeys && <KeyGrid onKey={sendKey} />}
       </div>
     )
   }

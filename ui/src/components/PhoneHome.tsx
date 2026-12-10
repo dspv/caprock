@@ -4,14 +4,12 @@
  * with quick access — to start new chats, save stuff", translated).
  *
  * Layout B of the two drawn that day, picked by the owner: what waits on you
- * at the top, then the sessions to continue and what was saved. The chat
- * field is no longer docked at the bottom (owner, 2026-10-19: not until voice
- * input works on the phone in any language, translated): it lives inside the
- * Chats section, folded by default. Typed words go either way: **Start
- * chat** starts a session on them in the project and agent the chips name;
- * **Save** keeps them, with any photos, in the Inbox the Mac shows in Quick
- * chat. An empty field opens the full sheet instead (New chat, Save), as do
- * the home-screen shortcuts and a share from another app.
+ * at the top, then the sessions to continue and what was saved. There is no
+ * chat field here (owner, 2026-12-10): **New chat** beside the Chats fold
+ * opens the new chat's own screen (screens/NewChat), where the model is
+ * picked and Save to Inbox is under +; **New session** opens Start in a
+ * project, as the home-screen shortcut does. Save opens from a shortcut and
+ * from another app's share.
  *
  * Light on purpose: the sessions list, the projects, the Inbox, the release
  * plan and the plan windows — no charts. Continue, Releases and Saved fold to
@@ -25,8 +23,7 @@ import { NOW_LIVE_MS, ScreenShown } from '@/lib/refresh'
 import { useLiveLink } from '@/lib/live'
 import { PREFETCH_TOP, prefetchChats } from '@/lib/chatLoad'
 import { api, errText, isPairedDevice, type ChatList, type InboxItem, type SessionSummary, type SpawnRequest, type Subscription } from '@/lib/api'
-import { chatModelLabel, chatTitle, isChat, startChat as startNewChat } from '@/lib/chats'
-import { ModelChip, useChatChoice } from './ChatStart'
+import { chatModelLabel, chatTitle, isChat } from '@/lib/chats'
 import { href, navigate } from '@/lib/router'
 import { useApi } from '@/lib/useApi'
 import { useCanControl } from '@/lib/useCanControl'
@@ -52,12 +49,12 @@ import { needsYou, reasonsSentence } from '@/lib/needs'
 import { STALLED_TIP, stalledAge, stalledWord } from '@/lib/stalled'
 import { backgroundShort, backgroundWait, phoneHealth } from '@/lib/cockpit'
 import { agentLabel, isCustomAgent, startable, useAgentCatalog, type SpawnAgent } from './AgentPicker'
-import { CaprockMark, ChatIcon, ChatPlusIcon, ChevronIcon, CloseIcon, InboxIcon, PaperclipIcon } from './AppIcons'
+import { CaprockMark, ChatIcon, ChatPlusIcon, ChevronIcon, CloseIcon, FolderIcon, InboxIcon, PaperclipIcon } from './AppIcons'
 import { FileKindIcon } from './FileChip'
 import { fileKind } from '@/lib/filepaths'
 import { PermissionPrompt } from './PermissionPrompt'
 import { EndableRow, useEndedHere, type EndedHere } from './PhoneEnd'
-import { BottomSheet, ChipSelect, FoldHeader } from './PhoneParts'
+import { BottomSheet, FoldHeader } from './PhoneParts'
 import { PhoneShareWeek } from './PhoneShareWeek'
 import { PhoneReleases } from './PhoneReleases'
 import { AddSubscriptionHint, subscriptionsFor, useSubscriptionList } from './SubscriptionPicker'
@@ -77,7 +74,7 @@ function keepChoice(c: Choice) {
 
 /** A photo or file picked to go with a message or a save, before it is sent.
  *  `url` is a photo's preview; '' for any other file, shown by its name. */
-interface Picked { file: File; url: string }
+export interface Picked { file: File; url: string }
 
 /** A file's bytes as base64, in chunks: one call over a large array blows the argument limit. */
 async function base64Of(file: Blob): Promise<string> {
@@ -123,7 +120,7 @@ function useAgents() {
 /** The photos and files, pasted where the agent can read them, as the paths a
  *  message names. A refused one stops the start, with its name and the
  *  daemon's reason (an unsupported type, over 10 MB). */
-async function pastedPaths(photos: readonly Picked[]): Promise<string[]> {
+export async function pastedPaths(photos: readonly Picked[]): Promise<string[]> {
   const paths: string[] = []
   for (const p of photos) {
     const f = await downscalePhoto(p.file)
@@ -144,7 +141,7 @@ async function startChat(project: Project, agent: SpawnAgent, subscription: stri
   if (agent !== 'claude') req.agent = agent
   if (model) req.model = model
   if (subscription && hasSubscriptions(agent)) req.subscription = subscription
-  // Where subagents run is remembered per project, so the dock keeps it too.
+  // Where subagents run is remembered per project.
   const subagents = agent === 'claude' ? rememberedSubagentModel(project.root) : ''
   if (subagents) req.subagent_model = subagents
   const prompt = messageWith(text, paths)
@@ -154,16 +151,7 @@ async function startChat(project: Project, agent: SpawnAgent, subscription: stri
   navigate({ name: 'session', id: res.session_id, tab: 'chat' })
 }
 
-/** The dock's project: none — a plain chat — unless one was picked here (ADR-071). */
-const DOCK_PROJECT_KEY = 'caprock.phone.dock.project'
-function readDockProject(): string {
-  try { return localStorage.getItem(DOCK_PROJECT_KEY) ?? '' } catch { return '' }
-}
-function keepDockProject(root: string) {
-  try { localStorage.setItem(DOCK_PROJECT_KEY, root) } catch { /* not remembering is fine */ }
-}
-
-/** The picks a chat starts on, shared by the dock and the New chat sheet. */
+/** The picks a session starts on in Start in a project. */
 function useChatPicks(projects: readonly Project[]) {
   const { agents, entries, loaded } = useAgents()
   const subs = useSubscriptionList()
@@ -200,7 +188,7 @@ export function PhoneHome() {
     const t = tabs.data && { ...tabs.data, items: (tabs.data.items ?? []).filter((s) => !isChat(s)) }
     return continueRows(t, !!tabs.error && !tabs.data, list.filter((s) => !isChat(s)))
   }, [tabs.data, tabs.error, list])
-  const chats = useApi(() => api.chats({ limit: CHATS_SHOWN }), [], { intervalMs: 5000, cache: 'chats:home', liveMs: NOW_LIVE_MS, keepUnchanged: true })
+  const chats = useApi(() => api.chats({ limit: CHATS_READ }), [], { intervalMs: 5000, cache: 'chats:home', liveMs: NOW_LIVE_MS, keepUnchanged: true })
   // A row tapped here opens with its header already drawn (lib/sessionPeek).
   useEffect(() => { rememberSessions(list) }, [list])
   useEffect(() => { rememberSessions(tabs.data?.items) }, [tabs.data])
@@ -235,8 +223,6 @@ export function PhoneHome() {
 
   // A home-screen shortcut (#/?open=…) or another app's share (/?share=1…)
   // opens its sheet once, and the address is put back so a reload does not.
-  // Bumped when a save succeeds, so the dock lets go of the words it handed over.
-  const [saved, setSaved] = useState(0)
   const [sheet, setSheet] = useState<null | { kind: 'chat' } | { kind: 'save'; text: string; photos: Picked[] }>(() => {
     const shared = sharedFromSearch(window.location.search)
     if (shared) return { kind: 'save', text: shared.text, photos: [] }
@@ -277,15 +263,7 @@ export function PhoneHome() {
       )}
       {waiting[0] && <Waiting session={waiting[0]} others={waiting.slice(1)} now={now} />}
       <LimitsLine glance={limitsGlance(limits.data, now)} />
-      <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere}>
-        <Dock
-          projects={projects}
-          canControl={canControl}
-          saved={saved}
-          onSave={(text, photos) => setSheet({ kind: 'save', text, photos })}
-          onNewChat={() => setSheet({ kind: 'chat' })}
-        />
-      </ChatsSection>
+      <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere} onNewSession={() => setSheet({ kind: 'chat' })} />
       <Continue rows={cont.rows} source={cont.source} now={now} loading={cont.source === 'reading' || (cont.source === 'live' && !sessions.data && !sessions.error)} canControl={canControl} ended={endedHere}
         folded={folds.continue} onToggle={() => toggle('continue')} />
       <PhoneReleases pull={pull} folded={folds.releases} onToggle={() => toggle('releases')} />
@@ -303,7 +281,7 @@ export function PhoneHome() {
       </a>
       {sheet?.kind === 'chat' && <NewChatSheet projects={projects} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'save' && (
-        <SaveSheet projects={projects} text={sheet.text} photos={sheet.photos} canSave={canControl} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); setSaved((n) => n + 1); inbox.refresh() }} />
+        <SaveSheet projects={projects} text={sheet.text} photos={sheet.photos} canSave={canControl} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); inbox.refresh() }} />
       )}
       <InstallHint />
     </div>
@@ -389,54 +367,68 @@ function healthWord(s: SessionSummary): string {
   return h === 'waiting-on-you' ? 'needs you' : h === 'done' ? 'done' : h === 'working' ? 'working' : h === 'looping' ? 'looping' : h === 'error' ? 'error' : 'idle'
 }
 
-/** Chats on the home: the newest few, and the way to all of them. */
+/** Chats on the home: the newest few that are still running. */
 const CHATS_SHOWN = 3
+/** Chats read for the home, so a few ended ones at the top do not hide the running ones below. */
+const CHATS_READ = 12
 
 /**
  * Chats apart from the work, folded by default (owner, 2026-10-19: "chats
- * separately — a tab or a collapsible list", translated). Unfolded: the
- * newest few, All chats, and the chat field that used to be docked at the
- * bottom of the screen.
+ * separately — a tab or a collapsible list", translated). Beside the fold,
+ * New chat opens the new chat's screen (#/chats/new) and New session the
+ * project sheet. Unfolded: the running chats only, newest first, and an
+ * Earlier row to the full list, where the ended ones are (owner,
+ * 2026-12-10, translated: "from the home screen I want to see only the
+ * active chats; the ended ones open by some tap").
  */
-function ChatsSection({ list, now, canControl, ended, children }: { list?: ChatList; now: number; canControl: boolean; ended: EndedHere; children: ReactNode }) {
+function ChatsSection({ list, now, canControl, ended, onNewSession }: { list?: ChatList; now: number; canControl: boolean; ended: EndedHere; onNewSession: () => void }) {
   const [open, setOpen] = useState(false)
-  // "+ New chat": unfold and put the cursor in the field, one tap from Home.
-  const [focusAsk, setFocusAsk] = useState(0)
-  const root = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (focusAsk) root.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus()
-  }, [focusAsk])
-  const items = list?.items ?? []
   return (
-    <section aria-label="Chats" ref={root}>
-      <div className="flex items-stretch gap-2">
+    <section aria-label="Chats">
+      <div className="flex items-stretch gap-1.5">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[12px] border border-border bg-panel px-3 text-left text-[16px] font-medium text-fg">
-          <ChatIcon size={16} />
+          {/* The icon gives its room to the count on a phone narrower than 400px. */}
+          <span className="inline-flex shrink-0 max-[399px]:hidden"><ChatIcon size={16} /></span>
           <span className="min-w-0 flex-1 truncate">Chats{list && list.chats > 0 ? ` · ${list.chats}` : ''}</span>
           <span aria-hidden="true" className={`text-fg-muted transition-transform ${open ? 'rotate-90' : ''}`}><ChevronIcon size={14} /></span>
         </button>
-        <button type="button" onClick={() => { setOpen(true); setFocusAsk((n) => n + 1) }}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent pl-3 pr-4 text-[15px] font-semibold text-bg shadow-[0_6px_16px_-8px_var(--color-accent)]">
+        <a href={href({ name: 'newChat' })}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent pl-3 pr-4 text-[15px] font-semibold text-bg no-underline shadow-[0_6px_16px_-8px_var(--color-accent)]">
           <ChatPlusIcon size={18} /> New chat
+        </a>
+        {/* "Session" on the button, "New session" to a screen reader: with
+          * the whole name, Chats · n was cut to "Ch…" at 390px. */}
+        <button type="button" onClick={onNewSession} data-new-session aria-label="New session"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-border-strong bg-panel pl-2.5 pr-3 text-[14px] font-medium text-fg">
+          <FolderIcon size={15} /> Session
         </button>
       </div>
       {open && (
         <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
-          {items.length > 0 && <RecentChats list={list!} now={now} canControl={canControl} ended={ended} />}
-          {children}
+          {list && <RecentChats list={list} now={now} canControl={canControl} ended={ended} />}
+          {!canControl && (
+            <p className="rounded-[12px] border border-border bg-panel p-3 text-[14px] leading-[1.4] text-fg-muted">
+              This phone can read Caprock. To start chats and save from it, open the Caprock app on your computer: <span className="text-fg">Settings → Use on your phone</span>, then press <span className="text-fg">Allow control</span> next to this phone.
+            </p>
+          )}
         </div>
       )}
     </section>
   )
 }
 
+/** The running chats, and Earlier: the full list, with the ended ones (counted when all were read). */
 function RecentChats({ list, now, canControl, ended }: { list: ChatList; now: number; canControl: boolean; ended: EndedHere }) {
+  const active = list.items.map(ended.view).filter((s) => s.status !== 'ended')
+  const earlier = list.items.length >= list.chats ? list.chats - active.length : -1
   return (
     <>
-      <div className="flex justify-end text-[14px]"><a href={href({ name: 'chats' })} className="text-accent no-underline">All chats · {list.chats}</a></div>
+      {active.length === 0 ? (
+        <p data-no-active-chats className="px-1 text-[14px] text-fg-muted">No active chats</p>
+      ) : (
       <ul className="overflow-hidden rounded-[12px] border border-border bg-panel">
-        {list.items.slice(0, CHATS_SHOWN).map(ended.view).map((s) => (
+        {active.slice(0, CHATS_SHOWN).map((s) => (
           <EndableRow key={s.session_id} s={s} title={chatTitle(s)} canControl={canControl} onEnded={() => ended.mark(s.session_id)}>
             <a href={href({ name: 'chat', id: s.session_id })} className="flex min-h-[56px] items-center gap-3 px-3 py-2 text-fg no-underline active:bg-panel-2">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-panel-2 text-fg-muted"><ChatIcon size={16} /></span>
@@ -451,6 +443,12 @@ function RecentChats({ list, now, canControl, ended }: { list: ChatList; now: nu
           </EndableRow>
         ))}
       </ul>
+      )}
+      <a href={href({ name: 'chats' })} data-earlier-chats
+        className="flex min-h-11 min-w-0 items-center gap-2 rounded-[12px] px-3 text-[14px] text-fg-muted no-underline active:bg-panel-2">
+        <span className="min-w-0 flex-1 truncate">Earlier{earlier > 0 ? ` · ${earlier}` : ''}</span>
+        <span aria-hidden="true" className="shrink-0 text-fg-faint"><ChevronIcon size={14} /></span>
+      </a>
     </>
   )
 }
@@ -654,126 +652,6 @@ function FileTile({ file, size }: { file: File; size: string }) {
       <span className="text-fg-muted"><FileKindIcon kind={fileKind(file.name)} size={18} /></span>
       <span className="min-w-0 truncate">{file.name}</span>
     </span>
-  )
-}
-
-function PhotoRow({ photos, onRemove }: { photos: Picked[]; onRemove: (i: number) => void }) {
-  if (photos.length === 0) return null
-  return (
-    <div className="mb-2 flex flex-wrap gap-2">
-      {photos.map((p, i) => (
-        <span key={`${i}-${p.url || p.file.name}`} className="relative min-w-0">
-          {p.url
-            ? <img src={p.url} alt="" className="h-14 w-14 rounded-[8px] object-cover" />
-            : <FileTile file={p.file} size="h-14" />}
-          <button type="button" aria-label={removeLabel(p)} onClick={() => onRemove(i)} className="absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full border border-border-strong bg-panel text-fg-muted">
-            <CloseIcon size={12} />
-          </button>
-        </span>
-      ))}
-    </div>
-  )
-}
-
-/**
- * One field, inside the Chats section: start a chat on it, or Save it (ADR-071). With no
- * project picked — the default — the chat is a plain one in Caprock's chats
- * workspace, and an empty field starts one at once: one tap, the remembered
- * vendor and model. Pick a project and it is a session there, as before.
- */
-function Dock({ projects, canControl, saved, onSave, onNewChat }: {
-  projects: Project[]
-  canControl: boolean
-  saved: number
-  onSave: (text: string, photos: Picked[]) => void
-  onNewChat: () => void
-}) {
-  const picks = useChatPicks(projects)
-  const chat = useChatChoice()
-  const [root, setRoot] = useState(readDockProject)
-  const project = root ? projects.find((p) => p.root === root) : undefined
-  const [text, setText] = useState('')
-  const { photos, add, remove, take } = usePhotos()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (saved) setText('') }, [saved])
-  // The field grows with what is typed, to five lines.
-  useEffect(() => {
-    const el = field.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`
-  }, [text])
-
-  const empty = !text.trim() && photos.length === 0
-  const start = async () => {
-    if (empty && project) { onNewChat(); return }
-    setBusy(true)
-    setError('')
-    try {
-      if (project) {
-        const sub = chat.choice.agent === picks.agent ? picks.sub : ''
-        await startChat(project, chat.choice.agent, sub, text, photos, chat.choice.model)
-      } else {
-        const id = await startNewChat(chat.choice, messageWith(text, await pastedPaths(photos)))
-        navigate({ name: 'chat', id })
-      }
-      setText('')
-      take().forEach((p) => { if (p.url) URL.revokeObjectURL(p.url) })
-    } catch (e) {
-      setError(errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const pickProject = (v: string) => { setRoot(v); keepDockProject(v) }
-
-  return (
-    <div className="rounded-[12px] border border-border bg-panel p-3">
-      {!canControl ? (
-        <p className="pb-1 text-[14px] leading-[1.4] text-fg-muted">
-          This phone can read Caprock. To start chats and save from it, open the Caprock app on your computer: <span className="text-fg">Settings → Use on your phone</span>, then press <span className="text-fg">Allow control</span> next to this phone.
-        </p>
-      ) : (
-        <>
-          <div className="mb-2 flex items-center gap-2 overflow-hidden">
-            <ModelChip chat={chat} />
-            <ChipSelect
-              label="Project"
-              value={project?.root ?? ''}
-              onChange={pickProject}
-              options={[{ value: '', label: 'No project' }, ...projects.map((p) => ({ value: p.root, label: p.name }))]}
-              empty="No project"
-            />
-          </div>
-          <PhotoRow photos={photos} onRemove={remove} />
-          <div className="flex items-end gap-2">
-            <AttachPicker onFiles={add} testId="dock-picker" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border-strong bg-bg text-fg-muted">
-              <PaperclipIcon size={20} />
-            </AttachPicker>
-            <textarea
-              ref={field}
-              rows={1}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={project ? `Ask in ${project.name}, or jot something down…` : 'Ask anything, or jot something down…'}
-              aria-label="Message or note"
-              className="min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-border-strong bg-bg px-3.5 py-2.5 text-[16px] leading-[1.35] text-fg outline-none placeholder:text-fg-faint focus:border-accent"
-            />
-          </div>
-          {error && <p role="alert" className="mt-1.5 text-[13px] text-danger">{error}</p>}
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => onSave(text, take())} className="min-h-12 rounded-[12px] border border-border-strong bg-bg text-[16px] font-medium text-fg disabled:opacity-60">
-              Save
-            </button>
-            <button type="button" disabled={busy} onClick={() => void start()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[12px] bg-accent text-[16px] font-semibold text-bg disabled:opacity-60">
-              <ChatIcon size={18} /> {busy ? 'Starting…' : empty && !project ? 'New chat' : 'Start chat'}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
   )
 }
 

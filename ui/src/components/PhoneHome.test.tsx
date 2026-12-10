@@ -1,12 +1,11 @@
 /**
- * The phone home: Continue and Saved from the daemon, a chat started from the
- * docked field in the chosen project with the words as its first message, and
- * Save landing in the Inbox.
+ * The phone home: Continue and Saved from the daemon, the running chats with
+ * the way to the earlier ones, New chat to its own screen (screens/NewChat),
+ * and New session starting one in a project.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ATTACH_ACCEPT } from '@/lib/attach'
-import { ApiError, api, type CatalogEntry, type InboxItem, type LimitsAnswer, type SessionSummary } from '@/lib/api'
+import { api, type CatalogEntry, type InboxItem, type LimitsAnswer, type SessionSummary } from '@/lib/api'
 import { FOLDS_KEY } from '@/lib/phonehome'
 import { projectsApi, type Project } from '@/lib/projects'
 import { PhoneHome } from './PhoneHome'
@@ -58,28 +57,29 @@ const openChats = () => fireEvent.click(screen.getByRole('button', { name: /^Cha
 
 describe('PhoneHome', () => {
   // Owner, 2026-10-19 (translated): the phone Home as it was in 0.134.0, no
-  // projects list, and no chat field at the bottom until voice works in any language.
-  it('keeps projects off the phone home and the chat field folded inside Chats', async () => {
+  // projects list; owner, 2026-12-10: no chat field on it at all, New chat
+  // opens a screen of its own.
+  it('keeps projects and any chat field off the phone home', async () => {
     stubs()
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
     expect(screen.queryByRole('region', { name: 'Projects' })).toBeNull()
     const toggle = screen.getByRole('button', { name: /^Chats/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByLabelText('Message or note')).toBeNull()
     openChats()
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByLabelText('Message or note').closest('section')?.getAttribute('aria-label')).toBe('Chats')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(screen.getByRole('link', { name: 'New chat' }).getAttribute('href')).toBe('#/chats/new')
   })
 
-  it('New chat unfolds Chats and focuses the field', async () => {
+  it('New session opens Start in a project', async () => {
     stubs()
+    const spawn = vi.spyOn(api, 'spawn')
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    expect(screen.getByRole('button', { name: /^Chats/ }).getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    expect(screen.getByRole('button', { name: /^Chats/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(document.activeElement).toBe(screen.getByLabelText('Message or note'))
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    expect(await screen.findByRole('dialog', { name: 'Start in a project' })).toBeTruthy()
+    expect(spawn).not.toHaveBeenCalled()
   })
 
   it('preserves a session route when the kept home mounts after a tablet becomes narrow', async () => {
@@ -101,61 +101,20 @@ describe('PhoneHome', () => {
     expect(screen.getByText('Full dashboard').closest('a')?.getAttribute('href')).toBe('#/home')
   })
 
-  it('starts a chat in the chosen project with the typed words as its first message', async () => {
+  it('starts a session in the project picked under New session, with the typed words as its first message', async () => {
     stubs()
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new1', cwd: '/home/me/beta' })
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    openChats()
-    // No project, then the two projects.
-    await waitFor(() => expect((screen.getByLabelText('Project') as HTMLSelectElement).options.length).toBe(3))
-    fireEvent.change(screen.getByLabelText('Project'), { target: { value: '/home/me/beta' } })
-    fireEvent.change(screen.getByLabelText('Message or note'), { target: { value: 'fix the flaky test' } })
-    fireEvent.click(screen.getByText('Start chat'))
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(await within(sheet).findByRole('button', { name: /beta/ }))
+    fireEvent.change(within(sheet).getByLabelText('First message'), { target: { value: 'fix the flaky test' } })
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Start chat in beta' }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
     expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/beta', prompt: 'fix the flaky test' })
     expect(spawn.mock.calls[0]![0]).not.toHaveProperty('chat')
     await waitFor(() => expect(location.hash).toBe('#/session/new1?tab=chat'))
-  })
-
-  // ADR-071: one tap, a plain chat — no project, the model used last.
-  it('starts a plain chat at once on an empty field, and opens it as a chat', async () => {
-    stubs()
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-5' }))
-    const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'c1', cwd: '/data/chats/2026-10-16-101010' })
-    render(<PhoneHome />)
-    await screen.findByText('work in alpha')
-    openChats()
-    fireEvent.click(screen.getAllByText('New chat').at(-1)!)
-    await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(spawn.mock.calls[0]![0]).toEqual({ chat: true, model: 'claude-sonnet-5-5' })
-    await waitFor(() => expect(location.hash).toBe('#/chats/c1'))
-  })
-
-  it('starts a plain chat on the typed words when no project is picked', async () => {
-    stubs()
-    const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'c2', cwd: '/data/chats/2026-10-16-101011' })
-    render(<PhoneHome />)
-    await screen.findByText('work in alpha')
-    openChats()
-    fireEvent.change(screen.getByLabelText('Message or note'), { target: { value: 'what is a monad' } })
-    fireEvent.click(screen.getByText('Start chat'))
-    await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ chat: true, prompt: 'what is a monad' })
-    expect(spawn.mock.calls[0]![0]).not.toHaveProperty('cwd')
-  })
-
-  it('opens Start in a project on an empty field when a project is picked', async () => {
-    stubs()
-    const spawn = vi.spyOn(api, 'spawn')
-    render(<PhoneHome />)
-    await screen.findByText('work in alpha')
-    openChats()
-    await waitFor(() => expect((screen.getByLabelText('Project') as HTMLSelectElement).options.length).toBe(3))
-    fireEvent.change(screen.getByLabelText('Project'), { target: { value: '/home/me/alpha' } })
-    fireEvent.click(screen.getByText('Start chat'))
-    expect(await screen.findByRole('dialog', { name: 'Start in a project' })).toBeTruthy()
-    expect(spawn).not.toHaveBeenCalled()
   })
 
   // Owner, 2026-11-18: where New agent offers Add subscription, the phone
@@ -167,10 +126,7 @@ describe('PhoneHome', () => {
       vi.mocked(api.subscriptions).mockResolvedValue({ agents: [{ agent: 'claude', label: 'Claude Code', installed: true, subscriptions: list }] } as unknown as Awaited<ReturnType<typeof api.subscriptions>>)
       const view = render(<PhoneHome />)
       await screen.findByText('work in alpha')
-      openChats()
-      await waitFor(() => expect((screen.getByLabelText('Project') as HTMLSelectElement).options.length).toBe(3))
-      fireEvent.change(screen.getByLabelText('Project'), { target: { value: '/home/me/alpha' } })
-      fireEvent.click(screen.getByText('Start chat'))
+      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
       const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
       const hint = await within(sheet).findByText(ADD_SUBSCRIPTION_HINT)
       expect(hint.tagName).toBe('P')
@@ -183,7 +139,7 @@ describe('PhoneHome', () => {
     }
   })
 
-  it('lists the newest chats apart from the work, with the way to all of them', async () => {
+  it('lists the running chats apart from the work, with the way to all of them', async () => {
     chats = [session('c1', 'chat · Oct 16, 10:10', 'idle', { chat: true, name: 'Monads, explained' })]
     stubs()
     vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [session('s1', 'alpha', 'working'), { ...chats[0]!, description: 'chat words' }], total: 2 })
@@ -192,78 +148,53 @@ describe('PhoneHome', () => {
     await screen.findByText('Chats · 1')
     openChats()
     expect(section.textContent).toContain('Monads, explained')
-    expect(screen.getByText('All chats · 1').closest('a')?.getAttribute('href')).toBe('#/chats')
     expect(screen.getByText('Monads, explained').closest('a')?.getAttribute('href')).toBe('#/chats/c1')
+    expect(section.querySelector('[data-earlier-chats]')?.getAttribute('href')).toBe('#/chats')
     // Continue is the work: the chat is not in it.
     expect(screen.getByText('work in alpha')).toBeTruthy()
     expect(screen.queryByText('chat words')).toBeNull()
   })
 
-  it('saves what was typed to the Inbox through the Save sheet', async () => {
+  // Owner, 2026-12-10 (translated): "from the home screen I want to see only
+  // the active chats; the ended ones open by some tap".
+  it('lists only the running chats, newest first, and counts the ended ones under Earlier', async () => {
+    chats = [
+      session('c1', 'chat', 'idle', { chat: true, name: 'Running one' }),
+      session('c2', 'chat', 'idle', { chat: true, name: 'Ended one', status: 'ended' }),
+      session('c3', 'chat', 'working', { chat: true, name: 'Running two' }),
+      session('c4', 'chat', 'idle', { chat: true, name: 'Ended two', status: 'ended' }),
+    ]
     stubs()
-    const add = vi.spyOn(api, 'addInbox').mockResolvedValue({ item: { id: 9, text: 'remember this', files: [], created_at: NOW } })
     render(<PhoneHome />)
-    await screen.findByText('work in alpha')
+    await screen.findByText('Chats · 4')
     openChats()
-    fireEvent.change(screen.getByLabelText('Message or note'), { target: { value: 'remember this' } })
-    fireEvent.click(screen.getByText('Save'))
-    const sheet = await screen.findByRole('dialog', { name: 'Save' })
-    expect((screen.getByLabelText('What to save') as HTMLTextAreaElement).value).toBe('remember this')
-    fireEvent.click(sheet.querySelector('button.bg-accent')!)
-    await waitFor(() => expect(add).toHaveBeenCalledWith({ text: 'remember this', project_id: 0, files: [] }))
+    const section = screen.getByRole('region', { name: 'Chats' })
+    expect([...section.querySelectorAll('li')].map((li) => li.textContent?.includes('Running one') ? 'c1' : li.textContent?.includes('Running two') ? 'c3' : '?')).toEqual(['c1', 'c3'])
+    expect(section.textContent).not.toContain('Ended one')
+    const earlier = section.querySelector('[data-earlier-chats]')!
+    expect(earlier.textContent).toBe('Earlier · 2')
+    expect(earlier.getAttribute('href')).toBe('#/chats')
   })
 
-  // Owner, 2026-10-23: a Markdown file from the phone into a session.
-  it('attaches any file the daemon keeps: the picker offers documents, a file shows by name, and its path starts the chat', async () => {
+  it('says No active chats when every chat has ended, with Earlier below', async () => {
+    chats = [session('c2', 'chat', 'idle', { chat: true, name: 'Ended one', status: 'ended' })]
     stubs()
-    const paste = vi.spyOn(api, 'paste').mockResolvedValue({ path: '/data/paste/1/notes.md' })
-    const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'c3', cwd: '/data/chats/x' })
     render(<PhoneHome />)
-    await screen.findByText('work in alpha')
+    await screen.findByText('Chats · 1')
     openChats()
-    const picker = screen.getByTestId('dock-picker') as HTMLInputElement
-    expect(picker.accept).toBe(ATTACH_ACCEPT)
-    expect(screen.getByRole('button', { name: 'Attach a photo or file' })).toBeTruthy()
-    fireEvent.change(picker, { target: { files: [new File(['# plan'], 'notes.md')] } })
-    const chip = await screen.findByText('notes.md')
-    expect(chip.closest('[data-file-chip]')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'Remove notes.md' })).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Message or note'), { target: { value: 'read this' } })
-    fireEvent.click(screen.getByText('Start chat'))
-    await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(paste.mock.calls[0]![0]).toMatchObject({ name: 'notes.md' })
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ chat: true, prompt: 'read this\n\n"/data/paste/1/notes.md"' })
+    const section = screen.getByRole('region', { name: 'Chats' })
+    expect(section.querySelector('[data-no-active-chats]')?.textContent).toBe('No active chats')
+    expect(section.querySelector('[data-earlier-chats]')?.textContent).toBe('Earlier · 1')
   })
 
-  it('a file the daemon refuses says which and why, and nothing starts', async () => {
+  it('leaves the count off Earlier when not every chat was read', async () => {
+    chats = [session('c1', 'chat', 'idle', { chat: true, name: 'Running one' })]
     stubs()
-    vi.spyOn(api, 'paste').mockRejectedValue(new ApiError(415, 'Unsupported Media Type', { error: 'unsupported file type: .heic2', detail: 'accepted: images (png)' }))
-    const spawn = vi.spyOn(api, 'spawn')
+    vi.mocked(api.chats).mockResolvedValue({ items: chats, total: 40, chats: 40, archived: 0 })
     render(<PhoneHome />)
-    await screen.findByText('work in alpha')
+    await screen.findByText('Chats · 40')
     openChats()
-    fireEvent.change(screen.getByTestId('dock-picker'), { target: { files: [new File(['x'], 'scan.heic2')] } })
-    await screen.findByText('scan.heic2')
-    fireEvent.click(screen.getByText('Start chat'))
-    expect((await screen.findByRole('alert')).textContent).toBe("scan.heic2 can't be attached: .heic2 isn't a supported type. Photos, PDFs, text, Markdown, office, data and source files can.")
-    expect(spawn).not.toHaveBeenCalled()
-  })
-
-  it('saves a file to the Inbox with its name, as it does a photo', async () => {
-    stubs()
-    const add = vi.spyOn(api, 'addInbox').mockResolvedValue({ item: { id: 10, text: '', files: ['/x/notes.md'], created_at: NOW } })
-    render(<PhoneHome />)
-    await screen.findByText('work in alpha')
-    openChats()
-    fireEvent.change(screen.getByTestId('dock-picker'), { target: { files: [new File(['# plan'], 'notes.md')] } })
-    await screen.findByText('notes.md')
-    fireEvent.click(screen.getByText('Save'))
-    const sheet = await screen.findByRole('dialog', { name: 'Save' })
-    expect((screen.getByTestId('save-picker') as HTMLInputElement).accept).toBe(ATTACH_ACCEPT)
-    expect(sheet.textContent).toContain('notes.md')
-    fireEvent.click(sheet.querySelector('button.bg-accent')!)
-    await waitFor(() => expect(add).toHaveBeenCalled())
-    expect(add.mock.calls[0]![0].files).toEqual([{ name: 'notes.md', type: '', data: btoa('# plan') }])
+    expect(document.querySelector('[data-earlier-chats]')?.textContent).toBe('Earlier')
   })
 
   // Owner, 2026-10-23: the way to the full dashboard was a faint line.
@@ -349,13 +280,16 @@ describe('PhoneHome folds, limits and rows', () => {
     expect(header('Saved').getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('New chat is the filled pill in the Chats row', async () => {
+  it('New chat is the filled pill in the Chats row, New session the outlined one beside it', async () => {
     stubs()
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    const pill = screen.getByRole('button', { name: 'New chat' })
+    const pill = screen.getByRole('link', { name: 'New chat' })
     expect(pill.className).toContain('bg-accent')
     expect(pill.closest('section')?.getAttribute('aria-label')).toBe('Chats')
+    const session = screen.getByRole('button', { name: 'New session' })
+    expect(session.className).toContain('border-border-strong')
+    expect(pill.nextElementSibling).toBe(session)
   })
 
   it('draws the Limits line: 5-hour with its reset, the week, amber from 80%, red from 95%, a tap to Cost limits', async () => {

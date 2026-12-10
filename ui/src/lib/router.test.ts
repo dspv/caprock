@@ -98,6 +98,11 @@ describe('chats (ADR-071)', () => {
     expect(href({ name: 'chat', id: 'c1' })).toBe('#/chats/c1')
     expect(parseHash('#/chats?archived=0')).toEqual({ name: 'chats' })
   })
+
+  it('opens a new chat before it starts at #/chats/new', () => {
+    expect(href({ name: 'newChat' })).toBe('#/chats/new')
+    expect(parseHash('#/chats/new')).toEqual({ name: 'newChat' })
+  })
 })
 
 describe('another computer (ADR-067)', () => {

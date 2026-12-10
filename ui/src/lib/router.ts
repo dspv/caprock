@@ -1,5 +1,5 @@
 // Hash router — zero dependencies, good enough for five screens.
-// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/week · #/tasks · #/queue · #/start · #/settings[/phone|/telegram|/computers|/voice] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
+// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/week · #/tasks · #/queue · #/start · #/settings[/phone|/telegram|/computers|/voice] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
 import { useEffect, useState } from 'react'
 
 export type Route =
@@ -42,6 +42,9 @@ export type Route =
   // one chat — a conversation, never a terminal.
   | { name: 'chats'; archived?: boolean }
   | { name: 'chat'; id: string }
+  // A new chat before it starts (#/chats/new): the model chip, an empty
+  // conversation and the chat's composer; the first message starts it.
+  | { name: 'newChat' }
   // Talks (ADR-110, .ai/27-talks.md): the people linked for them and every
   // Talk; `with` opens a new Talk with one person, its goal field focused.
   // One Talk is a conversation in the chat's frame (screens/Talks).
@@ -124,6 +127,7 @@ export function parseHash(hash: string): Route {
     case 'jarvis':
       return { name: 'jarvis' }
     case 'chats':
+      if (parts[1] === 'new') return { name: 'newChat' }
       if (parts[1]) return { name: 'chat', id: decodeURIComponent(parts[1]) }
       return params.get('archived') === '1' ? { name: 'chats', archived: true } : { name: 'chats' }
     case 'talks':
@@ -180,6 +184,7 @@ export function href(r: Route): string {
     case 'jarvis': return '#/jarvis'
     case 'chats': return r.archived ? '#/chats?archived=1' : '#/chats'
     case 'chat': return `#/chats/${encodeURIComponent(r.id)}`
+    case 'newChat': return '#/chats/new'
     case 'talks': return r.with ? `#/talks?with=${encodeURIComponent(r.with)}` : '#/talks'
     case 'talk': return `#/talks/${encodeURIComponent(r.id)}`
     case 'module': return r.to && isModuleHref(r.to) ? `#/x/${r.id}?to=${encodeURIComponent(r.to)}` : `#/x/${r.id}`
