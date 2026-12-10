@@ -291,8 +291,8 @@ export interface BrowserKeyLike {
  *
  * Phone mode (lib/phonemode.ts) is ⌥⌘R on macOS, Safari's own key for its
  * Responsive Design Mode, so a front-end hand already knows it (Chrome's
- * ⇧⌘M is Mail here). Off macOS it is Ctrl+Alt+Shift+D, D for device:
- * Ctrl+Alt+Shift+R is GNOME's screencast, and Ctrl+Shift+M is Mail. Matched
+ * ⇧⌘M was Mail's when this was chosen). Off macOS it is Ctrl+Alt+Shift+D,
+ * D for device: Ctrl+Alt+Shift+R is GNOME's screencast. Matched
  * by the key's code, since Option turns R into ®. A browser tab's key only,
  * never an app chord, so a terminal never loses it (appkeys PHONE_MODE_KEY).
  *

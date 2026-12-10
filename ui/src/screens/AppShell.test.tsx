@@ -53,11 +53,6 @@ vi.mock('@/screens/Status', async () => {
   }
 })
 
-// Mail's own test renders it (screens/mail); here only where it opens.
-vi.mock('@/screens/mail/MailScreen', () => ({
-  MailScreen: ({ fill }: { fill?: boolean }) => <div data-testid="mail-screen" data-fill={String(!!fill)} />,
-}))
-
 function sess(p: Partial<SessionSummary>): SessionSummary {
   return {
     session_id: 's', cwd: '/w/app', repo_root: '/w/app', project: 'app', model: 'claude-opus-5', started_at: 0, last_event_at: 1, status: 'active',
@@ -514,52 +509,20 @@ describe('the app workspace', () => {
     expect(screen.queryByRole('tab', { name: /Dashboard/ })).not.toBeInTheDocument()
   })
 
-  // Owner, 2026-10-14 (translated): "a button ... in the left bottom ... opens
-  // another system tab with its own key combo, and Mail is there. It's not
-  // there until you click it."
-  it('opens Mail in a tab of its own from the sidebar and ⇧⌘M, beside the Dashboard tab, and closes it', async () => {
+  // Owner, 2026-12-10: Mail is an app of its own (ADR-057). Caprock's window
+  // has no Mail tab, sidebar row or ⇧⌘M; a #/mail link (the morning
+  // summary's Open mail, an old bookmark) opens Mail outside and goes back.
+  it('has no Mail tab, row or ⇧⌘M, and opens a #/mail link in a window of its own', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ focus: () => {} } as unknown as Window)
     await renderApp()
-    expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Mail/ }))
-    const mail = await screen.findByRole('tab', { name: 'Mail' })
-    expect(mail).toHaveAttribute('aria-selected', 'true')
-    expect(location.hash).toBe('#/mail')
-    expect(await screen.findByTestId('mail-screen')).toHaveAttribute('data-fill', 'true')
-    // Not the Dashboard tab's: that one is not opened by Mail.
-    expect(screen.queryByRole('tab', { name: /Dashboard/ })).not.toBeInTheDocument()
-    // ⌘0 to the dashboard: the Mail tab stays, behind.
-    await cmd('0')
-    expect(await screen.findByRole('tab', { name: /Dashboard/ })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Mail' })).toHaveAttribute('aria-selected', 'false')
-    // ⇧⌘M brings it back to the front, once.
+    expect(screen.queryByRole('button', { name: /^Mail/ })).not.toBeInTheDocument()
     await cmd('m', { shiftKey: true })
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Mail' })).toHaveAttribute('aria-selected', 'true'))
-    expect(screen.getAllByRole('tab', { name: 'Mail' })).toHaveLength(1)
-    fireEvent.click(within(screen.getByRole('tab', { name: 'Mail' })).getByRole('button', { name: 'Close tab Mail' }))
+    expect(location.hash).toBe('#/app')
+    expect(open).not.toHaveBeenCalled()
+    act(() => { location.hash = '#/mail' })
+    await waitFor(() => expect(open).toHaveBeenLastCalledWith(`${location.origin}/?mail=1`, 'caprock-mail', expect.any(String)))
     await waitFor(() => expect(location.hash).toBe('#/app'))
     expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: /Dashboard/ })).toBeInTheDocument()
-  })
-
-  // Owner, 2026-10-15 (translated): "Mail still launches in a crappy way; it
-  // should be native — either call the installed app, or show a big banner
-  // to go there."
-  it('puts a banner over the browser’s Mail tab that opens Mail alone in a window, as ⇧⌘M there does', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: /^Mail/ }))
-    const banner = await waitFor(() => {
-      const b = document.querySelector<HTMLElement>('[data-banner="mail-window"]')
-      expect(b).toBeTruthy()
-      return b!
-    })
-    expect(banner.textContent).toContain('Mail works best in its own window')
-    expect(banner.textContent).toContain('⇧⌘M')
-    fireEvent.click(within(banner).getByRole('button', { name: /Open in its own window/ }))
-    expect(open).toHaveBeenLastCalledWith(`${location.origin}/?mail=1`, 'caprock-mail', expect.any(String))
-    await cmd('m', { shiftKey: true })
-    expect(open).toHaveBeenCalledTimes(2)
-    expect(screen.getAllByRole('tab', { name: 'Mail' })).toHaveLength(1)
   })
 
   describe('in the desktop app', () => {
@@ -581,38 +544,33 @@ describe('the app workspace', () => {
     })
     afterEach(() => { delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ })
 
-    it('opens the installed Caprock Mail and no tab', async () => {
+    it('opens the installed Caprock Mail from a #/mail link, no tab, and goes back', async () => {
       answers = { open_mail_app: true, open_mail_window: true }
       await renderApp()
-      fireEvent.click(screen.getByRole('button', { name: /^Mail/ }))
-      await waitFor(() => expect(calls).toEqual(['open_mail_app']))
-      await cmd('m', { shiftKey: true })
-      await waitFor(() => expect(calls).toEqual(['open_mail_app', 'open_mail_app']))
-      expect(location.hash).toBe('#/app')
-      expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
-      expect(document.querySelector('[data-banner="mail-window"]')).toBeNull()
-    })
-
-    it('opens its own Mail window when the preview is not installed, and goes back from #/mail', async () => {
-      answers = { open_mail_app: false, open_mail_window: true }
-      await renderApp()
-      fireEvent.click(screen.getByRole('button', { name: /^Mail/ }))
-      await waitFor(() => expect(calls).toEqual(['open_mail_app', 'open_mail_window']))
-      expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
-      // A link to #/mail (the dashboard's Mail) does the same and returns.
+      expect(screen.queryByRole('button', { name: /^Mail/ })).not.toBeInTheDocument()
       act(() => { location.hash = '#/mail' })
-      await waitFor(() => expect(calls).toHaveLength(4))
+      await waitFor(() => expect(calls).toEqual(['open_mail_app']))
       await waitFor(() => expect(location.hash).toBe('#/app'))
       expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
     })
 
-    it('falls back to the Mail tab in a shell without the commands', async () => {
-      answers = { open_mail_app: new Error('unknown command'), open_mail_window: new Error('unknown command') }
+    it('opens its own Mail window when the preview is not installed', async () => {
+      answers = { open_mail_app: false, open_mail_window: true }
       await renderApp()
-      fireEvent.click(screen.getByRole('button', { name: /^Mail/ }))
-      expect(await screen.findByRole('tab', { name: 'Mail' })).toHaveAttribute('aria-selected', 'true')
-      expect(location.hash).toBe('#/mail')
-      expect(document.querySelector('[data-banner="mail-window"]')).toBeNull()
+      act(() => { location.hash = '#/mail' })
+      await waitFor(() => expect(calls).toEqual(['open_mail_app', 'open_mail_window']))
+      await waitFor(() => expect(location.hash).toBe('#/app'))
+      expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
+    })
+
+    it('opens Mail alone outside the app in a shell without the commands, never a tab', async () => {
+      answers = { open_mail_app: new Error('unknown command'), open_mail_window: new Error('unknown command') }
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      await renderApp()
+      act(() => { location.hash = '#/mail' })
+      await waitFor(() => expect(open).toHaveBeenCalledWith(`${location.origin}/?mail=1`, '_blank', 'noopener'))
+      await waitFor(() => expect(location.hash).toBe('#/app'))
+      expect(screen.queryByRole('tab', { name: 'Mail' })).not.toBeInTheDocument()
     })
   })
 

@@ -23,9 +23,10 @@ import { validEnded, type EndedAgent } from './endedAgent'
  * into — one started in another terminal, or one that ended — shown as its
  * conversation, read-only (`observe`, components/ObservePane.tsx; rule 7).
  * A file's `sessionId` is its key (lib/files.ts fileKey), so each opens once,
- * as a session does. The Pipeline was a pane too (`prs`) until 2026-10-15; it
- * is a pinned system tab of its own now (`Workspace.pipeline`), and a stored
- * one is read as that tab (parseWorkspace, pipelineInStore).
+ * as a session does. The Pipeline was a pane too (`prs`) until 2026-10-15,
+ * then a pinned system tab of its own; since 2026-12-10 it is a Dashboard
+ * page, pinned as a tab only on the user's word (`Workspace.pipelinePinned`).
+ * A stored pane, or a Pipeline tab pinned the old way, is dropped.
  *
  * A browser tab (`page`, the in-app browser, ADR-075; lib/browsertab.ts,
  * components/BrowserView.tsx) is a tab of its own too, keyed `page:…`. It is
@@ -131,16 +132,13 @@ export interface Workspace {
    */
   dashboard?: boolean
   /**
-   * The Mail tab is in the strip, pinned after the Dashboard tab: there from
-   * the first time Mail is opened until it is closed. Absent reads as false.
-   */
-  mail?: boolean
-  /**
    * The Pipeline tab is in the strip, pinned right after the Dashboard tab:
-   * there from the first time the Pipeline is opened until it is closed.
-   * Absent reads as false.
+   * only after *Pin as tab* on the Pipeline page, until it is closed.
+   * Without it #/pipeline is a page of the Dashboard tab (owner, 2026-12-10).
+   * A new name, so `pipeline: true` stored by the old automatic tab is not
+   * read back as a choice. Absent reads as false.
    */
-  pipeline?: boolean
+  pipelinePinned?: boolean
 }
 
 export type WorkspaceAction =
@@ -175,8 +173,6 @@ export type WorkspaceAction =
   | { type: 'project'; projectId: string; view?: boolean }
   /** Puts the pinned Dashboard tab in the strip, or takes it out. */
   | { type: 'dashboard'; open: boolean }
-  /** Puts the pinned Mail tab in the strip, or takes it out. */
-  | { type: 'mail'; open: boolean }
   /** Puts the pinned Pipeline tab in the strip, or takes it out. */
   | { type: 'pipeline'; open: boolean }
   | { type: 'retitle'; sessionId: string; title: string }
@@ -266,7 +262,7 @@ export function numberedTabs(tabs: readonly Tab[]): Tab[] {
 }
 
 /** A pinned tab of the app's own, drawn at the strip's start in this order (components/TerminalTabs). */
-export type PinnedTab = 'dashboard' | 'pipeline' | 'mail'
+export type PinnedTab = 'dashboard' | 'pipeline'
 
 /** A place in the strip: a pinned tab, or a workspace tab by its id. */
 export type StripStop = { pinned: PinnedTab } | { tab: string }
@@ -277,7 +273,7 @@ export type StripStop = { pinned: PinnedTab } | { tab: string }
  * other computers' sessions and pages alike, whatever their project.
  */
 export function stripStops(tabs: readonly Tab[], pinned: Readonly<Record<PinnedTab, boolean>>): StripStop[] {
-  const order: PinnedTab[] = ['dashboard', 'pipeline', 'mail']
+  const order: PinnedTab[] = ['dashboard', 'pipeline']
   return [...order.filter((p) => pinned[p]).map((p) => ({ pinned: p })), ...tabs.map((t) => ({ tab: t.id }))]
 }
 
@@ -516,18 +512,11 @@ function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
       delete rest.dashboard
       return rest
     }
-    case 'mail': {
-      if (!!ws.mail === a.open) return ws
-      if (a.open) return { ...ws, mail: true }
-      const rest = { ...ws }
-      delete rest.mail
-      return rest
-    }
     case 'pipeline': {
-      if (!!ws.pipeline === a.open) return ws
-      if (a.open) return { ...ws, pipeline: true }
+      if (!!ws.pipelinePinned === a.open) return ws
+      if (a.open) return { ...ws, pipelinePinned: true }
       const rest = { ...ws }
-      delete rest.pipeline
+      delete rest.pipelinePinned
       return rest
     }
     case 'retitle': {
@@ -694,31 +683,6 @@ export function pageAddress(url: string): boolean {
   }
 }
 
-/** A stored Pipeline tab (before 2026-10-15): the agent session it was opened from. */
-function storedPipeline(t: unknown): string | undefined {
-  const root = (t as { root?: { type?: string; target?: { kind?: string; of?: unknown } } } | null)?.root
-  if (root?.type !== 'pane' || root.target?.kind !== 'prs') return undefined
-  return typeof root.target.of === 'string' ? root.target.of : ''
-}
-
-/**
- * Where the Pipeline tab opens when the stored workspace had a Pipeline pane
- * tab (before 2026-10-15): the Pipeline, for the agent the last one was
- * opened from. Undefined when it had none.
- */
-export function pipelineInStore(raw: string | null): string | undefined {
-  if (!raw) return undefined
-  try {
-    const v = JSON.parse(raw) as { tabs?: unknown[] }
-    const ofs = (Array.isArray(v.tabs) ? v.tabs : []).map(storedPipeline).filter((x): x is string => x !== undefined)
-    if (ofs.length === 0) return undefined
-    const of = ofs[ofs.length - 1]
-    return of ? `#/pipeline?of=${encodeURIComponent(of)}` : '#/pipeline'
-  } catch {
-    return undefined
-  }
-}
-
 function isPane(v: unknown): v is PaneNode {
   const n = v as PaneNode
   if (!n || typeof n.id !== 'string') return false
@@ -757,9 +721,6 @@ export function parseWorkspace(raw: string | null): Workspace {
       // unless it is a phone preview beside its terminal.
       .filter((t) => t.root.type === 'pane' || leaves(t.root).every((l) => l.target.kind !== 'page' || l.target.preview === true))
       .sort((a, b) => Number(isPageTab(a)) - Number(isPageTab(b)))
-    // A Pipeline pane tab (before 2026-10-15) is not restored as a pane: the
-    // pinned Pipeline tab takes its place.
-    const hadPipeline = v.tabs.some((t) => storedPipeline(t) !== undefined)
     const ids = new Set(tabs.map((t) => t.id))
     const activeByProject: Record<string, string> = {}
     for (const [p, id] of Object.entries(v.activeByProject ?? {})) {
@@ -770,8 +731,12 @@ export function parseWorkspace(raw: string | null): Workspace {
     // order they were opened; only `dashboard` is new, and absent means shut.
     const ws: Workspace = { version: 1, tabs, activeByProject, activeProject: typeof v.activeProject === 'string' ? v.activeProject : '' }
     if (v.dashboard === true) ws.dashboard = true
-    if (v.mail === true) ws.mail = true
-    if (v.pipeline === true || hadPipeline) ws.pipeline = true
+    // A Mail tab (`mail: true`, before 2026-12-10) is not restored: Mail is
+    // an app of its own now (ADR-057), opened from Settings.
+    // `pipeline: true` (the tab every visit pinned, 2026-10-15 to 2026-12-10)
+    // and a Pipeline pane (before that) are dropped: the page is the
+    // Dashboard's now. Only a pin the user asked for comes back.
+    if (v.pipelinePinned === true) ws.pipelinePinned = true
     // Absent before 2026-12-07: no history, and closing falls back to the neighbour.
     if (Array.isArray(v.recent)) {
       const recent = [...new Set(v.recent.filter((id): id is string => typeof id === 'string' && ids.has(id)))].slice(0, RECENT_TABS)

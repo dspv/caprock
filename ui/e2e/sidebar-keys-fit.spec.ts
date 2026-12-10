@@ -3,9 +3,10 @@
  * translated: "on Windows, above the bottom menu panel there are no keyboard
  * shortcuts — and remember they must fit correctly there"). The page is told
  * its OS the way the app decides it (`navigator.platform`, lib/appmode
- * isMacPlatform). On a Mac the six chips are ⇧⌘F ⇧⌘M ⌘D ⌘, ⌘P ⌥⌘P; off macOS
- * the shared Ctrl+Shift is written once above the row and each chip holds
- * what is left (Alt+F, M, D, ",", P, Alt+P). At 240, 260 (the app's) and
+ * isMacPlatform). On a Mac the five chips are ⇧⌘F ⌘D ⌘, ⌘P ⌥⌘P (Mail's ⇧⌘M
+ * left with Mail on 2026-12-10); off macOS the shared Ctrl+Shift is written
+ * once above the row and each chip holds what is left (Alt+F, D, ",", P,
+ * Alt+P). At 240, 260 (the app's) and
  * 320px every chip drawn is inside its column and the sidebar, no two
  * overlap, and nothing scrolls sideways: none of this shows in jsdom.
  *
@@ -25,12 +26,12 @@ import { expect, test } from './fixtures'
 const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROCK_SHOTS_DIR) : ''
 
 const OSES = [
-  { name: 'mac', platform: 'MacIntel', prefix: '', chips: ['⇧⌘F', '⇧⌘M', '⌘D', '⌘,', '⌘P', '⌥⌘P'] },
-  { name: 'windows', platform: 'Win32', prefix: 'Ctrl+Shift +', chips: ['Alt+F', 'M', 'D', ',', 'P', 'Alt+P'] },
-  { name: 'linux', platform: 'Linux x86_64', prefix: 'Ctrl+Shift +', chips: ['Alt+F', 'M', 'D', ',', 'P', 'Alt+P'] },
+  { name: 'mac', platform: 'MacIntel', prefix: '', chips: ['⇧⌘F', '⌘D', '⌘,', '⌘P', '⌥⌘P'] },
+  { name: 'windows', platform: 'Win32', prefix: 'Ctrl+Shift +', chips: ['Alt+F', 'D', ',', 'P', 'Alt+P'] },
+  { name: 'linux', platform: 'Linux x86_64', prefix: 'Ctrl+Shift +', chips: ['Alt+F', 'D', ',', 'P', 'Alt+P'] },
 ] as const
 
-const FULL = ['Ctrl+Alt+Shift+F', 'Ctrl+Shift+M', 'Ctrl+Shift+D', 'Ctrl+Shift+,', 'Ctrl+Shift+P', 'Ctrl+Alt+Shift+P']
+const FULL = ['Ctrl+Alt+Shift+F', 'Ctrl+Shift+D', 'Ctrl+Shift+,', 'Ctrl+Shift+P', 'Ctrl+Alt+Shift+P']
 
 for (const os of OSES) {
   for (const width of [240, 260, 320]) {

@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react'
 import App, { PAIRED_401_TRIES, accessAfter } from './App'
 import { ApiError } from '@/lib/api'
 
+// Mail's own tests render it (screens/mail); here only that #/mail is Mail alone.
+vi.mock('@/screens/mail/MailApp', () => ({ default: () => <div data-testid="mail-app" /> }))
+
 const summary = {
   range: 'today', sessions: 0, active_sessions: 0, turns: 0, tool_calls: 0,
   tokens_in: 0, tokens_out: 0, cache_read: 0, cache_write: 0, cost_usd: 0,
@@ -66,6 +69,19 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByText('caprock')).toBeInTheDocument()
     expect(screen.queryByText('Pair this device')).not.toBeInTheDocument()
+  })
+
+  // Owner, 2026-12-10: Mail is an app of its own (ADR-057). #/mail — the
+  // morning summary's Open mail on the phone, an old bookmark — is Mail alone,
+  // as ?mail=1 is, with none of the dashboard around it.
+  it('shows #/mail as Mail alone, without the dashboard', async () => {
+    stubApi()
+    location.hash = '#/mail'
+    try {
+      render(<App />)
+      expect(await screen.findByTestId('mail-app')).toBeInTheDocument()
+      expect(screen.queryByText('caprock')).not.toBeInTheDocument()
+    } finally { location.hash = '' }
   })
 
   // A paired phone told once "not paired" by a daemon that was restarting, or

@@ -31,10 +31,11 @@ import { BrainCaptureHost } from '@/components/BrainCapture'
 import { ScreenShown } from '@/lib/refresh'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { keptScreen, pageScroller, placeKey, useScrollPlace } from '@/lib/screenPlace'
-import { MailWindowBanner } from '@/screens/mail/MailWindowBanner'
 
-// Mail is its own world (internal/mail); its code loads only when opened.
-const MailScreen = lazy(() => import('@/screens/mail/MailScreen').then((m) => ({ default: m.MailScreen })))
+// Caprock Mail is an app of its own (ADR-057, amended 2026-12-10): `#/mail`
+// here is Mail alone, as `?mail=1` is, with nothing of the dashboard around
+// it. Its code loads only when opened.
+const MailApp = lazy(() => import('@/screens/mail/MailApp'))
 // A private module's screen (ADR-076); only an admin key ever opens it.
 const ModuleScreen = lazy(() => import('@/screens/ModuleScreen').then((m) => ({ default: m.ModuleScreen })))
 // Second Brain's screen draws a graph; its code loads only when opened too.
@@ -105,6 +106,8 @@ export default function App() {
 
   if (access === 'checking') return null
   if (access === 'needs-pairing') return <PairScreen />
+  // The morning summary's *Open mail* lands here on the phone's page.
+  if (route.name === 'mail') return <Suspense fallback={null}><MailApp /></Suspense>
 
   return (
     <>
@@ -144,7 +147,8 @@ export function Dashboard({ route, inApp = false, shown = true, scroller = pageS
       case 'graph': return <OrchestrationScreen />
       case 'notes': return <NotesScreen />
       case 'start': return <NewProjectScreen mode={r.mode} />
-      case 'mail': return <><div className="mb-3"><MailWindowBanner shortcut={false} /></div><Suspense fallback={null}><MailScreen /></Suspense></>
+      // Never drawn in the dashboard: App shows Mail alone, the app opens it outside.
+      case 'mail': return null
       case 'brain': return <Suspense fallback={null}><BrainScreen node={r.node} /></Suspense>
       case 'pipeline': return <PipelineScreen repo={r.repo} of={r.of} pr={r.pr} />
       case 'work': return <WorkScreenHosted />

@@ -342,8 +342,8 @@ One window, three regions:
   themes. The pinned Dashboard tab is not a session and looks it
   (`.app-tab-dash`): an amber grid icon, an amber-tinted fill and a
   three-quarter-accent frame while it is behind, the full accent on every side in
-  front, and a hairline divider after it; the Pipeline and Mail tabs after
-  it stay quiet until brought forward (`.app-tab-sys`), so the Dashboard is
+  front, and a hairline divider after it; the Pipeline tab after
+  it, once pinned, stays quiet until brought forward (`.app-tab-sys`), so the Dashboard is
   the tab the eye finds (owner, 2026-10-28; [04-ui.md](04-ui.md) § The app
   workspace). The + is an amber outline (`.app-primary`, like the sidebar's New
   agent) that opens a menu (`components/NewMenu.tsx`, portalled): *New
@@ -534,10 +534,10 @@ One window, three regions:
   2nd Brain sits on the footer and has its height. The plan windows are the
   inspector's Plan limits rows, one per subscription used in seven days
   (`components/PlanLimitRows.tsx`, `lib/planRows.ts`); spend is on Home and
-  Cost; what waits is on its row, the Jarvis row's count and ⌘J. While the
+  Cost; what waits is on its row and ⌘J. While the
   sidebar is open the status strip still drops its plan windows, and it
   never shows the spend (owner, 2026-10-23). `lib/today.ts` still sums
-  what runs and waits for the sidebar (the Jarvis count, 2nd Brain's orb).
+  what runs and waits for the sidebar (2nd Brain's orb).
 - **Project menu** (owner, same day: "a way to hide or close projects";
   the hover-only eye was not found). The row's ⋯ — on hover or focus — a
   right-click on the row, or
@@ -822,24 +822,24 @@ One window, three regions:
     statuses, so I understand how things travel, what gets released"; a
     page of the dashboard for part of 2026-10-15, then, translated: "I want
     the Pipeline shown in the dashboard too, and as a separate page with
-    its own tab — among the system tabs, next to the dashboard"). In the
-    app `#/pipeline` is the **Pipeline tab**, pinned right after the
-    Dashboard tab and before Mail, folded to its glyph and ⌘P like them
-    (`Workspace.pipeline`, kept across restarts). ⌘P, the sidebar footer's
+    its own tab — among the system tabs, next to the dashboard"; owner,
+    2026-12-10, after a first-time user's review: a page of the Dashboard
+    tab again, a tab only on the user's word). In the app `#/pipeline`
+    renders inside the Dashboard tab, as Cost and Week do; *Pin as tab* in
+    its head makes it the **Pipeline tab**, right after the Dashboard tab,
+    folded to its glyph and ⌘P (`Workspace.pipelinePinned`, kept across
+    restarts; [04-ui.md](04-ui.md) § The Pipeline). ⌘P, the sidebar footer's
     *Pipeline*, the palette's *Open Pipeline* or the cockpit's *Pipeline →*
     (*#N log in Pipeline →* while a PR fails, at that PR) bring it to the front for the agent in
     front's repository, else where it was left (`screens/Pipeline.tsx`,
     `components/PipelineView.tsx`, words in `lib/prstats.ts`, steps in
     `lib/journey.ts`, the repository in `lib/pipeline.ts`); a picker in its
-    head switches repository. The dashboard keeps its nav entry and Home's
-    card; inside the Dashboard tab both lead to the Pipeline tab, so the
-    page is drawn once, and hidden it asks nothing. A Pipeline pane tab
-    stored before (`kind: 'prs'`) comes back as the Pipeline tab at that
-    Pipeline, never as a dead pane (`pipelineInStore`). From it, *Back ⌘P*
-    in its head, ⌘P, the footer's button or its × bring back the tab or
-    screen it was opened from; its × (on hover while it is behind), a
-    middle click or ⌘W in front take it out of the strip until it is
-    opened again. Off macOS the key is Ctrl+Shift+P
+    head switches repository; hidden it asks nothing. A stored Pipeline
+    pane tab (`kind: 'prs'`) or the tab every visit pinned until 2026-12-10
+    (`pipeline: true`) is dropped on restore. From it, *Back ⌘P* in its
+    head, ⌘P or the footer's button bring back the tab or screen it was
+    opened from; pinned, its × (on hover while it is behind), a middle click
+    or ⌘W in front unpin it. Off macOS the key is Ctrl+Shift+P
     (rule 12). ⇧⌘B, its key until 2026-10-15, still works and is no longer
     shown (Ctrl+Alt+Shift+B off macOS, where Ctrl+Shift+B was the deck's
     until 2026-10-20). `#/pipeline?…&pr=N` opens pull request N's detail as the page
@@ -1577,8 +1577,9 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   with their work packages).
 - **Mail opens in a window of its own, never as a workspace tab** (owner,
   2026-10-15, translated: "it should be native — either call the installed
-  app, or show a big banner to go there"). The sidebar's *Mail*, ⇧⌘M and the
-  palette ask `open_mail_app` first: on macOS the installed Caprock Mail
+  app, or show a big banner to go there"; since 2026-12-10 Mail is an app of
+  its own, ADR-057). Settings' *Open Caprock Mail* and a `#/mail` link ask
+  `open_mail_app` first: on macOS the installed Caprock Mail
   preview (`app/mail-mac`, bundle id `dev.caprock.mail.preview`, in
   /Applications or ~/Applications) is launched or brought forward with
   `open`. Without it, `open_mail_window` opens a second window of the app,
@@ -1591,9 +1592,9 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   the window reloading itself across an update and is refused quietly
   (`shell.rs` `navigation`, and the preview's `app/mail-mac/policy.swift`,
   which also sends only clicked links to the browser and refuses the page's
-  old port after the daemon moved). The Mail tab is
-  left for a browser (under a banner that opens `/?mail=1` in a browser
-  window) and for a shell older than these commands. .ai/04-ui.md § Mail.
+  old port after the daemon moved). A shell older than these commands gets
+  `/?mail=1` in the system browser, and a browser a browser window of its
+  own; there is no Mail tab any more. .ai/04-ui.md § Mail.
 - **The daemon supervisor** reads `runtime.json`, starts the bundled binary
   when no daemon answers, and never stops a daemon it did not start — save
   one case on macOS: a Homebrew formula's daemon, moved onto the app's own

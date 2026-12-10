@@ -190,11 +190,11 @@ describe('a key label off macOS', () => {
 
 describe('the folded footer keys off macOS', () => {
   it('writes the modifiers every key holds once and leaves each key the rest', () => {
-    // Send feedback, Mail, Dashboard, Settings, Pipeline, the theme.
-    const labels = ['⇧⌘F', '⇧⌘M', DASHBOARD_KEY, '⌘,', PIPELINE_KEY, THEME_KEY].map((k) => keys(k, false))
+    // Send feedback, Dashboard, Settings, Pipeline, the theme.
+    const labels = ['⇧⌘F', DASHBOARD_KEY, '⌘,', PIPELINE_KEY, THEME_KEY].map((k) => keys(k, false))
     const { prefix, rest } = sharedModifiers(labels)
     expect(prefix).toBe('Ctrl+Shift')
-    expect(rest).toEqual(['Alt+F', 'M', 'D', ',', 'P', 'Alt+P'])
+    expect(rest).toEqual(['Alt+F', 'D', ',', 'P', 'Alt+P'])
     for (const r of rest) expect(isPlainKeyLabel(r)).toBe(true)
   })
   it('keeps whole labels when nothing is shared, and a "+" key whole', () => {
@@ -265,7 +265,7 @@ describe('every listed shortcut, on every OS', () => {
   const event = (code: string, key: string, mods: Partial<KeyLike>): KeyLike => ({ key, code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods } as KeyLike)
 
   // Owner, 2026-10-21: Phone mode for a front-end developer. ⇧⌘M (Chrome's
-  // device toolbar) is Mail, so it is ⌥⌘R, Safari's Responsive Design Mode;
+  // device toolbar) was Mail's then, so it is ⌥⌘R, Safari's Responsive Design Mode;
   // off macOS Ctrl+Alt+Shift+R is GNOME's screencast, so it is D there.
   it(`${PHONE_MODE_KEY} toggles phone mode in a browser tab, as ${keys(PHONE_MODE_KEY, false)} on Windows and Linux, and is no app chord`, () => {
     expect(SHORTCUTS.some(([k]) => k === PHONE_MODE_KEY)).toBe(true)
@@ -288,8 +288,6 @@ describe('every listed shortcut, on every OS', () => {
     expect(browserKey(mac, false)).toBeNull()
     expect(browserKey(event('KeyR', 'R', { ctrlKey: true, altKey: true, shiftKey: true }), false)).toBeNull()
     expect(browserKey(event('KeyM', 'M', { metaKey: true, shiftKey: true }), true)).toBeNull()
-    // Neither collides with an app chord: ⇧⌘M stays Mail.
-    expect(matchAppShortcut(event('KeyM', 'm', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'mail' })
   })
   // Owner, 2026-12-01: the keys of the question before closing a working
   // agent's tab (CloseAgentChoice), pressed as each OS spells them. Stop
@@ -536,14 +534,15 @@ describe('every listed shortcut, on every OS', () => {
     expect(matchAppShortcut(event('KeyF', 'f', { ctrlKey: true }), false)).toBeNull()
   })
 
-  // Owner, 2026-10-14: Mail on a button with its own key. Plain ⌘M stays
-  // the window's Minimize; Ctrl+M alone stays the terminal's Enter.
-  it('makes ⇧⌘M Mail, Ctrl+Shift+M off macOS, and leaves ⌘M and Ctrl+M alone', () => {
-    expect(SHORTCUTS.find(([k]) => k === '⇧⌘M')?.[1]).toMatch(/^Mail/)
-    expect(keys('⇧⌘M', false)).toBe('Ctrl+Shift+M')
-    expect(matchAppShortcut(event('KeyM', 'M', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'mail' })
+  // Owner, 2026-12-10: Mail is an app of its own (ADR-057), so ⇧⌘M, its key
+  // since 2026-10-14, is no app chord on any OS. Plain ⌘M stays the window's
+  // Minimize; Ctrl+M alone stays the terminal's Enter.
+  it('binds nothing to ⇧⌘M or Ctrl+Shift+M, and leaves ⌘M and Ctrl+M alone', () => {
+    expect(SHORTCUTS.some(([k]) => k.split(', ').includes('⇧⌘M'))).toBe(false)
+    expect(SHORTCUTS.some(([, what]) => /^Mail/.test(what))).toBe(false)
+    expect(matchAppShortcut(event('KeyM', 'M', { metaKey: true, shiftKey: true }), true)).toBeNull()
     expect(matchAppShortcut(event('KeyM', 'm', { metaKey: true }), true)).toBeNull()
-    expect(matchAppShortcut(event('KeyM', 'M', { ctrlKey: true, shiftKey: true }), false)).toEqual({ kind: 'mail' })
+    expect(matchAppShortcut(event('KeyM', 'M', { ctrlKey: true, shiftKey: true }), false)).toBeNull()
     expect(matchAppShortcut(event('KeyM', 'm', { ctrlKey: true }), false)).toBeNull()
   })
 

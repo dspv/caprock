@@ -1,6 +1,7 @@
 /**
- * The Pipeline in the app (.ai/21-app.md § What the user sees): its pinned
- * tab, ⌘P there and back, and the session deck that used to sit under an
+ * The Pipeline in the app (.ai/21-app.md § What the user sees): a page of
+ * the Dashboard tab, its tab only when pinned, ⌘P there and back, and the
+ * session deck that used to sit under an
  * agent's terminal, gone since 2026-10-20 — ⌘B does nothing now.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -12,7 +13,6 @@ import { AppShell } from './AppShell'
 // on a busy machine that alone timed the test out (6.1 s under load).
 import '@/App'
 import '@/screens/Pipeline'
-import '@/screens/mail/MailScreen'
 
 vi.mock('@/components/TerminalPane', () => ({
   TerminalPane: ({ sessionId, active }: { sessionId: string; active: boolean }) => (
@@ -99,165 +99,153 @@ describe('the Pipeline in the app, and no session deck', () => {
   })
 
   // Owner, 2026-10-14, translated: "it feels like quick access to the CI/CD
-  // page is missing"; 2026-10-15, translated: "I want the Pipeline shown in
-  // the dashboard too, and as a separate page with its own tab — among the
-  // system tabs, next to the dashboard". ⌘P (⇧⌘B alias) brings the pinned
-  // Pipeline tab to the front and, from there, goes back.
+  // page is missing": ⌘P (⇧⌘B alias) brings the Pipeline to the front and,
+  // from there, goes back. Since 2026-12-10 (owner, after a first-time
+  // user's review) it is a page of the Dashboard tab, as Cost and Week are,
+  // and a tab of its own only after *Pin as tab*.
   const pipelineTab = () => screen.getByRole('tab', { name: 'Pipeline' })
-  const pipelinePage = () => waitFor(() => {
+  const dashboardTab = () => screen.getByRole('tab', { name: /^Dashboard/ })
+  const dashboardPipeline = () => waitFor(() => {
+    const v = document.querySelector('[data-dashboard-view]:not([hidden]) [data-kept-screen="pipeline"]:not([hidden]) [data-prs-tab]')
+    if (!v) throw new Error('no Pipeline page in the Dashboard tab')
+    return v
+  }, { timeout: 5000 })
+  const pinnedPipeline = () => waitFor(() => {
     const v = document.querySelector('[data-pipeline-view]:not([hidden]) [data-prs-tab]')
-    if (!v) throw new Error('no Pipeline page')
+    if (!v) throw new Error('no pinned Pipeline tab')
     return v
   }, { timeout: 5000 })
   const cmdP = () => act(() => { fireEvent.keyDown(window, { key: 'p', code: 'KeyP', metaKey: true }) })
-  it('opens the Pipeline in its own tab on ⌘P and goes back to the tab before on ⌘P or Back', async () => {
+  const pin = async () => fireEvent.click(await waitFor(() => {
+    const b = document.querySelector<HTMLElement>('[data-dashboard-view]:not([hidden]) [data-pipeline-pin]')
+    if (!b) throw new Error('no Pin as tab')
+    return b
+  }, { timeout: 5000 }))
+
+  it('opens the Pipeline in the Dashboard tab on ⌘P and goes back to the tab before on ⌘P or Back', async () => {
     await openAgent()
     cmdP()
     expect(location.hash).toBe('#/pipeline?of=agent-1')
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
-    // Its own tab, not the Dashboard tab's page.
-    expect(screen.queryByRole('tab', { name: /^Dashboard/ })).toBeNull()
-    expect(document.querySelector('[data-dashboard-view] [data-prs-tab]')).toBeNull()
+    await dashboardPipeline()
+    expect(dashboardTab()).toHaveAttribute('aria-selected', 'true')
+    // No tab of its own: a Dashboard page never opens one.
+    expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
+    expect(document.querySelector('[data-pipeline-view]')).toBeNull()
     expect(pipelineButton()).toHaveAttribute('aria-current', 'true')
     cmdP()
     await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
-    // The tab stays in the strip, behind; its page is hidden.
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'false')
-    expect(document.querySelector('[data-pipeline-view]')).toHaveAttribute('hidden')
     // Again, then Back returns.
     cmdP()
-    await pipelinePage()
-    fireEvent.click(document.querySelector('[data-pipeline-view]:not([hidden]) [data-prs-back]')!)
+    await dashboardPipeline()
+    fireEvent.click(document.querySelector('[data-dashboard-view]:not([hidden]) [data-kept-screen="pipeline"] [data-prs-back]')!)
     await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
-    // A click on its tab brings it back where it was; its × takes it out.
-    fireEvent.click(pipelineTab())
-    expect(location.hash).toBe('#/pipeline?of=agent-1')
-    await pipelinePage()
-    fireEvent.click(screen.getByRole('button', { name: 'Close tab Pipeline' }))
     expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
   })
 
-  it('sits between the Dashboard and Mail tabs, and the dashboard’s nav leads to it rather than drawing it again', async () => {
+  it('opens from the dashboard’s nav inside the Dashboard tab, drawn once', async () => {
     await openAgent()
-    act(() => { fireEvent.keyDown(window, { key: 'M', code: 'KeyM', metaKey: true, shiftKey: true }) })
-    await screen.findByRole('tab', { name: 'Mail' })
     act(() => { fireEvent.keyDown(window, { key: 'd', code: 'KeyD', metaKey: true }) })
     const nav = await screen.findByRole('link', { name: 'Pipeline' }, { timeout: 5000 })
     // The nav's link, followed as the browser would.
     act(() => { location.hash = nav.getAttribute('href')! })
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'false')
-    expect(document.querySelector('[data-dashboard-view]')).toHaveAttribute('hidden')
+    await dashboardPipeline()
+    expect(dashboardTab()).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
     expect(document.querySelectorAll('[data-prs-tab]')).toHaveLength(1)
-    const order = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? '')
-    expect(order.slice(0, 3)).toEqual(['Dashboard', 'Pipeline', 'Mail'])
-    // ⌘P from it: back to the dashboard it was opened from.
-    cmdP()
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('link', { name: 'Pipeline' })).toHaveAttribute('aria-current', 'page')
   })
 
-  // Owner, 2026-10-16, translated: "there must be a button to return to the
-  // dashboard". The Pipeline and Mail tabs have no dashboard header, so each
-  // carries a bar with ← Dashboard and the page's name (components/WhereAmI).
-  it('leads back to the Dashboard tab from the Pipeline and Mail tabs, and says which page each is', async () => {
+  // *Pin as tab* keeps the tab it had from 2026-10-15 for whoever wants it:
+  // right after the Dashboard tab, kept across a restart, closed by its × or
+  // ⌘W, with a bar that leads back to the Dashboard tab (owner, 2026-10-16,
+  // translated: "there must be a button to return to the dashboard").
+  it('pins as a tab right after the Dashboard tab, kept across a restart, back to the Dashboard from its bar', async () => {
     await openAgent()
-    act(() => { fireEvent.keyDown(window, { key: 'd', code: 'KeyD', metaKey: true }) })
-    const nav = await screen.findByRole('link', { name: 'Pipeline' }, { timeout: 5000 })
-    act(() => { location.hash = nav.getAttribute('href')! })
-    await pipelinePage()
+    cmdP()
+    await dashboardPipeline()
+    await pin()
+    await pinnedPipeline()
+    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
+    expect(dashboardTab()).toHaveAttribute('aria-selected', 'false')
+    const order = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label') ?? '')
+    expect(order.slice(0, 2)).toEqual(['Dashboard', 'Pipeline'])
+    expect(JSON.parse(localStorage.getItem('caprock.app.workspace.v1') ?? '{}')).toMatchObject({ pipelinePinned: true })
+    // Pinned, the page offers no second pin.
+    expect(document.querySelector('[data-pipeline-view] [data-pipeline-pin]')).toBeNull()
     const bar = document.querySelector('[data-pipeline-view]:not([hidden]) [data-tab-page-bar]')!
     expect(bar.querySelector('[data-page-title]')).toHaveTextContent('Pipeline')
     fireEvent.click(bar.querySelector('[data-back-dashboard]')!)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(dashboardTab()).toHaveAttribute('aria-selected', 'true'))
+    // The Dashboard tab went back to Home behind the pinned page, not to a second Pipeline.
+    expect(location.hash).toBe('#/')
     expect(pipelineTab()).toHaveAttribute('aria-selected', 'false')
-
-    act(() => { fireEvent.keyDown(window, { key: 'M', code: 'KeyM', metaKey: true, shiftKey: true }) })
-    await screen.findByRole('tab', { name: 'Mail' })
-    const mailBar = await waitFor(() => document.querySelector('[data-mail-view] [data-tab-page-bar]')!)
-    expect(mailBar.querySelector('[data-page-title]')).toHaveTextContent('Mail')
-    fireEvent.click(mailBar.querySelector('[data-back-dashboard]')!)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
-    expect(document.querySelector('[data-mail-view]')).toBeNull()
   })
 
   it('opens the Pipeline from the sidebar footer’s button, and goes back on it', async () => {
     await openAgent()
-    expect(pipelineButton()).toHaveAccessibleName('Pipeline: every pull request on its way — open, CI, merged, released — in its own tab (⌘P)')
+    expect(pipelineButton()).toHaveAccessibleName('Pipeline: every pull request on its way — open, CI, merged, released (⌘P)')
     fireEvent.click(pipelineButton())
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
+    await dashboardPipeline()
     fireEvent.click(pipelineButton())
     await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
   })
 
   // Home's Pipeline card links #/pipeline?repo=… (CICDPanel.test): followed
-  // from Home, it is the Pipeline tab at that repository, Home behind it.
-  it('takes Home’s Open Pipeline link to the Pipeline tab', async () => {
+  // from Home, it is the Dashboard tab's Pipeline page at that repository.
+  it('takes Home’s Open Pipeline link to the Dashboard tab’s Pipeline page', async () => {
     location.hash = '#/'
     render(<AppShell />)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(dashboardTab()).toHaveAttribute('aria-selected', 'true'))
     act(() => { location.hash = '#/pipeline?repo=%2Fw%2Fapp' })
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
-    expect(document.querySelector('[data-dashboard-view]')).toHaveAttribute('hidden')
+    await dashboardPipeline()
+    expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
     cmdP()
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Dashboard/ })).toHaveAttribute('aria-selected', 'true'))
-    expect(location.hash).toBe('#/')
-  })
-
-  it('keeps the Pipeline tab across a restart', async () => {
-    await openAgent()
-    cmdP()
-    await pipelinePage()
-    expect(JSON.parse(localStorage.getItem('caprock.app.workspace.v1') ?? '{}')).toMatchObject({ pipeline: true })
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    expect(dashboardTab()).toHaveAttribute('aria-selected', 'true')
   })
 
   // Owner, 2026-10-28, translated: "Pipeline should be removable from there".
-  // ⌘W closes it in front, its × closes it from behind, and it stays closed
-  // — across a restart too — until ⌘P opens it again.
-  it('closes on ⌘W in front and on its × from behind, stays closed, and comes back on ⌘P', async () => {
+  it('closes the pinned tab on ⌘W in front and on its × from behind; then ⌘P opens the page again', async () => {
     await openAgent()
     cmdP()
-    await pipelinePage()
+    await dashboardPipeline()
+    await pin()
+    await pinnedPipeline()
     act(() => { fireEvent.keyDown(window, { key: 'w', code: 'KeyW', metaKey: true }) })
     await waitFor(() => expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull())
     expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true')
-    expect(JSON.parse(localStorage.getItem('caprock.app.workspace.v1') ?? '{}').pipeline).toBeUndefined()
-    // Back, then closed from behind: the × is in the tab while it is not in front.
+    expect(JSON.parse(localStorage.getItem('caprock.app.workspace.v1') ?? '{}').pipelinePinned).toBeUndefined()
+    // Pinned again, then closed from behind: the × is in the tab while it is not in front.
     cmdP()
-    await pipelinePage()
+    await dashboardPipeline()
+    await pin()
+    await pinnedPipeline()
     cmdP()
     await waitFor(() => expect(pipelineTab()).toHaveAttribute('aria-selected', 'false'))
     fireEvent.click(screen.getByRole('button', { name: 'Close tab Pipeline' }))
     expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
     expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true')
+    // Unpinned, ⌘P is the Dashboard tab's page again.
     cmdP()
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
+    await dashboardPipeline()
+    expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
   })
 
-  it('restores a Pipeline pane tab stored before 2026-10-15 as the pinned Pipeline tab', async () => {
-    localStorage.setItem('caprock.app.workspace.v1', JSON.stringify({ version: 1, activeProject: '', activeByProject: {}, tabs: [
+  it('drops a stored Pipeline tab, the old automatic one and a pane from before 2026-10-15 alike', async () => {
+    localStorage.setItem('caprock.app.workspace.v1', JSON.stringify({ version: 1, activeProject: '', activeByProject: {}, pipeline: true, tabs: [
       { id: 'tab-p', projectId: 'p', root: { type: 'pane', id: 'pane-p', target: { kind: 'prs', sessionId: 'prs:agent-1', of: 'agent-1' } }, focusedPaneId: 'pane-p', title: 'Pipeline · app' },
     ] }))
     render(<AppShell />)
     await waitFor(() => expect(document.querySelector('[data-project-row]')).toBeTruthy())
-    expect(screen.queryByRole('tab', { name: /Pipeline ·/ })).toBeNull()
-    fireEvent.click(pipelineTab())
-    expect(location.hash).toBe('#/pipeline?of=agent-1')
-    await pipelinePage()
+    expect(screen.queryByRole('tab', { name: /Pipeline/ })).toBeNull()
   })
 
-  it('opens at #/pipeline, a dashboard address from before, in the Pipeline tab', async () => {
+  it('opens at #/pipeline in the Dashboard tab', async () => {
     location.hash = '#/pipeline'
     render(<AppShell />)
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
-    expect(document.querySelector('[data-dashboard-view] [data-prs-tab]')).toBeNull()
+    await dashboardPipeline()
+    expect(dashboardTab()).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Pipeline' })).toBeNull()
   })
 
   it('is listed in the palette as Open Pipeline, and the bar no longer is', async () => {
@@ -275,8 +263,7 @@ describe('the Pipeline in the app, and no session deck', () => {
     const shiftCmdB = () => act(() => { fireEvent.keyDown(window, { key: 'B', code: 'KeyB', metaKey: true, shiftKey: true }) })
     shiftCmdB()
     expect(location.hash).toBe('#/pipeline?of=agent-1')
-    await pipelinePage()
-    expect(pipelineTab()).toHaveAttribute('aria-selected', 'true')
+    await dashboardPipeline()
     shiftCmdB()
     await waitFor(() => expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toHaveAttribute('aria-selected', 'true'))
   })

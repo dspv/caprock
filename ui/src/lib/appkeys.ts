@@ -54,8 +54,8 @@ export const BROWSER_TAB_KEYS = '⌥←, ⌥→'
 /**
  * Phone mode in a browser tab (lib/browsertab browserKey, lib/phonemode):
  * ⌥⌘R on macOS, Safari's Responsive Design Mode key; Ctrl+Alt+Shift+D off
- * macOS, where Ctrl+Alt+Shift+R is GNOME's screencast and Ctrl+Shift+M
- * (Chrome's device toolbar) is Mail. Only while a browser tab is in front,
+ * macOS, where Ctrl+Alt+Shift+R is GNOME's screencast and Ctrl+Shift+M is
+ * Chrome's device toolbar. Only while a browser tab is in front,
  * never an app chord: matchAppShortcut leaves it alone, so a terminal keeps
  * it. `keys()` spells it per OS.
  */
@@ -145,8 +145,6 @@ export type AppCommand =
   | { kind: 'settings' }
   /** ⇧⌘F: the Send feedback form, from anywhere. */
   | { kind: 'feedback' }
-  /** ⇧⌘M: Mail, in a window of its own (lib/mailwindow.ts). */
-  | { kind: 'mail' }
   | { kind: 'zoom'; step: 1 | -1 | 0 }
   /** ⌥⌘G: the highlight where you type, on or off in every terminal (INPUT_HIGHLIGHT_KEY). */
   | { kind: 'input-highlight' }
@@ -398,7 +396,7 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
         case 'g': return { kind: 'changes' }
         // H for hold on to it: a line into Second Brain (ADR-063). ⌘H
         // stays the app's Hide; macOS, its Services and the Mac terminals
-        // bind nothing to ⇧⌘H (⇧⌘M is Mail's, ⇧⌘Y and ⇧⌘L are Services').
+        // bind nothing to ⇧⌘H (⇧⌘Y and ⇧⌘L are Services').
         case 'h': return { kind: 'brain-capture' }
         // The Pipeline's key until 2026-10-15, when it became ⌘P (P for
         // Pipeline); kept working, no longer shown.
@@ -426,13 +424,8 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
         // reaches a page; off macOS Ctrl+Shift+F is ⌘F, Find, so it takes
         // Alt as well (OFF_MAC_ALT).
         case 'f': return { kind: 'feedback' }
-        // M for Mail (owner, 2026-10-14, translated: "a button … and it
-        // opens another system tab with its own key combo"). Plain ⌘M is
-        // the window's Minimize and stays it; ⇧⌘M is bound by no Mac
-        // terminal, and off macOS Ctrl+Shift+M has no Ctrl+Shift twin of
-        // ours, reaches no shell (Ctrl+M is Enter, never typed with Shift
-        // to mean it) and no PSReadLine or GNOME default.
-        case 'm': return { kind: 'mail' }
+        // ⇧⌘M was Mail's until 2026-12-10, when Mail became an app of its
+        // own (ADR-057); it is bound to nothing now and reaches the page.
         // X: the Files tab (FILES_KEY).
         case 'x': return { kind: 'files' }
         default: return null
@@ -450,7 +443,6 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
     case 'n': return { kind: 'new-agent' }
     case 'd': return { kind: 'dashboard' }
     case 'g': return { kind: 'changes' }
-    case 'm': return { kind: 'mail' }
     case 'x': return { kind: 'files' }
     // Ctrl+Shift+H: no ⌘H twin among the app's keys, and bound by no
     // shell, readline, zsh's emacs keymap, PSReadLine or GNOME default (Ctrl+
@@ -702,7 +694,6 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   ['⌘,', 'Settings'],
   [THEME_KEY, 'Theme: open the picker'],
   ['⇧⌘F', 'Send feedback: a bug, an idea or a question'],
-  ['⇧⌘M', 'Mail, in a window of its own'],
   [FILES_KEY, 'Files: two panels over the project and its agents’ worktrees'],
   ['⌥3–⌥8', 'In Files: view, open in the editor, copy, move or rename, new folder, delete to the Trash (F3–F8 too)'],
   ['⌘+, ⌘−, ⇧⌘0', 'Interface size: bigger, smaller, back to the default'],

@@ -46,6 +46,7 @@ import { useSidebarMode, type SidebarMode } from '@/lib/sidebarMode'
 import { UI_SCALES, setUiScale, useUiScale, type UiScale } from '@/lib/uiscale'
 import { TerminalSettings } from '@/components/TerminalSettings'
 import { BrowserSetting } from '@/components/BrowserSetting'
+import { CaprockMailSetting } from '@/components/CaprockMailSetting'
 import { StatuslineSetting } from '@/components/StatuslineSetting'
 import { EditorSetting } from '@/components/EditorSetting'
 import { DefaultFolderSetting } from '@/components/DefaultFolderSetting'
@@ -243,6 +244,8 @@ export function StatusScreen() {
           {owner && isTauri() && <GlobalHotkey />}
         </>
       )}
+      {/* Mail is an app of its own (ADR-057, 2026-12-10): its one way in from Caprock. */}
+      {owner && <CaprockMailSetting />}
       {owner && <UpdatesSetting />}
       {owner && <PrivacySection />}
       {owner && <MemorySection />}

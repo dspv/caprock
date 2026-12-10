@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash, href } from '@/lib/router'
-import { mailEligible, NUDGE_PRIORITY } from '@/lib/nudges'
 import { groupThreads } from './MailScreen'
 import { buildDoc, hasRemoteContent } from './MailBody'
 import { parseAddresses, quote, replySubject } from './format'
@@ -17,15 +16,6 @@ describe('mail', () => {
   it('routes #/mail both ways', () => {
     expect(parseHash('#/mail')).toEqual({ name: 'mail' })
     expect(href({ name: 'mail' })).toBe('#/mail')
-  })
-
-  it('offers Mail only after real use and only without an account', () => {
-    expect(mailEligible(undefined, 0)).toBe(false)
-    expect(mailEligible({ days: 1 }, 0)).toBe(false)
-    expect(mailEligible({ days: 2 }, 0)).toBe(true)
-    expect(mailEligible({ days: 9 }, 1)).toBe(false)
-    expect(mailEligible({ days: 9 }, undefined)).toBe(false)
-    expect(NUDGE_PRIORITY.mail).toBeGreaterThan(NUDGE_PRIORITY.star)
   })
 
   it('groups a thread into one row, newest first, carrying unread and star', () => {

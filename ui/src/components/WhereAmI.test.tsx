@@ -38,7 +38,7 @@ const header = () => document.querySelector<HTMLElement>('[data-shell-header]')!
 const shell = (hash: string) => render(<Shell route={parseHash(hash)}>{null}</Shell>)
 
 /** Every page a link can reach, by its address. */
-const PAGES = ['#/work', '#/cost', '#/history', '#/week', '#/pipeline', '#/notes', '#/brain', '#/tasks', '#/queue', '#/mail', '#/settings', '#/session/abc', '#/graph', '#/start']
+const PAGES = ['#/work', '#/cost', '#/history', '#/week', '#/pipeline', '#/notes', '#/brain', '#/tasks', '#/queue', '#/settings', '#/session/abc', '#/graph', '#/start']
 
 describe('where am I, in the header', () => {
   it('on Home: no way back, no page name, the tab says the product', () => {
@@ -65,7 +65,7 @@ describe('where am I, in the header', () => {
   })
 
   it('highlights exactly one item on every page the nav or Settings names', () => {
-    for (const hash of ['#/work', '#/cost', '#/pipeline', '#/mail', '#/settings', '#/session/abc']) {
+    for (const hash of ['#/work', '#/cost', '#/pipeline', '#/settings', '#/session/abc']) {
       const { unmount } = shell(hash)
       const current = header().querySelectorAll('[aria-current="page"]')
       expect(current, hash).toHaveLength(1)

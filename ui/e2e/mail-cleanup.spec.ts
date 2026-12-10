@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 
 test('sample spam moves to Trash through a reviewed cleanup', async ({ app, page }, testInfo) => {
-  await page.goto(`${app.stand.pageURL}/#/mail`)
+  await page.goto(`${app.stand.pageURL}/?mail=1`)
   const response = await page.request.post(`${app.stand.pageURL}/v1/mail/sample`, { data: { on: true } })
   expect(response.ok()).toBeTruthy()
   await page.reload()
