@@ -313,7 +313,11 @@ export function TalkScreen({ id }: { id: string }) {
   const ended = v?.state === 'ended'
   const canType = !!v && canControl && !ended && v.state !== 'invited'
   return (
-    <div className="mx-auto grid w-full max-w-[900px] grid-cols-1">
+    // Full-bleed on a phone: the shell's <main> pads its top by the safe area
+    // and the header pads it again, so a status bar's height showed empty
+    // above the header (owner, 2026-12-10, translated: "unused space at the
+    // top, as if the window were positioned wrong").
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[env(safe-area-inset-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} data-talk={id} data-talk-state={v?.state ?? ''} className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
         <header data-chat-header className={`flex min-h-12 shrink-0 items-center gap-1 border-b border-border px-1.5 ${phone ? 'pt-[env(safe-area-inset-top)]' : ''}`}>
           <a href={href({ name: 'talks' })} aria-label="All Talks" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-fg-muted no-underline hover:text-fg">

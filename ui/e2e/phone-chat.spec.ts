@@ -92,6 +92,10 @@ test('the phone chat: Markdown replies, the hold menu, and the keyboard that goe
     // Wider than the phone: it says it scrolls, and the page does not.
     await expect(reply.locator('[data-doc-table]')).toHaveAttribute('data-scroll-more', 'right')
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(390)
+    // Full-bleed: the chat's bar spans the phone from its top edge, and back goes Home.
+    const bar = (await page.locator('[data-chat-header]').boundingBox())!
+    expect([bar.x, bar.y, bar.width]).toEqual([0, 0, 390])
+    await expect(page.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '#/')
     await expect(page.getByRole('log').locator('[data-brain-drop]')).toHaveCount(0)
 
     // Hold: Copy text, Copy code 1 and 2, Drop into 2nd Brain.
