@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.224.1] - 2026-12-10
+
+### Fixed
+
+- **terminal:** A session open on the Mac and on a phone at once no longer
+  flickers between the two sizes. Each terminal's automatic answer to the
+  program (Codex asks where the cursor is after every resize) counted as
+  typing and took the session's size for that device, so the two took it
+  from each other without end. Those answers no longer count; typing,
+  clicking or focusing a terminal still does.
+
 ## [0.224.0] - 2026-12-10
 
 ### Added
