@@ -310,7 +310,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became 26.04 (2026-12-10), where
+    # `playwright install-deps` asks for font packages the release no
+    # longer has (fonts-unifont, xfonts-cyrillic, fonts-freefont-ttf...)
+    # and fails. Back to ubuntu-latest once Playwright supports 26.04;
+    # `go cache` below runs on the same image so its .deb files match.
+    runs-on: ubuntu-24.04
     env:
       CAPROCK_E2E_PREBUILT: ${{ github.workspace }}/bin/e2e
     steps:
@@ -874,7 +879,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # ubuntu-24.04, the e2e job's image (see its note).
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "0"
