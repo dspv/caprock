@@ -282,10 +282,10 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
       )}
       {optional.length > 0 && (
         <div className="grid min-w-0 gap-0.5">
-          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} data-remote-setup-more className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={moreShown(more, optional)} data-remote-setup-more className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
             More · {optional.map((s) => s.label).join(', ')}
           </button>
-          {more && <ol className="grid min-w-0 gap-0.5">{optional.map((s) => row(s))}</ol>}
+          {moreShown(more, optional) && <ol className="grid min-w-0 gap-0.5">{optional.map((s) => row(s))}</ol>}
         </div>
       )}
       {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
@@ -342,6 +342,16 @@ function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children 
       </div>
     </li>
   )
+}
+
+/**
+ * Whether More's rows show: when opened, and always while one of them runs.
+ * A Codex sign-in started from More and left for its terminal tab came back
+ * folded, its device code hidden under More while the header said what
+ * still needed you (stand walk-through, 2026-12-10).
+ */
+export function moreShown(open: boolean, optional: readonly { mark?: string }[]): boolean {
+  return open || optional.some((s) => s.mark === 'running')
 }
 
 /** The sign-in page an agent printed there, opened on this computer. */
