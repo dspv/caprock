@@ -79,6 +79,10 @@
  *   session is an agent Caprock started: a box under the terminal, inside the
  *   pane. The tree has the same shape with it or without it, so switching it
  *   never remounts the terminal's host.
+ * - **The queue** (components/TerminalQueue.tsx), on an agent Caprock
+ *   started: what waits to be typed in after the turn, as the chat shows it
+ *   (Edit, Cancel, Send now), between the terminal and the composer while
+ *   it holds anything; the terminal is refitted to the room left.
  * - **Where you type** (lib/terminputbox): in a Claude Code session, the rows
  *   of its input box sit on a faint band, found again after each parsed
  *   write from the bottom rows alone; another agent or a shell gets none.
@@ -121,6 +125,7 @@ import { APP_UPDATE_EVENT } from '@/lib/appupdate'
 import { WEBGL_QUIET_MS } from './Terminal'
 import { NewPill } from './NewPill'
 import { Composer } from './Composer'
+import { TerminalQueue } from './TerminalQueue'
 import { TerminalFind, type TermSearch } from './TerminalFind'
 import { getTerminalPrefs, subscribeTerminalPrefs, xtermOptions, type TerminalPrefs } from '@/lib/termprefs'
 import { searchColors, terminalTheme } from '@/lib/termthemes'
@@ -279,6 +284,7 @@ export function TerminalPane({
   inputBox = false,
   shellHint = false,
   voiceRestart = false,
+  queue = false,
 }: {
   sessionId: string
   /** The tab is in front and the workspace is showing. */
@@ -323,6 +329,12 @@ export function TerminalPane({
    * when the daemon is on macOS.
    */
   voiceRestart?: boolean
+  /**
+   * An agent Caprock started: what waits in its queue (ADR-053) shows under
+   * the terminal, above the composer, with the chat's Edit, Cancel and Send
+   * now (components/TerminalQueue).
+   */
+  queue?: boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -1276,6 +1288,7 @@ export function TerminalPane({
         onDismiss={() => { hidePrivacy(sessionId); setRefused(null); api.current?.focus() }}
       />
     )}
+    {queue && <TerminalQueue sessionId={sessionId} className="pt-1" />}
     {composer && (
       <Composer
         sessionId={sessionId}

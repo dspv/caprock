@@ -1933,6 +1933,11 @@ and `ui/src/lib/composer.ts`.
   with the fake agent, which keeps ESC CR in its prompt as `↵`, and received
   `first line of the message↵second line, same message` as one line. While a
   message waits the box says *Message will send when the agent is free*, and the message sits in the chat as a normal outgoing bubble, *Sends when Claude finishes*, with small Send now / Edit / Cancel links (owner, 2026-10-19, translated: "It should just send by default").
+  Since 2026-12-10 the same bubbles also sit in the pane itself, between
+  the terminal and the box (`components/TerminalQueue.tsx`), on every
+  agent Caprock started whether the composer is on or not: the terminal
+  is refitted to the room left, so the queue never covers its last rows
+  ([04-ui.md § Queued messages](04-ui.md)).
 - **Keys.** Enter sends, Shift+Enter is a newline in the box, Esc goes back
   to the terminal (after closing a picker). ↑ and ↓ on an empty box, or one
   still showing a history entry, walk the last 50 messages sent from it to
