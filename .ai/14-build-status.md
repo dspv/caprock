@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-10 — 0.224.1: one session on the desktop and a phone no longer flickers
+
+A terminal's own answers to the program (Codex asks for the cursor after each resize) claimed the PTY, so a desktop and a phone on one session took its size from each other without end (user bug report on 0.224.0). Those answers no longer claim (#1343).
+
 ### 2026-12-10 — 0.224.0: a new computer from one key, Mail as its own app, Pipeline inside the Dashboard
 
 A new computer sets itself up from one join key: the key carries the ticked tools, sign-ins, bypass acceptance and repositories, Windows tools install per user with no administrator prompt, and the main computer drives every step without its page open (#1340, issue #1095, owner). After a first-time user's review (owner, translated: only minimal changes): Caprock Mail leaves Caprock's window for its own, the Jarvis row leaves the sidebar for now, and the Pipeline opens inside the Dashboard tab with *Pin as tab* for the old way (#1341).
