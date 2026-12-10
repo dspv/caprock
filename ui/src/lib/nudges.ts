@@ -272,6 +272,20 @@ export function teamEligible(sig: { authors: number } | undefined): boolean {
 
 /** Where the team card links; `ref=app` is the only attribution (rule 4). */
 export const TEAMS_URL = 'https://caprock.dev/teams/?ref=app'
+
+/**
+ * The quiet Teams line at the foot of Cost (components/TeamsTrialLine): after
+ * real use — three days with spend in the last 30 — and never on a computer
+ * already in a Teams server. It asks "Working in a team?", so it needs no
+ * team signal.
+ */
+export const TEAMS_LINE_MIN_DAYS = 3
+export function teamsLineEligible(daysWithSpend: number, enrolled: boolean): boolean {
+  return !enrolled && daysWithSpend >= TEAMS_LINE_MIN_DAYS
+}
+
+/** Where the Teams line links: the page's trial, with its own `ref` (rule 4). */
+export const TEAMS_TRIAL_URL = 'https://caprock.dev/teams/?ref=app-cost#trial'
 export const REPO_URL = 'https://github.com/dspv/caprock'
 
 /**

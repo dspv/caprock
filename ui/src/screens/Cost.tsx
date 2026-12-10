@@ -20,6 +20,7 @@ import { PlanShare } from '@/components/PlanShare'
 import { asSpendParts } from '@/lib/planShare'
 import { PlanLimitsPanel } from '@/components/PlanLimits'
 import { TeamsBanner } from '@/components/TeamsBanner'
+import { TeamsTrialLine } from '@/components/TeamsTrialLine'
 import { SpendCap } from '@/components/SpendCap'
 import { GeminiPanel } from '@/components/Gemini'
 import { ModelCost, UnpricedNote, modelCostState, modelCostText } from '@/components/Unpriced'
@@ -329,6 +330,13 @@ export function CostScreen({ section }: { section?: string } = {}) {
           ? `${s.throttles} rate-limit / overloaded event${s.throttles === 1 ? "" : "s"} observed in this range (from Claude Code's StopFailure hook).`
           : "No rate-limit events observed in this range."}
       </div>
+      {/* The quiet way to the team trial, after real use: the desktop app has
+        * no footer, and the Teams card above needs a team signal most
+        * installs never give (components/TeamsTrialLine). Days with spend
+        * come from the 30-day history this screen already reads; until
+        * the status is read it counts as enrolled, so a Teams computer never
+        * sees it flash. */}
+      <TeamsTrialLine daysWithSpend={days.filter((d) => d.cost > 0).length} enrolled={!status.data || !!status.data.teams} now={now} />
     </div>
   )
 }

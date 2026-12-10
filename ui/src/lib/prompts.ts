@@ -25,7 +25,7 @@ export type PromptKind =
   | 'nudge-ended'
   | 'share-week' | 'share-month'
   | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000' | 'share-year-2026'
-  | 'teams-banner' | 'teams-nudge'
+  | 'teams-banner' | 'teams-nudge' | 'teams-line-hidden'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'mail-later' | 'mail-done'
@@ -74,6 +74,9 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // (owner, 2026-11-26).
   'teams-banner': 14 * DAY,
   'teams-nudge': 14 * DAY,
+  // The quiet Teams line at the foot of Cost (TeamsTrialLine): *Hide* is
+  // 90 days of silence.
+  'teams-line-hidden': 90 * DAY,
   'star-dismissed': 30 * DAY,
   // "I starred it" is final.
   'star-done': Number.POSITIVE_INFINITY,
