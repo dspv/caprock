@@ -330,8 +330,11 @@ func (t *termConn) read(s *Server, id, client string, ts TermStream, devTok stri
 			}
 			seq, input := uint64(binary.BigEndian.Uint32(data[:4])), data[4:]
 			// Typing is use: the PTY takes this terminal's size before the
-			// keys reach whatever runs in it.
-			s.sizes.claim(t.size)
+			// keys reach whatever runs in it. A terminal's own answer to the
+			// program (termreport.go) is not use.
+			if !terminalReport(input) {
+				s.sizes.claim(t.size)
+			}
 			if client == "" {
 				// Nothing to number against: typed as it comes, as in v1.
 				_ = s.d.Agents.Write(id, input)
