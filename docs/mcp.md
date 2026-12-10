@@ -389,6 +389,44 @@ know is an error that lists the ones it does.
   Brain runs before it saves a memory. That catches keys that look like
   keys, not every secret.
 
+## Codex as Claude's helper
+
+A second, separate server lets Claude Code ask Codex for help in one
+project: a second opinion, a review, or a draft such as an email. Turn it on
+in the Inspector of a Claude Code session: **Connectors → Codex as a
+helper**. It takes effect in the next Claude Code session in that folder.
+The switch works for a session on another computer you linked too, and it
+changes that computer.
+
+- **What the switch does.** It runs `claude mcp add -s local codex --
+  caprock mcp codex` in the session's folder (off: `claude mcp remove -s
+  local codex`). Local scope keeps the entry in Claude Code's own settings
+  for that folder only. Nothing is written into your repository, and your
+  teammates do not get it.
+- **What Claude gets.** One tool, `ask`, with a `prompt` and an optional
+  `write`. It runs `codex exec` in that folder and answers with Codex's
+  final message. Codex works read-only unless `write` is true; then it may
+  edit files in that folder. Codex does not see Claude's conversation, so
+  Claude has to put what Codex needs into the prompt.
+- **Where it shows.** Each run is an ordinary `codex exec` run. Caprock
+  shows it under the Claude Code session that asked for it, with its cost.
+- **What it needs.** Codex installed and signed in on the session's
+  computer. Until it is, the row offers **Install** or **Sign in**. On this
+  computer that opens a shell tab with the setup checklist's command typed
+  in. For a session on another computer, Caprock installs Codex there, or
+  signs it in with a one-time code that the row shows here, with **Copy and
+  open**. That is the same step as on the computer's own page.
+- **One row, not two.** While the switch is on, the helper is not listed
+  again as a server, and it is not counted in *N connected*. A `codex`
+  server you added yourself still has its own row.
+- **What leaves the computer.** Caprock sends nothing new. Codex talks to
+  OpenAI on your own sign-in, the same way Claude Code talks to Anthropic.
+  That traffic is the agent's own, not Caprock's.
+
+Why not `codex mcp-server`? OpenAI removed it from the Codex CLI. The
+details are in
+[.ai/03-contracts.md § Codex as Claude's helper in a project](../.ai/03-contracts.md#codex-as-claudes-helper-in-a-project).
+
 ## When it says Caprock is not running
 
 Every tool answers *caprock is not running on this computer* while the

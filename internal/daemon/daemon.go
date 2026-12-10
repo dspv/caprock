@@ -897,6 +897,8 @@ func (d *Daemon) run(ctx context.Context) error {
 		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,
 		SessionMCP:      d.sessionMCP,
+		CodexHelper:     d.codexHelper,
+		SetCodexHelper:  d.setCodexHelper,
 		Resources:       func(ctx context.Context) any { return d.resources(ctx) },
 		ResourceHistory: func(since int64) any { return d.resourceHistory(since) },
 		Footprint:       func(ctx context.Context, orphans, fresh bool) any { return d.footprint(ctx, orphans, fresh) },

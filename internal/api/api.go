@@ -89,6 +89,13 @@ type Deps struct {
 	// folder on its sign-in (GET /v1/sessions/{id}/mcp, #1345). Nil answers
 	// 501.
 	SessionMCP func(ctx context.Context, sess store.Session, refresh bool) (agents.MCPList, error)
+	// CodexHelper is whether Codex is installed and signed in here, for the
+	// Connectors section's *Codex as a helper* switch (#1351); SetCodexHelper
+	// turns it on or off for a session's project (PUT
+	// /v1/sessions/{id}/codex-helper). Nil leaves the switch out (GET) and
+	// answers 501 (PUT).
+	CodexHelper    func(ctx context.Context) agents.CodexHelper
+	SetCodexHelper func(ctx context.Context, sess store.Session, on bool) error
 	// Reporter sends a weekly report on demand, so somebody can find out
 	// whether their bot works without waiting for Monday. Nil disables the
 	// endpoint rather than crashing it.
@@ -1144,6 +1151,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/cursor/overhead", s.handleCursorOverhead)
 	m.HandleFunc("GET /v1/sessions/{id}/overhead", s.handleSessionOverhead)
 	m.HandleFunc("GET /v1/sessions/{id}/mcp", s.handleSessionMCP)
+	m.HandleFunc("PUT /v1/sessions/{id}/codex-helper", s.handleSetCodexHelper)
 	m.HandleFunc("POST /v1/hive", s.handleEnableHive)
 	m.HandleFunc("GET /v1/hive/starter", s.handleTaskStarter)
 	m.HandleFunc("GET /v1/tasks", s.handleTasks)

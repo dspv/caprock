@@ -14,6 +14,17 @@ describe('sessionMCP', () => {
     await api.sessionMCP('s1', { refresh: true, machine: 'mac-mini' })
     expect(urls).toEqual(['/v1/sessions/s%201/mcp', '/v1/m/mac-mini/v1/sessions/s1/mcp?refresh=1'])
   })
+
+  it('sets Codex as a helper with a PUT, here or through the link', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+      asked.push(`${init?.method} ${u} ${String(init?.body)}`)
+      return new Response(JSON.stringify({ on: true }), { status: 200 })
+    }))
+    await api.setCodexHelper('s1', true)
+    await api.setCodexHelper('s1', false, { machine: 'mac-mini' })
+    expect(asked).toEqual(['PUT /v1/sessions/s1/codex-helper {"on":true}', 'PUT /v1/m/mac-mini/v1/sessions/s1/codex-helper {"on":false}'])
+  })
 })
 
 describe('mcpReadError', () => {

@@ -50,6 +50,10 @@ type MCPServer struct {
 	Kind   string `json:"kind"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// codexHelper: this is Caprock's own Codex helper (`codex: <caprock>
+	// mcp codex`, codexhelper.go), which the Connectors section shows as
+	// its switch rather than as a row.
+	codexHelper bool
 }
 
 // MCPList is what a session's folder and sign-in see.
@@ -235,7 +239,7 @@ func parseMCPLine(line string) MCPServer {
 	if status == "" {
 		return MCPServer{Name: clipName(name), Kind: MCPKindUnknown, State: MCPUnknown, Detail: clipName(rest)}
 	}
-	s := MCPServer{Name: clipName(name), Kind: mcpKind(name, target)}
+	s := MCPServer{Name: clipName(name), Kind: mcpKind(name, target), codexHelper: isCodexHelper(name, target)}
 	s.State, s.Detail = mcpState(status)
 	return s
 }

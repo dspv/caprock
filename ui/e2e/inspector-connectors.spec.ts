@@ -11,7 +11,7 @@
  * With CAPROCK_SHOTS_DIR set it also photographs the Inspector at 1440×900,
  * dark and light (the PR's own verification, not a test).
  */
-import { rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -112,3 +112,77 @@ test('Connectors lists the session’s servers, attention first, and connects a 
     rmSync(file, { force: true })
   }
 })
+
+/**
+ * *Codex as a helper* (issue #1351): with Codex present and signed in on the
+ * stand (a fake `codex` on the daemon's PATH, an auth.json in the stand's
+ * HOME), the switch registers `caprock mcp codex` through the fake claude's
+ * `mcp add -s local`, the section reads itself again and lists codex, and the
+ * switch turns it off the same way. Without Codex the row offers Install.
+ */
+test('Codex as a helper turns on and off for the session’s project', async ({ app, page }) => {
+  const alpha = app.session('alpha')
+  const file = path.join(alpha.cwd, 'fake-mcp-list.txt')
+  const calls = path.join(alpha.cwd, 'fake-mcp-calls.txt')
+  const codex = path.join(app.stand.dir, 'bin', 'codex')
+  const auth = path.join(app.stand.dir, 'home', '.codex')
+  writeFileSync(file, 'Checking MCP server health…\n\nnotes: node notes-server.mjs - ✔ Connected\n')
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await app.open()
+    await app.openSession('alpha').catch(async () => { await app.row(alpha.name).first().click() })
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const section = inspector.locator('[data-section-frame="connectors"]').filter({ visible: true })
+    await expect(section.locator('[data-connectors]')).toBeVisible()
+    const check = section.getByRole('button', { name: 'Check the connectors again' })
+
+    // No Codex on this computer: Install in the switch's place.
+    await check.click()
+    // Folded while everything is connected: open it to see the row.
+    await expect(section.locator('[data-fold="connectors"]')).toHaveAttribute('data-folded', '')
+    await section.locator('[data-section-head]').getByRole('button', { expanded: false }).click()
+    const row = section.locator('[data-codex-helper]')
+    await expect(row).toHaveAttribute('data-codex-helper', 'install')
+    await expect(row.getByRole('button', { name: 'Install' })).toBeVisible()
+
+    writeFileSync(codex, '#!/bin/sh\nexit 0\n')
+    chmodSync(codex, 0o755)
+    mkdirSync(auth, { recursive: true })
+    writeFileSync(path.join(auth, 'auth.json'), '{"tokens":{}}')
+    await check.click()
+    await expect(row).toHaveAttribute('data-codex-helper', 'off')
+    await expect(row.locator('[data-codex-helper-hint]')).toHaveText('Claude can ask Codex (your ChatGPT) for help in this project. Takes effect in a new session.')
+    await shoot(page, section, 'codex-helper-off')
+
+    await row.getByRole('switch', { name: 'Codex as a helper: off' }).click()
+    await expect(row).toHaveAttribute('data-codex-helper', 'on')
+    // The switch moves at once; the registration lands when the PUT answers.
+    await expect.poll(() => { try { return readFileSync(calls, 'utf8') } catch { return '' } }).toMatch(/add -s local codex -- \S+ mcp codex/)
+    expect(readFileSync(file, 'utf8')).toMatch(/^codex: \S+ mcp codex - /m)
+    // The section read itself again: enabled, still on.
+    await expect(row.getByRole('switch', { name: 'Codex as a helper: on' })).toBeEnabled()
+    // The helper is the switch: not a second row, not in the count.
+    await expect(section.locator('[data-connector-row]')).toHaveCount(1)
+    await expect(section).toContainText('Connectors · 1')
+    await expect(section).toContainText('1 connected')
+    await shoot(page, section, 'codex-helper-on')
+
+    await row.getByRole('switch', { name: 'Codex as a helper: on' }).click()
+    await expect(row).toHaveAttribute('data-codex-helper', 'off')
+    await expect(section.locator('[data-connector-row]')).toHaveCount(1)
+  } finally {
+    for (const f of [file, calls, codex, auth]) rmSync(f, { force: true, recursive: true })
+  }
+})
+
+/** With CAPROCK_SHOTS_DIR set, the section in both themes (the PR's own verification, not a test). */
+async function shoot(page: Page, section: ReturnType<Page['locator']>, name: string) {
+  if (!shotsDir) return
+  for (const which of ['dark', 'light'] as const) {
+    await theme(page, which)
+    await page.waitForTimeout(150)
+    await section.scrollIntoViewIfNeeded()
+    const b = (await section.boundingBox())!
+    await page.screenshot({ path: path.join(shotsDir, `${name}-${which}.png`), clip: { x: b.x - 16, y: b.y - 12, width: b.width + 32, height: b.height + 24 } })
+  }
+}

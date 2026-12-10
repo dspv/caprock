@@ -23,6 +23,11 @@ vi.mock('@/lib/api', async (orig) => {
     },
   }
 })
+const r = vi.hoisted(() => ({
+  runStep: vi.fn(),
+  fetchRuns: vi.fn(),
+}))
+vi.mock('@/lib/remotesetup', async (orig) => ({ ...(await orig<typeof import('@/lib/remotesetup')>()), runStep: r.runStep, fetchRuns: r.fetchRuns }))
 vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: (u: string) => { h.opened.push(u) } }))
 
 import { CockpitConnectors, resetConnectorFoldsForTest } from './CockpitConnectors'
@@ -148,5 +153,99 @@ describe('the Connectors section', () => {
     expect(h.asks.map((a) => !!a.opts?.refresh)).toEqual([false, true])
     expect(section().querySelector('[data-connectors-error]')!.textContent).toBe('claude mcp list did not finish in 20s')
     expect(fold().hasAttribute('data-folded')).toBe(false)
+  })
+})
+
+describe('Codex as a helper', () => {
+  const withHelper = (helper: SessionMCP['codex_helper'], servers: MCPServer[] = [srv('notes', 'connected')]): SessionMCP => ({ ...answer(servers), codex_helper: helper })
+  const row = () => section().querySelector<HTMLElement>('[data-codex-helper]')
+
+  it('is left out by a Caprock that does not say', async () => {
+    h.answer = answer([srv('notes', 'connected')])
+    await draw()
+    expect(row()).toBeNull()
+  })
+
+  it('turns on with the switch, then reads the section again', async () => {
+    h.answer = withHelper({ on: false, codex: 'ready' })
+    const { api } = await import('@/lib/api')
+    const set = vi.spyOn(api, 'setCodexHelper').mockResolvedValue({ on: true })
+    await draw()
+    const sw = within(section()).getByRole('switch', { name: 'Codex as a helper: off' })
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Claude can ask Codex (your ChatGPT) for help in this project. Takes effect in a new session.')
+    h.answer = withHelper({ on: true, codex: 'ready' }, [srv('notes', 'connected'), srv('codex', 'connected')])
+    await act(async () => { fireEvent.click(sw) })
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+    expect(set).toHaveBeenCalledWith('s1', true, { machine: undefined })
+    expect(h.asks.map((a) => !!a.opts?.refresh)).toEqual([false, true])
+    expect(within(section()).getByRole('switch').getAttribute('aria-checked')).toBe('true')
+    expect(row()!.dataset.codexHelper).toBe('on')
+  })
+
+  it('says why a change failed and keeps the switch where it was', async () => {
+    h.answer = withHelper({ on: true, codex: 'ready' })
+    const { api } = await import('@/lib/api')
+    vi.spyOn(api, 'setCodexHelper').mockRejectedValue(new ApiError(502, '502', { error: 'claude mcp remove: boom' }))
+    await draw()
+    await act(async () => { fireEvent.click(within(section()).getByRole('switch')) })
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+    expect(row()!.querySelector('[data-codex-helper-error]')!.textContent).toBe('claude mcp remove: boom')
+    expect(within(section()).getByRole('switch').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('offers Install with the checklist command typed into a new shell tab', async () => {
+    h.answer = withHelper({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' })
+    const setup = vi.fn()
+    await draw(setup)
+    expect(within(section()).queryByRole('switch')).toBeNull()
+    fireEvent.click(within(section()).getByRole('button', { name: 'Install' }))
+    expect(setup).toHaveBeenCalledWith('npm install -g @openai/codex', '/work/app')
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Press Enter in the new tab, then ↻ here.')
+  })
+
+  it('offers Sign in, and names the command where there is no tab strip', async () => {
+    h.answer = withHelper({ on: false, codex: 'signed_out', sign_in: 'codex login' })
+    await draw(null)
+    fireEvent.click(within(section()).getByRole('button', { name: 'Sign in' }))
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Run codex login in a terminal on this computer, then ↻ here.')
+  })
+
+  describe('for a session on another computer', () => {
+    const id = 'abcdefghijklmnop0123'
+    beforeEach(() => {
+      window.history.replaceState(null, '', `/?machine=${id}`)
+      r.runStep.mockReset()
+      r.fetchRuns.mockReset()
+    })
+    afterEach(() => { window.history.replaceState(null, '', '/'); vi.useRealTimers() })
+
+    it('signs Codex in there by its checklist step, with the one-time code shown here', async () => {
+      h.answer = withHelper({ on: false, codex: 'signed_out', sign_in: 'codex login' })
+      const run = { key: 'agent:codex', step: 'agent', agent: 'codex', shell: 'sh1', state: 'running' as const, code: 'ABCD-12345', url: 'https://auth.openai.com/codex/device', started_at: 1 }
+      r.runStep.mockResolvedValue(run)
+      r.fetchRuns.mockResolvedValue([{ ...run, state: 'finished', code: undefined }])
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      await draw(vi.fn())
+      await act(async () => { fireEvent.click(within(section()).getByRole('button', { name: 'Sign in' })) })
+      expect(r.runStep).toHaveBeenCalledWith(id, 'agent', 'codex')
+      expect(row()!.querySelector('[data-device-code-value]')!.textContent).toBe('ABCD-12345')
+      // Finished there: the section reads itself again.
+      const asked = h.asks.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(2600) })
+      expect(r.fetchRuns).toHaveBeenCalledWith(id)
+      expect(h.asks.length).toBeGreaterThan(asked)
+      expect(h.asks.at(-1)!.opts).toEqual({ refresh: true, machine: id })
+    })
+
+    it('opens that computer’s page when its checklist would run nothing', async () => {
+      h.answer = withHelper({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' })
+      r.runStep.mockRejectedValue(new ApiError(409, '409', { error: 'nothing to run for agent' }))
+      const setup = vi.fn()
+      await draw(setup)
+      await act(async () => { fireEvent.click(within(section()).getByRole('button', { name: 'Install' })) })
+      expect(setup).not.toHaveBeenCalled()
+      expect(window.location.hash).toBe(`#/m/${id}`)
+    })
   })
 })

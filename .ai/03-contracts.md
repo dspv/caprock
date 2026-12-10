@@ -9970,8 +9970,11 @@ Code: `internal/agents/mcplist.go`, `internal/daemon/sessionmcp.go`,
 `mcpReadError`).
 
 ```
-GET /v1/sessions/{id}/mcp[?refresh=1] → {agent, supported, servers: [{name, kind, state, detail?}], checked_at, cached}
+GET /v1/sessions/{id}/mcp[?refresh=1] → {agent, supported, servers: [{name, kind, state, detail?}], checked_at, cached, codex_helper?}
 ```
+
+`codex_helper` is the *Codex as a helper* switch (below, § Codex as
+Claude's helper in a project); absent from a Caprock older than it.
 
 - **What runs.** `claude mcp list` on the computer the session runs on, in
   the session's `cwd`, with the session's environment: the login shell's
@@ -10041,6 +10044,89 @@ GET /v1/sessions/{id}/mcp[?refresh=1] → {agent, supported, servers: [{name, ki
   shell](https://code.claude.com/docs/en/remote-control)). So Connect does
   not need the callback carried through the link: a URL to open on the
   laptop and, for an HTTP or SSE server, the redirected URL pasted back.
+
+### Codex as Claude's helper in a project
+
+The Connectors section's *Codex as a helper* switch (issue #1351; [04-ui.md
+§ Inspector](04-ui.md), *Connectors*): Claude Code in one project may call
+Codex, on the user's own Codex (ChatGPT) sign-in, through an MCP tool. Code:
+`internal/agents/codexhelper.go`, `internal/daemon/codexhelper.go`,
+`internal/api/sessionmcp.go`, `internal/mcp/codex.go`, `cmd/caprock/mcp.go`
+(`caprock mcp codex`), `ui/src/lib/api.ts` (`setCodexHelper`).
+
+```
+GET /v1/sessions/{id}/mcp → {…, codex_helper: {on, codex: "ready"|"not_installed"|"signed_out", install?, sign_in?}}
+PUT /v1/sessions/{id}/codex-helper {on: bool} → {on}
+```
+
+- **The mechanism.** On registers Caprock's own stdio MCP server with
+  Claude Code for that project at local scope: `claude mcp add -s local
+  codex -- <caprock> mcp codex`, run on the session's computer in its `cwd`
+  with the environment `claude mcp list` gets there (the session's
+  `CLAUDE_CONFIG_DIR` on a subscription). A local-scope `codex` is removed
+  first, so On also replaces a stale path. Off is `claude mcp remove -s
+  local codex`. Claude Code's own CLI writes its own config; Caprock edits no
+  file. `<caprock>` is the daemon's stable path (`mcpreg.Executable`: a
+  translocated app or a disk image is refused, `409`). The kept `claude mcp
+  list` for that folder and sign-in is dropped, so the read that follows is
+  fresh. It takes effect in a new Claude Code session.
+- **Why this and not the alternatives (read 2026-12-10).** Codex's own MCP
+  server is gone: "The `codex mcp-server` command and the standalone
+  `codex-mcp-server` binary have been removed"
+  ([Codex MCP server](https://learn.chatgpt.com/docs/mcp-server)). Local
+  scope is stored in Claude Code's config (`~/.claude.json`) under the
+  project's path and is not shared; project scope is `.mcp.json` in the
+  repository, meant to be committed, and it is project-scoped servers that
+  an interactive session asks approval for before using; local wins over project and user scope for the same name
+  ([MCP § scopes](https://code.claude.com/docs/en/mcp)). A project subagent
+  (`.claude/agents/codex.md` running `codex exec` through Bash) would also be
+  a file in the repository and would not show in `claude mcp list`, which
+  the switch reads its state from.
+- **`caprock mcp codex`.** An MCP server on stdio (the same JSON-RPC server
+  as `caprock mcp`, § MCP server) named `codex` with one tool, `ask`
+  `{prompt, write?}`: `codex exec --skip-git-repo-check --sandbox read-only`
+  (`workspace-write` when `write`) in the folder Claude Code started it in,
+  the prompt on stdin; the answer is Codex's final message, which `codex
+  exec` alone prints on stdout ([non-interactive
+  mode](https://learn.chatgpt.com/docs/non-interactive-mode)). A failure is
+  the tool's error with the end of Codex's stderr; no `codex` is an error
+  naming the setup checklist. It talks to no daemon and opens no port. The
+  run is an ordinary `codex exec`, so its rollout links to the Claude Code
+  session that called it, with its cost (ADR-121: codex's parent is this
+  server, whose parent is that `claude`).
+- **State.** `on`: Caprock's own helper is in the session's `claude mcp
+  list` — a line named `codex` whose command ends ` mcp codex`
+  (`agents.isCodexHelper`; the binary's name is not checked, the app's
+  daemon running from a copy of its own). That server is then left out of
+  `servers`, so it is neither a row nor counted: the switch says it. A
+  `codex` of the user's own (any other command) stays in `servers` and
+  leaves the switch off; On then adds the local-scope helper, which wins
+  over theirs in that project. Without the `CodexHelper` reader (`501` on
+  PUT) nothing is left out. `codex`: `not_installed` when no
+  `codex` binary is found (`AgentAvailable`); else `ready` when Codex's
+  `auth.json` is there or the login shell exports `CODEX_API_KEY` /
+  `CODEX_ACCESS_TOKEN` (`subs.Status`, read without running anything), else
+  when `codex login status` exits 0 within 5 s (a keyring sign-in, [Codex
+  auth](https://learn.chatgpt.com/docs/auth)); else `signed_out`.
+  `install` is the setup checklist's command for Codex (`agentcat`), and
+  `sign_in` its sign-in command (`subs.LoginCommandHere`); the row types
+  them on this computer. For a session on another computer the row runs
+  that computer's own checklist step there instead (`POST /v1/setup/run
+  {step: "agent", agent: "codex"}`, § Setup checklist), so a sign-in asked
+  from the laptop is Codex's by one-time code, shown on the laptop
+  (`subs.CodexDeviceLogin`, #1353); a `409` there (Codex switched off in
+  that checklist) opens that computer's page.
+- **Answers.** `200 {on}`; `400` without a boolean `on`; `404` for an unknown
+  session or a gone folder; `409` for an agent other than Claude Code, for
+  On while Codex is not `ready` (with `codex_helper`), or an unstable
+  caprock path; `503` with no `claude`; `502` with Claude Code's words when
+  its CLI failed; `501` without the setter.
+- **Who.** This computer, and a linked computer through
+  `/v1/m/{machine}/v1/sessions/{id}/codex-helper` (`computerRoutes`); a
+  phone cannot. The read rides on `GET …/mcp`, open to paired devices.
+- **Rule 4.** Nothing new leaves the machine from Caprock. Codex's own
+  traffic to OpenAI, on the user's own sign-in, is the agent's, as Claude
+  Code's to Anthropic is.
 
 ### Changes: a worktree's status, diff, commit and push
 
