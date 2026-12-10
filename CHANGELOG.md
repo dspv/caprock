@@ -12,6 +12,85 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.225.0] - 2026-12-10
+
+### Added
+
+- **agents:** Caprock reads a session's MCP servers and claude.ai connectors,
+  with whether each is connected, failed or needs a sign-in, from `claude mcp
+  list` on the computer the session runs on, in its folder and on its
+  subscription (`GET /v1/sessions/{id}/mcp`). This is the groundwork: the
+  Inspector shows it next, with a Connect button (#1345).
+- **computers:** files and folders dropped on a session that runs on another
+  computer go to that computer, into the session's folder under `dropped/`,
+  and their paths there are typed at the prompt — instead of a laptop path
+  that does not exist there. Folders keep their structure (links left out),
+  up to 1 GB and 10,000 files a drop, sent in parts through the computer's
+  end-to-end encrypted link with progress in the terminal's corner; a name
+  already there is numbered rather than overwritten, and a computer whose
+  Caprock is too old says to update it there. A session on this computer
+  types the path as before.
+- **computers:** Codex installs without Node.js or root: on Linux, and on a
+  Mac with no npm, its Install runs `caprock setup install codex`, which
+  downloads OpenAI's standalone Codex from its latest release on
+  github.com/openai/codex on that click only, keeps it only when its SHA-256
+  matches the one the release lists, and links `~/.local/bin/codex` to it.
+  Signed in from your laptop's *Set up this computer*, Codex uses its
+  sign-in by one-time code (`codex login --device-auth`): the code shows on
+  the laptop as the GitHub CLI's does, with **Copy and open** for OpenAI's
+  page; a Codex too old for it, or an account with it off, falls back to the
+  browser sign-in and says why.
+- **ui:** a Connectors section in the Inspector lists a Claude Code session's
+  MCP servers and claude.ai connectors with a dot and a word for each —
+  connected, needs sign-in, pending, failed — sorted with the ones that need
+  you first. It stays folded while all are connected and opens by itself when
+  one is not. **Connect** opens claude.ai's connectors page for a claude.ai
+  connector, or a shell tab on the session's computer with `claude mcp login
+  "<name>" --no-browser` typed for any other server; **Why** shows what a
+  failed one said; ↻ checks again. It takes part in Arrange sections, just
+  above Recent tools (#1345).
+- **agents:** *Codex as a helper*, a switch in the Inspector's Connectors
+  section, lets Claude Code ask Codex for help in that project, on your own
+  ChatGPT sign-in. Use it for a second opinion or a draft such as an email.
+  It registers Caprock's small `caprock mcp codex` server with Claude Code
+  for that folder only (`claude mcp add -s local`), so nothing is written
+  into the repository. It takes effect in a new session. Each Codex run
+  shows under the Claude session that asked for it, with its cost. When
+  Codex is not installed or not signed in on the session's computer, the
+  row offers **Install** or **Sign in** instead. It works for a session on a
+  linked computer too: there it installs Codex, or signs it in with a
+  one-time code shown on your laptop. While the switch is on, the helper
+  is not listed again as a server (#1351).
+
+### Changed
+
+- **ui:** the hand-over card is short: one line saying which session hands
+  which a task, the task in two lines, and the rest (the task in full, the
+  reason, your latest prompt to the asker, the expiry, *Always allow
+  anything in a repository*) under a closed *Details*. Three buttons with
+  their keys: *Decline* (⌘.), *Always allow* (⇧⌘↩) and *Approve* (⌘↩) —
+  Ctrl+Alt+., Ctrl+Alt+Shift+Enter and Ctrl+Alt+Enter on Windows and Linux,
+  where Ctrl+Enter stays the terminal's new line. The *Also approve for the
+  next hour* tick is no longer on the card.
+- **ui:** The Dashboard's row of screens is calmer: no *NEW* marks, and Jarvis
+  is off the row for now. Jarvis still opens on ⇧⌘J (Ctrl+Alt+Shift+J on
+  Windows and Linux) and from the ⌘K palette.
+
+### Fixed
+
+- **computers:** A computer's page opened right after it joined with a key no
+  longer starts a setup step of its own beside the one Caprock is already
+  running there: its checklist waits for the key's setup to answer first.
+- **ui:** queued messages now show in the terminal view too — on the phone
+  (and the iPhone app), in the dashboard's Terminal tab and in the desktop
+  app's terminal pane — with the chat's Edit, Cancel and Send now. Before,
+  messages waiting for a turn to end or for a limit to reset could only be
+  changed or removed from the Chat tab. The list sits under the terminal,
+  never over its last rows, and only while something is queued.
+- **computers:** A sign-in started from a linked computer's *More* rows (Codex,
+  GitLab) stays in view while it runs, with its code, when you come back to
+  that computer's page from its terminal tab.
+
 ## [0.224.1] - 2026-12-10
 
 ### Fixed
