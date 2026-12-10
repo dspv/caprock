@@ -3868,6 +3868,12 @@ export const api = {
   compact: (id: string) => post<QueueSendResult>(`/v1/agents/${encodeURIComponent(id)}/compact`, {}),
   /** The `/` picker: the session's slash commands. */
   sessionCommands: (id: string) => get<{ agent: string; commands: SlashCommand[] }>(`/v1/sessions/${encodeURIComponent(id)}/commands`),
+  /** The session's MCP servers and claude.ai connectors with their state, from
+   *  `claude mcp list` on the computer it runs on (#1345). Kept there a minute;
+   *  `refresh` runs it again. A session on another computer: pass `machine`
+   *  (a read through /v1/m/{machine}/…); see mcpReadError for an old Caprock there. */
+  sessionMCP: (id: string, opts?: { refresh?: boolean; machine?: string }) =>
+    get<SessionMCP>(`${opts?.machine ? `/v1/m/${encodeURIComponent(opts.machine)}` : ''}/v1/sessions/${encodeURIComponent(id)}/mcp${opts?.refresh ? '?refresh=1' : ''}`),
   /** The `@` picker: the files in the session's working directory. */
   sessionFiles: (id: string) => get<{ files: string[]; truncated?: boolean }>(`/v1/sessions/${encodeURIComponent(id)}/files`),
   /** The permission prompt an owned session is waiting on, or null (ADR-035). */
@@ -4481,6 +4487,43 @@ export interface CompactionPeriod {
 }
 
 /** One entry of the chat field's `/` picker. */
+/** One line of `claude mcp list` (GET /v1/sessions/{id}/mcp). Never the
+ *  command or URL: either can carry a token. */
+export interface MCPServer {
+  /** As Claude Code names it; a claude.ai connector is "claude.ai <Name>". */
+  name: string
+  kind: 'connector' | 'http' | 'sse' | 'ws' | 'stdio' | 'unknown'
+  state: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'unknown'
+  /** Claude Code's own status words, a failure's detail included. */
+  detail?: string
+}
+
+export interface SessionMCP {
+  agent: string
+  /** False for an agent other than Claude Code: servers is then empty. */
+  supported: boolean
+  servers: MCPServer[]
+  /** Unix ms of the run this came from. */
+  checked_at: number
+  /** Kept from an earlier run (at most a minute old), not run for this ask. */
+  cached: boolean
+}
+
+/** What a failed sessionMCP means, for a person; `computer` names the other
+ *  computer when the session runs there. */
+export function mcpReadError(e: unknown, computer?: string): string {
+  if (e instanceof ApiError) {
+    const b = (e.body ?? {}) as { error?: string; status?: string }
+    const oldThere = e.status === 405 || (e.status === 403 && !b.status) ||
+      (e.status === 404 && (b.error ?? '').startsWith('no such endpoint'))
+    if (computer && oldThere) return `Update Caprock on ${computer} to see this session's connectors.`
+    if (b.status === 'offline') return `${computer ?? 'That computer'} is offline.`
+    if (e.status === 504) return `${computer ?? 'That computer'} did not answer in time.`
+    if (b.error) return b.error
+  }
+  return errText(e)
+}
+
 export interface SlashCommand {
   name: string
   description?: string

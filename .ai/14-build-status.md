@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-10 — unreleased: a session's MCP servers and connectors, read on the computer it runs on (#1345, groundwork)
+
+`GET /v1/sessions/{id}/mcp` runs `claude mcp list` in the session's folder on its sign-in, on the computer the session runs on (a linked computer's sessions through `/v1/m/{id}/…`), kept a minute per folder and sign-in, concurrent asks sharing one run, cut at 20 s, parsed so an unknown line is a server of unknown kind and state ([03-contracts.md § A session's MCP servers and connectors](03-contracts.md#a-sessions-mcp-servers-and-connectors), which also holds what Claude Code's docs say about connectors and OAuth on a remote computer). The Inspector that shows it, with Connect, is next; its UI is being chosen from variants.
+
 ### 2026-12-10 — 0.224.1: one session on the desktop and a phone no longer flickers
 
 A terminal's own answers to the program (Codex asks for the cursor after each resize) claimed the PTY, so a desktop and a phone on one session took its size from each other without end (user bug report on 0.224.0). Those answers no longer claim (#1343).

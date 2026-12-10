@@ -202,7 +202,7 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   `/v1/sessions/{id}/prs`, `/v1/sessions/{id}/ci` and
   `/v1/sessions/{id}/ci/jobs/{job}/log` (what the phone's Fix CI reads to
   find a failed job and send it with its log, 2026-11-28; the same kept
-  GitHub reads), `/v1/jarvis` (§ Jarvis), `/v1/sessions/{id}/commands`, `/v1/sessions/{id}/files`, `/v1/projects`,
+  GitHub reads), `/v1/jarvis` (§ Jarvis), `/v1/sessions/{id}/commands`, `/v1/sessions/{id}/files`, `/v1/sessions/{id}/mcp` (§ A session's MCP servers and connectors), `/v1/projects`,
   `/v1/projects/ops`, `/v1/projects/{id}/worktrees`, `/v1/projects/{id}/changes`,
   `/v1/projects/{id}/changes/diff`, `/v1/projects/{id}/file`,
   `/v1/projects/{id}/files`, `/v1/projects/{id}/image`, `/v1/brain`, `/v1/brain/status`,
@@ -9875,6 +9875,87 @@ GET /v1/sessions/{id}/files      → {files: [string], truncated?}
   20,000). `404` when the folder is gone; `501` without the projects service.
 - **Who.** Both are reads open to every paired device. A pick only puts
   text in the field.
+
+### A session's MCP servers and connectors
+
+What the Inspector will show for a session's MCP servers and claude.ai
+connectors (#1345; the endpoint is the groundwork, the Inspector comes next).
+Code: `internal/agents/mcplist.go`, `internal/daemon/sessionmcp.go`,
+`internal/api/sessionmcp.go`, `ui/src/lib/api.ts` (`sessionMCP`,
+`mcpReadError`).
+
+```
+GET /v1/sessions/{id}/mcp[?refresh=1] → {agent, supported, servers: [{name, kind, state, detail?}], checked_at, cached}
+```
+
+- **What runs.** `claude mcp list` on the computer the session runs on, in
+  the session's `cwd`, with the session's environment: the login shell's
+  (`internal/userenv`) without the nesting markers, and for a session on a
+  subscription its `CLAUDE_CONFIG_DIR` with the credential variables dropped,
+  as a spawn gets them (`agents.onSubscription`, ADR-048). A session on the
+  user's own sign-in or a provider key (DeepSeek, Kimi, OpenRouter) runs on
+  the user's own directory; claude.ai connectors do not load on a key, so
+  for those the list can name connectors the session does not have.
+- **Kept and shared.** The answer is kept per (folder, configuration
+  directory) for 60 s (`agents.MCPListTTL`); `cached` says it was. Every ask
+  while a run is in flight waits on that run, `refresh=1` included;
+  otherwise `refresh=1` runs it again. A run is cut at 20 s
+  (`agents.MCPListTimeout`); a failure is not kept. The machine is the
+  daemon's own: a session on another computer is asked through
+  `/v1/m/{machine}/v1/sessions/{id}/mcp`, which that computer answers from
+  its own cache (*The proxy* under § Who may connect, and from where); the
+  proxy bounds the wait for the answer's
+  head at 30 s, so it never hangs. An older Caprock there answers `403`
+  (the route is not on its paired-device list) or `404 no such endpoint`;
+  `mcpReadError` says *Update Caprock on <computer>*.
+- **Parsed defensively.** Each line is `<name>: <command or URL> - <sign>
+  <status>`; the name is cut at the first `": "` (a plugin's
+  `plugin:x:y` keeps its colons), the status at the first `" - "` a status
+  follows. `kind`: `connector` (name starts `claude.ai `), `http` (`(HTTP)`
+  or an `http(s)://` target), `sse` (`(SSE)`), `ws`, `stdio` (any other
+  command), else `unknown`. `state`: `connected`, `failed` (also *Not
+  configured*), `needs-auth` (also *session token rejected*), `pending`
+  (*Pending approval*, *Not checked*, connecting), `disabled` (*Disabled
+  for this project*, *Rejected*, *Blocked by … policy*), else `unknown`.
+  `detail` is the status's words without the sign, a failure's detail
+  included (Claude Code redacts credentials there). A line it cannot read is
+  `{name: the line, kind: unknown, state: unknown}`, never an error. The
+  command or URL is never returned: either can carry a token. The header
+  line and *No MCP servers configured* are skipped.
+- **Answers.** `200` with `supported: false` and no servers for an agent
+  other than Claude Code; `404` for an unknown session, one with no `cwd`,
+  or whose folder is gone; `503` when the computer has no `claude`; `502`
+  with `error` when the run failed or timed out with nothing to read (a
+  non-zero exit that still printed servers is the list); `501` without the
+  reader.
+- **Who.** A read open to every paired device, phones and linked computers
+  included (`pairedDeviceRoutes`). It runs a command there, at most once a
+  minute per folder and sign-in unless `refresh=1`.
+- **Claude Code's side (read 2026-12-10).** No JSON form of `claude mcp
+  list` or `claude mcp get` is documented
+  ([CLI reference](https://code.claude.com/docs/en/cli-reference)). The
+  statuses — *✔ Connected*, *! Needs authentication*, *✘ Failed to connect*
+  with the failure's detail appended, *⏸ Pending approval*, *⊘ Disabled for
+  this project*, *✘ Rejected*, *✘ Blocked by enterprise managed policy* —
+  are from [MCP](https://code.claude.com/docs/en/mcp). Connectors added on
+  claude.ai are available automatically in a terminal session signed in with
+  that claude.ai account (not on an API key, `CLAUDE_CODE_OAUTH_TOKEN` from
+  `setup-token`, a cloud provider or an Anthropic profile), named
+  `claude.ai <Name>`; ones never signed in to sit under *Show unused
+  connectors* in `/mcp`, and some (Microsoft 365, Gmail, Google Calendar)
+  can be connected only on claude.ai, not by local OAuth (same page, § Use
+  MCP servers from claude.ai). OAuth for a server Claude Code authenticates
+  itself listens on `http://localhost:<random port>/callback` on the machine
+  Claude Code runs on (`--callback-port` fixes the port); when the browser
+  is elsewhere the redirect fails, and Claude Code then takes the full
+  callback URL pasted from the browser's address bar, in `/mcp` and in
+  `claude mcp login <name>` (`--no-browser` over SSH prints the URL; the
+  paste needs an interactive terminal). For a connector, `claude mcp login
+  "claude.ai Slack" --no-browser` prints a claude.ai link to open on any
+  device ([Remote Control § Authorize a connector again from your
+  shell](https://code.claude.com/docs/en/remote-control)). So Connect does
+  not need the callback carried through the link: a URL to open on the
+  laptop and, for an HTTP or SSE server, the redirected URL pasted back.
 
 ### Changes: a worktree's status, diff, commit and push
 
