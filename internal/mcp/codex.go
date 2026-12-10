@@ -8,8 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
+
+	"github.com/dspv/caprock/internal/hidewin"
 )
 
 // `caprock mcp codex`: the MCP server behind *Codex as a helper* (issue
@@ -98,7 +99,7 @@ func CodexTool(cwd string, find func() string, run CodexRunner) Tool {
 // runCodex runs the real codex. Its progress on standard error can be long:
 // only its end is kept, for a failure's message.
 func runCodex(ctx context.Context, bin, dir string, args []string, prompt string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := hidewin.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	cmd.Stdin = strings.NewReader(prompt)
