@@ -690,7 +690,12 @@ others. Installing it: [install-app.md](install-app.md).
   computer with `claude mcp login "<name>" --no-browser` typed, for you to
   press Enter, open the link it prints, sign in and paste the address you
   land on back into that tab. **Why** on a failed one shows what Claude
-  Code said.
+  Code said. Under the list, **Codex as a helper** lets Claude ask Codex,
+  on your own ChatGPT sign-in, for help in that project — a second opinion,
+  or a draft such as an email; it takes effect in a new session
+  ([mcp.md § Codex as Claude's helper](mcp.md#codex-as-claudes-helper)).
+  While Codex is not installed or not signed in on the session's computer,
+  the row offers **Install** or **Sign in** instead.
   To put the sections in another order, drag a section by the small grip
   that shows at its top left when you point at it, or focus the grip and
   press ⌥⇧↑ ⌥⇧↓ (Ctrl+Shift+↑ ↓ on Windows and Linux); click the grip for

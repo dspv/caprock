@@ -81,3 +81,95 @@ func TestSessionMCP(t *testing.T) {
 		t.Fatalf("failed run: %d", code)
 	}
 }
+
+// TestCodexHelper is the Connectors section's *Codex as a helper* switch
+// (#1351): its state rides on the MCP read, and PUT turns it on or off.
+func TestCodexHelper(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	for id, p := range map[string]store.SessionPatch{
+		"s1":    {Cwd: dir, Subscription: "work"},
+		"codex": {Cwd: dir, Agent: "codex"},
+		"gone":  {Cwd: filepath.Join(dir, "missing")},
+	} {
+		if err := store.UpsertSession(ctx, e.st.DB(), id, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := []agents.MCPServer{{Name: "notes", Kind: agents.MCPKindStdio, State: agents.MCPConnected}}
+	e.api.d.SessionMCP = func(context.Context, store.Session, bool) (agents.MCPList, error) {
+		return agents.MCPList{Servers: listed}, nil
+	}
+	type answer struct {
+		CodexHelper *agents.CodexHelper `json:"codex_helper"`
+	}
+	var got answer
+	if code := e.get(t, "/v1/sessions/s1/mcp", &got); code != 200 || got.CodexHelper != nil {
+		t.Fatalf("without the reader the switch is left out: %d %+v", code, got.CodexHelper)
+	}
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":true}`, nil); code != http.StatusNotImplemented {
+		t.Fatalf("PUT without a setter: %d", code)
+	}
+
+	ready := agents.CodexHelper{Codex: agents.CodexReady}
+	e.api.d.CodexHelper = func(context.Context) agents.CodexHelper { return ready }
+	var set []bool
+	var setErr error
+	e.api.d.SetCodexHelper = func(_ context.Context, sess store.Session, on bool) error {
+		if sess.Cwd != dir || sess.Subscription != "work" {
+			t.Errorf("set for %+v", sess)
+		}
+		set = append(set, on)
+		return setErr
+	}
+	got = answer{}
+	if code := e.get(t, "/v1/sessions/s1/mcp", &got); code != 200 || got.CodexHelper == nil || got.CodexHelper.On || got.CodexHelper.Codex != "ready" {
+		t.Fatalf("off: %d %+v", code, got.CodexHelper)
+	}
+	listed = append(listed, agents.MCPServer{Name: "codex", Kind: agents.MCPKindStdio, State: agents.MCPConnected})
+	if code := e.get(t, "/v1/sessions/s1/mcp", &got); code != 200 || !got.CodexHelper.On {
+		t.Fatalf("on: %d %+v", code, got.CodexHelper)
+	}
+
+	var put struct{ On bool }
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":true}`, &put); code != 200 || !put.On {
+		t.Fatalf("PUT on: %d %+v", code, put)
+	}
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":false}`, &put); code != 200 || put.On {
+		t.Fatalf("PUT off: %d %+v", code, put)
+	}
+	if len(set) != 2 || !set[0] || set[1] {
+		t.Fatalf("set %v", set)
+	}
+
+	// Codex not ready here: on is refused with the state, off still works.
+	ready = agents.CodexHelper{Codex: agents.CodexSignedOut, SignIn: "codex login"}
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":true}`, nil); code != http.StatusConflict {
+		t.Fatalf("signed out: %d", code)
+	}
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":false}`, nil); code != 200 {
+		t.Fatalf("off while signed out: %d", code)
+	}
+	if len(set) != 3 {
+		t.Fatalf("set %v", set)
+	}
+	setErr = errors.New("claude mcp add: boom")
+	if code := e.send(t, "PUT", "/v1/sessions/s1/codex-helper", `{"on":false}`, nil); code != http.StatusBadGateway {
+		t.Fatalf("failed run: %d", code)
+	}
+	for _, c := range []struct {
+		path, body string
+		want       int
+	}{
+		{"/v1/sessions/s1/codex-helper", `{}`, http.StatusBadRequest},
+		{"/v1/sessions/s1/codex-helper", `nope`, http.StatusBadRequest},
+		{"/v1/sessions/nope/codex-helper", `{"on":false}`, http.StatusNotFound},
+		{"/v1/sessions/gone/codex-helper", `{"on":false}`, http.StatusNotFound},
+		{"/v1/sessions/codex/codex-helper", `{"on":false}`, http.StatusConflict},
+	} {
+		if code := e.send(t, "PUT", c.path, c.body, nil); code != c.want {
+			t.Errorf("%s %s: %d, want %d", c.path, c.body, code, c.want)
+		}
+	}
+}

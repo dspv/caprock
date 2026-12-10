@@ -25,7 +25,7 @@
 // the smoke tests drive.
 //
 // With -p it is the headless call Second Brain makes (print.go); `mcp list`
-// prints a canned server list (mcp.go).
+// prints a canned server list, and `mcp add` / `mcp remove` change it (mcp.go).
 package main
 
 import (
@@ -38,6 +38,9 @@ import (
 func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "mcp" && os.Args[2] == "list" {
 		mcpList() // mcp.go
+	}
+	if len(os.Args) >= 3 && os.Args[1] == "mcp" && (os.Args[2] == "add" || os.Args[2] == "remove") {
+		mcpChange(os.Args[2:]) // mcp.go
 	}
 	for _, a := range os.Args[1:] {
 		if a == "-p" || a == "--print" {

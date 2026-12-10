@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MCPServer } from './api'
-import { displayName, loginCommand, sortServers, summaryParts, summaryVariants } from './connectors'
+import { codexHelperAction, displayName, loginCommand, sortServers, summaryParts, summaryVariants } from './connectors'
 
 const srv = (name: string, state: MCPServer['state'], kind: MCPServer['kind'] = 'stdio'): MCPServer => ({ name, kind, state })
 
@@ -27,6 +27,18 @@ describe('connectors', () => {
     expect(v.map((parts) => parts.map((p) => p.text).join(' · '))).toEqual(['1 needs sign-in · 1 failed', '1 sign-in · 1 failed', '2 need you'])
     expect(v[2]![0]!.tone).toBe('danger')
     expect(summaryVariants([srv('a', 'connected')])).toEqual([[{ text: '1 connected', tone: 'muted' }]])
+  })
+
+  it('offers the Codex helper switch only while Codex is ready, else what it lacks', () => {
+    expect(codexHelperAction({ on: true, codex: 'ready' }, false)).toEqual({ kind: 'switch', on: true })
+    expect(codexHelperAction({ on: false, codex: 'ready' }, true)).toEqual({ kind: 'switch', on: false })
+    expect(codexHelperAction({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' }, false))
+      .toEqual({ kind: 'install', command: 'npm install -g @openai/codex', computerPage: false })
+    expect(codexHelperAction({ on: false, codex: 'signed_out', sign_in: 'codex login' }, false))
+      .toEqual({ kind: 'sign-in', command: 'codex login', computerPage: false })
+    expect(codexHelperAction({ on: false, codex: 'signed_out' }, false)).toEqual({ kind: 'sign-in', computerPage: false })
+    // On another computer: that computer's page, whose checklist does both.
+    expect(codexHelperAction({ on: false, codex: 'signed_out', sign_in: 'codex login' }, true)).toEqual({ kind: 'sign-in', computerPage: true })
   })
 
   it('quotes the name in the sign-in command', () => {

@@ -12,14 +12,17 @@
  *   computer the machine page provides it, components/MachineTab). Without a
  *   tab strip (a browser, a phone) the command is shown to run.
  * - **Why** on a failed row shows Claude Code's own words for it.
+ * - **Codex as a helper** (issue #1351) under the rows: a switch that lets
+ *   Claude ask Codex in this project, or Install / Sign in while Codex
+ *   cannot (CodexHelperRow). Toggling reads the section again.
  *
  * Read once when the session's panel is first drawn, and on ↻ (refresh=1);
  * the daemon keeps an answer a minute. A session on another computer is
  * read there (`machine`). Not drawn for an agent other than Claude Code.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, mcpReadError, type MCPServer, type SessionMCP, type SessionSummary } from '@/lib/api'
-import { CONNECTORS_URL, STATE_WORD, displayName, loginCommand, needsAttention, sortServers, stateTone, summaryVariants } from '@/lib/connectors'
+import { api, mcpReadError, type CodexHelper, type MCPServer, type SessionMCP, type SessionSummary } from '@/lib/api'
+import { CODEX_HELPER_HINT, CONNECTORS_URL, STATE_WORD, codexHelperAction, displayName, loginCommand, needsAttention, sortServers, stateTone, summaryVariants } from '@/lib/connectors'
 import { machinePageId } from '@/lib/machinepage'
 import { openExternal } from '@/lib/nudges'
 import { useSetupShell } from '@/lib/setupShell'
@@ -106,6 +109,9 @@ export function CockpitConnectors({ s, sessionId }: { s: SessionSummary; session
               {servers.map((x, i) => <ConnectorRow key={`${x.name}\u0000${i}`} x={x} cwd={s.cwd} />)}
             </ol>
           )}
+          {!error && data?.codex_helper && (
+            <CodexHelperRow h={data.codex_helper} sessionId={sessionId} machine={machine} cwd={s.cwd} onChanged={again} />
+          )}
         </section>
       </div>
     </FoldCtx.Provider>
@@ -160,5 +166,76 @@ function ConnectorRow({ x, cwd }: { x: MCPServer; cwd?: string }) {
         </p>
       )}
     </li>
+  )
+}
+
+/**
+ * *Codex as a helper* (issue #1351, variant A): a switch that registers
+ * Codex as an MCP helper for Claude Code in this session's project, on the
+ * session's computer (api.setCodexHelper), with one line under it. While
+ * Codex is not installed or not signed in there, **Install** or **Sign in**
+ * stands in its place: the setup checklist's command typed into a new shell
+ * tab here, or that computer's page for a session on another one.
+ */
+function CodexHelperRow({ h, sessionId, machine, cwd, onChanged }: { h: CodexHelper; sessionId: string; machine?: string; cwd?: string; onChanged: () => void }) {
+  const setup = useSetupShell()
+  // The position asked for, shown from the click until the section's next read arrives.
+  const [want, setWant] = useState<boolean | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
+  const [note, setNote] = useState('')
+  const [failed, setFailed] = useState('')
+  const action = codexHelperAction(h, !!machine)
+  useEffect(() => { if (!inFlight.current) setWant(undefined) }, [h])
+  const flip = (on: boolean) => {
+    setWant(on)
+    setBusy(true)
+    setFailed('')
+    inFlight.current = true
+    Promise.resolve()
+      .then(() => api.setCodexHelper(sessionId, on, { machine }))
+      .then(() => { inFlight.current = false; onChanged() })
+      .catch((e: unknown) => {
+        inFlight.current = false
+        setWant(undefined)
+        setFailed(mcpReadError(e, machine ? 'the other computer' : undefined))
+      })
+      .finally(() => setBusy(false))
+  }
+  const fix = () => {
+    if (action.kind === 'switch') return
+    if (action.computerPage && machine) {
+      // That computer's page, in the window around this one: its checklist installs and signs Codex in there.
+      if (window.parent !== window) window.parent.location.hash = `#/m/${machine}`
+      else window.location.hash = `#/m/${machine}`
+      return
+    }
+    if (setup && action.command) setup(action.command, cwd)
+    setNote(action.command
+      ? setup ? 'Press Enter in the new tab, then ↻ here.' : `Run ${action.command} in a terminal on this computer, then ↻ here.`
+      : 'Install Codex on this computer, then ↻ here.')
+  }
+  const on = want ?? (action.kind === 'switch' && action.on)
+  return (
+    <div data-codex-helper={action.kind === 'switch' ? (on ? 'on' : 'off') : action.kind} className="cockpit-row grid min-w-0 grid-cols-[minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-[7px_minmax(0,1fr)_auto] items-center gap-2 py-[4px]">
+        <span aria-hidden />
+        <span className="min-w-0 truncate text-[12px] text-fg">Codex as a helper</span>
+        {action.kind === 'switch' ? (
+          <button type="button" role="switch" aria-checked={on} aria-label={`Codex as a helper: ${on ? 'on' : 'off'}`} disabled={busy} onClick={() => flip(!on)}
+            className={`relative h-[18px] w-[32px] shrink-0 rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-60 ${on ? 'bg-accent' : 'bg-panel-2 border border-[var(--app-hairline-strong)]'}`}>
+            <span aria-hidden="true" className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-panel shadow-sm transition-[left] ${on ? 'left-[16px]' : 'left-[2px]'}`} />
+          </button>
+        ) : (
+          <button type="button" data-codex-helper-fix onClick={fix}
+            title={action.computerPage ? 'Open that computer’s page' : action.command ? `Type ${action.command} into a new shell tab` : undefined}
+            className="rounded-[5px] border border-accent bg-accent/15 px-1.5 text-[11px] font-medium leading-[18px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+            {action.kind === 'install' ? 'Install' : 'Sign in'}
+          </button>
+        )}
+      </div>
+      <p data-codex-helper-hint className="pb-1 pl-[15px] text-[11px] text-fg-muted [overflow-wrap:anywhere]">{note || CODEX_HELPER_HINT}</p>
+      {failed && <p data-codex-helper-error className="pb-1 pl-[15px] text-[11px] text-danger [overflow-wrap:anywhere]">{failed}</p>}
+    </div>
   )
 }

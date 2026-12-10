@@ -3874,6 +3874,10 @@ export const api = {
    *  (a read through /v1/m/{machine}/…); see mcpReadError for an old Caprock there. */
   sessionMCP: (id: string, opts?: { refresh?: boolean; machine?: string }) =>
     get<SessionMCP>(`${opts?.machine ? `/v1/m/${encodeURIComponent(opts.machine)}` : ''}/v1/sessions/${encodeURIComponent(id)}/mcp${opts?.refresh ? '?refresh=1' : ''}`),
+  /** Codex as Claude's helper in the session's project (#1351), on or off,
+   *  on the computer the session runs on; takes effect in a new session. */
+  setCodexHelper: (id: string, on: boolean, opts?: { machine?: string }) =>
+    post<{ on: boolean }>(`${opts?.machine ? `/v1/m/${encodeURIComponent(opts.machine)}` : ''}/v1/sessions/${encodeURIComponent(id)}/codex-helper`, { on }, 'PUT'),
   /** The `@` picker: the files in the session's working directory. */
   sessionFiles: (id: string) => get<{ files: string[]; truncated?: boolean }>(`/v1/sessions/${encodeURIComponent(id)}/files`),
   /** The permission prompt an owned session is waiting on, or null (ADR-035). */
@@ -4507,6 +4511,19 @@ export interface SessionMCP {
   checked_at: number
   /** Kept from an earlier run (at most a minute old), not run for this ask. */
   cached: boolean
+  /** The *Codex as a helper* switch (#1351); absent from an older Caprock. */
+  codex_helper?: CodexHelper
+}
+
+/** Codex as Claude's helper in a session's project (#1351). */
+export interface CodexHelper {
+  /** A server named codex is in the session's list. */
+  on: boolean
+  /** Whether Codex can help on that computer. */
+  codex: 'ready' | 'not_installed' | 'signed_out'
+  /** That computer's setup checklist commands for what Codex lacks. */
+  install?: string
+  sign_in?: string
 }
 
 /** What a failed sessionMCP means, for a person; `computer` names the other

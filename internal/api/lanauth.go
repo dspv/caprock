@@ -735,6 +735,12 @@ var computerRoutes = map[string]bool{
 	"POST /v1/sessions/{id}/ci/main/rerun": true,
 	"GET /v1/sessions/{id}/ci/stats":       true,
 	"GET /v1/sessions/{id}/ci/costliest":   true,
+
+	// Codex as Claude's helper in a session's project (#1351): `claude mcp
+	// add|remove -s local codex` run here in that session's folder, on the
+	// owner's click in the Inspector's Connectors section. A phone cannot.
+	"PUT /v1/sessions/{id}/codex-helper": true,
+
 	// A project's branches, copies and their clean-up, and its repositories.
 	"GET /v1/projects/{id}/branches":         true,
 	"GET /v1/projects/{id}/copies":           true,

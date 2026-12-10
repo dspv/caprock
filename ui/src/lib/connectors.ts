@@ -5,7 +5,7 @@
  * § A session's MCP servers and connectors). Pure, so the order, the words and
  * the commands are unit-tested apart from the drawing.
  */
-import type { MCPServer } from './api'
+import type { CodexHelper, MCPServer } from './api'
 
 type State = MCPServer['state']
 
@@ -98,4 +98,25 @@ function quoted(name: string): string {
  */
 export function loginCommand(name: string): string {
   return `claude mcp login ${quoted(name)} --no-browser`
+}
+
+/** The *Codex as a helper* row's one line (issue #1351). */
+export const CODEX_HELPER_HINT = 'Claude can ask Codex (your ChatGPT) for help in this project. Takes effect in a new session.'
+
+/**
+ * What the *Codex as a helper* row offers: its switch while Codex is ready
+ * on the session's computer, else **Install** or **Sign in** — with that
+ * computer's setup checklist command to type here, or, for a session on
+ * another computer, that computer's page, whose checklist does both.
+ */
+export type CodexHelperAction =
+  | { kind: 'switch'; on: boolean }
+  | { kind: 'install' | 'sign-in'; command?: string; computerPage: boolean }
+
+export function codexHelperAction(h: CodexHelper, remote: boolean): CodexHelperAction {
+  if (h.codex === 'ready') return { kind: 'switch', on: h.on }
+  const kind = h.codex === 'not_installed' ? 'install' : 'sign-in'
+  if (remote) return { kind, computerPage: true }
+  const command = kind === 'install' ? h.install : h.sign_in
+  return command ? { kind, command, computerPage: false } : { kind, computerPage: false }
 }

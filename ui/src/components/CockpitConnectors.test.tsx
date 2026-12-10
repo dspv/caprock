@@ -150,3 +150,59 @@ describe('the Connectors section', () => {
     expect(fold().hasAttribute('data-folded')).toBe(false)
   })
 })
+
+describe('Codex as a helper', () => {
+  const withHelper = (helper: SessionMCP['codex_helper'], servers: MCPServer[] = [srv('notes', 'connected')]): SessionMCP => ({ ...answer(servers), codex_helper: helper })
+  const row = () => section().querySelector<HTMLElement>('[data-codex-helper]')
+
+  it('is left out by a Caprock that does not say', async () => {
+    h.answer = answer([srv('notes', 'connected')])
+    await draw()
+    expect(row()).toBeNull()
+  })
+
+  it('turns on with the switch, then reads the section again', async () => {
+    h.answer = withHelper({ on: false, codex: 'ready' })
+    const { api } = await import('@/lib/api')
+    const set = vi.spyOn(api, 'setCodexHelper').mockResolvedValue({ on: true })
+    await draw()
+    const sw = within(section()).getByRole('switch', { name: 'Codex as a helper: off' })
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Claude can ask Codex (your ChatGPT) for help in this project. Takes effect in a new session.')
+    h.answer = withHelper({ on: true, codex: 'ready' }, [srv('notes', 'connected'), srv('codex', 'connected')])
+    await act(async () => { fireEvent.click(sw) })
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+    expect(set).toHaveBeenCalledWith('s1', true, { machine: undefined })
+    expect(h.asks.map((a) => !!a.opts?.refresh)).toEqual([false, true])
+    expect(within(section()).getByRole('switch').getAttribute('aria-checked')).toBe('true')
+    expect(row()!.dataset.codexHelper).toBe('on')
+  })
+
+  it('says why a change failed and keeps the switch where it was', async () => {
+    h.answer = withHelper({ on: true, codex: 'ready' })
+    const { api } = await import('@/lib/api')
+    vi.spyOn(api, 'setCodexHelper').mockRejectedValue(new ApiError(502, '502', { error: 'claude mcp remove: boom' }))
+    await draw()
+    await act(async () => { fireEvent.click(within(section()).getByRole('switch')) })
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+    expect(row()!.querySelector('[data-codex-helper-error]')!.textContent).toBe('claude mcp remove: boom')
+    expect(within(section()).getByRole('switch').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('offers Install with the checklist command typed into a new shell tab', async () => {
+    h.answer = withHelper({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' })
+    const setup = vi.fn()
+    await draw(setup)
+    expect(within(section()).queryByRole('switch')).toBeNull()
+    fireEvent.click(within(section()).getByRole('button', { name: 'Install' }))
+    expect(setup).toHaveBeenCalledWith('npm install -g @openai/codex', '/work/app')
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Press Enter in the new tab, then ↻ here.')
+  })
+
+  it('offers Sign in, and names the command where there is no tab strip', async () => {
+    h.answer = withHelper({ on: false, codex: 'signed_out', sign_in: 'codex login' })
+    await draw(null)
+    fireEvent.click(within(section()).getByRole('button', { name: 'Sign in' }))
+    expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Run codex login in a terminal on this computer, then ↻ here.')
+  })
+})

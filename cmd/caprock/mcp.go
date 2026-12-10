@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/mcp"
 	"github.com/dspv/caprock/internal/version"
@@ -36,7 +37,7 @@ const mcpInstructions = "You are running on a machine where Caprock keeps the us
 // answers from the running daemon. Stdout carries the protocol and nothing
 // else; it opens no listener of its own.
 func mcpCmd() *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:   "mcp",
 		Short: "Serve Caprock to your coding agents over MCP (stdio)",
 		Long: "Runs a Model Context Protocol server on stdin/stdout, so Claude Code, Codex or any MCP\n" +
@@ -59,6 +60,36 @@ func mcpCmd() *cobra.Command {
 			// the client ends the server by closing stdin or by a signal, whose
 			// default action is the right one here.
 			return runMCP(cmd.Context(), cmd)
+		},
+	}
+	c.AddCommand(mcpCodexCmd())
+	return c
+}
+
+// mcpCodexCmd is `caprock mcp codex`: the MCP server behind the Inspector's
+// *Codex as a helper* switch (issue #1351), which registers it with Claude
+// Code for one project — `claude mcp add -s local codex -- caprock mcp
+// codex`. Its one tool, ask, runs `codex exec` in the folder it was started
+// in, on the user's own Codex sign-in.
+func mcpCodexCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "codex",
+		Short: "Serve Codex to Claude Code as a helper over MCP (stdio)",
+		Long: "Runs a Model Context Protocol server on stdin/stdout with one tool, ask, which runs\n" +
+			"`codex exec` in this folder (read-only unless the call asks to write) on your own Codex\n" +
+			"sign-in and answers with Codex's final message. Caprock's Inspector turns it on for a\n" +
+			"project (Connectors → Codex as a helper); by hand:\n\n" +
+			"  claude mcp add -s local codex -- caprock mcp codex",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cwd, _ := os.Getwd()
+			srv := &mcp.Server{
+				Name:         "codex",
+				Version:      version.Version,
+				Instructions: mcp.CodexInstructions,
+				Tools:        []mcp.Tool{mcp.CodexTool(cwd, func() string { return agents.FindBinary("codex") }, nil)},
+			}
+			return srv.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
 }
