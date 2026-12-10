@@ -625,11 +625,23 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     quotes around it and a key wrapped over lines; the relay must pass
     `CheckRelayURL`. The rendezvous keys are made for one key and dropped
     with it; the key carries no token and no credential.
-  - **`POST /v1/machines/join-key`** (no body) makes a key, withdrawing any
-    open one, and answers `{state: "waiting", expires_at, relay,
-    relay_status, key}` with `Cache-Control: no-store` — the only answer
-    that ever holds the key; `409` when this machine has no relay key to
-    pre-approve. From then until it is spent, withdrawn, burned or
+  - **`POST /v1/machines/join-key`** (no body, `{}`, or a plan) makes a
+    key, withdrawing any open one, and answers `{state: "waiting",
+    expires_at, relay, relay_status, setup?, key}` with `Cache-Control:
+    no-store` — the only answer that ever holds the key; `409` when this
+    machine has no relay key to pre-approve. **A plan** (ADR-108 amended
+    2026-12-10, `internal/joinplan`) is `{tools?: ["git"|"node"|"gh"|
+    "python"], sign_ins?: bool, accept_bypass?: bool, repos?: [address]}`:
+    tools are ordered git, node, gh, python and deduplicated; repositories
+    are trimmed, deduplicated, at most 20, each passing
+    `projects.CheckCloneURL` (`https://` or `git@host:path`); anything else
+    is `400` and makes no key. `accept_bypass` is the user's own tick on
+    this computer and nothing sets it. The plan is laid out as steps —
+    `tool:<id>`, then with `sign_ins` `sign_in:git`, `sign_in:github`,
+    `sign_in:gitlab:<host>` per GitLab host this computer is signed in to,
+    `sign_in:ssh_key`, then `bypass` when ticked, then `repo:<n>` — and kept
+    with the key, in memory, never in the key string; `setup: true` says a
+    key carries one. A plan with nothing in it is a plain key. From then until it is spent, withdrawn, burned or
     `expires_at` (15 minutes, this machine's clock; 60 for a server key,
     below), this machine waits at
     its own relay (`remote.relay`, the hosted one unless the owner chose
@@ -637,14 +649,15 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     whose requests are served in process by the two join routes alone.
     Only `sha256(secret)` is kept, in memory.
   - **`GET /v1/machines/join-key`** answers `{state, expires_at?, relay?,
-    relay_status?, joiner?, machine?, error?, server?}`: `state` is `none`,
+    relay_status?, joiner?, machine?, error?, server?, setup?}`: `state` is `none`,
     `waiting`, `joining` (a computer proved the secret; `joiner` its name),
     `joined` (`machine` the entry `GET /v1/machines` lists), `expired` or
     `failed` (`error` says why). Never the key. **`DELETE
     /v1/machines/join-key`** withdraws it at once: `{withdrawn: true}`.
   - **The rendezvous** answers, through the channel, `POST /v1/join/hello
-    {secret, name}` → `{controller, name}` (`controller` this machine's
-    relay id, the key its channels prove, `remote.KindProve`) and `POST
+    {secret, name}` → `{controller, name, steps?}` (`controller` this
+    machine's relay id, the key its channels prove, `remote.KindProve`;
+    `steps` the key's plan, every one `pending`) and `POST
     /v1/join/link {secret, link}` → this machine pairs with `link` as
     `POST /v1/machines` does and answers `{id, name, status}`; `410` once
     spent, `502` with the pairing's error. `secret` is base64url. A wrong
@@ -656,7 +669,8 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     says hello, issues a code for a computer that pre-approves the returned
     `controller` (`pairing.Store.NewCodeForKey`), hands its pairing link
     over, and answers `{controller, controller_name, status, name,
-    turned_on_remote, relay}`. A pre-approved code is redeemed only through
+    turned_on_remote, relay, steps?}` (`steps` from hello: what the other
+    computer now sets up here). A pre-approved code is redeemed only through
     a channel that proved that key (`remote.PeerKey`): the device is
     stored allowed, a controller, its token bound to the key (`pending`
     false, `bound` true); the right code from another key, or none, burns
@@ -664,6 +678,35 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     there (expired, used, withdrawn, that computer off); `403` refused
     (wrong secret, spent); `504` out of time; `502` anything else, with
     its `error`. The join's code is withdrawn when the link step fails.
+  - **A key's plan, carried out** (`internal/api/joinsetup.go`). Once the
+    computer joined, the issuing daemon — not a page — runs the steps there
+    one at a time through `peers.Manager.Do`, after its `GET /v1/setup`
+    answers (two minutes at most): a tool is that computer's own checklist
+    row (`git` the item, the rest `tools`): `ok` already, `skipped` with the
+    row's sentence when it has no command, else `POST /v1/setup/run {step}`
+    and `GET /v1/setup/runs` every 2 s until that run is `finished` (20
+    minutes at most), then `ok` only if its row now reads `ok`; a sign-in
+    is POST /v1/machines/{id}/carry's flow (`CarryRead` here, `POST
+    /v1/setup/carry` there, kept in `carried.json`), `skipped` when this
+    computer has nothing to bring; `bypass` is `POST
+    /v1/claude/bypass-consent` there, run only for a plan whose
+    `accept_bypass` is true; `repo:<n>` is `POST /v1/projects {clone: {url,
+    parent: <its clone_dir>}, op_id: "join-…"}` there, followed through `GET
+    /v1/projects/ops` (30 minutes at most), `skipped` when the folder
+    exists. A step's `state` is `pending`, `running`, `ok`, `failed` or
+    `skipped`, with a `detail`. After every change the whole progress is
+    posted there.
+  - **`GET /v1/machines/{id}/join-setup`** (loopback only) answers that
+    computer's `{machine, steps: [{id, kind, label, what?, host?, state,
+    detail?}], done, failed?, started_at, updated_at}`; `{steps: []}` when
+    none ran since this daemon started.
+  - **`POST /v1/setup/progress`** (on `computerRoutes`; only a device of
+    kind machine, allowed — `403` otherwise, this machine's own clients
+    included) takes the same shape with `from`, the driving computer's
+    name, keeps the latest in memory and reads this process's PATH again
+    from the registry (`userenv.RefreshOwnPath`); `400` with no steps or a
+    state no step has. **`GET /v1/join/progress`** (loopback only) answers
+    it, `{steps: []}` before any.
   - **`POST /v1/machines/server-script {ssh_key?}`** (ADR-109 P1,
     `internal/serverscript`, `internal/api/serverscript.go`; loopback only,
     `501` without the feature, on no device's allowlist) is New server's
@@ -873,10 +916,25 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   and, to stderr, the version it installs, how its archive is checked and
   how long its key works. `caprock join [key]` (`cmd/caprock/join.go`,
   `POST /v1/join`, 150 s at most) reads the key from stdin when none is
-  given, and prints what it did (access from anywhere on and through which
-  relay, which computer is allowed, that nothing was installed and no
-  secret came with it), what is next on the other computer, and how to
-  undo it; it exits non-zero with the daemon's `error` when the join fails.
+  given, waits up to 90 s for Caprock to start here (the one-line Windows
+  install opens the app a moment before), and prints what it did (access
+  from anywhere on and through which relay, which computer is allowed,
+  that no secret came with it, and for a key without a plan that nothing
+  was installed and what is next on the other computer) and how to undo
+  it; it exits non-zero with the daemon's `error` when the join fails. With
+  `steps`, it then reads `GET /v1/join/progress` every second, prints one
+  line per step as it ends (`[ok]`, `[failed]`, `[skipped]`, its label and
+  the last line of its detail), and once `done` says the tools are on the
+  PATH for terminals opened from now on — not the one already open — and
+  ends `Done. You can close this window; the rest is on the main
+  computer.`; after 30 minutes with no step changing it stops waiting and
+  says so. `caprock machines key` takes the plan as `--tool <id>`
+  (repeatable or comma-separated), `--sign-ins`, `--accept-bypass` and
+  `--repo <address>` (repeatable), and also prints the Windows line,
+  `irm https://caprock.dev/win.ps1 | iex; & "$env:LOCALAPPDATA\Caprock\caprock.exe" join <key>`.
+  `caprock setup install node|gh` (`cmd/caprock/setupinstall.go`,
+  `internal/userinstall`) installs Node.js or the GitHub CLI on Windows
+  for this user only; see § Setup checklist.
 - **One list across computers** (Phase 2). **`GET /v1/machines/sessions`**
   (loopback-only, on no device allowlist, `501` without computers) answers
   `{machines: [{id, name, status, error?, sessions?, at?, last_ok?}]}`, one
@@ -1281,12 +1339,15 @@ This computer's readiness for running agents for another computer
 GET /v1/setup → {"os": "windows"|"darwin"|"linux",
                  "items": [{"key", "state", "label", "detail", "command"?, "action"?, "optional"?}],
                  "agents": [{"id", "label", "on", "state", "detail", "step"?, "command"?, "action"?}],
-                 "tools": [{"id", "label", "state", "detail", "command"?}]}
+                 "tools": [{"id", "label", "state", "detail", "command"?}],
+                 "clone_dir"?}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
 GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "started_at"}]}
 POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
+POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?}], "done", "failed"?} → {"ok": true}
+GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
 ```
 
 - **Items**, always these four, in this order: `git`, `agent`, `link`,
@@ -1306,8 +1367,11 @@ POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
   and Linux: the login shell's PATH, refreshed in the background when a
   minute old), or in Git for Windows' own folders; on macOS `/usr/bin/git`
   counts only when the Command Line Tools or Xcode are installed. Never run.
-  Missing: `winget install --id Git.Git -e --source winget` on Windows (the
-  detail says Claude Code needs it there), `xcode-select --install` on macOS,
+  Missing: `winget install --id Git.Git -e --source winget --scope user
+  --accept-package-agreements --accept-source-agreements` on Windows — for
+  this user only, into `%LOCALAPPDATA%\Programs\Git`, with no administrator
+  prompt (since 2026-12-10; the detail says Claude Code needs it there and
+  that no administrator prompt comes), `xcode-select --install` on macOS,
   no command on Linux (the detail names apt, dnf and pacman). When the PATH
   could not be read fresh the detail ends *Restart Caprock to see it*.
   On Windows the daemon's own PATH gains the registry's new folders too,
@@ -1405,17 +1469,46 @@ POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
   there. Never items: `Ready` never counts them, and a reader from before
   them (an older laptop, this computer's own checklist, `caprock setup`)
   sees what it saw. In this order, each `ok` or `missing`:
-  - `node` *Node.js* and `gh` *GitHub CLI*: found without running them, on
-    the user's PATH as it is now (as Git is) or in their installers'
-    folders (`%ProgramFiles%\nodejs`, `%ProgramFiles%\GitHub CLI`, the same
-    under `%LOCALAPPDATA%\Programs`; `/opt/homebrew/bin`, `/usr/local/bin`).
-    Missing: on Windows `winget install --id OpenJS.NodeJS.LTS -e --source
-    winget --accept-package-agreements --accept-source-agreements` and the
-    same with `GitHub.cli` (the ids of the winget-pkgs repository; the two
-    flags answer winget's first-run agreement prompt); on macOS `brew install
-    node` / `brew install gh` when Homebrew is installed, else no command and
-    *Install Homebrew there first*; on Linux no command, the detail names
-    apt, dnf and pacman;
+  - `node` *Node.js*, `gh` *GitHub CLI* and, since 2026-12-10, `python`
+    *Python*: found without running them, on the user's PATH as it is now
+    (as Git is) or in their installers' folders (`%ProgramFiles%\nodejs`,
+    `%ProgramFiles%\GitHub CLI`, the same under `%LOCALAPPDATA%\Programs`,
+    `%LOCALAPPDATA%\Programs\GitHub CLI\bin`,
+    `%LOCALAPPDATA%\Programs\Python\Python3*`; `/opt/homebrew/bin`,
+    `/usr/local/bin`). Python is `python.exe` on Windows, never the Microsoft
+    Store's alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`, and `python3`
+    elsewhere, never Apple's `/usr/bin/python3` stub unless the Command Line
+    Tools or Xcode carry it. Missing, on Windows, each for this user only
+    with no administrator prompt (#1095): Node.js and the GitHub CLI
+    `& '<this caprock>' setup install node|gh` in PowerShell (`caprock setup
+    install`, below), Python `winget install --id Python.Python.3.14 -e
+    --source winget --scope user --accept-package-agreements
+    --accept-source-agreements` (the winget-pkgs id; the two flags answer
+    winget's first-run agreement prompt); on macOS `brew install node` /
+    `brew install gh` / `brew install python` when Homebrew is installed,
+    else no command and *Install Homebrew there first*; on Linux no command,
+    the detail names apt, dnf and pacman. The answer also carries
+    `clone_dir`, where a clone goes here by default (the `project` item's
+    folder);
+  - **`caprock setup install node|gh`** (`internal/userinstall`, Windows
+    only; elsewhere it says to use Homebrew or the package manager): reads
+    the version from the vendor — Node.js's newest release with `lts` set
+    in `https://nodejs.org/dist/index.json`, the GitHub CLI's tag from the
+    `Location` that `https://github.com/cli/cli/releases/latest` redirects
+    to — downloads `node-v<v>-win-<x64|arm64>.zip` and `SHASUMS256.txt`
+    from `https://nodejs.org/dist/v<v>/`, or `gh_<v>_windows_<amd64|arm64>
+    .zip` and `gh_<v>_checksums.txt` from `https://github.com/cli/cli/
+    releases/download/v<v>/` (which GitHub redirects to its release-assets
+    host), keeps the archive only when its SHA-256 is the one the checksum
+    file lists for it, unpacks it into `%LOCALAPPDATA%\Programs\nodejs` or
+    `…\GitHub CLI` (an entry outside the archive's folder, absolute, with
+    `..` or a link is skipped; an earlier copy is replaced), and adds the
+    folder (`…\GitHub CLI\bin`; for Node.js also `%APPDATA%\npm`, npm's
+    global folder) to the user's `Path` in `HKCU\Environment` — never the
+    machine's — read and written raw (a `%VAR%` kept), its type kept, a
+    folder already there not added twice; then `WM_SETTINGCHANGE
+    "Environment"` is broadcast and the process's own PATH gains it. No
+    other address is contacted;
   - `gh_auth` *Sign in to GitHub*: `ok` when the GitHub CLI holds a sign-in
     for github.com — `GH_TOKEN` or `GITHUB_TOKEN` in the login environment,
     or a `github.com:` host line in its `hosts.yml` (`$GH_CONFIG_DIR`, else
@@ -1434,8 +1527,8 @@ POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
     Claude Code 2.1.332 bundle, 2026-11-26). Neither has a command.
 - **`POST /v1/setup/run`** runs one step of this computer's own checklist
   here. `step` is `git`, `agent` (with `agent`, a row switched on and not
-  `ok`: its install, Add to PATH or sign-in), `node`, `gh`, `gh_auth` or
-  `chrome_default`. The command is always the checklist's own for that row,
+  `ok`: its install, Add to PATH or sign-in), `node`, `gh`, `python`,
+  `gh_auth` or `chrome_default`. The command is always the checklist's own for that row,
   never the caller's (a `command` in the body is ignored): a shell tab is
   started in the home folder and the command typed and run there
   (`RunAtPrompt`), and the answer is the run. The same step still running

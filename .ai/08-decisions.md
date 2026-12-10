@@ -2264,6 +2264,23 @@ routes answer it as 409 `bypass_consent`, which New agent here and on a
 linked computer turns into the warning with *Accept and start*. Nothing is
 accepted on the user's behalf.
 
+**Amended 2026-12-10 (#1095, the owner's pick of variant A, "one command
+does everything"): accepted for a new computer from the key that sets it
+up, on the user's own tick.** Add a computer lists *I accept Claude Code's
+bypass warning there — sessions there in Bypass run commands without asking
+first*, unticked by default, beside the other things the new computer needs
+([ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow),
+amended the same day). Ticked, the key's plan carries `accept_bypass`, and
+once that computer has joined the issuing daemon posts
+`/v1/claude/bypass-consent` there, the route a computer already had since
+#1086. Why: the user who makes the key is the owner at the machine, reading
+the same words the warning says, before anything runs; asking again on the
+new PC is what variant A removes — the owner never goes back to it. Still
+never given by itself: nothing ticks it, `caprock machines key` needs
+`--accept-bypass` typed, a plan without it has no such step, and the driver
+refuses the step for a plan that lacks it (tested). A phone still cannot
+give it, nor make a key.
+
 ## ADR-043 — A new install asks before running commands; the mode picked is kept
 
 **Date:** 2026-10-08 · **Status:** accepted (owner, 2026-10-08; amends the
@@ -9540,6 +9557,90 @@ across the daemon's restarts as its rendezvous identity and the secret's
 hash, in a 0600 file, until the server joins or it expires. One use and five
 wrong secrets still hold.
 
+*Amended 2026-12-10 — the key sets the new computer up (issue #1095; the
+owner's pick of variant A of the mockup, "one command does everything").*
+*Not done here* and *after a join, the issuer offers; nothing runs* above are
+reversed for what the user ticks when making the key. Setting up a fresh
+Windows PC still meant walking back to it: an administrator prompt for
+Node.js and the GitHub CLI on its own screen, and a page on the main
+computer that had to stay open for anything to run (ADR-113).
+
+- **What is ticked.** Settings → Computers → Add a computer, above **Add
+  with a key**: tools — Git, Node.js, GitHub CLI, Python — installed for
+  that user only; *Sign in to GitHub and Git as me* (ADR-113's items);
+  *I accept Claude Code's bypass warning there* (ADR-041 amended the same
+  day; never ticked by default); repositories to clone, one per line. The
+  tools and the sign-ins start ticked. `caprock machines key` takes the
+  same as `--tool`, `--sign-ins`, `--accept-bypass`, `--repo`.
+- **The key carries the plan; the string does not.** The plan is made with
+  the key and kept beside its hash, in memory, for exactly as long as the
+  key is open (`internal/joinplan`, `peers.JoinDesk.NewPlanned`). The key a
+  person carries stays 112 characters: no repository name sits in a
+  shell's history. The new computer is told the steps on hello, over the
+  rendezvous channel that pinned the issuer's key, so `caprock join` there
+  knows what to wait for.
+- **The issuer's daemon drives it, not a page.** Once the computer has
+  linked, the desk hands the plan to the daemon, which runs each step there
+  through the link, one at a time: the tool's row of that computer's own
+  checklist (`POST /v1/setup/run`, the command still that computer's,
+  never sent), each sign-in as ADR-113 brings it, the bypass acceptance
+  only when ticked, each clone into that computer's clone folder. After
+  every change it posts the whole progress there; the computer's page here
+  shows the same steps live and its own checklist waits meanwhile, so no
+  step starts twice. Closing the page stops nothing.
+- **One line on the new PC.** A Windows PC without Caprock gets one
+  PowerShell line, pasted once: `irm https://caprock.dev/win.ps1 | iex; &
+  "$env:LOCALAPPDATA\Caprock\caprock.exe" join <key>` — the site's
+  installer (the app for that user, opened), then the daemon it installs,
+  by its path, so no PATH change is needed. `caprock join` waits up to 90 s
+  for that daemon to start, then prints one line per step as each ends,
+  and *Done. You can close this window; the rest is on the main computer.*
+- **For the user only, no administrator prompt.** Git with winget's
+  `--scope user` (its manifest offers the same installer per user, into
+  `%LOCALAPPDATA%\Programs\Git`), Python with `Python.Python.3.14 --scope
+  user` (python.org's installer with `InstallAllUsers=0`, adding its folder
+  to the user PATH); winget offers Node.js and the GitHub CLI only as
+  machine-wide MSIs, so on Windows those two install through `caprock setup
+  install node|gh` (`internal/userinstall`): the vendor's own portable
+  archive, kept only when its SHA-256 matches the checksum file the vendor
+  publishes beside it, unpacked into `%LOCALAPPDATA%\Programs`, its folder
+  added to the user's `Path` in `HKCU\Environment` (never the machine's)
+  and Windows told the environment changed. macOS and Linux are unchanged
+  (Homebrew; the package manager named, no command). The manifests were
+  read from winget-pkgs on 2026-12-10.
+- **PATH.** What a step installs is on the user's PATH for programs started
+  from then on. The new computer's daemon reads its PATH again from the
+  registry on every progress post, so the next step (a clone needs Git)
+  finds it; `caprock join` does too before its last line, and says plainly
+  that the window it runs in was opened before and must be reopened to see
+  them — a running shell's environment cannot be changed from outside.
+- **Download hosts (CLAUDE.md rule 4).** The only new outbound calls are
+  these, on the user's own linked computer, as steps of a plan the user
+  ticked: `nodejs.org` (`/dist/index.json`, then the archive and
+  `SHASUMS256.txt`), `github.com` (where `/cli/cli/releases/latest`
+  redirects, then the GitHub CLI's archive and checksums, which GitHub
+  serves from its release-assets host, `release-assets.githubusercontent.com`
+  or `objects.githubusercontent.com`). Git and Python come through winget
+  from their makers' addresses in the winget manifests, `github.com`
+  (git-for-windows releases) and `www.python.org`, as an Install click
+  already did. Nothing is sent but the requests for those files.
+- **Threats.** The key grants nothing new: whoever could use it already got
+  a computer they control linked; the plan acts only on the computer that
+  joined. A key read by someone else within its 15 minutes lets *their*
+  computer receive the user's Git and forge sign-ins if those were ticked —
+  the same exposure as ADR-113's automatic bring after a mistaken link, now
+  sooner — so *Sign in to GitHub and Git as me* says where they go, and
+  Remove from <name> signs them out. A tampered or truncated download is
+  refused by its checksum before anything is unpacked.
+
+*Not verified on a real Windows PC yet:* that winget's `--scope user`
+installs of Git and Python run with no administrator prompt there (their
+manifests say per-user installers), that the portable GitHub CLI and Node.js
+run from `%LOCALAPPDATA%\Programs` with npm's global folder on the PATH,
+that the `WM_SETTINGCHANGE` broadcast makes Explorer-started terminals see
+the new PATH, and that the app installed by `win.ps1` keeps its daemon at
+`%LOCALAPPDATA%\Caprock\caprock.exe` and starts it within the 90 s.
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the
@@ -10552,6 +10653,22 @@ the CLI will not print (glab with `use_keyring`), the owner wants Claude
 Code's or Codex's sign-in carried too (their credentials sit in the macOS
 Keychain, which Caprock never reads), or a team account must not reach a
 personal server.
+
+**Amended 2026-12-10 — the issuer's daemon runs a key's plan, and the page
+need not be open (issue #1095, the owner's pick of variant A).** *Rejected:
+running the steps as part of `caprock join` on the new computer* stands as
+written — the sign-ins still live on the main computer and are brought from
+it — but who drives changes: for a key made with a plan
+([ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow),
+amended the same day) the main computer's daemon runs the steps itself once
+the computer joined, the sign-ins included when *Sign in to GitHub and Git
+as me* was ticked, whether or not its page is open. Why: the owner's point
+was that he never goes back to the PC and watches from the main computer;
+a page that had to stay open was the last thing to remember. The page shows
+the same steps live and runs nothing of its own while they run; what was
+brought is kept in `carried.json` as before, so the page does not bring it
+twice. Opening a linked computer's page still sets up, by itself, what is
+left that no key asked for.
 
 ## ADR-114 — A ready server Caprock sells installs Caprock and joins the buyer's by itself
 

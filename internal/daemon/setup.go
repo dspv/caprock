@@ -43,9 +43,15 @@ func (a *setupAdapter) SetupFacts(r *http.Request) (readiness.Inputs, error) {
 	getenv := func(k string) string { return envVar(env.Vars, k) }
 	finder := readiness.ToolFinder{GOOS: runtime.GOOS, Dirs: userenv.Dirs(path)}
 	tools := readiness.ToolFacts{
-		Node: finder.Found(readiness.ToolNode),
-		GH:   finder.Found(readiness.ToolGH),
-		Brew: runtime.GOOS == "darwin" && finder.Found("brew"),
+		Node:   finder.Found(readiness.ToolNode),
+		GH:     finder.Found(readiness.ToolGH),
+		Brew:   runtime.GOOS == "darwin" && finder.Found("brew"),
+		Python: finder.Found(readiness.ToolPython),
+	}
+	// Node.js and the GitHub CLI install for the user only through this
+	// very binary on Windows (internal/userinstall).
+	if exe, err := os.Executable(); err == nil {
+		tools.Caprock = exe
 	}
 	tools.GHSignedIn = readiness.GHSignedIn(readiness.GHHosts(runtime.GOOS, home, getenv), getenv)
 	tools.GitName, tools.GitEmail = readiness.GitIdentity(home, getenv)

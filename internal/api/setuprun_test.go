@@ -71,7 +71,8 @@ func TestSetupRunRunsTheChecklistsOwnCommand(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("node: %d %s", w.Code, w.Body.String())
 	}
-	if len(sh.ran) != 1 || !strings.HasPrefix(sh.ran[0], "winget install --id OpenJS.NodeJS.LTS") {
+	// For the user only, through caprock itself (#1095): no administrator prompt.
+	if len(sh.ran) != 1 || sh.ran[0] != "caprock setup install node" {
 		t.Fatalf("ran %q", sh.ran)
 	}
 	if v := runView(t, w.Body.Bytes()); v.State != "running" || v.Shell != "sh-1" || v.Key != "node" {

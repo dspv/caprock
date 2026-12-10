@@ -16,25 +16,49 @@ Linking computers is free and not counted.
 ## The quick way: one key
 
 1. **On your laptop:** Settings → Computers → *This is where I work* →
-   **Add with a key**. It shows a key that works once, for 15 minutes, the
-   command to run on the new computer, and — if Caprock is not there yet —
-   the install command for each system:
-   - **macOS:** `curl -fsSL https://caprock.dev/mac.sh | sh`
-   - **Windows:** `irm https://caprock.dev/win.ps1 | iex`
-   - **Linux:** `curl -fsSL https://caprock.dev/linux.sh | sh`
-2. **On the new computer:** run `caprock join <key>` in a terminal, or, in
-   the app there, paste the key in Settings → Computers → *Run agents for
-   another computer* → **Join with a key**. It turns on access from
-   anywhere there, lets your laptop in (no Allow to press), and says what
-   it did and what is next.
+   *Add a computer*. First tick what the new computer needs:
+   - **Tools** — Git, Node.js, GitHub CLI, Python — installed for that
+     computer's user only. On Windows nothing asks for an administrator:
+     Git and Python come from winget's per-user packages; Node.js and the
+     GitHub CLI from their makers' own archives (nodejs.org, github.com),
+     each kept only when its SHA-256 matches the one the maker publishes,
+     and added to that user's PATH.
+   - **Sign in to GitHub and Git as me** — your Git name and email and your
+     GitHub and GitLab sign-ins, through your end-to-end encrypted link
+     (below), and an SSH key made there.
+   - **I accept Claude Code's bypass warning there** — unticked unless you
+     tick it. Ticked, sessions there in Bypass run commands without asking
+     first, and Claude Code does not stop the first one to ask.
+   - **Repositories to clone there**, one per line, into its `dev` folder.
+
+   Then **Add with a key**. It shows a key that works once, for 15 minutes,
+   and how to use it on the new computer.
+2. **On the new computer**, once:
+   - **A Windows PC without Caprock:** paste the one line it shows into
+     PowerShell. It installs Caprock and joins:
+     `irm https://caprock.dev/win.ps1 | iex; & "$env:LOCALAPPDATA\Caprock\caprock.exe" join <key>`
+   - **Anything else:** install Caprock if it is not there
+     (macOS `curl -fsSL https://caprock.dev/mac.sh | sh`, Windows
+     `irm https://caprock.dev/win.ps1 | iex`, Linux
+     `curl -fsSL https://caprock.dev/linux.sh | sh`), then run `caprock join
+     <key>` in a terminal, or, in the app there, paste the key in Settings →
+     Computers → *Run agents for another computer* → **Join with a key**.
+
+   It turns on access from anywhere there and lets your laptop in (no Allow
+   to press). Then your laptop sets it up as you ticked, by itself: the
+   terminal there prints one line per step as each ends, then *Done. You
+   can close this window; the rest is on the main computer.* The tools are
+   on the PATH of every terminal opened from then on; the window you ran
+   the line in was opened before them, so open a new one to use them
+   there.
 3. **Back on your laptop:** the new computer's page opens by itself and
-   sets that computer up: it installs what it can there (Git, Node.js, the
-   GitHub and GitLab CLIs, an agent), one step at a time, and brings your
-   laptop's Git name and email and its GitHub and GitLab sign-ins over
-   (below). What only you can do is one short **Needs you** list: an
-   agent's sign-in (one click opens its sign-in page on your laptop) and
-   Claude Code's bypass warning. **Send secrets** sends only the keys you
-   tick.
+   shows the same steps live, as your laptop's Caprock runs them — closing
+   the page stops nothing. Then it sets up what is left that the key did
+   not ask for (an agent, Claude in Chrome's setting), one step at a time.
+   What only you can do is one short **Needs you** list: an agent's sign-in
+   (one click opens its sign-in page on your laptop), and Claude Code's
+   bypass warning if you did not tick it. **Send secrets** sends only the
+   keys you tick.
 
 ### Pair your phone with that computer too
 
@@ -360,6 +384,17 @@ caprock join cj1-…         # access from anywhere on, your laptop allowed; it 
 
 `caprock join` with no key reads it from standard input, so the key stays
 out of your shell history.
+
+The key can carry what the new computer needs, as the ticks do:
+
+```bash
+caprock machines key --tool git,node,gh,python --sign-ins --repo https://github.com/you/app
+caprock machines key --accept-bypass   # you accept Claude Code's bypass warning there
+```
+
+`caprock join` then waits and prints each step as your laptop runs it.
+`caprock setup install node` (or `gh`) is the per-user install on Windows
+by itself.
 
 `caprock setup` prints each item with what to do and `run: <command>` for
 the ones a command fixes; run it, then `caprock setup` again. `caprock

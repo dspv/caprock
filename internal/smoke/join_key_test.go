@@ -28,8 +28,17 @@ import (
 //
 //   - text that is not a key is refused with a plain message, and changes
 //     nothing on the new computer (access from anywhere stays off);
-//   - the join succeeds, says what it did and what is next, and the first
-//     computer reaches the new one with no Allow pressed;
+//   - the join succeeds, says what it did, and the first computer reaches the
+//     new one with no Allow pressed;
+//   - the key was made with a plan (ADR-108 amended 2026-12-10): the bypass
+//     warning accepted, as `--accept-bypass` said, and a repository to clone
+//     that cannot be reached. The first computer's daemon drives both there
+//     by itself; `caprock join` waits, prints one line per step — the
+//     acceptance done, the clone failed and why — and ends on "Done. You can
+//     close this window"; the new computer's bypass consent is recorded, and
+//     the first computer's page reads the same steps, over. No tool is
+//     installed here: that would run winget or Homebrew on a CI runner (the
+//     per-user installs are unit-tested in internal/userinstall);
 //   - the key works once: a second `caprock join` with it fails, saying to
 //     make a new one;
 //   - a key with a mistyped secret is refused by the computer that made it;
@@ -130,23 +139,47 @@ func TestTwoDaemonsJoinWithAKey(t *testing.T) {
 	// On the computer the user works on: its relay chosen, access from
 	// anywhere left off; then a key, from the command line.
 	post(t, mBase+"/v1/pair/remote", `{"on":false,"relay":"`+relayURL+`"}`)
-	key := makeJoinKey(t, caprock, mEnv)
+	// A repository nobody can reach: its clone fails at once, on every OS,
+	// with no network and no credential prompt.
+	unreachable := "https://127.0.0.1:1/o/app.git"
+	key := makeJoinKey(t, caprock, mEnv, "--accept-bypass", "--repo", unreachable)
 	waitJoinDesk(t, mBase, main)
+	var bypass struct {
+		Accepted bool `json:"claude_bypass_accepted"`
+	}
+	getJSONAt(t, nBase+"/v1/status", &bypass)
+	if bypass.Accepted {
+		t.Fatal("the new computer starts with the bypass warning accepted")
+	}
 
-	// On the new computer: one command.
+	// On the new computer: one command, which waits for the setup.
 	joined, err := join(key)
 	if err != nil {
 		t.Fatalf("caprock join: %v\n%s%s", err, joined, logs())
 	}
 	for _, want := range []string{
 		"Joined.", "can now start and watch agents on this computer",
-		"What this did here:", "turned on access from anywhere, through " + relayURL, "allowed", "nothing was installed",
-		"Next, on", "Send secrets", "caprock setup",
-		"To undo: `caprock machines revoke",
+		"What this did here:", "turned on access from anywhere, through " + relayURL, "allowed", "no secret or token came with the key",
+		"To undo the link: `caprock machines revoke",
+		"Setting this computer up from", "(2 steps)",
+		"  [ok] Claude Code's bypass warning: Accepted, as you ticked when making the key\n",
+		"  [failed] Clone app: ",
+		"1 step(s) did not finish",
+		"Done. You can close this window; the rest is on the main computer.",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("`caprock join` did not say %q:\n%s%s", want, joined, logs())
 		}
+	}
+	// One line per step: git's several lines are said as its last.
+	for _, l := range strings.Split(joined, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "fatal:") || strings.HasPrefix(strings.TrimSpace(l), "Cloning into") {
+			t.Fatalf("a step's line ran over several:\n%s", joined)
+		}
+	}
+	getJSONAt(t, nBase+"/v1/status", &bypass)
+	if !bypass.Accepted {
+		t.Fatalf("the ticked bypass warning was not accepted on the new computer%s", logs())
 	}
 
 	// The new computer: access from anywhere on, at the key's relay, and the
@@ -190,6 +223,18 @@ func TestTwoDaemonsJoinWithAKey(t *testing.T) {
 	}
 	if ls := runCLI(t, caprock, mEnv, "machines"); !strings.Contains(ls, id) {
 		t.Fatalf("`caprock machines` does not list the new computer %s:\n%s", id, ls)
+	}
+	// Its page here reads the same steps, over.
+	var setup struct {
+		Done  bool `json:"done"`
+		Steps []struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		} `json:"steps"`
+	}
+	getJSONAt(t, mBase+"/v1/machines/"+id+"/join-setup", &setup)
+	if !setup.Done || len(setup.Steps) != 2 || setup.Steps[0].ID != "bypass" || setup.Steps[0].State != "ok" || setup.Steps[1].State != "failed" {
+		t.Fatalf("the first computer's view of the setup: %+v", setup)
 	}
 
 	// Single use: the spent key is refused, and the message says what to do.
@@ -284,9 +329,9 @@ func freshMachineEnv(t *testing.T, bin, home, data string) []string {
 
 // makeJoinKey runs `caprock machines key` and returns the key it printed,
 // checking it says how to use it and how to install Caprock on Windows.
-func makeJoinKey(t *testing.T, caprock string, env []string) string {
+func makeJoinKey(t *testing.T, caprock string, env []string, plan ...string) string {
 	t.Helper()
-	out := runCLI(t, caprock, env, "machines", "key")
+	out := runCLI(t, caprock, env, append([]string{"machines", "key"}, plan...)...)
 	key := ""
 	for _, f := range strings.Fields(out) {
 		if strings.HasPrefix(f, "cj1-") {

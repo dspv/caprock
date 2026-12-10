@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
 )
@@ -19,7 +21,10 @@ import (
 //     a key, single use, good for 15 minutes (60 for one made by POST
 //     /v1/machines/server-script, ADR-109), and answers it once; GET says
 //     how it stands (waiting, joining, joined with which computer, expired)
-//     and never repeats it; DELETE withdraws it.
+//     and never repeats it; DELETE withdraws it. Its body may carry a plan
+//     (joinplan.Plan: tools, sign_ins, accept_bypass, repos) that this
+//     computer carries out on the new one once it joins (joinsetup.go,
+//     ADR-108 amended 2026-12-10).
 //   - On the new computer: POST /v1/join {key} is `caprock join <key>` and
 //     the key pasted in Settings → Computers there.
 //
@@ -29,7 +34,9 @@ import (
 
 // JoinControl is the daemon's side of join keys.
 type JoinControl interface {
-	NewJoinKey() (peers.NewJoinKey, error)
+	// NewJoinKey makes a key; with a plan's steps, the plan is carried out
+	// on the computer that joins with it.
+	NewJoinKey(plan joinplan.Plan, steps []joinplan.Step) (peers.NewJoinKey, error)
 	JoinKeyState() peers.JoinState
 	WithdrawJoinKey()
 	Join(ctx context.Context, key string) (JoinResult, error)
@@ -61,11 +68,28 @@ func (s *Server) joinLocal(w http.ResponseWriter, r *http.Request) bool {
 
 // handleNewJoinKey makes a join key. The key is in this answer and nowhere
 // else: not in the log, an event, or a later GET.
+//
+// The body is optional; a plan in it is what the user ticked. Its
+// accept_bypass is the user's own "I accept" tick, here, on the computer
+// that makes the key: nothing sets it for them, and without it the bypass
+// warning there is left for the user (ADR-041).
 func (s *Server) handleNewJoinKey(w http.ResponseWriter, r *http.Request) {
 	if !s.joinLocal(w, r) {
 		return
 	}
-	k, err := s.d.Join.NewJoinKey()
+	var plan joinplan.Plan
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&plan); err != nil && !errors.Is(err, io.EOF) {
+			s.failCode(w, http.StatusBadRequest, errors.New(`send {"tools"?: ["git","node","gh","python"], "sign_ins"?: true, "accept_bypass"?: true, "repos"?: ["<address>"]}, or nothing`))
+			return
+		}
+	}
+	plan, steps, err := s.NewJoinPlan(plan)
+	if err != nil {
+		s.failCode(w, http.StatusBadRequest, err)
+		return
+	}
+	k, err := s.d.Join.NewJoinKey(plan, steps)
 	if err != nil {
 		s.failCode(w, http.StatusConflict, err)
 		return

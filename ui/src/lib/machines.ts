@@ -158,10 +158,59 @@ export interface JoinKeyState {
   error?: string
   /** The key was made by New server (60 minutes, ADR-109), not Add with a key. */
   server?: boolean
+  /** The key carries a plan: this computer sets the new one up once it joins. */
+  setup?: boolean
 }
 
 export interface NewJoinKey extends JoinKeyState {
   key: string
+}
+
+/** A tool a key installs there, for that user only (no administrator prompt on Windows). */
+export type JoinTool = 'git' | 'node' | 'gh' | 'python'
+
+/** The tools a key may install, in the order they run, with their names. */
+export const JOIN_TOOLS: readonly { id: JoinTool; label: string }[] = [
+  { id: 'git', label: 'Git' },
+  { id: 'node', label: 'Node.js' },
+  { id: 'gh', label: 'GitHub CLI' },
+  { id: 'python', label: 'Python' },
+]
+
+/**
+ * What the user ticked when making a key (ADR-108 amended 2026-12-10): this
+ * computer carries it out on the new one once it joins.
+ */
+export interface JoinPlan {
+  tools?: JoinTool[]
+  /** Bring this computer's Git name and email and GitHub/GitLab sign-ins, and make an SSH key there. */
+  sign_ins?: boolean
+  /** The user's own "I accept" of Claude Code's bypass warning there. Never a default. */
+  accept_bypass?: boolean
+  repos?: string[]
+}
+
+/** One step of a key's plan, as it stands. */
+export interface JoinStep {
+  id: string
+  kind: 'tool' | 'sign_in' | 'bypass' | 'repo'
+  label: string
+  state: 'pending' | 'running' | 'ok' | 'failed' | 'skipped'
+  detail?: string
+}
+
+/** `GET /v1/machines/<id>/join-setup`: the setup this computer drives there. */
+export interface JoinProgress {
+  steps: JoinStep[]
+  done: boolean
+  failed?: number
+  started_at?: number
+  updated_at?: number
+}
+
+/** The repositories typed one per line (or separated by spaces or commas), blanks dropped. */
+export function repoLines(text: string): string[] {
+  return text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
 }
 
 /**
@@ -380,15 +429,33 @@ export interface JoinResult {
   name: string
   turned_on_remote: boolean
   relay: string
+  /** What the other computer sets up here now, for a key made with a plan. */
+  steps?: JoinStep[]
 }
 
 export const joinApi = {
   /** Makes a key here (withdrawing any open one); the answer is the only place it is ever shown. */
-  make: () => call<NewJoinKey>('/v1/machines/join-key', { method: 'POST', body: '{}' }),
+  make: (plan?: JoinPlan) => call<NewJoinKey>('/v1/machines/join-key', { method: 'POST', body: JSON.stringify(plan ?? {}) }),
   state: () => call<JoinKeyState>('/v1/machines/join-key'),
   withdraw: () => call<{ withdrawn: boolean }>('/v1/machines/join-key', { method: 'DELETE', body: '{}' }),
   /** Uses a key made on another computer, here (two minutes at most). */
   join: (key: string) => call<JoinResult>('/v1/join', { method: 'POST', body: JSON.stringify({ key }) }),
+  /** The setup this computer drives on computer `id` after it joined with a planned key; null when none. */
+  setup: (id: string) => call<JoinProgress>(`/v1/machines/${encodeURIComponent(id)}/join-setup`).then(
+    (p) => (Array.isArray(p?.steps) && p.steps.length > 0 ? p : null),
+    (e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null // a Caprock from before it
+      throw e
+    }),
+}
+
+/**
+ * The one PowerShell line for a Windows PC without Caprock: the site's
+ * installer (the app, for this user, opened), then `caprock join` by the path
+ * it puts the daemon at, so no PATH change or second window is needed.
+ */
+export function windowsJoinLine(key: string): string {
+  return `irm https://caprock.dev/win.ps1 | iex; & "$env:LOCALAPPDATA\\Caprock\\caprock.exe" join ${key}`
 }
 
 /** `caprock join <key>`, as the new computer's terminal takes it. */

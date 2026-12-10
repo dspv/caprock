@@ -141,6 +141,82 @@ func refreshOwnPath(goos string) bool {
 	return os.Setenv("PATH", merged) == nil
 }
 
+// AddUserPath adds dir to the user's own PATH on Windows (HKCU\Environment,
+// never the machine's, which needs an administrator), at the end, unless it is
+// there already, and tells Windows the environment changed; then to this
+// process's PATH, so what it runs next finds the program at once. It reports
+// whether the user's PATH lacked it. Elsewhere it fails: macOS and Linux keep
+// the PATH in the login shell's files (readiness.PathFix).
+//
+// A %VAR% in the value is kept as written: the value is read and written
+// raw, not through its expansion (the .NET call PathFix types cannot avoid
+// expanding it, ADR-099 amendment). A folder already there, compared without
+// case and trailing separators, as written or expanded, is not added twice.
+func AddUserPath(dir string) (bool, error) {
+	dir = strings.TrimRight(strings.TrimSpace(dir), `\/`)
+	if dir == "" {
+		return false, nil
+	}
+	added, err := writeUserPath(func(cur string) (string, bool) { return AppendPathEntry(cur, dir, expandWin) })
+	if err != nil {
+		return false, err
+	}
+	regMu.Lock()
+	regAt = time.Time{} // read it again on the next ask
+	regMu.Unlock()
+	own := os.Getenv("PATH")
+	if merged := mergePaths(own, dir, ";", true); merged != own {
+		_ = os.Setenv("PATH", merged)
+	}
+	return added, nil
+}
+
+// expandWin expands %VAR% from this process's environment, for comparing
+// a Path entry with a folder; one it cannot expand stays as it is.
+func expandWin(s string) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(s, '%')
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(s[i+1:], '%')
+		if j < 0 {
+			break
+		}
+		name := s[i+1 : i+1+j]
+		b.WriteString(s[:i])
+		if v, ok := os.LookupEnv(name); ok && name != "" {
+			b.WriteString(v)
+		} else {
+			b.WriteString(s[i : i+2+j])
+		}
+		s = s[i+2+j:]
+	}
+	b.WriteString(s)
+	return b.String()
+}
+
+// AppendPathEntry is a Windows Path value cur with dir added at the end, and
+// true; or cur and false when an entry is dir already — compared without case
+// and trailing separators, each entry also as expand makes it. Empty entries
+// are dropped from a changed value.
+func AppendPathEntry(cur, dir string, expand func(string) string) (string, bool) {
+	key := func(s string) string { return strings.ToLower(strings.TrimRight(strings.TrimSpace(s), `\/`)) }
+	want := key(dir)
+	var keep []string
+	for _, e := range strings.Split(cur, ";") {
+		if strings.TrimSpace(e) == "" {
+			continue
+		}
+		if key(e) == want || (expand != nil && key(expand(e)) == want) {
+			return cur, false
+		}
+		keep = append(keep, e)
+	}
+	return strings.Join(append(keep, dir), ";"), true
+}
+
 // CurrentPath is the user's PATH as a program started now would get it, and
 // whether it was read fresh. false means it is the daemon's own snapshot (the
 // registry could not be read, or the login shell has not been resolved), so

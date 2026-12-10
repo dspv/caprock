@@ -211,6 +211,11 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       case 'glab':
         add(install(!gitlabHere && !ok))
         break
+      // Python (2026-12-10) is a join key's tick, not something every page
+      // installs by itself: behind More while missing, on a click.
+      case 'python':
+        add(install(!ok))
+        break
       case 'glab_auth': {
         const h = offer?.gitlab[0]
         if (h && !ok) {

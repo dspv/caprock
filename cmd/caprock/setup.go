@@ -71,6 +71,7 @@ func setupCmd() *cobra.Command {
 	c.Flags().BoolVar(&link, "link", false, "then show a one-time link for your laptop and allow it here by name")
 	c.Flags().StringVar(&agent, "agent", "", "switch an agent on or off in the checklist: --agent codex on")
 	c.Flags().BoolVar(&noWait, "no-wait", false, "with --link: print the link and return; allow later with `caprock machines allow <name>`")
+	c.AddCommand(setupInstallCmd())
 	return c
 }
 
