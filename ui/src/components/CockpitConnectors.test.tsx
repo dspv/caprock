@@ -23,6 +23,11 @@ vi.mock('@/lib/api', async (orig) => {
     },
   }
 })
+const r = vi.hoisted(() => ({
+  runStep: vi.fn(),
+  fetchRuns: vi.fn(),
+}))
+vi.mock('@/lib/remotesetup', async (orig) => ({ ...(await orig<typeof import('@/lib/remotesetup')>()), runStep: r.runStep, fetchRuns: r.fetchRuns }))
 vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: (u: string) => { h.opened.push(u) } }))
 
 import { CockpitConnectors, resetConnectorFoldsForTest } from './CockpitConnectors'
@@ -204,5 +209,43 @@ describe('Codex as a helper', () => {
     await draw(null)
     fireEvent.click(within(section()).getByRole('button', { name: 'Sign in' }))
     expect(row()!.querySelector('[data-codex-helper-hint]')!.textContent).toBe('Run codex login in a terminal on this computer, then ↻ here.')
+  })
+
+  describe('for a session on another computer', () => {
+    const id = 'abcdefghijklmnop0123'
+    beforeEach(() => {
+      window.history.replaceState(null, '', `/?machine=${id}`)
+      r.runStep.mockReset()
+      r.fetchRuns.mockReset()
+    })
+    afterEach(() => { window.history.replaceState(null, '', '/'); vi.useRealTimers() })
+
+    it('signs Codex in there by its checklist step, with the one-time code shown here', async () => {
+      h.answer = withHelper({ on: false, codex: 'signed_out', sign_in: 'codex login' })
+      const run = { key: 'agent:codex', step: 'agent', agent: 'codex', shell: 'sh1', state: 'running' as const, code: 'ABCD-12345', url: 'https://auth.openai.com/codex/device', started_at: 1 }
+      r.runStep.mockResolvedValue(run)
+      r.fetchRuns.mockResolvedValue([{ ...run, state: 'finished', code: undefined }])
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      await draw(vi.fn())
+      await act(async () => { fireEvent.click(within(section()).getByRole('button', { name: 'Sign in' })) })
+      expect(r.runStep).toHaveBeenCalledWith(id, 'agent', 'codex')
+      expect(row()!.querySelector('[data-device-code-value]')!.textContent).toBe('ABCD-12345')
+      // Finished there: the section reads itself again.
+      const asked = h.asks.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(2600) })
+      expect(r.fetchRuns).toHaveBeenCalledWith(id)
+      expect(h.asks.length).toBeGreaterThan(asked)
+      expect(h.asks.at(-1)!.opts).toEqual({ refresh: true, machine: id })
+    })
+
+    it('opens that computer’s page when its checklist would run nothing', async () => {
+      h.answer = withHelper({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' })
+      r.runStep.mockRejectedValue(new ApiError(409, '409', { error: 'nothing to run for agent' }))
+      const setup = vi.fn()
+      await draw(setup)
+      await act(async () => { fireEvent.click(within(section()).getByRole('button', { name: 'Install' })) })
+      expect(setup).not.toHaveBeenCalled()
+      expect(window.location.hash).toBe(`#/m/${id}`)
+    })
   })
 })

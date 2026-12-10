@@ -10,4 +10,6 @@ kind: Added
   shows under the Claude session that asked for it, with its cost. When
   Codex is not installed or not signed in on the session's computer, the
   row offers **Install** or **Sign in** instead. It works for a session on a
-  linked computer too (#1351).
+  linked computer too: there it installs Codex, or signs it in with a
+  one-time code shown on your laptop. While the switch is on, the helper
+  is not listed again as a server (#1351).

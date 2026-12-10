@@ -127,9 +127,23 @@ func TestCodexHelper(t *testing.T) {
 	if code := e.get(t, "/v1/sessions/s1/mcp", &got); code != 200 || got.CodexHelper == nil || got.CodexHelper.On || got.CodexHelper.Codex != "ready" {
 		t.Fatalf("off: %d %+v", code, got.CodexHelper)
 	}
-	listed = append(listed, agents.MCPServer{Name: "codex", Kind: agents.MCPKindStdio, State: agents.MCPConnected})
-	if code := e.get(t, "/v1/sessions/s1/mcp", &got); code != 200 || !got.CodexHelper.On {
-		t.Fatalf("on: %d %+v", code, got.CodexHelper)
+	// The user's own codex server is a row, and not the switch.
+	listed = append(listed, agents.ParseMCPList("codex: npx some-codex-bridge - ✔ Connected\n")...)
+	var full struct {
+		Servers     []agents.MCPServer
+		CodexHelper *agents.CodexHelper `json:"codex_helper"`
+	}
+	if code := e.get(t, "/v1/sessions/s1/mcp", &full); code != 200 || full.CodexHelper.On || len(full.Servers) != 2 {
+		t.Fatalf("own codex: %d %+v %+v", code, full.CodexHelper, full.Servers)
+	}
+	// Caprock's helper is the switch, and not a row.
+	listed = append(listed[:1], agents.ParseMCPList("codex: /Applications/My Tools/caprock mcp codex - ✔ Connected\n")...)
+	full.Servers = nil
+	if code := e.get(t, "/v1/sessions/s1/mcp", &full); code != 200 || !full.CodexHelper.On || len(full.Servers) != 1 || full.Servers[0].Name != "notes" {
+		t.Fatalf("on: %d %+v %+v", code, full.CodexHelper, full.Servers)
+	}
+	if len(listed) != 2 {
+		t.Fatal("the kept list was changed")
 	}
 
 	var put struct{ On bool }

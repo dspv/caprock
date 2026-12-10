@@ -413,7 +413,12 @@ changes that computer.
 - **What it needs.** Codex installed and signed in on the session's
   computer. Until it is, the row offers **Install** or **Sign in**. On this
   computer that opens a shell tab with the setup checklist's command typed
-  in; for another computer it opens that computer's page.
+  in. For a session on another computer, Caprock installs Codex there, or
+  signs it in with a one-time code that the row shows here, with **Copy and
+  open**. That is the same step as on the computer's own page.
+- **One row, not two.** While the switch is on, the helper is not listed
+  again as a server, and it is not counted in *N connected*. A `codex`
+  server you added yourself still has its own row.
 - **What leaves the computer.** Caprock sends nothing new. Codex talks to
   OpenAI on your own sign-in, the same way Claude Code talks to Anthropic.
   That traffic is the agent's own, not Caprock's.

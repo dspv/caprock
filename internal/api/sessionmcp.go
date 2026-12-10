@@ -20,7 +20,8 @@ type sessionMCPResponse struct {
 	Supported bool `json:"supported"`
 	agents.MCPList
 	// CodexHelper is the Connectors section's *Codex as a helper* switch
-	// (#1351): on when a server named codex is listed, and whether Codex is
+	// (#1351): on when Caprock's own helper (`codex: <caprock> mcp codex`)
+	// is listed — and then it is left out of Servers — and whether Codex is
 	// installed and signed in here. Absent from an older Caprock.
 	CodexHelper *agents.CodexHelper `json:"codex_helper,omitempty"`
 }
@@ -69,8 +70,9 @@ func (s *Server) handleSessionMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := sessionMCPResponse{Agent: agent, Supported: true, MCPList: list}
 	if s.d.CodexHelper != nil {
+		// The helper is the switch, not a row: left out of the servers.
 		h := s.d.CodexHelper(r.Context())
-		h.On = list.HasServer(agents.CodexHelperServer)
+		resp.MCPList, h.On = list.WithoutCodexHelper()
 		resp.CodexHelper = &h
 	}
 	writeJSON(w, http.StatusOK, resp)

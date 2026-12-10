@@ -33,12 +33,12 @@ describe('connectors', () => {
     expect(codexHelperAction({ on: true, codex: 'ready' }, false)).toEqual({ kind: 'switch', on: true })
     expect(codexHelperAction({ on: false, codex: 'ready' }, true)).toEqual({ kind: 'switch', on: false })
     expect(codexHelperAction({ on: false, codex: 'not_installed', install: 'npm install -g @openai/codex' }, false))
-      .toEqual({ kind: 'install', command: 'npm install -g @openai/codex', computerPage: false })
+      .toEqual({ kind: 'install', command: 'npm install -g @openai/codex', remote: false })
     expect(codexHelperAction({ on: false, codex: 'signed_out', sign_in: 'codex login' }, false))
-      .toEqual({ kind: 'sign-in', command: 'codex login', computerPage: false })
-    expect(codexHelperAction({ on: false, codex: 'signed_out' }, false)).toEqual({ kind: 'sign-in', computerPage: false })
-    // On another computer: that computer's page, whose checklist does both.
-    expect(codexHelperAction({ on: false, codex: 'signed_out', sign_in: 'codex login' }, true)).toEqual({ kind: 'sign-in', computerPage: true })
+      .toEqual({ kind: 'sign-in', command: 'codex login', remote: false })
+    expect(codexHelperAction({ on: false, codex: 'signed_out' }, false)).toEqual({ kind: 'sign-in', remote: false })
+    // On another computer: that computer's own checklist step, run there.
+    expect(codexHelperAction({ on: false, codex: 'signed_out', sign_in: 'codex login' }, true)).toEqual({ kind: 'sign-in', remote: true })
   })
 
   it('quotes the name in the sign-in command', () => {

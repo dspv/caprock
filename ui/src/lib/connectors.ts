@@ -107,16 +107,21 @@ export const CODEX_HELPER_HINT = 'Claude can ask Codex (your ChatGPT) for help i
  * What the *Codex as a helper* row offers: its switch while Codex is ready
  * on the session's computer, else **Install** or **Sign in** — with that
  * computer's setup checklist command to type here, or, for a session on
- * another computer, that computer's page, whose checklist does both.
+ * another computer (`remote`), that computer's own checklist step run there
+ * (POST /v1/setup/run `agent` `codex`: Codex's install, or its sign-in by a
+ * one-time code shown here).
  */
 export type CodexHelperAction =
   | { kind: 'switch'; on: boolean }
-  | { kind: 'install' | 'sign-in'; command?: string; computerPage: boolean }
+  | { kind: 'install' | 'sign-in'; command?: string; remote: boolean }
 
 export function codexHelperAction(h: CodexHelper, remote: boolean): CodexHelperAction {
   if (h.codex === 'ready') return { kind: 'switch', on: h.on }
   const kind = h.codex === 'not_installed' ? 'install' : 'sign-in'
-  if (remote) return { kind, computerPage: true }
+  if (remote) return { kind, remote: true }
   const command = kind === 'install' ? h.install : h.sign_in
-  return command ? { kind, command, computerPage: false } : { kind, computerPage: false }
+  return command ? { kind, command, remote: false } : { kind, remote: false }
 }
+
+/** The setup run there that is Codex's install or sign-in (`agent:codex`). */
+export const CODEX_SETUP_KEY = 'agent:codex'

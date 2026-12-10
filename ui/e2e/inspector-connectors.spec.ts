@@ -156,9 +156,15 @@ test('Codex as a helper turns on and off for the session’s project', async ({ 
 
     await row.getByRole('switch', { name: 'Codex as a helper: off' }).click()
     await expect(row).toHaveAttribute('data-codex-helper', 'on')
-    await expect(section.locator('[data-connector-row]')).toHaveCount(2)
-    await expect(section).toContainText('Connectors · 2')
-    expect(readFileSync(calls, 'utf8')).toMatch(/add -s local codex -- \S+ mcp codex/)
+    // The switch moves at once; the registration lands when the PUT answers.
+    await expect.poll(() => { try { return readFileSync(calls, 'utf8') } catch { return '' } }).toMatch(/add -s local codex -- \S+ mcp codex/)
+    expect(readFileSync(file, 'utf8')).toMatch(/^codex: \S+ mcp codex - /m)
+    // The section read itself again: enabled, still on.
+    await expect(row.getByRole('switch', { name: 'Codex as a helper: on' })).toBeEnabled()
+    // The helper is the switch: not a second row, not in the count.
+    await expect(section.locator('[data-connector-row]')).toHaveCount(1)
+    await expect(section).toContainText('Connectors · 1')
+    await expect(section).toContainText('1 connected')
     await shoot(page, section, 'codex-helper-on')
 
     await row.getByRole('switch', { name: 'Codex as a helper: on' }).click()

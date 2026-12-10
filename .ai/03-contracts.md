@@ -10094,16 +10094,28 @@ PUT /v1/sessions/{id}/codex-helper {on: bool} → {on}
   run is an ordinary `codex exec`, so its rollout links to the Claude Code
   session that called it, with its cost (ADR-121: codex's parent is this
   server, whose parent is that `claude`).
-- **State.** `on`: a server named `codex` is in the session's `claude mcp
-  list` (whoever registered it; a user-scope `codex` reads as on, and Off
-  then fails with Claude Code's own words). `codex`: `not_installed` when no
+- **State.** `on`: Caprock's own helper is in the session's `claude mcp
+  list` — a line named `codex` whose command ends ` mcp codex`
+  (`agents.isCodexHelper`; the binary's name is not checked, the app's
+  daemon running from a copy of its own). That server is then left out of
+  `servers`, so it is neither a row nor counted: the switch says it. A
+  `codex` of the user's own (any other command) stays in `servers` and
+  leaves the switch off; On then adds the local-scope helper, which wins
+  over theirs in that project. Without the `CodexHelper` reader (`501` on
+  PUT) nothing is left out. `codex`: `not_installed` when no
   `codex` binary is found (`AgentAvailable`); else `ready` when Codex's
   `auth.json` is there or the login shell exports `CODEX_API_KEY` /
   `CODEX_ACCESS_TOKEN` (`subs.Status`, read without running anything), else
   when `codex login status` exits 0 within 5 s (a keyring sign-in, [Codex
   auth](https://learn.chatgpt.com/docs/auth)); else `signed_out`.
   `install` is the setup checklist's command for Codex (`agentcat`), and
-  `sign_in` its sign-in command (`subs.LoginCommandHere`).
+  `sign_in` its sign-in command (`subs.LoginCommandHere`); the row types
+  them on this computer. For a session on another computer the row runs
+  that computer's own checklist step there instead (`POST /v1/setup/run
+  {step: "agent", agent: "codex"}`, § Setup checklist), so a sign-in asked
+  from the laptop is Codex's by one-time code, shown on the laptop
+  (`subs.CodexDeviceLogin`, #1353); a `409` there (Codex switched off in
+  that checklist) opens that computer's page.
 - **Answers.** `200 {on}`; `400` without a boolean `on`; `404` for an unknown
   session or a gone folder; `409` for an agent other than Claude Code, for
   On while Codex is not `ready` (with `codex_helper`), or an unstable

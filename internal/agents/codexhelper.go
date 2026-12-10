@@ -28,7 +28,8 @@ import (
 // Claude Code session.
 
 // CodexHelperServer is the name the helper is registered under; a server of
-// this name in `claude mcp list` is the switch on.
+// this name starting `<caprock> mcp codex` in `claude mcp list` is the switch
+// on.
 const CodexHelperServer = "codex"
 
 // Codex's readiness for the helper on this computer.
@@ -40,7 +41,8 @@ const (
 
 // CodexHelper is the switch's state for one session's project.
 type CodexHelper struct {
-	// On: a server named codex is in the session's `claude mcp list`.
+	// On: Caprock's own helper is in the session's `claude mcp list`
+	// (MCPList.WithoutCodexHelper).
 	On bool `json:"on"`
 	// Codex is CodexReady, CodexNotInstalled or CodexSignedOut.
 	Codex string `json:"codex"`
@@ -118,6 +120,32 @@ func (l MCPList) HasServer(name string) bool {
 		}
 	}
 	return false
+}
+
+// WithoutCodexHelper is the list without Caprock's own Codex helper, and
+// whether it was there: the Connectors section shows the helper as its
+// switch, not as a row or in the count. A server named codex that starts
+// something else (the user's own) stays. The list is copied, never changed:
+// it may be the kept answer.
+func (l MCPList) WithoutCodexHelper() (MCPList, bool) {
+	out, found := make([]MCPServer, 0, len(l.Servers)), false
+	for _, s := range l.Servers {
+		if s.codexHelper {
+			found = true
+			continue
+		}
+		out = append(out, s)
+	}
+	l.Servers = out
+	return l, found
+}
+
+// isCodexHelper reports whether a `claude mcp list` line is the helper this
+// file registers: named codex, starting `<caprock> mcp codex`. The binary's
+// name is not checked: the desktop app's daemon runs from a copy of its own,
+// and a path may hold spaces; `mcp codex` after it is Caprock's alone.
+func isCodexHelper(name, target string) bool {
+	return name == CodexHelperServer && strings.HasSuffix(strings.TrimSpace(target), " mcp codex")
 }
 
 // forget drops the kept answer for a folder and sign-in, unless a run is in

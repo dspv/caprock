@@ -37,6 +37,10 @@ func TestSetCodexHelper(t *testing.T) {
 	if err != nil || after.Cached || !after.HasServer(CodexHelperServer) || len(after.Servers) != 2 {
 		t.Fatalf("after on: %+v %v", after, err)
 	}
+	// It is recognised as Caprock's helper, and left out of the rows.
+	if rows, ours := after.WithoutCodexHelper(); !ours || len(rows.Servers) != 1 || len(after.Servers) != 2 {
+		t.Fatalf("helper not told apart: %+v %v", rows, ours)
+	}
 	// On again is not an error: a stale local entry is replaced.
 	if err := m.SetCodexHelper(ctx, cwd, "", exe, true); err != nil {
 		t.Fatalf("on twice: %v", err)
@@ -82,6 +86,19 @@ func TestSetCodexHelperOnASubscription(t *testing.T) {
 	l, err := m.MCPList(context.Background(), cwd, profile, false)
 	if err != nil || !l.HasServer(CodexHelperServer) {
 		t.Fatalf("list: %+v %v", l, err)
+	}
+}
+
+func TestWithoutCodexHelperKeepsTheUsersOwnCodex(t *testing.T) {
+	l := MCPList{Servers: ParseMCPList("codex: npx codex-bridge - ✔ Connected\n" +
+		"codex2: /opt/caprock mcp codex - ✔ Connected\n" +
+		`codex: C:\Program Files\Caprock\caprock.exe mcp codex - ✔ Connected` + "\n")}
+	rows, ours := l.WithoutCodexHelper()
+	if !ours || len(rows.Servers) != 2 || rows.Servers[0].Name != "codex" || rows.Servers[1].Name != "codex2" {
+		t.Fatalf("rows %+v ours %v", rows.Servers, ours)
+	}
+	if _, ours := (MCPList{Servers: ParseMCPList("codex: npx codex-bridge - ✔ Connected\n")}).WithoutCodexHelper(); ours {
+		t.Fatal("the user's own codex read as the helper")
 	}
 }
 
