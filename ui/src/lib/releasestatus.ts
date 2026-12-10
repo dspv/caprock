@@ -437,17 +437,21 @@ export function stagesOf(f: StageFacts): ReleaseStage[] {
   else if (past) out.push({ key: 'builds', text, state: 'unknown', tone: 'faint', title: `Not known: no release run for ${v} read. ${counted}`.trim() })
   else out.push({ key: 'builds', text: 'builds', state: 'todo', tone: 'faint', title: `The release run, once ${v} is tagged.` })
 
-  // Published on GitHub.
+  // Published on GitHub. Out only once the builds are done: the CLI's release
+  // goes public while the app builds still attach their files, and a lit Out
+  // beside a running Build read as wrong (owner, 2026-12-11, translated: "this
+  // is probably not quite correct?").
   const draft = run?.release?.draft
-  out.push(f.rel || (run?.release && !draft)
+  const public_ = !!(f.rel || (run?.release && !draft))
+  const building = run?.state === 'running' || run?.state === 'fail'
+  out.push(public_ && !building
     ? { key: 'published', text: 'published', state: 'done', tone: 'ok', title: `${v} is published on GitHub${f.rel?.prerelease ? ' as a pre-release' : ''}.` }
-    : { key: 'published', text: 'published', state: 'todo', tone: 'faint', title: draft ? `${v}’s release is a draft.` : `No GitHub release for ${v} read yet.` })
+    : { key: 'published', text: 'published', state: 'todo', tone: 'faint', title: public_ ? `${v} is public on GitHub; its builds are still attaching files.` : draft ? `${v}’s release is a draft.` : `No GitHub release for ${v} read yet.` })
 
   // The site: nothing read says.
   out.push({ key: 'site', text: 'site', state: 'unknown', tone: 'faint', title: 'Not known: Caprock reads nothing of the site’s deploy.' })
 
-  // The first stage not done is where it is; a later one done (published
-  // before the last build attached its files) stays done.
+  // The first stage not done is where it is.
   const at = out.findIndex((s) => s.state !== 'done' && s.state !== 'unknown')
   return out.map((s, i): ReleaseStage => {
     if (s.state === 'done') return s as ReleaseStage
