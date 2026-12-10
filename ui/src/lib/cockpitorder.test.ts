@@ -11,8 +11,8 @@ describe('the cockpit’s section order', () => {
     expect(normalizeOrder(undefined)).toEqual(DEFAULT_ORDER)
     expect(normalizeOrder('spend')).toEqual(DEFAULT_ORDER)
     // Unknown and repeated names dropped; a missing section after the one before it by default.
-    expect(normalizeOrder(['now', 'tools', 'bogus', 'now', 'spend'])).toEqual(['now', 'context', 'limits', 'tools', 'changes', 'ci', 'release', 'processes', 'spend', 'tasks'])
-    expect(normalizeOrder(['changes', 'context'])).toEqual(['now', 'changes', 'ci', 'release', 'processes', 'context', 'limits', 'spend', 'tasks', 'tools'])
+    expect(normalizeOrder(['now', 'tools', 'bogus', 'now', 'spend'])).toEqual(['now', 'context', 'limits', 'tools', 'changes', 'ci', 'release', 'processes', 'spend', 'tasks', 'connectors'])
+    expect(normalizeOrder(['changes', 'context'])).toEqual(['now', 'changes', 'ci', 'release', 'processes', 'context', 'limits', 'spend', 'tasks', 'connectors', 'tools'])
     // Subagents was a section until it merged into Now (2026-11-23): a stored order naming it loses it.
     expect(normalizeOrder(['now', 'subagents', 'spend'])).not.toContain('subagents')
   })
@@ -44,6 +44,14 @@ describe('the cockpit’s section order', () => {
     expect(DEFAULT_ORDER.indexOf('release')).toBe(DEFAULT_ORDER.indexOf('ci') + 1)
     const before = ['ci', 'now', 'context', 'limits', 'spend', 'subagents', 'tasks', 'tools', 'changes', 'processes']
     expect(normalizeOrder(before).slice(0, 3)).toEqual(['ci', 'release', 'now'])
+  })
+
+  // Issue #1345: Connectors stands just above Recent tools by default; an
+  // order kept from before gets it after Tasks, the section before it.
+  it('adds Connectors above Recent tools, and after Tasks in an order kept from before', () => {
+    expect(DEFAULT_ORDER.indexOf('connectors')).toBe(DEFAULT_ORDER.indexOf('tools') - 1)
+    const before = normalizeOrder(['tasks', 'now', 'context', 'limits', 'spend', 'tools', 'changes', 'ci', 'release', 'processes'])
+    expect(before.slice(0, 2)).toEqual(['tasks', 'connectors'])
   })
 
   it('puts a section at a place: the top, the end, anywhere between', () => {

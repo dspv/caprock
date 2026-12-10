@@ -1,0 +1,152 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, type MCPServer, type SessionMCP, type SessionSummary } from '@/lib/api'
+import { SetupShellContext } from '@/lib/setupShell'
+
+const h = vi.hoisted(() => ({
+  answer: undefined as SessionMCP | Error | undefined,
+  asks: [] as { id: string; opts?: { refresh?: boolean; machine?: string } }[],
+  opened: [] as string[],
+}))
+
+vi.mock('@/lib/api', async (orig) => {
+  const actual = await orig<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      sessionMCP: async (id: string, opts?: { refresh?: boolean; machine?: string }) => {
+        h.asks.push({ id, opts })
+        if (h.answer instanceof Error) throw h.answer
+        return h.answer
+      },
+    },
+  }
+})
+vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: (u: string) => { h.opened.push(u) } }))
+
+import { CockpitConnectors, resetConnectorFoldsForTest } from './CockpitConnectors'
+
+const s = { session_id: 's1', agent: 'claude', cwd: '/work/app' } as SessionSummary
+const srv = (name: string, state: MCPServer['state'], kind: MCPServer['kind'] = 'stdio', detail?: string): MCPServer => ({ name, kind, state, detail })
+const answer = (servers: MCPServer[], supported = true): SessionMCP => ({ agent: 'claude', supported, servers, checked_at: 1, cached: false })
+
+async function draw(setup: ((c: string, home?: string) => void) | null = null, id = 's1') {
+  const r = render(<SetupShellContext.Provider value={setup}><CockpitConnectors s={{ ...s, session_id: id }} sessionId={id} /></SetupShellContext.Provider>)
+  await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+  return r
+}
+
+const section = () => screen.getByRole('region', { name: 'Connectors' })
+const fold = () => section().closest('[data-fold]')!
+const rows = () => Array.from(section().querySelectorAll<HTMLElement>('[data-connector-row]'))
+
+beforeEach(() => {
+  h.asks = []
+  h.opened = []
+  resetConnectorFoldsForTest()
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('the Connectors section', () => {
+  it('is folded with a muted count when every server is connected', async () => {
+    h.answer = answer([srv('notes', 'connected'), srv('claude.ai Linear', 'connected', 'connector')])
+    await draw()
+    expect(section().textContent).toContain('Connectors · 2')
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+    const part = section().querySelector('[data-connectors-part]')!
+    expect(part.textContent).toBe('2 connected')
+    expect(part.getAttribute('data-connectors-part')).toBe('muted')
+    expect(within(section()).getByRole('button', { expanded: false })).toBeTruthy()
+  })
+
+  it('opens by itself and sorts the rows needing the user first', async () => {
+    h.answer = answer([
+      srv('notes', 'connected'),
+      srv('broken', 'failed', 'stdio', 'Failed to connect'),
+      srv('claude.ai Google Drive', 'needs-auth', 'connector', 'Needs authentication'),
+      srv('github', 'connected', 'http'),
+    ])
+    await draw()
+    expect(fold().hasAttribute('data-folded')).toBe(false)
+    expect(rows().map((r) => r.dataset.connectorRow)).toEqual(['needs-auth', 'failed', 'connected', 'connected'])
+    const parts = Array.from(section().querySelectorAll('[data-fit-variant="0"] [data-connectors-part]')).map((p) => `${p.textContent}:${p.getAttribute('data-connectors-part')}`)
+    expect(parts).toEqual(['1 needs sign-in:warn', '1 failed:danger'])
+    // A connector by its own name, with the quiet hint.
+    expect(within(rows()[0]!).getByText('Google Drive')).toBeTruthy()
+    expect(within(rows()[0]!).getByText('claude.ai')).toBeTruthy()
+    expect(rows()[0]!.querySelector('[data-connector-dot]')!.getAttribute('data-connector-dot')).toBe('warn')
+    expect(rows()[1]!.querySelector('[data-connector-dot]')!.getAttribute('data-connector-dot')).toBe('danger')
+    expect(rows()[2]!.querySelector('[data-connector-dot]')!.getAttribute('data-connector-dot')).toBe('ok')
+  })
+
+  it("keeps the user's fold for the session over the auto-open", async () => {
+    h.answer = answer([srv('sentry', 'needs-auth', 'http')])
+    const first = await draw()
+    fireEvent.click(within(section()).getByRole('button', { expanded: true }))
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+    first.unmount()
+    await draw()
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+  })
+
+  it('connects a claude.ai connector on claude.ai', async () => {
+    h.answer = answer([srv('claude.ai Google Drive', 'needs-auth', 'connector')])
+    const setup = vi.fn()
+    await draw(setup)
+    fireEvent.click(within(section()).getByRole('button', { name: 'Connect' }))
+    expect(h.opened).toEqual(['https://claude.ai/settings/connectors'])
+    expect(setup).not.toHaveBeenCalled()
+    expect(section().textContent).toContain('Connect it on claude.ai, then start a new session.')
+  })
+
+  it('types the sign-in into a new shell tab in the session folder for another server', async () => {
+    h.answer = answer([srv('sentry', 'needs-auth', 'http')])
+    const setup = vi.fn()
+    await draw(setup)
+    fireEvent.click(within(section()).getByRole('button', { name: 'Connect' }))
+    expect(setup).toHaveBeenCalledWith('claude mcp login "sentry" --no-browser', '/work/app')
+    expect(h.opened).toEqual([])
+    expect(section().textContent).toContain('paste the address you land on back into that tab')
+  })
+
+  it('shows the command to run where there is no tab strip', async () => {
+    h.answer = answer([srv('sentry', 'needs-auth', 'http')])
+    await draw(null)
+    fireEvent.click(within(section()).getByRole('button', { name: 'Connect' }))
+    expect(section().querySelector('[data-connector-help]')!.textContent).toContain('claude mcp login "sentry" --no-browser')
+  })
+
+  it("shows a failed server's detail under Why", async () => {
+    h.answer = answer([srv('broken', 'failed', 'stdio', 'Failed to connect: spawn npx ENOENT')])
+    await draw()
+    expect(section().querySelector('[data-connector-detail]')).toBeNull()
+    fireEvent.click(within(section()).getByRole('button', { name: 'Why' }))
+    expect(section().querySelector('[data-connector-detail]')!.textContent).toBe('Failed to connect: spawn npx ENOENT')
+  })
+
+  it('is not drawn for an agent other than Claude Code', async () => {
+    h.answer = answer([], false)
+    const { container } = await draw()
+    expect(screen.queryByRole('region', { name: 'Connectors' })).toBeNull()
+    expect(container.querySelector('[data-fold="connectors"]')!.childElementCount).toBe(0)
+  })
+
+  it('says checking while it reads, the error when it fails, and asks again with refresh', async () => {
+    let release: (v: SessionMCP) => void = () => {}
+    h.answer = undefined
+    const { api } = await import('@/lib/api')
+    vi.spyOn(api, 'sessionMCP').mockImplementationOnce((id, opts) => { h.asks.push({ id, opts }); return new Promise<SessionMCP>((ok) => { release = ok }) })
+    await draw()
+    expect(section().querySelector('[data-connectors-checking]')!.textContent).toBe('checking…')
+    await act(async () => { release(answer([srv('notes', 'connected')])) })
+    expect(section().querySelector('[data-connectors-checking]')).toBeNull()
+
+    h.answer = new ApiError(502, '502', { error: 'claude mcp list did not finish in 20s' })
+    await act(async () => { fireEvent.click(within(section()).getByRole('button', { name: 'Check the connectors again' })) })
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
+    expect(h.asks.map((a) => !!a.opts?.refresh)).toEqual([false, true])
+    expect(section().querySelector('[data-connectors-error]')!.textContent).toBe('claude mcp list did not finish in 20s')
+    expect(fold().hasAttribute('data-folded')).toBe(false)
+  })
+})

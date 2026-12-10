@@ -9963,8 +9963,8 @@ GET /v1/sessions/{id}/files      → {files: [string], truncated?}
 
 ### A session's MCP servers and connectors
 
-What the Inspector will show for a session's MCP servers and claude.ai
-connectors (#1345; the endpoint is the groundwork, the Inspector comes next).
+What the Inspector's Connectors section shows for a session's MCP servers
+and claude.ai connectors (#1345; [04-ui.md § Inspector](04-ui.md), *Connectors*).
 Code: `internal/agents/mcplist.go`, `internal/daemon/sessionmcp.go`,
 `internal/api/sessionmcp.go`, `ui/src/lib/api.ts` (`sessionMCP`,
 `mcpReadError`).

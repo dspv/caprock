@@ -11,10 +11,10 @@
  */
 import { useSyncExternalStore } from 'react'
 
-export type CockpitSection = 'now' | 'context' | 'limits' | 'spend' | 'tasks' | 'tools' | 'changes' | 'ci' | 'release' | 'processes'
+export type CockpitSection = 'now' | 'context' | 'limits' | 'spend' | 'tasks' | 'connectors' | 'tools' | 'changes' | 'ci' | 'release' | 'processes'
 
 /** The order the cockpit opens in, and what *Reset to default order* restores. */
-export const DEFAULT_ORDER: readonly CockpitSection[] = ['now', 'context', 'limits', 'spend', 'tasks', 'tools', 'changes', 'ci', 'release', 'processes']
+export const DEFAULT_ORDER: readonly CockpitSection[] = ['now', 'context', 'limits', 'spend', 'tasks', 'connectors', 'tools', 'changes', 'ci', 'release', 'processes']
 
 /** Each section's name, as its heading and the Arrange list say it. */
 export const SECTION_NAMES: Record<CockpitSection, string> = {
@@ -23,6 +23,7 @@ export const SECTION_NAMES: Record<CockpitSection, string> = {
   limits: 'Plan limits',
   spend: 'Spend',
   tasks: 'Tasks',
+  connectors: 'Connectors',
   tools: 'Recent tools',
   changes: 'Changes',
   ci: 'CI',
