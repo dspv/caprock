@@ -12445,3 +12445,19 @@ computer's card part of "The card", and the first item of "Rules out":
 The Touch ID path above stays the way to make a computer approval that an
 agent on the computer cannot make; until it is built, one click is what the
 owner chose.
+
+**Amended 2026-12-10 — a shorter card, three buttons with keys, no hour's
+tick on it.** The owner (translated): the card "should be short and super
+clear, with concrete buttons and key shortcuts; the content should be
+shortened and hidden in a toggle — nobody reads it anyway". The card is one
+line (*A hands B a task*), the task clamped to two lines, and a closed
+*Details* with the task in full, the reason, the user's latest prompt to
+the asker, the expiry and *Always allow anything in shop*. Its buttons are
+*Decline*, *Always allow* (the pair's rule) and *Approve*, with ⌘. ⇧⌘↩ ⌘↩
+(Ctrl+Alt+., Ctrl+Alt+Shift+Enter, Ctrl+Alt+Enter off macOS), read on
+window while a card shows, since the card never takes focus. The *Also
+approve A → B for the next hour* tick is gone from the card: every press
+sends `trust_minutes: 0`. The contract, the signed text and the daemon's
+hour's trust are unchanged; a standing rule is the card's one way to stop
+being asked. What "did I ask for this?" rests on is still one click away,
+under *Details*.

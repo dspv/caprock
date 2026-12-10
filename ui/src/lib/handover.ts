@@ -18,6 +18,38 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import type { Handover, HandoverAlways, HandoverApproveBody } from './api'
+import { keys, type KeyLike } from './appkeys'
+import { isMacPlatform } from './appmode'
+
+/**
+ * The hand-over card's keys (components/HandOverAsks), written the macOS
+ * way (owner, 2026-12-10, translated: "concrete buttons and key
+ * shortcuts"): ⌘↩ approves, ⇧⌘↩ approves and always allows the pair, ⌘.
+ * declines, as ⌘. cancels in a Mac dialog. The card never takes focus, so
+ * these are read on window while it shows. Off macOS each takes Alt too
+ * (`handoverKeyLabel`): Ctrl+Enter alone is a new line in the terminal and
+ * in Claude Code's prompt, and Ctrl+Shift+Enter a sheet's or a commit box's
+ * own key, so they are Ctrl+Alt+Enter, Ctrl+Alt+Shift+Enter and Ctrl+Alt+.
+ * — bound by no shell, readline, PSReadLine, Windows Terminal or GNOME
+ * default, and no app chord (matchAppShortcut answers null to all six).
+ */
+export const HANDOVER_APPROVE_KEY = '⌘↩'
+export const HANDOVER_ALWAYS_KEY = '⇧⌘↩'
+export const HANDOVER_DECLINE_KEY = '⌘.'
+
+/** A hand-over key as this OS spells it: the Mac's as written, Alt added elsewhere, through `keys()`. */
+export function handoverKeyLabel(mac: string, isMac = isMacPlatform()): string {
+  return keys(isMac ? mac : `⌥${mac}`, isMac)
+}
+
+/** Which of the card's buttons a key press is, or null when it is none of them. */
+export function handoverKey(e: KeyLike, isMac: boolean): 'approve' | 'always' | 'decline' | null {
+  const held = isMac ? e.metaKey && !e.ctrlKey && !e.altKey : e.ctrlKey && e.altKey && !e.metaKey
+  if (!held) return null
+  if (e.key === 'Enter') return e.shiftKey ? 'always' : 'approve'
+  if ((e.code === 'Period' || e.key === '.') && !e.shiftKey) return 'decline'
+  return null
+}
 
 export const HANDOVER_CONTEXT = 'caprock-handover-approve-v1'
 /** The one trust an approval may grant: the same two sessions, for an hour. */

@@ -528,7 +528,10 @@ const OFF_MAC_ALT = new Set(['⇧⌘E', '⇧⌘0', '⇧⌘B', '⇧⌘F', '⇧⌘
 function offMac(k: string): string {
   // A click chord (⌘-click, ⇧⌘-click): Ctrl stands for ⌘, Shift stays.
   if (k.endsWith('-click')) return `${k.includes('⌘') ? 'Ctrl+' : ''}${k.includes('⌥') ? 'Alt+' : ''}${k.includes('⇧') ? 'Shift+' : ''}click`
-  if (/[↩↵]/.test(k)) return `${k.includes('⌘') ? 'Ctrl+' : ''}${k.includes('⇧') ? 'Shift+' : ''}Enter`
+  if (/[↩↵]/.test(k)) return `${k.includes('⌘') ? 'Ctrl+' : ''}${k.includes('⌥') ? 'Alt+' : ''}${k.includes('⇧') ? 'Shift+' : ''}Enter`
+  // The hand-over card's Decline off macOS (lib/handover HANDOVER_DECLINE_KEY):
+  // Ctrl+Alt with the period, no Shift, beside its Ctrl+Alt+Enter.
+  if (k === '⌥⌘.') return 'Ctrl+Alt+.'
   // ⌘⌫, *Stop it* when closing a working agent's tab (CloseAgentChoice):
   // Ctrl+Backspace, the same chord with Ctrl standing for ⌘. It acts only
   // while that dialog holds the focus, so no text field sees it.
