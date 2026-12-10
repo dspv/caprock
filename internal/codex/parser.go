@@ -84,6 +84,9 @@ type parser struct {
 	itemBase     int64
 	eventPrompts []Prompt
 	eventBase    int64
+
+	failures     []Failure
+	failuresBase int64
 }
 
 // openCall is a call still waiting for its output.
@@ -102,7 +105,7 @@ type resultItem struct {
 
 // marks are absolute positions in a parser's lists: how far an import got.
 type marks struct {
-	turns, tools, results, itemPrompts, eventPrompts int64
+	turns, tools, results, itemPrompts, eventPrompts, failures int64
 }
 
 func newParser(path string) *parser {
@@ -125,6 +128,7 @@ func (p *parser) totals() marks {
 		turns: p.turnsTotal(), tools: p.toolsTotal(), results: p.resultsTotal(),
 		itemPrompts:  p.itemBase + int64(len(p.itemPrompts)),
 		eventPrompts: p.eventBase + int64(len(p.eventPrompts)),
+		failures:     p.failuresBase + int64(len(p.failures)),
 	}
 }
 
@@ -273,6 +277,15 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 				(p.turnsTotal() > p.taskStart && len(p.turns) > 0 && p.turns[len(p.turns)-1].Text != "")
 			if wrote {
 				s.End.Outcome = RunDone
+			} else if k.Error != nil && strings.TrimSpace(k.Error.Message) != "" {
+				// The request ended on an error and nothing else says so:
+				// the turn read "reading your prompt" until it went quiet
+				// (owner, 2026-12-10, a model the sign-in cannot use).
+				msg := failureText(k.Error.Message)
+				p.failures = append(p.failures, Failure{
+					At: at, Key: keyFor(lineNo, "failed"), Line: lineNo,
+					Message: msg, Model: RefusedModel([]byte(k.Error.Message), s.Model),
+				})
 			}
 		}
 		if len(p.pending) > 0 && p.turnsTotal() > p.taskStart {
@@ -525,6 +538,12 @@ func (p *parser) fill(s *Session, from marks) {
 			s.Prompts = appendFrom(nil, p.eventPrompts, p.eventBase, from.eventPrompts)
 		}
 	}
+	s.Failures = nil
+	if !s.Imported && !s.Subagent {
+		for i := max(from.failures, p.failuresBase); i < p.failuresBase+int64(len(p.failures)); i++ {
+			s.Failures = append(s.Failures, p.failures[i-p.failuresBase])
+		}
+	}
 }
 
 func appendFrom(dst, src []Prompt, base, from int64) []Prompt {
@@ -614,6 +633,10 @@ func (p *parser) trim(done marks) {
 	if n := done.eventPrompts - p.eventBase; n > 0 {
 		p.eventPrompts = append(p.eventPrompts[:0:0], p.eventPrompts[n:]...)
 		p.eventBase = done.eventPrompts
+	}
+	if n := done.failures - p.failuresBase; n > 0 {
+		p.failures = append(p.failures[:0:0], p.failures[n:]...)
+		p.failuresBase = done.failures
 	}
 	p.grown = p.grown[:0]
 }

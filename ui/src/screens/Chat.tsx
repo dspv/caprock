@@ -12,7 +12,10 @@
 import { useEffect, useState } from 'react'
 import { OPEN_PATH_EVENT, type OpenPathDetail } from '@/lib/mdreader'
 import { api, ApiError, errText, type ChatFile, type SessionDetail } from '@/lib/api'
-import { chatModelLabel, chatTitle, importedFrom } from '@/lib/chats'
+import { chatModelLabel, chatTitle, importedFrom, startChat } from '@/lib/chats'
+import type { ChatMessage } from '@/lib/chat'
+import type { SpawnAgent } from '@/components/AgentPicker'
+import type { QuickChoice } from '@/components/QuickChat'
 import { contextLine, inProjectFolder } from '@/lib/newChat'
 import { useAgentCatalog } from '@/components/AgentPicker'
 import { href, navigate } from '@/lib/router'
@@ -23,7 +26,7 @@ import { isNativeApp } from '@/native/platform'
 import { useNow } from '@/lib/useNow'
 import { ChatView } from '@/components/ChatView'
 import { ChatFileViewer, ChatFilesSheet, useChatFiles } from '@/components/ChatFiles'
-import { ChatSheet } from '@/components/ChatStart'
+import { ChatSheet, ModelSheet, useChatChoice } from '@/components/ChatStart'
 import { ChevronIcon, FileIcon, MoreIcon } from '@/components/AppIcons'
 import { Empty } from '@/components/ui'
 import { EndSheet, endState } from '@/components/PhoneEnd'
@@ -58,6 +61,9 @@ export function ChatScreen({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [endSheet, setEndSheet] = useState(false)
+  // A request the sign-in refused for its model, being moved to another one.
+  const [switchFrom, setSwitchFrom] = useState<ChatMessage | null>(null)
+  const choice = useChatChoice()
   // In the iOS app the chat rides with the keyboard rather than jumping (lib/phone).
   const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, phone && isNativeApp())
   // While typing on a phone the context line gives its row to the conversation.
@@ -106,6 +112,19 @@ export function ChatScreen({ id }: { id: string }) {
     else detail.refresh()
   }, () => {})
 
+  /**
+   * Switch model: Codex cannot change a thread's model in place, and the
+   * refused request left nothing in the thread, so a new chat starts on the
+   * picked model with the same message, and this one, which can answer
+   * nothing more, is ended — its conversation kept (.ai/04-ui.md § Chats).
+   */
+  const switchModel = (c: QuickChoice) => act(async () => {
+    const sub = c.agent === s?.agent && s?.subscription ? { subscription: s.subscription } : {}
+    const next = await startChat({ ...c, ...sub }, switchFrom?.retry ?? '')
+    if (s?.owned && !ended) await api.signal(s.session_id, 'end').catch(() => undefined)
+    navigate({ name: 'chat', id: next })
+  }, () => setSwitchFrom(null))
+
   const footer = s && !canType ? (
     source ? (
       <>Imported from {source}. A copy to read and search here; carry the conversation on in {source} itself.</>
@@ -150,7 +169,7 @@ export function ChatScreen({ id }: { id: string }) {
             <button type="button" disabled={!canControl || !s} onClick={() => setRenaming(true)} title={canControl ? 'Rename' : undefined} className="min-w-0 flex-1 px-1 text-left">
               <h1 className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</h1>
               <span className="block truncate text-[12.5px] text-fg-faint">
-                {s ? [chatModelLabel(s), ended ? (idleEndedText(s).toLowerCase() || 'ended') : bg ? backgroundShort(bg) : s.activity?.health === 'working' ? 'answering…' : s.activity?.health === 'waiting-on-you' ? 'waiting for you' : ''].filter(Boolean).join(' · ') : ' '}
+                {s ? [chatModelLabel(s), ended ? (idleEndedText(s).toLowerCase() || 'ended') : bg ? backgroundShort(bg) : s.activity?.health === 'working' ? 'answering…' : s.activity?.need?.reason === 'error' ? s.activity.phrase : s.activity?.health === 'waiting-on-you' ? 'waiting for you' : ''].filter(Boolean).join(' · ') : ' '}
               </span>
             </button>
           )}
@@ -188,8 +207,17 @@ export function ChatScreen({ id }: { id: string }) {
           background={bg ? backgroundShort(bg) : ''}
           className="min-h-0 flex-1"
           footer={footer}
+          onSwitchModel={(m) => setSwitchFrom(m)}
         />
       </div>
+      {switchFrom?.refusedModel && s && (
+        <ModelSheet
+          title="Switch model"
+          exclude={switchFrom.refusedModel}
+          chat={{ ...choice, choice: { agent: (s.agent || 'codex') as SpawnAgent, model: switchFrom.refusedModel }, pick: (c) => void switchModel(c) }}
+          onClose={() => setSwitchFrom(null)}
+        />
+      )}
       {sheet === 'files' && files && (
         <ChatFilesSheet files={files} now={now} onClose={() => setSheet(null)} onOpen={(f) => { setSheet(null); setOpen(f) }} />
       )}

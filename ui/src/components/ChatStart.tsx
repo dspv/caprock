@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom'
 import { isPairedDevice } from '@/lib/api'
 import { useNarrowScreen } from '@/lib/phone'
 import { agentLabel, isCustomAgent, startable, useAgentCatalog, type SpawnAgent } from './AgentPicker'
-import { quickChoiceLabel, quickModels, rememberedQuickChoice, rememberQuickChoice, type QuickChoice } from './QuickChat'
+import { availableChoice, quickChoiceLabel, quickModels, rememberedQuickChoice, rememberQuickChoice, type QuickChoice } from './QuickChat'
 import { AgentGlyph } from './AgentMarks'
 import { ChevronIcon, CloseIcon } from './AppIcons'
 
@@ -38,8 +38,10 @@ export function useChatChoice() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const initial = useMemo(() => rememberedQuickChoice(agents), [key])
   const [picked, setPicked] = useState<QuickChoice | null>(null)
-  const choice = picked && (agents.length === 0 || agents.includes(picked.agent)) ? picked : initial
-  const entry = entries.find((e) => e.id === choice.agent)
+  const wanted = picked && (agents.length === 0 || agents.includes(picked.agent)) ? picked : initial
+  const entry = entries.find((e) => e.id === wanted.agent)
+  // Only what the agent's catalog lists for this sign-in is sent (QuickChat availableChoice).
+  const choice = availableChoice(wanted, entry)
   const pick = (c: QuickChoice) => { rememberQuickChoice(c); setPicked(c) }
   return { choice, pick, agents, entries, loaded, home, label: choiceLabel(choice, agentLabel(choice.agent, entries), quickChoiceLabel(choice, entry)) }
 }
@@ -71,13 +73,19 @@ export function ModelChip({ chat, big = false }: { chat: ReturnType<typeof useCh
 }
 
 /** The vendor and model, picked in two taps at most and remembered. */
-export function ModelSheet({ chat, onClose }: { chat: ReturnType<typeof useChatChoice>; onClose: () => void }) {
+export function ModelSheet({ chat, onClose, title = 'Model for new chats', exclude = '' }: {
+  chat: Pick<ReturnType<typeof useChatChoice>, 'choice' | 'pick' | 'agents' | 'entries' | 'loaded'>
+  onClose: () => void
+  title?: string
+  /** A model left out: the one a chat's sign-in just refused. */
+  exclude?: string
+}) {
   const [agent, setAgent] = useState<SpawnAgent>(chat.choice.agent)
   const entry = chat.entries.find((e) => e.id === agent)
-  const options = quickModels(agent, entry)
+  const options = quickModels(agent, entry).filter(([v]) => !exclude || v !== exclude)
   const current = agent === chat.choice.agent ? chat.choice.model : options[0]?.[0] ?? ''
   return (
-    <ChatSheet title="Model for new chats" onClose={onClose}>
+    <ChatSheet title={title} onClose={onClose}>
       {chat.agents.length === 0 ? (
         <p className="text-[14px] text-fg-muted">{chat.loaded ? 'No agent Caprock can start was found on this machine.' : 'Reading the agents…'}</p>
       ) : (

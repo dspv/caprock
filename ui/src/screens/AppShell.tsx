@@ -131,13 +131,13 @@ import type { SendTarget } from '@/components/FileTools'
 import { CloseSettingsContext } from '@/lib/settingsClose'
 import { SetupShellContext } from '@/lib/setupShell'
 import { AppActionsContext, type AppActions } from '@/lib/setup'
-import { QuickChatSheet, quickChatRequest, quickChoiceLabel, rememberQuickChoice, rememberedQuickChoice, type QuickChoice } from '@/components/QuickChat'
+import { availableChoice, QuickChatSheet, quickChatRequest, quickChoiceLabel, rememberQuickChoice, rememberedQuickChoice, type QuickChoice } from '@/components/QuickChat'
 import { dismissHint, hintDismissed, isQuickChat, quickChatHint, rememberStartedChat, startedChat } from '@/lib/quickchat'
 import { isChat } from '@/lib/chats'
 import { rememberedViews, rememberView, viewOf, type SessionView } from '@/lib/sessionView'
 import { heldAtPrompt } from '@/lib/needs'
 import { ChatEnded, ChatHint, type ChatPane } from '@/components/QuickChatPane'
-import { useSpawnableAgents } from '@/components/AgentPicker'
+import { knownCatalogEntry, useSpawnableAgents } from '@/components/AgentPicker'
 import { AddProjectSheet } from '@/components/AddProjectSheet'
 import { CommandPalette, type PaletteItem } from '@/components/CommandPalette'
 import { BranchIcon, ChatIcon, DashboardIcon, DeckIcon, GlobeIcon, ExternalIcon, FileIcon, FolderIcon, FolderPlusIcon, InspectorIcon, PhoneIcon, PlusIcon, SearchIcon, SettingsIcon, SparkIcon, TerminalIcon } from '@/components/AppIcons'
@@ -1253,7 +1253,8 @@ export function AppShell() {
     const was = startedChat(sessionId)
     const s = sessionsById.get(sessionId)
     const agent = (was?.agent ?? s?.agent ?? 'claude') as QuickChoice['agent']
-    void startQuickChat(was ? { agent, model: was.model } : { ...rememberedQuickChoice(spawnable), agent }, sessionId)
+    // The model it ran on only while the catalog still offers it (availableChoice).
+    void startQuickChat(was ? availableChoice({ agent, model: was.model }, knownCatalogEntry(agent)) : { ...rememberedQuickChoice(spawnable), agent }, sessionId)
   }, [sessionsById, startQuickChat, spawnable])
   // The strip's + menu (components/NewMenu.tsx): what opens a tab, with its key.
   const fileScopeRef = useRef<{ projectId: string; worktree: string; title: string } | undefined>(undefined)

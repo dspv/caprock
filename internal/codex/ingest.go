@@ -682,8 +682,9 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 		turn   *Turn
 		tool   *ToolCall
 		result *ToolResult
+		failed *Failure
 	}
-	items := make([]item, 0, len(s.Prompts)+len(s.Turns)+len(s.Tools)+len(s.Results))
+	items := make([]item, 0, len(s.Prompts)+len(s.Turns)+len(s.Tools)+len(s.Results)+len(s.Failures))
 	for i := range s.Prompts {
 		items = append(items, item{at: s.Prompts[i].At, prompt: &s.Prompts[i]})
 	}
@@ -695,6 +696,9 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 	}
 	for i := range s.Results {
 		items = append(items, item{at: s.Results[i].At, result: &s.Results[i]})
+	}
+	for i := range s.Failures {
+		items = append(items, item{at: s.Failures[i].At, failed: &s.Failures[i]})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].at.Before(items[j].at) })
 
@@ -721,6 +725,8 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 			err = in.tool(ctx, s, *it.tool, info)
 		case it.result != nil:
 			err = in.result(ctx, s, *it.result, info)
+		case it.failed != nil:
+			err = in.failure(ctx, s, *it.failed, info)
 		}
 		if err != nil {
 			return false, err
@@ -1053,6 +1059,31 @@ func (in *Ingester) prompt(ctx context.Context, s *Session, p Prompt, info rollu
 		Payload:   payload,
 		Key:       p.Key,
 	}, info, "prompt")
+}
+
+// failure stores a request Codex ended on an error as `throttle`, the kind
+// Claude Code's StopFailure is stored as: the turn ended and nothing resumes
+// it, so the session reads "stopped: …" and needs its person, not
+// "reading your prompt" until it goes quiet. `error` is that short reason;
+// `message` the error's own words and `model` the model this sign-in cannot
+// use, which the chat shows with a way to pick another. A model refused this
+// way is remembered as one from the terminal is (NoteRefused), at the
+// record's own time.
+func (in *Ingester) failure(ctx context.Context, s *Session, f Failure, info rollup.SessionInfo) error {
+	why := f.Message
+	if f.Model != "" {
+		why = "model " + f.Model + " not available"
+		noteRefusedAt(f.Model, f.At)
+	}
+	payload, _ := json.Marshal(map[string]any{"error": why, "message": f.Message, "model": f.Model, "cwd": s.Cwd})
+	return in.record(ctx, &event.Event{
+		Ts:        f.At,
+		SessionID: s.ID,
+		Source:    event.SourceCodex,
+		Kind:      event.KindThrottle,
+		Payload:   payload,
+		Key:       f.Key,
+	}, info, "failure")
 }
 
 // result stores what a tool call handed back as `tool.post`, in the shape

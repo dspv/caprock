@@ -77,9 +77,42 @@ func RefusedModel(out []byte, fallback string) string {
 	return ""
 }
 
+// failureText is what a `task_complete`'s error says, in its own words: the
+// API's message when Codex wrapped the error JSON
+// (`{"type":"error","status":400,"error":{"message":…}}`), else the text as
+// written, clipped to MaxFailureMessage runes.
+func failureText(raw string) string {
+	var api struct {
+		Message string `json:"message"`
+		Error   *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	msg := strings.TrimSpace(raw)
+	if json.Unmarshal([]byte(msg), &api) == nil {
+		if api.Error != nil && strings.TrimSpace(api.Error.Message) != "" {
+			msg = strings.TrimSpace(api.Error.Message)
+		} else if strings.TrimSpace(api.Message) != "" {
+			msg = strings.TrimSpace(api.Message)
+		}
+	}
+	if r := []rune(msg); len(r) > MaxFailureMessage {
+		msg = string(r[:MaxFailureMessage]) + "…"
+	}
+	return msg
+}
+
 // NoteRefused remembers that model did not run on the current sign-in.
-func NoteRefused(model string) {
+func NoteRefused(model string) { noteRefusedAt(model, refusedNow()) }
+
+// noteRefusedAt remembers a refusal seen at `at`: one read from a rollout
+// carries the record's own time, so reading an old file again neither makes
+// it fresh nor brings back one past RefusedFor. A newer entry is kept.
+func noteRefusedAt(model string, at time.Time) {
 	model = strings.TrimSpace(model)
+	if at.Before(refusedNow().Add(-RefusedFor)) {
+		return
+	}
 	refusedMu.Lock()
 	defer refusedMu.Unlock()
 	if refusedDir == "" || model == "" {
@@ -87,7 +120,9 @@ func NoteRefused(model string) {
 	}
 	in := readSignIn(Home())
 	st := loadRefusedLocked(in)
-	st.Models[model] = refusedNow().UnixMilli()
+	if ms := at.UnixMilli(); ms > st.Models[model] {
+		st.Models[model] = ms
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		return

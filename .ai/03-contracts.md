@@ -6072,8 +6072,10 @@ on an API-key or Bedrock sign-in; `available_in_plans` without the ChatGPT
 plan; the rule in [19-codex.md](19-codex.md)), and `default` from the
 top-level `model` in `config.toml`. A model Codex refused in a session
 Caprock started (`<data dir>/codex-refused-models.json`, per sign-in, 30
-days) comes last with `refused: true` and " · didn't run on your account"
-on its label, and is never the `default`.
+days) — seen on its terminal, or in a rollout's `task_complete` error at
+that record's time — comes last with `refused: true` and " · didn't run on
+your account" on its label, and is never the `default`. The chat's model
+sheet leaves such a model out (04-ui.md § Chats).
 `claude`, `gemini`, `opencode`, `grok`, `hermes` and `cursor` answer an empty list; an unknown
 agent is a 400. No network I/O. Kept for older pages; the pickers read the
 catalog below.
@@ -11426,7 +11428,7 @@ ALTER TABLE sessions ADD COLUMN worktree TEXT;
 CREATE TABLE throttle_observations (ts INTEGER, session_id TEXT, kind TEXT, payload TEXT);
 ```
 
-`throttle_observations` records each `StopFailure` (rate_limit / overloaded / billing) — a post-hoc "a limit was hit" fact; the Cost screen shows the count per range.
+`throttle_observations` records each `StopFailure` (rate_limit / overloaded / billing) — a post-hoc "a limit was hit" fact; the Cost screen shows the count per range. A `throttle` event from Codex (`source = 'codex'`: a request that ended on an error, payload `{error, message, model, cwd}`, key `codex:failed:<line>`; [19-codex.md](19-codex.md)) ends its turn like a StopFailure but is no limit, and is not recorded here.
 
 ### Repository grouping DDL (migration 0011)
 

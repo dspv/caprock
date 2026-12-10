@@ -515,8 +515,10 @@ func (r *Recorder) apply(ctx context.Context, q store.Querier, ev *event.Event, 
 	}
 	res.Stats = st
 
-	if ev.Kind == event.KindThrottle {
+	if ev.Kind == event.KindThrottle && ev.Source != event.SourceCodex {
 		// Capture the throttle for the limit forecast (SPEC §8.4); model later.
+		// A Codex request that ended on an error (a model the sign-in cannot
+		// use) is stored as a throttle too, and is no limit.
 		_ = store.RecordThrottle(ctx, q, ev.Ts.UnixMilli(), ev.SessionID, "stop_failure", ev.Payload)
 	}
 

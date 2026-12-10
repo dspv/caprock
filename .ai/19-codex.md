@@ -401,6 +401,19 @@ as "running" forever: no prompt and no output was stored at all.
   reads it to end a session started with that flag (03-contracts.md §
   `end_when_done` on `POST /v1/agents`); nothing else does yet, so the Now
   screen's idle reading of a Codex session is still its quiet time.
+- **A `task_complete` with an `error` is a failed request.** Current Codex
+  (seen 2026-12-10) writes a request the API refused as its `task_complete`
+  with `last_agent_message: null` and `error.message` holding the API's
+  error JSON, not as a separate `error` event. The parser keeps it as a
+  `Failure` (the API's message, clipped to 400 runes, and the refused model
+  when it is a `model_not_found`), keyed `codex:failed:<line>`, and the
+  importer stores it as `throttle` — the kind Claude Code's StopFailure is
+  stored as — with `error` (*model gpt-6.2-astra not available*, or the
+  message), `message` and `model`. So the session reads *stopped: …* and
+  needs its person at once instead of *reading your prompt* until it goes
+  quiet, the chat ends the turn and says why (04-ui.md § Chats), and an
+  alert goes out as for any turn that ended on an error. It is not a limit:
+  the throttle table behind the limit forecast leaves Codex's out.
 - **History gets both once.** A one-time pass after the importer's first
   (`meta.codex_chat_backfilled`) parses every rollout that pass did not read,
   records its prompts and results under their keys, and gives each stored
@@ -603,9 +616,12 @@ starting the TUI with it:
   the default, which is only ever `config.toml`'s. Current Codex drops
   `available_in_plans` when it writes its cache, so for a ChatGPT account the
   list is usually the cache as is, as in Codex's own picker.
-  So Caprock also learns from failure. Codex keeps no error in its rollout
+  So Caprock also learns from failure, in two places. A `task_complete`
+  carrying the refusal (above) marks its model at the record's own time —
+  re-reading an old file neither freshens an entry nor revives one past 30
+  days. Older Codex kept no error in its rollout
   (`EventMsg::Error` is transient, codex-rs/rollout `src/policy.rs`), so the
-  daemon watches the first 4 MB of a Codex session's terminal output it
+  daemon also watches the first 4 MB of a Codex session's terminal output it
   started for the refusal — "The '<model>' model is not supported when using
   Codex with a ChatGPT account", or `model_not_found` with the `-m` it passed
   — escape codes and whitespace taken out, since the screen wraps it

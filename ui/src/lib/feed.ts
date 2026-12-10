@@ -171,6 +171,8 @@ export function toFeedItem(e: Event, project?: string): FeedItem | null {
     case 'context.clear':
       return { ...base, icon: '⌫', text: 'context cleared', tone: 'warn' }
     case 'throttle':
+      // Codex's request that ended on an error is stored as one too (the model refused, …).
+      if ((e.source as string) === 'codex') return { ...base, icon: '✕', text: 'its request failed', tone: 'danger' }
       return { ...base, icon: '⏳', text: 'rate-limited by the API', tone: 'warn' }
     case 'task.created':
       return { ...base, icon: '＋', text: 'task created', tone: 'normal' }

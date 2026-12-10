@@ -70,10 +70,24 @@ export function startable(entries: readonly CatalogEntry[]): SpawnAgent[] {
   return entries.filter((e) => e.installed).map((e) => e.id as SpawnAgent)
 }
 
+/** The newest catalog any picker read, for code that resolves a choice
+ *  outside a component (QuickChat rememberedQuickChoice). */
+let lastCatalog: readonly CatalogEntry[] = []
+
+/** Keeps the catalog just read as the newest one. */
+export function rememberCatalog(entries: readonly CatalogEntry[]) { lastCatalog = entries }
+
+/** An agent's entry in the newest catalog read on this page, when one was. */
+export function knownCatalogEntry(id: string): CatalogEntry | undefined {
+  return lastCatalog.find((e) => e.id === id)
+}
+
 /** The daemon's catalog, fetched once; the status stands in on a daemon
  *  that predates it. */
 export function useAgentCatalog(): { entries: CatalogEntry[]; loaded: boolean; home?: string; refresh: () => void } {
   const catalog = useApi(() => api.agentCatalog(), [], { live: false })
+  const agents = catalog.data?.agents
+  useEffect(() => { if (agents) rememberCatalog(agents) }, [agents])
   const status = useApi(() => (catalog.error ? api.status() : Promise.resolve(undefined)), [!!catalog.error], { live: false })
   const entries = useMemo(
     () => catalog.data?.agents ?? (catalog.error ? entriesFromStatus(status.data) : []),
