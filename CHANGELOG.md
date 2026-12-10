@@ -12,6 +12,35 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.226.0] - 2026-12-11
+
+### Changed
+
+- **limits:** a used-up limit says only when it comes back, *Back tomorrow 02:00*, so
+  the line fits a subscription's small tile.
+- **phone:** New chat on the phone home opens an empty chat of its own, as a
+  messenger does: the model is picked on the chip at the top, and the field
+  at the bottom is the chat's own, with + for photos, files and Save to
+  Inbox; the first message starts the chat. The small field, its chips and
+  the second New chat button are gone from the home, and Session beside
+  New chat starts a session in a project. Chats on the home lists only the
+  running chats, with Earlier for the ended ones.
+
+### Fixed
+
+- **phone:** the microphone stays beside an attached photo or file until words are typed, so
+  you can dictate about it.
+- **phone:** a chat and a Talk no longer leave empty space above their bar, and a
+  chat's back arrow goes to the home screen rather than the list of every chat.
+- **codex:** a Codex chat whose request was refused — a model this ChatGPT
+  sign-in cannot use — no longer reads *answering…* for ten minutes and says
+  nothing. The turn ends at once, the bar reads *stopped: model … not
+  available*, and a line under the prompt says Codex refused the model, with
+  **Switch model**: pick another and the same message starts again on it. The
+  refused model is remembered, so the chat's model sheet leaves it out, and a
+  remembered chat model the Codex catalog no longer lists starts on Codex's
+  own default instead of being sent.
+
 ## [0.225.0] - 2026-12-10
 
 ### Added

@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-11 — 0.226.0: a new chat on the phone opens an empty chat screen
+
+From the owner's iPhone (translated: "two New chat buttons, a tiny field; make it like the ChatGPT app"): New chat opens an empty chat screen with the model chip in its bar and the chat's own composer, Save moved under +, and Home lists only active chats with Earlier a tap away (variant A, step 1). A Codex request refused for its model ends the turn at once, says why and offers Switch model; pickers list only the models the sign-in can run (#1366). The microphone stays beside an attachment (#1364); a phone chat has no empty space above its bar and back goes Home (#1365); a used-up limit reads *Back tomorrow 02:00* (#1362).
+
 ### 2026-12-10 — 0.225.0: agents on a remote computer for people who do not use a terminal
 
 For a person whose agent runs on a remote Linux computer linked to their laptop (owner, translated: "this could be a whole new layer of customers"): files and folders dropped onto a session there go there (#1352); the Inspector shows a session's MCP servers and connectors with Connect (#1348, #1354); Codex installs there without Node and signs in from the laptop by code (#1353, #1360); Codex can be Claude's helper in a project (#1357). Also: a shorter hand-over card with three keyed buttons (#1347), queued messages under the terminal with Edit and Cancel (#1358, a user's report), a calmer Dashboard row with no NEW marks and Jarvis off it (#1355), a just-joined computer's page no longer racing its key's setup (#1356), and rule 4 naming the tool downloads and dropped files (#1359). Walked on an isolated stand before release.
