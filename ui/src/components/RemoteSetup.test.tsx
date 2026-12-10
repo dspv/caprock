@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RemoteSetup } from './RemoteSetup'
+import { RemoteSetup, moreShown } from './RemoteSetup'
 import { AppActionsContext, type SetupReport } from '@/lib/setup'
 import { nextAuto, remoteSteps, stepCounts, type CarryState, type SetupRun } from '@/lib/remotesetup'
 
@@ -30,6 +30,15 @@ const pc: SetupReport = {
 }
 
 const allDone: SetupReport = { ...pc, tools: pc.tools!.map((t) => ({ ...t, state: 'ok' as const, command: undefined })) }
+
+describe('More', () => {
+  it('shows its rows when opened, and always while one of them runs', () => {
+    expect(moreShown(false, [{ mark: 'todo' }])).toBe(false)
+    expect(moreShown(true, [{ mark: 'todo' }])).toBe(true)
+    expect(moreShown(false, [{ mark: 'todo' }, { mark: 'running' }])).toBe(true)
+    expect(moreShown(false, [])).toBe(false)
+  })
+})
 
 describe('remoteSteps', () => {
   it('lists Git, the agents switched on, the tools and the two steps of its own screen, in order', () => {
