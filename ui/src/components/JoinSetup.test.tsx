@@ -47,6 +47,17 @@ describe('a key that sets the new computer up (ADR-108, 2026-12-10)', () => {
     expect(repoLines('a, b\nc')).toEqual(['a', 'b', 'c'])
   })
 
+  it('says nothing about running before its first read answers, so a just-joined page stays paused', async () => {
+    let answer: (v: { steps: JoinStep[]; done: boolean } | null) => void = () => {}
+    vi.spyOn(joinApi, 'setup').mockReturnValue(new Promise((r) => { answer = r }))
+    const running = vi.fn()
+    render(<JoinSetup id="pc" name="Win PC" onRunning={running} />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(running).not.toHaveBeenCalled()
+    answer(null)
+    await vi.waitFor(() => expect(running).toHaveBeenCalledWith(false))
+  })
+
   it('shows each step as the daemon drives it, and says when it is over', async () => {
     const steps: JoinStep[] = [
       { id: 'tool:git', kind: 'tool', label: 'Git', state: 'ok', detail: 'Installed.' },

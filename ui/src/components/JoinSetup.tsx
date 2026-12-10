@@ -48,7 +48,11 @@ export function JoinSetup({ id, name, onRunning }: { id: string; name: string; o
   useEffect(() => { setNone(read.loadedAt > 0 && p === null) }, [read.loadedAt, p])
   const running = !!p && Array.isArray(p.steps) && !p.done
   useEffect(() => { if (p?.done) setDone(true) }, [p?.done])
-  useEffect(() => { onRunning?.(running) }, [running, onRunning])
+  // Said once the first read answered (or failed): before it, the page that
+  // just joined keeps its checklist paused, so the checklist's own read
+  // answering first cannot start a step the daemon is about to drive.
+  const answered = read.loadedAt > 0 || !!read.error
+  useEffect(() => { if (answered) onRunning?.(running) }, [answered, running, onRunning])
   if (!p || !Array.isArray(p.steps) || p.steps.length === 0) return null
   return (
     <section aria-label={`Setting up ${name}`} data-join-setup={p.done ? 'done' : 'running'} className="grid min-w-0 gap-2 rounded-[10px] border border-border bg-panel px-5 py-3.5 text-[13.5px]">
