@@ -82,13 +82,17 @@ until you enable it, and each contacts exactly one host:
   into the app before it is used. The request carries nothing about you,
   and your voice is recognised on the computer and never sent
   ([ADR-104](.ai/08-decisions.md)).
-- **Tools for a new computer** (Windows): when a join key you made asks for
-  Node.js or the GitHub CLI, or you press Install for one, Caprock on that
-  computer downloads it from its maker only — `nodejs.org`, or `github.com`
-  and GitHub's release-assets host — checks its SHA-256 against the checksum
-  file the maker publishes beside it, and installs it for that user only,
-  adding its folder to that user's PATH. The requests carry nothing about
-  you ([ADR-108](.ai/08-decisions.md), amended 2026-12-10).
+- **Tools for a new computer**: when a join key you made asks for one, or
+  you press Install for it — Node.js or the GitHub CLI on Windows, Codex on
+  Linux or on a Mac without npm — Caprock on that computer downloads it from
+  its maker only — `nodejs.org`, or `github.com` and GitHub's
+  release-assets host — checks its SHA-256 against the checksum file the
+  maker publishes beside it, and installs it for that user only. The
+  requests carry nothing about you, and nothing is bundled into Caprock
+  ([ADR-108](.ai/08-decisions.md), amended 2026-12-10).
+- **Files you drop onto a session on another computer** of yours go to
+  that computer only, through your end-to-end encrypted link, into that
+  session's folder: only what you dropped, only when you drop it.
 - **LAN access** (`caprock up --lan`, or the switch in the dashboard) opens a
   second listener on one private address of this machine, never `0.0.0.0`.
   See [Other devices](#other-devices).
