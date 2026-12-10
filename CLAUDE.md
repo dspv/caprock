@@ -63,6 +63,13 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    user's click in Settings → Voice input on Windows and Linux: the voice
    model from huggingface.co, its SHA-256 checked against hashes built into
    the app, nothing sent with it ([ADR-104](.ai/08-decisions.md)). And
+   tools a computer the user linked needs, only when a join key's plan the
+   user ticked or an Install click asks for them, on that computer and for
+   that user only: Node.js and the GitHub CLI on Windows, Codex on Linux and
+   on a Mac without npm, each from its maker alone — nodejs.org, or
+   github.com and its release-assets host — kept only when its SHA-256 is
+   the one its maker lists, nothing sent with them and nothing bundled into
+   Caprock ([ADR-108](.ai/08-decisions.md), amended 2026-12-10). And
    Talks, with a person the user invited or whose invitation they
    accepted: their two Caprocks exchange, through the relay as end-to-end
    ciphertext, only what the Talk lists as sent — the messages the user's
@@ -75,7 +82,10 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    default): the Git name and email and the GitHub and GitLab CLIs' sign-ins
    on the computer they work on, handed to the same CLIs there, never
    stored or logged by Caprock, removable from that computer's page
-   ([ADR-113](.ai/08-decisions.md)).
+   ([ADR-113](.ai/08-decisions.md)); and, the same way, the files and
+   folders the user drops onto a session running on that computer, into
+   that session's folder there — only what was dropped, only on the drop
+   (issue #1346).
    And a ready server, only on the user's click in Settings → Computers →
    Get a ready server: caprock.dev receives the order's number, its size,
    monthly or yearly, and the new server's setup script with a one-time key inside, keeps the

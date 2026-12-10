@@ -9661,9 +9661,10 @@ Node.js) wanted Codex there. Two gaps, both closed the same way as above:
   bundled into Caprock. Outbound: `github.com` (the `/openai/codex/releases/
   latest` redirect, the archive and the checksum file, which GitHub serves
   from its release-assets host); nothing sent but the requests.
-  **CLAUDE.md rule 4 does not yet name this download** (nor the Windows
-  Node.js and GitHub CLI ones above; 00-index's copy names only those): the
-  owner rewords it, as every rule-4 line is his.
+  CLAUDE.md rule 4 and its copy in 00-index name this download and the
+  Windows Node.js and GitHub CLI ones above since 2026-12-10 (owner:
+  translated, "make it good"), with the files dropped onto a session on a
+  linked computer (issue #1346).
 - **Sign-in.** `codex login` waits for its browser to come back to
   `localhost:1455` on that computer, which the laptop's browser cannot
   reach. Run from the laptop (`POST /v1/setup/run` is only ever asked by a
