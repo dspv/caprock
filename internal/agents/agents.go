@@ -269,7 +269,10 @@ type Manager struct {
 	exitOrder []string
 	// follows files a session a /clear started under the id of the terminal
 	// it runs in (follow.go): new id → spawn id.
-	follows  map[string]string
+	follows map[string]string
+	// mcpLists keeps what `claude mcp list` answered per folder and
+	// sign-in (mcplist.go).
+	mcpLists mcpListCache
 	OnExit   func(sessionID string, code int)
 	OnOutput func(sessionID string) // called (throttled by caller) when new bytes arrive
 	// OnPermission is told when an owned session starts or stops waiting on a

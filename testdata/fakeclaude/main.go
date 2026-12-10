@@ -24,7 +24,8 @@
 // then is it switched to raw mode; without the flags it stays the line REPL
 // the smoke tests drive.
 //
-// With -p it is the headless call Second Brain makes (print.go).
+// With -p it is the headless call Second Brain makes (print.go); `mcp list`
+// prints a canned server list (mcp.go).
 package main
 
 import (
@@ -35,6 +36,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) >= 3 && os.Args[1] == "mcp" && os.Args[2] == "list" {
+		mcpList() // mcp.go
+	}
 	for _, a := range os.Args[1:] {
 		if a == "-p" || a == "--print" {
 			printMode(os.Args[1:])

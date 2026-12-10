@@ -85,6 +85,10 @@ type Deps struct {
 	// ("uninstall") Caprock's entries in ~/.cursor/hooks.json — only on the
 	// user's click. Nil answers 501.
 	CursorHooks func(ctx context.Context, action string) (any, error)
+	// SessionMCP runs `claude mcp list` for a Claude Code session, in its
+	// folder on its sign-in (GET /v1/sessions/{id}/mcp, #1345). Nil answers
+	// 501.
+	SessionMCP func(ctx context.Context, sess store.Session, refresh bool) (agents.MCPList, error)
 	// Reporter sends a weekly report on demand, so somebody can find out
 	// whether their bot works without waiting for Monday. Nil disables the
 	// endpoint rather than crashing it.
@@ -1132,6 +1136,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/cursor/hooks", s.handleCursorHooks)
 	m.HandleFunc("GET /v1/cursor/overhead", s.handleCursorOverhead)
 	m.HandleFunc("GET /v1/sessions/{id}/overhead", s.handleSessionOverhead)
+	m.HandleFunc("GET /v1/sessions/{id}/mcp", s.handleSessionMCP)
 	m.HandleFunc("POST /v1/hive", s.handleEnableHive)
 	m.HandleFunc("GET /v1/hive/starter", s.handleTaskStarter)
 	m.HandleFunc("GET /v1/tasks", s.handleTasks)

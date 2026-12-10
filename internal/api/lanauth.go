@@ -425,6 +425,10 @@ var pairedDeviceRoutes = map[string]bool{
 	// as a project's file list is a read.
 	"GET /v1/sessions/{id}/commands": true,
 	"GET /v1/sessions/{id}/files":    true,
+	// The session's MCP servers and connectors with their state (#1345):
+	// names and states from `claude mcp list`, never a command or URL. It
+	// runs that command, at most once a minute per folder unless refresh=1.
+	"GET /v1/sessions/{id}/mcp": true,
 
 	// Chats (ADR-071): the list, and the files a chat wrote in its own
 	// folder, for its viewer. A chat is a session, and its session is a
