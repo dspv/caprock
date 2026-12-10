@@ -44,10 +44,12 @@ export interface SetupRun {
   shell: string
   state: 'running' | 'finished'
   line?: string
-  /** The GitHub CLI's one-time code, while its sign-in waits for it. */
+  /** The GitHub CLI's or Codex's one-time code, while its sign-in waits for it. */
   code?: string
   /** The sign-in page an agent's sign-in printed there, https only. */
   url?: string
+  /** Why Codex's sign-in by code fell back to its browser sign-in, in a sentence. */
+  note?: string
   started_at: number
 }
 
@@ -161,17 +163,21 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
   const hasNode = tools.some((t) => t.id === 'node')
   for (const a of rep.agents ?? []) {
     if (!a.on) continue
-    // A sign-in Caprock cannot read (Codex in the keyring) holds nothing up.
-    const ok = a.state === 'ok' || a.state === 'unknown' || a.state === 'not_needed'
+    // A sign-in Caprock cannot read (Codex in the keyring) holds nothing up,
+    // but is still offered behind More: it may be no sign-in at all (a
+    // Codex just installed there, 2026-12-10).
     const signin = a.step === 'signin'
+    const unsure = a.state === 'unknown' && signin && !!a.command
+    const ok = !unsure && (a.state === 'ok' || a.state === 'unknown' || a.state === 'not_needed')
     add({
       key: `agent:${a.id}`,
-      label: a.label,
+      label: unsure ? `Sign in to ${a.label}` : a.label,
       detail: a.detail,
       mark: ok ? 'done' : 'todo',
       who: signin || (!ok && !a.command) ? 'you' : 'auto',
-      // An install with npm waits for Node.js.
-      after: signin || !hasNode ? undefined : ['node'],
+      optional: unsure || undefined,
+      // An install with npm waits for Node.js; Codex's own build does not.
+      after: signin || !hasNode || !/\bnpm\b/.test(a.command ?? '') ? undefined : ['node'],
       action: !ok && a.command ? { kind: 'run', step: 'agent', agent: a.id, word: stepWord(a.step, a.action), signin } : undefined,
     })
   }

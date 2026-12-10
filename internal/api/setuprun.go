@@ -8,7 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/readiness"
+	"github.com/dspv/caprock/internal/subs"
 )
 
 // Setting a computer up from another one (issue #1088, ADR-099 amendment of
@@ -46,6 +48,8 @@ type setupRun struct {
 	finished time.Time
 	// answered are the GitHub CLI's questions already answered.
 	answered map[string]bool
+	// device: Codex's sign-in by a one-time code (CodexDeviceLogin).
+	device bool
 }
 
 // SetupRunView is a run as GET /v1/setup/runs lists it.
@@ -60,8 +64,12 @@ type SetupRunView struct {
 	State string `json:"state"`
 	// Line is the last line it printed.
 	Line string `json:"line,omitempty"`
-	// Code is the GitHub CLI's one-time code, while its sign-in waits for it.
+	// Code is the GitHub CLI's or Codex's one-time code, while its sign-in
+	// waits for it.
 	Code string `json:"code,omitempty"`
+	// Note says, in a sentence, why Codex's sign-in by code fell back to its
+	// browser sign-in (a Codex too old for it, sign-in by code off).
+	Note string `json:"note,omitempty"`
 	// URL is the sign-in page an agent's sign-in printed (claude auth login,
 	// codex login), while it runs: the laptop offers it as *Open sign-in
 	// page on this computer*. https only.
@@ -156,6 +164,14 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "nothing to run for " + body.Step + ": it is done, or has no command here"})
 		return
 	}
+	// A run is asked for by the linked laptop, whose browser cannot reach
+	// Codex's localhost:1455 here: Codex signs in by a one-time code,
+	// shown there (subs.CodexDeviceLogin). This computer's own checklist
+	// types `codex login`, its browser being here.
+	device := body.Step == readiness.KeyAgent && body.Agent == agents.AgentCodex && command == subs.LoginCommand(agents.AgentCodex, "", in.GOOS)
+	if device {
+		command = subs.CodexDeviceLogin(in.GOOS)
+	}
 	key := body.Step
 	if body.Step == readiness.KeyAgent {
 		key += ":" + body.Agent
@@ -179,7 +195,7 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shells.RunAtPrompt(sh.ID, command)
-	run := &setupRun{key: key, step: body.Step, agent: body.Agent, shell: sh.ID, command: command, started: time.Now(), answered: map[string]bool{}}
+	run := &setupRun{key: key, step: body.Step, agent: body.Agent, shell: sh.ID, command: command, started: time.Now(), answered: map[string]bool{}, device: device}
 	if s.setupRuns == nil {
 		s.setupRuns = map[string]*setupRun{}
 	}
@@ -242,8 +258,54 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 	}
 	if run.step == readiness.KeyAgent && v.State == "running" {
 		v.URL = signInURL(screen, setupCols)
+		if run.device {
+			v.Code, v.Note = codexDevice(screen)
+		}
 	}
 	return v
+}
+
+// codexCode is the one-time code Codex prints on the row under "2. Enter
+// this one-time code (expires in 15 minutes)" (device_code_auth.rs, read
+// 2026-12-10). Its shape is the server's; letters, digits and dashes.
+var codexCode = regexp.MustCompile(`^[A-Z0-9]{3,16}(-[A-Z0-9]{3,16}){0,3}$`)
+
+// codexDevice reads Codex's sign-in by code from the screen: the code while
+// it waits for it, and why it fell back to the browser sign-in, if it did.
+//
+//   - `codex login --device-auth` prints the page (…/codex/device, which
+//     signInURL finds) and, on the row below "Enter this one-time code", the
+//     code; "Successfully logged in" once it is done;
+//   - a Codex from before the flag says clap's "unexpected argument
+//     '--device-auth'" (older clap: "Found argument … which wasn't
+//     expected");
+//   - an account or workspace with sign-in by code off answers "device code
+//     login is not enabled".
+func codexDevice(screen []string) (code, note string) {
+	done := false
+	for i, l := range screen {
+		switch {
+		case strings.Contains(l, "Enter this one-time code"):
+			for _, n := range screen[i+1:] {
+				if t := strings.TrimSpace(n); t != "" {
+					if codexCode.MatchString(t) {
+						code = t
+					}
+					break
+				}
+			}
+		case strings.Contains(l, "Successfully logged in"):
+			done = true
+		case strings.Contains(l, "--device-auth") && (strings.Contains(l, "unexpected argument") || strings.Contains(l, "wasn't expected")):
+			note = "This Codex is too old to sign in by code, so its browser sign-in started instead, which finishes only in a browser on that computer. Update Codex there to sign in from here."
+		case strings.Contains(l, "device code login is not enabled"):
+			note = "Sign-in by code is off for this ChatGPT account: turn on device code login in ChatGPT's security settings (a workspace's admin does it for a workspace), then Sign in again. Its browser sign-in started instead."
+		}
+	}
+	if done || note != "" {
+		return "", note
+	}
+	return code, ""
 }
 
 // signInURL is the last https URL on the screen, its rows joined back where

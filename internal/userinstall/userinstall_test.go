@@ -51,6 +51,11 @@ func (v *vendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusFound)
 		return
 	}
+	if r.URL.Path == "/openai/codex/releases/latest" {
+		w.Header().Set("Location", "https://github.com/openai/codex/releases/tag/rust-v0.175.0")
+		w.WriteHeader(http.StatusFound)
+		return
+	}
 	b, ok := v.files[r.URL.Path]
 	if !ok {
 		http.NotFound(w, r)

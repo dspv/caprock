@@ -9641,6 +9641,49 @@ that the `WM_SETTINGCHANGE` broadcast makes Explorer-started terminals see
 the new PATH, and that the app installed by `win.ps1` keeps its daemon at
 `%LOCALAPPDATA%\Caprock\caprock.exe` and starts it within the 90 s.
 
+**Amended 2026-12-10 — Codex without Node.js, signed in from the laptop.**
+A person running agents on a Linux server as an ordinary user (no root, no
+Node.js) wanted Codex there. Two gaps, both closed the same way as above:
+
+- **Install.** `npm install -g @openai/codex` needs Node.js, and on Linux a
+  distribution's npm writes its global folder under `/usr`, so it needs root
+  too. Codex's row now installs through `caprock setup install codex` on
+  Linux always and on a Mac with no `npm` (npm's command stays on Windows,
+  where Node.js installs per user, and on a Mac that has npm): OpenAI's
+  standalone package (`codex-package-<target>.tar.gz`, the musl build on
+  Linux, with its ripgrep and bubblewrap sandbox) from the latest release on
+  `github.com/openai/codex`, kept only when its SHA-256 matches
+  `codex-package_SHA256SUMS` in that release — the files OpenAI's own
+  `install.sh` takes — unpacked into `~/.local/share/caprock/codex`, and
+  `~/.local/bin/codex` linked to it, the folder OpenAI's installer uses and
+  Caprock already searches; the checklist's Add to PATH covers a PATH
+  without it. Downloaded only on that Install, on that computer; nothing is
+  bundled into Caprock. Outbound: `github.com` (the `/openai/codex/releases/
+  latest` redirect, the archive and the checksum file, which GitHub serves
+  from its release-assets host); nothing sent but the requests.
+  **CLAUDE.md rule 4 does not yet name this download** (nor the Windows
+  Node.js and GitHub CLI ones above; 00-index's copy names only those): the
+  owner rewords it, as every rule-4 line is his.
+- **Sign-in.** `codex login` waits for its browser to come back to
+  `localhost:1455` on that computer, which the laptop's browser cannot
+  reach. Run from the laptop (`POST /v1/setup/run` is only ever asked by a
+  linked computer), Codex's sign-in is `codex login --device-auth`
+  (learn.chatgpt.com/docs/auth, *device code authentication (beta)* for
+  remote or headless machines; the flag in codex-rs/cli/src/main.rs and the
+  printed page and code in codex-rs/login/src/device_code_auth.rs, read
+  2026-12-10): its code is shown on the laptop as the GitHub CLI's is. When
+  it fails — a Codex older than the flag, or sign-in by code off for the
+  account (the docs say to turn it on first, in ChatGPT's security settings
+  or a workspace's permissions) — it falls back to `codex login`, as Codex's own
+  fallback does, and the laptop says why. This computer's own checklist
+  keeps `codex login`, its browser being here.
+
+*Not verified with a real Codex:* the download and unpack of a real release
+on a real Linux server (the archive's layout and checksum were read from
+release rust-v0.175.0 on 2026-12-10, the tests use a fake release), and a
+real device-code sign-in (the transcript in the tests is built from the
+source's format string, not captured from a terminal).
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the

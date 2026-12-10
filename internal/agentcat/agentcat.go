@@ -23,7 +23,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/codex"
+	"github.com/dspv/caprock/internal/userinstall"
 )
 
 // Model is one choice in a model picker.
@@ -99,6 +101,12 @@ type Env struct {
 	Vars []string
 	Home string
 	GOOS string
+	// NPM: npm is installed here (agents.FindBinary), so Codex can install
+	// with it on a Mac.
+	NPM bool
+	// Caprock is this computer's caprock binary in full ("" names it bare):
+	// Codex's install without npm runs `caprock setup install codex`.
+	Caprock string
 }
 
 // DefaultEnv is the running machine's.
@@ -107,7 +115,8 @@ func DefaultEnv(vars []string) Env {
 	if len(vars) == 0 {
 		vars = os.Environ()
 	}
-	return Env{Vars: vars, Home: home, GOOS: runtime.GOOS}
+	exe, _ := os.Executable()
+	return Env{Vars: vars, Home: home, GOOS: runtime.GOOS, NPM: agents.FindBinary("npm") != "", Caprock: exe}
 }
 
 func (e Env) get(key string) string {
@@ -125,7 +134,7 @@ func Builtins(env Env, installed func(agent string) bool) []Entry {
 	win := env.GOOS == "windows"
 	out := []Entry{
 		claudeEntry(env, installed("claude"), win),
-		codexEntry(installed("codex")),
+		codexEntry(env, installed("codex")),
 		opencodeEntry(env, installed("opencode"), win),
 		geminiEntry(installed("gemini")),
 		grokEntry(env, installed("grok"), win),
@@ -155,11 +164,27 @@ func claudeEntry(env Env, ok, win bool) Entry {
 	return e
 }
 
-func codexEntry(ok bool) Entry {
+// CodexInstall is the command that installs Codex here.
+//
+//   - npm's, from github.com/openai/codex's README (read 2026-10-10), on
+//     Windows (where Node.js installs for the user: caprock setup install
+//     node) and on a Mac that has npm;
+//   - OpenAI's standalone build through `caprock setup install codex`
+//     (internal/userinstall) on Linux always — a distribution's Node.js puts
+//     npm's global folder under /usr, so `npm install -g` there needs root,
+//     which the person on a server often does not have — and on a Mac with
+//     no npm.
+func CodexInstall(env Env) string {
+	if env.GOOS == "linux" || (env.GOOS == "darwin" && !env.NPM) {
+		return userinstall.Command(env.Caprock, env.GOOS, userinstall.Codex)
+	}
+	return "npm install -g @openai/codex"
+}
+
+func codexEntry(env Env, ok bool) Entry {
 	e := Entry{ID: "codex", Label: "Codex", Installed: ok, Observed: true, Prompt: true, Models: []Model{}}
 	if !ok {
-		// github.com/openai/codex README, read 2026-10-10.
-		e.Setup = notInstalled("Codex", "npm install -g @openai/codex", "https://github.com/openai/codex")
+		e.Setup = notInstalled("Codex", CodexInstall(env), "https://github.com/openai/codex")
 		return e
 	}
 	defaults := map[string]string{}

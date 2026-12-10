@@ -168,6 +168,70 @@ func TestSetupRunGitHubDeviceFlow(t *testing.T) {
 	}
 }
 
+// Codex's sign-in, run from the laptop, is its sign-in by code: the page and
+// the code are read off the screen as `codex login --device-auth` prints them
+// (a transcript in device_code_auth.rs's format, ANSI colours rendered away),
+// and gone once it is signed in. A Codex too old for the flag, or an account
+// with it off, falls back to the browser sign-in with a note saying why.
+func TestSetupRunCodexDeviceAuth(t *testing.T) {
+	sh := &runShells{}
+	in := readiness.Inputs{GOOS: "linux", Git: readiness.Git{Found: true, Fresh: true},
+		Agents: []readiness.Agent{{ID: "codex", Label: "Codex", On: true, Installed: true, SignIn: readiness.Unknown, SignInCommand: "codex login"}}}
+	fs := &fakeSetupChrome{fakeSetup: fakeSetup{in: in}}
+	s, _, _, _ := pairedPhones(t, Deps{Remote: &fakeRemote{}, Setup: fs, Shells: sh})
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"codex"}`)); w.Code != 200 || sh.ran[0] != "codex login --device-auth || codex login" {
+		t.Fatalf("%d %q", w.Code, sh.ran)
+	}
+	get := func() SetupRunView {
+		var b struct{ Runs []SetupRunView }
+		_ = json.Unmarshal(serve(s, local("GET", "/v1/setup/runs", "")).Body.Bytes(), &b)
+		return b.Runs[0]
+	}
+	sh.program = "codex"
+	sh.screen = []string{
+		"me@box:~$ codex login --device-auth || codex login",
+		"",
+		"Welcome to Codex [v0.175.0]",
+		"OpenAI's command-line coding agent",
+		"",
+		"Follow these steps to sign in with ChatGPT using device code authorization:",
+		"",
+		"1. Open this link in your browser and sign in to your account",
+		"   https://auth.openai.com/codex/device",
+		"",
+		"2. Enter this one-time code (expires in 15 minutes)",
+		"   ABCD-EFGH",
+		"",
+		"Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.",
+	}
+	if v := get(); v.Code != "ABCD-EFGH" || v.URL != "https://auth.openai.com/codex/device" || v.Note != "" {
+		t.Fatalf("waiting: %+v", v)
+	}
+	sh.screen = append(sh.screen, "Successfully logged in")
+	if v := get(); v.Code != "" {
+		t.Fatalf("code kept after the sign-in: %+v", v)
+	}
+	// An old Codex: clap refuses the flag, and `codex login` starts.
+	sh.screen = []string{
+		"me@box:~$ codex login --device-auth || codex login",
+		"error: unexpected argument '--device-auth' found",
+		"Starting local login server on http://localhost:1455.",
+		"https://auth.openai.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback",
+	}
+	if v := get(); v.Code != "" || !strings.Contains(v.Note, "too old") || !strings.HasPrefix(v.URL, "https://auth.openai.com/oauth/authorize") {
+		t.Fatalf("old codex: %+v", v)
+	}
+	sh.screen = []string{"Error logging in with device code: device code login is not enabled for this Codex server. Use the browser login or verify the server URL."}
+	if v := get(); !strings.Contains(v.Note, "device code login in ChatGPT's security settings") {
+		t.Fatalf("off: %+v", v)
+	}
+	// The same computer's own checklist is not this endpoint: `codex login`
+	// stays its command (readiness), and a Claude Code sign-in is untouched.
+	if c, _ := codexDevice([]string{"2. Enter this one-time code", "", "not a code!"}); c != "" {
+		t.Fatalf("read %q as a code", c)
+	}
+}
+
 // Chrome's setting is written by the daemon, not a command, and answers the
 // checklist.
 func TestSetupRunChromeDefault(t *testing.T) {

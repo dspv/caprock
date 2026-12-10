@@ -30,6 +30,16 @@ func TestLoginCommandQuotesTheDirectory(t *testing.T) {
 	}
 }
 
+// Codex's sign-in by code, falling back to the browser's in each shell.
+func TestCodexDeviceLogin(t *testing.T) {
+	if got := CodexDeviceLogin("linux"); got != "codex login --device-auth || codex login" {
+		t.Fatal(got)
+	}
+	if got := CodexDeviceLogin("windows"); got != "codex login --device-auth; if (-not $?) { codex login }" {
+		t.Fatal(got)
+	}
+}
+
 func TestValidIDKeepsRequestsInsideProfiles(t *testing.T) {
 	for _, bad := range []string{"", "..", "../x", "a/b", "A1", "default", strings.Repeat("a", 33), `a\b`} {
 		if ValidID(bad) {

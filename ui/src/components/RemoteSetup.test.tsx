@@ -102,6 +102,17 @@ describe('remoteSteps', () => {
     const install: SetupReport = { ...pc, agents: [{ id: 'codex', label: 'Codex', on: true, state: 'missing', step: 'install', detail: 'Not installed.', command: 'npm install -g @openai/codex' }] }
     // Codex installs with npm: after Node.js.
     expect(nextAuto(remoteSteps(install), new Set(['node']))?.key).toBe('chrome_default')
+    // Its own build through caprock (Linux, no npm) does not wait for it.
+    const standalone: SetupReport = { ...pc, agents: [{ ...install.agents![0]!, command: "'/home/me/.local/bin/caprock' setup install codex" }] }
+    expect(remoteSteps(standalone).find((s) => s.key === 'agent:codex')?.after).toBeUndefined()
+    expect(nextAuto(remoteSteps(standalone), new Set(['node']))?.key).toBe('agent:codex')
+  })
+
+  it('offers a Codex sign-in it cannot read behind More, uncounted', () => {
+    const r: SetupReport = { ...pc, agents: [{ id: 'codex', label: 'Codex', on: true, state: 'unknown', step: 'signin', detail: 'Caprock cannot tell.', command: 'codex login' }] }
+    const s = remoteSteps(r).find((x) => x.key === 'agent:codex')!
+    expect(s).toMatchObject({ label: 'Sign in to Codex', mark: 'todo', who: 'you', optional: true, action: { kind: 'run', step: 'agent', agent: 'codex', signin: true } })
+    expect(nextAuto(remoteSteps(r), new Set(['node', 'chrome_default']))).toBeUndefined()
   })
 
   it('makes an agent sign-in open its terminal', () => {
@@ -215,6 +226,44 @@ describe('Set up this computer', () => {
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://claude.ai/oauth/authorize?code=true', '_blank', 'noopener'))
     expect(open).toHaveBeenCalledTimes(1)
     expect(within(row).getByRole('button', { name: 'Open sign-in page on this computer' })).toBeInTheDocument()
+  })
+
+  it('shows Codex’s one-time code here, as GitHub’s, with its page', async () => {
+    let runs: SetupRun[] = []
+    const r: SetupReport = { ...allDone, agents: [{ id: 'codex', label: 'Codex', on: true, state: 'missing', step: 'signin', detail: 'Not signed in.', command: 'codex login' }] }
+    answer((method, path) => {
+      if (path === '/v1/setup') return r
+      if (path === '/v1/setup/runs') return { runs }
+      if (path === `/v1/machines/${ID}/carry`) return { auto: true, offer: { gitlab: [] }, sent: [] }
+      if (path === '/v1/setup/run' && method === 'POST') {
+        runs = [{ key: 'agent:codex', step: 'agent', agent: 'codex', shell: 'sh-7', state: 'running', url: 'https://auth.openai.com/codex/device', code: 'ABCD-EFGH', started_at: 1 }]
+        return runs[0]
+      }
+      return undefined
+    })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<AppActionsContext.Provider value={{ openRemote: vi.fn() }}><RemoteSetup m={{ id: ID, name: 'Linux box', setup_done: ['chrome_extension', 'site_sign_ins'] }} /></AppActionsContext.Provider>)
+    const section = await screen.findByRole('region', { name: 'Set up this computer' })
+    const row = section.querySelector('[data-remote-step="agent:codex"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(row.querySelector('[data-device-code-value]')).toHaveTextContent('ABCD-EFGH'))
+    expect(row).toHaveTextContent('Enter this code on the sign-in page')
+    // The device page, not a "paste the code into the terminal" page.
+    expect(row.querySelector('[data-sign-in-page]')).toBeNull()
+    open.mockClear()
+    fireEvent.click(within(row).getByRole('button', { name: 'Copy and open' }))
+    expect(open).toHaveBeenCalledWith('https://auth.openai.com/codex/device', '_blank', 'noopener')
+  })
+
+  it('says why Codex’s sign-in fell back to its browser’s', async () => {
+    const runs: SetupRun[] = [{ key: 'agent:codex', step: 'agent', agent: 'codex', shell: 'sh-7', state: 'running', url: 'https://auth.openai.com/oauth/authorize?x=1', note: 'This Codex is too old to sign in by code.', started_at: 1 }]
+    const r: SetupReport = { ...allDone, agents: [{ id: 'codex', label: 'Codex', on: true, state: 'missing', step: 'signin', detail: 'Not signed in.', command: 'codex login' }] }
+    answer((_m, path) => (path === '/v1/setup' ? r : path === '/v1/setup/runs' ? { runs } : undefined))
+    render(<RemoteSetup m={{ id: ID, name: 'Linux box', setup_done: ['chrome_extension', 'site_sign_ins'] }} />)
+    const section = await screen.findByRole('region', { name: 'Set up this computer' })
+    await waitFor(() => expect(section.querySelector('[data-sign-in-note]')).toHaveTextContent('too old'))
+    expect(section.querySelector('[data-device-code]')).toBeNull()
+    expect(section.querySelector('[data-sign-in-page]')).not.toBeNull()
   })
 
   it('opens a run’s shell as a tab here with Show output', async () => {
