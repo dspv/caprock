@@ -20,7 +20,7 @@
  * there, refused. A terminal that drops with the channel reopens by itself
  * and resumes where it was (terminal protocol v2).
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, type SessionSummary } from '@/lib/api'
 import { machineLook, machinePageURL, offlineWhy, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions as MachineRead } from '@/lib/machines'
 import { gb, machineState, osName, seenAgo, stateStatus, useMachineSpec } from '@/lib/machinespec'
@@ -36,6 +36,7 @@ import { RemoteSetup } from '@/components/RemoteSetup'
 import { JoinSetup } from '@/components/JoinSetup'
 import { SendSecrets } from '@/components/SendSecrets'
 import { PairPhoneThere } from '@/components/PairPhoneThere'
+import { installDropListener } from '@/lib/xtermInput'
 
 export function MachineScreen({ id, session, tab, joined }: { id: string; session?: string; tab?: string; joined?: boolean }) {
   const list = useMachines()
@@ -290,6 +291,8 @@ function MachineSession({ m, session, tab }: { m: Machine; session: string; tab?
   // its own business, and reloading it on every hash change would cut the
   // terminal it holds.
   const [src] = useState(() => machinePageURL(m.id, session, tab ?? 'chat'))
+  // A file dropped on it from Finder is passed into the frame (issue #1346).
+  useEffect(() => { installDropListener() }, [])
   return (
     <div className="grid w-full gap-2" data-machine={m.id} data-machine-session-open={session}>
       <MachineHead m={m} back>

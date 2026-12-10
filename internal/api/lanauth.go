@@ -768,6 +768,13 @@ var computerRoutes = map[string]bool{
 	// signed out again on its Remove; an SSH key made here for git.
 	"POST /v1/setup/carry":        true,
 	"POST /v1/setup/carry/remove": true,
+	// Files and folders the owner dropped on one of this computer's
+	// sessions from their other one (issue #1346), written into that
+	// session's folder in parts. A phone pastes through /v1/paste instead.
+	"POST /v1/drop":            true,
+	"POST /v1/drop/{id}/chunk": true,
+	"POST /v1/drop/{id}/done":  true,
+	"DELETE /v1/drop/{id}":     true,
 	// How the setup a join key's plan runs here stands, from the computer
 	// that made the key and drives it (ADR-108 amended 2026-12-10): kept for
 	// `caprock join` here to print, nothing run.

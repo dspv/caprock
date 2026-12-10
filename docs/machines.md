@@ -363,6 +363,26 @@ each with the same bars.
 To rename a computer on the laptop, right-click it in the sidebar →
 **Rename**.
 
+### Give that session files and folders from your laptop
+
+Drag files or folders from Finder or Explorer onto the session's terminal.
+They are sent to the other computer, into the session's folder there under
+`dropped/` (`dropped/report.pdf`; when a file of that name is already there,
+`dropped/report-2.pdf` — nothing there is overwritten), and their paths there
+are typed at the prompt, as dropping on a session on this computer types the
+path here. A folder keeps its structure; links inside it are left out.
+
+- **How much:** up to 1 GB and 10,000 files at a time.
+- **While it goes:** the terminal's corner says *Sending 3 files to the
+  session's folder · 42%*. The terminal keeps working meanwhile.
+- **If it fails:** a yellow line in the terminal says why. *Update Caprock on
+  Home PC* means that computer's Caprock is too old to take dropped files.
+- **What travels:** the files you dropped, through the same end-to-end
+  encrypted link the session's terminal uses, to your own computer and
+  nowhere else.
+- **Paste and Attach** (⌘V, the chat's paperclip) still take one file of up
+  to 10 MB, kept in Caprock's own folder on that computer.
+
 ## Over SSH (a VPS, a Mac mini with no screen)
 
 Everything above has a terminal form. On the computer that runs agents:

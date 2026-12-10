@@ -7,7 +7,13 @@ vi.mock('@/lib/api', () => ({
   errText: (e: Error) => e.message,
 }))
 
-import { DROP_PATHS_EVENT, DROP_ZONE_ATTR, dropZoneAt, routeDrop, attachTerminalInput, isImagePath, pathInput } from './xtermInput'
+const r = vi.hoisted(() => ({
+  sendPathsToMachine: vi.fn(async (..._a: unknown[]): Promise<string[]> => []),
+  sendTreeToMachine: vi.fn(async (..._a: unknown[]): Promise<string[]> => []),
+}))
+vi.mock('@/lib/remoteDrop', async (orig) => ({ ...(await orig<typeof import('./remoteDrop')>()), ...r }))
+
+import { DROP_PATHS_EVENT, DROP_ZONE_ATTR, MACHINE_FRAME_ATTR, dropZoneAt, routeDrop, attachTerminalInput, isImagePath, pathInput } from './xtermInput'
 
 const SPACED = '/Users/u/Library/Application Support/caprock/paste/20261011-ab/image.png'
 
@@ -178,5 +184,76 @@ describe('routeDrop', () => {
     expect(dropZoneAt({ x: 50, y: 150 })).toBeNull()
     expect(routeDrop({ paths: ['/x'], x: 50, y: 150 }, [term])).toBe(term)
     chat.remove()
+  })
+  it('passes a drop on a session on another computer into its frame, in the frame\'s coordinates', () => {
+    const term = t(box(0, 0, 400, 400))
+    const frame = document.createElement('iframe')
+    frame.setAttribute(MACHINE_FRAME_ATTR, '')
+    frame.getBoundingClientRect = () => ({ left: 100, top: 40, right: 400, bottom: 400, width: 300, height: 360 }) as DOMRect
+    document.body.appendChild(frame)
+    expect(routeDrop({ paths: ['/x'], x: 150, y: 60 }, [term])).toBe(frame)
+    // Off the frame, this window's terminal as before.
+    expect(routeDrop({ paths: ['/x'], x: 50, y: 60 }, [term])).toBe(term)
+  })
+})
+
+describe('a drop on a session on another computer (issue #1346)', () => {
+  function remoteTerm() {
+    const sent: string[] = []
+    const written: string[] = []
+    const term = {
+      modes: { bracketedPasteMode: true },
+      attachCustomKeyEventHandler: () => {},
+      getSelection: () => '',
+      clearSelection: () => {},
+      write: (s: string) => { written.push(s) },
+      focus: () => {},
+    } as unknown as Xterm
+    const el = document.createElement('div')
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }) as DOMRect
+    document.body.appendChild(el)
+    const input = attachTerminalInput(term, el, (d) => sent.push(d), { remote: { machine: 'abcdefghijklmnop', session: 's1' } })
+    return { sent, written, el, input }
+  }
+  afterEach(() => { r.sendPathsToMachine.mockReset(); r.sendTreeToMachine.mockReset() })
+
+  it('the app native drop sends the paths there and types the paths there, never the ones here', async () => {
+    r.sendPathsToMachine.mockResolvedValue(['/home/me/app/dropped/a.png', '/home/me/app/dropped/assets'])
+    const { sent, input } = remoteTerm()
+    window.dispatchEvent(new CustomEvent(DROP_PATHS_EVENT, { detail: { paths: ['/Users/me/a.png', '/Users/me/assets'], x: 10, y: 10 } }))
+    await input.sendFiles([])
+    expect(r.sendPathsToMachine).toHaveBeenCalledWith('abcdefghijklmnop', 's1', ['/Users/me/a.png', '/Users/me/assets'], expect.any(Function))
+    expect(sent).toEqual(['\x1b[200~ "/home/me/app/dropped/a.png"\x1b[201~', '"/home/me/app/dropped/assets" '])
+  })
+
+  it('a drop that fails says why in the terminal and types nothing', async () => {
+    r.sendPathsToMachine.mockRejectedValue(new Error('Win PC runs Caprock 0.224.1, which cannot take dropped files yet: update Caprock on Win PC'))
+    const { sent, written, input } = remoteTerm()
+    window.dispatchEvent(new CustomEvent(DROP_PATHS_EVENT, { detail: { paths: ['/Users/me/a.txt'], x: 10, y: 10 } }))
+    await input.sendFiles([])
+    expect(sent).toEqual([])
+    expect(written.join('')).toContain('[caprock: not sent: Win PC runs Caprock 0.224.1, which cannot take dropped files yet: update Caprock on Win PC]')
+  })
+
+  it("a browser drop sends the bytes there, not to this machine's paste folder", async () => {
+    r.sendTreeToMachine.mockResolvedValue(['/home/me/app/dropped/notes.md'])
+    const { sent, el, input } = remoteTerm()
+    const ev = new Event('drop', { cancelable: true })
+    Object.defineProperty(ev, 'dataTransfer', { value: { files: [file('notes.md', '')], items: [] } })
+    el.dispatchEvent(ev)
+    await input.sendFiles([])
+    expect(ev.defaultPrevented).toBe(true)
+    const [session, tree] = r.sendTreeToMachine.mock.calls[0] as [string, { tops: unknown[] }]
+    expect(session).toBe('s1')
+    expect(tree.tops).toEqual([{ name: 'notes.md' }])
+    expect(sent).toEqual(['"/home/me/app/dropped/notes.md" '])
+  })
+
+  it('a session on this machine still types the path, with nothing sent', async () => {
+    const { sent, input } = setup(false)
+    window.dispatchEvent(new CustomEvent(DROP_PATHS_EVENT, { detail: { paths: ['/Users/me/a.txt'], x: 10, y: 10 } }))
+    await input.sendFiles([])
+    expect(sent).toEqual(['"/Users/me/a.txt" '])
+    expect(r.sendPathsToMachine).not.toHaveBeenCalled()
   })
 })

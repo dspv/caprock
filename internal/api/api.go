@@ -725,6 +725,10 @@ type Server struct {
 	// (setuprun.go, issue #1088).
 	setupMu   sync.Mutex
 	setupRuns map[string]*setupRun
+	// drops are the files the owner's other computer is sending into a
+	// session's folder here, by drop id (drop.go, issue #1346).
+	dropMu sync.Mutex
+	drops  map[string]*dropJob
 	// joinSetups are the setups this computer drives on computers that
 	// joined with a key made here, by computer id; joinHere is the one
 	// another computer drives here, as it last said (joinsetup.go).
@@ -988,6 +992,9 @@ func New(d Deps) *Server {
 	m.HandleFunc("PATCH /v1/machines/{id}", s.handlePatchMachine)
 	m.HandleFunc("DELETE /v1/machines/{id}", s.handleForgetMachine)
 	m.HandleFunc("/v1/m/{id}/{path...}", s.handleMachineProxy)
+	// Files and folders dropped on one of that computer's sessions, sent
+	// there in parts (dropsend.go, issue #1346); loopback only, in the handler.
+	m.HandleFunc("POST /v1/m/{id}/drop", s.handleMachineDrop)
 	// Join keys (ADR-108, join.go): loopback only, in the handlers, and on
 	// no device's allowlist.
 	m.HandleFunc("POST /v1/machines/join-key", s.handleNewJoinKey)
@@ -1188,6 +1195,12 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/sessions/{id}/permission-mode", s.handlePermissionMode)
 	m.HandleFunc("POST /v1/agents/{id}/permission-mode", s.handleSetPermissionMode)
 	m.HandleFunc("POST /v1/paste", s.handlePaste)
+	// What the owner's other computer drops on a session here, into its
+	// folder (drop.go, issue #1346); on the computer allowlist only.
+	m.HandleFunc("POST /v1/drop", s.handleDropBegin)
+	m.HandleFunc("POST /v1/drop/{id}/chunk", s.handleDropChunk)
+	m.HandleFunc("POST /v1/drop/{id}/done", s.handleDropDone)
+	m.HandleFunc("DELETE /v1/drop/{id}", s.handleDropCancel)
 	m.HandleFunc("GET /v1/agents/{id}/term", s.ws.serveTerm(s))
 	m.HandleFunc("GET /v1/agents/{id}/exit", s.handleAgentExit)
 	m.HandleFunc("GET /v1/projects", s.handleProjects)
