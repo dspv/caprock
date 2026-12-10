@@ -125,7 +125,7 @@ describe('the release status’s stages', () => {
     expect(s.current).toBe('builds')
     expect(states(s)).toEqual({ merged: 'done', pr: 'done', ci: 'done', tag: 'done', builds: 'current', published: 'todo', site: 'unknown' })
     // Public on GitHub, but Out waits for the builds (owner, 2026-12-11).
-    expect(s.stages.find((x) => x.key === 'published')?.title).toBe('0.127.0 is public on GitHub; its builds are still attaching files.')
+    expect(s.stages.find((x) => x.key === 'published')?.title).toBe('v0.127.0 is public on GitHub; its builds are still attaching files.')
     expect(s.stages.find((x) => x.key === 'builds')?.text).toBe('builds 6/14')
     expect(s.last?.tag).toBe('v0.126.0')
     expect(s.last?.assets).toBe(14)
