@@ -32,6 +32,11 @@ export interface PipelineHost {
   /** Ends a session Caprock started, as *Close and end the agent* does
    *  (`kill`), closing a tab that shows only it. Never one it did not start. */
   onEndSession?: (sessionId: string) => void
+  /** The Pipeline's own pinned tab is in the strip (lib/tabs `pipelinePinned`). */
+  pipelinePinned?: boolean
+  /** *Pin as tab* on the Pipeline page: gives it the pinned tab it had by
+   *  default until 2026-12-10. Absent in a browser, which has no tabs. */
+  onPinPipeline?: () => void
 }
 
 export const PipelineHostContext = createContext<PipelineHost>({})

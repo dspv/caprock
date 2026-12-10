@@ -47,10 +47,10 @@ export function ExpandToggle({ collapse, onClick, compact }: { collapse?: boolea
       data-deck-expand={collapse ? undefined : ''}
       data-prs-back={collapse ? '' : undefined}
       onClick={onClick}
-      aria-label={collapse ? `Back to where you were (${k})` : `Open the Pipeline: every pull request on its way to a release, in its own tab (${k})`}
+      aria-label={collapse ? `Back to where you were (${k})` : `Open the Pipeline: every pull request on its way to a release (${k})`}
       title={collapse
         ? `Back to where you were; ${k} opens the Pipeline again`
-        : `The Pipeline: every pull request of the repository on its way — open, CI, merged, released — in its own tab (${k})`}
+        : `The Pipeline: every pull request of the repository on its way — open, CI, merged, released (${k})`}
       className={compact
         ? 'flex h-[18px] shrink-0 items-center gap-1 rounded-[4px] px-1 text-[10.5px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-accent'
         : 'flex h-[26px] shrink-0 items-center gap-1.5 rounded-[6px] border border-accent/60 px-2 text-[12px] font-medium text-accent hover:bg-accent/10'}

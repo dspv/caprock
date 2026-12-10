@@ -175,8 +175,8 @@ others. Installing it: [install-app.md](install-app.md).
   shows where it fits beside the name and is in the tooltip either way. On
   Windows and Linux each takes a row: *Pipeline Ctrl+Shift+P*, the theme
   Ctrl+Alt+Shift+P.
-  A click on *Pipeline* opens the Pipeline in its own tab, right after the
-  Dashboard tab; from it, a click goes back to where you were. The button
+  A click on *Pipeline* opens the Pipeline, a page of the Dashboard; from
+  it, a click goes back to where you were. The button
   is in the accent while the Pipeline is in front.
   **Caprock Mail** is an app of its own, no longer in this sidebar, its
   tabs or its keys: **Settings → Caprock Mail → Open Caprock Mail** opens it
@@ -745,15 +745,17 @@ others. Installing it: [install-app.md](install-app.md).
   or the jobs by OS, switched in its label.
   ⌘P, *Pipeline* at the foot of the sidebar, *Open Pipeline* in the palette
   or *Pipeline →* in the cockpit
-  opens the **Pipeline** in a tab of its own, pinned right after the
-  Dashboard tab and drawn like it — its glyph and ⌘P (Ctrl+Shift+P on Windows
-  and Linux), its × while it is in front. It stays in the Dashboard too:
-  *Pipeline* in its menu beside *Week* and *Open Pipeline →* on Home take
-  you to that tab, so it is one page, never two. In a browser it is a page
-  of the Dashboard. It shows one repository's pull requests, the agent in
-  front's, else the one you looked at last — switch repository with the
-  buttons beside its title. The tab is still there after a restart, and a
-  Pipeline tab saved by an earlier version opens as this tab. Above, how fast work flows,
+  opens the **Pipeline**, a page of the Dashboard like Cost and Week —
+  *Pipeline* in the Dashboard's menu beside *Week* and *Open Pipeline →* on
+  Home open it in place too. Pressed again, it takes you back to where you
+  were. Want it in a tab of its own, as before? **Pin as tab** at the end of
+  its head puts it right after the Dashboard tab, drawn like it — its glyph
+  and ⌘P (Ctrl+Shift+P on Windows and Linux), its × while it is in front —
+  and it stays there after a restart until you close it. A Pipeline tab
+  saved by an earlier version, which every visit opened, is not restored.
+  It shows one repository's pull requests, the agent in front's, else the
+  one you looked at last — switch repository with the buttons beside its
+  title. Above, how fast work flows,
   in the Dashboard's figure tiles: in flight, needing a fix, ready, merges a
   day, the CI median, opened → merged, merged → released as an estimate,
   agent cost; hover a figure (or focus it) for what it means, in a card
@@ -1059,7 +1061,7 @@ On macOS:
 | ⌥3–⌥8       | In Files: view, editor, copy, move or rename, new folder, delete to the Trash       |
 | ⌘+ ⌘− ⇧⌘0   | Interface size: bigger, smaller, default                                            |
 | ⌘I          | Agent cockpit (the inspector)                                                       |
-| ⌘P          | Pipeline, in a tab of its own; there, back to where you were                        |
+| ⌘P          | Pipeline, in the Dashboard; there, back to where you were                           |
 | ⇧⌘W         | Work on the dashboard; there, back to where you were                                |
 | ⇧⌘J         | Jarvis: every agent, what needs you, one command line; there, back                  |
 | ⌘\          | Hide or show the sidebar                                                            |

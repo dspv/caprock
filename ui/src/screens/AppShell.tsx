@@ -40,11 +40,9 @@ import {
   namingLeaf,
   loadWorkspace,
   numberedTabs,
-  pipelineInStore,
   saveWorkspace,
   stepStrip,
   stripStops,
-  WORKSPACE_KEY,
   tabsOf,
   workspaceReducer,
   type PaneLeaf,
@@ -189,9 +187,9 @@ function chatTests(endedChats: ReadonlySet<string>): [(s: SessionSummary) => boo
   ]
 }
 
-/** A route that is a pinned system tab of its own (the Pipeline), not a dashboard screen. */
-function isSystemTabHash(h: string): boolean {
-  return parseHash(h).name === 'pipeline'
+/** A route that is a pinned system tab of its own (the Pipeline, once pinned), not a dashboard screen. */
+function isSystemTabHash(h: string, pipelinePinned: boolean): boolean {
+  return pipelinePinned && parseHash(h).name === 'pipeline'
 }
 
 interface UiPrefs {
@@ -362,20 +360,23 @@ export function AppShell() {
   // #/mail: Caprock Mail, an app of its own (ADR-057, amended 2026-12-10);
   // it opens outside this window, never as a tab (below).
   const mailShown = !workspaceShown && parseHash(hash).name === 'mail'
-  // The Pipeline is a tab of its own (owner, 2026-10-15, translated: "I want the Pipeline
-  // shown in the dashboard too, and as a separate page with its own tab —
-  // among the system tabs, next to the dashboard"): #/pipeline brings the
-  // Pipeline tab to the front, from the dashboard's nav and Home's card too.
-  const pipelineShown = !workspaceShown && parseHash(hash).name === 'pipeline'
+  // The Pipeline is a page of the Dashboard tab, as Cost and Week are (owner,
+  // 2026-12-10, after a first-time user's review, reversing 2026-10-15's tab
+  // of its own every visit pinned). Only after *Pin as tab* does #/pipeline
+  // bring a Pipeline tab of its own to the front (`pipelineShown`).
+  const pipelineOnScreen = !workspaceShown && parseHash(hash).name === 'pipeline'
   // A session on another computer opens in a tab of its own, as one of this
   // machine's does (issue #1085): #/m/<id>/session/<sid>, from any link —
   // its sidebar row, Home's panel, its computer's page, New agent there —
   // becomes that tab, never a frame in the Dashboard tab.
   const hashRoute = parseHash(hash)
   const remoteRoute = !workspaceShown && hashRoute.name === 'machine' && hashRoute.session ? hashRoute : undefined
-  const dashboardShown = !workspaceShown && !mailShown && !pipelineShown && !remoteRoute
   const data = useWorkspaceData()
   const [ws, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspace)
+  const pipelineShown = pipelineOnScreen && !!ws.pipelinePinned
+  const pipelinePinnedRef = useRef(false)
+  pipelinePinnedRef.current = !!ws.pipelinePinned
+  const dashboardShown = !workspaceShown && !mailShown && !pipelineShown && !remoteRoute
   // A shell's tab named in place (the strip, the sidebar): kept in the workspace.
   useEffect(() => onShellNamed((sessionId, name) => dispatch({ type: 'name-shell', sessionId, name })), [])
   const [prefs, setPrefs] = useState<UiPrefs>(loadPrefs)
@@ -560,16 +561,10 @@ export function AppShell() {
     if (dashboardShown && !ws.dashboard) dispatch({ type: 'dashboard', open: true })
   }, [dashboardShown, ws.dashboard])
   const dashboardRoute = parseHash(dashboardShown ? hash : lastDashboard.current ?? '#/')
-  // The Pipeline tab brings back the repository and pull request last shown
-  // in it; a Pipeline pane tab stored before 2026-10-15 comes back as this
-  // tab, at that agent's repository (lib/tabs pipelineInStore).
-  const lastPipeline = useRef<string | null>(null)
-  if (lastPipeline.current === null) {
-    let stored: string | null = null
-    try { stored = localStorage.getItem(WORKSPACE_KEY) } catch { /* nothing stored */ }
-    lastPipeline.current = pipelineInStore(stored) ?? '#/pipeline'
-  }
-  if (pipelineShown) lastPipeline.current = hash
+  // The Pipeline, pinned or not, opens on the repository and pull request
+  // last shown in it.
+  const lastPipeline = useRef('#/pipeline')
+  if (pipelineOnScreen) lastPipeline.current = hash
   // How each pinned tab comes to the front: a click on it in the strip, and ⌥⌘← ⌥⌘→.
   const activateDashboardTab = useCallback(() => { if (!dashboardShown) goHash(lastDashboard.current || '#/') }, [dashboardShown, goHash])
   const activatePipelineTab = useCallback(() => { if (!pipelineShown) goHash(lastPipeline.current || '#/pipeline') }, [pipelineShown, goHash])
@@ -577,7 +572,7 @@ export function AppShell() {
     dispatch({ type: 'dashboard', open: false })
     lastDashboard.current = '#/'
     // In the same render as the dispatch: on the old hash the tab reopened.
-    if (!isWorkspaceHash(location.hash) && !isSystemTabHash(location.hash)) goHash(APP_ROUTE)
+    if (!isWorkspaceHash(location.hash) && !isSystemTabHash(location.hash, pipelinePinnedRef.current)) goHash(APP_ROUTE)
   }, [goHash])
   // Caprock Mail is an app of its own (owner, 2026-12-10; ADR-057): no tab,
   // no key, no sidebar row here. A #/mail link (the morning summary's *Open
@@ -876,7 +871,7 @@ export function AppShell() {
    * tabs, so neither visited what the strip shows.
    */
   const stepTab = useCallback((delta: 1 | -1) => {
-    const stops = stripStops(ws.tabs, { dashboard: ws.dashboard || dashboardShown, pipeline: ws.pipeline || pipelineShown })
+    const stops = stripStops(ws.tabs, { dashboard: ws.dashboard || dashboardShown, pipeline: !!ws.pipelinePinned })
     const front: StripStop | undefined = dashboardShown ? { pinned: 'dashboard' }
       : pipelineShown ? { pinned: 'pipeline' }
         : workspaceShown && current ? { tab: current.id } : undefined
@@ -885,7 +880,7 @@ export function AppShell() {
     if ('tab' in next) onActivateTab(next.tab)
     else if (next.pinned === 'dashboard') activateDashboardTab()
     else activatePipelineTab()
-  }, [ws.tabs, ws.dashboard, ws.pipeline, dashboardShown, pipelineShown, workspaceShown, current, onActivateTab, activateDashboardTab, activatePipelineTab])
+  }, [ws.tabs, ws.dashboard, ws.pipelinePinned, dashboardShown, pipelineShown, workspaceShown, current, onActivateTab, activateDashboardTab, activatePipelineTab])
   /**
    * ⌥⌘↓ ⌥⌘↑: the row below or above under the project in front (the front
    * tab's), round the end, in either sidebar mode. A tab comes to the
@@ -1194,7 +1189,7 @@ export function AppShell() {
   const dashScroll = useRef<HTMLDivElement>(null)
   const getDashScroll = useCallback(() => dashScroll.current, [])
   const onDashboard = useCallback(() => {
-    if (!isWorkspaceHash(location.hash) && !isSystemTabHash(location.hash)) goHomeTop(goHash)
+    if (!isWorkspaceHash(location.hash) && !isSystemTabHash(location.hash, pipelinePinnedRef.current)) goHomeTop(goHash)
     else goHash(lastDashboard.current || '#/')
   }, [goHash])
   /**
@@ -1885,7 +1880,7 @@ export function AppShell() {
         ? [{ id: 'a-project-template', group: 'Actions' as const, label: 'New project from a template…', detail: 'a GitHub template repository or a folder, your brief, an agent', icon: <FolderPlusIcon size={14} />, run: onFromTemplate }]
         : []),
       { id: 'a-brain', group: 'Actions', label: 'Add to 2nd Brain…', detail: 'keep a line of your own', hint: keys('⇧⌘H'), icon: <BrainGlyph size={14} />, run: () => openBrainCapture() },
-      { id: 'a-pipeline', group: 'Actions', label: 'Open Pipeline', detail: 'in its own tab: every pull request on its way — open, CI, merged, released', hint: keys(PIPELINE_KEY), icon: <DeckIcon size={14} />, run: () => run({ kind: 'pipeline' }) },
+      { id: 'a-pipeline', group: 'Actions', label: 'Open Pipeline', detail: 'every pull request on its way — open, CI, merged, released', hint: keys(PIPELINE_KEY), icon: <DeckIcon size={14} />, run: () => run({ kind: 'pipeline' }) },
       { id: 'a-inspector', group: 'Actions', label: prefs.inspector ? 'Hide the inspector' : 'Show the inspector', hint: keys('⌘I'), icon: <InspectorIcon size={14} />, run: () => run({ kind: 'inspector' }) },
       ...(browserAvailable() ? [{ id: 'a-phone-preview', group: 'Actions' as const, label: 'Preview on phone…', detail: 'a local dev server or an address, beside the terminal as a phone shows it', icon: <PhoneIcon size={14} />, run: () => setSheet({ kind: 'preview', mode: 'list' }) }] : []),
       ...(browserEnabled ? [{ id: 'a-browser', group: 'Actions' as const, label: 'New browser tab', detail: 'an address or a search, in a tab after your agents (beta)', icon: <GlobeIcon size={14} />, run: () => openPage() }] : []),
@@ -2320,10 +2315,9 @@ export function AppShell() {
     )
   }, [sessionsById, data.permissions, openTab, refresh, noteClosed])
 
-  // The Pipeline (screens/Pipeline.tsx, .ai/04-ui.md § Pipeline): a pinned
-  // system tab of its own, right after the Dashboard tab, at #/pipeline. The
-  // dashboard keeps its nav entry and Home's card; both lead here, so the
-  // page is drawn once.
+  // The Pipeline (screens/Pipeline.tsx, .ai/04-ui.md § Pipeline): a page of
+  // the Dashboard tab at #/pipeline, or, once pinned, a system tab of its own
+  // right after the Dashboard tab.
   const projectOfSession = useCallback((id: string) => model.projects.find((n) => n.worktrees.some((w) => w.sessions.some((y) => y.session.session_id === id))), [model.projects])
   const wsRef = useRef(ws)
   wsRef.current = ws
@@ -2345,15 +2339,19 @@ export function AppShell() {
   }, [])
   // ⌘P (⇧⌘B until 2026-10-15) is the Pipeline one keystroke away (owner, 2026-10-14, translated:
   // "it feels like quick access to the CI/CD page is missing"): it brings
-  // the Pipeline tab to the front — for the agent in front, else where it
+  // the Pipeline to the front — for the agent in front, else where it
   // was left — and, from there, goes back to the tab or screen before it,
   // however the Pipeline was reached (the key, the nav, Home's card).
   const pipelineBackRef = useRef<{ tab?: string; hash: string } | undefined>(undefined)
-  if (!pipelineShown) pipelineBackRef.current = { tab: workspaceShown ? current?.id : undefined, hash }
-  useEffect(() => {
-    if (pipelineShown && !ws.pipeline) dispatch({ type: 'pipeline', open: true })
-  }, [pipelineShown, ws.pipeline])
+  if (!pipelineOnScreen) pipelineBackRef.current = { tab: workspaceShown ? current?.id : undefined, hash }
   const pipelineRoute = parseHash(pipelineShown ? hash : lastPipeline.current)
+  // *Pin as tab* on the page: the tab it was before 2026-12-10, kept across
+  // restarts until its × closes it. The Dashboard tab, which was showing it,
+  // goes back to Home behind it.
+  const pinPipeline = useCallback(() => {
+    if (parseHash(lastDashboard.current).name === 'pipeline') lastDashboard.current = '#/'
+    dispatch({ type: 'pipeline', open: true })
+  }, [])
   // `pr`: opened on that pull request's detail (the inspector's *Log in Pipeline →*).
   const openPipeline = useCallback((of?: SessionSummary, pr?: number) => {
     const target = of ?? (workspaceShown && frontIsAgent ? focusedSession : undefined)
@@ -2416,11 +2414,11 @@ export function AppShell() {
   }, [goHash])
   // In a layout effect, so a key pressed right after a switch acts on what is now in front.
   useLayoutEffect(() => {
-    expandRef.current = pipelineShown ? pipelineBack : () => openPipeline()
+    expandRef.current = pipelineOnScreen ? pipelineBack : () => openPipeline()
     workRef.current = workShown ? workBack : openWork
     jarvisRef.current = jarvisShown ? jarvisBack : openJarvis
     closePipelineRef.current = pipelineShown ? closePipeline : undefined
-  }, [pipelineShown, pipelineBack, openPipeline, workShown, workBack, openWork, jarvisShown, jarvisBack, openJarvis, closePipeline])
+  }, [pipelineOnScreen, pipelineShown, pipelineBack, openPipeline, workShown, workBack, openWork, jarvisShown, jarvisBack, openJarvis, closePipeline])
   const onPipelineButton = useCallback(() => run({ kind: 'pipeline' }), [run])
   // A session row on Work or Home's Work strip: its tab, brought forward
   // (opened when it has none); a session not in the list, its page.
@@ -2485,7 +2483,9 @@ export function AppShell() {
       return t ? stripDigits.get(t.id) ?? null : undefined
     },
     onEndSession: endSessionFromRow,
-  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent])
+    pipelinePinned: !!ws.pipelinePinned,
+    onPinPipeline: pinPipeline,
+  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent, pinPipeline])
 
   return (
     <div className="flex h-dvh flex-col text-fg">
@@ -2530,7 +2530,7 @@ export function AppShell() {
               onOrderTabs={onOrderTabs}
               onReopenClosed={reopenClosed}
               onPipeline={onPipelineButton}
-              pipelineActive={pipelineShown}
+              pipelineActive={pipelineOnScreen}
               jarvisActive={jarvisShown}
             />
           </div>
@@ -2548,7 +2548,7 @@ export function AppShell() {
                 onActivate: activateDashboardTab,
                 onClose: closeDashboard,
               } : undefined}
-              pipeline={ws.pipeline || pipelineShown ? { active: pipelineShown, onActivate: activatePipelineTab, onClose: closePipeline } : undefined}
+              pipeline={ws.pipelinePinned ? { active: pipelineShown, onActivate: activatePipelineTab, onClose: closePipeline } : undefined}
               paneTools={workspaceShown && !focusedPage}
               sessions={sessionsById}
               permissions={data.permissions}
@@ -2718,11 +2718,11 @@ export function AppShell() {
                   </div>
                 )}
               </div>
-              {/* The Pipeline fills its tab: no dashboard header, the page
-                * at the dashboard's width. Kept mounted while its tab is in
-                * the strip, so it comes back where it was left; hidden, it
+              {/* Pinned, the Pipeline fills its tab: no dashboard header, the
+                * page at the dashboard's width. Kept mounted while its tab is
+                * in the strip, so it comes back where it was left; hidden, it
                 * asks nothing (ScreenShown, PipelineView's visible). */}
-              {(ws.pipeline || pipelineShown) && (
+              {ws.pipelinePinned && (
                 <div data-pipeline-view className="app-scroll absolute inset-0 overflow-y-auto bg-bg" hidden={!pipelineShown}>
                   {/* No dashboard header here: the bar says where this is and leads back. */}
                   <TabPageBar title={pageTitle(pipelineRoute)} onDashboard={onDashboard} />

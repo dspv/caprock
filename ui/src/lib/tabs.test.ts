@@ -11,7 +11,6 @@ import {
   OUTSIDE_PROJECTS,
   namingLeaf,
   parseWorkspace,
-  pipelineInStore,
   RECENT_TABS,
   stepStrip,
   stripStops,
@@ -143,11 +142,11 @@ describe('workspace tabs', () => {
 
   it('holds a pinned Pipeline tab beside the Dashboard tab, kept and closed on its own', () => {
     let ws = run(open('a'), { type: 'dashboard', open: true }, { type: 'pipeline', open: true })
-    expect(ws.pipeline).toBe(true)
+    expect(ws.pipelinePinned).toBe(true)
     expect(workspaceReducer(ws, { type: 'pipeline', open: true })).toBe(ws)
     expect(parseWorkspace(JSON.stringify(ws))).toEqual(ws)
     ws = workspaceReducer(ws, { type: 'pipeline', open: false })
-    expect(ws.pipeline).toBeUndefined()
+    expect(ws.pipelinePinned).toBeUndefined()
     expect(ws.dashboard).toBe(true)
     expect(ws.tabs).toHaveLength(1)
   })
@@ -513,21 +512,24 @@ describe('watched session tabs', () => {
 })
 
 describe('a stored Pipeline tab', () => {
-  // The Pipeline is a pinned system tab since 2026-10-15; a workspace stored
-  // with one as a pane tab restores it as that tab, not a dead pane.
-  it('is not restored as a pane: the pinned Pipeline tab opens at it instead', () => {
+  // The Pipeline is a Dashboard page since 2026-12-10: a Pipeline pane tab
+  // (before 2026-10-15) and the tab every visit pinned (until 2026-12-10)
+  // are both dropped on restore. Only a pin the user asked for comes back.
+  it('is dropped, as a pane and as the old automatic tab', () => {
     const ws = run(open('a'), open('b'))
-    const stored = JSON.parse(JSON.stringify(ws)) as { tabs: unknown[] }
+    const stored = JSON.parse(JSON.stringify(ws)) as { tabs: unknown[]; pipeline?: boolean }
     stored.tabs.splice(1, 0, { id: 'tab-p', projectId: 'p1', root: { type: 'pane', id: 'pane-p', target: { kind: 'prs', sessionId: 'prs:a', of: 'a' } }, focusedPaneId: 'pane-p', title: 'Pipeline · a' })
-    const raw = JSON.stringify(stored)
-    const back = parseWorkspace(raw)
+    stored.pipeline = true
+    const back = parseWorkspace(JSON.stringify(stored))
     expect(back.tabs.map((t) => focusedLeaf(t).target.sessionId)).toEqual(['a', 'b'])
-    expect(back.pipeline).toBe(true)
+    expect(back.pipelinePinned).toBeUndefined()
+    expect('pipeline' in back).toBe(false)
     expect(back.dashboard).toBeUndefined()
-    expect(pipelineInStore(raw)).toBe('#/pipeline?of=a')
-    expect(pipelineInStore(JSON.stringify(ws))).toBeUndefined()
-    expect(pipelineInStore(null)).toBeUndefined()
-    expect(pipelineInStore('{')).toBeUndefined()
+  })
+
+  it('comes back when the user pinned it', () => {
+    const ws = run(open('a'), { type: 'pipeline', open: true })
+    expect(parseWorkspace(JSON.stringify(ws)).pipelinePinned).toBe(true)
   })
 })
 

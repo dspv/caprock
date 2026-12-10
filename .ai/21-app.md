@@ -343,7 +343,7 @@ One window, three regions:
   (`.app-tab-dash`): an amber grid icon, an amber-tinted fill and a
   three-quarter-accent frame while it is behind, the full accent on every side in
   front, and a hairline divider after it; the Pipeline tab after
-  it stays quiet until brought forward (`.app-tab-sys`), so the Dashboard is
+  it, once pinned, stays quiet until brought forward (`.app-tab-sys`), so the Dashboard is
   the tab the eye finds (owner, 2026-10-28; [04-ui.md](04-ui.md) § The app
   workspace). The + is an amber outline (`.app-primary`, like the sidebar's New
   agent) that opens a menu (`components/NewMenu.tsx`, portalled): *New
@@ -822,24 +822,24 @@ One window, three regions:
     statuses, so I understand how things travel, what gets released"; a
     page of the dashboard for part of 2026-10-15, then, translated: "I want
     the Pipeline shown in the dashboard too, and as a separate page with
-    its own tab — among the system tabs, next to the dashboard"). In the
-    app `#/pipeline` is the **Pipeline tab**, pinned right after the
-    Dashboard tab and before Mail, folded to its glyph and ⌘P like them
-    (`Workspace.pipeline`, kept across restarts). ⌘P, the sidebar footer's
+    its own tab — among the system tabs, next to the dashboard"; owner,
+    2026-12-10, after a first-time user's review: a page of the Dashboard
+    tab again, a tab only on the user's word). In the app `#/pipeline`
+    renders inside the Dashboard tab, as Cost and Week do; *Pin as tab* in
+    its head makes it the **Pipeline tab**, right after the Dashboard tab,
+    folded to its glyph and ⌘P (`Workspace.pipelinePinned`, kept across
+    restarts; [04-ui.md](04-ui.md) § The Pipeline). ⌘P, the sidebar footer's
     *Pipeline*, the palette's *Open Pipeline* or the cockpit's *Pipeline →*
     (*#N log in Pipeline →* while a PR fails, at that PR) bring it to the front for the agent in
     front's repository, else where it was left (`screens/Pipeline.tsx`,
     `components/PipelineView.tsx`, words in `lib/prstats.ts`, steps in
     `lib/journey.ts`, the repository in `lib/pipeline.ts`); a picker in its
-    head switches repository. The dashboard keeps its nav entry and Home's
-    card; inside the Dashboard tab both lead to the Pipeline tab, so the
-    page is drawn once, and hidden it asks nothing. A Pipeline pane tab
-    stored before (`kind: 'prs'`) comes back as the Pipeline tab at that
-    Pipeline, never as a dead pane (`pipelineInStore`). From it, *Back ⌘P*
-    in its head, ⌘P, the footer's button or its × bring back the tab or
-    screen it was opened from; its × (on hover while it is behind), a
-    middle click or ⌘W in front take it out of the strip until it is
-    opened again. Off macOS the key is Ctrl+Shift+P
+    head switches repository; hidden it asks nothing. A stored Pipeline
+    pane tab (`kind: 'prs'`) or the tab every visit pinned until 2026-12-10
+    (`pipeline: true`) is dropped on restore. From it, *Back ⌘P* in its
+    head, ⌘P or the footer's button bring back the tab or screen it was
+    opened from; pinned, its × (on hover while it is behind), a middle click
+    or ⌘W in front unpin it. Off macOS the key is Ctrl+Shift+P
     (rule 12). ⇧⌘B, its key until 2026-10-15, still works and is no longer
     shown (Ctrl+Alt+Shift+B off macOS, where Ctrl+Shift+B was the deck's
     until 2026-10-20). `#/pipeline?…&pr=N` opens pull request N's detail as the page

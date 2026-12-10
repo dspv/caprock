@@ -133,9 +133,14 @@ test('the 2nd Brain screen renders', async ({ app, page }) => {
 test('the Pipeline screen renders', async ({ app, page }) => {
   await app.open()
   await app.sidebar.getByRole('button', { name: /^Pipeline/ }).click()
-  await expect(app.tabs.getByRole('tab', { name: 'Pipeline', selected: true })).toBeVisible()
+  // A page of the Dashboard tab since 2026-12-10; a tab of its own only when pinned.
+  await expect(app.tabs.getByRole('tab', { name: 'Dashboard', selected: true })).toBeVisible()
+  await expect(app.tabs.getByRole('tab', { name: 'Pipeline' })).toHaveCount(0)
   // The stand's repositories have no GitHub remote: the empty state says why.
   await expect(page.getByText('No repository yet')).toBeVisible()
+  await page.getByRole('button', { name: 'Pin as tab' }).click()
+  await expect(app.tabs.getByRole('tab', { name: 'Pipeline', selected: true })).toBeVisible()
+  await expect(page.locator('[data-pipeline-view]:not([hidden])').getByText('No repository yet')).toBeVisible()
 })
 
 test('the share dialog opens, draws its card and closes, with no network', async ({ app, page }) => {

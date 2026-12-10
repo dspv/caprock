@@ -144,6 +144,19 @@ describe('the Pipeline page', () => {
     expect(more.querySelector('option')?.textContent).toBe(`${listed.length} more…`)
   })
 
+  // Owner, 2026-12-10: a Dashboard page, a tab of its own only on the user's word.
+  it('offers Pin as tab in the app until it is pinned, and never in a browser', async () => {
+    const pin = vi.fn()
+    const host = { sessions: [agent('a2', '/w/app', 30)], onPinPipeline: pin }
+    const { rerender } = render(<PipelineHostContext.Provider value={host}><PipelineScreen /></PipelineHostContext.Provider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pin as tab' }))
+    expect(pin).toHaveBeenCalledTimes(1)
+    rerender(<PipelineHostContext.Provider value={{ ...host, pipelinePinned: true }}><PipelineScreen /></PipelineHostContext.Provider>)
+    expect(screen.queryByRole('button', { name: 'Pin as tab' })).toBeNull()
+    rerender(<PipelineHostContext.Provider value={{ sessions: host.sessions }}><PipelineScreen /></PipelineHostContext.Provider>)
+    expect(screen.queryByRole('button', { name: 'Pin as tab' })).toBeNull()
+  })
+
   it('says how to start when no agent has worked in a repository', async () => {
     h.sessions = [agent('sh', '/w/tools', 1, { kind: 'shell' })]
     render(<PipelineScreen />)

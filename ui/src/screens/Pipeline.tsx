@@ -4,10 +4,10 @@
  * Dashboard as a separate page, opened there — Pipeline, simply in the
  * Dashboard's style … Pipeline is part of the Dashboard, just a separate
  * page"). It sits in the dashboard's nav beside Cost and Week. In the app it
- * renders in a pinned tab of its own beside the Dashboard tab (owner, later
- * that day, translated: "as a separate page with its own tab — among the
- * system tabs, next to the dashboard"; AppShell), where the nav, Home's card
- * and ⌘P lead; in a browser, inside the dashboard.
+ * renders inside the Dashboard tab, as Cost and Week do (owner, 2026-12-10,
+ * after a first-time user's review: reversing the pinned tab of its own every
+ * visit made since 2026-10-15); *Pin as tab* gives it that tab back for
+ * whoever wants it (AppShell).
  * `pr` (#/pipeline?repo=…&pr=N, a Work row's title) opens that pull
  * request's detail beside the list.
  *
@@ -16,7 +16,7 @@
  * shown last, else one with an agent running (lib/pipeline). What it draws is
  * components/PipelineView.tsx.
  */
-import { useContext, useEffect, useMemo } from 'react'
+import { useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { api, type SessionSummary } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { navigate } from '@/lib/router'
@@ -50,18 +50,26 @@ export function PipelineScreen({ repo, of, pr }: { repo?: string; of?: string; p
     rememberRepo(root)
     navigate({ name: 'pipeline', repo: root })
   }
-  const picker = repos.length > 0 ? <RepoPicker repos={repos} current={pick.repo?.root} onPick={choose} /> : null
+  // In the app, and only while it is not pinned already: the tab's × unpins.
+  const pin = host.onPinPipeline && !host.pipelinePinned ? (
+    <button type="button" data-pipeline-pin onClick={host.onPinPipeline} title="Give the Pipeline a tab of its own beside the Dashboard tab"
+      className="ml-auto whitespace-nowrap rounded-md border border-border px-2 py-1 text-[12px] text-fg-muted hover:border-accent/60 hover:text-accent">
+      Pin as tab
+    </button>
+  ) : null
+  const picker = repos.length > 0 ? <RepoPicker repos={repos} current={pick.repo?.root} onPick={choose} pin={pin} /> : null
 
   if (!sessions) {
     return own.error ? <Empty title="Cannot reach the daemon">{own.error.message}</Empty>
       : <Skeleton rows={4} className="rounded-[var(--radius-panel)] border border-border bg-panel" />
   }
   if (repos.length === 0) {
-    return (
+    const empty = (
       <Empty title="No repository yet">
         The Pipeline shows a repository’s pull requests on their way to a release. Start an agent in a git repository on GitHub and it shows up here; a folder that is not one is not listed.
       </Empty>
     )
+    return pin ? <div className="grid gap-3"><div className="flex">{pin}</div>{empty}</div> : empty
   }
   if (!pick.repo || !pick.session) {
     return (
@@ -99,7 +107,7 @@ function pickerTitle(r: PipelineRepo): string {
 }
 
 /** The repositories as the dashboard's filter pills; the rest in a list. A dot marks one with an agent running. */
-function RepoPicker({ repos, current, onPick }: { repos: PipelineRepo[]; current?: string; onPick: (root: string) => void }) {
+function RepoPicker({ repos, current, onPick, pin }: { repos: PipelineRepo[]; current?: string; onPick: (root: string) => void; pin?: ReactNode }) {
   const pills = repos.slice(0, PILLS)
   // The one shown stays a pill even when it is not among the first.
   const cur = repos.find((r) => r.root === current)
@@ -127,6 +135,7 @@ function RepoPicker({ repos, current, onPick }: { repos: PipelineRepo[]; current
           {rest.map((r) => <option key={r.root} value={r.root} title={pickerTitle(r)}>{r.name}</option>)}
         </select>
       )}
+      {pin}
     </div>
   )
 }
