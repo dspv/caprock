@@ -3,6 +3,7 @@ import { Terminal as Xterm } from '@xterm/xterm'
 import { api, deviceToken, isPairedDevice } from '@/lib/api'
 import { SpawnDialog } from './SpawnDialog'
 import { TerminalKeys } from './TerminalKeys'
+import { TerminalQueue } from './TerminalQueue'
 import { takeDraft } from '@/lib/draft'
 import { PermissionPrompt } from './PermissionPrompt'
 import { downscalePhoto } from '@/lib/downscale'
@@ -684,6 +685,9 @@ export function TerminalView({
         )}
       </div>
       <PermissionPrompt sessionId={sessionId} />
+      {/* What waits in the session's queue (ADR-053), as the chat shows it:
+        * Edit, Cancel, Send now. Under the terminal, never over its rows. */}
+      <TerminalQueue sessionId={sessionId} />
       {/* Said once, under the terminal, because there is no way to discover it.
         *
         * A user who wants a second line presses Enter, watches half a thought

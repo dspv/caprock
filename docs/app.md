@@ -1123,7 +1123,8 @@ Shift+Enter starts a new line, Esc goes back to the terminal, and ↑ ↓ on an
 empty box bring back what you sent before. `/` and `@` open the command and
 file pickers, *Saved* puts a saved prompt in the box, and a pasted image goes
 into the agent's prompt as in the terminal. While the agent works, a message
-waits in the queue and the box says so; when the agent asks for permission,
+waits in the queue and the box says so; the waiting messages show above the
+box, with Edit, Cancel and Send now, as in the chat; when the agent asks for permission,
 the box tells you to answer in the terminal. It is off by default, and with
 it off nothing about the terminal changes; the box's ⋯ menu turns it off
 again. Sessions started in another terminal never get one.
@@ -1924,8 +1925,10 @@ A phone you let control sessions can:
   waits under the conversation as *Queued*; it goes in when the turn ends,
   one per turn, in the order you sent them — the computer holds them, so
   locking the phone loses nothing. Tap **Edit** to change one, **Cancel** to
-  drop it, or **Send now** to send it without waiting. While a permission
-  prompt is on the screen nothing is typed in; answer the prompt first.
+  drop it, or **Send now** to send it without waiting. The Terminal tab shows
+  the same queued messages under the terminal, with the same three buttons.
+  While a permission prompt is on the screen nothing is typed in; answer the
+  prompt first.
 - **Typing.** The field uses your phone keyboard as any message field does:
   autocorrect, capitals at the start of a sentence and spelling.
 - **Dictate.** The microphone beside **Send** turns speech into text in the

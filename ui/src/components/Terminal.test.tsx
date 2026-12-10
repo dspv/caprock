@@ -115,6 +115,38 @@ Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: tru
 
 import { START_TIMEOUT_MS, TERMINAL_THEME, TerminalView, WEBGL_QUIET_MS } from './Terminal'
 import { BACKOFF_MAX_MS, BACKOFF_MIN_MS, TermClient } from '@/lib/termv2'
+import { api } from '@/lib/api'
+
+// A user's report (translated): messages queued while waiting for a limit
+// reset could not be edited or removed from the phone's terminal. First in
+// the file: it waits on a fetch answering outside act, which later tests'
+// timers and sockets leave React slow to draw.
+describe('the queue under the terminal', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('shows what waits in the queue, after the terminal, with Edit and Cancel', async () => {
+    vi.spyOn(api, 'queue').mockResolvedValue({ session_id: 's-q', waiting: 'turn', messages: [
+      { id: 1, session_id: 's-q', text: 'first queued', created_at: 0, updated_at: 0 },
+      { id: 2, session_id: 's-q', text: 'second queued', created_at: 0, updated_at: 0 },
+    ] })
+    const { container } = render(<TerminalView sessionId="s-q" owned />)
+    expect(await screen.findByText('first queued')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit the queued message: second queued' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cancel the queued message: first queued' })).toBeTruthy()
+    // Not over the terminal: after its block, in the flow.
+    const host = container.querySelector('[data-term-host]')!
+    const strip = container.querySelector('[data-terminal-queue]')!
+    expect(host.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(host.parentElement!.contains(strip)).toBe(false)
+  })
+
+  it('draws nothing while the queue is empty', async () => {
+    const q = vi.spyOn(api, 'queue').mockResolvedValue({ session_id: 's-q0', waiting: '', messages: [] })
+    const { container } = render(<TerminalView sessionId="s-q0" owned />)
+    await vi.waitFor(() => expect(q).toHaveBeenCalledWith('s-q0'))
+    expect(container.querySelector('[data-terminal-queue]')).toBeNull()
+  })
+})
 
 describe('TerminalView', () => {
   beforeEach(() => {
