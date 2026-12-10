@@ -102,7 +102,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const [plan, savePlan] = usePlan()
   // The modules an admin key opens (ADR-076), after the fixed screens; none without one.
   const nav = [...NAV, ...useModules().map((m) => ({ route: { name: 'module', id: m.id } as Route, label: m.name, phase: undefined, icon: undefined }))]
-  const active = (r: Route) => (r.name === 'module' ? route.name === 'module' && route.id === r.id : r.name === route.name) || (r.name === 'now' && route.name === 'session') || (r.name === 'chats' && route.name === 'chat') || (r.name === 'talks' && route.name === 'talk')
+  const active = (r: Route) => (r.name === 'module' ? route.name === 'module' && route.id === r.id : r.name === route.name) || (r.name === 'now' && route.name === 'session') || (r.name === 'chats' && (route.name === 'chat' || route.name === 'newChat')) || (r.name === 'talks' && route.name === 'talk')
   // Inside the desktop app the window already carries the link state, the
   // version and the theme (status strip, sidebar), and the website's footer
   // is the website's: a second set in the dashboard read as another app.
@@ -115,7 +115,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   // the way back to Now and the connection's state.
   const narrow = useNarrowScreen()
   // A chat is the same: a conversation, the whole screen (screens/Chat.tsx).
-  const immersive = !app && narrow && (route.name === 'session' || route.name === 'chat' || route.name === 'talk')
+  const immersive = !app && narrow && (route.name === 'session' || route.name === 'chat' || route.name === 'newChat' || route.name === 'talk')
   // The phone home is an app's first screen: one compact bar, no offers and
   // no site footer (components/PhoneBar, PhoneHome). The Chats list is one
   // of its screens, a messenger's list, under the same bar.

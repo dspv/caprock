@@ -243,6 +243,8 @@ describe('the phone home', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'End session…' }))
     fireEvent.click(screen.getByRole('button', { name: 'End session' }))
     await waitFor(() => expect(signal).toHaveBeenCalledWith('c9', 'end'))
-    await waitFor(() => expect(screen.getByRole('link', { name: /Trial c9/ })).toHaveTextContent(/ended/))
+    // Ended, it leaves the home's running chats for Earlier (owner, 2026-12-10).
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Trial c9/ })).toBeNull())
+    expect(document.querySelector('[data-earlier-chats]')).toHaveTextContent('Earlier · 1')
   })
 })

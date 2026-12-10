@@ -173,7 +173,8 @@ test('the phone home folds and its Limits line fit at 360, 390 and 412 px', asyn
         await page.goto(`${stand.pageURL}/#/`)
         await expect(page.locator('[data-phone-limits]')).toContainText('5h 96%', { timeout: 15_000 })
         await expect(page.locator('[data-phone-limits]')).toContainText('week 83%')
-        await expect(page.getByRole('button', { name: 'New chat' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'New chat', exact: true })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'New session' })).toBeVisible()
         await expect(page.getByRole('button', { name: /^Saved/ })).toHaveAttribute('aria-expanded', folds ? 'true' : 'false')
         await page.waitForTimeout(500)
         const m = await measure(page, width)
@@ -278,6 +279,9 @@ async function neverSideways(app: App, browser: Browser, stand: StandState): Pro
       } },
       { name: 'full dashboard', hash: '#/home' },
       { name: 'chats', hash: '#/chats' },
+      { name: 'new chat', hash: '#/chats/new' },
+      { name: 'new chat, typing a long line', hash: '#/chats/new', ready: typeLong },
+      { name: 'new chat, plus menu', hash: '#/chats/new', ready: tap(/^More: attach/) },
       { name: 'chat', hash: `#/chats/${chat.session_id}` },
       { name: 'chat, more sheet', hash: `#/chats/${chat.session_id}`, ready: tap('More') },
       { name: 'chat, files sheet', hash: `#/chats/${chat.session_id}`, ready: tap(/^Files/) },

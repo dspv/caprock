@@ -261,7 +261,7 @@ test('browser Home exposes projects and opens their sessions on tablets, not on 
   await page.goto(`${app.stand.pageURL}/#/`)
   await expect(page.getByRole('region', { name: 'Continue', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Projects', exact: true })).toHaveCount(0)
-  await expect(page.getByLabel('Message or note')).toHaveCount(0)
+  await expect(page.locator('textarea')).toHaveCount(0)
   for (const width of [800, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`${app.stand.pageURL}/#/`)

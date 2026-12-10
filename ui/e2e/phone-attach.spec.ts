@@ -2,8 +2,8 @@
  * Attaching from a phone: the Attach button offers Photos and Files, each
  * opens its own picker, and what is picked reaches the daemon (owner,
  * 2026-11-06: "I can't attach anything on the phone"). The phone's New
- * chat, a chat, and a session's chat on the Full dashboard; with a mouse the
- * one picker opens straight away.
+ * chat screen, a chat, and a session's chat on the Full dashboard; with a
+ * mouse the one picker opens straight away.
  *
  * CAPROCK_E2E_SHOTS=<dir> also saves a screenshot of each menu there.
  */
@@ -29,31 +29,13 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: file })
 }
 
-/** Opens the menu under `button`, picks `which`, and hands the chooser `file`. */
-async function pick(page: Page, button: ReturnType<Page['getByRole']>, which: 'Photos' | 'Files', file: { name: string; mimeType: string; buffer: Buffer }, name: string): Promise<string> {
-  await button.click()
-  const menu = page.getByRole('menu', { name: 'Attach from' })
-  await expect(menu.getByRole('menuitem')).toHaveCount(2)
-  await expect(menu.getByRole('menuitem', { name: /Photos/ })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /Files/ })).toBeVisible()
-  if (which === 'Photos') await shot(page, name)
-  const chooser = page.waitForEvent('filechooser')
-  await menu.getByRole('menuitem', { name: new RegExp(which) }).click()
-  const fc = await chooser
-  expect(fc.isMultiple()).toBe(true)
-  const accept = (await fc.element().getAttribute('accept')) ?? ''
-  await fc.setFiles(file)
-  await expect(menu).toBeHidden()
-  return accept
-}
-
-/** The phone chat's +: Photos and Files beside Keys and the dictation language. */
-async function plusPick(page: Page, which: 'Photos' | 'Files', file: { name: string; mimeType: string; buffer: Buffer }, name: string): Promise<string> {
+/** The phone chat's +: Photos and Files beside Keys (none before a session) and the dictation language. */
+async function plusPick(page: Page, which: 'Photos' | 'Files', file: { name: string; mimeType: string; buffer: Buffer }, name: string, keys = true): Promise<string> {
   await page.getByTestId('composer-plus').click()
   const menu = page.getByRole('menu', { name: 'More' })
   await expect(menu.getByRole('menuitem', { name: /Photos/ })).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: /Files/ })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /^Keys/ })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /^Keys/ })).toHaveCount(keys ? 1 : 0)
   if (which === 'Photos') await shot(page, name)
   const chooser = page.waitForEvent('filechooser')
   await menu.getByRole('menuitem', { name: new RegExp(which) }).click()
@@ -79,37 +61,25 @@ test('on a phone, Attach offers Photos and Files, and both reach the daemon', as
   const { page, close } = await phone(browser)
   page.setDefaultTimeout(8000)
   try {
-    // The phone's New chat.
-    await page.goto(`${stand.pageURL}/#/`)
-    await page.getByRole('button', { name: 'New chat' }).click()
-    const dock = page.getByRole('button', { name: 'Attach a photo or file' }).first()
-    await expect(dock).toBeVisible({ timeout: 15_000 })
-    expect(await pick(page, dock, 'Photos', photo, 'home-menu')).toBe('image/*')
-    await expect(page.locator('img[src^="blob:"]').first()).toBeVisible()
-    const filesAccept = await pick(page, dock, 'Files', notes, 'home-files')
-    expect(filesAccept.split(',')).toEqual(expect.arrayContaining(['.pdf', '.md']))
-    expect(filesAccept).not.toContain('image/')
-    expect(filesAccept.split(',')).not.toContain('.png')
-    expect(filesAccept.split(',')).not.toContain('.ts')
-    await expect(page.locator('[data-file-chip]', { hasText: 'meeting-notes.md' })).toBeVisible()
-
-    // A chat on the phone, then a session's chat on the Full dashboard: the
-    // pick, from the field's +, is saved by the daemon and shows as a chip
-    // over the field.
-    for (const [where, hash] of [['chat', `#/chats/${chat.session_id}`], ['full-dashboard', `#/session/${s.id}?tab=chat`]] as const) {
+    // The phone's New chat screen, a chat on the phone, then a session's
+    // chat on the Full dashboard: the pick, from the field's +, is saved by
+    // the daemon and shows as a chip over the field.
+    for (const [where, hash] of [['new-chat', '#/chats/new'], ['chat', `#/chats/${chat.session_id}`], ['full-dashboard', `#/session/${s.id}?tab=chat`]] as const) {
       await page.goto(`${stand.pageURL}/${hash}`)
       await expect(page.getByTestId('composer-plus')).toBeVisible({ timeout: 15_000 })
-      expect(await plusPick(page, 'Photos', photo, `${where}-menu`)).toBe('image/*')
+      expect(await plusPick(page, 'Photos', photo, `${where}-menu`, where !== 'new-chat')).toBe('image/*')
       await expect(page.getByText('Image 1').filter({ visible: true }).first()).toBeVisible()
-      await plusPick(page, 'Files', notes, `${where}-files`)
+      const filesAccept = await plusPick(page, 'Files', notes, `${where}-files`, where !== 'new-chat')
+      expect(filesAccept.split(',')).toEqual(expect.arrayContaining(['.pdf', '.md']))
+      expect(filesAccept).not.toContain('image/')
       await expect(page.getByText('meeting-notes.md').filter({ visible: true }).first()).toBeVisible()
       await shot(page, `${where}-attached`)
     }
-    // Both pages saved both picks: two photos and two notes on the daemon.
+    // Every page saved both picks: three photos and three notes on the daemon.
     expect(existsSync(pasteDir), `${pasteDir} exists`).toBe(true)
     const saved = readdirSync(pasteDir, { recursive: true }).map(String)
-    expect(saved.filter((f) => f.endsWith('.png')).length, saved.join(', ')).toBeGreaterThanOrEqual(2)
-    expect(saved.filter((f) => f.endsWith('meeting-notes.md')).length, saved.join(', ')).toBeGreaterThanOrEqual(2)
+    expect(saved.filter((f) => f.endsWith('.png')).length, saved.join(', ')).toBeGreaterThanOrEqual(3)
+    expect(saved.filter((f) => f.endsWith('meeting-notes.md')).length, saved.join(', ')).toBeGreaterThanOrEqual(3)
   } finally {
     await close()
     // The chat is this test's (rule 7): left live, it was in every later spec's lists.

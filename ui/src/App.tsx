@@ -20,6 +20,7 @@ import { FilesScreen } from '@/screens/Files'
 import { ChatsScreen } from '@/screens/Chats'
 import { TalkScreen, TalksScreen } from '@/screens/Talks'
 import { ChatScreen } from '@/screens/Chat'
+import { NewChatScreen } from '@/screens/NewChat'
 import { MachineScreen, MachinesScreen } from '@/screens/Machine'
 import { NewProjectScreen } from '@/components/NewProject'
 import { PhoneHome } from '@/components/PhoneHome'
@@ -157,6 +158,7 @@ export function Dashboard({ route, inApp = false, shown = true, scroller = pageS
       case 'files': return <FilesScreen project={r.project} wt={r.wt} />
       case 'chats': return <ChatsScreen key={r.archived ? 'archived' : 'open'} archived={r.archived} />
       case 'chat': return <ChatScreen key={r.id} id={r.id} />
+      case 'newChat': return <NewChatScreen />
       case 'talks': return <TalksScreen with={r.with} />
       case 'talk': return <TalkScreen key={r.id} id={r.id} />
       case 'module': return <Suspense fallback={null}><ModuleScreen key={r.id} id={r.id} to={r.to} /></Suspense>

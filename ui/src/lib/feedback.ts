@@ -219,6 +219,7 @@ export function screenName(r: Route): string {
     case 'files': return 'Files'
     case 'chats': return 'Chats'
     case 'chat': return 'Chat'
+    case 'newChat': return 'New chat'
     case 'talks': return 'Talks'
     case 'talk': return 'Talk'
     case 'module': return moduleName(r.id)
