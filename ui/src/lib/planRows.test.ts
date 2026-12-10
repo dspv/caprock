@@ -208,12 +208,12 @@ describe('the pace line: what is to spare, or when it runs out', () => {
     const w = cur('seven_day', 0, 86_400)
     const back = resetClock((NOW + 86_400) * 1000, NOW * 1000)
     expect(usedUp(w)).toBe(true)
-    expect(paceLine(w, NOW)).toBe(`Used up · back ${back}`)
+    expect(paceLine(w, NOW)).toBe(`Back ${back}`)
     expect(paceLine(w, NOW)).not.toMatch(/Runs out/)
     expect(paceTitle(w, NOW)).toBe(`100% used, resets ${back}`)
     expect(windowTone(w, NOW)).toBe('danger')
     // The same within the hour, on a 5-hour window.
-    expect(paceLine(cur('five_hour', 0, 600), NOW)).toBe(`Used up · back ${resetClock((NOW + 600) * 1000, NOW * 1000)}`)
+    expect(paceLine(cur('five_hour', 0, 600), NOW)).toBe(`Back ${resetClock((NOW + 600) * 1000, NOW * 1000)}`)
   })
 
   it('says only "Used up" when the reset is not known', () => {

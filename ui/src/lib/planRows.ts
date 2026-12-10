@@ -184,13 +184,15 @@ export function leftCaption(w: RowWindow): string {
  * A window already used up has no forecast: "Runs out ~01:00" beside *0% week
  * left* said it would run out when it already had (owner, 2026-12-09,
  * translated: "for this case there should be something else, like 'ran
- * out'"). It says "Used up · back Fri 02:00", its reset, or "Used up" when the
- * reset is not known. A forecast that lands in the past says nothing.
+ * out'"). It says "Back Fri 02:00", its reset, or "Used up" when the reset
+ * is not known: "Used up · back tomorrow 02:00" was cut off in a small tile
+ * (owner, 2026-12-10, translated: "shorten this phrase, really short"); the
+ * 0% beside it and the red already say it is used up. A forecast that lands in the past says nothing.
  */
 export function paceLine(w: RowWindow | undefined, nowSec: number): string {
   if (usedUp(w)) {
     const at = resetText(w, nowSec * 1000)
-    return at ? `Used up · back ${at}` : 'Used up'
+    return at ? `Back ${at}` : 'Used up'
   }
   const p = pace(w, nowSec)
   if (!p || !w) return ''

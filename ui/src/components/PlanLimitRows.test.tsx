@@ -123,13 +123,13 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     const back = resetClock((NOW + 86400) * 1000, MS)
     const p = own().querySelector<HTMLElement>('[data-plan-pace]')!
     expect(p.getAttribute('data-plan-pace')).toBe('used-up')
-    expect(p.textContent).toBe(`Used up · back ${back}`)
+    expect(p.textContent).toBe(`Back ${back}`)
     expect(p.className).toMatch(/text-danger/)
     expect(p.title).toBe(`100% used, resets ${back}`)
     expect(own().querySelector('[data-plan-battery]')!.getAttribute('data-plan-battery')).toBe('0')
     const tile = others()!.querySelector<HTMLElement>('[data-plan-tile-pace]')!
     expect(tile.getAttribute('data-plan-tile-pace')).toBe('used-up')
-    expect(tile.textContent).toBe(`Used up · back ${back}`)
+    expect(tile.textContent).toBe(`Back ${back}`)
     expect(tile.className).toMatch(/text-danger/)
     expect(section().textContent).not.toMatch(/Runs out/)
   })
