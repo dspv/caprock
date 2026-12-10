@@ -167,3 +167,44 @@ test('a session on another computer opens in the same tab as a local one: termin
   await app.tabs.locator('[data-remote-tab]').hover()
   await app.tabs.locator('[data-remote-tab]').getByRole('button', { name: /^Close/ }).click()
 })
+
+test('a file dropped by the native shell on a session on another computer is sent there, and the path there is typed (issue #1346)', async ({ app, page }) => {
+  test.setTimeout(90_000)
+  const sid = app.session('alpha').id
+  await answerWindowsPC(page, sid)
+  // Registered after answerWindowsPC's, so these answer first. This daemon's
+  // send (POST /v1/m/<id>/drop) is answered as it streams; what the remote
+  // tab's terminal types reaches its socket, kept here.
+  const asked: unknown[] = []
+  const there = 'C:\\Users\\me\\dev\\caprock\\dropped\\brief.txt'
+  await page.route(new RegExp(`/v1/m/${WIN}/drop$`), (r) => {
+    asked.push(r.request().postDataJSON())
+    return r.fulfill({
+      status: 200,
+      contentType: 'application/x-ndjson',
+      body: [{ total: 9, files: 1, skipped: 0 }, { sent: 9 }, { paths: [there] }].map((l) => JSON.stringify(l)).join('\n') + '\n',
+    })
+  })
+  const typed: string[] = []
+  await page.routeWebSocket(new RegExp(`/v1/m/${WIN}/v1/agents/[^/]+/term`), (ws) => {
+    ws.onMessage((m) => { typed.push(typeof m === 'string' ? m : m.toString('utf8')) })
+    // The daemon's hello (protocol v2): the terminal types only once it is live.
+    ws.send(JSON.stringify({ hello: { offset: 0, reset: false, ack: 0 } }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await app.open()
+  await page.locator(`[data-machine-session-row="${sid}"]`).click()
+  const frame = page.frameLocator('[data-remote-pane] iframe')
+  const host = frame.locator(`[data-term-host][data-term-session="${sid}"]`)
+  await expect(host).toBeAttached()
+  const b = await box(page.locator('[data-remote-pane] iframe'))
+  // What the app's shell sends on a drop (app/src-tauri/src/shell.rs): this
+  // machine's path and the point, in the window's coordinates.
+  await page.evaluate(({ x, y }) => {
+    window.dispatchEvent(new CustomEvent('caprock:drop-paths', { detail: { paths: ['/Users/me/Desktop/brief.txt'], x, y } }))
+  }, { x: b.x + b.w / 2, y: b.y + b.h / 2 })
+  await expect.poll(() => asked).toEqual([{ session: sid, paths: ['/Users/me/Desktop/brief.txt'] }])
+  // The path there, quoted — never the one here.
+  await expect.poll(() => typed.join('')).toContain(`"${there}" `)
+  expect(typed.join('')).not.toContain('/Users/me/Desktop')
+})

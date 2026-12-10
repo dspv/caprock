@@ -22,6 +22,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { machineLook, type Machine } from '@/lib/machines'
 import { machineTabURL, type MachineTabAsk, type MachineTabState } from '@/lib/machinepage'
+import { installDropListener } from '@/lib/xtermInput'
 
 export const RemoteSessionPane = memo(function RemoteSessionPane({ machine, machineName, session, visible, m, view, inspector, onAsk }: {
   machine: string
@@ -50,6 +51,8 @@ export const RemoteSessionPane = memo(function RemoteSessionPane({ machine, mach
     try { w.postMessage(msg, location.origin) } catch { /* not loaded yet: the load tells it */ }
   }, [view, inspector, visible])
   useEffect(() => { tell() }, [tell])
+  // A file dropped on it from Finder is passed into the frame (issue #1346).
+  useEffect(() => { installDropListener() }, [])
   const tellRef = useRef(tell)
   tellRef.current = tell
   // Shown again, the terminal in the frame takes the keyboard as a tab here does.

@@ -10,6 +10,7 @@ import { TermClient, type TermState } from '@/lib/termv2'
 import { offersManualRetry, onNetworkWake, type LinkStatus } from '@/lib/reconnect'
 import { ConnectionState } from './ConnectionState'
 import { attachTerminalInput } from '@/lib/xtermInput'
+import { machinePageId } from '@/lib/machinepage'
 import { registerBenchTerminal } from '@/lib/benchhook'
 import { coalescedWriter, DESK_WRITE_MS, PHONE_WRITE_MS } from '@/lib/termwrite'
 import { touchScreen } from '@/lib/phone'
@@ -498,7 +499,9 @@ export function TerminalView({
 
     // Keys, copy, paste and dropped files: lib/xtermInput.ts, shared with the
     // app's terminal tabs so the two can never type differently.
-    const input = attachTerminalInput(term, host.current, send)
+    // On the machine page, a session on another computer: a drop is sent there (issue #1346).
+    const machine = machinePageId()
+    const input = attachTerminalInput(term, host.current, send, machine ? { remote: { machine, session: sessionId } } : {})
     // A photo from the phone's camera or library: made small enough to send
     // first (downscalePhoto), then the same path as a dropped file.
     attachRef.current = async (files) => {

@@ -2368,6 +2368,34 @@ tells a page where a file lives.
   (§ Feedback screenshots), and New project from a template reads a `.md`
   or `.txt` dropped on its Brief step as the brief (`read_dropped_text`,
   the first path only; [04-ui.md](04-ui.md) § New project from a template).
+- **A session on another computer gets the files, not this machine's
+  paths** (issue #1346, 2026-12-10). Such a session is drawn in a frame
+  (`[data-machine-frame]`: a tab's `RemoteSessionPane`, the machine page's
+  Session view), and a path that exists only here means nothing there.
+  `routeDrop` passes a drop over that frame into it (`postMessage`, this
+  origin only, the point in the frame's coordinates), where the page raises
+  the same event; its terminal, attached with `remote: {machine, session}`,
+  asks this daemon to send the paths there — `POST /v1/m/{id}/drop`, which
+  reads the files and folders here and sends them through the link in parts
+  ([03-contracts.md](03-contracts.md) § Dropping on a session on another
+  computer) — and types the paths that computer answers with, as a local
+  drop's: under the session's folder there, in `dropped/`, a name already
+  there kept and the new one numbered (`report-2.pdf`). A browser's drop on
+  such a terminal sends its bytes the same way from the page, folders
+  walked through `webkitGetAsEntry`. Symbolic links, sockets and devices are
+  left out; at most 1 GB and 10,000 files a drop. While it goes, a pill in
+  the terminal's corner says *Sending N files to the session's folder ·
+  42%*, where *Copied* shows; a failure is a yellow `[caprock: not sent:
+  …]` line in the terminal, as a refused paste's, and names the computer,
+  and when one side's Caprock is too old for it, which one to update
+  (`lib/remoteDrop.ts`, `internal/api/dropsend.go`, `drop.go`). ⌘V and
+  Attach keep their 10 MB upload into that computer's paste folder. A
+  session on this machine types the path as before. The window's drop
+  listener is installed by the frame's host too, not only by a terminal
+  here: with only a remote tab open, nothing listened. Verified by
+  `ui/e2e/remote-session.spec.ts` (the drop over the remote tab reaches its
+  frame, asks this daemon to send, and the path there reaches that
+  session's socket) and Go tests of both sides; not across a real link.
 - **The popover** shows no terminal and keeps the default handler, so a
   drop there does nothing.
 - **Verified** by unit tests on both halves (`shell.rs` script, the

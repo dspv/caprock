@@ -107,6 +107,7 @@ import { offersManualRetry, type LinkStatus } from '@/lib/reconnect'
 import { useNow } from '@/lib/useNow'
 import { readLink } from './ConnectionState'
 import { attachTerminalInput } from '@/lib/xtermInput'
+import { machinePageId } from '@/lib/machinepage'
 import { FIND_EVENT, INPUT_HIGHLIGHT_KEY, keys, ownsTerminalKey, watchChordArrows } from '@/lib/appkeys'
 import { isMacPlatform } from '@/lib/appmode'
 import { registerBenchTerminal } from '@/lib/benchhook'
@@ -747,8 +748,11 @@ export function TerminalPane({
       band.update()
       queueShell()
     })
+    const machine = machinePageId()
     const input = attachTerminalInput(term, el, (d) => conn.send(d), {
       isAppKey: (e) => ownsTerminalKey(e, isMac),
+      // A session on another computer: a drop is sent there (issue #1346).
+      ...(machine ? { remote: { machine, session: sessionId } } : {}),
     })
     filesRef.current = input.sendFiles
 

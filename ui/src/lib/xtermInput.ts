@@ -6,6 +6,7 @@
  */
 import type { Terminal as Xterm } from '@xterm/xterm'
 import { api, errText } from '@/lib/api'
+import { dropEntries, dropPill, dropProgressText, sendPathsToMachine, sendTreeToMachine, treeOf, type DropProgress, type DropTree } from '@/lib/remoteDrop'
 
 // A newline in the prompt, however the user asks for one.
 //
@@ -54,7 +55,9 @@ export const NEWLINE = '\x1b\r'
  * landed on as this event. The terminal under that point types the path
  * quoted, as a terminal does — nothing is uploaded, any file or folder goes,
  * and what Claude reads or edits is the original rather than a copy. In a
- * browser this event never fires and a drop uploads, as below.
+ * browser this event never fires and a drop uploads, as below. A session on
+ * another computer is the exception: a path here means nothing there, so the
+ * files are sent there and its paths typed (lib/remoteDrop, issue #1346).
  * .ai/21-app.md § Dropping a file.
  */
 export const DROP_PATHS_EVENT = 'caprock:drop-paths'
@@ -115,19 +118,41 @@ export function dropZoneAt(d: { x: number; y: number }, doc: Document = document
 }
 
 /**
+ * The frame of a session on another computer (components/RemoteSessionPane,
+ * screens/Machine) on screen whose box holds the point. Its terminal is in
+ * that frame's own page, so a native drop there is passed into the frame.
+ */
+export const MACHINE_FRAME_ATTR = 'data-machine-frame'
+
+export function machineFrameAt(d: { x: number; y: number }, doc: Document = document): HTMLIFrameElement | null {
+  const hit = [...doc.querySelectorAll<HTMLIFrameElement>(`iframe[${MACHINE_FRAME_ATTR}]`)].filter((el) => {
+    if (!shown(el)) return false
+    const r = el.getBoundingClientRect()
+    return d.x >= r.left && d.x < r.right && d.y >= r.top && d.y < r.bottom
+  })
+  return hit[hit.length - 1] ?? null
+}
+
+/** The message a native drop travels into a machine frame as: the event's detail, in the frame's coordinates. */
+const FRAME_DROP_MESSAGE = 'caprock:frame-drop'
+
+/**
  * Where a native drop goes. A drop used to reach only the terminal whose box
  * held the point, and was dropped without a word otherwise — onto the tab
  * strip, the composer, a margin, or while any dialog was mounted at all —
  * which read as "drag and drop is broken again" (owner, 2026-10-16). Now: a
  * dialog that is actually on screen takes it (Feedback, a sheet: they listen
  * themselves); else a drop zone under the point (an open chat, which attaches
- * the file itself); else the terminal under the point; else the terminal used
- * last that is on screen; else the one terminal on screen; else a short
- * note says where to drop. Never silent.
+ * the file itself); else a session on another computer under the point (its
+ * frame, which sends the files there: lib/remoteDrop); else the terminal under
+ * the point; else the terminal used last that is on screen; else the one
+ * terminal on screen; else a short note says where to drop. Never silent.
  */
-export function routeDrop(d: DroppedPaths, targets: Iterable<DropTarget>, doc: Document = document): DropTarget | 'dialog' | 'zone' | null {
+export function routeDrop(d: DroppedPaths, targets: Iterable<DropTarget>, doc: Document = document): DropTarget | HTMLIFrameElement | 'dialog' | 'zone' | null {
   if (dialogOnScreen(doc)) return 'dialog'
   if (dropZoneAt(d, doc)) return 'zone'
+  const frame = machineFrameAt(d, doc)
+  if (frame) return frame
   const visible = [...targets].filter((t) => shown(t.el))
   const under = visible.find((t) => {
     const r = t.el.getBoundingClientRect()
@@ -148,7 +173,13 @@ function dropNote(text: string) {
   window.setTimeout(() => n.remove(), 2600)
 }
 
-function installDropListener() {
+/**
+ * The window's one listener for the app's native drops, installed once: by
+ * the first terminal attached, or by a frame of a session on another
+ * computer (components/RemoteSessionPane, screens/Machine), which may be the
+ * only thing open — a drop on it must reach it even with no terminal here.
+ */
+export function installDropListener(): void {
   if (dropListening) return
   dropListening = true
   window.addEventListener(DROP_PATHS_EVENT, (e: Event) => {
@@ -158,9 +189,27 @@ function installDropListener() {
     if (paths.length === 0) return
     const t = routeDrop(d, dropTargets)
     if (t === 'dialog' || t === 'zone') return
+    if (t instanceof HTMLIFrameElement) {
+      // Into the frame, where its page raises the same event at the same
+      // spot in its own coordinates (below).
+      const r = t.getBoundingClientRect()
+      const detail: DroppedPaths = { paths, x: d.x - r.left, y: d.y - r.top }
+      try { t.contentWindow?.postMessage({ type: FRAME_DROP_MESSAGE, detail }, location.origin) } catch { /* not loaded yet */ }
+      return
+    }
     if (t) t.deliver(paths)
     else dropNote('Drop a file onto a terminal to type its path')
   })
+  // A frame's page: a native drop passed in by the window around it, from
+  // this origin alone, raised here as the shell raises it there.
+  if (window.parent !== window) {
+    window.addEventListener('message', (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== location.origin) return
+      const m = e.data as { type?: string; detail?: DroppedPaths } | undefined
+      if (m?.type !== FRAME_DROP_MESSAGE || !m.detail) return
+      window.dispatchEvent(new CustomEvent(DROP_PATHS_EVENT, { detail: m.detail }))
+    })
+  }
 }
 
 /**
@@ -238,6 +287,13 @@ export const IMAGE_SETTLE_MS = 150
 export interface TerminalInputOptions {
   /** Keys the app owns (its shortcuts): xterm ignores them and they bubble to the window. */
   isAppKey?: (e: KeyboardEvent) => boolean
+  /**
+   * The session runs on another computer (this page is its machine page,
+   * lib/machinepage): a dropped file or folder is sent there, into the
+   * session's folder, and the path there is typed (lib/remoteDrop). Absent,
+   * a native drop types the path here, as it always has.
+   */
+  remote?: { machine: string; session: string }
 }
 
 /**
@@ -419,10 +475,37 @@ export function attachTerminalInput(
     e.stopPropagation()
     void sendFiles(files)
   }
+  // A drop on a session on another computer: sent there, into its folder,
+  // with a pill saying how far it has got, then the paths there typed as a
+  // local drop's are. A failure is said in the terminal, as a refused paste is.
+  const remote = opts.remote
+  const sendRemote = (send: (progress: (p: DropProgress) => void) => Promise<string[]>) => {
+    queue = queue.then(async () => {
+      const pill = dropPill(term.element)
+      try {
+        const there = await send((p) => pill.set(dropProgressText(p)))
+        pill.done()
+        for (const p of there) await sendPath(p)
+      } catch (err) {
+        pill.done()
+        term.write(`\r\n\x1b[33m[caprock: not sent: ${err instanceof Error ? errText(err) : String(err)}]\x1b[0m\r\n`)
+      }
+    })
+    return queue
+  }
   const onDrop = (e: DragEvent) => {
     const files = [...(e.dataTransfer?.files ?? [])]
     if (files.length === 0) return
     e.preventDefault()
+    if (remote) {
+      // Entries now: once the event is handled the browser hands over nothing.
+      const entries = dropEntries(e.dataTransfer)
+      void sendRemote(async (progress) => {
+        const tree: DropTree = await treeOf(entries, files)
+        return sendTreeToMachine(remote.session, tree, progress)
+      })
+      return
+    }
     void sendFiles(files)
   }
   // preventDefault on dragover, or the browser navigates away to the file.
@@ -435,9 +518,13 @@ export function attachTerminalInput(
     el,
     used: 0,
     deliver: (paths) => {
-      queue = queue.then(async () => {
-        for (const p of paths) await sendPath(p)
-      })
+      if (remote) {
+        void sendRemote((progress) => sendPathsToMachine(remote.machine, remote.session, paths, progress))
+      } else {
+        queue = queue.then(async () => {
+          for (const p of paths) await sendPath(p)
+        })
+      }
       term.focus()
     },
   }

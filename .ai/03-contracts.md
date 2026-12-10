@@ -524,6 +524,57 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   status: "revoked"}`; while it reads `revoked`, each request asks again
   before forwarding and goes through once it is allowed back. A waiting
   computer's `403` passes through.
+- **Dropping on a session on another computer** (issue #1346,
+  `internal/api/dropsend.go`, `drop.go`, `ui/src/lib/remoteDrop.ts`). Files
+  and folders dropped on that computer's session go into the session's
+  folder there, under `dropped/`, through the channel like every request
+  (end-to-end encrypted, frames of at most 60 KB that interleave with the
+  terminal's). At most **1 GiB** and **10,000 files** a drop.
+  - **`POST /v1/m/{id}/drop`** `{session, paths}` (loopback only, in the
+    handler; on no device's allowlist): `session` is the id there, `paths`
+    full paths here. A file is itself; a folder is everything under it,
+    empty folders kept; symbolic links (never followed), sockets, devices and
+    names the receiving side refuses are left out and counted. Refused
+    before anything is sent: `400` (no body, a relative or missing path,
+    nothing left to send), `404 {error: "no such computer"}`, `413` over a
+    limit. Otherwise `200`, `application/x-ndjson`, one line per step:
+    `{total, files, skipped}`, then `{sent}` (bytes so far) after each part
+    of at most **1 MiB**, then either `{paths}` — the dropped items' paths
+    there, in order — or `{error, status}` with `status` one of `update`,
+    `offline`, `refused`, `timeout`, `error`. Each call there waits at most
+    **2 min**. `update`: that computer answered begin with `404`, `405` or
+    `501`, or `403` while this machine is a controller of kind `machine`
+    there (what a Caprock from before drops answers), or named another
+    protocol version (`v`); the line names the computer and the side to
+    update. Any failure after begin, the caller leaving included, cancels
+    the drop there.
+  - **The receiving side**, on the computer allowlist (a paired device of
+    kind `machine`, allowed, controller role; this machine's own clients
+    too; never a phone), all JSON:
+    - **`POST /v1/drop`** `{v: 1, session, tops: [{name, dir?}], files:
+      [{top, path?, size}], dirs?: [{top, path}]}` → `{v: 1, id, paths,
+      chunk}`. A file top has exactly one file with no `path`; a folder
+      top's files and folders carry `path`, slash-separated, relative to it.
+      Each component a name: not empty, `.` or `..`, no `/`, `\` or control
+      character, valid UTF-8, at most 255 bytes; no path named twice, a file
+      where a folder is, or inside a file. The session's folder is a shell
+      tab's, else the session's `cwd`, else its repository's root. Each top
+      is created exclusively under `<folder>/dropped/` — its own name, else
+      `stem-2.ext`, `stem-3.ext`, … (a folder `name-2`), so nothing there is
+      ever written over — and every folder and file under it created empty;
+      `paths` are the tops' full paths, `chunk` the most bytes a part may
+      carry (**4 MiB**). Files `0644`, folders `0755`. `400 {error, v: 1}`
+      for another `v`; `400` a bad shape or name; `413` over a limit; `409`
+      no such session, or no folder for it; `429` with **8** drops open.
+    - **`POST /v1/drop/{id}/chunk`** `{file, off, data: base64}` →
+      `{written}`: `off` must be where that file has got to (`409 {error,
+      written}` otherwise, so a part sent twice is never written twice);
+      `400` past the file's size; `404` an unknown, finished, cancelled or
+      expired drop.
+    - **`POST /v1/drop/{id}/done`** `{}` → `{paths}`; `409` while a file is
+      short.
+    - **`DELETE /v1/drop/{id}`** → `204`, removing what it created. A drop
+      with no part for **30 min** is removed the same way at the next begin.
 - **Loopback only, not transitive.** `/v1/machines` and `/v1/m/…` refuse
   anything but this machine's own clients in the handlers (`403`, or the
   gate's `401` for a relayed request with network access off) and are on no
