@@ -76,6 +76,9 @@ func TestAFailedRequestEndsTheTurnAndMarksTheModelRefused(t *testing.T) {
 		}
 		evs = append(evs, event.Event{Kind: event.Kind(kind), Ts: time.UnixMilli(ts), Payload: json.RawMessage(payload)})
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(evs) != 2 || evs[0].Kind != event.KindTurnUser || evs[1].Kind != event.KindThrottle {
 		t.Fatalf("events %+v, want the prompt then the failure", evs)
 	}
