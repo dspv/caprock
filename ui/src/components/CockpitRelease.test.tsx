@@ -556,7 +556,7 @@ describe('the cockpit’s Release section', () => {
     expect(document.querySelector('[data-release-stage-words]')).toBeNull()
   })
 
-  it('unfolded while a tag builds: four dots on, Building named with its files', () => {
+  it('unfolded while a tag builds: three dots on, Building named with its files, Out waiting for it', () => {
     writeDeck(`stats:${ROOT}`, stats([pr(942, 'chore(release): 0.183.0', 'merged', now - 900_000)], [{ number: 942, stage: 'merged', spend: SPEND }],
       [rel('v0.183.0', 120_000, 12), rel('v0.182.4', 86_400_000, 23)]))
     writeDeck(workRepoKey(ROOT), { ...repo('v0.183.0', 0), tags: { last: { name: 'v0.183.0', at: now - 600_000 }, gaps: 0 } })
@@ -565,7 +565,7 @@ describe('the cockpit’s Release section', () => {
     const strip = document.querySelector('[data-release-strip]')!
     expect(strip).toHaveAttribute('aria-label', 'Release stage 4 of 5: Building, in progress')
     expect(strip.querySelector('[data-release-stage-words]')).toHaveTextContent(/^building 12 of 23 files$/)
-    expect([...strip.querySelectorAll('[data-strip-stage]')].map((e) => e.getAttribute('data-step-state'))).toEqual(['done', 'done', 'done', 'current', 'done'])
+    expect([...strip.querySelectorAll('[data-strip-stage]')].map((e) => e.getAttribute('data-step-state'))).toEqual(['done', 'done', 'done', 'current', 'todo'])
   })
 
   // The owner's screenshot, 2026-11-20: *0.185.1 patch · last 2h ago* over an
