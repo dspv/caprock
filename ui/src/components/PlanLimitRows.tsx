@@ -14,7 +14,7 @@
  *   (components/PlanLimitPlan, Claude Code only); the tighter window's percent
  *   left, big, with *of the weekly limit left* and its reset; ten segments of
  *   what is left, the last filled to its share; *~20% to spare* in muted grey or
- *   *Runs out Sat ~13:00* in amber, or, once nothing is left, *Used up · back
+ *   *Runs out Sat ~13:00* in amber, or, once nothing is left, *Back
  *   01:00* in red and never a runs-out time; the other window on one line with a thin bar; then,
  *   under a solid hairline (dashed means no reading), a small tile per other subscription —
  *   its name, *41% left*, a thin bar and the same pace line in small type. Another
