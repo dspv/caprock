@@ -24,6 +24,9 @@
 //
 // No other address is contacted, and nothing is sent but the requests for
 // those files.
+//
+// Codex's standalone build installs on Linux and macOS the same way, from
+// github.com/openai/codex (codex.go).
 package userinstall
 
 import (
@@ -76,6 +79,10 @@ type Options struct {
 	// AddPath adds a folder to the user's PATH and says whether it was
 	// missing (userenv.AddUserPath).
 	AddPath func(dir string) (bool, error)
+	// Home, DataHome ($XDG_DATA_HOME, "" for ~/.local/share) and PathEnv
+	// ($PATH) are where Codex goes on Linux and macOS, and whether a
+	// terminal finds it there.
+	Home, DataHome, PathEnv string
 }
 
 // Source is where one install comes from and goes to.
@@ -96,9 +103,12 @@ type Source struct {
 // Result is what an install did.
 type Result struct {
 	Source Source
-	// Dir is where it is now; Path the folders added to the user's PATH.
+	// Dir is where it is now; Path the folders added to the user's PATH
+	// (Codex: the folder its link is in, when the PATH lacks it).
 	Dir  string
 	Path []string
+	// Link is the command's link in ~/.local/bin (Codex).
+	Link string
 }
 
 // Label is a tool's name as a person reads it.
@@ -108,6 +118,8 @@ func Label(tool string) string {
 		return "Node.js"
 	case GH:
 		return "GitHub CLI"
+	case Codex:
+		return "Codex"
 	}
 	return tool
 }
@@ -131,15 +143,28 @@ func (o *Options) fill() {
 	if o.AppData == "" {
 		o.AppData = os.Getenv("APPDATA")
 	}
+	if o.Home == "" {
+		o.Home, _ = os.UserHomeDir()
+	}
+	if o.DataHome == "" {
+		o.DataHome = os.Getenv("XDG_DATA_HOME")
+	}
+	if o.PathEnv == "" {
+		o.PathEnv = os.Getenv("PATH")
+	}
 }
 
-// ErrNotWindows is an install asked for on macOS or Linux, where Homebrew and
-// the distribution's package manager install for the user already.
+// ErrNotWindows is an install of Node.js or the GitHub CLI asked for on macOS
+// or Linux, where Homebrew and the distribution's package manager install
+// for the user already.
 var ErrNotWindows = errors.New("caprock installs these itself only on Windows: use Homebrew on a Mac, or the package manager on Linux")
 
 // Install installs tool for the user.
 func Install(ctx context.Context, tool string, o Options) (Result, error) {
 	o.fill()
+	if tool == Codex {
+		return installCodex(ctx, o)
+	}
 	if o.GOOS != "windows" {
 		return Result{}, ErrNotWindows
 	}
@@ -203,6 +228,9 @@ func Install(ctx context.Context, tool string, o Options) (Result, error) {
 // Resolve reads the version to install from the vendor and names the files.
 func Resolve(ctx context.Context, tool string, o Options) (Source, error) {
 	o.fill()
+	if tool == Codex {
+		return codexSource(ctx, o)
+	}
 	arch, err := winArch(tool, o.GOARCH)
 	if err != nil {
 		return Source{}, err
@@ -221,9 +249,9 @@ func Resolve(ctx context.Context, tool string, o Options) (Source, error) {
 			Strip: name, Folder: "nodejs", Bin: []string{"."},
 		}, nil
 	case GH:
-		v, err := ghLatest(ctx, o.Client, o.GitHubBase)
+		v, err := latestTag(ctx, o, "/cli/cli", "v")
 		if err != nil {
-			return Source{}, err
+			return Source{}, fmt.Errorf("could not read the GitHub CLI's latest release: %w", err)
 		}
 		base := strings.TrimRight(o.GitHubBase, "/") + "/cli/cli/releases/download/v" + v + "/"
 		archive := "gh_" + v + "_windows_" + arch + ".zip"
@@ -233,7 +261,7 @@ func Resolve(ctx context.Context, tool string, o Options) (Source, error) {
 			Folder: "GitHub CLI", Bin: []string{"bin"},
 		}, nil
 	}
-	return Source{}, fmt.Errorf("%q is not a tool caprock installs: say node or gh", tool)
+	return Source{}, fmt.Errorf("%q is not a tool caprock installs: say node, gh or codex", tool)
 }
 
 // winArch is the vendors' name for this processor.
@@ -284,26 +312,28 @@ var (
 	ghVersion   = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 )
 
-// ghLatest is the GitHub CLI's latest release, from where
-// /cli/cli/releases/latest redirects (…/releases/tag/v2.106.1), as the
-// site's win.ps1 reads Caprock's own: no API host is asked.
-func ghLatest(ctx context.Context, hc *http.Client, base string) (string, error) {
-	nc := *hc
+// latestTag is a GitHub repository's latest release, from where
+// <repo>/releases/latest redirects (…/releases/tag/v2.106.1 for the GitHub
+// CLI, …/releases/tag/rust-v0.175.0 for Codex), as the site's win.ps1 reads
+// Caprock's own: no API host is asked. prefix is what comes before the
+// version in the tag.
+func latestTag(ctx context.Context, o Options, repo, prefix string) (string, error) {
+	nc := *o.Client
 	nc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/cli/cli/releases/latest", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(o.GitHubBase, "/")+repo+"/releases/latest", nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "caprock")
 	res, err := nc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("could not read the GitHub CLI's latest release: %w", err)
+		return "", err
 	}
 	_ = res.Body.Close()
 	loc := res.Header.Get("Location")
-	_, tag, ok := strings.Cut(loc, "/releases/tag/v")
+	_, tag, ok := strings.Cut(loc, "/releases/tag/"+prefix)
 	if !ok || !ghVersion.MatchString(tag) {
-		return "", fmt.Errorf("could not read the GitHub CLI's latest release (it answered %d)", res.StatusCode)
+		return "", fmt.Errorf("it answered %d", res.StatusCode)
 	}
 	return tag, nil
 }
@@ -380,7 +410,7 @@ func download(ctx context.Context, hc *http.Client, url, dir, want string) (stri
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("the download failed: %s answered %d", hostOf(url), res.StatusCode)
 	}
-	f, err := os.CreateTemp(dir, ".caprock-download-*.zip")
+	f, err := os.CreateTemp(dir, ".caprock-download-*")
 	if err != nil {
 		return "", err
 	}
@@ -441,6 +471,12 @@ func unpack(archive, strip, dir string) error {
 		_ = os.RemoveAll(stage)
 		return errors.New("the archive holds nothing to install")
 	}
+	return replaceDir(stage, dir)
+}
+
+// replaceDir puts the unpacked stage where dir is, keeping the old copy
+// until the new one is in place.
+func replaceDir(stage, dir string) error {
 	old := dir + ".caprock-old"
 	_ = os.RemoveAll(old)
 	if _, err := os.Stat(dir); err == nil {

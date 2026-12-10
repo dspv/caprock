@@ -252,6 +252,24 @@ func pointedAt(agent, dir, goos, command string) string {
 	return EnvVar(agent) + "=" + shQuote(dir) + " " + command
 }
 
+// CodexDeviceLogin is Codex's sign-in by a one-time code, for a computer
+// whose browser is elsewhere: `codex login --device-auth` prints a page and a
+// code to enter on any device, where `codex login` waits for its browser to
+// come back to localhost:1455 on this computer, which a browser on another
+// one cannot reach (learn.chatgpt.com/docs/auth, formerly
+// developers.openai.com/codex/auth; codex-rs/cli/src/main.rs and
+// codex-rs/login/src/device_code_auth.rs in github.com/openai/codex; read
+// 2026-12-10). When it fails — a Codex too old for the flag, or sign-in by
+// code off for the account — the browser sign-in starts instead, as Codex's
+// own fallback does. In a POSIX shell `||`; in PowerShell, whose 5.1 has no
+// `||`, $? after the native command.
+func CodexDeviceLogin(goos string) string {
+	if goos == "windows" {
+		return "codex login --device-auth; if (-not $?) { codex login }"
+	}
+	return "codex login --device-auth || codex login"
+}
+
 // LoginCommandHere is LoginCommand for this machine.
 func LoginCommandHere(agent, dir string) string { return LoginCommand(agent, dir, runtime.GOOS) }
 

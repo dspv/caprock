@@ -292,7 +292,15 @@ item by itself a few seconds after it is done:
    switch. Switch on the ones you want on this computer: Claude Code starts
    on, and so does any agent already installed. A switched-on agent shows
    its one next step:
-   - **Install** types its installer into a terminal tab.
+   - **Install** types its installer into a terminal tab. Codex on Linux,
+     and on a Mac without npm, is `caprock setup install codex`: no Node.js
+     and no root. It downloads OpenAI's standalone Codex from its latest
+     release on github.com/openai/codex — only then, on that click, on that
+     computer — keeps it only when its SHA-256 is the one the release lists,
+     unpacks it into `~/.local/share/caprock/codex` and links
+     `~/.local/bin/codex` to it. (A distribution's Node.js needs root for
+     `npm install -g`, which a server's user often lacks.) Elsewhere Codex
+     installs with npm.
    - **Add to PATH**, when the installer left its folder (`~/.local/bin`,
      `C:\Users\<you>\.local\bin` on Windows) off your PATH: it types the
      command that adds that one folder to your user PATH; press Enter, and
@@ -301,6 +309,17 @@ item by itself a few seconds after it is done:
      own); the browser opens. Caprock cannot tell whether Codex is signed in
      when it keeps the sign-in in the system keyring: it shows **?**, stays
      offered, and does not hold the list up beside a ready agent.
+   - **Codex from your laptop:** `codex login` finishes only in a browser on
+     this computer (it waits for the page to come back to `localhost:1455`
+     here). Pressed on the laptop's *Set up this computer* (under **More ·
+     Sign in to Codex** while Caprock cannot tell), Codex signs in by a
+     one-time code instead, `codex login --device-auth`: the laptop shows
+     the code, as it shows the GitHub CLI's, with **Copy and open**, which
+     opens OpenAI's sign-in page on the laptop; sign in there and enter the
+     code. Sign-in by code must be on for the ChatGPT account (its security
+     settings; a workspace's admin turns it on for a workspace). A Codex too
+     old for it, or an account with it off, falls back to the browser
+     sign-in, and the laptop says why.
 
    Then it reads *Signed in. Ready.* A switched-off agent is grey and not
    counted; switching changes only that setting and never uninstalls
@@ -414,7 +433,8 @@ caprock machines key --accept-bypass   # you accept Claude Code's bypass warning
 
 `caprock join` then waits and prints each step as your laptop runs it.
 `caprock setup install node` (or `gh`) is the per-user install on Windows
-by itself.
+by itself; `caprock setup install codex` installs Codex for you alone on
+Linux or macOS, with no Node.js and no root.
 
 `caprock setup` prints each item with what to do and `run: <command>` for
 the ones a command fixes; run it, then `caprock setup` again. `caprock

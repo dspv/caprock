@@ -985,7 +985,8 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   `irm https://caprock.dev/win.ps1 | iex; & "$env:LOCALAPPDATA\Caprock\caprock.exe" join <key>`.
   `caprock setup install node|gh` (`cmd/caprock/setupinstall.go`,
   `internal/userinstall`) installs Node.js or the GitHub CLI on Windows
-  for this user only; see § Setup checklist.
+  for this user only, and `caprock setup install codex` OpenAI's
+  standalone Codex on Linux and macOS; see § Setup checklist.
 - **One list across computers** (Phase 2). **`GET /v1/machines/sessions`**
   (loopback-only, on no device allowlist, `501` without computers) answers
   `{machines: [{id, name, status, error?, sessions?, at?, last_ok?}]}`, one
@@ -1394,7 +1395,7 @@ GET /v1/setup → {"os": "windows"|"darwin"|"linux",
                  "clone_dir"?}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
-GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "started_at"}]}
+GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at"}]}
 POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
 POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?}], "done", "failed"?} → {"ok": true}
@@ -1560,6 +1561,25 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
     folder already there not added twice; then `WM_SETTINGCHANGE
     "Environment"` is broadcast and the process's own PATH gains it. No
     other address is contacted;
+  - **`caprock setup install codex`** (`internal/userinstall/codex.go`,
+    Linux and macOS; on Windows it says to install Node.js and use npm):
+    OpenAI's standalone Codex. The version is the tag `rust-v<v>` from the
+    `Location` that `https://github.com/openai/codex/releases/latest`
+    redirects to; it downloads `codex-package-<target>.tar.gz` (`<target>`
+    `x86_64|aarch64-unknown-linux-musl` or `x86_64|aarch64-apple-darwin`)
+    and `codex-package_SHA256SUMS` from `https://github.com/openai/codex/
+    releases/download/rust-v<v>/` — the files OpenAI's own `install.sh`
+    takes — keeps the archive only when its SHA-256 is the one that file
+    lists, unpacks its regular files and folders (links, absolute paths and
+    `..` skipped; at most 2 GB) into `$XDG_DATA_HOME/caprock/codex`, else
+    `~/.local/share/caprock/codex`, replacing an earlier copy, and makes
+    `~/.local/bin/codex` (on macOS also `codex-code-mode-host`) a symbolic
+    link to its `bin/codex`, replacing a link there and refusing a file. It
+    prints whether `~/.local/bin` is on the PATH; the agent row's Add to
+    PATH adds it. No root, no other address. Codex's `agent` row's install
+    command (`agentcat.CodexInstall`) is `'<caprock>' setup install codex`
+    on Linux, and on macOS when no `npm` is found; `npm install -g
+    @openai/codex` otherwise;
   - `gh_auth` *Sign in to GitHub*: `ok` when the GitHub CLI holds a sign-in
     for github.com — `GH_TOKEN` or `GITHUB_TOKEN` in the login environment,
     or a `github.com:` host line in its `hosts.yml` (`$GH_CONFIG_DIR`, else
@@ -1607,6 +1627,20 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
   wrapped it, cut at a space or quote and trailing punctuation; a
   `localhost`/`127.*`/`[::1]` URL is never offered (the agent's own
   callback). The laptop opens it on the click that started the sign-in.
+  **Codex's sign-in run here** (since 2026-12-10): when the row's command
+  is the bare `codex login`, the run types `codex login --device-auth ||
+  codex login` instead (PowerShell: `codex login --device-auth; if (-not
+  $?) { codex login }`; `subs.CodexDeviceLogin`), since only the linked
+  laptop asks this endpoint and its browser cannot reach Codex's
+  `localhost:1455` here; this computer's own checklist keeps `codex login`.
+  While it runs, `url` is the page Codex prints (`…/codex/device`) and
+  `code` the first non-blank row under *Enter this one-time code*, when it
+  is letters, digits and dashes; gone once it prints *Successfully logged
+  in*. `note` (new, optional) says in a sentence why it fell back to the
+  browser sign-in: a Codex older than the flag (clap's *unexpected argument
+  '--device-auth'*) or sign-in by code off for the account (*device code
+  login is not enabled*); `code` is then absent. An older laptop ignores
+  `note` and shows the fallback's `url` as before.
 - **Tools since 2026-11-29** (ADR-113), after `gh_auth` and before
   `bypass`: `git_identity` (*Git name and email*: `ok` with *Name <email>*
   as its detail when the global Git config sets both — `$XDG_CONFIG_HOME/

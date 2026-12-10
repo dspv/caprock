@@ -312,7 +312,7 @@ function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children 
   const quiet = a?.kind === 'mark'
   const running = s.mark === 'running' || (pending && a?.kind === 'carry')
   const detail = running
-    ? (run?.code ? 'Enter the code below on GitHub, from this computer.' : run?.url ? 'Sign in on the page that opened here, then finish in its terminal there.' : run?.line || `Setting up on ${name}…`)
+    ? (run?.code ? `Enter the code below on ${s.key === 'gh_auth' ? 'GitHub' : 'its sign-in page'}, from this computer.` : run?.url ? 'Sign in on the page that opened here, then finish in its terminal there.' : run?.line || `Setting up on ${name}…`)
     : failedCarry ? `Not done: ${s.sent!.error}`
       : failedRun ? `Finished, but not done yet${run?.line ? `: ${run.line}` : '.'}` : s.detail
   // A step the page runs by itself shows its button only to run it again,
@@ -334,7 +334,10 @@ function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children 
           {s.mark === 'done' && onUndo && <button type="button" className="shrink-0 text-[12px] text-fg-faint hover:text-fg" onClick={onUndo}>Not yet</button>}
         </div>
         {s.key === 'gh_auth' && run?.code && s.mark === 'running' && <DeviceCode code={run.code} />}
-        {run?.url && s.mark === 'running' && <SignInPage url={run.url} />}
+        {/* Codex's sign-in by code, run from here: its code, shown as GitHub's is. */}
+        {s.key !== 'gh_auth' && run?.code && run.url && s.mark === 'running' && <DeviceCode code={run.code} url={run.url} />}
+        {run?.url && !run.code && s.mark === 'running' && <SignInPage url={run.url} />}
+        {run?.note && s.mark === 'running' && <p data-sign-in-note className="text-[12px] text-warn">{run.note}</p>}
         {children}
       </div>
     </li>
@@ -353,27 +356,41 @@ function SignInPage({ url }: { url: string }) {
   )
 }
 
-/** The GitHub CLI's one-time code, to enter on GitHub from this computer. */
-function DeviceCode({ code }: { code: string }) {
+/**
+ * A one-time code to enter from this computer: the GitHub CLI's on
+ * github.com/login/device, or Codex's (`codex login --device-auth`) on the
+ * page it printed (`url`, https only).
+ */
+function DeviceCode({ code, url }: { code: string; url?: string }) {
   const [copied, setCopied] = useState('')
+  let page = 'github.com/login/device'
+  if (url) {
+    try {
+      const u = new URL(url)
+      page = u.host + u.pathname
+    } catch {
+      return null
+    }
+  }
+  const site = url ? 'the sign-in page' : 'GitHub'
   return (
     <div data-device-code className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-[8px] border border-dashed border-accent/60 px-4 py-3">
       <span className="grid gap-0.5">
-        <span className="text-[12px] text-fg-muted">Enter this code on GitHub</span>
+        <span className="text-[12px] text-fg-muted">Enter this code on {site}</span>
         <span className="mono select-all text-[22px] font-semibold tracking-[0.12em] text-fg" data-device-code-value>{code}</span>
       </span>
       <button
         type="button"
         className={BUTTON}
-        {...extProps('github.com/login/device')}
+        {...extProps(page)}
         onClick={() => {
           void navigator.clipboard?.writeText(code).then(() => setCopied('Copied.'), () => setCopied(''))
-          openExternal(GITHUB_DEVICE_URL)
+          openExternal(url ?? GITHUB_DEVICE_URL)
         }}
       >
         Copy and open
       </button>
-      <span className="text-[12px] text-fg-faint">{copied ? `${copied} ` : ''}Opens github.com/login/device here. The row ticks when GitHub says yes.</span>
+      <span className="text-[12px] text-fg-faint">{copied ? `${copied} ` : ''}Opens {page} here. The row ticks when {url ? 'the sign-in is done there' : 'GitHub says yes'}.</span>
     </div>
   )
 }
