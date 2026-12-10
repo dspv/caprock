@@ -678,6 +678,19 @@ others. Installing it: [install-app.md](install-app.md).
   *PRs*, *Ring* and *By OS* switch what it shows (*By OS*: the newest pull
   request's checks on Linux, macOS and Windows, each with its state and
   time).
+  **Connectors** (Claude Code sessions) lists the session's MCP servers and
+  claude.ai connectors as `claude mcp list` on its computer reports them,
+  each with a coloured dot and *connected*, *needs sign-in*, *pending*,
+  *failed* or *disabled*; its heading says *3 connected*, or what needs
+  you (*1 needs sign-in*, *1 failed*), with ↻ to check again. It stays
+  folded while everything is connected and opens by itself when something
+  is not. **Connect** on a claude.ai connector opens claude.ai's
+  connectors page in your browser — connect it there, then start a new
+  session; on any other server it opens a shell tab on the session's
+  computer with `claude mcp login "<name>" --no-browser` typed, for you to
+  press Enter, open the link it prints, sign in and paste the address you
+  land on back into that tab. **Why** on a failed one shows what Claude
+  Code said.
   To put the sections in another order, drag a section by the small grip
   that shows at its top left when you point at it, or focus the grip and
   press ⌥⇧↑ ⌥⇧↓ (Ctrl+Shift+↑ ↓ on Windows and Linux); click the grip for

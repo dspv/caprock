@@ -50,6 +50,7 @@ import { sessionTitle } from '@/lib/sidebar'
 import { isArrowCommand, matchAppShortcut } from '@/lib/appkeys'
 import { isMacPlatform } from '@/lib/appmode'
 import type { MachineTabAsk, MachineTabState } from '@/lib/machinepage'
+import { SetupShellContext } from '@/lib/setupShell'
 import type { PaneLeaf, Tab } from '@/lib/tabs'
 
 const SessionScreen = lazy(() => import('@/screens/Session').then((m) => ({ default: m.SessionScreen })))
@@ -152,6 +153,14 @@ export function MachineTab({ session: sid, initial }: {
     askParent({ type: 'caprock:machine-tab-ask', ask: 'view', view: 'terminal' })
   }, [])
   const close = useCallback(() => askParent({ type: 'caprock:machine-tab-ask', ask: 'close' }), [])
+  // A sign-in from the cockpit (Connectors' Connect): a shell on that
+  // computer with the command typed and not run, opened as a tab of the
+  // window around this one, as a setup step's output is.
+  const setupThere = useCallback((command: string, home?: string) => {
+    projectsApi.startShell({ cwd: home || s?.cwd || '', cols: 120, rows: 32, type: command })
+      .then((sh) => askParent({ type: 'caprock:machine-tab-ask', ask: 'open', session: sh.id, title: 'Sign in' }))
+      .catch(() => { /* the row's line still says what to run */ })
+  }, [s?.cwd])
 
   const renderObserve = useCallback((_t: Tab, leaf: PaneLeaf, visible: boolean): ReactNode => {
     if (!visible) return null
@@ -244,6 +253,7 @@ export function MachineTab({ session: sid, initial }: {
       {state.inspector && (
         <div className="h-full shrink-0" style={{ width: 'var(--app-inspector-w)' }}>
           <ErrorBoundary label="inspector">
+            <SetupShellContext.Provider value={setupThere}>
             <Inspector
               session={s}
               sessionId={sid}
@@ -253,6 +263,7 @@ export function MachineTab({ session: sid, initial }: {
               onDetach={close}
               summary={data.summary}
             />
+            </SetupShellContext.Provider>
           </ErrorBoundary>
         </div>
       )}

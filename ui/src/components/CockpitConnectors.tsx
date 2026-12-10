@@ -1,0 +1,164 @@
+/**
+ * The Inspector's **Connectors** section (issue #1345, variant A): the
+ * session's MCP servers and claude.ai connectors as `claude mcp list` on its
+ * computer reports them (api.sessionMCP; .ai/04-ui.md § Inspector). Folded
+ * while every one is connected, open by itself when one needs the user; a
+ * fold the user chose holds for that session. Rules in lib/connectors.ts.
+ *
+ * - **Connect** on a row that needs sign-in: a claude.ai connector is
+ *   connected on claude.ai (opened in the browser); another server is signed
+ *   in from a new shell tab on the session's computer with `claude mcp login
+ *   "<name>" --no-browser` typed and not run (lib/setupShell; on another
+ *   computer the machine page provides it, components/MachineTab). Without a
+ *   tab strip (a browser, a phone) the command is shown to run.
+ * - **Why** on a failed row shows Claude Code's own words for it.
+ *
+ * Read once when the session's panel is first drawn, and on ↻ (refresh=1);
+ * the daemon keeps an answer a minute. A session on another computer is
+ * read there (`machine`). Not drawn for an agent other than Claude Code.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, mcpReadError, type MCPServer, type SessionMCP, type SessionSummary } from '@/lib/api'
+import { CONNECTORS_URL, STATE_WORD, displayName, loginCommand, needsAttention, sortServers, stateTone, summaryVariants } from '@/lib/connectors'
+import { machinePageId } from '@/lib/machinepage'
+import { openExternal } from '@/lib/nudges'
+import { useSetupShell } from '@/lib/setupShell'
+import { FoldCtx, SectionLabel } from './Cockpit'
+import { FitSummary } from './FitSummary'
+
+/** A fold the user chose, per session, for as long as the window is open. */
+const chosen = new Map<string, boolean>()
+
+/** For tests: forget the folds chosen. */
+export function resetConnectorFoldsForTest(): void {
+  chosen.clear()
+}
+
+const DOT: Record<ReturnType<typeof stateTone>, string> = { ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', faint: 'bg-fg-faint' }
+const WORD: Record<ReturnType<typeof stateTone>, string> = { ok: 'text-fg-faint', warn: 'text-warn', danger: 'text-danger', faint: 'text-fg-faint' }
+const PART: Record<'muted' | 'warn' | 'danger', string> = { muted: 'text-fg-muted', warn: 'text-warn', danger: 'text-danger' }
+
+/** mcpReadError can start a sentence with the name it was given: "the other computer is offline." */
+function capital(t: string): string {
+  return t.startsWith('the other computer') ? `T${t.slice(1)}` : t
+}
+
+export function CockpitConnectors({ s, sessionId }: { s: SessionSummary; sessionId: string }) {
+  const machine = machinePageId() || undefined
+  const [data, setData] = useState<SessionMCP | undefined>(undefined)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [tick, setTick] = useState(0)
+  const refresh = useRef(false)
+  useEffect(() => {
+    let alive = true
+    setBusy(true)
+    const fresh = refresh.current
+    refresh.current = false
+    // Through a promise, so a reader missing from an older page's api is an error line, never a crash.
+    Promise.resolve()
+      .then(() => api.sessionMCP(sessionId, { refresh: fresh, machine }))
+      .then((r) => { if (alive) { setData(r); setError('') } })
+      .catch((e: unknown) => { if (alive) setError(capital(mcpReadError(e, machine ? 'the other computer' : undefined))) })
+      .finally(() => { if (alive) setBusy(false) })
+    return () => { alive = false }
+  }, [sessionId, machine, tick])
+
+  const servers = useMemo(() => sortServers(data?.servers ?? []), [data])
+  const attention = !!error || servers.some((x) => needsAttention(x.state))
+  const [pick, setPick] = useState<boolean | undefined>(() => chosen.get(sessionId))
+  const open = pick ?? attention
+  const fold = useMemo(() => ({
+    full: open,
+    toggle: () => { chosen.set(sessionId, !open); setPick(!open) },
+  }), [open, sessionId])
+
+  // Another agent: Claude Code is the one `claude mcp list` speaks for. The
+  // empty fold hides the section's frame (SectionFrames).
+  if (data && !data.supported) return <div data-fold="connectors" />
+
+  const again = () => { refresh.current = true; setTick((t) => t + 1) }
+  const right = (
+    <>
+      {/* Widest wording first; a narrow panel shortens it rather than pushing past its edge (FitSummary). */}
+      {busy ? <FitSummary variants={[<span data-connectors-checking className="text-fg-faint">checking…</span>]} />
+        : error ? null
+          : <FitSummary variants={summaryVariants(servers).map((parts) => parts.map((p) => (
+              <span key={p.text} data-connectors-part={p.tone} className={`num whitespace-nowrap ${PART[p.tone]}`}>{p.text}</span>
+            )))} />}
+      <button type="button" data-connectors-refresh onClick={again} disabled={busy} aria-label="Check the connectors again" title="Check the connectors again"
+        className="grid size-[18px] shrink-0 place-items-center self-center rounded-[5px] text-[12px] leading-none text-fg-faint outline-none hover:bg-panel-2 hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-50 disabled:hover:bg-transparent">
+        ↻
+      </button>
+    </>
+  )
+  return (
+    <FoldCtx.Provider value={fold}>
+      <div data-fold="connectors" data-folded={open ? undefined : ''} className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+        <section aria-label="Connectors" data-connectors className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+          <SectionLabel right={right}>Connectors{data ? <span className="num"> · {servers.length}</span> : null}</SectionLabel>
+          {error ? (
+            <p data-connectors-error className="text-[11.5px] text-fg-faint">{error}</p>
+          ) : !data ? null : servers.length === 0 ? (
+            <p className="text-[11.5px] text-fg-faint">No MCP servers or connectors here.</p>
+          ) : (
+            <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+              {servers.map((x, i) => <ConnectorRow key={`${x.name}\u0000${i}`} x={x} cwd={s.cwd} />)}
+            </ol>
+          )}
+        </section>
+      </div>
+    </FoldCtx.Provider>
+  )
+}
+
+/** One server: its dot, its name, its state, and what the user can do about it. */
+function ConnectorRow({ x, cwd }: { x: MCPServer; cwd?: string }) {
+  const setup = useSetupShell()
+  const [shown, setShown] = useState<'' | 'why' | 'hint'>('')
+  const tone = stateTone(x.state)
+  const connector = x.kind === 'connector'
+  const command = loginCommand(x.name)
+  const connect = () => {
+    if (connector) openExternal(CONNECTORS_URL)
+    else if (setup) setup(command, cwd)
+    setShown('hint')
+  }
+  const hint = connector
+    ? 'Connect it on claude.ai, then start a new session.'
+    : setup
+      ? 'Open the link it prints, sign in, and paste the address you land on back into that tab.'
+      : null
+  return (
+    <li data-connector-row={x.state} className={`cockpit-row grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-[5px] ${needsAttention(x.state) ? `-mx-1 px-1 ${tone === 'danger' ? 'bg-danger/10' : 'bg-warn/10'}` : ''}`}>
+      <div className="grid min-w-0 grid-cols-[7px_minmax(0,1fr)_auto] items-center gap-2 py-[4px]" title={x.detail ? `${x.name}: ${x.detail}` : x.name}>
+        <span aria-hidden data-connector-dot={tone} className={`size-[7px] rounded-full ${DOT[tone]}`} />
+        <span className="flex min-w-0 items-baseline gap-1.5 text-[12px]">
+          <span className="min-w-0 truncate text-fg">{displayName(x)}</span>
+          {connector && <span data-connector-hint className="shrink-0 text-[11px] text-fg-faint">claude.ai</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className={`whitespace-nowrap text-[11px] ${WORD[tone]}`}>{STATE_WORD[x.state] ?? x.state}</span>
+          {x.state === 'needs-auth' && (
+            <button type="button" data-connector-connect onClick={connect} title={connector ? 'Connect it on claude.ai' : `Type ${command} into a new shell tab`}
+              className="rounded-[5px] border border-accent bg-accent/15 px-1.5 text-[11px] font-medium leading-[18px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+              Connect
+            </button>
+          )}
+          {x.state === 'failed' && x.detail && (
+            <button type="button" data-connector-why aria-expanded={shown === 'why'} onClick={() => setShown(shown === 'why' ? '' : 'why')} title="What Claude Code said"
+              className="rounded-[5px] border border-border-strong px-1.5 text-[11px] leading-[18px] text-fg-muted outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+              Why
+            </button>
+          )}
+        </span>
+      </div>
+      {shown === 'why' && x.detail && <p data-connector-detail className="pb-1 pl-[15px] text-[11px] text-fg-muted [overflow-wrap:anywhere]">{x.detail}</p>}
+      {shown === 'hint' && (
+        <p data-connector-help className="pb-1 pl-[15px] text-[11px] text-fg-muted [overflow-wrap:anywhere]">
+          {hint ?? <>Run <span className="mono text-fg">{command}</span> in a terminal on that computer, open the link it prints, sign in, and paste the address you land on back.</>}
+        </p>
+      )}
+    </li>
+  )
+}

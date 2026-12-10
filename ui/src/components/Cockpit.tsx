@@ -59,6 +59,7 @@ import { presetOf, setSubagentFields, useSubagentFields, SUBAGENT_FIELDS, SUBAGE
 import { buildSubagentTree, nodeTool, setNowView, useNowView, type NowView, type TreeNode } from '@/lib/subagentTree'
 import { SubagentDetail, SubagentSteps } from './SubagentDetail'
 import { SectionFrames } from './SectionFrames'
+import { CockpitConnectors } from './CockpitConnectors'
 import { CompactAction, CompactIcon, CompactingLine, ContextBar, useCompact } from './CompactContext'
 import { shownContext, tokShort } from '@/lib/compact'
 import {
@@ -267,6 +268,8 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
     ) : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
+    // Claude Code's MCP servers and claude.ai connectors (#1345): no other agent's list is read.
+    connectors: (s.agent ?? 'claude') === 'claude' && s.cwd ? <CockpitConnectors s={s} sessionId={sessionId} /> : null,
     tools: <Timeline runs={runs} total={s.stats?.tool_calls} now={now} cwd={s.cwd} />,
     changes: changes ? <Foldable id="changes">{changes}</Foldable> : null,
     ci: ci ? <Foldable id="ci">{ci}</Foldable> : null,

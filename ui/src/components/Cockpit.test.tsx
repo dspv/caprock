@@ -1855,13 +1855,13 @@ describe('arranging the cockpit', () => {
     expect(within(arrange).getByRole('button', { name: 'Move Now up' })).toBeDisabled()
     expect(within(arrange).getByRole('button', { name: 'Reset to default order' })).toBeDisabled()
     within(arrange).getByRole('button', { name: 'Move Recent tools up' }).focus()
-    for (let i = 0; i < 4; i++) fireEvent.click(within(arrange).getByRole('button', { name: 'Move Recent tools up' }))
+    for (let i = 0; i < 5; i++) fireEvent.click(within(arrange).getByRole('button', { name: 'Move Recent tools up' }))
     // The focus stays on the button pressed, so it can be pressed again.
     expect(document.activeElement).toHaveAccessibleName('Move Recent tools up')
     fireEvent.click(within(arrange).getByRole('button', { name: 'Move Spend up' }))
     expect(within(arrange).getAllByRole('listitem').map((li) => li.textContent?.replace(/[↑↓\d]/g, ''))).toEqual(
-      ['Now', 'Recent tools', 'Context', 'Spend', 'Plan limits', 'Tasks', 'Changes', 'CI', 'Release', 'Processes'])
-    expect(ownLayout('s1')?.order).toEqual(['now', 'tools', 'context', 'spend', 'limits', 'tasks', 'changes', 'ci', 'release', 'processes'])
+      ['Now', 'Recent tools', 'Context', 'Spend', 'Plan limits', 'Tasks', 'Connectors', 'Changes', 'CI', 'Release', 'Processes'])
+    expect(ownLayout('s1')?.order).toEqual(['now', 'tools', 'context', 'spend', 'limits', 'tasks', 'connectors', 'changes', 'ci', 'release', 'processes'])
     // The session's own: the global order is as it was.
     expect(localStorage.getItem(ORDER_KEY)).toBeNull()
     fireEvent.click(within(arrange).getByRole('button', { name: 'Done' }))

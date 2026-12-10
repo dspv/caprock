@@ -2772,6 +2772,8 @@ export function AppShell() {
               <div className="h-full shrink-0" style={{ width: 'var(--app-inspector-w)' }}>
                 {/* The cockpit's Release rows open a session's tab, as the Pipeline's do. */}
                 <PipelineHostContext.Provider value={pipelineHost}>
+                {/* The Connectors section's Connect types a sign-in into a shell tab. */}
+                <SetupShellContext.Provider value={onSetupAgent}>
                 <Inspector
                   session={inspectedSession}
                   project={focusedProject}
@@ -2791,6 +2793,7 @@ export function AppShell() {
                   onOpenPRs={inspectedAgent ? (pr?: number) => openPipeline(inspectedAgent, pr) : undefined}
                   keep={keepView}
                 />
+                </SetupShellContext.Provider>
                 </PipelineHostContext.Provider>
               </div>
               </Activity>
