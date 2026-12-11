@@ -534,8 +534,8 @@ others. Installing it: [install-app.md](install-app.md).
   page shows when it has none. Picking a tab makes its project current.
   ⌃Tab and dragging run along the whole strip. The strip is in the order
   you opened the tabs: a new tab goes at the end and gets the next number,
-  except a shell or agent you open yourself (⌘T, ⇧⌘N), which opens right
-  after the tab in front; otherwise the numbers change only when you close
+  except a shell you open yourself (⌘T), which opens right after the tab
+  in front; a new agent (⇧⌘N) goes at the end; otherwise the numbers change only when you close
   a tab or drag one; they are the same after a restart. Closing the tab in
   front takes you back to the tab you were on before it. A shell's tab
   is just a faint `>_`, with its name or what runs in it (`ssh`, a tunnel)

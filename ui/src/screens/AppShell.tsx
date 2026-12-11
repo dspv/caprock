@@ -245,8 +245,6 @@ type SheetState =
       fromGitHub?: boolean
       /** Runs once the agent has started: a handed-off prompt was delivered. */
       onStarted?: () => void
-      /** The user's own New agent (⇧⌘N, the menus): its tab opens right after the tab in front. */
-      next?: boolean
     }
   /** Add project; `mode: 'clone'` from the wizard's *Clone, or start an empty folder…*. */
   | { kind: 'project'; mode?: 'clone' }
@@ -1166,9 +1164,10 @@ export function AppShell() {
   }, [projectsById, activeProjectId, openTab, refresh])
   const onSetupAgent = useCallback((command: string, home?: string) => { void setupAgent(command, home) }, [setupAgent])
 
-  // The user's own New agent and New shell open right after the tab in front;
-  // tabs opened for him (a run, a handoff, a template) still go last.
-  const onNewAgent = useCallback((projectId?: string, cwd?: string) => setSheet({ kind: 'agent', projectId: projectId ?? activeProjectId, cwd, next: true }), [activeProjectId])
+  // The user's own New shell opens right after the tab in front; a new
+  // agent, like every tab opened for him (a run, a handoff, a template),
+  // goes last (owner, 2026-12-11).
+  const onNewAgent = useCallback((projectId?: string, cwd?: string) => setSheet({ kind: 'agent', projectId: projectId ?? activeProjectId, cwd }), [activeProjectId])
   const onNewShell = useCallback((projectId?: string, cwd?: string) => { void newShell(projectId, cwd, undefined, true) }, [newShell])
   // The wizard needs the projects API (scan); without it, the plain sheet.
   const onAddProject = useCallback(() => setSheet(source === 'api' ? { kind: 'new-project' } : { kind: 'project' }), [source])
@@ -2852,7 +2851,7 @@ export function AppShell() {
           onSetup={onSetupAgent}
           onProjectAdded={() => refresh()}
           onNewProject={source === 'api' ? (prompt) => setSheet({ kind: 'new-project', prompt }) : undefined}
-          onStarted={(id, projectId, title) => { sheet.onStarted?.(); openTab({ kind: 'session', sessionId: id }, projectId, title, sheet.next ? 'next' : undefined); data.refresh() }}
+          onStarted={(id, projectId, title) => { sheet.onStarted?.(); openTab({ kind: 'session', sessionId: id }, projectId, title); data.refresh() }}
           onAttempts={onAttempts}
         />
       )}
