@@ -36,6 +36,23 @@ describe('the subagent tree', () => {
     expect(buildSubagentTree({ working: [], finished: 0, recent: [d('x', 1)] }, new Map()).doneCount).toBe(1)
   })
 
+  // Owner, 2026-12-12 (translated): a header of $853.75 beside 22m read as
+  // what the running subagent cost.
+  it('sums what the working cost, nested ones included, and names none when any is unknown', () => {
+    const parents: Record<string, string> = { b: 'a' }
+    const t = buildSubagentTree({
+      working: [w('a', 1, { cost_usd: 4.24 }), w('b', 2, { cost_usd: 0.5 })],
+      finished: 1,
+      recent: [d('x', 0, { cost_usd: 800 })],
+      cost_usd: 853.75,
+    }, new Map(), (x) => parents[x.agent_id])
+    expect(ids(t.working)).toEqual(['a'])
+    expect(t.workingCost).toBeCloseTo(4.74)
+    expect(t.cost).toBe(853.75)
+    expect(buildSubagentTree({ working: [w('a', 1, { cost_usd: 4.24 }), w('b', 2)], finished: 0 }, new Map()).workingCost).toBeUndefined()
+    expect(buildSubagentTree({ working: [], finished: 1, recent: [d('x', 0, { cost_usd: 1 })], cost_usd: 1 }, new Map()).workingCost).toBeUndefined()
+  })
+
   it('keeps each entry where it was first seen while the daemon’s window start slides', () => {
     const seen = new Map<string, number>()
     buildSubagentTree({ working: [w('a', 100), w('b', 200)], finished: 0 }, seen)

@@ -607,10 +607,10 @@ describe('the agent cockpit', () => {
       const section = await nowTree()
       const head = section.querySelector('[data-agents-head]')!
       expect(head).toHaveTextContent('Subagents · 2')
-      // Every subagent's cost over the session, not the finished ones' (owner,
-      // 2026-10-22: "1 finished $2,549.54" read as one subagent's), and how
-      // long the oldest working one has run.
-      expect(head.querySelector('[data-agents-figures]')).toHaveTextContent(/^\$1\.52 · 2m 0\ds$/)
+      // While any works, what the working ones cost beside how long the
+      // oldest has run (owner, 2026-12-12: the session's sum beside 22m read
+      // as the running one's cost). b2's cost is unknown: no partial sum.
+      expect(head.querySelector('[data-agents-figures]')).toHaveTextContent(/^2m 0\ds$/)
       expect(head).toHaveAttribute('title', expect.stringContaining('over its whole life: $1.52'))
       // The finished fold into one entry; two finished, one listed: no sum.
       const done = within(section).getByRole('button', { name: /2 done/ })
@@ -1639,7 +1639,9 @@ describe('Now’s subagent tree', () => {
     expect(screen.queryByRole('region', { name: 'Subagents' })).toBeNull()
     const head = within(section).getByRole('button', { name: /^Subagents · 1/ })
     expect(head).toHaveAttribute('aria-expanded', 'true')
-    expect(head).toHaveTextContent('$14.61 · 2m 0')
+    // The working one's cost, not every subagent's $14.61 over the session.
+    expect(head.querySelector('[data-agents-figures]')).toHaveTextContent(/^\$0\.42 · 2m 0\ds$/)
+    expect(head).toHaveAttribute('title', expect.stringContaining('over its whole life: $14.61'))
     // Nothing else opens on its own.
     expect(entries(section).every((e) => e.querySelector('[aria-expanded]')?.getAttribute('aria-expanded') === 'false')).toBe(true)
     expect(within(section).getByRole('button', { name: /1 done · Find the disk readers/ })).toHaveAttribute('aria-expanded', 'false')
@@ -1656,6 +1658,9 @@ describe('Now’s subagent tree', () => {
     const section = await screen.findByRole('region', { name: 'Now' })
     const head = await within(section).findByRole('button', { name: /^Subagents · 1 done/ })
     expect(head).toHaveAttribute('aria-expanded', 'false')
+    // None works: the lifetime sum, saying whose (owner, 2026-10-22: "1
+    // finished $2,549.54" read as one subagent's cost).
+    expect(head.querySelector('[data-agents-figures]')).toHaveTextContent(/^\$14\.61 this session$/)
     fireEvent.click(head)
     expect(within(section).getByRole('button', { name: /1 done · Find the disk readers/ })).toHaveTextContent('$14.19')
   })
