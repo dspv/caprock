@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-11 — 0.227.0: cost per pull request in Caprock Teams, and a steadier phone link
+
+A joined computer tells its Caprock Teams server which merged pull requests and tags on each repository's default branch hold the commits it reported, numbers, hashes and times only, so the server shows cost per pull request and per release (contract 1.2, rule 4 amended; #1378). Cost ends with a quiet *Working in a team?* line after seven days with spend (#1363). The phone's link through the relay comes back in seconds after a blip: the daemon's attempt deadline is 8 s and its backoff caps at 10 s, and a phone that was open retries every 1.5 s for a minute (#1377). Also: a phone starts a session in a new or any folder (#1373); a new agent tab opens last while a new shell opens beside the tab in front (#1372); a plan window that reset since its last reading shows as full (#1374) and the limits bar's ten segments are one width (#1375); Cursor's Muse Ember 1.1 is priced (#1376).
+
 ### 2026-12-11 — 0.226.0: a new chat on the phone opens an empty chat screen
 
 From the owner's iPhone (translated: "two New chat buttons, a tiny field; make it like the ChatGPT app"): New chat opens an empty chat screen with the model chip in its bar and the chat's own composer, Save moved under +, and Home lists only active chats with Earlier a tap away (variant A, step 1). A Codex request refused for its model ends the turn at once, says why and offers Switch model; pickers list only the models the sign-in can run (#1366). The microphone stays beside an attachment (#1364); a phone chat has no empty space above its bar and back goes Home (#1365); a used-up limit reads *Back tomorrow 02:00* (#1362).

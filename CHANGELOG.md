@@ -12,6 +12,53 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.227.0] - 2026-12-11
+
+### Added
+
+- **phone:** *Start in a project* also starts a session in a **New folder…**, made on the
+  computer when the session starts, or in **Other folder…**, any folder picked by walking the
+  computer's folders.
+- **ui:** Cost ends with a quiet line for people who work in a team, after seven days with
+  spend: *Working in a team?*, what Caprock for Teams adds up, and *Try it free for 30 days,
+  whole team, no card*, opening the team page's trial. Never on a computer already in a Teams
+  server; *Hide* puts it away for 90 days. The desktop app had no way to the team page unless
+  two people committed to the listed repositories.
+- **teams:** a joined computer also tells its Caprock Teams server which
+  merged pull requests and tags on each repository's default branch hold the
+  commits it reported (numbers, hashes and times read from its own git; no
+  titles), so the server can show cost per pull request and per release
+  without calling GitHub. Contract 1.2; older servers ignore it.
+
+### Changed
+
+- **ui:** a new agent's tab (⇧⌘N, New agent) opens at the end of the tab strip
+  again; a new shell (⌘T) still opens right after the tab you are on.
+- **ui:** Plan limits shows a window that reset since its last reading as
+  *Full* over a full bar, with *since 04:24*, instead of *—* or *reopened*
+  over a dashed line; the tooltip says the figure refreshes with the next
+  session on that subscription.
+
+### Fixed
+
+- **release:** the release strip lights *Out* only once every build is done, not while the
+  app builds still attach their files.
+- **ui:** the ten segments of the Plan limits bar are all the same width; they
+  were rounded by the browser to widths a pixel apart.
+- **pricing:** Muse Ember 1.1 has Cursor's list price for Cursor's request
+  overhead; before, it had no row and its turns were unpriced. Cursor's models
+  page, read 2026-12-11, lists it free through December 15, 2026 at 4:00 PM
+  PST, then $0.07 input, $0.002 cache read and $0.35 output per 1M tokens; the
+  table carries both, the free row through 2026-12-15 (UTC). Pricing table
+  `2026-12-11.1`.
+- **remote:** the phone's link to the computer through the relay comes back
+  in seconds after a blip instead of up to half a minute. The computer gives
+  up a hung dial to the relay after 8 s instead of 20 s and retries 1 s
+  doubling to 10 s instead of to a minute; a phone whose open link dropped
+  retries every 1.5 s for the first minute, so it is back as soon as the
+  computer is, and the live feed and terminals reconnect at once with it.
+  The screen and an open chat stay as they were meanwhile.
+
 ## [0.226.0] - 2026-12-11
 
 ### Changed
