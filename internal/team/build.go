@@ -286,9 +286,61 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 		}
 	}
 	if h, ok := g.(History); ok && len(reported) > 0 {
-		s.history(ctx, h, reported, emails, now.Add(-Backfill), &b)
+		hours, err := s.reportedHours(ctx, q, labels, sessions, reported, floorMs)
+		if err != nil {
+			return b, err
+		}
+		s.history(ctx, h, reported, emails, hours, now.Add(-Backfill), &b)
 	}
 	return b, nil
+}
+
+// reportedHours are, per repository root, the hours since floorMs in which a
+// session there that may be reported had a turn: a commit made in one of them
+// is one a report carried (or will), by the rule that fills Bucket.Commits.
+func (s State) reportedHours(ctx context.Context, q store.Querier, labels []folderLabel, sessions map[int64]*sessionInfo, roots map[string]string, floorMs int64) (map[string]map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT sid, ts / 3600000 FROM events
+		 WHERE kind = 'turn.assistant' AND internal = 0 AND ts >= ?`, floorMs)
+	if err != nil {
+		return nil, err
+	}
+	type sh struct{ sid, hour int64 }
+	var all []sh
+	for rows.Next() {
+		var x sh
+		if err := rows.Scan(&x.sid, &x.hour); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string]map[int64]bool{}
+	for _, x := range all {
+		si, ok := sessions[x.sid]
+		if !ok {
+			if si, err = loadSession(ctx, q, x.sid); err != nil {
+				return nil, err
+			}
+			sessions[x.sid] = si
+		}
+		if si == nil || si.root == "" {
+			continue
+		}
+		repo, ok := roots[si.root]
+		if !ok || labelOf(labels, si.cwd) == "personal" || s.excluded(repo, si.cwd) || s.excluded("", si.root) {
+			continue
+		}
+		if out[si.root] == nil {
+			out[si.root] = map[int64]bool{}
+		}
+		out[si.root][x.hour] = true
+	}
+	return out, nil
 }
 
 // loopTax is what a loop's calls paid to re-read the conversation — the

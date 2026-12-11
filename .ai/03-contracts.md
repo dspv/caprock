@@ -13788,8 +13788,9 @@ repository the round's buckets name, read again each round over the backfill
 window from the laptop's own git (`team.History`), never a server call.
 `merges[]`: `repo` (as a bucket's), `number` (the pull or merge request),
 `sha` and `at` (the commit on the default branch, unix seconds) and
-`commits` (this computer's commit hashes, by the same author as `commits`,
-that went into it). The default branch is `origin/HEAD`, else
+`commits` (this computer's commit hashes that went into it: by the same
+author, and made in an hour in which a reportable session in that repository
+had a turn, the rule that fills a bucket's `commits`). The default branch is `origin/HEAD`, else
 `origin/main`, `origin/master`, `main`, `master`. A merge commit gives the
 number from "Merge pull request #N from …" (GitHub), "Merged in … (pull
 request #N)" (Bitbucket) or a "See merge request …!N" line (GitLab) and the
@@ -13801,7 +13802,9 @@ commit are sent; nothing parsed from a message but the number leaves.
 `sha` (the commit, not the tag object) and `at` (the tag's date), for tags
 merged into the default branch inside the window. Capped at
 `teamapi.MaxMerges` and `MaxTags`, newest first; two checkouts of one
-repository merge by number and tag name. A server keys a merge on (`repo`,
+repository merge by number and tag name. Each repository's answer is kept
+while its default branch's tip, the author's newest commit and the reported
+hours are unchanged, and at most 300 merge commits are read per round. A server keys a merge on (`repo`,
 `number`) and a tag on (`repo`, `name`) and replaces on resend.
 
 **How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
@@ -14,10 +15,31 @@ import (
 )
 
 // History reads what a repository's default branch shows since a time: the
-// pull requests merged into it that hold any of email's commits, and its
-// tags (contract 1.2). A Git that does not implement it sends neither.
+// pull requests merged into it that hold any of email's reported commits,
+// and its tags (contract 1.2). A commit counts as reported when it was made
+// in an hour (unix seconds / 3600) of hours: the hours in which a session in
+// this repository had a turn, the same rule that puts a commit in a bucket.
+// A Git that does not implement it sends neither.
 type History interface {
-	History(ctx context.Context, root, email string, since time.Time) ([]MergeInfo, []TagInfo)
+	History(ctx context.Context, root, email string, since time.Time, hours map[int64]bool) ([]MergeInfo, []TagInfo)
+}
+
+// maxMergeCommits caps the merge commits one repository is read for per
+// round (one rev-list each).
+const maxMergeCommits = 300
+
+// historyCache keeps each repository's last answer while its default
+// branch's tip, the author's newest commit and the reported hours are the
+// same, so an unchanged repository costs three small git calls a round.
+var historyCache = struct {
+	sync.Mutex
+	m map[string]historyEntry
+}{m: map[string]historyEntry{}}
+
+type historyEntry struct {
+	key    string
+	merges []MergeInfo
+	tags   []TagInfo
 }
 
 // MergeInfo is one merged pull request: its number, the commit on the
@@ -40,7 +62,7 @@ var (
 	// GitHub's merge commit, Bitbucket's, and GitLab's (number in the body).
 	mergeGitHub    = regexp.MustCompile(`^Merge pull request #(\d+) from `)
 	mergeBitbucket = regexp.MustCompile(`^Merged in .*\(pull request #(\d+)\)`)
-	mergeGitLab    = regexp.MustCompile(`(?m)^See merge request \S*!(\d+)\s*$`)
+	mergeGitLab    = regexp.MustCompile(`(?m)^See merge request \S*!(\d+)\s*$`) // in the body only
 	// A squash merge's title ends "(#N)" on GitHub.
 	squashTitle = regexp.MustCompile(`\s*\(#(\d+)\)\s*$`)
 )
@@ -73,29 +95,61 @@ func defaultRef(ctx context.Context, root string) string {
 
 // History reads it with the git on PATH. Subjects are read to match a
 // squash merge to the commits it took; none of them leaves this function.
-func (gitRunner) History(ctx context.Context, root, email string, since time.Time) ([]MergeInfo, []TagInfo) {
+func (gitRunner) History(ctx context.Context, root, email string, since time.Time, hours map[int64]bool) ([]MergeInfo, []TagInfo) {
 	ref := defaultRef(ctx, root)
 	if ref == "" {
 		return nil, nil
 	}
+	tip, _ := git(ctx, root, "rev-parse", ref)
+	newest := ""
+	if email != "" {
+		newest, _ = git(ctx, root, "log", "-1", "--all", "--no-merges", "--author="+email, "--format=%H")
+	}
+	var hsum, hmax int64
+	for h := range hours {
+		hsum += h
+		hmax = max(hmax, h)
+	}
+	key := strings.Join([]string{ref, strings.TrimSpace(tip), strings.TrimSpace(newest), email,
+		since.UTC().Format("2006-01-02"), strconv.Itoa(len(hours)), strconv.FormatInt(hsum, 10), strconv.FormatInt(hmax, 10)}, "|")
+	historyCache.Lock()
+	if e, ok := historyCache.m[root]; ok && e.key == key {
+		historyCache.Unlock()
+		return e.merges, e.tags
+	}
+	historyCache.Unlock()
+	merges, tags := readHistory(ctx, root, ref, email, since, hours)
+	historyCache.Lock()
+	historyCache.m[root] = historyEntry{key: key, merges: merges, tags: tags}
+	historyCache.Unlock()
+	return merges, tags
+}
+
+func readHistory(ctx context.Context, root, ref, email string, since time.Time, hours map[int64]bool) ([]MergeInfo, []TagInfo) {
 	sinceArg := "--since=" + since.UTC().Format(time.RFC3339)
 
 	var merges []MergeInfo
 	if email != "" {
 		mine := map[string]bool{}
 		bySubject := map[string][]string{}
-		if out, ok := git(ctx, root, "log", "--all", "--no-merges", "--author="+email, sinceArg, "--format=%H%x00%s"); ok {
+		if out, ok := git(ctx, root, "log", "--all", "--no-merges", "--author="+email, sinceArg, "--format=%H%x00%ct%x00%s"); ok {
 			for _, line := range strings.Split(out, "\n") {
-				sha, subj, ok := strings.Cut(line, "\x00")
-				if !ok || len(sha) < 40 {
+				f := strings.SplitN(line, "\x00", 3)
+				if len(f) != 3 || len(f[0]) < 40 {
 					continue
 				}
+				sec, err := strconv.ParseInt(f[1], 10, 64)
+				if err != nil || !hours[sec/3600] {
+					continue // not a commit any report carried
+				}
+				sha, subj := f[0], f[2]
 				mine[sha] = true
 				bySubject[strings.TrimSpace(subj)] = append(bySubject[strings.TrimSpace(subj)], sha)
 			}
 		}
 		if len(mine) > 0 {
 			out, _ := git(ctx, root, "log", "--first-parent", sinceArg, "--format=%H%x00%P%x00%ct%x00%s%x00%b%x1e", ref)
+			ranges := 0
 			for _, rec := range strings.Split(out, "\x1e") {
 				f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 5)
 				if len(f) < 5 || len(f[0]) < 40 {
@@ -112,11 +166,17 @@ func (gitRunner) History(ctx context.Context, root, email string, since time.Tim
 					}
 				}
 				if len(parents) == 2 {
-					n := firstNumber(subj, body, mergeGitHub, mergeBitbucket, mergeGitLab)
+					n := firstNumber(subj, mergeGitHub, mergeBitbucket)
+					if n == 0 {
+						n = firstNumber(body, mergeGitLab)
+					}
 					if n == 0 {
 						continue
 					}
 					m.Number = n
+					if ranges++; ranges > maxMergeCommits {
+						continue
+					}
 					if rl, ok := git(ctx, root, "rev-list", parents[0]+".."+parents[1]); ok {
 						for _, c := range strings.Fields(rl) {
 							add(c)
@@ -170,13 +230,11 @@ func (gitRunner) History(ctx context.Context, root, email string, since time.Tim
 	return merges, tags
 }
 
-func firstNumber(subj, body string, res ...*regexp.Regexp) int {
+func firstNumber(s string, res ...*regexp.Regexp) int {
 	for _, re := range res {
-		for _, s := range []string{subj, body} {
-			if m := re.FindStringSubmatch(s); m != nil {
-				n, _ := strconv.Atoi(m[1])
-				return n
-			}
+		if m := re.FindStringSubmatch(s); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			return n
 		}
 	}
 	return 0
@@ -185,7 +243,7 @@ func firstNumber(subj, body string, res ...*regexp.Regexp) int {
 // history adds the merges and tags of the repositories in this batch to it,
 // newest first within the contract's caps. Two checkouts of one repository
 // (worktrees) are read once each and merged by number and by tag name.
-func (s State) history(ctx context.Context, h History, roots map[string]string, emails map[string]string, since time.Time, b *Batch) {
+func (s State) history(ctx context.Context, h History, roots map[string]string, emails map[string]string, hours map[string]map[int64]bool, since time.Time, b *Batch) {
 	type mk struct {
 		repo string
 		n    int
@@ -199,7 +257,7 @@ func (s State) history(ctx context.Context, h History, roots map[string]string, 
 	sort.Strings(rs)
 	for _, root := range rs {
 		repo := roots[root]
-		ms, ts := h.History(ctx, root, emails[root], since)
+		ms, ts := h.History(ctx, root, emails[root], since, hours[root])
 		for _, m := range ms {
 			k := mk{repo, m.Number}
 			if have, ok := merges[k]; ok {

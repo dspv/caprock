@@ -62,7 +62,13 @@ func TestRealGitHistoryLinksMergesAndTags(t *testing.T) {
 	run("me@ex.com", "tag", "-a", "v1.0.0", "-m", "release")
 	tagged := sha()
 
-	ms, ts := RealGit().(History).History(context.Background(), dir, "me@ex.com", now.Add(-time.Hour))
+	// Every hour of the test counts as reported.
+	hours := map[int64]bool{}
+	for h := now.Add(-time.Hour).Unix() / 3600; h <= now.Add(2*time.Hour).Unix()/3600; h++ {
+		hours[h] = true
+	}
+	all := RealGit().(History)
+	ms, ts := all.History(context.Background(), dir, "me@ex.com", now.Add(-time.Hour), hours)
 	got := map[int][]string{}
 	for _, m := range ms {
 		got[m.Number] = m.Commits
@@ -75,8 +81,19 @@ func TestRealGitHistoryLinksMergesAndTags(t *testing.T) {
 	}
 
 	// Without the email nothing can be linked; tags still come.
-	if ms, ts := RealGit().(History).History(context.Background(), dir, "", now.Add(-time.Hour)); len(ms) != 0 || len(ts) != 1 {
+	if ms, ts := all.History(context.Background(), dir, "", now.Add(-time.Hour), hours); len(ms) != 0 || len(ts) != 1 {
 		t.Fatalf("no email: %d merges, %d tags", len(ms), len(ts))
+	}
+
+	// A commit made in an hour no report covers is not sent, and a pull
+	// request holding only such commits is not sent at all.
+	none := map[int64]bool{}
+	if ms, ts := all.History(context.Background(), dir, "me@ex.com", now.Add(-time.Hour), none); len(ms) != 0 || len(ts) != 1 {
+		t.Fatalf("no reported hours: %d merges, %d tags", len(ms), len(ts))
+	}
+	// The same question again is answered from the cache, unchanged.
+	if ms, _ := all.History(context.Background(), dir, "me@ex.com", now.Add(-time.Hour), hours); len(ms) != 2 {
+		t.Fatalf("cached: %d merges", len(ms))
 	}
 }
 
@@ -94,7 +111,7 @@ func sorted(xs ...string) []string {
 
 type fakeHistory struct{}
 
-func (fakeHistory) History(_ context.Context, root, _ string, _ time.Time) ([]MergeInfo, []TagInfo) {
+func (fakeHistory) History(_ context.Context, root, _ string, _ time.Time, _ map[int64]bool) ([]MergeInfo, []TagInfo) {
 	at := time.Unix(1_765_000_000, 0)
 	return []MergeInfo{{Number: 3, SHA: root + "m", At: at, Commits: []string{root + "c"}}},
 		[]TagInfo{{Name: "v2.0.0", SHA: root + "t", At: at}}
@@ -105,7 +122,7 @@ func (fakeHistory) History(_ context.Context, root, _ string, _ time.Time) ([]Me
 func TestHistoryMergesCheckoutsHidesTagsAndPages(t *testing.T) {
 	var b Batch
 	s := State{MachineID: "m1", HideBranch: true}
-	s.history(context.Background(), fakeHistory{}, map[string]string{"/a": "https://x/r", "/b": "https://x/r"}, map[string]string{}, time.Time{}, &b)
+	s.history(context.Background(), fakeHistory{}, map[string]string{"/a": "https://x/r", "/b": "https://x/r"}, map[string]string{}, nil, time.Time{}, &b)
 	if len(b.Merges) != 1 || strings.Join(b.Merges[0].Commits, ",") != "/ac,/bc" {
 		t.Fatalf("merges = %+v", b.Merges)
 	}
