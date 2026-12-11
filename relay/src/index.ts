@@ -12,11 +12,15 @@
  *
  * What it keeps: nothing. No storage is written; the only state is the open
  * sockets, held by the object for that machine, so two machines never share
- * an object, a socket list or a byte.
+ * an object, a socket list or a byte. What it logs (Workers Logs, see
+ * wrangler.toml): a machine's object that did not answer in time or failed,
+ * with the reason and how long it took — no host id, nothing carried.
  *
  * WebSocket Hibernation: an idle machine costs no duration, and "ping" is
  * answered "pong" by the runtime without waking the object.
  */
+
+import { forward } from './forward'
 
 export interface Env {
   MACHINE: DurableObjectNamespace
@@ -58,7 +62,7 @@ function b64urlDecode(s: string): Uint8Array | null {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
     if (url.pathname === '/healthz') return new Response('ok\n')
     const m = url.pathname.match(/^\/v1\/(host|c)\/([A-Za-z0-9_-]{43})$/)
@@ -70,7 +74,9 @@ export default {
     // One object per machine id: every phone and the machine itself meet in
     // the same place, and no other machine's traffic is ever there.
     const stub = env.MACHINE.get(env.MACHINE.idFromName(m[2]!))
-    return stub.fetch(req)
+    // Bounded: an object that does not answer is a prompt 503, not a socket
+    // held for a minute and more (2026-12-11; src/forward.ts).
+    return forward(stub.fetch(req), { role: m[1] === 'host' ? 'host' : 'phone', waitUntil: (p) => ctx.waitUntil(p) })
   },
 }
 
