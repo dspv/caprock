@@ -12,6 +12,20 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.227.1] - 2026-12-12
+
+### Fixed
+
+- **ui:** the subagents header in the Inspector's *Now* shows what the working
+  subagents cost beside how long they have run, not every subagent's cost over
+  the whole session — *$853.75 · 22m* read as what the one running subagent
+  cost. With none working it shows the session's figure as *$853.75 this
+  session*; the hover still names it.
+- **phone:** the chat keeps following the newest reply when the keyboard goes
+  down while that reply is still growing (a picture loading, a code block
+  measured). The chat getting taller was taken for you scrolling up, and the
+  view stopped following, a few hundred pixels short of the bottom.
+
 ## [0.227.0] - 2026-12-11
 
 ### Added
