@@ -2,12 +2,12 @@
  * Which Plan limits rows the inspector shows (owner, 2026-12-01, translated:
  * "agreed on every point"): a row per subscription used in seven days, the
  * session in front's first, the rest in a fixed order; what is left of the
- * tighter window; a reset that passed reads "reopened", never 0% or 100%.
+ * tighter window; a reset that passed since its reading reads "Full".
  */
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, fullSince, fullTitle, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -110,7 +110,7 @@ describe('what a row says', () => {
     expect(leftTone(14)).toBe('danger')
   })
 
-  it('says a window whose reset passed has reopened, never 0% or 100%', () => {
+  it('marks a window whose reset passed as reopened, with no figure of its own', () => {
     const past = sub('claude', 'default', 2, [win('five_hour', 100, -600), win('seven_day', 80)])
     const [r] = planRows([past], { agent: 'claude' }, NOW)
     expect(r!.five).toMatchObject({ reopened: true })
@@ -136,7 +136,7 @@ describe('what a row says', () => {
       '7 days: 38 sessions',
     ].join('\n'))
     const one = planRows([sub('claude', 'default', 1, [win('five_hour', 100, -600)])], { agent: 'claude' }, NOW)[0]!
-    expect(rowTitle(one, ms)).toMatch(/^5-hour reopened \S.*\nweekly not reported\n7 days: 1 session$/)
+    expect(rowTitle(one, ms)).toBe(`5-hour full since ${resetClock((NOW - 600) * 1000, ms)}, refreshes with the next session on it\nweekly not reported\n7 days: 1 session`)
     expect(usedWords(own!.tight!)).toBe('38% used')
   })
 
@@ -285,10 +285,16 @@ describe('the segments and a window with no figure', () => {
     expect(segmentFills(120)).toEqual(segmentFills(100))
   })
 
-  it('says no reading yet, or reopened with its clock', () => {
-    expect(noReading(undefined, NOW * 1000)).toBe('no reading yet')
+  it('says no reading yet for a window never read, Full since its reset for one that reset since', () => {
+    expect(noReading(undefined)).toBe('no reading yet')
+    expect(fullSince(undefined, NOW * 1000)).toBe('')
     const gone: RowWindow = { window: 'five_hour', resetsAt: NOW - 60, reopened: true }
-    expect(noReading(gone, NOW * 1000)).toBe(`reopened ${resetClock((NOW - 60) * 1000, NOW * 1000)}`)
+    const at = resetClock((NOW - 60) * 1000, NOW * 1000)
+    expect(noReading(gone)).toBe('Full')
+    expect(fullSince(gone, NOW * 1000)).toBe(`since ${at}`)
+    expect(fullTitle(gone, NOW * 1000)).toBe(`Reset ${at} since its last reading, so it is full. The figure refreshes with the next session on it`)
+    // A current window is not full, whatever is left.
+    expect(fullSince({ window: 'five_hour', resetsAt: NOW + 60, reopened: false, left: 100 }, NOW * 1000)).toBe('')
   })
 })
 

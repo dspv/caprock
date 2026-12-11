@@ -25,8 +25,11 @@
  * - **Folded**: the name and plan button with *53% left · Fri 02:00* at the
  *   right, and one thin bar.
  *
- * A window with no figure says *no reading yet* over a dashed line, never an
- * empty bar — except an Ultra sign-in's 5-hour window, a limit that plan
+ * A window whose reset passed since its last reading is full again: *Full*
+ * over a full calm bar, *since 04:24* beside or under it, and a tooltip that
+ * the figure refreshes with the next session on it (owner, 2026-12-11: a tile's
+ * "—" over a dashed line read as data gone). A window never read says *no
+ * reading yet* over a dashed line, never an empty bar — except an Ultra sign-in's 5-hour window, a limit that plan
  * does not have: while none is reported there is no 5-hour line at all, open
  * or folded, nor in the words (`fiveHidden`, lib/planRows withoutFiveHour;
  * owner, 2026-12-02). Nothing grows on hover or focus. The heading folds the block per
@@ -36,7 +39,7 @@ import type { ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
+  WINDOW_NAME, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -47,16 +50,28 @@ const INK: Record<LeftTone, string> = { calm: 'text-fg', warn: 'text-warn', dang
 const FILL: Record<LeftTone, string> = { calm: 'accent', warn: 'warn', danger: 'danger' }
 const SEG: Record<LeftTone, string> = { calm: 'bg-accent', warn: 'bg-warn', danger: 'bg-danger' }
 
-/** A thin bar of what is left; a dashed line when there is no figure. */
+/** A thin bar of what is left; full, calm, for a window reset since its reading; a dashed line when there is no figure. */
 function ThinBar({ w, nowSec }: { w: RowWindow | undefined; nowSec: number }) {
-  if (!w || w.left === undefined) {
+  const full = !!w?.reopened
+  if (!w || (!full && w.left === undefined)) {
     return <span aria-hidden data-plan-dashed className="block h-[5px] border-b border-dashed border-fg-faint/70" />
   }
   return (
-    <span aria-hidden data-plan-bar className="relative block h-[5px]" title={usedWords(w)}>
+    <span aria-hidden data-plan-bar data-plan-full={full || undefined} className="relative block h-[5px]" title={full ? undefined : usedWords(w)}>
       <span className="cockpit-track block h-full overflow-hidden rounded-full">
-        <span className="cockpit-fill block h-full rounded-full" data-tone={FILL[windowTone(w, nowSec)]} style={{ width: `${Math.max(2, w.left)}%` }} />
+        <span className="cockpit-fill block h-full rounded-full" data-tone={full ? FILL.calm : FILL[windowTone(w, nowSec)]} style={{ width: `${full ? 100 : Math.max(2, w.left!)}%` }} />
       </span>
+    </span>
+  )
+}
+
+/** *Full · since 04:24*: a window whose reset passed since its last reading (lib/planRows noReading). */
+function Full({ w, now, hideAt }: { w: RowWindow; now: number; hideAt: string }) {
+  const since = fullSince(w, now)
+  return (
+    <span data-plan-full title={fullTitle(w, now)} className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+      <span data-plan-left className={`shrink-0 font-medium ${INK.calm}`}>{noReading(w)}</span>
+      {since && <span data-plan-full-since className={`num min-w-0 truncate text-fg-faint ${hideAt}`}>· {since}</span>}
     </span>
   )
 }
@@ -96,7 +111,9 @@ function WindowLine({ kind, w, now }: { kind: RowWindow['window']; w: RowWindow 
               {at && <span data-plan-window-reset className="num min-w-0 truncate text-fg-faint @max-[300px]:hidden">· {at}</span>}
             </span>
           )
-          : <span data-plan-no-reading className="truncate text-fg-faint">{noReading(w, now)}</span>}
+          : w?.reopened
+            ? <Full w={w} now={now} hideAt="@max-[300px]:hidden" />
+            : <span data-plan-no-reading className="truncate text-fg-faint">{noReading(w)}</span>}
       </div>
       <ThinBar w={w} nowSec={nowSec} />
     </div>
@@ -141,7 +158,9 @@ function OwnFolded({ r, now }: { r: PlanRow; now: number }) {
             {at && <span data-plan-reset className="num text-[11px] text-fg-faint @max-[270px]:hidden">· {at}</span>}
           </>
         )
-        : <span data-plan-left data-plan-no-reading className="text-[11px] text-fg-faint">{noReading(r.reopenedWin, now)}</span>}
+        : r.reopenedWin
+          ? <Full w={r.reopenedWin} now={now} hideAt="@max-[270px]:hidden" />
+          : <span data-plan-left data-plan-no-reading className="text-[11px] text-fg-faint">{noReading(undefined)}</span>}
     </span>
   )
 }
@@ -183,6 +202,7 @@ function OwnOpen({ r, now }: { r: PlanRow; now: number }) {
 function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?: SubColor; onContinue?: () => void; busy?: boolean }) {
   const nowSec = now / 1000
   const w = r.tight
+  const full = w ? undefined : r.reopenedWin
   const details = rowTitle(r, now)
   const p = pace(w, nowSec)
   const line = paceLine(w, nowSec)
@@ -193,11 +213,14 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
         <span className="min-w-0 flex-1 truncate text-left">{r.name}</span>
         {w
           ? <span title={usedWords(w)} className="shrink-0 whitespace-nowrap"><span data-plan-left className={`num font-medium ${INK[windowTone(w, nowSec)]}`}>{w.left}%</span> <span data-plan-left-words className="text-fg-faint">{leftWords(w)}</span></span>
-          : <span data-plan-left className="shrink-0 text-fg-faint">—</span>}
+          : full
+            ? <span data-plan-full title={fullTitle(full, now)} className="shrink-0 whitespace-nowrap"><span data-plan-left className={`font-medium ${INK.calm}`}>{noReading(full)}</span></span>
+            : <span data-plan-left className="shrink-0 text-fg-faint">—</span>}
       </span>
-      <ThinBar w={w} nowSec={nowSec} />
+      <ThinBar w={w ?? full} nowSec={nowSec} />
+      {full && fullSince(full, now) && <span data-plan-full-since title={fullTitle(full, now)} className="num min-w-0 truncate text-left text-fg-faint">{fullSince(full, now)}</span>}
       {/* The same question the big block answers: does it last until the reset (owner, 2026-12-03). */}
-      {line && <span data-plan-tile-pace={usedUp(w) ? 'used-up' : p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-left ${usedUp(w) || p === 'behind' ? INK[windowTone(w!, nowSec)] : 'text-fg-faint'}`}>{line}</span>}
+      {line &&<span data-plan-tile-pace={usedUp(w) ? 'used-up' : p} title={paceTitle(w, nowSec)} className={`min-w-0 truncate text-left ${usedUp(w) || p === 'behind' ? INK[windowTone(w!, nowSec)] : 'text-fg-faint'}`}>{line}</span>}
     </>
   )
   const look = 'grid w-full min-w-0 gap-1 rounded-[6px] border border-[var(--app-hairline)] px-2 py-1.5 text-[11.5px] leading-[15px]'
@@ -282,7 +305,7 @@ export function PlanLimitRows({ rows, now, open = true, onToggle, offers, onCont
             <NameLine r={own} sub={colorOf(own)} plan={own.current ? plan : undefined}>
               {!open && <OwnFolded r={own} now={now} />}
             </NameLine>
-            {open ? <OwnOpen r={own} now={now} /> : <ThinBar w={own.tight} nowSec={now / 1000} />}
+            {open ? <OwnOpen r={own} now={now} /> : <ThinBar w={own.tight ?? own.reopenedWin} nowSec={now / 1000} />}
           </li>
         </ul>
       )}

@@ -330,7 +330,7 @@ export function subscriptionsText(all: readonly Subscription[], now: number): st
       for (const w of s.windows) {
         const at = resetClock(w.resets_at * 1000, now)
         rows.push(reopened(w, now / 1000)
-          ? [who, windowLabel(w.window), 'reopened', at]
+          ? [who, windowLabel(w.window), 'full', `since ${at}`]
           : [who, windowLabel(w.window), `${leftPct(w)}%`, `${at} (in ${countdown(w.resets_at * 1000 - now)})`])
       }
     }

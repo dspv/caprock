@@ -13,9 +13,10 @@
  * works; nothing here picks, rotates or switches anything.
  *
  * Only what `GET /v1/subscriptions` and `GET /v1/settings` serve. A window
- * whose reset has passed since its last reading has reopened and says so
- * ("reopened 11:40", a dashed bar) — never 0% or 100% left, because what is
- * used now is not known until a session on it reports again.
+ * whose reset has passed since its last reading is full again: "Full" over a
+ * full bar, "since 11:40" under it, its tooltip saying the figure refreshes
+ * with the next session on it (owner, 2026-12-11: a dashed "reopened" read as
+ * data gone).
  */
 import type { ReactNode } from 'react'
 import { isPairedDevice, type RateLimits, type Settings, type Subscription, type SubscriptionWindow } from '@/lib/api'
@@ -95,13 +96,15 @@ function WindowCell({ name, w, now, forecast }: { name: string; w: SubscriptionW
     const at = resetClock(resetMs, now)
     return (
       <span className="grid min-w-0 gap-1" data-window={name} data-reopened
-        title={`Its reset at ${at} has passed since this sign-in last reported: the window has reopened, and how much is used now is not known until a session on it reports again`}>
+        title={`Reset ${at} since this sign-in last reported, so it is full. The figure refreshes with the next session on it`}>
         <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-[12px]">
           <span className="whitespace-nowrap text-fg-muted">{name}</span>
-          <span className="num whitespace-nowrap text-fg-faint">reopened {at}</span>
+          <span className="whitespace-nowrap font-medium text-fg">Full</span>
         </span>
-        <span aria-hidden className="block h-[5px] w-full rounded-full border border-dashed border-fg-faint/70" />
-        <span className="truncate text-[11px] text-fg-faint">no reading since</span>
+        <span aria-hidden className="relative block h-[5px] w-full overflow-hidden rounded-full bg-panel-2">
+          <span className="absolute inset-0 rounded-full" style={{ background: tone(100) }} />
+        </span>
+        <span className="truncate text-[11px] text-fg-faint">since <span className="num">{at}</span></span>
       </span>
     )
   }
