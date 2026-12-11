@@ -20,7 +20,10 @@
  *   correction and the event — is the content's doing, not the reader's: the
  *   view stays following and catches up. Before this, an eased keyboard left
  *   the phone's chat 100 px short of the bottom, no longer following, and the
- *   long reply after it was never shown (2026-11-29).
+ *   long reply after it was never shown (2026-11-29). The box growing back (the
+ *   keyboard going down) pulls scrollTop up with it, and a row that grows
+ *   before that scroll event arrives looked like the reader scrolling up; so
+ *   the test is whether the visible area's bottom moved up (2026-12-12).
  *
  * The correction runs from a MutationObserver, which fires after the DOM
  * changes and before the frame is painted, so a shift is never drawn, and
@@ -84,9 +87,16 @@ export function findAnchor(el: HTMLElement): Anchor | undefined {
  * Whether a scroll of `dy` px (scrollTop now less scrollTop before) went away
  * from the edge: up from the bottom, down from the top. Sub-pixel noise does
  * not count.
+ *
+ * At the bottom it is the visible area's bottom that has to move up, not
+ * scrollTop alone: `dh` is how much taller the box got meanwhile. A box that
+ * grows at the bottom of its content (a keyboard going down, eased) has the
+ * browser pull scrollTop up by as much, and the scroll event for that can
+ * arrive after a row has grown below — off the bottom, scrollTop up, yet the
+ * reader did nothing (2026-12-12).
  */
-export function movedAway(dy: number, edge: LiveEdge): boolean {
-  return edge === 'bottom' ? dy < -0.5 : dy > 0.5
+export function movedAway(dy: number, edge: LiveEdge, dh = 0): boolean {
+  return edge === 'bottom' ? dy < -0.5 && dy + dh < -0.5 : dy > 0.5
 }
 
 /** Scroll so the edge is in view. */
@@ -107,9 +117,12 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
 
   /** Where the view was when last remembered: a scroll that left the edge moved from here. */
   const lastTop = useRef(0)
+  /** The box's height then: a box that grew pulls scrollTop up without the reader. */
+  const lastHeight = useRef(0)
   const remember = useCallback((el: HTMLElement) => {
     anchor.current = findAnchor(el)
     lastTop.current = el.scrollTop
+    lastHeight.current = el.clientHeight
   }, [])
 
   useEffect(() => {
@@ -125,7 +138,7 @@ export function useStickToBottom({ edge = 'bottom', total }: StickOptions): Stic
 
     const onScroll = () => {
       const at = edgeDistance(node, edge) <= FOLLOW_SLACK_PX
-      if (following.current && !at && !movedAway(node.scrollTop - lastTop.current, edge)) {
+      if (following.current && !at && !movedAway(node.scrollTop - lastTop.current, edge, node.clientHeight - lastHeight.current)) {
         // Off the edge, but not by scrolling: the content or the box changed
         // under a view that follows. Catch up instead of letting go.
         scrollToEdge(node, edge)
