@@ -425,7 +425,7 @@ function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
       }
       // A page goes last; anything else goes last before the pages — or,
       // reopened, back where it was, still before the pages; or, asked for by
-      // the user (⌘T, New agent), right after the tab in front, unless that
+      // the user (⌘T, New shell), right after the tab in front, unless that
       // is a page.
       const pages = a.target.kind === 'page' ? -1 : ws.tabs.findIndex(isPageTab)
       const end = pages < 0 ? ws.tabs.length : pages
