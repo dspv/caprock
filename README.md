@@ -1070,7 +1070,7 @@ restart it only when it *crashes*, never when you shut it down on purpose.
 - 🐛 **Hit a bug?** [Open an issue](https://github.com/dspv/caprock/issues).
 - 🤖 **Contribute with your AI** — [one prompt for your agent](docs/contributing-with-ai.md); the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-*Running agents across a team? [Caprock for Teams](https://caprock.dev/teams/) puts every laptop on one screen, in your own VPC.*
+*Running agents across a team? [Caprock for Teams](https://caprock.dev/teams/?ref=gh-footer#trial) puts every laptop on one screen, in your own VPC.*
 
 ## More
 
