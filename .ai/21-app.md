@@ -2590,7 +2590,11 @@ Now — obeys one rule: **the content never moves under someone reading it.**
   the phone chat's height easing with the iOS keyboard left it about 100 px
   short of the bottom, no longer following, and a long reply after that never
   scrolled into view; `ui/e2e/phone-chat-follows.spec.ts` is the check, at
-  390 px in Chromium and WebKit.
+  390 px in Chromium and WebKit. "Moved up" means the bottom of the visible
+  area moved up, not scrollTop alone: a box growing taller (the keyboard going
+  down) has the browser pull scrollTop up by as much, and a reply that grew
+  before that scroll event arrived made it look like the reader scrolling
+  away, so the view stopped following about 350 px short (2026-12-12).
 - **Streaming is cheap.** Token streams are batched to one update per animation
   frame and appended to one node; finished messages are frozen; off-screen
   messages use `content-visibility: auto`. No layout work in a gesture

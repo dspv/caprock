@@ -211,6 +211,24 @@ describe('useStickToBottom — the content changing under a view that follows', 
     expect(stick.newCount).toBe(0)
   })
 
+  // The keyboard going down, 2026-12-12: the box eases taller, so the browser
+  // pulls scrollTop up to keep it in range, and the last reply grows by layout
+  // before that scroll event arrives. Off the bottom with scrollTop up, yet the
+  // visible area's bottom never moved: it is not the reader, and it follows.
+  it('a scroll event from a box that got taller, with a row grown since, does not let go', async () => {
+    let stick!: ReturnType<typeof useStickToBottom>
+    const view = render(<List ids={range(0, 50)} total={50} edge="bottom" onStick={(s) => { stick = s }} />)
+    const el = view.getByTestId('box')
+    expect(el.scrollTop).toBe(50 * ROW - VIEW)
+    box.view = VIEW + 40
+    el.scrollTop = 50 * ROW - VIEW // the browser clamps it to the taller box
+    expect(el.scrollTop).toBe(50 * ROW - VIEW - 40)
+    box.grown = 200
+    await act(async () => { el.dispatchEvent(new Event('scroll')) })
+    expect(stick.following()).toBe(true)
+    expect(el.scrollTop).toBe(50 * ROW + 200 - box.view)
+  })
+
   it('the reader scrolling up still lets go, and the pill counts', async () => {
     let stick!: ReturnType<typeof useStickToBottom>
     let ids = range(0, 50)

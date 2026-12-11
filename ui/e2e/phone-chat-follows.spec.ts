@@ -102,7 +102,10 @@ test('the phone chat follows a long reply, a shorter chat and a reply that grows
 
     // The last reply grows by layout alone (a picture loading, a font, a
     // code block re-measured): no node changes, and the view follows in the
-    // same frames, not at whatever changes next.
+    // same frames, not at whatever changes next. The poll above often passes
+    // while the box is still easing taller, so this growth can land between
+    // the browser pulling scrollTop up and that scroll event: still followed
+    // (lib/useStickToBottom movedAway, 2026-12-12).
     const after = await page.locator('[data-phone-reply]').last().evaluate((el) => new Promise<number>((done) => {
       (el as HTMLElement).style.paddingBottom = '400px'
       const log = el.closest('[role=log]')!
