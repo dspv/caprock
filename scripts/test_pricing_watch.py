@@ -472,6 +472,11 @@ class CursorTest(unittest.TestCase):
         self.assertEqual(self.m["cursor-muse-spark-1.3"].prices,
                          {"input": 1.25, "output": 4.25, "cache_read": 0.15,
                           "cache_write_5m": None, "cache_write_1h": None})
+        # Issue #1369: Muse Ember 1.1 is "Free" until 2026-12-15, so no cell
+        # holds a figure to compare; it is still read, and under cursor-.
+        self.assertEqual(self.m["cursor-muse-ember-1.1"].prices,
+                         {"input": None, "output": None, "cache_read": None,
+                          "cache_write_5m": None, "cache_write_1h": None})
         self.assertIn("claude-opus-5.5", self.m)
         self.assertIn("gpt-5.6-sol", self.m)
         self.assertNotIn("grok-4.7", self.m)
@@ -485,6 +490,22 @@ class CursorTest(unittest.TestCase):
         self.assertEqual(f["gone"], [])
         self.assertEqual(f["changed"], [])
         self.assertEqual(f["missing"], [])
+
+    def test_live_table_prices_muse_ember_after_the_promotion(self):
+        # Issue #1369: the page says Muse Ember 1.1 is free through 4:00 PM PST
+        # on 2026-12-15 (00:00 UTC on 2026-12-16), then $0.07 input, $0.002
+        # cache read, $0.35 output. When it lists those figures, the row in
+        # force from 2026-12-16 says the same; on 2026-12-15 the free row is
+        # still the price, so they read as a change against it.
+        table = json.loads((pw.ROOT / "pricing" / "pricing.json").read_text(encoding="utf-8"))
+        prices = {"input": 0.07, "output": 0.35, "cache_read": 0.002,
+                  "cache_write_5m": None, "cache_write_1h": None}
+        ember = pw.PageModel("cursor-muse-ember-1.1", "Muse Ember 1.1", prices)
+        f = pw.compare(table, [(source("cursor"), [ember], "fixture", None)], "2026-12-16", cursor_local=[])
+        self.assertEqual(f["missing"], [])
+        self.assertEqual(f["changed"], [])
+        f = pw.compare(table, [(source("cursor"), [ember], "fixture", None)], "2026-12-15", cursor_local=[])
+        self.assertEqual(f["changed"][0]["diff"]["input"], {"table": 0.0, "page": 0.07})
 
     def test_family_id_map_matches_go(self):
         src = (pw.ROOT / "internal" / "api" / "cursor.go").read_text(encoding="utf-8")

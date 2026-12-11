@@ -222,6 +222,10 @@ func TestDatedChangesInTheTable(t *testing.T) {
 		// GPT-5.6 Sol's promotion ended on 2026-11-30 (2026-12-08.1, OQ-28).
 		{"gpt-5.6-sol", day(2026, 11, 30), 4, 20},
 		{"gpt-5.6-sol", day(2026, 12, 1), 5, 30},
+		// Muse Ember 1.1 at Cursor's price: free through 4:00 PM PST on
+		// 2026-12-15, which is the end of that day in UTC (2026-12-11.1).
+		{"cursor-muse-ember-1.1", day(2026, 12, 15), 0, 0},
+		{"cursor-muse-ember-1.1", day(2026, 12, 16), 0.07, 0.35},
 	} {
 		row, ok := tb.LookupAt(tc.model, tc.at)
 		if !ok || row.Input != tc.input || row.Output != tc.output {

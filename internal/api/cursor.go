@@ -76,6 +76,7 @@ var cursorFamilyIDs = map[string]string{
 	"muse-wonder":     "cursor-muse-wonder",
 	"muse-wonder-1.0": "cursor-muse-wonder",
 	"muse-spark-1.3":  "cursor-muse-spark-1.3",
+	"muse-ember-1.1":  "cursor-muse-ember-1.1",
 	"gemini-3.1-pro":  "gemini-3.1-pro-preview",
 	"sonnet-4":        "claude-sonnet-4",
 }

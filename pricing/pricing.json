@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "2026-12-08.1",
+  "version": "2026-12-11.1",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "fetched_at": "2026-12-08",
+  "fetched_at": "2026-12-11",
   "currency": "USD",
   "unit": "per_million_tokens",
   "notes": [
+    "2026-12-11.1 acts on the pricing-watch issue (#1369) of 2026-12-10. cursor-muse-ember-1.1 read from https://cursor.com/docs/models on 2026-12-11 (the address now redirects to https://docs.grok.com/build/agents-window/models-and-pricing, the same table): Muse Ember 1.1 (Meta, Cursor's model id muse-ember-1.1 on its model page https://cursor.com/docs/models/muse-ember-1-1, same date) lists input \"Free\", cache write \"-\", cache read \"Free\", output \"Free\", with the footnote \"Free promotional pricing through December 15, 2026 at 4:00 PM PST. After December 15, 2026: $0.07 input, $0.002 cache read, $0.35 output per 1M tokens\". 4:00 PM PST on December 15 is 2026-12-16 00:00 UTC, so the first row is $0 with `until` 2026-12-15 (UTC, inclusive) and the second, from 2026-12-16, is $0.07 input, $0.002 cache read, $0.35 output; the page lists no cache-write charge for it, so both write columns are 0 in both rows. Like Muse Wonder and Muse Spark 1.3 it is Cursor's figure at the model's API list price, not read from Meta, so it sits under cursor-, and internal/api cursorFamilyIDs maps muse-ember-1.1 to it. Context window 0: the model page says \"300k\", max \"1M\", without saying whether k is 1,000 or 1,024 (as OQ-27), and \"Up to 1M tokens in Max Mode at the same per-token rates\" is Max Mode's limit. Muse Ember 1.0 is not on the page and gets no row. No correction: the id matched no row, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); a Cursor chat is never priced from the table (ADR-095).",
     "2026-12-08.1 acts on the pricing-watch issue (#957) of 2026-12-07. gpt-5.6-sol: https://developers.openai.com/api/docs/pricing.md, read 2026-12-08, standard tier, lists $5.00 input, $0.50 cached input, $6.25 30-minute cache write ($12.50 12-hour), $30.00 output per 1M, and over 272K input tokens $10.00/$1.00/$12.50 ($25.00 12-hour)/$45.00; the model page https://developers.openai.com/api/docs/models/gpt-5.6-sol.md (same date) gives the same $5/$0.5/$6.25/$30 and \"Prompts with >272K input tokens are priced at 2x input and 1.5x output for the full request\". The page's footnote of 2026-11-17, \"GPT-5.6 Sol's promotional pricing is available until November 30, 2026\", is gone, and the API changelog (https://developers.openai.com/api/docs/changelog.md, same date) has no later entry for the price; its entry of Aug 21 introduced the $4/$20 promotion. So the $4/$20 row (with its $8/$0.80/$10/$30 tier) now ends with `until` 2026-11-30, the last day the page named, and the new price is the row from 2026-12-01, as OQ-28 in .ai/12-risks.md set out; OQ-28 is closed. cache_write_1h carries the 30-minute rate as on the other gpt-5.6 and gpt-6 rows. Turns up to 2026-11-30 keep the promotional price. Turns from 2026-12-01 that this table priced at $4/$20 were priced at a rate that no longer applied, so they are a correction from 2026-12-01 (the existing all-turns gpt-5.6-sol correction for the long-context tier reprices them the same way, at the row in force at each turn's own time). minimax-m4 read from https://platform.minimax.io/docs/guides/pricing-paygo.md on 2026-12-08: $0.80 input, $0.05 cache read, $3.10 output per 1M, one price with no prompt-size tier; no cache write and no context window are stated, so the write columns equal input as on the other MiniMax rows and context_window is 0. The same page now lists MiniMax-M3 under \"Legacy Models\", at the figures the minimax-m3 row has. cursor-muse-spark-1.3 read from https://cursor.com/docs/models on 2026-12-08: Muse Spark 1.3 (Meta, Cursor's model id muse-spark-1.3) $1.25 input, $0.15 cache read, $4.25 output per 1M, cache write \"-\" (\"Cached input is billed at $0.15 per million tokens with no separate cache-write charge\"), so both write columns are 0; it is listed under \"Older models\" (\"no longer appear in the model list ... A model you can still pick bills at these rates\"). Like Muse Wonder it is Cursor's figure at the model's API list price, named as such and not read from Meta, so it sits under cursor-, and internal/api cursorFamilyIDs maps muse-spark-1.3 to it. Context window not stated (\"Up to 1M tokens in Max Mode\" is Max Mode's limit, not the model's window), so 0. Neither new row has a correction: their ids matched no row, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); a Cursor chat is never priced from the table (ADR-095).",
     "2026-12-04.1 changes no price and adds no row: it changes how an id is matched, for Claude Code on OpenRouter (ADR-124). Claude Code on OpenRouter records Claude in OpenRouter's spelling, the vendor ahead and the version dotted (anthropic/claude-haiku-5.5 for a session started on claude-haiku-5-5; measured 2026-12-04 with Claude Code 2.1.336), and OpenRouter's model list (https://openrouter.ai/api/v1/models, read 2026-12-04) spells every Claude id that way. Under Anthropic's vendor prefix a dot between two digits of a claude- id now reads as Anthropic's hyphen (internal/cost claudeDots), so those turns are priced by the Claude rows; the same list gives every Claude id the input and output price its row here has (cache prices were not compared). OpenRouter's :batch variant is no longer matched by the model it names: the same list prices it at half (anthropic/claude-haiku-5.5:batch $0.05/$0.25 against $0.10/$0.50), so it is left unpriced rather than doubled. A model through OpenRouter that has no row (deepseek/deepseek-v4.1-flash, for one) stays unpriced: OpenRouter's own figure for a turn is not in the transcript Claude Code writes. No correction: the dotted ids matched no row before, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); no :batch turn has been seen.",
     "2026-11-29.2 adds gemini-4-neon, read from https://aistudio.google.com/docs/pricing (as the other Gemini 4 rows were) and its model page https://aistudio.google.com/docs/models/gemini-4-neon.md on 2026-11-28, Standard paid tier: $3.00 input, $0.15 cache read, $15.00 output per 1M (output includes thinking tokens), implicit caching only, so cache writes are 0 as on the other Gemini rows; one price at every prompt length and no dated change; 1,048,576-token context window. No correction: the id matched no row, so its turns were unpriced, not mispriced. The same pricing-watch issue (#957) listed four more ids that get no row. gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare, gpt-6-astra-healthcare and gpt-6.1-sol-healthcare are OpenAI's \"Healthcare model configurations\" (https://developers.openai.com/api/docs/pricing, read 2026-11-28, at the same figures as the base models with the footnote \"promotional pricing is available at least through December 31, 2026\"); Codex's catalog (https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json, same date) does not list them, so, like gpt-6.2-astra-law, they are on the watch's ignore list. genie-4 is Google's \"real-time interactive world generation model\" that streams video through the Interactions API ($1.50 input, $9.00 text output, $17.50 video with audio, same page and date); no agent Caprock watches runs it, so it is ignored with the other video and image models.",
@@ -1272,6 +1273,27 @@
       "cache_write_1h": 0.0,
       "cache_read": 0.15,
       "output": 4.25,
+      "context_window": 0
+    },
+    {
+      "id": "cursor-muse-ember-1.1",
+      "display": "Muse Ember 1.1 (Meta, at Cursor's list price)",
+      "input": 0.0,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.0,
+      "output": 0.0,
+      "context_window": 0,
+      "until": "2026-12-15"
+    },
+    {
+      "id": "cursor-muse-ember-1.1",
+      "display": "Muse Ember 1.1 (Meta, at Cursor's list price)",
+      "input": 0.07,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.002,
+      "output": 0.35,
       "context_window": 0
     }
   ]

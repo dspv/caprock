@@ -59,6 +59,17 @@ func TestCursorNamesMapToPricedRows(t *testing.T) {
 			t.Errorf("%q: row %q has no price", name, m.ID)
 		}
 	}
+	// Muse Ember 1.1 is free at Cursor through 2026-12-15 (pricing.json
+	// 2026-12-11.1), so its row has a price only from the day after.
+	for at, want := range map[time.Time]float64{
+		time.Date(2026, 12, 15, 23, 59, 59, 0, time.UTC): 0,
+		time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC):    0.35,
+	} {
+		m, ok := tb.LookupAt(cursorFamilyID(modelclass.Family("muse-ember-1.1")), at)
+		if !ok || m.ID != "cursor-muse-ember-1.1" || m.Output != want {
+			t.Errorf("muse-ember-1.1 at %s: row %q output $%v (ok %v), want cursor-muse-ember-1.1 at $%v", at, m.ID, m.Output, ok, want)
+		}
+	}
 }
 
 // Every id the map points at is a row in the table, so a renamed row cannot
