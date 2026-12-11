@@ -168,7 +168,10 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     const rows = planRows([sub('default', 3, [win('five_hour', 100, -600)])], { agent: 'claude' }, NOW)
     show({}, rows)
     expect(own().querySelector('[data-plan-big]')).toBeNull()
-    expect(own().querySelector('[data-plan-window="five_hour"]')!.textContent).toBe(`5-hourreopened ${resetClock((NOW - 600) * 1000, MS)}`)
+    const five = own().querySelector<HTMLElement>('[data-plan-window="five_hour"]')!
+    expect(five.textContent).toBe(`5-hourFull· since ${resetClock((NOW - 600) * 1000, MS)}`)
+    expect(five.querySelector('[data-plan-dashed]')).toBeNull()
+    expect(five.querySelector('[data-plan-bar]')).toHaveAttribute('data-plan-full', 'true')
     expect(own().querySelector('[data-plan-window="seven_day"]')!.textContent).toBe('Weekno reading yet')
   })
 })
@@ -188,6 +191,27 @@ describe('Plan limits: the others, small tiles', () => {
     expect(items.every((i) => i.querySelector('[data-plan-tile-pace]')?.textContent)).toBe(true)
     expect(items[1]!.title).toContain('7 days: 45 sessions')
     expect(items[1]!.title).toContain('45% used')
+  })
+
+  // A tile whose windows all reset since their last reading said "—" over a
+  // dashed line, read as data gone (owner, 2026-12-11): it is full again.
+  it('a subscription whose windows reset since its last reading is Full, since that reset, over a full bar', () => {
+    const rows = planRows([SUBS[0]!, sub('zen', 9, [win('five_hour', 80, -600), win('seven_day', 50, -3600)])], { agent: 'claude' }, NOW)
+    show({}, rows)
+    const tile = document.querySelector<HTMLElement>('[data-plan-row="claude:zen"]')!
+    expect(tile.querySelector('[data-plan-left]')!.textContent).toBe('Full')
+    expect(tile.querySelector('[data-plan-full-since]')!.textContent).toBe(`since ${resetClock((NOW - 600) * 1000, MS)}`)
+    expect(tile.querySelector<HTMLElement>('[data-plan-full]')!.title).toMatch(/refreshes with the next session on it$/)
+    expect(tile.querySelector('[data-plan-bar]')).toHaveAttribute('data-plan-full', 'true')
+    expect(tile.querySelector('[data-plan-dashed]')).toBeNull()
+    expect(tile.textContent).not.toContain('—')
+  })
+
+  it('a subscription never read keeps the dash over a dashed line', () => {
+    show({}, planRows([SUBS[0]!, sub('zen', 9, [])], { agent: 'claude' }, NOW))
+    const tile = document.querySelector<HTMLElement>('[data-plan-row="claude:zen"]')!
+    expect(tile.querySelector('[data-plan-left]')!.textContent).toBe('—')
+    expect(tile.querySelector('[data-plan-dashed]')).not.toBeNull()
   })
 
   it('another Claude Code sign-in is a move; Codex is plain', () => {
@@ -244,6 +268,13 @@ describe('Plan limits folded', () => {
     expect(own().querySelector('[data-plan-left]')!.textContent).toBe('no reading yet')
     expect(own().querySelector(':scope > [data-plan-dashed]')).not.toBeNull()
   })
+
+  it('with every window reset since its reading, says Full since the reset over a full bar', () => {
+    show({ open: false }, planRows([sub('default', 3, [win('five_hour', 90, -600)])], { agent: 'claude' }, NOW))
+    expect(own().querySelector('[data-plan-left]')!.textContent).toBe('Full')
+    expect(own().querySelector('[data-plan-line]')!.textContent).toBe(`●Claude CodeFull· since ${resetClock((NOW - 600) * 1000, MS)}`)
+    expect(own().querySelector(':scope > [data-plan-bar]')).toHaveAttribute('data-plan-full', 'true')
+  })
 })
 
 // Ultra has no five-hour limit (owner, 2026-12-02, translated: "yes" to hiding
@@ -265,7 +296,7 @@ describe('Plan limits: an Ultra sign-in', () => {
   it('with no current window, open: the week alone', () => {
     show({}, ultra([sub('default', 3, [win('seven_day', 100, -600)])]))
     expect(own().querySelector('[data-plan-window="five_hour"]')).toBeNull()
-    expect(own().querySelector('[data-plan-window="seven_day"]')!.textContent).toMatch(/^Weekreopened /)
+    expect(own().querySelector('[data-plan-window="seven_day"]')!.textContent).toMatch(/^WeekFull· since /)
   })
 
   it('with no 5-hour figure, folded: the week, no 5-hour', () => {

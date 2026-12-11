@@ -9,8 +9,9 @@
  * sign-in first, then the added ones as Settings lists them — and never move
  * by their percentages. Each row says what is LEFT of its tighter window, the
  * one that runs out first. A window whose reset has passed since its last
- * reading has reopened: it says so, never 0% or 100%, because what is used
- * now is not known until a session on it reports again.
+ * reading has reopened: it shows as *Full*, *since 04:24*, over a full bar
+ * (owner, 2026-12-11: "—" over a dashed line read as data gone); its tooltip
+ * says the figure refreshes with the next session on it.
  *
  * The first is drawn with its plan and a big percent of what is left, the
  * rest as small tiles (owner, 2026-12-02, mockup B+C;
@@ -261,9 +262,24 @@ export function segmentFills(left: number): number[] {
   })
 }
 
-/** What a window with no figure says: "no reading yet", or "reopened 11:40" once its reset passed. */
-export function noReading(w: RowWindow | undefined, now: number): string {
-  return w?.reopened && w.resetsAt ? `reopened ${resetClock(w.resetsAt * 1000, now)}` : 'no reading yet'
+/**
+ * What a window with no figure says: "Full" once its reset passed since the
+ * last reading, else "no reading yet". A reset window is full again; drawn
+ * as "—" over a dashed line it read as data gone (owner, 2026-12-11).
+ */
+export function noReading(w: RowWindow | undefined): string {
+  return w?.reopened ? 'Full' : 'no reading yet'
+}
+
+/** "since 04:24": the reset a full window came from; "" when not full or not known. */
+export function fullSince(w: RowWindow | undefined, now: number): string {
+  return w?.reopened && w.resetsAt ? `since ${resetClock(w.resetsAt * 1000, now)}` : ''
+}
+
+/** A full window's tooltip: why it is full, and that the figure comes back with a session. */
+export function fullTitle(w: RowWindow | undefined, now: number): string {
+  const at = resetText(w, now)
+  return `Reset${at ? ` ${at}` : ''} since its last reading, so it is full. The figure refreshes with the next session on it`
 }
 
 /** The reset clock of a window, "" when not known. */
@@ -271,11 +287,11 @@ export function resetText(w: RowWindow | undefined, now: number): string {
   return w?.resetsAt ? resetClock(w.resetsAt * 1000, now) : ''
 }
 
-/** "5-hour 62% left, 38% used, resets 13:40", "weekly reopened 11:40", "5-hour not reported". */
+/** "5-hour 62% left, 38% used, resets 13:40", "weekly full since 11:40", "5-hour not reported". */
 export function windowWords(name: string, w: RowWindow | undefined, now: number): string {
   if (!w) return `${name} not reported`
   const at = resetText(w, now)
-  if (w.reopened) return `${name} reopened${at ? ` ${at}` : ''}`
+  if (w.reopened) return `${name} full${at ? ` since ${at}` : ''}, refreshes with the next session on it`
   return `${name} ${w.left}% left, ${usedWords(w)}${at ? `, resets ${at}` : ''}`
 }
 

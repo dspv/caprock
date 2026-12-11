@@ -1,7 +1,7 @@
 /**
  * Every sign-in's limits in the Plan limits panel (ADR-048, owner approved
  * Overview V1 on 2026-11-18), and the figures the Subscription select shows.
- * Pinned: what is LEFT, never "used"; a passed reset reads "reopened", never
+ * Pinned: what is LEFT, never "used"; a passed reset reads "Full", never
  * 0%; a sign-in without a sign-in says so; the on-a-limit place only while
  * that is automatic; and the select still opens on the default one, not on
  * the one with the most left.
@@ -81,13 +81,14 @@ describe('the subscriptions overview', () => {
     expect(document.querySelector('[data-limit-place]')).toBeNull()
   })
 
-  it('says a passed reset reopened the window, never 0% or 100% left', () => {
+  it('says a window whose reset passed since its reading is full, since that reset', () => {
     render(<SubscriptionsOverview all={ALL} settings={settings()} now={NOW} />)
     const row = document.querySelector('[data-sub-row="claude:b2"]') as HTMLElement
     const five = row.querySelector('[data-window="5-hour"]') as HTMLElement
     expect(five.hasAttribute('data-reopened')).toBe(true)
-    expect(five.textContent).toMatch(/reopened \S/)
-    expect(five.textContent).not.toMatch(/%/)
+    expect(five.textContent).toMatch(/^5-hourFullsince \S/)
+    expect(five.title).toMatch(/refreshes with the next session on it/)
+    expect(five.textContent).not.toMatch(/%|reopened/)
     expect(row.textContent).toContain('19% left')
   })
 
