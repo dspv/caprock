@@ -12,7 +12,7 @@
  *
  * Quiet on purpose: one line of small type under the figures, no picture, no
  * slot in the one-offer queue (lib/nudges.ts), never on top of anything. It
- * shows after real use (teamsLineEligible: three days with spend in the last
+ * shows after real use (teamsLineEligible: seven days with spend in the last
  * 30), never on a computer already in a Teams server, never on a paired
  * device or in the iOS app; *Hide* is 90 days of silence, noted with
  * notePrompt so it answers no strip and starts no one-a-day pause. No price, no
