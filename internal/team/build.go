@@ -45,6 +45,10 @@ type Params struct {
 // cursor moves to once the server has accepted all of them.
 type Batch struct {
 	Buckets []teamapi.Bucket
+	// Merges and Tags of the repositories these buckets name (contract 1.2):
+	// read again each round over the backfill window, sent on its first page.
+	Merges  []teamapi.Merge
+	Tags    []teamapi.Tag
 	Ceiling int64 // the highest events.id these buckets account for
 	Skipped Skipped
 }
@@ -160,7 +164,8 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 	remotes := map[string]string{}
 	emails := map[string]string{}
 	skippedSessions := map[int64]bool{}
-	firstOf := map[pair]int{} // (session, hour) → index of its first bucket
+	firstOf := map[pair]int{}       // (session, hour) → index of its first bucket
+	reported := map[string]string{} // repository root → its URL, for merges and tags
 
 	keys := make([]key, 0, len(sums))
 	for k := range sums {
@@ -236,6 +241,9 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 			bk.Email = emails[si.root]
 		}
 		b.Buckets = append(b.Buckets, bk)
+		if si.root != "" && repo != "" {
+			reported[si.root] = repo
+		}
 		if _, ok := firstOf[pair{k.sid, k.hour}]; !ok {
 			firstOf[pair{k.sid, k.hour}] = len(b.Buckets) - 1
 		}
@@ -277,7 +285,62 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 			b.Buckets[i].Loops = append(b.Buckets[i].Loops, teamapi.Loop{Tool: ep.Tool, Calls: int64(ep.Calls), CostUSD: loopTax(ctx, q, table, si.id, ep)})
 		}
 	}
+	if h, ok := g.(History); ok && len(reported) > 0 {
+		hours, err := s.reportedHours(ctx, q, labels, sessions, reported, floorMs)
+		if err != nil {
+			return b, err
+		}
+		s.history(ctx, h, reported, emails, hours, now.Add(-Backfill), &b)
+	}
 	return b, nil
+}
+
+// reportedHours are, per repository root, the hours since floorMs in which a
+// session there that may be reported had a turn: a commit made in one of them
+// is one a report carried (or will), by the rule that fills Bucket.Commits.
+func (s State) reportedHours(ctx context.Context, q store.Querier, labels []folderLabel, sessions map[int64]*sessionInfo, roots map[string]string, floorMs int64) (map[string]map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT sid, ts / 3600000 FROM events
+		 WHERE kind = 'turn.assistant' AND internal = 0 AND ts >= ?`, floorMs)
+	if err != nil {
+		return nil, err
+	}
+	type sh struct{ sid, hour int64 }
+	var all []sh
+	for rows.Next() {
+		var x sh
+		if err := rows.Scan(&x.sid, &x.hour); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string]map[int64]bool{}
+	for _, x := range all {
+		si, ok := sessions[x.sid]
+		if !ok {
+			if si, err = loadSession(ctx, q, x.sid); err != nil {
+				return nil, err
+			}
+			sessions[x.sid] = si
+		}
+		if si == nil || si.root == "" {
+			continue
+		}
+		repo, ok := roots[si.root]
+		if !ok || labelOf(labels, si.cwd) == "personal" || s.excluded(repo, si.cwd) || s.excluded("", si.root) {
+			continue
+		}
+		if out[si.root] == nil {
+			out[si.root] = map[int64]bool{}
+		}
+		out[si.root][x.hour] = true
+	}
+	return out, nil
 }
 
 // loopTax is what a loop's calls paid to re-read the conversation — the

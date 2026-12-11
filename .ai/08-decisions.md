@@ -11753,7 +11753,7 @@ in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and
 > And a Caprock Teams server, once the user enrols this computer in it
 > with the address and token their team gave them: per session and hour,
 > the agent, model, tokens, cost, re-reads and loop alerts by tool name,
-> with the repository remote, branch, folder name, commit hashes, a random
+> with the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, and its tags, a tag's name hashed with the branch), a random
 > id made for this team and the Git email — the branch and folder name sent
 > hashed, the email left out, or a repository excluded, when the user
 > chooses — sent directly to that server, never to caprock.dev; and, only
@@ -11783,6 +11783,23 @@ joins by hash, so a commit is counted once there).
 **Revisit if** a security review rejects an identifier in the report, a
 team asks to join from the dashboard, or the five-minute round shows on a
 server's load.
+
+
+**Amended 2026-12-11 (contract 1.2): merges and tags.** A report's first page
+also carries, per repository its buckets name, the pull requests merged into
+the default branch within the backfill window that hold this computer's
+reported commits — the number, the merge commit's hash and time, and which of
+those commit hashes went in — and the default branch's tags with the commit
+each points at. The laptop reads them from its own git (a merge commit's
+range, GitHub's and Bitbucket's "Merge pull request #N", GitLab's "See merge
+request !N", or a squash commit's "(#N)" title and the subjects it lists);
+nothing parsed from a message but the number leaves, and no title. A tag's
+name is hashed under the branch switch; an excluded repository or Personal
+folder sends none. Why: cost per pull request and per release without the
+server calling GitHub — measured on the maker's machine, git alone links as
+much spend to merged PRs as GitHub's own PR commit lists
+(cybrixcc/caprock-teams docs/plan.md § 0). Rules out: PR titles or authors
+from the laptop; the branch name parsed out of a merge message.
 
 ## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
 

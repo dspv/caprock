@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 1
+const Minor = 2
 
 // Paths, under the server's base URL.
 const (
@@ -88,6 +88,37 @@ type UsageReport struct {
 	Minor   int      `json:"minor"`
 	Status  Status   `json:"status"`
 	Buckets []Bucket `json:"buckets"`
+	// Merges and Tags (contract 1.2) are what this computer's git shows on the
+	// default branch of the repositories its buckets name, within the
+	// backfill window: numbers, hashes and times, never a title or a message.
+	// They ride on the first page of a round; a server that does not know
+	// them ignores them.
+	Merges []Merge `json:"merges,omitempty"`
+	Tags   []Tag   `json:"tags,omitempty"`
+}
+
+// Merge is a pull request (or merge request) merged into a repository's
+// default branch, as this computer's git shows it, with the hashes of this
+// computer's reported commits that went into it. A server attributes the
+// buckets holding those commits to the pull request. Read from the merge
+// commit ("Merge pull request #N from …", GitLab's "See merge request !N")
+// and its range, or from a squash commit's "(#N)" title and the commits it
+// lists; nothing parsed from it but the number is sent.
+type Merge struct {
+	Repo    string   `json:"repo"`    // as Bucket.Repo
+	Number  int      `json:"number"`  // the pull or merge request number
+	SHA     string   `json:"sha"`     // the commit on the default branch
+	At      int64    `json:"at"`      // its commit time, unix seconds
+	Commits []string `json:"commits"` // this computer's commit hashes in it
+}
+
+// Tag is a tag on a repository's default branch: a release. Its name is
+// hashed like a branch when the user hides branch names.
+type Tag struct {
+	Repo string `json:"repo"` // as Bucket.Repo
+	Name string `json:"name"` // e.g. "v1.4.0"; "h:…" when branches are hidden
+	SHA  string `json:"sha"`  // the commit it points at
+	At   int64  `json:"at"`   // the commit's time, unix seconds
 }
 
 // Bucket is one session's usage of one model within one clock hour (UTC).
@@ -165,6 +196,13 @@ const (
 
 // MaxBuckets is the most buckets one report may carry; a laptop pages above it.
 const MaxBuckets = 500
+
+// MaxMerges and MaxTags cap one report's merges and tags (contract 1.2); a
+// laptop sends the newest within them.
+const (
+	MaxMerges = 1000
+	MaxTags   = 500
+)
 
 // RulesResponse is GET /team/v1/rules, Authorization: Bearer <machine secret>
 // (contract 1.1). The server answers 304 when If-None-Match carries the

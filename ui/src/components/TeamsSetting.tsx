@@ -16,7 +16,7 @@ const SMALL = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3
 const DANGER = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 text-[13px] font-medium text-fg hover:border-danger hover:text-danger disabled:opacity-50'
 
 export const SENT_LINE =
-  'Per session and hour: agent, model, tokens, cost, re-reads, loops by tool name and commit hashes, with the repository, branch, folder name and Git email — sent to your team’s server only, never to caprock.dev. Never prompts, replies, tool input or output, commands, files or commit messages.'
+  'Per session and hour: agent, model, tokens, cost, re-reads, loops by tool name and commit hashes, with the repository, branch, folder name and Git email, and per repository the numbers of merged pull requests and the tags that hold those commits — sent to your team’s server only, never to caprock.dev. Never prompts, replies, tool input or output, commands, files or commit messages.'
 
 function when(ms?: number): string {
   if (!ms) return 'never'

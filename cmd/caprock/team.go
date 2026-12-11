@@ -37,7 +37,8 @@ func teamCmd() *cobra.Command {
 			"Nothing here runs until you join. Once joined, this computer sends that\n" +
 			"server usage counters per session and hour (agent, model, tokens, cost,\n" +
 			"re-reads, commit hashes, loops by tool name) with the repository, branch,\n" +
-			"folder name and Git email —\n" +
+			"folder name and Git email, and the numbers of merged pull requests and the\n" +
+			"tags that hold those commits —\n" +
 			"never prompts, replies, tool input or output, commands, files or commit\n" +
 			"messages. `caprock team preview` prints exactly what the next report sends.",
 		RunE: func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
@@ -182,6 +183,7 @@ func teamJoinCmd() *cobra.Command {
 				fmt.Fprintln(out, "The first report would send:")
 				summarize(out, b)
 				fmt.Fprintln(out, "  Per bucket: agent, model, tokens, cost, re-reads, commit hashes, loops by tool name, repository, branch, folder name, Git email.")
+				fmt.Fprintln(out, "  Per repository: merged pull request numbers and tags that hold those commits (numbers, hashes, times; no titles).")
 				fmt.Fprintln(out, "  "+teamNever)
 				fmt.Fprintln(out, "  See every byte: caprock team preview")
 			} else {
