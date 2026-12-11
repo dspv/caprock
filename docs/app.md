@@ -1886,7 +1886,11 @@ What the phone opens to:
   keeps what you typed and attached instead.
 - **Session** (with a folder icon), beside it, opens *Start in a project*, where you pick
   the project, the agent and what it runs on — a second subscription, or
-  DeepSeek on your own key — and an optional first message.
+  DeepSeek on your own key — and an optional first message. Below the
+  projects, **New folder…** takes a name and makes that folder on your
+  computer when the session starts, and **Other folder…** lets you walk
+  your computer's folders and press **Use this folder** to start in any of
+  them.
 - **Saved**: what you saved, newest first. It shows in *Quick chat with…*
   on the computer under *Saved*, where **Start a chat** turns it into a
   first message, its photos included, and **Delete** removes it.
