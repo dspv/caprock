@@ -117,6 +117,63 @@ describe('PhoneHome', () => {
     await waitFor(() => expect(location.hash).toBe('#/session/new1?tab=chat'))
   })
 
+  // Owner, 2026-12-11: a session on the computer from the phone in a new
+  // folder, or any folder, not only a listed project.
+  it('starts in a New folder made by the spawn under the folder picker root', async () => {
+    stubs()
+    const browse = vi.spyOn(api, 'browse').mockResolvedValue({ dir: '/home/me', parent: '', root: '/home/me', entries: [] })
+    const mkdir = vi.spyOn(api, 'browseMkdir')
+    const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new2', cwd: '/home/me/fresh' })
+    render(<PhoneHome />)
+    await screen.findByText('work in alpha')
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^New folder/ }))
+    await within(sheet).findByText('In /home/me')
+    const name = within(sheet).getByLabelText('New folder name')
+    fireEvent.change(name, { target: { value: 'a/b' } })
+    expect(within(sheet).getByText('A folder name, not a path.')).toBeTruthy()
+    fireEvent.change(name, { target: { value: 'fresh' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Start chat in fresh' }))
+    await waitFor(() => expect(spawn).toHaveBeenCalled())
+    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/fresh', create: true })
+    // The spawn makes the folder: a paired phone may not call mkdir itself.
+    expect(mkdir).not.toHaveBeenCalled()
+    expect(browse).toHaveBeenCalledWith()
+    await waitFor(() => expect(location.hash).toBe('#/session/new2?tab=chat'))
+  })
+
+  it('starts in Other folder: walks in, up, and uses the folder shown', async () => {
+    stubs()
+    const listings: Record<string, Awaited<ReturnType<typeof api.browse>>> = {
+      '': { dir: '/home/me', parent: '', root: '/home/me', entries: [{ name: 'dev', path: '/home/me/dev', repo: false }] },
+      '/home/me/dev': { dir: '/home/me/dev', parent: '/home/me', root: '/home/me', entries: [{ name: 'scratch', path: '/home/me/dev/scratch', repo: false }] },
+      '/home/me/dev/scratch': { dir: '/home/me/dev/scratch', parent: '/home/me/dev', root: '/home/me', entries: [] },
+    }
+    vi.spyOn(api, 'browse').mockImplementation(async (dir = '') => listings[dir]!)
+    const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new3', cwd: '/home/me/dev/scratch' })
+    render(<PhoneHome />)
+    await screen.findByText('work in alpha')
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Other folder/ }))
+    expect(within(sheet).getByRole('button', { name: /^Start chat/ }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'dev' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'scratch' }))
+    await within(sheet).findByText('No folders in here.')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Up to dev' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'scratch' }))
+    await within(sheet).findByText('No folders in here.')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Use this folder' }))
+    expect(within(sheet).queryByRole('button', { name: 'Use this folder' })).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Start chat in scratch' }))
+    await waitFor(() => expect(spawn).toHaveBeenCalled())
+    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/dev/scratch' })
+    expect(spawn.mock.calls[0]![0]).not.toHaveProperty('create')
+    // The project remembered last stays the sheet's next pick.
+    expect(JSON.parse(localStorage.getItem('caprock.phone.choice') ?? '{}').root ?? '').not.toBe('/home/me/dev/scratch')
+  })
+
   // Owner, 2026-11-18: where New agent offers Add subscription, the phone
   // says where it is done; a line, not a button (a paired device adds none).
   it('says in Start in a project where a subscription is added, under Runs on or under Agent', async () => {

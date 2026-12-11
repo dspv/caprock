@@ -134,21 +134,51 @@ export async function pastedPaths(photos: readonly Picked[]): Promise<string[]> 
   return paths
 }
 
-/** Starts a session in a project and opens its chat; the error, if any, for the caller to show. */
-async function startChat(project: Project, agent: SpawnAgent, subscription: string, text: string, photos: readonly Picked[], model = ''): Promise<void> {
+/**
+ * Where a session starts: a listed project, or any folder under home — one
+ * the folder browser picked, or a new one the spawn makes (`create`, one
+ * level, its parent already there: the daemon's makeProjectDir).
+ */
+interface Place { cwd: string; create?: boolean; project?: boolean }
+
+/** Starts a session in a place and opens its chat; the error, if any, for the caller to show. */
+async function startChat(place: Place, agent: SpawnAgent, subscription: string, text: string, photos: readonly Picked[], model = ''): Promise<void> {
   const paths = await pastedPaths(photos)
-  const req: SpawnRequest = { cwd: project.root }
+  const req: SpawnRequest = { cwd: place.cwd }
+  if (place.create) req.create = true
   if (agent !== 'claude') req.agent = agent
   if (model) req.model = model
   if (subscription && hasSubscriptions(agent)) req.subscription = subscription
-  // Where subagents run is remembered per project.
-  const subagents = agent === 'claude' ? rememberedSubagentModel(project.root) : ''
+  // Where subagents run is remembered per folder.
+  const subagents = agent === 'claude' ? rememberedSubagentModel(place.cwd) : ''
   if (subagents) req.subagent_model = subagents
   const prompt = messageWith(text, paths)
   if (prompt) req.prompt = prompt
   const res = await api.spawn(req)
-  keepChoice({ root: project.root, agent, subscription })
+  // A folder outside the projects keeps the project remembered last.
+  keepChoice({ root: place.project ? place.cwd : (readChoice().root ?? ''), agent, subscription })
   navigate({ name: 'session', id: res.session_id, tab: 'chat' })
+}
+
+/** A folder's last name, whichever separator the computer uses. */
+function baseName(p: string): string {
+  const parts = p.replace(/[\\/]+$/, '').split(/[\\/]/)
+  return parts[parts.length - 1] || p
+}
+
+/** A child of dir, joined with the separator dir already uses. */
+function childPath(dir: string, name: string): string {
+  const sep = dir.includes('\\') && !dir.includes('/') ? '\\' : '/'
+  return dir.replace(/[\\/]+$/, '') + sep + name
+}
+
+/** Why a typed new folder name cannot be made, or '' when it can. */
+export function newFolderProblem(name: string): string {
+  const n = name.trim()
+  if (!n) return ''
+  if (/[\\/:]/.test(n)) return 'A folder name, not a path.'
+  if (n.startsWith('.')) return 'A name that does not start with a dot.'
+  return ''
 }
 
 /** The picks a session starts on in Start in a project. */
@@ -679,6 +709,72 @@ function Chip({ on, onClick, children }: { on?: boolean; onClick: () => void; ch
 
 const SHEET_PROJECTS = 6
 
+/** One row of the sheet's radio list: a dot, a name, a line under it. */
+function PlaceRow({ on, onClick, name, sub }: { on: boolean; onClick: () => void; name: string; sub: string }) {
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <button type="button" aria-pressed={on} onClick={onClick} className={`flex min-h-[52px] w-full items-center gap-3 px-3 text-left ${on ? 'bg-accent/10' : ''}`}>
+        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-accent' : 'border-border-strong'}`}>
+          {on && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-medium text-fg">{name}</span>
+          <span className="mono block truncate text-[12px] text-fg-faint">{sub}</span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/**
+ * Walks the computer's folders under home (GET /v1/browse, rooted as the
+ * phone's start form is): Up, a tap to go into a folder, and Use this folder.
+ */
+function FolderBrowser({ start, onUse }: { start: string; onUse: (dir: string) => void }) {
+  const [dir, setDir] = useState(start)
+  const listing = useApi(() => api.browse(dir), [dir], { live: false })
+  const data = listing.data
+  return (
+    <div className="mt-2 rounded-[12px] border border-border bg-bg" data-folder-browser>
+      <p className="mono truncate border-b border-border px-3 py-2 text-[12px] text-fg-faint">{data?.dir ?? (dir || '…')}</p>
+      {listing.error ? (
+        <p className="px-3 py-3 text-[14px] text-danger">Could not read this folder: {errText(listing.error)}</p>
+      ) : !data ? (
+        <p className="px-3 py-3 text-[14px] text-fg-muted">Reading the folders…</p>
+      ) : (
+        <ul className="max-h-[320px] overflow-y-auto overscroll-contain">
+          {data.parent && (
+            <li className="border-b border-border">
+              <button type="button" onClick={() => setDir(data.parent)} className="flex min-h-12 w-full items-center gap-3 px-3 text-left text-[15px] text-accent">
+                <ChevronIcon size={16} className="shrink-0 -rotate-90" /> <span className="min-w-0 truncate">Up to {baseName(data.parent)}</span>
+              </button>
+            </li>
+          )}
+          {data.entries.length === 0 && <li className="px-3 py-3 text-[14px] text-fg-muted">No folders in here.</li>}
+          {data.entries.map((e) => (
+            <li key={e.path} className="border-b border-border last:border-b-0">
+              <button type="button" onClick={() => setDir(e.path)} className="flex min-h-12 w-full items-center gap-3 px-3 text-left">
+                <FolderIcon size={16} className="shrink-0 text-fg-faint" />
+                <span className="min-w-0 flex-1 truncate text-[15px] text-fg">{e.name}</span>
+                <ChevronIcon size={14} className="shrink-0 text-fg-faint" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && (
+        <div className="border-t border-border p-2">
+          <button type="button" onClick={() => onUse(data.dir)} className="min-h-11 w-full rounded-[10px] border border-accent text-[15px] font-medium text-accent">
+            Use this folder
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+type Where = 'project' | 'new' | 'other'
+
 export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClose: () => void }) {
   const picks = useChatPicks(projects)
   const [text, setText] = useState('')
@@ -686,17 +782,38 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const list = more ? projects : projects.slice(0, SHEET_PROJECTS)
-  // Per project, kept for the next start (startChat reads it back).
+  // A listed project, a new folder, or any folder under home (owner,
+  // 2026-12-11: start on the computer from the phone wherever the work is).
+  const [where, setWhere] = useState<Where>('project')
+  const [folderName, setFolderName] = useState('')
+  // Where a new folder goes: the folder picker's root, read when New folder is picked.
+  const [newParent, setNewParent] = useState('')
+  const [chosen, setChosen] = useState('')
+  const [browsing, setBrowsing] = useState(false)
+  useEffect(() => {
+    if (where !== 'new' || newParent) return
+    let live = true
+    api.browse().then((r) => { if (live) setNewParent(r.dir) }, (e: unknown) => { if (live) setError(`Could not read the computer's folders: ${errText(e)}`) })
+    return () => { live = false }
+  }, [where, newParent])
+  const problem = newFolderProblem(folderName)
+  const place: Place | null =
+    where === 'project' ? (picks.project ? { cwd: picks.project.root, project: true } : null)
+      : where === 'new' ? (newParent && folderName.trim() && !problem ? { cwd: childPath(newParent, folderName.trim()), create: true } : null)
+        : chosen ? { cwd: chosen } : null
+  const placeName = !place ? '' : where === 'project' ? picks.project?.name ?? '' : baseName(place.cwd)
+  // Per folder, kept for the next start (startChat reads it back).
   const [subPicked, setSubPicked] = useState<Record<string, SubagentModel>>({})
-  const projectRoot = picks.project?.root ?? ''
-  const subagents = subPicked[projectRoot] ?? rememberedSubagentModel(projectRoot)
-  const pickSubagents = (v: SubagentModel) => { rememberSubagentModel(projectRoot, v); setSubPicked((p) => ({ ...p, [projectRoot]: v })) }
+  const placeRoot = place?.cwd ?? ''
+  const subagents = subPicked[placeRoot] ?? rememberedSubagentModel(placeRoot)
+  const pickSubagents = (v: SubagentModel) => { rememberSubagentModel(placeRoot, v); setSubPicked((p) => ({ ...p, [placeRoot]: v })) }
+  const pick = (w: Where) => { setWhere(w); setError(''); if (w === 'other' && !chosen) setBrowsing(true) }
   const start = async () => {
-    if (!picks.project) return
+    if (!place) return
     setBusy(true)
     setError('')
     try {
-      await startChat(picks.project, picks.agent, picks.sub, text, [])
+      await startChat(place, picks.agent, picks.sub, text, [])
       onClose()
     } catch (e) {
       setError(errText(e))
@@ -710,38 +827,49 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
       footer={
         <>
           {error && <p role="alert" className="mb-2 text-[13px] text-danger">{error}</p>}
-          <button type="button" disabled={busy || !picks.project || picks.agents.length === 0} onClick={() => void start()} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-accent text-[16px] font-semibold text-bg disabled:opacity-60">
-            <ChatIcon size={18} /> {busy ? 'Starting…' : `Start chat${picks.project ? ` in ${picks.project.name}` : ''}`}
+          <button type="button" disabled={busy || !place || picks.agents.length === 0} onClick={() => void start()} className="inline-flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-3 text-[16px] font-semibold text-bg disabled:opacity-60">
+            <ChatIcon size={18} className="shrink-0" /> <span className="min-w-0 truncate">{busy ? 'Starting…' : `Start chat${placeName ? ` in ${placeName}` : ''}`}</span>
           </button>
         </>
       }
     >
       <FieldLabel>Project</FieldLabel>
       {projects.length === 0 ? (
-        <p className="text-[14px] text-fg-muted">No projects yet. <a href="#/start" className="text-accent">Add one</a> — a folder, a clone or a new repository.</p>
+        <p className="mb-2 text-[14px] text-fg-muted">No projects yet. <a href="#/start" className="text-accent">Add one</a> — a folder, a clone or a new repository.</p>
       ) : (
-        <ul className="overflow-hidden rounded-[12px] border border-border bg-bg">
-          {list.map((p) => {
-            const on = p.root === picks.project?.root
-            return (
-              <li key={p.id} className="border-b border-border last:border-b-0">
-                <button type="button" aria-pressed={on} onClick={() => picks.setRoot(p.root)} className={`flex min-h-[52px] w-full items-center gap-3 px-3 text-left ${on ? 'bg-accent/10' : ''}`}>
-                  <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-accent' : 'border-border-strong'}`}>
-                    {on && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium text-fg">{p.name}</span>
-                    <span className="mono block truncate text-[12px] text-fg-faint">{p.root}</span>
-                  </span>
-                </button>
-              </li>
-            )
-          })}
+        <ul className="mb-2 overflow-hidden rounded-[12px] border border-border bg-bg">
+          {list.map((p) => (
+            <PlaceRow key={p.id} on={where === 'project' && p.root === picks.project?.root} onClick={() => { picks.setRoot(p.root); pick('project') }} name={p.name} sub={p.root} />
+          ))}
           {!more && projects.length > SHEET_PROJECTS && (
             <li><button type="button" onClick={() => setMore(true)} className="min-h-11 w-full text-[14px] text-accent">All {projects.length} projects</button></li>
           )}
         </ul>
       )}
+      <ul className="overflow-hidden rounded-[12px] border border-border bg-bg">
+        <PlaceRow on={where === 'new'} onClick={() => pick('new')} name="New folder…" sub={newParent ? `In ${newParent}` : 'Made when the session starts'} />
+        <PlaceRow on={where === 'other'} onClick={() => pick('other')} name="Other folder…" sub={chosen || 'Any folder on the computer'} />
+      </ul>
+      {where === 'new' && (
+        <div className="mt-2">
+          <input
+            value={folderName}
+            onChange={(e) => setFolderName(e.target.value)}
+            aria-label="New folder name"
+            placeholder="Folder name"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-3.5 text-[16px] text-fg outline-none placeholder:text-fg-faint focus:border-accent"
+          />
+          {problem && <p className="mt-1.5 text-[13px] text-danger">{problem}</p>}
+        </div>
+      )}
+      {where === 'other' && (browsing ? (
+        <FolderBrowser start={chosen} onUse={(d) => { setChosen(d); setBrowsing(false) }} />
+      ) : chosen && (
+        <button type="button" onClick={() => setBrowsing(true)} className="mt-2 min-h-11 w-full rounded-[10px] border border-border-strong text-[15px] text-fg">Choose another folder</button>
+      ))}
       <FieldLabel>Agent</FieldLabel>
       {picks.agents.length === 0 ? (
         <p className="text-[14px] text-fg-muted">{picks.loaded ? 'No coding agent is installed on your Mac.' : 'Reading the agents…'}</p>
@@ -775,7 +903,7 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
       {/* Where New agent offers Add subscription: under Runs on, or under
         * Agent with one sign-in or none read. A line, not a button. */}
       {picks.agents.length > 0 && hasSubscriptions(picks.agent) && <AddSubscriptionHint className="mt-2" />}
-      {picks.agent === 'claude' && picks.project && (
+      {picks.agent === 'claude' && place && (
         <>
           <FieldLabel>Subagents run on</FieldLabel>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Subagents run on">
