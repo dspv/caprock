@@ -1575,10 +1575,15 @@ function NowAgents({ subs, codex, permission, now, sessionId, background, cardSa
   const label = tree.count > 0
     ? `${background ? 'Background agents' : 'Subagents'} · ${tree.count}`
     : tree.doneCount > 0 || codex.length === 0 ? `Subagents · ${tree.doneCount} done` : `Codex runs · ${codexRuns}`
-  const figures = [
-    tree.cost !== undefined ? fmtUSD(tree.cost) : '',
-    tree.since !== undefined ? fmtRun(Math.max(0, now - tree.since)) : '',
-  ].filter(Boolean).join(' · ')
+  // While any works, what the working ones cost beside how long they have run
+  // (owner, 2026-12-12: $853.75 for the whole session beside 22m read as what
+  // the running one cost); with none working, the lifetime sum, saying so.
+  const figures = tree.count > 0
+    ? [
+      tree.workingCost !== undefined ? fmtUSD(tree.workingCost) : '',
+      tree.since !== undefined ? fmtRun(Math.max(0, now - tree.since)) : '',
+    ].filter(Boolean).join(' · ')
+    : tree.cost !== undefined ? `${fmtUSD(tree.cost)} this session` : ''
   const entry = (n: TreeNode, depth: number) => (
     <AgentEntry key={n.agent_id} n={n} depth={depth} view={view} fields={fields} permission={permission} now={now} sessionId={sessionId}
       opened={opened} onToggle={toggle} batches={batches.byAgent} />

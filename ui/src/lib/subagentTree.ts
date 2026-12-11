@@ -38,7 +38,13 @@ export interface SubagentTree {
   doneCost?: number
   /** Every working subagent, nested ones included: N in the header. */
   count: number
-  /** What every subagent of the session has cost (the daemon's sum); absent when any is unknown. */
+  /**
+   * What the working subagents have cost, nested ones included: the header's
+   * figure while any works. Absent when none works or any one's cost is
+   * unknown — a sum of some would read as all of theirs.
+   */
+  workingCost?: number
+  /** What every subagent of the session has cost (the daemon's sum): the header's *this session* figure when none works, and its title. Absent when any is unknown. */
   cost?: number
   /** Unix ms: the earliest start among the working, for the header's time; absent when none works. */
   since?: number
@@ -92,6 +98,9 @@ export function buildSubagentTree(subs: SubagentsNow, seen: Map<string, number>,
     doneCount,
     doneCost: done.length > 0 && known ? done.reduce((s, n) => s + (n.d!.cost_usd ?? 0), 0) : undefined,
     count: subs.working.length,
+    workingCost: subs.working.length > 0 && subs.working.every((a) => typeof a.cost_usd === 'number')
+      ? subs.working.reduce((s, a) => s + (a.cost_usd ?? 0), 0)
+      : undefined,
     cost: typeof subs.cost_usd === 'number' ? subs.cost_usd : undefined,
     since: starts.length > 0 ? Math.min(...starts) : undefined,
   }

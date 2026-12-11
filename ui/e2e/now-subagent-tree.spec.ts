@@ -63,6 +63,10 @@ test('Now’s subagent tree folds, opens an entry in place, and switches between
   const now_ = inspector.getByRole('region', { name: 'Now' })
   const head = now_.locator('[data-agents-head]')
   await expect(head).toContainText('Background agents · 3')
+  // What the three working ones cost, not every subagent's whole-life $17.65
+  // (owner, 2026-12-12: the session's sum beside 22m read as the running one's).
+  await expect(head.locator('[data-agents-figures]')).toContainText('$3.46 · ')
+  await expect(head.locator('[data-agents-figures]')).not.toContainText('$17.65')
   await expect(head).toHaveAttribute('aria-expanded', 'true')
   // The old section is gone.
   await expect(inspector.locator('[data-section-frame="subagents"]')).toHaveCount(0)
