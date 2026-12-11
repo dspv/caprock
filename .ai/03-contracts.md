@@ -437,6 +437,13 @@ device. The relay's wire is `internal/remote/wire.go`, the channel's frames
 (the daemon pings every 25 s) for 75 s as gone: a phone arriving for it, or
 sending to it, is closed with 4404 and the stale connection dropped (4408
 on the hosted relay), never spliced to a machine that went to sleep.
+The relay also closes every phone on a machine with 4404 when that machine's
+own connection drops, so the daemon comes back fast (`internal/remote/host.go`,
+2026-12-11): one attempt, from the dial to the relay's ready, is bounded by
+**8 s** (it was 20 s; a healthy one takes well under a second), and a failed
+or dropped connection waits **1 s doubling to 10 s** (it was a minute)
+before the next, back to 1 s after a connection that lasted a minute. A
+sleeping computer runs no timers, so the shorter cap costs it nothing.
 
 **Other computers (ADR-067).** A daemon reaches another machine's daemon as
 that machine's paired device, over the same relay channel a phone uses —

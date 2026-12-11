@@ -219,6 +219,13 @@ export class Reconnector {
   }
 }
 
+/**
+ * Dispatched on `window` by the phone's page when its channel to the computer
+ * opens again after a drop (remote/boot.ts): every socket through it failed
+ * with the drop and sits in its backoff, and the way is open now.
+ */
+export const LINK_BACK_EVENT = 'caprock:link-back'
+
 interface NetworkInformationLike {
   addEventListener?: (type: 'change', fn: () => void) => void
   removeEventListener?: (type: 'change', fn: () => void) => void
@@ -229,7 +236,8 @@ interface NetworkInformationLike {
  * page is shown, the window gets focus (an app window clicked after a sleep
  * or a network change, which need not change its visibility), the browser is
  * back online, the page is restored from the back/forward cache, or the
- * network type changes (Wi-Fi to cellular, where the browser exposes it).
+ * network type changes (Wi-Fi to cellular, where the browser exposes it), or
+ * the phone's channel to its computer is back (LINK_BACK_EVENT).
  * Never while the page is hidden. Returns the unsubscribe.
  */
 export function onNetworkWake(wake: () => void): () => void {
@@ -240,12 +248,14 @@ export function onNetworkWake(wake: () => void): () => void {
   window.addEventListener('online', fire)
   window.addEventListener('focus', fire)
   window.addEventListener('pageshow', fire)
+  window.addEventListener(LINK_BACK_EVENT, fire)
   network?.addEventListener?.('change', fire)
   return () => {
     document.removeEventListener('visibilitychange', fire)
     window.removeEventListener('online', fire)
     window.removeEventListener('focus', fire)
     window.removeEventListener('pageshow', fire)
+    window.removeEventListener(LINK_BACK_EVENT, fire)
     network?.removeEventListener?.('change', fire)
   }
 }

@@ -17,6 +17,7 @@
  */
 import { Channel, ChannelSocket, channelFetch, type Machine } from './transport'
 import { clearChats } from '@/lib/chatCache'
+import { LINK_BACK_EVENT } from '@/lib/reconnect'
 import { forgetSeen } from './lastseen'
 
 const MACHINES_KEY = 'caprock.remote.machines'
@@ -359,6 +360,17 @@ export function install(m: Machine, w: Window & typeof globalThis = window) {
   Object.assign(Shim, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 })
   w.WebSocket = Shim
   void ch.connect().catch(() => { /* the bar shows the state; the channel retries */ })
+  // Open again after a drop: the dashboard's sockets (the live feed, a
+  // terminal) failed with it and wait out their own backoff; tell them now.
+  let was = ch.state
+  let opened = false
+  ch.onState((s) => {
+    if (s === 'open' && was !== 'open') {
+      if (opened) w.dispatchEvent(new Event(LINK_BACK_EVENT))
+      opened = true
+    }
+    was = s
+  })
   // Back from the background (a phone freezes the page there), or back on
   // the network: check the channel now rather than at the next retry.
   const wake = () => ch.wake()

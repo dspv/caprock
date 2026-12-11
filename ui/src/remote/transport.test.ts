@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { respondForTest, type Session } from './noise'
-import { ATTEMPT_MS, BACKOFF_MS, Channel, KIND, PING_MS, PROBE_MS, RECHECK_MS, REFUSALS_FOR_WRONG_MACHINE, SILENT_MS, WAKE_MS, frame, parseFrame, type Machine } from './transport'
+import { ATTEMPT_MS, BACKOFF_MS, Channel, KIND, PING_MS, PROBE_MS, QUICK_RETRY_FOR_MS, QUICK_RETRY_MS, RECHECK_MS, REFUSALS_FOR_WRONG_MACHINE, SILENT_MS, WAKE_MS, frame, parseFrame, type Machine } from './transport'
 
 const v = JSON.parse(readFileSync(resolve(__dirname, '../../../testdata/remote/noise-vector.json'), 'utf8')) as {
   responder_static: string
@@ -195,7 +195,8 @@ describe('an open channel that goes quiet is replaced', () => {
     ch.wake()
     await vi.advanceTimersByTimeAsync(WAKE_MS)
     expect(ch.problem).toBe('no-answer')
-    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
+    // It had been open: the quick retry, not the backoff.
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_MS)
     expect(FakeSocket.all.length).toBe(2)
   })
 
@@ -215,6 +216,92 @@ describe('an open channel that goes quiet is replaced', () => {
     expect(FakeSocket.all).toHaveLength(1)
     ch.wake()
     expect(FakeSocket.all).toHaveLength(2)
+  })
+})
+
+/**
+ * The relay hangs up every phone when the computer's own connection to it
+ * blips, and the computer is back in about 2 s (the owner's daemon log,
+ * 2026-12-11). A phone that was open retries quickly, so it is back about as
+ * soon as the computer is, not 8–30 s later on the slow backoff.
+ */
+describe('a drop from open is retried quickly', () => {
+  /** The wait until the channel's next scheduled try. */
+  const nextWait = (ch: Channel) => ch.nextAt! - Date.now()
+
+  it('retries every QUICK_RETRY_MS for QUICK_RETRY_FOR_MS, then falls back to BACKOFF_MS from its start', async () => {
+    const { ch, ws } = await opened()
+    ws.serverClose(4404, 'the machine reconnected')
+    await Promise.resolve()
+    expect(ch.problem).toBe('machine-offline')
+    const waits: number[] = []
+    let spent = 0
+    while (spent < QUICK_RETRY_FOR_MS + 3 * QUICK_RETRY_MS) {
+      const w = nextWait(ch)
+      waits.push(w)
+      spent += w
+      await vi.advanceTimersByTimeAsync(w)
+      last().serverClose(4404) // the computer is still away
+      await Promise.resolve()
+    }
+    const quick = waits.filter((w) => w === QUICK_RETRY_MS).length
+    expect(quick).toBe(Math.ceil(QUICK_RETRY_FOR_MS / QUICK_RETRY_MS))
+    expect(waits.slice(0, quick).every((w) => w === QUICK_RETRY_MS)).toBe(true)
+    expect(waits.slice(quick)).toEqual(BACKOFF_MS.slice(0, waits.length - quick))
+    // Each wait was one try; the last close scheduled one more.
+    expect(ch.attempt).toBe(waits.length + 1)
+  })
+
+  it('catches the computer on the first quick try after it is back, and keeps nothing of the drop', async () => {
+    const { ch, ws } = await opened()
+    const states: string[] = []
+    ch.onState((s) => states.push(s))
+    ws.serverClose(4404, 'the machine reconnected')
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_MS)
+    last().serverClose(4404) // not back yet
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_MS)
+    last().open()
+    last().answer()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ch.state).toBe('open')
+    expect(ch.problem).toBe('')
+    expect(ch.attempt).toBe(0)
+    expect(FakeSocket.all).toHaveLength(3)
+    expect(states.at(-1)).toBe('open')
+    // A later drop, long after, starts quick again.
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_FOR_MS * 2)
+    last().serverClose(4404)
+    await Promise.resolve()
+    expect(nextWait(ch)).toBe(QUICK_RETRY_MS)
+  })
+
+  it('a channel that never opened keeps the slow backoff', async () => {
+    const ch = channel()
+    void ch.connect().catch(() => {})
+    last().open()
+    last().serverClose(4404)
+    await Promise.resolve()
+    expect(nextWait(ch)).toBe(BACKOFF_MS[0])
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
+    last().serverClose(4404)
+    await Promise.resolve()
+    expect(nextWait(ch)).toBe(BACKOFF_MS[1])
+  })
+
+  it('a phone that lost its own network waits for it, not on the quick retry', async () => {
+    let online = true
+    const ch = new Channel(machine, FakeSocket as unknown as typeof WebSocket, () => online)
+    const p = ch.connect()
+    last().open()
+    last().answer()
+    await p
+    online = false
+    ch.wentOffline()
+    await Promise.resolve()
+    expect(ch.problem).toBe('no-internet')
+    expect(nextWait(ch)).toBe(BACKOFF_MS[0])
   })
 })
 
@@ -322,7 +409,7 @@ describe('pair again only when it is so', () => {
     // Once: not believed. A fresh connection asks again.
     expect(ch.problem).not.toBe('removed')
     expect(ch.state).not.toBe('open')
-    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_MS)
     last().open()
     last().answer()
     await vi.advanceTimersByTimeAsync(0)
@@ -343,7 +430,7 @@ describe('pair again only when it is so', () => {
     last().answer()
     await p
     ch.noteStatus('/v1/live', 401, 'tok')
-    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]!)
+    await vi.advanceTimersByTimeAsync(QUICK_RETRY_MS)
     await answerNext(ch)
     expect(ch.problem).toBe('')
     // And a later lone 401 starts from nothing again.

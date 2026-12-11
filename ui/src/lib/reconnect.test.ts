@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CONNECT_TIMEOUT_MS, DEAD_MS, PROBE_MS, SUSPECT_MS, isSuspect, RECONNECT_MAX_MS, RECONNECT_MIN_MS, Reconnector,
-  isConnectStuck, isProbeLost, isSilent, onNetworkWake, reconnectDelay, RETRY_OVERDUE_MS,
+  isConnectStuck, isProbeLost, isSilent, LINK_BACK_EVENT, onNetworkWake, reconnectDelay, RETRY_OVERDUE_MS,
 } from './reconnect'
 
 describe('reconnectDelay', () => {
@@ -210,5 +210,15 @@ describe('onNetworkWake', () => {
     off()
     window.dispatchEvent(new Event('focus'))
     expect(wake).toHaveBeenCalledTimes(2)
+  })
+
+  it('wakes when the phone’s channel to its computer is back, so a socket does not wait out its backoff', () => {
+    const wake = vi.fn()
+    const off = onNetworkWake(wake)
+    window.dispatchEvent(new Event(LINK_BACK_EVENT))
+    expect(wake).toHaveBeenCalledTimes(1)
+    off()
+    window.dispatchEvent(new Event(LINK_BACK_EVENT))
+    expect(wake).toHaveBeenCalledTimes(1)
   })
 })
