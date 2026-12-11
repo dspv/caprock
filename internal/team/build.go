@@ -45,6 +45,10 @@ type Params struct {
 // cursor moves to once the server has accepted all of them.
 type Batch struct {
 	Buckets []teamapi.Bucket
+	// Merges and Tags of the repositories these buckets name (contract 1.2):
+	// read again each round over the backfill window, sent on its first page.
+	Merges  []teamapi.Merge
+	Tags    []teamapi.Tag
 	Ceiling int64 // the highest events.id these buckets account for
 	Skipped Skipped
 }
@@ -160,7 +164,8 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 	remotes := map[string]string{}
 	emails := map[string]string{}
 	skippedSessions := map[int64]bool{}
-	firstOf := map[pair]int{} // (session, hour) → index of its first bucket
+	firstOf := map[pair]int{}       // (session, hour) → index of its first bucket
+	reported := map[string]string{} // repository root → its URL, for merges and tags
 
 	keys := make([]key, 0, len(sums))
 	for k := range sums {
@@ -236,6 +241,9 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 			bk.Email = emails[si.root]
 		}
 		b.Buckets = append(b.Buckets, bk)
+		if si.root != "" && repo != "" {
+			reported[si.root] = repo
+		}
 		if _, ok := firstOf[pair{k.sid, k.hour}]; !ok {
 			firstOf[pair{k.sid, k.hour}] = len(b.Buckets) - 1
 		}
@@ -276,6 +284,9 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 			}
 			b.Buckets[i].Loops = append(b.Buckets[i].Loops, teamapi.Loop{Tool: ep.Tool, Calls: int64(ep.Calls), CostUSD: loopTax(ctx, q, table, si.id, ep)})
 		}
+	}
+	if h, ok := g.(History); ok && len(reported) > 0 {
+		s.history(ctx, h, reported, emails, now.Add(-Backfill), &b)
 	}
 	return b, nil
 }

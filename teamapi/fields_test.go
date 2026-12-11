@@ -17,7 +17,7 @@ import (
 var upAllowlist = map[string][]string{
 	"EnrolRequest": {"token", "machine_id", "status"},
 	"Status":       {"caprock_version", "major", "minor", "os", "hidden", "excluded"},
-	"UsageReport":  {"major", "minor", "status", "buckets"},
+	"UsageReport":  {"major", "minor", "status", "buckets", "merges", "tags"},
 	"Bucket": {
 		"session_id", "agent", "model", "hour",
 		"turns", "tokens_in", "tokens_out", "cache_read", "cache_write",
@@ -26,6 +26,8 @@ var upAllowlist = map[string][]string{
 		"repo", "branch", "dir", "email", "commits", "loops",
 	},
 	"Loop":         {"tool", "calls", "cost_usd"},
+	"Merge":        {"repo", "number", "sha", "at", "commits"},
+	"Tag":          {"repo", "name", "sha", "at"},
 	"LeaveRequest": {"reason"},
 }
 
@@ -35,6 +37,8 @@ var upTypes = map[string]any{
 	"UsageReport":  UsageReport{},
 	"Bucket":       Bucket{},
 	"Loop":         Loop{},
+	"Merge":        Merge{},
+	"Tag":          Tag{},
 	"LeaveRequest": LeaveRequest{},
 }
 

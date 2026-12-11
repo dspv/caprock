@@ -109,7 +109,10 @@ until you enable it, and each contacts exactly one host:
   per session, model and hour — agent, model, turns, token counts, cost at
   list price, unpriced turns, re-read cost, the hashes of commits made in
   that hour by your Git email, and loops by tool name with call count and
-  re-read cost (never the command) — with the session id and times,
+  re-read cost (never the command); and, per repository, the numbers and
+  times of the pull requests merged into its default branch that hold those
+  commits, which of the hashes went into each, and the default branch's tags
+  with their commit hashes (a tag's name hashed when branch names are) — with the session id and times,
   the repository's web URL, the branch, the folder's name (never its path),
   the Git `user.email`, and a random id made at joining for this team only.
   `--hide-branch` and `--hide-dir` send those names hashed, `--hide-email`

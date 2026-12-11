@@ -13783,6 +13783,27 @@ replayed from stored `tool.pre` events with the detector's `loop_k` and
 `loop_t_minutes` (`store.SessionLoops`). Both attach to the hour's first
 bucket by model.
 
+**`merges[]`, `tags[]`** (contract 1.2, first page of a round only) — per
+repository the round's buckets name, read again each round over the backfill
+window from the laptop's own git (`team.History`), never a server call.
+`merges[]`: `repo` (as a bucket's), `number` (the pull or merge request),
+`sha` and `at` (the commit on the default branch, unix seconds) and
+`commits` (this computer's commit hashes, by the same author as `commits`,
+that went into it). The default branch is `origin/HEAD`, else
+`origin/main`, `origin/master`, `main`, `master`. A merge commit gives the
+number from "Merge pull request #N from …" (GitHub), "Merged in … (pull
+request #N)" (Bitbucket) or a "See merge request …!N" line (GitLab) and the
+commits from its second parent's range; a single-parent commit whose title
+ends "(#N)" is a squash, linked to the author's commits whose subject is its
+title or one of its "* " body lines. Only merges holding at least one such
+commit are sent; nothing parsed from a message but the number leaves.
+`tags[]`: `repo`, `name` (hashed like `branch` when branches are hidden),
+`sha` (the commit, not the tag object) and `at` (the tag's date), for tags
+merged into the default branch inside the window. Capped at
+`teamapi.MaxMerges` and `MaxTags`, newest first; two checkouts of one
+repository merge by number and tag name. A server keys a merge on (`repo`,
+`number`) and a tag on (`repo`, `name`) and replaces on resend.
+
 **How the laptop fills it.** Assistant turns (`kind = 'turn.assistant'`,
 `internal = 0`) with `events.id` above the cursor in `team.json` name the
 (session, hour) pairs that changed; each pair is aggregated again in full

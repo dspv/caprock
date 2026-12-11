@@ -31,6 +31,9 @@ func Pages(s State, b Batch, version string) []teamapi.UsageReport {
 		j := min(i+teamapi.MaxBuckets, len(b.Buckets))
 		out = append(out, teamapi.UsageReport{Major: teamapi.Major, Minor: teamapi.Minor, Status: st, Buckets: b.Buckets[i:j]})
 	}
+	if len(out) > 0 {
+		out[0].Merges, out[0].Tags = b.Merges, b.Tags
+	}
 	return out
 }
 
