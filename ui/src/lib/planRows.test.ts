@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, fullSince, fullTitle, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { WINDOW_SECONDS, evenSegment, fullSince, fullTitle, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -321,5 +321,17 @@ describe('a plan with no five-hour limit', () => {
     expect(own!.fiveHidden).toBe(true)
     expect(zen!.fiveHidden).toBeUndefined()
     expect(rowTitle(zen!, NOW * 1000)).toMatch(/5-hour not reported/)
+  })
+})
+
+describe('evenSegment', () => {
+  it('gives every segment the same whole number of pixels, the remainder left over', () => {
+    expect(evenSegment(318, 10)).toBe(29)
+    expect(evenSegment(327, 10)).toBe(30)
+    expect(evenSegment(318, 10) * 10 + 3 * 9).toBeLessThanOrEqual(318)
+  })
+  it('is 0 while the width is unknown', () => {
+    expect(evenSegment(0, 10)).toBe(0)
+    expect(evenSegment(Number.NaN, 10)).toBe(0)
   })
 })

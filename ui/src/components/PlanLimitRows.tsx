@@ -35,11 +35,11 @@
  * owner, 2026-12-02). Nothing grows on hover or focus. The heading folds the block per
  * session (lib/inspectorlayout); its › opens the full Plan limits on Cost.
  */
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  WINDOW_NAME, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
+  SEGMENT_GAP, WINDOW_NAME, evenSegment, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -76,12 +76,34 @@ function Full({ w, now, hideAt }: { w: RowWindow; now: number; hideAt: string })
   )
 }
 
-/** Ten segments of what is left, the last one filled to its share (lib/planRows segmentFills). */
+/**
+ * Ten segments of what is left, the last one filled to its share (lib/planRows
+ * segmentFills). Each segment is a whole number of pixels, measured from the
+ * bar's width (lib/planRows evenSegment): ten equal fractions rounded by the
+ * browser came out 29 and 30 px wide side by side, which read as uneven
+ * (owner, 2026-12-11). The few pixels left over sit after the last segment.
+ * Each track is `minmax(0, <px>)`, so the bar never holds its panel wide: a
+ * narrower panel shrinks it at once, and the next measure evens it again.
+ */
 function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
   const fills = segmentFills(w.left ?? 0)
   const tone = windowTone(w, nowSec)
+  const ref = useRef<HTMLSpanElement>(null)
+  const [seg, setSeg] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setSeg(evenSegment(el.clientWidth, fills.length))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [fills.length])
   return (
-    <span aria-hidden data-plan-battery={w.left ?? 0} data-tone={tone} title={usedWords(w)} className="relative grid h-[12px] grid-cols-10 gap-[3px]">
+    <span ref={ref} aria-hidden data-plan-battery={w.left ?? 0} data-tone={tone} title={usedWords(w)}
+      className="relative grid h-[12px] grid-cols-10"
+      style={{ columnGap: SEGMENT_GAP, ...(seg > 0 ? { gridTemplateColumns: `repeat(${fills.length}, minmax(0, ${seg}px))` } : {}) }}>
       {fills.map((f, i) => (
         f === 1
           ? <span key={i} data-lit="" className={`rounded-[2px] ${SEG[tone]}`} />
