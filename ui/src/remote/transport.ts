@@ -72,6 +72,18 @@ export type Problem = '' | 'machine-offline' | 'no-answer' | 'relay-unreachable'
 export const ATTEMPT_MS = 10_000
 /** The waits between automatic retries; the last repeats. */
 export const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+/**
+ * After an open channel drops, it retries every QUICK_RETRY_MS for
+ * QUICK_RETRY_FOR_MS before BACKOFF_MS takes over. The relay hangs up every
+ * phone when the computer's own connection to it drops (its 4404), and the
+ * computer is usually back within seconds; on BACKOFF_MS alone the phone
+ * could try into the gap, then sit out 8–30 s with the computer already back
+ * (owner, 2026-12-11, translated: "on the phone the connection to the Mac
+ * sometimes drops … I want stability"). The view does not change meanwhile:
+ * linkcause's quiet *Reconnecting…* covers the first ESCALATE_MS.
+ */
+export const QUICK_RETRY_MS = 1_500
+export const QUICK_RETRY_FOR_MS = 60_000
 /** The channel pings the relay this often while open… */
 export const PING_MS = 25_000
 /** …and drops a channel that has heard nothing for this long. */
@@ -135,6 +147,10 @@ export class Channel {
   problem: Problem = ''
   /** Automatic retries since the channel was last open. */
   attempt = 0
+  /** Until when retries are QUICK_RETRY_MS apart: an open channel just dropped. */
+  private quickUntil = 0
+  /** Retries on BACKOFF_MS since the channel was last open (the quick ones do not count). */
+  private backoffStep = 0
   /** When the next automatic retry runs (ms since the epoch), or null. */
   nextAt: number | null = null
   /** Whether this page has had the channel open at least once. */
@@ -408,7 +424,11 @@ export class Channel {
     // Behind a pair-again screen the channel still tries, once a minute and
     // without a countdown: a key reset undone, a phone not removed after all.
     const quiet = needsPairing(this.problem)
-    const wait = quiet ? RECHECK_MS : BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)]!
+    // Quick while an open channel's drop is fresh — but not for a phone
+    // with no network (`online` wakes it) or a machine refusing handshakes,
+    // whose count toward *wrong machine* must keep its slower pace.
+    const quick = !quiet && Date.now() < this.quickUntil && this.problem !== 'no-internet' && this.refusals === 0
+    const wait = quiet ? RECHECK_MS : quick ? QUICK_RETRY_MS : BACKOFF_MS[Math.min(this.backoffStep++, BACKOFF_MS.length - 1)]!
     this.attempt++
     if (!quiet) this.nextAt = Date.now() + wait
     this.retry = setTimeout(() => {
@@ -504,6 +524,8 @@ export class Channel {
           settled = true
           clearTimeout(deadline)
           this.attempt = 0
+          this.backoffStep = 0
+          this.quickUntil = 0
           this.refusals = 0
           this.everOpen = true
           this.lastOpenAt = Date.now()
@@ -580,6 +602,8 @@ export class Channel {
         // the phone's own network, never the computer or the pairing.
         if (!needsPairing(problem) && problem !== 'no-internet' && !this.online()) problem = 'no-internet'
         this.lastError = { problem, reason: why, code, at: Date.now() }
+        // This socket had been open: the drop is fresh, retry quickly.
+        if (handshook) this.quickUntil = Date.now() + QUICK_RETRY_FOR_MS
         this.set(needsPairing(problem) ? 'closed' : 'offline', why, problem)
         const streams = [...this.streams.values()]
         this.streams.clear()

@@ -68,6 +68,52 @@ type Host struct {
 	state State
 
 	msgsIn, msgsOut, bytesIn, bytesOut atomic.Uint64
+
+	// wait sleeps d between attempts, or until ctx ends; a test replaces it
+	// to read the schedule without a clock.
+	wait func(ctx context.Context, d time.Duration)
+	// dialTimeout is the const's, shortened by a test of a relay that hangs.
+	dialTimeout time.Duration
+}
+
+// The reconnect schedule. A phone's channel goes through the relay, and the
+// relay closes every phone on a machine when that machine's connection drops
+// (relay/src/index.ts, 4404), so each second the machine is away is a second
+// every phone on it is out. The owner, 2026-12-11 (translated): "on the phone
+// the connection to the Mac sometimes drops … I want stability."
+const (
+	// dialTimeout bounds one attempt, from dialling the relay to its ready:
+	// a healthy one is a TLS handshake and three short frames, well under a
+	// second (the relay answered in 70 ms while one hung, 2026-12-11). At
+	// 20 s, a dial into a network that had just come back hung for the full
+	// 20 s six times in a row; 8 s still leaves a slow network several
+	// round trips while a hung dial is given up and redialled sooner.
+	dialTimeout = 8 * time.Second
+	// backoffMin is the first wait after a drop, and the wait after a
+	// connection that had been up for backoffReset.
+	backoffMin = time.Second
+	// backoffMax caps the doubling. At a minute, recovery after a network
+	// came back could wait most of that minute with the relay fine; at 10 s
+	// it is one cheap dial per 10 s while a network is really down. A
+	// sleeping laptop runs no timers at all, so the cap costs it nothing.
+	backoffMax = 10 * time.Second
+	// backoffReset: a connection up this long ended a new outage, not a
+	// flapping one, and the next wait starts at backoffMin again.
+	backoffReset = time.Minute
+)
+
+// nextBackoff is the wait after cur: doubled, capped at backoffMax.
+func nextBackoff(cur time.Duration) time.Duration {
+	return min(cur*2, backoffMax)
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
 }
 
 // NewHost makes a host; Run connects it.
@@ -78,7 +124,7 @@ func NewHost(opt Options) *Host {
 	if opt.Client == nil {
 		opt.Client = &http.Client{Transport: &http.Transport{Proxy: nil, DisableCompression: true}}
 	}
-	return &Host{opt: opt, log: opt.Log, state: State{Status: "connecting", Since: time.Now()}}
+	return &Host{opt: opt, log: opt.Log, state: State{Status: "connecting", Since: time.Now()}, wait: sleepCtx, dialTimeout: dialTimeout}
 }
 
 // State reports the connection's state.
@@ -108,9 +154,10 @@ func (h *Host) addPhones(n int) {
 
 // Run stays connected until ctx ends, reconnecting with backoff: a laptop
 // sleeps, Wi-Fi drops, the relay restarts, and none of those should need
-// anyone to touch the machine.
+// anyone to touch the machine. The waits are backoffMin doubling to
+// backoffMax, back to backoffMin after a connection that lasted.
 func (h *Host) Run(ctx context.Context) {
-	backoff := time.Second
+	backoff := backoffMin
 	for ctx.Err() == nil {
 		start := time.Now()
 		err := h.session(ctx)
@@ -123,16 +170,11 @@ func (h *Host) Run(ctx context.Context) {
 		}
 		h.setState("offline", msg)
 		h.log.Warn("relay connection lost", "component", "remote", "err", msg)
-		if time.Since(start) > time.Minute {
-			backoff = time.Second // it was up a while; this is a new outage
+		if time.Since(start) > backoffReset {
+			backoff = backoffMin // it was up a while; this is a new outage
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(backoff):
-		}
-		if backoff < time.Minute {
-			backoff *= 2
-		}
+		h.wait(ctx, backoff)
+		backoff = nextBackoff(backoff)
 	}
 	h.setState("off", "")
 }
@@ -170,7 +212,7 @@ func (r *relayConn) send(ctx context.Context, kind byte, conn uint32, data []byt
 
 func (h *Host) session(ctx context.Context) error {
 	h.setState("connecting", "")
-	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	dctx, cancel := context.WithTimeout(ctx, h.dialTimeout)
 	defer cancel()
 	id := h.opt.Keys.HostID()
 	c, _, err := websocket.Dial(dctx, strings.TrimRight(h.opt.Relay, "/")+"/v1/host/"+id, nil)
