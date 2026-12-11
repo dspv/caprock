@@ -4229,6 +4229,44 @@ under every failure, timeouts included.
   is small. The dashboard stays under it, dimmed and inert, with how old it
   is (`.ai/04-ui.md` § From anywhere, *Why it cannot reach the computer*).
 
+*Amended 2026-12-12 — the hosted relay bounds its wait and says why.* On
+2026-12-11, from 14:51 to 14:53 UTC, one machine's Durable Object stopped
+answering (Cloudflare's analytics for the Worker): the machine's WebSocket
+upgrades reached the Worker and hung 60 to 100 s, ending as
+`clientDisconnected` when the daemon gave up, while the object's request
+rate for that machine fell from about 800 to about 165 a minute; it
+recovered by itself at 14:53:41. No exception was logged in that window,
+and the 143 `scriptThrewException` of the week before had no log to say
+why, as Workers observability was off.
+
+- **A 5 s deadline.** The Worker waits at most 5 s for the machine's object
+  to answer an upgrade (`relay/src/forward.ts`); a healthy one answers in
+  milliseconds. After that, or when the object throws, it answers `503`
+  with `Retry-After: 1`. 5 s is under the daemon's 8 s dial and the phone's
+  10 s attempt, so each hears a reason before giving up on its own. The
+  daemon treats it as a failed dial and retries after 1 s, doubling to
+  10 s; the phone treats it as a relay it could not open and retries on its
+  backoff. Neither reads it as a removed phone or a wrong machine. An
+  answer that comes after the deadline has its socket closed (1013), so the
+  object holds no socket nobody forwards to. The wait does not make a stuck
+  object answer sooner; it turns a minute-long hang into a prompt, logged
+  retry.
+- **Workers Logs on, per-request lines off.** `relay/wrangler.toml` turns
+  on observability with `invocation_logs = false`: the only lines are the
+  Worker's own, written on those failures — the event, whether a machine or
+  a phone asked, the milliseconds, and for a failure the error's name and
+  message with anything shaped like a host id replaced. No line names a
+  host id or an address, and none holds a byte of what is carried, which
+  is end-to-end ciphertext in any case: the relay still carries only
+  ciphertext and keeps nothing of it (rule 4). A self-hosted relay
+  inherits the same setting, logging to its own account.
+- **The binary is unchanged.** `internal/remote/relaysrv` holds every
+  machine in one process, with no object to wait on, and never answers
+  `503`.
+
+It takes effect when the hosted relay is deployed (`npx wrangler deploy`
+from `relay/`).
+
 ## ADR-059 — The doctor lists processes that look abandoned, and stops one only on a direct, confirmed click (rule 7 amended)
 
 **Date:** 2026-10-14 · **Status:** accepted (owner approved, 2026-10-14)

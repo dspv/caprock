@@ -53,7 +53,25 @@ change `name` under `[env.selfhost]`.
 variables, no storage, no KV. The Durable Object class `Machine` (SQLite
 backed, as the Free plan requires) only holds open sockets. The limits are
 constants at the top of `src/index.ts`: 32 phones per machine, 64 KiB + 5
-bytes per message, a machine unheard for 75 s is treated as gone.
+bytes per message, a machine unheard for 75 s is treated as gone. The
+Worker waits at most 5 s for a machine's object to answer a connection
+(`MACHINE_ANSWER_MS` in `src/forward.ts`) and answers `503` itself after
+that.
+
+**Logs.** `wrangler.toml` turns on Workers Logs with per-request lines off
+(`invocation_logs = false`); the `selfhost` environment inherits that. The
+Worker writes a line only when a machine's object did not answer within
+5 s, answered after that (its socket is then closed), or failed — the event,
+whether a machine or a phone asked, the milliseconds it took, and for a
+failure the error's name and message with anything shaped like a host id
+replaced by `<id>`. The line names no host id, address or byte of what is
+carried; what Cloudflare attaches to an event on its own (the request that
+triggered it) is what it already sees of every request it serves. Read
+them in the Cloudflare dashboard under the Worker's Logs; to turn them off,
+set `enabled = false` under `[observability]`.
+
+**Tests:** `npm test` (Node 22 or later) runs `test/forward.test.ts` on a
+clock the test moves, with no Workers runtime.
 
 **Try it locally first:**
 
@@ -105,6 +123,12 @@ own page opens in the browser.
 - `GET /v1/c/<host id>` — WebSocket. One per phone.
 - Anything else is `404`; a non-WebSocket request to the two paths is `426`;
   a host id that is not 32 bytes of base64url is `400`.
+- `503` with `Retry-After: 1` on either WebSocket path: the machine's
+  Durable Object did not answer within 5 s, or failed. A client retries it
+  like any failed dial: the daemon after 1 s, doubling to 10 s; the phone on
+  its own backoff. It never means the machine or the phone is unknown. The
+  binary (`internal/remote/relaysrv`) holds every machine in one process
+  and has no such wait, so it never answers `503`.
 
 The **host id** is the machine's Ed25519 public key, base64url without
 padding (43 characters). It is self-certifying: a relay needs no account or
@@ -177,7 +201,9 @@ with the prologue **`caprock-remote-v1`**:
 connects and disconnects, and its IP address (as any server does); the size
 and timing of every message. **What it never sees:** a request, an answer,
 a session, a token, a command, the pairing code or the device token — all
-of it is inside the Noise channel.
+of it is inside the Noise channel. **What it logs** is less than what it
+sees: only the failures listed under *Logs* above, and no line names a
+host id.
 
 ### The pairing link
 

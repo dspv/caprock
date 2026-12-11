@@ -23,6 +23,22 @@ class_name = "Machine"
 tag = "v1"
 new_sqlite_classes = ["Machine"]
 
+# Workers Logs, so an error says why (ADR-058, amended 2026-12-12). Only the
+# lines src/forward.ts writes are kept: a machine's object that did not answer
+# in time, answered after it, or failed — the reason and how long it took,
+# no line names a host id or holds a byte of what is carried.
+# invocation_logs = false keeps Cloudflare from storing a line per request,
+# whose URL names the host id.
+# Those lines come only on failure, so every one is kept (rate 1).
+# Environments inherit this: a self-hosted relay logs the same lines, to its
+# own account's Workers Logs.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = false
+
 [[routes]]
 pattern = "relay.caprock.dev"
 custom_domain = true
