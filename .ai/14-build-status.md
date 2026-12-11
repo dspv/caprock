@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-12 — 0.227.1: the subagents header and a phone chat that stops following
+
+The subagents header in Now shows what the working subagents cost beside their run time, and the session-wide figure only when none works, labelled *this session* (owner, translated: a header of $853.75 beside 22m read as what the running subagent cost; #1380). A phone chat no longer stops following a few hundred pixels short of the bottom when the keyboard eases down while the newest reply grows: useStickToBottom asks whether the visible bottom moved up, not the scroll position alone (#1382).
+
 ### 2026-12-11 — 0.227.0: cost per pull request in Caprock Teams, and a steadier phone link
 
 A joined computer tells its Caprock Teams server which merged pull requests and tags on each repository's default branch hold the commits it reported, numbers, hashes and times only, so the server shows cost per pull request and per release (contract 1.2, rule 4 amended; #1378). Cost ends with a quiet *Working in a team?* line after seven days with spend (#1363). The phone's link through the relay comes back in seconds after a blip: the daemon's attempt deadline is 8 s and its backoff caps at 10 s, and a phone that was open retries every 1.5 s for a minute (#1377). Also: a phone starts a session in a new or any folder (#1373); a new agent tab opens last while a new shell opens beside the tab in front (#1372); a plan window that reset since its last reading shows as full (#1374) and the limits bar's ten segments are one width (#1375); Cursor's Muse Ember 1.1 is priced (#1376).
