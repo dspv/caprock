@@ -105,6 +105,12 @@ test('no Weekly limit on the left; on the right a row per subscription used this
     await page.evaluate((v) => document.documentElement.style.setProperty('--app-inspector-w', v), w)
     await expect.poll(fits).toBe(true)
     expect(await sideways()).toBeLessThanOrEqual(0)
+    // The ten segments are one width, a whole number of pixels (owner,
+    // 2026-12-11: rounded fractions a pixel apart read as uneven).
+    const widths = () => plan.evaluate((sec) => [...sec.querySelectorAll<HTMLElement>('[data-plan-own] [data-plan-battery] > span')].map((s) => s.getBoundingClientRect().width))
+    await expect.poll(async () => new Set(await widths()).size).toBe(1)
+    const [seg] = await widths()
+    expect(Number.isInteger(seg)).toBe(true)
   }
 
   // Nothing grows on hover or focus: the resets and sessions are in the tooltip.

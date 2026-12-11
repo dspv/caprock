@@ -341,3 +341,16 @@ export function planRows(all: readonly Subscription[], front: FrontSession | und
   const rest = kept.filter((s) => !isFront(s))
   return [...first.map((s) => toRow(s, true, nowSec, s.sessions_7d)), ...rest.map((s) => toRow(s, false, nowSec, s.sessions_7d))]
 }
+
+/** The gap between the battery's segments, in px. */
+export const SEGMENT_GAP = 3
+
+/**
+ * The width of each of `n` equal segments in a bar `width` px wide, a whole
+ * number of pixels so every segment draws the same; 0 when the width is not
+ * known yet (the grid's own equal fractions stand in).
+ */
+export function evenSegment(width: number, n: number, gap = SEGMENT_GAP): number {
+  if (!(width > 0) || n <= 0) return 0
+  return Math.max(0, Math.floor((width - gap * (n - 1)) / n))
+}
