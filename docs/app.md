@@ -755,7 +755,10 @@ others. Installing it: [install-app.md](install-app.md).
   once in the row, in one line (*Ask to fix #42 CI?* · Confirm · Cancel,
   the whole sentence on hover), then the row says what it is doing until
   GitHub shows it done; a grey line says what agents spent on it and who
-  worked on it. Under the list one link: *#42 log in Pipeline →* while a
+  worked on it. A check that failed outside GitHub Actions — Cloudflare
+  Pages, Vercel, Netlify — says why in a line of its own, *✗ Cloudflare
+  Pages: Build failed*, with *Open log ↗* to its build log, and *Fix CI*
+  hands the agent that check, its reason and its log's link. Under the list one link: *#42 log in Pipeline →* while a
   pull request fails, opening the Pipeline on it with its failed job's log
   and *Investigate*, else *Pipeline →*. A list drawn from a copy kept from
   before is faint, *as of 25 min ago*, until GitHub is read again — at

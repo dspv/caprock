@@ -7,7 +7,7 @@
  * .ai/21-app.md § Session deck, PRs view.
  */
 import { ApiError, type SessionPRLive, type SessionSummary } from './api'
-import type { PullRequest } from './github'
+import type { PRCheck, PullRequest } from './github'
 import type { Dot } from './sidebar'
 import { sessionTitle } from './sidebar'
 import { sessionHealth } from './sessionLabels'
@@ -202,6 +202,47 @@ export function fixCIMessage(pr: Pick<PullRequest, 'number' | 'title' | 'url' | 
     'Its checks have been unreliable: find the flaky or failing part (read the runs with gh run list / gh run view --log-failed), fix the cause rather than retrying, and run the checks locally.',
     pushLine(pr, fresh),
   ].join('\n')
+}
+
+/**
+ * The failed checks that are not GitHub Actions jobs (owner, 2026-12-12:
+ * Cloudflare Pages failed a PR as a commit status; the panel said *1 failed*
+ * and Fix CI could only send the flaky-check message): a commit status or a
+ * check run another app made — Cloudflare Pages, Vercel, Netlify. No job log
+ * of theirs is read; their reason and link come with the checks.
+ */
+export function externalFailed(items: PRCheck[]): PRCheck[] {
+  return items.filter((c) => c.state === 'fail' && !c.job_id && !c.no_runner)
+}
+
+const isCloudflare = (c: PRCheck) => /cloudflare/i.test(`${c.name} ${c.log_url ?? c.url ?? ''}`)
+
+/** One external check in the agent's words: *Cloudflare Pages — Build failed. Its build log: <link>* */
+function externalLine(c: PRCheck): string {
+  const log = c.log_url || c.url
+  return `${c.name}${c.description ? ` — ${c.description}` : ''}${log ? `. Its build log: ${log}` : ''}`
+}
+
+/**
+ * The message Fix CI with agent sends when the failed checks are external
+ * ones: which, why each says it failed, and where its log is. Caprock never
+ * reads those services (rule 4); the agent opens the link itself — for
+ * Cloudflare Pages it may need wrangler or the dashboard, since the link is
+ * a dashboard page.
+ */
+export function externalFixMessage(pr: Pick<PullRequest, 'number' | 'title' | 'url' | 'branch'>, ext: PRCheck[], fresh = false): string {
+  return [
+    `CI failed on pull request #${pr.number}${pr.title ? ` "${pr.title}"` : ''} (${pr.url}) in ${ext.length === 1 ? 'a check' : 'checks'} outside GitHub Actions:`,
+    ...ext.map((c) => `- ${externalLine(c)}`),
+    ...(ext.some(isCloudflare) ? ['The Cloudflare Pages log is on Cloudflare: open the link, or read the deployment with `npx wrangler pages deployment list` (its build log is in the Cloudflare dashboard) if the page needs a sign-in.'] : []),
+    'Read its build log, reproduce the build locally with the same command, fix the cause, and run the project\'s checks.',
+    pushLine(pr, fresh),
+  ].join('\n')
+}
+
+/** The external failures added under a failed job's message, so the agent knows of them too. */
+export function externalAlso(ext: PRCheck[]): string {
+  return ext.length ? `\nAlso failed outside GitHub Actions:\n${ext.map((c) => `- ${externalLine(c)}`).join('\n')}` : ''
 }
 
 /** A force action's failure in a line, with the permission GitHub asked for. */

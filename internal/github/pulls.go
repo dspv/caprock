@@ -35,6 +35,27 @@ type Check struct {
 	// machine was given to it, so its code was not tested (norunner.go).
 	// Its State stays fail; Checks counts it apart.
 	NoRunner bool `json:"no_runner,omitempty"`
+	// Description and LogURL are an external check's own (Cloudflare Pages,
+	// Vercel, Netlify — any commit status or check run that is not an
+	// Actions job): the status's description or the check run's output
+	// title, and where its build log is (the status's target_url, the check
+	// run's details_url). Read from the same answers as the rest; Caprock
+	// never calls those services (rule 4) — the panel links there and Fix CI
+	// hands the link to the agent.
+	Description string `json:"description,omitempty"`
+	LogURL      string `json:"log_url,omitempty"`
+}
+
+// descriptionMax is the most runes of an external check's description kept.
+const descriptionMax = 300
+
+// clipDescription is an external check's description in one line, at most descriptionMax runes.
+func clipDescription(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > descriptionMax {
+		return string(r[:descriptionMax-1]) + "…"
+	}
+	return s
 }
 
 var jobLink = regexp.MustCompile(`/actions/runs/[0-9]+/job/([0-9]+)`)
@@ -632,8 +653,13 @@ func (s *Service) readChecks(ctx context.Context, repo Repo, sha string) (Checks
 			Status      string `json:"status"`
 			Conclusion  string `json:"conclusion"`
 			HTMLURL     string `json:"html_url"`
+			DetailsURL  string `json:"details_url"`
 			StartedAt   string `json:"started_at"`
 			CompletedAt string `json:"completed_at"`
+			Output      struct {
+				Title   string `json:"title"`
+				Summary string `json:"summary"`
+			} `json:"output"`
 		} `json:"check_runs"`
 	}
 	if e := decode(res, doing, &runs); e != nil {
@@ -641,8 +667,16 @@ func (s *Service) readChecks(ctx context.Context, repo Repo, sha string) (Checks
 	}
 	conclusions := make([]string, 0, len(runs.CheckRuns))
 	for _, r := range runs.CheckRuns {
-		out.Items = append(out.Items, Check{Name: r.Name, State: runState(r.Status, r.Conclusion), URL: r.HTMLURL, Status: r.Status,
-			StartedAt: unixMS(r.StartedAt), CompletedAt: unixMS(r.CompletedAt), JobID: jobOf(r.HTMLURL)})
+		c := Check{Name: r.Name, State: runState(r.Status, r.Conclusion), URL: r.HTMLURL, Status: r.Status,
+			StartedAt: unixMS(r.StartedAt), CompletedAt: unixMS(r.CompletedAt), JobID: jobOf(r.HTMLURL)}
+		if c.JobID == 0 {
+			c.Description = clipDescription(r.Output.Title)
+			if c.Description == "" {
+				c.Description = clipDescription(firstLine(r.Output.Summary))
+			}
+			c.LogURL = r.DetailsURL
+		}
+		out.Items = append(out.Items, c)
 		conclusions = append(conclusions, r.Conclusion)
 	}
 	s.markNoRunner(ctx, repo, sha, out.Items, conclusions)
@@ -653,16 +687,18 @@ func (s *Service) readChecks(ctx context.Context, repo Repo, sha string) (Checks
 	changed = changed || !res.notModded
 	var st struct {
 		Statuses []struct {
-			Context   string `json:"context"`
-			State     string `json:"state"`
-			TargetURL string `json:"target_url"`
+			Context     string `json:"context"`
+			State       string `json:"state"`
+			TargetURL   string `json:"target_url"`
+			Description string `json:"description"`
 		} `json:"statuses"`
 	}
 	if e := decode(res, doing, &st); e != nil {
 		return out, changed, e
 	}
 	for _, x := range st.Statuses {
-		out.Items = append(out.Items, Check{Name: x.Context, State: statusState(x.State), URL: x.TargetURL})
+		out.Items = append(out.Items, Check{Name: x.Context, State: statusState(x.State), URL: x.TargetURL,
+			Description: clipDescription(x.Description), LogURL: x.TargetURL})
 	}
 	sumChecks(&out)
 	return out, changed, nil

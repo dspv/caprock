@@ -10804,8 +10804,15 @@ POST   /v1/projects/{id}/github/repo  {name, owner?, private?, description?, pro
   changed_files?, commits?, review: approved|changes_requested|review_required|
   commented|"", reviews: [{user, state, at?}], checks: {state:
   pass|fail|pending|no_runner|"", passed, failed, pending, no_runner?, items: [{name, state, url?,
-  status?, started_at?, completed_at?, job_id?, no_runner?}], auto_rerun?}, at, error?}`. Checks
-  merge check runs and commit statuses on the head; a check run carries its
+  status?, started_at?, completed_at?, job_id?, no_runner?, description?, log_url?}], auto_rerun?}, at, error?}`. Checks
+  merge check runs and commit statuses on the head; a check that is not an
+  Actions job (a commit status, or another app's check run: Cloudflare
+  Pages, Vercel, Netlify) carries `description` — the status's
+  `description`, or the check run's `output.title`, else the first line of
+  its `output.summary`; whitespace folded, at most 300 runes — and
+  `log_url`, the status's `target_url` or the check run's `details_url`,
+  from the same two answers (nothing more is asked, of GitHub or of that
+  service); a check run carries its
   own `status` (`queued | in_progress | completed`), its times (unix ms) and,
   when its link is a GitHub Actions job's (`…/actions/runs/{run}/job/{job}`),
   that `job_id` — the deck's mini pipeline draws them; a failed or
