@@ -213,4 +213,5 @@ func lastHookIsStop(evs []event.Event) bool {
 func (d *Daemon) afterMain(ev *event.Event, continued bool) {
 	d.queue.afterMain(ev, continued)
 	d.endDone.afterMain(ev, continued)
+	d.handoverAfterStop(ev, continued)
 }

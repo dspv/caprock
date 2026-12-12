@@ -660,6 +660,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.mgr.OnExit = func(id string, code int) {
 		d.link.Ended(id)
 		go d.queue.ended(id)
+		go d.heldGone(id)
 		if s, err := store.GetSession(ctx, d.store.DB(), id); err == nil {
 			st, _ := store.GetStats(ctx, d.store.DB(), id)
 			d.bus.Publish(bus.Frame{Type: bus.FrameSession, Data: rollup.SessionFrame{Session: s, Stats: st}})
@@ -771,6 +772,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.rec.OnClear = func(next, prev string) {
 		d.mgr.Follow(next, prev)
 		go d.queue.follow(next, prev)
+		d.followHeld(next, prev)
 	}
 
 	// Phase 2 board (opt-in via HiveDir, or turned on later over the API).

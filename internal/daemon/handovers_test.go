@@ -16,18 +16,36 @@ import (
 	"github.com/dspv/caprock/internal/store"
 )
 
-// fakeSender stands for the message queue a hand-over is typed through.
+// fakeSender stands for the message queue a hand-over is typed through: a
+// receiver sits at its prompt unless busy says it works.
 type fakeSender struct {
-	calls []string
-	err   error
+	calls  []string // typed in
+	queued []string // put in the typed queue
+	busy   bool
+	err    error
 }
 
 func (f *fakeSender) SendVia(_ context.Context, id, text, via string) (api.SendResult, error) {
 	if f.err != nil {
 		return api.SendResult{}, f.err
 	}
+	if f.busy {
+		f.queued = append(f.queued, id+"|"+via+"|"+text)
+		return api.SendResult{Queued: &store.QueuedMessage{SessionID: id, Text: text}}, nil
+	}
 	f.calls = append(f.calls, id+"|"+via+"|"+text)
 	return api.SendResult{Sent: true}, nil
+}
+
+func (f *fakeSender) WakeIdle(_ context.Context, id, text, via string) (bool, error) {
+	if f.busy || errors.Is(f.err, api.ErrNotOwned) {
+		return false, nil // the queue answers false for a session at work or not Caprock's
+	}
+	if f.err != nil {
+		return false, f.err
+	}
+	f.calls = append(f.calls, id+"|"+via+"|"+text)
+	return true, nil
 }
 
 // phoneKey is a phone's approval key, as the phone makes it.
@@ -338,10 +356,11 @@ func TestHandoverStandingRules(t *testing.T) {
 // A receiver gone by the time the user approves turns it to failed, still
 // approved by the user, and says why.
 func TestHandoverToAGoneSession(t *testing.T) {
-	_, fs, a := hoWorld(t)
+	w, fs, a := hoWorld(t)
 	ctx := context.Background()
 	phone := newPhoneKey(t, 5)
 	h, _ := a.Ask(ctx, "a", "b", "Task.", "")
+	w.end("b")
 	fs.err = api.ErrNotOwned
 	got, err := phoneApprove(ctx, a, h.ID, "p", "iPhone", phone.pub, phone.sign(h, 0), 0)
 	if err != nil || got.Status != store.HandoverFailed || !got.ApprovedByOwner || !strings.Contains(got.Note, "no longer one Caprock runs") {
