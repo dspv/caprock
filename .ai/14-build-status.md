@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-12 — 0.228.0: one developer's machines count once in Teams
+
+Teams contract 1.3: the first `caprock team join` makes a random person code (16 bytes, base64url, no name or email) and the developer's other machines join with it (`--same-as` or the join link's `person=`), so a team server counts developers, not computers (owner-approved rule 4 amendment, ADR-120; #1387). `caprock team` on a computer that has joined no server says where one comes from, free for up to 5 developers (#1385). The README opens with a TL;DR (#1386).
+
 ### 2026-12-12 — 0.227.1: the subagents header and a phone chat that stops following
 
 The subagents header in Now shows what the working subagents cost beside their run time, and the session-wide figure only when none works, labelled *this session* (owner, translated: a header of $853.75 beside 22m read as what the running subagent cost; #1380). A phone chat no longer stops following a few hundred pixels short of the bottom when the keyboard eases down while the newest reply grows: useStickToBottom asks whether the visible bottom moved up, not the scroll position alone (#1382).
