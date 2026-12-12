@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-12 — 0.229.1: no queue block under the terminal; hand-overs arrive at the next step
+
+The owner, translated: a long queued hand-over under the terminal was "ugly and inconvenient". On the desktop a held message is now a chip at the terminal's top-right corner with a small popover (three lines, a "Hand-over N · from <session>" label instead of the machine preamble, Edit / Cancel / Send now), nothing under the terminal (#1395). Typing mid-turn stays rejected: the Enter can answer a prompt that comes up. A hand-over to a working Claude Code session no longer waits in the queue: it is given at the session's next step through the hook channel neighbour notes use, and typed at once to an idle one (#1396).
+
 ### 2026-12-12 — 0.229.0: a lighter daemon, script runs that leave, leftover processes you can stop, external CI checks
 
 The owner's Mac crawled with the window open: the daemon read about 25 GB an hour. 2nd Brain status is recounted only on change or every 30 s instead of on each 4 s poll from three places, the tool-usage query reads an index instead of every row of the week (310 MB to 3.4 MB a call), and project activity, session infos and subscription spend are reused for a short while (#1390). Finished `codex exec` / `claude -p` runs a script started end at once instead of after a day of silence, and live ones fold into one sidebar row per project (#1391). The Resources panel lists each leftover process with its own Stop instead of "Looking at them now" forever: its answer was discarded as stale on a loaded machine (#1392). A failed external check (Cloudflare Pages, Vercel) shows its reason and log link, and Fix CI works from them (#1389). The Teams line on Cost says *Free for up to 5 developers* and opens the plans, since a Teams trial is now a chosen plan with a card (#1393).
