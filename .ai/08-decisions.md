@@ -11839,6 +11839,25 @@ much spend to merged PRs as GitHub's own PR commit lists
 (cybrixcc/caprock-teams docs/plan.md § 0). Rules out: PR titles or authors
 from the laptop; the branch name parsed out of a merge message.
 
+**Amended 2026-12-12 (contract 1.3): one developer, several computers.** The
+first `caprock team join` on a computer makes a random person code (16 bytes
+from `crypto/rand`, base64url, 22 characters) and keeps it in `team.json`;
+the user's other computers join with the same code (`--same-as <code>`, or
+`&person=<code>` on the join link), and every enrolment and report carries
+it, so a server counts one person's laptop and remote VMs as one person
+rather than several. Nothing about the person goes into it: no name, no
+email, no hardware id, and it is not the machine id, the relay identity or
+the 2nd Brain id. `caprock team status` and Settings → Teams show it; leave
+deletes it with the rest of the team settings. Why: without it a developer working on a
+laptop and remote machines is several machines with nothing joining them
+when the Git email is left out or differs between them. Rule 4's
+Teams sentence now names the code (owner approved changing rule 4 for this,
+2026-12-12): "a random id made for this team, a random person code made on
+the user's first computer and shared by their other computers (no name or
+email in it), and the Git email". Rules out: deriving the code from the
+email or a sign-in; the server minting the code (it would then link
+computers the user did not link).
+
 ## ADR-121 — A `codex exec` run hangs under the Claude Code session that started it
 
 **Date:** 2026-12-01 · **Status:** accepted (the owner approved the feature

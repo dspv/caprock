@@ -106,6 +106,13 @@ func TestTeamJoinPreviewLeave(t *testing.T) {
 	if len(f.enrols) != 1 || f.enrols[0].MachineID != st.MachineID {
 		t.Errorf("enrols = %+v", f.enrols)
 	}
+	if team.CheckPersonCode(st.Person) != nil || f.enrols[0].Person != st.Person || f.enrols[0].Status.Person != st.Person {
+		t.Errorf("person code: state %q, enrol %+v", st.Person, f.enrols[0])
+	}
+	out, err = runCLI(t, "team", "status")
+	if err != nil || !strings.Contains(out, "--same-as "+st.Person) || !strings.Contains(out, "&person="+st.Person) {
+		t.Errorf("status does not say how to join another computer: %v\n%s", err, out)
+	}
 
 	out, err = runCLI(t, "team", "preview")
 	if err != nil || !strings.Contains(out, "[]") {
@@ -126,6 +133,74 @@ func TestTeamJoinPreviewLeave(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, team.SecretItem.File)); !os.IsNotExist(err) {
 		t.Errorf("secret left behind: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, team.StateFile)); !os.IsNotExist(err) {
+		t.Errorf("team.json, which holds the person code, left behind: %v", err)
+	}
+
+	// Joining again after leaving makes a new code: the old one went with
+	// the team settings.
+	if out, err := runCLI(t, "team", "join", srv.URL+"/#good", "--yes"); err != nil {
+		t.Fatalf("rejoin: %v\n%s", err, out)
+	}
+	again, err := team.Load(dir)
+	if err != nil || again.Person == st.Person || team.CheckPersonCode(again.Person) != nil {
+		t.Errorf("rejoin person %q (was %q): %v", again.Person, st.Person, err)
+	}
+}
+
+const otherComputer = "q3Zb0x_7Lr2Vd9Kp4WmT8A"
+
+func TestTeamJoinSameAsKeepsTheOtherComputersCode(t *testing.T) {
+	dir := teamEnv(t)
+	f := &fakeTeams{}
+	srv := f.server(t)
+	out, err := runCLI(t, "team", "join", srv.URL+"/#good", "--yes", "--same-as", otherComputer)
+	if err != nil {
+		t.Fatalf("join: %v\n%s", err, out)
+	}
+	st, err := team.Load(dir)
+	if err != nil || st.Person != otherComputer || f.enrols[0].Person != otherComputer {
+		t.Errorf("state %+v, enrols %+v, %v", st, f.enrols, err)
+	}
+}
+
+func TestTeamJoinLinkCarriesThePerson(t *testing.T) {
+	dir := teamEnv(t)
+	f := &fakeTeams{}
+	srv := f.server(t)
+	out, err := runCLI(t, "team", "join", srv.URL+"/#good&person="+otherComputer, "--yes")
+	if err != nil {
+		t.Fatalf("join: %v\n%s", err, out)
+	}
+	st, err := team.Load(dir)
+	if err != nil || st.Person != otherComputer || f.enrols[0].Token != "good" || f.enrols[0].Person != otherComputer {
+		t.Errorf("state %+v, enrols %+v, %v", st, f.enrols, err)
+	}
+}
+
+func TestTeamJoinRefusesABadPersonCode(t *testing.T) {
+	for _, args := range [][]string{
+		{"--same-as", "alice@example.com"},
+		{"--same-as", otherComputer + "=="},
+	} {
+		dir := teamEnv(t)
+		f := &fakeTeams{}
+		srv := f.server(t)
+		_, err := runCLI(t, append([]string{"team", "join", srv.URL + "/#good", "--yes"}, args...)...)
+		if err == nil || !strings.Contains(err.Error(), "not a person code") {
+			t.Errorf("%v: err = %v", args, err)
+		}
+		if len(f.enrols) != 0 || team.Enrolled(dir) {
+			t.Errorf("%v: a bad code still enrolled", args)
+		}
+	}
+	dir := teamEnv(t)
+	f := &fakeTeams{}
+	srv := f.server(t)
+	_, err := runCLI(t, "team", "join", srv.URL+"/#good&person=bad", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "not a person code") || len(f.enrols) != 0 || team.Enrolled(dir) {
+		t.Errorf("bad code in the link: %v", err)
 	}
 }
 

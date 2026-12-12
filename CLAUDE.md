@@ -112,7 +112,9 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    the address and token their team gave them: per session and hour, the
    agent, model, tokens, cost, re-reads and loop alerts by tool name, with
    the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, and its tags, a tag's name hashed with the branch), a random id
-   made for this team and the Git email — the branch and folder name sent
+   made for this team, a random person code made on the user's first
+   computer and shared by their other computers (no name or email in it),
+   and the Git email — the branch and folder name sent
    hashed, the email left out, or a repository excluded, when the user
    chooses — sent directly to that server, never to caprock.dev; and, only
    on the user's click for each one, a memory they chose to propose to the

@@ -15,8 +15,8 @@ import (
 // SECURITY.md § What leaves the machine (Caprock Teams) and .ai/03-contracts.md
 // § Teams channel — the three are kept as one list on purpose (ADR-120).
 var upAllowlist = map[string][]string{
-	"EnrolRequest": {"token", "machine_id", "status"},
-	"Status":       {"caprock_version", "major", "minor", "os", "hidden", "excluded"},
+	"EnrolRequest": {"token", "machine_id", "status", "person"},
+	"Status":       {"caprock_version", "major", "minor", "os", "hidden", "excluded", "person"},
 	"UsageReport":  {"major", "minor", "status", "buckets", "merges", "tags"},
 	"Bucket": {
 		"session_id", "agent", "model", "hour",

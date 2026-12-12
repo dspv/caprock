@@ -96,6 +96,7 @@ func (c *Controller) Running() bool {
 type View struct {
 	Team       string   `json:"team"`
 	Server     string   `json:"server"`
+	Person     string   `json:"person,omitempty"` // the person code another of the user's computers joins with
 	JoinedAt   int64    `json:"joined_at"`
 	Report     bool     `json:"report"`
 	Receive    bool     `json:"receive"`
@@ -115,7 +116,7 @@ func (c *Controller) view(s State) View {
 	if ex == nil {
 		ex = []string{}
 	}
-	v := View{Team: s.Team, Server: s.Server, JoinedAt: s.JoinedAt, Report: s.Report, Receive: s.Receive,
+	v := View{Team: s.Team, Server: s.Server, Person: s.Person, JoinedAt: s.JoinedAt, Report: s.Report, Receive: s.Receive,
 		HideEmail: s.HideEmail, HideBranch: s.HideBranch, HideDir: s.HideDir, Exclude: ex,
 		LastSent: s.LastSent, LastError: s.LastErr, Running: c.Running()}
 	if rs, err := LoadRules(c.DataDir); err == nil {

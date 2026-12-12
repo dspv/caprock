@@ -120,7 +120,7 @@ func summarize(w io.Writer, b team.Batch) {
 const teamNever = "Never sent: prompts, replies, tool input or output, commands, files, commit messages."
 
 func teamJoinCmd() *cobra.Command {
-	var token, caFile string
+	var token, caFile, sameAs string
 	var noReport, noReceive, hideEmail, hideBranch, hideDir, yes bool
 	var exclude []string
 	cmd := &cobra.Command{
@@ -129,18 +129,31 @@ func teamJoinCmd() *cobra.Command {
 		Long: "Join this computer to the Caprock Teams server your team runs. The\n" +
 			"address and token come from your team's admin; a join link\n" +
 			"(https://teams.example.com/#<token>) carries both.\n\n" +
+			"The first computer you join makes a random person code (no name or email\n" +
+			"in it). Join your other computers with --same-as <code>, or add\n" +
+			"&person=<code> to the join link, and the server counts them as one person.\n\n" +
 			"Before anything is sent, this shows what the first report would hold\n" +
 			"and asks. The first report reaches back five weeks.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
-			raw := args[0]
-			if base, frag, ok := strings.Cut(raw, "#"); ok {
-				raw = base
-				if token == "" {
-					token = frag
+			raw, linkToken, linkPerson, err := team.ParseJoinLink(args[0])
+			if err != nil {
+				return err
+			}
+			if token == "" {
+				token = linkToken
+			}
+			if sameAs != "" {
+				if err := team.CheckPersonCode(sameAs); err != nil {
+					return err
 				}
+				if linkPerson != "" && linkPerson != sameAs {
+					return errors.New("teams: the join link and --same-as name two different person codes; give one")
+				}
+			} else {
+				sameAs = linkPerson
 			}
 			dir, err := config.EnsureDataDir()
 			if err != nil {
@@ -169,8 +182,14 @@ func teamJoinCmd() *cobra.Command {
 				return errors.New("teams: a team token is needed; ask your team's admin")
 			}
 
+			// The person code: the one another of this developer's computers
+			// already has (--same-as or the link), else a new one, made here.
+			person := sameAs
+			if person == "" {
+				person = team.NewPersonCode()
+			}
 			st := team.State{
-				Server: c.Base, Team: hello.Team, MachineID: team.NewMachineID(), CAFile: caFile,
+				Server: c.Base, Team: hello.Team, MachineID: team.NewMachineID(), Person: person, CAFile: caFile,
 				Report: !noReport, Receive: !noReceive,
 				HideEmail: hideEmail, HideBranch: hideBranch, HideDir: hideDir, Exclude: exclude,
 			}
@@ -189,6 +208,11 @@ func teamJoinCmd() *cobra.Command {
 			} else {
 				fmt.Fprintln(out, "Reporting: off. Nothing will be sent until you turn it on.")
 			}
+			if sameAs != "" {
+				fmt.Fprintf(out, "Joining as the same person as your other computer (person code %s).\n", st.Person)
+			} else {
+				fmt.Fprintln(out, "Joining also sends a random person code made here (no name or email in it); your other computers join with it.")
+			}
 			if st.Receive {
 				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules; turn off: caprock team set receive off).")
 			}
@@ -200,7 +224,7 @@ func teamJoinCmd() *cobra.Command {
 					return nil
 				}
 			}
-			resp, err := c.Enrol(ctx, teamapi.EnrolRequest{Token: token, MachineID: st.MachineID, Status: team.StatusOf(st, version.Version)})
+			resp, err := c.Enrol(ctx, teamapi.EnrolRequest{Token: token, MachineID: st.MachineID, Person: st.Person, Status: team.StatusOf(st, version.Version)})
 			if err != nil {
 				return fmt.Errorf("teams: the server refused to enrol this computer: %w", err)
 			}
@@ -219,11 +243,13 @@ func teamJoinCmd() *cobra.Command {
 			} else {
 				fmt.Fprintf(out, "Teams: joined %q. Caprock reports once it runs (caprock up).\n", st.Team)
 			}
+			fmt.Fprintf(out, "Another of your computers joins as you with: caprock team join --same-as %s %s\n", st.Person, st.Server)
 			return nil
 		},
 	}
 	f := cmd.Flags()
 	f.StringVar(&token, "token", "", "the team token (asked for when not given)")
+	f.StringVar(&sameAs, "same-as", "", "the person code another of your computers shows in `caprock team status`, so the server counts both as you")
 	f.StringVar(&caFile, "ca-file", "", "a PEM file with your company's CA, for a server on an internal certificate")
 	f.BoolVar(&noReport, "no-report", false, "join without sending usage reports")
 	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules")
@@ -350,6 +376,12 @@ func teamStatus(out io.Writer) error {
 	}
 	if st.LastErr != "" {
 		fmt.Fprintf(out, "  Last error: %s\n", st.LastErr)
+	}
+	if st.Person != "" {
+		fmt.Fprintf(out, "  Person:     %s (shared by your computers; no name or email in it)\n", st.Person)
+		fmt.Fprintln(out, "\nTo join another of your computers as the same person:")
+		fmt.Fprintf(out, "  caprock team join --same-as %s %s\n", st.Person, st.Server)
+		fmt.Fprintf(out, "  or add &person=%s to your team's join link (%s/#<token>&person=%s)\n", st.Person, st.Server, st.Person)
 	}
 	return nil
 }

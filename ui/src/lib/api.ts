@@ -1898,6 +1898,8 @@ export interface History { range: string; totals: HistoryTotals; tools: ToolCoun
 export interface TeamView {
   team: string
   server: string
+  /** The random person code this user's computers share (contract 1.3); absent on a pre-1.3 join. */
+  person?: string
   joined_at: number
   report: boolean
   receive: boolean

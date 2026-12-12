@@ -12,6 +12,7 @@ package team
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,10 @@ type State struct {
 	MachineID string `json:"machine_id"` // random, made at enrolment, for this team only
 	CAFile    string `json:"ca_file,omitempty"`
 	JoinedAt  int64  `json:"joined_at"` // unix ms
+	// Person (contract 1.3) is the random code one developer's computers
+	// share, so a server counts them as one person: made at the first join,
+	// copied to the others with `--same-as`. No name or email is in it.
+	Person string `json:"person,omitempty"`
 
 	Report  bool `json:"report"`  // send usage reports
 	Receive bool `json:"receive"` // take team rules (contract 1.1); memories later
@@ -153,6 +158,56 @@ func NewMachineID() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// personCodeLen is the length of a person code: 16 random bytes in
+// base64url without padding.
+const personCodeLen = 22
+
+// NewPersonCode makes the random code that tells a team server several
+// computers belong to one developer (contract 1.3). It is made from nothing
+// about the person: no name, no email, no hardware id.
+func NewPersonCode() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// CheckPersonCode accepts only a code NewPersonCode could have made: 22
+// base64url characters that decode to 16 bytes.
+func CheckPersonCode(code string) error {
+	b, err := base64.RawURLEncoding.Strict().DecodeString(code)
+	if len(code) != personCodeLen || err != nil || len(b) != 16 {
+		return fmt.Errorf("teams: %q is not a person code (22 letters, digits, - or _, as `caprock team status` shows it on your other computer)", code)
+	}
+	return nil
+}
+
+// ParseJoinLink splits a join link, https://teams.example.com/#<token>, or
+// the link for another of one's computers, …/#<token>&person=<code>, into
+// the server address, the token and the person code. Either may be empty.
+func ParseJoinLink(raw string) (base, token, person string, err error) {
+	base, frag, ok := strings.Cut(raw, "#")
+	if !ok {
+		return raw, "", "", nil
+	}
+	for i, part := range strings.Split(frag, "&") {
+		switch {
+		case strings.HasPrefix(part, "person="):
+			person = strings.TrimPrefix(part, "person=")
+			if err := CheckPersonCode(person); err != nil {
+				return "", "", "", err
+			}
+		case i == 0:
+			token = part
+		case part == "":
+		default:
+			return "", "", "", fmt.Errorf("teams: the join link carries %q, which this version does not know", part)
+		}
+	}
+	return base, token, person, nil
 }
 
 // excluded reports whether a session in repo (URL) or dir (path) is one the

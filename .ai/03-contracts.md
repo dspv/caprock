@@ -13729,8 +13729,8 @@ The messages a computer joined to a Caprock Teams server exchanges with it
 definition; this section says how they are used. Example payloads, which
 the server decodes too: `teamapi/testdata/*.json`.
 
-**Version.** Contract **1.1**: `teamapi.Major` 1, `teamapi.Minor` 1 (1.1
-added rules). Every
+**Version.** Contract **1.3**: `teamapi.Major` 1, `teamapi.Minor` 3 (1.1
+added rules, 1.2 merges and tags, 1.3 the person code). Every
 path carries the major; every report and enrolment carries both. An added
 optional field raises the minor and is ignored by a side that does not know
 it. A removed field or a changed meaning is a new major; a server answers
@@ -13743,7 +13743,7 @@ localhost). Every body is JSON; every non-2xx answer is
 
 ```text
 GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
-POST /team/v1/enrol   EnrolRequest {token, machine_id, status} → {machine_secret, team}           no auth; 403 bad_token
+POST /team/v1/enrol   EnrolRequest {token, machine_id, status, person?} → {machine_secret, team}  no auth; 403 bad_token
 POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
 POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
 GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
@@ -13760,8 +13760,22 @@ at most 200 rules, titles to 120 and texts to 4,000 runes, 50 repositories
 per rule (`teamapi.MaxRule*`), whatever the server sends.
 
 **`status`** — `caprock_version`, `major`, `minor`, `os`, `hidden` (which of
-`email`, `branch`, `dir` are hidden) and `excluded` (how many exclusions,
-not which).
+`email`, `branch`, `dir` are hidden), `excluded` (how many exclusions,
+not which) and `person` (1.3, as below).
+
+**`person`** (contract 1.3, in `EnrolRequest` and in every `status`, omitted
+when empty) — one developer's computers counted as one person without a name
+or an email. The first `caprock team join` on a computer with no code makes
+one: 16 bytes from `crypto/rand`, base64url without padding (22 characters,
+`team.NewPersonCode`). Another computer joins with the same code by
+`caprock team join --same-as <code> <server>` or by the join link with
+`&person=<code>` after the token in its fragment
+(`https://teams.example.com/#<token>&person=<code>`, `team.ParseJoinLink`).
+Anything not 22 base64url characters decoding to 16 bytes is refused before
+the server is called (`team.CheckPersonCode`). `caprock team status` and
+Settings → Teams show the code and both ways to join with it; `caprock team
+leave` deletes it with `team.json`, so a later join makes a new one. A
+server older than 1.3 ignores it; a computer joined before 1.3 sends none.
 
 **`buckets[]`** — one per session, model and UTC hour, keyed on the server
 by (machine, `session_id`, `hour`, `model`); a bucket sent again replaces
@@ -13817,7 +13831,7 @@ under an excluded repository URL or folder are left out and counted in the
 preview.
 
 **The daemon's Teams routes** (dashboard, loopback; 404 until joined):
-`GET /v1/team` → `team.View` (`team`, `server`, `joined_at`, `report`,
+`GET /v1/team` → `team.View` (`team`, `server`, `person`, `joined_at`, `report`,
 `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
 `last_error`, `running`, `rules`, `rules_at`; never the secret); `PUT /v1/team` with any of
 `report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
@@ -13828,7 +13842,7 @@ a round would send them; `POST /v1/team/leave {keep_server_data?}` →
 `runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
 `teams` (the same `team.View`) only on a computer that joined.
 
-**On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`,
+**On the laptop.** `team.json` (0600): `server`, `team`, `machine_id`, `person`,
 `ca_file`, `joined_at`, `report`, `receive`, `hide_email`, `hide_branch`,
 `hide_dir`, `exclude`, `cursor`, `last_sent`, `last_error`. The machine
 secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
