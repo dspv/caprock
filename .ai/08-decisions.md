@@ -3563,6 +3563,36 @@ re-arming them on any resume of the conversation (a resume days later would
 type old instructions nobody asked for again — only the button and an
 ADR-054 restart do).
 
+**Amendment, 2026-12-12 — in the app's terminal pane a held message is a
+chip at the corner, never a block under the terminal.** The owner
+(translated): "never under the terminal; simplify." A hand-over held for the
+turn's end was drawn under the terminal as a chat bubble: a third of the
+pane, opening on the daemon's first line for the agent (*Assignment from me
+(the user) … verify_assignment …*), and cut off before its Edit / Cancel /
+Send now.
+
+- **One chip, then a popover.** While the daemon holds anything for a
+  session the app's pane shows one small chip at the terminal's top-right
+  corner, where the connection state sits — *1 message waits for the turn*,
+  *2 messages wait for the prompt* — and a click opens a popover with the
+  messages, each at most three lines (the whole text on hover), with Edit,
+  Cancel and Send now as in the chat. Nothing is drawn under the terminal,
+  and the terminal keeps its size.
+- **A hand-over shows as a label.** *Hand-over 15 · from <session>* over the
+  task, in the chat, the phone and the popover; the first line is on the
+  label's hover. Display only: what is typed in is the whole text, which the
+  receiver checks with `verify_assignment` (ADR-127).
+- **Delivery is unchanged.** Typing a message into the running turn and
+  letting Claude Code hold it was considered again and stays rejected: the
+  daemon types a paste and, 200 ms to 1 s later, the Enter, and a permission
+  prompt or a question that comes up in between takes that Enter as its
+  default answer ("Yes", or the first option). A guarded Enter (read the
+  screen first) depends on a screen check never verified on a real Claude
+  Code.
+- **The phone and the dashboard's Terminal tab keep the list under the
+  terminal**, above the keys bar: there the keys bar, not a corner, is where
+  the thumb is.
+
 **Amendment, 2026-12-12 — the queue is the user's.** The owner (translated):
 "make agent-to-agent correspondence not land in the queue so disgustingly;
 it should just go in right away." The queue holds what a person sent: the
