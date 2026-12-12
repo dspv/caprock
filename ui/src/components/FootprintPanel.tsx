@@ -16,7 +16,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { api, errText, type SessionSummary } from '@/lib/api'
 import { fmtAgo } from '@/lib/format'
 import { fmtCPU, fmtMem, useResources } from '@/lib/resources'
-import { age, doctorHeadline, doctorRows, fmtBytes, footprintText, footprintTitle, orphanFigure, plainName, safeToStop, startedFrom, useFootprint, useFootprintWithOrphans, warnings, windowUsage, type DoctorRow, type DoctorRowKey, type Footprint, type Orphan, type OrphanStopResult } from '@/lib/footprint'
+import { age, doctorHeadline, doctorRows, fmtBytes, folderName, footprintText, footprintTitle, LEFTOVER_ROWS, ORPHAN_LIST_SLOW_MS, orphanFigure, plainName, safeToStop, startedFrom, stopAdvice, useFootprint, useFootprintWithOrphans, warnings, windowUsage, type DoctorRow, type DoctorRowKey, type Footprint, type Orphan, type OrphanStopResult } from '@/lib/footprint'
 import { useNow } from '@/lib/useNow'
 import { useAbove } from '@/lib/placeAbove'
 import { useMenuDismiss } from './Cockpit'
@@ -144,15 +144,12 @@ export function CaprockFootprint({ owner, front, sessions }: { owner: boolean; f
   )
 }
 
-/** How much older than the strip's answer the panel's own may be and still be shown. */
-const FRESH_MS = 30_000
-
 const BUTTON = 'h-[32px] shrink-0 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 text-[14px] text-fg hover:border-accent disabled:opacity-50'
 const PRIMARY = 'min-h-[34px] shrink-0 rounded-[7px] bg-accent px-3 text-[14px] font-medium text-bg hover:brightness-110 disabled:opacity-50'
 const SMALL = 'h-[32px] shrink-0 rounded-[6px] border border-[var(--app-hairline-strong)] px-3 text-[14px] text-fg hover:border-accent hover:text-fg disabled:opacity-50'
 
 /** Where a row's Stop confirmation is open: under that row. */
-type Confirming = { at: DoctorRowKey; items: Orphan[] }
+type Confirming = { at: DoctorRowKey; items: Orphan[]; /** One process's own Stop: it is ticked, whatever its kind. */ one?: boolean }
 
 /**
  * The panel above the strip: `caprock doctor` in the window, in plain words
@@ -180,14 +177,30 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
 }) {
   const place = useAbove(anchor, 462)
   // While open, the panel asks for the footprint with the orphan list taken
-  // now; the strip's answer (counts only) stands in until it lands.
+  // now; the strip's answer (counts only) stands in until it lands. Once it
+  // has, the panel shows its own answer whole — the count, the rows and the
+  // list from one check — however much newer the strip's pushed figures are.
+  // It used to fall back to the strip's when its own was over 30 s older, and
+  // on a loaded machine, where the scan took that long, every answer was
+  // thrown away: "Looking at them now…" for hours (2026-12-12).
   const full = useFootprintWithOrphans()
-  const f = full.data && full.data.at >= strip.at - FRESH_MS ? full.data : strip
+  const f = full.data ?? strip
   const onCheck = (fresh = false) => {
     onStripCheck?.()
     if (fresh) full.checkNow()
     else full.refresh()
   }
+  // The strip's chip says the newest scan's count: when this panel's own
+  // scan counts differently, the strip asks again (the daemon keeps the
+  // newest scan's counts), so the two never disagree for long.
+  const listed = full.data?.orphans?.scanned ? full.data.orphans.count : undefined
+  const stripCount = strip.orphans?.count ?? 0
+  useEffect(() => {
+    if (listed !== undefined && listed !== stripCount) onStripCheck?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listed, full.data?.at])
+  const opened = useRef(Date.now())
+  const openedWith = useRef(stripCount)
   const now = useNow(5_000)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string>()
@@ -239,9 +252,16 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
     void navigator.clipboard?.writeText(footprintText(f)).then(() => setNote('Report copied.'), () => setNote('Could not reach the clipboard.'))
   }
   const confirmBox = (at: Confirming['at']) => confirm?.at === at && (
-    <StopConfirm items={confirm.items} at={f.at} busy={busy} onStop={(xs) => void stop(xs)} onCancel={() => setConfirm(undefined)} />
+    <StopConfirm key={confirm.items.map((x) => x.pid).join(',')} items={confirm.items} one={confirm.one} at={f.at} busy={busy} onStop={(xs) => void stop(xs)} onCancel={() => setConfirm(undefined)} />
   )
-  const looking = owner && !head.ok && f.orphans && !f.orphans.scanned && f.orphans.count > 0
+  // Until the panel's own list lands: looking, then slow, or why it failed.
+  // Never a "Looking…" that cannot end: the request gives up after a minute
+  // (ORPHAN_LIST_TIMEOUT_MS) and the next poll asks again.
+  const waiting = !f.orphans?.scanned && (f.orphans?.count ?? 0) > 0
+  const listState = !waiting ? undefined : full.error ? 'failed' : now - opened.current >= ORPHAN_LIST_SLOW_MS ? 'slow' : 'looking'
+  // Scanned and nothing found: said plainly, so an empty panel is an answer.
+  const nothingLeft = Boolean(f.orphans?.scanned) && f.orphans!.count === 0 && (stripCount > 0 || openedWith.current > 0)
+  const leftovers = rows.filter((r) => LEFTOVER_ROWS.has(r.key)).flatMap((r) => r.stoppable)
   return (
     <ClosePanel.Provider value={onClose}>
       <div role="dialog" aria-label="Caprock on this computer" data-footprint-panel style={place}
@@ -274,7 +294,21 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
           </p>
           {/* Free up memory: leftovers and idle agents, the same component the memory popover shows. */}
           {owner && <FreeUpMemory footprint={f} front={front} sessions={sessions} onDone={() => onCheck()} />}
-          {looking && <p className="text-[14px] text-fg-muted">Looking for what can be stopped…</p>}
+          {listState === 'looking' && <p data-orphan-state="looking" className="text-[14px] text-fg-muted">Looking for what can be stopped…</p>}
+          {listState === 'slow' && (
+            <p data-orphan-state="slow" className="text-[14px] text-fg-muted">
+              Still looking: this computer is busy, so the check is slow. <code className="font-mono text-[13px]">caprock doctor</code> in a terminal lists them too.
+            </p>
+          )}
+          {listState === 'failed' && (
+            <p data-orphan-state="failed" className="text-[14px] text-fg-muted">
+              Could not list them: {errText(full.error)}.{' '}
+              <button type="button" data-orphan-retry onClick={check} disabled={checking !== undefined} className="text-accent hover:underline disabled:opacity-50">Try again</button>
+              {' '}or run <code className="font-mono text-[13px]">caprock doctor</code> in a terminal.
+            </p>
+          )}
+          {nothingLeft && <p data-orphan-state="none" className="text-[14px] text-fg-muted">Nothing left running to stop: the processes counted earlier have exited.</p>}
+          {!owner && leftovers.length > 0 && <p data-orphan-state="remote" className="text-[14px] text-fg-muted">They can be stopped only on the computer itself.</p>}
           {orphanFigure(f.orphans) && (
             <p data-orphan-summary className="text-[14px] text-fg-muted" title="Processes that look abandoned: Caprock's own, claude and codex sessions that ended, MCP servers whose agent is gone">
               {f.orphans!.count} {f.orphans!.count === 1 ? 'process' : 'processes'} to review{f.orphans!.mem_bytes ? ` · ${fmtBytes(f.orphans!.mem_bytes)}` : ''}
@@ -290,7 +324,9 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
           <ul data-doctor-rows className="flex flex-col divide-y divide-[var(--app-hairline)] border-y border-[var(--app-hairline)]">
             {rows.map((r) => (
               <DoctorRowView key={r.key} r={r} at={f.at} canStop={owner && r.stoppable.length > 0} busy={busy}
-                onStop={() => { setNote(undefined); setConfirm({ at: r.key, items: r.stoppable }) }}>
+                onStop={() => { setNote(undefined); setConfirm({ at: r.key, items: r.stoppable }) }}
+                items={LEFTOVER_ROWS.has(r.key) ? r.stoppable : undefined} sessions={sessions}
+                onStopOne={owner ? (o) => { setNote(undefined); setConfirm({ at: r.key, items: [o], one: true }) } : undefined}>
                 {confirmBox(r.key)}
               </DoctorRowView>
             ))}
@@ -315,14 +351,21 @@ export function FootprintPanel({ f: strip, owner, front, sessions, onCheck: onSt
 }
 
 /** One row: title with its value on the right, the reason, then Stop; technical details stay folded. */
-function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
+function DoctorRowView({ r, at, canStop: canStopRow, busy, onStop, items, sessions, onStopOne, children }: {
   r: DoctorRow
   at: number
   canStop: boolean
   busy: boolean
   onStop: () => void
+  /** Leftover processes, listed one by one with their own Stop. */
+  items?: Orphan[]
+  sessions?: SessionSummary[]
+  onStopOne?: (o: Orphan) => void
   children?: ReactNode
 }) {
+  const listed = items && items.length > 0 ? items : undefined
+  // A listed row's one process has its own Stop; Stop all is for two or more.
+  const canStop = canStopRow && (!listed || listed.length > 1)
   const facts = r.facts ?? []
   const hasDetails = r.procs.length > 0 || facts.length > 0
   const close = useContext(ClosePanel)
@@ -346,10 +389,15 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
           {r.help && <p data-row-help className="mt-1 text-[14px] leading-[20px] text-fg">{r.help}</p>}
         </div>
       </div>
+      {listed && (
+        <ul data-leftover-list className="flex flex-col gap-2 pl-[15px]">
+          {listed.map((o) => <LeftoverItem key={o.pid} o={o} at={at} sessions={sessions} busy={busy} onStop={onStopOne && (() => onStopOne(o))} />)}
+        </ul>
+      )}
       {(canStop || act) && (
         <div className="flex flex-wrap items-center justify-end gap-2 pl-[15px]">
           {act && <button type="button" data-row-action={r.action!.key} onClick={act} className={SMALL}>{r.action!.label}</button>}
-          {canStop && <button type="button" data-row-stop disabled={busy} onClick={onStop} aria-label={`Stop: ${r.title}`} className={SMALL}>Stop…</button>}
+          {canStop && <button type="button" data-row-stop disabled={busy} onClick={onStop} aria-label={`Stop: ${r.title}`} className={SMALL}>{listed ? `Stop all ${listed.length}…` : 'Stop…'}</button>}
         </div>
       )}
       {hasDetails && (
@@ -385,12 +433,49 @@ function DoctorRowView({ r, at, canStop, busy, onStop, children }: {
 }
 
 /**
+ * One leftover process, said in full without opening Details: what it is,
+ * how old and how big, its command, the folder and session it came from when
+ * known, why stopping it is safe or worth a look, and its own Stop — which
+ * opens the same in-page confirmation as every stop (ADR-059).
+ */
+function LeftoverItem({ o, at, sessions, busy, onStop }: { o: Orphan; at: number; sessions?: SessionSummary[]; busy: boolean; onStop?: () => void }) {
+  const s = o.session_id ? sessions?.find((x) => x.session_id === o.session_id) : undefined
+  const session = s ? (s.name || s.title || s.description || s.project) : undefined
+  const folder = folderName(o.cwd)
+  const name = plainName(o)
+  return (
+    <li data-leftover={o.pid} className="flex flex-col gap-0.5 rounded-[6px] border border-[var(--app-hairline)] px-2.5 py-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="min-w-0 text-[14px] text-fg">{name}</span>
+        <span className="num shrink-0 whitespace-nowrap text-[13px] text-fg-muted">
+          {o.started_at ? `${age(at - o.started_at)} old · ` : ''}{fmtMem(o.mem_bytes)}
+        </span>
+      </div>
+      {o.cmd && <span data-leftover-cmd className="truncate font-mono text-[12px] text-fg-muted" title={o.cmd}>$ {o.cmd}</span>}
+      {(folder || o.session_id) && (
+        <span data-leftover-from className="text-[13px] text-fg-muted">
+          {folder && <>in <span className="text-fg" title={o.cwd}>{folder}</span></>}
+          {folder && o.session_id && ' · '}
+          {o.session_id && <>session <span className="text-fg" title={o.session_id}>{session ?? o.session_id.slice(0, 8)}</span></>}
+        </span>
+      )}
+      <span data-leftover-advice className="text-[13px] leading-[18px] text-fg-muted">{stopAdvice(o)}</span>
+      {onStop && (
+        <div className="mt-1 flex justify-end">
+          <button type="button" data-leftover-stop={o.pid} disabled={busy} onClick={onStop} aria-label={`Stop ${name}, pid ${o.pid}`} className={SMALL}>Stop…</button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+/**
  * The one confirmation every stop goes through (ADR-059): each process on
  * its own line with its own checkbox, the safe ones ticked, so the person
  * sees and can untick each before the one click that stops them.
  */
-function StopConfirm({ items, at, busy, onStop, onCancel }: { items: Orphan[]; at: number; busy: boolean; onStop: (xs: Orphan[]) => void; onCancel: () => void }) {
-  const [picked, setPicked] = useState<Set<number>>(() => new Set(items.filter(safeToStop).map((x) => x.pid)))
+function StopConfirm({ items, one, at, busy, onStop, onCancel }: { items: Orphan[]; one?: boolean; at: number; busy: boolean; onStop: (xs: Orphan[]) => void; onCancel: () => void }) {
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(items.filter((x) => one || safeToStop(x)).map((x) => x.pid)))
   const chosen = items.filter((x) => picked.has(x.pid))
   const freed = chosen.reduce((s, x) => s + x.mem_bytes, 0)
   const toggle = (pid: number) => setPicked((s) => {

@@ -3082,8 +3082,8 @@ export function listedJobs<T extends { ci?: CIState; release?: ReleaseCI }>(d: T
   return d
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: withDevice({ Accept: 'application/json' }) })
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, { headers: withDevice({ Accept: 'application/json' }), signal })
   if (!res.ok) {
     let body: unknown
     try { body = await res.json() } catch { /* ignore */ }
@@ -3645,7 +3645,7 @@ export const api = {
    * `orphans` answers with the orphan list (at most 30 s old), for the open doctor; `fresh` takes it now
    * (Check now). Without `orphans` the counts are the last scan's.
    */
-  footprint: (orphans = false, fresh = false) => get<Footprint>(orphans ? `/v1/footprint?orphans=1${fresh ? '&fresh=1' : ''}` : '/v1/footprint'),
+  footprint: (orphans = false, fresh = false, signal?: AbortSignal) => get<Footprint>(orphans ? `/v1/footprint?orphans=1${fresh ? '&fresh=1' : ''}` : '/v1/footprint', signal),
   /**
    * Stop processes the user picked from the doctor's orphan list, each by pid and start time (ADR-059).
    * SIGTERM; `force` sends SIGKILL — only the second click, on one a stop reported still running. Machine only.

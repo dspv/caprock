@@ -423,7 +423,7 @@ describe('Free up memory and Stop', () => {
   it('sends SIGKILL only on a second click, for what outlived SIGTERM', async () => {
     stubborn = new Set([48120])
     const { container } = await open()
-    fireEvent.click(container.querySelector('[data-doctor-row="claude"] [data-row-stop]')!)
+    fireEvent.click(container.querySelector('[data-leftover-stop="48120"]')!)
     await act(async () => { fireEvent.click(container.querySelector('[data-stop-confirm-yes]')!) })
     await waitFor(() => expect(container.querySelector('[data-force-stop-box]')).not.toBeNull())
     expect(stopBodies).toHaveLength(1)
@@ -440,7 +440,7 @@ describe('Free up memory and Stop', () => {
   it('leaves what outlived SIGTERM running when asked', async () => {
     stubborn = new Set([48120])
     const { container } = await open()
-    fireEvent.click(container.querySelector('[data-doctor-row="claude"] [data-row-stop]')!)
+    fireEvent.click(container.querySelector('[data-leftover-stop="48120"]')!)
     await act(async () => { fireEvent.click(container.querySelector('[data-stop-confirm-yes]')!) })
     await waitFor(() => expect(container.querySelector('[data-force-stop-box]')).not.toBeNull())
     fireEvent.click(screen.getByText('Leave running'))
@@ -450,7 +450,7 @@ describe('Free up memory and Stop', () => {
 
   it('stops one row from its own Stop, after the confirmation', async () => {
     const { container } = await open()
-    fireEvent.click(container.querySelector('[data-doctor-row="claude"] [data-row-stop]')!)
+    fireEvent.click(container.querySelector('[data-leftover-stop="48120"]')!)
     const confirm = container.querySelector('[data-doctor-row="claude"] [data-stop-confirm]')!
     expect(confirm.textContent).toContain('Finished Claude session')
     await act(async () => { fireEvent.click(confirm.querySelector('[data-stop-confirm-yes]')!) })
@@ -474,6 +474,10 @@ describe('Free up memory and Stop', () => {
     const { container } = await open(false)
     expect(container.querySelector('[data-free-up-box]')).toBeNull()
     expect(container.querySelector('[data-row-stop]')).toBeNull()
+    // Listed all the same, without a Stop, and said why.
+    expect(container.querySelector('[data-leftover="48120"]')).not.toBeNull()
+    expect(container.querySelector('[data-leftover-stop]')).toBeNull()
+    expect(container.querySelector('[data-orphan-state="remote"]')!.textContent).toContain('only on the computer itself')
   })
 
   it('is not offered when there is nothing to stop', async () => {
@@ -500,5 +504,147 @@ describe('Free up memory and Stop', () => {
     expect(r.container.querySelector('[data-doctor-row="helpers"]')!.textContent).toContain('Leftover processes (3)')
     expect(r.container.textContent).toContain('Looking for what can be stopped')
     expect(r.container.querySelector('[data-free-up]')).toBeNull()
+  })
+})
+
+// 2026-12-12, Caprock 0.227.1: the panel said "Leftover processes (3) — Looking
+// at them now…" for hours with no list and no Stop, while `caprock doctor`
+// listed the one left. Its own answer was thrown away whenever it was over 30 s
+// older than the strip's pushed figures, which a slow scan on a loaded machine
+// always was; and a failed or endless request was never said.
+describe('the leftover list', () => {
+  /** The panel's answers, served at `at`; the strip's at now, counts only. */
+  function serveList(panel: (url: string) => Promise<Response>) {
+    const f = warned()
+    const fetch = serve(f)
+    fetch.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('orphans=1')) return panel(url)
+      if (url.includes('/v1/system/memory')) return Promise.resolve(new Response(JSON.stringify({ at: f.at, memory: {}, agents: [], idle_end: { count: 0, mem_bytes: 0, session_ids: [] } }), { status: 200 }))
+      if (url.includes('/v1/footprint')) return Promise.resolve(new Response(JSON.stringify({ ...f, at: Date.now(), orphans: { ...f.orphans, scanned: false, list: [] } }), { status: 200 }))
+      return new Promise<Response>(() => {})
+    })
+    return fetch
+  }
+  const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }))
+
+  it('lists each leftover with what it is, its command, age, memory, folder, session and why it is safe', async () => {
+    const f = warned()
+    f.orphans!.list![1] = { ...f.orphans!.list![1]!, cwd: '/Users/u/dev/caprock', session_id: '2f6c0000-aaaa-bbbb-cccc-000000000001' }
+    const r = await strip(f)
+    fireEvent.click(r.button)
+    const item = await waitFor(() => {
+      const el = r.container.querySelector('[data-doctor-row="claude"] [data-leftover="48120"]')
+      if (!el) throw new Error('not yet')
+      return el
+    })
+    expect(item.textContent).toContain('Finished Claude session')
+    expect(item.textContent).toContain('1d old')
+    expect(item.querySelector('[data-leftover-cmd]')!.textContent).toBe('$ claude --session-id 2f6c --api-key [hidden] -p "summarise the logs"')
+    expect(item.querySelector('[data-leftover-from]')!.textContent).toBe('in caprock · session 2f6c0000')
+    expect(item.querySelector('[data-leftover-advice]')!.textContent).toContain('the session stays in Caprock')
+    expect(r.container.querySelector('[data-doctor-row="helpers"] [data-leftover-advice]')!.textContent).toContain('MCP server')
+    // One process per row here: its own Stop, no Stop all.
+    expect(r.container.querySelector('[data-doctor-row="claude"] [data-row-stop]')).toBeNull()
+  })
+
+  it('names the session as the sidebar does when it is still listed', async () => {
+    const f = warned()
+    f.orphans!.list![1] = { ...f.orphans!.list![1]!, session_id: 's-ended' }
+    serve(f)
+    const sessions = [{ session_id: 's-ended', name: 'Fix the login page' }] as unknown as Parameters<typeof CaprockFootprint>[0]['sessions']
+    const r = render(<CaprockFootprint owner sessions={sessions} />)
+    const button = await waitFor(() => {
+      const b = r.container.querySelector<HTMLButtonElement>('button[data-caprock-load]')
+      if (!b) throw new Error('not yet')
+      return b
+    })
+    fireEvent.click(button)
+    await waitFor(() => expect(r.container.querySelector('[data-leftover="48120"] [data-leftover-from]')!.textContent).toBe('session Fix the login page'))
+  })
+
+  it('stops one process from its own Stop only after the in-page confirmation, ticked', async () => {
+    const f = warned()
+    // A process started from Claude Code: "check it" kind, still ticked when picked on its own.
+    f.orphans!.list!.push({ pid: 48200, started_at: f.at - 7_200_000, kind: 'claude_child', label: 'node server.js', cmd: 'node server.js', mem_bytes: 50 * 2 ** 20, why: 'Started from a Claude Code session.' })
+    f.orphans!.list!.push({ pid: 48201, started_at: f.at - 7_200_000, kind: 'mcp_server', label: 'node mcp.js', cmd: 'node mcp.js', mem_bytes: 10 * 2 ** 20, why: 'An MCP server.' })
+    f.orphans!.count = 6
+    const r = await strip(f)
+    fireEvent.click(r.button)
+    const stop = await waitFor(() => {
+      const b = r.container.querySelector<HTMLButtonElement>('[data-leftover-stop="48200"]')
+      if (!b) throw new Error('not yet')
+      return b
+    })
+    // Two or more in a row: Stop all as well.
+    expect(r.container.querySelector('[data-doctor-row="helpers"] [data-row-stop]')!.textContent).toBe('Stop all 3…')
+    fireEvent.click(stop)
+    expect(stopBodies).toEqual([])
+    const confirm = r.container.querySelector('[data-doctor-row="helpers"] [data-stop-confirm]')!
+    const picks = [...confirm.querySelectorAll<HTMLInputElement>('[data-stop-pick]')]
+    expect(picks.map((p) => [p.getAttribute('data-stop-pick'), p.checked])).toEqual([['48200', true]])
+    await act(async () => { fireEvent.click(confirm.querySelector('[data-stop-confirm-yes]')!) })
+    await waitFor(() => expect(stopBodies).toHaveLength(1))
+    expect(stopBodies[0]).toEqual({ targets: [{ pid: 48200, started_at: f.at - 7_200_000 }] })
+  })
+
+  it('shows its own list however much newer the strip\'s figures are', async () => {
+    serveList(() => ok({ ...warned(), at: Date.now() - 10 * 60_000 }))
+    const r = render(<CaprockFootprint owner />)
+    const button = await waitFor(() => {
+      const b = r.container.querySelector<HTMLButtonElement>('button[data-caprock-load]')
+      if (!b) throw new Error('not yet')
+      return b
+    })
+    fireEvent.click(button)
+    await waitFor(() => expect(r.container.querySelector('[data-leftover="48120"]')).not.toBeNull())
+    expect(r.container.textContent).not.toContain('Looking for what can be stopped')
+    expect(r.container.querySelector('[data-orphan-state]')).toBeNull()
+  })
+
+  it('says why when the list cannot be taken, and lists it on Try again', async () => {
+    let fail = true
+    serveList(() => fail
+      ? Promise.resolve(new Response(JSON.stringify({ error: 'scan failed' }), { status: 500, statusText: 'Internal Server Error' }))
+      : ok({ ...warned(), at: Date.now() }))
+    const r = render(<CaprockFootprint owner />)
+    const button = await waitFor(() => {
+      const b = r.container.querySelector<HTMLButtonElement>('button[data-caprock-load]')
+      if (!b) throw new Error('not yet')
+      return b
+    })
+    fireEvent.click(button)
+    const failed = await waitFor(() => {
+      const el = r.container.querySelector('[data-orphan-state="failed"]')
+      if (!el) throw new Error('not yet')
+      return el
+    })
+    expect(failed.textContent).toContain('Could not list them: scan failed.')
+    expect(failed.textContent).toContain('caprock doctor')
+    fail = false
+    fireEvent.click(failed.querySelector('[data-orphan-retry]')!)
+    await waitFor(() => expect(r.container.querySelector('[data-leftover="48120"]')).not.toBeNull())
+    expect(r.container.querySelector('[data-orphan-state]')).toBeNull()
+  })
+
+  it('takes the count and the list from one check, says when nothing is left, and has the strip ask again', async () => {
+    const fetch = serveList(() => ok({ ...healthy(), at: Date.now() }))
+    const r = render(<CaprockFootprint owner />)
+    const button = await waitFor(() => {
+      const b = r.container.querySelector<HTMLButtonElement>('button[data-caprock-load]')
+      if (!b) throw new Error('not yet')
+      return b
+    })
+    const stripAsks = () => fetch.mock.calls.filter((c) => String(c[0]).endsWith('/v1/footprint')).length
+    await waitFor(() => expect(r.container.querySelector('[data-orphan-figure]')!.textContent).toBe('4 orphans'))
+    const before = stripAsks()
+    fireEvent.click(button)
+    await waitFor(() => expect(r.container.querySelector('[data-orphan-state="none"]')).not.toBeNull())
+    expect(r.container.querySelector('[data-orphan-state="none"]')!.textContent).toBe('Nothing left running to stop: the processes counted earlier have exited.')
+    // The strip's stale 3 is not drawn as a row: the panel's check found none.
+    expect(r.container.querySelector('[data-doctor-row="helpers"]')).toBeNull()
+    expect(r.container.querySelector('[data-orphan-summary]')).toBeNull()
+    // Its count differed, so the strip asked the daemon again.
+    await waitFor(() => expect(stripAsks()).toBeGreaterThan(before))
   })
 })

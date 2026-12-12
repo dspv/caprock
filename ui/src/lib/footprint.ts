@@ -58,6 +58,10 @@ export interface Orphan {
   /** Absent until there are two samples. */
   cpu_pct?: number
   mem_bytes: number
+  /** The folder it runs in, when the OS lets it be read (2026-12-12). */
+  cwd?: string
+  /** The ended session a claude or codex ran (2026-12-12). */
+  session_id?: string
   why: string
   /** A holder the daemon stops on its own. */
   auto?: boolean
@@ -169,18 +173,71 @@ export function useFootprint() {
 }
 
 /**
+ * How long the open doctor waits for its list before it gives up on that
+ * request and says so; the next poll asks again. A request with no end held
+ * every later poll behind it (useApi never overlaps one question), and the
+ * panel said "Looking…" for hours (2026-12-12).
+ */
+export const ORPHAN_LIST_TIMEOUT_MS = 60_000
+/** After this long without the list the panel says the check is slow and names `caprock doctor`. */
+export const ORPHAN_LIST_SLOW_MS = 15_000
+
+/** `ask`, given up after `ms`: its request aborted and the promise rejected with a sentence. */
+export function withTimeout<T>(ask: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const c = new AbortController()
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => {
+      c.abort()
+      reject(new Error(`no answer in ${Math.round(ms / 1000)} s`))
+    }, ms)
+    ask(c.signal).then(
+      (v) => { clearTimeout(t); resolve(v) },
+      (e: unknown) => { clearTimeout(t); reject(e instanceof Error ? e : new Error(String(e))) },
+    )
+  })
+}
+
+/**
  * The footprint with the orphan list: the open doctor asks for it every 10 s
  * like the strip, and only while it is open. The daemon answers with a scan
- * up to 30 s old; `checkNow` (Check now) asks it to take one at once.
+ * up to 30 s old; `checkNow` (Check now) asks it to take one at once. A
+ * request with no answer in ORPHAN_LIST_TIMEOUT_MS is given up, so `error`
+ * says so and the next poll asks again.
  */
 export function useFootprintWithOrphans() {
   const fresh = useRef(false)
   const q = useApi(() => {
     const now = fresh.current
     fresh.current = false
-    return api.footprint(true, now)
+    return withTimeout((signal) => api.footprint(true, now, signal), ORPHAN_LIST_TIMEOUT_MS)
   }, [], { live: false, intervalMs: FOOTPRINT_POLL_MS, keepUnchanged: true })
   return { ...q, checkNow: () => { fresh.current = true; q.refresh() } }
+}
+
+/**
+ * Why a leftover is safe to stop, or worth a look before: one sentence per
+ * kind, under each process in the doctor's list (2026-12-12, owner: say what
+ * it is and whether stopping it is safe).
+ */
+export function stopAdvice(o: Orphan): string {
+  switch (o.kind) {
+    case 'caprock_other': return 'A Caprock command whose parent has exited: nothing waits for it. Safe to stop; left alone it only holds its memory.'
+    case 'claude': return 'A Claude Code process whose session is over. Stopping it ends only this process; the session stays in Caprock.'
+    case 'codex': return 'A Codex process whose session is over. Stopping it ends only this process; the session stays in Caprock.'
+    case 'mcp_server': return 'An MCP server whose agent has exited: nothing talks to it now. Safe to stop; the next session starts its own.'
+    case 'claude_child': return 'Started from a Claude Code session that has exited. It may be a server you left running on purpose: stop it only if you do not need it.'
+    default: return o.why
+  }
+}
+
+/** The row keys whose processes the panel lists one by one, each with its own Stop. */
+export const LEFTOVER_ROWS: ReadonlySet<string> = new Set(['commands', 'claude', 'codex', 'helpers'])
+
+/** "caprock" for /Users/u/dev/caprock: the folder a process runs in, as a person names it. */
+export function folderName(dir: string | undefined): string | undefined {
+  if (!dir) return undefined
+  const parts = dir.replace(/[/\\]+$/, '').split(/[/\\]/)
+  return parts[parts.length - 1] || dir
 }
 
 /**
@@ -648,7 +705,7 @@ export function doctorRows(f: Footprint): DoctorRow[] {
   if (!f.orphans?.scanned && f.orphans && f.orphans.count > 0) {
     const k = f.orphans.by_kind ?? {}
     const n = (k.claude ?? 0) + (k.codex ?? 0) + (k.mcp_server ?? 0) + (k.claude_child ?? 0) + (k.caprock_other ?? 0) + (k.caprock_old_holder ?? 0)
-    if (n) rows.push({ key: 'helpers', title: 'Leftover processes', count: n, reason: 'Left running by finished sessions. Looking at them now…', warn: strayWarn, stoppable: [], procs: [], facts: verdict('stray_processes') ? STRAY_FACTS : undefined })
+    if (n) rows.push({ key: 'helpers', title: 'Leftover processes', count: n, reason: 'Left running by finished sessions.', warn: strayWarn, stoppable: [], procs: [], facts: verdict('stray_processes') ? STRAY_FACTS : undefined })
   }
 
   const io = f.disk_io?.last_hour

@@ -6,8 +6,8 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { cleanupList, doctorHeadline, doctorRows, fmtBytes, footprintText, goBytes, isTestCopy, orphanFigure, plainName, safeToStop, startedFrom, topReaderFact, warnings, type Footprint, type Orphan } from './footprint'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { cleanupList, doctorHeadline, doctorRows, fmtBytes, folderName, footprintText, goBytes, isTestCopy, orphanFigure, plainName, safeToStop, startedFrom, stopAdvice, topReaderFact, warnings, withTimeout, type Footprint, type Orphan } from './footprint'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const fixture = (name: string) => readFileSync(join(repo, 'testdata', 'footprint', name), 'utf8')
@@ -180,5 +180,53 @@ describe('the doctor in plain words', () => {
     expect(orphanFigure({ ...f().orphans!, count: 1, mem_bytes: undefined }, true)).toBe('1 orphan')
     expect(orphanFigure({ ...f().orphans!, count: 0 })).toBeUndefined()
     expect(orphanFigure(undefined)).toBeUndefined()
+  })
+})
+
+describe('the leftover list (2026-12-12: it said "Looking…" for hours)', () => {
+  const o = (kind: string): Orphan => ({ pid: 1, started_at: 1, kind, label: kind, mem_bytes: 0, why: 'the daemon says' })
+
+  it('says, per kind, why stopping is safe or worth a look', () => {
+    expect(stopAdvice(o('caprock_other'))).toContain('parent has exited')
+    expect(stopAdvice(o('caprock_other'))).toContain('Safe to stop')
+    expect(stopAdvice(o('claude'))).toContain('the session stays in Caprock')
+    expect(stopAdvice(o('codex'))).toContain('A Codex process')
+    expect(stopAdvice(o('mcp_server'))).toContain('Safe to stop')
+    expect(stopAdvice(o('claude_child'))).toContain('stop it only if you do not need it')
+    expect(stopAdvice(o('something_new'))).toBe('the daemon says')
+  })
+
+  it('names a folder as a person does', () => {
+    expect(folderName('/Users/u/dev/caprock')).toBe('caprock')
+    expect(folderName('/Users/u/dev/caprock/')).toBe('caprock')
+    expect(folderName('C:\\Users\\u\\dev\\app')).toBe('app')
+    expect(folderName(undefined)).toBeUndefined()
+  })
+
+  it('no longer says "Looking at them now" in the row itself: the panel says what the check is doing', () => {
+    const fp = JSON.parse(fixture('doctor.json')) as Footprint
+    fp.orphans = { ...fp.orphans!, scanned: false, list: [] }
+    const row = doctorRows(fp).find((r) => r.title === 'Leftover processes')!
+    expect(row.count).toBe(3)
+    expect(row.reason).toBe('Left running by finished sessions.')
+  })
+
+  it('gives up on a request with no answer, aborting it, so the next poll can ask', async () => {
+    vi.useFakeTimers()
+    try {
+      let aborted = false
+      const p = withTimeout((signal) => new Promise<never>(() => { signal.addEventListener('abort', () => { aborted = true }) }), 60_000)
+      const failed = expect(p).rejects.toThrow('no answer in 60 s')
+      await vi.advanceTimersByTimeAsync(60_000)
+      await failed
+      expect(aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('passes an answer and an error through untouched', async () => {
+    await expect(withTimeout(() => Promise.resolve(7), 1_000)).resolves.toBe(7)
+    await expect(withTimeout(() => Promise.reject(new Error('500 Internal Server Error')), 1_000)).rejects.toThrow('500 Internal Server Error')
   })
 })
