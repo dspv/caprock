@@ -714,6 +714,17 @@ the sidebar and the fleet's live count. A run whose file grows again
 list marks it `script_run` and the sidebar folds a project's into one row
 ([04-ui.md](04-ui.md) § Sidebar, *Runs a script started*).
 
+A run read to its end before that was never ended by it: a start skips a
+file it has read (`restoreSeen`), and ten runs that finished before the
+update stayed live (owner, 2026-12-12). So the first full pass after a start
+looks again at the live, unowned Codex sessions whose files it did not read
+(`Ingester.endFinishedExecs`): each file that is a `codex exec` run is parsed
+— only read — and ended when it already says its request ended; one still
+running is told to `OnExec` again, so it keeps its `script_run` mark across a
+restart. A TUI session and a subagent's file are never ended this way. A
+`claude -p` run needs no such pass: the hook shim reports its process, and
+the store ends it when that process is gone (`MarkEndedSessions`).
+
 ## 2nd Brain
 
 A Codex session Caprock starts gets the 2nd Brain preamble in

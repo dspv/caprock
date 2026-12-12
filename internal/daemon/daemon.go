@@ -185,7 +185,8 @@ type Daemon struct {
 	headless sync.Map
 	// execRuns remembers the `codex exec` runs the Codex importers have read,
 	// by session id (scriptruns.go): filled again on every start, since the
-	// first pass reads every file.
+	// first pass tells the live ones again even when their files were read
+	// before (codex.Ingester.endFinishedExecs).
 	execRuns sync.Map
 	log      *slog.Logger
 	store    *store.Store
