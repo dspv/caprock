@@ -36,3 +36,14 @@ and starts nothing. It downloads nothing.
 Every tool, what it returns and what is redacted:
 [docs/mcp.md](https://github.com/dspv/caprock/blob/master/docs/mcp.md).
 Licence: Apache-2.0.
+
+## For a team
+
+To turn the plugin on for everyone in a repository, run
+`claude plugin install caprock@caprock --scope project` in it and commit
+`.claude/settings.json`. That downloads nothing for others: each teammate runs
+`claude plugin marketplace add dspv/caprock` once, then the same install
+command once per clone. Each needs the Caprock app and sees only the agents on
+their own computer.
+To see every laptop's agents on one screen, on your own server, there is [Caprock for
+Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 computers.
