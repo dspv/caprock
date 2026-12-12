@@ -60,6 +60,13 @@ nothing. A caprock somewhere else: use **By hand** below with the full path.
 Use the plugin or **Connect**, not both: each adds a server, and Claude Code
 would start two.
 
+**For a team.** `claude plugin install caprock@caprock --scope project`, with
+`.claude/settings.json` committed, turns the plugin on for the repository. Each
+teammate adds the marketplace and runs that install once per clone, needs the
+Caprock app, and sees only the agents on their own computer.
+To see every laptop's agents on one screen, on your own server, there is [Caprock for
+Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 developers.
+
 **Claude Desktop.** Each release carries `caprock.mcpb`, an
 [MCP bundle](https://github.com/modelcontextprotocol/mcpb):
 download it from

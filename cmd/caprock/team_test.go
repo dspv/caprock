@@ -73,6 +73,9 @@ func TestTeamStatusWhenNotJoinedSaysNothingRuns(t *testing.T) {
 	if !strings.Contains(out, "has not joined") || !strings.Contains(out, "Nothing of Teams runs") {
 		t.Errorf("out = %q", out)
 	}
+	if !strings.Contains(out, "No server yet? Run your own, free for up to 5 developers: https://caprock.dev/teams/?ref=team-cli\n") {
+		t.Errorf("no hint for a computer with no server: %q", out)
+	}
 }
 
 func TestTeamJoinPreviewLeave(t *testing.T) {
