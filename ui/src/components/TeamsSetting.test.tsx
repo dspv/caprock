@@ -56,6 +56,15 @@ describe('TeamsSetting', () => {
     expect(SENT_LINE).toContain('Never prompts')
   })
 
+  it('shows the person code and how to join another computer with it', async () => {
+    h.view = { ...h.view, person: 'q3Zb0x_7Lr2Vd9Kp4WmT8A' }
+    const { container } = render(<TeamsSetting />)
+    await screen.findByText('Platform')
+    const p = container.querySelector('[data-team-person]')
+    expect(p?.textContent).toContain('caprock team join --same-as q3Zb0x_7Lr2Vd9Kp4WmT8A https://teams.example.com')
+    expect(p?.textContent).toContain('&person=q3Zb0x_7Lr2Vd9Kp4WmT8A')
+  })
+
   it('saves a switch and an exclusion', async () => {
     render(<TeamsSetting />)
     fireEvent.click(await screen.findByLabelText(/Leave my Git email out/))

@@ -115,6 +115,11 @@ until you enable it, and each contacts exactly one host:
   with their commit hashes (a tag's name hashed when branch names are) — with the session id and times,
   the repository's web URL, the branch, the folder's name (never its path),
   the Git `user.email`, and a random id made at joining for this team only.
+  At joining and with every report it also sends a random person code (16
+  random bytes, no name or email in it) made on the first computer you join;
+  your other computers join with the same code (`caprock team join
+  --same-as <code>`, or `&person=<code>` on the join link) so the server
+  counts them as one person. `caprock team status` shows it.
   `--hide-branch` and `--hide-dir` send those names hashed, `--hide-email`
   leaves the email out, `caprock team exclude` leaves a repository or folder
   out, and folders labelled Personal are never reported. The report has no

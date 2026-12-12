@@ -141,6 +141,13 @@ export function TeamsSetting() {
         This computer reports to <b>{v.team}</b> at <span className="font-mono text-[12px]">{v.server}</span>. Last report: {when(v.last_sent)}.
       </p>
       {v.last_error && <p className="text-[12px] text-danger">The last report failed: {v.last_error}</p>}
+      {v.person && (
+        <p className="text-[12px] text-fg-muted" data-team-person>
+          Your person code is <span className="font-mono">{v.person}</span>: a random code your computers share, with no name or email in it. Join another
+          of yours as you with <span className="font-mono">caprock team join --same-as {v.person} {v.server}</span>, or add{' '}
+          <span className="font-mono">&amp;person={v.person}</span> to your team’s join link.
+        </p>
+      )}
       <Toggle checked={v.report} onChange={(on) => void save({ report: on })} label="Send usage reports" hint={SENT_LINE} keep />
       <Toggle
         checked={v.hide_branch}

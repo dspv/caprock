@@ -41,7 +41,7 @@ func Pages(s State, b Batch, version string) []teamapi.UsageReport {
 func StatusOf(s State, version string) teamapi.Status {
 	return teamapi.Status{
 		CaprockVersion: version, Major: teamapi.Major, Minor: teamapi.Minor, OS: runtime.GOOS,
-		Hidden: s.Hidden(), Excluded: len(s.Exclude),
+		Hidden: s.Hidden(), Excluded: len(s.Exclude), Person: s.Person,
 	}
 }
 

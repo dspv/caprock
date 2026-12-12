@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 2
+const Minor = 3
 
 // Paths, under the server's base URL.
 const (
@@ -60,6 +60,12 @@ type EnrolRequest struct {
 	Token     string `json:"token"`      // the team token the admin handed out
 	MachineID string `json:"machine_id"` // random, made on the laptop for this team only
 	Status    Status `json:"status"`
+	// Person (contract 1.3) is a random code shared by one developer's
+	// computers — made at the first join, given to the others with
+	// `caprock team join --same-as` — so a server can count them as one
+	// person. 22 base64url characters; no name or email is in it. A server
+	// that does not know it ignores it.
+	Person string `json:"person,omitempty"`
 }
 
 // EnrolResponse answers EnrolRequest.
@@ -70,7 +76,7 @@ type EnrolResponse struct {
 
 // Status is sent with enrolment and every report: enough for the server to
 // show "this machine has not reported since …" rather than read a gap as no
-// spend. It names no person and no content.
+// spend. It names no person (the person code is random) and no content.
 type Status struct {
 	CaprockVersion string   `json:"caprock_version"`
 	Major          int      `json:"major"`
@@ -78,6 +84,7 @@ type Status struct {
 	OS             string   `json:"os"`                 // runtime.GOOS
 	Hidden         []string `json:"hidden,omitempty"`   // which Hide* options are on: "email", "branch", "dir"
 	Excluded       int      `json:"excluded,omitempty"` // how many repositories the user excluded (not which)
+	Person         string   `json:"person,omitempty"`   // contract 1.3: the person code, as in EnrolRequest
 }
 
 // UsageReport is POST /team/v1/report, Authorization: Bearer <machine secret>.
