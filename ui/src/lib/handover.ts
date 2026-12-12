@@ -51,6 +51,42 @@ export function handoverKey(e: KeyLike, isMac: boolean): 'approve' | 'always' | 
   return null
 }
 
+/**
+ * The first line the daemon types before an approved hand-over's task
+ * (internal/daemon/handovers.go `assignmentText`): "Assignment from me (the
+ * user), <how>: hand-over N, passed on by session "<name>" (<id>). Caprock's
+ * verify_assignment tool confirms it by that number." then a blank line and
+ * the task. It is for the receiving agent; a queued bubble shows a small
+ * label instead (`Hand-over N · from <name>`) and the task as its body.
+ * Display only: what is typed in stays the whole text.
+ */
+const ASSIGNMENT = /^Assignment from me \(the user\), [^\n]*?: hand-over (\d+), passed on by session "((?:[^"\\\n]|\\.)*)" \([^)\n]*\)\. Caprock's verify_assignment tool confirms it by that number\.\n\n/
+
+export interface Assignment {
+  id: number
+  /** The asking session's name, as the daemon wrote it. */
+  from: string
+  /** The task, without the first line. */
+  body: string
+  /** The first line itself, for a tooltip. */
+  preamble: string
+}
+
+/** The hand-over a queued message carries, or null when it is not one. */
+export function assignmentOf(text: string): Assignment | null {
+  const m = ASSIGNMENT.exec(text)
+  if (!m) return null
+  let from = m[2]!
+  // Go's %q: the usual escapes read as JSON does; anything else stays as written.
+  try { from = JSON.parse(`"${from}"`) as string } catch { /* keep it raw */ }
+  return { id: Number(m[1]), from, body: text.slice(m[0].length), preamble: m[0].trimEnd() }
+}
+
+/** The label a queued hand-over shows in place of its first line. */
+export function assignmentLabel(a: Pick<Assignment, 'id' | 'from'>): string {
+  return a.from ? `Hand-over ${a.id} · from ${a.from}` : `Hand-over ${a.id}`
+}
+
 export const HANDOVER_CONTEXT = 'caprock-handover-approve-v1'
 /** The one trust an approval may grant: the same two sessions, for an hour. */
 export const TRUST_MINUTES = 60
