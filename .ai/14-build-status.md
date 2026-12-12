@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-13 — 0.231.0: a local process can take part in neighbour notes
+
+A bot or runner on the computer that is not an agent session can post a note under a name (POST /v1/neighbours/tell with from_name) to a session, a name or repo:<repository>, never to all, and poll the notes sessions address to that name (POST /v1/neighbours/inbox with name). Receivers see it labelled a local process, not a session, carrying no user authority; loopback only (#1402).
+
 ### 2026-12-12 — 0.230.0: a link to check for a free reset; script runs that finished before an update leave
 
 Anthropic sometimes offers a free usage reset, redeemed only on claude.ai → Settings → Usage, and Caprock cannot know whether one is on offer. When a Claude limit has under 5% left, Plan limits shows one muted line, *Check for a free reset*, opening that page; nothing is sent (owner chose the shortest wording and the 5% threshold; #1398). `codex exec` runs that finished before an update no longer stay live for a day: the first importer pass after a start re-reads the skipped files of live exec runs and ends the finished ones (#1399).
