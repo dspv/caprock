@@ -224,6 +224,11 @@ func TestOrphansAreListedConservatively(t *testing.T) {
 	if o := got[513]; !strings.Contains(o.Why, "A codex whose session ended") || !strings.Contains(o.Why, "1h ago") {
 		t.Errorf("the ended codex: %q", o.Why)
 	}
+	// The doctor names the session an ended agent ran; one judged by its
+	// parent alone has none to name.
+	if got[503].SessionID != "s-ended" || got[513].SessionID != "s-codex" || got[500].SessionID != "" {
+		t.Errorf("session ids: 503 %q, 513 %q, 500 %q", got[503].SessionID, got[513].SessionID, got[500].SessionID)
+	}
 	// The old install's holder: said with where it runs from and that a
 	// live session is in it; never the sweep's.
 	if o := got[405]; o.Auto || !strings.Contains(o.Why, "another Caprock install (/gone/homebrew/bin/caprock)") ||
@@ -252,6 +257,57 @@ func TestOrphansAreListedConservatively(t *testing.T) {
 		if o.Kind == OrphanOldHolder {
 			t.Errorf("an old install's holder listed with nothing to compare with: %+v", o)
 		}
+	}
+}
+
+// The open doctor's list and the strip's count are one check: the counts the
+// footprint answers with between scans are the last list's, a scan that
+// lands after a newer one never replaces it, and a list younger than the TTL
+// is answered as it is (2026-12-12: the panel said 3 while a fresh look
+// found 1). The scan reads this machine's process table; it signals nothing.
+func TestOrphanListAndCountsAreOneCheck(t *testing.T) {
+	ctx := context.Background()
+	d := &Daemon{log: quietLog(), store: memStore(t), res: newResourceMeter(), opt: Options{DataDir: t.TempDir()}}
+	r := d.orphanList(ctx, true)
+	if !r.Scanned || r.List == nil || r.Count != len(r.List) || r.At == 0 {
+		t.Fatalf("the list: scanned %v, count %d of %d listed, at %d", r.Scanned, r.Count, len(r.List), r.At)
+	}
+	c := d.orphanCounts(ctx)
+	if c.Scanned || len(c.List) != 0 || c.At != r.At || c.Count != r.Count || c.MemBytes != r.MemBytes {
+		t.Errorf("the counts %+v are not the list's (at %d, count %d)", c, r.At, r.Count)
+	}
+	if again := d.orphanList(ctx, false); again.At != r.At {
+		t.Errorf("a list younger than the TTL was taken again: at %d, want %d", again.At, r.At)
+	}
+
+	// A newer scan already kept (Check now finishing first) stays the strip's.
+	newer := OrphanReport{Scanned: true, At: time.Now().Add(time.Hour).UnixMilli(), Count: 9, List: []Orphan{}}
+	d.res.mu.Lock()
+	d.res.orphLast = newer
+	d.res.mu.Unlock()
+	d.scanOrphans(ctx)
+	if c := d.orphanCounts(ctx); c.At != newer.At || c.Count != 9 {
+		t.Errorf("an older scan replaced the newer: %+v", c)
+	}
+}
+
+// Each listed process gets its folder, asked once per listed process; a
+// folder already known is kept and an unreadable one stays empty.
+func TestFillCwdsAsksOnlyTheListed(t *testing.T) {
+	list := []Orphan{{PID: 7}, {PID: 8, Cwd: "/kept"}, {PID: 9}}
+	var asked []int32
+	fillCwds(context.Background(), list, func(_ context.Context, pid int32) string {
+		asked = append(asked, pid)
+		if pid == 9 {
+			return ""
+		}
+		return "/Users/u/dev/repo"
+	})
+	if len(asked) != 2 || asked[0] != 7 || asked[1] != 9 {
+		t.Errorf("asked %v, want [7 9]", asked)
+	}
+	if list[0].Cwd != "/Users/u/dev/repo" || list[1].Cwd != "/kept" || list[2].Cwd != "" {
+		t.Errorf("cwds: %+v", list)
 	}
 }
 

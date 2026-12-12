@@ -100,6 +100,12 @@ type Orphan struct {
 	// CPUPct is absent until there are two samples of it.
 	CPUPct   *float64 `json:"cpu_pct,omitempty"`
 	MemBytes uint64   `json:"mem_bytes"`
+	// Cwd is the folder the process runs in, when the OS lets it be read:
+	// the repository a leftover server or agent was started for.
+	Cwd string `json:"cwd,omitempty"`
+	// SessionID is the ended Caprock session a claude or codex ran, when
+	// the store knows it.
+	SessionID string `json:"session_id,omitempty"`
 	// Why is the reason it is listed, in a sentence.
 	Why string `json:"why"`
 	// Auto is set on a holder the daemon stops on its own (the sweep).
@@ -423,6 +429,9 @@ func (m *resourceMeter) orphans(ctx context.Context, in orphanInput) []Orphan {
 		default:
 			continue
 		}
+		if hasEnded && (o.Kind == OrphanClaude || o.Kind == OrphanCodex) {
+			o.SessionID = e.SessionID
+		}
 		add(o)
 	}
 	for i := range out {
@@ -644,9 +653,13 @@ func orphanScanNote() string {
 
 // scanOrphans takes the orphan list now and keeps its counts for the
 // footprint's later answers.
+//
+// The meter's lock is held only while its per-process caches are read: the
+// process table and the store are read outside it. A scan used to hold it
+// throughout, so on a loaded machine with a busy database the strip's sample
+// and every other footprint answer queued behind one slow scan (2026-12-12:
+// the open doctor said "Looking…" for hours).
 func (d *Daemon) scanOrphans(ctx context.Context) OrphanReport {
-	d.res.mu.Lock()
-	defer d.res.mu.Unlock()
 	now := time.Now()
 	tab, err := procstat.Read(ctx)
 	if err != nil {
@@ -656,7 +669,10 @@ func (d *Daemon) scanOrphans(ctx context.Context) OrphanReport {
 	}
 	self := int32(os.Getpid())
 	skip := map[int32]bool{self: true}
+	d.res.mu.Lock()
 	scan := d.res.scanCaprock(ctx, tab, self)
+	cands := d.res.agentCandidates(ctx, tab, skip)
+	d.res.mu.Unlock()
 	exe, _ := os.Executable()
 	in := orphanInput{
 		tab: tab, scan: scan, skip: skip, now: now, exists: dirExists,
@@ -667,7 +683,7 @@ func (d *Daemon) scanOrphans(ctx context.Context) OrphanReport {
 	in.live = liveTrees(tab, livePIDs)
 	in.liveSessions, in.liveCwds = d.liveSessionsOf(ctx, livePIDs)
 	note := orphanScanNote()
-	if cands := d.res.agentCandidates(ctx, tab, skip); len(cands) > 0 && d.store != nil {
+	if len(cands) > 0 && d.store != nil {
 		pids := make([]int, len(cands))
 		for i, p := range cands {
 			pids[i] = int(p)
@@ -681,12 +697,31 @@ func (d *Daemon) scanOrphans(ctx context.Context) OrphanReport {
 			in.ended[int32(pid)] = e
 		}
 	}
+	d.res.mu.Lock()
 	list := d.res.orphans(ctx, in)
 	d.res.measureOrphans(tab, list)
+	d.res.mu.Unlock()
+	fillCwds(ctx, list, procstat.Cwd)
 	r := newOrphanReport(list, now)
 	r.Note = note
-	d.res.orphLast = r
+	d.res.mu.Lock()
+	// Two scans may overlap (the sweep and Check now): the newer one's
+	// counts are the strip's.
+	if r.At >= d.res.orphLast.At {
+		d.res.orphLast = r
+	}
+	d.res.mu.Unlock()
 	return r
+}
+
+// fillCwds sets each listed process's folder, read once per listed process
+// (a handful), never for the whole table.
+func fillCwds(ctx context.Context, list []Orphan, cwd func(context.Context, int32) string) {
+	for i := range list {
+		if list[i].Cwd == "" {
+			list[i].Cwd = cwd(ctx, list[i].PID)
+		}
+	}
 }
 
 // measureOrphans fills each orphan's memory and CPU from the orphan
@@ -771,6 +806,7 @@ func OfflineOrphans(ctx context.Context, dataDir string, running int32) OrphanRe
 		installDirs: dirs,
 	})
 	m.measureOrphans(tab, list)
+	fillCwds(ctx, list, procstat.Cwd)
 	r := newOrphanReport(list, now)
 	why := "No daemon answered"
 	if running > 0 {

@@ -152,8 +152,25 @@ pid is not running or now names a younger process.
 
 Caprock never stops a process it did not start on its own. You can:
 
-- **In the panel:** **Free up memory**, or **Stop** on one row, then confirm the
-  list (untick anything you want to keep).
+- **In the panel:** **Free up memory**, **Stop all** on one row, or **Stop**
+  on one leftover process, then confirm the list in the panel (untick
+  anything you want to keep). Leftover commands, Claude and Codex
+  processes and helpers are listed one by one without opening Details: what
+  each is, how old, how much memory, its command, the folder it runs in and
+  the session it came from when known, and one sentence on whether stopping
+  it is safe — a Caprock command whose parent has exited and an MCP server
+  nothing talks to are; a Claude Code or Codex process whose session is
+  over only ends that process, and the session stays in Caprock; something
+  a Claude Code session started may be a server you left running on
+  purpose.
+
+While the panel waits for its list it says *Looking for what can be
+stopped…*; on a busy computer, after 15 seconds, that the check is slow and
+that `caprock doctor` lists them too; and if the request fails or has no
+answer within a minute, why, with **Try again** — it never just keeps
+looking. The count, the rows and the list in the panel come from one check,
+and the status bar's count follows it; when the check finds nothing left, the
+panel says so.
 - **In a terminal:** `caprock doctor --stop <pid>` (repeatable). It shows the
   process and why it is listed, and asks; `--yes` skips the question.
 

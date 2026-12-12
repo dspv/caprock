@@ -3645,6 +3645,10 @@ and once a minute as the fallback for a daemon before them; it asked every
   doctor's last look, or — the first time a footprint is asked — one taken
   then) and `list` is empty. `at` is when the counted scan ran; `mem_bytes`
   is every listed process's memory together (2026-10-18; absent before).
+  The counts between scans are always the newest scan's, a `?orphans=1`
+  answer included, so the strip's count and the open doctor's list are one
+  check (2026-12-12). A scan holds the resource meter's lock only while it
+  reads the meter's per-process caches, never while it reads the store.
   Each item:
   `pid` and `started_at` (unix ms; together they name the process), `kind`,
   `label` (the program and, for Caprock, its subcommand), `cmd` (2026-10-18:
@@ -3656,7 +3660,10 @@ and once a minute as the fallback for a daemon before them; it asked every
   `data_dir_gone` (a Caprock daemon's or
   holder's data directory, when it can be told), `cpu_pct` (absent until
   two samples; the orphan list has its own sampler, so it never resets the
-  session meter's rates), `mem_bytes`, `why` (a sentence), `auto` (a
+  session meter's rates), `mem_bytes`, `cwd` (2026-12-12: the folder it
+  runs in, read for the listed processes only; absent when the OS withholds
+  it), `session_id` (2026-12-12: on a `claude` or `codex` listed because its
+  session ended, that session; absent otherwise), `why` (a sentence), `auto` (a
   holder the sweep stops on its own) and `hold` (2026-10-25,
   [ADR-059](08-decisions.md) amended: why Free up memory leaves it alone —
   set on a `caprock_daemon` whose starter still runs: `its agent is still
