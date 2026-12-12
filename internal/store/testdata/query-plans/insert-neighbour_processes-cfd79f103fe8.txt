@@ -1,0 +1,2 @@
+-- callers: store.TouchNeighbourProcess
+INSERT INTO neighbour_processes (name_key, name, last_posted) VALUES (?, ?, ?) ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, last_posted = MAX(last_posted, excluded.last_posted)

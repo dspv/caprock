@@ -1,0 +1,3 @@
+-- callers: store.NeighbourProcesses
+SELECT name_key, name, last_posted FROM neighbour_processes WHERE last_posted >= ? ORDER BY name_key
+    SCAN neighbour_processes USING INDEX sqlite_autoindex_neighbour_processes_1

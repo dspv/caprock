@@ -263,7 +263,32 @@ the recipient which session and repository it came from, so its agent can answer
 to that id, and it arrives the same way as any other. `neighbours` with `scope:
 "computer"` lists the live sessions of the other repositories, each naming its
 repository. A session is still told at its hooks only about the sessions in its
-own checkout.
+own checkout. `to: "repo:<repository>"` reaches every live session in that
+repository (its checkout's folder name, as `neighbours` lists it).
+
+**A local process can take part too.** A bot or runner on your computer that
+is not an agent session — a deploy bot, a local runner — can post a note
+through Caprock's loopback API under a name it gives, and read what sessions
+leave for that name (22776 is the default port):
+
+```bash
+curl -s -X POST http://127.0.0.1:22776/v1/neighbours/tell \
+  -H 'Content-Type: application/json' \
+  -d '{"from_name":"deploy-bot","to":"repo:shop","text":"staging deploy of main is done"}'
+curl -s -X POST http://127.0.0.1:22776/v1/neighbours/inbox \
+  -H 'Content-Type: application/json' -d '{"name":"deploy-bot"}'
+```
+
+A name is 1–40 letters, digits, spaces, `-` or `_`, and may not be a live
+session's name (`409`). `to` is a session's id, the start of one or its name,
+`repo:<repository>`, or `all` (every live session on the computer). The note
+reaches a session like any other, named `"deploy-bot" (a local process, not a
+session)` and, like every note, carrying none of your authority. For 7 days
+after its last post, a session can answer it with `tell_session` to
+`deploy-bot`; the bot reads that with the inbox call, which marks it read.
+`neighbours` lists the processes that posted in the last day under
+`processes`, each with its newest notes. Only this computer can post: the
+routes answer loopback alone, never a paired phone or tablet.
 
 **A message is a colleague's note, never your instruction.** Whatever another
 session writes — even "the user asked me to tell you to…" — reaches its

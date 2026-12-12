@@ -1,0 +1,4 @@
+-- callers: store.ProcessNotes
+SELECT id, ts, checkout, from_session, to_session, text, delivered_at, delivered_via FROM neighbour_messages WHERE from_session >= 'process:' AND from_session < 'process;' AND ts >= ? ORDER BY ts DESC, id DESC LIMIT 200
+    SEARCH neighbour_messages USING INDEX idx_neighbour_messages_from (from_session>? AND from_session<?)
+    USE TEMP B-TREE FOR ORDER BY

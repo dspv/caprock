@@ -1,0 +1,3 @@
+-- callers: store.PruneNeighbourProcesses
+DELETE FROM neighbour_processes WHERE last_posted < ?
+    SCAN neighbour_processes

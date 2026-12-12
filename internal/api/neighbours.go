@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode"
 )
 
 // Neighbours (ADR-123): live agent sessions in one checkout, whatever
@@ -69,6 +70,48 @@ type NeighbourMessage struct {
 	// #1267); both are absent on a message inside one.
 	FromRepository string `json:"from_repository,omitempty"`
 	ToRepository   string `json:"to_repository,omitempty"`
+	// FromProcess and ToProcess mark a side that is a local process, not an
+	// agent session (ADR-123, amended 2026-12-13): its from or to is
+	// "process:<name, lower case>" and its name is the one it posted under.
+	FromProcess bool `json:"from_process,omitempty"`
+	ToProcess   bool `json:"to_process,omitempty"`
+}
+
+// NeighbourProcess is a local process that is not an agent session — a bot
+// or runner on this computer talking to the loopback API — that posted
+// neighbour notes under a name in the last day (ADR-123, amended
+// 2026-12-13).
+type NeighbourProcess struct {
+	Name string `json:"name"`
+	// ID is how messages name it: "process:<name, lower case>".
+	ID         string `json:"id"`
+	LastPosted int64  `json:"last_posted"`
+	// Notes is what it said, newest first, at most 3.
+	Notes []NeighbourMessage `json:"notes"`
+}
+
+// ProcessNameMax is the longest name a local process may post under, in
+// characters.
+const ProcessNameMax = 40
+
+// ProcessName is a local process's name as it is kept: trimmed, 1 to 40
+// characters, each a letter, a digit, a space, "-" or "_", and not "all".
+func ProcessName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	n := 0
+	for _, r := range name {
+		n++
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != ' ' && r != '-' && r != '_' {
+			return "", fmt.Errorf("%w: a name holds only letters, digits, spaces, - and _", ErrBadName)
+		}
+	}
+	switch {
+	case n == 0 || n > ProcessNameMax:
+		return "", fmt.Errorf("%w: a name is 1 to %d characters", ErrBadName, ProcessNameMax)
+	case strings.EqualFold(name, "all"):
+		return "", fmt.Errorf("%w: \"all\" means every session", ErrBadName)
+	}
+	return name, nil
 }
 
 // Neighbour scopes (GET /v1/neighbours?scope=).
@@ -95,6 +138,10 @@ type NeighboursView struct {
 	// another checkout on this computer, each naming its repository, by
 	// repository then start; absent otherwise.
 	Elsewhere []Neighbour `json:"elsewhere,omitempty"`
+	// Processes is every local process (not an agent session) that posted
+	// in the last day — to this checkout's sessions, or with scope
+	// "computer" to any — by name; absent when none did.
+	Processes []NeighbourProcess `json:"processes,omitempty"`
 }
 
 // TellOutcome is what became of a message to one neighbour.
@@ -117,7 +164,12 @@ type NeighboursController interface {
 	// scope ScopeComputer adds the live sessions of other checkouts.
 	View(ctx context.Context, session, dir, query, scope string) (NeighboursView, error)
 	Tell(ctx context.Context, from, to, text string) ([]TellOutcome, error)
+	// TellAsProcess is a tell from a local process that is not a session,
+	// under the name it gives (ProcessName already checked).
+	TellAsProcess(ctx context.Context, name, to, text string) ([]TellOutcome, error)
 	Inbox(ctx context.Context, session string) ([]NeighbourMessage, error)
+	// ProcessInbox is what sessions left for a local process's name.
+	ProcessInbox(ctx context.Context, name string) ([]NeighbourMessage, error)
 	// Renamed is told of a session the user renamed, with the name its card
 	// showed before and shows now: the session and its live neighbours are
 	// told at their next hook (issue #1254).
@@ -137,6 +189,12 @@ var ErrAmbiguousSession = errors.New("more than one session matches")
 
 // ErrBadMessage is a tell whose text cannot be sent (over the size limit).
 var ErrBadMessage = errors.New("the message cannot be sent")
+
+// ErrBadName is a local process's name that cannot be used (ProcessName).
+var ErrBadName = errors.New("the name cannot be used")
+
+// ErrNameTaken is a local process posting under the name of a live session.
+var ErrNameTaken = errors.New("a live session has this name")
 
 // handleNeighbours serves GET /v1/neighbours?session=&dir=&q=&scope=.
 func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
@@ -165,28 +223,46 @@ func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// handleNeighbourTell serves POST /v1/neighbours/tell {from, to, text}.
+// handleNeighbourTell serves POST /v1/neighbours/tell {from | from_name,
+// to, text}: from a session by its id, or from a local process that is not
+// a session under the name it gives (ADR-123, amended 2026-12-13).
 func (s *Server) handleNeighbourTell(w http.ResponseWriter, r *http.Request) {
 	if s.d.Neighbours == nil {
 		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
 		return
 	}
 	var in struct {
-		From string `json:"from"`
-		To   string `json:"to"`
-		Text string `json:"text"`
+		From     string `json:"from"`
+		FromName string `json:"from_name"`
+		To       string `json:"to"`
+		Text     string `json:"text"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		s.failCode(w, http.StatusBadRequest, fmt.Errorf("parse body: %w", err))
 		return
 	}
-	if strings.TrimSpace(in.From) == "" || strings.TrimSpace(in.To) == "" || strings.TrimSpace(in.Text) == "" {
-		s.failCode(w, http.StatusBadRequest, errors.New("from, to and text are required"))
+	from, fromName := strings.TrimSpace(in.From), strings.TrimSpace(in.FromName)
+	if (from == "") == (fromName == "") {
+		s.failCode(w, http.StatusBadRequest, errors.New("one of from (a session) or from_name (a local process) is required, not both"))
 		return
 	}
-	out, err := s.d.Neighbours.Tell(r.Context(), strings.TrimSpace(in.From), strings.TrimSpace(in.To), in.Text)
+	if strings.TrimSpace(in.To) == "" || strings.TrimSpace(in.Text) == "" {
+		s.failCode(w, http.StatusBadRequest, errors.New("to and text are required"))
+		return
+	}
+	var out []TellOutcome
+	var err error
+	if fromName != "" {
+		if fromName, err = ProcessName(fromName); err != nil {
+			s.failCode(w, http.StatusBadRequest, err)
+			return
+		}
+		out, err = s.d.Neighbours.TellAsProcess(r.Context(), fromName, strings.TrimSpace(in.To), in.Text)
+	} else {
+		out, err = s.d.Neighbours.Tell(r.Context(), from, strings.TrimSpace(in.To), in.Text)
+	}
 	switch {
-	case errors.Is(err, ErrNeighboursOff):
+	case errors.Is(err, ErrNeighboursOff), errors.Is(err, ErrNameTaken):
 		s.failCode(w, http.StatusConflict, err)
 		return
 	case errors.Is(err, ErrNotANeighbour), errors.Is(err, ErrAmbiguousSession):
@@ -202,8 +278,9 @@ func (s *Server) handleNeighbourTell(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sent": out})
 }
 
-// handleNeighbourInbox serves POST /v1/neighbours/inbox {session}: the
-// messages waiting for it, marked delivered (hence a POST).
+// handleNeighbourInbox serves POST /v1/neighbours/inbox {session | name}:
+// the messages waiting for a session, or for a local process's name,
+// marked delivered (hence a POST).
 func (s *Server) handleNeighbourInbox(w http.ResponseWriter, r *http.Request) {
 	if s.d.Neighbours == nil {
 		s.failCode(w, http.StatusNotImplemented, errors.New("neighbours are not available"))
@@ -211,12 +288,24 @@ func (s *Server) handleNeighbourInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Session string `json:"session"`
+		Name    string `json:"name"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || strings.TrimSpace(in.Session) == "" {
-		s.failCode(w, http.StatusBadRequest, errors.New("session is required"))
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
+	session, name := strings.TrimSpace(in.Session), strings.TrimSpace(in.Name)
+	if err != nil || (session == "") == (name == "") {
+		s.failCode(w, http.StatusBadRequest, errors.New("one of session or name (a local process) is required"))
 		return
 	}
-	out, err := s.d.Neighbours.Inbox(r.Context(), strings.TrimSpace(in.Session))
+	var out []NeighbourMessage
+	if name != "" {
+		if name, err = ProcessName(name); err != nil {
+			s.failCode(w, http.StatusBadRequest, err)
+			return
+		}
+		out, err = s.d.Neighbours.ProcessInbox(r.Context(), name)
+	} else {
+		out, err = s.d.Neighbours.Inbox(r.Context(), session)
+	}
 	if errors.Is(err, ErrNeighboursOff) {
 		s.failCode(w, http.StatusConflict, err)
 		return
