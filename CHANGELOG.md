@@ -12,6 +12,26 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.230.0] - 2026-12-12
+
+### Added
+
+- **limits:** a Claude subscription with less than 5% left of its 5-hour or
+  weekly limit shows one quiet line under its bar in the inspector's Plan
+  limits, *Check for a free reset ↗*, opening claude.ai's usage page, where
+  Anthropic's occasional free reset is redeemed. Never for Codex or an API key.
+
+### Fixed
+
+- **hand-overs:** a new hand-over card is drawn with Details closed from its
+  first frame, instead of showing the previous card's open Details for a
+  moment, and its keys (⌘↩, ⇧⌘↩, ⌘.) work as soon as it appears.
+- **codex:** `codex exec` runs that finished before the update that ends them
+  on completion no longer stay live for a day: when Caprock starts, a live
+  run whose file already says it finished or failed is ended and leaves the
+  list and the fleet's live count. A run still working stays, and keeps its
+  place in its project's *background runs* row after a restart.
+
 ## [0.229.1] - 2026-12-12
 
 ### Fixed
