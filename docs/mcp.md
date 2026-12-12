@@ -65,7 +65,7 @@ would start two.
 teammate adds the marketplace and runs that install once per clone, needs the
 Caprock app, and sees only the agents on their own computer.
 To see every laptop's agents on one screen, on your own server, there is [Caprock for
-Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 computers.
+Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 developers.
 
 **Claude Desktop.** Each release carries `caprock.mcpb`, an
 [MCP bundle](https://github.com/modelcontextprotocol/mcpb):

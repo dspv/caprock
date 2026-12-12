@@ -46,4 +46,4 @@ To turn the plugin on for everyone in a repository, run
 command once per clone. Each needs the Caprock app and sees only the agents on
 their own computer.
 To see every laptop's agents on one screen, on your own server, there is [Caprock for
-Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 computers.
+Teams](https://caprock.dev/teams/?ref=plugin-team#trial), free for up to 5 developers.
