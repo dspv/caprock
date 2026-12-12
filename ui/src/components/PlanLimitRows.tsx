@@ -25,6 +25,10 @@
  * - **Folded**: the name and plan button with *53% left · Fri 02:00* at the
  *   right, and one thin bar.
  *
+ * A Claude subscription with under 5% left of either window has one quiet
+ * *Check for a free reset ↗* line under its bar, open or folded, to claude.ai's
+ * usage page (lib/planRows freeReset; owner, 2026-12-12).
+ *
  * A window whose reset passed since its last reading is full again: *Full*
  * over a full calm bar, *since 04:24* beside or under it, and a tooltip that
  * the figure refreshes with the next session on it (owner, 2026-12-11: a tile's
@@ -37,9 +41,11 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
+import { extProps } from '@/lib/externalLinks'
+import { openExternal } from '@/lib/nudges'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  SEGMENT_GAP, WINDOW_NAME, evenSegment, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
+  FREE_RESET_URL, SEGMENT_GAP, WINDOW_NAME, evenSegment, freeReset, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
   type LeftTone, type PlanRow, type RowWindow,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
@@ -114,6 +120,22 @@ function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
           )
       ))}
     </span>
+  )
+}
+
+/**
+ * *Check for a free reset ↗*, one quiet line under a Claude subscription's bar
+ * while a window has under 5% left (lib/planRows freeReset): claude.ai's usage
+ * page, where a free reset is redeemed when Anthropic offers one.
+ */
+function FreeReset({ r, tile }: { r: PlanRow; tile?: boolean }) {
+  if (!freeReset(r)) return null
+  // A tile is half the block: a half-point smaller, it stays whole in a 280px inspector.
+  return (
+    <button type="button" data-plan-free-reset onClick={() => openExternal(FREE_RESET_URL)} {...extProps('claude.ai → Settings → Usage')}
+      className={`min-w-0 max-w-full justify-self-start truncate text-left ${tile ? 'text-[11px]' : 'text-[11.5px]'} leading-[15px] text-fg-muted outline-none hover:text-fg hover:underline focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]`}>
+      Check for a free reset
+    </button>
   )
 }
 
@@ -248,7 +270,7 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
   const look = 'grid w-full min-w-0 gap-1 rounded-[6px] border border-[var(--app-hairline)] px-2 py-1.5 text-[11.5px] leading-[15px]'
   if (onContinue) {
     return (
-      <li data-plan-row={r.key} className="min-w-0">
+      <li data-plan-row={r.key} className="grid min-w-0 gap-1">
         <button
           type="button"
           data-plan-continue
@@ -260,12 +282,14 @@ function Tile({ r, now, sub, onContinue, busy }: { r: PlanRow; now: number; sub?
         >
           {inner}
         </button>
+        <FreeReset r={r} tile />
       </li>
     )
   }
   return (
     <li data-plan-row={r.key} aria-label={rowWords(r, now)} title={details || undefined} className={`${look} text-fg-muted`}>
       {inner}
+      <FreeReset r={r} tile />
     </li>
   )
 }
@@ -328,6 +352,7 @@ export function PlanLimitRows({ rows, now, open = true, onToggle, offers, onCont
               {!open && <OwnFolded r={own} now={now} />}
             </NameLine>
             {open ? <OwnOpen r={own} now={now} /> : <ThinBar w={own.tight ?? own.reopenedWin} nowSec={now / 1000} />}
+            <FreeReset r={own} />
           </li>
         </ul>
       )}

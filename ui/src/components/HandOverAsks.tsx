@@ -51,8 +51,12 @@ function inOtherDialog(t: EventTarget | null): boolean {
 export function HandOverAsks() {
   const [view, setView] = useState<HandoversView | null>(null)
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const [open, setOpen] = useState(false)
+  // Details' state and the error belong to the card they were made on (its
+  // id), so a new card is drawn closed and clean in its first frame. A reset
+  // in an effect left one frame with the old card's Details open on the new
+  // card, which a test reading the DOM right after the new text could see.
+  const [errOf, setErrOf] = useState<{ id: number; text: string }>({ id: 0, text: '' })
+  const [openId, setOpenId] = useState(0)
   const canControl = useCanControl()
 
   const read = useCallback(() => {
@@ -73,7 +77,9 @@ export function HandOverAsks() {
   const first = view?.handovers.find((h) => h.status === 'pending')
   // A new card starts with Details closed and without the last one's error.
   const firstId = first?.id ?? 0
-  useEffect(() => { setOpen(false); setErr('') }, [firstId])
+  const open = openId !== 0 && openId === firstId
+  const err = errOf.id === firstId ? errOf.text : ''
+  const setErr = (text: string) => setErrOf({ id: firstId, text })
 
   const here = view?.here
   const paired = isPairedDevice()
@@ -120,9 +126,11 @@ export function HandOverAsks() {
     void approve(first, k === 'always' ? 'pair' : '')
     return true
   }
-  const shown = !!first
+  // One listener from mount, not from the card's first frame: registered in
+  // an effect keyed on the card, a key pressed right after the card was drawn
+  // could land before the listener existed. With no card act() says no, so
+  // the key goes through untouched.
   useEffect(() => {
-    if (!shown) return
     const isMac = isMacPlatform()
     const onKey = (e: KeyboardEvent) => {
       const k = handoverKey(e, isMac)
@@ -133,7 +141,7 @@ export function HandOverAsks() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [shown])
+  }, [])
 
   if (!view || !first || !here) return null
   const more = view.handovers.filter((h) => h.status === 'pending').length - 1
@@ -153,7 +161,7 @@ export function HandOverAsks() {
       <details
         data-handover-details
         open={open}
-        onToggle={(e) => setOpen(e.currentTarget.open)}
+        onToggle={(e) => setOpenId(e.currentTarget.open ? firstId : 0)}
         className="text-[12.5px] text-fg-muted"
       >
         <summary className="cursor-pointer select-none text-fg-faint hover:text-fg">Details</summary>

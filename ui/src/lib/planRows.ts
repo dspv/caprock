@@ -42,6 +42,8 @@ export interface RowWindow {
   reopened: boolean
   /** Percent left, 0–100; absent when reopened. */
   left?: number
+  /** Percent left before rounding (lib/planRows freeReset); absent when reopened. */
+  exact?: number
   tone?: LeftTone
 }
 
@@ -93,7 +95,23 @@ function rowWindow(w: SubscriptionWindow | undefined, nowSec: number): RowWindow
   if (!w) return undefined
   if (reopened(w, nowSec)) return { window: w.window, resetsAt: w.resets_at, reopened: true }
   const left = leftPct(w)
-  return { window: w.window, resetsAt: w.resets_at, reopened: false, left, tone: leftTone(left) }
+  const exact = Math.max(0, Math.min(100, 100 - w.used_percentage))
+  return { window: w.window, resetsAt: w.resets_at, reopened: false, left, exact, tone: leftTone(left) }
+}
+
+/** Where a Claude account's free usage reset is redeemed, when Anthropic offers one. */
+export const FREE_RESET_URL = 'https://claude.ai/settings/usage'
+
+/**
+ * Whether a row offers *Check for a free reset* (owner, 2026-12-12): a Claude
+ * sign-in (never Codex; an API-key provider has no row) with strictly less
+ * than 5% left of its 5-hour or weekly window, before rounding. Anthropic
+ * sometimes gives an account a free reset, redeemed only on claude.ai; Caprock
+ * cannot know whether one is on offer, so the line only points there.
+ */
+export function freeReset(r: PlanRow): boolean {
+  if (r.agent !== 'claude') return false
+  return [r.five, r.week].some((w) => !!w && !w.reopened && w.exact !== undefined && w.exact < 5)
 }
 
 /** The tighter of the current windows: least left, the weekly one on a tie. */
