@@ -1,0 +1,3 @@
+-- callers: store.LivePIDs
+SELECT session_id, pid FROM sessions WHERE status != 'ended' AND pid IS NOT NULL AND pid > 0 ORDER BY last_event_at DESC
+    SCAN sessions USING INDEX idx_sessions_live
