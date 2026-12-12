@@ -764,8 +764,18 @@ One window, three regions:
     start, and the confirm says so. The conflict message asks to merge
     `origin/<base>`, resolve, run the checks and push (to `HEAD:<branch>`
     from a new worktree, whose local branch is `caprock/pr-N-fix`); Fix CI
-    sends Investigate's message for the first failed job with its log, else
-    one about flaky checks. Re-run and Update branch are GitHub's own (`POST
+    sends Investigate's message for the first failed job with its log, else,
+    when the failed checks are external ones — a commit status or a check
+    run that is not an Actions job: Cloudflare Pages, Vercel, Netlify —
+    their names, reasons and build-log links (`description`, `log_url`; for
+    Cloudflare Pages it adds that the log may need `npx wrangler pages
+    deployment list` or the dashboard), else one about flaky checks; an
+    external failure beside a failed job is added under that job's message.
+    The PRs view's row draws the first external failure in one line under
+    its checks — *✗ Cloudflare Pages: Build failed · Open log ↗* (owner,
+    2026-12-12: the panel said *1 failed* and nothing more). Caprock never
+    asks those services: the reason and link are what GitHub's answer
+    carries (rule 4); the agent opens the link itself. Re-run and Update branch are GitHub's own (`POST
     /v1/sessions/{id}/prs/{n}/rerun`, `…/update-branch`;
     `.ai/03-contracts.md`), with the user's token; a refusal names the
     permission the token lacks — *Actions (write)*, *Pull requests (write)*

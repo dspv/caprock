@@ -1032,3 +1032,55 @@ describe('Fix CI says where it went', () => {
     expect(n).toBe(2)
   })
 })
+
+// Owner, 2026-12-12: Cloudflare Pages failed a PR as a commit status; the
+// panel said "1 failed" and nothing more, and Fix CI had nothing to send.
+describe('a failed external check', () => {
+  const LOG = 'https://dash.cloudflare.example/pages/b/abc'
+  const stats = {
+    connected: true, repo: 'a/b', fetched_at: now, read_at: now,
+    prs: [{ number: 9, url: 'https://github.com/a/b/pull/9', title: 'Docs page', state: 'open', created_at: now - 3_600_000 }],
+    board: {
+      cards: [{ number: 9, stage: 'fix', ci: 'fail', why: 'ci', stage_at: now - 600_000, spend: { cost_usd: 0, sessions: 0, live: 0, agents: [] } }],
+      releases: [], flow: { counts: {}, days: 14, merged: 0, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }, ships_by: 'release',
+    },
+  }
+  const FAILED = { state: 'fail', passed: 1, failed: 1, pending: 0, items: [
+    { name: 'go', state: 'pass', job_id: 5 },
+    { name: 'Cloudflare Pages', state: 'fail', url: LOG, log_url: LOG, description: 'Build failed' },
+  ] }
+  const prs = { connected: true, prs: [row(9, live(9, FAILED, { title: 'Docs page', mergeable: true, mergeable_state: 'unstable', head_sha: 'h1', branch: 'docs' }))] }
+
+  it('says its reason with Open log under the row, and Fix CI sends the check, its reason and its log link', async () => {
+    const posts: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      if (init?.method === 'POST') { posts.push(String(init.body)); return json({ sent: true, queue: { session_id: 's1', messages: [], waiting: '' } }) }
+      if (url.endsWith('/ci/stats')) return json(stats)
+      if (url.endsWith('/prs')) return json(prs)
+      return new Response('', { status: 404 })
+    }))
+    const s = { session_id: 's1', owned: true, status: 'active', title: 'Docs agent', cwd: '/w', repo_root: '/w' }
+    render(<PipelineHostContext.Provider value={{ sessions: [s] as never, onSent: vi.fn() }}><CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={() => {}} /></PipelineHostContext.Provider>)
+    const line = await waitFor(() => {
+      const x = document.querySelector('[data-cockpit-ci-pr="9"] [data-cockpit-ci-external]')
+      if (!x) throw new Error('no external line')
+      return x
+    })
+    expect(line).toHaveTextContent('Cloudflare Pages: Build failed')
+    const a = line.querySelector('a[data-cockpit-ci-external-log]')!
+    expect(a).toHaveTextContent('Open log')
+    expect(a).toHaveAttribute('href', LOG)
+    expect(a).toHaveAttribute('target', '_blank')
+    const fix = document.querySelector<HTMLButtonElement>('[data-cockpit-ci-pr="9"] [data-cockpit-ci-action="ci"]')!
+    expect(fix).toBeEnabled()
+    fireEvent.click(fix)
+    await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
+    await waitFor(() => expect(posts.length).toBe(1))
+    const sent = JSON.parse(posts[0]!) as { text: string }
+    expect(sent.text).toContain('outside GitHub Actions')
+    expect(sent.text).toContain('Cloudflare Pages — Build failed')
+    expect(sent.text).toContain(LOG)
+    expect(sent.text).toContain('npx wrangler pages deployment')
+  })
+})

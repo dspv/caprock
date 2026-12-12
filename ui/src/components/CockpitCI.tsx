@@ -122,7 +122,8 @@ import { CI_IDLE_MS, CI_RUNNING_MS, PRS_PENDING_MS, usePoll } from '@/lib/usePol
 import { costText, costTitle } from '@/lib/prboard'
 import { PR_WORKFLOW, runTimeLabel } from '@/lib/citime'
 import { titleIsNumber } from '@/lib/work'
-import { prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
+import { externalFailed, prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
+import { extTitle } from '@/lib/externalLinks'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { setPanelCITall, setPanelCIView, useLayoutSession, usePanelCITall, usePanelCIView } from '@/lib/inspectorlayout'
@@ -505,6 +506,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
           const rowLive = isLead(r) ? lead!.live : p?.live
           const sum = rowLive?.state === 'open' ? prChecks({ live: rowLive }, now) : undefined
           return <JourneyRow key={`${r.foreign ?? ''}#${r.number}`} r={r} now={now} ships={ships} sum={sum}
+            ext={rowLive?.state === 'open' ? externalFailed(rowLive.checks.items) : undefined}
             act={acts && p ? <RowAction p={p} kit={kit} worktrees={worktrees} now={now} /> : null}
             agent={agents[0]}
             idle={sum?.counts.norunner ?? 0}
@@ -624,7 +626,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
  * as a bar; a merge waiting for a release says so in a word ("next release",
  * "in v0.132.0"), the whole of it on hover.
  */
-function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum }: { r: PipelineRow; now: number; ships: ShipsContext; act?: ReactNode; agent?: { session: SessionSummary; word: string }; idle?: number; auto?: AutoRerun; sum?: ChecksSummary }) {
+function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum, ext }: { r: PipelineRow; now: number; ships: ShipsContext; act?: ReactNode; agent?: { session: SessionSummary; word: string }; idle?: number; auto?: AutoRerun; sum?: ChecksSummary; ext?: PRCheck[] }) {
   const since = r.card?.stage_at ?? r.merged_at ?? r.created_at
   const steps = journey(r)
   const said = releaseNote(r, ships)
@@ -658,7 +660,28 @@ function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum }: { r: Pip
           {act}
         </span>
       )}
+      {ext && ext.length > 0 && <ExternalFail c={ext[0]!} more={ext.length - 1} />}
     </li>
+  )
+}
+
+/**
+ * A failed check outside GitHub Actions, in one line under the row's checks
+ * (owner, 2026-12-12: Cloudflare Pages failed a PR as a commit status and the
+ * panel said *1 failed*, nothing more): its name, the reason it gave, and
+ * *Open log ↗* to its build log. Read from what GitHub already said of it;
+ * Caprock never asks that service (rule 4). The row's Fix CI sends the same.
+ */
+function ExternalFail({ c, more }: { c: PRCheck; more: number }) {
+  const log = c.log_url || c.url
+  const said = `${c.name}${c.description ? `: ${c.description}` : ''}`
+  return (
+    <span data-cockpit-ci-external={c.name} className="flex min-w-0 items-center gap-1.5 text-[10.5px]">
+      <span className="min-w-0 flex-1 truncate text-danger" title={`${said}${more > 0 ? `\nand ${more} more external ${more === 1 ? 'check' : 'checks'}` : ''}`}>
+        ✗ {said}{more > 0 ? ` +${more}` : ''}
+      </span>
+      {log && <a data-cockpit-ci-external-log href={log} target="_blank" rel="noopener noreferrer" title={extTitle(`${c.name}’s build log`)} className="shrink-0 text-accent hover:underline">Open log</a>}
+    </span>
   )
 }
 

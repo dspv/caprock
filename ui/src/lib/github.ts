@@ -86,6 +86,10 @@ export interface PRCheck {
   /** A failed Actions check whose job GitHub never gave a machine (no step
    *  run, no runner): its code was not tested. Its state stays fail. */
   no_runner?: boolean
+  /** An external check's own reason (a commit status's description, a non-Actions check run's output title): Cloudflare Pages, Vercel, Netlify. */
+  description?: string
+  /** Where an external check's build log is (the status's target_url, the check run's details_url). */
+  log_url?: string
 }
 /** Caprock's own re-run of a run's jobs GitHub never gave a machine (Settings → GitHub). */
 export interface AutoRerun {

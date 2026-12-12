@@ -9,7 +9,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { api, type CIJob, type CIRun, type SessionPRLive, type SessionSummary, type SpawnRequest } from './api'
 import { ciTone, investigateMessage, keyStep } from './ci'
-import { PROGRESS_MAX_MS, RESULT_MS, branchWorktree, deliveryText, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, sentFor, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
+import { PROGRESS_MAX_MS, RESULT_MS, branchWorktree, deliveryText, externalAlso, externalFailed, externalFixMessage, fixCIMessage, fixConflictMessage, fixWorktreeName, forceErrText, prAgents, progressStands, rerunText, sentFor, typeable, type DeckWorktree, type PRAgent, type PRProgress } from './prforce'
 import { noteQueue } from './queuedMarks'
 import { sessionTitle } from './sidebar'
 import { sendFromApp } from './appSend'
@@ -22,7 +22,7 @@ export const FORCE_LABEL: Record<ForceKind, string> = {
 }
 export const FORCE_TITLE: Record<ForceKind, string> = {
   conflict: 'An agent merges the base in, resolves the conflicts, runs the checks and pushes: the agent on this branch when Caprock started it, else this session as Fix CI does, else a new one in the branch’s checkout',
-  ci: 'An agent looks at this pull request’s CI — the failed job with its log, or the flaky checks — fixes it and pushes',
+  ci: 'An agent looks at this pull request’s CI — the failed job with its log, an external check’s reason and log link, or the flaky checks — fixes it and pushes',
   rerun: 'Run the checks again on GitHub: the failed jobs, else every finished run. Needs the token’s Actions (write) permission',
   update: 'Merge the base into this branch on GitHub, as its Update branch button does. Needs the token’s Pull requests (write) permission',
 }
@@ -201,17 +201,20 @@ export function usePRForce(o: PRForceOptions) {
     return instead ? { lead: instead, wrap: true } : { lead: `New agent to ${what}?` }
   }
   const confirmShort = (p: SessionPRLive, kind: ForceKind): string => askText(confirmAsk(p, kind))
-  // Fix CI's message: Investigate's for the first failed job, with its log;
-  // else the flaky-check one.
+  // Fix CI's message: Investigate's for the first failed job, with its log
+  // (and any external check that failed too); else, when the failed checks
+  // are external ones (Cloudflare Pages, Vercel), their reasons and log
+  // links; else the flaky-check one.
   const ciMessage = async (p: SessionPRLive, fresh: boolean): Promise<string> => {
     const live = p.live!
     const runs = runsOf(p) ?? []
+    const ext = externalFailed(live.checks.items)
     const failed: CIJob | undefined = runs.flatMap((r) => r.jobs).find((j) => ciTone(j) === 'fail')
-    if (!failed) return fixCIMessage(live, fresh)
+    if (!failed) return ext.length ? externalFixMessage(live, ext, fresh) : fixCIMessage(live, fresh)
     let lines: string[] = []
     try { lines = (await api.sessionCILog(sessionId, failed.id, 'pr', p.number)).lines } catch { /* the job's link has it */ }
     const run = runs.find((r) => r.id === failed.run_id)
-    const text = investigateMessage({ pr: { number: p.number, title: live.title, url: live.url }, workflow: run?.name, job: failed, step: keyStep(failed)?.name, lines })
+    const text = investigateMessage({ pr: { number: p.number, title: live.title, url: live.url }, workflow: run?.name, job: failed, step: keyStep(failed)?.name, lines }) + externalAlso(ext)
     return fresh && live.branch ? `${text}\nPush to the pull request's branch: git push origin HEAD:${live.branch}` : text
   }
   // Never silent (owner, 2026-12-01): a confirmed action either says where

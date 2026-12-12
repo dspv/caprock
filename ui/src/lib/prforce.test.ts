@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, type SessionPRLive, type SessionSummary } from './api'
-import { RESULT_MS, agentWord, deliveryText, fixCIMessage, fixConflictMessage, forceErrText, prAgents, prChips, prProblems, prStatus, progressStands, queuedFor, quickActions, rerunText, resultText, sentFor, topChip, typeable, type PRAgent } from './prforce'
+import { RESULT_MS, agentWord, deliveryText, externalAlso, externalFailed, externalFixMessage, fixCIMessage, fixConflictMessage, forceErrText, prAgents, prChips, prProblems, prStatus, progressStands, queuedFor, quickActions, rerunText, resultText, sentFor, topChip, typeable, type PRAgent } from './prforce'
 
 const pr = (live: object = {}): SessionPRLive => ({ session_id: 's', url: 'https://github.com/a/b/pull/9', number: 9, last_at: 0,
   live: { project_id: 0, worktree: '', branch: 'feat/x', repo: 'a/b', number: 9, url: 'https://github.com/a/b/pull/9', title: 'Add x', state: 'open', draft: false,
@@ -185,5 +185,26 @@ describe('one problem, one action, one status word', () => {
     const qs = { a1: [{ text: 'x' }, { text: 'y' }], s: [{ text: 'Look at https://github.com/a/b/pull/9/checks' }, { text: 'other' }] }
     expect(queuedFor(pr(), on, qs)).toBe(3)
     expect(queuedFor(pr(), [], qs)).toBe(1)
+  })
+})
+
+describe('externalFixMessage', () => {
+  const cf = { name: 'Cloudflare Pages', state: 'fail' as const, url: 'https://dash.cloudflare.example/p/1', log_url: 'https://dash.cloudflare.example/p/1', description: 'Build failed' }
+  const job = { name: 'go', state: 'fail' as const, job_id: 7 }
+  const idle = { name: 'go (macos)', state: 'fail' as const, no_runner: true }
+  it('keeps only failed checks that are not Actions jobs', () => {
+    expect(externalFailed([cf, job, idle, { name: 'Vercel', state: 'pass' }])).toEqual([cf])
+  })
+  it('names the check, its reason and its log link, wrangler for Cloudflare, and where to push', () => {
+    const m = externalFixMessage(pr().live!, [cf], true)
+    expect(m).toContain('#9 "Add x"')
+    expect(m).toContain('- Cloudflare Pages — Build failed. Its build log: https://dash.cloudflare.example/p/1')
+    expect(m).toContain('npx wrangler pages deployment list')
+    expect(m).toContain('git push origin HEAD:feat/x')
+    const v = externalFixMessage(pr().live!, [{ name: 'Vercel', state: 'fail', url: 'https://vercel.example/x' }])
+    expect(v).toContain('- Vercel. Its build log: https://vercel.example/x')
+    expect(v).not.toContain('wrangler')
+    expect(externalAlso([cf])).toContain('Also failed outside GitHub Actions')
+    expect(externalAlso([])).toBe('')
   })
 })
