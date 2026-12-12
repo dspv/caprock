@@ -327,6 +327,7 @@ func teamStatus(out io.Writer) error {
 	if errors.Is(err, team.ErrNotEnrolled) {
 		fmt.Fprintln(out, "Teams: this computer has not joined a Caprock Teams server. Nothing of Teams runs.")
 		fmt.Fprintln(out, "To join: caprock team join <server-address>")
+		fmt.Fprintln(out, "No server yet? Run your own, free for up to 5 computers: https://caprock.dev/teams/?ref=team-cli")
 		return nil
 	}
 	if err != nil {
