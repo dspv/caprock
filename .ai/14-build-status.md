@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-12 — unreleased: runs a script started fold into one row and leave when they finish
+
+The owner's sidebar listed seven identical *Shorten website meta strings* rows under *Running, no tab*: `codex exec` runs a translation script in another repository started, one per language, already finished, yet counted live in the fleet (22). Cause: a `codex exec` run has no process of Caprock's to watch, so only a day of silence ended it. Now the Codex importer ends a run on the read that finds its request ended (`Ingester.endExec`, `rollup.Recorder.EndSession`), the list marks a live `codex exec` or `claude -p` run `script_run` (`daemon.scriptRun`), and the sidebar folds a project's two or more into one row, *7 background runs · caprock-web*, with a spinner while any works and the rows a click away (`lib/scriptRuns.ts`); an ended one goes neither to the list nor to Recently closed. Tests: a finished exec run ends and a running one and a TUI session do not (`internal/codex/exec_test.go`), which sessions are script runs (`internal/daemon/scriptruns_test.go`), the grouping, opening, ending and a waiting run left out in both sidebar modes (`SidebarScriptRuns.test.tsx`), and Recently closed (`recentlyClosed.test.ts`). Other agents' non-interactive runs are not told apart: they write nothing Caprock reads to say so.
+
 ### 2026-12-12 — 0.228.0: one developer's machines count once in Teams
 
 Teams contract 1.3: the first `caprock team join` makes a random person code (16 bytes, base64url, no name or email) and the developer's other machines join with it (`--same-as` or the join link's `person=`), so a team server counts developers, not computers (owner-approved rule 4 amendment, ADR-120; #1387). `caprock team` on a computer that has joined no server says where one comes from, free for up to 5 developers (#1385). The README opens with a TL;DR (#1386).

@@ -116,3 +116,49 @@ func TestIngestTellsExecRuns(t *testing.T) {
 		t.Fatalf("second read: %+v", got)
 	}
 }
+
+// A `codex exec` run that wrote its task_complete has exited: it is ended on
+// that read, not a day later by the clock, so a finished run a script started
+// leaves the sidebar and the fleet's live count (owner, 2026-12-12). One still
+// running stays live, and a Codex TUI session is never ended this way.
+func TestAFinishedExecRunEnds(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const id = "01a230c0-0000-7000-8000-000000000001"
+	status := func(sid string) string {
+		t.Helper()
+		var s string
+		if err := h.out.QueryRow(`SELECT status FROM sessions WHERE session_id = ?`, sid).Scan(&s); err != nil {
+			t.Fatalf("status of %s: %v", sid, err)
+		}
+		return s
+	}
+	b, err := os.ReadFile(execDoneFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	sub := filepath.Join(h.dir, "2026", "12", "01")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(sub, "rollout-exec.jsonl")
+	if err := os.WriteFile(p, bytes.Join(lines[:7], nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.putFile(chatFixture, "rollout-chat.jsonl")
+	h.poll()
+	if got := status(id); got == "ended" {
+		t.Fatalf("a running exec run ended: %s", got)
+	}
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.poll()
+	if got := status(id); got != "ended" {
+		t.Fatalf("a finished exec run is %q, want ended", got)
+	}
+	if got := status("01a1176f-0000-7fb2-b96e-000000000c4a"); got == "ended" {
+		t.Fatalf("a TUI session was ended")
+	}
+}

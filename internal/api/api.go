@@ -281,7 +281,11 @@ type Deps struct {
 	// Code's settings, so a session of its that sent none is held at a
 	// prompt (narrate.HeldAtStart). Nil reads as off: nothing is inferred.
 	HooksOn func() bool
-	Now     func() time.Time
+	// ScriptRun reports whether a live session was started by a script, not
+	// a person: a `codex exec` run or a `claude -p` run (SessionSummary.
+	// ScriptRun). Nil reads as never.
+	ScriptRun func(store.Session) bool
+	Now       func() time.Time
 	// Token gates POST /v1/shutdown (same per-run token the shim uses).
 	Token string
 	// Shutdown is invoked by POST /v1/shutdown (caprock down).
@@ -753,6 +757,9 @@ type Server struct {
 	// compactStats is the machine's compaction figure, read at most once a
 	// minute (compact.go).
 	compactStats compactStatsCache
+	// brainCounts is GET /v1/brain/status's memory counts, kept by 2nd
+	// Brain's version (brain.go).
+	brainCounts brainCountsCache
 	// machSessions is each other computer's running sessions as last read
 	// (machinesessions.go).
 	machSessions machineSessionsCache
@@ -1489,6 +1496,12 @@ type SessionSummary struct {
 	// it running. A live owned session without it is in the daemon's own PTY
 	// (the fallback) and ends with the daemon; the upgrade notice counts those.
 	SurvivesRestart bool `json:"survives_restart,omitempty"`
+	// ScriptRun marks a live session a script or another program started
+	// rather than a person — a `codex exec` run, a `claude -p` or SDK run —
+	// which answers one request and exits. The sidebar folds a project's
+	// into one row while they run (.ai/04-ui.md § Sidebar). Never set on an
+	// ended session or one Caprock started.
+	ScriptRun bool `json:"script_run,omitempty"`
 	// PendingMove is the automatic move Caprock holds back because the
 	// session runs background work the move would stop (ADR-090 amended
 	// 2026-12-02): the limit strip's warning, Move now and Wait. Absent when
@@ -1683,6 +1696,9 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 				sum.PendingMove = &p
 			}
 		}
+	}
+	if s.d.ScriptRun != nil && !sess.Owned && sess.Status != store.StatusEnded {
+		sum.ScriptRun = s.d.ScriptRun(sess)
 	}
 	if sess.Status == store.StatusEnded || sum.Detached {
 		sum.Resume = s.resumeInfo(ctx, sess)

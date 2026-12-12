@@ -704,6 +704,16 @@ an `error` with nothing after it, or no answer is failed) and its first
 prompt's hash, and the run is drawn in that session's subagent tree, not in
 the session list (§ Codex exec runs in [03-contracts.md](03-contracts.md)).
 
+A run ends on the read that finds its request ended (`Ingester.endExec`,
+`rollup.Recorder.EndSession`; since 2026-12-12): `codex exec` answers one
+request and exits, so that record is its exit written down, and nothing of
+Caprock's started it to watch a pid. Before, only the clock (a day of
+silence) ended one, and a script's seven finished translation runs sat in
+the sidebar and the fleet's live count. A run whose file grows again
+(`codex exec resume`) is revived by its new records. While one runs, the
+list marks it `script_run` and the sidebar folds a project's into one row
+([04-ui.md](04-ui.md) § Sidebar, *Runs a script started*).
+
 ## 2nd Brain
 
 A Codex session Caprock starts gets the 2nd Brain preamble in

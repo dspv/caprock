@@ -469,6 +469,69 @@ window from 240 s; median (min–max), per hour:
   much. `readSessionCalls` and `UsualSince`
   are already kept and extended, or refreshed every 10 minutes.
 
+**Disk reads with the window open, 2026-12-12.** The owner's daemon (0.227.1)
+read about 25 GB an hour with the window open, the Mac crawling; `caprock
+doctor` put the top of the hour on 2nd Brain's status (`BrainCandidatesBefore`
+2.7 GB, `CountBrainMemories` 2.7 GB, `BrainReadSessions`, `BrainGraphCounts`,
+`CountBrainUntagged`, `BrainNamesProgressOf`), `BrainMCPSessionsSince` 1.8 GB,
+`ProjectActivityByDir` 946 MB, `readSessionInfos` 925 MB and
+`SpendBySubscription` 472 MB, among others. Shares of an overlap are split
+evenly (`internal/diskio`), so a cheap statement that runs beside a heavy one
+takes part of its bytes; what each statement reads alone was measured
+instead. The stand: `TestSeedLargeDB` (1.2M events, 2.9 GB) with a 2nd Brain
+added by `TestMeasureReadCosts` (6,000 memories, 800 topics, a read of four
+sessions in five), never a real database. Each call on its own connection
+with an empty page cache and mmap off, counted by SQLite
+(`SQLITE_DBSTATUS_CACHE_MISS` × page size): what it costs the disk when the
+file cache does not hold the database, the owner's case.
+
+| Statement, per call                 | Before   | After  |
+| ----------------------------------- | -------- | ------ |
+| `BrainMCPSessionsSince` (a week)    | 309.8 MB | 3.4 MB |
+| 2nd Brain status, counted (one ask) | ≥ 52 MB  | 64 KB  |
+| `ProjectActivityByDir`              | 2.5 MB   | 2.5 MB |
+| `readSessionInfos`                  | 788 KB   | 788 KB |
+| `SpendBySubscription` (7 days)      | 4.7 MB   | 4.7 MB |
+| `ReadBrainVersion` (one read)       | —        | 32 KB  |
+
+- **`BrainMCPSessionsSince`** picked the week's tool calls on
+  `idx_events_kind_ts` and read each from the table, payload pages and all,
+  to test its name; it now tests them on `idx_events_tool_dist` and reads
+  only the matches. Kept 10 minutes already, so 6 an hour: 1.86 GB → 20 MB.
+- **2nd Brain's status** counted everything on every ask: the older and the
+  waiting sessions (a seek of each session's newest event), the reads, the
+  re-tag and names progress (walks of the memories), the graph's size, and
+  in the API the memory and project counts (`BrainGraphCounts` 15.0,
+  `BrainNamesProgressOf` 10.3, `BrainCandidatesBefore` 6.5,
+  `CountBrainMemories` 5.0 twice, `CountBrainUntagged` 5.0, `BrainCandidates`
+  4.2 MB, 52 MB with the rest measured; the API's project and note counts
+  were not). A kept ask reads the version twice, 64 KB. The sidebar, the
+  2nd Brain screen and Settings each ask every 4 s while a build is going
+  (`pending > 0`, which a reached daily limit keeps true all day) and on
+  every brain frame: up to 2,700 asks an hour.
+  Both halves are now kept by `store.ReadBrainVersion` (§ 2nd Brain in
+  03-contracts.md) and counted again when it moves, the settings or the day
+  change, or after 30 s: at most 120 counts an hour while nothing of the
+  brain moves, against 2,700.
+- **`ProjectActivityByDir`** was summed again on any new event; with agents
+  working, every project frame (one per `.git` change) and every list did.
+  It is now reused for `dirActivityKept`, 15 s, unless a session started or
+  ended: at most 240 sums an hour.
+- **`readSessionInfos`** read every session row for every summary, and
+  today's is asked every two or three seconds; the rows are now kept for the
+  parts' own throttle (15 s, `PartsCache.sessionInfos`): at most 240 reads an
+  hour, from up to 1,800.
+- **`SpendBySubscription`** is kept five minutes instead of one: 12 sums an
+  hour, from 60.
+- **Not cut:** `readSessionCalls` reads a session whole when its calls
+  generation moves (a turn priced or its tokens written late);
+  `countBySession` recounts a moved session's every event every 30 s;
+  `SessionUnpricedTurns` and `SubagentsSpend` read 40 KB and 12 KB a call.
+  A prose search that matches nothing (`SearchNotes`, the MCP tool
+  `search_prose`) read 462 MB on the stand, 188 MB of it every prompt's
+  row for the prompt prefilter and 137 MB the prose index: agents ask it,
+  not the window, and an index of the prompts' text would take the first.
+
 ## Release checklist
 
 Cadence: about one release a day bundling every merged pull request, an out-of-band patch only for breakage ([docs/RELEASING.md § How often to release](../docs/RELEASING.md#how-often-to-release-2026-11-24)).

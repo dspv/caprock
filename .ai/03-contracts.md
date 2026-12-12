@@ -6164,8 +6164,9 @@ suggested_plan?, login_command, logout_command?, keychain_item?, windows: [{wind
 used_percentage, resets_at, observed_at}], sessions_7d, cost_7d_usd, running,
 created_at?, provider?}`. Each agent group may carry `ignored_env: [name]`.
 `sessions_7d` and `cost_7d_usd` come from one sum of the last seven days
-kept for a minute (`subSpendTTL`), so they can be up to a minute behind
-while agents work; every other field is read on each request.
+kept for five minutes (`subSpendTTL`; a minute until 2026-12-12), so they
+can be up to five minutes behind while agents work; every other field is
+read on each request.
 
 - **`provider: "deepseek"`** marks the one entry that is not a sign-in:
   Claude Code on DeepSeek, `id: "deepseek"`, listed last under `claude`
@@ -6600,6 +6601,19 @@ processes never write one transcript (rule 7: it is Caprock's own process).
 at its limit, or return after the reset, is held back because it runs
 background work the move would stop: a `PendingMove` (§ Continue on another
 provider). Absent otherwise. On the list and the detail.
+
+**`script_run`** — `true` on a live session a script or another program
+started rather than a person, which answers one request and exits: a `codex
+exec` run (its rollout's `originator` is `codex_exec`, ADR-121) or a Claude
+Code print-mode or SDK run (`claude -p`, its transcript's `entrypoint` is
+`sdk-*`). Absent on an ended session, on one Caprock started, and on every
+other agent, whose non-interactive runs say nothing Caprock can read. The
+sidebar folds a project's into one row while they run (04-ui.md § Sidebar,
+*Runs a script started*). On the list and the detail. Since 2026-12-12 a
+`codex exec` run is ended on the read that finds its request ended
+(`task_complete`, `turn_aborted`, an error): nothing of Caprock's started
+it, so before that only the clock (the daemon's `EndAfter`, a day) ended it, and a
+finished run read as live.
 
 **`survives_restart`** — `true` on a live session Caprock started whose
 terminal is in a pty-host, so restarting or upgrading Caprock leaves it
@@ -7674,6 +7688,22 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   (migration 0107): when the use that queued its old decision happened,
   else when it was found.
 - **`db_path`** on `/v1/brain/status` — the database the memories live in, `caprock.db` in the daemon's data directory (`config.DBPath`), resolved by the daemon rather than guessed per OS by the page; the screen's *Where it's kept* shows it. Omitted when the daemon has no data directory (tests).
+- **Counted figures on `/v1/brain/status` are kept** (2026-12-12): the
+  counts (`memories`, `manual`, `projects`, `notes`) and `auto`'s counted
+  figures — spend, `pending`, `older`, `build`, `catch_up`, `retag`,
+  `names`, `use`, `recent`, the graph's size, the handoff and recall
+  counts, `agents_24h` — are counted again only when 2nd Brain's version
+  moves (`store.ReadBrainVersion`: the newest `brain_runs` id, the newest
+  `brain_changes` seq, the newest `brain_injections` id, the newest session,
+  the newest session handed memories), when the settings or the local day
+  change, or once they are 30 s old. New events alone wait for the 30 s: a
+  session is read only after it has been quiet `IdleAfter` (10 min). What
+  is not counted — the switch, the reader, `running`, `reading`, the wakes,
+  `last_error` — is always current. The status was counted afresh on every
+  ask — about 27 MB of the database per ask on a 2.9 GB stand — and the
+  sidebar, the 2nd Brain screen and Settings each ask every 4 s while a
+  build is going and on every brain frame (§ Disk reads with the window
+  open, 2026-12-12, in `10-infrastructure.md`).
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,

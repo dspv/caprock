@@ -428,6 +428,7 @@ func (in *Ingester) scan(ctx context.Context, files []Transcript, full bool) err
 		in.recordLimits(ctx, s)
 		in.tellTurnDone(f.Path, s)
 		in.tellExec(ctx, s)
+		in.endExec(ctx, s)
 		readNow[f.Path] = true
 		changed = true
 		in.mu.Lock()
@@ -624,6 +625,26 @@ func (in *Ingester) tellExec(ctx context.Context, s *Session) {
 		return
 	}
 	in.OnExec(ctx, ExecRun{SessionID: s.ID, Cwd: s.Cwd, StartedAt: s.StartedAt, LastAt: s.LastAt, Prompt: s.FirstPrompt, End: s.End})
+}
+
+// endExec ends a `codex exec` run whose file says its request ended. `codex
+// exec` answers one request and exits, so its task_complete (or the abort or
+// error that failed it) is the process's exit, written down. Nothing of
+// Caprock's started it, so there is no pid to watch, and the clock alone
+// (store.MarkEndedSessions) kept a finished run live for a day: seven done
+// translation runs sat under *Running, no tab* and in the fleet's live count
+// (owner, 2026-12-12). A run resumed later (`codex exec resume`) writes new
+// records, which revive it.
+func (in *Ingester) endExec(ctx context.Context, s *Session) {
+	if s.Subagent || s.Imported || !IsExec(s.Originator) || s.End.Outcome == "" {
+		return
+	}
+	if in.rec == nil || in.rec.Store == nil {
+		return
+	}
+	if _, err := in.rec.EndSession(ctx, s.ID); err != nil {
+		in.log.Debug("codex exec run end", "component", "codex", "session_id", s.ID, "err", err)
+	}
 }
 
 // IsTUI reports whether a rollout was written by the Codex terminal UI — the
