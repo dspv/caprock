@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-12 — 0.230.0: a link to check for a free reset; script runs that finished before an update leave
+
+Anthropic sometimes offers a free usage reset, redeemed only on claude.ai → Settings → Usage, and Caprock cannot know whether one is on offer. When a Claude limit has under 5% left, Plan limits shows one muted line, *Check for a free reset*, opening that page; nothing is sent (owner chose the shortest wording and the 5% threshold; #1398). `codex exec` runs that finished before an update no longer stay live for a day: the first importer pass after a start re-reads the skipped files of live exec runs and ends the finished ones (#1399).
+
 ### 2026-12-12 — 0.229.1: no queue block under the terminal; hand-overs arrive at the next step
 
 The owner, translated: a long queued hand-over under the terminal was "ugly and inconvenient". On the desktop a held message is now a chip at the terminal's top-right corner with a small popover (three lines, a "Hand-over N · from <session>" label instead of the machine preamble, Edit / Cancel / Send now), nothing under the terminal (#1395). Typing mid-turn stays rejected: the Enter can answer a prompt that comes up. A hand-over to a working Claude Code session no longer waits in the queue: it is given at the session's next step through the hook channel neighbour notes use, and typed at once to an idle one (#1396).
