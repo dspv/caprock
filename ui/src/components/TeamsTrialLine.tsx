@@ -41,7 +41,7 @@ export function TeamsTrialLine({ daysWithSpend, enrolled, now }: { daysWithSpend
       </span>
       <button type="button" className="whitespace-nowrap text-accent hover:text-accent-strong" {...extProps()}
         onClick={() => openExternal(TEAMS_TRIAL_URL)}>
-        Free for up to 5 developers; bigger teams get 30 days free
+        Free for up to 5 developers
       </button>
       <button type="button" className="text-fg-faint hover:text-fg" title="Hide this for 90 days"
         onClick={() => notePrompt(KIND, now)}>
