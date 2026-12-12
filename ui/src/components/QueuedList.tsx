@@ -5,14 +5,22 @@
  * choice. Under each bubble one muted line says what it waits for, with
  * small text links (Send now, Edit, Cancel) kept secondary; Send now is not
  * offered while a prompt or a question is on the screen.
+ *
+ * An approved hand-over shows its number and asker as a small label, not
+ * the daemon's first line for the agent (lib/handover `assignmentOf`); what
+ * is typed in stays the whole text. `compact` is the terminal chip's popover
+ * (TerminalQueueChip): rows across its width, each at most three lines.
  */
 import { useState } from 'react'
 import type { QueuedMessage, QueueWaiting } from '@/lib/api'
+import { assignmentLabel, assignmentOf } from '@/lib/handover'
 import { waitingLabel } from '@/lib/queue'
 
-export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow, onSendAsAnswer, originOf }: {
+export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendNow, onSendAsAnswer, originOf, compact = false }: {
   /** Where the app sent one from, when it did in this window (lib/appSend). */
   originOf?: (text: string) => string | undefined
+  /** In the terminal chip's popover: full-width rows, three lines each. */
+  compact?: boolean
   messages: readonly QueuedMessage[]
   waiting: QueueWaiting
   error: string
@@ -29,9 +37,9 @@ export function QueuedList({ messages, waiting, error, onEdit, onCancel, onSendN
   return (
     <section aria-label="Queued messages" aria-live="polite" className="grid gap-1.5 py-1.5" data-chat-queue>
       {messages.map((m, i) => (
-        <QueuedBubble key={m.id} m={m} origin={originOf?.(m.text)} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} onSendAsAnswer={asAnswer} />
+        <QueuedBubble key={m.id} m={m} origin={originOf?.(m.text)} n={i + 1} total={messages.length} waiting={waiting} sendNow={!prompt} onEdit={onEdit} onCancel={onCancel} onSendNow={onSendNow} onSendAsAnswer={asAnswer} compact={compact} />
       ))}
-      {error && <div role="alert" className="text-right text-[12px] text-danger">{error}</div>}
+      {error && <div role="alert" className={`${compact ? 'text-left' : 'text-right'} text-[12px] text-danger`}>{error}</div>}
     </section>
   )
 }
@@ -41,7 +49,8 @@ const ASKED_LABEL = 'Waiting: the agent asked a question'
 
 const BTN ='min-h-[32px] px-1 text-[12px] text-fg-muted underline underline-offset-2 hover:text-fg disabled:opacity-50'
 
-function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel, onSendNow, onSendAsAnswer }: {
+function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel, onSendNow, onSendAsAnswer, compact }: {
+  compact: boolean
   origin?: string
   m: QueuedMessage
   n: number
@@ -66,10 +75,17 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
   }
   const save = () => void run(() => onEdit(m, draft), () => setEditing(false))
   const discard = () => { setEditing(false); setDraft(m.text) }
+  const handover = assignmentOf(m.text)
+  const body = handover ? handover.body : m.text
   return (
-    <div data-queued-id={m.id} className="flex justify-end">
-      <div className="grid max-w-[85%] min-w-0 gap-1.5 rounded-[12px] rounded-br-[4px] border border-border-strong bg-panel-2 px-3 py-2 text-[14px] leading-relaxed text-fg">
+    <div data-queued-id={m.id} className={compact ? 'flex' : 'flex justify-end'}>
+      <div className={compact
+        ? 'grid w-full min-w-0 gap-1 rounded-[6px] bg-panel-2 px-2.5 py-1.5 text-[13px] leading-[19px] text-fg'
+        : 'grid max-w-[85%] min-w-0 gap-1.5 rounded-[12px] rounded-br-[4px] border border-border-strong bg-panel-2 px-3 py-2 text-[14px] leading-relaxed text-fg'}>
         {origin && <div className="text-[11px] text-fg-faint" data-queued-origin>{origin}</div>}
+        {handover && (
+          <div className="truncate text-[11px] text-fg-faint" data-queued-handover title={handover.preamble}>{assignmentLabel(handover)}</div>
+        )}
         {m.via === 'telegram' && <div className="text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
         {editing ? (
           <textarea
@@ -86,7 +102,7 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
             style={{ fontSize: 16, lineHeight: '22px' }}
           />
         ) : (
-          <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</div>
+          <div data-queued-body className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${compact ? 'line-clamp-3' : ''}`} title={compact ? body : undefined}>{body}</div>
         )}
         <div className="flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] text-fg-faint">
           {!editing && <span className="mr-auto">{onSendAsAnswer ? ASKED_LABEL : waitingLabel(waiting)}{total > 1 ? ` · ${n} of ${total}` : ''}</span>}
@@ -104,8 +120,8 @@ function QueuedBubble({ m, origin, n, total, waiting, sendNow, onEdit, onCancel,
             </>
           ) : (
             <>
-              <button type="button" className={BTN} disabled={busy} onClick={() => { setDraft(m.text); setEditing(true) }} aria-label={`Edit the queued message: ${m.text}`}>Edit</button>
-              <button type="button" className={BTN} disabled={busy} onClick={() => void run(() => onCancel(m))} aria-label={`Cancel the queued message: ${m.text}`}>Cancel</button>
+              <button type="button" className={BTN} disabled={busy} onClick={() => { setDraft(m.text); setEditing(true) }} aria-label={`Edit the queued message: ${body}`}>Edit</button>
+              <button type="button" className={BTN} disabled={busy} onClick={() => void run(() => onCancel(m))} aria-label={`Cancel the queued message: ${body}`}>Cancel</button>
               {onSendAsAnswer && (
                 <button
                   type="button"

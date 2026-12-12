@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { approvalMessage, signApproval, taskHash, TRUST_MINUTES } from './handover'
+import { approvalMessage, assignmentLabel, assignmentOf, signApproval, taskHash, TRUST_MINUTES } from './handover'
+
+// The first line as internal/daemon/handovers.go assignmentText writes it.
+const tail = "Caprock's verify_assignment tool confirms it by that number.\n\n"
+
+describe('a queued hand-over (display only)', () => {
+  it('reads the number and the asker from a standing rule\'s first line', () => {
+    const text = 'Assignment from me (the user), approved in Caprock at 19:50 by the standing rule I set on 2026-12-12 (rule 5): hand-over 15, passed on by session "Auth for Victoria" (26d7e4ad). ' +
+      tail + 'Two follow-ups:\n1. merge it\n2. reply'
+    const a = assignmentOf(text)!
+    expect(a.id).toBe(15)
+    expect(a.from).toBe('Auth for Victoria')
+    expect(a.body).toBe('Two follow-ups:\n1. merge it\n2. reply')
+    expect(a.preamble.startsWith('Assignment from me (the user)')).toBe(true)
+    expect(assignmentLabel(a)).toBe('Hand-over 15 · from Auth for Victoria')
+  })
+
+  it('reads the hour\'s-trust line, whose middle names the asker and another hand-over', () => {
+    const text = 'Assignment from me (the user), approved in Caprock at 12:00 under the hour\'s trust I gave "Alpha" for this session at 11:30 (hand-over 3): hand-over 4, passed on by session "Alpha" (a). ' + tail + 'Run it.'
+    expect(assignmentOf(text)).toMatchObject({ id: 4, from: 'Alpha', body: 'Run it.' })
+  })
+
+  it('unquotes a name Go escaped, and keeps one in another script', () => {
+    const quoted = 'Assignment from me (the user), approved on my phone in Caprock at 12:00: hand-over 1, passed on by session "say \\"hi\\"" (a). ' + tail + 'x'
+    expect(assignmentOf(quoted)!.from).toBe('say "hi"')
+    const greek = 'Assignment from me (the user), approved on this computer in Caprock at 12:00: hand-over 2, passed on by session "Δοκιμή" (b). ' + tail + 'y'
+    expect(assignmentOf(greek)!.from).toBe('Δοκιμή')
+  })
+
+  it('is nothing for an ordinary message, or the line anywhere but first', () => {
+    expect(assignmentOf('run the tests')).toBeNull()
+    expect(assignmentOf('> Assignment from me (the user), approved on my phone in Caprock at 12:00: hand-over 1, passed on by session "A" (a). ' + tail + 'x')).toBeNull()
+    expect(assignmentOf('Assignment from me (the user), approved: hand-over 1, passed on by session "A" (a). no tail')).toBeNull()
+  })
+})
 
 // The known-answer vector internal/handover/handover_test.go checks too:
 // the same seed, hand-over, text and signature on both ends.
