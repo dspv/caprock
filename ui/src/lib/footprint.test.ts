@@ -69,7 +69,7 @@ describe('the doctor in plain words', () => {
     expect(reads.action).toBeUndefined()
     expect(reads.value).toBe('1.6 GB / hour')
     // Details: facts not said above, never the daemon's sentence again.
-    expect(reads.facts).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)', 'A fix that reads less is on the way'])
+    expect(reads.facts).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)'])
     expect(rows[0]!.facts).toEqual(['Caprock never stops another copy on its own'])
     expect(rows.find((r) => r.key === 'terminals')!.facts).toEqual(['11 of 26 terminal holders unused', 'All terminal holders together: 260 MB'])
     expect(rows.find((r) => r.key === 'helpers')!.facts).toEqual(['Caprock never stops these on its own', 'From a terminal: caprock doctor --stop <pid>'])
@@ -84,7 +84,7 @@ describe('the doctor in plain words', () => {
     ] }
     const reads = doctorRows({ ...base, disk_io: io }).find((r) => r.key === 'reads')!
     expect(reads.value).toBe('3.8 GB / 17 min')
-    expect(reads.facts).toEqual(['3.8 GB in 17 min (usual: under 500 MB an hour)', 'Most of it: Cursor database, 410 MB', 'A fix that reads less is on the way'])
+    expect(reads.facts).toEqual(['3.8 GB in 17 min (usual: under 500 MB an hour)', 'Most of it: Cursor database, 410 MB'])
     expect(topReaderFact([{ source: 'sql store.LastPermissionMode', read_bytes: 7.4 * 2 ** 30, ops: 1 }])).toBe("Most of it: Caprock's history (store.LastPermissionMode), 7.4 GB")
     expect(topReaderFact([{ source: 'transcripts claude: scan', read_bytes: 2 ** 20, ops: 1 }])).toBe('Most of it: Claude transcripts (scan), 1 MB')
     expect(topReaderFact([{ source: 'paging (no read running)', read_bytes: 2 ** 30, ops: 0 }])).toMatch(/^Most of it \(1(\.0)? GB\): the system paging Caprock back into memory/)

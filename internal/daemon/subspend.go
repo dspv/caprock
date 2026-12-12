@@ -17,8 +17,11 @@ import (
 // 500 ms each time and recurred every two or three seconds while the window
 // was reloaded (2026-10-21). A week's spend per subscription moves by one
 // turn at a time, the same reasoning that keeps a wide history for a minute
-// (historyWideTTL in internal/api/answercache.go).
-const subSpendTTL = time.Minute
+// (historyWideTTL in internal/api/answercache.go). Each sum reads the week's
+// range of idx_events_turn_agent, 4.7 MB on a 1.2M-event stand: kept a
+// minute, that was 472 MB an hour of the owner's disk reads with the window
+// open (2026-12-12), so it is kept five.
+const subSpendTTL = 5 * time.Minute
 
 // subSpendCache is the last week of spend by subscription, with
 // single-flight: callers that arrive while one sum runs wait for it.

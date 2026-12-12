@@ -9,11 +9,12 @@ import (
 	"github.com/dspv/caprock/internal/store"
 )
 
-// Sessions' activity is summed again only when something it reads moved —
-// an event, a session started, a session ended, midnight — or the kept
-// answer is dirActivityKept old; the pull request tracker's list never sums
-// it. A project frame on every .git change and the tracker every 15 s read
-// it for the same answer on an idle machine.
+// Sessions' activity is summed again only when a session started or ended,
+// at midnight, or once the kept answer is dirActivityKept old — a new event
+// alone waits for that; the pull request tracker's list never sums it. A
+// project frame on every .git change and the tracker every 15 s read it for
+// the same answer on an idle machine, and on every event with agents
+// working.
 func TestSessionActivityIsKeptUntilSomethingMoves(t *testing.T) {
 	s, st, _ := newService(t)
 	ctx := context.Background()
@@ -43,24 +44,24 @@ func TestSessionActivityIsKeptUntilSomethingMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	list()
-	reads(2, "an event")
+	reads(1, "an event alone")
 
 	session(t, st, "b", t.TempDir())
 	list()
-	reads(3, "a new session with no event")
+	reads(2, "a new session with no event")
 
 	if err := store.SetSessionStatus(ctx, st.DB(), "a", store.StatusEnded); err != nil {
 		t.Fatal(err)
 	}
 	list()
-	reads(4, "a session ended")
+	reads(3, "a session ended")
 
 	now = now.Add(dirActivityKept - time.Millisecond)
 	list()
-	reads(4, "a list inside dirActivityKept")
+	reads(3, "a list inside dirActivityKept")
 	now = now.Add(time.Millisecond)
 	list()
-	reads(5, "dirActivityKept passed")
+	reads(4, "dirActivityKept passed")
 
 	if _, err := s.ListGit(ctx); err != nil {
 		t.Fatal(err)
@@ -69,5 +70,5 @@ func TestSessionActivityIsKeptUntilSomethingMoves(t *testing.T) {
 	if _, err := s.ListGit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	reads(5, "the tracker's lists")
+	reads(4, "the tracker's lists")
 }

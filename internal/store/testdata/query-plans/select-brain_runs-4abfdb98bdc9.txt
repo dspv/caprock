@@ -1,0 +1,13 @@
+-- callers: store.ReadBrainVersion
+SELECT COALESCE((SELECT MAX(id) FROM brain_runs), 0), COALESCE((SELECT MAX(seq) FROM brain_changes), 0), COALESCE((SELECT MAX(id) FROM brain_injections), 0), COALESCE((SELECT MAX(sid) FROM sessions), 0), COALESCE((SELECT MAX(started_at) FROM sessions WHERE handoff_brain > 0), -1)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH brain_runs
+    SCALAR SUBQUERY 2
+        SEARCH brain_changes
+    SCALAR SUBQUERY 3
+        SEARCH brain_injections
+    SCALAR SUBQUERY 4
+        SEARCH sessions
+    SCALAR SUBQUERY 5
+        SEARCH sessions USING INDEX idx_sessions_handoff_brain

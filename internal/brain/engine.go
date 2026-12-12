@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
@@ -111,6 +112,11 @@ type Engine struct {
 	// at mcpAt (use.go).
 	mcp   []store.BrainMCPAgent
 	mcpAt time.Time
+
+	// countMu is held while the status's figures are counted, and counts
+	// is the last count (counted).
+	countMu sync.Mutex
+	counts  *statusCounts
 
 	// used is the old decisions waiting for a check on use (conflictuse.go),
 	// each with when it was first used, unix ms; its own lock, so a use
@@ -1423,8 +1429,8 @@ func (e *Engine) Status(ctx context.Context) Status {
 	c := e.Config()
 	st := Status{
 		Chosen: c.Auto != nil, On: c.Auto != nil && *c.Auto, Enabled: e.Enabled(),
-		DailyTokens: e.dailyCap(), Spent: e.spent(ctx), DailyReads: e.dailyReads(), NoUsageReads: e.noUsageReads(ctx),
-		Since: c.Since, BackfillSince: c.BackfillSince, Recent: []store.BrainRun{}, Exclude: []string{},
+		DailyTokens: e.dailyCap(), DailyReads: e.dailyReads(),
+		Since: c.Since, BackfillSince: c.BackfillSince, Exclude: []string{},
 	}
 	if len(c.Exclude) > 0 {
 		st.Exclude = append(st.Exclude, c.Exclude...)
@@ -1449,7 +1455,83 @@ func (e *Engine) Status(ctx context.Context) Status {
 	}
 	e.mu.Unlock()
 	st.WindowDays, st.ReadOlder = int(RecentWindow/(24*time.Hour)), c.ReadOlderOn()
-	if st.On {
+	e.counted(ctx, c, st.On).into(&st)
+	st.NamesOn = c.NamesOn()
+	if e.HandoffOn != nil {
+		st.Handoff.On = e.HandoffOn()
+	}
+	if e.RecallOn != nil {
+		st.Handoff.RecallOn = e.RecallOn()
+	}
+	st.Stage = stage(st, e.Config().Auto != nil && *e.Config().Auto, readerFailing)
+	return st
+}
+
+// statusCountsMaxAge is how long the status's counted figures are kept
+// while 2nd Brain's own tables stand still (counted).
+const statusCountsMaxAge = 30 * time.Second
+
+// statusCounts is the part of Status counted from the database, kept by
+// the key it was counted at (counted).
+type statusCounts struct {
+	key statusCountsKey
+	at  time.Time
+	st  Status
+}
+
+// statusCountsKey is what the counted figures depend on beyond the events:
+// 2nd Brain's tables, the settings and the local day.
+type statusCountsKey struct {
+	ver store.BrainVersion
+	cfg string
+	on  bool
+	day string
+}
+
+// counted is the status's figures counted from the database: spend, what
+// waits and what was read, the re-tag and names progress, the week's use,
+// the newest reads and the graph's size.
+//
+// They are kept, and counted again only when 2nd Brain's own tables moved
+// (store.BrainVersion: a read or mark recorded, a memory or link changed, a
+// prompt brought memories, a session started), the settings or the day
+// changed, or statusCountsMaxAge passed. Counting walks every session in
+// reach and seeks the newest event of each (store.BrainCandidatesBefore),
+// and the sidebar, the 2nd Brain screen and Settings each ask every few
+// seconds while a build is going and again on every brain frame: on the
+// owner's machine the count was most of the daemon's disk reads with the
+// window open (2026-12-12). New events alone do not count again before the
+// age: a session waits IdleAfter before it is read, so a waiting count half a
+// minute late is one nobody can tell from a fresh one. One count runs at a
+// time; callers that arrive meanwhile take its answer.
+func (e *Engine) counted(ctx context.Context, c config.BrainConfig, on bool) Status {
+	e.countMu.Lock()
+	defer e.countMu.Unlock()
+	now := e.now()
+	key := statusCountsKey{on: on, day: now.Format(time.DateOnly)}
+	if b, err := json.Marshal(c); err == nil {
+		key.cfg = string(b)
+	}
+	ver, err := store.ReadBrainVersion(ctx, e.Store.DB())
+	if err == nil {
+		key.ver = ver
+		if k := e.counts; k != nil && k.key == key && !now.Before(k.at) && now.Sub(k.at) < statusCountsMaxAge {
+			return k.st
+		}
+	}
+	st := e.count(ctx, on)
+	// A count cut short (the asker went away) holds zeros where its reads
+	// failed: it is handed back, never kept.
+	if err == nil && ctx.Err() == nil {
+		e.counts = &statusCounts{key: key, at: now, st: st}
+	}
+	return st
+}
+
+// count counts the status's figures (counted).
+func (e *Engine) count(ctx context.Context, on bool) Status {
+	st := Status{Spent: e.spent(ctx), NoUsageReads: e.noUsageReads(ctx), Recent: []store.BrainRun{}}
+	if on {
 		st.Older, st.OlderTruncated = e.olderCount(ctx)
 		if cands, err := e.candidates(ctx, statusPending); err == nil {
 			st.Pending = len(cands)
@@ -1466,14 +1548,22 @@ func (e *Engine) Status(ctx context.Context) Status {
 		st.Retag = e.retagStatus(ctx)
 		st.Names = e.namesStatus(ctx)
 	}
-	st.NamesOn = c.NamesOn()
 	st.Use = e.useStatus(ctx)
 	if runs, err := store.LastBrainRuns(ctx, e.Store.DB(), 5); err == nil {
 		st.Recent = runs
 	}
 	e.measure(ctx, &st)
-	st.Stage = stage(st, e.Config().Auto != nil && *e.Config().Auto, readerFailing)
 	return st
+}
+
+// into copies the counted figures into st.
+func (n Status) into(st *Status) {
+	st.Spent, st.NoUsageReads = n.Spent, n.NoUsageReads
+	st.Older, st.OlderTruncated, st.Pending = n.Older, n.OlderTruncated, n.Pending
+	st.Build, st.CatchUp, st.Retag, st.Names = n.Build, n.CatchUp, n.Retag, n.Names
+	st.Use, st.Recent = n.Use, n.Recent
+	st.SpentUSD, st.LastRead, st.NewToday, st.Topics, st.Links = n.SpentUSD, n.LastRead, n.NewToday, n.Topics, n.Links
+	st.Handoff, st.Automation24h, st.Agents24h = n.Handoff, n.Automation24h, n.Agents24h
 }
 
 // measure fills in the counted figures: cost, the last read, today's new
@@ -1487,14 +1577,8 @@ func (e *Engine) measure(ctx context.Context, st *Status) {
 	y, m, d := now.Date()
 	st.NewToday, _ = store.CountBrainMemoriesSince(ctx, db, time.Date(y, m, d, 0, 0, 0, 0, now.Location()).UnixMilli())
 	st.Topics, st.Links, _ = store.BrainGraphCounts(ctx, db)
-	if e.HandoffOn != nil {
-		st.Handoff.On = e.HandoffOn()
-	}
 	st.Handoff.Sessions24h, st.Handoff.Memories24h, _ = store.BrainHandedSince(ctx, db, day)
 	st.Handoff.Sessions, st.Handoff.Memories, _ = store.BrainHandedSince(ctx, db, 0)
-	if e.RecallOn != nil {
-		st.Handoff.RecallOn = e.RecallOn()
-	}
 	st.Handoff.Prompts24h, st.Handoff.PromptMemories24h, _ = store.BrainRecalledSince(ctx, db, day)
 	st.Handoff.Prompts, st.Handoff.PromptMemories, _ = store.BrainRecalledSince(ctx, db, 0)
 	st.Automation24h, _ = store.BrainAutomationSince(ctx, db, day)

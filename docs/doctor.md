@@ -62,7 +62,7 @@ Verdict lines say the same:
   history to keep the open window's screens current. It does not wear the
   disk; it costs a little battery and CPU. Nothing is needed from you: while
   the window is minimized or hidden its screens stop asking, and the reads
-  all but stop. A change that reads less is in progress.
+  all but stop.
 - **Disk is nearly full** appears when the disk that holds Caprock's data
   directory has less than 5 GB free. That is a threshold we chose, not a
   measured limit: it is in bytes rather than a share of the disk because what

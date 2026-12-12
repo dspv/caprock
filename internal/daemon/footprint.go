@@ -496,7 +496,7 @@ func historyLead(d FootprintDisk) string {
 func diskReadsHighText(readBytes uint64, seconds int64) string {
 	return fmt.Sprintf("The daemon read %s from disk in the last %s (over %s): Caprock re-reading its own history for the open window. "+
 		"Harmless to the disk; it costs a little battery and CPU. "+
-		"Nothing to do: it nearly stops while the window is minimized, and a fix that reads less is in progress.", Bytes(readBytes), minutes(seconds), Bytes(footprintReadsWarn))
+		"Nothing to do: it nearly stops while the window is minimized.", Bytes(readBytes), minutes(seconds), Bytes(footprintReadsWarn))
 }
 
 // topReaderText names the source that read the most in the hour, so the

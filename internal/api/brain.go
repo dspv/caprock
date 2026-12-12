@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/brain"
@@ -291,28 +293,71 @@ func (s *Server) brainProjectExcluded(project string) bool {
 	return slices.Contains(s.brainExcluded(), project)
 }
 
-func (s *Server) handleBrainStatus(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+// brainCountsMaxAge is how long GET /v1/brain/status's memory counts are
+// kept while 2nd Brain's version stands (brainCountsCache).
+const brainCountsMaxAge = 30 * time.Second
+
+// brainCountsCache keeps GET /v1/brain/status's memory counts by 2nd
+// Brain's version (store.BrainVersion), for each of the two answers (with
+// and without ?agents=1). Each count walks the memories, and the status is
+// asked by the sidebar, the 2nd Brain screen and Settings every few seconds
+// while a build runs and on every brain frame (2026-12-12). A vault's agents
+// switch moves no version, so a kept count is also at most
+// brainCountsMaxAge old.
+type brainCountsCache struct {
+	mu   sync.Mutex
+	kept map[bool]brainCounts
+}
+
+type brainCounts struct {
+	ver store.BrainVersion
+	at  time.Time
+	st  BrainStatus
+}
+
+// brainStatusCounts is the counts of GET /v1/brain/status: memories,
+// manual ones, projects and (without agents) the imported notes.
+func (s *Server) brainStatusCounts(ctx context.Context, agents bool) (BrainStatus, error) {
 	db := s.d.Store.DB()
+	c := &s.brainCounts
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	ver, verErr := store.ReadBrainVersion(ctx, db)
+	if k, ok := c.kept[agents]; ok && verErr == nil && k.ver == ver && now.Sub(k.at) < brainCountsMaxAge {
+		return k.st, nil
+	}
 	st := BrainStatus{}
 	var err error
 	if st.Memories, err = store.CountBrainMemories(ctx, db, false); err != nil {
-		s.fail(w, err)
-		return
+		return st, err
 	}
 	if st.Manual, err = store.CountBrainMemories(ctx, db, true); err != nil {
-		s.fail(w, err)
-		return
+		return st, err
 	}
-	if st.Projects, err = store.BrainProjects(ctx, db, r.URL.Query().Get("agents") == "1"); err != nil {
-		s.fail(w, err)
-		return
+	if st.Projects, err = store.BrainProjects(ctx, db, agents); err != nil {
+		return st, err
 	}
-	if r.URL.Query().Get("agents") != "1" {
+	if !agents {
 		if st.Notes, err = store.CountBrainNotes(ctx, db); err != nil {
-			s.fail(w, err)
-			return
+			return st, err
 		}
+	}
+	if verErr == nil {
+		if c.kept == nil {
+			c.kept = map[bool]brainCounts{}
+		}
+		c.kept[agents] = brainCounts{ver: ver, at: now, st: st}
+	}
+	return st, nil
+}
+
+func (s *Server) handleBrainStatus(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	st, err := s.brainStatusCounts(ctx, r.URL.Query().Get("agents") == "1")
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	if s.d.BrainAuto != nil {
 		st.Auto = s.d.BrainAuto.Status(ctx)

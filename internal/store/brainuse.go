@@ -506,10 +506,17 @@ type BrainMCPAgent struct {
 // BrainMCPSessionsSince counts, per agent kind, the sessions that called any
 // of Caprock's MCP tools since a moment (a tool whose name holds
 // "caprock"), most sessions first. No agent recorded counts as claude.
+//
+// The tool calls are picked on idx_events_tool_dist, which holds the kind,
+// time, tool and internal flag, and only the few that match are read from
+// the table for their session. On idx_events_kind_ts every tool call of the
+// week was read from the table, payload pages and all, to test its name:
+// 1.8 GB an hour of the owner's disk reads (2026-12-12).
 func BrainMCPSessionsSince(ctx context.Context, q Querier, since int64) ([]BrainMCPAgent, error) {
 	rows, err := q.QueryContext(ctx, `SELECT COALESCE(NULLIF(s.agent, ''), 'claude') AS a, COUNT(DISTINCT e.sid)
 		FROM events e JOIN sessions s ON s.sid = e.sid
-		WHERE e.kind = 'tool.pre' AND e.ts >= ? AND e.tool LIKE '%caprock%' AND e.internal = 0
+		WHERE e.id IN (SELECT t.id FROM events t INDEXED BY idx_events_tool_dist
+		               WHERE t.kind = 'tool.pre' AND t.ts >= ? AND t.tool LIKE '%caprock%' AND t.internal = 0)
 		GROUP BY a ORDER BY 2 DESC, a`, since)
 	if err != nil {
 		return nil, err

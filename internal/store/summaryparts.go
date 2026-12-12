@@ -600,13 +600,71 @@ func readSessionInfos(ctx context.Context, q Querier) (map[int64]sessionInfo, []
 	return out, order, rows.Err()
 }
 
+// sessionInfosFunc reads what a summary needs of every session row:
+// readSessionInfos itself, or PartsCache.sessionInfos's kept copy.
+type sessionInfosFunc func(ctx context.Context, q Querier, rp rangeParts) (map[int64]sessionInfo, []int64, error)
+
+func readSessionInfosFor(ctx context.Context, q Querier, _ rangeParts) (map[int64]sessionInfo, []int64, error) {
+	return readSessionInfos(ctx, q)
+}
+
+// keptInfos is the session rows a PartsCache read last (sessionInfos).
+type keptInfos struct {
+	m      map[int64]sessionInfo
+	order  []int64
+	maxSid int64
+	at     time.Time
+	hurry  uint64
+}
+
+// sessionInfos is readSessionInfos kept for the parts' throttle: every
+// summary read every session row (the whole sessions table) to label its
+// parts, and today's summary is asked every two or three seconds, so with
+// agents working the table was read again on each ask — 925 MB an hour of
+// the owner's disk reads (2026-12-12). The parts the rows label are
+// themselves up to partsThrottle behind, so the rows are read again once
+// they are that old, after a Hurry, and at once when the parts name a
+// session newer than the newest row kept (a session started since). A sid
+// at or below it that has no row is a session whose row is gone, which a
+// fresh read would not find either. The map is never written once kept:
+// summaries built at once share it.
+func (c *PartsCache) sessionInfos(ctx context.Context, q Querier, rp rangeParts) (map[int64]sessionInfo, []int64, error) {
+	c.mu.Lock()
+	now, hurry, throttle := c.now(), c.hurry, c.throttle
+	c.mu.Unlock()
+	c.infoMu.Lock()
+	defer c.infoMu.Unlock()
+	if k := c.infos; k != nil && k.hurry == hurry && !now.Before(k.at) && now.Sub(k.at) < throttle {
+		covered := true
+		for sid := range rp.sids {
+			if _, ok := k.m[sid]; !ok && sid > k.maxSid {
+				covered = false
+				break
+			}
+		}
+		if covered {
+			return k.m, k.order, nil
+		}
+	}
+	m, order, err := readSessionInfos(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	k := &keptInfos{m: m, order: order, at: now, hurry: hurry}
+	if len(order) > 0 {
+		k.maxSid = order[len(order)-1]
+	}
+	c.infos = k
+	return m, order, nil
+}
+
 // buildSummary is SummarizeSparkFor's answer, and SpendPartsBetween's for the
 // same range and agent, from a range's parts whose hours count from base.
 // Every rule is the one the per-range queries it replaces applied, including
 // which figures the agent filter narrows (the work breakdown it never did).
-func buildSummary(ctx context.Context, q Querier, from int64, spark SparkSpec, agent AgentFilter, rp rangeParts) (Summary, SpendParts, error) {
+func buildSummary(ctx context.Context, q Querier, from int64, spark SparkSpec, agent AgentFilter, rp rangeParts, readInfos sessionInfosFunc) (Summary, SpendParts, error) {
 	s := Summary{FromMs: from}
-	infos, order, err := readSessionInfos(ctx, q)
+	infos, order, err := readInfos(ctx, q, rp)
 	if err != nil {
 		return s, nil, err
 	}
@@ -1129,6 +1187,9 @@ type PartsCache struct {
 	keep    bool
 	version string
 	saving  sync.WaitGroup
+	// infoMu guards infos, the session rows read last (sessionInfos).
+	infoMu sync.Mutex
+	infos  *keptInfos
 }
 
 // partsMaxChanged is how many moved sessions are read one by one before a
@@ -1267,7 +1328,7 @@ func (c *PartsCache) Summary(ctx context.Context, q Querier, from int64, spark S
 	var parts SpendParts
 	err := c.with(ctx, q, from, func(rp rangeParts) error {
 		var err error
-		s, parts, err = buildSummary(ctx, q, from, spark, agent, rp)
+		s, parts, err = buildSummary(ctx, q, from, spark, agent, rp, c.sessionInfos)
 		return err
 	})
 	return s, parts, err
