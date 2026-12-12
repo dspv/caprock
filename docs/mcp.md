@@ -279,10 +279,14 @@ reason, and the last thing *you* typed to that agent, so you can tell whether
 you asked for it (the card shows a two-line summary; the rest is under
 *Details*). Approve it on the computer or on the phone — one click or one
 tap, or ⌘↩ (Ctrl+Alt+Enter on Windows and Linux); ⌘. (Ctrl+Alt+.) declines.
-Only then is the task typed into
-the other session as your own message, starting *Assignment from me (the
+Only then is the task given to
+the other session as your own request, starting *Assignment from me (the
 user), approved on this computer in Caprock at 14:32: hand-over 17 …* (or
-*on my phone*), and its chat marks it *approved by you*.
+*on my phone*). A session sitting at its prompt gets it typed in, and its
+chat marks it *approved by you*; a Claude Code session that is working gets
+it right away at its next step (its next tool call), the way a note from
+another session reaches it, instead of waiting in its message queue — or
+typed in when its turn ends, if that comes first.
 The receiving agent can check that number with `verify_assignment`, which
 answers from Caprock whether you approved exactly that task for that session,
 and how: on your phone, on the computer, under the hour's trust or by a

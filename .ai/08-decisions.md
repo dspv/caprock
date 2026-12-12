@@ -3563,6 +3563,15 @@ re-arming them on any resume of the conversation (a resume days later would
 type old instructions nobody asked for again — only the button and an
 ADR-054 restart do).
 
+**Amendment, 2026-12-12 — the queue is the user's.** The owner (translated):
+"make agent-to-agent correspondence not land in the queue so disgustingly;
+it should just go in right away." The queue holds what a person sent: the
+chat field, the phone, Telegram. An approved hand-over (ADR-127) to a Claude
+Code session at work no longer waits here: it reaches the session at its
+next hook, as a neighbour's note does (ADR-123), or is typed in at the
+prompt when the turn ends before another step. Only a hand-over to an agent
+with no hook channel (Codex and the rest) still goes through the queue.
+
 ## ADR-054 — The permission mode changes in a running session: Shift+Tab typed in, or the same conversation restarted in the new mode
 
 **Date:** 2026-10-11 · **Status:** accepted (owner asked for it, translated:
@@ -12590,3 +12599,42 @@ sends `trust_minutes: 0`. The contract, the signed text and the daemon's
 hour's trust are unchanged; a standing rule is the card's one way to stop
 being asked. What "did I ask for this?" rests on is still one click away,
 under *Details*.
+
+**Amended 2026-12-12 — a hand-over reaches a working session at its next
+step, not through the queue.** The owner (translated): "make agent-to-agent
+correspondence not land in the queue so disgustingly; it should just go in
+right away." An approved hand-over for a session at work sat in the typed
+queue (ADR-053) until the turn ended, shown as a queued message the user had
+not written, while a plain `tell_session` note already reached the same
+session at its next hook. So, replacing the queue half of "Delivery as the
+user's input":
+
+- **A live Claude Code receiver** at its prompt is typed into at once, as
+  before (`WakeIdle`, via `assignment`). One at work is given the hand-over
+  at its next step — `UserPromptSubmit`, a main-thread `PostToolUse`, a
+  `SessionStart` — as `additionalContext`, the channel neighbour messages
+  use (ADR-123), under a line naming it as an assignment the user approved,
+  with its number, then the same first line and task as typed. It never
+  enters the typed queue or its screen. It shares the neighbour messages'
+  budget (6 KiB a hook, the hand-over first) and the hook's 150 ms deadline,
+  so the shim's limits hold (rule 3); it goes whatever the neighbours switch
+  says, since it is the user's approved request, not a neighbour's note.
+  A turn that ends before another step types the oldest held one in once
+  the turn settles, only at the prompt (rule 7: Caprock's own sessions). A
+  /clear carries it to the new session id; the process ending turns it to
+  `failed`.
+- **Recorded as neighbour messages are.** `note` says it waits for the
+  receiver's next step, then that it was given there (or typed in when the
+  turn ended), with `delivered_at`; the asker's `hand_over` and the card
+  read the same row.
+- **`verify_assignment` is unchanged**: it reads the approved row by its
+  number, never the delivery, so a hand-over given at a hook verifies as
+  one typed in does.
+- **Unchanged:** a receiver whose agent takes no context at its hooks
+  (Codex and the rest) still goes through the queue (`SendVia`); what the
+  user types or sends (the chat field, the phone, Telegram) is the user's
+  own turn and keeps the queue.
+
+The trade: a hand-over given at a hook is context beside the step, not a
+prompt of its own, so the chat shows no *assignment · approved by you*
+bubble for it; the card and `verify_assignment` keep the record.

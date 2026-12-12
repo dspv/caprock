@@ -47,10 +47,13 @@ const (
 )
 
 // handoverSender types (or queues) the task into the receiving session:
-// the message queue (msgQueue.SendVia), which refuses a session Caprock did
-// not start; a test fakes it.
+// the message queue, which refuses a session Caprock did not start (rule
+// 7); a test fakes it. WakeIdle types only into a session at its prompt;
+// SendVia queues for a session at work (amended 2026-12-12: only for an
+// agent that takes no context at its hooks).
 type handoverSender interface {
 	SendVia(ctx context.Context, id, text, via string) (api.SendResult, error)
+	WakeIdle(ctx context.Context, id, text, via string) (bool, error)
 }
 
 func (d *Daemon) handoverSend() handoverSender {
@@ -485,19 +488,50 @@ func (d *Daemon) handoverZone() *time.Location {
 	return time.Local
 }
 
-// deliverHandover types an approved hand-over into its receiver through the
-// message queue — at once when it sits at its prompt, else queued for its
-// turn's end — and notes how; a receiver that ended or is not Caprock's
-// (rule 7: the queue refuses it) turns the hand-over to failed.
+// deliverHandover gives an approved hand-over to its receiver and notes
+// how. Typed in at once when it sits at its prompt. A Claude Code session at
+// work is given it at its next step, beside its context, like a neighbour's
+// note (handover_hook.go; amended 2026-12-12): it never waits in the typed
+// queue. Any other agent is queued for its turn's end through the message
+// queue, as before. A receiver that ended or is not Caprock's (rule 7: the
+// queue refuses it) turns the hand-over to failed.
 func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *store.Handover, rule *store.HandoverRule) {
 	ctx = context.WithoutCancel(ctx)
 	now := d.neighbourNow().UnixMilli()
 	send := d.handoverSend()
 	note, failed := "", false
+	text := d.assignmentText(ctx, *h, trust, rule)
+	if send != nil {
+		if receiver, err := store.GetSession(ctx, d.store.DB(), h.To); err == nil && receiver.Status != store.StatusEnded && hookAgent(receiver.Agent) {
+			typed, err := send.WakeIdle(ctx, h.To, text, viaAssignment)
+			if err != nil {
+				d.log.Warn("handovers: type in at the prompt", "component", "daemon", "err", err)
+			}
+			if typed {
+				note = "typed in at the receiving session's prompt"
+			} else {
+				note = handoverNoteHeld
+			}
+			// delivered_at stays 0 while it is held: that is what marks it so.
+			at := now
+			if !typed {
+				at = 0
+			}
+			if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, at, note, false); err != nil {
+				d.log.Warn("handovers: note delivery", "component", "daemon", "err", err)
+			}
+			if !typed {
+				d.holdHandover(ctx, h.To, h.ID)
+			}
+			h.Note, h.DeliveredAt = note, at
+			d.publishHandover(*h)
+			return
+		}
+	}
 	if send == nil {
 		note, failed = "nothing here types into sessions", true
 	} else {
-		res, err := send.SendVia(ctx, h.To, d.assignmentText(ctx, *h, trust, rule), viaAssignment)
+		res, err := send.SendVia(ctx, h.To, text, viaAssignment)
 		switch {
 		case errors.Is(err, api.ErrNotOwned):
 			note, failed = "the receiving session is no longer one Caprock runs", true

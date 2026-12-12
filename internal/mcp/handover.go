@@ -17,8 +17,9 @@ import (
 // the user's authority. hand_over asks the user instead: the daemon keeps
 // the task pending, the user approves it — on a paired phone, which signs,
 // or with one click on the computer's dashboard, or by a standing rule set
-// by such an approval — and only then is it typed into the receiving
-// session as the user's own input, under a first line naming the
+// by such an approval — and only then is it given to the receiving
+// session as the user's own request (typed in at its prompt, or at a
+// working Claude Code session's next step), under a first line naming the
 // hand-over's number. verify_assignment reads that number back from the
 // daemon, so a receiver can tell an approved assignment from a forged one.
 // Neither tool approves anything or sets a rule: the client's post
@@ -34,7 +35,7 @@ func (t *tools) handoverTools() []Tool {
 			Title: "Ask the user to hand a session a task",
 			Description: "Ask the user to give another live session a task on their behalf — use it when the user asked you to pass work to another session. " +
 				"Nothing is sent now: the user sees the task (and their own latest prompt to you) in Caprock and approves or declines it, on their computer or phone (or a standing rule they set approves it at once). " +
-				"Approved, it is typed into that session as the user's own input, with a first line naming the hand-over's number. " +
+				"Approved, it reaches that session as the user's own request — typed in at its prompt, or, for a Claude Code session at work, given at its next step — with a first line naming the hand-over's number. " +
 				"to is the session's id, the start of one or its name, as for tell_session; it must be a session Caprock started. " +
 				"The answer is the hand-over's number and status (pending, or approved at once under an hour's trust or a standing rule the user set). " +
 				"For a note without the user's authority, use tell_session.",

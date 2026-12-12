@@ -109,6 +109,7 @@ type neighbourState struct {
 	warned  map[string]time.Time     // session|peer|file -> last warning
 	names   map[string]neighbourName
 	notices map[string][]renameNotice // session -> renames it has yet to be told of
+	held    map[string][]heldHandover // session -> approved hand-overs for its next step; nil until read
 	pruned  time.Time
 
 	// now and wake replace the clock and the queue in a test; send replaces
@@ -606,9 +607,11 @@ func (d *Daemon) neighbourFrom(ctx context.Context, id string, elsewhere bool) s
 // are kept with checkout "" (a message inside one always has its checkout).
 func elsewhereMessage(m store.NeighbourMessage) bool { return m.Checkout == "" }
 
-// deliverMessages is the messages waiting for a session, as text for its
-// hook, marked delivered by via; "" when none wait (asked of memory first).
-func (d *Daemon) deliverMessages(ctx context.Context, id, via string) string {
+// deliverMessagesWithin is the messages waiting for a session, as text for
+// its hook, within budget bytes (the first always goes; a hand-over given at
+// the same hook takes its share), marked delivered by via; "" when none
+// wait (asked of memory first).
+func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budget int) string {
 	if d.pendingFor(ctx, id) == 0 {
 		return ""
 	}
@@ -624,7 +627,7 @@ func (d *Daemon) deliverMessages(ctx context.Context, id, via string) string {
 	for _, m := range msgs {
 		away := elsewhereMessage(m)
 		part := fmt.Sprintf("From %s, %s:\n%s", d.neighbourFrom(ctx, m.From, away), messageAge(now.Sub(time.UnixMilli(m.Ts))), quoteBody(m.Text))
-		if len(parts) > 0 && size+len(part) > neighbourMessagesMax {
+		if len(parts) > 0 && size+len(part) > budget {
 			break
 		}
 		parts, ids = append(parts, part), append(ids, m.ID)
@@ -788,25 +791,32 @@ func (d *Daemon) renameNotices(ctx context.Context, id string) string {
 // whatever this session was told before (its context is new or was
 // cleared), and anything waiting for it.
 func (d *Daemon) neighbourStart(ctx context.Context, p hookd.Payload) string {
-	if !d.neighboursOn() || p.SessionID == "" {
+	if p.SessionID == "" {
 		return ""
 	}
-	d.forgetLive()
 	ctx, cancel := context.WithTimeout(ctx, neighbourHookDeadline)
 	defer cancel()
-	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, true), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	if !d.neighboursOn() {
+		// An approved hand-over still reaches its receiver (ADR-127).
+		return d.hookDeliveries(ctx, p.SessionID, false)
+	}
+	d.forgetLive()
+	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, true), d.hookDeliveries(ctx, p.SessionID, true))
 	return joinContext(d.renameNotices(ctx, p.SessionID), rest)
 }
 
 // neighbourPrompt is a UserPromptSubmit's part: the neighbours when they
 // changed since this session was last told, and anything waiting for it.
 func (d *Daemon) neighbourPrompt(ctx context.Context, p hookd.Payload) string {
-	if !d.neighboursOn() || p.SessionID == "" {
+	if p.SessionID == "" {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, neighbourHookDeadline)
 	defer cancel()
-	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, false), d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
+	if !d.neighboursOn() {
+		return d.hookDeliveries(ctx, p.SessionID, false)
+	}
+	rest := joinContext(d.neighbourAwareness(ctx, p.SessionID, p.Cwd, false), d.hookDeliveries(ctx, p.SessionID, true))
 	return joinContext(d.renameNotices(ctx, p.SessionID), rest)
 }
 
@@ -816,15 +826,27 @@ func (d *Daemon) neighbourPrompt(ctx context.Context, p hookd.Payload) string {
 // with a long turn hears from a neighbour without waiting for its end. nil
 // says nothing, which is almost every call.
 func (d *Daemon) toolContext(ctx context.Context, p hookd.Payload, agentID string) []byte {
-	if p.SessionID == "" || !d.neighboursOn() {
+	if p.SessionID == "" {
+		return nil
+	}
+	main := p.HookEventName == "PostToolUse" && agentID == ""
+	on := d.neighboursOn()
+	if !on && !main {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, neighbourHookDeadline)
 	defer cancel()
-	text := d.conflictWarning(ctx, p)
-	if p.HookEventName == "PostToolUse" && agentID == "" {
-		text = joinContext(text, d.deliverMessages(ctx, p.SessionID, store.NeighbourViaHook))
-		text = joinContext(d.renameNotices(ctx, p.SessionID), text)
+	var text string
+	if on {
+		text = d.conflictWarning(ctx, p)
+	}
+	if main {
+		// A hand-over the user approved goes here too, so a session busy
+		// with a long turn takes it at its next step (ADR-127).
+		text = joinContext(text, d.hookDeliveries(ctx, p.SessionID, on))
+		if on {
+			text = joinContext(d.renameNotices(ctx, p.SessionID), text)
+		}
 	}
 	if text == "" || ctx.Err() != nil {
 		return nil
