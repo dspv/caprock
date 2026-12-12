@@ -328,6 +328,38 @@ describe('the Pipeline page', () => {
     expect(document.querySelector('[data-prs-detail]')).toBeNull()
   })
 
+  it('copies the pull request’s cost line, showing it first in the tooltip', async () => {
+    withBoard()
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    render(<PipelineView sessionId="s1" session={session} visible onBack={() => {}} pr={22} />)
+    const button = await screen.findByRole('button', { name: 'Copy cost for this PR' })
+    const line = 'Agent cost of this pull request: $3.50 at API list price, not a bill (2 sessions, Claude Code). Counted by [Caprock](https://caprock.dev/teams/?ref=pr-cost).'
+    expect(button).toHaveAttribute('title', line)
+    expect(writeText).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveTextContent('Copied'))
+    expect(writeText).toHaveBeenCalledWith(line)
+    vi.unstubAllGlobals()
+  })
+
+  it('says when copying the cost line was refused', async () => {
+    withBoard()
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('no')) } })
+    render(<PipelineView sessionId="s1" session={session} visible onBack={() => {}} pr={22} />)
+    const button = await screen.findByRole('button', { name: 'Copy cost for this PR' })
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveTextContent('Copying was refused'))
+    vi.unstubAllGlobals()
+  })
+
+  it('offers no cost line for a pull request with no recorded cost', async () => {
+    withBoard()
+    render(<PipelineView sessionId="s1" session={session} visible onBack={() => {}} pr={21} />)
+    await waitFor(() => expect(document.querySelector('[data-prs-pr="21"]')).not.toBeNull())
+    expect(document.querySelector('[data-prs-copy-cost]')).toBeNull()
+  })
+
   // A Work row's title links to #/pipeline?repo=…&pr=N (lib/work pipelineHref).
   it('opens the pull request the address names in detail as the page opens', async () => {
     connected()

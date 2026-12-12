@@ -815,7 +815,12 @@ others. Installing it: [install-app.md](install-app.md).
   diff size, its actions (fix a conflict or CI with an agent, re-run the
   checks, update the branch), its jobs by runner OS against each one's
   usual time, the jobs on a timeline, and a failed job's steps and log with
-  *Investigate*; × or Esc closes it. Its header always says how current
+  *Investigate*; × or Esc closes it. Where a cost was recorded on it,
+  *Copy cost for this PR*, under *GitHub ↗*, puts one Markdown line on the
+  clipboard — the cost at API list price (not a bill), the sessions and
+  agents behind it, and a *Counted by Caprock* link — for you to paste into
+  the pull request; hover it to read the exact line first. Caprock posts
+  nothing to GitHub itself. Its header always says how current
   what you see is: *Updated just now*; *Saved 5 h ago · refreshing…* with a
   faint pulse while a copy kept from before is read again (its rows drawn
   faint until the fresh answer lands); and *Couldn't refresh: <why> ·
