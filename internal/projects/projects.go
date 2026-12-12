@@ -485,14 +485,19 @@ func (s *Service) activity(ctx context.Context) (projectActivity, error) {
 }
 
 // dirActivityKept is how long a ProjectActivityByDir answer is reused while
-// no event, session start or session end has moved since it was read. The
-// rest of what it says — an idle flip, a subagent's live window running out —
-// moves no mark and shows within this long.
-const dirActivityKept = 5 * time.Second
+// no session started or ended since it was read. What events change — a
+// session's cost today, its last activity, whether it waits on the user —
+// and what moves nothing at all — an idle flip, a subagent's live window
+// running out — show within this long. It was 5 s and any new event read
+// again: with agents working an event lands every second or two, and every
+// project frame (one per .git change of any listed repository) and every
+// list summed every session and today's spend again, 946 MB an hour of the
+// owner's disk reads with the window open (2026-12-12).
+const dirActivityKept = 15 * time.Second
 
-// dirActivityCache is the last ProjectActivityByDir answer and the marks it
-// was read at. Every project frame (publish, on each .git change of any
-// listed repository) and every GET /v1/projects asked for it again, each
+// dirActivityCache is the last ProjectActivityByDir answer and the sessions
+// mark it was read at. Every project frame (publish, on each .git change of
+// any listed repository) and every GET /v1/projects asked for it again, each
 // summing every session and today's spend; a burst of git activity across a
 // few repositories read it dozens of times for the same answer.
 type dirActivityCache struct {
@@ -500,29 +505,24 @@ type dirActivityCache struct {
 	byDir    map[string]*store.ProjectActivity // read-only once kept
 	at       time.Time
 	midnight int64
-	events   store.EventsMark
 	maxSid   int64
 	live     int64
 }
 
 // activityByDir is store.ProjectActivityByDir since midnight, reused while
-// the events mark, the sessions mark and midnight are the ones it was read
-// at and it is younger than dirActivityKept. The marks are read before the
-// answer, so a write in between makes the kept answer newer than its marks,
-// never older: the next call reads again.
+// the sessions mark and midnight are the ones it was read at and it is
+// younger than dirActivityKept. The mark is read before the answer, so a
+// write in between makes the kept answer newer than its mark, never older:
+// the next call reads again.
 func (s *Service) activityByDir(ctx context.Context, now time.Time, midnight int64) (map[string]*store.ProjectActivity, error) {
 	db := s.Store.DB()
-	events, err := store.ReadEventsMark(ctx, db)
-	if err != nil {
-		return nil, err
-	}
 	maxSid, live, err := store.SessionsMark(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	c := &s.dirActivity
 	c.Lock()
-	if c.byDir != nil && c.midnight == midnight && c.maxSid == maxSid && c.live == live && c.events.Same(events) &&
+	if c.byDir != nil && c.midnight == midnight && c.maxSid == maxSid && c.live == live &&
 		!now.Before(c.at) && now.Sub(c.at) < dirActivityKept {
 		byDir := c.byDir
 		c.Unlock()
@@ -535,7 +535,7 @@ func (s *Service) activityByDir(ctx context.Context, now time.Time, midnight int
 		return nil, err
 	}
 	c.Lock()
-	c.byDir, c.at, c.midnight, c.events, c.maxSid, c.live = byDir, now, midnight, events, maxSid, live
+	c.byDir, c.at, c.midnight, c.maxSid, c.live = byDir, now, midnight, maxSid, live
 	c.Unlock()
 	return byDir, nil
 }

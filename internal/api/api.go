@@ -753,6 +753,9 @@ type Server struct {
 	// compactStats is the machine's compaction figure, read at most once a
 	// minute (compact.go).
 	compactStats compactStatsCache
+	// brainCounts is GET /v1/brain/status's memory counts, kept by 2nd
+	// Brain's version (brain.go).
+	brainCounts brainCountsCache
 	// machSessions is each other computer's running sessions as last read
 	// (machinesessions.go).
 	machSessions machineSessionsCache

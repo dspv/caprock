@@ -2628,7 +2628,7 @@ func SummarizeSparkFor(ctx context.Context, q Querier, fromMs int64, spark Spark
 	if err != nil {
 		return Summary{FromMs: fromMs}, err
 	}
-	s, _, err := buildSummary(ctx, q, fromMs, spark, agent, rp)
+	s, _, err := buildSummary(ctx, q, fromMs, spark, agent, rp, readSessionInfosFor)
 	return s, err
 }
 

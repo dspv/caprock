@@ -211,7 +211,7 @@ describe('the panel', () => {
     expect(value.className).toContain('text-warn')
     const facts = reads.querySelector('details')!
     expect(facts.open).toBe(false)
-    expect([...facts.querySelectorAll('[data-row-facts] li')].map((e) => e.textContent)).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)', 'A fix that reads less is on the way'])
+    expect([...facts.querySelectorAll('[data-row-facts] li')].map((e) => e.textContent)).toEqual(['1.6 GB in the last hour (usual: under 500 MB an hour)'])
     expect(facts.textContent).not.toContain('re-reading its own history')
   })
 

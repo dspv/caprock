@@ -668,7 +668,6 @@ export function doctorRows(f: Footprint): DoctorRow[] {
       facts: high ? [
         `${fmtBytes(io.read_bytes)} in ${span === 'hour' ? 'the last hour' : span} (usual: under ${over} an hour)`,
         ...(top ? [top] : []),
-        'A fix that reads less is on the way',
       ] : undefined,
     })
   }
