@@ -14,7 +14,7 @@ press **Allow** there, by name, and you can remove the laptop at any time.
 Linking computers is free and not counted.
 
 Running agents on your team's laptops, not only your own?
-[Caprock for Teams](https://caprock.dev/teams/?ref=gh-machines#trial) puts
+[Caprock for Teams](https://caprock.dev/teams/?ref=gh-machines#pricing) puts
 every one on one screen, in your own VPC.
 
 ## The quick way: one key
