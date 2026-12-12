@@ -183,6 +183,10 @@ type Daemon struct {
 	// headless remembers which sessions were print-mode runs (interrupted.go),
 	// by session id; a transcript's entrypoint never changes.
 	headless sync.Map
+	// execRuns remembers the `codex exec` runs the Codex importers have read,
+	// by session id (scriptruns.go): filled again on every start, since the
+	// first pass reads every file.
+	execRuns sync.Map
 	log      *slog.Logger
 	store    *store.Store
 	// recall is prompt recall's vocabulary and sessions (recall.go).
@@ -923,7 +927,7 @@ func (d *Daemon) run(ctx context.Context) error {
 				d.winStop.Check(ctx)
 			}
 		},
-		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn,
+		ActiveLoops: d.activeLoop, IdleAfter: d.opt.IdleAfter, HooksOn: d.hooksOn, ScriptRun: d.scriptRun,
 		LoopK: d.det.K, LoopWindow: d.det.Window,
 		Token: rt.Token, Shutdown: cancel, Team: d.team, Agents: &agentAdapter{m: d.mgr, d: d}, Queue: d.queue, Neighbours: neighboursAPI{d: d}, Handovers: handoversAPI{d: d}, Board: d.queue, Work: newWorkBoard(d, d.queue), Catalog: &catalogAdapter{d: d}, Setup: &setupAdapter{d: d}, Subscriptions: &subsAdapter{d: d}, PlanShare: d.planShare, OtherApps: d.sessionsFromOtherApps, CodexHistory: d.codexHistory, AgentProcs: d.agentProcsNow,
 		Tasks: &boardAdapter{d: d}, Settings: &settingsAdapter{d: d}, Admin: &adminAdapter{d: d}, Update: d.upd,
@@ -3075,7 +3079,7 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	in := codex.NewIngester(dirs, d.rec, d.log, 5*time.Second)
 	in.Link = d.link
 	in.OnTurnDone = d.endDone.codexDone
-	in.OnExec = d.execLink.Observe
+	in.OnExec = d.observeExec
 	d.cxIn = in
 	go func() {
 		if err := in.Run(ctx); err != nil && ctx.Err() == nil {

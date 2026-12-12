@@ -77,7 +77,12 @@ others. Installing it: [install-app.md](install-app.md).
   active in the last day; the rest — sessions in a temporary folder, ones
   another tool started with a long scripted brief, untitled ones, ones idle
   for a day — fold into one row at the bottom, *Background · N*, which
-  opens on a click and stays as you left it. Dragging a row there (or ⌥⇧↑ ↓
+  opens on a click and stays as you left it. Runs a script started — a
+  `codex exec` or `claude -p` run, one per language from a translation
+  script, say — are one row per project while they run, *7 background
+  runs · caprock-web*, with a spinner while any works; a click shows them.
+  Each leaves the list as it finishes; History and search keep it. The
+  Projects list folds them the same way under their project. Dragging a row there (or ⌥⇧↑ ↓
   on it) moves its tab in the strip. The same choice is in Settings →
   Appearance → *Sidebar*; the app remembers it. If you used Caprock before
   and never chose, you keep Projects; a first visit starts on Tabs.

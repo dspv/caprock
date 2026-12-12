@@ -6,6 +6,7 @@ package rollup
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -584,6 +585,33 @@ func touchedPath(ev *event.Event) string {
 		path = p.ToolInput.NotebookPath
 	}
 	return strings.TrimSpace(path)
+}
+
+// EndSession ends one session now, unless it is ended already, and sends its
+// new state; it reports whether it changed anything. It is for a session whose
+// end the transcript itself says, with no process of ours to watch: a `codex
+// exec` run that wrote its task_complete has exited (codex.Ingester.endExec).
+// A later event on the session revives it, as after a SessionEnd.
+func (r *Recorder) EndSession(ctx context.Context, id string) (bool, error) {
+	s, err := store.GetSession(ctx, r.Store.DB(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if s.Status == store.StatusEnded {
+		return false, nil
+	}
+	if err := store.SetSessionStatus(ctx, r.Store.DB(), id, store.StatusEnded); err != nil {
+		return false, err
+	}
+	s.Status = store.StatusEnded
+	if r.Bus != nil {
+		st, _ := store.GetStats(ctx, r.Store.DB(), id)
+		r.Bus.Publish(bus.Frame{Type: bus.FrameSession, Data: SessionFrame{Session: s, Stats: st}})
+	}
+	return true, nil
 }
 
 // MarkIdle flips sessions silent for longer than idleAfter to idle, and sessions

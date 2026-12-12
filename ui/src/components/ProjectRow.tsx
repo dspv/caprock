@@ -97,6 +97,7 @@ import { chatRowSuffix, isQuickChat } from '@/lib/quickchat'
 import { idleEndedRecently, idleEndedText, idleEndedWord } from '@/lib/idleEnd'
 import { PHASE_WORD, phaseOf, projectSummary, type Phase } from '@/lib/phase'
 import { subColorOf } from '@/lib/subcolor'
+import { groupScriptRuns, scriptRunsLabel } from '@/lib/scriptRuns'
 import { SubStripe, useSubColorContext } from './SubColor'
 import { PhaseSign } from './PhaseSign'
 
@@ -436,6 +437,17 @@ export function SessionList({ items, visible = items, orderId, ariaLabel, active
   digits?: ReadonlyMap<string, number>
 }) {
   const allKeys = useMemo(() => items.map(leadKey), [items])
+  // A project's runs a script started fold into one row (lib/scriptRuns.ts);
+  // a click opens it to the rows. Open or not is this list's, not kept.
+  const entries = useMemo(() => groupScriptRuns(visible), [visible])
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
+  const toggleRuns = (projectId: string) => setOpenRuns((cur) => {
+    const next = new Set(cur)
+    if (next.has(projectId)) next.delete(projectId)
+    else next.add(projectId)
+    return next
+  })
+  const shown = useMemo(() => entries.flatMap((e) => (e.kind === 'row' ? [e.row] : openRuns.has(e.projectId) ? e.rows : [])), [entries, openRuns])
   const [dragKey, setDragKey] = useState<string | null>(null)
   const dragged = useRef(false)
   const listRef = useRef<HTMLUListElement>(null)
@@ -577,7 +589,7 @@ export function SessionList({ items, visible = items, orderId, ariaLabel, active
     if (!key) return
     e.preventDefault()
     e.stopPropagation()
-    const on = visible.map(leadKey)
+    const on = shown.map(leadKey)
     const at = on.indexOf(key)
     const to = on[at + (e.key === 'ArrowUp' ? -1 : 1)]
     if (at < 0 || !to) return
@@ -700,19 +712,69 @@ export function SessionList({ items, visible = items, orderId, ariaLabel, active
     <>
       <ul ref={listRef} className="grid grid-cols-1 pb-1" role="group" aria-label={ariaLabel} onKeyDown={onMoveKey} onClickCapture={onClickCapture}>
         {/* Every agent session in its fixed place (lib/rowOrder.ts). */}
-        {visible.map((it, i) => (
-          <Fragment key={leadKey(it)}>
-            {untabbedHeading && !it.tab && (i === 0 || !!visible[i - 1]!.tab) && (
-              <li data-untabbed-heading className="px-2 pb-0.5 pt-2.5 text-[10.5px] font-medium uppercase tracking-[0.06em] text-fg-faint">
-                {untabbedHeading}
-              </li>
-            )}
-            {itemRow(it)}
-          </Fragment>
-        ))}
+        {entries.map((e, i) => {
+          const prev = entries[i - 1]
+          const heading = untabbedHeading && (e.kind === 'runs' || !e.row.tab) && (!prev || (prev.kind === 'row' && !!prev.row.tab)) && (
+            <li data-untabbed-heading className="px-2 pb-0.5 pt-2.5 text-[10.5px] font-medium uppercase tracking-[0.06em] text-fg-faint">
+              {untabbedHeading}
+            </li>
+          )
+          if (e.kind === 'row') {
+            return (
+              <Fragment key={leadKey(e.row)}>
+                {heading}
+                {itemRow(e.row)}
+              </Fragment>
+            )
+          }
+          const open = openRuns.has(e.projectId)
+          return (
+            <Fragment key={`runs:${e.projectId}`}>
+              {heading}
+              <ScriptRunsRow projectId={e.projectId} count={e.rows.length} working={e.working} projectName={e.projectName} open={open} onToggle={() => toggleRuns(e.projectId)} />
+              {open && e.rows.map((r) => <Fragment key={leadKey(r)}>{itemRow(r)}</Fragment>)}
+            </Fragment>
+          )
+        })}
       </ul>
       {rowMenuContent()}
     </>
+  )
+}
+
+/**
+ * A project's runs a script started, folded into one row (lib/scriptRuns.ts):
+ * *7 background runs · caprock-web*, a spinner while any of them works. A
+ * click opens it to the rows, which are the usual ones; a second folds them.
+ */
+function ScriptRunsRow({ projectId, count, working, projectName, open, onToggle }: {
+  projectId: string
+  count: number
+  working: number
+  /** The flat list's: the row names its project, the list mixing projects. */
+  projectName?: string
+  open: boolean
+  onToggle: () => void
+}) {
+  const label = scriptRunsLabel(count, projectName)
+  return (
+    <li>
+      <button
+        type="button"
+        data-nav-row
+        data-script-runs={projectId}
+        aria-expanded={open}
+        onClick={onToggle}
+        title={`${count} runs a script or another program started (codex exec, claude -p)${projectName ? ` in ${projectName}` : ''}${working ? `, ${working} working` : ''}. Each leaves the list when it ends; History keeps it. ${open ? 'Fold them' : 'Show them'}`}
+        className={`app-row flex h-[32px] w-full min-w-0 items-center gap-1.5 rounded-[7px] pr-2 text-left text-[12.5px] text-fg-muted ${rowPad(projectName !== undefined)}`}
+      >
+        <Chevron open={open} />
+        <span className="num min-w-0 flex-1 truncate">{label}</span>
+        {working > 0 && (
+          <span data-script-runs-working role="img" aria-label={`${working} working`} className="h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-border-strong border-t-accent motion-reduce:animate-none" />
+        )}
+      </button>
+    </li>
   )
 }
 
