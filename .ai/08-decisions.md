@@ -12184,6 +12184,34 @@ user approved on their phone — which `verify_assignment` confirms by its
 number — carries the user's authority. A task passed on the user's behalf
 goes through `hand_over` instead.
 
+**Amended 2026-12-13 — a local process can take part under a name.** A bot
+or runner on the same computer that is not an agent session (a deploy bot, a
+local runner) and already talks to the loopback API had no way in: `from`
+had to be a live session, and nothing could be addressed to it. Now `POST
+/v1/neighbours/tell` takes `from_name` instead of `from` — 1–40 letters,
+digits, spaces, `-` or `_` — and `to` may also be `repo:<folder>`, every
+live session of that repository (a session sender gets that form too). The
+note reaches a session as any neighbour's does, named `"<name>" (a local
+process, not a session)` under a head saying so, quoted, with the same
+closing rule that it carries no authority of the user's. A session answers
+it with `tell_session` by that name for 7 days after its last post, and the
+process polls `POST /v1/neighbours/inbox {name}`; `neighbours` lists the
+processes that posted in the last day under their own heading. Decided:
+a name a live session has is refused (`409`), so nothing can pass for a
+session; a process is reached only after every live session on the exact
+rungs, so it never shadows one; it may not send to `all` (`400`) — it works
+in no checkout, so its `all` could only mean every session on the computer,
+and a bot must not broadcast that wide; it names a session, a name or
+`repo:<repository>`; a row with a process
+on either side goes by age alone, so a note a session left before ending
+still reaches a process that polls later; the 7-day window needs one small
+table (`neighbour_processes`, migration 0113), since the notes themselves
+last a day. The routes stay loopback-only and on no paired device's list;
+a local client posts as every local client does (JSON content type, no
+token). Not done: authentication of the name — any local process can post
+under any free name, as any local process can already call the API; a
+process addressing another process.
+
 ## ADR-124 — OpenRouter is a third provider for Claude Code, starting on Claude, other models by /model
 
 **Date:** 2026-12-04 · **Status:** accepted (the owner asked for it on

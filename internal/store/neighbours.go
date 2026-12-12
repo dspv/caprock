@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -175,15 +176,94 @@ func NoteHolds(text, query string) bool {
 }
 
 // PruneNeighbourMessages deletes the messages sent before beforeMs, and
-// those whose two sessions have both ended (or are gone).
+// those whose two sessions have both ended (or are gone). A message to or
+// from a local process (ProcessPrefix) goes by age alone: a process is no
+// session, and one that polls its inbox now and then must still find what
+// a session left before it ended.
 func PruneNeighbourMessages(ctx context.Context, q Querier, beforeMs int64) (int64, error) {
 	res, err := q.ExecContext(ctx, `DELETE FROM neighbour_messages WHERE ts < ?
-		OR (NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = from_session AND s.status != 'ended')
+		OR (substr(from_session, 1, 8) != 'process:' AND substr(to_session, 1, 8) != 'process:'
+		AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = from_session AND s.status != 'ended')
 		AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = to_session AND s.status != 'ended'))`, beforeMs)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// ProcessPrefix starts the from_session or to_session of a message from or
+// to a local process that is not an agent session (ADR-123, amended
+// 2026-12-13): "process:" and its name in lower case. No agent's session id
+// starts so.
+const ProcessPrefix = "process:"
+
+// ProcessKeepMs is how long a process stays one a session can address after
+// its last post.
+const ProcessKeepMs = 7 * 24 * 60 * 60 * 1000
+
+// NeighbourProcess is one row of neighbour_processes: a name a local
+// process posted under, and when last.
+type NeighbourProcess struct {
+	Key        string // the name, lower case
+	Name       string // as it last posted it
+	LastPosted int64
+}
+
+// TouchNeighbourProcess records that the process named name posted at ts.
+func TouchNeighbourProcess(ctx context.Context, q Querier, name string, ts int64) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO neighbour_processes (name_key, name, last_posted) VALUES (?, ?, ?)
+		ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, last_posted = MAX(last_posted, excluded.last_posted)`,
+		strings.ToLower(name), name, ts)
+	return err
+}
+
+// NeighbourProcesses is every process that posted at or after sinceMs, by
+// name.
+func NeighbourProcesses(ctx context.Context, q Querier, sinceMs int64) ([]NeighbourProcess, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name_key, name, last_posted FROM neighbour_processes WHERE last_posted >= ? ORDER BY name_key`, sinceMs)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []NeighbourProcess{}
+	for rows.Next() {
+		var p NeighbourProcess
+		if err := rows.Scan(&p.Key, &p.Name, &p.LastPosted); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// NeighbourProcessName is the name a process with this key last posted
+// under; "" when none is kept.
+func NeighbourProcessName(ctx context.Context, q Querier, key string) (string, error) {
+	var name string
+	err := q.QueryRowContext(ctx, `SELECT name FROM neighbour_processes WHERE name_key = ?`, key).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
+// PruneNeighbourProcesses forgets the processes that last posted before
+// beforeMs.
+func PruneNeighbourProcesses(ctx context.Context, q Querier, beforeMs int64) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM neighbour_processes WHERE last_posted < ?`, beforeMs)
+	return err
+}
+
+// ProcessNotes is the kept messages local processes sent at or after
+// sinceMs, newest first, at most 200: who is behind the processes a view
+// lists.
+func ProcessNotes(ctx context.Context, q Querier, sinceMs int64) ([]NeighbourMessage, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+neighbourCols+` FROM neighbour_messages
+		WHERE from_session >= 'process:' AND from_session < 'process;' AND ts >= ? ORDER BY ts DESC, id DESC LIMIT 200`, sinceMs)
+	if err != nil {
+		return nil, err
+	}
+	return scanNeighbourMessages(rows)
 }
 
 // NeighbourEdit is a file a session edited, and when last.
