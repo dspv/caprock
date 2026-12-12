@@ -281,7 +281,8 @@ curl -s -X POST http://127.0.0.1:22776/v1/neighbours/inbox \
 
 A name is 1–40 letters, digits, spaces, `-` or `_`, and may not be a live
 session's name (`409`). `to` is a session's id, the start of one or its name,
-`repo:<repository>`, or `all` (every live session on the computer). The note
+or `repo:<repository>`; `all` is refused (`400`), so a bot never broadcasts
+to every session on the computer. The note
 reaches a session like any other, named `"deploy-bot" (a local process, not a
 session)` and, like every note, carrying none of your authority. For 7 days
 after its last post, a session can answer it with `tell_session` to

@@ -4445,7 +4445,7 @@ PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
 GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
-POST   /v1/neighbours/tell           {from | from_name, to, text} → {sent: [TellOutcome]}; to any live session on the computer, repo:<folder>, or a local process's name; 404 no such session or ambiguous, 400 too long or a bad name, 409 switched off or a live session's name (§ Neighbours, Local processes)
+POST   /v1/neighbours/tell           {from | from_name, to, text} → {sent: [TellOutcome]}; to any live session on the computer, repo:<folder>, or a local process's name; 404 no such session or ambiguous, 400 too long, a bad name or all from a process, 409 switched off or a live session's name (§ Neighbours, Local processes)
 POST   /v1/neighbours/inbox          {session | name} → {messages: [NeighbourMessage]}; what waits for a session or a local process's name, marked delivered (§ Neighbours)
 GET    /v1/handovers?status=         → HandoversView; the hand-overs, newest first, the phones that approve, the standing rules, and what this screen may do (§ Hand-overs)
 POST   /v1/handovers                 {from, to, task, why?} → Handover; ask the user; delivers nothing unless an hour's trust or a standing rule covers it; 404 no such session, 409 not Caprock's or switched off, 429 three waiting (§ Hand-overs)
@@ -4711,8 +4711,9 @@ that already talks to the loopback API — takes part under a name.
   `409` (`a live session has this name`): no process may pass for a
   session. `to` is a live session anywhere on the computer by whole id,
   prefix of 4+ or exact name (the first three rungs, asked of every live
-  session), `repo:<folder>`, or `all`/`*` — every live session on the
-  computer (not a chat, not in a folder that is nobody's project). The text
+  session), or `repo:<folder>`. `all` (or `*`) is `400` (`a process
+  addresses a session, a name, or repo:<repository>`): a bot never
+  broadcasts to every session on the computer. The text
   limit, the switch (`409`) and the `404`s are the session sender's. Each
   row is stored with `from_session` `process:<name, lower case>` and
   `checkout` the recipient's checkout (so it is that checkout's note), and

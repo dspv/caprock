@@ -12199,8 +12199,10 @@ process polls `POST /v1/neighbours/inbox {name}`; `neighbours` lists the
 processes that posted in the last day under their own heading. Decided:
 a name a live session has is refused (`409`), so nothing can pass for a
 session; a process is reached only after every live session on the exact
-rungs, so it never shadows one; its `all` is every live session on the
-computer (it works in no checkout), unlike a session's; a row with a process
+rungs, so it never shadows one; it may not send to `all` (`400`) — it works
+in no checkout, so its `all` could only mean every session on the computer,
+and a bot must not broadcast that wide; it names a session, a name or
+`repo:<repository>`; a row with a process
 on either side goes by age alone, so a note a session left before ending
 still reaches a process that polls later; the 7-day window needs one small
 table (`neighbour_processes`, migration 0113), since the notes themselves

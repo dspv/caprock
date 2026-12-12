@@ -87,6 +87,7 @@ func TestNeighbourRoutesForALocalProcess(t *testing.T) {
 		{fmt.Errorf("%w: Alpha", ErrNameTaken), http.StatusConflict},
 		{ErrNeighboursOff, http.StatusConflict},
 		{fmt.Errorf("%w: nobody", ErrNotANeighbour), http.StatusNotFound},
+		{fmt.Errorf("%w: a process addresses a session, a name, or repo:<repository>", ErrBadMessage), http.StatusBadRequest},
 	} {
 		f.mu.Lock()
 		f.err = c.err

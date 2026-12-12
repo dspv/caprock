@@ -139,6 +139,15 @@ func TestProcessNameRules(t *testing.T) {
 	if _, err := w.api().TellAsProcess(ctx, "alpha", "a", "I am Alpha"); !errors.Is(err, api.ErrNameTaken) {
 		t.Errorf("a session's name = %v", err)
 	}
+	// No broadcast from a bot to every session on the computer.
+	for _, to := range []string{"all", "ALL", "*"} {
+		if out, err := w.api().TellAsProcess(ctx, "deploy-bot", to, "hi everyone"); !errors.Is(err, api.ErrBadMessage) || !strings.Contains(err.Error(), "repo:<repository>") || len(out) != 0 {
+			t.Errorf("to %q = %+v, %v", to, out, err)
+		}
+	}
+	if left, _ := store.PendingNeighbourMessages(ctx, w.d.store.DB(), "a"); len(left) != 0 {
+		t.Errorf("a refused broadcast was stored: %+v", left)
+	}
 	if _, err := w.api().Tell(ctx, "a", "ghost-bot", "hi"); !errors.Is(err, api.ErrNotANeighbour) {
 		t.Errorf("to a name that never posted = %v", err)
 	}

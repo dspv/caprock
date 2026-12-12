@@ -14,8 +14,8 @@ import (
 // or runner on this computer that is not an agent session — a deploy bot, a
 // local runner — and already talks to Caprock's loopback API may post a
 // neighbour note under a name it gives (POST /v1/neighbours/tell
-// {from_name}) to a session, to every session of a repository
-// (repo:<name>) or to every live session ("all"), and read what sessions
+// {from_name}) to a session or to every session of a repository
+// (repo:<name>) — never "all", no broadcast to the computer — and read what sessions
 // left for that name by polling POST /v1/neighbours/inbox {name}. A session
 // reaches it with tell_session by that name for 7 days after its last post.
 // Its notes are handed over like any neighbour's, named as a local process
@@ -23,6 +23,9 @@ import (
 
 // processLabel follows a process's name wherever a session reads it.
 const processLabel = "a local process, not a session"
+
+// errProcessAll is a process's `to` of "all": refused (400).
+var errProcessAll = fmt.Errorf("%w: a process addresses a session, a name, or repo:<repository>", api.ErrBadMessage)
 
 // processNotesShown is how many of a process's notes a view lists.
 const processNotesShown = 3
@@ -122,7 +125,7 @@ func (d *Daemon) viewProcesses(ctx context.Context, checkout string, all bool) (
 // TellAsProcess is a note from a local process under name (api.ProcessName
 // checked it): to a live session anywhere on the computer by its id, the
 // start of one or its name; "repo:<folder>" for every session of that
-// repository; "all" for every live session on the computer. A name a live
+// repository; "all" is refused (errProcessAll, a 400). A name a live
 // session has is refused (api.ErrNameTaken): no process may pass for one.
 func (a neighboursAPI) TellAsProcess(ctx context.Context, name, to, text string) ([]api.TellOutcome, error) {
 	d := a.d
@@ -156,10 +159,8 @@ func (a neighboursAPI) TellAsProcess(ctx context.Context, name, to, text string)
 	case isRepo:
 		targets, err = inRepository(nil, every, repo)
 	case tellAll(to):
-		if len(every) == 0 {
-			return nil, fmt.Errorf("%w: no session is live on this computer", api.ErrNotANeighbour)
-		}
-		targets = every
+		// A bot must not broadcast to every session on the computer.
+		return nil, errProcessAll
 	default:
 		targets, err = resolveTarget(nil, every, nil, to)
 	}
