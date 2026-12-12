@@ -66,6 +66,10 @@ type Ingester struct {
 	// chatChecked is set once the first pass has given the transcripts read
 	// before prompts and tool results were stored both (see backfillChat).
 	chatChecked bool
+	// execChecked is set once the first full pass has looked again at the
+	// live `codex exec` runs whose files it did not read (see
+	// endFinishedExecs).
+	execChecked bool
 
 	// Link files a thread under the Caprock session that started it, when
 	// Caprock did (see internal/sessionlink). Nil leaves every thread under
@@ -453,6 +457,10 @@ func (in *Ingester) scan(ctx context.Context, files []Transcript, full bool) err
 			delete(in.tails, f.Path)
 		}
 	}
+	if full && !in.execChecked {
+		in.execChecked = true
+		in.endFinishedExecs(ctx, files, readNow)
+	}
 	in.syncNames(ctx)
 	if !in.textChecked {
 		in.textChecked = true
@@ -644,6 +652,56 @@ func (in *Ingester) endExec(ctx context.Context, s *Session) {
 	}
 	if _, err := in.rec.EndSession(ctx, s.ID); err != nil {
 		in.log.Debug("codex exec run end", "component", "codex", "session_id", s.ID, "err", err)
+	}
+}
+
+// endFinishedExecs looks once, on the first full pass, at the live sessions
+// whose files that pass did not read: a `codex exec` run among them whose file
+// already says its request ended is ended (endExec), and one still running is
+// told to OnExec again, so it is marked a run a script started after a
+// restart too. The ordinary pass skips a file it read before (restoreSeen),
+// so a run read to its end before endExec existed was never ended: ten
+// finished translation runs stayed live after the update that brought
+// endExec, until a day of silence (owner, 2026-12-12). Only live, unowned Codex sessions are parsed again — the file
+// is only read — and a TUI session or a subagent's file is never ended here.
+func (in *Ingester) endFinishedExecs(ctx context.Context, files []Transcript, readNow map[string]bool) {
+	if in.rec == nil || in.rec.Store == nil {
+		return
+	}
+	live, err := store.ListSessions(ctx, in.rec.Store.DB(), true, store.MaxSessionsPage)
+	if err != nil {
+		in.log.Debug("codex exec runs at start", "component", "codex", "err", err)
+		return
+	}
+	open := map[string]bool{}
+	for _, s := range live {
+		if s.Agent == Agent && !s.Owned {
+			open[s.SessionID] = true
+		}
+	}
+	if len(open) == 0 {
+		return
+	}
+	for _, f := range files {
+		if ctx.Err() != nil {
+			return
+		}
+		if readNow[f.Path] {
+			continue // the pass just read it, and endExec ran then
+		}
+		in.mu.Lock()
+		st, ok := in.seen[f.Path]
+		in.mu.Unlock()
+		if !ok || st.imported || !open[st.session] {
+			continue
+		}
+		s, err := ParseFile(f.Path)
+		if err != nil || s.Subagent || s.Imported || !IsExec(s.Originator) {
+			continue
+		}
+		in.link(ctx, s)
+		in.tellExec(ctx, s)
+		in.endExec(ctx, s)
 	}
 }
 
