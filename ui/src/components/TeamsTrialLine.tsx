@@ -18,7 +18,7 @@
  * notePrompt so it answers no strip and starts no one-a-day pause. No price, no
  * figure of the reader's here: the Cost screen above it is that figure.
  *
- * The link carries `ref=app-cost` and lands on the page's trial (`#trial`):
+ * The link carries `ref=app-cost` and lands on the page's plans (`#pricing`):
  * the only attribution (rule 4).
  */
 import { isPairedDevice } from '@/lib/api'
@@ -41,7 +41,7 @@ export function TeamsTrialLine({ daysWithSpend, enrolled, now }: { daysWithSpend
       </span>
       <button type="button" className="whitespace-nowrap text-accent hover:text-accent-strong" {...extProps()}
         onClick={() => openExternal(TEAMS_TRIAL_URL)}>
-        Try it free for 30 days, whole team, no card
+        Free for up to 5 developers
       </button>
       <button type="button" className="text-fg-faint hover:text-fg" title="Hide this for 90 days"
         onClick={() => notePrompt(KIND, now)}>

@@ -30,8 +30,8 @@ describe('TeamsTrialLine', () => {
     expect(text).toMatch(/^Working in a team\?/)
     expect(text).toMatch(/Claude Code, Codex and OpenCode cost by repository and branch/)
     expect(text).not.toMatch(/\$\d|per seat|per pull request|per PR|founder|pilot|coming soon|beta/i)
-    fireEvent.click(screen.getByRole('button', { name: /Try it free for 30 days/ }))
-    expect(TEAMS_TRIAL_URL).toBe('https://caprock.dev/teams/?ref=app-cost#trial')
+    fireEvent.click(screen.getByRole('button', { name: /Free for up to 5 developers/ }))
+    expect(TEAMS_TRIAL_URL).toBe('https://caprock.dev/teams/?ref=app-cost#pricing')
     expect(open).toHaveBeenCalledWith(TEAMS_TRIAL_URL, '_blank', 'noopener')
   })
 

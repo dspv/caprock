@@ -285,7 +285,7 @@ export function teamsLineEligible(daysWithSpend: number, enrolled: boolean): boo
 }
 
 /** Where the Teams line links: the page's trial, with its own `ref` (rule 4). */
-export const TEAMS_TRIAL_URL = 'https://caprock.dev/teams/?ref=app-cost#trial'
+export const TEAMS_TRIAL_URL = 'https://caprock.dev/teams/?ref=app-cost#pricing'
 export const REPO_URL = 'https://github.com/dspv/caprock'
 
 /**
