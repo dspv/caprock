@@ -190,6 +190,13 @@ describe('a conversation that leaves the sidebar without a tab closing', () => {
     expect(endedSince(before, after, new Set(['bg']), T).map((e) => e.sessionId)).toEqual(['bg'])
   })
 
+  it('leaves out a run a script started that ended: seven finished runs are not seven closed tabs', () => {
+    const run = live({ session_id: 'run', title: 'Shorten website meta strings', script_run: true })
+    const before = runningAgents(model([run]).projects, undefined, T)
+    expect(before.get('run')!.background).toBe(true)
+    expect(endedSince(before, byId([{ ...run, script_run: false, status: 'ended' }]), new Set(), T)).toEqual([])
+  })
+
   it('never displaces what a tab close wrote, and adds the rest by when they ended', () => {
     const tab = { ...entry('a1', NOW + 10), title: 'Tab name', at: 2 }
     expect(withMissing([tab], [entry('a1', NOW + 50), entry('a2', NOW + 20)])).toEqual([entry('a2', NOW + 20), tab])

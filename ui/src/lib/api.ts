@@ -361,6 +361,10 @@ export interface SessionSummary extends Session {
   detached?: boolean
   /** A live session Caprock started whose terminal is in a pty-host: restarting or upgrading Caprock leaves it running (ADR-033). */
   survives_restart?: boolean
+  /** A live session a script or another program started, not a person: a
+   *  `codex exec` run, a `claude -p` or SDK run. It answers one request and
+   *  exits; the sidebar folds a project's into one row (lib/scriptRuns.ts). */
+  script_run?: boolean
   /** How it can be opened in the user's own terminal app; absent when it cannot at all. */
   open_terminal?: OpenTerminalInfo
 }

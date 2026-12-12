@@ -6595,6 +6595,19 @@ at its limit, or return after the reset, is held back because it runs
 background work the move would stop: a `PendingMove` (§ Continue on another
 provider). Absent otherwise. On the list and the detail.
 
+**`script_run`** — `true` on a live session a script or another program
+started rather than a person, which answers one request and exits: a `codex
+exec` run (its rollout's `originator` is `codex_exec`, ADR-121) or a Claude
+Code print-mode or SDK run (`claude -p`, its transcript's `entrypoint` is
+`sdk-*`). Absent on an ended session, on one Caprock started, and on every
+other agent, whose non-interactive runs say nothing Caprock can read. The
+sidebar folds a project's into one row while they run (04-ui.md § Sidebar,
+*Runs a script started*). On the list and the detail. Since 2026-12-12 a
+`codex exec` run is ended on the read that finds its request ended
+(`task_complete`, `turn_aborted`, an error): nothing of Caprock's started
+it, so before that only the clock (the daemon's `EndAfter`, a day) ended it, and a
+finished run read as live.
+
 **`survives_restart`** — `true` on a live session Caprock started whose
 terminal is in a pty-host, so restarting or upgrading Caprock leaves it
 running; absent on one in the daemon's own PTY (the fallback), which ends with

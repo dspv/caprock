@@ -91,6 +91,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { groupProjects, isBackgroundSession, OTHER_FOLDERS_ID, rowHidden, type HiddenProjects, type HiddenSessions, type ProjectNode, type SidebarModel } from '@/lib/sidebar'
+import { isScriptRunRow } from '@/lib/scriptRuns'
 import { leaves, namingLeaf, type Tab } from '@/lib/tabs'
 import { forgetClosed, hiddenEntry, loadRecentlyClosed, recordClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
 import { RecentlyClosed } from './RecentlyClosed'
@@ -400,7 +401,10 @@ export function Sidebar(props: SidebarProps) {
       if (r.tab) continue
       const x = r.node
       if (x && closedIds.has(x.session.session_id) && !x.asks && !x.waiting) continue
-      if (x && isBackgroundSession(x.session, { now, hasPermission: !!x.asks, inProject: r.projectId !== OTHER_FOLDERS_ID })) bg.push(r)
+      // A project's runs a script started stay here, folded into one row by
+      // the list (lib/scriptRuns.ts), not split between here and Background.
+      if (isScriptRunRow(r)) fg.push(r)
+      else if (x && isBackgroundSession(x.session, { now, hasPermission: !!x.asks, inProject: r.projectId !== OTHER_FOLDERS_ID })) bg.push(r)
       else fg.push(r)
     }
     return { fg, bg, fgWaiting: fg.filter((r) => r.node?.waiting).length, bgWaiting: bg.filter((r) => r.node?.waiting).length }

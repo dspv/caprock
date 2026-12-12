@@ -188,7 +188,9 @@ export function runningAgents(projects: readonly ProjectNode[], skip: (s: Sessio
           projectId: n.project.id,
           ...(n.project.name && n.project.id !== OTHER_FOLDERS_ID ? { project: n.project.name } : {}),
           ...(s.cwd ? { cwd: s.cwd } : {}),
-          background: isBackgroundSession(s, { now, hasPermission: !!x.asks, inProject: n.project.id !== OTHER_FOLDERS_ID }),
+          // A run a script started (lib/scriptRuns.ts) leaves when it ends,
+          // as a scout does: seven finished runs are not seven closed tabs.
+          background: !!s.script_run || isBackgroundSession(s, { now, hasPermission: !!x.asks, inProject: n.project.id !== OTHER_FOLDERS_ID }),
         })
       }
     }
