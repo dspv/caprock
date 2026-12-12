@@ -12,7 +12,10 @@ import type { Subscription, SubscriptionWindow } from '@/lib/api'
 import { resetClock } from '@/lib/limitclock'
 import { planRows, withoutFiveHour } from '@/lib/planRows'
 import { subColors } from '@/lib/subcolor'
+import { openExternal } from '@/lib/nudges'
 import { PlanLimitRows } from './PlanLimitRows'
+
+vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: vi.fn() }))
 
 const NOW = 1_800_000_000
 const MS = NOW * 1000
@@ -380,5 +383,54 @@ describe('Plan limits: the subscription colours', () => {
     expect(zen.dataset.subDot).toBe('Zen')
     expect(mine.style.background).not.toBe(zen.style.background)
     expect(own().textContent!.startsWith('●')).toBe(false)
+  })
+})
+
+describe('Check for a free reset: a Claude limit under 5% (owner, 2026-12-12)', () => {
+  const link = (el: HTMLElement | null = section()) => el?.querySelector<HTMLButtonElement>('[data-plan-free-reset]') ?? null
+
+  it('shows at 4.9% left of the 5-hour window, one line under the own bar, opening claude.ai usage', () => {
+    show({}, planRows([sub('default', 3, [win('five_hour', 95.1), win('seven_day', 40, 3 * 86400)])], { agent: 'claude' }, NOW))
+    const a = link(own())!
+    expect(a.textContent).toBe('Check for a free reset')
+    expect(a.hasAttribute('data-ext')).toBe(true)
+    expect(section().querySelectorAll('[data-plan-free-reset]')).toHaveLength(1)
+    fireEvent.click(a)
+    expect(openExternal).toHaveBeenCalledWith('https://claude.ai/settings/usage')
+  })
+
+  it('shows at 4.9% left of the week, folded too', () => {
+    show({ open: false }, planRows([sub('default', 3, [win('five_hour', 10), win('seven_day', 95.1, 3 * 86400)])], { agent: 'claude' }, NOW))
+    expect(link(own())).not.toBeNull()
+  })
+
+  it('is hidden at 5% left or more', () => {
+    show({}, planRows([sub('default', 3, [win('five_hour', 95), win('seven_day', 95, 3 * 86400)])], { agent: 'claude' }, NOW))
+    expect(link()).toBeNull()
+  })
+
+  it('is hidden once the window reset since its reading', () => {
+    show({}, planRows([sub('default', 3, [win('five_hour', 99, -600)])], { agent: 'claude' }, NOW))
+    expect(link()).toBeNull()
+  })
+
+  it('shows under another Claude sign-in\'s tile, never under Codex\'s', () => {
+    show({}, planRows([
+      sub('default', 3, [win('five_hour', 10)]),
+      sub('zen', 3, [win('five_hour', 98)]),
+      sub('default', 3, [win('five_hour', 99), win('seven_day', 99, 3 * 86400)], 'codex'),
+    ], { agent: 'claude' }, NOW))
+    expect(link(own())).toBeNull()
+    expect(link(others()!.querySelector<HTMLElement>('[data-plan-row="claude:zen"]'))).not.toBeNull()
+    expect(link(others()!.querySelector<HTMLElement>('[data-plan-row="codex:default"]'))).toBeNull()
+  })
+
+  it('is hidden for a Codex session in front and for an API-key provider', () => {
+    show({}, planRows([sub('default', 3, [win('five_hour', 99)], 'codex')], { agent: 'codex' }, NOW))
+    expect(link()).toBeNull()
+    cleanup()
+    const metered = { ...sub('deepseek', 3, [win('five_hour', 99)]), provider: 'deepseek' } as Subscription
+    show({}, planRows([sub('default', 3, [win('five_hour', 10)]), metered], { agent: 'claude' }, NOW))
+    expect(link()).toBeNull()
   })
 })
