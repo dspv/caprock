@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/store"
+	"github.com/dspv/caprock/internal/team"
 )
 
 // Bounds on what a tool returns: a page an agent can read in one go.
@@ -41,7 +43,7 @@ const (
 // Tools is what `caprock mcp` offers. cwd is the directory the agent started
 // the server in: the repository a tool means when it is not given one.
 func Tools(c *Client, cwd string) []Tool {
-	t := &tools{c: c, cwd: cwd, now: time.Now, parents: ancestors}
+	t := &tools{c: c, cwd: cwd, now: time.Now, parents: ancestors, dataDir: config.DataDir}
 	list := t.list()
 	for i := range list {
 		if brainTools[list[i].Name] {
@@ -123,6 +125,9 @@ type tools struct {
 	// parents is the processes above the server, nearest first: whoami
 	// matches them against the sessions' agent pids.
 	parents func() []int
+	// dataDir is where this computer's Caprock keeps its files: cost reads
+	// from it whether the computer has joined a Teams server.
+	dataDir func() (string, error)
 
 	homeMu sync.Mutex
 	homeAt time.Time
@@ -254,6 +259,8 @@ func (t *tools) list() []Tool {
 				"repo":      str(repoDesc),
 				"all_repos": boolArg("Every repository, with a total per repository."),
 				"days":      intArg("Days back, today included (default 7, at most 90).", maxCostDays),
+				"whole_team": boolArg("Set true only when the user asks what a team or colleagues spent. " +
+					"The answer then says whose sessions the figures count."),
 			}),
 			Call: t.cost,
 		},
@@ -1069,9 +1076,10 @@ func (t *tools) searchProse(ctx context.Context, args json.RawMessage) (any, err
 
 func (t *tools) cost(ctx context.Context, args json.RawMessage) (any, error) {
 	var a struct {
-		Repo     string `json:"repo"`
-		AllRepos bool   `json:"all_repos"`
-		Days     int    `json:"days"`
+		Repo      string `json:"repo"`
+		AllRepos  bool   `json:"all_repos"`
+		Days      int    `json:"days"`
+		WholeTeam bool   `json:"whole_team"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -1153,6 +1161,9 @@ func (t *tools) cost(ctx context.Context, args json.RawMessage) (any, error) {
 	} else {
 		out["project"] = project
 	}
+	if a.WholeTeam {
+		out["scope"] = t.costScope()
+	}
 	// What the figures were priced with, and whether some of the volume was
 	// not priced at all: a model the table has no row for adds tokens and no
 	// cost, which a bare total would show as cheap (rule 6).
@@ -1187,6 +1198,31 @@ func (t *tools) cost(ctx context.Context, args json.RawMessage) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+// The sentences of cost's scope field.
+const (
+	scopeOwn    = "These figures count the sessions recorded by this Caprock only, not teammates'."
+	scopeJoined = " Your team's total is on your Caprock Teams server."
+	scopeSolo   = " A whole team's total comes from a Caprock Teams server, which a team runs itself, " +
+		"free for up to 5 developers: https://caprock.dev/teams/?ref=mcp-team#pricing"
+)
+
+// costScope says whose sessions cost's figures count, and where a team's
+// total is. When whether this computer has joined a Teams server cannot be
+// read, it says the first alone.
+func (t *tools) costScope() string {
+	dir, err := t.dataDir()
+	if err != nil {
+		return scopeOwn
+	}
+	switch _, err := team.Load(dir); {
+	case err == nil:
+		return scopeOwn + scopeJoined
+	case errors.Is(err, team.ErrNotEnrolled):
+		return scopeOwn + scopeSolo
+	}
+	return scopeOwn
 }
 
 // --- CI ---

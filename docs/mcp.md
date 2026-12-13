@@ -348,7 +348,9 @@ exist. Nothing here writes to a module.
 Costs are Caprock's own figures at API list prices; on a Pro or Max plan they
 are what the same usage would cost on the API, not what you were billed.
 `cost` names the pricing table it used and says `partial: true` when some of
-the tokens are of a model the table has no price for. Memories and prose can
+the tokens are of a model the table has no price for. They count the sessions
+this Caprock recorded: asked about a team (`whole_team`), `cost` says so in
+`scope`, with where a team's total is. Memories and prose can
 be stale: the agent is told to check them against the code.
 
 **What your agents are told.** The server tells every agent that 2nd Brain is

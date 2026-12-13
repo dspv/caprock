@@ -9026,11 +9026,15 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
   project, at, text, fragment?}]}`, newest first.
 - **`search_prose`** `{query, limit?}` → `GET /v1/notes?q=&limit=` →
   `{notes[]}` as above; an empty query is refused.
-- **`cost`** `{repo?, all_repos?, days? (7, at most 90)}` →
+- **`cost`** `{repo?, all_repos?, days? (7, at most 90), whole_team?}` →
   `GET /v1/stats/daily?days=` and `GET /v1/stats/summary?range=<days>d` →
   `{days, project?, total: {cost_usd, tokens}, by_day[], by_model[] (at
   most 20, by cost), by_project[] (with all_repos, at most 30), note,
-  pricing_version, partial, unpriced?: {tokens, models[]}}`; a session
+  pricing_version, partial, unpriced?: {tokens, models[]}, scope?}`; with
+  `whole_team` true, `scope` says the figures count the sessions this Caprock
+  recorded and where a team's total is (the user's Teams server, or, on a
+  computer that has joined none, a link to caprock.dev; neither when
+  `team.json` cannot be read); a session
   count is not summed across models (a session on two models would count
   twice). `pricing_version` is the summary's; `partial` is true when some
   of the tokens counted (this repository's, or every one's with

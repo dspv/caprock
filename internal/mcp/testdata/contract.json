@@ -60,7 +60,7 @@
       "output": ["notes", "notes[].session_id", "notes[].at", "notes[].text"]
     },
     "cost": {
-      "input": {"repo": "string", "all_repos": "boolean", "days": "integer"},
+      "input": {"repo": "string", "all_repos": "boolean", "days": "integer", "whole_team": "boolean"},
       "required": [],
       "args": {},
       "output": ["days", "project", "total", "total.cost_usd", "total.tokens", "by_day", "by_day[].day", "by_day[].cost_usd", "by_day[].tokens",
