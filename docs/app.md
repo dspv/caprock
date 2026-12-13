@@ -264,7 +264,9 @@ others. Installing it: [install-app.md](install-app.md).
   Home keeps its figures — today, plan limits, the pulse, the repos, all
   time, at a glance, *What happened* — and leaves the session cards and the
   projects panel to the sidebar, which lists the same sessions; the browser
-  dashboard shows both. **Repos**, under the pulse, has a row for each
+  dashboard shows both. **Plan limits** on Home, for a Claude sign-in on a
+  Team seat, ends with a line saying these limits are your own and linking to
+  Caprock for Teams; *Hide* puts it away for 90 days. **Repos**, under the pulse, has a row for each
   repository a session runs in: commits a day over two weeks, today's and the
   week's, lines added and removed, files not committed, from the
   repository's own git; with GitHub connected, its open pull requests, red
