@@ -46,6 +46,7 @@ import { AgentsCard, TeamChart, useRepoAgents } from './AgentFigures'
 import { PipelineRelease } from './ReleasePlan'
 import { PipelineShareButton } from './PipelineShare'
 import { PipelineMain } from './PipelineMain'
+import { TeamPRsLine } from './TeamPRsLine'
 import { JourneyPills } from './Journey'
 import { GitHubPerson } from './GitHubAvatar'
 import { Panel } from './ui'
@@ -364,6 +365,7 @@ function PipelineList({ rows, scope, onScope, pick, onPick, now, counts, loaded,
                 <li><button type="button" data-prs-more onClick={() => setAllReleased(true)} className="w-full px-3 py-2.5 text-left text-[13px] text-accent hover:bg-[var(--app-row-hover)]">Show {hidden} more released</button></li>
               )}
             </ul>
+            {scope !== 'session' && !bucket && <TeamPRsLine rows={shown} now={now} />}
           </>
         )}
       </section>

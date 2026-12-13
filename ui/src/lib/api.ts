@@ -1,5 +1,6 @@
 // Typed client for the daemon API (.ai/03-contracts.md § HTTP API). snake_case
 // on the wire, kept as-is in the types so the contract is visible in the code.
+import { noteStatus } from './teamsSeen'
 import type { Gaps } from './gaps'
 import { onMemoryReset } from './memoryResets'
 import { pathsAsNames } from './filepaths'
@@ -3621,7 +3622,7 @@ export const api = {
   startOrchestrator: () => post<{ session_id: string }>('/v1/orchestrator/start', {}),
   // Emergency stop: kills the orchestrator and every worker it spawned.
   stopOrchestrator: () => post<{ stopped: number }>('/v1/orchestrator/stop', {}),
-  status: () => get<Status>('/v1/status'),
+  status: () => get<Status>('/v1/status').then(noteStatus),
   storage: () => get<StorageReport>('/v1/storage'),
   /** The compression job and the pack — offered, running, last done (lib/dbWork). */
   storagePack: () => get<PackReport>('/v1/storage/pack'),

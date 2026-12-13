@@ -26,6 +26,7 @@ vi.mock('@/lib/api', async (orig) => {
 
 import { PipelineView } from './PipelineView'
 import { forgetDeckAnswers, writeDeck } from '@/lib/deckCache'
+import { noteStatus } from '@/lib/teamsSeen'
 
 const session = { session_id: 's1', cwd: '/w', repo_root: '/w', project: 'w', status: 'active', owned: true, agent: 'claude', git_branch: 'fix/x', started_at: 0, last_event_at: now } as unknown as SessionSummary
 
@@ -81,6 +82,24 @@ async function rowsDrawn() {
 }
 
 describe('the Pipeline page', () => {
+  it('says why a teammate has no cost under the repository\u2019s list only, with no filter on', async () => {
+    withBoard()
+    noteStatus({})
+    const st = h.stats as { prs: Record<string, unknown>[]; board: { cards: unknown[] } }
+    st.prs[1] = { ...st.prs[1], author: 'ada' }
+    render(<PipelineView sessionId="s1" session={session} visible />)
+    await rowsDrawn()
+    const line = () => document.querySelector('[data-prs-team-line]')
+    await waitFor(() => expect(line()).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-prs-scope="session"]')!)
+    expect(line()).toBeNull()
+    fireEvent.click(document.querySelector('[data-prs-scope="open"]')!)
+    expect(line()).not.toBeNull()
+    fireEvent.click(document.querySelector('[data-stat="fix"] button, button[data-stat="fix"], [data-stat="fix"]')!)
+    await waitFor(() => expect(document.querySelector('[data-prs-filter]')).not.toBeNull())
+    expect(line()).toBeNull()
+  })
+
   // Owner, 2026-10-15, translated: "I'm missing progress bars to the release here".
   it('puts the next release under Flow: the version its changelog calls for and a bar per pull request in flight', async () => {
     withBoard()
