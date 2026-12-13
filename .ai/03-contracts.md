@@ -13792,6 +13792,16 @@ together.
   `\t \n \r \\`, so one line is one row; CSV is RFC 4180; times are RFC 3339
   UTC with milliseconds, and an unknown value is empty (TSV/CSV) or `null`.
 - **`--out` files are created 0600**, like the database they are read from.
+- **One line about Teams, on the terminal only.** After a successful
+  `export sessions` of one row or more, standard error says: *This export is
+  from this computer's Caprock only. A whole team in one table, on a server you
+  run, free for up to 5 developers:
+  https://caprock.dev/teams/?ref=cli-export#pricing*. Only when standard error
+  is a terminal and the data goes to a file (`--out`) or a pipe; never for
+  `events`, with `--agent`, after an error, with no rows, on a computer that
+  joined a Teams server, or when `team.json` cannot be read. The exported data
+  and the exit code are the same with and without it; nothing is counted or
+  sent.
 
 ## Teams channel
 
