@@ -57,7 +57,7 @@ export function TeamPRsLine({ rows, now }: { rows: readonly { author?: string; s
   return (
     <div data-prs-team-line data-share-skip className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border px-3 py-2.5 text-[12px] leading-snug">
       <span className="min-w-0 flex-1 text-fg-muted">
-        A dash means no session on this computer was recorded for that pull request. Caprock for Teams adds up the
+        A dash means this list has no cost from a session on this computer for that pull request. Caprock for Teams adds up the
         whole team's agent cost, on a server you run.
       </span>
       <button type="button" className="whitespace-nowrap text-accent hover:text-accent-strong" {...extProps()}

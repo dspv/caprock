@@ -824,8 +824,8 @@ others. Installing it: [install-app.md](install-app.md).
   the pull request; hover it to read the exact line first. Caprock posts
   nothing to GitHub itself. When the listed pull requests are by two or
   more people and one of them has no cost on any row, a line under the list
-  says why — a dash means no session on this computer was recorded for that
-  pull request — and links to Caprock for Teams; *Hide* puts it away for 90
+  says why — a dash means this list has no cost from a session on this
+  computer for that pull request — and links to Caprock for Teams; *Hide* puts it away for 90
   days. Its header always says how current
   what you see is: *Updated just now*; *Saved 5 h ago · refreshing…* with a
   faint pulse while a copy kept from before is read again (its rows drawn
