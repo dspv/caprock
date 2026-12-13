@@ -3602,6 +3602,22 @@ next hook, as a neighbour's note does (ADR-123), or is typed in at the
 prompt when the turn ends before another step. Only a hand-over to an agent
 with no hook channel (Codex and the rest) still goes through the queue.
 
+**Amendment, 2026-12-13 — a message never waits at an idle prompt.** The
+owner (translated): messages sent from the phone "get queued, hang there, and
+in the end are never sent". The queue typed a message in on exactly one try,
+a settle pause after the turn's `Stop`; a try that found the turn still
+running (or a `Stop` no daemon heard) left the message waiting while the
+session sat at its prompt, where no `Stop` comes — and every message sent
+after it queued behind it. Two backstops, the one-per-turn rule unchanged:
+
+- **The next send takes it in.** A message sent to a session at its prompt
+  while older ones still wait types the oldest in at once and queues behind
+  it.
+- **A sweep every 30 s** types the oldest waiting message into each session
+  Caprock runs that sits at its prompt by its hooks, as a turn's end would. A
+  session no hook has come from yet is left to its `SessionStart` and the
+  20 s rule above.
+
 ## ADR-054 — The permission mode changes in a running session: Shift+Tab typed in, or the same conversation restarted in the new mode
 
 **Date:** 2026-10-11 · **Status:** accepted (owner asked for it, translated:
