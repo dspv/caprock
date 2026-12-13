@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.231.1] - 2026-12-13
+
+### Fixed
+
+- **queue:** a message waiting for a session that already sits at its prompt
+  no longer hangs there. The queue typed a message in on one try after the
+  turn's Stop; when that try found the turn still running, the message and
+  every one sent after it waited for a Stop that never came. Now the next
+  message sent takes the oldest in at once, and a sweep every 30 seconds types
+  a waiting message into any session at its prompt.
+
 ## [0.231.0] - 2026-12-13
 
 ### Added
