@@ -530,7 +530,9 @@ describe('the leftover list', () => {
 
   it('lists each leftover with what it is, its command, age, memory, folder, session and why it is safe', async () => {
     const f = warned()
-    f.orphans!.list![1] = { ...f.orphans!.list![1]!, cwd: '/Users/u/dev/caprock', session_id: '2f6c0000-aaaa-bbbb-cccc-000000000001' }
+    // Its age is read against the clock, so it starts a day and an hour before
+    // now: the fixture's fixed start date made this "62d old" two months on.
+    f.orphans!.list![1] = { ...f.orphans!.list![1]!, started_at: Date.now() - 25 * 3_600_000, cwd: '/Users/u/dev/caprock', session_id: '2f6c0000-aaaa-bbbb-cccc-000000000001' }
     const r = await strip(f)
     fireEvent.click(r.button)
     const item = await waitFor(() => {
