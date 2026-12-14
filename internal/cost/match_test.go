@@ -87,7 +87,7 @@ func TestObservedIDsKeepTheirRows(t *testing.T) {
 		"gpt-6.2-astra":             "gpt-6.2-astra",
 		"gpt-6.2-sol":               "gpt-6.2-sol",
 		"gpt-6.3-astra":             "gpt-6.3-astra",
-		"deepseek-v4-pro":          "deepseek-v4-pro",
+		"deepseek-v4-pro":           "deepseek-v4-pro",
 		"MiniMax-M2.7":              "minimax-m2.7",
 		"MiniMax-M3":                "minimax-m3",
 		"minimax/minimax-m3":        "minimax-m3",
