@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-15 — 0.232.0: a pull request's agent cost to copy, shorter Teams lines
+
+PR #1401: a pull request's agent cost can be copied; the dash under a teammate's row is explained; MCP cost says whose sessions it counts; a Team seat line under Plan limits; a line after a sessions export. Both Teams lines were cut to one short sentence at the owner's ask. The same PR fixes a mail-engine deadlock: Stop held the engine lock while waiting for an account lock that a sync held while waiting for the engine lock; it timed out the Windows test job. #1410 prices gpt-6.3-astra (OpenAI page read 2026-12-14). Dependabot Go and UI bumps (#1408, #1409) also landed.
+
 ### 2026-12-13 — 0.231.1: a queued message no longer sits at an idle session
 
 The owner, translated: messages sent from the phone were queued and never sent. The queue typed a waiting message in only once, about 0.7 s after a turn's Stop; a missed try left it, and everything behind it, waiting at an idle session. Now the next send to an idle session types the oldest waiting message at once, and a 30 s sweep types it into any idle session Caprock runs (#1406). The owner's log shows no end-of-turn delivery after 2026-12-12 19:50; whether this was the cause there is not proven.
