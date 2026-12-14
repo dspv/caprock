@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-15 — 0.232.1: the plan-limit battery's gaps are even
+
+The owner, translated: the gaps between the battery's segments still differ. The app opens at 110%, so on a 2x screen a CSS pixel is 2.2 device pixels and each edge rounded its own way (6 and 7 device pixels side by side). The segments are now placed in device pixels with every gap the same (#1413, closes #1411). Measured in WebKit and Chromium at 1x to 2.2x; the real app at 90/100/110% is the owner's hand check.
+
 ### 2026-12-15 — 0.232.0: a pull request's agent cost to copy, shorter Teams lines
 
 PR #1401: a pull request's agent cost can be copied; the dash under a teammate's row is explained; MCP cost says whose sessions it counts; a Team seat line under Plan limits; a line after a sessions export. Both Teams lines were cut to one short sentence at the owner's ask. The same PR fixes a mail-engine deadlock: Stop held the engine lock while waiting for an account lock that a sync held while waiting for the engine lock; it timed out the Windows test job. #1410 prices gpt-6.3-astra (OpenAI page read 2026-12-14). Dependabot Go and UI bumps (#1408, #1409) also landed.

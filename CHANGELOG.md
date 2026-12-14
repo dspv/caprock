@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.232.1] - 2026-12-15
+
+### Fixed
+
+- **ui:** the plan-limit battery's ten segments now have gaps of exactly the
+  same width in the desktop app. They are laid out in device pixels, so the
+  app's 110% interface size, a 1.5x or 2x screen, or a bar that starts between
+  two device pixels no longer gives gaps one device pixel apart (#1411).
+
 ## [0.232.0] - 2026-12-15
 
 ### Added
