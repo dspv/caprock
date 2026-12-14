@@ -73,6 +73,26 @@ describe('Plan limits open: the tighter window, big and LEFT', () => {
     expect(bat.title).toBe('38% used')
   })
 
+  it('places the segments on device pixels, from the bar\'s place on screen and the pixel ratio (issue #1411)', () => {
+    // The desktop app at 110% on a 2x screen, the bar starting between two device pixels.
+    const ratio = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2.2)
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return (this.hasAttribute('data-plan-battery') ? { left: 12.3, width: 300, right: 312.3, top: 0, bottom: 12, height: 12, x: 12.3, y: 0 } : { left: 0, width: 0, right: 0, top: 0, bottom: 0, height: 0, x: 0, y: 0 }) as DOMRect
+    })
+    try {
+      show()
+      const segs = [...own().querySelector<HTMLElement>('[data-plan-battery]')!.children] as HTMLElement[]
+      const e = segs.map((s) => [(12.3 + parseFloat(s.style.left)) * 2.2, (12.3 + parseFloat(s.style.left) + parseFloat(s.style.width)) * 2.2])
+      // Within a hundredth: the style keeps six significant digits.
+      expect(e.flat().every((v) => Math.abs(v - Math.round(v)) < 0.01)).toBe(true)
+      // 3 CSS px at 2.2 is 7 device pixels, every gap.
+      expect(new Set(e.slice(1).map(([l], i) => Math.round(l! - e[i]![1]!)))).toEqual(new Set([7]))
+    } finally {
+      rect.mockRestore()
+      ratio.mockRestore()
+    }
+  })
+
   it('fills the last segment to its share, in the window\'s tone', () => {
     // 36% left of the week with 6 of 7 days to run: it runs out, so amber.
     const rows = planRows([sub('default', 3, [win('seven_day', 64, 6 * 86400)])], { agent: 'claude' }, NOW)

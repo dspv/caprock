@@ -360,15 +360,55 @@ export function planRows(all: readonly Subscription[], front: FrontSession | und
   return [...first.map((s) => toRow(s, true, nowSec, s.sessions_7d)), ...rest.map((s) => toRow(s, false, nowSec, s.sessions_7d))]
 }
 
-/** The gap between the battery's segments, in px. */
+/** The gap between the battery's segments, in CSS px (drawn as the nearest whole number of device pixels). */
 export const SEGMENT_GAP = 3
 
+/** One battery segment: its left edge and width in CSS px, from the bar's own left edge. */
+export interface SegmentBox {
+  left: number
+  width: number
+}
+
 /**
- * The width of each of `n` equal segments in a bar `width` px wide, a whole
- * number of pixels so every segment draws the same; 0 when the width is not
- * known yet (the grid's own equal fractions stand in).
+ * The battery's `n` segments laid out in device pixels, for a bar whose left
+ * edge is `x` CSS px from the viewport's and which is `width` CSS px wide, at
+ * `dpr` device pixels per CSS pixel (`deviceScale`: on a 2x screen at the
+ * desktop app's 110%, 2.2). Every edge lands on a whole device
+ * pixel, every gap is the same whole number of device pixels (`gap` CSS px,
+ * rounded, at least one) and every segment the same width; the few device
+ * pixels left over sit after the last segment. Whole CSS pixels were not
+ * enough (owner, 2026-12-15, issue #1411): at 2.2 device pixels per CSS pixel,
+ * or with the bar starting between two device pixels, each edge rounded its
+ * own way and the gaps came out 6 and 7 device pixels side by side. Empty when
+ * the bar is not measured yet or too narrow for a pixel per segment.
  */
-export function evenSegment(width: number, n: number, gap = SEGMENT_GAP): number {
-  if (!(width > 0) || n <= 0) return 0
-  return Math.max(0, Math.floor((width - gap * (n - 1)) / n))
+export function batterySegments(x: number, width: number, dpr: number, n: number, gap = SEGMENT_GAP): SegmentBox[] {
+  if (!(width > 0) || !Number.isFinite(x) || !(n > 0)) return []
+  const r = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
+  // A hair of tolerance: a bar measured at 12.000001 starts on pixel 12, not 13.
+  const start = Math.ceil(x * r - 0.01)
+  const end = Math.floor((x + width) * r + 0.01)
+  const g = Math.max(1, Math.round(gap * r))
+  const seg = Math.floor((end - start - g * (n - 1)) / n)
+  if (seg < 1) return []
+  return Array.from({ length: n }, (_, i) => ({ left: (start + i * (seg + g)) / r - x, width: seg / r }))
+}
+
+/**
+ * Device pixels per CSS pixel: `dpr` (devicePixelRatio), times `zoom` — the
+ * desktop app's interface size (lib/uiscale), passed only in a WebKit webview
+ * (the Mac and Linux apps) — when `dpr` is a whole number. WebKit's page zoom
+ * draws a CSS pixel 2.2 device pixels wide on a 2x screen at 110% while the
+ * ratio may still read 2; a ratio that already counts the zoom is not whole
+ * (2.2, 1.1), and Chromium's (Windows' WebView2, a browser) always counts it.
+ */
+export function deviceScale(dpr: number, zoom = 1): number {
+  const r = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  return Math.abs(r - Math.round(r)) < 1e-3 ? r * z : r
+}
+
+/** Whether two battery layouts draw the same, so a re-measure that changed nothing renders nothing. */
+export function sameSegments(a: readonly SegmentBox[], b: readonly SegmentBox[]): boolean {
+  return a.length === b.length && a.every((s, i) => Math.abs(s.left - b[i]!.left) < 1e-4 && Math.abs(s.width - b[i]!.width) < 1e-4)
 }
