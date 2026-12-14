@@ -91,11 +91,18 @@ func (e *Engine) Start() error {
 // Stop ends every worker and waits for them.
 func (e *Engine) Stop() {
 	e.cancel()
+	// Close outside e.mu: a worker holds w.mu while it syncs and takes e.mu
+	// inside (hushed), so holding e.mu here while closeConn waits for w.mu
+	// deadlocked Stop against a sync in flight.
 	e.mu.Lock()
+	workers := make([]*worker, 0, len(e.workers))
 	for _, w := range e.workers {
-		w.closeConn()
+		workers = append(workers, w)
 	}
 	e.mu.Unlock()
+	for _, w := range workers {
+		w.closeConn()
+	}
 	e.wg.Wait()
 }
 
