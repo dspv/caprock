@@ -34,11 +34,9 @@ export function onTeamSeat(all: readonly Subscription[], plan: Settings | undefi
     isTeamSeat(s.plan ? s.plan.label : s.default && plan?.plan_kind === 'flat' ? plan.plan_label : undefined))
 }
 
-export function TeamSeatLine({ all, plan, several, enrolled, now }: {
+export function TeamSeatLine({ all, plan, enrolled, now }: {
   all: readonly Subscription[]
   plan: Settings | undefined
-  /** The panel shows more than one sign-in's limits. */
-  several: boolean
   enrolled: boolean
   now: number
 }) {
@@ -47,8 +45,7 @@ export function TeamSeatLine({ all, plan, several, enrolled, now }: {
   return (
     <div data-share-skip data-team-seat className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11.5px] leading-relaxed">
       <span className="min-w-0 flex-1 text-fg-muted">
-        You are on a Claude Team seat. These limits are your {several ? "own sign-ins'" : "sign-in's"} alone.
-        Caprock for Teams adds up what every developer's agents cost, on a server your team runs.
+        These limits are yours alone. Caprock for Teams adds up the whole team's agent cost.
       </span>
       <button type="button" className="whitespace-nowrap text-accent hover:text-accent-strong" {...extProps()}
         onClick={() => openExternal(TEAMS_SEAT_URL)}>

@@ -43,7 +43,7 @@ describe('TeamPRsLine', () => {
     noteStatus({})
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     render(<TeamPRsLine rows={TEAM} now={NOW} />)
-    expect(text()).toContain('A dash means this list has no cost from a session on this computer for that pull request. Caprock for Teams adds up the whole team\'s agent cost, on a server you run.')
+    expect(text()).toContain('A dash: no agent cost on this computer. Caprock for Teams adds up the whole team\'s.')
     expect(text()).not.toMatch(/grace|ada|\$\d/)
     fireEvent.click(screen.getByRole('button', { name: 'Free for up to 5 developers' }))
     expect(TEAMS_PRS_URL).toBe('https://caprock.dev/teams/?ref=team-prs#pricing')

@@ -44,21 +44,17 @@ describe('onTeamSeat', () => {
 })
 
 describe('TeamSeatLine', () => {
-  const show = (over: { enrolled?: boolean; several?: boolean; now?: number } = {}) =>
-    render(<TeamSeatLine all={seat} plan={undefined} several={false} enrolled={false} now={NOW} {...over} />)
+  const show = (over: { enrolled?: boolean; now?: number } = {}) =>
+    render(<TeamSeatLine all={seat} plan={undefined} enrolled={false} now={NOW} {...over} />)
 
   it('says so, names no account, and opens the plans with its own ref', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const { container } = show()
-    expect(container.textContent).toContain("You are on a Claude Team seat. These limits are your sign-in's alone. Caprock for Teams adds up what every developer's agents cost, on a server your team runs.")
+    expect(container.textContent).toContain("These limits are yours alone. Caprock for Teams adds up the whole team's agent cost.")
     expect(container.textContent).not.toContain('ada')
     fireEvent.click(screen.getByRole('button', { name: 'Free for up to 5 developers' }))
     expect(TEAMS_SEAT_URL).toBe('https://caprock.dev/teams/?ref=team-seat#pricing')
     expect(open).toHaveBeenCalledWith(TEAMS_SEAT_URL, '_blank', 'noopener')
-  })
-
-  it('speaks of sign-ins when the panel shows more than one', () => {
-    expect(show({ several: true }).container.textContent).toContain("These limits are your own sign-ins' alone.")
   })
 
   it('says nothing on a computer in a Teams server, or before that is known', () => {

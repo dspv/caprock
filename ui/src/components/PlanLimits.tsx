@@ -499,7 +499,7 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '',
         </div>
         {/* Only under Claude's own figures: "these limits" must be them. */}
         {seatLine && (claude.length > 0 || many) && (
-          <TeamSeatLine all={all} plan={plan} several={many || cdx.length > 0} enrolled={seatLine.enrolled} now={now} />
+          <TeamSeatLine all={all} plan={plan} enrolled={seatLine.enrolled} now={now} />
         )}
       </Panel>
     </div>
