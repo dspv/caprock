@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { CaprockFootprint, openCaprockDoctor } from './FootprintPanel'
 import { FOOTPRINT_FALLBACK_MS, FOOTPRINT_POLL_MS, footprintText, type Footprint } from '@/lib/footprint'
@@ -61,6 +61,15 @@ function serve(f: Footprint) {
   return fetch
 }
 
+/** A window `max-width` queries match or not; jsdom's own is 1024 px, under the strip's narrow width. */
+function windowWide(wide: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: !wide && q.includes('max-width'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+}
+
+// A desktop-wide window unless a test narrows it: jsdom answers matchMedia
+// from a 1024 px viewport, which the strip rightly treats as narrow.
+beforeEach(() => windowWide(true))
+
 afterEach(() => {
   stubborn = new Set()
   act(() => resetResourcesForTest())
@@ -111,7 +120,7 @@ describe('the status figure', () => {
   })
 
   it('says memory alone in a narrow window, the disk in the tooltip, and keeps the warning dot', async () => {
-    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    windowWide(false)
     const { button } = await strip(warned())
     expect(button.textContent).toBe('caprock 1.1 GB')
     expect(button.querySelector('[data-disk-figure]')).toBeNull()
@@ -120,7 +129,7 @@ describe('the status figure', () => {
   })
 
   it('keeps the orphans chip in a narrow window, where the disk goes', async () => {
-    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    windowWide(false)
     const { container } = await strip(warned())
     expect(container.querySelector('[data-orphan-figure]')!.textContent).toBe('4 orphans')
     // Under 820 px the whole segment hides only when there is no chip to keep.
