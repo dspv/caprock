@@ -12,6 +12,42 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.232.0] - 2026-12-15
+
+### Added
+
+- **cli:** after `caprock export sessions` writes to a file or a pipe, one line on
+  the terminal says the export is from this computer only, with a link to
+  Caprock for Teams. The exported data is unchanged.
+- **mcp:** the `cost` tool takes an optional `whole_team`. When an agent sets
+  it, because you asked what a team or colleagues spent, the answer also says
+  that the figures count the sessions this Caprock recorded, not teammates',
+  and where a team's total is. Without it the answer is as before.
+- **ui:** a pull request's detail in the Pipeline has *Copy cost for this PR*:
+  one Markdown line with what the agents spent on it at API list price (not a
+  bill), the sessions and agents, and a *Counted by Caprock* link, to paste
+  into the pull request yourself. The tooltip shows the exact line; Caprock
+  posts nothing.
+- **ui:** when the Pipeline lists pull requests by two or more people and one
+  of them has no agent cost on any row, a line under the list says that a dash
+  means no agent cost on this computer, with a
+  link to Caprock for Teams. *Hide* puts it away for 90 days.
+- **ui:** on Now, a Claude Team seat gets one line at the foot of Plan limits:
+  these limits are yours alone, and Caprock for Teams adds up the whole
+  team's agent cost, with a link. *Hide* puts it away for 90 days.
+
+### Fixed
+
+- **pricing:** Codex turns on GPT-6.3 Astra are priced; before, the model had
+  no row and its turns were unpriced. OpenAI's pricing and model pages, read
+  2026-12-14, list $8 input, $0.40 cached input, $10 30-minute cache write and
+  $40 output per 1M tokens, and over 272K input tokens $16, $0.80, $20 and
+  $60; the table carries both tiers. Pricing table `2026-12-14.1`.
+- **mail:** stopping the mail engine while an account was syncing could hang
+  for good: the stop held the engine's lock while waiting for the account's,
+  and the sync held the account's while waiting for the engine's. The stop now
+  closes each account's connection after letting go of the engine's lock.
+
 ## [0.231.1] - 2026-12-13
 
 ### Fixed
