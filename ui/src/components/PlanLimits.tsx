@@ -24,6 +24,7 @@ import { AgentCharacter, type Character } from '@/components/Characters'
 import { countdown, resetClock } from '@/lib/limitclock'
 import { Banner, BannerButton } from '@/components/Banner'
 import { useSubscriptionsChanged } from '@/components/SubscriptionPicker'
+import { TeamSeatLine } from '@/components/TeamSeatLine'
 import { OVERVIEW_SOURCE, SubscriptionsOverview, manySignIns } from '@/components/SubscriptionsOverview'
 import { leftPct, leftText, reopened, signIns, windowLabel, withRoom } from '@/lib/subscriptions'
 
@@ -413,7 +414,7 @@ function FoldedLimits({ claude, cdx, now }: { claude: [string, RateWindow][]; cd
  * stale 10% beside a live 97% is exactly the confusion this panel exists to
  * end. It stays on the Status screen, labelled as last seen.
  */
-export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '' }: {
+export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '', seatLine }: {
   limits: RateLimits | undefined
   codex: RateLimits | undefined
   now: number
@@ -423,6 +424,9 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '' 
   empty?: ReactNode
   /** For the wrapper: Cost spans it across its grid. */
   className?: string
+  /** Now alone: the line for a Claude Team seat at the panel's foot
+   *  (components/TeamSeatLine). `enrolled` is true too while unknown. */
+  seatLine?: { enrolled: boolean }
 }) {
   const [plan, savePlan] = usePlan()
   // While the hero cost asks (components/PlanAsk), this card does not ask too.
@@ -493,6 +497,10 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '' 
           {more && <p className="mt-1 text-fg-faint">{EXPLAIN(cdx.length > 0)}</p>}
           {many && <p data-overview-source className="mt-1 text-fg-faint">{OVERVIEW_SOURCE}</p>}
         </div>
+        {/* Only under Claude's own figures: "these limits" must be them. */}
+        {seatLine && (claude.length > 0 || many) && (
+          <TeamSeatLine all={all} plan={plan} enrolled={seatLine.enrolled} now={now} />
+        )}
       </Panel>
     </div>
   )

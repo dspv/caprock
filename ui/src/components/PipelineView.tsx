@@ -30,8 +30,8 @@ import { api, errText, type CIJob, type CIRun, type SessionCI, type SessionCISta
 import { ciActive, ciTone, fmtRun, investigateMessage, keepStats, jobVsMedian, keyStep, prReviewText, prVerdict, repoShort, type CITone } from '@/lib/ci'
 import { hasConflict, isBehind, topChip, type DeckWorktree } from '@/lib/prforce'
 import { FORCE_LABEL, FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
-import { GRID_OS_LABEL, SCOPE_LABEL, jobGrid, spanText, tabRows, vsMedianText, type TabPR, type TabScope } from '@/lib/prstats'
-import { AGENT_COST_NOTE, FLOW_COST_NOTE, asBoard, asCostliest, costText, costTitle, flowCost, noPRCost, readExpensivePeriod, writeExpensivePeriod, type Costliest, type ExpensivePeriod, type PRBoard } from '@/lib/prboard'
+import { GRID_OS_LABEL, SCOPE_LABEL, jobGrid, spanText, tabRows, vsMedianText, type TabScope } from '@/lib/prstats'
+import { AGENT_COST_NOTE, FLOW_COST_NOTE, asBoard, asCostliest, costText, costTitle, flowCost, noPRCost, prCostLine, readExpensivePeriod, writeExpensivePeriod, type Costliest, type ExpensivePeriod, type PRBoard } from '@/lib/prboard'
 import type { BranchPR } from '@/lib/branches'
 import { journey, pipelineRows, releaseNote, shipsOf, stageOf, type PipelineRow, type ShipsContext } from '@/lib/journey'
 import { BUCKET_LABEL, bucketItems, fixedLately, inBucket, noteFixes, readFixSeen, writeFixSeen, type Bucket, type FixSeen } from '@/lib/flowbucket'
@@ -40,11 +40,13 @@ import { openExternal } from '@/lib/nudges'
 import { keys } from '@/lib/appkeys'
 import { sessionTitle } from '@/lib/sidebar'
 import { titleIsNumber } from '@/lib/work'
+import { copyText } from '@/lib/mdreader'
 import { FlowCards, MostExpensive, Releases } from './PRBoard'
 import { AgentsCard, TeamChart, useRepoAgents } from './AgentFigures'
 import { PipelineRelease } from './ReleasePlan'
 import { PipelineShareButton } from './PipelineShare'
 import { PipelineMain } from './PipelineMain'
+import { TeamPRsLine } from './TeamPRsLine'
 import { JourneyPills } from './Journey'
 import { GitHubPerson } from './GitHubAvatar'
 import { Panel } from './ui'
@@ -363,6 +365,7 @@ function PipelineList({ rows, scope, onScope, pick, onPick, now, counts, loaded,
                 <li><button type="button" data-prs-more onClick={() => setAllReleased(true)} className="w-full px-3 py-2.5 text-left text-[13px] text-accent hover:bg-[var(--app-row-hover)]">Show {hidden} more released</button></li>
               )}
             </ul>
+            {scope !== 'session' && !bucket && <TeamPRsLine rows={shown} now={now} />}
           </>
         )}
       </section>
@@ -460,8 +463,26 @@ function Pill({ tone, children, title, data }: { tone: string; children: ReactNo
   return <span data-prs-pill={data} title={title} className={`inline-flex h-[24px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12px] font-medium ${PILL[tone] ?? PILL.muted}`}>{children}</span>
 }
 
+/** Puts the pull request's cost line on the clipboard, for the person to paste
+ * where they want it. The tooltip is the line itself: nobody copies a link
+ * unseen. */
+function CopyCost({ line }: { line: string }) {
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (!said) return
+    const t = window.setTimeout(() => setSaid(''), 2000)
+    return () => window.clearTimeout(t)
+  }, [said])
+  return (
+    <button type="button" data-prs-copy-cost title={line} onClick={() => void copyText(line).then((ok) => setSaid(ok ? 'Copied' : 'Copying was refused'))}
+      className="text-[12px] text-accent hover:underline">
+      <span aria-live="polite">{said || 'Copy cost for this PR'}</span>
+    </button>
+  )
+}
+
 function Detail({ p, row, ci, runs, now, sessionId, kit, connected, why, onInvestigated, sessionName, onConnect }: {
-  p: SessionPRLive; row: TabPR; ci?: SessionCI; runs: CIRun[]; now: number; sessionId: string; kit: Kit; connected?: boolean
+  p: SessionPRLive; row: PipelineRow; ci?: SessionCI; runs: CIRun[]; now: number; sessionId: string; kit: Kit; connected?: boolean
   why: string; onInvestigated: (t: string) => void; sessionName: string; onConnect: () => void
 }) {
   const live = p.live
@@ -477,6 +498,7 @@ function Detail({ p, row, ci, runs, now, sessionId, kit, connected, why, onInves
   useEffect(() => { setJobId(undefined) }, [p.number])
   const created = live?.created_at ?? row.created_at
   const merged = live?.merged_at ?? row.merged_at
+  const costLine = row.spend ? prCostLine(row.spend) : ''
   return (
     <div data-prs-pr={p.number}>
       <div className="flex flex-col gap-2 px-4 py-3">
@@ -484,7 +506,10 @@ function Detail({ p, row, ci, runs, now, sessionId, kit, connected, why, onInves
           <Pill tone={state === 'merged' ? 'merged' : state === 'open' ? (live?.draft ? 'muted' : 'ok') : 'faint'} data="state">{live?.draft && state === 'open' ? 'Draft' : state[0]!.toUpperCase() + state.slice(1)}</Pill>
           <span className="num shrink-0 text-[13px] text-fg-muted">#{p.number}</span>
           <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">{live?.title ?? row.title}</h3>
-          <button type="button" onClick={() => openExternal(live?.url || row.url)} className="ml-auto shrink-0 text-[12px] text-accent hover:underline" title={extTitle('Open the pull request on GitHub')}>GitHub ↗</button>
+          <span className="ml-auto flex shrink-0 flex-col items-end gap-1">
+            <button type="button" onClick={() => openExternal(live?.url || row.url)} className="text-[12px] text-accent hover:underline" title={extTitle('Open the pull request on GitHub')}>GitHub ↗</button>
+            {costLine && <CopyCost key={p.number} line={costLine} />}
+          </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {v && <Pill tone={v.tone} title={v.title} data="ci">{v.text}</Pill>}

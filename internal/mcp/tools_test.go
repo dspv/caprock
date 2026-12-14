@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -21,6 +22,7 @@ import (
 	"github.com/dspv/caprock/internal/loop"
 	"github.com/dspv/caprock/internal/obsidian"
 	"github.com/dspv/caprock/internal/store"
+	"github.com/dspv/caprock/internal/team"
 )
 
 // fixture is a real daemon API over an in-memory store, seeded with one
@@ -622,6 +624,56 @@ func TestCostSaysPricingVersionAndPartial(t *testing.T) {
 	}
 	if got["pricing_version"] != "2026-11-01" || got["partial"] != true || fmt.Sprint(got["unpriced"]) != "map[models:[mystery-9] tokens:40]" {
 		t.Errorf("partial: %v", got)
+	}
+}
+
+// cost says whose sessions it counts only when asked about a whole team, and
+// where a team's total is depends on whether this computer has joined one.
+func TestCostSaysWhoseSessionsForAWholeTeam(t *testing.T) {
+	f := newFixture(t)
+	const own = "These figures count the sessions recorded by this Caprock only, not teammates'."
+	solo, joined, broken := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := team.Save(joined, team.State{Server: "https://teams.example.com", MachineID: "m1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, team.StateFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := func(dir string, err error) map[string]Tool {
+		ts := &tools{c: f.c, cwd: f.repo, now: time.Now, dataDir: func() (string, error) { return dir, err }}
+		out := map[string]Tool{}
+		for _, tl := range ts.list() {
+			out[tl.Name] = tl
+		}
+		return out
+	}
+	for _, args := range []map[string]any{{}, {"whole_team": false}} {
+		out, errText := callTool(t, in(solo, nil), "cost", args)
+		if errText != "" {
+			t.Fatal(errText)
+		}
+		if v, ok := out["scope"]; ok {
+			t.Errorf("%v: scope %v", args, v)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		ts   map[string]Tool
+		want string
+	}{
+		{"not joined", in(solo, nil), own + " A whole team's total comes from a Caprock Teams server, which a team runs itself, " +
+			"free for up to 5 developers: https://caprock.dev/teams/?ref=mcp-team#pricing"},
+		{"joined", in(joined, nil), own + " Your team's total is on your Caprock Teams server."},
+		{"state unreadable", in(broken, nil), own},
+		{"no data directory", in("", errors.New("no home")), own},
+	} {
+		out, errText := callTool(t, c.ts, "cost", map[string]any{"whole_team": true})
+		if errText != "" {
+			t.Fatal(errText)
+		}
+		if out["scope"] != c.want {
+			t.Errorf("%s: %q, want %q", c.name, out["scope"], c.want)
+		}
 	}
 }
 

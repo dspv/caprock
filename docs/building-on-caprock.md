@@ -130,7 +130,7 @@ CI status.
 
 Cost and tokens.
 
-- **Input:** `all_repos` (boolean), `days` (integer), `repo` (string).
+- **Input:** `all_repos` (boolean), `days` (integer), `repo` (string), `whole_team` (boolean).
 - **Output:** `days`, `project`, `total`, `total.cost_usd`, `total.tokens`, `by_day`, `by_day[].day`, `by_day[].cost_usd`, `by_day[].tokens`, `by_model`, `by_model[].model`, `by_model[].cost_usd`, `by_model[].tokens`, `note`, `pricing_version`, `partial`.
 
 ### `current_decisions`

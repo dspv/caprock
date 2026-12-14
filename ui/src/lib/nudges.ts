@@ -286,6 +286,10 @@ export function teamsLineEligible(daysWithSpend: number, enrolled: boolean): boo
 
 /** Where the Teams line links: the page's trial, with its own `ref` (rule 4). */
 export const TEAMS_TRIAL_URL = 'https://caprock.dev/teams/?ref=app-cost#pricing'
+/** Where the line under the Pipeline's pull request list links (components/TeamPRsLine). */
+export const TEAMS_PRS_URL = 'https://caprock.dev/teams/?ref=team-prs#pricing'
+/** Where the line for a Claude Team seat under Plan limits links (components/TeamSeatLine). */
+export const TEAMS_SEAT_URL = 'https://caprock.dev/teams/?ref=team-seat#pricing'
 export const REPO_URL = 'https://github.com/dspv/caprock'
 
 /**

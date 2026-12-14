@@ -8,6 +8,7 @@
  * "Agent cost" is what Caprock recorded agents spending on a pull request at
  * API list price — never a bill (rule 6).
  */
+import { KIND_NAME } from './repoagents'
 import type { BranchPR } from './branches'
 import { asSpendParts, type SpendPart } from './planShare'
 import { asRunTime, type RunTime } from './citime'
@@ -243,6 +244,20 @@ export function costText(s: PRSpend): string {
   if (s.cost_usd >= 1000) return `$${(s.cost_usd / 1000).toFixed(1)}k`
   if (s.cost_usd >= 100) return `$${Math.round(s.cost_usd)}`
   return `$${s.cost_usd.toFixed(2)}`
+}
+
+/** Where the line's link goes; the tag says the reader came from a pasted cost line. */
+export const PR_COST_URL = 'https://caprock.dev/teams/?ref=pr-cost'
+
+/**
+ * The line a person copies into a pull request themselves: its recorded agent
+ * cost, the sessions and agents behind it, and who counted it. Nothing when
+ * no cost was recorded. Caprock only puts it on the clipboard.
+ */
+export function prCostLine(s: PRSpend): string {
+  if (s.sessions === 0 || !(s.cost_usd > 0)) return ''
+  const who = [`${s.sessions} session${s.sessions === 1 ? '' : 's'}`, ...s.agents.filter(Boolean).map((a) => KIND_NAME[a] ?? a)].join(', ')
+  return `Agent cost of this pull request: ${costText(s)} at API list price, not a bill (${who}). Counted by [Caprock](${PR_COST_URL}).`
 }
 
 export const AGENT_COST_NOTE = 'Agent cost: what Caprock recorded agents spending on it, at API list price, not a bill. The sessions on its branch count whole; a session that worked on several pull requests is cut at each one’s opening (else its last touch), its fix-ups going to the newest.'

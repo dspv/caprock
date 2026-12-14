@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EXPENSIVE_PERIOD_KEY, asBoard, asCostliest, boardColumns, ciChip, costText, costTitle, initials, perDay, periodWords, readExpensivePeriod, writeExpensivePeriod } from './prboard'
+import { EXPENSIVE_PERIOD_KEY, asBoard, asCostliest, boardColumns, ciChip, costText, costTitle, initials, perDay, periodWords, prCostLine, readExpensivePeriod, writeExpensivePeriod } from './prboard'
 
 describe('the board’s words', () => {
   it('reads an older daemon’s answer as no board, and an odd card as none', () => {
@@ -83,5 +83,21 @@ describe('the most expensive pull requests and releases', () => {
     expect(c.prs[0]).toMatchObject({ number: 7, title: 'Seven', state: 'merged', spend: { cost_usd: 2, sessions: 1 } })
     expect(c.releases).toEqual([{ tag: 'v1.0.0', at: 1, url: 'r', prs: [7], cost_usd: 2, sessions: 1, first: true }])
     expect(c.tags_read).toBe(true)
+  })
+})
+
+describe('the line a person pastes into a pull request', () => {
+  const spend = (p: object) => ({ cost_usd: 4.2, sessions: 3, live: 0, agents: ['claude'], ...p })
+
+  it('says the cost, the sessions, the agents and who counted it, with the tagged link', () => {
+    expect(prCostLine(spend({}))).toBe('Agent cost of this pull request: $4.20 at API list price, not a bill (3 sessions, Claude Code). Counted by [Caprock](https://caprock.dev/teams/?ref=pr-cost).')
+    expect(prCostLine(spend({ cost_usd: 0.004, sessions: 1, agents: ['codex'] }))).toBe('Agent cost of this pull request: <$0.01 at API list price, not a bill (1 session, Codex). Counted by [Caprock](https://caprock.dev/teams/?ref=pr-cost).')
+    expect(prCostLine(spend({ agents: ['claude', 'grok'] }))).toContain('(3 sessions, Claude Code, grok)')
+    expect(prCostLine(spend({ agents: [] }))).toContain('(3 sessions).')
+  })
+
+  it('is nothing without a recorded cost', () => {
+    expect(prCostLine(spend({ cost_usd: 0 }))).toBe('')
+    expect(prCostLine(spend({ sessions: 0 }))).toBe('')
   })
 })

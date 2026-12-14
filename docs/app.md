@@ -264,7 +264,9 @@ others. Installing it: [install-app.md](install-app.md).
   Home keeps its figures — today, plan limits, the pulse, the repos, all
   time, at a glance, *What happened* — and leaves the session cards and the
   projects panel to the sidebar, which lists the same sessions; the browser
-  dashboard shows both. **Repos**, under the pulse, has a row for each
+  dashboard shows both. **Plan limits** on Home, for a Claude sign-in on a
+  Team seat, ends with a line saying these limits are your own and linking to
+  Caprock for Teams; *Hide* puts it away for 90 days. **Repos**, under the pulse, has a row for each
   repository a session runs in: commits a day over two weeks, today's and the
   week's, lines added and removed, files not committed, from the
   repository's own git; with GitHub connected, its open pull requests, red
@@ -815,7 +817,16 @@ others. Installing it: [install-app.md](install-app.md).
   diff size, its actions (fix a conflict or CI with an agent, re-run the
   checks, update the branch), its jobs by runner OS against each one's
   usual time, the jobs on a timeline, and a failed job's steps and log with
-  *Investigate*; × or Esc closes it. Its header always says how current
+  *Investigate*; × or Esc closes it. Where a cost was recorded on it,
+  *Copy cost for this PR*, under *GitHub ↗*, puts one Markdown line on the
+  clipboard — the cost at API list price (not a bill), the sessions and
+  agents behind it, and a *Counted by Caprock* link — for you to paste into
+  the pull request; hover it to read the exact line first. Caprock posts
+  nothing to GitHub itself. When the listed pull requests are by two or
+  more people and one of them has no cost on any row, a line under the list
+  says why — a dash means no agent cost on this computer — and links to
+  Caprock for Teams; *Hide* puts it away for 90
+  days. Its header always says how current
   what you see is: *Updated just now*; *Saved 5 h ago · refreshing…* with a
   faint pulse while a copy kept from before is read again (its rows drawn
   faint until the fresh answer lands); and *Couldn't refresh: <why> ·

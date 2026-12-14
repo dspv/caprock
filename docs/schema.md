@@ -14,6 +14,11 @@ caprock export --agent codex --format jsonl --payload # with the raw source payl
 It reads the database read-only, so it works with the daemon stopped, and it
 never writes. Formats are `tsv` (the default), `csv` and `jsonl`.
 
+The export holds what this computer's Caprock holds, not a linked computer's
+sessions. After `export sessions` to a file or a pipe, one line on the terminal
+says so and links to Caprock for Teams; it is never in the data, and never shown
+with `--agent` or on a computer in a Teams server.
+
 ## Where the rows come from
 
 | Agent        | `agent`    | `source`             | Read from                                                                |

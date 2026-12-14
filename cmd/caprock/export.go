@@ -2,16 +2,48 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/export"
+	"github.com/dspv/caprock/internal/team"
 )
+
+// exportTeamLine follows a sessions export on the terminal (sayExportTeamLine);
+// `ref=cli-export` is its only attribution (rule 4: nothing is counted or sent).
+const exportTeamLine = "This export is from this computer's Caprock only. " +
+	"A whole team in one table, on a server you run, free for up to 5 developers: " +
+	"https://caprock.dev/teams/?ref=cli-export#pricing"
+
+// isTerminal reports whether a person reads what is written to w. A variable
+// so a test can stand in for the terminal it does not have.
+var isTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
+}
+
+// sayExportTeamLine reports whether exportTeamLine is said after an export
+// that succeeded: sessions of every agent, a row or more, a person at
+// standard error, the data gone elsewhere (a file, a pipe), and a computer
+// known not to be in a Teams server. A state that cannot be read says nothing.
+func sayExportTeamLine(cmd *cobra.Command, o export.Options, rows int64, toFile bool, dataDir string) bool {
+	if o.Table != "sessions" || o.Agent != "" || rows < 1 {
+		return false
+	}
+	if !isTerminal(cmd.ErrOrStderr()) || (!toFile && isTerminal(cmd.OutOrStdout())) {
+		return false
+	}
+	_, err := team.Load(dataDir)
+	return errors.Is(err, team.ErrNotEnrolled)
+}
 
 func exportCmd() *cobra.Command {
 	var (
@@ -84,6 +116,9 @@ func exportCmd() *cobra.Command {
 			}
 			if f != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%d %s rows → %s\n", n, o.Table, outPath)
+			}
+			if sayExportTeamLine(cmd, o, n, f != nil, dir) {
+				fmt.Fprintln(cmd.ErrOrStderr(), exportTeamLine)
 			}
 			return nil
 		},

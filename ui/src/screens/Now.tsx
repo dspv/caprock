@@ -394,7 +394,8 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
         * that stops the work, and as one cell in the Today row it was the
         * smallest thing on the screen. Every window the product tracks, by
         * agent, as gauges with the reset counting down. */}
-      <PlanLimitsPanel limits={summary.data?.rate_limits} codex={summary.data?.codex_rate_limits} now={now} />
+      <PlanLimitsPanel limits={summary.data?.rate_limits} codex={summary.data?.codex_rate_limits} now={now}
+        seatLine={{ enrolled: !status.data || !!status.data.teams }} />
 
       {/* Work, as a strip above the pulse (.ai/04-ui.md § Work): the headline
         * and the first rows that need you or are working, with the way to
