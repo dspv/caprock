@@ -3602,6 +3602,22 @@ next hook, as a neighbour's note does (ADR-123), or is typed in at the
 prompt when the turn ends before another step. Only a hand-over to an agent
 with no hook channel (Codex and the rest) still goes through the queue.
 
+**Amendment, 2026-12-13 — a message never waits at an idle prompt.** The
+owner (translated): messages sent from the phone "get queued, hang there, and
+in the end are never sent". The queue typed a message in on exactly one try,
+a settle pause after the turn's `Stop`; a try that found the turn still
+running (or a `Stop` no daemon heard) left the message waiting while the
+session sat at its prompt, where no `Stop` comes — and every message sent
+after it queued behind it. Two backstops, the one-per-turn rule unchanged:
+
+- **The next send takes it in.** A message sent to a session at its prompt
+  while older ones still wait types the oldest in at once and queues behind
+  it.
+- **A sweep every 30 s** types the oldest waiting message into each session
+  Caprock runs that sits at its prompt by its hooks, as a turn's end would. A
+  session no hook has come from yet is left to its `SessionStart` and the
+  20 s rule above.
+
 ## ADR-054 — The permission mode changes in a running session: Shift+Tab typed in, or the same conversation restarted in the new mode
 
 **Date:** 2026-10-11 · **Status:** accepted (owner asked for it, translated:
@@ -12183,6 +12199,34 @@ instruction of theirs, and closes with the rule that only a hand-over the
 user approved on their phone — which `verify_assignment` confirms by its
 number — carries the user's authority. A task passed on the user's behalf
 goes through `hand_over` instead.
+
+**Amended 2026-12-13 — a local process can take part under a name.** A bot
+or runner on the same computer that is not an agent session (a deploy bot, a
+local runner) and already talks to the loopback API had no way in: `from`
+had to be a live session, and nothing could be addressed to it. Now `POST
+/v1/neighbours/tell` takes `from_name` instead of `from` — 1–40 letters,
+digits, spaces, `-` or `_` — and `to` may also be `repo:<folder>`, every
+live session of that repository (a session sender gets that form too). The
+note reaches a session as any neighbour's does, named `"<name>" (a local
+process, not a session)` under a head saying so, quoted, with the same
+closing rule that it carries no authority of the user's. A session answers
+it with `tell_session` by that name for 7 days after its last post, and the
+process polls `POST /v1/neighbours/inbox {name}`; `neighbours` lists the
+processes that posted in the last day under their own heading. Decided:
+a name a live session has is refused (`409`), so nothing can pass for a
+session; a process is reached only after every live session on the exact
+rungs, so it never shadows one; it may not send to `all` (`400`) — it works
+in no checkout, so its `all` could only mean every session on the computer,
+and a bot must not broadcast that wide; it names a session, a name or
+`repo:<repository>`; a row with a process
+on either side goes by age alone, so a note a session left before ending
+still reaches a process that polls later; the 7-day window needs one small
+table (`neighbour_processes`, migration 0113), since the notes themselves
+last a day. The routes stay loopback-only and on no paired device's list;
+a local client posts as every local client does (JSON content type, no
+token). Not done: authentication of the name — any local process can post
+under any free name, as any local process can already call the API; a
+process addressing another process.
 
 ## ADR-124 — OpenRouter is a third provider for Claude Code, starting on Claude, other models by /model
 

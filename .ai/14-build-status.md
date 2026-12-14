@@ -79,6 +79,14 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-13 — 0.231.1: a queued message no longer sits at an idle session
+
+The owner, translated: messages sent from the phone were queued and never sent. The queue typed a waiting message in only once, about 0.7 s after a turn's Stop; a missed try left it, and everything behind it, waiting at an idle session. Now the next send to an idle session types the oldest waiting message at once, and a 30 s sweep types it into any idle session Caprock runs (#1406). The owner's log shows no end-of-turn delivery after 2026-12-12 19:50; whether this was the cause there is not proven.
+
+### 2026-12-13 — 0.231.0: a local process can take part in neighbour notes
+
+A bot or runner on the computer that is not an agent session can post a note under a name (POST /v1/neighbours/tell with from_name) to a session, a name or repo:<repository>, never to all, and poll the notes sessions address to that name (POST /v1/neighbours/inbox with name). Receivers see it labelled a local process, not a session, carrying no user authority; loopback only (#1402).
+
 ### 2026-12-12 — 0.230.0: a link to check for a free reset; script runs that finished before an update leave
 
 Anthropic sometimes offers a free usage reset, redeemed only on claude.ai → Settings → Usage, and Caprock cannot know whether one is on offer. When a Claude limit has under 5% left, Plan limits shows one muted line, *Check for a free reset*, opening that page; nothing is sent (owner chose the shortest wording and the 5% threshold; #1398). `codex exec` runs that finished before an update no longer stay live for a day: the first importer pass after a start re-reads the skipped files of live exec runs and ends the finished ones (#1399).

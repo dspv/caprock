@@ -19,6 +19,7 @@ type stubNeighbours struct {
 	posts []string
 	gets  []string // the query of each GET /v1/neighbours
 	on    bool
+	procs bool // neighbours lists a local process
 }
 
 func (s *stubNeighbours) handler(t *testing.T) http.Handler {
@@ -45,6 +46,10 @@ func (s *stubNeighbours) handler(t *testing.T) http.Handler {
 		if r.URL.Query().Get("scope") == "computer" {
 			elsewhere = `,"elsewhere":[{"session_id":"far-1","name":"Pricing copy","agent":"claude","subscription_label":"own sign-in","files":[],"receives":"hooks","repository":"site","checkout":"/r/site"}]`
 		}
+		if s.procs {
+			elsewhere += `,"processes":[{"name":"deploy-bot","id":"process:deploy-bot","last_posted":1764763200000,
+				"notes":[{"id":6,"ts":1764763200000,"from":"process:deploy-bot","from_name":"deploy-bot","from_process":true,"to":"me","to_name":"Checkout","text":"staging is green"}]}]`
+		}
 		_, _ = io.WriteString(w, `{"on":true,"session_id":"me","checkout":"/r/shop","neighbours":[{"session_id":"nb-1","name":"Fix login","agent":"claude","subscription_label":"Zen","files":["a.go"],"receives":"hooks"}],
 			"notes":[{"id":1,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","to":"me","to_name":"Checkout","text":"I own a.go"},
 			{"id":2,"ts":1764763100000,"from":"far-1","from_name":"Pricing copy","to":"me","to_name":"Checkout","text":"prices are final","from_repository":"site","to_repository":"shop"}]`+elsewhere+`}`)
@@ -64,7 +69,8 @@ func (s *stubNeighbours) handler(t *testing.T) http.Handler {
 	})
 	m.HandleFunc("POST /v1/neighbours/inbox", func(w http.ResponseWriter, r *http.Request) {
 		post(w, r, `{"messages":[{"id":4,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","text":"done with a.go"},
-			{"id":5,"ts":1764763300000,"from":"far-1","from_name":"Pricing copy","text":"see site/pricing.md","from_repository":"site","to_repository":"shop"}]}`)
+			{"id":5,"ts":1764763300000,"from":"far-1","from_name":"Pricing copy","text":"see site/pricing.md","from_repository":"site","to_repository":"shop"},
+			{"id":7,"ts":1764763400000,"from":"process:deploy-bot","from_name":"deploy-bot","from_process":true,"text":"deploy done"}]}`)
 	})
 	return m
 }
@@ -133,7 +139,7 @@ func TestNeighbourToolsSpeakForTheirOwnSession(t *testing.T) {
 		t.Fatalf("tell_session = %v %s", out, errText)
 	}
 	out, errText = callTool(t, ts, "inbox", map[string]any{})
-	if errText != "" || len(out["messages"].([]any)) != 2 {
+	if errText != "" || len(out["messages"].([]any)) != 3 {
 		t.Fatalf("inbox = %v %s", out, errText)
 	}
 	var tell map[string]string
@@ -175,6 +181,27 @@ func TestNeighbourToolsAcrossRepositories(t *testing.T) {
 	}
 	if _, errText := callTool(t, ts, "neighbours", map[string]any{"scope": "galaxy"}); !strings.Contains(errText, "scope is") {
 		t.Errorf("an unknown scope: %q", errText)
+	}
+}
+
+// ADR-123, amended 2026-12-13: a local process that is no session is
+// listed under its own heading, and wherever a tool names it as a sender it
+// says it is a local process, not a session.
+func TestNeighbourToolsNameALocalProcess(t *testing.T) {
+	ts := neighbourTools(t, &stubNeighbours{on: true, procs: true}, 4242)
+	got := rawTool(t, ts, "neighbours", map[string]any{})
+	if !strings.Contains(got, `"processes":[{"name":"deploy-bot","what":"a local process, not a session","last_posted":`) ||
+		!strings.Contains(got, `"from":"deploy-bot (a local process, not a session)","from_session":"process:deploy-bot"`) {
+		t.Errorf("neighbours answers %s", got)
+	}
+	if got := rawTool(t, ts, "neighbours", map[string]any{"scope": "computer"}); !strings.Contains(got, `"processes":[`) {
+		t.Errorf("computer scope answers %s", got)
+	}
+	if got := rawTool(t, ts, "inbox", map[string]any{}); !strings.Contains(got, `{"from":"deploy-bot (a local process, not a session)","from_session":"process:deploy-bot",`) {
+		t.Errorf("inbox answers %s", got)
+	}
+	if got := rawTool(t, neighbourTools(t, &stubNeighbours{on: true}, 4242), "neighbours", map[string]any{}); strings.Contains(got, `"processes"`) {
+		t.Errorf("no process, yet a heading: %s", got)
 	}
 }
 

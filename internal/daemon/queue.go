@@ -25,7 +25,10 @@ import (
 // Stop-loop. Nothing else delivers: not a quiet minute (a long build is
 // quiet), not a StopFailure (a rate limit would eat the queue one message
 // at a time). The user's Send now types one in regardless, except into a
-// prompt.
+// prompt. A message still waiting once the hooks say the session sits at
+// its prompt is stranded — its Stop's one try found the turn running — and
+// goes in with the next message sent or at the next sweep (amended
+// 2026-12-13).
 //
 // What a session never got is kept (ADR-053, amendment of 2026-10-27). A
 // /clear, or a compaction that names a new session in the same process,
@@ -65,6 +68,13 @@ const (
 	undeliveredKeep = 7 * 24 * time.Hour
 	// undeliveredSweep is how often the kept ones are pruned.
 	undeliveredSweep = time.Hour
+	// queueSweepEvery is how often the queues of sessions at their prompt
+	// are looked at again (sweep): a message left waiting there goes in
+	// within this, without a Stop.
+	queueSweepEvery = 30 * time.Second
+	// queueStrandedLog is logged when a message left waiting for a session
+	// at its prompt goes in.
+	queueStrandedLog = "queue: typed a stranded queued message in at the prompt"
 	// typedAfterStop is how long a message Caprock typed may still wait for
 	// its prompt event once a turn that began before it ended: Claude Code
 	// submits what it held the moment the turn ends, and writes one it took
@@ -424,7 +434,20 @@ func (q *msgQueue) WakeIdle(ctx context.Context, id, text, via string) (bool, er
 
 // sendLocked types text in when nothing waits in v, or queues it. Caller
 // holds the session's lock and read v under it.
+//
+// Messages still queued for a session that sits at its prompt are stranded:
+// the Stop that should have typed the oldest in came and went (its one try
+// found the turn still running, or no daemon was listening), and no other
+// will come while the session waits for input. The oldest goes in now and
+// text queues behind it, keeping their order (owner, 2026-12-13: messages
+// from the phone "hang there and in the end are never sent").
 func (q *msgQueue) sendLocked(ctx context.Context, id, text, via string, v api.QueueView) (api.SendResult, error) {
+	if v.Waiting == "" && len(v.Messages) > 0 && q.typeOldestLocked(ctx, id, v.Messages, queueStrandedLog) {
+		// Its turn runs now: text waits for that turn's end.
+		v.Waiting = api.WaitingTurn
+		v.Messages = append([]store.QueuedMessage(nil), v.Messages[1:]...)
+		v.Typed, v.Unrecorded = q.typedLists(ctx, id)
+	}
 	if v.Waiting == "" && len(v.Messages) == 0 {
 		typed, err := q.typeTracked(id, text, via)
 		if err != nil {
@@ -691,6 +714,11 @@ func (q *msgQueue) deliverSoon(id string) { q.deliver(id, q.settle, false) }
 // is its SessionStart (not one after a compaction): a session that only
 // just started, and whose turn no hook has opened since.
 func (q *msgQueue) deliver(id string, pause time.Duration, fresh bool) {
+	q.deliverAs(id, pause, fresh, "queue: typed a queued message in at the end of a turn")
+}
+
+// deliverAs is deliver, logging msg when a message goes in.
+func (q *msgQueue) deliverAs(id string, pause time.Duration, fresh bool, msg string) {
 	time.Sleep(pause)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -711,19 +739,48 @@ func (q *msgQueue) deliver(id string, pause time.Duration, fresh bool) {
 	if err != nil || w != "" {
 		return
 	}
+	q.typeOldestLocked(ctx, id, msgs, msg)
+	_, _ = q.changed(ctx, a)
+}
+
+// typeOldestLocked takes the oldest of msgs off the queue and types it in,
+// logging msg; false when it could not. Caller holds the session's lock and
+// has checked that the session sits at its prompt.
+func (q *msgQueue) typeOldestLocked(ctx context.Context, id string, msgs []store.QueuedMessage, msg string) bool {
 	m := msgs[0]
 	if err := store.DeleteQueued(ctx, q.d.store.DB(), id, m.ID); err != nil {
 		q.d.log.Warn("queue: could not take a message off", "component", "queue", "session_id", id, "err", err)
-		return
+		return false
 	}
 	if err := q.typeLocked(id, m.Text, m.Via); err != nil {
 		q.d.log.Warn("queue: could not type a queued message", "component", "queue", "session_id", id, "err", err)
-	} else {
-		q.markInflight(id, m.Text)
-		q.typedQueued(m)
-		q.d.log.Info("queue: typed a queued message in at the end of a turn", "component", "queue", "session_id", id, "left", len(msgs)-1)
+		return false
 	}
-	_, _ = q.changed(ctx, a)
+	q.markInflight(id, m.Text)
+	q.typedQueued(m)
+	q.d.log.Info(msg, "component", "queue", "session_id", id, "left", len(msgs)-1)
+	return true
+}
+
+// sweep types in the oldest message of every session Caprock runs that has
+// messages waiting while it sits at its prompt (deliver): a backstop for a
+// turn's end whose one delivery did not happen, so a queue never waits on a
+// Stop that already came.
+func (q *msgQueue) sweep(ctx context.Context) {
+	ids, err := store.QueuedSessions(ctx, q.d.store.DB())
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
+		// One no hook has come from yet is still starting: its SessionStart,
+		// or unhooked, types its messages in.
+		if a, ok := q.owned(id); ok && (a.Kind == "" || a.Kind == agents.AgentClaude) && q.hookedYet(ctx, id) {
+			q.deliverAs(id, 0, false, queueStrandedLog)
+		}
+	}
 }
 
 // justStarted says whether the newest hook a session sent is a SessionStart
@@ -932,17 +989,22 @@ func (q *msgQueue) prune(ctx context.Context) {
 	}
 }
 
-// pruneLoop prunes now and then every undeliveredSweep, until ctx ends.
+// pruneLoop prunes now and then every undeliveredSweep, and sweeps every
+// queueSweepEvery, until ctx ends.
 func (q *msgQueue) pruneLoop(ctx context.Context) {
 	q.prune(ctx)
 	t := time.NewTicker(undeliveredSweep)
 	defer t.Stop()
+	s := time.NewTicker(queueSweepEvery)
+	defer s.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			q.prune(ctx)
+		case <-s.C:
+			q.sweep(ctx)
 		}
 	}
 }

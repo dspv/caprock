@@ -1,0 +1,3 @@
+-- callers: store.NeighbourProcessName
+SELECT name FROM neighbour_processes WHERE name_key = ?
+    SEARCH neighbour_processes USING INDEX sqlite_autoindex_neighbour_processes_1 (name_key=?)

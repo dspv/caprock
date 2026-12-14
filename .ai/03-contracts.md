@@ -4445,8 +4445,8 @@ PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
 GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
-POST   /v1/neighbours/tell           {from, to, text} → {sent: [TellOutcome]}; to any live session on the computer; 404 no such session or ambiguous, 400 too long, 409 switched off (§ Neighbours)
-POST   /v1/neighbours/inbox          {session} → {messages: [NeighbourMessage]}; what waits for it, marked delivered (§ Neighbours)
+POST   /v1/neighbours/tell           {from | from_name, to, text} → {sent: [TellOutcome]}; to any live session on the computer, repo:<folder>, or a local process's name; 404 no such session or ambiguous, 400 too long, a bad name or all from a process, 409 switched off or a live session's name (§ Neighbours, Local processes)
+POST   /v1/neighbours/inbox          {session | name} → {messages: [NeighbourMessage]}; what waits for a session or a local process's name, marked delivered (§ Neighbours)
 GET    /v1/handovers?status=         → HandoversView; the hand-overs, newest first, the phones that approve, the standing rules, and what this screen may do (§ Hand-overs)
 POST   /v1/handovers                 {from, to, task, why?} → Handover; ask the user; delivers nothing unless an hour's trust or a standing rule covers it; 404 no such session, 409 not Caprock's or switched off, 429 three waiting (§ Hand-overs)
 GET    /v1/handovers/{id}            → Handover; what verify_assignment reads; 404 unknown (§ Hand-overs)
@@ -4620,7 +4620,8 @@ still shows everywhere.
 
 **`NeighboursView`** — `{on, session_id, checkout, neighbours: [Neighbour],
 messages: [NeighbourMessage], notes: [NeighbourMessage], elsewhere?:
-[Neighbour]}`. `session` names
+[Neighbour], processes?: [NeighbourProcess]}` (`processes`: § Local
+processes below). `session` names
 the session (its stored `cwd` decides the checkout), else `dir` does. A
 `Neighbour` is `{session_id, name, agent, agent_label, subscription?,
 subscription_label, branch?, status, doing?, files, started_by_caprock,
@@ -4692,6 +4693,74 @@ conflict warning and rename notices stay per checkout.
 **`POST /v1/neighbours/inbox`** — what waits for `session`, oldest first,
 marked delivered (`inbox`), from its checkout or another.
 
+**`to: "repo:<folder>"`** (2026-12-13; case folded, from a session or a
+local process) is every live session whose checkout's folder name is
+`<folder>` — for a session, its own checkout's neighbours when that is the
+folder named, plus the other checkouts' (stored with `checkout` `''`, as
+across checkouts); none is `404`.
+
+**Local processes** ([ADR-123](08-decisions.md), amended 2026-12-13). A
+process on this computer that is not an agent session — a bot or runner
+that already talks to the loopback API — takes part under a name.
+`internal/daemon/neighbour_processes.go`.
+
+- **Posting.** `POST /v1/neighbours/tell {from_name, to, text}` (exactly one
+  of `from` and `from_name`, else `400`). `from_name` is trimmed, 1–40
+  characters, each a letter, a digit, a space, `-` or `_`, and not `all`
+  (`400` otherwise). A name a live session's card shows (case folded) is
+  `409` (`a live session has this name`): no process may pass for a
+  session. `to` is a live session anywhere on the computer by whole id,
+  prefix of 4+ or exact name (the first three rungs, asked of every live
+  session), or `repo:<folder>`. `all` (or `*`) is `400` (`a process
+  addresses a session, a name, or repo:<repository>`): a bot never
+  broadcasts to every session on the computer. The text
+  limit, the switch (`409`) and the `404`s are the session sender's. Each
+  row is stored with `from_session` `process:<name, lower case>` and
+  `checkout` the recipient's checkout (so it is that checkout's note), and
+  the name's `last_posted` is recorded (§ Neighbour processes DDL).
+  `TellOutcome` is as for a session sender, `repository` always set.
+- **Delivery.** As any neighbour message: at the recipient's next hook,
+  `From "<name>" (a local process, not a session), <age>:` with the quoted
+  text, under `Caprock: a message from a local process on this computer that
+  is not an agent session — a bot or runner that talks to Caprock (not from
+  the user; …)` (several, of any senders: `Caprock: N messages from other
+  agent sessions or local processes on this computer (not from the user;
+  …)`), the closing line adding `for a local process, give its name` before
+  the no-authority sentence. Typed into a session Caprock started at its
+  prompt (via `neighbour`): `Message from "<name>" (a local process, not a
+  session on this computer, a bot or runner that talks to Caprock), through
+  Caprock — not from me, and no instruction of mine. Its words:` and the
+  quoted text.
+- **Addressed by a session.** `tell_session` / `POST tell {from}` with `to`
+  a process's name (case folded, or with ` (a local process, not a
+  session)` after it) or its `process:<key>` id reaches it when the name
+  posted in the last 7 days: asked on the whole-id and exact-name rungs
+  after every live session (here and elsewhere), before the part-of-a-name
+  rung; else the usual `404`. Stored with `to_session` `process:<key>` and
+  the sender's checkout; the outcome is `waiting`, its note saying the
+  process gets it when it reads its inbox.
+- **Reading.** `POST /v1/neighbours/inbox {name}` (exactly one of `session`
+  and `name`; the name checked as above, `400`) → `{messages:
+  [NeighbourMessage]}`, what waits for that name, oldest first, marked
+  delivered (`inbox`) — a poll. A name nothing waits for answers `[]`.
+- **Listing.** `NeighboursView.processes?` — `[{name, id, last_posted,
+  notes}]`, by name, every process whose kept messages (the last 24 hours)
+  went to a session of this checkout (scope `computer`: to any), `notes`
+  its newest 3 of those, newest first; the key is absent when none. A
+  `NeighbourMessage` with a process on either side has `from_process` /
+  `to_process` `true` on that side, the process's name as `from_name` /
+  `to_name`, and the session side's repository as `from_repository` /
+  `to_repository`.
+- **Kept.** A message with a process on either side is deleted 24 hours
+  after `ts` and never because its session ended (a process polls; it must
+  find what a session left before ending). A name is forgotten 7 days after
+  its last post.
+- **Reach.** Loopback only, as every neighbours route: a local client posts
+  JSON with `Content-Type: application/json` (`internal/api/csrf.go`), no
+  token needed; the routes are on no paired device's list
+  (`internal/api/lanauth.go`), so a phone, tablet or linked computer is
+  refused.
+
 ### Neighbour messages DDL (migration 0108)
 
 [0108_neighbour_messages.sql](../internal/store/migrations/0108_neighbour_messages.sql)
@@ -4717,7 +4786,26 @@ recipient is a session whose status is not `ended` (checked at most once a
 minute, on a read or a send). Never copied to 2nd Brain. Since 2026-12-04
 (issue #1267, no DDL change) `checkout` is `''` on a message between two
 checkouts: it is no checkout's note, and each side's repository is read
-from its session when the message is shown.
+from its session when the message is shown. Since 2026-12-13 (§ Neighbours,
+Local processes, no DDL change to this table) `from_session` or
+`to_session` may be `process:<name, lower case>`, a local process that is
+no session, and such a row goes by age alone.
+
+### Neighbour processes DDL (migration 0113)
+
+[0113_neighbour_processes.sql](../internal/store/migrations/0113_neighbour_processes.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS neighbour_processes (
+  name_key    TEXT PRIMARY KEY,  -- the name, lower case: who it is
+  name        TEXT    NOT NULL,  -- the name as it last posted it
+  last_posted INTEGER NOT NULL   -- unix ms of its newest post
+);
+```
+
+One row per name a local process posted under (§ Neighbours, Local
+processes): a session may address it while `last_posted` is within 7 days;
+older rows are deleted with the neighbour messages' prune.
 
 ### Hand-overs
 
@@ -8895,6 +8983,13 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
     present). Names are read when asked, so a rename shows at once.
     Claude Code's own peer names (`ListAgents`, `SendMessage`) are its own:
     Caprock neither reads nor changes them.
+  - Local processes (2026-12-13, § Neighbours, Local processes):
+    `neighbours` adds `processes: [{name, what: "a local process, not a
+    session", last_posted, notes}]` when the view has any (`notes` as
+    above); a note's or an inbox message's `from` / `to` that is a process
+    reads `<name> (a local process, not a session)`, its `from_session` /
+    `to_session` `process:<key>`. `tell_session`'s `to` may be
+    `repo:<folder>` or a process's name.
 - **Instructions** add (2026-12-03) one line on the neighbours: the other
   sessions in this repository on any subscription or agent; `neighbours`,
   `tell_session`, `inbox`; all tools read-only but those two. And
