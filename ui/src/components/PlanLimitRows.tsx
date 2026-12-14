@@ -41,14 +41,16 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AFTER_TURN } from '@/lib/accountSwitch'
+import { isTauri } from '@/lib/appmode'
 import { extProps } from '@/lib/externalLinks'
 import { openExternal } from '@/lib/nudges'
 import { askLanding } from '@/lib/screenPlace'
 import {
-  FREE_RESET_URL, SEGMENT_GAP, WINDOW_NAME, evenSegment, freeReset, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
-  type LeftTone, type PlanRow, type RowWindow,
+  FREE_RESET_URL, SEGMENT_GAP, WINDOW_NAME, batterySegments, deviceScale, freeReset, fullSince, fullTitle, leftCaption, leftWords, noReading, pace, paceLine, resetText, rowTitle, sameSegments, segmentFills, usedUp, usedWords, windowTone, windowWords, paceTitle,
+  type LeftTone, type PlanRow, type RowWindow, type SegmentBox,
 } from '@/lib/planRows'
 import { subColorOf, type SubColor, type SubColors } from '@/lib/subcolor'
+import { useUiScale } from '@/lib/uiscale'
 import { Chevron } from './NowParts'
 import { SubDot } from './SubColor'
 
@@ -84,37 +86,74 @@ function Full({ w, now, hideAt }: { w: RowWindow; now: number; hideAt: string })
 
 /**
  * Ten segments of what is left, the last one filled to its share (lib/planRows
- * segmentFills). Each segment is a whole number of pixels, measured from the
- * bar's width (lib/planRows evenSegment): ten equal fractions rounded by the
- * browser came out 29 and 30 px wide side by side, which read as uneven
- * (owner, 2026-12-11). The few pixels left over sit after the last segment.
- * Each track is `minmax(0, <px>)`, so the bar never holds its panel wide: a
- * narrower panel shrinks it at once, and the next measure evens it again.
+ * segmentFills), laid out in device pixels (lib/planRows batterySegments):
+ * every edge on a whole device pixel, every gap the same number of them, the
+ * few left over after the last segment. Ten equal fractions came out 29 and
+ * 30 px wide side by side (owner, 2026-12-11), and whole CSS pixels still gave
+ * gaps of 6 and 7 device pixels in the desktop app, where its 110% makes a CSS
+ * pixel 2.2 of them (owner, 2026-12-15, issue #1411). It is measured from the
+ * bar's place on screen and the device pixel ratio (with the app's interface
+ * size where WebKit leaves it out, lib/planRows deviceScale), again when the
+ * bar is resized, the window, ratio or size changes, and after every render
+ * (a bar moved without resizing starts between two device pixels). The
+ * segments are placed
+ * absolutely, so the bar never holds its panel wide; until it is measured they
+ * stand at equal fractions.
  */
 function Battery({ w, nowSec }: { w: RowWindow; nowSec: number }) {
   const fills = segmentFills(w.left ?? 0)
+  const n = fills.length
   const tone = windowTone(w, nowSec)
   const ref = useRef<HTMLSpanElement>(null)
-  const [seg, setSeg] = useState(0)
+  const [boxes, setBoxes] = useState<readonly SegmentBox[]>([])
+  // The app's own zoom, which a WebKit webview may leave out of its ratio.
+  const uiScale = useUiScale()
+  const zoom = isTauri() && !/\b(Chrome|Edg)\//.test(navigator.userAgent) ? uiScale : 1
+  const measure = useRef<() => void>(() => {})
+  measure.current = () => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const next = batterySegments(r.left, r.width, deviceScale(window.devicePixelRatio, zoom), n)
+    setBoxes((prev) => (sameSegments(prev, next) ? prev : next))
+  }
+  useLayoutEffect(() => measure.current())
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const measure = () => setSeg(evenSegment(el.clientWidth, fills.length))
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [fills.length])
+    const again = () => measure.current()
+    // A zoom or a move to another screen changes the ratio; the query names
+    // the ratio now, so it is asked anew each time it stops matching.
+    let mq: MediaQueryList | undefined
+    const onRatio = () => {
+      mq?.removeEventListener('change', onRatio)
+      mq = typeof window.matchMedia === 'function' ? window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`) : undefined
+      mq?.addEventListener?.('change', onRatio)
+      again()
+    }
+    onRatio()
+    window.addEventListener('resize', again)
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(again)
+    ro?.observe(el)
+    return () => {
+      mq?.removeEventListener?.('change', onRatio)
+      window.removeEventListener('resize', again)
+      ro?.disconnect()
+    }
+  }, [])
+  const place = (i: number) => {
+    const b = boxes.length === n ? boxes[i] : undefined
+    return b
+      ? { left: `${b.left}px`, width: `${b.width}px` }
+      : { left: `calc((100% + ${SEGMENT_GAP}px) * ${i} / ${n})`, width: `calc((100% - ${SEGMENT_GAP * (n - 1)}px) / ${n})` }
+  }
   return (
-    <span ref={ref} aria-hidden data-plan-battery={w.left ?? 0} data-tone={tone} title={usedWords(w)}
-      className="relative grid h-[12px] grid-cols-10"
-      style={{ columnGap: SEGMENT_GAP, ...(seg > 0 ? { gridTemplateColumns: `repeat(${fills.length}, minmax(0, ${seg}px))` } : {}) }}>
+    <span ref={ref} aria-hidden data-plan-battery={w.left ?? 0} data-tone={tone} title={usedWords(w)} className="relative block h-[12px]">
       {fills.map((f, i) => (
         f === 1
-          ? <span key={i} data-lit="" className={`rounded-[2px] ${SEG[tone]}`} />
+          ? <span key={i} data-lit="" className={`absolute inset-y-0 rounded-[2px] ${SEG[tone]}`} style={place(i)} />
           : (
-            <span key={i} data-part={f > 0 ? f : undefined} className="cockpit-track overflow-hidden rounded-[2px]">
+            <span key={i} data-part={f > 0 ? f : undefined} className="cockpit-track absolute inset-y-0 overflow-hidden rounded-[2px]" style={place(i)}>
               {f > 0 && <span className={`block h-full ${SEG[tone]}`} style={{ width: `${f * 100}%` }} />}
             </span>
           )

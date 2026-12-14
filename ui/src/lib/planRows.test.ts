@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
-import { WINDOW_SECONDS, evenSegment, fullSince, fullTitle, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, type RowWindow } from './planRows'
+import { SEGMENT_GAP, WINDOW_SECONDS, batterySegments, deviceScale,fullSince, fullTitle, leftCaption, leftTone, leftWords, noReading, pace, paceLine, paceTitle, planRows, rowName, rowTitle, segmentFills, tighter, timeLeftPct, usedUp, usedWords, windowTone, withoutFiveHour, sameSegments, type RowWindow } from './planRows'
 
 const NOW = 1_800_000_000 // unix seconds
 
@@ -324,14 +324,68 @@ describe('a plan with no five-hour limit', () => {
   })
 })
 
-describe('evenSegment', () => {
-  it('gives every segment the same whole number of pixels, the remainder left over', () => {
-    expect(evenSegment(318, 10)).toBe(29)
-    expect(evenSegment(327, 10)).toBe(30)
-    expect(evenSegment(318, 10) * 10 + 3 * 9).toBeLessThanOrEqual(318)
+describe('batterySegments', () => {
+  /** The device-pixel edges of a layout: [left, right] of each segment. */
+  const edges = (x: number, dpr: number, boxes: ReturnType<typeof batterySegments>) =>
+    boxes.map((b) => [(x + b.left) * dpr, (x + b.left + b.width) * dpr] as const)
+  const whole = (v: number) => Math.abs(v - Math.round(v)) < 1e-6
+
+  // 1x, 1.5x, 2x; the desktop app's 90% and 110% on a 2x screen (1.8, 2.2) and
+  // on a 1x one (0.9, 1.1); a bar starting on and between device pixels; the
+  // 280px inspector, the 324px block, a fractional width.
+  const ratios = [1, 1.5, 2, 1.8, 2.2, 0.9, 1.1, 1.25, 2.75]
+  const offsets = [0, 0.3, 0.5, 12.45, 100.7, 1033.3333]
+  const widths = [140, 250.4, 280, 318, 324, 327.33, 401.9]
+  for (const dpr of ratios) {
+    it(`draws every gap the same whole number of device pixels at ${dpr}x`, () => {
+      for (const x of offsets) {
+        for (const w of widths) {
+          const boxes = batterySegments(x, w, dpr, 10)
+          expect(boxes).toHaveLength(10)
+          const e = edges(x, dpr, boxes)
+          // Every edge on a device pixel.
+          for (const [l, r] of e) {
+            expect(whole(l) && whole(r), `x=${x} w=${w}: ${l}..${r}`).toBe(true)
+          }
+          // Every gap one number of device pixels, the CSS gap rounded.
+          const gaps = e.slice(1).map(([l], i) => Math.round(l - e[i]![1]))
+          expect(new Set(gaps).size, `x=${x} w=${w}: gaps ${gaps}`).toBe(1)
+          expect(gaps[0]).toBe(Math.max(1, Math.round(SEGMENT_GAP * dpr)))
+          // Every segment one width.
+          expect(new Set(e.map(([l, r]) => Math.round(r - l))).size).toBe(1)
+          // Inside the bar, the spare (fewer device pixels than segments) after the last.
+          expect(e[0]![0]).toBeGreaterThanOrEqual(x * dpr - 0.01)
+          expect(e[0]![0] - x * dpr).toBeLessThan(1)
+          const spare = (x + w) * dpr - e[9]![1]
+          expect(spare).toBeGreaterThanOrEqual(-0.01)
+          expect(spare).toBeLessThan(11)
+        }
+      }
+    })
+  }
+  it('is empty while the bar is not measured, or too narrow for a pixel a segment', () => {
+    expect(batterySegments(0, 0, 2, 10)).toEqual([])
+    expect(batterySegments(0, Number.NaN, 2, 10)).toEqual([])
+    expect(batterySegments(Number.NaN, 300, 2, 10)).toEqual([])
+    expect(batterySegments(0, 30, 1, 10)).toEqual([])
+    expect(batterySegments(0, 300, 1, 0)).toEqual([])
   })
-  it('is 0 while the width is unknown', () => {
-    expect(evenSegment(0, 10)).toBe(0)
-    expect(evenSegment(Number.NaN, 10)).toBe(0)
+  it('treats a missing ratio as 1x', () => {
+    expect(batterySegments(0, 318, 0, 10)).toEqual(batterySegments(0, 318, 1, 10))
+    expect(batterySegments(0, 318, 1, 10)[0]).toEqual({ left: 0, width: 29 })
+  })
+  it('counts the app\'s zoom once: in a whole ratio WebKit left it out of, never in one that has it', () => {
+    expect(deviceScale(2, 1.1)).toBeCloseTo(2.2, 9)
+    expect(deviceScale(1, 1.25)).toBe(1.25)
+    expect(deviceScale(2.200000047683716, 1.1)).toBe(2.200000047683716)
+    expect(deviceScale(1.5, 1.1)).toBe(1.5)
+    expect(deviceScale(2)).toBe(2)
+    expect(deviceScale(Number.NaN, 1.1)).toBeCloseTo(1.1, 9)
+    expect(deviceScale(2, 0)).toBe(2)
+  })
+  it('tells a changed layout from a re-measure that changed nothing', () => {
+    expect(sameSegments(batterySegments(4, 318, 2.2, 10), batterySegments(4, 318, 2.2, 10))).toBe(true)
+    expect(sameSegments(batterySegments(4, 318, 2.2, 10), batterySegments(4.2, 318, 2.2, 10))).toBe(false)
+    expect(sameSegments([], batterySegments(4, 318, 2.2, 10))).toBe(false)
   })
 })

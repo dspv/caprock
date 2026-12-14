@@ -105,12 +105,19 @@ test('no Weekly limit on the left; on the right a row per subscription used this
     await page.evaluate((v) => document.documentElement.style.setProperty('--app-inspector-w', v), w)
     await expect.poll(fits).toBe(true)
     expect(await sideways()).toBeLessThanOrEqual(0)
-    // The ten segments are one width, a whole number of pixels (owner,
-    // 2026-12-11: rounded fractions a pixel apart read as uneven).
-    const widths = () => plan.evaluate((sec) => [...sec.querySelectorAll<HTMLElement>('[data-plan-own] [data-plan-battery] > span')].map((s) => s.getBoundingClientRect().width))
-    await expect.poll(async () => new Set(await widths()).size).toBe(1)
-    const [seg] = await widths()
-    expect(Number.isInteger(seg)).toBe(true)
+    // The ten segments are one width and every gap one number of device
+    // pixels, each edge on a device pixel (owner, 2026-12-11 and 2026-12-15:
+    // gaps a pixel apart read as uneven).
+    const edges = () => plan.evaluate((sec) => [...sec.querySelectorAll<HTMLElement>('[data-plan-own] [data-plan-battery] > span')]
+      .map((s) => { const r = s.getBoundingClientRect(); return [r.left * devicePixelRatio, r.right * devicePixelRatio] }))
+    const even = async () => {
+      const e = await edges()
+      const onPixel = e.flat().every((v) => Math.abs(v - Math.round(v)) < 0.02)
+      const gaps = new Set(e.slice(1).map(([l], i) => Math.round(l! - e[i]![1]!)))
+      const segs = new Set(e.map(([l, r]) => Math.round(r! - l!)))
+      return e.length === 10 && onPixel && gaps.size === 1 && segs.size === 1
+    }
+    await expect.poll(even).toBe(true)
   }
 
   // Nothing grows on hover or focus: the resets and sessions are in the tooltip.
