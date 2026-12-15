@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-15 — 0.232.4: the app keeps looking for its update
+
+The owner, translated, on Windows: v0.232.3 is being prepared, and nothing more. latest.json now follows a release by up to half an hour (the macOS build runs after publishing: 20m41s for v0.232.3), and the re-check ran only with the version panel open and stopped at 16 minutes. It now runs from the status strip, every 2 minutes then every 10, for up to a day.
+
 ### 2026-12-15 — 0.232.3: Codex subagents in the cockpit, the Spend period kept
 
 Three owner reports, translated. A Codex session's subagents never showed in the right panel: the read was gated to Claude, and a finished Codex subagent had no stop recorded; both fixed. The Spend section's period went back to start on every update; it is now kept per session. The status strip's agent cpu/ram was the one item that opened on hover; it now opens on a click like the others (#1419, #1420, #1421).
