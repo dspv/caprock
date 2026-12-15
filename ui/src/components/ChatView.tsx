@@ -892,6 +892,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
+              sessionId={sessionId}
               turn={turn}
               agent={agentDisplayName(agent)}
               waiting={!!permission}
@@ -1143,7 +1144,8 @@ function ToolLine({ m, plain = false }: { m: ChatMessage; plain?: boolean }) {
  * call is running: a build or a test suite can run for half an hour with
  * nothing logged, and *Running make e2e 23:10* is the honest line for it.
  */
-function ChatWorking({ turn, agent, waiting, onSendAgain, onOpenTerminal }: {
+function ChatWorking({ sessionId, turn, agent, waiting, onSendAgain, onOpenTerminal }: {
+  sessionId: string
   turn: TurnState | null
   agent: string
   waiting: boolean
@@ -1152,8 +1154,27 @@ function ChatWorking({ turn, agent, waiting, onSendAgain, onOpenTerminal }: {
 }) {
   const now = useNow(1000)
   const since = turn ? Date.parse(turn.since) : NaN
+  const [, redraw] = useState(0)
   if (!waiting && turn && !turn.step && turn.last > 0 && now - turn.last >= STALL_MS) {
-    return <ChatStalled turn={turn} agent={agent} now={now} onSendAgain={onSendAgain} onOpenTerminal={onOpenTerminal} />
+    const key = stallKey(sessionId, turn)
+    if (dismissedStalls.has(key)) {
+      return (
+        <div role="status" data-chat-working="stalled-dismissed" className="flex min-w-0 items-center gap-2 py-2 text-[13px] text-fg-faint">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-warn/60" />
+          <span className="min-w-0 truncate">No reply from {agent} since {clockOrDate(turn.last, now)}</span>
+        </div>
+      )
+    }
+    return (
+      <ChatStalled
+        turn={turn}
+        agent={agent}
+        now={now}
+        onSendAgain={onSendAgain}
+        onOpenTerminal={onOpenTerminal}
+        onDismiss={() => { dismissedStalls.add(key); redraw((n) => n + 1) }}
+      />
+    )
   }
   const clock = Number.isFinite(since) ? fmtElapsed(now - since) : ''
   const text = waiting ? 'Waiting for your permission' : turn?.step ? turn.step : `${agent} is thinking…`
@@ -1184,13 +1205,25 @@ function quietFor(ms: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`
 }
 
-/** An open turn with no sign of life: what happened and the two ways on. */
-function ChatStalled({ turn, agent, now, onSendAgain, onOpenTerminal }: {
+/**
+ * Stalled cards put away with Dismiss, by the quiet stretch they named: kept
+ * for the life of the page, so the card stays away when the chat is opened
+ * again, and comes back only when the agent stirs and then falls quiet anew.
+ */
+const dismissedStalls = new Set<string>()
+
+function stallKey(sessionId: string, turn: TurnState): string {
+  return `${sessionId}|${turn.since}|${turn.last}`
+}
+
+/** An open turn with no sign of life: what happened, the two ways on, and Dismiss. */
+function ChatStalled({ turn, agent, now, onSendAgain, onOpenTerminal, onDismiss }: {
   turn: TurnState
   agent: string
   now: number
   onSendAgain?: (text: string) => void
   onOpenTerminal: () => void
+  onDismiss: () => void
 }) {
   const [sent, setSent] = useState(false)
   return (
@@ -1209,6 +1242,7 @@ function ChatStalled({ turn, agent, now, onSendAgain, onOpenTerminal }: {
           </button>
         )}
         <button type="button" className="min-h-[32px] rounded-[7px] border border-border px-3 text-[13px] text-fg hover:bg-panel-2 max-sm:min-h-11" onClick={onOpenTerminal}>Open terminal</button>
+        <button type="button" className="ml-auto min-h-[32px] rounded-[7px] px-3 text-[13px] text-fg-muted hover:bg-panel-2 hover:text-fg max-sm:min-h-11" aria-label="Dismiss the no-reply notice" onClick={onDismiss}>Dismiss</button>
       </div>
     </div>
   )
