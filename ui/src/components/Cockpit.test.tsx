@@ -554,6 +554,30 @@ describe('the agent cockpit', () => {
     }
   })
 
+  // Owner, 2026-12-15: a Codex session's panel never showed its subagents —
+  // the read was Claude Code's alone (#466), from before Codex's spawn_agent
+  // threads were stored under their parent.
+  it('lists a Codex session’s own subagents, working and finished', async () => {
+    h.subagents = {
+      working: [{ agent_id: '01a0bff5-w', agent_type: 'Noether', description: 'fix_tests', tool_calls: 1, started_at: now - 60_000, last_at: now - 1_000, tool: 'exec', detail: 'rg TODO', tool_at: now - 2_000, running: true, asking: false, model_display: 'GPT-5-Codex' }],
+      finished: 1,
+      recent: [{ agent_id: '01a0bff5-d', agent_type: 'Euclid', description: 'audit', tool_calls: 1, started_at: now - 300_000, stopped_at: now - 240_000 }],
+    }
+    try {
+      show(agent({ agent: 'codex', model: 'gpt-5-codex', model_display: 'GPT-5-Codex', live_subagents: 1 }))
+      const section = await nowTree()
+      expect(section.querySelector('[data-agents-head]')).toHaveTextContent('Subagents · 1')
+      fireEvent.click(within(section).getByRole('button', { name: /1 done/ }))
+      const [w, d] = entries(section)
+      expect(within(w!).getByLabelText('Noether')).toHaveTextContent('N')
+      expect(w!.querySelector('[data-doing]')).toHaveTextContent('fix_tests')
+      expect(d).toHaveAttribute('data-done', 'true')
+      expect(d).toHaveTextContent('audit')
+    } finally {
+      h.subagents = { working: [], finished: 0 }
+    }
+  })
+
   // Claude Code's own list says "general-purpose  Rerunning AppShell and
   // DiffFiles tests"; the row leads with that kind of phrase, not the raw
   // command (owner, 2026-10-13, translated). "The text doesn't show enough"

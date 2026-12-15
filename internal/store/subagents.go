@@ -261,8 +261,37 @@ func describeSubagents(ctx context.Context, q Querier, sessionID string, working
 			return err
 		}
 	}
+	unnamed := false
 	for i := range working {
 		working[i].Description = desc[working[i].AgentID]
+		unnamed = unnamed || working[i].Description == ""
+	}
+	if !unnamed {
+		return nil
+	}
+	var agent sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT agent FROM sessions WHERE session_id = ?`, sessionID).Scan(&agent); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if agent.String != "codex" {
+		return nil
+	}
+	// A Codex subagent has no Agent call naming it: its own events carry its
+	// task (codex.Session.SubagentTask). Its newest event is read, one row
+	// each through idx_events_agent.
+	for i := range working {
+		if working[i].Description != "" {
+			continue
+		}
+		var d sql.NullString
+		err := q.QueryRowContext(ctx, `
+			SELECT json_extract(`+ZPayload+`, '$.agent_description') FROM events
+			 WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND agent_id = ?
+			 ORDER BY ts DESC, id DESC LIMIT 1`, sessionID, working[i].AgentID).Scan(&d)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		working[i].Description = d.String
 	}
 	return nil
 }

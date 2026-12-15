@@ -87,6 +87,9 @@ type parser struct {
 
 	failures     []Failure
 	failuresBase int64
+
+	stops     []SubagentStop
+	stopsBase int64
 }
 
 // openCall is a call still waiting for its output.
@@ -105,7 +108,7 @@ type resultItem struct {
 
 // marks are absolute positions in a parser's lists: how far an import got.
 type marks struct {
-	turns, tools, results, itemPrompts, eventPrompts, failures int64
+	turns, tools, results, itemPrompts, eventPrompts, failures, stops int64
 }
 
 func newParser(path string) *parser {
@@ -129,6 +132,7 @@ func (p *parser) totals() marks {
 		itemPrompts:  p.itemBase + int64(len(p.itemPrompts)),
 		eventPrompts: p.eventBase + int64(len(p.eventPrompts)),
 		failures:     p.failuresBase + int64(len(p.failures)),
+		stops:        p.stopsBase + int64(len(p.stops)),
 	}
 }
 
@@ -188,6 +192,9 @@ func (p *parser) feed(line []byte) {
 			return
 		}
 		s.Subagent = isSubagentSource(raw["source"])
+		if s.Subagent {
+			s.SubagentType, s.SubagentTask = subagentIdentity(raw)
+		}
 		p.seenMeta = true
 		s.ID = firstNonEmpty(m.SessionID, m.ID)
 		s.ThreadID = firstNonEmpty(m.ID, m.SessionID)
@@ -267,6 +274,15 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 		// one was interrupted, which is someone at the keyboard.
 		s.TurnDoneAt = time.Time{}
 		s.End = RunEnd{Outcome: RunFailed, At: at}
+		if s.Subagent {
+			// The subagent's request ended: its SubagentStop.
+			st := SubagentStop{At: at, Key: keyFor(lineNo, "stop"), Line: lineNo}
+			if k.Type == "task_complete" {
+				_ = json.Unmarshal(k.LastAgentMessage, &st.Message)
+				st.Message = strings.TrimSpace(st.Message)
+			}
+			p.stops = append(p.stops, st)
+		}
 		if k.Type == "task_complete" {
 			s.TurnDoneAt = at
 			// Done needs a final answer: the record's own, or prose the
@@ -544,6 +560,14 @@ func (p *parser) fill(s *Session, from marks) {
 			s.Failures = append(s.Failures, p.failures[i-p.failuresBase])
 		}
 	}
+	s.Stops = nil
+	if s.Subagent {
+		for i := max(from.stops, p.stopsBase); i < p.stopsBase+int64(len(p.stops)); i++ {
+			st := p.stops[i-p.stopsBase]
+			st.Key = subagentKey(s.ThreadID, st.Line, "stop")
+			s.Stops = append(s.Stops, st)
+		}
+	}
 }
 
 func appendFrom(dst, src []Prompt, base, from int64) []Prompt {
@@ -637,6 +661,10 @@ func (p *parser) trim(done marks) {
 	if n := done.failures - p.failuresBase; n > 0 {
 		p.failures = append(p.failures[:0:0], p.failures[n:]...)
 		p.failuresBase = done.failures
+	}
+	if n := done.stops - p.stopsBase; n > 0 {
+		p.stops = append(p.stops[:0:0], p.stops[n:]...)
+		p.stopsBase = done.stops
 	}
 	p.grown = p.grown[:0]
 }

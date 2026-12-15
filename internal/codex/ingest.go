@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/event"
+	"github.com/dspv/caprock/internal/ingest"
 	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/sessionlink"
 	"github.com/dspv/caprock/internal/store"
@@ -762,8 +763,9 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 		tool   *ToolCall
 		result *ToolResult
 		failed *Failure
+		stop   *SubagentStop
 	}
-	items := make([]item, 0, len(s.Prompts)+len(s.Turns)+len(s.Tools)+len(s.Results)+len(s.Failures))
+	items := make([]item, 0, len(s.Prompts)+len(s.Turns)+len(s.Tools)+len(s.Results)+len(s.Failures)+len(s.Stops))
 	for i := range s.Prompts {
 		items = append(items, item{at: s.Prompts[i].At, prompt: &s.Prompts[i]})
 	}
@@ -778,6 +780,9 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 	}
 	for i := range s.Failures {
 		items = append(items, item{at: s.Failures[i].At, failed: &s.Failures[i]})
+	}
+	for i := range s.Stops {
+		items = append(items, item{at: s.Stops[i].At, stop: &s.Stops[i]})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].at.Before(items[j].at) })
 
@@ -806,6 +811,8 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 			err = in.result(ctx, s, *it.result, info)
 		case it.failed != nil:
 			err = in.failure(ctx, s, *it.failed, info)
+		case it.stop != nil:
+			err = in.subagentStop(ctx, s, *it.stop, info)
 		}
 		if err != nil {
 			return false, err
@@ -1032,11 +1039,10 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 		// input and its cost is an upper bound.
 		fields["tokens_total_only"] = true
 	}
-	if s.Subagent {
-		// The two fields a Claude Code subagent's turn carries, so every
-		// screen that leaves sidechains out leaves this one out too.
-		fields["sidechain"] = true
-	}
+	// The two fields a Claude Code subagent's turn carries (sidechain here,
+	// agent_id on the event), so every screen that leaves sidechains out
+	// leaves this one out too.
+	subagentFields(s, fields)
 	payload, _ := json.Marshal(fields)
 	ev := &event.Event{
 		Ts:        t.At,
@@ -1099,9 +1105,7 @@ func (in *Ingester) tool(ctx context.Context, s *Session, c ToolCall, info rollu
 		// a Codex call with its output the same way (see result).
 		fields["tool_use_id"] = c.CallID
 	}
-	if s.Subagent {
-		fields["sidechain"] = true
-	}
+	subagentFields(s, fields)
 	payload, _ := json.Marshal(fields)
 	ev := &event.Event{
 		Ts:        c.At,
@@ -1186,9 +1190,7 @@ func (in *Ingester) result(ctx context.Context, s *Session, r ToolResult, info r
 		// No output was ever written: the request ended first (closeCalls).
 		fields["interrupted"] = true
 	}
-	if s.Subagent {
-		fields["sidechain"] = true
-	}
+	subagentFields(s, fields)
 	payload, _ := json.Marshal(fields)
 	return in.record(ctx, &event.Event{
 		Ts:        r.At,
@@ -1283,6 +1285,48 @@ func turnMsgID(s *Session, turnKey string) string {
 		return ""
 	}
 	return s.ID + "/" + turnKey
+}
+
+// subagentStop stores the end of a subagent's request as `agent.stop` under
+// its agent id, the event Claude Code's SubagentStop hook is stored as, with
+// its final answer as `last_assistant_message`: the cockpit lists it among
+// the finished, and opened, shows that answer. A request it starts after
+// (its parent sent it more work) makes it work again, as a newer event than
+// its stop.
+func (in *Ingester) subagentStop(ctx context.Context, s *Session, st SubagentStop, info rollup.SessionInfo) error {
+	fields := map[string]any{"session_id": s.ID, "cwd": s.Cwd}
+	if st.Message != "" {
+		fields["last_assistant_message"] = ingest.ClipAssistantText(st.Message)
+	}
+	subagentFields(s, fields)
+	payload, _ := json.Marshal(fields)
+	return in.record(ctx, &event.Event{
+		Ts:        st.At,
+		SessionID: s.ID,
+		Source:    event.SourceCodex,
+		Kind:      event.KindAgentStop,
+		Payload:   payload,
+		Key:       st.Key,
+		AgentID:   subagentID(s),
+	}, info, "subagent stop")
+}
+
+// subagentFields marks a subagent's event as its sidechain, and names it as
+// Claude Code's hooks name theirs — `agent_type` — with the task its parent
+// gave it as `agent_description` (Session.SubagentType, SubagentTask): Codex
+// writes the task's brief encrypted, so the parent's call cannot say it.
+// Nothing for any other file.
+func subagentFields(s *Session, fields map[string]any) {
+	if !s.Subagent {
+		return
+	}
+	fields["sidechain"] = true
+	if s.SubagentType != "" {
+		fields["agent_type"] = s.SubagentType
+	}
+	if s.SubagentTask != "" {
+		fields["agent_description"] = s.SubagentTask
+	}
 }
 
 // subagentID is the agent_id a subagent's events carry — its own thread id, as

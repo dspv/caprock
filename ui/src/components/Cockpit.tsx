@@ -116,6 +116,16 @@ export function useSubagents(sessionId: string, enabled: boolean, recent = 0, ho
   return enabled ? data : undefined
 }
 
+/**
+ * Whether an agent's sessions have subagents to read: Claude Code's, and
+ * Codex's since its spawn_agent threads are stored under their parent (#466
+ * read Claude Code's alone, before they were).
+ */
+function hasSubagents(agent?: string): boolean {
+  const a = agent || 'claude'
+  return a === 'claude' || a === 'codex'
+}
+
 /** How often the `codex exec` runs are read: while one works, while the session lives, and after. */
 const CODEX_RUNS_RUNNING_MS = 5_000
 const CODEX_RUNS_LIVE_MS = 15_000
@@ -207,8 +217,10 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
   const [openSub, setOpenSub] = useState<string | null>(null)
   const [allFinished, setAllFinished] = useState(false)
   const [reveal, setReveal] = useState(0)
-  // Claude Code is the agent with subagents Caprock hears from.
-  const subs = useSubagents(sessionId, state !== 'ended' && (s.agent ?? 'claude') === 'claude', allFinished ? FINISHED_OPEN : 0, true)
+  // The agents whose subagents Caprock stores in the session: Claude Code's,
+  // and Codex's own spawn_agent threads (.ai/19-codex.md § Imported threads
+  // and subagents).
+  const subs = useSubagents(sessionId, state !== 'ended' && hasSubagents(s.agent), allFinished ? FINISHED_OPEN : 0, true)
   // The `codex exec` workers it drove (ADR-121), drawn among its subagents;
   // read after it ended too, so a finished batch stays where it was.
   const codexBatches = useCodexRuns(sessionId, (s.agent ?? 'claude') === 'claude', state !== 'ended')
