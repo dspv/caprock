@@ -20,9 +20,14 @@
  * then one short warn line, *Needs an agent* or *Codex failing* (brainNeed),
  * and a click, like anywhere on the card, opens the screen to fix it (owner,
  * 2026-11-30, translated: "that limit shows nothing useful"). The build's
- * progress, *Limit reached* and the backup are said on the screen: until
- * 2026-11-30 the card carried them too, and its lines ran onto the row
- * below it. Before anything is kept it is the living brain (BrainOrb,
+ * progress and *Limit reached* are said on the screen: until 2026-11-30 the
+ * card carried them too, and its lines ran onto the row below it. Last, one
+ * quiet line for 2nd Brain Cloud (owner, 2026-12-16, translated: "fit our
+ * cloud backup offer in harmoniously"; brainCloudCardLine): *Backed up · 2 h
+ * ago* when subscribed, *Only on this Mac · Keep a copy in the cloud* where
+ * selling is allowed and it is not, which opens the offer's own dialog —
+ * one line in the card's small muted type, truncated, never wrapped, and not
+ * the one offer slot. Before anything is kept it is the living brain (BrainOrb,
  * `calm`) instead, as the screen's card is.
  *
  * Folded, it is one row: the glyph (a small brain of dots and links,
@@ -88,6 +93,10 @@ import { ChevronIcon } from './AppIcons'
 import { BrainGlyph } from './BrainDrop'
 import { SecondBrainModal } from './SecondBrainModal'
 import { BrainArrivals } from './BrainArrivals'
+import { BrainCloudCardLineView, BrainCloudDialog, brainCloudCardLine } from './BrainCloudOffer'
+import { api, isPairedDevice } from '@/lib/api'
+import { useApi } from '@/lib/useApi'
+import { sellsHere } from '@/native/platform'
 import { setBrainFold, useBrainFold } from '@/lib/sidebarAccordion'
 import './BrainLive.css'
 
@@ -95,6 +104,16 @@ import './BrainLive.css'
 const NEWEST = 30
 /** The picture's box: 120px, giving way down to 64px, and not drawn in a window under 640px tall. */
 const PICTURE = 'h-[120px] min-h-[64px] shrink [@media(max-height:640px)]:hidden'
+
+/**
+ * The unfolded card's floor: the heading, a 64px picture and the count, plus
+ * one line each for a need and 2nd Brain Cloud's line; under 640px tall,
+ * without the picture.
+ */
+function floor(need: boolean, cloud: boolean): string {
+  const lines = (need ? 1 : 0) + (cloud ? 1 : 0)
+  return ['min-h-[136px] [@media(max-height:640px)]:min-h-[66px]', 'min-h-[156px] [@media(max-height:640px)]:min-h-[88px]', 'min-h-[176px] [@media(max-height:640px)]:min-h-[108px]'][lines]!
+}
 
 /** A click on something inside the card that has a job of its own: do it, and go no further. */
 function own(fn: () => void) {
@@ -120,6 +139,11 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const picture = useMemo(() => graph, [sig])
   const tint = useMemo(() => (picture ? indexGraph(picture).colorOf : undefined), [picture])
   const toggle = () => setBrainFold(!open)
+  // 2nd Brain Cloud's line under the count (BrainCloudOffer): asked again
+  // every ten minutes while the card is unfolded, and when the dialog
+  // closes. It sends nothing; the dialog is the offer's own.
+  const [cloudOpen, setCloudOpen] = useState(false)
+  const backup = useApi(() => api.brainBackup(), [], { live: false, intervalMs: 600_000, active: open && !!status })
   if (!status) return null
   const auto = status.auto
   const faces = readFaces(auto)
@@ -142,6 +166,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const rowTitle = active ? `${state.word} · ${state.detail}${auto?.reading?.title ? ` — ${auto.reading.title}` : ''}` : ['2nd Brain', mode, countWords].filter(Boolean).join(' · ')
   const banner = status.memories === 0 && !status.notes && !auto?.on
   const need = brainNeed(mode)
+  const cloud = brainCloudCardLine(backup.data, !isPairedDevice() && sellsHere(), now)
   const go = () => onOpen('#/brain')
   const onKey = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return
@@ -177,7 +202,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
     // ran past that floor onto the row below (owner, translated: "look how
     // crooked this renders").
     <section
-      className={`flex flex-col overflow-hidden border-t border-[var(--app-hairline)] px-2 pb-1 pt-1 ${open ? `shrink-[20] ${banner ? 'min-h-[140px]' : need ? 'min-h-[156px] [@media(max-height:640px)]:min-h-[88px]' : 'min-h-[136px] [@media(max-height:640px)]:min-h-[66px]'}` : 'shrink-0'}`}
+      className={`flex flex-col overflow-hidden border-t border-[var(--app-hairline)] px-2 pb-1 pt-1 ${open ? `shrink-[20] ${banner ? 'min-h-[140px]' : floor(!!need, !!cloud)}` : 'shrink-0'}`}
       aria-label="2nd Brain"
       data-brain-sidebar
       data-brain-fold={open ? 'open' : 'closed'}
@@ -274,10 +299,14 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
                   <span className="min-w-0 [overflow-wrap:anywhere]">{need}</span>
                 </p>
               )}
+              {/* 2nd Brain Cloud, one quiet line (owner, 2026-12-16): status,
+                * not a nag, never the one offer slot. */}
+              {cloud && <BrainCloudCardLineView line={cloud} onOffer={() => setCloudOpen(true)} onSettings={() => onOpen('#/settings/brain')} />}
             </div>
           )
         )}
       </div>
+      {cloudOpen && <BrainCloudDialog memories={status.memories} backupOn={!!backup.data?.on} onClose={() => { setCloudOpen(false); backup.refresh() }} />}
       {how && <SecondBrainModal onOpen={go} onClose={() => setHow(false)} />}
       <BrainArrivals card={block} />
     </section>

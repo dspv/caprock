@@ -20,13 +20,15 @@ vi.mock('@/lib/api', async (orig) => {
   }
 })
 
-import { ApiError, type BrainAutoStatus, type BrainNode, type BrainStatus } from '@/lib/api'
+import { markAnswered } from '@/lib/prompts'
+import { ApiError, setDeviceToken, type BrainAutoStatus, type BrainNode, type BrainStatus } from '@/lib/api'
 import { BrainCaptureHost } from './BrainCapture'
 import { BrainDropButton } from './BrainDrop'
 import { brainBackupLine, brainCountLine, brainMode, brainNeed, brainRowMark, builtWhen, openBrainCapture } from '@/lib/brain'
 import { BrainScreen } from '@/screens/brain/BrainScreen'
 import { BrainAutoSetting } from './BrainAutoSetting'
 import { BrainSidebar } from './BrainSidebar'
+import { brainCloudCardLine } from './BrainCloudOffer'
 
 const node = (over: Partial<BrainNode>): BrainNode => ({
   id: 1, kind: 'decision', title: 'Keep SQLite', summary: '', source: {}, manual: true, pinned: false, created_at: Date.now(), updated_at: Date.now(), ...over,
@@ -274,6 +276,83 @@ describe('2nd Brain', () => {
     expect(document.querySelector('[data-brain-count-line]')).toHaveClass('shrink-0')
   })
 
+  // Owner, 2026-12-16, translated: "fit our cloud backup offer in
+  // harmoniously". One quiet line under the count; status, not a nag.
+  describe('2nd Brain Cloud line on the card', () => {
+    const base = { on: false, pending: false, has_key: false, key_where: {}, server: 'caprock.dev', min_gap_hours: 6 }
+    const cloud = (over = {}) => ({ active: false, on_sale: true, has_token: false, ...over })
+    afterEach(() => { m.backup.mockResolvedValue(base) })
+    const unfold = async (backup: unknown, onOpen = vi.fn()) => {
+      m.status.mockResolvedValue(status({ memories: 11055, manual: 0, auto: auto({ pending: 0 }) }))
+      m.brain.mockResolvedValue({ nodes: [node({ id: 1 })], edges: [], total: 1 })
+      m.backup.mockResolvedValue(backup)
+      localStorage.setItem('caprock.app.brain-fold', 'open')
+      render(<BrainSidebar onOpen={onOpen} />)
+      await waitFor(() => expect(document.querySelector('[data-brain-count-line]')).not.toBeNull())
+      return onOpen
+    }
+
+    it('not subscribed: Only on this computer, and Keep a copy in the cloud opens the dialog, not the screen; one more line of floor', async () => {
+      const onOpen = await unfold({ ...base, cloud: cloud() })
+      const line = await waitFor(() => { const el = document.querySelector('[data-brain-cloud-card-line="offer"]'); expect(el).not.toBeNull(); return el! })
+      expect(line.textContent).toBe('Only on this computer ·Keep a copy in the cloud')
+      expect(line).toHaveClass('whitespace-nowrap', 'text-fg-muted')
+      expect(document.querySelector('[data-brain-sidebar]')).toHaveClass('min-h-[156px]')
+      fireEvent.click(screen.getByRole('button', { name: 'Keep a copy in the cloud' }))
+      expect(await screen.findByRole('dialog', { name: '2nd Brain Cloud' })).toBeTruthy()
+      expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('shows the offer even after the banner was answered Not now', async () => {
+      markAnswered('brain-cloud-no', Date.now())
+      markAnswered('brain-cloud-later', Date.now())
+      await unfold({ ...base, cloud: cloud() })
+      await waitFor(() => expect(document.querySelector('[data-brain-cloud-card-line="offer"]')).not.toBeNull())
+    })
+
+    it('active: an ok dot and Backed up with the last copy, opening Settings at the backup', async () => {
+      const onOpen = await unfold({ ...base, on: true, last_at: Date.now() - 2 * 3_600_000, cloud: cloud({ active: true }) })
+      const line = await waitFor(() => { const el = document.querySelector('[data-brain-cloud-card-line="ok"]'); expect(el).not.toBeNull(); return el! })
+      expect(line.textContent).toBe('Backed up · 2 h ago')
+      expect(line.querySelector('.bg-ok')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /Backed up/ }))
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith('#/settings/brain')
+    })
+
+    it('awaiting a payment just made: Waiting for the payment…', async () => {
+      await unfold({ ...base, cloud: cloud({ waiting: true }) })
+      const line = await waitFor(() => { const el = document.querySelector('[data-brain-cloud-card-line="waiting"]'); expect(el).not.toBeNull(); return el! })
+      expect(line.textContent).toBe('Waiting for the payment…')
+    })
+
+    it('where selling is not allowed (a paired device) and not subscribed: nothing; an older daemon: nothing', async () => {
+      expect(brainCloudCardLine({ ...base, cloud: cloud() }, false)).toBeNull()
+      expect(brainCloudCardLine({ ...base, cloud: cloud({ waiting: true }) }, false)).toBeNull()
+      expect(brainCloudCardLine({ ...base, on: true, last_at: 1, cloud: cloud({ active: true }) }, false, 1 + 60_000)).toEqual({ kind: 'ok', text: 'Backed up · 1 m ago' })
+      expect(brainCloudCardLine(base, true)).toBeNull()
+      setDeviceToken('paired-device-token')
+      try {
+        await unfold({ ...base, cloud: cloud() })
+        await waitFor(() => expect(m.backup).toHaveBeenCalled())
+        await act(async () => { await Promise.resolve() })
+        expect(document.querySelector('[data-brain-cloud-card-line]')).toBeNull()
+        expect(document.querySelector('[data-brain-sidebar]')).toHaveClass('min-h-[136px]')
+      } finally {
+        setDeviceToken('')
+      }
+    })
+
+    it('other subscribed states say what is true', () => {
+      const now = Date.now()
+      const on = cloud({ active: true })
+      expect(brainCloudCardLine({ ...base, on: true, cloud: on }, true, now)).toEqual({ kind: 'ok', text: 'Backup on · first copy soon' })
+      expect(brainCloudCardLine({ ...base, on: true, last_at: now - 1000, cloud: on }, true, now)).toEqual({ kind: 'ok', text: 'Backed up · just now' })
+      expect(brainCloudCardLine({ ...base, on: true, last_at: now - 3_600_000, error: 'x', error_at: now - 60_000, cloud: on }, true, now)).toEqual({ kind: 'warn', text: 'Backup failed · see Settings' })
+      expect(brainCloudCardLine({ ...base, cloud: on }, true, now)).toEqual({ kind: 'quiet', text: '2nd Brain Cloud · turn on the backup' })
+    })
+  })
+
   // Owner, 2026-10-15, translated: "compact but interactive, not grabbing
   // attention". Folded by default; a saved fold is kept.
   it('starts folded: one quiet row, a still glyph and the mode in words; the chevron unfolds the graph, remembered', async () => {
@@ -427,7 +506,10 @@ describe('2nd Brain', () => {
     expect(card.querySelector('[role="progressbar"]')).toBeNull()
     expect(document.querySelector('[data-brain-need]')).toBeNull()
     expect(document.querySelector('[data-brain-backup-line]')).toBeNull()
-    expect(m.backup).not.toHaveBeenCalled()
+    // The backup's own line stays the screen's; the card asks only for
+    // 2nd Brain Cloud's quiet line (owner, 2026-12-16), which a daemon
+    // reporting no `cloud` leaves out.
+    expect(document.querySelector('[data-brain-cloud-card-line]')).toBeNull()
   })
 
   it('says a need under the number only when one waits on the user, and a click opens the screen', async () => {

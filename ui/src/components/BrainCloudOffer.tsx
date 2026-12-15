@@ -22,13 +22,19 @@
  *   daemon for the payment link (it carries only a hash of a token made on
  *   this computer), opens it in the browser and then asks the daemon every
  *   few seconds, which asks caprock.dev, until the subscription is active.
+ * - **The card's line** (brainCloudCardLine, on the sidebar's 2nd Brain card
+ *   under its count): status, not a nag — *Backed up · 2 h ago* when
+ *   subscribed, *Only on this Mac · Keep a copy in the cloud* (opening this
+ *   dialog) where selling is allowed. It ignores the banner's answers and its
+ *   minimum count, and never takes the offer slot.
  * - **The page link** carries the count in its fragment
  *   (`#memories=1284`), which the browser never sends to a server: the page
  *   reads it on the visitor's own screen and greets them with their number
  *   (rule 4: nothing readable leaves the machine).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { api, errText, isPairedDevice, type BrainBackupStatus } from '@/lib/api'
+import { fmtAgo } from '@/lib/format'
 import { isMacPlatform } from '@/lib/appmode'
 import { useApi } from '@/lib/useApi'
 import { markAnswered, usePromptDue } from '@/lib/prompts'
@@ -117,12 +123,77 @@ export function useBrainCloudCheckout(onActive?: (st: BrainBackupStatus) => void
   return { phase, payUrl, err, status, subscribe, check }
 }
 
-/** What the banner and the dialog call this computer. */
-function thisOne(): string {
+/** What the banner, the dialog and the card's line call this computer. */
+export function thisOne(): string {
   return isMacPlatform() ? 'Mac' : 'computer'
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US')
+
+/**
+ * The 2nd Brain card's quiet line under its count (owner, 2026-12-16,
+ * translated: "fit our cloud backup offer in harmoniously"). Status, not a
+ * nag: it ignores the banner's *Remind me later* and *Not now*, needs no
+ * minimum count and never takes the one offer slot (lib/nudges.ts).
+ *
+ * - **Subscribed**: *Backed up · 2 h ago* (the last copy), with an ok dot;
+ *   *Backup on · first copy soon* before the first; a failed try newer than
+ *   the last copy, *Backup failed · see Settings*; the backup not turned on
+ *   yet, *2nd Brain Cloud · turn on the backup*.
+ * - **Not subscribed, where selling is allowed** (`sells`: not a paired
+ *   device, not the iOS app): *Only on this Mac ·* and *Keep a copy in the
+ *   cloud*, which opens the dialog; after Subscribe, *Waiting for the
+ *   payment…*.
+ * - Otherwise, and for a daemon that reports no `cloud`: nothing.
+ */
+export type BrainCloudCardLine =
+  | { kind: 'offer'; lead: string; action: string }
+  | { kind: 'ok' | 'warn' | 'quiet' | 'waiting'; text: string }
+
+export function brainCloudCardLine(st: BrainBackupStatus | undefined, sells: boolean, now = Date.now()): BrainCloudCardLine | null {
+  const c = st?.cloud
+  if (!st || !c) return null
+  if (c.active) {
+    if (!st.on) return { kind: 'quiet', text: st.pending ? '2nd Brain Cloud · finish the backup' : '2nd Brain Cloud · turn on the backup' }
+    if (st.error && st.error_at && (!st.last_at || st.error_at > st.last_at)) return { kind: 'warn', text: 'Backup failed · see Settings' }
+    if (!st.last_at) return { kind: 'ok', text: 'Backup on · first copy soon' }
+    const ago = fmtAgo(st.last_at, now)
+    return { kind: 'ok', text: `Backed up · ${ago === 'now' ? 'just now' : ago.replace(/^(\d+)([smhd]) ago$/, '$1 $2 ago')}` }
+  }
+  if (!sells) return null
+  if (c.waiting) return { kind: 'waiting', text: 'Waiting for the payment…' }
+  return { kind: 'offer', lead: `Only on this ${thisOne()}`, action: 'Keep a copy in the cloud' }
+}
+
+/**
+ * The line itself, in the card's small muted type: one line that truncates,
+ * never wraps. `onOffer` opens the dialog; `onSettings` opens Settings → 2nd
+ * Brain at the backup. Both stop the click there: the card is a link.
+ */
+export function BrainCloudCardLineView({ line, onOffer, onSettings }: { line: BrainCloudCardLine; onOffer: () => void; onSettings: () => void }) {
+  const stop = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn() }
+  const base = 'flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 text-[11.5px] leading-snug text-fg-muted'
+  if (line.kind === 'offer') {
+    return (
+      <p className={base} data-brain-cloud-card-line="offer" title={`${line.lead}. ${line.action}: 2nd Brain Cloud`}>
+        <span className="min-w-0 shrink-[3] truncate">{line.lead} ·</span>
+        <button type="button" onClick={stop(onOffer)} className="min-w-0 truncate text-accent hover:underline" data-brain-cloud-card-offer>{line.action}</button>
+      </p>
+    )
+  }
+  if (line.kind === 'waiting') {
+    return <p className={base} role="status" data-brain-cloud-card-line="waiting"><span className="min-w-0 truncate">{line.text}</span></p>
+  }
+  const dot = line.kind === 'ok' ? 'bg-ok' : line.kind === 'warn' ? 'bg-warn' : 'bg-fg-faint'
+  return (
+    <p className={base} data-brain-cloud-card-line={line.kind}>
+      <button type="button" onClick={stop(onSettings)} title="2nd Brain Cloud: open the backup in Settings" className={`flex min-w-0 items-center gap-1.5 hover:text-fg ${line.kind === 'warn' ? 'text-warn' : ''}`} data-brain-cloud-card-settings>
+        <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${dot}`} aria-hidden />
+        <span className="min-w-0 truncate">{line.text}</span>
+      </button>
+    </p>
+  )
+}
 
 export function BrainCloudStrip({ now = Date.now() }: { now?: number }) {
   const here = !isPairedDevice() && sellsHere()
