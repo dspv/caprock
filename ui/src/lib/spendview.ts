@@ -300,10 +300,14 @@ export function setSpendPrefs(patch: Partial<SpendPrefs>): void {
   for (const fn of listeners) fn()
 }
 
-/** For tests: forget what was read, so the next read is from storage. */
+/**
+ * For tests: forget what was read, the choices and every tab's pick, so the
+ * next read is from storage — what a reload does. A test that starts clean
+ * clears localStorage first.
+ */
 export function resetSpendPrefsForTest(): void {
   current = undefined
-  picks.clear()
+  picks = undefined
 }
 
 export function subscribeSpendPrefs(fn: () => void): () => void {
@@ -320,23 +324,95 @@ export function useSpendPrefs(): SpendPrefs {
 }
 
 /**
- * The scope and window each tab's cockpit shows, by session id, for as long
- * as the window is open. A tab opens on its own session, start to now — its
- * own agent's burn and spend — and a pick in one tab stays in that tab only
- * (owner, 2026-10-22: one stored period made every tab show the same chart
- * and dollars). Not stored: a reload opens every tab on its session.
+ * The scope and window each tab's cockpit shows, by session id. A tab opens
+ * on its own session, start to now — its own agent's burn and spend — and a
+ * pick in one tab stays in that tab's session only (owner, 2026-10-22: one
+ * stored period made every tab show the same chart and dollars). Stored per
+ * session under PICKS_KEY, so a reload, a restart or an update opens each
+ * session on the pick last made in it (owner, 2026-12-15, translated: "I
+ * switched it from start to 30d three times and it doesn't stick"); picking
+ * the whole session again removes its entry. The newest PICKS_CAP sessions
+ * by last pick are kept, so the key never grows without end. Without
+ * storage the picks hold in memory until the window closes.
  */
-const picks = new Map<string, SpendPick>()
+export const PICKS_KEY = 'caprock.app.spend-picks'
+/** How many sessions' picks are kept: the newest by last pick. */
+export const PICKS_CAP = 200
+/**
+ * A pick and when it was made (ms), which orders the cap. The pick is one
+ * object for as long as it holds, so `useSpendPick` reads the same snapshot.
+ */
+interface StoredPick { readonly pick: SpendPick; readonly at: number }
+let picks: Map<string, StoredPick> | undefined
 const pickListeners = new Set<() => void>()
+
+/** A stored pick, if it is one the menus could have made; anything else is dropped. */
+function validPick(raw: unknown): StoredPick | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const v = raw as Record<string, unknown>
+  const scope = v.scope as SpendScope
+  if (!SPEND_SCOPES.includes(scope)) return undefined
+  const window = v.window as SpendWindow
+  // *All sessions* on *whole* is a pick the menus make (a tab on its whole
+  // session that switched scope; `shownPick` draws it as today), so it is
+  // read back as made and switching back still returns to the whole session.
+  if (!windowsFor(scope).includes(window) && !(scope === 'all' && window === 'whole')) return undefined
+  const pick: SpendPick = Object.freeze({ scope, window })
+  if (isWholeSession(pick)) return undefined
+  return { pick, at: typeof v.at === 'number' && Number.isFinite(v.at) ? v.at : 0 }
+}
+
+function readPicks(): Map<string, StoredPick> {
+  const out = new Map<string, StoredPick>()
+  try {
+    const s = localStorage.getItem(PICKS_KEY)
+    const raw: unknown = s ? JSON.parse(s) : undefined
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+        const p = validPick(v)
+        if (id && p) out.set(id, p)
+      }
+    }
+  } catch {
+    // Unreadable or no storage: every tab opens on its session.
+  }
+  return out
+}
+
+function allPicks(): Map<string, StoredPick> {
+  if (!picks) picks = readPicks()
+  return picks
+}
+
+function writePicks(m: Map<string, StoredPick>): void {
+  const kept = [...m.entries()].sort((a, z) => z[1].at - a[1].at).slice(0, PICKS_CAP)
+  if (kept.length < m.size) {
+    const keep = new Set(kept.map(([id]) => id))
+    for (const id of [...m.keys()]) if (!keep.has(id)) m.delete(id)
+  }
+  try {
+    if (kept.length === 0) localStorage.removeItem(PICKS_KEY)
+    else localStorage.setItem(PICKS_KEY, JSON.stringify(Object.fromEntries(kept.map(([id, s]) => [id, { ...s.pick, at: s.at }]))))
+  } catch {
+    // Private storage: the picks hold until the window closes.
+  }
+}
 
 /** The tab's pick as made; `shownPick` says what it draws. */
 export function getSpendPick(sessionId: string): SpendPick {
-  return picks.get(sessionId) ?? WHOLE_SESSION
+  return allPicks().get(sessionId)?.pick ?? WHOLE_SESSION
 }
 
 function putPick(sessionId: string, p: SpendPick): void {
-  if (isWholeSession(p)) picks.delete(sessionId)
-  else picks.set(sessionId, p)
+  const m = allPicks()
+  if (isWholeSession(p)) m.delete(sessionId)
+  else {
+    // After every other pick, even within the same millisecond, so the cap keeps the newest.
+    let at = Date.now()
+    for (const s of m.values()) if (s.at >= at) at = s.at + 1
+    m.set(sessionId, { pick: Object.freeze({ scope: p.scope, window: p.window }), at })
+  }
+  writePicks(m)
   for (const fn of pickListeners) fn()
 }
 

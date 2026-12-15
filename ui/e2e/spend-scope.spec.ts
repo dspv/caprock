@@ -89,6 +89,17 @@ test('the Spend header and its big figures fit the inspector at every width', as
   }
   const figs = await spend.locator('[data-spend-numbers] dd').allTextContents()
   expect(figs).toEqual(['$7.92k', '13.71B', '182.05k'])
+
+  // A reload, as an update or a restart does: the session opens on its pick,
+  // not back on *start* (owner, 2026-12-15).
+  await page.reload()
+  await app.openSession('alpha').catch(async () => {
+    const x = app.session('alpha')
+    await app.row(x.name).first().click()
+  })
+  await expect(spend).toHaveAttribute('data-spend-scope', 'all')
+  await expect(spend.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(whose).toHaveAccessibleName('30 days · all sessions. Choose whose spend')
 })
 
 /**
