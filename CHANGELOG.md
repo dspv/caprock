@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.232.4] - 2026-12-15
+
+### Fixed
+
+- **app:** an app that showed *vX is being prepared* now turns it into the
+  update by itself. It looks for the app update again from the status strip,
+  with no panel open, every 2 minutes at first and then every 10 minutes for
+  up to a day; before, it looked only while the version panel was open and
+  gave up after 16 minutes, while the app update can take over half an hour
+  to follow a release.
+
 ## [0.232.3] - 2026-12-15
 
 ### Fixed
