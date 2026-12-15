@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.232.2] - 2026-12-15
+
+### Fixed
+
+- **ui:** the chat's *No reply from … since* card has a **Dismiss** button. It
+  puts the card away for that quiet stretch, leaving one faint line, and the
+  card stays away when the chat is opened again until the agent answers and
+  falls quiet anew.
+
 ## [0.232.1] - 2026-12-15
 
 ### Fixed
