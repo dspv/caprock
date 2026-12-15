@@ -18,7 +18,9 @@ async function freshInstall(page: Page): Promise<string[]> {
     const req = route.request()
     const res = await route.fetch({ method: 'GET', postData: undefined })
     const body = await res.json() as { prompts?: Record<string, number> }
-    const prompts = Object.fromEntries(Object.entries(body.prompts ?? {}).filter(([k]) => !k.startsWith('offer-found-via-')))
+    // The first open's welcome (components/FirstRun.tsx) answered: this
+    // spec is about the question after it.
+    const prompts = { ...Object.fromEntries(Object.entries(body.prompts ?? {}).filter(([k]) => !k.startsWith('offer-found-via-'))), 'welcome-done': Date.parse('2026-01-01T00:00:00Z') }
     if (req.method() === 'GET' || (req.postData() ?? '').includes('found-via')) {
       await route.fulfill({ response: res, json: { ...body, prompts } })
       return

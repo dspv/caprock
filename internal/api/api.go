@@ -224,6 +224,10 @@ type Deps struct {
 	// Join is join keys (ADR-108, join.go): making one here, and using one
 	// from another computer. Nil answers 501.
 	Join JoinControl
+	// Codes is join codes (ADR-108 amended 2026-12-15, joincode.go): showing
+	// one on a new computer, and typing one on the computer the user works
+	// on. Nil answers 501.
+	Codes CodeControl
 	// Talks is Talks (ADR-110, talks.go): the people linked, their Talks and
 	// the inbox their Caprocks deliver to. Nil answers 501.
 	Talks TalksControl
@@ -1015,6 +1019,12 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/machines/join-key", s.handleJoinKeyState)
 	m.HandleFunc("DELETE /v1/machines/join-key", s.handleWithdrawJoinKey)
 	m.HandleFunc("POST /v1/join", s.handleJoin)
+	// Join codes (ADR-108 amended 2026-12-15, joincode.go): loopback only,
+	// in the handlers, and on no device's allowlist.
+	m.HandleFunc("POST /v1/machines/join-code", s.handleNewJoinCode)
+	m.HandleFunc("GET /v1/machines/join-code", s.handleJoinCodeState)
+	m.HandleFunc("DELETE /v1/machines/join-code", s.handleWithdrawJoinCode)
+	m.HandleFunc("POST /v1/machines/add-by-code", s.handleAddByCode)
 	// What a key's plan sets up (joinsetup.go): its progress here for the
 	// page, pushed to the computer being set up, and read there by `caprock
 	// join`.

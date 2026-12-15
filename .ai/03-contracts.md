@@ -950,6 +950,69 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     `SERVERS_ENABLED`, `Cache-Control: public, max-age=10800`, and logs
     nothing of the requester (caprock-web `functions/api/server-order.ts`).
     The rule-4 sentence for this call is in CLAUDE.md (owner, 2026-11-30).
+- **Join codes** (ADR-108 amended 2026-12-15, `internal/remote/joincode.go`,
+  `internal/peers/joincode.go`, `internal/api/joincode.go`,
+  `internal/daemon/join.go`). The new computer shows a short code; the
+  computer the user works on types it and hands the new one a join key
+  through a PAKE. Every route is loopback only (`403` otherwise, `501`
+  without the feature) and on no device's allowlist.
+  - **The code** is nine symbols of Crockford's base32
+    (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), shown `XXX-XXX-XXX`: a 3-symbol
+    nameplate, a 5-symbol password, then a check symbol (the low five bits
+    of the first byte of `SHA-256("caprock join code v1 check\0" + the
+    eight)`). `ParseJoinCode` takes any case, spaces, `-`, `.` or `·`
+    between groups, and O as 0, I and L as 1; a wrong length or symbol is
+    `ErrNotJoinCode`, a wrong check symbol `ErrJoinCodeTypo`.
+  - **The rendezvous** waits at the new computer's own relay (`remote.relay`,
+    the hosted one unless chosen) under `remote.CodeKeys(nameplate)`: the
+    Ed25519 seed `SHA-256("caprock join code v1 sign\0" + nameplate)` and
+    the X25519 key `SHA-256("caprock join code v1 static\0" + nameplate)`,
+    a host with no name and no version, answering two in-process routes and
+    nothing else (`404`):
+    - `POST /v1/code/pake {v: 1, a}` → `{b, confirm, sid}`: `a` and `b` are
+      CPace messages (`filippo.io/cpace`, ristretto255; the typing side
+      starts) with the password, context `NewContextInfo("caprock: the
+      computer that typed the code", "caprock: the computer that shows the
+      code", "caprock join code v1\0" + nameplate)`; `confirm` is the
+      showing side's confirmation. From the CPace key, HKDF-SHA-256 expands
+      `"caprock join code v1 confirm shown"`, `"… confirm typed"` and
+      `"… seal"` (32 bytes each). Another `v` is `400`; a code no longer
+      waiting, or a fourth exchange, `410`.
+    - `POST /v1/code/key {sid, confirm, sealed}` → `{name}`: `confirm` the
+      typing side's confirmation, compared in constant time (wrong: `403`,
+      a wrong try); `sealed` a random 12-byte nonce then AES-256-GCM (with
+      additional data `"caprock join code v1"`) of `{key, name}`: a join key
+      (`cj1-`) and the typing computer's name. An unknown or older-than-a-
+      minute `sid` is `410`. The answer is the showing computer's name; the
+      code is spent and the new computer joins with the key as `POST
+      /v1/join` does, in the background (two minutes at most).
+    - Binary fields are base64url without padding. Three exchanges per
+      code (`peers.CodeTries`): an exchange left without its key, or a
+      wrong confirmation, is a wrong try; the third wrong one, or a fourth
+      exchange, burns the code (`failed`).
+  - **`POST /v1/machines/join-code`** (new computer) shows a code, withdrawing
+    any shown one, and answers its state with `Cache-Control: no-store`.
+    **`GET /v1/machines/join-code`** (`no-store`) answers `{state, code?,
+    expires_at?, relay?, relay_status?, wrong?, from?, joined?, error?}`:
+    `state` is `none`, `waiting` (`code` the code, `expires_at` 15 minutes
+    after it was shown, `wrong` the wrong tries so far), `joining` (`from`
+    the typing computer's name), `joined` (`joined` POST /v1/join's
+    `{controller, controller_name, status, steps?}`), `expired` or `failed`
+    (`error` why). **`DELETE /v1/machines/join-code`** withdraws it:
+    `{withdrawn: true}`.
+  - **`POST /v1/machines/add-by-code {code, tools?, sign_ins?,
+    accept_bypass?, repos?}`** (the computer the user works on; the plan is
+    `POST /v1/machines/join-key`'s, checked the same way) finds the code at
+    this computer's relay, then the hosted one (60 s at most), runs the
+    exchange, and only once the other side's confirmation checks makes a
+    join key with the plan (withdrawing any open one) and hands it over;
+    `GET /v1/machines/join-key` follows it from there. It answers that
+    key's state with `name`, the new computer's. Errors: `400` not a code,
+    a typo, or a bad plan; `404` no computer shows it (mistyped nameplate,
+    expired, withdrawn, that computer off, or a Caprock there too old to
+    show codes); `403` it did not match; `410` it no longer works (used,
+    burned); `409` no relay key here; `504` out of time; `502` anything
+    else. A failed hand-over withdraws the key it made.
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

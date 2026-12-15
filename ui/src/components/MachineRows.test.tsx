@@ -4,6 +4,7 @@ import { MACHINE_FOLDS_KEY, MachineRows } from './MachineRows'
 import { type SessionSummary } from '@/lib/api'
 import { machinesApi, type Machine } from '@/lib/machines'
 import { clearShared } from '@/lib/refresh'
+import { onAddComputer, takeAddComputer } from '@/lib/addcomputer'
 
 const ID = 'f7kc4QaG4HRPYEjg19Pr-au-FeTljmKHkikFrAmRTzM'
 const mini: Machine = { id: ID, name: 'Mac mini', relay: 'wss://relay.example', added_at: 1, status: 'online', kind: 'machine', role: 'controller', streams: 0 }
@@ -17,15 +18,33 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     localStorage.clear()
   })
 
-  it('with none linked, is one quiet "Add a machine" row that opens Settings → Computers', async () => {
+  it('with none linked, is one quiet "Add a computer" row that opens Settings → Computers at Add a computer', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([])
     const onSettingsSection = vi.fn()
     render(<MachineRows onOpen={vi.fn()} onSettingsSection={onSettingsSection} dashboardActive={false} />)
-    const row = await screen.findByRole('button', { name: /Add a machine/ })
+    const row = await screen.findByRole('button', { name: /Add a computer/ })
     // Quiet: no badge, no count beside it.
-    expect(row.textContent).toBe('Add a machine')
+    expect(row.textContent).toBe('Add a computer')
     fireEvent.click(row)
     expect(onSettingsSection).toHaveBeenCalledWith('computers')
+    expect(takeAddComputer()).toBe(true)
+  })
+
+  it('with some linked, has + beside the Computers heading: the same Add a computer (ADR-108, 2026-12-15)', async () => {
+    vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
+    const onOpen = vi.fn()
+    render(<MachineRows onOpen={onOpen} dashboardActive={false} />)
+    const plus = await screen.findByRole('button', { name: 'Add a computer' })
+    const heading = screen.getByRole('heading', { name: 'Computers' })
+    expect(heading.compareDocumentPosition(plus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const asked = vi.fn()
+    const off = onAddComputer(asked)
+    fireEvent.click(plus)
+    off()
+    expect(onOpen).toHaveBeenCalledWith('#/settings/computers')
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(takeAddComputer()).toBe(true)
+    expect(takeAddComputer()).toBe(false)
   })
 
   it('lists each computer and the sessions running there, with no computer chip under their own computer', async () => {

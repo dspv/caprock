@@ -1744,7 +1744,15 @@ asks what each computer is:
   and press **Add**. Each linked computer then says whether it is ready —
   online, its agent, signed in, its projects, OS and memory — with **Start
   an agent there**, or the one step it still needs.
-- **Add a computer with one key**, on your laptop: tick what the new
+- **Add a computer with a short code**: on the new computer, choose *I use
+  Caprock on another computer* on its first open (or Settings → Computers →
+  **Link this computer to another**); it shows a code like `K7Q·4MZ·8PX`.
+  On your laptop, press **+** beside *Computers* in the sidebar, type the
+  code and press **Add**. *Set it up like this computer* holds the ticks
+  below. The two check the code between themselves, so the relay cannot
+  use it; it works once, for 15 minutes, and three wrong tries end it.
+- **Or with one key** (*Or use a key instead* in the same panel, for a
+  Caprock too old to show a code), on your laptop: tick what the new
   computer needs — Git, Node.js, the GitHub CLI and Python, installed for
   that user only (no administrator prompt on Windows); your Git and GitHub
   sign-ins; *I accept Claude Code's bypass warning there*, only if you tick

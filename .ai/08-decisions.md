@@ -9789,6 +9789,97 @@ release rust-v0.175.0 on 2026-12-10, the tests use a fake release), and a
 real device-code sign-in (the transcript in the tests is built from the
 source's format string, not captured from a terminal).
 
+**Amended 2026-12-15 — Add a computer by a short code (owner's variant B).**
+The owner could not find how to add a computer (translated: "this should be
+dead simple … there's no heading that says this adds a new computer"): the
+112-character key had to be made on the old computer and carried to the new
+one. Now it goes the other way, like pairing a TV: the new computer shows a
+short code, the user types it on the computer they work on, and that one
+hands the new one a join key. Everything after the hand-over — the key's
+rendezvous, the pre-approved pairing, the plan and its steps — is the key's,
+unchanged. Contract: [03-contracts.md § Other computers](03-contracts.md),
+*Join codes*.
+
+- **The screens.** A new install's first open asks *This is my first
+  Caprock* / *I use Caprock on another computer*; the second shows the code
+  in big type with *Type this code on your other computer: Computers → + Add
+  a computer*, and a new code by itself when one expires. Settings →
+  Computers has the same as *Link this computer to another*. On the computer
+  the user works on, **+ Add a computer** (atop Settings → Computers, and the
+  sidebar's + beside *Computers*) opens one panel: the code, the plan's
+  ticks folded under *Set it up like this computer* (on by default as
+  before, the bypass warning never), **Add**, then the join's progress. The
+  key stays, folded under *Or use a key instead*, and `caprock join <key>`
+  is unchanged: it is how a Caprock too old to show codes is added.
+- **The code.** Nine symbols of Crockford's base32 (no I, L, O or U; typed,
+  O reads as 0 and I and L as 1), shown in three groups, `K7Q·4MZ·8PX`: a
+  3-symbol **nameplate** (15 bits), a 5-symbol **password** (25 bits) and a
+  check symbol over both, so a typo is caught where it was typed without
+  spending a try. One use, 15 minutes (the key's), one shown at a time.
+- **Where the two meet.** The relay addresses a machine by an Ed25519 id
+  and the dialler pins its X25519 key, and a code cannot carry 64 bytes of
+  keys. So the rendezvous identity is derived from the nameplate alone
+  (SHA-256 of a versioned label and the nameplate, as the Ed25519 seed and
+  the X25519 key): the new computer waits under it at its own relay, the
+  computer typing the code dials it at its own relay and then the hosted
+  one. Anyone who knows the nameplate can compute those keys, the relay
+  included, so that channel is treated as public: it carries no name, no
+  version and nothing secret. **No relay change**: to the relay it is one
+  more machine id.
+- **The PAKE.** Through that channel the two run CPace over ristretto255
+  (`filippo.io/cpace`, pinned at `v0.0.0-20210101143347-24d601e2e469`,
+  BSD-3-Clause, by Filippo Valsorda; `github.com/gtank/ristretto255` v0.1.2,
+  BSD-3-Clause) with the password, its context binding both roles, the
+  version and the nameplate. Each side derives, with HKDF-SHA-256, its own
+  confirmation and an AES-256-GCM key. The new computer answers the first
+  message with its confirmation; the typing side checks it in constant time
+  and only then makes a join key (with the plan ticked) and sends it,
+  sealed, with its own confirmation, which the new computer checks the same
+  way before it opens anything. A wrong confirmation, on either side, ends
+  the exchange with nothing sealed or opened. The new computer then joins
+  with the key exactly as `caprock join` does.
+- **Attempts.** Every exchange counts. The new computer takes at most
+  **three** per code; an exchange left without its key, a wrong
+  confirmation, or a fourth try burns the code, and its screen says so and
+  waits for a click to show another. An expired code is replaced by itself;
+  a burned one is not, so an attacker cannot buy an endless supply of
+  guesses by failing. The screen counts wrong tries ("1 wrong try of 3").
+- **Threat model (ADR-058: the relay may be compromised).** A passive relay
+  sees two PAKE messages, two confirmations and a ciphertext: CPace gives an
+  eavesdropper nothing to test a password guess against offline. An active
+  one — or anyone who scans nameplates — can stand where the new computer
+  waits (the id is public) or dial it, and run the exchange with a guessed
+  password: one online guess per exchange, three per code before it burns,
+  so about 3 in 2^25 (1 in 11 million) per code. A screen left showing codes
+  for a whole day under such an attack, two guesses per 15-minute code so
+  as never to burn one, gives 192 guesses: about 1 in 175 000. A guess that fails gets
+  nothing: as the new computer, no confirmation it can make, so the typing
+  side makes no key; as the typing side, a confirmation that fails, so the
+  new computer opens nothing and counts the try. A guess that won would be
+  the exposure of a key read by someone else (*Threats* above): posing as
+  the new computer, its own computer linked and, if ticked, the user's Git
+  and forge sign-ins carried to it; posing as the old one, the new computer
+  linked to the attacker's. Both are named on the screens that follow, and
+  both are what the guess odds above and a burned code not replaced by
+  itself are for. What a relay can still do is deny service: replace a
+  waiting code's connection, or burn codes by guessing; the user then shows
+  a new code, or uses the key. Two new computers drawing the same nameplate at once (1 in
+  32 768 per pair) contend for the id the same way; the second Add fails
+  or burns, and a new code fixes it.
+- **Nothing kept, nothing logged.** The code and its password live in the
+  daemon's memory while shown, and are answered only on this computer's
+  loopback (`GET /v1/machines/join-code`, whose screen shows them anyway);
+  no log, event or file holds them, which the two-daemon smoke test checks.
+  The join key the exchange carried is the key's own: never in a log, an
+  event or a file either.
+- **Mixed versions.** A code typed for a Caprock too old to show one finds
+  nobody at its nameplate and says so, pointing at the key; a Caprock too
+  old to type one has no such route (`405`), and the panel says to use the
+  key; an exchange of another version is refused by name. The relay, the
+  key and `caprock join` are unchanged, so every older pair still links.
+- **Rule 4.** Nothing new is sent: the same relay, carrying only what the
+  two computers encrypt for each other, on the user's click on both ends.
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the

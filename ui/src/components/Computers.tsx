@@ -7,8 +7,13 @@
  * cards did not say which to pick for the computer that runs agents, *access
  * from anywhere* sounded like opening the computer to the internet, nothing
  * said the PC lacked Git and Claude Code, and the laptop did not say whether
- * the PC was ready. Top to bottom:
+ * the PC was ready. Led by a code since 2026-12-15 (ADR-108 amended, the
+ * owner's variant B). Top to bottom:
  *
+ * - **+ Add a computer** and **Link this computer to another**, always
+ *   shown, each opening its panel under them (AddComputer.tsx): type the code
+ *   another computer shows, or show this one's. The sidebar's + opens the
+ *   first (lib/addcomputer.ts).
  * - **Connected computers**: this one first, then each computer this one
  *   reaches (from `GET /v1/machines`: its state, version, when it last
  *   answered, its readiness read from it — `MachineReadiness` — **Open**,
@@ -16,6 +21,7 @@
  *   that reaches this one (the `kind: "machine"` devices of `GET
  *   /v1/pair/state`: **Allow** while it waits, **Disconnect** = remove the
  *   device here).
+ * - **More ways to link**, a plain heading over what follows.
  * - **What is this computer?** Two cards. *Run agents for another computer*
  *   is the side that shows a link and is reached (the target in ADR-067);
  *   *This is where I work* is the side that pastes a link and reaches the
@@ -28,8 +34,9 @@
  *   (`SetupChecklist`) — Git, an agent, its sign-in, a project, and the link,
  *   whose item holds Turn on and Show the link. A daemon without the route
  *   gets the three steps it had (`SecondarySteps`).
- * - **Add a computer** (the controller): three numbered steps whose number
- *   turns into a tick when it is done (`mainSteps`).
+ * - **Other ways to add one** (the controller): a ready server, New server,
+ *   then three numbered steps for a link, whose number turns into a tick
+ *   when it is done (`mainSteps`).
  * - **(i)** opens what the relay is, where access from anywhere is switched
  *   on and off, and what it sends (rule 4, ADR-047).
  *
@@ -53,7 +60,9 @@ import { BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
 import { Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
-import { AddWithKey, JoinWithKey } from './JoinKey'
+import { JoinWithKey } from './JoinKey'
+import { AddComputerPanel, ShowCode } from './AddComputer'
+import { addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
 import { NewServer } from './NewServer'
 import { ReadyServer, ServerOrderRows, orderStops, useOrdersEvent } from './ReadyServer'
 
@@ -177,10 +186,59 @@ export function Computers() {
   const choose = (r: ComputerRole) => { setChosen(r); keepRole(r) }
   const [info, setInfo] = useState(false)
   const total = machines.length + here.length
+  // The panel atop the section: Add a computer (type a code) on the computer
+  // the user works on, or this computer's own code for another to type. The
+  // sidebar's + opens the first (lib/addcomputer.ts).
+  const [panel, setPanel] = useState<'add' | 'code' | null>(() => (addComputerAsked() ? 'add' : null))
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    takeAddComputer()
+    return onAddComputer(() => { takeAddComputer(); setPanel('add') })
+  }, [])
+  useEffect(() => {
+    if (panel) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [panel])
+  const onLinked = () => { list.refresh(); refreshPair() }
 
   return (
     <Section id={COMPUTERS_SECTION} title="Computers" aside={total > 0 ? <span className="num text-[12px] text-fg-faint">{total} linked</span> : undefined}>
       <div className="grid min-w-0 gap-5 text-[13px]">
+        <div className="grid min-w-0 gap-2.5" data-add-row>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <button
+              type="button"
+              onClick={() => setPanel((p) => (p === 'add' ? null : 'add'))}
+              aria-expanded={panel === 'add'}
+              className="shrink-0 rounded-sm bg-accent px-3.5 py-1.5 text-[13px] font-medium text-panel"
+              data-add-computer-open
+            >
+              + Add a computer
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanel((p) => (p === 'code' ? null : 'code'))}
+              aria-expanded={panel === 'code'}
+              className="shrink-0 rounded-sm border border-border px-3 py-1.5 text-[13px] text-fg hover:border-accent hover:text-accent"
+              data-show-code-open
+            >
+              Link this computer to another
+            </button>
+          </span>
+          {panel && (
+            <div ref={panelRef} className="relative grid min-w-0 gap-2 rounded-md border border-border bg-panel-2 px-4 py-3.5" data-computers-panel={panel}>
+              <button type="button" onClick={() => setPanel(null)} aria-label="Close" title="Close" className="absolute right-2 top-1.5 px-1.5 text-[16px] leading-none text-fg-faint hover:text-fg">×</button>
+              {panel === 'add'
+                ? <AddComputerPanel autoFocus />
+                : (
+                  <>
+                    <h3 className="text-[15px] font-semibold text-fg">Link this computer to another</h3>
+                    <ShowCode onDone={() => { setPanel(null); onLinked() }} />
+                  </>
+                )}
+            </div>
+          )}
+        </div>
+
         <div className="grid min-w-0 gap-1.5" data-connected-computers>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13.5px] font-medium text-fg">Connected computers</span>
@@ -201,11 +259,12 @@ export function Computers() {
             <ServerOrderRows orders={orders.data?.orders ?? []} onChanged={onOrdersChanged} />
             {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
           </ul>
-          {total === 0 && list.data && <div className="text-[12.5px] text-fg-faint">No other computer yet. {role === 'main' ? 'Add one below.' : 'Finish the checklist below, then start agents here from your laptop.'}</div>}
+          {total === 0 && list.data && <div className="text-[12.5px] text-fg-faint">No other computer yet. Add one with <b className="font-medium">+ Add a computer</b> above.</div>}
         </div>
 
+        <h3 className="-mb-2 border-t border-border pt-4 text-[13.5px] font-medium text-fg" data-more-ways>More ways to link</h3>
         <div className="grid min-w-0 gap-2" data-computer-role>
-          <span className="text-[13.5px] font-medium text-fg" id="computer-role-label">What is this computer?</span>
+          <span className="text-[12.5px] text-fg-muted" id="computer-role-label">What is this computer?</span>
           <div role="radiogroup" aria-labelledby="computer-role-label" className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
             <RoleCard role="secondary" on={role === 'secondary'} onPick={choose} title="Run agents for another computer">Agents work here. You start and watch them from another computer or your phone.</RoleCard>
             <RoleCard role="main" on={role === 'main'} onPick={choose} title="This is where I work">Other computers and your phone connect to this one.</RoleCard>
@@ -214,7 +273,7 @@ export function Computers() {
 
         <div className="grid min-w-0 gap-2" data-add-computer>
           <div className="flex items-center gap-1.5">
-            <span className="text-[13.5px] font-medium text-fg">{role === 'main' ? 'Add a computer' : 'Set up this computer'}</span>
+            <span className="text-[13.5px] font-medium text-fg">{role === 'main' ? 'Other ways to add one' : 'Set up this computer'}</span>
             <button
               type="button"
               data-relay-info-toggle
@@ -339,7 +398,6 @@ function MainSteps({ machines, onAdded, orders, onOrdered }: { machines: Machine
 
   return (
     <div className="grid min-w-0 gap-3">
-    <AddWithKey />
     {orders && orders.sizes.length > 0 && <ReadyServer sizes={orders.sizes} onOrdered={onOrdered} />}
     <NewServer />
     <span className="text-[12.5px] text-fg-muted" data-steps-or>Or with a link the other computer shows:</span>

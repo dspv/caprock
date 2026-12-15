@@ -81,6 +81,9 @@ export async function startPair(): Promise<Pair> {
       writeFileSync(path.join(data, 'config.json'), JSON.stringify({
         port: dport, update_checks: false, open_browser: false, notify_approval: false,
         notify_finished: false, keep_awake: 'off', brain: { auto: false },
+        // Past the first open: its welcome (components/FirstRun.tsx) is
+        // answered, so neither side's page opens under it.
+        prompts: { 'welcome-done': Date.parse('2026-01-01T00:00:00Z') },
       }))
       writeFileSync(path.join(data, 'app-hotkey.json'), '{"accelerator": null}')
       const env = {

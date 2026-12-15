@@ -63,19 +63,26 @@ export function JoinSetup({ id, name, onRunning }: { id: string; name: string; o
       {!p.done && (
         <span className="text-[12.5px] text-fg-muted">As you ticked when making the key. This computer runs it there; closing this page stops nothing.</span>
       )}
-      <ol className="grid min-w-0 gap-1">
-        {p.steps.map((s) => {
-          const m = MARK[s.state] ?? MARK.pending
-          return (
-            <li key={s.id} className="flex min-w-0 items-baseline gap-2" data-join-step={s.id} data-state={s.state}>
-              <span aria-hidden className={`w-4 shrink-0 text-center ${m.tone}`}>{m.sign}</span>
-              <span className="shrink-0 text-fg">{s.label}</span>
-              <span className="sr-only">{m.word}</span>
-              {s.detail && <span className={`min-w-0 truncate text-[12.5px] ${s.state === 'failed' ? 'text-danger' : 'text-fg-muted'}`} title={s.detail}>{s.detail}</span>}
-            </li>
-          )
-        })}
-      </ol>
+      <JoinStepList steps={p.steps} />
     </section>
+  )
+}
+
+/** A plan's steps, each with its mark and word: here, and on the computer being set up. */
+export function JoinStepList({ steps }: { steps: readonly JoinStep[] }) {
+  return (
+    <ol className="grid min-w-0 gap-1">
+      {steps.map((s) => {
+        const m = MARK[s.state] ?? MARK.pending
+        return (
+          <li key={s.id} className="flex min-w-0 items-baseline gap-2" data-join-step={s.id} data-state={s.state}>
+            <span aria-hidden className={`w-4 shrink-0 text-center ${m.tone}`}>{m.sign}</span>
+            <span className="shrink-0 text-fg">{s.label}</span>
+            <span className="sr-only">{m.word}</span>
+            {s.detail && <span className={`min-w-0 truncate text-[12.5px] ${s.state === 'failed' ? 'text-danger' : 'text-fg-muted'}`} title={s.detail}>{s.detail}</span>}
+          </li>
+        )
+      })}
+    </ol>
   )
 }

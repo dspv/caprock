@@ -1,7 +1,8 @@
 /**
  * A new computer joins with one key (ADR-108, issue #1095), both ends.
  *
- * - Where the user works: Settings → Computers → Add with a key shows the
+ * - Where the user works: Settings → Computers → + Add a computer → Or use
+ *   a key instead → Add with a key shows the
  *   key once, `caprock join <key>`, where to paste it in the app there and
  *   the install commands; when the new computer has joined, its page opens
  *   saying so, with its remaining steps and Send secrets waiting for clicks,
@@ -21,6 +22,17 @@ const shotsDir = process.env.CAPROCK_SHOTS_DIR ? path.resolve(process.env.CAPROC
 const WIN = 'winPC1000000000000000000000000000000000000AB'
 const KEY = 'cj1-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkdISUpLTE1OT1BR'
 const json = (b: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(b) })
+
+/**
+ * Settings → Computers → + Add a computer → *Or use a key instead*: where a
+ * key is made since codes (ADR-108 amended 2026-12-15).
+ */
+async function openKeyFold(page: Page) {
+  await page.getByRole('button', { name: '+ Add a computer' }).click()
+  const fold = page.locator('[data-use-key]')
+  await fold.locator('summary').click()
+  return fold
+}
 
 async function shoot(page: Page, name: string) {
   if (!shotsDir) return
@@ -79,9 +91,9 @@ test('Add with a key: the key once, then the joined computer opens with its step
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
   await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
-  await page.getByRole('radio', { name: /This is where I work/ }).click()
+  const fold = await openKeyFold(page)
 
-  await page.getByRole('button', { name: 'Add with a key' }).click()
+  await fold.getByRole('button', { name: 'Add with a key' }).click()
   const panel = page.locator('[data-join-key="waiting"]')
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('button', { name: `$ caprock join ${KEY}` })).toBeVisible()
@@ -173,16 +185,16 @@ test('Add with a key, set up as ticked: the plan goes with the key and the joine
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
   await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
-  await page.getByRole('radio', { name: /This is where I work/ }).click()
+  const fold = await openKeyFold(page)
 
   // The ticks: every tool and the sign-ins by default; the bypass warning
   // only on the user's own "I accept"; a repository typed.
-  const plan = page.locator('[data-join-plan]')
+  const plan = fold.locator('[data-join-plan]')
   await expect(plan.getByRole('checkbox', { name: /I accept Claude Code/ })).not.toBeChecked()
   await plan.getByRole('checkbox', { name: 'Python' }).uncheck()
   await plan.getByRole('checkbox', { name: /I accept Claude Code/ }).check()
   await plan.locator('[data-join-repos]').fill('https://github.com/o/app')
-  await page.getByRole('button', { name: 'Add with a key' }).click()
+  await fold.getByRole('button', { name: 'Add with a key' }).click()
   const panel = page.locator('[data-join-key="waiting"]')
   await expect(panel).toBeVisible()
   expect(made).toEqual({ tools: ['git', 'node', 'gh'], sign_ins: true, accept_bypass: true, repos: ['https://github.com/o/app'] })

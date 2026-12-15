@@ -450,6 +450,84 @@ export const joinApi = {
 }
 
 /**
+ * A join code (ADR-108 amended 2026-12-15) as the new computer shows it,
+ * `GET /v1/machines/join-code`: the code itself while it waits (this screen
+ * shows it), then how the join it ended in stands.
+ */
+export interface JoinCodeState {
+  state: 'none' | 'waiting' | 'joining' | 'joined' | 'expired' | 'failed'
+  /** Nine symbols in three groups, K7Q-4MZ-8PX; only while waiting. */
+  code?: string
+  /** Unix ms, this machine's clock. */
+  expires_at?: number
+  relay?: string
+  relay_status?: string
+  /** Exchanges that ended without the right code; the third burns it. */
+  wrong?: number
+  /** The computer that typed it, once the code matched. */
+  from?: string
+  joined?: { controller_name?: string; status?: string; steps?: JoinStep[] }
+  error?: string
+}
+
+/** `POST /v1/machines/add-by-code`'s answer: the new computer's name and the key it now holds. */
+export interface AddByCodeResult extends JoinKeyState {
+  name: string
+}
+
+/** `GET /v1/join/progress` on the new computer: what the other one sets up here. */
+export interface JoinHereProgress {
+  steps: JoinStep[]
+  done?: boolean
+  from?: string
+}
+
+/** How many wrong exchanges burn a code (peers.CodeTries). */
+export const CODE_TRIES = 3
+
+export const codeApi = {
+  /** Shows a new code here, withdrawing any shown one. */
+  show: () => call<JoinCodeState>('/v1/machines/join-code', { method: 'POST', body: '{}' }),
+  state: () => call<JoinCodeState>('/v1/machines/join-code'),
+  withdraw: () => call<{ withdrawn: boolean }>('/v1/machines/join-code', { method: 'DELETE', body: '{}' }),
+  /** Types a code another computer shows: it is handed a key carrying the plan. */
+  add: (code: string, plan?: JoinPlan) => call<AddByCodeResult>('/v1/machines/add-by-code', { method: 'POST', body: JSON.stringify({ ...(plan ?? {}), code }) }),
+  /** What the computer this one joined sets up here; `{steps: []}` before any. */
+  progress: () => call<JoinHereProgress>('/v1/join/progress'),
+}
+
+/** The code as the screen shows it: three groups, a middle dot between. */
+export function codeGroups(code: string): string[] {
+  const s = code.replace(/[^0-9A-Za-z]/g, '').toUpperCase()
+  return [s.slice(0, 3), s.slice(3, 6), s.slice(6, 9)].filter(Boolean)
+}
+
+/** A typed code, tidied as it is typed: upper case, groups of three. */
+export function tidyCode(typed: string): string {
+  const s = typed.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 9)
+  return s.replace(/(.{3})(?=.)/g, '$1-')
+}
+
+/** What a failed Add by code means, for a person. */
+export function codeError(e: unknown): string {
+  if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e)
+  const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
+  switch (e.status) {
+    case 400: return msg.startsWith('send ') ? 'Type the code the new computer shows: nine letters and digits.' : `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`
+    case 403: return 'That code did not match. Check it on the new computer and type it again.'
+    case 404:
+      // A daemon from before codes answers the route itself with 404 and no
+      // word of codes: the fallback is a key.
+      return /code/i.test(msg) ? 'No computer is showing that code now. Check it on the new computer\'s screen — or, if Caprock there is older, use a key instead (below).' : 'This Caprock cannot add a computer by code yet: use a key instead (below).'
+    case 405: return 'This Caprock cannot add a computer by code yet: use a key instead (below).'
+    case 409: return `This computer cannot add one yet: ${msg}`
+    case 410: return `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`
+    case 504: return 'It took too long. Check that both computers are online, then try again.'
+  }
+  return msg
+}
+
+/**
  * The one PowerShell line for a Windows PC without Caprock: the site's
  * installer (the app, for this user, opened), then `caprock join` by the path
  * it puts the daemon at, so no PATH change or second window is needed.

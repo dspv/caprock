@@ -206,8 +206,9 @@ One window, three regions:
   right-click / Shift+F10 menu; the buttons are 26px, on hover and focus,
   and always shown on a touch screen ([04-ui.md](04-ui.md) § Sidebar).
   Under the projects, the **other computers** (ADR-067): with none linked,
-  one quiet *+ Add a machine* row opening Settings → Computers; with some, a
-  *Computers* heading, each computer and the sessions running there, tagged
+  one quiet *+ Add a computer* row opening Settings → Computers at its Add
+  a computer panel; with some, a *Computers* heading with the same **+**,
+  each computer and the sessions running there, tagged
   by its name, opening in the Dashboard tab through `/v1/m/{id}/…`
   ([04-ui.md](04-ui.md) § Other computers). A **Dashboard** entry opens the existing
   screens in a Dashboard tab pinned at the left of the tab strip (2026-10-09:
@@ -1564,7 +1565,11 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   three bars for those three stages. Every size follows the window
   (`vmin`), which opens at 660x400. The pages with something to read or press
   (welcome, stopped, needs an update, could not start) keep a smaller mark
-  so they fit that window. System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
+  so they fit that window. The welcome's *Start Caprock* leads into the
+  dashboard's own first-open question, *This is my first Caprock* / *I use
+  Caprock on another computer* ([04-ui.md](04-ui.md) § The first open's
+  welcome, since 2026-12-15): it is asked there, not on this page, because
+  the second answer shows a code the daemon makes. System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
   own; the first paint is the page's (the pre-paint script in
   `ui/index.html`, then `tokens.css`, which paints Dark Pastel for a dark
   `<html>` nothing has marked yet). Only the macOS window has a material

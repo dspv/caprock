@@ -1,10 +1,12 @@
 /**
  * The sidebar's other computers (ADR-067), under the projects.
  *
- * - **None linked:** one quiet row, **+ Add a machine**, opening Settings →
- *   Computers with the steps for the other computer (the owner's install
- *   hook, 2026-10-15). No badge, no count, no modal.
- * - **Linked:** a Computers heading with **All N**, opening All computers
+ * - **None linked:** one quiet row, **+ Add a computer**, opening Settings →
+ *   Computers with its Add a computer panel open (the owner's install hook,
+ *   2026-10-15; the panel since 2026-12-15, ADR-108 amended). No badge, no
+ *   count, no modal.
+ * - **Linked:** a Computers heading with **+** (the same Add a computer) and
+ *   **All N**, opening All computers
  *   (`#/m`); each computer on two lines — a status dot, its name and how many
  *   run there in an accent badge, then *macOS · 36 GB · 2 running* (its setup
  *   check and resource report, lib/machinespec.ts) or *offline · seen 3d
@@ -32,6 +34,7 @@
  */
 import { useState } from 'react'
 import { errText } from '@/lib/api'
+import { requestAddComputer } from '@/lib/addcomputer'
 import { machineLook, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions } from '@/lib/machines'
 import { machineLine, machineState, stateStatus, useMachineSpec } from '@/lib/machinespec'
 import { remoteSteps, stepCounts } from '@/lib/remotesetup'
@@ -77,6 +80,12 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
     setFolds(next)
     saveFolds(next)
   }
+  // Settings → Computers, its Add a computer panel open (lib/addcomputer.ts).
+  const addComputer = () => {
+    requestAddComputer()
+    if (onSettingsSection) onSettingsSection('computers')
+    else onOpen('#/settings/computers')
+  }
   if (!machines) return null
   if (machines.length === 0) {
     return (
@@ -84,12 +93,12 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
         type="button"
         data-nav-row
         data-add-machine
-        onClick={() => (onSettingsSection ? onSettingsSection('computers') : onOpen('#/settings/computers'))}
-        title="Reach the sessions on your other computers from here: Settings → Computers"
+        onClick={addComputer}
+        title="Add a computer: type the code it shows. Settings → Computers"
         className="mt-2 flex h-[26px] w-full items-center gap-2 rounded-[6px] pl-2.5 pr-2 text-left text-[12px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted"
       >
         <PlusIcon size={13} />
-        <span className="flex-1">Add a machine</span>
+        <span className="flex-1">Add a computer</span>
       </button>
     )
   }
@@ -99,6 +108,16 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
     <div data-machine-rows className="mt-2">
       <div className="flex h-[28px] items-center gap-1.5 px-2 pt-1.5">
         <h2 className="flex-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-fg-faint">Computers</h2>
+        <button
+          type="button"
+          data-machines-add
+          onClick={addComputer}
+          aria-label="Add a computer"
+          title="Add a computer: type the code it shows"
+          className="flex h-[20px] w-[20px] items-center justify-center rounded-[4px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg"
+        >
+          <PlusIcon size={13} />
+        </button>
         <button
           type="button"
           data-machines-all
