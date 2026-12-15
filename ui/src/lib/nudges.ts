@@ -36,7 +36,7 @@ import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
 export type NudgeId =
-  | 'teams-nudge' | 'ready-server' | 'share-moment' | 'other-apps' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
+  | 'welcome' | 'teams-nudge' | 'ready-server' | 'share-moment' | 'other-apps' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
 
 /**
  * Who wins when several are eligible. The offer tied to something happening
@@ -44,6 +44,10 @@ export type NudgeId =
  * than answering a problem, comes last.
  */
 export const NUDGE_PRIORITY: Record<NudgeId, number> = {
+  // The first open's welcome (components/FirstRun.tsx): first Caprock, or
+  // link this one to another. It is the first question of all, so every
+  // strip waits for its answer.
+  welcome: 50,
   'teams-nudge': 40,
   // Answers something happening now (memory ran short today), so it ranks
   // above the general offers.
@@ -105,7 +109,7 @@ const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server'])
  * it the same day. The card of sessions from other apps likewise: it is part
  * of the first open, and the question follows it.
  */
-const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['other-apps', 'first-question'])
+const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['welcome', 'other-apps', 'first-question'])
 
 /** The first moment of the local calendar day after `t`. */
 export function nextLocalDay(t: number): number {

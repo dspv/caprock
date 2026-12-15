@@ -87,6 +87,7 @@ import { ReadyServerStrip } from '@/components/ReadyServerOffer'
 import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
+import { FirstRunWelcome } from '@/components/FirstRun'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { BrainGlyph } from '@/components/BrainDrop'
 import { moduleAt } from '@/lib/modules'
@@ -2810,6 +2811,8 @@ export function AppShell() {
       <SetupStrip app />
       <ReadyServerStrip />
       <BrainCloudStrip />
+      {/* The first open of a new install: first Caprock, or link this one to another. */}
+      <FirstRunWelcome />
       {/* The sessions already here from other agent tools: a new install's first open only. */}
       <OtherAppsStrip busy={data.permissions.size > 0} sessions={data.sessions.length} />
       {/* A survey question, never while a session waits on a permission prompt (ADR-062). */}

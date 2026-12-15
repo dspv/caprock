@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/api"
+	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
@@ -35,6 +36,9 @@ type joinAdapter struct {
 
 	once sync.Once
 	desk *peers.JoinDesk
+
+	codeOnce sync.Once
+	codes    *peers.CodeDesk
 }
 
 func (a *joinAdapter) mgr() *peers.JoinDesk {
@@ -70,12 +74,74 @@ func (a *joinAdapter) mgr() *peers.JoinDesk {
 	return a.desk
 }
 
-// close withdraws an open key, if a desk was ever opened.
+// close withdraws an open key and a shown code, if either desk was opened.
 func (a *joinAdapter) close() {
 	a.once.Do(func() {})
 	if a.desk != nil {
 		a.desk.Close()
 	}
+	a.codeOnce.Do(func() {})
+	if a.codes != nil {
+		a.codes.Close()
+	}
+}
+
+// codeDesk is the new computer's side of join codes (ADR-108 amended
+// 2026-12-15), opened on first use. Showing a code dials this computer's own
+// relay on the click, for at most 15 minutes, as making a key does; a code
+// that matched is used as POST /v1/join uses a key.
+func (a *joinAdapter) codeDesk() *peers.CodeDesk {
+	a.codeOnce.Do(func() {
+		base := a.d.baseCtx
+		if base == nil {
+			base = context.Background()
+		}
+		a.codes = peers.NewCodeDesk(peers.CodeOptions{
+			Relay: func() string { return a.d.RemoteState("").Relay },
+			Name:  machineName(),
+			Log:   a.d.log,
+			Base:  base,
+			Use: func(ctx context.Context, key string) (peers.Joined, error) {
+				res, err := a.Join(ctx, key)
+				if err == nil && a.d.bus != nil {
+					a.d.bus.Publish(bus.Frame{Type: bus.FrameDevices, Data: struct{}{}})
+				}
+				return res.Joined, err
+			},
+		})
+	})
+	return a.codes
+}
+
+func (a *joinAdapter) NewJoinCode() (peers.CodeState, error) { return a.codeDesk().New() }
+
+func (a *joinAdapter) JoinCodeState() peers.CodeState { return a.codeDesk().State() }
+
+func (a *joinAdapter) WithdrawJoinCode() { a.codeDesk().Withdraw() }
+
+// AddByCode types a code shown on a new computer: found at this computer's
+// relay, or else the hosted one (where a new computer waits until its owner
+// chose another); proved by the exchange; then handed a join key made with
+// the plan, which is followed from here as any key is.
+func (a *joinAdapter) AddByCode(ctx context.Context, code string, plan joinplan.Plan, steps []joinplan.Step) (api.AddByCodeResult, error) {
+	if a.d.remoteIdentity() == nil {
+		return api.AddByCodeResult{}, peers.ErrNoIdentity
+	}
+	sent, err := peers.SendCode(ctx, code, peers.CodeSendOptions{
+		Relays: []string{a.d.RemoteState("").Relay, remote.DefaultRelay},
+		Name:   machineName(),
+		Log:    a.d.log,
+		Key: func() (string, error) {
+			k, err := a.NewJoinKey(plan, steps)
+			return k.Key, err
+		},
+		Withdraw: a.WithdrawJoinKey,
+	})
+	if err != nil {
+		return api.AddByCodeResult{}, err
+	}
+	a.d.log.Info("a computer was handed a join key by its code", "component", "peers", "name", sent.Name, "steps", len(steps))
+	return api.AddByCodeResult{JoinState: a.JoinKeyState(), Name: sent.Name}, nil
 }
 
 func (a *joinAdapter) NewJoinKey(plan joinplan.Plan, steps []joinplan.Step) (peers.NewJoinKey, error) {

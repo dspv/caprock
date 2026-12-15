@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { addError, Computers, defaultRole, mainSteps, readRole, ROLE_KEY, secondarySteps } from './Computers'
 import { api, ApiError, type PairedDevice, type PairState, type RemoteState } from '@/lib/api'
 import { machinesApi, type Machine } from '@/lib/machines'
+import { requestAddComputer } from '@/lib/addcomputer'
 
 const ID = 'f7kc4QaG4HRPYEjg19Pr-au-FeTljmKHkikFrAmRTzM'
 const mini: Machine = { id: ID, name: 'Mac mini', relay: 'wss://relay.example', added_at: 1, status: 'online', kind: 'machine', role: 'controller', version: '0.133.0', streams: 0, last_seen: Date.now() }
@@ -191,13 +192,41 @@ describe('Settings → Computers (ADR-067)', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Now allow it there')
   })
 
-  it('leads Add a computer with a key, the link after it (ADR-108)', async () => {
+  it('leads with + Add a computer, above the role cards under More ways to link; the key is folded in its panel (ADR-108, 2026-12-15)', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([])
     render(<Computers />)
-    const make = await screen.findByRole('button', { name: 'Add with a key' })
-    const steps = document.querySelector('[data-steps="main"]')!
-    expect(make.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const open = await screen.findByRole('button', { name: '+ Add a computer' })
+    const more = document.querySelector('[data-more-ways]')!
+    const cards = document.querySelector('[data-computer-role]')!
+    expect(more.textContent).toBe('More ways to link')
+    expect(open.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(more.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // No key screen outside the panel any more.
+    expect(screen.queryByRole('button', { name: 'Add with a key' })).toBeNull()
     expect(document.querySelector('[data-steps-or]')!.textContent).toContain('Or with a link')
+
+    fireEvent.click(open)
+    const panel = document.querySelector('[data-computers-panel="add"]')!
+    expect(within(panel as HTMLElement).getByRole('heading', { name: 'Add a computer' })).toBeTruthy()
+    expect(within(panel as HTMLElement).getByLabelText('Type the code the new computer shows.')).toBeTruthy()
+    // The fallback, folded: a key, as before.
+    const fold = panel.querySelector('[data-use-key]') as HTMLDetailsElement
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Or use a key instead')
+    expect(within(fold).getByRole('button', { name: 'Add with a key' })).toBeTruthy()
+  })
+
+  it('opens Add a computer when the sidebar asked before Settings was drawn, and on an ask while it is', async () => {
+    vi.spyOn(machinesApi, 'list').mockResolvedValue([])
+    requestAddComputer()
+    const first = render(<Computers />)
+    await vi.waitFor(() => expect(document.querySelector('[data-computers-panel="add"]')).toBeTruthy())
+    first.unmount()
+    render(<Computers />)
+    await screen.findByRole('button', { name: '+ Add a computer' })
+    expect(document.querySelector('[data-computers-panel]')).toBeNull()
+    act(() => requestAddComputer())
+    expect(document.querySelector('[data-computers-panel="add"]')).toBeTruthy()
   })
 
   it('says what a refused link means', async () => {

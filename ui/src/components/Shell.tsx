@@ -33,6 +33,7 @@ import { ReadyServerStrip } from '@/components/ReadyServerOffer'
 import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
+import { FirstRunWelcome } from '@/components/FirstRun'
 import { SetupStrip } from '@/components/SetupStrip'
 import { ShareMoment } from '@/components/Nudges'
 import { openExternal, usePromptSync } from '@/lib/nudges'
@@ -215,6 +216,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {!immersive && !phoneHome && <SetupStrip app={app} />}
       {!immersive && !phoneHome && <ReadyServerStrip />}
       {!immersive && !phoneHome && <BrainCloudStrip />}
+      {!immersive && !phoneHome && <FirstRunWelcome />}
       {!immersive && !phoneHome && <OtherAppsStrip />}
       {!immersive && !phoneHome && <OfferStrip />}
       {!immersive && !phoneHome && <StarStrip app={app} />}

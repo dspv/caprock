@@ -1,8 +1,10 @@
 /**
  * Join keys (ADR-108, issue #1095): one paste links a new computer.
  *
- * - **AddWithKey**, at the top of *Add a computer* on the computer the user
- *   works on: first what the new computer needs, ticked (ADR-108 amended
+ * - **AddWithKey**, folded under *Or use a key instead* in the Add a
+ *   computer panel (AddComputer.tsx, since codes led it on 2026-12-15) on
+ *   the computer the user works on: first what the new computer needs,
+ *   ticked (ADR-108 amended
  *   2026-12-10, issue #1095 variant A) — tools for that user only, this
  *   computer's Git and GitHub sign-ins, Claude Code's bypass warning (an
  *   explicit *I accept*, never ticked by default), repositories to clone.
@@ -69,7 +71,7 @@ export function planOf(tools: readonly JoinTool[], signIns: boolean, acceptBypas
 const TICK = 'h-3.5 w-3.5 shrink-0 accent-[var(--color-accent)]'
 
 /** What the new computer needs, ticked before the key is made. */
-function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos }: {
+export function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos }: {
   tools: JoinTool[]; setTools: (t: JoinTool[]) => void
   signIns: boolean; setSignIns: (v: boolean) => void
   bypass: boolean; setBypass: (v: boolean) => void

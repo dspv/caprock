@@ -72,6 +72,8 @@ var neverAComputer = []string{
 	"PUT /v1/brain/sync/home", "POST /v1/brain/sync/now",
 	// Join keys (ADR-108): a computer that could mint one could add controllers here.
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
+	// Join codes (ADR-108, 2026-12-15): showing one ends in a join; typing one hands out a key.
+	"POST /v1/machines/join-code", "GET /v1/machines/join-code", "DELETE /v1/machines/join-code", "POST /v1/machines/add-by-code",
 	// What a key's plan sets up: driven from here, printed here (ADR-108, 2026-12-10).
 	"GET /v1/machines/{id}/join-setup", "GET /v1/join/progress",
 	// A server's setup script holds a join key (ADR-109).

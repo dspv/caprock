@@ -17,10 +17,34 @@ Running agents on your team's laptops, not only your own?
 [Caprock for Teams](https://caprock.dev/teams/?ref=gh-machines#pricing) puts
 every one on one screen, in your own VPC.
 
+## The quickest way: a short code
+
+1. **On the new computer:** install Caprock (macOS `curl -fsSL
+   https://caprock.dev/mac.sh | sh`, Windows `irm https://caprock.dev/win.ps1
+   | iex`, Linux `curl -fsSL https://caprock.dev/linux.sh | sh`) and open
+   it. On its first open it asks *Is this your first Caprock?*: choose **I
+   use Caprock on another computer**. (Later, it is Settings → Computers →
+   **Link this computer to another**.) It shows a code like `K7Q·4MZ·8PX`.
+2. **On your laptop:** press **+** beside *Computers* in the sidebar (or
+   Settings → Computers → **+ Add a computer**), type the code, and press
+   **Add**. *Set it up like this computer* holds the same ticks as the key
+   below, all on except the bypass warning.
+3. The two link by themselves: the new computer says *Linked to <your
+   laptop>*, and your laptop's panel shows each setup step, then the new
+   computer's page, where you sign in to Claude there.
+
+The code works once, for 15 minutes; three wrong tries end it, and the new
+computer shows a new one. Only the two computers can use it: they meet at
+the relay and check the code between themselves with a password-based key
+exchange (CPace), so the relay — even one that is not honest — learns
+nothing it could try codes against, and sees only encrypted bytes. If
+Caprock on the other computer is too old to show or take a code, use a key
+instead, below (*Or use a key instead* in the same panel).
+
 ## The quick way: one key
 
-1. **On your laptop:** Settings → Computers → *This is where I work* →
-   *Add a computer*. First tick what the new computer needs:
+1. **On your laptop:** Settings → Computers → **+ Add a computer** → *Or use
+   a key instead*. First tick what the new computer needs:
    - **Tools** — Git, Node.js, GitHub CLI, Python — installed for that
      computer's user only. On Windows nothing asks for an administrator:
      Git and Python come from winget's per-user packages; Node.js and the
@@ -219,7 +243,7 @@ with your laptop closed — is set up by one script Caprock writes.
    still to do there.
 
 **A server you already have** (reached over SSH): in Caprock, Settings →
-Computers → Add a computer → **New server** → *I already have a server*.
+Computers → *This is where I work* → **New server** → *I already have a server*.
 Enter its address (an IP or a host name) and the user — `root`, or a user
 with sudo — and the port if it is not 22, then **Set up**. A terminal tab
 opens on your computer with your own `ssh` command typed in, for example

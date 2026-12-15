@@ -33,6 +33,7 @@ export type PromptKind =
   | 'ready-server-later' | 'ready-server-soon'
   | 'brain-cloud-later' | 'brain-cloud-no'
   | 'other-apps-done'
+  | 'welcome-done'
   | OfferPromptKind
 
 /**
@@ -110,6 +111,9 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // once; dismissing it or continuing a session from it is final. Settings →
   // Sessions from other apps shows the same list whenever wanted.
   'other-apps-done': Number.POSITIVE_INFINITY,
+  // The first open's welcome (components/FirstRun.tsx): first Caprock, or
+  // link this one to another. Answered once, for good.
+  'welcome-done': Number.POSITIVE_INFINITY,
   // Why the team question may be asked of someone with a colleague (lib/offer.ts
   // `team-invite`): the day they copied or shared the invite, and the day they
   // sent "A colleague" as how they found Caprock. Facts, kept for good.
