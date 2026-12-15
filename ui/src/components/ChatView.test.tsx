@@ -824,6 +824,26 @@ describe('ChatView: a turn at work', () => {
     expect(document.querySelector('[data-chat-working="stalled"]')).toBeNull()
   })
 
+  // The owner, 2026-12-15 (translated): the stalled banner needs a dismiss.
+  it('Dismiss puts the stalled card away for that quiet stretch, leaving one faint line', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(BASE + 30 * 60_000)
+    onTestFinished(() => clock.mockRestore())
+    store.events = [msg(1, 'quiet one')]
+    // Its own session id: what is dismissed is kept for the page's life.
+    const { unmount } = render(<ChatView sessionId="s-dismiss" canType={false} agent="codex" />)
+    await waitFor(() => expect(document.querySelector('[data-chat-working="stalled"]')).not.toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss the no-reply notice' }))
+    await waitFor(() => expect(document.querySelector('[data-chat-working="stalled"]')).toBeNull())
+    const line = document.querySelector('[data-chat-working="stalled-dismissed"]')
+    expect(line).toHaveTextContent('No reply from Codex since')
+    expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull()
+    // Opening the chat again keeps it away.
+    unmount()
+    render(<ChatView sessionId="s-dismiss" canType={false} agent="codex" />)
+    await waitFor(() => expect(document.querySelector('[data-chat-working="stalled-dismissed"]')).not.toBeNull())
+    expect(document.querySelector('[data-chat-working="stalled"]')).toBeNull()
+  })
+
   it('a session that cannot be typed into offers only the terminal when it stalls', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(BASE + 20 * 60_000)
     onTestFinished(() => clock.mockRestore())
