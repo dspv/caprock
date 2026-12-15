@@ -36,6 +36,7 @@ import { OtherAppsStrip } from '@/components/OtherApps'
 import { SetupStrip } from '@/components/SetupStrip'
 import { ShareMoment } from '@/components/Nudges'
 import { openExternal, usePromptSync } from '@/lib/nudges'
+import { CRASH_EMAIL } from '@/lib/crashreport'
 import { Prose } from './Prose'
 import { ConnectionState } from './ConnectionState'
 import { PhoneBar } from './PhoneBar'
@@ -321,6 +322,11 @@ function VersionChip() {
  * is to be read. See ReleaseNotes — it recognises the few shapes our own notes
  * use and builds elements from strings, so nothing remote can become markup.
  */
+/** A half-written letter to the developer about a team. Opened in the user's mail app; nothing is sent from here. */
+export const TEAM_RELEASE_MAIL =
+  `mailto:${CRASH_EMAIL}?subject=${encodeURIComponent('Caprock Teams release question')}` +
+  `&body=${encodeURIComponent('How many developers use coding agents:\nWhat we want to know:\n')}`
+
 export function NotesDialog({ u, onClose }: { u: UpdateStatus; onClose: () => void }) {
   return (
     <DialogBackdrop onClose={onClose} className="fixed inset-0 z-30 bg-black/50 flex items-start justify-center pt-[10vh] px-4">
@@ -338,7 +344,7 @@ export function NotesDialog({ u, onClose }: { u: UpdateStatus; onClose: () => vo
         <div className="overflow-y-auto px-4 py-3">
           <Prose text={u.notes ?? ''} />
         </div>
-        <div className="border-t border-border px-4 py-2.5">
+        <div className="border-t border-border px-4 py-2.5 flex items-baseline justify-between gap-3">
           {/* The changelog on the site, not the release on GitHub. Somebody
             * reading what they just upgraded into wants the list of releases
             * written for readers, not a tag page with build artefacts on it —
@@ -352,6 +358,15 @@ export function NotesDialog({ u, onClose }: { u: UpdateStatus; onClose: () => vo
             className="text-[12px] text-fg-faint no-underline hover:text-accent"
           >
             every release
+          </a>
+          <a
+            href={TEAM_RELEASE_MAIL}
+            data-team-mail
+            title={extTitle()}
+            onClick={(e) => { e.preventDefault(); openExternal(TEAM_RELEASE_MAIL) }}
+            className="text-[12px] text-fg-faint no-underline hover:text-accent"
+          >
+            Agents in a team? Write to the developer
           </a>
         </div>
       </div>
