@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { SessionLoad, OPEN_DELAY_MS } from './ResourceMeter'
+import { SessionLoad } from './ResourceMeter'
 import { api, type SessionSummary } from '@/lib/api'
 import { resetResourcesForTest, type ResourceReport } from '@/lib/resources'
 import { resetHistoryForTest, type ResourceHistory } from '@/lib/resourceHistory'
@@ -62,23 +62,25 @@ async function settle() {
 }
 
 describe('the resource popover', () => {
-  it('opens after the pointer rests on the figures, and closes once it leaves', async () => {
+  // The owner, 2026-12-15 (translated): every other strip item opens on a click; this one popped up on hover.
+  it('opens on a click only, never on hover or focus, and a second click closes it', async () => {
     render(<SessionLoad sessionId="front" sessions={sessions} />)
     const btn = document.querySelector('[data-session-load]')!
     fireEvent.mouseEnter(btn)
+    fireEvent.focus(btn)
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(popover()).toBeNull()
-    act(() => { vi.advanceTimersByTime(OPEN_DELAY_MS) })
+    fireEvent.click(btn)
     expect(popover()).not.toBeNull()
     await settle()
     expect(api.resourceHistory).toHaveBeenCalledWith(0)
-    fireEvent.mouseLeave(btn)
-    act(() => { vi.advanceTimersByTime(500) })
+    fireEvent.click(btn)
     expect(popover()).toBeNull()
   })
 
   it('draws the charts and the figures: now, peak and average for this agent, every session and Caprock', async () => {
     render(<SessionLoad sessionId="front" sessions={sessions} />)
-    fireEvent.focus(document.querySelector('[data-session-load]')!)
+    fireEvent.click(document.querySelector('[data-session-load]')!)
     await settle()
     expect(document.querySelector('[data-resource-chart="cpu"] [data-line="front"]')!.getAttribute('d')).toMatch(/^M/)
     expect(document.querySelector('[data-resource-chart="mem"] [data-line="caprock"]')).not.toBeNull()
