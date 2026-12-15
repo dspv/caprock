@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-15 — 0.232.2: Dismiss on the chat's no-reply card
+
+The owner, translated: the banner that the agent has not answered for a long time shows up a lot on the phone without much use and needs a dismiss. The stalled card now has Dismiss, which leaves one faint line for that quiet stretch and keeps the card away when the chat is opened again (#1417).
+
 ### 2026-12-15 — 0.232.1: the plan-limit battery's gaps are even
 
 The owner, translated: the gaps between the battery's segments still differ. The app opens at 110%, so on a 2x screen a CSS pixel is 2.2 device pixels and each edge rounded its own way (6 and 7 device pixels side by side). The segments are now placed in device pixels with every gap the same (#1413, closes #1411). Measured in WebKit and Chromium at 1x to 2.2x; the real app at 90/100/110% is the owner's hand check.
