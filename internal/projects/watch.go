@@ -25,6 +25,45 @@ type watcher struct {
 
 	mu   sync.Mutex
 	dirs map[string]watched // watched directory -> whose
+
+	// ops serialises every Add and Remove with Close. fsnotify's Windows
+	// backend (v1.10.1) hangs Close for good when an Add or Remove runs at
+	// the same moment: both wake its reader once, the reader's select may
+	// pick the Add and drop the wake-up meant for Close, and Close then
+	// waits on a reader parked in GetQueuedCompletionStatus with no timeout.
+	// Seen as a 10-minute test timeout in internal/api on Windows CI
+	// (TestAFolderOfRepositories, PR #1425); a daemon shutting down would
+	// hang the same way.
+	ops    sync.Mutex
+	closed bool
+}
+
+func (w *watcher) addDir(dir string) error {
+	w.ops.Lock()
+	defer w.ops.Unlock()
+	if w.closed {
+		return fsnotify.ErrClosed
+	}
+	return w.w.Add(dir)
+}
+
+func (w *watcher) removeDir(dir string) {
+	w.ops.Lock()
+	defer w.ops.Unlock()
+	if !w.closed {
+		_ = w.w.Remove(dir)
+	}
+}
+
+// close stops the fsnotify watcher once no Add or Remove is running.
+func (w *watcher) close() {
+	w.ops.Lock()
+	defer w.ops.Unlock()
+	if w.closed {
+		return
+	}
+	w.closed = true
+	_ = w.w.Close()
 }
 
 type watched struct {
@@ -92,7 +131,7 @@ func (w *watcher) remove(p store.Project) {
 	}
 	w.mu.Unlock()
 	for _, d := range drop {
-		_ = w.w.Remove(d)
+		w.removeDir(d)
 	}
 }
 
@@ -110,7 +149,7 @@ func (w *watcher) unwatchTree(dir string) {
 	}
 	w.mu.Unlock()
 	for _, d := range drop {
-		_ = w.w.Remove(d)
+		w.removeDir(d)
 	}
 }
 
@@ -128,7 +167,7 @@ func (w *watcher) watch(dir string, who watched) {
 	}
 	w.dirs[dir] = who
 	w.mu.Unlock()
-	if err := w.w.Add(dir); err != nil {
+	if err := w.addDir(dir); err != nil {
 		w.mu.Lock()
 		delete(w.dirs, dir)
 		w.mu.Unlock()

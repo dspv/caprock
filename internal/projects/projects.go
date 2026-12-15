@@ -308,7 +308,7 @@ func (s *Service) Close() {
 		s.ops.stopClones()
 	}
 	if s.watch != nil {
-		_ = s.watch.w.Close()
+		s.watch.close()
 	}
 	s.life.Lock()
 	defer s.life.Unlock()
