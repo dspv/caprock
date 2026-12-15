@@ -469,6 +469,22 @@ database against the 176 rollouts on his machine.
   of the parent's and is no longer read: its cwd and model are the parent's.
   The copied history before the subagent's own work holds no `token_count`
   and no tool call in any of the 36 forked files, so nothing is counted twice.
+- **The cockpit lists them as it lists Claude Code's**
+  (`GET /v1/sessions/{id}/subagents`). Each request's end in a subagent's
+  file — `task_complete` or `turn_aborted` — is stored as `agent.stop` under
+  its agent id (`codex:sub:<thread>:stop:<line>`), the event a Claude Code
+  `SubagentStop` is stored as, with `task_complete`'s `last_agent_message`
+  as `last_assistant_message`, the answer its opened detail shows. Without
+  it a finished subagent read as working until its last event left the
+  30-minute window. A later request (its parent sent it more work) makes it
+  work again, as a newer event than its stop. Every one of its events also
+  names it: `agent_type` is its role (`source.subagent.thread_spawn.agent_role`),
+  else its nickname (`agent_nickname`, *Euclid*), else the kind Codex
+  spawned it as (`review`, `guardian`); `agent_description` is its task, the
+  last segment of its `agent_path` (`/root/audit` is *audit*), the task name
+  the parent's `spawn_agent` gave it. The parent's call is no help: its brief
+  is written encrypted. Events stored before this carry neither; a subagent
+  whose file grows after it is named by what is stored from then on.
 - **Rows already stored are repaired once from the rollouts**
   (`meta.codex_split_repaired`), because the rows cannot say which file wrote
   them — a migration has nothing to go on. In the importer's goroutine after

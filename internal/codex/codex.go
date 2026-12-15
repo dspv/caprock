@@ -136,6 +136,18 @@ type Session struct {
 	// of its parent's history and carries the parent's session id, so ID is
 	// the parent's and ThreadID the subagent's own.
 	Subagent bool
+	// SubagentType and SubagentTask say which subagent a subagent's file is,
+	// from its own session_meta, for the cockpit's subagent list: the type is
+	// its role where Codex gave one, else its nickname ("Euclid"), else what
+	// kind of subagent it is ("review"); the task is the last segment of its
+	// agent path, the task name its parent's spawn_agent gave it ("/root/audit"
+	// is "audit"). Empty for any other file, or when not recorded.
+	SubagentType, SubagentTask string
+	// Stops are a subagent's requests ending — each `task_complete` or
+	// `turn_aborted` in its file — stored as its SubagentStop is for a Claude
+	// Code subagent, so the cockpit reads it finished rather than working
+	// until it goes quiet. Empty for any other file.
+	Stops []SubagentStop
 	// TurnDoneAt is when the newest request Codex finished ended — its
 	// `task_complete` — while no request runs after it; zero while one
 	// runs, after a `turn_aborted`, and before any finished. It is Codex's
@@ -415,6 +427,16 @@ type Failure struct {
 	Model string
 }
 
+// SubagentStop is one request of a subagent's file ending (Session.Stops).
+type SubagentStop struct {
+	At   time.Time
+	Key  string
+	Line int64
+	// Message is the request's final answer (`task_complete`'s
+	// `last_agent_message`); empty for one aborted or ended without one.
+	Message string
+}
+
 // MaxFailureMessage caps a Failure's message, in runes.
 const MaxFailureMessage = 400
 
@@ -646,6 +668,29 @@ func isSubagentSource(raw json.RawMessage) bool {
 	}
 	_, ok := src["subagent"]
 	return ok
+}
+
+// subagentIdentity is a subagent's type and task as its session_meta records
+// them (Session.SubagentType, SubagentTask). `source.subagent` is a string for
+// a built-in kind ("review", "compact"), `{"other": "<name>"}` for another
+// (the guardian reviewer), or `{"thread_spawn": {...}}` for one a spawn_agent
+// call started, which names its role, nickname and agent path; the nickname
+// and path are also on the record itself.
+func subagentIdentity(meta map[string]json.RawMessage) (typ, task string) {
+	var src map[string]json.RawMessage
+	_ = json.Unmarshal(meta["source"], &src)
+	sub := src["subagent"]
+	var obj map[string]json.RawMessage
+	_ = json.Unmarshal(sub, &obj)
+	var spawn map[string]json.RawMessage
+	_ = json.Unmarshal(obj["thread_spawn"], &spawn)
+	typ = firstNonEmpty(jsonString(spawn["agent_role"]), jsonString(spawn["agent_nickname"]),
+		jsonString(meta["agent_nickname"]), jsonString(sub), jsonString(obj["other"]))
+	path := strings.TrimRight(firstNonEmpty(jsonString(spawn["agent_path"]), jsonString(meta["agent_path"])), "/")
+	if i := strings.LastIndexByte(path, '/'); i >= 0 {
+		path = path[i+1:]
+	}
+	return typ, path
 }
 
 // jsonString decodes a raw value as a string, or returns "" for anything else.

@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"math"
 	"os"
@@ -40,6 +41,14 @@ func TestSubagentKeysCarryItsOwnThread(t *testing.T) {
 			t.Errorf("subagent key %q does not carry its thread", k)
 		}
 	}
+	// Who it is, from its own session_meta, and its request's end with the
+	// answer it gave: the cockpit's subagent list reads both.
+	if s.SubagentType != "Euclid" || s.SubagentTask != "audit" {
+		t.Errorf("type %q task %q, want Euclid and audit", s.SubagentType, s.SubagentTask)
+	}
+	if len(s.Stops) != 1 || s.Stops[0].Key != "codex:sub:"+childID+":stop:7" || s.Stops[0].Message != "Audit finished." {
+		t.Errorf("stops = %+v", s.Stops)
+	}
 	// A session a person started keeps the key every stored row already has.
 	p, err := ParseFile(parentFixture)
 	if err != nil {
@@ -47,6 +56,30 @@ func TestSubagentKeysCarryItsOwnThread(t *testing.T) {
 	}
 	if p.Subagent || p.ThreadID != parentID || p.Turns[0].Key != "codex:turn:4" {
 		t.Fatalf("parent: subagent=%v thread=%q key=%q", p.Subagent, p.ThreadID, p.Turns[0].Key)
+	}
+	if len(p.Stops) != 0 || p.SubagentType != "" || p.SubagentTask != "" {
+		t.Errorf("parent: stops %+v, type %q, task %q", p.Stops, p.SubagentType, p.SubagentTask)
+	}
+}
+
+// A subagent's type is its role, else its nickname, else the kind Codex
+// spawned it as; its task is its agent path's last segment.
+func TestSubagentIdentity(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ meta, typ, task string }{
+		{`{"source":{"subagent":{"thread_spawn":{"agent_path":"/root/fix_tests","agent_nickname":"Noether","agent_role":"worker"}}}}`, "worker", "fix_tests"},
+		{`{"source":{"subagent":{"thread_spawn":{"agent_role":null}}},"agent_nickname":"Euclid","agent_path":"/root/audit/"}`, "Euclid", "audit"},
+		{`{"source":{"subagent":"review"}}`, "review", ""},
+		{`{"source":{"subagent":{"other":"guardian"}}}`, "guardian", ""},
+		{`{"source":{"subagent":{"thread_spawn":{"agent_path":42}}}}`, "", ""},
+	} {
+		raw := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(c.meta), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if typ, task := subagentIdentity(raw); typ != c.typ || task != c.task {
+			t.Errorf("%s: %q %q, want %q %q", c.meta, typ, task, c.typ, c.task)
+		}
 	}
 }
 
@@ -70,10 +103,11 @@ func TestSubagentTurnsSurviveBesideTheParents(t *testing.T) {
 			t.Errorf("%v: %d tool calls, want 3", order, n)
 		}
 		if n := count(t, h.out, `SELECT COUNT(*) FROM events WHERE agent_id = '`+childID+`'
-			AND json_extract(payload,'$.sidechain') = 1 AND sid = (SELECT sid FROM sessions WHERE session_id = '`+parentID+`')`); n != 4 {
-			// 2 turns, its call, and that call's interrupted mark: the
-			// request completes without the call's output (closeCalls).
-			t.Errorf("%v: %d subagent events marked as its sidechain, want 4", order, n)
+			AND json_extract(payload,'$.sidechain') = 1 AND sid = (SELECT sid FROM sessions WHERE session_id = '`+parentID+`')`); n != 5 {
+			// 2 turns, its call, that call's interrupted mark (the request
+			// completes without the call's output: closeCalls) and the
+			// request's end, its SubagentStop.
+			t.Errorf("%v: %d subagent events marked as its sidechain, want 5", order, n)
 		}
 		h.assertRollupsMatchEvents()
 	}

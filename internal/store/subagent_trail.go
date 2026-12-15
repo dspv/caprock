@@ -80,7 +80,7 @@ func SubagentTrailOf(ctx context.Context, q Querier, sessionID, agentID string) 
 		       CASE WHEN kind = 'agent.stop' THEN json_extract(`+ZPayload+`,'$.last_assistant_message') END,
 		       CASE WHEN kind = 'turn.assistant' THEN json_extract(`+ZPayload+`,'$.tools') END,
 		       COALESCE(model, ''), tokens_in, COALESCE(tokens_out, 0), COALESCE(cache_read, 0), COALESCE(cache_write, 0),
-		       cost_usd, internal
+		       cost_usd, internal, COALESCE(json_extract(`+ZPayload+`,'$.agent_description'), '')
 		  FROM events
 		 WHERE sid = (SELECT sid FROM sessions WHERE session_id = ?) AND agent_id = ?
 		 ORDER BY ts, id`, sessionID, agentID)
@@ -90,7 +90,7 @@ func SubagentTrailOf(ctx context.Context, q Querier, sessionID, agentID string) 
 	defer func() { _ = rows.Close() }()
 	byUse := map[string]int{}
 	tools := map[string]*SubagentToolSpend{}
-	var newestKind string
+	var newestKind, ownTask string
 	tr.CostKnown = true
 	for rows.Next() {
 		var (
@@ -103,12 +103,16 @@ func SubagentTrailOf(ctx context.Context, q Querier, sessionID, agentID string) 
 			tokOut, cRead, cWrite      int64
 			cost                       sql.NullFloat64
 			internal                   int
+			task                       string
 		)
 		if err := rows.Scan(&id, &ts, &kind, &tool, &use, &input, &isErr, &agentType, &last, &turnTools,
-			&model, &tokIn, &tokOut, &cRead, &cWrite, &cost, &internal); err != nil {
+			&model, &tokIn, &tokOut, &cRead, &cWrite, &cost, &internal, &task); err != nil {
 			return tr, false, err
 		}
 		found = true
+		if task != "" {
+			ownTask = task
+		}
 		if tr.StartedAt == 0 {
 			tr.StartedAt = ts
 		}
@@ -219,6 +223,11 @@ func SubagentTrailOf(ctx context.Context, q Querier, sessionID, agentID string) 
 	})
 	if err := linkParentCall(ctx, q, sessionID, &tr); err != nil {
 		return tr, false, err
+	}
+	if tr.Description == "" {
+		// A Codex subagent's task, carried on its own events
+		// (codex.Session.SubagentTask): no Agent call of its parent names it.
+		tr.Description = ownTask
 	}
 	return tr, true, nil
 }
