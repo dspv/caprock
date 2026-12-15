@@ -21,14 +21,12 @@ function topLines(r: SessionResources): string {
 }
 
 /** How long the pointer rests on the figures before the popover opens, and how long it may leave before it closes. */
-export const OPEN_DELAY_MS = 250
-const CLOSE_GRACE_MS = 200
-
 /**
  * The status bar's "agent cpu 182% ram 1.2 GB" for the session in front: its
- * processes, not Caprock's. Hovering, focusing or clicking it opens the
- * resource popover (ResourcePopover.tsx): a click keeps it open until Escape,
- * the close button or a click outside.
+ * processes, not Caprock's. A click opens the resource popover
+ * (ResourcePopover.tsx), as every other item in the strip opens its card; it
+ * stays until Escape, the close button, a click outside or another click on
+ * the figures (owner, 2026-12-15: it was the one item that opened on hover).
  */
 export function SessionLoad({ sessionId, sessions, onOpenSession }: {
   sessionId: string
@@ -40,27 +38,10 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
   const r = useSessionResources(sessionId)
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [pinned, setPinned] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  const refocus = useRef(false)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const show = (delay: number) => {
-    window.clearTimeout(timer.current)
-    if (delay) timer.current = window.setTimeout(() => setOpen(true), delay)
-    else setOpen(true)
-  }
-  const hide = () => {
-    window.clearTimeout(timer.current)
-    if (!pinned) timer.current = window.setTimeout(() => setOpen(false), CLOSE_GRACE_MS)
-  }
-  const close = useCallback(() => {
-    window.clearTimeout(timer.current)
-    setOpen(false)
-    setPinned(false)
-  }, [])
-  // A pinned popover closes on a click anywhere but it and its figures.
+  const close = useCallback(() => setOpen(false), [])
+  // An open popover closes on a click anywhere but it and its figures.
   useEffect(() => {
-    if (!pinned) return
+    if (!open) return
     const onDown = (e: globalThis.MouseEvent) => {
       const t = e.target as Element | null
       if (anchor.current?.contains(t) || t?.closest?.('[data-resource-popover]')) return
@@ -68,22 +49,19 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
     }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
-  }, [pinned, close])
+  }, [open, close])
   if (!r) return null
   const title = open ? undefined : [
     `This session's own processes — the agent and everything it runs, not Caprock: ${r.procs} ${r.procs === 1 ? 'process' : 'processes'}, CPU summed (100% is one core), memory resident`,
     topLines(r),
-    'Hover or click for the last hour.',
+    'Click for the last hour.',
   ].filter(Boolean).join('\n')
   return (
     <span data-strip-seg className="inline-flex items-center gap-2.5">
       <button ref={anchor} type="button" data-session-load aria-haspopup="dialog" aria-expanded={open}
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-accent"
         title={title}
-        onMouseEnter={() => show(OPEN_DELAY_MS)} onMouseLeave={hide}
-        onFocus={() => { if (!refocus.current) show(0) }}
-        onBlur={(e) => { if (!pinned && !(e.relatedTarget as Element | null)?.closest?.('[data-resource-popover]')) hide() }}
-        onClick={() => { if (pinned) close(); else { setPinned(true); show(0) } }}>
+        onClick={() => setOpen((o) => !o)}>
         {/* Said in words (owner, 2026-10-12: "is the second one memory, and is
           * it Caprock's or everything?"): it is the session's, and it is RAM.
           * The segment's name muted, cpu and ram fainter, the figures in the
@@ -99,13 +77,9 @@ export function SessionLoad({ sessionId, sessions, onOpenSession }: {
         <ResourcePopover sessionId={sessionId} sessions={sessions} anchor={anchor} onOpenSession={onOpenSession}
           onClose={(back) => {
             close()
-            // Escape and the close button hand the focus back, which must not open it again.
-            if (!back) return
-            refocus.current = true
-            anchor.current?.focus({ preventScroll: true })
-            refocus.current = false
-          }}
-          onEnter={() => window.clearTimeout(timer.current)} onLeave={hide} />
+            // Escape and the close button hand the focus back.
+            if (back) anchor.current?.focus({ preventScroll: true })
+          }} />
       )}
     </span>
   )

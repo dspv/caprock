@@ -170,15 +170,13 @@ function useHistory(): ResourceHistory {
 }
 
 /** The popover's body; `anchor` is the status bar's figures it opens from. */
-export function ResourcePopover({ sessionId, sessions, anchor, onOpenSession, onClose, onEnter, onLeave }: {
+export function ResourcePopover({ sessionId, sessions, anchor, onOpenSession, onClose }: {
   sessionId: string
   sessions?: SessionSummary[]
   anchor: RefObject<HTMLElement | null>
   onOpenSession?: (id: string) => void
   /** `back`: hand the focus back to the figures (Escape, the close button), not when a row took the user elsewhere. */
   onClose: (back: boolean) => void
-  onEnter?: () => void
-  onLeave?: () => void
 }) {
   const h = useHistory()
   const rep = useResources()
@@ -201,7 +199,7 @@ export function ResourcePopover({ sessionId, sessions, anchor, onOpenSession, on
   const first = h.at[0]
   const partial = first === undefined || first > now - ms + 2 * h.interval_s * 1000
   return createPortal(
-    <div role="dialog" aria-label="Resources" data-resource-popover onMouseEnter={onEnter} onMouseLeave={onLeave}
+    <div role="dialog" aria-label="Resources" data-resource-popover
       style={{ position: 'fixed', zIndex: 60, ...pos }}
       className="grid gap-3 overflow-y-auto rounded-[10px] border border-border-strong bg-panel p-3 text-[11.5px] text-fg shadow-lg">
       <div className="flex items-center gap-2">
