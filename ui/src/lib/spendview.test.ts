@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { chartNote, costNote, costText, metricGap, metricTitle, shownGap, withGaps, spendFigures, getSpendPick, periodChip, resetSpendPrefsForTest, setSpendScope, setSpendWindow, shownPick, spendLabel, windowFigures, windowStart, WHOLE_SESSION, barCarries, barValue, burnRate, chartTotal, chartValueText, foldedFigures, periodBurn, metricValue, migrateSpendPrefs, normalizeHero, normalizeSlots, normalizeSpendPrefs, rangeFigures, pickHero, pickSlot, shownSlots, type SpendBar, type SpendFigures } from './spendview'
+import { describe, expect, it, vi } from 'vitest'
+import { chartNote, costNote, costText, metricGap, metricTitle, shownGap, withGaps, spendFigures, getSpendPick, periodChip, PICKS_CAP, PICKS_KEY, resetSpendPrefsForTest, setSpendScope, setSpendWindow, shownPick, spendLabel, windowFigures, windowStart, WHOLE_SESSION, barCarries, barValue, burnRate, chartTotal, chartValueText, foldedFigures, periodBurn, metricValue, migrateSpendPrefs, normalizeHero, normalizeSlots, normalizeSpendPrefs, rangeFigures, pickHero, pickSlot, shownSlots, type SpendBar, type SpendFigures } from './spendview'
 import type { CallPoint } from './scrub'
 import type { SessionSummary, Summary } from './api'
 
@@ -227,6 +227,7 @@ describe('burn rate on the chart', () => {
 
 describe('the scope and period of each tab', () => {
   it('opens every tab on its whole session, and keeps each pick to the tab it was made in', () => {
+    localStorage.clear()
     resetSpendPrefsForTest()
     expect(getSpendPick('a')).toBe(WHOLE_SESSION)
     setSpendScope('a', 'all')
@@ -251,10 +252,100 @@ describe('the scope and period of each tab', () => {
     setSpendScope('c', 'all')
     setSpendScope('c', 'session')
     expect(getSpendPick('c')).toBe(WHOLE_SESSION)
-    // Not stored: nothing of it reaches the viewer's saved choices.
+    // Not one period for every tab: nothing of it reaches the viewer's shared choices.
     expect(localStorage.getItem('caprock.app.cockpit.spend') ?? '').not.toMatch(/period|scope|window/)
+  })
+
+  it('keeps each session’s pick across a reload, and a session never picked still opens on its start', () => {
+    localStorage.clear()
     resetSpendPrefsForTest()
+    setSpendWindow('a', '30d')
+    setSpendScope('b', 'all')
+    setSpendWindow('b', '7d')
+    setSpendScope('c', 'all')
+    // A reload: memory forgotten, storage read again.
+    resetSpendPrefsForTest()
+    expect(getSpendPick('a')).toEqual({ scope: 'session', window: '30d' })
+    expect(getSpendPick('b')).toEqual({ scope: 'all', window: '7d' })
+    // All sessions on whole is read back as made: back to this session is the whole session.
+    expect(getSpendPick('c')).toEqual({ scope: 'all', window: 'whole' })
+    setSpendScope('c', 'session')
+    expect(getSpendPick('c')).toBe(WHOLE_SESSION)
+    expect(getSpendPick('d')).toBe(WHOLE_SESSION)
+    // The same snapshot each read, as useSyncExternalStore needs.
+    expect(getSpendPick('a')).toBe(getSpendPick('a'))
+    // Back on the whole session: its entry is gone, and with none left the key is too.
+    setSpendWindow('a', 'whole')
+    expect(Object.keys(JSON.parse(localStorage.getItem(PICKS_KEY)!))).toEqual(['b'])
+    setSpendScope('b', 'session')
+    setSpendWindow('b', 'whole')
+    expect(localStorage.getItem(PICKS_KEY)).toBeNull()
+    resetSpendPrefsForTest()
+    expect(getSpendPick('a')).toBe(WHOLE_SESSION)
     expect(getSpendPick('b')).toBe(WHOLE_SESSION)
+  })
+
+  it('ignores stored picks the menus could not have made', () => {
+    localStorage.clear()
+    localStorage.setItem(PICKS_KEY, JSON.stringify({
+      ok: { scope: 'all', window: '30d', at: 5 },
+      badScope: { scope: 'team', window: '7d', at: 5 },
+      badWindow: { scope: 'session', window: '90d', at: 5 },
+      whole: { scope: 'session', window: 'whole', at: 5 },
+      notObject: 7,
+      noAt: { scope: 'session', window: 'today' },
+    }))
+    resetSpendPrefsForTest()
+    expect(getSpendPick('ok')).toEqual({ scope: 'all', window: '30d' })
+    expect(getSpendPick('noAt')).toEqual({ scope: 'session', window: 'today' })
+    for (const id of ['badScope', 'badWindow', 'whole', 'notObject']) expect(getSpendPick(id)).toBe(WHOLE_SESSION)
+    for (const bad of ['not json', '[1,2]', '"x"', 'null']) {
+      localStorage.setItem(PICKS_KEY, bad)
+      resetSpendPrefsForTest()
+      expect(getSpendPick('ok')).toBe(WHOLE_SESSION)
+      // And a pick after that still holds.
+      setSpendWindow('ok', '7d')
+      expect(getSpendPick('ok')).toEqual({ scope: 'session', window: '7d' })
+    }
+    localStorage.clear()
+  })
+
+  it('keeps the newest PICKS_CAP sessions by last pick', () => {
+    localStorage.clear()
+    const stored: Record<string, unknown> = {}
+    for (let i = 0; i < PICKS_CAP; i++) stored[`s${i}`] = { scope: 'session', window: '7d', at: 1000 + i }
+    localStorage.setItem(PICKS_KEY, JSON.stringify(stored))
+    resetSpendPrefsForTest()
+    // s0 is picked again: the newest now, so s1, the oldest, gives way to the new one.
+    setSpendWindow('s0', '30d')
+    setSpendWindow('new', 'today')
+    const kept = Object.keys(JSON.parse(localStorage.getItem(PICKS_KEY)!))
+    expect(kept).toHaveLength(PICKS_CAP)
+    expect(kept).toContain('s0')
+    expect(kept).toContain('new')
+    expect(kept).not.toContain('s1')
+    expect(getSpendPick('s1')).toBe(WHOLE_SESSION)
+    resetSpendPrefsForTest()
+    expect(getSpendPick('s0')).toEqual({ scope: 'session', window: '30d' })
+    expect(getSpendPick('s1')).toBe(WHOLE_SESSION)
+    localStorage.clear()
+  })
+
+  it('holds the picks in memory when storage throws', () => {
+    localStorage.clear()
+    resetSpendPrefsForTest()
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied') })
+    try {
+      expect(getSpendPick('a')).toBe(WHOLE_SESSION)
+      setSpendWindow('a', '30d')
+      expect(getSpendPick('a')).toEqual({ scope: 'session', window: '30d' })
+      expect(getSpendPick('b')).toBe(WHOLE_SESSION)
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+    }
+    resetSpendPrefsForTest()
   })
 })
 
