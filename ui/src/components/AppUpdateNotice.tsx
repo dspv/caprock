@@ -23,7 +23,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { api, isPairedDevice, type UpdateStatus } from '@/lib/api'
-import { appUpdate, inBackground, knownLatest, offerFor, useAppUpdate, v, type Offer } from '@/lib/appupdate'
+import { appUpdate, inBackground, knownLatest, offerFor, useAppUpdate, useGapRecheck, v, type Offer } from '@/lib/appupdate'
 import { UpdateCommands } from './AppUpdateState'
 import { everyWhileVisible } from '@/lib/visible'
 import { askSoon, onWindowFront } from '@/lib/updatesoon'
@@ -74,6 +74,9 @@ export function useUpdateStatus(): UpdateStatus | undefined {
 export function AppUpdateNotice() {
   const st = useUpdateStatus()
   const info = useAppUpdate()
+  // The strip is always there: the gap is re-checked with no panel open, so
+  // *vX is being prepared* turns into the update by itself (owner, 2026-12-15).
+  useGapRecheck(info, st)
   const [dismissed, setDismissed] = useState(readDismissed)
   const [open, setOpen] = useState(false)
   // "Up to date" and a failure the user waved away stay hidden until the

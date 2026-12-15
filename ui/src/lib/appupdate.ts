@@ -18,8 +18,9 @@
  * nothing newer than this app, or something older than the release the
  * daemon knows, that is a gap (`updaterGap`): the offer is `preparing`, the
  * older bundle is not offered, and `useGapRecheck` asks for `latest.json`
- * again every GAP_RECHECK_MS, at most GAP_RECHECK_MAX times per release, and
- * when the version panel opens, until the two agree. Install and download
+ * again — every GAP_RECHECK_MS at first, then every GAP_RECHECK_SLOW_MS, for
+ * up to GAP_RECHECK_FOR_MS, from the status strip whether or not a panel is
+ * open — and when the version panel opens, until the two agree. Install and download
  * carry the daemon's version (`known`) so the shell never installs an older
  * bundle in its name (app/src-tauri/src/updater.rs `behind`).
  */
@@ -60,11 +61,24 @@ let recheckingFor = ''
 let lastGapCheck = 0
 let gapFor = ''
 let gapTries = 0
+/** When the gap for `gapFor` was first seen, the one timer re-checking it, and the hooks that want it. */
+let gapSince = 0
+let gapTimer: number | undefined
+let gapUsers = 0
 
-/** How often `latest.json` is asked again while the app update lags the release. */
+/** How often `latest.json` is asked again while the app update lags the release, at first. */
 export const GAP_RECHECK_MS = 2 * 60_000
-/** At most this many re-checks per release (about 16 minutes); then *Check now*. */
-export const GAP_RECHECK_MAX = 8
+/** This many re-checks at GAP_RECHECK_MS (about 16 minutes), then every GAP_RECHECK_SLOW_MS. */
+export const GAP_RECHECK_FAST = 8
+/**
+ * Then this often. The macOS build runs after the release is published and
+ * `latest.json` waits for it: 9 to 36 minutes for 0.232.0 to 0.232.3, and
+ * longer when GitHub has no macOS runner free. A cap of 8 re-checks left the
+ * strip on *vX is being prepared* for good (owner, 2026-12-15, Windows).
+ */
+export const GAP_RECHECK_SLOW_MS = 10 * 60_000
+/** Re-checks stop this long after the gap was first seen; then *Check now*. */
+export const GAP_RECHECK_FOR_MS = 24 * 3_600_000
 /** Opening the version panel re-checks at most this often. */
 export const GAP_OPEN_MIN_MS = 20_000
 
@@ -129,8 +143,9 @@ export function useAppUpdate(): AppUpdateInfo | undefined {
 
 /**
  * While the app update lags the release (`updaterGap`), ask for
- * `latest.json` again every GAP_RECHECK_MS, at most GAP_RECHECK_MAX times
- * per release; the gap closing (or a newer release) stops or restarts it.
+ * `latest.json` again: GAP_RECHECK_FAST times every GAP_RECHECK_MS, then
+ * every GAP_RECHECK_SLOW_MS until GAP_RECHECK_FOR_MS after the gap was first
+ * seen; the gap closing (or a newer release) stops or restarts it.
  * The same URL a click on Check for Updates fetches (rule 4), and only after
  * the updater has answered once: an app that never asked makes no request.
  */
@@ -138,21 +153,43 @@ export function useGapRecheck(info: AppUpdateInfo | undefined, st: UpdateStatus 
   const gap = updaterGap(info, st)
   useEffect(() => {
     if (!gap) return
-    if (gapFor !== gap) { gapFor = gap; gapTries = 0 }
-    const t = window.setInterval(() => {
-      if (gapTries >= GAP_RECHECK_MAX) { window.clearInterval(t); return }
-      if (recheckingFor || inBackground()) return
-      gapTries++
-      lastGapCheck = Date.now()
-      void appUpdate.recheck(gap)
-    }, GAP_RECHECK_MS)
-    return () => window.clearInterval(t)
+    if (gapFor !== gap) {
+      gapFor = gap
+      gapTries = 0
+      gapSince = Date.now()
+      window.clearTimeout(gapTimer)
+      gapTimer = undefined
+    }
+    // The strip and the version panel both ask; one timer serves them.
+    gapUsers++
+    if (gapTimer === undefined) scheduleGapRecheck(gap)
+    return () => {
+      gapUsers--
+      if (gapUsers > 0) return
+      window.clearTimeout(gapTimer)
+      gapTimer = undefined
+    }
   }, [gap])
 }
 
-/** The gap re-checks for `latest` have not run out (GAP_RECHECK_MAX). */
+function scheduleGapRecheck(gap: string) {
+  if (Date.now() - gapSince >= GAP_RECHECK_FOR_MS) { gapTimer = undefined; return }
+  const delay = gapTries < GAP_RECHECK_FAST ? GAP_RECHECK_MS : GAP_RECHECK_SLOW_MS
+  gapTimer = window.setTimeout(() => {
+    gapTimer = undefined
+    if (gapFor !== gap || gapUsers === 0) return
+    if (!recheckingFor && !inBackground()) {
+      gapTries++
+      lastGapCheck = Date.now()
+      void appUpdate.recheck(gap)
+    }
+    scheduleGapRecheck(gap)
+  }, delay)
+}
+
+/** The gap re-checks for `latest` have not run out (GAP_RECHECK_FOR_MS). */
 export function gapRechecking(latest: string): boolean {
-  return gapFor !== latest || gapTries < GAP_RECHECK_MAX
+  return gapFor !== latest || Date.now() - gapSince < GAP_RECHECK_FOR_MS
 }
 
 /**
@@ -187,6 +224,10 @@ export function resetAppUpdate() {
   lastGapCheck = 0
   gapFor = ''
   gapTries = 0
+  gapSince = 0
+  if (typeof window !== 'undefined') window.clearTimeout(gapTimer)
+  gapTimer = undefined
+  gapUsers = 0
 }
 
 /** `a` is a newer version than `b`; either may carry a leading v. Pre-release tags rank below the release. */

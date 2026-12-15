@@ -167,7 +167,7 @@ export function VersionPanel({ shown, title, status, onStatus }: {
           {preparing && (
             <p data-preparing role="status" className="rounded-[7px] border border-[var(--app-hairline-strong)] bg-panel-2 px-2.5 py-2 text-[13px] text-fg">
               {gapRechecking(offer.latest)
-                ? <><span className="mono">{offer.latest}</span> is being prepared — the app update is usually ready within 5 minutes of the release. Checking again every 2 minutes.</>
+                ? <><span className="mono">{offer.latest}</span> is being prepared — the app update is usually ready within half an hour of the release. Caprock keeps checking.</>
                 : <><span className="mono">{offer.latest}</span>’s app update isn’t ready yet. Check now to look again.</>}
             </p>
           )}

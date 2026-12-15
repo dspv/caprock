@@ -134,7 +134,7 @@ describe('the version panel between a release and its app update', () => {
     expect(dlg.textContent).toMatch(/v0\.190\.0 is out/)
     expect(dlg.textContent).not.toMatch(/0\.189\.1/)
     expect(screen.queryByRole('button', { name: /Update to/ })).toBeNull()
-    expect(dlg.querySelector('[data-preparing]')?.textContent).toMatch(/v0\.190\.0 is being prepared — the app update is usually ready within 5 minutes/)
+    expect(dlg.querySelector('[data-preparing]')?.textContent).toMatch(/v0\.190\.0 is being prepared — the app update is usually ready within half an hour/)
     expect(recheck).toHaveBeenCalledWith('v0.190.0')
   })
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { appUpdate, GAP_RECHECK_MAX, GAP_RECHECK_MS, gapRechecking, newerVersion, offerFor, recheckOnOpen, resetAppUpdate, updaterGap, useGapRecheck, type AppUpdateInfo } from './appupdate'
+import { appUpdate, GAP_RECHECK_FAST, GAP_RECHECK_FOR_MS, GAP_RECHECK_MS, GAP_RECHECK_SLOW_MS, gapRechecking, newerVersion, offerFor, recheckOnOpen, resetAppUpdate, updaterGap, useGapRecheck, type AppUpdateInfo } from './appupdate'
 import type { UpdateStatus } from './api'
 
 const app = (over: Partial<AppUpdateInfo> = {}): AppUpdateInfo => ({ version: '0.78.1', supported: true, asked: true, phase: 'idle', ...over } as AppUpdateInfo)
@@ -95,7 +95,9 @@ describe('the gap between a release and its app update', () => {
     expect(offerFor(on({ phase: 'available', next: '0.190.0' }), out, '')).toEqual({ kind: 'install', next: 'v0.190.0' })
   })
 
-  it('re-checks every GAP_RECHECK_MS while it lasts, at most GAP_RECHECK_MAX times', async () => {
+  // The owner, 2026-12-15 (translated, Windows): "v0.232.3 is being prepared" and nothing more —
+  // latest.json came 20 minutes after the release, and the re-checks had stopped at 16.
+  it('re-checks fast, then slower, for as long as the gap lasts up to a day', async () => {
     vi.useFakeTimers()
     const recheck = vi.spyOn(appUpdate, 'recheck').mockResolvedValue(undefined)
     const { rerender, unmount } = renderHook(({ i }) => useGapRecheck(i, out), { initialProps: { i: on({ phase: 'available', next: '0.189.1' }) } })
@@ -104,8 +106,19 @@ describe('the gap between a release and its app update', () => {
     expect(recheck).toHaveBeenCalledTimes(1)
     expect(recheck).toHaveBeenLastCalledWith('v0.190.0')
     expect(gapRechecking('v0.190.0')).toBe(true)
-    await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS * (GAP_RECHECK_MAX + 5))
-    expect(recheck).toHaveBeenCalledTimes(GAP_RECHECK_MAX)
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS * (GAP_RECHECK_FAST - 1))
+    expect(recheck).toHaveBeenCalledTimes(GAP_RECHECK_FAST)
+    // Past the fast ones it keeps looking, less often.
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS * 2)
+    expect(recheck).toHaveBeenCalledTimes(GAP_RECHECK_FAST)
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_SLOW_MS)
+    expect(recheck).toHaveBeenCalledTimes(GAP_RECHECK_FAST + 1)
+    expect(gapRechecking('v0.190.0')).toBe(true)
+    // A day on it stops, and the panel offers Check now.
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_FOR_MS)
+    const total = recheck.mock.calls.length
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_SLOW_MS * 3)
+    expect(recheck).toHaveBeenCalledTimes(total)
     expect(gapRechecking('v0.190.0')).toBe(false)
     // They agree: nothing more.
     recheck.mockClear()
@@ -113,6 +126,23 @@ describe('the gap between a release and its app update', () => {
     await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS * 3)
     expect(recheck).not.toHaveBeenCalled()
     unmount()
+  })
+
+  it('the strip and the version panel share one re-check, not two', async () => {
+    vi.useFakeTimers()
+    const recheck = vi.spyOn(appUpdate, 'recheck').mockResolvedValue(undefined)
+    const i = on({ phase: 'up_to_date' })
+    const strip = renderHook(() => useGapRecheck(i, out))
+    const panel = renderHook(() => useGapRecheck(i, out))
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS)
+    expect(recheck).toHaveBeenCalledTimes(1)
+    // The panel closes; the strip keeps it going.
+    panel.unmount()
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_MS)
+    expect(recheck).toHaveBeenCalledTimes(2)
+    strip.unmount()
+    await vi.advanceTimersByTimeAsync(GAP_RECHECK_SLOW_MS)
+    expect(recheck).toHaveBeenCalledTimes(2)
   })
 
   it('stops as soon as the updater offers the release', async () => {
