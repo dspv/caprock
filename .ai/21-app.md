@@ -3070,28 +3070,39 @@ the user guide [docs/app.md § Updates](../docs/app.md#updates).
   `latest.json` uploaded) for the eight releases of 2026-11-21 to
   2026-11-23: v0.186.4 2m43s, v0.186.5 2m16s, v0.187.0 0m56s, v0.188.0
   2m51s, v0.188.1 2m31s, v0.189.0 3m58s, v0.189.1 4m24s, v0.190.0 1m59s
-  (from the tag's commit, 10m57s to 13m55s). Hence the copy's *usually
-  within 5 minutes of the release*; re-measure if the release workflow
-  changes. What happens in that window:
+  (from the tag's commit, 10m57s to 13m55s). The release workflow has
+  since moved the macOS build after the release is published, and
+  `latest.json` waits for it: v0.229.1 0m58s, v0.230.0 3m56s, v0.231.0
+  2m43s, v0.231.1 3m45s, v0.232.0 8m57s, v0.232.1 35m31s (two macOS builds
+  cancelled with no runner), v0.232.2 9m25s, v0.232.3 20m41s (measured
+  2026-12-15). Hence the copy's *usually within half an hour of the
+  release*; re-measure if the release workflow changes. What happens in
+  that window:
   - *A gap* (`updaterGap`, `ui/src/lib/appupdate.ts`) is the daemon knowing
     a release newer than the app while the updater, having answered, offers
     nothing newer than the app or an older version (available, or
     downloaded and held). Before the updater has asked (idle) it is not
     claimed.
   - *The offer is `preparing`*: the version panel keeps *vX is out* and says
-    *vX is being prepared — the app update is usually ready within 5
-    minutes of the release. Checking again every 2 minutes.*; the strip says
+    *vX is being prepared — the app update is usually ready within half an
+    hour of the release. Caprock keeps checking.*; the strip says
     *vX is being prepared*; the update card does not appear. The older
     bundle is not offered at all, not even as a secondary action: one
     button that installs an older version than the heading names was the
     bug, and the wait is minutes.
-  - *Re-checks* (`useGapRecheck`): `latest.json` again every 2 minutes,
-    at most 8 times per release (about 16 minutes), quietly (no *Checking…*
-    flash), and when the version panel opens (`recheckOnOpen`, at most once
-    in 20 s; an updater that never asked gets an ordinary check, shown as
-    *Looking for the app update…*). Once the re-checks run out the panel
-    says *vX's app update isn't ready yet. Check now to look again.* with
-    **Check now**.
+  - *Re-checks* (`useGapRecheck`, run from the status strip's
+    `AppUpdateNotice`, so with no panel open; the version panel shares the
+    same timer): `latest.json` again every 2 minutes 8 times (about 16
+    minutes), then every 10 minutes until a day after the gap was first
+    seen, quietly (no *Checking…* flash), and when the version panel opens
+    (`recheckOnOpen`, at most once in 20 s; an updater that never asked gets
+    an ordinary check, shown as *Looking for the app update…*). Once the
+    re-checks run out the panel says *vX's app update isn't ready yet. Check
+    now to look again.* with **Check now**. Until 2026-12-15 they ran only
+    while the version panel was open and stopped after the 8th: v0.232.3's
+    `latest.json` came 20 minutes after the release, and a Windows app sat
+    on *v0.232.3 is being prepared* with Update automatically on (owner,
+    translated: "it feels like auto-update or the auto-check is off").
   - *One jump.* When the updater offers the release the gap closes and the
     button reads **Update to vX**; an older bundle held from before is
     dropped by the next check. Install and download carry the daemon's
