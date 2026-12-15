@@ -12,6 +12,20 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.232.3] - 2026-12-15
+
+### Fixed
+
+- **ui:** the status strip's *agent cpu … ram …* opens its resource card on a
+  click, as every other item in the strip does, instead of popping up when
+  the pointer rests on it.
+- **ui:** the Spend section's period and whose spend are now kept per session
+  across a reload, a restart or an update, instead of going back to *start*
+  each time. A session never picked still opens on its own spend since start.
+- **ui:** a Codex session's cockpit now shows its subagents in *Now*'s tree,
+  each named by its nickname and task, and one whose request ended reads
+  finished instead of working for half an hour.
+
 ## [0.232.2] - 2026-12-15
 
 ### Fixed

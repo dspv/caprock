@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-15 — 0.232.3: Codex subagents in the cockpit, the Spend period kept
+
+Three owner reports, translated. A Codex session's subagents never showed in the right panel: the read was gated to Claude, and a finished Codex subagent had no stop recorded; both fixed. The Spend section's period went back to start on every update; it is now kept per session. The status strip's agent cpu/ram was the one item that opened on hover; it now opens on a click like the others (#1419, #1420, #1421).
+
 ### 2026-12-15 — 0.232.2: Dismiss on the chat's no-reply card
 
 The owner, translated: the banner that the agent has not answered for a long time shows up a lot on the phone without much use and needs a dismiss. The stalled card now has Dismiss, which leaves one faint line for that quiet stretch and keeps the card away when the chat is opened again (#1417).
