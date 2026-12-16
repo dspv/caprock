@@ -261,6 +261,12 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
     const method = r.request().method()
     if (p === '/v1/setup') return r.fulfill(json(setup()))
     if (p === '/v1/setup/runs') return r.fulfill(json({ runs: [] }))
+    // Once the plan is over the checklist may run what it still reads as
+    // left (its next read sees it done); while the plan lives, nothing.
+    if (method === 'POST' && p === '/v1/setup/run') {
+      if (stage !== 'done') asked.push(`${method} ${p}`)
+      return r.fulfill(json({ key: 'gh', step: 'gh', shell: 'sh-gh', state: 'finished', started_at: now }))
+    }
     if (method === 'POST') { asked.push(`${method} ${p}`); return r.fulfill(json({ error: 'not in this test' }, 409)) }
     if (p === '/v1/status') return r.fulfill(json({ version: '0.238.0', claude_bypass_accepted: true }))
     if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 10, mem_total: 32 * 2 ** 30, mem_available: 24 * 2 ** 30 } }))
