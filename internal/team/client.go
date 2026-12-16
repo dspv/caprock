@@ -79,6 +79,9 @@ func (gitRunner) Commits(ctx context.Context, root, email string, from, to time.
 	return cs
 }
 
+// ErrPlainHTTP marks the refusal of an http address beyond this computer.
+var ErrPlainHTTP = errors.New("plain http is allowed only to this computer (localhost)")
+
 // CheckServerURL accepts https, and http only to a loopback address (a server
 // on the same box, tests). It returns the URL without a trailing slash.
 func CheckServerURL(raw string) (string, error) {
@@ -95,7 +98,7 @@ func CheckServerURL(raw string) (string, error) {
 		host := u.Hostname()
 		ip := net.ParseIP(host)
 		if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return "", fmt.Errorf("teams: plain http is allowed only to this computer (localhost); use https for %s", host)
+			return "", fmt.Errorf("teams: %w; use https for %s", ErrPlainHTTP, host)
 		}
 	default:
 		return "", fmt.Errorf("teams: the server address must start with https://")

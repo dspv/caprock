@@ -198,15 +198,18 @@ func teamJoinCmd() *cobra.Command {
 				return fmt.Errorf("teams: this computer already joined %s (%s); run `caprock team leave` first", old.Team, old.Server)
 			}
 			c, err := team.NewClient(raw, caFile, "")
+			if errors.Is(err, team.ErrPlainHTTP) {
+				return withJoinHelp(err)
+			}
 			if err != nil {
 				return err
 			}
 			hello, err := c.Hello(ctx)
 			if err != nil {
-				return reachErr(c.Base, caFile, err)
+				return withJoinHelp(reachErr(c.Base, caFile, err))
 			}
 			if hello.Product != "caprock-teams" || !team.Speaks(hello, teamapi.FeatureUsage) {
-				return fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major)
+				return withJoinHelp(fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major))
 			}
 			if token == "" {
 				fmt.Fprint(out, "Team token: ")
@@ -273,7 +276,7 @@ func teamJoinCmd() *cobra.Command {
 			}
 			resp, err := c.Enrol(ctx, teamapi.EnrolRequest{Token: token, MachineID: st.MachineID, Person: st.Person, Status: team.StatusOf(st, version.Version)})
 			if err != nil {
-				return fmt.Errorf("teams: the server refused to enrol this computer: %w", err)
+				return withJoinHelp(fmt.Errorf("teams: the server refused to enrol this computer: %w", err))
 			}
 			if resp.Team != "" {
 				st.Team = resp.Team
@@ -307,6 +310,15 @@ func teamJoinCmd() *cobra.Command {
 	f.BoolVar(&yes, "yes", false, "do not ask before joining")
 	return cmd
 }
+
+// joinHelp ends a join that failed on the way to the server: where to read
+// what joining needs, and whom to write to. It names no server, link or token.
+const joinHelp = "What a join needs: https://caprock.dev/teams/join/?ref=join-help " +
+	"(Still stuck? Write to the developer at hi@caprock.dev, subject \"Caprock join question\"; " +
+	"leave your join link out, it holds your team's token)."
+
+// withJoinHelp puts that line after the error and any hint it carries.
+func withJoinHelp(err error) error { return fmt.Errorf("%w\n%s", err, joinHelp) }
 
 // reachErr is join's error when the server did not answer. A certificate
 // this computer does not trust — a server behind Caddy's or a company's own
