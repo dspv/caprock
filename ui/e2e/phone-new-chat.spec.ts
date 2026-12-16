@@ -46,7 +46,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await chats.getByRole('button', { name: /^Chats/ }).click()
       await expect(chats.locator(`a[href="#/chats/${running.session_id}"]`)).toBeVisible({ timeout: 15_000 })
       await expect(chats.locator('[data-earlier-chats]')).toHaveAttribute('href', '#/chats')
-      await expect(chats.getByRole('button', { name: 'New session' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'New agent', exact: true })).toBeVisible()
       await expect(page.locator('textarea')).toHaveCount(0)
       await noSideways(page)
       // "Chats · n" is read whole beside the two buttons, not cut to "Ch…".

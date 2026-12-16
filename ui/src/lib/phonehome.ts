@@ -87,11 +87,15 @@ export function sharedFromSearch(search: string): Shared | null {
   return { text: parts.join('\n') }
 }
 
-/** Which sheet a home-screen shortcut asked for: `#/?open=chat` or `#/?open=save`. */
-export function openFromHash(hash: string): 'chat' | 'save' | null {
+/**
+ * Which sheet a home-screen shortcut asked for: `#/?open=agent` (New agent;
+ * also what New agent's Computer row reloads at), `#/?open=chat` (the older
+ * shortcut, which has always opened the same start sheet) or `#/?open=save`.
+ */
+export function openFromHash(hash: string): 'agent' | 'save' | null {
   const q = new URLSearchParams(hash.split('?')[1] ?? '')
   const v = q.get('open')
-  return v === 'chat' || v === 'save' ? v : null
+  return v === 'agent' || v === 'chat' ? 'agent' : v === 'save' ? 'save' : null
 }
 
 /** A first message: the words, then each file's path quoted as the paste path is. */
