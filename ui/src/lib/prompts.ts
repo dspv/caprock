@@ -28,6 +28,7 @@ export type PromptKind =
   | 'teams-banner' | 'teams-nudge' | 'teams-line-hidden' | 'teams-prs-hidden' | 'teams-seat-hidden'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
+  | 'setup-phone-done' | 'setup-first-seen'
   | 'mail-later' | 'mail-done'
   | 'invite-used' | 'found-via-colleague'
   | 'ready-server-later' | 'ready-server-soon'
@@ -86,8 +87,9 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // "I starred it" is final.
   'star-done': Number.POSITIVE_INFINITY,
   // The setup strip: *Later* puts it away for three days (a week, on ×, until
-  // 2026-10-15); "Not needed" on one item is final for that item. Once both
-  // are connected or skipped it is gone. × folds it to a chip in the status
+  // 2026-10-15); "Not needed" on one item is final for that item. Once a
+  // phone is connected, or the phone is "Not needed", it is gone: Telegram
+  // alone never keeps it up. × folds it to a chip in the status
   // bar and the chip unfolds it: two marks kept for good, the later one wins
   // (a max-merge store cannot clear a mark, so unfolding is a mark too).
   'setup-later': 3 * DAY,
@@ -95,6 +97,12 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'setup-telegram-skip': Number.POSITIVE_INFINITY,
   'setup-collapsed': Number.POSITIVE_INFINITY,
   'setup-expanded': Number.POSITIVE_INFINITY,
+  // Facts the setup strip notes, not answers: a phone was seen paired with
+  // this computer (so revoking it, or a device list that fails to load after
+  // a restart, never brings the strip back), and the first time the strip
+  // looked at all (it waits a day from then, never on a first open).
+  'setup-phone-done': Number.POSITIVE_INFINITY,
+  'setup-first-seen': Number.POSITIVE_INFINITY,
   // The Mail offer: × is "not now" for a month; opening Mail answers it for good.
   'mail-later': 30 * DAY,
   'mail-done': Number.POSITIVE_INFINITY,

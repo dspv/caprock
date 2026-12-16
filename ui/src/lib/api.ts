@@ -3244,6 +3244,17 @@ export interface PairedDevice {
 
 export type PairedVia = 'lan' | 'tailscale' | 'relay'
 
+/**
+ * A phone, a tablet or a browser paired with this computer — however it
+ * reaches it (the Wi-Fi, Tailscale, the relay: the iOS app pairs through the
+ * relay) and whether or not it is online now. Not another computer
+ * (`machine`, ADR-067, pending or allowed) and not a person linked for
+ * Talks (`person`, ADR-110, already dropped by `api.pairState`).
+ */
+export function isPhoneDevice(d: Pick<PairedDevice, 'kind' | 'pending'>): boolean {
+  return !d.kind && !d.pending
+}
+
 /** What `GET /v1/pair/me` says about the device a dashboard runs on. */
 export interface PairMe {
   role: 'owner' | PairedDevice['role']

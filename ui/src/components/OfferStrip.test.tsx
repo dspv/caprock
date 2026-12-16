@@ -461,8 +461,26 @@ describe('the first-run question', () => {
     }
   })
 
-  it('on a fresh install comes before the setup strip, which follows once it is answered', async () => {
+  /** An install that updated with the question still due, in use for days. */
+  function inUse() {
+    const send = given(5)
+    act(() => hydratePrompts({ 'setup-first-seen': NOW - 3 * DAY }))
+    return send
+  }
+
+  it('on a fresh install, the setup strip does not follow the answer: it waits for real use', async () => {
     freshInstall()
+    vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
+    vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
+    setNudgeClock(() => NOW)
+    render(<><SetupStrip now={NOW} /><OfferStrip now={NOW} quietMs={0} /></>)
+    fireEvent.click(await screen.findByText('Skip'))
+    await settle()
+    expect(screen.queryByRole('region', { name: 'Take Caprock with you' })).toBe(null)
+  })
+
+  it('comes before the setup strip, which follows once it is answered', async () => {
+    inUse()
     vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
     vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
     // Mounted in the shells' order: the setup strip first.
@@ -480,7 +498,7 @@ describe('the first-run question', () => {
   })
 
   it('after Send and its thanks, the setup strip follows the same day, with no pause', async () => {
-    freshInstall()
+    inUse()
     vi.spyOn(api, 'pairState').mockResolvedValue({ enabled: false, devices: [] } as unknown as PairState)
     vi.spyOn(api, 'telegram').mockResolvedValue({ bot_set: false, chat_set: false, polling: false } as TelegramStatus)
     setNudgeClock(() => NOW)

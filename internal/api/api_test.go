@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1301,6 +1302,37 @@ func TestSettingsPromptsMergeAndValidate(t *testing.T) {
 		if code := e.putSettings(t, map[string]any{"prompts": bad}); code != 400 {
 			t.Fatalf("put %v = %d, want 400", bad, code)
 		}
+	}
+}
+
+// Every answer the dashboard can keep fits: it has more than 64 prompt ids
+// (the offer survey alone has 43), and a map past the old bound of 64 refused
+// every later answer — *Later* on the setup strip was kept in the window only,
+// and came back when the app opened on another port. A map past the bound is
+// still refused.
+func TestSettingsPromptsHoldEveryKnownAnswer(t *testing.T) {
+	e := newEnv(t)
+	many := map[string]int64{}
+	for i := 0; i < 100; i++ {
+		many[fmt.Sprintf("offer-x%d-seen-1", i)] = int64(1000 + i)
+	}
+	if code := e.putSettings(t, map[string]any{"prompts": many}); code != 200 {
+		t.Fatalf("put 100 prompts = %d, want 200", code)
+	}
+	if code := e.putSettings(t, map[string]any{"prompts": map[string]int64{"setup-later": 5000}}); code != 200 {
+		t.Fatalf("a later answer on top = %d, want 200", code)
+	}
+	var got Settings
+	e.get(t, "/v1/settings", &got)
+	if got.Prompts["setup-later"] != 5000 || len(got.Prompts) != 101 {
+		t.Fatalf("kept %d prompts, setup-later=%d; want 101 and 5000", len(got.Prompts), got.Prompts["setup-later"])
+	}
+	tooMany := map[string]int64{}
+	for i := 0; i < maxPrompts; i++ {
+		tooMany[fmt.Sprintf("more-%d", i)] = 1
+	}
+	if code := e.putSettings(t, map[string]any{"prompts": tooMany}); code != 400 {
+		t.Fatalf("put past the bound = %d, want 400", code)
 	}
 }
 
