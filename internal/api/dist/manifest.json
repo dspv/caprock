@@ -14,7 +14,8 @@
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "New chat", "short_name": "New chat", "url": "/#/?open=chat", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New agent", "short_name": "New agent", "url": "/#/?open=agent", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New chat", "short_name": "New chat", "url": "/#/chats/new", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Save", "short_name": "Save", "url": "/#/?open=save", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ],
   "share_target": {
