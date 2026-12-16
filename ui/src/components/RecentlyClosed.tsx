@@ -3,8 +3,13 @@
  * newest first, at most five, each its title and a quiet age ("2 min",
  * "1 h"). A click brings the conversation back in a tab — its own tab again
  * while its process runs, continued with --resume once it ended — as ⇧⌘T
- * does for the newest (lib/recentlyClosed.ts). The last row opens History,
- * where every session is. Nothing is drawn while the list is empty.
+ * does for the newest (lib/recentlyClosed.ts). Only tabs the user closed (or
+ * whose agent ended while it had a tab here) and rows the user put away —
+ * never a timer's run or a headless job that ended by itself. Each row is
+ * named as its tab was, or by its project and the time when it had no title
+ * yet (`closedName`). The last row, *Show all closed tabs*, opens the page
+ * with every kept one (screens/Closed.tsx, `#/closed`). Nothing is drawn
+ * while the list is empty.
  *
  * Folded to one line by default — "› Recently closed  N" — and unfolded by
  * a click on it (owner and a designer, 2026-11-05, translated: "Recently
@@ -13,7 +18,7 @@
  */
 import { MachineTag } from './MachineTag'
 import { useState } from 'react'
-import { closedAgo, type ClosedTab } from '@/lib/recentlyClosed'
+import { closedAgo, closedName, type ClosedTab } from '@/lib/recentlyClosed'
 import { endedClock } from '@/lib/endedAgent'
 import { keys, REOPEN_TAB_KEY } from '@/lib/appkeys'
 import { isMacPlatform } from '@/lib/appmode'
@@ -29,14 +34,16 @@ function saveOpen(open: boolean) {
   try { localStorage.setItem(RECENTLY_CLOSED_OPEN_KEY, open ? 'open' : 'closed') } catch { /* private window: for this page only */ }
 }
 
-export function RecentlyClosed({ items, now, flat, onReopen, onShowAll }: {
+export function RecentlyClosed({ items, now, flat, onReopen, onShowAll, projectName }: {
   items: readonly ClosedTab[]
   now: number
   /** The Flat list's left edge; under Tree the rows sit in from the chevron, as More… does. */
   flat: boolean
   onReopen: (entry: ClosedTab) => void
-  /** Opens History; absent, no last row. */
+  /** Opens every closed tab (`#/closed`); absent, no last row. */
   onShowAll?: () => void
+  /** A project's name by its id, for a row whose tab had no title yet. */
+  projectName?: (projectId: string) => string | undefined
 }) {
   const [open, setOpen] = useState(loadOpen)
   if (items.length === 0) return null
@@ -65,10 +72,11 @@ export function RecentlyClosed({ items, now, flat, onReopen, onShowAll }: {
           const ago = closedAgo(e.closedAt, now)
           const hint = i === 0 ? ` (${keys(REOPEN_TAB_KEY)})` : ''
           const when = ago === 'now' ? 'just now' : `${ago} ago`
+          const name = closedName(e, now, projectName?.(e.projectId))
           // Ended unexpectedly (lib/endedAgent.ts): a second line says so, with its project and the time.
           const what = e.unexpected
-            ? `${e.title}${e.project ? ` (${e.project})` : ''}: ended unexpectedly at ${endedClock(e.closedAt, now)}. Resume it in a tab${hint}`
-            : `${e.title}${e.machine ? ` on ${e.machineName || 'another computer'}` : ''}: closed ${when}. Reopen it in a tab${hint}`
+            ? `${name}${e.project ? ` (${e.project})` : ''}: ended unexpectedly at ${endedClock(e.closedAt, now)}. Resume it in a tab${hint}`
+            : `${name}${e.machine ? ` on ${e.machineName || 'another computer'}` : ''}: closed ${when}. Reopen it in a tab${hint}`
           return (
             <li key={e.sessionId}>
               <button
@@ -82,7 +90,7 @@ export function RecentlyClosed({ items, now, flat, onReopen, onShowAll }: {
                 className={`app-row flex w-full min-w-0 flex-col justify-center rounded-[7px] ${e.unexpected ? 'min-h-[40px] py-1' : 'h-[28px]'} ${pad} pr-2 text-left`}
               >
                 <span className="flex w-full min-w-0 items-center gap-2">
-                  <span data-closed-title className="min-w-0 flex-1 truncate text-[13px] text-fg-muted">{e.title}</span>
+                  <span data-closed-title className="min-w-0 flex-1 truncate text-[13px] text-fg-muted">{name}</span>
                   {/* A session on another computer: its tag, as its tab had it. */}
                   {e.machine && <MachineTag name={e.machineName || 'another computer'} />}
                   <span data-closed-ago className="mono shrink-0 text-[11px] text-fg-faint">{ago}</span>
@@ -106,7 +114,7 @@ export function RecentlyClosed({ items, now, flat, onReopen, onShowAll }: {
               onClick={onShowAll}
               className={`flex h-[26px] w-full items-center rounded-[6px] ${pad} pr-2 text-left text-[12px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted`}
             >
-              Show all in History
+              Show all closed tabs
             </button>
           </li>
         )}

@@ -2,8 +2,10 @@
  * The sidebar's Recently closed and its Background row (owner, 2026-10-20),
  * driven as a person drives them against the sandboxed stand: close a tab,
  * see it under Recently closed, bring it back with a click and with ⇧⌘T
- * (Ctrl+Alt+Shift+T off macOS), and find a helper session started in a temp
- * folder folded under Background · N rather than under Running, no tab.
+ * (Ctrl+Alt+Shift+T off macOS), see background runs that end stay off it
+ * and Show all land on the closed tabs (owner, 2026-12-16), and find a helper
+ * session started in a temp folder folded under Background · N rather than
+ * under Running, no tab.
  */
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -49,27 +51,71 @@ test('a closed tab is listed under Recently closed and comes back on a click and
   await expect(page.locator('[data-theme-menu]')).toHaveCount(0)
 })
 
-// Owner, 2026-12-08 (translated): "I closed the session somehow wrongly and
-// now it is not in Recently closed". One with no tab that ends — here
-// stopped from outside the page, as another terminal or a phone does — is
-// listed there too, not only a closed tab.
-test('a session with no tab that ends is listed under Recently closed', async ({ app }) => {
-  const cwd = app.session('beta').cwd
-  const r = await fetch(`${app.stand.daemonURL}/v1/agents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cwd }) })
-  const { session_id: id } = await r.json() as { session_id: string }
-  expect(r.ok && id, `spawn in ${cwd}`).toBeTruthy()
-  const name = 'e2e epsilon'
+// Owner, 2026-12-16 (translated): "I closed a tab and tried to find it in
+// Recently closed. It's just 'new session' — now, 1 min, 1 min, 2 min —
+// what are these? And Show all in History opened the Lifetime cost page."
+// Sessions that never had a tab — a timer's run, a headless job — end while
+// the closed tab waits: the tab stays first, by its name, alone, and Show
+// all lands on the list of closed tabs.
+test('background sessions that end never push a closed tab out of Recently closed, and Show all lands on the closed tabs', async ({ app, page }) => {
+  // Two runs to start, see, stop and see ended: room on a loaded machine.
+  test.setTimeout(90_000)
+  const started: string[] = []
+  const spawn = async (cwd: string) => {
+    const r = await fetch(`${app.stand.daemonURL}/v1/agents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cwd }) })
+    const { session_id: id } = await r.json() as { session_id: string }
+    expect(r.ok && id, `spawn in ${cwd}`).toBeTruthy()
+    started.push(id)
+    return id
+  }
+  const status = async (id: string) => {
+    const r = await fetch(`${app.stand.daemonURL}/v1/sessions/${id}`)
+    return r.ok ? ((await r.json()) as { status?: string }).status : 'missing'
+  }
   try {
-    await fetch(`${app.stand.daemonURL}/v1/sessions/${id}/name`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
     await app.open()
-    await expect(app.sidebar.locator(`[data-live-row="${id}"]`)).toBeVisible({ timeout: 15_000 })
-    await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
+    await page.evaluate(() => localStorage.setItem('caprock.app.agent-close', 'keep'))
+    const s = app.session('alpha')
+    await app.row(s.name).first().click()
+    const tab = app.tabs.getByRole('tab', { name: new RegExp(`^${s.name}`) })
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await app.chord('w')
+    await expect(tab).toHaveCount(0)
+
+    // Two runs nobody opened: one untitled in a project folder, one in a temp folder.
+    const tmp = path.join(app.stand.dir, 'tmp', 'ops-timer-e2e')
+    mkdirSync(tmp, { recursive: true })
+    const runs = [await spawn(app.session('beta').cwd), await spawn(tmp)]
+    // The page's list sees them running (its next poll), then they end.
+    await expect(app.sidebar.locator(`[data-live-row="${runs[0]}"]`)).toBeVisible({ timeout: 15_000 })
+    await page.waitForTimeout(2500)
+    for (const id of runs) await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
+    for (const id of runs) await expect.poll(() => status(id), { timeout: 15_000 }).toBe('ended')
+    await expect(app.sidebar.locator(`[data-live-row="${runs[0]}"]`)).toHaveCount(0, { timeout: 15_000 })
+    await page.waitForTimeout(2500) // one more poll of the session list
+
     const closed = app.sidebar.getByRole('region', { name: 'Recently closed' })
-    await expect(closed).toHaveCount(1, { timeout: 15_000 })
+    await expect(closed.locator('[data-closed-count]')).toHaveText('1')
     if ((await closed.locator('[data-closed-toggle]').getAttribute('aria-expanded')) !== 'true') await closed.locator('[data-closed-toggle]').click()
-    await expect(closed.locator(`[data-closed-row="${id}"]`)).toContainText(name)
+    const rows = closed.locator('[data-closed-row]')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toHaveAttribute('data-closed-row', s.id)
+    await expect(rows.first().locator('[data-closed-title]')).toHaveText(s.name)
+    for (const id of runs) await expect(closed.locator(`[data-closed-row="${id}"]`)).toHaveCount(0)
+
+    await closed.getByRole('button', { name: 'Show all closed tabs' }).click()
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/closed')
+    const list = page.locator('[data-closed-page]')
+    await expect(list).toBeVisible()
+    await expect(list.getByRole('heading', { name: /Closed tabs/ })).toBeVisible()
+    await expect(list.locator('[data-closed-page-row]').first()).toHaveAttribute('data-closed-page-row', s.id)
+    await expect(list.locator('[data-closed-page-row]').first()).toContainText(s.name)
+    // A click there brings the tab back, as its sidebar row does.
+    await list.locator(`[data-closed-page-row="${s.id}"]`).click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
   } finally {
-    await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
+    // This stand started them, so this stand stops them (rule 7).
+    for (const id of started) await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
   }
 })
 

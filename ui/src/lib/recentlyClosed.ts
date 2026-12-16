@@ -22,31 +22,40 @@
  * (2026-11-20, translated). Its row says *ended unexpectedly*, its project
  * and the time; reopening it resumes it the same way.
  *
- * Every other way a conversation leaves the sidebar puts it on the list too
- * (owner, 2026-12-08, translated: "I closed the session somehow wrongly and
- * now it is not in Recently closed"): a row with no tab hidden from its × or
- * menu (`hiddenEntry`), and a session that ends while the sidebar lists it as
- * running — /exit, ■ or *Stop the session…*, *End* on a Home row with no
- * tab, Caprock ending it for sitting idle, another terminal closing it —
- * noticed by comparing one poll with the next (`useRecentlyEnded`, over
- * `runningAgents` and `endedSince`). Those never displace what a tab's close wrote
- * (`recordMissing`). Background sessions — scouts, helpers (lib/sidebar.ts
- * `isBackgroundSession`) — are left out of that unless this window asked
- * them to end (`markEnding`), so they do not push the user's own off the
- * list.
+ * **Only what the user closed** (owner, 2026-12-16, translated: "the list is
+ * just *new session* — now, 1 min, 1 min, 2 min — what are these?"). On a
+ * machine running timers, headless runs and other tools' sessions, the
+ * sidebar lists sessions that start and end every minute; each of those that
+ * ended used to land here and push the user's own closed tab off the five.
+ * Now a session goes on the list only by the user's hand in this window:
+ * - its tab or pane closed (`closedEntries`), or it ended while it had a tab
+ *   here — /exit, ■, Caprock's idle end, another terminal — noticed by
+ *   comparing one poll with the next (`useRecentlyEnded`, over
+ *   `runningAgents` and `endedSince`, which keep only `tab` sessions);
+ * - a row with no tab the user put away by hand: hidden from its × or menu
+ *   (`hiddenEntry`), or ended from here — ■, *Stop the session…*, *End* on
+ *   a Home row (`markEnding`).
+ * A session that never had a tab here and that nobody here ended is never
+ * listed, however it ended: History keeps it. Those never displace what a
+ * tab's close wrote (`recordMissing`). A list stored before 2026-12-16 is
+ * read without the entries that came from the old any-session path
+ * (`fromUser`).
  */
 import { useEffect, useRef } from 'react'
 import type { SessionSummary } from './api'
 import { leaves, type Tab } from './tabs'
 import { isQuickChat } from './quickchat'
-import { isBackgroundSession, OTHER_FOLDERS_ID, type ProjectNode } from './sidebar'
+import { endedClock } from './endedAgent'
+import { OTHER_FOLDERS_ID, type ProjectNode } from './sidebar'
 
 export const RECENTLY_CLOSED_KEY = 'caprock.app.recently-closed'
 /** Said on window when the list changes, so the sidebar reads it again. */
 export const RECENTLY_CLOSED_EVENT = 'caprock:recently-closed'
-/** How many are kept; the sidebar shows RECENTLY_CLOSED_SHOWN of them. */
-export const RECENTLY_CLOSED_MAX = 20
+/** How many are kept; the sidebar shows RECENTLY_CLOSED_SHOWN of them, *Closed tabs* (`CLOSED_ROUTE`) all. */
+export const RECENTLY_CLOSED_MAX = 50
 export const RECENTLY_CLOSED_SHOWN = 5
+/** The page with every kept closed tab (screens/Closed.tsx): the sidebar section's *Show all closed tabs*. */
+export const CLOSED_ROUTE = '#/closed'
 
 export interface ClosedTab {
   sessionId: string
@@ -73,6 +82,12 @@ export interface ClosedTab {
   machine?: string
   remote?: string
   machineName?: string
+  /**
+   * How it got here when no tab of it closed: `tab`, it ended while it had a
+   * tab here; `row`, the user put its row away or ended it from here. A tab's
+   * close carries `at` instead.
+   */
+  from?: 'tab' | 'row'
 }
 
 function valid(x: unknown): x is ClosedTab {
@@ -81,11 +96,22 @@ function valid(x: unknown): x is ClosedTab {
     typeof c.title === 'string' && typeof c.projectId === 'string' && typeof c.closedAt === 'number'
 }
 
+/**
+ * Whether an entry came from the user's own hand (module comment): a tab's
+ * close (its place in the strip, `at`), an unexpected end of a tab's agent,
+ * a tab on another computer, or one marked `from`. An entry with none of
+ * these was written before 2026-12-16 by the any-session path — a timer's
+ * run, a headless job — and is dropped on read.
+ */
+export function fromUser(e: ClosedTab): boolean {
+  return e.at !== undefined || !!e.unexpected || !!e.machine || e.from === 'tab' || e.from === 'row'
+}
+
 export function parseRecentlyClosed(raw: string | null): ClosedTab[] {
   try {
     const v = JSON.parse(raw ?? 'null') as unknown
     // Sorted on read too: a list stored before 2026-11-27 kept the order things were added.
-    return Array.isArray(v) ? withClosed([], v.filter(valid)) : []
+    return Array.isArray(v) ? withClosed([], v.filter(valid).filter(fromUser)) : []
   } catch {
     return []
   }
@@ -155,7 +181,7 @@ export function hiddenEntry(projects: readonly ProjectNode[], sessionId: string,
       const x = w.sessions.find((y) => y.session.session_id === sessionId)
       if (!x) continue
       if (x.isShell || x.open || x.session.chat || skip(x.session)) return undefined
-      return { sessionId, title: x.title || 'session', projectId: n.project.id, ...(x.session.cwd ? { cwd: x.session.cwd } : {}), closedAt: now, ...(n.project.name ? { project: n.project.name } : {}) }
+      return { sessionId, title: x.title || 'session', projectId: n.project.id, ...(x.session.cwd ? { cwd: x.session.cwd } : {}), closedAt: now, ...(n.project.name ? { project: n.project.name } : {}), from: 'row' }
     }
   }
   return undefined
@@ -167,16 +193,17 @@ export interface RunningAgent {
   projectId: string
   project?: string
   cwd?: string
-  /** A scout or helper (lib/sidebar.ts isBackgroundSession): listed only once this window asked it to end. */
-  background: boolean
+  /** It has a tab in this window. One with none is listed once it ends only when this window asked it to end. */
+  tab: boolean
 }
 
 /**
  * The agent conversations the sidebar lists as running now, by session id:
- * no shell, no quick chat or chat (`skip`), nothing ended. The next poll
- * reads it against the sessions (`endedSince`).
+ * no shell, no quick chat or chat (`skip`), nothing ended, each with whether
+ * it has a tab here. The next poll reads it against the sessions
+ * (`endedSince`).
  */
-export function runningAgents(projects: readonly ProjectNode[], skip: (s: SessionSummary) => boolean = isQuickChat, now = Date.now()): Map<string, RunningAgent> {
+export function runningAgents(projects: readonly ProjectNode[], skip: (s: SessionSummary) => boolean = isQuickChat): Map<string, RunningAgent> {
   const out = new Map<string, RunningAgent>()
   for (const n of projects) {
     for (const w of n.worktrees) {
@@ -188,9 +215,7 @@ export function runningAgents(projects: readonly ProjectNode[], skip: (s: Sessio
           projectId: n.project.id,
           ...(n.project.name && n.project.id !== OTHER_FOLDERS_ID ? { project: n.project.name } : {}),
           ...(s.cwd ? { cwd: s.cwd } : {}),
-          // A run a script started (lib/scriptRuns.ts) leaves when it ends,
-          // as a scout does: seven finished runs are not seven closed tabs.
-          background: !!s.script_run || isBackgroundSession(s, { now, hasPermission: !!x.asks, inProject: n.project.id !== OTHER_FOLDERS_ID }),
+          tab: x.open,
         })
       }
     }
@@ -201,9 +226,12 @@ export function runningAgents(projects: readonly ProjectNode[], skip: (s: Sessio
 /**
  * The sessions `before` listed as running that have ended now, as entries
  * for the list, at the time they ended (Caprock's idle end says when) or
- * `now`. A background one only when this window asked it to end (`asked`).
- * One stopped at its limit and continued elsewhere (ADR-090) is left out:
- * the conversation goes on under the new session.
+ * `now` — only one that had a tab here, or that this window asked to end
+ * (`asked`: ■, Stop…, End). A session that never had a tab — a timer's run,
+ * a headless job, another tool's session, a scout — is never listed however
+ * it ended (owner, 2026-12-16). One stopped at its limit and continued
+ * elsewhere (ADR-090) is left out: the conversation goes on under the new
+ * session.
  */
 export function endedSince(
   before: ReadonlyMap<string, RunningAgent>,
@@ -215,7 +243,7 @@ export function endedSince(
   for (const [id, r] of before) {
     const s = sessions.get(id)
     if (!s || s.status !== 'ended' || s.limit_hit) continue
-    if (r.background && !asked.has(id)) continue
+    if (!r.tab && !asked.has(id)) continue
     out.push({
       sessionId: id,
       title: r.title,
@@ -223,6 +251,7 @@ export function endedSince(
       ...(s.cwd || r.cwd ? { cwd: s.cwd || r.cwd } : {}),
       closedAt: s.idle_ended_at || now,
       ...(r.project ? { project: r.project } : {}),
+      from: r.tab ? 'tab' : 'row',
     })
   }
   return out
@@ -363,4 +392,31 @@ export function closedAgo(at: number, now = Date.now()): string {
   const h = Math.floor(m / 60)
   if (h < 48) return `${h} h`
   return `${Math.floor(h / 24)} d`
+}
+
+/** Titles that say nothing about which conversation it was (lib/sidebar.ts sessionTitle's last resort). */
+const NAMELESS = new Set(['', 'session', 'new session'])
+
+/** The last part of a folder, on either kind of path. */
+function folderName(cwd: string | undefined): string {
+  return (cwd ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+}
+
+/** Where a closed tab belonged, for a row's second line: its project's name, else its folder's. */
+export function closedProject(e: Pick<ClosedTab, 'project' | 'cwd'>, project?: string): string {
+  return e.project || project || folderName(e.cwd)
+}
+
+/**
+ * What a row is called: the name its tab had, else — when the session had no
+ * title yet — its project (else its folder) and the time it closed,
+ * "caprock · 15:42", never a bare *new session* (owner, 2026-12-16: five
+ * rows of *new session* could not be told apart). `project` is the project's
+ * name when the entry does not carry one.
+ */
+export function closedName(e: Pick<ClosedTab, 'title' | 'project' | 'cwd' | 'closedAt'>, now = Date.now(), project?: string): string {
+  const title = e.title.trim()
+  if (!NAMELESS.has(title.toLowerCase())) return title
+  const where = closedProject(e, project) || 'session'
+  return `${where} · ${endedClock(e.closedAt, now)}`
 }

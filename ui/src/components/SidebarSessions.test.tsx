@@ -361,7 +361,7 @@ describe('the Background row', () => {
 })
 
 describe('Recently closed', () => {
-  const closed = (id: string, title: string, minsAgo: number) => ({ sessionId: id, title, projectId: 'alpha', cwd: '/w/alpha', closedAt: Date.now() - minsAgo * 60_000 })
+  const closed = (id: string, title: string, minsAgo: number) => ({ sessionId: id, title, projectId: 'alpha', cwd: '/w/alpha', closedAt: Date.now() - minsAgo * 60_000, at: 0 })
   const store = (list: unknown[]) => localStorage.setItem('caprock.app.recently-closed', JSON.stringify(list))
 
   for (const grouped of [true, false]) {
@@ -383,10 +383,20 @@ describe('Recently closed', () => {
       expect((rowsHere[0] as HTMLElement).title).toContain('⇧⌘T')
       fireEvent.click(rowsHere[1]!)
       expect(onReopenClosed).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'c2', title: 'Docs pass' }))
-      fireEvent.click(within(section).getByRole('button', { name: 'Show all in History' }))
-      expect(onRoute).toHaveBeenCalledWith('#/history')
+      fireEvent.click(within(section).getByRole('button', { name: 'Show all closed tabs' }))
+      expect(onRoute).toHaveBeenCalledWith('#/closed')
     })
   }
+
+  // Owner, 2026-12-16: five rows of "new session" could not be told apart.
+  it('names a tab that had no title yet by its project and the time it closed', () => {
+    const e = closed('c1', 'new session', 3)
+    store([e])
+    setup(mix(), [], { onReopenClosed: vi.fn() })
+    fireEvent.click(document.querySelector<HTMLElement>('[data-closed-toggle]')!)
+    const title = document.querySelector('[data-closed-row="c1"] [data-closed-title]')!.textContent!
+    expect(title).toMatch(/^alpha · \d{2}:\d{2}$/)
+  })
 
   it('sits under the list, one folded line, in Tree and in Flat', () => {
     store([closed('c1', 'Fix login', 2)])
