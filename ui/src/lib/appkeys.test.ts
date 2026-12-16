@@ -262,7 +262,7 @@ import { HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handov
 describe('every listed shortcut, on every OS', () => {
   // Phone mode is a browser tab's key, not an app chord: pressed below
   // through browserKey, as each OS spells it.
-  const chords = SHORTCUTS.flatMap(([k]) => k.split(', ')).filter((c) => /^[⇧⌘⌥⌃]+[A-Z0-9,\\.\-=+[\]↑↓←→]$/.test(c) && c.includes('⌘') && c !== PHONE_MODE_KEY)
+  const chords = SHORTCUTS.flatMap(([k]) => k.split(', ')).filter((c) => /^[⇧⌘⌥⌃]+(?:[A-Z0-9,\\.\-=+[\]↑↓←→]|Space)$/.test(c) && c.includes('⌘') && c !== PHONE_MODE_KEY)
   const event = (code: string, key: string, mods: Partial<KeyLike>): KeyLike => ({ key, code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods } as KeyLike)
 
   // Owner, 2026-10-21: Phone mode for a front-end developer. ⇧⌘M (Chrome's
@@ -363,13 +363,13 @@ describe('every listed shortcut, on every OS', () => {
     for (const l of [...all, ...off]) expect(listed.has(l), l).toBe(false)
   })
 
-  const codeOf = (ch: string) => (/[A-Z]/.test(ch) ? `Key${ch}` : /[0-9]/.test(ch) ? `Digit${ch}` : ({ ',': 'Comma', '\\': 'Backslash', '.': 'Period', '-': 'Minus', '=': 'Equal', '+': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch)
+  const codeOf = (ch: string) => ch === 'Space' ? 'Space' : (/[A-Z]/.test(ch) ? `Key${ch}` : /[0-9]/.test(ch) ? `Digit${ch}` : ({ ',': 'Comma', '\\': 'Backslash', '.': 'Period', '-': 'Minus', '=': 'Equal', '+': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch)
   // An arrow's key is its name, as a browser reports it.
-  const keyOf = (ch: string) => ({ '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch.toLowerCase()
+  const keyOf = (ch: string) => ({ Space: ' ', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight' } as Record<string, string>)[ch] ?? ch.toLowerCase()
 
   it('has chords to check, the arrow chords among them', () => {
     expect(chords.length).toBeGreaterThan(10)
-    expect(chords).toEqual(expect.arrayContaining(['⌘9', '⌥⌘↓', '⌥⌘↑', '⌥⌘→', '⌥⌘←']))
+    expect(chords).toEqual(expect.arrayContaining(['⌘9', '⇧⌘Space', '⌥⌘↓', '⌥⌘↑', '⌥⌘→', '⌥⌘←']))
     expect(chords.some((c) => c.startsWith('⌃⌘'))).toBe(false)
   })
 
@@ -402,7 +402,7 @@ describe('every listed shortcut, on every OS', () => {
   for (const c of chords) {
     it(`${c} reaches the same command as ${keys(c, false)}`, () => {
       if (c === '⌘R') return // the webview's own reload, not an app command
-      const ch = c.slice(-1)
+      const ch = c.endsWith('Space') ? 'Space' : c.slice(-1)
       const mac = matchAppShortcut(event(codeOf(ch), keyOf(ch), { metaKey: true, shiftKey: c.includes('⇧'), altKey: c.includes('⌥'), ctrlKey: c.includes('⌃') }), true)
       expect(mac, `${c} on macOS`).not.toBeNull()
       const off = keys(c, false)
