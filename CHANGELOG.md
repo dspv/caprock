@@ -12,6 +12,25 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.234.0] - 2026-12-16
+
+### Added
+
+- **ui:** the sidebar's 2nd Brain card says, in one quiet line under its
+  count, whether 2nd Brain is in the cloud: *Backed up · 2 h ago* with 2nd
+  Brain Cloud (a click opens the backup in Settings), or *Only on this Mac ·
+  Keep a copy in the cloud*, which opens the 2nd Brain Cloud dialog. It is
+  status, not a reminder: it does not follow the banner's *Not now*, and it
+  never shows on a paired device or in the iOS app when not subscribed.
+
+### Fixed
+
+- **projects:** on Windows, stopping the daemon could hang for good while a
+  repository folder was being added to the git watcher at the same moment
+  (fsnotify's Windows backend loses the wake-up its Close waits for). Adding,
+  removing and closing are now one at a time. Found as a 10-minute test
+  timeout on Windows CI.
+
 ## [0.233.0] - 2026-12-16
 
 ### Added
