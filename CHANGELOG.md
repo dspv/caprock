@@ -12,6 +12,46 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.236.0] - 2026-12-16
+
+### Changed
+
+- **app, ui:** A new install's first launch is one welcome screen: keep
+  Caprock running in the background, check for updates (on; it says it asks
+  GitHub for the newest version number and sends nothing about you), and
+  *This is my first Caprock* or *I use Caprock on another computer*, which
+  goes straight to the short code for linking. The separate *Check for
+  updates automatically?* card no longer follows it. Day one keeps only the
+  sessions found from other apps and *How did you find Caprock?*. The
+  *⌘1–9 switch tabs* line waits for a second tab, and *How do you pay for
+  Claude?* waits for the first session with a cost since installing.
+  Anyone who already answered these is not asked again.
+- **omi:** Omi memories now live apart from your code projects, in their own
+  2nd Brain project, **Omi**, and every agent read marks each one
+  `"from": "Omi"` with a note that it is personal context your wearable
+  heard. They are never added to a coding session by themselves (not to what
+  a new session is handed, not to a prompt's recalled memories, not to a
+  Talk); an agent finds them when it searches, after your own memories on an
+  equal match. Noise is skipped on import: memories Omi cut short, ones you
+  deleted, dismissed or rejected in Omi, ones Omi marks no longer true,
+  screen-activity logs, very short ones, and the same memory said twice.
+  Settings → Omi says how many were read and how many skipped. Memories read
+  before are moved into the project Omi and sorted by the same rule at the
+  next read.
+
+### Fixed
+
+- **ui:** *Take Caprock with you* no longer comes back after every restart
+  once a phone is paired. A paired phone, the iOS app included and online or
+  not, now ends the strip for good, whatever Telegram's state (Telegram stays
+  in Settings → Telegram); before, an unset Telegram kept it up and *Later*
+  ran out every three days. A linked computer no longer counts as a phone.
+  The strip waits for the daemon's saved answers, the device list and
+  Telegram's state, shows nothing when one fails to load, and appears only
+  after real use, never on a first open. The daemon now keeps up to 256
+  answers to the dashboard's cards: at 64 a full list refused every later
+  *Later*, ×, or *Not needed*.
+
 ## [0.235.0] - 2026-12-16
 
 ### Added
