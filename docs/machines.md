@@ -19,23 +19,27 @@ every one on one screen, in your own VPC.
 
 ## The quickest way: Connect a computer
 
-Both computers show the same screen. Read the code on one, type it on the
-other — either way round.
+One code, typed once: read the code on one computer and type it on the
+other. That is all — the second computer's code is never needed.
 
 1. **On the new computer:** install Caprock (macOS `curl -fsSL
    https://caprock.dev/mac.sh | sh`, Windows `irm https://caprock.dev/win.ps1
    | iex`, Linux `curl -fsSL https://caprock.dev/linux.sh | sh`) and open
    it. On its first open it asks *Is this your first Caprock?*: choose **I
    use Caprock on another computer**. It shows *This computer's code*, like
-   `K7Q·4MZ·8PX`, and a field for the other computer's code. (Later, it is
-   Settings → Devices → Computers → **+ Connect a computer**.)
+   `K7Q·4MZ·8PX`, and under it *Type this code on your other computer*.
+   (Later, it is Settings → Devices → Computers → **+ Connect a computer**.)
 2. **On your laptop:** press **+** beside *Computers* in the sidebar (or
-   Settings → Devices → Computers → **+ Connect a computer**). The same screen opens.
-   Type the new computer's code and press **Connect** — or type your
-   laptop's code on the new computer instead.
+   Settings → Devices → Computers → **+ Connect a computer**), press *The
+   other computer is showing a code?*, type the new computer's code and
+   press **Connect**. Done — nothing more is typed on the new computer.
+   (It works the other way round too: type the laptop's code on the new
+   computer instead. Either way, once.)
 3. The two link by themselves: each says *Connected to <the other>*, your
    laptop shows each setup step, then the new computer's page, where you
-   sign in to Claude there.
+   sign in to Claude there. To name the new computer right away, click its
+   name in *Connected to <name>* on your laptop, type, and press Enter (Esc
+   keeps the old name).
 
 **Which one adds the other** is decided for you: a computer already linked
 with others adds the new one; between two new ones, the one showing the

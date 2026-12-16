@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { addError, Computers, mainSteps, ROLE_KEY, secondarySteps, stateWord } from './Computers'
 import { api, ApiError, type PairedDevice, type PairState, type RemoteState } from '@/lib/api'
 import { codeApi, machinesApi, type Machine } from '@/lib/machines'
-import { requestAddComputer } from '@/lib/addcomputer'
+import { CONNECT_ROW_ID, requestAddComputer, takeAddComputer } from '@/lib/addcomputer'
+import { settingsSectionInner } from './Pairing'
 
 const ID = 'f7kc4QaG4HRPYEjg19Pr-au-FeTljmKHkikFrAmRTzM'
 const mini: Machine = { id: ID, name: 'Mac mini', relay: 'wss://relay.example', added_at: 1, status: 'online', kind: 'machine', role: 'controller', version: '0.133.0', streams: 0, last_seen: Date.now() }
@@ -83,8 +84,18 @@ describe('Settings → Devices → Computers (ADR-067, rebuilt 2026-12-16)', () 
     expect(screen.queryByRole('radio')).toBeNull()
     fireEvent.click(open)
     await vi.waitFor(() => expect(document.querySelector('[data-join-code="K7Q-4MZ-81X"]')).toBeTruthy())
-    expect(screen.getByLabelText('Enter the other computer\'s code')).toBeTruthy()
+    expect(screen.getByText('Type this code on your other computer')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'The other computer is showing a code?' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Connect a computer' })).toBeNull()
+  })
+
+  it('a link to Computers with Connect asked for lands on the Connect screen, not the section\'s top', () => {
+    takeAddComputer()
+    expect(settingsSectionInner('computers')).toBeUndefined()
+    requestAddComputer()
+    expect(settingsSectionInner('computers')).toBe(CONNECT_ROW_ID)
+    takeAddComputer()
+    expect(settingsSectionInner('computers')).toBeUndefined()
   })
 
   it('opens Connect a computer when the sidebar asked before Settings was drawn, and on an ask while it is', async () => {
