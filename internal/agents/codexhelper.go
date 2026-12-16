@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 	"github.com/dspv/caprock/internal/userenv"
 )
 
@@ -80,7 +81,8 @@ func (m *Manager) SetCodexHelper(ctx context.Context, cwd, configDir, exe string
 	if configDir != "" {
 		env = onSubscription(env, AgentClaude, configDir)
 	}
-	env = withEnv(env, []string{"NO_COLOR=1", "FORCE_COLOR=0"})
+	// Caprock's own probe, not a session of the user's (internal/probe).
+	env = probe.Mark(withEnv(env, []string{"NO_COLOR=1", "FORCE_COLOR=0"}))
 	defer m.mcpLists.forget(cwd, configDir)
 	if on {
 		// Nothing there to remove is the usual answer, and not an error.

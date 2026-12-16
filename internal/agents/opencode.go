@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
-
+	"github.com/dspv/caprock/internal/probe"
 	"github.com/dspv/caprock/internal/userenv"
 )
 
@@ -110,7 +110,7 @@ func askVersion(bin string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
 	cmd := hidewin.CommandContext(ctx, bin, "--version")
-	cmd.Env = userenv.Environ(nil)
+	cmd.Env = probe.Mark(userenv.Environ(nil)) // not a session of the user's (internal/probe)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

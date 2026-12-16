@@ -37,6 +37,7 @@ import (
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/hidewin"
 	"github.com/dspv/caprock/internal/hooks"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 // The agents Caprock can register itself with.
@@ -751,6 +752,9 @@ func (g *Registrar) run(ctx context.Context, agent string, args []string, config
 	if configDir != "" {
 		cmd.Env = withEnv(cmd.Env, "CLAUDE_CONFIG_DIR", configDir)
 	}
+	// Caprock's own run, not a session of the user's: the hooks it fires
+	// are dropped by the shim (internal/probe).
+	cmd.Env = probe.Mark(cmd.Env)
 	if home, err := g.Home(); err == nil && home != "" {
 		cmd.Dir = home
 	}

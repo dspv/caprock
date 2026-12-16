@@ -8,6 +8,7 @@ import (
 	"github.com/dspv/caprock/internal/agentcat"
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
 	"github.com/dspv/caprock/internal/userenv"
@@ -64,7 +65,7 @@ func codexLoginStatus(ctx context.Context, bin string, env []string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := hidewin.CommandContext(ctx, bin, "login", "status")
-	cmd.Env = env
+	cmd.Env = probe.Mark(env) // not a session of the user's (internal/probe)
 	if home, err := os.UserHomeDir(); err == nil {
 		cmd.Dir = home
 	}

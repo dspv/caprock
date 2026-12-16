@@ -486,6 +486,7 @@ cmd/caprock/          # daemon + CLI (up/down/status/hooks/tasks/statusline/serv
 cmd/caprock-hook/     # the shim binary (thin main over internal/shim)
 cmd/caprock-pty-host/ # the terminal holder on its own (thin main over internal/ptyhost; ADR-033)
 internal/shim/        # shim logic: stdin → POST, silent, Stop request-response; `cursor` and `gemini` answer those agents
+internal/probe/       # CAPROCK_PROBE: marks Caprock's own short agent CLI runs (`claude mcp list`, `--version` …) so the shim drops their hooks, not a session
 internal/statusline/  # `caprock statusline`: Claude Code status JSON → one-line render + best-effort rate-limit POST; `--rich` adds the daemon's session counters under a hard budget
 internal/codex/       # OpenAI Codex: rollout-transcript parser + poller (read-only, priced by our own table)
 internal/dbsig/       # another tool's SQLite database changed? its and its -wal's size and mtime, so the Hermes and OpenCode pollers skip an unchanged one

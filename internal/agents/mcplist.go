@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 	"github.com/dspv/caprock/internal/userenv"
 )
 
@@ -104,8 +105,11 @@ func (m *Manager) MCPList(ctx context.Context, cwd, configDir string, refresh bo
 	if configDir != "" {
 		env = onSubscription(env, AgentClaude, configDir)
 	}
-	// Plain text: no colour codes to strip, no spinner.
-	env = withEnv(env, []string{"NO_COLOR=1", "FORCE_COLOR=0"})
+	// Plain text: no colour codes to strip, no spinner. Marked as Caprock's
+	// own probe: Claude Code runs the SessionStart and SessionEnd hooks even
+	// for `claude mcp list`, and without the mark each run was recorded as an
+	// empty session in this folder (internal/probe).
+	env = probe.Mark(withEnv(env, []string{"NO_COLOR=1", "FORCE_COLOR=0"}))
 	return m.mcpLists.get(ctx, bin, cwd, configDir, env, refresh)
 }
 

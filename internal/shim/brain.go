@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 // GeminiArg is the argument that makes the shim answer Gemini CLI: the
@@ -50,7 +51,7 @@ func RunBrain(agent string, stdin io.Reader, stdout io.Writer) {
 		_, _ = stdout.Write(append(reply, '\n'))
 	}()
 	body, err := io.ReadAll(io.LimitReader(stdin, maxStdin))
-	if err != nil || len(body) == 0 {
+	if err != nil || len(body) == 0 || probe.Marked() {
 		return
 	}
 	dir, err := config.DataDir()

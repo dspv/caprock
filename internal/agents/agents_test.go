@@ -879,9 +879,11 @@ func TestChildEnvStripsClaudeMarkersKeepsTheRest(t *testing.T) {
 	env := childEnv([]string{
 		"PATH=/opt/homebrew/bin:/usr/bin", "GOOGLE_CLOUD_PROJECT=acme",
 		"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CLAUDE_CODE_MESSAGING_TOKEN=t",
-		"CLAUDE_CODE_USE_BEDROCK=1", "CAPROCK_DATA_DIR=/d",
+		"CLAUDE_CODE_USE_BEDROCK=1", "CAPROCK_DATA_DIR=/d", "CAPROCK_PROBE=1",
 	})
-	for _, gone := range []string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CLAUDE_CODE_MESSAGING_TOKEN=t"} {
+	// CAPROCK_PROBE: a session the user asked for that carried Caprock's
+	// probe mark would have every hook dropped by the shim, unseen.
+	for _, gone := range []string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CLAUDE_CODE_MESSAGING_TOKEN=t", "CAPROCK_PROBE=1"} {
 		if slices.Contains(env, gone) {
 			t.Errorf("%q leaked into the child", gone)
 		}

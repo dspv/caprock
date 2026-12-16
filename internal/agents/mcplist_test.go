@@ -256,6 +256,10 @@ func TestMCPListRunsTheSessionsClaude(t *testing.T) {
 	if err != nil || len(own.Servers) != 1 || own.Servers[0].Name != "here" {
 		t.Fatalf("own sign-in: %+v %v", own, err)
 	}
+	// Run marked as Caprock's own probe: real Claude Code fires SessionStart
+	// and SessionEnd for `claude mcp list`, and without the mark the shim
+	// recorded each run as an empty session in this folder.
+	assertProbes(t, cwd, 1)
 	sub, err := m.MCPList(context.Background(), cwd, profile, false)
 	if err != nil || len(sub.Servers) != 1 || sub.Servers[0] != (MCPServer{Name: "claude.ai Google Drive", Kind: MCPKindConnector, State: MCPNeedsAuth, Detail: "Needs authentication"}) {
 		t.Fatalf("on a subscription: %+v %v", sub, err)

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 
 	"github.com/dspv/caprock/internal/agents"
 )
@@ -169,11 +170,15 @@ func (c ClaudeRunner) Run(ctx context.Context, r Request) (Result, error) {
 	defer cancel()
 	cmd := hidewin.CommandContext(cctx, bin, args...)
 	cmd.Dir = c.Dir
+	var env []string
 	if c.Env != nil {
-		if env := c.Env(); len(env) > 0 {
-			cmd.Env = env
+		if e := c.Env(); len(e) > 0 {
+			env = e
 		}
 	}
+	// Belt and braces beside disableAllHooks: a hook a managed policy keeps
+	// on still reaches the shim marked as Caprock's own (internal/probe).
+	cmd.Env = probe.Mark(env)
 	cmd.Stdin = strings.NewReader(stdin)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
