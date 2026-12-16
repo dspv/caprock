@@ -435,6 +435,21 @@ the commit before it ran them on the same code. A macOS job GitHub
 never gave a runner fails nothing: `ci verdict`, the run's one pass/fail
 check, excuses it with a warning, and master's next run covers it.
 
+A docs-only pull request runs no test at all: when every file is Markdown
+outside the code trees (`README.md`, `docs/`, `.ai/`, `changes/`), a picture
+under `docs/`, or the plugin manifest a release bumps, `changes` sets
+`code=false` and every job that builds or tests shows as skipped, while
+`docs.yml` (tables, links, no Cyrillic, changelog fragments) and `no dist in
+the PR` still run. Skipped is a result: `ci verdict` passes it, and so do
+`rerun-no-runner.yml` and Caprock's own PR checks, which read `skipped` as
+done, never as pending. That is why it is a job-level `if` and never a
+workflow-level `paths-ignore`, which would leave a required check pending
+forever. A Markdown file a test reads (`.ai/07-orchestrator.md`,
+`docs/building-on-caprock.md`) counts as code, and a new test that reads a
+doc adds its file to `not_docs_re` in `ci.yml` in the same commit. The push
+to `master` and the nightly run test the commit as usual
+([10-infrastructure.md § CI](10-infrastructure.md#ci-github-actions)).
+
 In CI a failed e2e test is retried once; locally (`make e2e`) never. A test
 that passed only on its retry is flaky: `ui/e2e/flaky-reporter.ts` lists it
 as a warning on the pull request and in the shard's job summary, and the

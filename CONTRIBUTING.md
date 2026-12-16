@@ -82,9 +82,13 @@ release commit, below), the nightly
 run and a run by hand always run them. `ci verdict` is the check that says
 whether a run is green: a macOS job GitHub never found a runner for shows as
 cancelled (`fail` in `gh pr checks`) but does not fail it.
-A pull request that touches only `CHANGELOG.md`, `changes/` or `.ai/` docs (bar
-`.ai/07-orchestrator.md`, which a test reads) — a release pull request —
-skips every code job and runs the docs checks alone.
+A pull request that touches only documentation — Markdown files outside the
+code trees (`README.md`, `docs/`, `.ai/`, `changes/`, `CHANGELOG.md`) and the
+pictures under `docs/` — skips every code job (they show as skipped, which
+`ci verdict` passes) and runs the docs checks alone: tables, links, no
+Cyrillic, changelog fragments. A release pull request is one. A Markdown file
+a test reads (`.ai/07-orchestrator.md`, `docs/building-on-caprock.md`) or one
+under `.github/`, `internal/`, `cmd/`, `ui/` or `testdata/` counts as code.
 Its merge to `master` (the release commit) runs no macOS job either, so the
 tag's macOS app build gets the runner. That needs both a squash-merged title
 starting `chore(release): ` and a commit that changes only those files (and
