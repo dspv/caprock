@@ -50,17 +50,30 @@ jobs:
   # says), and so does a pull request whose file list cannot be read. One
   # exception, the release commit's push, below.
   #
-  # `code` is false for a pull request that touches nothing but the changelog,
-  # its fragments, .ai/ and the Claude Code plugin's manifest (whose version
-  # scripts/changelog.py bumps) — what a release pull request
-  # (chore/release-X.Y.Z) is made of. Every job that builds or tests then
-  # shows as skipped rather than running ten minutes over code that did not
-  # change; docs.yml still checks the files, the push of the commit before it
-  # ran the macOS legs on the same code (the release commit's own push skips
-  # them, below), and the tag's own release.yml verify re-checks the commit
-  # (make check-go and check-ui) before anything ships. No test reads the
+  # `code` is false for a pull request that touches nothing but documentation
+  # (owner, 2026-12-16, translated: "when only documentation changes, we
+  # don't need to run every check"): a Markdown file anywhere outside the
+  # code trees (README.md, docs/, .ai/, changes/ and the changelog among
+  # them), a picture under docs/ (docs/readme/ and the screenshots: svg,
+  # webp, png, gif), and the Claude Code plugin's manifest, whose version
+  # scripts/changelog.py bumps — so a release pull request
+  # (chore/release-X.Y.Z) is docs-only too. Every job that builds or tests
+  # then shows as skipped rather than running ten minutes over code that did
+  # not change; `no dist in the PR` and docs.yml (tables aligned, links
+  # resolve, no Cyrillic, the changelog fragments well formed) still run on
+  # every pull request, the push of the commit to master runs as any push,
+  # the nightly run runs everything, and the tag's own release.yml verify
+  # re-checks the commit (make check-go and check-ui) before anything ships.
+  # Not docs-only, though they end in .md: anything under .github/,
+  # internal/, cmd/, ui/ or testdata/ (code trees, where a test may read or
+  # embed a file), .ai/07-orchestrator.md (internal/orchestrator's test
+  # reads it) and docs/building-on-caprock.md (internal/mcp's test checks
+  # its generated tool list). Everything else — scripts/, the Makefile, Go,
+  # ui/, pricing/, testdata/, app/, .github/ — is code. No test reads the
   # manifest; scripts/test_changelog.py tests the bump that writes it.
-  # .ai/07-orchestrator.md is not docs-only: a Go test reads it.
+  # Skipped, never left out: a job-level `if`, not paths-ignore, because a
+  # workflow that never starts leaves a required check pending forever,
+  # where a skipped job reports and `ci verdict` passes it.
   #
   # The release commit's push to master gets the outputs its pull request
   # got: every one false, so `go`, `pty spike`, `app` and `app release
@@ -68,7 +81,7 @@ jobs:
   # macOS runner from the tag's release.yml run, which starts seconds later.
   # Both must hold: the head commit's message starts with "chore(release): "
   # (the squash-merged title of the release pull request), and every file the
-  # push changed (compare before...after) is on the docs-only list above. A
+  # push changed (compare before...after) is docs-only as above. A
   # message alone could skip macOS for a commit that changed code, and the
   # file list alone would skip it for every docs-only commit; together they
   # match only the release. A list that cannot be read, is empty or is cut
@@ -118,12 +131,13 @@ jobs:
         run: |
           # code: false when every file is one of these (see above); the
           # release commit's push reads the same list.
-          docs_only_re='^(CHANGELOG\.md|changes/.+|\.ai/.+\.md|plugins/caprock/\.claude-plugin/plugin\.json)$'
-          docs_only() { [ -n "$1" ] && ! grep -qvE "$docs_only_re" <<<"$1" && ! grep -qxF '.ai/07-orchestrator.md' <<<"$1"; }
+          docs_only_re='^(.+\.md|changes/.+|docs/.+\.(svg|webp|png|gif)|plugins/caprock/\.claude-plugin/plugin\.json)$'
+          not_docs_re='^(\.github|internal|cmd|ui|testdata)/|^(\.ai/07-orchestrator\.md|docs/building-on-caprock\.md)$'
+          docs_only() { [ -n "$1" ] && ! grep -qvE "$docs_only_re" <<<"$1" && ! grep -qE "$not_docs_re" <<<"$1"; }
           if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$PUSH_MESSAGE" == "chore(release): "* ]]; then
             if pushed=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$PUSH_AFTER" --jq '.files[].filename') \
               && [ "$(grep -c . <<<"$pushed")" -lt 300 ] && docs_only "$pushed"; then
-              echo "the release commit, changing only the changelog, its fragments, .ai/ and the plugin manifest: no macOS job"
+              echo "the release commit, changing only documentation and the plugin manifest: no macOS job"
               printf 'app=false\ncode=false\nmacos=false\nserver=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0
             fi
             echo "a chore(release) message, but the push changed more than a release does (or its files cannot be read): running as any push"

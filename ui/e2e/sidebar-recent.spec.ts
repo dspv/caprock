@@ -73,6 +73,18 @@ test('background sessions that end never push a closed tab out of Recently close
     return r.ok ? ((await r.json()) as { status?: string }).status : 'missing'
   }
   try {
+    // Two runs nobody opened: one untitled in a project folder, one in a temp
+    // folder. Started before the page opens, so its first ask of the live
+    // list holds them. Started after, nothing would tell the page: the stand
+    // runs without hooks, so no event frame names them, and the daemon sends
+    // no frame for a spawn. The page would see them only on its 15 s
+    // fallback ask (LIVE_LIST_MS), and a 15 s wait for the row raced that
+    // tick: when the spawn came just after one, the next landed past the
+    // wait and the test failed, retry included (PR #1447's run, 2026-12-16).
+    const tmp = path.join(app.stand.dir, 'tmp', 'ops-timer-e2e')
+    mkdirSync(tmp, { recursive: true })
+    const runs = [await spawn(app.session('beta').cwd), await spawn(tmp)]
+
     await app.open()
     await page.evaluate(() => localStorage.setItem('caprock.app.agent-close', 'keep'))
     const s = app.session('alpha')
@@ -82,12 +94,8 @@ test('background sessions that end never push a closed tab out of Recently close
     await app.chord('w')
     await expect(tab).toHaveCount(0)
 
-    // Two runs nobody opened: one untitled in a project folder, one in a temp folder.
-    const tmp = path.join(app.stand.dir, 'tmp', 'ops-timer-e2e')
-    mkdirSync(tmp, { recursive: true })
-    const runs = [await spawn(app.session('beta').cwd), await spawn(tmp)]
-    // The page's list sees them running (its next poll), then they end.
-    await expect(app.sidebar.locator(`[data-live-row="${runs[0]}"]`)).toBeVisible({ timeout: 15_000 })
+    // The page lists them running, then they end, after the tab was closed.
+    await expect(app.sidebar.locator(`[data-live-row="${runs[0]}"]`)).toBeVisible()
     await page.waitForTimeout(2500)
     for (const id of runs) await fetch(`${app.stand.daemonURL}/v1/agents/${id}/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'kill' }) })
     for (const id of runs) await expect.poll(() => status(id), { timeout: 15_000 }).toBe('ended')
