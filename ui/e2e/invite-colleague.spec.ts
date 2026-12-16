@@ -18,6 +18,8 @@ async function openAbout(app: App, page: Page) {
   await app.sidebar.getByRole('button', { name: /^Settings/ }).click()
   // The home, then Updates & privacy, where About this install is.
   await page.locator('[data-settings-card="updates"]').click()
+  // The card's page opens on its tiles: About this install's unfolds its section.
+  await page.locator('[data-settings-tile="settings-about-this-install"]').click()
   const row = page.locator('[data-invite-setting]')
   await row.scrollIntoViewIfNeeded()
   return row

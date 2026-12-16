@@ -41,6 +41,8 @@ test('a Codex sign-in picks a ChatGPT plan, and its reported plan is offered', a
 
     await app.open()
     await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/agents`)
+    // The card's page opens on its tiles: Plan's unfolds its section.
+    await page.locator('[data-settings-tile="settings-plan"]').click()
     const row = page.locator(`[data-codex-plans] [data-account="codex:${sub.id}"]`)
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toContainText('codex@example.com')

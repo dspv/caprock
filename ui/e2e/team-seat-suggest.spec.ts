@@ -42,6 +42,8 @@ test('a Team sign-in’s seat is suggested, and Use sets it', async ({ app, page
 
     await app.open()
     await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/agents`)
+    // The card's page opens on its tiles: Plan's unfolds its section.
+    await page.locator('[data-settings-tile="settings-plan"]').click()
     const row = page.locator(`[data-account="${sub.id}"]`)
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toContainText('seat@example.com')

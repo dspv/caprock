@@ -41,6 +41,8 @@ const P: Record<string, string> = {
   people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-5-6.7',
   mail: 'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM4 7l8 6 8-6',
   pendant: 'M8 3c0 3 1.5 5 4 6 2.5-1 4-3 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 15h.01',
+  download: 'M12 3v12M7 10l5 5 5-5M4 20h16',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
 }
 
 const BY_TITLE: [RegExp, string][] = [
@@ -51,6 +53,11 @@ const BY_TITLE: [RegExp, string][] = [
   // Omi (ADR-128): the wearable's pendant on its cord.
   [/^omi$/i, 'pendant'],
   [/^new sessions/i, 'play'],
+  // Every section a tile of its own on its card's page: these had no mark.
+  [/other apps/i, 'download'],
+  [/one repository/i, 'layers'],
+  [/api error/i, 'alert'],
+  [/^pause at/i, 'pause'],
   [/keep awake/i, 'coffee'],
   [/saved prompts/i, 'bookmark'],
   [/project templates/i, 'folder'],
@@ -89,11 +96,16 @@ const BY_TITLE: [RegExp, string][] = [
   [/not found|not being|late|conflict|needs you/i, 'alert'],
 ]
 
-export function SectionIcon({ title, size = 15 }: { title: string; size?: number }) {
+/** Whether a title has an icon of its own (a Settings tile draws a plain dot without one). */
+export function hasSectionIcon(title: string): boolean {
+  return BY_TITLE.some(([re]) => re.test(title))
+}
+
+export function SectionIcon({ title, size = 15, className = 'text-fg-muted' }: { title: string; size?: number; /** Its colour; muted unless a tile tints it. */ className?: string }) {
   const name = BY_TITLE.find(([re]) => re.test(title))?.[1]
   if (!name) return null
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-fg-muted">
+    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`}>
       <path d={P[name]} />
     </svg>
   )

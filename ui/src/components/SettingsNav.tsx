@@ -11,6 +11,7 @@
  */
 import { useEffect, useState, type RefObject, type SyntheticEvent } from 'react'
 import { SectionIcon } from './SettingsIcons'
+import { REVEAL_EVENT } from '@/lib/settingsOpen'
 import { Marked, NothingMatches, SettingsSearchField, isOnPage, type SettingsSearchState } from './SettingsSearch'
 
 /**
@@ -169,7 +170,7 @@ export function SettingsNav({ root, search, frame }: { root: RefObject<HTMLEleme
           <li key={i.id}>
             <button type="button" aria-current={active === i.id ? 'true' : undefined}
               onPointerEnter={(e) => titleIfCut(e, i.title)} onFocus={(e) => titleIfCut(e, i.title)}
-              onClick={() => { document.getElementById(i.id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); setActive(i.id) }}
+              onClick={() => { window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: i.id })); document.getElementById(i.id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); setActive(i.id) }}
               className={`flex w-full items-center gap-2 truncate rounded-[7px] px-3 py-1.5 text-left text-[13.5px] ${active === i.id ? 'bg-[var(--app-row-active,var(--color-panel-2))] font-medium text-fg' : 'text-fg-muted hover:bg-[var(--app-row-hover,var(--color-panel-2))] hover:text-fg'}`}>
               <SectionIcon title={i.title} size={14} />
               <span data-settings-nav-label="" className="min-w-0 truncate">{i.title}</span>

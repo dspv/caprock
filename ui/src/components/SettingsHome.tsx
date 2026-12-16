@@ -22,10 +22,11 @@ import { isMacPlatform } from '@/lib/appmode'
 import { usePlan } from './PlanPicker'
 import { openPhoneSettings } from './Pairing'
 import { SectionIcon } from './SettingsIcons'
+import { Pill } from './SettingsParts'
 import { NothingMatches, SearchResults, SettingsSearchField, type SettingsSearchState } from './SettingsSearch'
 
 /** Each card's colour, from the palette every theme defines. */
-const HUE: Record<SettingsCard, string> = {
+export const CARD_HUE: Record<SettingsCard, string> = {
   agents: 'var(--color-progress)',
   devices: 'var(--color-ok)',
   apps: 'var(--color-merged)',
@@ -36,7 +37,7 @@ const HUE: Record<SettingsCard, string> = {
 
 /** The card's picture: a few plain shapes in its colour (the approved mockup's). */
 function CardArt({ card }: { card: SettingsCard }) {
-  const c = HUE[card]
+  const c = CARD_HUE[card]
   const line = { stroke: c, strokeWidth: 3, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   let body: ReactNode
   switch (card) {
@@ -116,15 +117,6 @@ function CardArt({ card }: { card: SettingsCard }) {
     <svg aria-hidden viewBox="0 0 300 112" preserveAspectRatio="xMidYMid meet" className="h-full w-full">
       {body}
     </svg>
-  )
-}
-
-function Pill({ children, tone }: { children: ReactNode; tone?: 'ok' | 'warn' }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-panel-2 px-2.5 py-0.5 text-[12.5px] text-fg-muted">
-      {tone && <span aria-hidden className={`h-[7px] w-[7px] rounded-full ${tone === 'ok' ? 'bg-ok' : 'bg-warn'}`} />}
-      {children}
-    </span>
   )
 }
 
