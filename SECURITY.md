@@ -35,7 +35,7 @@ listed below.
   the post's link shows it ([ADR-086](.ai/08-decisions.md)). A shared
   picture can be removed from caprock.dev under Settings → Privacy; the
   social site may keep the preview it already fetched.
-- **A ready server** (Settings → Computers → Get a ready server). When you
+- **A ready server** (Settings → Servers → Get a ready server). When you
   press **Continue to payment**, `caprock.dev` receives the order's number,
   its size, monthly or yearly, and the new server's setup script, which holds a one-time key
   for it to join this computer; caprock.dev keeps the script encrypted until

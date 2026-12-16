@@ -1,11 +1,11 @@
 /**
  * The sidebar's other computers (ADR-067), under the projects.
  *
- * - **None linked:** one quiet row, **+ Add a computer**, opening Settings →
- *   Computers with its Add a computer panel open (the owner's install hook,
- *   2026-10-15; the panel since 2026-12-15, ADR-108 amended). No badge, no
+ * - **None linked:** one quiet row, **+ Connect a computer**, opening Settings →
+ *   Computers with its Connect screen open (the owner's install hook,
+ *   2026-10-15; the Connect screen since 2026-12-16, ADR-108 amended). No badge, no
  *   count, no modal.
- * - **Linked:** a Computers heading with **+** (the same Add a computer) and
+ * - **Linked:** a Computers heading with **+** (the same Connect a computer) and
  *   **All N**, opening All computers
  *   (`#/m`); each computer on two lines — a status dot, its name and how many
  *   run there in an accent badge, then *macOS · 36 GB · 2 running* (its setup
@@ -80,7 +80,7 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
     setFolds(next)
     saveFolds(next)
   }
-  // Settings → Computers, its Add a computer panel open (lib/addcomputer.ts).
+  // Settings → Computers, its Connect screen open (lib/addcomputer.ts).
   const addComputer = () => {
     requestAddComputer()
     if (onSettingsSection) onSettingsSection('computers')
@@ -94,11 +94,11 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
         data-nav-row
         data-add-machine
         onClick={addComputer}
-        title="Add a computer: type the code it shows. Settings → Computers"
+        title="Connect a computer with a short code. Settings → Computers"
         className="mt-2 flex h-[26px] w-full items-center gap-2 rounded-[6px] pl-2.5 pr-2 text-left text-[12px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted"
       >
         <PlusIcon size={13} />
-        <span className="flex-1">Add a computer</span>
+        <span className="flex-1">Connect a computer</span>
       </button>
     )
   }
@@ -112,8 +112,8 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
           type="button"
           data-machines-add
           onClick={addComputer}
-          aria-label="Add a computer"
-          title="Add a computer: type the code it shows"
+          aria-label="Connect a computer"
+          title="Connect a computer with a short code"
           className="flex h-[20px] w-[20px] items-center justify-center rounded-[4px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg"
         >
           <PlusIcon size={13} />

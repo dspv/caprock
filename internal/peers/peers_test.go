@@ -422,6 +422,25 @@ func TestComputersSurviveARestartAndCanBeRenamedAndForgotten(t *testing.T) {
 	if err := m2.SetSetupDone("nobody", nil); !errors.Is(err, peers.ErrUnknown) {
 		t.Fatalf("unknown computer: %v", err)
 	}
+	// Listed under Servers, and back (ADR-108 amended 2026-12-16).
+	if err := m2.SetServer(st.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := peers.Read(dir); !saved[0].Server || saved[0].Name != "Studio" {
+		t.Fatalf("server mark %+v", saved[0])
+	}
+	if got, _ := m2.Get(st.ID); !got.Server {
+		t.Fatalf("not listed as a server: %+v", got)
+	}
+	if err := m2.SetServer(st.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m2.Get(st.ID); got.Server {
+		t.Fatalf("still a server: %+v", got)
+	}
+	if err := m2.SetServer("nobody", true); !errors.Is(err, peers.ErrUnknown) {
+		t.Fatalf("unknown computer: %v", err)
+	}
 	if err := m2.Forget(st.ID); err != nil {
 		t.Fatal(err)
 	}

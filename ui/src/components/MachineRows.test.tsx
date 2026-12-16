@@ -18,23 +18,23 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     localStorage.clear()
   })
 
-  it('with none linked, is one quiet "Add a computer" row that opens Settings → Computers at Add a computer', async () => {
+  it('with none linked, is one quiet "Connect a computer" row that opens Settings → Computers at Connect a computer', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([])
     const onSettingsSection = vi.fn()
     render(<MachineRows onOpen={vi.fn()} onSettingsSection={onSettingsSection} dashboardActive={false} />)
-    const row = await screen.findByRole('button', { name: /Add a computer/ })
+    const row = await screen.findByRole('button', { name: /Connect a computer/ })
     // Quiet: no badge, no count beside it.
-    expect(row.textContent).toBe('Add a computer')
+    expect(row.textContent).toBe('Connect a computer')
     fireEvent.click(row)
     expect(onSettingsSection).toHaveBeenCalledWith('computers')
     expect(takeAddComputer()).toBe(true)
   })
 
-  it('with some linked, has + beside the Computers heading: the same Add a computer (ADR-108, 2026-12-15)', async () => {
+  it('with some linked, has + beside the Computers heading: the same Connect a computer (ADR-108, 2026-12-16)', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
     const onOpen = vi.fn()
     render(<MachineRows onOpen={onOpen} dashboardActive={false} />)
-    const plus = await screen.findByRole('button', { name: 'Add a computer' })
+    const plus = await screen.findByRole('button', { name: 'Connect a computer' })
     const heading = screen.getByRole('heading', { name: 'Computers' })
     expect(heading.compareDocumentPosition(plus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const asked = vi.fn()

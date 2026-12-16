@@ -40,6 +40,8 @@ const SYNONYMS: [words: string[], title: RegExp][] = [
   [['chat', 'reply', 'telegram'], /talk to your agents/i],
   [['wearable', 'pendant', 'necklace', 'conversations', 'integration', 'integrations'], /^omi$/i],
   [['mcp', 'agents', 'agent', 'tools', 'tool', 'claude', 'codex', 'server', 'integration'], /from your agents/i],
+  [['computer', 'computers', 'mac', 'pc', 'laptop', 'machine', 'machines', 'connect', 'link', 'code', 'join'], /^computers$/i],
+  [['server', 'servers', 'vm', 'vps', 'virtual', 'ssh', 'cloud', 'hetzner', 'digitalocean', 'ready', 'host'], /^servers$/i],
   [['phone', 'mobile', 'iphone', 'android', 'tablet', 'qr', 'pair', 'pairing', 'remote', 'anywhere', 'tailscale'], /use on your phone/i],
   [['theme', 'dark', 'light', 'colour', 'color', 'palette', 'mode', 'sidebar', 'zoom', 'scale', 'size'], /appearance/i],
   [['font', 'shell', 'cursor', 'scrollback'], /^terminal$/i],

@@ -102,6 +102,9 @@ type JoinOptions struct {
 	// the setup from there (ADR-108 amended 2026-12-10). Never called for a
 	// key without one.
 	Joined func(st Status, plan joinplan.Plan, steps []joinplan.Step)
+	// Server is told that computer id joined with a server's key (NewServer,
+	// NewKept), so it is listed under Settings → Servers.
+	Server func(id string)
 }
 
 // JoinState is GET /v1/machines/join-key: never the key.
@@ -483,6 +486,10 @@ func (j *JoinDesk) link(w http.ResponseWriter, r *http.Request, k *joinKey, link
 			return
 		}
 		answer["link"] = back
+	}
+	if k.server && j.opt.Server != nil {
+		j.opt.Server(st.ID)
+		st.Server = true
 	}
 	j.mu.Lock()
 	if j.cur == k {

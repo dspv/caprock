@@ -32,8 +32,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await app.open()
     await page.evaluate(() => { window.open = () => null })
-    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
-    await page.getByRole('radio', { name: /This is where I work/ }).click()
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/servers`)
 
     await page.locator('[data-ready-server-open]').click()
     const pick = page.locator('[data-ready-server="pick"]')

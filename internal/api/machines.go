@@ -134,9 +134,11 @@ func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 		// SetupDone: the steps that need its own screen, marked done there
 		// by hand (issue #1088).
 		SetupDone *[]string `json:"setup_done"`
+		// Server: listed under Settings → Servers (true) or Computers.
+		Server *bool `json:"server"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || (req.Name == nil && req.SetupDone == nil) {
-		s.failCode(w, http.StatusBadRequest, errors.New(`send {"name": "…"} or {"setup_done": [...]}`))
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || (req.Name == nil && req.SetupDone == nil && req.Server == nil) {
+		s.failCode(w, http.StatusBadRequest, errors.New(`send {"name": "…"}, {"setup_done": [...]} or {"server": true}`))
 		return
 	}
 	id := r.PathValue("id")
@@ -155,6 +157,19 @@ func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := sm.SetSetupDone(id, *req.SetupDone); err != nil {
+			writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	if req.Server != nil {
+		sm, ok := s.d.Machines.(interface {
+			SetServer(id string, on bool) error
+		})
+		if !ok {
+			s.failCode(w, http.StatusNotImplemented, errors.New("this daemon cannot list a computer as a server"))
+			return
+		}
+		if err := sm.SetServer(id, *req.Server); err != nil {
 			writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
 			return
 		}

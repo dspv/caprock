@@ -87,7 +87,7 @@ func (k *JoinKey) String() string {
 }
 
 // ErrNotJoinKey is a pasted text that is not a join key.
-var ErrNotJoinKey = errors.New("that is not a join key: make one on the computer you work on, in Settings → Computers → Add with a key")
+var ErrNotJoinKey = errors.New("that is not a join key: make one on the computer you work on, in Settings → Computers → Connect a computer → Advanced → Add with a key")
 
 // ParseJoinKey reads what String writes. It also takes the whole command
 // pasted (`caprock join cj1-…`), quotes around it, and a key a terminal

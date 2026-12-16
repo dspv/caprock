@@ -1,8 +1,8 @@
 /**
  * Join keys (ADR-108, issue #1095): one paste links a new computer.
  *
- * - **AddWithKey**, folded under *Or use a key instead* in the Add a
- *   computer panel (AddComputer.tsx, since codes led it on 2026-12-15) on
+ * - **AddWithKey**, folded under *Advanced* in the Connect a
+ *   computer panel (ConnectComputer.tsx, since codes led it on 2026-12-15) on
  *   the computer the user works on: first what the new computer needs,
  *   ticked (ADR-108 amended
  *   2026-12-10, issue #1095 variant A) — tools for that user only, this
@@ -18,7 +18,7 @@
  *   the page shows each step live. **Cancel** withdraws the key. The key
  *   lives in this component's state alone: never in storage, and gone on
  *   reload.
- * - **JoinWithKey**, in the link item of *Set up this computer* on the new
+ * - **JoinWithKey**, beside it in that fold and in the link item of *Set up this computer* on the new
  *   computer: paste the key, **Join** (`POST /v1/join`), and it says what it
  *   did and what is next.
  */
@@ -109,11 +109,27 @@ export function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypa
   )
 }
 
-export function AddWithKey() {
+/** The plan's ticks and their setters, as PlanForm takes them. */
+export interface PlanTicks {
+  tools: JoinTool[]; setTools: (t: JoinTool[]) => void
+  signIns: boolean; setSignIns: (v: boolean) => void
+  bypass: boolean; setBypass: (v: boolean) => void
+  repos: string; setRepos: (v: string) => void
+}
+
+/** The plan's ticks, as a new key starts them. */
+export function usePlanTicks(): PlanTicks {
   const [tools, setTools] = useState<JoinTool[]>([...DEFAULT_TOOLS])
   const [signIns, setSignIns] = useState(true)
   const [bypass, setBypass] = useState(false)
   const [repos, setRepos] = useState('')
+  return { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos }
+}
+
+/** `ticks`: a plan drawn elsewhere on the screen (Connect a computer's), so it is not drawn twice. */
+export function AddWithKey({ ticks }: { ticks?: PlanTicks } = {}) {
+  const own = usePlanTicks()
+  const { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos } = ticks ?? own
   const [key, setKey] = useState<string | null>(null)
   const [st, setSt] = useState<JoinKeyState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -159,7 +175,7 @@ export function AddWithKey() {
   if (!key || !st || st.state === 'none') {
     return (
       <div className="grid min-w-0 gap-1.5" data-join-key="none">
-        <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} />
+        {!ticks && <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} />}
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <button type="button" onClick={() => void make()} disabled={busy} className="shrink-0 rounded-sm bg-accent px-3 py-1.5 text-[13px] font-medium text-panel disabled:opacity-50" data-join-key-make>
             {busy ? 'Making a key…' : 'Add with a key'}
@@ -207,7 +223,7 @@ export function AddWithKey() {
           <span>On the new computer, run this in a terminal:</span>
           <Copyable command={cmd} className="block min-w-0 break-all" />
           <span className="text-[12.5px] text-fg-muted">
-            Or, in the Caprock app there, paste the key in Settings → Computers → <b>Run agents for another computer</b> → <b>Join with a key</b>:
+            Or, in the Caprock app there, paste the key in Settings → Computers → <b>Connect a computer</b> → Advanced → <b>Join with a key</b>:
           </span>
           <code data-join-key-value className="mono block min-w-0 select-all break-all rounded-sm border border-border bg-bg px-2 py-1.5 text-[11.5px] text-fg">{key}</code>
         </li>

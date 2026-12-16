@@ -1,15 +1,15 @@
 /**
- * "Open Add a computer": the sidebar's + beside Computers (and its *Add a
- * computer* row with none linked) asks Settings → Computers to open its
- * Add a computer panel. Settings may not be drawn yet when asked, so the ask
- * is kept until Computers takes it, and said as an event for one already on
- * screen.
+ * "Open Connect a computer": the sidebar's + beside Computers (and its
+ * *Connect a computer* row with none linked) asks Settings → Computers to
+ * open its Connect screen (components/ConnectComputer.tsx, ADR-108 amended
+ * 2026-12-16). Settings may not be drawn yet when asked, so the ask is kept
+ * until Computers takes it, and said as an event for one already on screen.
  */
 const EVENT = 'caprock:add-computer'
 
 let pending = false
 
-/** Ask Settings → Computers to open Add a computer. */
+/** Ask Settings → Computers to open Connect a computer. */
 export function requestAddComputer(): void {
   pending = true
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENT))
@@ -20,7 +20,7 @@ export function addComputerAsked(): boolean {
   return pending
 }
 
-/** True once per ask: Computers opens the panel and the ask is spent. */
+/** True once per ask: Computers opens the screen and the ask is spent. */
 export function takeAddComputer(): boolean {
   const was = pending
   pending = false

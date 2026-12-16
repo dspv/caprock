@@ -220,8 +220,28 @@ func SameConfirm(a, b []byte) bool {
 }
 
 // SealCode seals plain under the exchange's key: a random nonce, then
-// AES-256-GCM. One message per exchange.
-func SealCode(s CodeSecrets, plain []byte) ([]byte, error) {
+// AES-256-GCM. The join key the typing side hands over (version 1's one
+// message); SealCodeFor seals the others.
+func SealCode(s CodeSecrets, plain []byte) ([]byte, error) { return SealCodeFor(s, "", plain) }
+
+// OpenCode opens what SealCode sealed; any change to it fails.
+func OpenCode(s CodeSecrets, sealed []byte) ([]byte, error) { return OpenCodeFor(s, "", sealed) }
+
+// The purposes of the messages a symmetric exchange seals (ADR-108 amended
+// 2026-12-16): each is bound to its own, so one cannot be replayed as
+// another — a standing as a key, or one side's standing as the other's.
+const (
+	CodePurposeShownStanding = "standing of the computer that shows the code"
+	CodePurposeTypedStanding = "standing of the computer that typed the code"
+	CodePurposeGive          = "key from the computer that shows the code"
+	CodePurposeNotice        = "notice from the computer that typed the code"
+)
+
+// SealCodeFor seals plain under the exchange's key for purpose, which the
+// opening side must name too: a random nonce, then AES-256-GCM with the
+// purpose as additional data. A few messages per exchange, each with its
+// own random nonce.
+func SealCodeFor(s CodeSecrets, purpose string, plain []byte) ([]byte, error) {
 	g, err := codeAEAD(s)
 	if err != nil {
 		return nil, err
@@ -230,11 +250,12 @@ func SealCode(s CodeSecrets, plain []byte) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return g.Seal(nonce, nonce, plain, []byte(codeLabel)), nil
+	return g.Seal(nonce, nonce, plain, codeAD(purpose)), nil
 }
 
-// OpenCode opens what SealCode sealed; any change to it fails.
-func OpenCode(s CodeSecrets, sealed []byte) ([]byte, error) {
+// OpenCodeFor opens what SealCodeFor sealed for purpose; any change to it,
+// or another purpose, fails.
+func OpenCodeFor(s CodeSecrets, purpose string, sealed []byte) ([]byte, error) {
 	g, err := codeAEAD(s)
 	if err != nil {
 		return nil, err
@@ -242,7 +263,14 @@ func OpenCode(s CodeSecrets, sealed []byte) ([]byte, error) {
 	if len(sealed) < g.NonceSize() {
 		return nil, errors.New("not a sealed message")
 	}
-	return g.Open(nil, sealed[:g.NonceSize()], sealed[g.NonceSize():], []byte(codeLabel))
+	return g.Open(nil, sealed[:g.NonceSize()], sealed[g.NonceSize():], codeAD(purpose))
+}
+
+func codeAD(purpose string) []byte {
+	if purpose == "" {
+		return []byte(codeLabel)
+	}
+	return []byte(codeLabel + " " + purpose)
 }
 
 func codeAEAD(s CodeSecrets) (cipher.AEAD, error) {

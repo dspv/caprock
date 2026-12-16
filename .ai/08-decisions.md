@@ -9880,6 +9880,88 @@ unchanged. Contract: [03-contracts.md § Other computers](03-contracts.md),
 - **Rule 4.** Nothing new is sent: the same relay, carrying only what the
   two computers encrypt for each other, on the user's click on both ends.
 
+**Amended 2026-12-16 — One *Connect a computer*, the same screen on both,
+either side types (the owner's approved design).** Setting up a second Mac,
+the owner (translated): "The Computers section is a mess, nothing is clear.
+I don't understand the difference between *Add a computer* and *Link this
+computer to another*. I want everything big, convenient, clear, no walls of
+text — only big strokes and choices. And I'd separate Computers and
+Servers." The two buttons asked the user to know which side was which.
+
+- **One action.** Settings → Computers has one **+ Connect a computer** (the
+  sidebar's + and the first open's *I use Caprock on another computer* open
+  the same). Its screen, on both computers alike, shows *This computer's
+  code* in big type — shown as the screen opens, a new one by itself when
+  one expires — and *or enter the other computer's code* with **Connect**.
+  The user reads either screen and types into the other.
+- **Who hosts: a rule, not a role.** The computer that hosts makes the join
+  key and reaches the other; ADR-067's direction and everything after the
+  key are unchanged. Typing side and showing side each tell the other their
+  standing — relay id, name, how many computers each reaches and is reached
+  by, the name of one that reaches it, and whether its code was shown from
+  *I use Caprock on another computer* — sealed under the exchange's key
+  after the PAKE, so only the other side of the right code reads it. Then
+  (`peers.ChooseHost`): two computers already linked with each other stop,
+  *these two computers are already connected*; two each linked with others
+  stop, *both computers are already connected to others: disconnect one of
+  them first*; if one is linked, it hosts when it reaches computers, and
+  when it is only reached the two stop with *<it> is connected to <hub>:
+  connect the new computer from <hub>* (it cannot hand out its hub's key);
+  between two fresh ones, the one opened with *I use Caprock on another
+  computer* joins; otherwise the computer showing the code hosts. A stop is
+  said on both screens, is not a wrong try, and leaves the code waiting.
+- **The reverse direction.** When the showing side hosts, the typing side
+  proves the code (`POST /v1/code/give` with its confirmation and its
+  standing) and is handed the showing side's join key, sealed, made with the
+  plan ticked on that screen; it then joins with it exactly as `caprock
+  join` does. CPace, HKDF, AES-GCM, one use, 15 minutes, three tries and
+  the relay are unchanged: no relay change, and one more route on the
+  code's rendezvous. Each sealed message names its purpose in the AEAD's
+  additional data, so a standing cannot pass for a key or one side's for
+  the other's. The checks the showing side makes before handing out a key
+  are the typing side's before 2026-12-16, mirrored: the other side's
+  confirmation in constant time first, then the rule again with what it was
+  told.
+- **The plan goes with whoever hosts.** *Set it up like this computer* (and
+  the key) moved under **Advanced** on the Connect screen; its ticks are sent
+  with the code when shown (`POST`, then `PUT /v1/machines/join-code`) and
+  with a typed code, and the host's are used.
+- **Mixed versions.** A typing side from before says nothing of joining and
+  a showing side from before answers no standing: the typing side hosts, as
+  it did. One case cannot be served that way — an older Caprock typing the
+  code of a computer that already links others, which must host — and is
+  refused with one sentence pointing at an update or the key (`caprock join
+  <key>`, *Use a key instead* under Advanced). An older daemon without `PUT`
+  keeps the plan sent with the code.
+- **Computers and Servers.** Servers — machines the user brings (New
+  server, *I already have a server* over SSH) and ready servers (ADR-114) —
+  are Settings → **Servers**, apart from the user's own computers. A
+  computer that joined with a server's key is marked a server in
+  `machines.json` (`server`); *Move to Servers* / *Move to Computers* under
+  a row's **More** sets it by hand (older servers are unmarked until moved).
+- **Big strokes.** Each computer is a large row: name, *this one*, a dot and
+  one word (*running*, *online*, *offline*, *waiting*…). Version, relay,
+  readiness, Open, Rename, Move, Disconnect are under the row's **More**;
+  Allow stays on the row while a computer waits for it. The sign-ins switch,
+  2nd Brain sharing, this computer's checklist, linking by a pasted link and
+  the relay text are under the section's **Advanced**. The role cards (*Run
+  agents for another computer* / *This is where I work*) are gone: they
+  picked only what was shown.
+
+**Threats, unchanged in kind.** The reverse direction hands a key to a
+party that proved the password, as the forward one did; a guess that won
+links the guesser's computer to the user's as either side, the exposure
+already named above, at the same odds. A typing side can lie in its
+standing (claim to be fresh) only after proving the code; the most it gets
+is the showing side's key, which is what typing the right code was always
+for. A relay sees two more sealed messages per exchange.
+
+**Rejected.** Asking the user which computer is the main one (the cards the
+owner could not read); a coin toss between two fresh computers (the same
+two codes would link either way round); counting each side's sessions to
+find the one the user works on (a new Mac restored from a backup has the
+same history).
+
 ## ADR-109 — A server in one click, on the user's own provider account
 
 **Date:** 2026-11-28 · **Status:** accepted 2026-11-28 (decided without the

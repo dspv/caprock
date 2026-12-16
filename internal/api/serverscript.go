@@ -12,8 +12,8 @@ import (
 	"github.com/dspv/caprock/internal/serverscript"
 )
 
-// New server (ADR-109, .ai/26-server.md P1): Settings → Computers → Add a
-// computer → New server → I'll create it myself, and `caprock machines
+// New server (ADR-109, .ai/26-server.md P1): Settings → Servers →
+// New server → I'll create it myself, and `caprock machines
 // server-script`. POST /v1/machines/server-script makes a join key with the
 // server lifetime (60 minutes) and answers the setup script with that key
 // inside; how the key stands is GET /v1/machines/join-key, as for any key.

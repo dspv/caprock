@@ -34,6 +34,7 @@ const P: Record<string, string> = {
   tabClose: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M10 13l4 4M14 13l-4 4',
   chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z',
   monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   refresh: 'M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4',
   plug: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
   mic: 'M9 3h6v11H9zM5 11a7 7 0 0 0 14 0M12 18v3',
@@ -62,6 +63,7 @@ const BY_TITLE: [RegExp, string][] = [
   [/talk to your agents/i, 'chat'],
   [/from your agents/i, 'plug'],
   [/^computers/i, 'monitor'],
+  [/^servers/i, 'server'],
   // Caprock Teams (ADR-120): only on a computer that joined a team.
   [/^teams/i, 'people'],
   [/telegram/i, 'send'],

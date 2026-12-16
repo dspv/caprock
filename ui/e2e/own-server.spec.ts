@@ -70,8 +70,7 @@ for (const [os, command] of Object.entries(SPELLINGS)) {
       await page.setViewportSize({ width, height: 900 })
       try {
         await app.open()
-        await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
-        await page.getByRole('radio', { name: /This is where I work/ }).click()
+        await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/servers`)
 
         await page.getByRole('button', { name: 'New server' }).click()
         await page.getByLabel('I already have a server').check()
@@ -101,7 +100,7 @@ for (const [os, command] of Object.entries(SPELLINGS)) {
         await expect(app.tabs.getByRole('tab', { name: /^Shell/, selected: true })).toBeVisible()
 
         // Back in Settings, in the same page: the wait is still there.
-        await page.evaluate(() => { window.location.hash = '#/settings/computers' })
+        await page.evaluate(() => { window.location.hash = '#/settings/servers' })
         const panel = page.locator('[data-own-server="waiting"]')
         await expect(panel).toBeVisible()
         await expect(panel).toContainText(command)

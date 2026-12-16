@@ -206,8 +206,8 @@ One window, three regions:
   right-click / Shift+F10 menu; the buttons are 26px, on hover and focus,
   and always shown on a touch screen ([04-ui.md](04-ui.md) § Sidebar).
   Under the projects, the **other computers** (ADR-067): with none linked,
-  one quiet *+ Add a computer* row opening Settings → Computers at its Add
-  a computer panel; with some, a *Computers* heading with the same **+**,
+  one quiet *+ Connect a computer* row opening Settings → Computers at its
+  Connect screen; with some, a *Computers* heading with the same **+**,
   each computer and the sessions running there, tagged
   by its name, opening in the Dashboard tab through `/v1/m/{id}/…`
   ([04-ui.md](04-ui.md) § Other computers). A **Dashboard** entry opens the existing
@@ -1574,7 +1574,7 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   at once (`app-update.json`) and keeps the rest in memory until the
   dashboard asks for it, once (`app_welcome`, granted to the daemon's page
   alone); the dashboard turns the release check on for the switch and, for
-  the second answer, opens on the short code — the code is made by the
+  the second answer, opens on the Connect screen — the code is made by the
   daemon, so it is shown there, not on this page ([04-ui.md](04-ui.md)
   § The first open's welcome). System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
   own; the first paint is the page's (the pre-paint script in

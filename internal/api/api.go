@@ -1027,6 +1027,7 @@ func New(d Deps) *Server {
 	// in the handlers, and on no device's allowlist.
 	m.HandleFunc("POST /v1/machines/join-code", s.handleNewJoinCode)
 	m.HandleFunc("GET /v1/machines/join-code", s.handleJoinCodeState)
+	m.HandleFunc("PUT /v1/machines/join-code", s.handleJoinCodePlan)
 	m.HandleFunc("DELETE /v1/machines/join-code", s.handleWithdrawJoinCode)
 	m.HandleFunc("POST /v1/machines/add-by-code", s.handleAddByCode)
 	// What a key's plan sets up (joinsetup.go): its progress here for the

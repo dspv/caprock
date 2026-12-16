@@ -35,7 +35,7 @@ func joinCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "join [key]",
 		Short: "Link this computer to the one you work on, with the key it shows",
-		Long: "Run this on the new computer with the key from Settings → Computers → Add with a key\n" +
+		Long: "Run this on the new computer with the key from Settings → Computers → Connect a computer → Advanced → Add with a key\n" +
 			"on the computer you work on (or `caprock machines key` there). With no key, it reads one\n" +
 			"from standard input, so the key stays out of your shell history.\n\n" +
 			"It turns on access from anywhere here, and lets that one computer start and watch\n" +
@@ -280,7 +280,7 @@ func machinesKeyCmd() *cobra.Command {
 			for _, l := range installLines {
 				fmt.Fprintf(out, "  %-8s %s\n", l[0]+":", l[1])
 			}
-			fmt.Fprintln(out, "then open the app and paste the key in Settings → Computers → Run agents for another computer.")
+			fmt.Fprintln(out, "then open the app and paste the key in Settings → Computers → Advanced → Join with a key.")
 			fmt.Fprintln(out, "\nOnce it has joined, `caprock machines` lists it here.")
 			return nil
 		},

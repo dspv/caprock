@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/dspv/caprock/internal/joinplan"
@@ -11,14 +12,22 @@ import (
 )
 
 type fakeCodes struct {
-	typed string
-	plan  joinplan.Plan
-	steps []joinplan.Step
-	err   error
+	typed     string
+	plan      joinplan.Plan
+	steps     []joinplan.Step
+	err       error
+	join      bool
+	showPlan  joinplan.Plan
+	showSteps int
 }
 
-func (f *fakeCodes) NewJoinCode() (peers.CodeState, error) {
-	return peers.CodeState{State: peers.JoinWaiting, Code: "K7Q-4MZ-81X", ExpiresAt: 1}, nil
+func (f *fakeCodes) NewJoinCode(plan joinplan.Plan, steps []joinplan.Step, join bool) (peers.CodeState, error) {
+	f.join, f.showPlan, f.showSteps = join, plan, len(steps)
+	return peers.CodeState{State: peers.JoinWaiting, Code: "K7Q-4MZ-81X", ExpiresAt: 1, Join: join}, nil
+}
+
+func (f *fakeCodes) SetJoinCodePlan(plan joinplan.Plan, steps []joinplan.Step) {
+	f.showPlan, f.showSteps = plan, len(steps)
 }
 
 func (f *fakeCodes) JoinCodeState() peers.CodeState {
@@ -52,6 +61,18 @@ func TestJoinCodesFromTheMachineOnly(t *testing.T) {
 	if w := serve(s, local("DELETE", "/v1/machines/join-code", "")); w.Code != 200 {
 		t.Fatalf("withdraw: %d %s", w.Code, w.Body)
 	}
+	// Amended 2026-12-16: a code is shown with the plan this computer's key
+	// carries if it hosts, and whether the user chose to join; PUT changes
+	// the plan alone.
+	if w := serve(s, local("POST", "/v1/machines/join-code", `{"join":true,"tools":["git"],"sign_ins":true}`)); w.Code != 200 || !fc.join || len(fc.showPlan.Tools) != 1 || !fc.showPlan.SignIns || fc.showSteps == 0 {
+		t.Fatalf("show with a plan: %d %s %+v", w.Code, w.Body, fc)
+	}
+	if w := serve(s, local("PUT", "/v1/machines/join-code", `{"tools":[]}`)); w.Code != 200 || len(fc.showPlan.Tools) != 0 || fc.showSteps != 0 {
+		t.Fatalf("change the plan: %d %s %+v", w.Code, w.Body, fc)
+	}
+	if w := serve(s, local("PUT", "/v1/machines/join-code", `{"tools":["rust"]}`)); w.Code != 400 {
+		t.Fatalf("a plan with an unknown tool: %d %s", w.Code, w.Body)
+	}
 
 	w = serve(s, local("POST", "/v1/machines/add-by-code", `{"code":"`+code+`","tools":["node","git"],"sign_ins":true}`))
 	var res AddByCodeResult
@@ -82,6 +103,7 @@ func TestJoinCodesFromTheMachineOnly(t *testing.T) {
 		{peers.ErrCodeMismatch, 403},
 		{peers.ErrCodeSpent, 410},
 		{peers.ErrNoIdentity, 409},
+		{fmt.Errorf("stop: %w", peers.ErrCodeRoles), 409},
 		{context.DeadlineExceeded, 504},
 	} {
 		fc.err = c.err
@@ -95,6 +117,7 @@ func TestJoinCodesFromTheMachineOnly(t *testing.T) {
 		for _, r := range []struct{ method, path, body string }{
 			{"POST", "/v1/machines/join-code", ""},
 			{"GET", "/v1/machines/join-code", ""},
+			{"PUT", "/v1/machines/join-code", "{}"},
 			{"DELETE", "/v1/machines/join-code", ""},
 			{"POST", "/v1/machines/add-by-code", `{"code":"` + code + `"}`},
 		} {

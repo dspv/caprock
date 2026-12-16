@@ -17,34 +17,54 @@ Running agents on your team's laptops, not only your own?
 [Caprock for Teams](https://caprock.dev/teams/?ref=gh-machines#pricing) puts
 every one on one screen, in your own VPC.
 
-## The quickest way: a short code
+## The quickest way: Connect a computer
+
+Both computers show the same screen. Read the code on one, type it on the
+other — either way round.
 
 1. **On the new computer:** install Caprock (macOS `curl -fsSL
    https://caprock.dev/mac.sh | sh`, Windows `irm https://caprock.dev/win.ps1
    | iex`, Linux `curl -fsSL https://caprock.dev/linux.sh | sh`) and open
    it. On its first open it asks *Is this your first Caprock?*: choose **I
-   use Caprock on another computer**. (Later, it is Settings → Computers →
-   **Link this computer to another**.) It shows a code like `K7Q·4MZ·8PX`.
+   use Caprock on another computer**. It shows *This computer's code*, like
+   `K7Q·4MZ·8PX`, and a field for the other computer's code. (Later, it is
+   Settings → Computers → **+ Connect a computer**.)
 2. **On your laptop:** press **+** beside *Computers* in the sidebar (or
-   Settings → Computers → **+ Add a computer**), type the code, and press
-   **Add**. *Set it up like this computer* holds the same ticks as the key
-   below, all on except the bypass warning.
-3. The two link by themselves: the new computer says *Linked to <your
-   laptop>*, and your laptop's panel shows each setup step, then the new
-   computer's page, where you sign in to Claude there.
+   Settings → Computers → **+ Connect a computer**). The same screen opens.
+   Type the new computer's code and press **Connect** — or type your
+   laptop's code on the new computer instead.
+3. The two link by themselves: each says *Connected to <the other>*, your
+   laptop shows each setup step, then the new computer's page, where you
+   sign in to Claude there.
 
-The code works once, for 15 minutes; three wrong tries end it, and the new
-computer shows a new one. Only the two computers can use it: they meet at
-the relay and check the code between themselves with a password-based key
+**Which one adds the other** is decided for you: a computer already linked
+with others adds the new one; between two new ones, the one showing the
+code does, unless the other was opened with *I use Caprock on another
+computer*. If two computers cannot be connected this way — already
+connected, or both already linked to others — both screens say what to do
+in one sentence. *Set it up like this computer* under **Advanced** holds
+the same ticks as the key below, all on except the bypass warning; the
+computer that adds the other uses its own.
+
+The code works once, for 15 minutes; three wrong tries end it, and a new
+one shows by itself. Only the two computers can use it: they meet at the
+relay and check the code between themselves with a password-based key
 exchange (CPace), so the relay — even one that is not honest — learns
 nothing it could try codes against, and sees only encrypted bytes. If
 Caprock on the other computer is too old to show or take a code, use a key
-instead, below (*Or use a key instead* in the same panel).
+instead, below (*Use a key instead* under **Advanced** on the same screen).
+A Caprock from before this screen can still type a code shown here, except
+the code of a computer already linked with others: update it there, or use
+a key.
+
+Servers — a ready server, or one you bring over SSH — are under **Settings →
+Servers**, apart from your own computers (below).
 
 ## The quick way: one key
 
-1. **On your laptop:** Settings → Computers → **+ Add a computer** → *Or use
-   a key instead*. First tick what the new computer needs:
+1. **On your laptop:** Settings → Computers → **+ Connect a computer** →
+   **Advanced**. First tick what the new computer needs (*Set it up like this
+   computer*):
    - **Tools** — Git, Node.js, GitHub CLI, Python — installed for that
      computer's user only. On Windows nothing asks for an administrator:
      Git and Python come from winget's per-user packages; Node.js and the
@@ -70,7 +90,7 @@ instead, below (*Or use a key instead* in the same panel).
      `irm https://caprock.dev/win.ps1 | iex`, Linux
      `curl -fsSL https://caprock.dev/linux.sh | sh`), then run `caprock join
      <key>` in a terminal, or, in the app there, paste the key in Settings →
-     Computers → *Run agents for another computer* → **Join with a key**.
+     Computers → **Advanced** → **Join with a key**.
 
    It turns on access from anywhere there and lets your laptop in (no Allow
    to press). Then your laptop sets it up as you ticked, by itself: the
@@ -167,7 +187,7 @@ your laptop's 2nd Brain knows, and your laptop learns from them:
 The quickest way to a computer that runs agents with your laptop closed:
 Caprock sells one and sets it up for you.
 
-1. **On your laptop:** Settings → Computers → *This is where I work* →
+1. **On your laptop:** Settings → **Servers** →
    **Get a ready server**. Pick *Monthly* or *Yearly* (two months free),
    then 24 GB or 48 GB of memory — $39 or $59 a month, or $390 or $590 a
    year — and press **Continue to payment**, which names the charge:
@@ -222,7 +242,7 @@ says on which date it stops; you get an email three days before.
 A server you rent on your own provider account — so agents keep working
 with your laptop closed — is set up by one script Caprock writes.
 
-1. **On your laptop:** Settings → Computers → *This is where I work* →
+1. **On your laptop:** Settings → **Servers** →
    **New server**. Tick *I log in with an SSH key* if you gave the provider
    one or will run the script over SSH; otherwise SSH is stopped on the
    server and the provider's web console is the way in. **Make the
@@ -243,7 +263,7 @@ with your laptop closed — is set up by one script Caprock writes.
    still to do there.
 
 **A server you already have** (reached over SSH): in Caprock, Settings →
-Computers → *This is where I work* → **New server** → *I already have a server*.
+**Servers** → **New server** → *I already have a server*.
 Enter its address (an IP or a host name) and the user — `root`, or a user
 with sudo — and the port if it is not 22, then **Set up**. A terminal tab
 opens on your computer with your own `ssh` command typed in, for example
@@ -307,7 +327,7 @@ Then start it on each: open the app, or run `caprock up`.
 
 ## 2. On the computer that runs agents: its checklist
 
-**Settings → Computers → Run agents for another computer.** It lists what
+**Settings → Computers → Advanced → Run agents here for another computer.** It lists what
 this computer still needs, in order, each with one button, and ticks each
 item by itself a few seconds after it is done:
 
@@ -368,7 +388,7 @@ restarting Caprock. When Git, the agents and the link are done it says
 
 ## 3. On your laptop: add the computer
 
-**Settings → Computers → This is where I work**, paste the link and press
+**Settings → Computers → Advanced → Add one with a link it shows**, paste the link and press
 **Add**. Or, in a terminal: `caprock machines add '<link>'`.
 
 The other computer now shows a card: *"MacBook wants to control this

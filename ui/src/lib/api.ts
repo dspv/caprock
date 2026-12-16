@@ -3349,6 +3349,8 @@ export interface RemoteState {
   relay: string
   app: string
   host_id?: string
+  /** What a pairing link calls this machine: its host name. */
+  name?: string
   /** What the QR opens: the phone's page, with the code while one is live. */
   link?: string
 }

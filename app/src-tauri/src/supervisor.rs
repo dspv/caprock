@@ -116,7 +116,7 @@ impl Settings {
 /// The first launch's other answers, given on the fallback page's welcome
 /// beside the background switch (owner, 2026-12-16: one screen, not three)
 /// and handed once to the dashboard, which applies them: `updates` turns the
-/// daemon's release check on, `link` opens *Link this computer to another*
+/// daemon's release check on, `link` opens *Connect a computer* to join
 /// with its short code. Kept in memory only: a dashboard that never asks for
 /// it asks its own welcome instead.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

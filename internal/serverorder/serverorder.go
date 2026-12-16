@@ -3,7 +3,7 @@
 // script New server writes (internal/serverscript), which joins this computer
 // with a key made here for that one order.
 //
-// On the user's click (Settings → Computers → Add a computer → Get a ready
+// On the user's click (Settings → Servers → Get a ready
 // server) the daemon makes an order id and a server key that lives 24 hours
 // (peers.OrderJoinTTL), renders the setup script with that key inside, and
 // registers the order with caprock.dev (Register): the order id, the size,

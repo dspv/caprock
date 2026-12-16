@@ -8,8 +8,8 @@
  *
  * - **This is my first Caprock**: start fresh; nothing more is asked.
  * - **I use Caprock on another computer**: link this one to it. The sheet
- *   below opens on a short code (ShowCode) to type on the other computer
- *   under Computers → + Add a computer, and follows the join to its end.
+ *   below opens Connect a computer (ConnectComputer): this computer's code,
+ *   and a field for the other's; the code says this one joins.
  *
  * The shell hands those answers over once (`app_welcome`): this component
  * turns the release check on when the update switch was on (the shell has
@@ -23,7 +23,7 @@
  * card), never on a paired device or a phone-width window, and once: either
  * answer, or closing it, is kept as `welcome-done`. It holds the one-offer
  * slot (lib/nudges.ts, `welcome`), so no strip shows under it. Settings →
- * Computers has the same code for later.
+ * Computers has the same screen for later.
  */
 import { useEffect, useState } from 'react'
 import { isPairedDevice } from '@/lib/api'
@@ -35,7 +35,7 @@ import { useNarrowScreen } from '@/lib/phone'
 import { codeApi } from '@/lib/machines'
 import { shell } from '@/lib/shell'
 import { Sheet } from './Sheet'
-import { ShowCode } from './AddComputer'
+import { ConnectComputer } from './ConnectComputer'
 import { usePlan } from './PlanPicker'
 
 /** Whether the welcome is due: a new install's first open, on this computer's own screen. */
@@ -155,14 +155,14 @@ export function FirstRunWelcome() {
                 className="grid min-w-0 gap-1 rounded-md border border-border px-4 py-3.5 text-left hover:border-accent"
               >
                 <b className="text-[14px] font-semibold text-fg">I use Caprock on another computer</b>
-                <span className="text-[12.5px] text-fg-muted">Link this one to it with a short code.</span>
+                <span className="text-[12.5px] text-fg-muted">Connect this one to it with a short code.</span>
               </button>
             </div>
-            <p className="text-[12px] text-fg-muted">{askUpdates ? 'Change these later in Settings.' : 'Settings → Computers links computers later.'}</p>
+            <p className="text-[12px] text-fg-muted">{askUpdates ? 'Change these later in Settings.' : 'Settings → Computers connects computers later.'}</p>
           </>
         ) : (
           <>
-            <ShowCode onDone={done} />
+            <ConnectComputer join onDone={done} />
             <span>
               <button type="button" onClick={() => setLinking(false)} className="text-[12.5px] text-fg-faint underline hover:text-fg" data-first-run-back>Back</button>
             </span>
