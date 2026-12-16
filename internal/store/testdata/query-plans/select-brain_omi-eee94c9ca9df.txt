@@ -1,0 +1,4 @@
+-- callers: store.CountOmi
+SELECT skipped, COUNT(*) FROM brain_omi GROUP BY skipped
+    SCAN brain_omi
+    USE TEMP B-TREE FOR GROUP BY

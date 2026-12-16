@@ -416,10 +416,12 @@ know is an error that lists the ones it does.
   prompts and code already go. Adding the server is that choice. Caprock sends
   nothing anywhere itself; `ci_status` reads GitHub only through the
   connection you made in Caprock's Settings, as its CI panel does.
-- **Omi memories.** Once you connect [Omi](omi.md), its memories are 2nd
-  Brain memories like any other: `search_memories`, `get_memory` and the
-  rest return them, marked `"from": "Omi"`, and so they reach your agent's
-  model as every memory does.
+- **Omi memories.** Once you connect [Omi](omi.md), its memories are in
+  2nd Brain, in their own project, `Omi`: `search_memories`, `get_memory`
+  and the rest return them when your agent asks, each marked `"from": "Omi"`
+  with an `omi_note` saying it is personal context, and so they reach your
+  agent's model as every memory it reads does. They are never handed to a
+  session by themselves, and rank after your own memories on an equal match.
 - **Trimmed.** Lists stop at 50 items (10 unless asked; a module's ids at 100), long prose is cut,
   and one answer is at most 48 KiB. Paths of transcripts, process ids and
   commands Caprock used to start sessions are never included.

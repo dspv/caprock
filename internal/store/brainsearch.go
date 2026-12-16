@@ -370,6 +370,9 @@ type brainHit struct {
 	pinned     bool
 	superseded bool
 	created    int64
+	// imported is a memory read from outside Caprock (Omi): on equal rank
+	// it comes after the user's own and their projects' memories.
+	imported bool
 	// levels is what each term weighed where it matched, before its IDF.
 	levels []float64
 	// closeAt[i] is true when term i matched only close, and near[i] the
@@ -734,7 +737,7 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 	// the matching is Go's. Narrowing in SQL measured slower: LIKE's and
 	// instr's byte loops lose to strings.Contains, and every row's page is
 	// read either way.
-	rows, err := q.QueryContext(ctx, `SELECT n.id, n.search, n.pinned, n.created_at FROM brain_nodes n WHERE `+cond+`
+	rows, err := q.QueryContext(ctx, `SELECT n.id, n.search, n.pinned, n.created_at, n.imported_from != '' FROM brain_nodes n WHERE `+cond+`
 		ORDER BY n.id DESC`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -745,7 +748,7 @@ func searchBrain(ctx context.Context, q Querier, cond string, args []any, query 
 	searched := 0
 	for rows.Next() {
 		var c brainCand
-		if err := rows.Scan(&c.hit.id, &c.doc, &c.hit.pinned, &c.hit.created); err != nil {
+		if err := rows.Scan(&c.hit.id, &c.doc, &c.hit.pinned, &c.hit.created, &c.hit.imported); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
@@ -900,7 +903,7 @@ type brainCand struct {
 }
 
 // sortBrainHits orders hits best first: current before superseded, then
-// rank, then pinned, then newest.
+// rank, then the user's own before an imported one (Omi), then pinned, then newest.
 func sortBrainHits(hits []brainHit) {
 	slices.SortFunc(hits, func(a, b brainHit) int {
 		switch {
@@ -911,6 +914,11 @@ func sortBrainHits(hits []brainHit) {
 			return -1
 		case a.rank != b.rank:
 			return b.rank - a.rank
+		case a.imported != b.imported:
+			if a.imported {
+				return 1
+			}
+			return -1
 		case a.pinned != b.pinned:
 			if a.pinned {
 				return -1

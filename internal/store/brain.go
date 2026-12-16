@@ -531,6 +531,10 @@ type BrainFilter struct {
 	// Brain (Settings → Second Brain). Opening one of them by Project still
 	// shows it; nothing is deleted.
 	ExcludeProjects []string
+	// ExcludeImported leaves out memories read from outside Caprock (Omi):
+	// a Talk's grounding, which another person's agent reads, never carries
+	// the user's personal notes.
+	ExcludeImported bool
 	// Since and Until bound when a memory was made, unix ms; 0 is open.
 	Since, Until int64
 	// Limit is how many memories at most; their entities come with them.
@@ -615,7 +619,8 @@ func brainTermHits(terms []brainTerm, hits []brainHit) []BrainTermHits {
 // limit below the ceiling (the sidebar's thirty newest are a selection).
 // Called after the limit is normalised.
 func (f BrainFilter) empty() bool {
-	return strings.TrimSpace(f.Query) == "" && f.Project == "" && len(f.ExcludeProjects) == 0 && f.Since == 0 && f.Until == 0 && f.Limit >= BrainGraphMax
+	return strings.TrimSpace(f.Query) == "" && f.Project == "" && len(f.ExcludeProjects) == 0 && !f.ExcludeImported &&
+		f.Since == 0 && f.Until == 0 && f.Limit >= BrainGraphMax
 }
 
 // ReadBrainGraph reads the graph for a filter.
@@ -638,6 +643,9 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 			args = append(args, p)
 		}
 		where = append(where, `n.project NOT IN (`+strings.Join(marks, ",")+`)`)
+	}
+	if f.ExcludeImported {
+		where = append(where, `n.imported_from = ''`)
 	}
 	if f.Since > 0 {
 		where = append(where, `n.created_at >= ?`)
@@ -679,8 +687,15 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM brain_nodes n WHERE `+cond, args...).Scan(&g.Total); err != nil {
 			return g, err
 		}
+		// An agent's newest memories (search_memories with no words) put the
+		// imported ones (Omi) after the user's own: hundreds of personal
+		// notes would otherwise fill the list. The screen keeps plain time.
+		order := `n.pinned DESC, n.created_at DESC, n.id DESC`
+		if f.Agents && f.Project == "" {
+			order = `n.pinned DESC, n.imported_from != '', n.created_at DESC, n.id DESC`
+		}
 		rows, err := q.QueryContext(ctx, `SELECT `+cols+` FROM brain_nodes n WHERE `+cond+`
-			ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?`, append(args, f.Limit)...)
+			ORDER BY `+order+` LIMIT ?`, append(args, f.Limit)...)
 		if err != nil {
 			return g, err
 		}

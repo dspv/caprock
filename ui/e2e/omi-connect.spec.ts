@@ -12,7 +12,7 @@
  * would. Each test leaves Omi disconnected with no Omi memory behind.
  */
 import { expect, test } from './fixtures'
-import { OMI_KEY, OMI_MEMORIES } from './fake-site'
+import { OMI_KEPT, OMI_KEY, OMI_MEMORIES } from './fake-site'
 
 async function resetOmi(daemonURL: string): Promise<void> {
   const r = await fetch(`${daemonURL}/v1/omi?memories=1`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
@@ -55,15 +55,21 @@ test('Connect Omi signs in through Omi, reads the memories and disconnects', asy
     await consent.close()
 
     await expect(section.locator('[data-omi-status]')).toHaveText('Connected', { timeout: 20_000 })
-    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`, { timeout: 20_000 })
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_KEPT} memories`, { timeout: 20_000 })
     await expect(section).toContainText('last read')
+    // The noise was read and skipped, and said so.
+    const sorted = `${OMI_MEMORIES.length} read · ${OMI_MEMORIES.length - OMI_KEPT} skipped as noise`
+    await expect(section.locator('[data-omi-sorted]')).toHaveText(sorted)
+    await expect(section).toContainText('Kept apart in the project Omi')
 
-    // The memories are 2nd Brain's now, marked as Omi's.
-    const graph = await (await fetch(`${stand.daemonURL}/v1/brain?q=${encodeURIComponent('half marathon')}`)).json() as { nodes: { title: string; imported_from?: string }[] }
-    expect(graph.nodes.some((n) => n.title === OMI_MEMORIES[1]!.content && n.imported_from === 'omi')).toBe(true)
+    // The memories are 2nd Brain's now, marked as Omi's, in the project Omi.
+    const graph = await (await fetch(`${stand.daemonURL}/v1/brain?q=${encodeURIComponent('half marathon')}`)).json() as { nodes: { title: string; imported_from?: string; source: { project?: string } }[] }
+    expect(graph.nodes.some((n) => n.title === OMI_MEMORIES[1]!.content && n.imported_from === 'omi' && n.source.project === 'Omi')).toBe(true)
 
+    // Reading again changes nothing: the same counts.
     await section.getByRole('button', { name: 'Read now' }).click()
-    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`)
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_KEPT} memories`)
+    await expect(section.locator('[data-omi-sorted]')).toHaveText(sorted)
 
     await section.getByRole('button', { name: 'Disconnect' }).click()
     await section.getByRole('button', { name: 'Disconnect and remove them' }).click()
@@ -94,14 +100,14 @@ test('Paste a key instead connects with an Omi MCP key', async ({ app, page, sta
     await section.getByRole('button', { name: 'Connect', exact: true }).click()
     await expect(section.locator('[data-omi-status]')).toHaveText('Connected', { timeout: 20_000 })
     await expect(section.locator('[data-secret-saved]')).toContainText('omi_mcp_e2…e2e0')
-    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`, { timeout: 20_000 })
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_KEPT} memories`, { timeout: 20_000 })
 
     // Disconnect, keeping the memories: they stay, the key goes.
     await section.getByRole('button', { name: 'Disconnect' }).click()
     await section.getByRole('button', { name: 'Disconnect, keep them' }).click()
     await expect(section.locator('[data-omi-status]')).toHaveText('Off')
     const after = await (await fetch(`${stand.daemonURL}/v1/omi`)).json() as { connected: boolean; memories: number }
-    expect(after).toMatchObject({ connected: false, memories: OMI_MEMORIES.length })
+    expect(after).toMatchObject({ connected: false, memories: OMI_KEPT })
   } finally {
     await resetOmi(stand.daemonURL)
   }

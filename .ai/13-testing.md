@@ -198,9 +198,25 @@ and present, marked, in a search; an SSE answer; a 429's `Retry-After`;
 time parsing; and the client document. `internal/api/omi_test.go` covers
 the routes, the loopback-only start, the callback admitted cross-site while
 `GET /v1/omi` is not, and that every route is refused to a paired device.
+`internal/omi/sorting_test.go` holds the noise rule row by row (every
+reason, every category kept, a short memory the user wrote, accented Latin,
+Greek and Japanese text), a read that files the useful ones under the
+project Omi and counts each skip reason, a second read changing nothing, a
+dismissal in Omi taking a kept one out (no tombstone), a pinned one staying,
+an edit bringing a skipped one in, and an older filter making the next read
+a full one. `internal/store/brainomi_test.go` covers an Omi memory ranking
+under the user's own on a tied search and in an agent's newest list (not
+the screen's), a Talk's grounding without it, the handoff (even of a
+repository named Omi) and prompt recall never carrying it, migration 0115's
+move to the project Omi, and the folded-words hash.
+`internal/mcp/omi_test.go` checks `from: "Omi"`, `project: "Omi"` and
+`omi_note` in `search_memories` (with and without words), `get_memory` and
+`memory_topics`, and no note on other memories.
 `e2e/omi-connect.spec.ts` connects through the fake site playing
-api.omi.me (`CAPROCK_OMI_URL`), sees the memories arrive and disconnects,
-and connects again with a pasted key. Not covered: the real api.omi.me.
+api.omi.me (`CAPROCK_OMI_URL`), whose memories include three of noise, sees
+the useful ones arrive in the project Omi, *N read · M skipped as noise*
+before and after *Read now*, disconnects, and connects again with a pasted
+key. Not covered: the real api.omi.me.
 
 ## Agents reading Caprock over MCP
 

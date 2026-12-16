@@ -170,7 +170,8 @@ func (t *tools) list() []Tool {
 				"match: \"close\" means a near spelling of a query word (matched_words says which), not the word itself; " +
 				"a hint says when a word has no exact match, and then treat it as not found unless a memory plainly fits. " +
 				"If nothing fits, retry once with another spelling or in the user's language (titles are often in it; keywords are English), then try search_prose. " +
-				"superseded_by names the memory that replaces one; conflicts names another current decision that says otherwise: ask the user which holds.",
+				"superseded_by names the memory that replaces one; conflicts names another current decision that says otherwise: ask the user which holds. " +
+				"from: \"Omi\" (project Omi) is a personal note the user's Omi wearable heard, not a code project's memory.",
 			Schema: obj(map[string]any{
 				"query":   str("Words to look for. Empty lists the newest memories."),
 				"project": str("Keep one project's memories (its name, e.g. the repository folder's name). Omit to search every project, which is usually right."),
@@ -462,6 +463,21 @@ func memoryOf(n brainNode) memoryOut {
 	return m
 }
 
+// omiNote is said beside a result that holds a memory read from Omi
+// (ADR-128, amended 2026-12-16).
+const omiNote = "Memories with from: \"Omi\" (project Omi) were recorded by the user's Omi wearable from everyday conversations: " +
+	"personal context, not this or any code project's decisions, and names in them may be mis-heard. Use one only when it plainly fits."
+
+// noteOmi adds omiNote to a result when one of its memories came from Omi.
+func noteOmi(res map[string]any, mems []memoryOut) {
+	for _, m := range mems {
+		if m.From == "Omi" {
+			res["omi_note"] = omiNote
+			return
+		}
+	}
+}
+
 // noteConflicts adds conflictNote to a result when one of its memories is
 // in an open conflict.
 func noteConflicts(res map[string]any, mems []memoryOut) {
@@ -531,6 +547,7 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 	}
 	res := map[string]any{"total": g.Total, "returned": len(out), "memories": out}
 	noteConflicts(res, out)
+	noteOmi(res, out)
 	if !q.Has("q") {
 		return res, nil
 	}
@@ -671,6 +688,7 @@ func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any
 	}
 	res := map[string]any{"project": project, "decisions": out}
 	noteConflicts(res, out)
+	noteOmi(res, out)
 	if len(out) == 0 {
 		if named {
 			if err := t.knownProject(ctx, project); err != nil {
@@ -722,7 +740,9 @@ func (t *tools) getMemory(ctx context.Context, args json.RawMessage) (any, error
 		}
 		links = append(links, link{Relation: rel, ID: l.Node.ID, Kind: l.Node.Kind, Title: l.Node.Title})
 	}
-	return map[string]any{"memory": m, "links": links}, nil
+	res := map[string]any{"memory": m, "links": links}
+	noteOmi(res, []memoryOut{m})
+	return res, nil
 }
 
 func (t *tools) memoryTopics(ctx context.Context, args json.RawMessage) (any, error) {
@@ -779,8 +799,19 @@ func (t *tools) memoryTopics(ctx context.Context, args json.RawMessage) (any, er
 	if len(st.Projects) > maxTopics {
 		st.Projects = st.Projects[:maxTopics]
 	}
-	return map[string]any{"memories": st.Memories, "topics": ts, "projects": st.Projects}, nil
+	res := map[string]any{"memories": st.Memories, "topics": ts, "projects": st.Projects}
+	for _, p := range st.Projects {
+		if p.Project == omiProject {
+			res["omi_note"] = "The project Omi holds memories recorded by the user's Omi wearable from everyday conversations: " +
+				"personal context, not a code project."
+			break
+		}
+	}
+	return res, nil
 }
+
+// omiProject is the project Omi memories are filed under (store.OmiProject).
+const omiProject = "Omi"
 
 func (t *tools) handoff(ctx context.Context, args json.RawMessage) (any, error) {
 	var a struct {

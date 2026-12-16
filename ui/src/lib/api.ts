@@ -2197,10 +2197,19 @@ export interface OmiStatus {
   last_added?: number
   /** Omi memories 2nd Brain holds now. */
   memories: number
+  /** Omi memories ever read; of them, how many were left out as noise, and why. */
+  read: number
+  skipped: number
+  skipped_by?: Partial<Record<OmiSkipReason, number>>
+  /** The 2nd Brain project Omi memories are filed under: "Omi". */
+  project: string
   /** The only host Caprock calls for Omi: api.omi.me. */
   host: string
   client_id: string
 }
+
+/** Why an Omi memory was read but not kept (store.OmiSkip*). */
+export type OmiSkipReason = 'locked' | 'removed' | 'outdated' | 'activity' | 'short' | 'duplicate'
 
 /** How a started Omi sign-in is going. */
 export interface OmiFlow {

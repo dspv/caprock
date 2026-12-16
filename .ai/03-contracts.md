@@ -8887,7 +8887,7 @@ extracted link added after the import first claimed it.
 
 The user's Omi memories in 2nd Brain ([ADR-128](08-decisions.md),
 [docs/omi.md](../docs/omi.md)). Code: `internal/omi`, `internal/api/omi.go`,
-`internal/store/brainomi.go`; DDL in § Omi DDL (migration 0114). Every route
+`internal/store/brainomi.go`; DDL in § Omi DDL (migrations 0114, 0115). Every route
 is machine-only: a paired device gets `403`, controllers included.
 
 ```
@@ -8900,8 +8900,14 @@ POST   /v1/omi/read                 {} → 202 {started: true}     409 while not
 DELETE /v1/omi[?memories=1]         → {disconnected: true, removed}
 
 OmiStatus {connected, auth?: oauth|key, hint?, where?: SecretWhere, connected_at?, last_read_at?, last_ok_at?,
-           last_error?, sign_in_again?, reading?, last_added?, memories, host, client_id}
+           last_error?, sign_in_again?, reading?, last_added?, memories, read, skipped,
+           skipped_by?: {locked|removed|outdated|activity|short|duplicate: n}, project, host, client_id}
 ```
+
+`memories` is the Omi memories 2nd Brain holds, `read` the `brain_omi` rows
+(every Omi memory ever read), `skipped` those of them with a reason,
+`skipped_by` that count by reason, `project` the project they are filed
+under (`"Omi"`).
 
 - **Sign-in.** `POST /v1/omi/oauth/start` makes a state (24 random bytes),
   a PKCE verifier (48) and a flow id (12), kept in memory for ten minutes,
@@ -8931,31 +8937,58 @@ OmiStatus {connected, auth?: oauth|key, hint?, where?: SecretWhere, connected_at
   Every 30 minutes (the first two minutes after start), at once after a
   connect, and on `POST /v1/omi/read`; one read at a time. The first read
   pages until Omi has no more (at most 50 pages); later ones stop at the
-  first page with nothing added or changed.
+  first page with nothing added, changed, removed or newly skipped. A
+  connection whose last full read was filed under an older
+  `omi.FilterVersion` (`filter` in `omi.json`, absent before 2026-12-16)
+  pages through everything again.
+- **Noise** (`omi.Memory.Noise`, ADR-128 amended 2026-12-16), the first
+  that holds: `locked` (`is_locked`); `removed` (`deleted`, `is_dismissed`,
+  or `user_review` false); `outdated` (`invalid_at` a time, or
+  `superseded_by` set); `activity` (a `tags` entry or `source`/`source_type`
+  among Omi's activity tags — activity, focus, screen, screen_activity,
+  rewind, distraction, distracted — or content starting, case folded,
+  "focused on ", "distracted on " or "viewing "); `short` (fewer than 12
+  letters and digits, or fewer than 3 space-separated words and fewer than
+  20 letters; not for `manually_added` or category `manual`). The store adds
+  `duplicate`: the folded words' SHA-256 (`store.OmiNormHash`: `FoldSearch`,
+  words only, joined by one space) equal to another `brain_omi` row's that
+  has a node. Categories are not filtered.
 - **Filing** (`store.SaveOmiMemories`, a transaction a page): a new Omi id
-  becomes a `finding` with `imported_from = 'omi'`, no project, `source_ts`
+  that is not noise becomes a `finding` with `imported_from = 'omi'`,
+  project `Omi` (`store.OmiProject`), `source_ts`
   Omi's `source_at`, else `created_at`, else `updated_at`; its first line
   the title (80 runes), its whole text the summary unless the title already
-  holds all of it; redacted and clipped as every memory is. A known id whose
+  holds all of it; redacted and clipped as every memory is. A noisy one is
+  a `brain_omi` row with `skipped` set and no node. A known id whose
   text's SHA-256 changed is updated through `UpdateBrainNode`; one the user
-  deleted in Caprock (`node_id` NULL) is counted and left deleted. A memory
-  with `is_locked` or no content is skipped. A `brain` frame `{op: "omi",
+  deleted in Caprock (`node_id` NULL, `skipped` '') is counted and left
+  deleted. A kept one that is noise now is deleted (its `brain_changes`
+  tombstone too) and its row given the reason, unless the memory is pinned;
+  a skipped one that is no longer noise is filed. A `brain` frame `{op: "omi",
   nodes}` follows a read or a connection change.
 - **Credential and state.** One secret item, `dev.caprock.omi` (keychain
   service) or `omi-credential` (0600 file), holding
   `{auth, key?, access_token?, refresh_token?, expiry?}` as JSON.
   `omi.json` in the data directory (0600) holds `{auth, connected_at,
   last_read_at?, last_ok_at?, last_error?, sign_in_again?, full_read?,
-  wait_until?, last_added?, hint?}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
+  filter?, wait_until?, last_added?, hint?}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
 - **Disconnect.** `DELETE /v1/omi` deletes the credential and `omi.json`;
   with `memories=1` also every Omi memory (`store.DeleteOmiMemories`, their
   tombstones in `brain_changes` included, so no deletion reaches another
   computer) and every `brain_omi` row. Nothing is sent to Omi.
-- **Where Omi memories go.** Everywhere a memory goes on this computer:
-  graph, search, agent reads (`agents=1` keeps them), MCP, where
-  `search_memories`, `get_memory` and `current_decisions` mark one
-  `from: "Omi"`. Never into a sync page (§ 2nd Brain across computers) or a
-  backup (§ 2nd Brain cloud backup).
+- **Where Omi memories go.** Where an agent or the user asks for them on
+  this computer: graph, search, agent reads (`agents=1` keeps them), MCP,
+  where `search_memories`, `get_memory` and `current_decisions` mark one
+  `from: "Omi"` (and `project: "Omi"`) and add `omi_note`; `memory_topics`
+  adds `omi_note` when its projects hold Omi. A search ranks them after the
+  user's own memories on equal rank (`sortBrainHits`), and an agent's read
+  with no words and no project (`agents=1`) lists them after the user's own
+  (`ORDER BY pinned DESC, imported_from != '', created_at DESC`). Never put
+  into a session by Caprock itself: left out of the SessionStart handoff
+  (`BrainProjectMemories` and the decisions `BrainHandoff` picks), of prompt
+  recall's vocabulary (`BuildBrainRecallVocab`) and of a Talk's grounding
+  (`BrainFilter.ExcludeImported`). Never into a sync page (§ 2nd Brain
+  across computers) or a backup (§ 2nd Brain cloud backup).
 - `CAPROCK_OMI_URL` replaces `https://api.omi.me` (the e2e stand's fake).
 
 ### 2nd Brain copies
@@ -12742,6 +12775,29 @@ CREATE INDEX IF NOT EXISTS idx_brain_omi_node ON brain_omi(node_id) WHERE node_i
   the user deletes the memory, which keeps it from being filed again;
   `content_hash` is the SHA-256 (hex) of the text last filed; `source_at`
   and `imported_at` are unix ms. Emptied by Disconnect with *remove them*.
+
+### Omi sorting DDL (migration 0115)
+
+[0115_brain_omi_sorting.sql](../internal/store/migrations/0115_brain_omi_sorting.sql)
+(§ Omi; ADR-128 amended 2026-12-16):
+
+```sql
+ALTER TABLE brain_omi ADD COLUMN skipped TEXT NOT NULL DEFAULT '';
+ALTER TABLE brain_omi ADD COLUMN norm_hash TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_brain_omi_norm ON brain_omi(norm_hash) WHERE norm_hash != '';
+UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' AND project != 'Omi';
+```
+
+- **`skipped`** — why an Omi memory read was not kept: `locked`, `removed`,
+  `outdated`, `activity`, `short` or `duplicate` (§ Omi, *Noise*); `''` for
+  one kept, or deleted by the user (then `node_id` is NULL: a tombstone). A
+  row with a reason has no node.
+- **`norm_hash`** — SHA-256 (hex) of the text's folded words
+  (`store.OmiNormHash`), `''` for a text with none; a row read before 0115
+  gets it at its next read. The index serves the duplicate check.
+- **The update** files the Omi memories read before 0115 under the project
+  `Omi`; their emptied search document is written again at the next start
+  (`backfillBrainSearch`).
 
 ### 2nd Brain reader DDL (migration 0092)
 

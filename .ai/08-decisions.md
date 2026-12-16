@@ -12919,3 +12919,66 @@ What it offers, from its public source (github.com/BasedHardware/omi,
   works; until then *Paste a key instead* does.
 - **Signing out at Omi:** no revocation endpoint is listed; if Omi adds
   RFC 7009, Disconnect should call it.
+
+**Amended 2026-12-16 — Omi memories live apart, stay out of coding
+sessions, and the noise is skipped.** The owner, after connecting his Omi
+(translated): "Omi records basically everything wherever I am, so there can
+be a lot of garbage; it probably needs filtering or putting somewhere
+separate." His agent's `search_memories` returned Omi memories with no
+project and nothing saying they were Omi's ("Dmitry currently works in
+DevOps at two companies", a mis-heard product name, notes about his day
+job), which read like a coding project's findings. What Omi's memories carry,
+from its source (`backend/models/memories.py` `Memory`/`MemoryDB`,
+`backend/utils/llm/memories.py`, `backend/utils/mcp_memories.py`, read
+2026-12-16): `category` is `system` (facts about the user — preferences,
+work, people, projects: the bulk), `interesting` (advice heard from
+others), `manual` (typed by the user) or `workflow`, legacy values (`core`,
+`work`, `hobbies`, `habits`, …) mapping to `system`; and per memory
+`is_locked`, `deleted`, `is_dismissed`, `reviewed`, `user_review` (false: the
+user rejected it), `manually_added`, `edited`, `visibility`, `invalid_at` and
+`superseded_by` (Omi's word that it is no longer true), `tags`, and the
+confidence fields (`capture_confidence`, `veracity`). `get_memories` already
+leaves out screen-activity memories unless asked (`include_activity`).
+
+- **Their own space.** Every Omi memory is filed in the project **Omi**
+  (`store.OmiProject`); migration 0115 moves the ones read before. MCP marks
+  each one `from: "Omi"` in every read — `search_memories` with and without
+  words, `get_memory`, `current_decisions` — and adds an `omi_note` saying
+  they are personal context heard by the wearable, not a code project's
+  decisions, possibly mis-heard; `memory_topics` lists the project Omi with
+  the same note. The 2nd Brain screen labels them *Omi* and its project
+  filter has *Omi*.
+- **Never put into a session by itself.** Decided: excluded outright, not
+  "only on a strong match" — a prompt naming the owner's day-job product
+  would be a strong match and still the wrong context for a coding turn. Omi
+  memories are left out of the SessionStart handoff (even of a repository
+  named Omi), of prompt recall's vocabulary (ADR-111), and of a Talk's
+  grounding (ADR-110), which another person's agent reads. Agents reach them
+  only by asking: `search_memories` over every project finds them, and on
+  equal rank a search puts the user's own memories first; the newest list an
+  agent reads puts them after the user's own too. The screen keeps plain
+  time.
+- **The noise is skipped on import** (`omi.Memory.Noise`, one rule, in
+  order): *locked* (text cut to 70 characters); *removed* (deleted,
+  dismissed or rejected in Omi); *outdated* (`invalid_at` or
+  `superseded_by` set); *activity* (Omi's own screen-activity marks: an
+  activity tag or source, or text starting "Focused on", "Distracted on",
+  "Viewing"); *short* (fewer than 12 letters and digits, or fewer than three
+  words unless they run to 20 letters, for a language written without
+  spaces) — except a memory the user wrote in Omi; and *duplicate* (the same
+  words as another Omi memory kept, once case, accents, punctuation and
+  spacing are ignored). Every category is kept: `system` is most of what is
+  worth knowing, so filtering by category would drop the useful part. The
+  confidence fields are not used: their scale is Omi's and moves.
+- **Counted and idempotent.** A skipped memory is still a `brain_omi` row,
+  with its reason (`skipped`) and no memory, so it is counted once and
+  decided again only when Omi changes it; Settings → Omi says *N read · M
+  skipped as noise*, the reasons in the line's tooltip. A memory already
+  kept that becomes noise (dismissed in Omi, say) is taken out of 2nd Brain
+  at the next read, unless the user pinned it in Caprock; its removal is not
+  passed to other computers, which never had it. One skipped whose text no
+  longer is noise is kept. `omi.FilterVersion` in `omi.json`: a full read
+  filed under an older filter makes the next read a full one, so the
+  memories read before this amendment are sorted by it too.
+- Everything else stands: read-only, off by default, this computer only, not
+  synced, not in the cloud backup.

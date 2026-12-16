@@ -182,9 +182,12 @@ the user's browser, redirected to the daemon on loopback, or a pasted Omi
 MCP key, kept through `internal/secret`. One loop reads every 30 minutes,
 and at once on a connect or *Read now*, with JSON-RPC `tools/call
 get_memories` on `api.omi.me/v1/mcp` — never a write tool — and files each
-page in its own transaction through `internal/store/brainomi.go`. The
-memories are ordinary 2nd Brain findings marked `imported_from = 'omi'`,
-which brain sync and the cloud backup leave out. Routes are machine-only.
+page in its own transaction through `internal/store/brainomi.go`, which
+skips the noise `omi.Memory.Noise` names and the same memory said twice.
+The memories are 2nd Brain findings in the project `Omi`, marked
+`imported_from = 'omi'`, which brain sync and the cloud backup leave out,
+and which the handoff, prompt recall and a Talk's grounding never carry:
+agents reach them only by searching. Routes are machine-only.
 [03-contracts.md § Omi](03-contracts.md#omi).
 
 ### Agents reading Caprock over MCP

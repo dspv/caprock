@@ -1,0 +1,3 @@
+-- callers: store.omiDuplicate
+SELECT 1 FROM brain_omi WHERE norm_hash = ? AND omi_id != ? AND node_id IS NOT NULL LIMIT 1
+    SEARCH brain_omi USING INDEX idx_brain_omi_node (node_id>?)

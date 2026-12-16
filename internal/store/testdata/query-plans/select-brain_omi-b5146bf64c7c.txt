@@ -1,3 +1,3 @@
 -- callers: store.SaveOmiMemories
-UPDATE brain_omi SET content_hash = ?, category = ?, source_at = ? WHERE omi_id = ?
+SELECT node_id, content_hash, skipped, norm_hash FROM brain_omi WHERE omi_id = ?
     SEARCH brain_omi USING INDEX sqlite_autoindex_brain_omi_1 (omi_id=?)

@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async (orig) => {
 vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: m.open }))
 import { OmiSetting } from './OmiSetting'
 
-const off = { connected: false, memories: 0, host: 'api.omi.me', client_id: 'https://caprock.dev/oauth/omi-client.json' }
+const off = { connected: false, memories: 0, read: 0, skipped: 0, project: 'Omi', host: 'api.omi.me', client_id: 'https://caprock.dev/oauth/omi-client.json' }
 const on = { ...off, connected: true, auth: 'oauth' as const, memories: 42, last_read_at: Date.now() - 60_000, last_ok_at: Date.now() - 60_000, where: { kind: 'keychain' as const } }
 
 beforeEach(() => {
@@ -48,5 +48,13 @@ describe('Settings → Omi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect and remove them' }))
     await waitFor(() => expect(m.disconnect).toHaveBeenCalledWith(true))
     expect(await screen.findByRole('button', { name: 'Connect Omi' })).toBeVisible()
+  })
+
+  it('says how many were read and skipped as noise, and that they are kept apart', async () => {
+    m.omi.mockResolvedValue({ ...on, read: 1250, skipped: 1208, skipped_by: { short: 900, duplicate: 300, activity: 8 } })
+    render(<OmiSetting />)
+    const line = await screen.findByText('1,250 read · 1,208 skipped as noise')
+    expect(line).toHaveAttribute('title', 'Skipped: 900 too short · 300 said twice · 8 screen activity')
+    expect(screen.getByText(/never added to a coding session by itself/)).toHaveTextContent(/Kept apart in the project Omi/)
   })
 })
