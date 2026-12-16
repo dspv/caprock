@@ -6,7 +6,7 @@
  * happens when it is on — not how it works, not why it exists. The how and
  * why live in the code comments and .ai/04-ui.md; the screen is for deciding.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { SectionIcon } from './SettingsIcons'
 import { useFilteredOut } from './SettingsSearch'
 import { REVEAL_EVENT } from '@/lib/settingsOpen'
@@ -21,9 +21,33 @@ const FOLDS_KEY = 'caprock-settings-folds'
 /** The window event that unfolds a section by id: a link landing on it (lib/settingsOpen's revealSection). */
 export { REVEAL_EVENT }
 
-function readFolds(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? '[]') as string[]) } catch { return new Set() }
+/** On a card's page sections start folded under their tiles; these are the ones the viewer opened there by their title. */
+const OPENS_KEY = 'caprock-settings-open'
+
+function readSet(key: string): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]) } catch { return new Set() }
 }
+
+function readFolds(): Set<string> {
+  return readSet(FOLDS_KEY)
+}
+
+function keep(key: string, id: string, on: boolean): void {
+  try {
+    const all = readSet(key)
+    if (on) all.add(id); else all.delete(id)
+    localStorage.setItem(key, JSON.stringify([...all]))
+  } catch { /* private window */ }
+}
+
+/**
+ * True on a card's page (#/settings/agents …): its sections start folded, so
+ * the page reads as its tiles first (components/SettingsTiles.tsx). A tile, a
+ * link or a search result unfolds one for this visit; opening one by its title
+ * is kept. #/settings/all and anywhere else keep the old rule: open unless the
+ * viewer folded it.
+ */
+export const FoldByDefault = createContext(false)
 
 /**
  * A section: its icon and title large, the controls, and the explanations
@@ -35,7 +59,8 @@ function readFolds(): Set<string> {
  */
 export function Section({ id, title, aside, children, explained }: { id?: string; title: string; aside?: ReactNode; children: ReactNode; /** Always shows its prose: a problem is its explanation. */ explained?: boolean }) {
   const sid = id ?? sectionId(title)
-  const [folded, setFolded] = useState(() => readFolds().has(sid))
+  const byDefault = useContext(FoldByDefault)
+  const [folded, setFolded] = useState(() => (byDefault ? !readSet(OPENS_KEY).has(sid) : readFolds().has(sid)))
   const [explain, setExplain] = useState(false)
   // Settings search (SettingsSearch): a section the query does not find is
   // hidden, not unmounted, so its text stays readable to the index.
@@ -46,22 +71,17 @@ export function Section({ id, title, aside, children, explained }: { id?: string
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== sid) return
       setFolded(false)
-      try {
-        const all = readFolds()
-        if (all.delete(sid)) localStorage.setItem(FOLDS_KEY, JSON.stringify([...all]))
-      } catch { /* private window */ }
+      // Under tiles, a landing opens it for this visit only: the page reads as tiles again next time.
+      if (!byDefault && readFolds().has(sid)) keep(FOLDS_KEY, sid, false)
     }
     window.addEventListener(REVEAL_EVENT, on)
     return () => window.removeEventListener(REVEAL_EVENT, on)
-  }, [sid])
+  }, [sid, byDefault])
   const fold = () => {
     const next = !folded
     setFolded(next)
-    try {
-      const all = readFolds()
-      if (next) all.add(sid); else all.delete(sid)
-      localStorage.setItem(FOLDS_KEY, JSON.stringify([...all]))
-    } catch { /* private window */ }
+    if (byDefault) keep(OPENS_KEY, sid, !next)
+    else keep(FOLDS_KEY, sid, next)
   }
   return (
     <section id={sid} hidden={filteredOut || undefined} data-settings-section={title} data-explain={explain || explained ? 'on' : undefined} className="min-w-0 scroll-mt-[var(--settings-top,4rem)] rounded-[var(--radius-panel)] border border-border bg-panel shadow-[var(--shadow-panel)]">

@@ -9,8 +9,10 @@
  * Now a home and six cards (lib/settingsRegistry.ts says which section is on
  * which). The home (#/settings, components/SettingsHome.tsx) is the problems,
  * if any, a large search over every setting, the six cards, five shortcuts
- * and *All settings A–Z*. A card's page (#/settings/agents …) is its sections,
- * in its order; #/settings/all is every section on one page, A to Z. Each
+ * and *All settings A–Z*. A card's page (#/settings/agents …) is a big tile
+ * per section (components/SettingsTiles.tsx), then its sections in its order,
+ * folded until a tile, a link or their title opens one; #/settings/all is
+ * every section on one page, A to Z, unfolded. Each
  * section is the component it always was, with the id it always had: only
  * where it is drawn changed. Every option still says in one line what happens
  * when it is on; anything few people need is one click down.
@@ -44,7 +46,8 @@ import { AdminKeyStatus } from '@/components/AdminKeyStatus'
 import { TelegramChat } from '@/components/TelegramChat'
 import { DesktopNotifications } from '@/components/DesktopNotifications'
 import { StoragePanel } from '@/components/Storage'
-import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
+import { Choice, Details, FoldByDefault, Section, Toggle } from '@/components/SettingsParts'
+import { SettingsTiles } from '@/components/SettingsTiles'
 import { GlobalHotkey } from '@/components/GlobalHotkey'
 import { isAppMode, isMacPlatform, isTauri } from '@/lib/appmode'
 import { useSidebarMode, type SidebarMode } from '@/lib/sidebarMode'
@@ -236,7 +239,11 @@ export function StatusScreen() {
           <SearchResults search={search} matches={elsewhere} label="Elsewhere in Settings" />
         </div>
       )}
-      <SectionList entries={entries} s={s} grouped={view !== 'all'} />
+      {/* A card's page: its tiles first, its sections folded under them. */}
+      {view !== 'all' && !q && <SettingsTiles card={view} s={s} ctx={ctx} />}
+      <FoldByDefault.Provider value={view !== 'all'}>
+        <SectionList entries={entries} s={s} grouped={view !== 'all'} />
+      </FoldByDefault.Provider>
     </div>
     </div>
     </SettingsFilterContext.Provider>

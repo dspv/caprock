@@ -6,10 +6,13 @@
  *   Keep awake on Devices, lit;
  * - a link from elsewhere — the limit strip's *Add an API key* — opens
  *   Agents on Subscriptions;
- * - All settings A–Z draws every section the computer Caprock runs on has.
+ * - All settings A–Z draws every section the computer Caprock runs on has;
+ * - a card's page opens on its tiles (Devices), sections folded, and the
+ *   Keep awake tile unfolds its section; the tiles fit a 360 and 390 px phone.
  *
  * Nothing is written: the limit and the sign-ins are answered at the page.
  */
+import { devices } from '@playwright/test'
 import { expect, test } from './fixtures'
 
 test('the home search finds Keep awake by "sleep" and lands on it on Devices', async ({ app, page }) => {
@@ -75,3 +78,49 @@ test('All settings A–Z draws every section, A to Z', async ({ app, page }) => 
   await page.locator('body').press('Escape')
   await expect(page).toHaveURL(/#\/settings$/)
 })
+
+test('Devices opens on its tiles, and the Keep awake tile unfolds that section', async ({ app, page }) => {
+  await app.open()
+  await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/devices`)
+  const tiles = page.locator('[data-settings-tiles="devices"] [data-settings-tile]')
+  await expect(tiles.first()).toBeVisible()
+  const ids = await tiles.evaluateAll((els) => els.map((e) => e.getAttribute('data-settings-tile')))
+  expect(ids).toEqual(expect.arrayContaining(['settings-phone', 'settings-computers', 'settings-servers', 'settings-keep-awake']))
+  // Every section starts folded under them.
+  const awake = page.locator('#settings-keep-awake')
+  await expect(awake.locator('header [aria-expanded]')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('radiogroup', { name: 'Stay awake' })).toHaveCount(0)
+  // The tile says the mode the daemon holds, in a word.
+  await expect(page.locator('[data-settings-tile="settings-keep-awake"] [data-settings-tile-status]')).toHaveText(/^(Off|While working|Always)$/)
+  await page.locator('[data-settings-tile="settings-keep-awake"]').click()
+  await expect(awake.locator('header [aria-expanded]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('radiogroup', { name: 'Stay awake' })).toBeVisible()
+  await expect(awake).toHaveAttribute('data-settings-lit', '')
+  await expect(awake).toBeInViewport()
+})
+
+for (const width of [360, 390]) {
+  test(`the tiles of Devices and Agents fit a ${width} px phone, nothing cut or sideways`, async ({ browser, stand }) => {
+    const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width, height: 800 }, screen: { width, height: 800 } })
+    const page = await ctx.newPage()
+    try {
+      for (const card of ['devices', 'agents']) {
+        await page.goto(`${stand.pageURL}/#/settings/${card}`)
+        await expect(page.locator(`[data-settings-tiles="${card}"] [data-settings-tile]`).first()).toBeVisible()
+        const bad = await page.evaluate((w) => {
+          const out: string[] = []
+          if (document.documentElement.scrollWidth > w) out.push(`page ${document.documentElement.scrollWidth}`)
+          for (const t of document.querySelectorAll<HTMLElement>('[data-settings-tile]')) {
+            const r = t.getBoundingClientRect()
+            if (r.left < 0 || r.right > w) out.push(`${t.dataset.settingsTile} ${Math.round(r.left)}..${Math.round(r.right)}`)
+            if (t.scrollWidth > t.clientWidth + 1) out.push(`${t.dataset.settingsTile} cut ${t.scrollWidth}>${t.clientWidth}`)
+          }
+          return out
+        }, width)
+        expect(bad, `${card} at ${width}`).toEqual([])
+      }
+    } finally {
+      await ctx.close()
+    }
+  })
+}

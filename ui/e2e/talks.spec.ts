@@ -156,6 +156,8 @@ test('two people: linked in five actions, a Talk in two, a hold answered, what l
     await expect(d.page.locator('[data-talk-row]')).toHaveCount(2)
     await shoot(d.page, 'list')
     await d.page.goto(`${pair.dima.pageURL}/#/settings/apps`)
+    // The card's page opens on its tiles: Talks' unfolds its section.
+    await d.page.locator('[data-settings-tile="talks"]').click()
     const sec = d.page.locator('[data-talks-never]')
     await sec.scrollIntoViewIfNeeded()
     await sec.fill('Orion')

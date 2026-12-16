@@ -21,6 +21,8 @@ test('Subscribe opens the payment link, waits, and turns 2nd Brain Cloud on', as
   })
   await app.open()
   await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/second-brain`)
+  // The card's page opens on its tiles: 2nd Brain's unfolds its section.
+  await page.locator('[data-settings-tile="settings-2nd-brain"]').click()
 
   const block = page.locator('[data-brain-backup]')
   const offer = block.locator('[data-brain-cloud-offer]')

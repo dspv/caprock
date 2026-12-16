@@ -121,8 +121,23 @@ describe('Settings registry', () => {
       const want = SETTINGS.filter((e) => e.card === card.id).map((e) => e.id)
       await open(`#/settings/${card.id}`, want)
       expect(drawn()).toEqual(want)
+      // One tile per section, in the same order; every section folded under them.
+      const tiles = [...document.querySelectorAll<HTMLElement>('[data-settings-tile]')].map((t) => t.dataset.settingsTile)
+      expect(tiles).toEqual(want)
+      for (const id of want) expect(document.querySelector(`#${id} header [aria-expanded]`), id).toHaveAttribute('aria-expanded', 'false')
     }, 20000)
   }
+
+  it('unfolds a section from its tile, and keeps #/settings/all unfolded', async () => {
+    await open('#/settings/devices', ['settings-keep-awake'])
+    fireEvent.click(document.querySelector('[data-settings-tile="settings-keep-awake"]')!)
+    await waitFor(() => expect(document.querySelector('#settings-keep-awake header [aria-expanded]')).toHaveAttribute('aria-expanded', 'true'))
+    expect(screen.getByRole('radiogroup', { name: 'Stay awake' })).toBeInTheDocument()
+    cleanup()
+    await open('#/settings/all', ['settings-keep-awake'])
+    expect(document.querySelector('[data-settings-tile]')).toBeNull()
+    expect(document.querySelector('#settings-keep-awake header [aria-expanded]')).toHaveAttribute('aria-expanded', 'true')
+  }, 20000)
 
   it('opens every older address on the card of the section it names', () => {
     const old: SettingsSection[] = ['phone', 'telegram', 'computers', 'servers', 'voice', 'brain', 'other-apps']

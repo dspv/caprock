@@ -30,6 +30,8 @@ test('Connect Omi signs in through Omi, reads the memories and disconnects', asy
     })
     await app.open()
     await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/apps`)
+    // The card's page opens on its tiles: Omi's unfolds its section.
+    await page.locator('[data-settings-tile="settings-omi"]').click()
 
     const section = page.locator('[data-settings-section="Omi"]')
     await section.scrollIntoViewIfNeeded()
@@ -88,6 +90,7 @@ test('Paste a key instead connects with an Omi MCP key', async ({ app, page, sta
   try {
     await app.open()
     await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/apps`)
+    await page.locator('[data-settings-tile="settings-omi"]').click()
     const section = page.locator('[data-settings-section="Omi"]')
     await section.scrollIntoViewIfNeeded()
     await section.getByRole('button', { name: /Paste a key instead/ }).click()
