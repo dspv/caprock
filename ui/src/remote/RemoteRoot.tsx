@@ -8,7 +8,7 @@
  * computer, or paste its link (a home-screen app on iOS has storage of its
  * own, and the camera opens links in Safari).
  */
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import {
   abandonPairing,
   currentChannel,
@@ -32,6 +32,7 @@ import { promptInstall, useInstallOffer, type InstallOffer } from './install'
 import { useRoute } from '@/lib/router'
 import { useNarrowScreen } from '@/lib/phone'
 import { provideMachineSwitch } from '@/lib/machineswitch'
+import { useTopBar } from '@/lib/topbar'
 import { ReadyGate } from './ReadyCard'
 import { agoText, ESCALATE_MS, linkView, offersPairing, retryLine, type Cause, type View } from './linkcause'
 import { lastSeen, seenText } from './lastseen'
@@ -571,8 +572,12 @@ function MachineBar({ link, view }: { link: Link; view: View }) {
   const [open, setOpen] = useState(false)
   const cur = currentMachine()
   const label = barLabel(state, link.problem, link.online, view, link.everOpen)
+  // The topmost bar: it alone clears the status bar, and the dashboard's
+  // headers start, and stick, at its bottom (lib/topbar.ts).
+  const bar = useRef<HTMLDivElement>(null)
+  useTopBar(bar)
   return (
-    <div data-machine-bar className="sticky top-0 z-50 border-b border-border bg-panel pt-[env(safe-area-inset-top)]">
+    <div ref={bar} data-machine-bar className="sticky top-0 z-50 border-b border-border bg-panel pt-[var(--inset-top)]">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
