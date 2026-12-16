@@ -514,7 +514,7 @@ export interface DoctorRow {
   reason: string
   /** What the person can do about it, in words: a second line under the reason. */
   help?: string
-  /** A button beside the value that does it: `storage` opens Settings → Storage. */
+  /** A button beside the value that does it: `storage` opens Settings → Updates & privacy → Storage. */
   action?: { key: 'storage'; label: string }
   /** "66 MB", "1.6 GB / hour". */
   value?: string

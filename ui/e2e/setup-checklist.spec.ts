@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test'
 import { startStand, type StandState } from './stand'
 import { expect, test as base } from './fixtures'
 
-/** Settings → Computers → Advanced, unfolded (it may be already). */
+/** Settings → Devices → Computers → Advanced, unfolded (it may be already). */
 async function openAdvanced(page: Page) {
   const adv = page.locator('[data-computers-advanced]')
   await expect(adv).toBeVisible()

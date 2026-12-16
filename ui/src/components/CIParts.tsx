@@ -7,6 +7,7 @@
 import type { CITone } from '@/lib/ci'
 import { githubApi } from '@/lib/github'
 import { PIPELINE_KEY, keys } from '@/lib/appkeys'
+import { openSettings } from '@/lib/settingsOpen'
 
 const CI_TEXT: Record<CITone, string> = {
   running: 'text-warn', queued: 'text-fg-faint', pass: 'text-ok', fail: 'text-danger', norunner: 'text-norunner', skipped: 'text-fg-faint',
@@ -79,7 +80,7 @@ export async function connectGitHub(): Promise<boolean> {
     const st = await githubApi.connect('gh')
     if (st.connected) return true
   } catch { /* Settings says why */ }
-  location.hash = '#/settings'
+  openSettings('settings-github')
   return false
 }
 

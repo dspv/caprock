@@ -424,7 +424,7 @@ export function appLook(root: HTMLElement | null = typeof document === 'undefine
   return { mode: modeOfRoot(root) }
 }
 
-/** Every choice Settings → Terminal offers: Match app, then the palettes. */
+/** Every choice Settings → Look & input → Terminal offers: Match app, then the palettes. */
 export const TERMINAL_CHOICES: readonly { id: string; name: string }[] = [
   { id: MATCH_APP_THEME, name: 'Match app' },
   ...TERMINAL_THEMES.map((t) => ({ id: t.id, name: t.name })),

@@ -1,5 +1,5 @@
 /**
- * New server (ADR-109 P1): Settings → Computers → New server writes the
+ * New server (ADR-109 P1): Settings → Devices → Computers → New server writes the
  * setup script with a server key inside, shows it in full with Copy and
  * where each provider takes it, counts down, and opens the server's page
  * once it has joined. It fits a phone's width without a sideways scroll.

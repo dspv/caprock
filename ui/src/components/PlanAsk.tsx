@@ -14,7 +14,7 @@
  * prices, so it opens the two — [Standard $25] [Premium $125] — and the tap
  * on one of those saves.
  *
- * A chip saves exactly what Settings → Plan and the header chip save
+ * A chip saves exactly what Settings → Agents → Plan and the header chip save
  * (the same presets, components/PlanPicker), through the same settings PUT.
  * Under the chips, only when Claude Code's status line has reported the 5-hour
  * or weekly window — which exist only for subscription sign-ins — a hint says

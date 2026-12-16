@@ -1,5 +1,5 @@
 /**
- * Settings → Voice input, in the desktop app on Windows and Linux (ADR-104;
+ * Settings → Look & input → Voice input, in the desktop app on Windows and Linux (ADR-104;
  * the owner-approved mockup, 2026-11-23). The chat's microphone there is
  * whisper.cpp running in the app, and it needs a voice model: this block
  * picks one (*Accurate* or *Fast*), downloads it on a click, shows how far

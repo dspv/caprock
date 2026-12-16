@@ -11,11 +11,12 @@ import { describe, expect, it } from 'vitest'
 import { SettingsNav, sectionScrollMargin, type SettingsFrame } from './SettingsNav'
 import { useSettingsSearch } from './SettingsSearch'
 
+const NONE = { owner: false, app: false, tauri: false, teams: false }
 const TITLES = ['Live activity is a few seconds late', 'Use on your phone', 'Telegram', 'Saved prompts and commands']
 
 function Page({ frame = { top: 16 } }: { frame?: SettingsFrame }) {
   const page = useRef<HTMLDivElement>(null)
-  const search = useSettingsSearch(page)
+  const search = useSettingsSearch(page, NONE)
   return (
     <>
       <SettingsNav root={page} search={search} frame={frame} />

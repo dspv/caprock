@@ -12,7 +12,7 @@
  * cannot recognise on its own (nothing is sent to Apple instead), or
  * nothing heard. Words already heard are never taken back. On Windows and
  * Linux (whisper.cpp, ADR-104) two more say where the voice model is: not
- * downloaded yet, or still downloading — each with Settings → Voice input.
+ * downloaded yet, or still downloading — each with Settings → Look & input → Voice input.
  *
  * The first time, macOS asks for the microphone and speech recognition
  * (`asking`). A release while it asks does not end the dictation: once
@@ -34,7 +34,7 @@ export type VoiceError =
   | 'no-microphone'
   | 'unsupported'
   | 'failed'
-  /** Windows, Linux: the voice model is not downloaded (Settings → Voice input). */
+  /** Windows, Linux: the voice model is not downloaded (Settings → Look & input → Voice input). */
   | 'no-model'
   /** Windows, Linux: it is still downloading. */
   | 'downloading'
@@ -209,7 +209,7 @@ export function voiceOS(): VoiceOS {
   return 'linux'
 }
 
-/** Whether an error's line offers Settings → Voice input. */
+/** Whether an error's line offers Settings → Look & input → Voice input. */
 export function voiceErrorOpensSettings(e: VoiceError | undefined): boolean {
   return e === 'no-model' || e === 'downloading' || e === 'model-failed'
 }
@@ -231,13 +231,13 @@ export function voiceMessage(e: VoiceError, language: string, engine: 'apple' | 
       case 'unsupported':
         return 'Voice input is not available in this copy of the app.'
       case 'no-model':
-        return 'Voice input needs a voice model. Download it in Settings → Voice input (about 190 MB, once).'
+        return 'Voice input needs a voice model. Download it in Settings → Look & input → Voice input (about 190 MB, once).'
       case 'downloading':
         return 'The voice model is still downloading — the mic works once it is in.'
       case 'cpu':
         return "This computer's processor lacks AVX2, which the voice model needs, so voice input is off here."
       case 'model-failed':
-        return 'The voice model would not load. Remove it in Settings → Voice input and download it again.'
+        return 'The voice model would not load. Remove it in Settings → Look & input → Voice input and download it again.'
       default:
         break
     }

@@ -1,5 +1,5 @@
 /**
- * Settings → After an API error (ADR-105): on by default, under When a
+ * Settings → Agents → After an API error (ADR-105): on by default, under When a
  * limit is reached, and turning it off is kept by the daemon — the page
  * read again after a reload says off. Put back on at the end, so the stand
  * is as other scenarios expect it.
@@ -10,6 +10,9 @@ test('Resume after API errors is on by default and its switch is kept', async ({
   await app.open()
   await app.sidebar.getByRole('button', { name: /^Settings/ }).click()
   await expect(page.locator('[data-settings-page]')).toBeVisible()
+  // Settings' home, then its Agents card (lib/settingsRegistry.ts).
+  await page.locator('[data-settings-card="agents"]').click()
+  await expect(page).toHaveURL(/#\/settings\/agents$/)
   const section = page.locator('[data-settings-section="After an API error"]')
   await section.scrollIntoViewIfNeeded()
   const box = section.getByRole('checkbox', { name: /Resume after API errors/ })

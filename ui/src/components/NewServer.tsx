@@ -187,7 +187,7 @@ export function NewServer() {
       </span>
       <span className="text-[12px] text-fg-muted" data-new-server-safe>
         Keep Caprock running and online here until the server joins. The script carries a one-time key and no token or credential.
-        Once it has joined, your Git name and email and your GitHub and GitLab sign-ins come over from this computer by themselves (Settings → Computers), and you sign in to Claude Code and Codex there from this computer. Whoever controls the server — you, and the provider, as any host can — can read what is on it.
+        Once it has joined, your Git name and email and your GitHub and GitLab sign-ins come over from this computer by themselves (Settings → Devices → Computers), and you sign in to Claude Code and Codex there from this computer. Whoever controls the server — you, and the provider, as any host can — can read what is on it.
       </span>
       {err && <span role="alert" className="text-[12.5px] text-danger">{err}</span>}
     </div>

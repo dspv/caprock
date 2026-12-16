@@ -1,21 +1,22 @@
 /**
  * The plan button on the inspector's Plan limits row (owner, 2026-12-02,
  * variant B, translated: "the plan of the subscription cannot be seen or
- * chosen there — only in Settings → Plan"). A small outlined button after
+ * chosen there — only in Settings → Agents → Plan"). A small outlined button after
  * the session's subscription name — *Ultra ▾* — whose menu lists the
  * picker's presets for the session's agent (PlanPicker `planPresets`: Claude's, or ChatGPT's and the OpenAI API for Codex) with the one that applies
- * ticked. A pick saves at once through the same path Settings → Plan uses
+ * ticked. A pick saves at once through the same path Settings → Agents → Plan uses
  * (components/AccountPlan `useSessionPlan`): the main plan for the own
  * sign-in, the account's own plan for an added one (PATCH
  * /v1/subscriptions/{id}). An added account with no plan of its own shows
  * the main plan it falls back to, and its menu offers *Main plan* ticked;
  * with no plan at all the button reads *plan?* in the accent. Claude Code's
  * reported plan is offered in the menu, never set (PlanSuggestion). A custom
- * price stays in Settings → Plan. Claude Code and Codex sessions have one;
+ * price stays in Settings → Agents → Plan. Claude Code and Codex sessions have one;
  * a Codex sign-in, the own one too, keeps its own plan and never falls back
  * to the main (Claude) one, so its menu starts with *No plan*.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { createPortal } from 'react-dom'
 import { isPairedDevice, type Settings, type Subscription } from '@/lib/api'
 import { fmtUSD } from '@/lib/format'
@@ -183,9 +184,9 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
           {planPresets(agent).map((p) => item(p.label, p.label, p.kind === 'metered' ? 'per token' : p.usd ? `$${p.usd}/mo` : p.note,
             !fallsBack && plan?.plan_kind === p.kind && plan?.plan_label === p.label,
             { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd }))}
-          <a href="#/settings" onClick={() => close(false)}
+          <a {...settingsLink('settings-plan', () => close(false))}
             className="mt-0.5 rounded-[5px] border-t border-[var(--app-hairline)] px-2 pb-1 pt-1.5 text-[11px] text-fg-faint outline-none hover:text-fg focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
-            Another price in Settings → Plan
+            Another price in Settings → Agents → Plan
           </a>
         </div>,
         document.body,
@@ -215,7 +216,7 @@ export function weekOnlyPlan(all: readonly Subscription[], main: Settings | unde
 /**
  * The session's plan button: the plan that applies to `subscription` ("" or
  * absent: the own sign-in) of a Claude Code or Codex session, saved where
- * Settings → Plan saves it. `all` is the subscription list the inspector
+ * Settings → Agents → Plan saves it. `all` is the subscription list the inspector
  * already reads.
  */
 export function SessionPlanButton({ subscription, all, agent = 'claude' }: { subscription?: string; all: readonly Subscription[]; agent?: string }) {

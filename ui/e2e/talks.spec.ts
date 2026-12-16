@@ -10,7 +10,7 @@
  *   card, Send, and it leaves with the term taken out;
  * - Dima types in, Ana sees it as his; What left this machine lists it;
  * - a linked pair: a second Talk in at most two actions;
- * - the phone width draws the same Talk; Settings → Talks is there.
+ * - the phone width draws the same Talk; Settings → Apps & alerts → Talks is there.
  *
  * An action is one click or one Enter, with the text it sends typed before
  * it (the goal, the pasted link). With CAPROCK_SHOTS_DIR set it photographs
@@ -151,11 +151,11 @@ test('two people: linked in five actions, a Talk in two, a hold answered, what l
     await expect(d.page.locator('[data-voice="mine"]').first()).toContainText('Opening: Swap notes', { timeout: 20_000 })
     expect(actions, 'actions for a linked pair to the first agent message').toBeLessThanOrEqual(2)
 
-    // The list, each side; Settings → Talks.
+    // The list, each side; Settings → Apps & alerts → Talks.
     await d.page.goto(`${pair.dima.pageURL}/#/talks`)
     await expect(d.page.locator('[data-talk-row]')).toHaveCount(2)
     await shoot(d.page, 'list')
-    await d.page.goto(`${pair.dima.pageURL}/#/settings`)
+    await d.page.goto(`${pair.dima.pageURL}/#/settings/apps`)
     const sec = d.page.locator('[data-talks-never]')
     await sec.scrollIntoViewIfNeeded()
     await sec.fill('Orion')

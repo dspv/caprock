@@ -24,7 +24,7 @@
  *    (the route is the machine's), the card goes on the clipboard instead
  *    (or into the downloads when copying is refused) and the steps say to
  *    paste it. The box after a post can take the picture down again
- *    (DELETE /v1/share/cards/{id}); so can Settings → Privacy.
+ *    (DELETE /v1/share/cards/{id}); so can Settings → Updates & privacy → Privacy.
  *    Sending to someone else in Telegram was a button that only copied the
  *    card and opened a chat picker: Copy image does the copying.
  *  - **Edit post text** — the words, folded away until asked for.

@@ -1,5 +1,5 @@
 // Hash router — zero dependencies, good enough for five screens.
-// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/closed · #/week · #/tasks · #/queue · #/start · #/settings[/phone|/telegram|/computers|/voice] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
+// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/closed · #/week · #/tasks · #/queue · #/start · #/settings[/<card>|/all|/phone|/telegram|/computers|/servers|/voice|/brain|/other-apps] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
 import { useEffect, useState } from 'react'
 
 export type Route =
@@ -20,8 +20,11 @@ export type Route =
   | { name: 'tasks'; view?: 'queue' }
   | { name: 'graph' }
   | { name: 'notes' }
-  // section: a deep link to one part of Settings (#/settings/phone, #/settings/telegram, #/settings/brain).
-  | { name: 'settings'; section?: SettingsSection }
+  // Settings (screens/Status.tsx): the home of six cards (#/settings), one
+  // card's page (#/settings/agents), or every section A–Z (#/settings/all).
+  // `section` is an older deep link to one part (#/settings/phone,
+  // #/settings/brain): it draws that part's card and lands on it.
+  | { name: 'settings'; section?: SettingsSection; card?: SettingsPage }
   // Caprock Mail (internal/mail), an app of its own (ADR-057): Mail alone in
   // the plain dashboard and the phone's page (App), opened outside in the app.
   | { name: 'mail' }
@@ -70,6 +73,16 @@ export type StartMode = 'clone' | 'new' | 'worktree'
 /** The parts of Settings a link can open on: the phone, Telegram beside it, the other computers, and Voice input (the voice model, Windows and Linux). */
 export type SettingsSection = 'phone' | 'telegram' | 'computers' | 'servers' | 'voice' | 'brain' | 'other-apps'
 
+const SETTINGS_SECTIONS: readonly SettingsSection[] = ['phone', 'telegram', 'computers', 'servers', 'voice', 'brain', 'other-apps']
+
+/** Settings' six cards (lib/settingsRegistry.ts), each a page at #/settings/<card>. */
+export type SettingsCard = 'agents' | 'devices' | 'apps' | 'second-brain' | 'look' | 'updates'
+
+export const SETTINGS_CARDS: readonly SettingsCard[] = ['agents', 'devices', 'apps', 'second-brain', 'look', 'updates']
+
+/** A Settings page below the home: a card, or every section A–Z. */
+export type SettingsPage = SettingsCard | 'all'
+
 /** A route inside a module's own page: '#' and then up to 511 characters, no spaces (as PUT /v1/x/<id>/attention takes it). */
 export function isModuleHref(h: string): boolean {
   return h.length >= 2 && h.length <= 512 && h.startsWith('#') && !/[\s\u0000-\u001f\u007f]/.test(h)
@@ -113,7 +126,9 @@ export function parseHash(hash: string): Route {
     case 'notes':
       return { name: 'notes' }
     case 'settings':
-      return parts[1] === 'phone' || parts[1] === 'telegram' || parts[1] === 'computers' || parts[1] === 'servers' || parts[1] === 'voice' || parts[1] === 'brain' || parts[1] === 'other-apps' ? { name: 'settings', section: parts[1] } : { name: 'settings' }
+      if ((SETTINGS_SECTIONS as readonly string[]).includes(parts[1] ?? '')) return { name: 'settings', section: parts[1] as SettingsSection }
+      if (parts[1] === 'all' || (SETTINGS_CARDS as readonly string[]).includes(parts[1] ?? '')) return { name: 'settings', card: parts[1] as SettingsPage }
+      return { name: 'settings' }
     case 'mail':
       return { name: 'mail' }
     case 'brain': {
@@ -181,7 +196,7 @@ export function href(r: Route): string {
     case 'tasks': return r.view === 'queue' ? '#/queue' : '#/tasks'
     case 'graph': return '#/graph'
     case 'notes': return '#/notes'
-    case 'settings': return r.section ? `#/settings/${r.section}` : '#/settings'
+    case 'settings': return r.section ? `#/settings/${r.section}` : r.card ? `#/settings/${r.card}` : '#/settings'
     case 'mail': return '#/mail'
     case 'brain': return r.node ? `#/brain?node=${r.node}` : '#/brain'
     case 'start': return r.mode ? `#/start?mode=${r.mode}` : '#/start'

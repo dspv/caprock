@@ -1,7 +1,7 @@
 /**
  * Sessions Caprock ended for sitting idle with no tab (.ai/03-contracts.md §
  * Ending idle sessions; owner, 2026-10-21): an agent session Caprock started
- * that no tab shows, idle for the window chosen in Settings → New sessions
+ * that no tab shows, idle for the window chosen in Settings → Agents → New sessions
  * (*End idle chats after*, 12 h by default), has its process ended. Its row
  * says so in one line rather than vanishing, and a click continues it from
  * where it stopped (`--resume`, as ⇧⌘T does).

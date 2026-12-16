@@ -1,6 +1,6 @@
 /**
  * The plan a session is set against: its account's own, when the user stated
- * one in Settings → Plan, else the main plan.
+ * one in Settings → Agents → Plan, else the main plan.
  *
  * A tester, 2026-10-12 (translated): "Plan then also needs redoing
  * per account — I have different plans on the accounts and it's unclear what
@@ -123,7 +123,7 @@ export function useSessionPlan(agent: string | undefined, subscription: string |
 }
 
 /**
- * Settings → Plan with more than one Claude Code sign-in, and for Codex's
+ * Settings → Agents → Plan with more than one Claude Code sign-in, and for Codex's
  * sign-ins (each keeps its own plan, the own one too): a row per
  * account — its name and e-mail, the plan that applies, a way to change it.
  * The own sign-in's row is the main plan.

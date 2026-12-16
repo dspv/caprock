@@ -91,7 +91,7 @@ export interface PRCheck {
   /** Where an external check's build log is (the status's target_url, the check run's details_url). */
   log_url?: string
 }
-/** Caprock's own re-run of a run's jobs GitHub never gave a machine (Settings → GitHub). */
+/** Caprock's own re-run of a run's jobs GitHub never gave a machine (Settings → Apps & alerts → GitHub). */
 export interface AutoRerun {
   /** The run attempt that got no runner and was re-run. */
   attempt: number

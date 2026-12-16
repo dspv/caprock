@@ -1,5 +1,5 @@
 /**
- * Settings → Privacy: the share cards this machine uploaded to caprock.dev
+ * Settings → Updates & privacy → Privacy: the share cards this machine uploaded to caprock.dev
  * (ADR-086), each with Remove. Drawn only when there is one, so the section
  * stays a paragraph for everyone who never posted a card. Removing deletes
  * the picture on caprock.dev with the token the daemon kept; the social site

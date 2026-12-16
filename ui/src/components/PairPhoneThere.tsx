@@ -134,7 +134,7 @@ function PhonesList({ devices, name, now }: { devices: PairedDevice[]; name: str
           </li>
         ))}
       </ul>
-      <p className="text-[11.5px] text-fg-faint">Removed, or given control, on {name}&apos;s own Settings → Phone.</p>
+      <p className="text-[11.5px] text-fg-faint">Removed, or given control, on {name}&apos;s own Settings → Devices → Use on your phone.</p>
     </div>
   )
 }

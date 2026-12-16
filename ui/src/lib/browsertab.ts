@@ -2,7 +2,7 @@
  * The in-app browser (beta, ADR-075): a web page in a browser tab, beside
  * the agents' tabs and never among them.
  *
- * Off until the user turns it on (Settings → In-app browser); with it off
+ * Off until the user turns it on (Settings → Look & input → In-app browser); with it off
  * nothing here ever creates a webview. It lives in the desktop app only: the
  * page is a window of its own (app/src-tauri/src/browser.rs) that the shell
  * lays over the tab's content box, never a child webview of the dashboard's
@@ -138,7 +138,7 @@ export function openInCaprock(url: string, sessionId?: string): boolean {
 }
 
 /** The toast after *Caprock browser* turned the in-app browser on. */
-export const TURNED_ON_NOTICE = 'In-app browser turned on · Settings → In-app browser to turn it off'
+export const TURNED_ON_NOTICE = 'In-app browser turned on · Settings → Look & input → In-app browser to turn it off'
 
 /**
  * The link chooser's *Caprock browser*: `url` in a browser tab. With the

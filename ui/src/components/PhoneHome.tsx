@@ -149,7 +149,7 @@ interface Place { cwd: string; create?: boolean; project?: boolean }
 
 /** Starts an agent session in a place and opens it on the phone; the error, if any, for the caller to show.
  *  No mode, model or worktree is named: the computer's own defaults apply (the daemon
- *  starts a session that names no mode in Settings → New sessions → Start in). */
+ *  starts a session that names no mode in Settings → Agents → New sessions → Start in). */
 async function startAgent(place: Place, agent: SpawnAgent, subscription: string, text: string, photos: readonly Picked[], model = ''): Promise<void> {
   const paths = await pastedPaths(photos)
   const req: SpawnRequest = { cwd: place.cwd }
@@ -464,7 +464,7 @@ function ChatsSection({ list, now, canControl, ended }: { list?: ChatList; now: 
           {list && <RecentChats list={list} now={now} canControl={canControl} ended={ended} />}
           {!canControl && (
             <p className="rounded-[12px] border border-border bg-panel p-3 text-[14px] leading-[1.4] text-fg-muted">
-              This phone can read Caprock. To start chats and save from it, open the Caprock app on your computer: <span className="text-fg">Settings → Use on your phone</span>, then press <span className="text-fg">Allow control</span> next to this phone.
+              This phone can read Caprock. To start chats and save from it, open the Caprock app on your computer: <span className="text-fg">Settings → Devices → Use on your phone</span>, then press <span className="text-fg">Allow control</span> next to this phone.
             </p>
           )}
         </div>
@@ -842,7 +842,7 @@ export function NewAgentSheet({ projects, canControl, onClose }: { projects: Pro
   const sw = machineSwitch()
   const computers = computerChoices(sw?.list())
   const agents = agentChoices(picks.agents)
-  // Mode, model and the rest: the computer's (Settings → New sessions).
+  // Mode, model and the rest: the computer's (Settings → Agents → New sessions).
   const modePref = useSpawnModePreference()
   // A listed project, a new folder, or any folder under home (owner,
   // 2026-12-11: start on the computer from the phone wherever the work is).
@@ -1078,7 +1078,7 @@ export function SaveSheet({ projects, text: initialText, photos: initialPhotos, 
         </>
       }
     >
-      {!canSave && <p className="mb-2 text-[14px] text-warn">This phone can read Caprock but not save to it. Open the Caprock app on your computer: Settings → Use on your phone, then press Allow control next to this phone.</p>}
+      {!canSave && <p className="mb-2 text-[14px] text-warn">This phone can read Caprock but not save to it. Open the Caprock app on your computer: Settings → Devices → Use on your phone, then press Allow control next to this phone.</p>}
       <FieldLabel>What</FieldLabel>
       <textarea
         value={text}

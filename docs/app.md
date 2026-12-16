@@ -54,7 +54,7 @@ others. Installing it: [install-app.md](install-app.md).
   for the word. In the *Tabs* list a row does not draw
   its project's name — hover it to see it. The *Today* card above the list
   folds to one line with its chevron; right-click it to hide it, and turn
-  it back on in Settings → Appearance (while it is hidden, the list's
+  it back on in Settings → Look & input → Appearance (while it is hidden, the list's
   heading counts what waits on you).
   **Rows keep their places**: in the order the
   sessions started, so picking a row, opening it as a tab, bringing it to
@@ -120,7 +120,7 @@ others. Installing it: [install-app.md](install-app.md).
   Escape cancels. Each button shows its key: Return (Enter on Windows and
   Linux) keeps it running, ⌘⌫ (Ctrl+Backspace on Windows and Linux) stops
   it, and Esc, shown beside the ×, cancels. Either way the conversation is saved and can be
-  continued. Settings → *Closing a tab* can make it always keep the agent
+  continued. Settings → Agents → *Closing a tab* can make it always keep the agent
   running or always end it, or, with **Always ask before closing an
   agent's tab**, ask the same question about an idle agent too. An agent you started in your own terminal is never ended from
   Caprock: its tab just closes. A shell closes for real, as in any
@@ -188,7 +188,7 @@ others. Installing it: [install-app.md](install-app.md).
   it, a click goes back to where you were. The button
   is in the accent while the Pipeline is in front.
   **Caprock Mail** is an app of its own, no longer in this sidebar, its
-  tabs or its keys: **Settings → Caprock Mail → Open Caprock Mail** opens it
+  tabs or its keys: **Settings → Apps & alerts → Caprock Mail → Open Caprock Mail** opens it
   with nothing of Caprock around it — on a Mac with the Caprock Mail preview
   app (`app/mail-mac`) in Applications, that app; otherwise a second Caprock
   window titled *Caprock Mail*, brought to the front when it is already
@@ -249,9 +249,16 @@ others. Installing it: [install-app.md](install-app.md).
   icons and back; the app remembers which way you left it. Folded, on a
   Mac each icon has its key drawn small above it; on Windows and Linux,
   where the keys are longer, an icon's key shows when you point at it.
-  The sliders beside it open Settings (⌘,) in the same tab, where the app puts
-  how new agents start, appearance, terminal and editor first. The × beside
-  the *Settings* heading, or Esc, closes it as the tab's × does. *Send
+  The sliders beside it open Settings (⌘,) in the same tab: a large *Find a
+  setting* field (⌘F; Ctrl+Shift+F on Windows and Linux) that finds any
+  setting by the word you would use — *sleep*, *theme*, *Telegram* — and six
+  cards: **Agents** (how agents start, sign-ins, limits, projects),
+  **Devices** (your phone, computers, servers, keep awake), **Apps &
+  alerts** (Telegram, GitHub, Omi, Mail, Talks, Teams), **2nd Brain**,
+  **Look & input** (theme, terminal, shortcuts, voice) and **Updates &
+  privacy**. Under them, five shortcuts to the settings people change most,
+  and *All settings A–Z*, every setting on one page. On a card, the × or Esc
+  goes back to the cards; on the cards, it closes Settings as the tab's × does. *Send
   feedback*, the row above *Dashboard*, or ⇧⌘F from anywhere, opens one box:
   type what's wrong, drop or paste (⌘V) up to four screenshots anywhere on it,
   and press *Send* (⌘↩). The first line is the issue's title. *Details*
@@ -340,12 +347,12 @@ others. Installing it: [install-app.md](install-app.md).
   at the prompt, not run — read it and press Enter. Copy and the agent's docs
   are beside it. Grok (xAI's `grok`) is started like the others, but Caprock
   does not read its turns or cost, and says so.
-- **Custom agents** (free). Settings → *Custom agents* adds any terminal
+- **Custom agents** (free). Settings → Agents → *Custom agents* adds any terminal
   coding agent by name, command and arguments, one per line, with `{prompt}`
   where the first message goes and `{model}` where the model goes, plus the
   models to offer. It then appears in New agent and Quick chat and opens in a
   tab. Caprock keeps its sessions in your list but does not read their cost.
-- **Claude Code's status line.** Settings → *Status line* picks what
+- **Claude Code's status line.** Settings → Agents → *Status line* picks what
   Caprock's line at the bottom of Claude Code shows. *Full* (the default)
   is everything: model, context, cost, turns, steps and your plan limits.
   *Short* is model, context and plan limits, with the reset time only once
@@ -354,7 +361,7 @@ others. Installing it: [install-app.md](install-app.md).
   its row back, and your plan limits still reach Caprock. *Off* removes
   Caprock's line from Claude Code; Claude's plan limits then stop reaching
   Caprock. A status line you set yourself is never changed.
-- **Subscriptions: more than one sign-in.** Settings → *Subscriptions* keeps
+- **Subscriptions: more than one sign-in.** Settings → Agents → *Subscriptions* keeps
   several Claude Code or Codex accounts side by side — a work account and
   your own, say. *Add subscription* makes a folder for it and opens a shell
   tab with the agent's own sign-in typed (`CLAUDE_CONFIG_DIR='…' claude auth
@@ -411,7 +418,7 @@ others. Installing it: [install-app.md](install-app.md).
   *Open* and *Review changes* on each. Nothing is merged or removed for you:
   review the one you want, commit it or open a pull request from its
   changes, and remove the other copies when you are done.
-- **Saved prompts and commands.** Settings → *Saved prompts and commands*
+- **Saved prompts and commands.** Settings → Agents → *Saved prompts and commands*
   keeps what you type over and over, each with a name, for every project or
   for one: a *prompt* such as *Run the tests and fix what fails*, or a
   *command*, one shell line such as `pnpm dev`. ⌘K lists the ones for the
@@ -485,7 +492,7 @@ others. Installing it: [install-app.md](install-app.md).
   project sheet adds a folder, makes a new one
   (`git init` optional) or clones a repository with git's progress shown.
   The folder starts at your default folder — your home folder until you set
-  one in Settings → Projects (*Where you keep your code*: it limits nothing,
+  one in Settings → Agents → Projects (*Where you keep your code*: it limits nothing,
   every folder you run an agent in or add is a project wherever it is) or
   with *Set as default* beside the field — and
   a line under it says what is there as you type: *will be created*, *exists,
@@ -607,7 +614,7 @@ others. Installing it: [install-app.md](install-app.md).
   merged (or its pull request is), pushed, has no uncommitted or untracked
   file and nothing runs in it, the project's page says *3 copies done · 2.1 GB · Clean up*. *Clean up* asks once on the
   same line and removes exactly those; *Review* opens the copies list with
-  them ticked. Settings → Worktrees chooses *Off*, *Ask* (the default) or
+  them ticked. Settings → Agents → Worktrees chooses *Off*, *Ask* (the default) or
   *Auto*, which removes a finished copy a day after it finished. Afterwards
   the line offers *Undo* for a day, and the branch is kept for 7 days so a
   copy can be restored. The main checkout, worktrees you made yourself and
@@ -741,7 +748,7 @@ others. Installing it: [install-app.md](install-app.md).
   hard hat, a beanie, headphones, a crown, a wizard's hat, a tuft of hair,
   a bandana and a propeller cap. Each session gets one at random and keeps
   it everywhere it shows, on your phone too; click the portrait in the
-  cockpit to give a session another. Settings → Appearance → *Claude's
+  cockpit to give a session another. Settings → Look & input → Appearance → *Claude's
   face* picks the default: a face per session, or the same one for all.
   There are rubber ducks too, for rubber-duck debugging: eight of them —
   classic, debugger, on call, party, pirate, hacker, sleepy and rainbow —
@@ -919,16 +926,16 @@ others. Installing it: [install-app.md](install-app.md).
 - **Open in your editor.** A project's menu (its ⋯, or a right-click) opens
   it in VS Code, Cursor, Zed or a JetBrains IDE — whichever
   are installed; the palette and the inspector have *Open in …* too.
-  Settings → *Editor* picks the default. Only this computer can do this; a
+  Settings → Look & input → *Editor* picks the default. Only this computer can do this; a
   paired phone cannot open an editor here.
 - **Themes.** Eight, picked from the sun/moon button under *Dashboard* at
-  the foot of the sidebar or Settings → *Appearance*: Dark Pastel (a neutral graphite with
+  the foot of the sidebar or Settings → Look & input → *Appearance*: Dark Pastel (a neutral graphite with
   soft, muted colours, the default dark one), Dark Warm, Dark Cold and Dark
   Side; Light, Light Cold, Book (the default light one) and Light Side. Until
   you pick one, the app follows your system's light or dark setting. Point at one to try it on the
   whole window, click to keep it. Dark Side and Light Side add a soft glow to
   the focused field, the primary button and the tab in front.
-- **Terminal look.** Settings → *Terminal*: the colours (*Match app*,
+- **Terminal look.** Settings → Look & input → *Terminal*: the colours (*Match app*,
   Dark Warm, Dark Cold, Dark Pastel, Book, Light Cold, Light Side, Dark Side, Catppuccin
   Mocha, Tokyo Night, Solarized Dark), the font (JetBrains Mono,
   or SF Mono, Menlo, Fira Code and other monospace fonts you have), size,
@@ -950,7 +957,7 @@ others. Installing it: [install-app.md](install-app.md).
   on a computer, the New agent sheet shows what bypass means and its
   button reads *Accept and start*; that answers Claude Code's own one-time
   warning for good. A paired phone cannot give that consent — accept it once
-  at the computer. Settings → *New sessions* → *Start in* picks the mode
+  at the computer. Settings → Agents → *New sessions* → *Start in* picks the mode
   a new session starts in. Continuing a session keeps the mode it was last
   running in — a session you ran with permissions skipped carries on that
   way. The mode shows next to the continue button, where you can change it.
@@ -1007,7 +1014,7 @@ worktrees.
 
 ### The in-app browser (beta)
 
-Off until you turn it on: Settings → *In-app browser (beta)*. Then *New
+Off until you turn it on: Settings → Look & input → *In-app browser (beta)*. Then *New
 browser tab* (File menu on macOS, ⌘K, the + menu) opens a tab after your
 agents' tabs with the cursor in its address box: type an address, or words
 to search with DuckDuckGo (or the engine you pick in the same setting). An
@@ -1051,7 +1058,7 @@ server's address — Vite's `Local: http://localhost:5173/`, Next's, webpack's,
 phone* appears after it. Click it and the page opens beside that terminal,
 split, already in Phone mode on the device you used last (iPhone 16 the
 first time) with *Touch* on. It needs no setting: the click is enough, and
-Settings → *In-app browser (beta)* still governs every other page. Your dev
+Settings → Look & input → *In-app browser (beta)* still governs every other page. Your dev
 server's hot reload reloads it as usual; the same address clicked again
 brings its preview forward. ⌘K → *Preview on phone…* lists the local
 servers your terminals have printed in this window, newest first, then
@@ -1144,7 +1151,7 @@ Close Window (no key), the window's red button, ⌘H and ⌘M still put the
 window away. Off macOS Close is Ctrl+Shift+W, since Ctrl+W is the shell's
 delete-word.
 
-**Composer (optional).** Settings → Terminal → *Composer: type in a box
+**Composer (optional).** Settings → Look & input → Terminal → *Composer: type in a box
 under the agent* puts a message box under the terminal of every agent
 Caprock started. Enter sends the message (several lines arrive as one),
 Shift+Enter starts a new line, Esc goes back to the terminal, and ↑ ↓ on an
@@ -1157,7 +1164,7 @@ the box tells you to answer in the terminal. It is off by default, and with
 it off nothing about the terminal changes; the box's ⋯ menu turns it off
 again. Sessions started in another terminal never get one.
 
-The interface size lives in Settings → Appearance (100, 110, 125 or 140%),
+The interface size lives in Settings → Look & input → Appearance (100, 110, 125 or 140%),
 and the app opens at 110%. It zooms the whole window natively, terminal
 included, so text stays sharp and clicks land where they should. In a
 browser the browser's own zoom does the same job, so the setting is the
@@ -1211,7 +1218,7 @@ it: nothing that updates behind the sheet takes it from the field you are in.
   and asks nothing is *Done* and is never counted.
 - **Global shortcut.** ⌃⌥⌘C on macOS, Win+Alt+C on Windows and Linux, brings
   the window up from any app, and hides it when it is already in front.
-  Change it or turn it off in Settings → *Global shortcut*. Wayland does not
+  Change it or turn it off in Settings → Look & input → *Global shortcut*. Wayland does not
   give apps global shortcuts; the tray's *Show Caprock* still works there.
 - **Folding dashboard panels.** Click a panel's title (the arrow beside it)
   to fold it down to the title, and again to bring it back; Caprock remembers
@@ -1227,7 +1234,7 @@ it: nothing that updates behind the sheet takes it from the field you are in.
   hour without a word from a session). The screen can still turn off, and
   closing a laptop's lid still sleeps it. In the status
   bar *awake* with a cup, in colour, says it is happening, and *may sleep*,
-  faint, that it is not; click it to see why and to switch the mode. Settings → *Keep awake* turns it off or keeps the
+  faint, that it is not; click it to see why and to switch the mode. Settings → Devices → *Keep awake* turns it off or keeps the
   computer awake for as long as Caprock runs. On Linux it needs
   `systemd-inhibit`.
 - **Closing the window.** On macOS Caprock stays in the menu bar; ⌘Q quits.
@@ -1341,12 +1348,12 @@ notification server draws actions, and a click opens the
 session. On Windows a notification has no buttons; a click opens the session
 with its Yes and No buttons.
 
-Settings → *Desktop notifications* has that one switch, on until you turn
+Settings → Devices → *Desktop notifications* has that one switch, on until you turn
 it off. It is separate from the Telegram alerts in
 [Phone alerts](../README.md#hear-about-it-on-your-phone--and-answer-from-telegram), which stay off until
 you turn them on.
 
-With the plan-window stop on (Settings → *Pause at the plan limit*), a
+With the plan-window stop on (Settings → Agents → *Pause at the plan limit*), a
 notification names the sessions it paused and the time they resume, and a
 second one says when they have. These come whenever the stop acts; there is
 no switch for them. See [the README](../README.md#spend-controls-gemini-and-the-weekly-report).
@@ -1444,7 +1451,7 @@ and there is no secret on anyone's machine.
    (`caprock down && caprock up`, or quit and reopen the app). To ship it to
    everyone, make it the default in `internal/config` instead.
 
-Settings → GitHub then shows **Sign in with GitHub**. The app asks for
+Settings → Apps & alerts → GitHub then shows **Sign in with GitHub**. The app asks for
 `repo` and `read:org`. An organization with OAuth app restrictions must
 approve the app before its private repositories show up.
 
@@ -1520,13 +1527,13 @@ ready.
   *Updates* turns it off again and has **Check now**. With it off, nothing
   is checked until you ask: **Caprock → Check for Updates…** on macOS,
   **Check for Updates…** in the tray menu, *Check for updates* in the
-  command palette (⌘K), or **Check now** in Settings → *Updates*. A check
+  command palette (⌘K), or **Check now** in Settings → Updates & privacy → *Updates*. A check
   you ask for always answers at the bottom right, beside the version:
   *Checking for updates…*, then *Caprock is up to date* (gone after a few
   seconds), **Update to vX — Restart** in amber, or, when GitHub could not
   be reached, *Couldn't check for updates* with **Retry**. The check in the
   background says nothing unless there is a new version.
-- **Ask me, or Update automatically.** Settings → *Updates* → *New version*
+- **Ask me, or Update automatically.** Settings → Updates & privacy → *Updates* → *New version*
   chooses what happens when one is out. **Ask me** (the default) is the card
   above. **Update automatically** — also *Always update automatically* on
   the card — downloads it in the background and restarts into it only when
@@ -1674,7 +1681,7 @@ does not have this microphone.
 Windows and Linux have no speech recognition that works without the
 internet, so the app brings its own: [whisper.cpp](https://github.com/ggml-org/whisper.cpp),
 running inside Caprock on your processor. It needs a voice model, which
-you download once under **Settings → Voice input**:
+you download once under **Settings → Look & input → Voice input**:
 
 - **Accurate** (small, 191 MB, recommended) is the one to pick for
   Russian and English.
@@ -1735,7 +1742,7 @@ appeared:
 ## Your other computers
 
 Agents can run on another computer — a Windows PC, a Mac mini, a server —
-while you start and watch them from this one. **Settings → Computers**
+while you start and watch them from this one. **Settings → Devices → Computers**
 lists your computers, one big row each — its name, *this one* for this
 computer, a dot and one word (*running*, *online*, *offline*, *waiting*) —
 with the rest of each under its **More**.
@@ -1762,7 +1769,7 @@ with the rest of each under its **More**.
   **Install** and **Sign in** open a terminal tab with the command typed;
   you press Enter, nothing installs by itself. The list ticks itself and
   Home shows what is left until then. Linking by a pasted link is there too.
-- **Settings → Servers**, right under it, holds servers apart from your own
+- **Settings → Devices → Servers**, right under it, holds servers apart from your own
   computers: **Get a ready server**, **New server** (your own provider, or
   *I already have a server* over SSH), and the servers you linked.
 - **Or with one key** (*Use a key instead* under the Connect screen's
@@ -1796,7 +1803,7 @@ cannot read
 ([how it works](../README.md#from-anywhere-through-an-encrypted-relay)).
 
 1. **Open it.** In the app, click **phone** beside *Settings* in the
-   sidebar (or open Settings → *Use on your phone*). The first line answers
+   sidebar (or open Settings → Devices → *Use on your phone*). The first line answers
    whether a phone is connected: *iPhone · Safari is connected and can
    control sessions · seen 2 min ago*, or *No phone connected yet.* When
    something is in the way it says so there, with the one button that fixes
@@ -1846,7 +1853,7 @@ the headline a line counts down to the next try (*Next try in 8 s · attempt
   computer (asleep, off the internet, or Caprock not running: wake it and
   open Caprock), or reached it and got no reply, the usual sign of a
   computer that went to sleep or a Caprock restarting.
-- **This phone was removed** (in Settings → Use on your phone) or **Pair
+- **This phone was removed** (in Settings → Devices → Use on your phone) or **Pair
   this phone again** (the computer's keys were reset): the only two that
   offer **Pair again** instead of a countdown.
 
@@ -1856,7 +1863,7 @@ was connected: worth a screenshot when asking for help.
 
 **Getting back to a paired phone.** Closed the tab, and do not remember the
 address? Open **m.caprock.dev** on the same phone, in the same browser: it
-is still paired and connects by itself. Settings → Use on your phone → **How
+is still paired and connects by itself. Settings → Devices → Use on your phone → **How
 it works** says so, and **Show the address as a code** shows a QR code of
 the address (the address only, which pairs nothing) — and, with a Telegram
 bot set up, **Send the link to my phone** sends it to your Telegram chat
@@ -1889,7 +1896,7 @@ only; its row says *Works on your home Wi-Fi only* with **Reconnect**: scan
 that code with the phone and it pairs once more, through the relay. The phone says the same on its own screen while it is on that link:
 *This is the old Wi-Fi link: it works only on your home Wi-Fi. Use the
 Caprock app from m.caprock.dev instead: in the Caprock app on your computer,
-Settings → Use on your phone → Connect a phone, and scan it. Then remove this one
+Settings → Devices → Use on your phone → Connect a phone, and scan it. Then remove this one
 from your home screen.* It no longer offers to put the Wi-Fi link on the home
 screen, so a phone does not end up with two icons named Caprock.
 
@@ -1935,7 +1942,7 @@ What the phone opens to:
   then press **Start**. With more than one computer paired, **Computer**
   at the top switches to the one you tap and reopens the sheet there.
   Everything else uses your computer's own defaults: the permission mode
-  from Settings → *New sessions* → *Start in*, the agent's default model,
+  from Settings → Agents → *New sessions* → *Start in*, the agent's default model,
   no worktree. **More** holds the rest: **New folder…** (a name; the folder
   is made on your computer when the session starts), **Other folder…**
   (walk your computer's folders and press **Use this folder**), other

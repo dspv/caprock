@@ -5,7 +5,7 @@
  * Owner, 2026-11-06, translated: "how will a user understand or learn that
  * they need to turn on compression? Put it somewhere, e.g. in the Caprock
  * indicator at the bottom". The switch is off by default and lives in
- * Settings → Storage, where an existing user never looks.
+ * Settings → Updates & privacy → Storage, where an existing user never looks.
  *
  * **Every figure is the user's own.** The daemon copies the database's
  * measured size and the saving estimated from a sample of their own tool
@@ -23,7 +23,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, isPairedDevice, type Status } from './api'
 import { fmtBytes } from './format'
-import { REVEAL_EVENT } from '@/components/SettingsParts'
+import { REVEAL_EVENT } from './settingsOpen'
+import { settingsHref } from './settingsRegistry'
 
 export type CompressOffer = NonNullable<Status['compress_offer']>
 
@@ -60,7 +61,7 @@ export function compressHintText(o: CompressOffer): string {
 /** The tooltip: the line, where the figure comes from, what a click does. */
 export function compressHintTitle(o: CompressOffer): string {
   return `${compressHintText(o)} (an estimate from ${o.sample_rows.toLocaleString('en-US')} of your tool calls). ` +
-    'Click to open Settings → Storage and turn on Compress tool output.'
+    'Click to open Settings → Updates & privacy → Storage and turn on Compress tool output.'
 }
 
 function readSnooze(): number {
@@ -135,7 +136,7 @@ export function useCompressHint(read: () => Promise<Pick<Status, 'compress_offer
 }
 
 /** Where a click on the hint goes. */
-export const COMPRESS_HINT_TARGET = '#/settings'
+export const COMPRESS_HINT_TARGET = settingsHref(STORAGE_SECTION)
 
 /**
  * Open Settings on the Compress tool output switch: the Storage section
@@ -146,7 +147,7 @@ export function openCompressSwitch(): void {
   openStorageItem('[data-compress-tool-output]', 'compressLit')
 }
 
-/** Settings → Storage, then `selector` inside it: unfolded, opened, in view, lit. */
+/** Settings → Updates & privacy → Storage, then `selector` inside it: unfolded, opened, in view, lit. */
 function openStorageItem(selector: string, lit: string): void {
   location.hash = COMPRESS_HINT_TARGET
   let tries = 0

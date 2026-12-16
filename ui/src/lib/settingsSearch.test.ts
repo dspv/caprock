@@ -3,7 +3,8 @@
  * section; the control a hit names is what a jump lands on.
  */
 import { describe, expect, it } from 'vitest'
-import { findTarget, fold, indexPage, searchSections, type SectionIndex } from './settingsSearch'
+import { findTarget, fold, indexPage, searchSections, settingsIndex, type SectionIndex } from './settingsSearch'
+import { SETTINGS, cardsHere } from './settingsRegistry'
 
 const page: SectionIndex[] = [
   { id: 'phone', title: 'Use on your phone', entries: ['Show a pairing code'] },
@@ -44,7 +45,7 @@ describe('searchSections', () => {
 
   it('names the text inside that matched', () => {
     const m = searchSections(page, 'has finished')
-    expect(m).toEqual([{ id: 'telegram', title: 'Telegram', hit: 'When a session has finished' }])
+    expect(m).toEqual([{ id: 'telegram', title: 'Telegram', hit: 'When a session has finished', card: 'apps' }])
   })
 
   it('needs every word, each anywhere in the section', () => {
@@ -109,5 +110,75 @@ describe('indexPage and findTarget', () => {
     } finally {
       proto.getClientRects = was
     }
+  })
+})
+
+/** Settings' home searches the registry alone: no section is drawn there. */
+describe('the registry index (the home)', () => {
+  const EVERY = { owner: true, app: true, tauri: true, teams: true }
+  const home = (q: string, ctx = EVERY) => searchSections(settingsIndex([], ctx), q).map((m) => m.id)
+
+  it.each([
+    ['sleep', 'settings-keep-awake'],
+    ['caffeinate', 'settings-keep-awake'],
+    ['bypass', 'settings-new-sessions'],
+    ['permissions', 'settings-new-sessions'],
+    ['skip', 'settings-new-sessions'],
+    ['login', 'subscriptions'],
+    ['account', 'subscriptions'],
+    ['price', 'settings-plan'],
+    ['max', 'settings-plan'],
+    ['pro', 'settings-plan'],
+    ['ultra', 'settings-plan'],
+    ['chatgpt', 'settings-plan'],
+    ['notify', 'settings-desktop-notifications'],
+    ['notification', 'settings-desktop-notifications'],
+    ['alert', 'telegram'],
+    ['dark', 'settings-appearance'],
+    ['light', 'settings-appearance'],
+    ['theme', 'settings-appearance'],
+    ['zoom', 'settings-appearance'],
+    ['size', 'settings-appearance'],
+    ['font', 'settings-terminal'],
+    ['composer', 'settings-terminal'],
+    ['hotkey', 'settings-global-shortcut'],
+    ['mic', 'settings-voice-input'],
+    ['dictation', 'settings-voice-input'],
+    ['speech', 'settings-voice-input'],
+    ['vs code', 'settings-editor'],
+    ['cursor', 'settings-editor'],
+    ['editor', 'settings-editor'],
+    ['backup', 'settings-2nd-brain'],
+    ['restore', 'settings-2nd-brain'],
+    ['retention', 'settings-storage'],
+    ['disk', 'settings-storage'],
+    ['data folder', 'settings-storage'],
+    ['version', 'settings-about-this-install'],
+    ['bug', 'settings-about-this-install'],
+    ['server', 'settings-servers'],
+    ['vm', 'settings-servers'],
+    ['ssh', 'settings-servers'],
+    ['phone', 'settings-phone'],
+    ['iphone', 'settings-phone'],
+    ['qr', 'settings-phone'],
+    ['mcp', 'settings-use-caprock-from-your-agents-mcp'],
+    ['tools', 'settings-use-caprock-from-your-agents-mcp'],
+  ])('“%s” finds %s', (q, id) => {
+    expect(home(q)).toContain(id)
+  })
+
+  it('names the card of every result', () => {
+    const m = searchSections(settingsIndex([], EVERY), 'sleep')
+    expect(m[0]).toMatchObject({ id: 'settings-keep-awake', card: 'devices' })
+  })
+
+  it('finds only what the page would draw: a paired device never sees the owner’s or the app’s settings', () => {
+    const device = { owner: false, app: false, tauri: false, teams: false }
+    expect(home('sleep', device)).toEqual([])
+    expect(home('telegram', device)).toEqual([])
+    expect(home('theme', device)).toEqual(['settings-appearance'])
+    for (const id of home('a', device)) expect(SETTINGS.find((e) => e.id === id)!.gates).toEqual([])
+    // And its home has only the cards with something in them.
+    expect(cardsHere(device).map((c) => c.id)).toEqual(['apps', 'look', 'updates'])
   })
 })

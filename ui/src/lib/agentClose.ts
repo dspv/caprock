@@ -7,7 +7,7 @@
  * waiting on you gets one sentence and two equal buttons, each with a line
  * saying what it does: *Keep it running* (focused: ⌘W then Enter; it works
  * on) and *Stop it* (2026-10-17). **keep** and **end**, set in
- * Settings → Closing a tab, never ask. *Always ask* (off by default), under
+ * Settings → Agents → Closing a tab, never ask. *Always ask* (off by default), under
  * **ask**, puts the same question to an idle agent too, for a viewer who
  * would rather choose every time than have a tab end its agent unasked.
  * Kept per viewer, in this browser's storage. An agent another terminal

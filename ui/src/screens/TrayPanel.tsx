@@ -5,7 +5,7 @@
  * is running, the plan windows and today's spend. A row opens its session in
  * the main window; Escape or a click elsewhere hides the popover.
  *
- * Shown by itself (the peek, Settings → Desktop notifications, off by
+ * Shown by itself (the peek, Settings → Devices → Desktop notifications, off by
  * default), it is the same page: the shell says so in `caprock:tray-shown`'s
  * detail, and an Approve or Deny then hides it without the quiet minute a
  * dismiss starts (app/src-tauri/src/peek.rs).

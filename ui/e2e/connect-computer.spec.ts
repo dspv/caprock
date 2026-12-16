@@ -3,7 +3,7 @@
  * both computers — this computer's code in big type, and a field for the
  * other's — and pairing works whichever side types the code.
  *
- * - The sidebar's + opens Settings → Computers on the Connect screen; the
+ * - The sidebar's + opens Settings → Devices → Computers on the Connect screen; the
  *   code is shown with no click.
  * - This computer types the other's code and hosts (direction "host"): the
  *   screen follows the key it handed over to the linked computer.

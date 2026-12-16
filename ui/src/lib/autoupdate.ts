@@ -1,5 +1,5 @@
 /**
- * Update automatically (Settings → Updates, `app_update: "auto"`; ADR-042 as
+ * Update automatically (Settings → Updates & privacy → Updates, `app_update: "auto"`; ADR-042 as
  * amended 2026-10-15): the rules for when the desktop app may restart into a
  * downloaded update on its own. The component that acts on them is
  * components/AppAutoUpdate.

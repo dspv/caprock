@@ -22,7 +22,7 @@ export function sessionHash(raw: string): string {
   return hash && parseSessionLink(hash) ? hash : ''
 }
 
-export const NOT_A_LINK = 'That is not a Caprock pairing link. On your computer: Caprock → Settings → Use on your phone → Connect a phone, then scan its code or tap Copy link.'
+export const NOT_A_LINK = 'That is not a Caprock pairing link. On your computer: Caprock → Settings → Devices → Use on your phone → Connect a phone, then scan its code or tap Copy link.'
 
 type Hist = Pick<History, 'replaceState'>
 

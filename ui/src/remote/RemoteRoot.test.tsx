@@ -25,7 +25,7 @@ describe('the words for each cause', () => {
     expect(explain('offline', 'no-internet', 'Mac mini', '').title).toBe('This phone is offline')
     expect(explain('offline', 'no-internet', 'Mac mini', '').body).toBe('Reconnects by itself when the network is back.')
     expect(explain('unpaired', 'removed', 'Mac mini', '').title).toBe('This phone was removed')
-    expect(explain('unpaired', 'removed', 'Mac mini', '').body).toContain('Settings → Use on your phone')
+    expect(explain('unpaired', 'removed', 'Mac mini', '').body).toContain('Settings → Devices → Use on your phone')
     expect(explain('unpaired', 'wrong-machine', 'Mac mini', '').title).toBe('Pair this phone again')
   })
   it('never says pair again for a network problem', () => {
@@ -177,7 +177,7 @@ describe('the page, opened again', () => {
     render(<RemoteRoot />)
     const note = screen.getByTestId('not-paired-here')
     expect(note.textContent).toContain('This browser isn’t paired')
-    expect(note.textContent).toContain('Caprock → Settings → Use on your phone → Connect a phone')
+    expect(note.textContent).toContain('Caprock → Settings → Devices → Use on your phone → Connect a phone')
   })
 
   it('knowing the machine but holding no token, says exactly that instead of an error', async () => {
@@ -187,7 +187,7 @@ describe('the page, opened again', () => {
     render(<Root />)
     const box = screen.getByTestId('not-paired-here')
     expect(box.textContent).toContain('This browser isn’t paired')
-    expect(box.textContent).toContain('Settings → Use on your phone → Connect a phone')
+    expect(box.textContent).toContain('Settings → Devices → Use on your phone → Connect a phone')
     expect(screen.queryByTestId('connection-problem')).toBeNull()
   })
 

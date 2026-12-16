@@ -24,7 +24,7 @@ export function modeWords(mode: string | undefined): string {
 }
 
 /**
- * The stated preference for new sessions (Settings → New sessions), or ''
+ * The stated preference for new sessions (Settings → Agents → New sessions), or ''
  * when none is set; undefined until the daemon has answered. A device that
  * cannot read settings gets '' rather than waiting forever.
  */

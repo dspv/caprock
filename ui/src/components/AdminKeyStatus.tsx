@@ -1,5 +1,5 @@
 /**
- * The admin key's state (ADR-076), in Settings → Plan, only while one is
+ * The admin key's state (ADR-076), in Settings → Agents → Plan, only while one is
  * stored: which private modules it opens, and *remove* on the machine.
  *
  * There is no key field any more. Caprock has no paid plan for one person

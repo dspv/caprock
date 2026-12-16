@@ -23,12 +23,12 @@
  * shows, with the way to the page (components/PipelineCard.tsx).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { api, errText, type SessionSummary } from '@/lib/api'
 import { readDeck, writeDeck } from '@/lib/deckCache'
 import { fmtAgo } from '@/lib/format'
 import { fmtRun } from '@/lib/ci'
 import { spanText } from '@/lib/prstats'
-import { href } from '@/lib/router'
 import { openExternal } from '@/lib/nudges'
 import { usageLine, type ActionsUsage } from '@/lib/runnercost'
 import { AGENT_COST_NOTE } from '@/lib/prboard'
@@ -184,7 +184,7 @@ function CICDBody({ onFresh, sessions }: { onFresh: (f: CICDFresh | undefined) =
   if (!data.github_connected) {
     return (
       <p data-cicd="off" className="px-3 py-3 text-[12.5px] text-fg-muted">
-        CI, releases and what each pull request cost are read from GitHub. <a data-share-skip href={href({ name: 'settings' })} className="text-accent hover:underline">Connect GitHub in Settings</a>
+        CI, releases and what each pull request cost are read from GitHub. <a data-share-skip {...settingsLink('settings-github')} className="text-accent hover:underline">Connect GitHub in Settings</a>
       </p>
     )
   }

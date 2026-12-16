@@ -1,5 +1,5 @@
 /**
- * Settings → Voice input (ADR-104) with the shell stubbed: each state of the
+ * Settings → Look & input → Voice input (ADR-104) with the shell stubbed: each state of the
  * voice model's block — not downloaded, downloading, installed, failed, an
  * old processor — and that it is drawn only where the shell offers a model.
  * Nothing is downloaded: `voice_model_*` answer from the test.
@@ -50,7 +50,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('Settings → Voice input', () => {
+describe('Settings → Look & input → Voice input', () => {
   it('before the model: the two models, Accurate picked, and a download that says what goes where', async () => {
     render(<><VoiceInputSetting /><Mic /></>)
     expect(await screen.findByTestId('mic-status')).toHaveTextContent('no-model')

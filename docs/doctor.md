@@ -69,7 +69,7 @@ Verdict lines say the same:
   runs out is room to write, and Caprock's own one-time compaction already
   wants about twice the database's size free. The row says how much is free,
   names Caprock's history as its largest item there with its size, and
-  **Storage settings** opens Settings → Storage, which shows what the
+  **Storage settings** opens Settings → Updates & privacy → Storage, which shows what the
   history holds. It does not tell you to delete the history; what to free is
   your call.
 

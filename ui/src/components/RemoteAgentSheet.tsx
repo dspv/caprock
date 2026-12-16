@@ -126,7 +126,7 @@ export function remoteStartError(e: unknown, name: string): string {
   const b = (e.body ?? {}) as { error?: string; status?: string; code?: string }
   const err = b.error ?? ''
   if (b.status === 'offline') return `${name} is offline. ${offlineWhy(err)}`
-  if (b.status === 'revoked') return `${name} removed this computer. Show a new link there and add it again in Settings → Computers.`
+  if (b.status === 'revoked') return `${name} removed this computer. Show a new link there and add it again in Settings → Devices → Computers.`
   if (b.status === 'refused') return `${name} answered with another key. Add it again with a new link from it.`
   if (e.status === 403 && /waiting to be allowed/i.test(err)) return `${name} has not allowed this computer yet: press Allow there, or run caprock machines allow on it.`
   if (e.status === 403) return `${name} does not let this computer start agents: ${err || 'not allowed'}.`

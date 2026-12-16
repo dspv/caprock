@@ -1,5 +1,5 @@
 /**
- * Settings → In-app browser (beta, ADR-075): off by default, so nobody gets
+ * Settings → Look & input → In-app browser (beta, ADR-075): off by default, so nobody gets
  * a webview until they turn it on; the search engine plain text in the
  * address box goes to; and whether a video pauses when an agent needs you.
  * The desktop app's only, and this viewer's (localStorage).

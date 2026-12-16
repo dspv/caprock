@@ -1,5 +1,5 @@
 /**
- * Settings → Omi (ADR-128): the user's Omi memories in 2nd Brain.
+ * Settings → Apps & alerts → Omi (ADR-128): the user's Omi memories in 2nd Brain.
  *
  * One button: **Connect Omi** opens Omi's own consent page in the browser
  * (OAuth with PKCE, redirected back to this daemon on loopback); once the

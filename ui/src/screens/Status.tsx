@@ -2,31 +2,35 @@
  * Settings (#/settings).
  *
  * The owner's verdict on the screen this replaced (translated): "honestly,
- * NOTHING here is understandable, and it should be easy and simple." It was
- * one panel of mixed checkboxes, a plan you could see but had to change
- * somewhere else, a phone switch that took a paragraph to explain, and a
- * diagnostic table nobody but us reads.
+ * NOTHING here is understandable, and it should be easy and simple." Then,
+ * 2026-12-16, of the one long page it became: "a huge list you have to dig
+ * through".
  *
- * Now: short sections with plain titles, in the order people come here for
- * them — the phone first, because that is what the owner opened it for. Every
- * option says in one line what happens when it is on. Anything only a few
- * people need (the memory experiment, storage composition, the daemon's own
- * figures) is one click down, not on screen.
+ * Now a home and six cards (lib/settingsRegistry.ts says which section is on
+ * which). The home (#/settings, components/SettingsHome.tsx) is the problems,
+ * if any, a large search over every setting, the six cards, five shortcuts
+ * and *All settings A–Z*. A card's page (#/settings/agents …) is its sections,
+ * in its order; #/settings/all is every section on one page, A to Z. Each
+ * section is the component it always was, with the id it always had: only
+ * where it is drawn changed. Every option still says in one line what happens
+ * when it is on; anything few people need is one click down.
  *
  * A paired device sees only what it may: appearance (stored in its own
- * browser), storage and the install details. Settings and pairing change on
- * the machine Caprock runs on (ADR-029), and the daemon refuses them anyway.
+ * browser), GitHub, storage and the install details, so only the cards
+ * holding those. Settings and pairing change on the machine Caprock runs on
+ * (ADR-029), and the daemon refuses them anyway.
  */
 import { TeamsSetting } from '@/components/TeamsSetting'
 import { TalksSetting } from '@/components/TalksSetting'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { ThemePicker } from '@/components/ThemePicker'
 import { FaceDefaultSetting } from '@/components/SessionFace'
 import { api, isPairedDevice, type Status } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { StarLink } from '@/components/StarStrip'
-import { SettingsNav, sectionScrollMargin, useSettingsFrame } from '@/components/SettingsNav'
-import { NothingMatches, SettingsFilterContext, SettingsSearchField, useFindKey, useSettingsSearch, useShownIds } from '@/components/SettingsSearch'
+import { SettingsNav, scrollBox, sectionScrollMargin, useSettingsFrame } from '@/components/SettingsNav'
+import { NothingMatches, SearchResults, SettingsFilterContext, SettingsSearchField, isOnPage, useFindKey, useSettingsSearch, useShownIds } from '@/components/SettingsSearch'
+import { SettingsHome } from '@/components/SettingsHome'
 import { fmtDuration, fmtUSD } from '@/lib/format'
 import { Empty } from '@/components/ui'
 import { PlanOptions, PlanSuggestion, usePlan } from '@/components/PlanPicker'
@@ -77,13 +81,15 @@ import { escapeLeavesPage, useCloseSettings } from '@/lib/settingsClose'
 import { CaprockItself } from '@/components/ResourceMeter'
 import { InviteSetting } from '@/components/InviteColleague'
 import { signIns } from '@/lib/subscriptions'
-import { parseHash } from '@/lib/router'
+import { useRoute, type Route, type SettingsPage } from '@/lib/router'
+import { allSorted, cardInfo, cardOf, sectionsOf, type SettingsContext, type SettingsEntry } from '@/lib/settingsRegistry'
 import { CopySkipped, copySkippedText, movedPct } from '@/components/MoveNotice'
 
 /**
  * The page's own way out (lib/settingsClose.ts): a × beside the heading, and
- * Escape from anywhere on the page but a field or an open dialog. In the app
- * both do what the Settings tab's × does.
+ * Escape from anywhere on the page but a field or an open dialog. On the home
+ * both close Settings (in the app, what the Settings tab's × does); on a card's
+ * page, or every section A–Z, both go back to the home.
  */
 function useSettingsEscape(close: () => void) {
   useEffect(() => {
@@ -103,169 +109,229 @@ function useExplain(): [boolean, (v: boolean) => void] {
   return [v, (next) => { setV(next); try { localStorage.setItem(EXPLAIN_KEY, next ? 'on' : 'off') } catch { /* private window */ } }]
 }
 
-function SettingsHeading({ onClose, explain, onExplain }: { onClose: () => void; explain?: boolean; onExplain?: (v: boolean) => void }) {
+/** The home's heading: Settings and the × that closes it. */
+function SettingsHeading({ onClose }: { onClose: () => void }) {
   return (
     <div data-settings-keep="" className="flex items-center gap-3 px-1 pt-1">
       <h1 className="min-w-0 flex-1 text-[28px] font-semibold tracking-[-0.01em] text-fg">Settings</h1>
-      {onExplain && (
-        <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[15px] text-fg">
-          <input type="checkbox" data-settings-switch="" className="h-4 w-4 accent-[var(--color-accent)]" checked={!!explain} onChange={(e) => onExplain(e.target.checked)} />
-          Show explanations
-        </label>
-      )}
       <CloseButton onClick={onClose} label="Close settings" title="Close settings (Esc)" />
     </div>
   )
 }
 
+/** A card's page heading: the way back to the home, the card's name, the explanations switch, and × (back too). */
+function PageHeading({ title, onBack, explain, onExplain }: { title: string; onBack: () => void; explain: boolean; onExplain: (v: boolean) => void }) {
+  return (
+    <div data-settings-keep="" className="grid gap-1 px-1 pt-1">
+      <a href="#/settings" data-settings-back="" className="inline-flex w-fit items-center gap-1.5 text-[14px] text-fg-muted hover:text-fg">
+        <span aria-hidden>←</span> Settings
+      </a>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="min-w-0 flex-1 text-[28px] font-semibold tracking-[-0.01em] text-fg">{title}</h1>
+        <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[15px] text-fg">
+          <input type="checkbox" data-settings-switch="" className="h-4 w-4 accent-[var(--color-accent)]" checked={explain} onChange={(e) => onExplain(e.target.checked)} />
+          Show explanations
+        </label>
+        <CloseButton onClick={onBack} label="Back to Settings" title="Back to Settings (Esc)" />
+      </div>
+    </div>
+  )
+}
+
 /**
- * #/settings/phone and #/settings/telegram: once the page has drawn, bring
- * that section into view, unfolded and lit for a moment (Pairing's
- * revealSection); #/settings/brain then scrolls on to its backup. Only scrolls: a link never shows a pairing code, which
- * turns network access on — that takes a click (openSettingsSection).
+ * Which Settings page a route draws: the home, a card, or every section.
+ * An older link to one part (#/settings/phone) draws that part's card.
  */
-function useSectionLink(ready: boolean) {
-  const [hash, setHash] = useState(() => location.hash)
-  useEffect(() => {
-    const on = () => setHash(location.hash)
-    window.addEventListener('hashchange', on)
-    return () => window.removeEventListener('hashchange', on)
-  }, [])
-  const route = parseHash(hash)
+export function settingsView(r: Route): 'home' | SettingsPage {
+  if (r.name !== 'settings') return 'home'
+  if (r.card) return r.card
+  if (r.section) return cardOf(settingsSectionId(r.section)) ?? 'all'
+  return 'home'
+}
+
+/**
+ * #/settings/phone, #/settings/telegram …: once the page has drawn, bring
+ * that section into view, unfolded and lit for a moment (revealSection);
+ * #/settings/brain then scrolls on to its backup. Only scrolls: a link never
+ * shows a pairing code, which turns network access on — that takes a click
+ * (openSettingsSection).
+ */
+function useSectionLink(ready: boolean, route: Route) {
   const section = route.name === 'settings' ? route.section : undefined
   useEffect(() => {
     if (ready && section) revealWhenDrawn(settingsSectionId(section), settingsSectionInner(section))
   }, [ready, section])
 }
 
+/** A card's page starts at its top, not where the page before it was scrolled to. */
+function useTopOnChange(view: string, page: RefObject<HTMLElement | null>) {
+  const was = useRef(view)
+  useLayoutEffect(() => {
+    if (was.current === view) return
+    was.current = view
+    const el = page.current
+    const box = el ? scrollBox(el) : null
+    if (box) box.scrollTop = 0
+    else if (document.scrollingElement) document.scrollingElement.scrollTop = 0
+  }, [view, page])
+}
+
 export function StatusScreen() {
-  const close = useCloseSettings()
+  const route = useRoute()
+  const view = settingsView(route)
+  const closeSettings = useCloseSettings()
+  const toHome = useCallback(() => { location.hash = '#/settings' }, [])
+  const close = view === 'home' ? closeSettings : toHome
   useSettingsEscape(close)
   const st = useApi(() => api.status(), [], { live: false, intervalMs: 5000 })
   const page = useRef<HTMLDivElement>(null)
   const [explain, setExplain] = useExplain()
-  const search = useSettingsSearch(page)
+  const s = st.data
+  const ctx = useMemo<SettingsContext>(() => ({ owner: !isPairedDevice(), app: isAppMode(), tauri: isTauri(), teams: !!s?.teams }), [s?.teams])
+  const search = useSettingsSearch(page, ctx, s ? view : 'loading')
   const shown = useShownIds(search)
   // The sticky header's height: the menu sits below it, and a section
   // scrolled to lands below it (`--settings-top`, SettingsParts' Section).
   const frame = useSettingsFrame()
-  // ⌘F: the search field that is drawn — the menu's from `xl`, else the one
-  // above the sections.
+  // ⌘F: the search field that is drawn — the home's, the menu's from `xl`,
+  // else the one above the sections.
   useFindKey(() => {
     const f = [...document.querySelectorAll<HTMLInputElement>('input[data-settings-search]')].find((i) => i.getClientRects().length > 0)
     f?.focus()
     f?.select()
   })
-  const s = st.data
-  useSectionLink(!!s)
-  const head = <SettingsHeading onClose={close} explain={explain} onExplain={setExplain} />
-  if (st.error && !s) return <div className="mx-auto grid w-full max-w-3xl gap-3">{head}<Empty title="Cannot reach the daemon">{st.error.message}</Empty></div>
-  if (!s) return <div className="mx-auto grid w-full max-w-3xl gap-3">{head}<div className="px-1 text-fg-muted">loading…</div></div>
-  const owner = !isPairedDevice()
+  useSectionLink(!!s, route)
+  useTopOnChange(view, page)
+
+  if (st.error && !s) return <div className="mx-auto grid w-full max-w-3xl gap-3"><SettingsHeading onClose={closeSettings} /><Empty title="Cannot reach the daemon">{st.error.message}</Empty></div>
+  if (!s) return <div className="mx-auto grid w-full max-w-3xl gap-3"><SettingsHeading onClose={closeSettings} /><div className="px-1 text-fg-muted">loading…</div></div>
+
+  if (view === 'home') {
+    return (
+      <SettingsHome s={s} ctx={ctx} search={search} heading={<SettingsHeading onClose={closeSettings} />}>
+        {/* Problems first: each one means something is not being captured or
+          * cannot be started, and none of them is a preference. */}
+        <Problems s={s} />
+      </SettingsHome>
+    )
+  }
+
+  const entries = view === 'all' ? allSorted(ctx) : sectionsOf(view, ctx)
+  const title = view === 'all' ? 'All settings' : cardInfo(view).title
+  const q = search.query.trim()
+  const elsewhere = q ? search.matches.filter((m) => !isOnPage(page.current, m)) : []
+  const hereCount = q ? search.matches.length - elsewhere.length : 0
   return (
     <SettingsFilterContext.Provider value={shown}>
-    <div data-settings-page="" style={{ '--settings-top': `${sectionScrollMargin(frame)}px` } as CSSProperties} className="flex w-full justify-center gap-6">
+    <div data-settings-page="" data-settings-view={view} style={{ '--settings-top': `${sectionScrollMargin(frame)}px` } as CSSProperties} className="flex w-full justify-center gap-6">
     <SettingsNav root={page} search={search} frame={frame} />
     <div ref={page} data-settings-explain={explain ? 'on' : 'off'} data-settings-filtering={shown ? '' : undefined} className="grid w-full max-w-3xl gap-4">
-      {head}
+      <PageHeading title={title} onBack={toHome} explain={explain} onExplain={setExplain} />
       {/* Where the menu is not drawn, its search sits above the sections. */}
       <SettingsSearchField search={search} className="xl:hidden" />
-      {search.query.trim() && search.matches.length === 0 && <NothingMatches query={search.query} className="px-1" />}
-      {/* Problems first: each one means something is not being captured or
-        * cannot be started, and none of them is a preference. */}
-      <Problems s={s} />
-      {/* The phone first, then Telegram beside it, everywhere: in the app
-        * it was eighth of eleven and the owner could not find it from the
-        * sidebar's "phone, Telegram" (2026-10-13). #/settings/phone and
-        * #/settings/telegram land on them. */}
-      {owner && <Pairing />}
-      {owner && <PhoneAlerts />}
-      {owner && <TelegramChatSection />}
-      {/* The other computers this one reaches (ADR-067): the sidebar's
-        * + lands here with Connect a computer open, #/settings/computers too. */}
-      {owner && <Computers />}
-      {/* Servers the user brings and ready servers (ADR-114), apart from
-        * the computers since 2026-12-16; #/settings/servers lands here. */}
-      {owner && <Servers />}
-      {/* Caprock Teams (ADR-120): only on a computer that joined a Teams
-        * server; a solo install never sees this section. */}
-      {owner && s.teams && <TeamsSetting />}
-      {/* Talks (ADR-110): the people you talk with through your agents. */}
-      {owner && <TalksSetting />}
-      {/* After the phone and Telegram, in the desktop app what you change
-        * while working: how a new agent starts, how the window and terminal
-        * look, which editor opens. */}
-      {isAppMode() && (
-        <>
-          {owner && <SpawnModeSetting />}
-          {owner && <KeepAwakeSetting />}
-          <AgentCloseSetting />
-          {owner && <SavedPromptsSetting />}
-          {owner && <TemplatesSetting />}
-          <AppearanceSection />
-          <TerminalSettings />
-          {isTauri() && <BrowserSetting />}
-          {/* Windows and Linux only: the shell offers no voice model on a Mac (ADR-104). */}
-          {owner && isTauri() && <VoiceInputSetting />}
-          {owner && <StatuslineSetting />}
-          {owner && <EditorSetting />}
-          {owner && <DefaultFolderSetting />}
-          {owner && <WorktreeCleanupSetting />}
-          {owner && <SubscriptionsSetting />}
-          {owner && <LimitSetting />}
-          {owner && <ApiErrorSetting />}
-          {owner && <NeighboursSetting />}
-          {owner && <OtherAppsSetting />}
-          {owner && <CustomAgentsSection />}
-          {owner && isTauri() && <DesktopNotifications />}
-          {owner && isTauri() && <GlobalHotkey />}
-          <GitHubSettings />
-          {owner && <PlanSection />}
-          {owner && <WindowStopSection />}
-        </>
+      {q && hereCount === 0 && elsewhere.length === 0 && <NothingMatches query={q} className="px-1" />}
+      {elsewhere.length > 0 && (
+        <div data-settings-keep="" data-settings-elsewhere="" className="grid gap-2">
+          <p className="px-1 text-[13px] font-medium text-fg-muted">Elsewhere in Settings</p>
+          <SearchResults search={search} matches={elsewhere} label="Elsewhere in Settings" />
+        </div>
       )}
-      {!isAppMode() && (
-        <>
-          {owner && isTauri() && <DesktopNotifications />}
-          {owner && <PlanSection />}
-          {owner && <WindowStopSection />}
-          <AppearanceSection />
-          {owner && isTauri() && <VoiceInputSetting />}
-          {owner && <SpawnModeSetting />}
-          {owner && <KeepAwakeSetting />}
-          {owner && <SavedPromptsSetting />}
-          {owner && <TemplatesSetting />}
-          {owner && <StatuslineSetting />}
-          {owner && <EditorSetting />}
-          {owner && <DefaultFolderSetting />}
-          {owner && <WorktreeCleanupSetting />}
-          {owner && <SubscriptionsSetting />}
-          {owner && <LimitSetting />}
-          {owner && <ApiErrorSetting />}
-          {owner && <NeighboursSetting />}
-          {owner && <OtherAppsSetting />}
-          {owner && <CustomAgentsSection />}
-          <GitHubSettings />
-          {owner && isTauri() && <GlobalHotkey />}
-        </>
-      )}
-      {/* Mail is an app of its own (ADR-057, 2026-12-10): its one way in from Caprock. */}
-      {owner && <CaprockMailSetting />}
-      {owner && <UpdatesSetting />}
-      {owner && <PrivacySection />}
-      {owner && <MemorySection />}
-      {owner && <BrainSection />}
-      {/* Omi (ADR-128): the user's Omi memories into 2nd Brain, off until connected. */}
-      {owner && <OmiSetting />}
-      {/* 2nd Brain's readers: the user's own agents, over MCP (ADR-078). */}
-      {owner && <McpSetting executable={s.executable} />}
-      <StoragePanel owner={owner} />
-      <AboutSection s={s} />
+      <SectionList entries={entries} s={s} grouped={view !== 'all'} />
     </div>
     </div>
     </SettingsFilterContext.Provider>
   )
 }
+
+/** A page's sections, under their group's heading where the card has groups (Agents). */
+function SectionList({ entries, s, grouped }: { entries: SettingsEntry[]; s: Status; grouped: boolean }) {
+  if (!grouped || !entries.some((e) => e.group)) return <>{entries.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)}</>
+  const groups: { name: string; list: SettingsEntry[] }[] = []
+  for (const e of entries) {
+    const last = groups[groups.length - 1]
+    if (last && last.name === (e.group ?? '')) last.list.push(e)
+    else groups.push({ name: e.group ?? '', list: [e] })
+  }
+  return (
+    <>
+      {groups.map((g) => (
+        <div key={g.name} data-settings-group={g.name} className="grid gap-4">
+          {g.name && <p className="px-1 pt-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-fg-faint">{g.name}</p>}
+          {g.list.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)}
+        </div>
+      ))}
+    </>
+  )
+}
+
+/**
+ * The component that draws each section, by its id (lib/settingsRegistry.ts).
+ * Which ones a page draws is the registry's gates (owner, app, Tauri, Teams),
+ * the same tests this page made inline before the cards.
+ */
+function sectionFor(id: string, s: Status): ReactNode {
+  switch (id) {
+    // Agents
+    case 'settings-new-sessions': return <SpawnModeSetting />
+    case 'settings-closing-a-tab': return <AgentCloseSetting />
+    case 'settings-custom-agents': return <CustomAgentsSection />
+    case 'settings-statusline': return <StatuslineSetting />
+    case 'subscriptions': return <SubscriptionsSetting />
+    case 'settings-plan': return <PlanSection />
+    case 'limit-reached': return <LimitSetting />
+    case 'api-error': return <ApiErrorSetting />
+    case 'settings-pause-at-the-plan-limit': return <WindowStopSection />
+    case 'settings-projects': return <DefaultFolderSetting />
+    case 'settings-worktrees': return <WorktreeCleanupSetting />
+    case 'project-templates': return <TemplatesSetting />
+    case 'saved-prompts': return <SavedPromptsSetting />
+    case 'settings-other-apps': return <OtherAppsSetting />
+    case 'neighbours': return <NeighboursSetting />
+    // Devices. The phone and the other computers this one reaches (ADR-067):
+    // the sidebar's + lands on Computers with Connect a computer open.
+    case 'settings-phone': return <Pairing />
+    case 'settings-computers': return <Computers />
+    // Servers the user brings and ready servers (ADR-114).
+    case 'settings-servers': return <Servers />
+    case 'settings-keep-awake': return <KeepAwakeSetting />
+    case 'settings-desktop-notifications': return <DesktopNotifications />
+    // Apps & alerts
+    case 'telegram': return <PhoneAlerts />
+    case 'settings-chat-from-telegram': return <TelegramChatSection />
+    case 'settings-github': return <GitHubSettings />
+    // Omi (ADR-128): the user's Omi memories into 2nd Brain, off until connected.
+    case 'settings-omi': return <OmiSetting />
+    // Mail is an app of its own (ADR-057, 2026-12-10): its one way in from Caprock.
+    case 'settings-caprock-mail': return <CaprockMailSetting />
+    // Talks (ADR-110): the people you talk with through your agents.
+    case 'talks': return <TalksSetting />
+    // Caprock Teams (ADR-120): only on a computer that joined a Teams server.
+    case 'settings-teams': return <TeamsSetting />
+    // 2nd Brain
+    case 'settings-memory-between-sessions': return <MemorySection />
+    // Second Brain built automatically (ADR-063), and its backup (ADR-119).
+    case 'settings-2nd-brain': return <BrainAutoSetting />
+    // A copy of 2nd Brain in the user's vault (ADR-117): off per folder.
+    case 'settings-2nd-brain-in-obsidian': return <BrainObsidianCopy />
+    // 2nd Brain's readers: the user's own agents, over MCP (ADR-078).
+    case 'settings-use-caprock-from-your-agents-mcp': return <McpSetting executable={s.executable} />
+    // Look & input
+    case 'settings-appearance': return <AppearanceSection />
+    case 'settings-terminal': return <TerminalSettings />
+    case 'settings-global-shortcut': return <GlobalHotkey />
+    // Windows and Linux only: the shell offers no voice model on a Mac (ADR-104).
+    case 'settings-voice-input': return <VoiceInputSetting />
+    case 'settings-editor': return <EditorSetting />
+    case 'settings-in-app-browser-beta': return <BrowserSetting />
+    // Updates & privacy
+    case 'settings-updates': return <UpdatesSetting />
+    case 'settings-privacy': return <PrivacySection />
+    case 'settings-storage': return <StoragePanel owner={!isPairedDevice()} />
+    case 'settings-about-this-install': return <AboutSection s={s} />
+    default: return null
+  }
+}
+
 
 function PlanSection() {
   const [plan, savePlan] = usePlan()
@@ -326,18 +392,6 @@ function WindowStopSection() {
  *  builds on (owner decision, 2026-11-27: parity with Orca). */
 function TelegramChatSection() {
   return <TelegramChat />
-}
-
-/** Second Brain built automatically (ADR-063): free for everyone, off
- *  until the user says yes (owner decision, 2026-10-14). */
-function BrainSection() {
-  return (
-    <>
-      <BrainAutoSetting />
-      {/* A copy of 2nd Brain in the user's vault (ADR-117): off per folder. */}
-      <BrainObsidianCopy />
-    </>
-  )
 }
 
 /** Custom agents (ADR-046): free (owner decision, 2026-11-27: parity with

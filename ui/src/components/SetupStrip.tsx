@@ -20,7 +20,7 @@
  * banner about the phone", with the iOS app paired. The strip is about taking
  * Caprock away from the desk, and the phone is that: **once any phone has
  * been paired with this computer, the strip never appears again**, whatever
- * Telegram's state — Telegram stays in Settings → Telegram. Before, a paired
+ * Telegram's state — Telegram stays in Settings → Apps & alerts → Telegram. Before, a paired
  * phone ticked one item and an unset Telegram kept the strip up, its *Later*
  * running out every three days. A phone counts however it pairs (the Wi-Fi,
  * Tailscale, the relay the iOS app uses), online or not; a linked computer
@@ -41,7 +41,7 @@ import { api, isPairedDevice, isPhoneDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { isFreshInstall, markAnswered, notePrompt, promptAt, usePromptDue, usePromptsHydrated, usePromptStore } from '@/lib/prompts'
 import { setupInUse, useNudgeSlot } from '@/lib/nudges'
-import { openPhoneSettings, openSettingsAt } from './Pairing'
+import { openPhoneSettings, openSettings } from './Pairing'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
 
 interface Item {
@@ -131,7 +131,7 @@ function useSetup(now: number) {
       done: !!tg.data?.bot_set && !!tg.data?.chat_set,
       skipped: tgSkipped,
       action: 'Connect Telegram',
-      open: () => openSettingsAt('telegram'),
+      open: () => openSettings('telegram'),
       skip: () => markAnswered('setup-telegram-skip', now),
     },
   ]

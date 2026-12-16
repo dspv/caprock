@@ -2,7 +2,7 @@
  * Ending idle sessions (owner, 2026-10-21; .ai/03-contracts.md § Ending idle
  * sessions), the two halves a person reaches against the sandboxed stand:
  * the app tells the daemon which sessions have a tab (PUT /v1/tabs, kept in
- * the data directory's open-tabs.json), and Settings → New sessions → End
+ * the data directory's open-tabs.json), and Settings → Agents → New sessions → End
  * idle chats after stores the window. The end itself waits 12 hours, so it
  * is driven with an injected clock in internal/daemon/endidle_test.go.
  */
@@ -20,8 +20,8 @@ test('a tab the app opens is reported to the daemon, so that session is never en
   await expect.poll(() => tabsFile(stand.dir), { message: 'open-tabs.json lists the tab' }).toContain(s.id)
 })
 
-test('Settings → New sessions offers End idle chats after, 12 h until chosen, and keeps the choice', async ({ page, stand }) => {
-  await page.goto(`${stand.pageURL}/?app=1#/settings`)
+test('Settings → Agents → New sessions offers End idle chats after, 12 h until chosen, and keeps the choice', async ({ page, stand }) => {
+  await page.goto(`${stand.pageURL}/?app=1#/settings/agents`)
   const group = page.getByRole('radiogroup', { name: 'End idle chats after' })
   await expect(group.getByRole('radio')).toHaveText(['2 h', '12 h', '24 h', 'Never'])
   await expect(group.getByRole('radio', { name: '12 h' })).toHaveAttribute('aria-checked', 'true')

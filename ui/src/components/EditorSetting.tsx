@@ -1,5 +1,5 @@
 /**
- * Settings → Editor (F18): which editor "Open in editor" uses, among those
+ * Settings → Look & input → Editor (F18): which editor "Open in editor" uses, among those
  * the daemon found. Stored by the daemon (`editor` in /v1/settings), so the
  * app and the browser agree. Shown only on this machine and only when there
  * is more than nothing to choose from.

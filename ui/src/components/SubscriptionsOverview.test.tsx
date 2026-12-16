@@ -97,7 +97,7 @@ describe('the subscriptions overview', () => {
     const row = document.querySelector('[data-sub-row="claude:c3"]') as HTMLElement
     expect(row.textContent).toContain('not signed in')
     fireEvent.click(within(row).getByRole('button', { name: 'Sign in' }))
-    expect(location.hash).toBe('#/settings')
+    expect(location.hash).toBe('#/settings/agents')
   })
 
   it('shows each one\'s place in the on-a-limit order while that is automatic', () => {

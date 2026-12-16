@@ -45,7 +45,7 @@ next turn.
 
 Every message your side sends — your agent's or yours — goes through the
 guard first: keys, tokens and passwords are taken out, and your
-**never-share** terms (Settings → Talks) are checked, in any case, anywhere
+**never-share** terms (Settings → Apps & alerts → Talks) are checked, in any case, anywhere
 in the text.
 
 - A message from your agent that names something on your list **waits for
@@ -98,7 +98,7 @@ Shared documents and other artifacts in a Talk are not built yet.
 ## Limits
 
 A Talk stops and asks you when your agent has sent 12 messages or spent
-$5 — both are Caprock's defaults, yours to change in Settings → Talks
+$5 — both are Caprock's defaults, yours to change in Settings → Apps & alerts → Talks
 (*Messages per side*, *Dollars per side*). **Continue** gives it as much
 again; **End the Talk** ends it on both sides. The cost line under the
 header shows your side's spend and, unless they switched it off, theirs.
@@ -112,7 +112,7 @@ new version of the outcome card does the same: who proposed it and its
 number, never what it says.
 Your phone reads every Talk and, with control allowed, answers it — Send,
 Edit, Drop, Continue, End, type in, or accept and edit the outcome card. Inviting, accepting, Remove and
-Settings → Talks stay on your computer.
+Settings → Apps & alerts → Talks stay on your computer.
 
 ## Remove someone
 
@@ -120,7 +120,7 @@ Talks → **Remove** next to their name → *Remove Ana on both sides*. Their
 Caprock is told and forgets you too; your open Talks with them end. Each of
 you keeps your own copy of the conversations.
 
-## Settings → Talks
+## Settings → Apps & alerts → Talks
 
 - **Your name in Talks** — what the people you talk with see.
 - **Never share** — one term per line: a client, a project, a person. The

@@ -20,7 +20,7 @@ import (
 // the request has to come over the end-to-end link (the gate held its token
 // to the key its channel proved), from a device of kind machine with the
 // controller role, not waiting for Allow. Not this machine's own clients —
-// they have Settings → Phone (POST /v1/pair/code) — and not a phone, whatever
+// they have Settings → Devices → Use on your phone (POST /v1/pair/code) — and not a phone, whatever
 // its role: a phone must not be able to invite a second phone.
 //
 // The code is a phone's code, always: a viewer, or a controller when the
@@ -28,7 +28,7 @@ import (
 // never a role above a phone's (pairing.ValidRole).
 
 // phoneCodeRefusal is what anything but an allowed computer is told.
-const phoneCodeRefusal = "a phone code for this computer is asked from the owner's other computer, through its link; on this computer use Settings → Phone"
+const phoneCodeRefusal = "a phone code for this computer is asked from the owner's other computer, through its link; on this computer use Settings → Devices → Use on your phone"
 
 // fromAllowedComputer is the device that made r when it is a computer the
 // owner allowed here with the controller role, else nil.

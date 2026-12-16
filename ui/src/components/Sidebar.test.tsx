@@ -525,14 +525,14 @@ describe('the sidebar', () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     try {
       localStorage.setItem(FOLDS_KEY, JSON.stringify(['footer']))
-      const onSettingsSection = vi.fn(), onPipeline = vi.fn()
-      const { props } = renderSidebar({ onSettings: vi.fn(), onSettingsSection, onPipeline })
+      const onSettingsSection = vi.fn(), onPipeline = vi.fn(), onSettings = vi.fn()
+      const { props } = renderSidebar({ onSettings, onSettingsSection, onPipeline })
       const footer = document.querySelector('[data-sidebar-footer]')!
       const chip = (k: string) => [...footer.querySelectorAll<HTMLElement>('[data-key-slot] > kbd')].find((c) => c.textContent === k)!
       fireEvent.click(chip('⌘D'))
       expect(props.onDashboard).toHaveBeenCalledTimes(1)
       fireEvent.click(chip('⌘,'))
-      expect(onSettingsSection).toHaveBeenCalledWith('phone')
+      expect(onSettings).toHaveBeenCalledTimes(1)
       fireEvent.click(chip('⌘P'))
       expect(onPipeline).toHaveBeenCalledTimes(1)
       fireEvent.click(chip('⌥⌘P'))
@@ -664,7 +664,7 @@ describe('the sidebar', () => {
       expect(dropped()).toEqual(['⌘,', '⌘P', '⌥⌘P'])
       for (const k of footer.querySelectorAll('[data-key-chip]')) expect(k).toHaveClass('app-kbd-key')
       // Each dropped key is still in its icon's tooltip.
-      expect(screen.getByRole('button', { name: /^Settings: phone, Telegram \(⌘,\)$/ })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /^Settings \(⌘,\)$/})).toBeTruthy()
       // So narrow that no key is left: no empty line of slots.
       undo = layout(110)
       try { act(() => ro.fire()) } finally { undo() }
@@ -733,11 +733,11 @@ describe('the sidebar', () => {
     expect(onSettingsSection).toHaveBeenLastCalledWith('phone')
     fireEvent.click(screen.getByRole('button', { name: 'Telegram' }))
     expect(onSettingsSection).toHaveBeenLastCalledWith('telegram')
-    // The row itself, while it names them, goes to the phone too.
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    expect(onSettingsSection).toHaveBeenCalledTimes(3)
-    expect(onSettingsSection).toHaveBeenLastCalledWith('phone')
+    // The row itself opens Settings' home, its six cards (2026-12-16).
     expect(onSettings).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(onSettings).toHaveBeenCalledTimes(1)
+    expect(onSettingsSection).toHaveBeenCalledTimes(2)
   })
 })
 

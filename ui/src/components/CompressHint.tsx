@@ -2,7 +2,7 @@
  * The sidebar footer's hint to turn Compress tool output on (lib/compressHint;
  * .ai/04-ui.md § App sidebar footer). Unfolded, one quiet line with a × *Not
  * now*; folded, the database glyph with a dot, the line in its tooltip. A
- * click opens the switch in Settings → Storage and turns nothing on.
+ * click opens the switch in Settings → Updates & privacy → Storage and turns nothing on.
  */
 import { compressHintText, compressHintTitle, openCompressSwitch, snoozeCompressHint, type CompressOffer } from '@/lib/compressHint'
 import { CloseIcon, DatabaseIcon } from './AppIcons'

@@ -8,7 +8,7 @@
  * - A **command** is one line, typed and run in a new shell tab in the
  *   folder in front — the session's worktree, else the project's root.
  *
- * Changed only on the machine (Settings → Saved prompts and commands); the
+ * Changed only on the machine (Settings → Agents → Saved prompts and commands); the
  * daemon refuses a paired device's write whatever this page draws.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'

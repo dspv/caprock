@@ -140,7 +140,7 @@ export function VersionPanel({ shown, title, status, onStatus }: {
             : null}
           <p className="text-fg-muted" data-checked>
             {st?.enabled === false
-              ? 'Release checks are off in Settings → Updates.'
+              ? 'Release checks are off in Settings → Updates & privacy → Updates.'
               : st?.checked_at ? `Checked ${fmtAgo(st.checked_at, now)}` : 'Not checked yet'}
             {/* Checking again is the button used most; what is new is a link
               * here (owner, 2026-10-19: "Check again should be the main

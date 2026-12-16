@@ -45,7 +45,7 @@ export function MachineScreen({ id, session, tab, joined }: { id: string; sessio
   if (!m) {
     return (
       <Empty title="No such computer">
-        This computer is not linked here, or was forgotten. <a href={href({ name: 'settings', section: 'computers' })} className="text-accent hover:underline">Settings → Computers</a>
+        This computer is not linked here, or was forgotten. <a href={href({ name: 'settings', section: 'computers' })} className="text-accent hover:underline">Settings → Devices → Computers</a>
       </Empty>
     )
   }
@@ -106,7 +106,7 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
     <div className="mx-auto grid w-full max-w-4xl gap-5" data-machine={m.id}>
       <div className="flex justify-end gap-3">
         <a href={href({ name: 'machines' })} className="text-[12.5px] text-fg-muted hover:text-fg">All computers</a>
-        <a href={href({ name: 'settings', section: 'computers' })} className="text-[12.5px] text-fg-muted hover:text-fg">Settings → Computers</a>
+        <a href={href({ name: 'settings', section: 'computers' })} className="text-[12.5px] text-fg-muted hover:text-fg">Settings → Devices → Computers</a>
       </div>
       <header
         className="grid grid-cols-1 items-center gap-5 rounded-[10px] border border-border px-6 py-6 sm:grid-cols-[auto_minmax(0,1fr)]"
@@ -229,7 +229,7 @@ export function MachinesScreen() {
   if (machines.length === 0) {
     return (
       <Empty title="No other computer linked">
-        Link one in <a href={href({ name: 'settings', section: 'computers' })} className="text-accent hover:underline">Settings → Computers</a>.
+        Link one in <a href={href({ name: 'settings', section: 'computers' })} className="text-accent hover:underline">Settings → Devices → Computers</a>.
       </Empty>
     )
   }

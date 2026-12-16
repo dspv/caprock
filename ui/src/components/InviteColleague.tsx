@@ -25,7 +25,7 @@ function useCopied() {
   return [state, copy] as const
 }
 
-/** The row in Settings → About this install. */
+/** The row in Settings → Updates & privacy → About this install. */
 export function InviteSetting() {
   const [copied, copy] = useCopied()
   const native = canShareText()

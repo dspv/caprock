@@ -6,7 +6,7 @@
  * - A line *N of M done* and a thin bar. Caprock runs every step it can there
  *   by itself, one at a time, as soon as the page shows it: Git, Node.js,
  *   the GitHub and GitLab CLIs, an agent's install, Claude in Chrome's
- *   setting, and — while Settings → Computers → *Bring my Git and
+ *   setting, and — while Settings → Devices → Computers → *Bring my Git and
  *   GitHub/GitLab sign-ins* is on — this computer's Git name and email and
  *   its GitHub and GitLab sign-ins, then an SSH key there for git. A step
  *   that failed says so with **Run again**; nothing is tried twice by itself.

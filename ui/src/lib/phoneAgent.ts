@@ -8,7 +8,7 @@
  * choices there be fewer and simpler, but this must be done." So the sheet
  * asks four things — the computer (only with more than one), the project,
  * the agent, an optional first message — and everything else is the
- * computer's own default: the permission mode Settings → New sessions →
+ * computer's own default: the permission mode Settings → Agents → New sessions →
  * Start in names (the daemon applies it to a start that names none), the
  * agent's default model, no worktree, the default sign-in. The rest sits
  * behind one *More*.
@@ -65,7 +65,7 @@ export interface NewAgentAccess {
 }
 
 /** The line a view-only phone reads under New agent. */
-export const VIEW_ONLY_WHY = 'View only. To start agents from this phone, open Caprock on your computer: Settings → Use on your phone → Allow control.'
+export const VIEW_ONLY_WHY = 'View only. To start agents from this phone, open Caprock on your computer: Settings → Devices → Use on your phone → Allow control.'
 
 /**
  * New agent is always drawn, so a phone that may only watch learns why it

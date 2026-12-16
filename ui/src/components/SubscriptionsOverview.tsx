@@ -5,7 +5,7 @@
  * name, plan, *default* badge and how old its figures are; the 5-hour and
  * weekly windows as bars of what is LEFT, with the reset; seven days of
  * spend at API price and sessions; how many sessions Caprock started run on
- * it; and, while Settings → When a limit is reached is automatic, its place
+ * it; and, while Settings → Agents → When a limit is reached is automatic, its place
  * in that order.
  *
  * It is information for the user's own choice (ADR-048): the user picks the
@@ -23,7 +23,7 @@ import { isPairedDevice, type RateLimits, type Settings, type Subscription, type
 import { leftPct, reopened, signIns } from '@/lib/subscriptions'
 import { countdown, resetClock } from '@/lib/limitclock'
 import { AgentCharacter } from '@/components/Characters'
-import { openSettingsAt } from '@/components/Pairing'
+import { openSettings } from '@/components/Pairing'
 import { forecastLine } from '@/components/PlanLimits'
 import { fmtUSD } from '@/lib/format'
 
@@ -177,7 +177,7 @@ function Row({ s, settings, now, own }: { s: Subscription; settings: Settings | 
                 {s.running > 0 ? <span className="text-ok">● {s.running} running</span> : <span className="text-fg-faint">none running</span>}
               </span>
               {place !== undefined && (
-                <span className="text-[11px] text-fg-faint" data-limit-place title="Settings → When a limit is reached: the order Caprock continues a session in">
+                <span className="text-[11px] text-fg-faint" data-limit-place title="Settings → Agents → When a limit is reached: the order Caprock continues a session in">
                   {place > 0 ? <>on a limit: <span className="text-fg-muted">{ordinal(place)}</span></> : 'not in the on-a-limit order'}
                 </span>
               )}
@@ -188,8 +188,8 @@ function Row({ s, settings, now, own }: { s: Subscription; settings: Settings | 
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[12px] text-fg-muted md:col-span-4">
           <span>Not signed in: no figures until it is and a session runs on it.</span>
           {owner
-            ? <button type="button" data-share-skip onClick={() => openSettingsAt('subscriptions')} className="text-accent underline-offset-2 hover:underline">Sign in</button>
-            : <span className="text-fg-faint">Sign in on your computer: Settings → Subscriptions.</span>}
+            ? <button type="button" data-share-skip onClick={() => openSettings('subscriptions')} className="text-accent underline-offset-2 hover:underline">Sign in</button>
+            : <span className="text-fg-faint">Sign in on your computer: Settings → Agents → Subscriptions.</span>}
         </span>
       )}
     </li>

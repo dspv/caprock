@@ -832,7 +832,7 @@ interface PaneCtx {
   onChatHintDismiss?: () => void
   onEndedResume?: (shellId: string, ended: EndedAgent) => Promise<void> | void
   onEndedDismiss?: (shellId: string) => void
-  /** The composer is switched on (Settings → Terminal). */
+  /** The composer is switched on (Settings → Look & input → Terminal). */
   composer?: boolean
   /** A phone preview in the split: its browser view (lib/devservers, components/BrowserView.tsx). */
   renderPage?: (tab: Tab, leaf: PaneLeaf, visible: boolean) => ReactNode

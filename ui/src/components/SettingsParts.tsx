@@ -9,6 +9,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { SectionIcon } from './SettingsIcons'
 import { useFilteredOut } from './SettingsSearch'
+import { REVEAL_EVENT } from '@/lib/settingsOpen'
 
 /** A section's anchor: its own id, else one made from its title. */
 export function sectionId(title: string): string {
@@ -17,8 +18,8 @@ export function sectionId(title: string): string {
 
 const FOLDS_KEY = 'caprock-settings-folds'
 
-/** The window event that unfolds a section by id: a link landing on it (Pairing's revealSection). */
-export const REVEAL_EVENT = 'caprock:settings-reveal'
+/** The window event that unfolds a section by id: a link landing on it (lib/settingsOpen's revealSection). */
+export { REVEAL_EVENT }
 
 function readFolds(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? '[]') as string[]) } catch { return new Set() }

@@ -320,7 +320,7 @@ export function explain(cause: Cause, problem: Problem, name: string, relay: str
           }
         : {
             title: 'This phone was removed',
-            body: `${name} no longer lets this phone in: it was removed on the computer, in Settings → Use on your phone.`,
+            body: `${name} no longer lets this phone in: it was removed on the computer, in Settings → Devices → Use on your phone.`,
           }
     default:
       return { title: `Reconnecting to ${name}`, body: 'The connection dropped. This page reconnects by itself.' }
@@ -460,7 +460,7 @@ function NotPairedHere({ name, onPair }: { name: string; onPair: () => void }) {
       <h1 className="text-[22px] font-semibold leading-tight text-fg">This browser isn’t paired</h1>
       <p className="mt-2 text-[16px] leading-snug text-fg-muted">
         It knows {name}, but holds no pairing for it: its storage was cleared, or pairing did not finish. On your computer:{' '}
-        <b className="font-semibold text-fg">Caprock → Settings → Use on your phone → Connect a phone</b>, and scan it with this phone.
+        <b className="font-semibold text-fg">Caprock → Settings → Devices → Use on your phone → Connect a phone</b>, and scan it with this phone.
       </p>
       <button type="button" onClick={onPair} className="mt-6 min-h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-bg">
         Pair this browser
@@ -496,7 +496,7 @@ export function NotPairedWith({ link, other, onPair, onDismiss }: { link: Unpair
         you paired, or in the Caprock app.
       </p>
       <p className="mt-3 text-[16px] leading-snug text-fg-muted">
-        Not paired yet? On {name}: <b className="font-semibold text-fg">Caprock → Settings → Use on your phone → Connect a phone</b>, scan it with this
+        Not paired yet? On {name}: <b className="font-semibold text-fg">Caprock → Settings → Devices → Use on your phone → Connect a phone</b>, scan it with this
         phone, then open the link again.
       </p>
       <button type="button" onClick={copy} className="mt-6 min-h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-bg">
@@ -709,7 +709,7 @@ function AddMachine({ first, onCancel }: { first?: boolean; onCancel?: () => voi
           <div role="note" data-testid="not-paired-here" className="mt-6 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-[15px] leading-snug text-fg">
             <b className="font-semibold">This browser isn’t paired.</b> Paired this phone before? Its storage was cleared, or this is another
             browser{standalone() ? ' — a Home Screen app keeps storage of its own' : ''}. On your computer:{' '}
-            <b className="font-semibold">Caprock → Settings → Use on your phone → Connect a phone</b>.
+            <b className="font-semibold">Caprock → Settings → Devices → Use on your phone → Connect a phone</b>.
           </div>
           <h1 className="mt-8 text-[32px] font-semibold leading-tight text-fg">Your computer, on your phone</h1>
           <p className="mt-2 text-[17px] text-fg-muted">Every session of the Caprock app on your computer, from anywhere. No app store needed.</p>
@@ -731,7 +731,7 @@ function AddMachine({ first, onCancel }: { first?: boolean; onCancel?: () => voi
 
       <ol className={`${first ? 'mt-8' : ''} flex flex-col gap-5`}>
         <Step n={1}>
-          Open the Caprock app on your computer: <b className="font-semibold text-fg">Settings → Use on your phone</b>
+          Open the Caprock app on your computer: <b className="font-semibold text-fg">Settings → Devices → Use on your phone</b>
           {first && <SettingsSketch />}
         </Step>
         <Step n={2}>
@@ -824,7 +824,7 @@ function AddMachine({ first, onCancel }: { first?: boolean; onCancel?: () => voi
               place; it never installs a second one.
             </Question>
             <Question q="Lost your phone?">
-              Open the Caprock app on your computer: Settings → Use on your phone, and remove it from the list. It can no longer get in.
+              Open the Caprock app on your computer: Settings → Devices → Use on your phone, and remove it from the list. It can no longer get in.
             </Question>
             <Question q="Can I run my own relay?">
               Yes. <span className="font-mono text-[14px]">caprock remote relay</span> is the same relay in one binary;

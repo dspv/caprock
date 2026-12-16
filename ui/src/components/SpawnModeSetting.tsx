@@ -1,5 +1,5 @@
 /**
- * Settings → New sessions: the permission mode a new session starts in.
+ * Settings → Agents → New sessions: the permission mode a new session starts in.
  * Stored by the daemon (`spawn_permission_mode` in /v1/settings), so the app,
  * the browser and the phone agree. The new-session dialogs open on it, and a
  * start with no mode named — the project terminal's "new", a quick chat —

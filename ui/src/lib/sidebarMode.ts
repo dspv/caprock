@@ -3,7 +3,7 @@
  * since 2026-11-05 for everyone): **Tree** ("Projects"), the projects, each
  * folded to a line and unfolding to its sessions — or **Flat** ("Tabs"), the
  * sessions running with no tab as one list, not by project. Chosen in
- * Settings → Appearance; kept per viewer, in this browser's storage. The
+ * Settings → Look & input → Appearance; kept per viewer, in this browser's storage. The
  * key is the one the toggle has used since 2026-10-13: 'on' is Tree, 'off'
  * Flat.
  *

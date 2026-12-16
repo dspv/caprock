@@ -1,4 +1,4 @@
-/** Settings → Updates: the release check, Check now, and Ask me / Update automatically in the app. */
+/** Settings → Updates & privacy → Updates: the release check, Check now, and Ask me / Update automatically in the app. */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Settings, UpdateStatus } from '@/lib/api'
@@ -26,7 +26,7 @@ vi.mock('@/lib/api', async (orig) => {
 
 import { UpdatesSetting } from './UpdatesSetting'
 
-describe('Settings → Updates', () => {
+describe('Settings → Updates & privacy → Updates', () => {
   let invoke: ReturnType<typeof vi.fn>
   beforeEach(() => {
     resetAppUpdate()

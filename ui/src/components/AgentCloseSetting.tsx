@@ -1,5 +1,5 @@
 /**
- * Settings → Closing a tab: what closing the tab of an agent Caprock started
+ * Settings → Agents → Closing a tab: what closing the tab of an agent Caprock started
  * does (lib/agentClose.ts). *Ask while it works* is the default: an idle
  * agent ends with its tab, one working or waiting is asked about once.
  * Under it, *Always ask before closing an agent's tab* (off) asks about an

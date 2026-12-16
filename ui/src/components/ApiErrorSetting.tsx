@@ -1,5 +1,5 @@
 /**
- * Settings → After an API error (ADR-105): whether Caprock types "continue"
+ * Settings → Agents → After an API error (ADR-105): whether Caprock types "continue"
  * into a Claude Code session it started whose turn ended on a transient API
  * error (overloaded, a 5xx, a network failure) once Claude Code's own
  * retries were spent. On by default. Placed under When a limit is reached,

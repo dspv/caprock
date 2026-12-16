@@ -35,7 +35,7 @@ test('every open tab has a row in Open, with its phase, in Tree and in Flat; pro
     els.filter((e) => !e.hasAttribute('data-dashboard-tab')).map((e) => e.getAttribute('aria-label') ?? e.textContent ?? ''))
   const titles = app.stand.sessions.map((s) => s.name)
   for (const t of titles) expect(names.some((n) => n.startsWith(t)), `a tab for ${t} in ${JSON.stringify(names)}`).toBe(true)
-  // Settings → Appearance → Sidebar, as the page keeps it (lib/sidebarMode).
+  // Settings → Look & input → Appearance → Sidebar, as the page keeps it (lib/sidebarMode).
   for (const mode of ['off', 'on', 'off']) {
     await page.evaluate((m) => localStorage.setItem('caprock.app.sidebar-grouped', m), mode)
     await page.reload()

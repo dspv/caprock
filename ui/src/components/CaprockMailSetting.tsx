@@ -1,5 +1,5 @@
 /**
- * Settings → Caprock Mail: the one way from Caprock to Mail since Mail became
+ * Settings → Apps & alerts → Caprock Mail: the one way from Caprock to Mail since Mail became
  * an app of its own (owner, 2026-12-10; ADR-057). No tab, key, sidebar row or
  * offer any more — this button opens Mail outside Caprock's window
  * (lib/mailwindow.ts): the installed Caprock Mail app, else the app's Mail

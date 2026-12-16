@@ -17,11 +17,11 @@
  * already carries, and on a phone the figures its columns leave out.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { api, type RepoActivity, type ReposActivity } from '@/lib/api'
 import { readDeck, writeDeck } from '@/lib/deckCache'
 import { fmtAgo, fmtTokens } from '@/lib/format'
 import { fmtRun } from '@/lib/ci'
-import { href } from '@/lib/router'
 import { openExternal } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import { Panel } from './ui'
@@ -297,7 +297,7 @@ function GitHubCells({ r, connected, now }: { r: RepoActivity; connected: boolea
   if (!connected) {
     return (
       <div data-repo-github="off" className={`col-span-3 text-right text-[11.5px] text-fg-faint ${GH}`}>
-        GitHub not connected<span data-share-skip> · <a href={href({ name: 'settings' })} className="text-accent hover:underline">Settings</a></span>
+        GitHub not connected<span data-share-skip> · <a {...settingsLink('settings-github')} className="text-accent hover:underline">Settings</a></span>
       </div>
     )
   }

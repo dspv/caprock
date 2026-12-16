@@ -4,7 +4,7 @@
  * The audit behind it: no agent called `caprock mcp` in a week, because the
  * only route was a command to copy from Settings. So the Second Brain screen
  * leads with a row — *Let your agents ask Second Brain* — and a button per
- * installed agent; Settings → Use Caprock from your agents shows the same.
+ * installed agent; Settings → 2nd Brain → Use Caprock from your agents shows the same.
  *
  * A click runs the agent's own CLI on this machine (`claude mcp add -s user
  * caprock -- <this caprock> mcp`, `codex mcp add …`) through the daemon, and
@@ -31,7 +31,7 @@ export function useMcpAgents() {
 export function connectLine(names: string[], withSubscriptions = false): string {
   const who = names.length ? names.join(' and ') : 'your agent'
   const subs = withSubscriptions
-    ? ' For Claude Code it does the same in each subscription from Settings → Subscriptions — that one entry, nothing else from your config.'
+    ? ' For Claude Code it does the same in each subscription from Settings → Agents → Subscriptions — that one entry, nothing else from your config.'
     : ''
   return `Connect adds Caprock to ${who}’s MCP servers for your user; Disconnect removes it.${subs} It changes a config file on this machine; Caprock sends nothing anywhere.`
 }
@@ -145,7 +145,7 @@ export function McpConnectRow() {
   )
 }
 
-/** The same status and buttons for Settings → Use Caprock from your agents. */
+/** The same status and buttons for Settings → 2nd Brain → Use Caprock from your agents. */
 export function McpConnectList() {
   const { data, setAgent } = useMcpAgents()
   if (!data || isPairedDevice()) return null

@@ -3,7 +3,7 @@
  * one shows it on the whole page, leaving puts back what is kept, and a click
  * keeps it (owner, 2026-10-11: "not just poking — you open it, move across,
  * it changes, and you pick what you like", translated). Used by the theme
- * buttons' popover and by Settings → Appearance, larger there.
+ * buttons' popover and by Settings → Look & input → Appearance, larger there.
  *
  * The arrows walk the swatches as they are laid out — left, right, and up
  * and down across the two groups — and each one the focus lands on is shown

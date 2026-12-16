@@ -165,7 +165,7 @@ test('with Always ask before closing an agent’s tab on, an idle agent’s tab 
   const name = 'e2e close always ask'
   const id = await startAgent(app, name)
   try {
-    // Settings → Closing a tab → Always ask before closing an agent's tab.
+    // Settings → Agents → Closing a tab → Always ask before closing an agent's tab.
     await page.addInitScript(() => { try { localStorage.setItem('caprock.app.agent-close-always-ask', 'on') } catch { /* no storage */ } })
     await app.open()
     await app.row(name).first().click()

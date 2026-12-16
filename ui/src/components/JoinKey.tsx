@@ -223,7 +223,7 @@ export function AddWithKey({ ticks }: { ticks?: PlanTicks } = {}) {
           <span>On the new computer, run this in a terminal:</span>
           <Copyable command={cmd} className="block min-w-0 break-all" />
           <span className="text-[12.5px] text-fg-muted">
-            Or, in the Caprock app there, paste the key in Settings → Computers → <b>Connect a computer</b> → Advanced → <b>Join with a key</b>:
+            Or, in the Caprock app there, paste the key in Settings → Devices → Computers → <b>Connect a computer</b> → Advanced → <b>Join with a key</b>:
           </span>
           <code data-join-key-value className="mono block min-w-0 select-all break-all rounded-sm border border-border bg-bg px-2 py-1.5 text-[11.5px] text-fg">{key}</code>
         </li>

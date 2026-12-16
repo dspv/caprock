@@ -73,7 +73,7 @@ export function RepoPicker({ onPick, picked, compact = false }: { onPick: (url: 
   if (!connected) {
     return (
       <p className="text-[12px] leading-relaxed text-fg-faint">
-        {isPairedDevice() ? 'To pick from your repositories, connect GitHub in the Caprock app on your computer: Settings → GitHub.' : 'Connect GitHub in Settings → GitHub to pick from your repositories.'}
+        {isPairedDevice() ? 'To pick from your repositories, connect GitHub in the Caprock app on your computer: Settings → Apps & alerts → GitHub.' : 'Connect GitHub in Settings → Apps & alerts → GitHub to pick from your repositories.'}
       </p>
     )
   }

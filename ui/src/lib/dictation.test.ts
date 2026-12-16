@@ -202,7 +202,7 @@ describe('whisper on Windows and Linux (ADR-104)', () => {
   })
 
   it('names the model, this OS’s settings and never macOS', () => {
-    expect(voiceMessage('no-model', 'English', 'whisper')).toContain('Settings → Voice input')
+    expect(voiceMessage('no-model', 'English', 'whisper')).toContain('Settings → Look & input → Voice input')
     expect(voiceMessage('denied-mic', 'English', 'whisper', 'windows')).toBe(
       'Caprock may not use the microphone. Allow it in Settings → Privacy & security → Microphone, then try again.',
     )

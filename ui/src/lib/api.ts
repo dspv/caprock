@@ -189,7 +189,7 @@ export interface PendingMoveResult {
   pending?: PendingMove
 }
 
-/** Settings → When a limit is reached (`limit_action`). */
+/** Settings → Agents → When a limit is reached (`limit_action`). */
 export type LimitAction = 'ask' | 'auto' | 'wait'
 
 /** Settings' idle window for an untabbed session Caprock started (`end_idle_after`). */
@@ -980,7 +980,7 @@ export interface CIRun {
   baseline?: CIBaseline
   /** The sum of its finished jobs' cost. */
   cost?: CICost
-  /** Caprock re-ran this run's jobs GitHub never gave a machine, by itself (Settings → GitHub). */
+  /** Caprock re-ran this run's jobs GitHub never gave a machine, by itself (Settings → Apps & alerts → GitHub). */
   auto_rerun?: AutoRerun
 }
 /** A commit's GitHub Actions. runner_ms sums the finished jobs; by_os splits it, no billing multiplier. */
@@ -1491,7 +1491,7 @@ export interface TelegramVia {
   dropped?: number
 }
 
-/** A computer this one reaches, as Settings → Telegram lists them. */
+/** A computer this one reaches, as Settings → Apps & alerts → Telegram lists them. */
 export interface TelegramCandidate {
   id: string
   name: string
@@ -1518,7 +1518,7 @@ export interface KeepAwakeStatus {
   error?: string
 }
 
-/** Settings → Status line (config.json statusline_mode). */
+/** Settings → Agents → Status line (config.json statusline_mode). */
 export type StatuslineMode = 'full' | 'short' | 'hidden' | 'off'
 
 export interface Settings {
@@ -1635,14 +1635,14 @@ export interface Settings {
   limit_fallbacks?: ContinueTarget[]
   /** Take an automatically moved session back once its own window resets. */
   limit_return_after_reset?: boolean
-  /** Settings → After an API error (ADR-105): type "continue" into a session
+  /** Settings → Agents → After an API error (ADR-105): type "continue" into a session
    *  Caprock started whose turn ended on a transient API error. On unless
    *  turned off. */
   resume_after_api_error?: boolean
-  /** Settings → Sessions in one repository (ADR-123): sessions in one
+  /** Settings → Agents → Sessions in one repository (ADR-123): sessions in one
    *  checkout see and message each other. On unless turned off. */
   neighbours?: boolean
-  /** Settings → Sessions from other apps: the tools whose folders are not
+  /** Settings → Agents → Sessions from other apps: the tools whose folders are not
    *  read for that card (GET /v1/other-apps). Absent on an older daemon. */
   other_apps_off?: string[]
   update_checks: boolean
@@ -2314,7 +2314,7 @@ export interface BrainHandoffView {
   decisions_budget?: number
   /** Whether a session opening there now would be served a handoff at all. */
   served?: {
-    /** Settings → Memory between sessions. */
+    /** Settings → 2nd Brain → Memory between sessions. */
     on: boolean
     /** When the passage it would be handed was written, unix ms; absent when none is recent enough. */
     left_off_at?: number
@@ -2647,7 +2647,7 @@ export interface BrainReaderOption {
 
 /** New sessions handed Second Brain memories with their handoff, last 24 hours and in all. */
 export interface BrainHandoff {
-  /** Settings → Memory between sessions is on: new sessions are handed anything at all. */
+  /** Settings → 2nd Brain → Memory between sessions is on: new sessions are handed anything at all. */
   on: boolean
   sessions_24h: number
   memories_24h: number
@@ -3876,7 +3876,7 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`)
     return res.blob()
   },
-  /** Settings → Subscriptions (ADR-048). */
+  /** Settings → Agents → Subscriptions (ADR-048). */
   subscriptions: () => get<SubscriptionsResponse>('/v1/subscriptions'),
   /** The rates behind the plan figures beside a cost (lib/planShare.ts); read as unknown and checked there. */
   planShare: () => get<unknown>('/v1/plan-share'),

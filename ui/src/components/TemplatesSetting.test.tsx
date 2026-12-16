@@ -1,4 +1,4 @@
-/** Settings → Project templates: the list, a change sent as only what changed, a delete. */
+/** Settings → Agents → Project templates: the list, a change sent as only what changed, a delete. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Template } from '@/lib/templates'
@@ -30,7 +30,7 @@ beforeEach(() => {
   m.remove.mockReset().mockResolvedValue(undefined)
 })
 
-describe('Settings → Project templates', () => {
+describe('Settings → Agents → Project templates', () => {
   it('lists each with where it is, where the brief goes and its agent; the key spelled for this OS', async () => {
     render(<TemplatesSetting />)
     const list = await screen.findByRole('list', { name: 'Project templates' })

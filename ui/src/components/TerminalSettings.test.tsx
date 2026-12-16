@@ -5,7 +5,7 @@ import { DEFAULT_PREFS, getTerminalPrefs, setTerminalPrefs } from '@/lib/termpre
 
 afterEach(() => setTerminalPrefs(DEFAULT_PREFS))
 
-describe('Settings → Terminal (F21)', () => {
+describe('Settings → Look & input → Terminal (F21)', () => {
   it('previews and saves each choice at once, and resets', () => {
     render(<TerminalSettings />)
     const preview = screen.getByTestId('terminal-preview')

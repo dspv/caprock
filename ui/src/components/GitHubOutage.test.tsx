@@ -29,7 +29,7 @@ describe('isReachFailure', () => {
     expect(isReachFailure('GitHub had a problem (503); try again in a minute.')).toBe(true)
     expect(isReachFailure('GitHub answered 502')).toBe(true)
     expect(isReachFailure('dial tcp: i/o timeout')).toBe(true)
-    expect(isReachFailure('GitHub refused the token (401). Connect again in Settings → GitHub.')).toBe(false)
+    expect(isReachFailure('GitHub refused the token (401). Connect again in Settings → Apps & alerts → GitHub.')).toBe(false)
     expect(isReachFailure('GitHub refused (403: API rate limit exceeded).')).toBe(false)
     expect(isReachFailure(undefined)).toBe(false)
   })

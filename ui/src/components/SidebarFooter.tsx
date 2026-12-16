@@ -47,7 +47,7 @@
  * On a large database with Compress tool output off, a quiet line comes
  * first: *Database 2.5GB · compressing frees about 1.0GB*, both figures the
  * user's own (lib/compressHint, ADR-093). A click opens the switch in
- * Settings → Storage; × hides it for 30 days. Folded, it is the database
+ * Settings → Updates & privacy → Storage; × hides it for 30 days. Folded, it is the database
  * glyph with a dot, on a line of its own above the icons, the sentence in its
  * tooltip: a seventh column did not fit a 240px sidebar.
  */
@@ -187,7 +187,7 @@ export function SidebarFooter(props: SidebarFooterProps) {
         * Settings row, never rows of their own (owner, 2026-11-30). */}
       {(props.onSettings || (props.onModule && mods.length > 0)) && (
         <div className="flex min-w-0 items-center gap-1" data-settings-line>
-          {props.onSettings && <div className="min-w-0 flex-1"><SettingsRow onPhone={toPhone} onSettingsSection={props.onSettingsSection} /></div>}
+          {props.onSettings && <div className="min-w-0 flex-1"><SettingsRow onOpen={props.onSettings} onPhone={toPhone} onSettingsSection={props.onSettingsSection} /></div>}
           {props.onModule && mods.map((m, i) => (
             <ModuleButton key={m.id} m={m} index={i} active={activeId === m.id} onOpen={props.onModule!} className={MODULE_SQUARE} />
           ))}
@@ -221,18 +221,19 @@ function KeyRow({ icon, label, keyLabel, ...rest }: { icon: ReactNode; label: st
  * Settings as a row with its name, not a bare icon (owner, 2026-10-11,
  * translated: "I don't see Settings from here"). The words "phone" and
  * "Telegram" are links of their own, each landing on its section; the row
- * lands on the phone (owner, 2026-10-13). Buttons beside the row's button,
+ * lands on Settings' home and its six cards (2026-12-16; it landed on the phone
+ * from 2026-10-13, when Settings was one long page). Buttons beside the row's button,
  * never inside it: a button in a button is invalid and one swallows the
  * other's click. They give way first; then the key is left out.
  */
-function SettingsRow({ onPhone, onSettingsSection }: { onPhone: () => void; onSettingsSection?: (section: SettingsSection) => void }) {
+function SettingsRow({ onOpen, onPhone, onSettingsSection }: { onOpen: () => void; onPhone: () => void; onSettingsSection?: (section: SettingsSection) => void }) {
   const [ref, fits] = useChipFit<HTMLDivElement>()
   return (
     <div ref={ref} className="app-row relative flex h-[32px] min-w-0 items-center gap-1 rounded-[8px] border border-[var(--app-hairline-strong)] pr-2 text-[13px] text-fg">
       <button
         type="button"
         data-nav-row
-        onClick={onPhone}
+        onClick={onOpen}
         title={`Settings (${keys('⌘,')})`}
         className="flex h-full min-w-fit flex-1 items-center gap-2 rounded-[8px] pl-2 text-left"
       >
@@ -241,9 +242,9 @@ function SettingsRow({ onPhone, onSettingsSection }: { onPhone: () => void; onSe
       </button>
       {onSettingsSection && (
         <span data-key-give className="flex min-w-0 shrink items-center truncate text-[11px] text-fg-faint">
-          <button type="button" onClick={onPhone} className="rounded-sm hover:text-accent hover:underline" title="Settings → Use on your phone">phone</button>
+          <button type="button" onClick={onPhone} className="rounded-sm hover:text-accent hover:underline" title="Settings → Devices → Use on your phone">phone</button>
           <span aria-hidden>,&nbsp;</span>
-          <button type="button" onClick={() => onSettingsSection('telegram')} className="rounded-sm hover:text-accent hover:underline" title="Settings → Telegram">Telegram</button>
+          <button type="button" onClick={() => onSettingsSection('telegram')} className="rounded-sm hover:text-accent hover:underline" title="Settings → Apps & alerts → Telegram">Telegram</button>
         </span>
       )}
       <kbd data-key-chip data-dropped={fits ? undefined : ''} className={chipClass(fits)}>{keys('⌘,')}</kbd>
@@ -259,7 +260,6 @@ function SettingsRow({ onPhone, onSettingsSection }: { onPhone: () => void; onSe
  * left out, the widest first, and a row with none left draws no key line.
  */
 function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer; mods: ModuleInfo[]; activeId?: string }) {
-  const toPhone = () => (props.onSettingsSection ? props.onSettingsSection('phone') : props.onSettings?.())
   const hasBar = !!props.onPipeline
   const chips = foldedKeys()
   const slots: { key?: string; node: ReactNode }[] = [
@@ -267,7 +267,7 @@ function FoldedFooter(props: SidebarFooterProps & { offer?: CompressOffer; mods:
     { key: keys(DASHBOARD_KEY), node: <IconButton label={`Dashboard (${keys(DASHBOARD_KEY)})`} onClick={props.onDashboard}><DashboardIcon size={GLYPH} /></IconButton> },
     ...(props.onSettings ? [{
       key: keys('⌘,'),
-      node: <IconButton label={`Settings: phone, Telegram (${keys('⌘,')})`} onClick={toPhone}><SettingsIcon size={GLYPH} /></IconButton>,
+      node: <IconButton label={`Settings (${keys('⌘,')})`} onClick={props.onSettings}><SettingsIcon size={GLYPH} /></IconButton>,
     }] : []),
     ...(hasBar ? [{ key: keys(PIPELINE_KEY), node: <PipelineButton active={props.pipelineActive} onClick={props.onPipeline!} className={ICON} /> }] : []),
     // ⌥⌘P opens its picker. Opening rightwards: from here a leftward picker left the window.

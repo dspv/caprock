@@ -6,7 +6,7 @@
  *   recognition on this Mac; a language this Mac cannot recognise by itself
  *   is refused.
  * - **Windows and Linux** (ADR-104, dictate_whisper.rs): whisper.cpp in the
- *   app, from a voice model the user downloads in Settings → Voice input.
+ *   app, from a voice model the user downloads in Settings → Look & input → Voice input.
  *   Before that the status says `no-model` (or `downloading`), and the mic
  *   is still shown: a press says where to get the model.
  *

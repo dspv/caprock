@@ -455,7 +455,7 @@ export function cadence(repo: Pick<WorkRepo, 'tags'>, flow: Pick<BoardFlow, 'rel
 export function repoState(repo: Pick<WorkRepo, 'remote'>, st: SessionCIStats | undefined): string | undefined {
   if (!repo.remote || st?.reason === 'not_github') return 'Not on GitHub: no pull requests, CI or releases to show. Its agents are listed.'
   if (st?.reason === 'no_repo') return 'Not a git repository: its agents are listed.'
-  if (st && st.connected === false) return 'GitHub is not connected: pull requests, CI and releases show once it is (Settings → GitHub).'
+  if (st && st.connected === false) return 'GitHub is not connected: pull requests, CI and releases show once it is (Settings → Apps & alerts → GitHub).'
   return undefined
 }
 

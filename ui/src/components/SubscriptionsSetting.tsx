@@ -1,5 +1,5 @@
 /**
- * Settings → Subscriptions (ADR-048): more than one sign-in to Claude Code or
+ * Settings → Agents → Subscriptions (ADR-048): more than one sign-in to Claude Code or
  * Codex, and the one a new session runs on picked in New agent and Quick chat.
  *
  * The owner, 2026-10-10 (translated): "make subscription management so

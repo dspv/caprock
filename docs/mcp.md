@@ -188,7 +188,7 @@ mcp_servers:
 one argument is `mcp`.
 
 If `caprock` is not on your `PATH` — the desktop app installs none — use the
-full path to the binary instead. Settings → *Use Caprock from your agents
+full path to the binary instead. Settings → 2nd Brain → *Use Caprock from your agents
 (MCP)* shows it, with every command ready to copy: turn on *Use the full path to
 caprock*. On Windows the path ends in `caprock.exe`; quote it if it holds a
 space.
@@ -249,7 +249,7 @@ or until both sessions end, and never become 2nd Brain memories. Rename a
 session in its tab or the sidebar and it is told its new name at its next
 step, its neighbours are told the old name's new one, and every list and
 message names it by the new name from then on (Claude Code's own peer list
-keeps the names Claude Code gave). Settings → *Sessions in one repository*
+keeps the names Claude Code gave). Settings → Agents → *Sessions in one repository*
 turns it off.
 
 **Sessions in other repositories can be reached too.** A project that spans
@@ -326,7 +326,7 @@ those two arrives at once, with no card, and its first line says *approved
 in shop*, under *Details*, covers every session of that repository. A rule names sessions by
 repository and name, not by id, so it outlives the sessions; a session
 renamed since no longer matches, and its hand-over shows a card again.
-Settings → *Sessions in one repository* lists your rules with how often each
+Settings → Agents → *Sessions in one repository* lists your rules with how often each
 was used, and *Remove* ends one. Only your own press on a card makes a rule;
 no agent tool can.
 
@@ -343,7 +343,7 @@ such an agent could not reach. Such an agent could already do the task
 itself, so approving on the computer gives it nothing new; that is the
 convenience you chose over phone-only approval. Your phone's approval stays
 signed and arrives only from the phone itself, over Wi-Fi or Tailscale or
-through access from anywhere. Settings → *Sessions in one repository* names
+through access from anywhere. Settings → Agents → *Sessions in one repository* names
 the phones that approve, and *Forget its key* there makes a phone enrol a
 new key at its next Approve (after it cleared its storage, for example).
 

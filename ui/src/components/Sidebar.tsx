@@ -20,7 +20,7 @@
  *   apart (owner, 2026-12-02; lib/subcolor.ts, components/SubColor.tsx).
  * - Projects, each folded to one line with a short summary ("● 1 needs
  *   you", "● 2 running", "3 idle"); unfolding one lists its sessions as
- *   before (ProjectRow). Settings → Appearance → Sidebar: Tabs lists the
+ *   before (ProjectRow). Settings → Look & input → Appearance → Sidebar: Tabs lists the
  *   sessions running with no tab as one list here instead.
  * - Recently closed, one folded line (RecentlyClosed).
  * - Second Brain and the modules, then the footer. The Today line that sat
@@ -681,7 +681,7 @@ export function Sidebar(props: SidebarProps) {
               <ul className="grid grid-cols-1 gap-px">{listed.map(row)}</ul>
             ) : (
               <>
-                {/* Settings → Appearance → Sidebar: Tabs. Open carries the
+                {/* Settings → Look & input → Appearance → Sidebar: Tabs. Open carries the
                   * tabs; below it, what runs with no tab as one list, not by
                   * project. Each part is a view of the one flat order
                   * (`visible`), so a row moved in any of them keeps it. */}

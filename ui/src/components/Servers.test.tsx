@@ -8,7 +8,7 @@ const SIZES: ServerSize[] = [{ id: '24', memory: '24 GB', price_usd: 39, year_us
 const box: Machine = { id: 'srv1', name: 'Hetzner box', relay: 'wss://relay.example', added_at: 1, status: 'online', kind: 'machine', role: 'controller', streams: 0, server: true }
 const mac: Machine = { ...box, id: 'mac', name: 'Mac mini', server: false }
 
-describe('Settings → Servers (ADR-108 amended 2026-12-16)', () => {
+describe('Settings → Devices → Servers (ADR-108 amended 2026-12-16)', () => {
   beforeEach(() => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 404 }))
   })

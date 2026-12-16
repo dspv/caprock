@@ -23,7 +23,7 @@
  *   install finished in the shell tab ticks its item by itself.
  *
  * `compact` is Home's version: only the steps left, one line each, and a
- * link to Settings → Computers.
+ * link to Settings → Devices → Computers.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, errText } from '@/lib/api'

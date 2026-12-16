@@ -11,7 +11,7 @@ import { useState } from 'react'
 import type { SessionSummary } from '@/lib/api'
 import { apiErrorNotice } from '@/lib/apiError'
 import { useNow } from '@/lib/useNow'
-import { openSettingsAt } from './Pairing'
+import { openSettings } from './Pairing'
 
 export function ApiErrorStrip({ session }: { session: SessionSummary }) {
   const now = useNow(60_000)
@@ -25,7 +25,7 @@ export function ApiErrorStrip({ session }: { session: SessionSummary }) {
         {notice.text}
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        <button type="button" onClick={() => openSettingsAt('api-error')} title="Settings → After an API error" className="text-fg-faint underline-offset-2 hover:text-fg hover:underline">
+        <button type="button" onClick={() => openSettings('api-error')} title="Settings → Agents → After an API error" className="text-fg-faint underline-offset-2 hover:text-fg hover:underline">
           Settings
         </button>
         <button type="button" onClick={() => setHidden(key)} title="Hide this line" className="h-[22px] rounded-[6px] px-1.5 text-fg-faint hover:text-fg">
