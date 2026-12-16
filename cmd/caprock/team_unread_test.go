@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -126,6 +127,60 @@ func TestTeamJoinReadAndEmpty(t *testing.T) {
 			out, err := runCLI(t, "team", "join", f.server(t).URL+"/#good", "--yes")
 			if err != nil || !strings.Contains(out, "Nothing new to send.") || strings.Contains(out, "has not read") {
 				t.Fatalf("join: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// preview runs `caprock team preview` with the two streams apart: scripts read
+// the JSON, people read the words.
+func preview(t *testing.T) (stdout, stderr string) {
+	t.Helper()
+	root := newRoot()
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"team", "preview"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), errOut.String()
+}
+
+// A joined computer whose sessions are not read says that in the preview,
+// never that there is nothing to send; a read one is as before.
+func TestTeamPreviewBeforeSessionsAreRead(t *testing.T) {
+	cases := map[string]struct {
+		setup func(t *testing.T, dir string)
+		read  bool
+	}{
+		"no database": {setup: func(*testing.T, string) {}},
+		"first read not finished": {setup: func(t *testing.T, dir string) {
+			makeDB(t, dir)
+			readingDaemon(t, dir, `{"ingest":{"backfill_done":false}}`)
+		}},
+		"daemon that does not answer for its status": {setup: func(t *testing.T, dir string) {
+			makeDB(t, dir)
+			readingDaemon(t, dir, `not json`)
+		}},
+		"read and empty": {read: true, setup: func(t *testing.T, dir string) { makeDB(t, dir) }},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := teamEnv(t)
+			f := &fakeTeams{}
+			if out, err := runCLI(t, "team", "join", f.server(t).URL+"/#good", "--yes"); err != nil {
+				t.Fatalf("join: %v\n%s", err, out)
+			}
+			tc.setup(t, dir)
+			stdout, stderr := preview(t)
+			if stdout != "[]\n" {
+				t.Errorf("stdout = %q", stdout)
+			}
+			said := strings.Contains(stderr, unread) && strings.Contains(stderr, "caprock up")
+			nothing := strings.Contains(stderr, "Nothing new to send.")
+			if said == tc.read || nothing != tc.read {
+				t.Errorf("stderr = %q", stderr)
 			}
 		})
 	}

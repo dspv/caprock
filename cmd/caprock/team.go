@@ -106,6 +106,8 @@ func sessionsUnread(dir string) bool {
 
 const unread = "Caprock has not read this computer's sessions yet, so it cannot show what would be sent."
 
+const unreadNext = "Open Caprock (or run `caprock up`), give it a few minutes to read them, then run the same line again."
+
 // summarize says in words what a batch holds.
 func summarize(w io.Writer, b team.Batch) {
 	if len(b.Buckets) == 0 {
@@ -233,7 +235,7 @@ func teamJoinCmd() *cobra.Command {
 					// computers goes on, and is told what was not shown.
 					if !yes {
 						return errors.New("teams: not joined, nothing was sent. " + unread + "\n" +
-							"Open Caprock (or run `caprock up`), give it a few minutes to read them, then run the same line again.\n" +
+							unreadNext + "\n" +
 							"To join without reporting, add --no-report")
 					}
 					fmt.Fprintln(out, unread)
@@ -330,7 +332,9 @@ func teamPreviewCmd() *cobra.Command {
 		Short: "Teams: print exactly what the next report sends",
 		Long: "Print the next report this computer would send its Caprock Teams server,\n" +
 			"as the JSON that goes over the wire (indented here for reading). With\n" +
-			"--last, the last report the server accepted.",
+			"--last, the last report the server accepted. Before Caprock has read\n" +
+			"this computer's sessions, the next report is not yet what will be\n" +
+			"sent, and it says so.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, err := config.DataDir()
 			if err != nil {
@@ -366,7 +370,13 @@ func teamPreviewCmd() *cobra.Command {
 			if err := enc.Encode(pages); err != nil {
 				return err
 			}
-			summarize(cmd.ErrOrStderr(), b)
+			// Before the sessions are read an empty report says nothing about
+			// what will be sent, so the words are join's.
+			if sessionsUnread(dir) {
+				fmt.Fprintln(cmd.ErrOrStderr(), unread+"\n"+unreadNext)
+			} else {
+				summarize(cmd.ErrOrStderr(), b)
+			}
 			return nil
 		},
 	}
