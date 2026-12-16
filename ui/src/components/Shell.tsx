@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { UpdateCheckBanner } from './UpdateCheckBanner'
 import { CloseButton, DialogBackdrop } from '@/components/Dialog'
 import type { ReactNode } from 'react'
 import { live as liveStore, useLiveLink } from '@/lib/live'
-import { href, type Route } from '@/lib/router'
+import type { Route } from '@/lib/router'
 import { THEME_MODE_NAME, useThemeMode } from '@/lib/theme'
 import { THEMES } from '@/lib/themes'
 import { ThemeMenu } from './ThemePicker'
-import { goHomeTop } from '@/lib/screenPlace'
 import { api, isPairedDevice, type UpdateStatus } from '@/lib/api'
 import {
   PLATFORMS,
@@ -24,7 +23,6 @@ import { useApi } from '@/lib/useApi'
 import { PlanChip, usePlan } from '@/components/PlanPicker'
 import { FeedbackButton } from '@/components/Feedback'
 import { SettingsIcon } from '@/components/AppIcons'
-import { BrainGlyph } from '@/components/BrainDrop'
 import { screenName } from '@/lib/feedback'
 import { ShareButton } from '@/components/Share'
 import { SiteFooter } from '@/components/SiteFooter'
@@ -44,66 +42,18 @@ import { StaleUiPill } from './StaleUiPill'
 import { GitHubStatusDot } from './GitHubOutage'
 import { isAppMode } from '@/lib/appmode'
 import { useNarrowScreen } from '@/lib/phone'
-import { documentTitle, isHome, pageTitle, useDocumentTitle } from '@/lib/pagetitle'
-import { BackHome } from './WhereAmI'
+import { documentTitle, pageTitle, useDocumentTitle } from '@/lib/pagetitle'
+import { PRIMARY, SECONDARY, headerLayout, needsTitle } from '@/lib/dashnav'
+import { DashboardNav } from './DashboardNav'
 import { extTitle } from '@/lib/externalLinks'
 import { useModules } from '@/lib/modules'
-
-// No *new* marks in this row (owner, 2026-12-10, translated: "the NEW tags everywhere have to go, that's certain"): four of them made a first look read as thirteen products. `phase` stays for a word a screen may need again.
-const NAV: { route: Route; label: string; phase?: string; icon?: ReactNode }[] = [
-  // "Home", not "Now" (owner, 2026-10-14, translated: "'Now' as the name of
-  // the main button is depressing — it's not clear that it's the main one,
-  // and you're always trying to get back to the main one").
-  { route: { name: 'now' }, label: 'Home' },
-  // Every piece of work on its way to a release (.ai/04-ui.md § Work): second,
-  // because it is what Home's Work strip opens and the page the owner asked
-  // to see as a project manager. ⇧⌘W opens it.
-  { route: { name: 'work' }, label: 'Work' },
-  // Jarvis (.ai/04-ui.md § Jarvis) left this row on 2026-12-10 (owner,
-  // translated: "Jarvis, just hide it for now"): ⇧⌘J and the palette still
-  // open it, and its route stays.
-  // Chats (ADR-071): conversations started to ask something, kept, counted
-  // and searchable apart from the work sessions.
-  { route: { name: 'chats' }, label: 'Chats' },
-  // Talks (ADR-110): your agent and a person's agent, talking for you two.
-  { route: { name: 'talks' }, label: 'Talks' },
-  { route: { name: 'cost' }, label: 'Cost' },
-  // 'History' read as a log of past sessions. The screen is the opposite: one
-  // set of lifetime totals — every session, every day, what it all cost —
-  // which is the most quotable number the product has and was hidden behind a
-  // word that promised a list. The panel inside it already said 'Lifetime'.
-  { route: { name: 'history' }, label: 'Lifetime' },
-  // A card of one week, to post. Beside Lifetime because it answers the same
-  // question for a shorter stretch, in a form made to leave the machine.
-  { route: { name: 'week' }, label: 'Week' },
-  // A repository's pull requests on their way to a release (owner,
-  // 2026-10-15, translated: "Pipeline is part of the Dashboard, just a
-  // separate page"). In the app it opens in place, in the Dashboard tab, as
-  // Cost and Week do (owner, 2026-12-10); only once pinned with *Pin as tab*
-  // does it lead to the Pipeline's own tab (AppShell).
-  { route: { name: 'pipeline' }, label: 'Pipeline' },
-  // "Memory" rather than "Answers": this screen and the handoff a new session
-  // gets are the same thing — everything the agents said on this machine —
-  // and nobody looking for the second would think to open the first.
-  { route: { name: 'notes' }, label: 'Memory' },
-  // Second Brain (ADR-063): what Memory holds, kept as a graph. Beside it,
-  // because it is built from the same words.
-  { route: { name: 'brain' }, label: '2nd Brain', icon: <BrainGlyph size={14} className="-mt-px" /> },
-  { route: { name: 'tasks' }, label: 'Tasks' },
-  // Caprock Mail left this row on 2026-12-10: it is an app of its own
-  // (ADR-057), opened from Settings.
-]
-// The graph is deliberately not in NAV. Without a running orchestrator it can
-// only draw session ids around a hub — topology, not work — which costs a
-// permanent nav slot to say nothing. The route stays live at #/graph and Tasks
-// links to it while an orchestration is actually running.
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const link = useLiveLink()
   const [plan, savePlan] = usePlan()
-  // The modules an admin key opens (ADR-076), after the fixed screens; none without one.
-  const nav = [...NAV, ...useModules().map((m) => ({ route: { name: 'module', id: m.id } as Route, label: m.name, phase: undefined, icon: undefined }))]
-  const active = (r: Route) => (r.name === 'module' ? route.name === 'module' && route.id === r.id : r.name === route.name) || (r.name === 'now' && route.name === 'session') || (r.name === 'chats' && (route.name === 'chat' || route.name === 'newChat')) || (r.name === 'talks' && route.name === 'talk')
+  // The modules an admin key opens (ADR-076), under More after the screens; none without one.
+  const modules = useModules()
+  const more = useMemo(() => [...SECONDARY, ...modules.map((m) => ({ route: { name: 'module', id: m.id } as Route, label: m.name }))], [modules])
   // Inside the desktop app the window already carries the link state, the
   // version and the theme (status strip, sidebar), and the website's footer
   // is the website's: a second set in the dashboard read as another app.
@@ -111,9 +61,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
   // A session on a phone is the whole screen, as a conversation in a
-  // messenger is: the header (two wrapped rows, a seventh of an iPhone),
-  // the offers and the site footer are not drawn there. Its own header has
-  // the way back to Now and the connection's state.
+  // messenger is: the header, the offers and the site footer are not drawn
+  // there. Its own header has the way back to Now and the connection's state.
   const narrow = useNarrowScreen()
   // A chat is the same: a conversation, the whole screen (screens/Chat.tsx).
   const immersive = !app && narrow && (route.name === 'session' || route.name === 'chat' || route.name === 'newChat' || route.name === 'talk')
@@ -121,60 +70,38 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   // no site footer (components/PhoneBar, PhoneHome). The Chats list is one
   // of its screens, a messenger's list, under the same bar.
   const phoneHome = !app && narrow && ((route.name === 'now' && !route.full) || route.name === 'chats' || route.name === 'talks')
-  const home = isHome(route)
+  // The page is named in words only where no item of the menu names it.
+  const titled = needsTitle(route, [...PRIMARY, ...more])
   const title = pageTitle(route)
   // The browser tab says it too ("Pipeline · caprock"); the app's window is not a tab.
   useDocumentTitle(documentTitle(route), !app)
+  const { header, left, right, row, avail, setNavMin } = useHeaderLayout()
   return (
     <div className="min-h-screen flex flex-col">
       {/* The answer to a check by hand; the app draws its own (AppShell). */}
       {!app && <UpdateCheckBanner />}
-      {/* Wraps on a phone. One fixed-height row was 882px wide at 390, so
-        * every screen on a paired phone scrolled sideways before it showed
-        * anything. On a desktop it is still one row. */}
       {phoneHome && <PhoneBar link={link} heardAt={liveStore.heardAt} />}
-      <header data-shell-header className={`${immersive || phoneHome ? 'hidden' : 'flex'} min-h-10 border-b border-border bg-panel flex-wrap items-center px-3 pb-1 pt-[max(0.25rem,env(safe-area-inset-top))] gap-x-4 gap-y-1 sticky top-0 z-10`}>
-        {/* Where you are (.ai/04-ui.md § Where am I): off Home, the way back
-          * first, where a back button is looked for; then the wordmark and
-          * the page's name beside it. */}
-        <span className="flex min-w-0 items-center gap-2">
-          {!home && <BackHome />}
-          <a href="#/" title="Home" className="flex items-center gap-2 text-fg no-underline hover:no-underline">
+      {/* One row where it all fits: the mark, the menu centred, the tools at
+        * the end (.ai/04-ui.md § The dashboard's menu). Where it does not, the
+        * menu takes a row of its own under them, centred, and folds into
+        * More rather than wrap: one row of menu at any width. */}
+      <header ref={header} data-shell-header data-layout={row ? 'row' : 'stacked'}
+        className={`${immersive || phoneHome ? 'hidden' : row ? 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-x-4' : 'flex flex-wrap gap-x-3 gap-y-1.5'} min-h-10 items-center border-b border-border bg-panel px-3 pb-1 pt-[max(0.25rem,env(safe-area-inset-top))] sticky top-0 z-10`}>
+        {/* The mark leads Home, as the menu's Home does; off Home the page's
+          * name takes the wordmark's place only where the menu has no item
+          * for it (a session, the graph, Start work). */}
+        <span ref={left} className="flex min-w-0 items-center gap-2">
+          <a href="#/" title="Home" className="flex shrink-0 items-center gap-2 text-fg no-underline hover:no-underline">
             <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden><path d="M6 22 L16 8 L26 22 Z" fill="none" stroke="var(--color-accent)" strokeWidth="3" strokeLinejoin="round" /><rect x="6" y="22" width="20" height="3" fill="var(--color-accent)" /></svg>
-            {/* Off Home the page's name takes the wordmark's place: the row
-              * is one line at 1280px, and the tab's title keeps the product's
-              * name ("Pipeline · caprock"). */}
-            <span className={`font-medium tracking-wide text-[13px] ${home ? '' : 'sr-only'}`}>caprock</span>
+            {/* At phone width the mark alone: the tools beside it keep one row. */}
+            <span className={`font-medium tracking-wide text-[13px] ${titled ? 'sr-only' : 'max-sm:sr-only'}`}>caprock</span>
           </a>
-          {!home && <span data-page-title className="min-w-0 truncate text-[13px] font-semibold text-fg">{title}</span>}
+          {titled && <span data-page-title className="min-w-0 truncate text-[13px] font-semibold text-fg">{title}</span>}
         </span>
-        {/* A filled pill for the current screen — the same control the agent
-          * filter on Now uses, and it works for the same reason: a solid
-          * accent block is read before any text is. The previous state was
-          * `bg-panel-2` against the header's own `bg-panel`, a few percent of
-          * lightness apart, with the label one step of grey brighter; on open
-          * there was nothing saying which screen you were on. Inactive labels
-          * move up to full `text-fg` too, since the row was uniformly dim. */}
-        <nav className="inline-flex flex-wrap items-center gap-0.5 sm:ml-2 rounded-md bg-panel-2 p-0.5">
-          {nav.map((n) => (
-            <a key={n.label} href={href(n.route)}
-              aria-current={active(n.route) ? 'page' : undefined}
-              // Home where it already is: its top. Elsewhere each screen opens where it was left (lib/screenPlace.ts).
-              title={n.route.name === 'now' ? 'Home: every session, live. Again: back to its top' : undefined}
-              onClick={n.route.name === 'now' && route.name === 'now' ? (e) => { e.preventDefault(); goHomeTop() } : undefined}
-              className={`whitespace-nowrap px-2.5 py-1 rounded-[5px] text-[12px] no-underline hover:no-underline transition-colors ${
-                active(n.route)
-                  ? 'bg-accent text-panel font-medium'
-                  : 'text-fg hover:text-accent'
-              }`}>
-              {n.icon ? <span className="inline-flex items-center gap-1 align-middle">{n.icon}{n.label}</span> : n.label}
-              {/* On the active tab's accent fill, faint ink vanished (owner, 2026-10-17):
-                the tag takes the label's own ink there, on a chip of its own. */}
-              {n.phase && <span data-nav-phase className={`ml-1 text-[9px] uppercase tracking-wider ${active(n.route) ? 'rounded-[3px] bg-panel/20 px-1 py-px font-semibold text-panel' : n.phase === 'new' ? 'text-accent font-semibold' : 'text-fg-faint'}`}>{n.phase}</span>}
-            </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px] text-fg-muted">
+        <div className={row ? 'min-w-0 justify-self-center' : 'order-last flex basis-full justify-center'}>
+          <DashboardNav route={route} items={PRIMARY} more={more} avail={avail} center={!row} onMinWidth={setNavMin} />
+        </div>
+        <div ref={right} className={`flex items-center gap-x-3 gap-y-1 max-sm:gap-x-2.5 text-[11px] text-fg-muted ${row ? 'justify-self-end' : 'ml-auto min-w-0 flex-wrap justify-end'}`}>
           {/* The screen name rides along, so a report never has to answer
             * "where were you when this happened". */}
           {/* Beside feedback rather than buried in a panel on one screen: a
@@ -188,7 +115,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {!app && <ConnectionState link={link} heardAt={liveStore.heardAt} onReconnect={() => liveStore.reconnectNow()} />}
           {/* Inside the app the status strip carries it (StatusStrip). */}
           {/* The browser's status bar is this header: the GitHub Status dot, opt-in. */}
-          {!app && <span className="text-[12px] text-fg-muted"><GitHubStatusDot /></span>}
+          {!app && <span className="text-[12px] text-fg-muted empty:hidden"><GitHubStatusDot /></span>}
           {!app && <StaleUiPill />}
           {/* Setting the plan is a settings change: on the machine only (ADR-029). */}
           {!isPairedDevice() && <PlanChip plan={plan} onSave={savePlan} />}
@@ -196,17 +123,18 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {!app && <VersionChip />}
           {/* A button with a gear, framed like Feedback beside it (owner,
             * 2026-10-12: "settings" in grey text was not noticeable). */}
-          {/* Settings is not in the nav, so on its page this button is the one
-            * item drawn as current: the same filled accent as a nav pill. */}
-          <a href="#/settings" data-settings-button title="Settings"
+          {/* Settings is not in the menu, so on its page this button is the
+            * one item drawn as current: the same filled accent as a pill. */}
+          <a href="#/settings" data-settings-button title="Settings" aria-label="Settings"
             aria-current={route.name === 'settings' ? 'page' : undefined}
-            className={`inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium no-underline transition-colors motion-reduce:transition-none ${
+            className={`inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium no-underline transition-colors motion-reduce:transition-none max-sm:h-8 max-sm:px-2.5 ${
               route.name === 'settings'
                 ? 'border-accent bg-accent text-panel'
                 : 'border-border-strong bg-panel-2/60 text-fg hover:border-accent/60 hover:text-accent'
             }`}>
             <SettingsIcon size={14} className={route.name === 'settings' ? 'text-panel' : 'text-fg-muted'} />
-            <span>Settings</span>
+            {/* At phone width the gear alone: the words would wrap the row. */}
+            <span className="max-sm:sr-only">Settings</span>
           </a>
         </div>
       </header>
@@ -224,6 +152,65 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {!app && !immersive && !phoneHome && <SiteFooter />}
     </div>
   )
+}
+
+/** The widths of an element's shown children laid side by side, with its own column gap between each two. */
+function partWidth(el: HTMLElement): number {
+  const gap = parseFloat(getComputedStyle(el).columnGap) || 0
+  const ws = [...el.children].map((c) => Math.max((c as HTMLElement).offsetWidth, (c as HTMLElement).scrollWidth)).filter((w) => w > 0)
+  return ws.reduce((a, w) => a + w, 0) + Math.max(0, ws.length - 1) * gap
+}
+
+/**
+ * The header's layout (lib/dashnav `headerLayout`): one row when the mark,
+ * the menu with at least its first four items and the tools fit side by
+ * side, else the menu on a row of its own; and the width the menu may fold
+ * into. Measured, never guessed by breakpoint: the app's dashboard is
+ * narrower than its window by the sidebar, the browser carries more tools,
+ * and fonts are wider on some systems. Until a width is known (a test's DOM
+ * has none) it is one row with every item shown.
+ */
+function useHeaderLayout() {
+  const header = useRef<HTMLElement>(null)
+  const left = useRef<HTMLSpanElement>(null)
+  const right = useRef<HTMLDivElement>(null)
+  const [navMin, setNavMin] = useState(0)
+  const [layout, setLayout] = useState({ row: true, avail: 0 })
+  useLayoutEffect(() => {
+    const h = header.current
+    if (!h) return
+    const read = () => {
+      const s = getComputedStyle(h)
+      const next = headerLayout({
+        width: h.clientWidth - (parseFloat(s.paddingLeft) || 0) - (parseFloat(s.paddingRight) || 0),
+        left: left.current ? partWidth(left.current) : 0,
+        right: right.current ? partWidth(right.current) : 0,
+        navMin,
+        // The grid's two gaps (gap-x-4) between the three parts.
+        gaps: 32,
+      })
+      // Whole pixels, so a sub-pixel resize does not draw the row again.
+      next.avail = Math.floor(next.avail)
+      setLayout((prev) => (prev.row === next.row && prev.avail === next.avail ? prev : next))
+    }
+    read()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(read)
+    const watch = () => {
+      ro.disconnect()
+      ro.observe(h)
+      for (const el of [left.current, right.current]) {
+        if (!el) continue
+        for (const c of el.children) ro.observe(c)
+      }
+    }
+    watch()
+    // A chip that arrives later (the version, a stale-UI pill) changes the tools' width.
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(() => { watch(); read() }) : undefined
+    for (const el of [left.current, right.current]) if (el && mo) mo.observe(el, { childList: true })
+    return () => { ro.disconnect(); mo?.disconnect() }
+  }, [navMin])
+  return { header, left, right, ...layout, setNavMin }
 }
 
 /** Opens the theme picker: hover a palette to try it, click to keep it. */

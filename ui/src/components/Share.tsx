@@ -62,7 +62,8 @@ export function ShareButton() {
         title="Draw a shareable picture of your figures"
       >
         <ShareGlyph />
-        Share
+        {/* At phone width the glyph alone, so the header's tools keep one row. */}
+        <span className="max-sm:sr-only">Share</span>
       </button>
       {open && <ShareDialog onClose={() => setOpen(false)} />}
     </>

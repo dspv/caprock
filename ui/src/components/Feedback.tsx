@@ -145,7 +145,8 @@ export function FeedbackButton({ screen, variant = 'header', className, iconSize
           className="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border border-border-strong bg-panel-2/60 px-2 text-[12px] font-medium text-fg transition-colors hover:border-accent/60 hover:text-accent motion-reduce:transition-none"
         >
           <BugIcon size={14} className="text-accent" />
-          Feedback
+          {/* At phone width the bug alone, so the header's tools keep one row. */}
+          <span className="max-sm:sr-only">Feedback</span>
         </button>
       )}
       {open !== null && <FeedbackDialog screen={open} onClose={() => setOpen(null)} />}
