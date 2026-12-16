@@ -31,6 +31,7 @@ fn main() {
             "app_update_download",
             "app_update_install",
             "app_update_asked",
+            "app_welcome",
             "clipboard_image",
             "capture_webview",
             "read_dropped_image",

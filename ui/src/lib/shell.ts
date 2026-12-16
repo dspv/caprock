@@ -126,6 +126,8 @@ export const shell = {
   updateInstall: (known?: string) => shellInvoke<AppUpdateInfo>('app_update_install', known ? { known } : {}),
   /** The first-launch question about update checks was answered. */
   updateAsked: () => shellInvoke<void>('app_update_asked'),
+  /** What the app's own first-launch welcome answered, once; null when it was not shown in this run. */
+  welcome: () => shellInvoke<{ updates: boolean; link: boolean } | null>('app_welcome'),
   /** Open an http, https or mailto link in the default browser or mail app; rejects on any other scheme. */
   openExternal: (url: string) => shellInvoke<void>('open_external', { url }),
   /** The system's folder chooser (New project): the folder picked, or null when cancelled. Opens at `start` when it is a folder. */

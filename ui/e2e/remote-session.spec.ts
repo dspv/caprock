@@ -77,6 +77,10 @@ test('a session on another computer opens in the same tab as a local one: termin
   test.setTimeout(90_000)
   const sid = app.session('alpha').id
   await answerWindowsPC(page, sid)
+  // The keys line (KeysHint) comes in with a second tab and would shorten the
+  // pane between the two measurements; this spec is about the layout, so it
+  // is put away first.
+  await page.addInitScript(() => { try { localStorage.setItem('caprock.app.keysHint', 'seen') } catch { /* no storage */ } })
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
 

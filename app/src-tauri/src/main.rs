@@ -84,6 +84,7 @@ macro_rules! handler {
             commands::app_update_download,
             commands::app_update_install,
             commands::app_update_asked,
+            commands::app_welcome,
             capture::clipboard_image,
             capture::capture_webview,
             capture::read_dropped_image,
@@ -840,6 +841,20 @@ mod tests {
             let err = invoke_in("tray", POPOVER, cmd, serde_json::json!({})).expect_err("popover");
             assert!(err.to_string().contains("not allowed"), "{cmd}: {err}");
         }
+    }
+
+    #[test]
+    fn only_the_dashboard_may_take_the_welcomes_answers() {
+        // Nothing was answered in this run: null, and asking changes nothing.
+        let w = invoke(DAEMON, "app_welcome", serde_json::json!({})).expect("allowed");
+        assert!(w.is_null(), "{w}");
+        for url in ["https://example.com/", "http://localhost:4391/"] {
+            let err = invoke(url, "app_welcome", serde_json::json!({})).expect_err(url);
+            assert!(err.to_string().contains("not allowed"), "{url}: {err}");
+        }
+        let err =
+            invoke_in("tray", POPOVER, "app_welcome", serde_json::json!({})).expect_err("popover");
+        assert!(err.to_string().contains("not allowed"), "{err}");
     }
 
     #[test]

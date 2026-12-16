@@ -158,6 +158,27 @@ input[role="switch"]:checked { background: var(--accent); }
 input[role="switch"]:checked::after { transform: translateX(16px); }
 input[role="switch"]:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .actions { display: flex; gap: 8px; margin-top: 18px; }
+/* The welcome's one question: two answers side by side, each a title and a
+   line, so the choice and what it does are read together. */
+.switch-row + .switch-row { margin-top: 8px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+@media (max-width: 520px) { .choices { grid-template-columns: 1fr; } }
+button.choice { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; text-align: left; }
+button.choice span { font-size: 13px; font-weight: 400; opacity: 0.8; }
+.note { font-size: 13px; margin: 12px 0 0; }
+/* The window's smallest size (720x480): the welcome drops the mark and
+   tightens, so both answers stay in sight without scrolling. */
+@media (max-height: 640px) {
+  html.welcome .mark { display: none; }
+  html.welcome main { padding-block: 16px; }
+  html.welcome h1 { margin-bottom: 4px; }
+  html.welcome p { margin-bottom: 8px; }
+  html.welcome .switch-row { padding: 9px 14px; margin-top: 8px; }
+  html.welcome .switch-text .muted { font-size: 12.5px; line-height: 1.4; }
+  html.welcome .choices { margin-top: 10px; }
+  html.welcome button.choice { padding: 9px 12px; }
+  html.welcome .note { margin-top: 8px; }
+}
 button {
   font: inherit;
   font-size: 14px;

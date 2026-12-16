@@ -6,9 +6,10 @@
  * month's Claude Code work with the monthly fee (owner, 2026-11-22).
  */
 import { render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlanValue } from './PlanValue'
 import { PLAN_ASK_KEY } from './PlanAsk'
+import { hydratePrompts, resetPromptsHydrated } from '@/lib/prompts'
 import type { Settings, Summary } from '@/lib/api'
 
 const month = vi.hoisted(() => ({ cost: 87.4, asked: [] as unknown[][] }))
@@ -29,7 +30,9 @@ function plan(kind: Settings['plan_kind'], usd = 0, label = 'Ultra'): Settings {
   return { update_checks: false, plan_kind: kind, plan_label: label, plan_usd_per_month: usd }
 }
 
-afterEach(() => { localStorage.clear(); month.cost = 87.4; month.asked = [] })
+// An install from before the welcome: the plan is asked as it always was.
+beforeEach(() => { resetPromptsHydrated(); hydratePrompts({ 'star-done': 1 }) })
+afterEach(() => { localStorage.clear(); resetPromptsHydrated(); month.cost = 87.4; month.asked = [] })
 
 describe('PlanValue', () => {
   it('stays out of the way while the hero cost asks for the plan', () => {

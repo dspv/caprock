@@ -3,7 +3,7 @@
 //! `daemon_status` and `open_external`; the bundled fallback page also gets
 //! the ones that start, update or reconfigure the daemon.
 
-use crate::supervisor::{State, Supervisor};
+use crate::supervisor::{State, Supervisor, Welcome};
 use std::sync::Arc;
 use tauri::{AppHandle, Runtime, Url, Webview};
 use tauri_plugin_dialog::DialogExt;
@@ -27,10 +27,31 @@ pub fn daemon_status<R: Runtime>(webview: Webview<R>, sup: tauri::State<'_, Sup>
 
 /// Start the daemon, as a login service when `background`; without it, the
 /// way the app started it before (on by default, decision 7).
+///
+/// `welcome` carries the first launch's other answers (the update switch and
+/// first Caprock or another computer): the update question counts as
+/// answered here, so the dashboard never asks it again, and the rest waits
+/// for the dashboard ([`app_welcome`]).
 #[tauri::command]
-pub fn start_daemon(background: Option<bool>, sup: tauri::State<'_, Sup>) {
+pub fn start_daemon(
+    background: Option<bool>,
+    welcome: Option<Welcome>,
+    sup: tauri::State<'_, Sup>,
+    updates: tauri::State<'_, crate::updater::Updates>,
+) {
+    if let Some(w) = welcome {
+        let _ = updates.mark_asked();
+        sup.set_welcome(w);
+    }
     let background = background.unwrap_or_else(|| sup.settings().is_none_or(|s| s.background));
     sup.spawn_start(background);
+}
+
+/// The welcome's answers, once, for the dashboard to apply; null when the
+/// app's own welcome was not shown in this run (a daemon already ran).
+#[tauri::command]
+pub fn app_welcome(sup: tauri::State<'_, Sup>) -> Option<Welcome> {
+    sup.take_welcome()
 }
 
 /// Replace an outdated daemon this app installed with the bundled one.
