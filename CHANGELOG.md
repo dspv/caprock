@@ -12,6 +12,33 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.235.0] - 2026-12-16
+
+### Added
+
+- **omi:** your Omi memories in 2nd Brain. Settings → Omi → **Connect Omi**
+  opens Omi's own consent page; once you approve, Caprock reads your Omi
+  memories (read-only, from api.omi.me, every 30 minutes and at once on
+  connecting) into 2nd Brain, marked *Omi*, where your agents find them with
+  `search_memories`. They stay on this computer: not copied to your other
+  computers or to 2nd Brain Cloud. *Paste a key instead* takes an Omi MCP key
+  when the sign-in does not work. Disconnect deletes the stored sign-in and
+  offers to remove the imported memories. Off until you connect it.
+
+### Fixed
+
+- **docs:** Correct privacy and free sign-in guidance, and preserve old data when switching from the unrelated Python tool.
+- **plan:** a Codex subscription can now choose its own plan, the own Codex
+  sign-in included: Settings → Plan has a *Codex* group, and a Codex
+  session's plan button on Plan limits opens the same list — ChatGPT Plus
+  ($20/mo), ChatGPT Pro ($100, $200 or $500/mo), ChatGPT Business ($25 a seat
+  monthly, $20 yearly), ChatGPT Enterprise (no published price: type yours)
+  and the OpenAI API (billed per token), as OpenAI's Codex pricing page lists
+  them on 2026-12-16. A Codex sign-in no longer borrows your Claude plan, so
+  its cost is set against the plan it is really on. Where Codex's own sign-in
+  names its ChatGPT plan, Caprock offers it — *Codex reports: ChatGPT Plus —
+  use it?* — and never sets it for you.
+
 ## [0.234.0] - 2026-12-16
 
 ### Added
