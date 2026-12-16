@@ -36,7 +36,37 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Link = s.setupLink()
 	in.CloneDir = s.cloneDir()
-	writeJSON(w, http.StatusOK, readiness.Build(in))
+	rep := readiness.Build(in)
+	s.markCLT(&rep)
+	writeJSON(w, http.StatusOK, rep)
+}
+
+// markCLT says on the Git item that Apple's Command Line Tools window waits
+// for the person here (readiness.NeedsCLT): only when Git is still missing on
+// a Mac and Git's own run here printed that macOS opened its installer. What
+// Caprock cannot see — the window itself — is never claimed without it.
+func (s *Server) markCLT(rep *readiness.Report) {
+	if rep.OS != "darwin" {
+		return
+	}
+	s.setupMu.Lock()
+	run := s.setupRuns[readiness.KeyGit]
+	asked := run != nil && run.cltAsked
+	if run != nil && !asked {
+		if shells, ok := s.d.Shells.(setupShells); ok && s.d.Shells != nil {
+			s.viewRun(run, shells)
+			asked = run.cltAsked
+		}
+	}
+	s.setupMu.Unlock()
+	if !asked {
+		return
+	}
+	for i := range rep.Items {
+		if rep.Items[i].Key == readiness.KeyGit && rep.Items[i].State != readiness.OK {
+			rep.Items[i].Needs = readiness.NeedsCLT
+		}
+	}
 }
 
 // SetupSwitch keeps an agent's switch in the checklist (ADR-099 amendment).

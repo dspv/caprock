@@ -17,8 +17,17 @@
  *   sign-in page on this computer), Claude Code's bypass warning, GitHub's
  *   device code when this computer has no sign-in to bring. The next one is
  *   highlighted.
- * - **Needs <name>'s own screen**: the Chrome extension and site sign-ins,
- *   each with **Done there**, kept on this computer.
+ * - **Later, on <name>'s own screen**: the Chrome extension and site
+ *   sign-ins, each with **Done there**, kept on this computer.
+ *
+ * Since 2026-12-17 (the owner's brand-new MacBook: "there must be some
+ * order", translated) it reads as one path, top to bottom: *Needs you*,
+ * numbered, holds only what the person must do — first their own steps on
+ * that computer (Apple's Command Line Tools window, Homebrew with its command
+ * and Copy), one line each however many steps wait for it — then *Runs by
+ * itself* with its bar, in dependency order, a step that waits grey with no
+ * button (*Waits for Homebrew*), then the own-screen steps and More. A
+ * status is never a run's raw output (lib/setupstatus).
  * - **More**: GitLab when this computer has none, Python while missing (a
  *   join key installs it when ticked), and the SSH key with
  *   nothing to add it to.
@@ -43,15 +52,20 @@ import {
   fetchCarry,
   fetchRuns,
   nextAuto,
+  ownNeeds,
   remoteSteps,
   removeCarried,
   runError,
   runStep,
+  setupGroups,
   stepCounts,
+  stepStatus,
   type CarrySent,
   type RemoteStep,
   type SetupRun,
 } from '@/lib/remotesetup'
+import { needThere, type NeedThere } from '@/lib/setupstatus'
+import { AlertIcon, CheckIcon, CopyIcon, RunningIcon, TodoIcon, WaitIcon } from './AppIcons'
 import { BypassConsentNote } from './BypassConsent'
 import { DeviceCode } from './DeviceCode'
 
@@ -67,7 +81,7 @@ const QUIET = 'shrink-0 rounded-[6px] border border-border-strong px-2.5 py-1 te
  * daemon (components/JoinSetup); nothing runs by itself here meanwhile, so a
  * step is not started twice.
  */
-export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean }) {
+export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean; held?: readonly string[] }) {
   const actions = useAppActions()
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -107,7 +121,7 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
   // an older read landing in that millisecond cannot start one twice.
   const read = (at: number) => at > 0 && at >= acted
   const caughtUp = read(setup.loadedAt) && read(runs.loadedAt) && (read(carry.loadedAt) || !!carry.error)
-  const auto = !paused && settled && !pending && caughtUp ? nextAuto(steps, tried.current) : undefined
+  const auto = !paused && settled && !pending && caughtUp ? nextAuto(steps, new Set([...tried.current, ...held])) : undefined
 
   const refresh = () => { setup.refresh(); runs.refresh(); carry.refresh() }
   const act = async (s: RemoteStep, fn: () => Promise<unknown>) => {
@@ -193,31 +207,32 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
   if (left === 0 && !open) {
     return (
       <button type="button" onClick={() => setOpen(true)} data-remote-setup="done" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
-        <span aria-hidden className="font-bold text-ok">✓</span>Set up · all done
+        <CheckIcon size={14} className="text-ok" />Set up · all done
       </button>
     )
   }
   if (left > 0 && hidden) {
     return (
       <button type="button" onClick={() => setHidden(false)} data-remote-setup="folded" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
-        <span aria-hidden className="text-warn">○</span>Set up · <span className="tabular-nums">{done} of {total} done</span> · show
+        <TodoIcon size={14} className="text-fg-faint" />Set up · <span className="tabular-nums">{done} of {total} done</span> · show
       </button>
     )
   }
-  const counted = steps.filter((s) => !s.screen && !s.optional)
-  const needs = counted.filter((s) => s.who === 'you' && s.mark !== 'done')
-  const doneOwn = counted.filter((s) => s.mark === 'done')
-  const own = counted.filter((s) => s.who !== 'you' && (showDone || s.mark !== 'done'))
-  const shownDone = showDone ? counted.filter((s) => s.who === 'you' && s.mark === 'done') : []
-  const optional = steps.filter((s) => s.optional)
-  const screen = steps.filter((s) => s.screen)
+  const groups = setupGroups(steps)
+  const there = ownNeeds(steps).map((id) => needThere(id, m.name))
+  const needs = groups.needs
+  const doneOwn = groups.auto.filter((s) => s.mark === 'done')
+  const own = groups.auto.filter((s) => showDone || s.mark !== 'done')
+  const optional = groups.optional
+  const screen = groups.screen
   const pct = total ? Math.round((done / total) * 100) : 0
   const working = steps.some((s) => s.mark === 'running') || (!!pending && !pending.startsWith('remove:'))
-  const status = needs.length > 0
-    ? `${needs.length} need${needs.length === 1 ? 's' : ''} you`
+  const asks = there.length + needs.length
+  const status = asks > 0
+    ? `${asks} need${asks === 1 ? 's' : ''} you`
     : working ? `setting up on ${m.name}…` : 'the rest is set up by itself'
-  const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void }) => (
-    <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} next={extra?.next} onUndo={extra?.onUndo}
+  const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void; num?: number }) => (
+    <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} next={extra?.next} num={extra?.num} onUndo={extra?.onUndo}
       onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
       {s.key === 'bypass' && reading && s.mark !== 'done' ? (
         <div className="grid gap-2">
@@ -237,14 +252,29 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
         <span className="tabular-nums text-[12.5px] text-fg-muted" data-remote-setup-count>{done} of {total} done · {status}</span>
         <button type="button" onClick={() => (left === 0 ? setOpen(false) : setHidden(true))} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>
       </div>
-      <div role="progressbar" aria-label="Set up" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-[3px] w-full overflow-hidden rounded-full bg-panel-2">
-        <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${pct}%` }} />
+      {asks > 0 && (
+        <div className="grid min-w-0 gap-0.5" data-remote-setup-needs>
+          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-warn">Needs you</div>
+          <ol className="grid min-w-0 gap-0.5">
+            {there.map((n, i) => <NeedThereRow key={n.id} n={n} num={i + 1} next={i === 0} />)}
+            {needs.map((s, i) => row(s, { next: there.length === 0 && i === 0, num: there.length + i + 1 }))}
+          </ol>
+        </div>
+      )}
+      <div className="grid min-w-0 gap-1.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-fg-muted">Runs by itself</div>
+          <span className="tabular-nums text-[12px] text-fg-faint" data-remote-setup-progress>{done} of {total}</span>
+        </div>
+        <div role="progressbar" aria-label="Set up" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-[3px] w-full overflow-hidden rounded-full bg-panel-2">
+          <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${pct}%` }} />
+        </div>
       </div>
       {notes.length > 0 && (
         <ul className="grid min-w-0 gap-0.5" data-remote-setup-brought>
           {notes.map(({ x, line }) => (
             <li key={`${x.what}:${x.host ?? ''}`} data-brought={x.what} className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12.5px] text-fg-muted">
-              <span aria-hidden className="font-bold text-ok">✓</span>
+              <CheckIcon size={13} className="text-ok" />
               <span className="min-w-0 truncate" title={line}>{line}</span>
               {!x.removed && (x.what === 'github' || x.what === 'gitlab') && (
                 <button type="button" className="text-[12px] text-fg-faint hover:text-fg disabled:opacity-50" disabled={pending === `remove:${x.what}`} onClick={() => remove(x)}>Remove from {m.name}</button>
@@ -253,28 +283,19 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
           ))}
         </ul>
       )}
-      {needs.length > 0 && (
-        <div className="grid min-w-0 gap-0.5" data-remote-setup-needs>
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-accent">Needs you</div>
-          <ol className="grid min-w-0 gap-0.5">
-            {needs.map((s, i) => row(s, { next: i === 0 }))}
-          </ol>
-        </div>
-      )}
-      {doneOwn.length > 0 && (
-        <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} data-remote-setup-done-toggle className="justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
-          <span aria-hidden className="font-bold text-ok">✓</span> {doneOwn.length} done · {showDone ? 'hide' : 'show'}
-        </button>
-      )}
-      {(own.length > 0 || shownDone.length > 0) && (
+      {own.length > 0 && (
         <ol className="grid min-w-0 gap-0.5" data-remote-setup-auto>
           {own.map((s) => row(s))}
-          {shownDone.map((s) => row(s))}
         </ol>
+      )}
+      {doneOwn.length > 0 && (
+        <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} data-remote-setup-done-toggle className="flex items-center gap-1.5 justify-self-start text-[12.5px] text-fg-muted hover:text-fg">
+          <CheckIcon size={13} className="text-ok" /> {doneOwn.length} done · {showDone ? 'hide' : 'show'}
+        </button>
       )}
       {screen.length > 0 && (
         <div className="grid min-w-0 gap-0.5 border-t border-border pt-3">
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-warn" data-remote-setup-screen>Needs {m.name}&apos;s own screen</div>
+          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-fg-muted" data-remote-setup-screen>Later, on {m.name}&apos;s own screen</div>
           <ol className="grid min-w-0 gap-0.5">
             {screen.map((s) => row(s, { onUndo: () => unmark(s) }))}
           </ol>
@@ -293,43 +314,44 @@ export function RemoteSetup({ m, paused = false }: { m: Pick<Machine, 'id' | 'na
   )
 }
 
-function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children }: {
+function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, children }: {
   s: RemoteStep
   name: string
   pending: boolean
   next?: boolean
+  /** Its number in *Needs you*. */
+  num?: number
   onAction: () => void
   onOutput?: () => void
   onUndo?: () => void
   children?: ReactNode
 }) {
   const run = s.run
-  const failedRun = s.mark === 'todo' && run?.state === 'finished'
-  const failedCarry = s.mark === 'todo' && !!s.sent?.error
-  const failed = failedRun || failedCarry
   const a = s.action
   const word = a?.kind === 'run' || a?.kind === 'carry' ? a.word : a?.kind === 'bypass' ? 'Read and accept' : a?.kind === 'chrome' ? 'Turn on' : 'Done there'
   const quiet = a?.kind === 'mark'
-  const running = s.mark === 'running' || (pending && a?.kind === 'carry')
-  const detail = running
-    ? (run?.code ? `Enter the code below on ${s.key === 'gh_auth' ? 'GitHub' : 'its sign-in page'}, from this computer.` : run?.url ? 'Sign in on the page that opened here, then finish in its terminal there.' : run?.line || `Setting up on ${name}…`)
-    : failedCarry ? `Not done: ${s.sent!.error}`
-      : failedRun ? `Finished, but not done yet${run?.line ? `: ${run.line}` : '.'}` : s.detail
+  const st = stepStatus(s, name, pending, Date.now())
+  const { running, failed, waiting } = st
   // A step the page runs by itself shows its button only to run it again,
-  // or to bring again what was removed there.
-  const button = s.mark === 'todo' && a && !children && !pending && (s.who !== 'auto' || failed || !!s.sent?.removed)
+  // or to bring again what was removed there; a waiting one shows none.
+  const button = s.mark === 'todo' && a && !children && !pending && !waiting && !st.checking && (s.who !== 'auto' || failed || !!s.sent?.removed)
+  const icon = s.mark === 'done' ? <CheckIcon size={15} className="text-ok" />
+    : running ? <RunningIcon size={15} className="animate-spin text-accent" />
+      : waiting ? <WaitIcon size={15} className="text-fg-faint" />
+        : failed ? <AlertIcon size={15} className="text-warn" />
+          : <TodoIcon size={15} className="text-fg-faint" />
   return (
-    <li data-remote-step={s.key} data-mark={s.mark} data-next={next || undefined} className={`grid min-w-0 grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 py-1.5 ${next ? '-mx-2 rounded-[8px] bg-accent/10 px-2' : ''}`}>
-      <span aria-label={s.mark === 'done' ? 'done' : running ? 'running' : 'to do'} className={`pt-[1px] text-center text-[14px] leading-[20px] ${s.mark === 'done' ? 'font-bold text-ok' : running ? 'animate-pulse text-accent' : 'text-fg-faint'}`}>
-        {s.mark === 'done' ? '✓' : running ? '◐' : '○'}
+    <li data-remote-step={s.key} data-mark={s.mark} data-waits={s.waits || undefined} data-next={next || undefined} className={`grid min-w-0 grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 py-1.5 ${next ? '-mx-2 rounded-[8px] bg-warn/10 px-2' : ''}`}>
+      <span aria-label={s.mark === 'done' ? 'done' : running ? 'running' : waiting ? 'waiting' : failed ? 'failed' : 'to do'} className="grid h-[20px] place-items-center">
+        {num ? <span className="tabular-nums text-[12.5px] font-semibold text-warn">{num}.</span> : icon}
       </span>
       <div className="grid min-w-0 gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 flex-1 basis-56">
-            <span className={`text-[13.5px] ${s.mark === 'done' ? 'text-fg-muted' : 'font-medium text-fg'}`}>{s.label}</span>
-            <span className={`block truncate text-[12.5px] ${running && !run?.code && !run?.url ? 'mono text-fg-muted' : failed ? 'text-warn' : running ? 'text-fg-muted' : 'text-fg-faint'}`} title={detail} data-remote-step-detail>{detail}</span>
+            <span className={`text-[13.5px] ${s.mark === 'done' || waiting ? 'text-fg-muted' : 'font-medium text-fg'}`}>{s.label}</span>
+            <span className={`block truncate text-[12.5px] ${failed ? 'text-warn' : running ? 'text-fg-muted' : 'text-fg-faint'}`} title={st.text} data-remote-step-detail>{st.text}</span>
           </span>
-          {onOutput && (s.mark === 'running' || failedRun) && <button type="button" className="shrink-0 text-[12.5px] text-accent hover:underline" onClick={onOutput}>Show output</button>}
+          {onOutput && (s.mark === 'running' || st.ran) && <button type="button" className="shrink-0 text-[12.5px] text-accent hover:underline" onClick={onOutput}>Show output</button>}
           {button && <button type="button" className={quiet ? QUIET : BUTTON} onClick={onAction}>{failed ? 'Run again' : word}</button>}
           {s.mark === 'done' && onUndo && <button type="button" className="shrink-0 text-[12px] text-fg-faint hover:text-fg" onClick={onUndo}>Not yet</button>}
         </div>
@@ -339,6 +361,37 @@ function StepRow({ s, name, pending, next, onAction, onOutput, onUndo, children 
         {run?.url && !run.code && s.mark === 'running' && <SignInPage url={run.url} />}
         {run?.note && s.mark === 'running' && <p data-sign-in-note className="text-[12px] text-warn">{run.note}</p>}
         {children}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * One of the person's own steps on that computer (Apple's Command Line Tools
+ * window, Homebrew): numbered, naming the computer, with the command to paste
+ * there and Copy where there is one. Caprock runs neither (ADR-108 names what
+ * it may fetch): it says what to do, and what waits goes on by itself.
+ */
+export function NeedThereRow({ n, num, next }: { n: NeedThere; num: number; next?: boolean }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <li data-need-there={n.id} data-next={next || undefined} className={`grid min-w-0 grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 py-1.5 ${next ? '-mx-2 rounded-[8px] bg-warn/10 px-2' : ''}`}>
+      <span className="grid h-[20px] place-items-center tabular-nums text-[12.5px] font-semibold text-warn">{num}.</span>
+      <div className="grid min-w-0 gap-1.5">
+        <span className="min-w-0">
+          <span className="text-[13.5px] font-medium text-fg">{n.title}</span>
+          <span className="block text-[12.5px] text-fg-faint">{n.detail}</span>
+        </span>
+        {n.command && (
+          <div className="flex min-w-0 items-center gap-2">
+            <code className="mono min-w-0 flex-1 truncate rounded-[6px] border border-border bg-panel-2 px-2 py-1 text-[12px] text-fg" title={n.command} data-need-command>{n.command}</code>
+            <button type="button" className={`${QUIET} inline-flex items-center gap-1.5`} onClick={() => {
+              void navigator.clipboard?.writeText(n.command!).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500) })
+            }}>
+              {copied ? <CheckIcon size={13} className="text-ok" /> : <CopyIcon size={13} />}{copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        )}
       </div>
     </li>
   )

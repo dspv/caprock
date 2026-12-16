@@ -100,8 +100,22 @@ func TestInstallCommandsByOS(t *testing.T) {
 		t.Errorf("mac gh %q", c)
 	}
 	noBrew := tool(t, BuildTools("darwin", ToolFacts{}), ToolNode)
-	if noBrew.Command != "" || !strings.Contains(noBrew.Detail, "Homebrew") {
+	// A new Mac without Homebrew: a calm wait, never "install it first".
+	if noBrew.Command != "" || noBrew.Needs != NeedsHomebrew || !strings.HasPrefix(noBrew.Detail, "Waits for Homebrew") {
 		t.Errorf("mac without brew %+v", noBrew)
+	}
+	fresh := BuildTools("darwin", ToolFacts{})
+	if a := tool(t, fresh, ToolGHAuth); a.Needs != ToolGH || a.Command != "" {
+		t.Errorf("gh sign-in without the CLI %+v", a)
+	}
+	if a := tool(t, fresh, ToolGLabAuth); a.Needs != ToolGLab {
+		t.Errorf("glab sign-in without the CLI %+v", a)
+	}
+	if id := tool(t, fresh, ToolGitIdentity); id.Needs != NeedsGit {
+		t.Errorf("git identity without Git %+v", id)
+	}
+	if id := tool(t, BuildTools("darwin", ToolFacts{Git: true}), ToolGitIdentity); id.Needs != "" {
+		t.Errorf("git identity with Git %+v", id)
 	}
 	if c := tool(t, BuildTools("darwin", ToolFacts{Brew: true}), ToolPython).Command; c != "brew install python" {
 		t.Errorf("mac python %q", c)

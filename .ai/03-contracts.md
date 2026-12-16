@@ -759,11 +759,27 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     /v1/projects/ops` (30 minutes at most), `skipped` when the folder
     exists. A step's `state` is `pending`, `running`, `ok`, `failed` or
     `skipped`, with a `detail`. After every change the whole progress is
-    posted there.
+    posted there. **A step runs only once what it needs is there**
+    (2026-12-17, the owner's new MacBook): Git's name and email and every
+    clone need the `git` item `ok`, the GitHub sign-in the `gh` tool, a
+    GitLab sign-in the `glab` tool, the SSH key the plan's GitHub and GitLab
+    sign-ins over; a tool whose row `needs` Homebrew waits for it; Git on a
+    Mac waits, after its run opened Apple's installer (or its item `needs`
+    `command_line_tools`), for the person's click there. Such a step stays
+    `pending` with `waits` (`git`, `gh`, `glab`, `sign_ins`, `homebrew`,
+    `command_line_tools`) and a detail *Waits for …, then runs by itself.* —
+    never `failed` — unless this computer has nothing to bring for it, which
+    is `skipped` at once. The driver passes over the steps again, reading
+    that computer's checklist every 10 s (`waiting: true` and `needs`, the
+    person's own steps in order, `command_line_tools` then `homebrew`, while
+    only waits are left), for 2 hours at most; then the plan is `done` with
+    those steps still `pending`. A failure's `detail` is plain
+    (`joinplan.Plain`: no escape sequences or emoji, a missing CLI or
+    Apple's stub said in a sentence), never a run's last line.
   - **`GET /v1/machines/{id}/join-setup`** (loopback only) answers that
     computer's `{machine, steps: [{id, kind, label, what?, host?, state,
-    detail?}], done, failed?, started_at, updated_at}`; `{steps: []}` when
-    none ran since this daemon started.
+    detail?, waits?}], done, failed?, waiting?, needs?, started_at,
+    updated_at}`; `{steps: []}` when none ran since this daemon started.
   - **`POST /v1/setup/progress`** (on `computerRoutes`; only a device of
     kind machine, allowed — `403` otherwise, this machine's own clients
     included) takes the same shape with `from`, the driving computer's
@@ -1520,16 +1536,16 @@ This computer's readiness for running agents for another computer
 
 ```
 GET /v1/setup → {"os": "windows"|"darwin"|"linux",
-                 "items": [{"key", "state", "label", "detail", "command"?, "action"?, "optional"?}],
+                 "items": [{"key", "state", "label", "detail", "command"?, "action"?, "optional"?, "needs"?}],
                  "agents": [{"id", "label", "on", "state", "detail", "step"?, "command"?, "action"?}],
-                 "tools": [{"id", "label", "state", "detail", "command"?}],
+                 "tools": [{"id", "label", "state", "detail", "command"?, "needs"?}],
                  "clone_dir"?}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
-GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at"}]}
+GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at", "stage"?, "finished_at"?}]}
 POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
-POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?}], "done", "failed"?} → {"ok": true}
+POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?, "waits"?}], "done", "failed"?, "waiting"?, "needs"?} → {"ok": true}
 GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
 ```
 
@@ -1669,8 +1685,20 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
     --accept-source-agreements` (the winget-pkgs id; the two flags answer
     winget's first-run agreement prompt); on macOS `brew install node` /
     `brew install gh` / `brew install python` when Homebrew is installed,
-    else no command and *Install Homebrew there first*; on Linux no command,
-    the detail names apt, dnf and pacman. The answer also carries
+    else no command, `needs: "homebrew"` and *Waits for Homebrew, then
+    installs by itself.* (Caprock never installs Homebrew: the laptop's page
+    shows brew.sh's command for the person to paste there); on Linux no
+    command, the detail names apt, dnf and pacman. **`needs`** (since
+    2026-12-17, optional, on a missing tool or item) names what the row waits
+    for — `homebrew`; `gh` on `gh_auth` and `glab` on `glab_auth` while their
+    CLI is missing (*Waits for the GitHub CLI.*); `git` on `git_identity`
+    while Git is missing; and on the `git` **item**, `command_line_tools`
+    once this computer's own Git run (`xcode-select --install`) printed that
+    macOS opened its Command Line Tools installer (*install requested for
+    command line developer tools*, or a /usr/bin stub's *No developer tools
+    were found, requesting install*) and Git is still missing — the window
+    itself is never claimed without that. A reader from before the field
+    ignores it. The answer also carries
     `clone_dir`, where a clone goes here by default (the `project` item's
     folder);
   - **`caprock setup install node|gh`** (`internal/userinstall`, Windows
@@ -1746,7 +1774,15 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
   that shell's prompt, `finished` once it is idle again, the shell is gone,
   or nothing showed in front of it for 20 s; finished says nothing of
   success — the next `GET /v1/setup` does. `line` is the last line it
-  printed (once finished, the one above the prompt), at most 200 characters.
+  printed (once finished, the one above the prompt), at most 200 characters;
+  a client quotes it only stripped and never as a step's status (04-ui §
+  Set up this computer). Since 2026-12-17, optional: `stage`, an agent's
+  row step when its run started (`install`, `path`, `signin`), so a client
+  matches a run to the row only at the same stage; `finished_at`, unix ms,
+  once it is seen to end — at which point this daemon reads the login
+  shell's environment again (`userenv.Warm`), so an install's new PATH
+  entry (Claude Code's `~/.local/bin`) is seen by the next `GET /v1/setup`
+  rather than a minute later.
   For `gh_auth`, while it runs, `code` is the one-time code read off its
   screen (`one-time code: XXXX-XXXX`), gone once it prints *Logged in as*;
   the daemon answers the CLI's two questions, each once, with their

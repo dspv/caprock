@@ -44,12 +44,16 @@ import (
 
 // How the driver waits; tests shorten them.
 var (
-	joinPoll       = 2 * time.Second
-	joinReachWait  = 2 * time.Minute
-	joinToolWait   = 20 * time.Minute
-	joinCloneWait  = 30 * time.Minute
-	joinCallWait   = 60 * time.Second
-	joinPushWait   = 15 * time.Second
+	joinPoll      = 2 * time.Second
+	joinReachWait = 2 * time.Minute
+	joinToolWait  = 20 * time.Minute
+	joinCloneWait = 30 * time.Minute
+	joinCallWait  = 60 * time.Second
+	joinPushWait  = 15 * time.Second
+	// joinUserWait bounds how long a setup waits for the person's own steps
+	// there (Apple's window, Homebrew), read again every joinUserPoll.
+	joinUserWait   = 2 * time.Hour
+	joinUserPoll   = 10 * time.Second
 	joinCarryLimit = carryWait
 )
 
@@ -101,18 +105,230 @@ func (s *Server) DriveJoinSetup(ctx context.Context, id, from string, plan joinp
 		return
 	}
 	s.pushJoin(ctx, id, from)
-	for i, st := range steps {
-		if ctx.Err() != nil {
-			s.setJoinStep(id, i, joinplan.Failed, "Caprock stopped here before this step.")
+	// Passes over the steps: each runs once what it needs is there, and a
+	// step whose need is not there yet waits, calmly, instead of failing
+	// (a brand-new Mac has neither Git nor Homebrew: the owner's M5,
+	// 2026-12-17). Between passes that computer is read again, so a wait
+	// ends by itself once the person did their part there.
+	var asked joinAsked
+	deadline := time.Now().Add(joinUserWait)
+	for {
+		waiting := false
+		for i, st := range steps {
+			if cur := s.joinStepAt(id, i); cur.Final() {
+				continue
+			}
+			if ctx.Err() != nil {
+				s.setJoinStep(id, i, joinplan.Failed, "Caprock stopped here before this step.")
+				continue
+			}
+			// A sign-in this computer has nothing to bring for is skipped at
+			// once, saying why: it waits for nothing.
+			w := joinWaits(st, rep, &asked)
+			if w == "" && st.Kind == joinplan.KindSignIn && st.What == joinplan.SignInSSHKey && s.signInsLeft(id) {
+				// The key is added to the forges signed in there: after them.
+				w = joinplan.WaitsSignIns
+			}
+			if w != "" && s.canBring(st) {
+				s.setJoinWait(id, i, w)
+				waiting = true
+				continue
+			}
+			s.setJoinStep(id, i, joinplan.Running, "")
+			s.pushJoin(ctx, id, from)
+			state, detail := s.joinStep(ctx, id, st, plan, &rep, &asked)
+			if state == joinplan.Pending {
+				// It found a wait as it ran (Apple's installer window).
+				s.setJoinWait(id, i, detail)
+				waiting = true
+			} else {
+				s.setJoinStep(id, i, state, detail)
+			}
+			s.pushJoin(ctx, id, from)
+		}
+		if !waiting || ctx.Err() != nil || time.Now().After(deadline) {
+			break
+		}
+		s.setJoinWaiting(id, true, joinNeeds(s.joinView(id), rep, asked))
+		s.pushJoin(ctx, id, from)
+		if !sleepCtx(ctx, joinUserPoll) {
+			break
+		}
+		if fresh, err := s.readSetup(ctx, id); err == nil {
+			rep = fresh
+		}
+	}
+	s.setJoinWaiting(id, false, joinNeeds(s.joinView(id), rep, asked))
+	s.finishJoin(ctx, id, from)
+}
+
+// joinAsked is what the driver already asked of that computer that only the
+// person there can finish: Apple's Command Line Tools window.
+type joinAsked struct{ clt bool }
+
+// joinWaits says what step st waits for there, "" when it can run now:
+//
+//   - Git on a Mac once Apple's installer window was opened (by this run or
+//     the page's): the person's click on Install there;
+//   - a tool the checklist there says waits for Homebrew;
+//   - a sign-in or clone whose tool (joinplan.Needs) is listed there and not
+//     installed. A Caprock there that does not list it is not held back.
+func joinWaits(st joinplan.Step, rep readiness.Report, asked *joinAsked) string {
+	if st.Kind == joinplan.KindTool {
+		state, _, _, ok := toolRow(rep, st.What)
+		if !ok || state == readiness.OK {
+			return ""
+		}
+		if st.What == joinplan.ToolGit && (asked.clt || gitNeedsCLT(rep)) {
+			asked.clt = true
+			return joinplan.WaitsCLT
+		}
+		if toolNeeds(rep, st.What) == readiness.NeedsHomebrew {
+			return joinplan.WaitsHomebrew
+		}
+		return ""
+	}
+	need := joinplan.Needs(st)
+	if need == "" {
+		return ""
+	}
+	if state, _, _, ok := toolRow(rep, need); ok && state != readiness.OK {
+		return need
+	}
+	return ""
+}
+
+// signInsLeft reports whether a GitHub or GitLab sign-in of computer id's
+// plan is not over yet.
+func (s *Server) signInsLeft(id string) bool {
+	p := s.joinView(id)
+	if p == nil {
+		return false
+	}
+	for _, st := range p.Steps {
+		if st.Kind == joinplan.KindSignIn && (st.What == joinplan.SignInGitHub || st.What == joinplan.SignInGitLab) && !st.Final() {
+			return true
+		}
+	}
+	return false
+}
+
+// canBring reports whether this computer has what a sign-in step brings
+// (carry's offer, presence only); every other step can run.
+func (s *Server) canBring(st joinplan.Step) bool {
+	if st.Kind != joinplan.KindSignIn || s.d.Carry == nil {
+		return st.Kind != joinplan.KindSignIn
+	}
+	off := s.d.Carry.CarryOffer()
+	switch st.What {
+	case carry.WhatGit:
+		return off.Git != nil
+	case carry.WhatGitHub:
+		return off.GitHub != nil
+	case carry.WhatGitLab:
+		for _, h := range off.GitLab {
+			if h.Host == st.Host {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// gitNeedsCLT: that computer's checklist says Apple's window waits there.
+func gitNeedsCLT(rep readiness.Report) bool {
+	for _, it := range rep.Items {
+		if it.Key == readiness.KeyGit {
+			return it.State != readiness.OK && it.Needs == readiness.NeedsCLT
+		}
+	}
+	return false
+}
+
+// toolNeeds is what a tool's row there waits for. A Caprock there from
+// before the field says Homebrew only in its sentence.
+func toolNeeds(rep readiness.Report, tool string) string {
+	for _, t := range rep.Tools {
+		if t.ID != tool || t.State == readiness.OK {
 			continue
 		}
-		s.setJoinStep(id, i, joinplan.Running, "")
-		s.pushJoin(ctx, id, from)
-		state, detail := s.joinStep(ctx, id, st, plan, &rep)
-		s.setJoinStep(id, i, state, detail)
-		s.pushJoin(ctx, id, from)
+		if t.Needs != "" {
+			return t.Needs
+		}
+		if strings.Contains(t.Detail, "Install Homebrew there first") {
+			return readiness.NeedsHomebrew
+		}
 	}
-	s.finishJoin(ctx, id, from)
+	return ""
+}
+
+// joinNeeds are the person's own steps there, in the order they are done:
+// Apple's window first (Homebrew's installer needs the tools too), then
+// Homebrew — each only while a step still waits for it.
+func joinNeeds(p *joinplan.Progress, rep readiness.Report, asked joinAsked) []string {
+	if p == nil {
+		return nil
+	}
+	clt, brew := false, false
+	for _, st := range p.Steps {
+		if st.Final() {
+			continue
+		}
+		switch st.Waits {
+		case joinplan.WaitsCLT:
+			clt = true
+		case joinplan.WaitsHomebrew:
+			brew = true
+		case joinplan.WaitsGit:
+			clt = clt || asked.clt
+		case joinplan.WaitsGH, joinplan.WaitsGLab:
+			brew = brew || toolNeeds(rep, st.Waits) == readiness.NeedsHomebrew
+		}
+	}
+	var out []string
+	if clt {
+		out = append(out, joinplan.WaitsCLT)
+	}
+	if brew {
+		out = append(out, joinplan.WaitsHomebrew)
+	}
+	return out
+}
+
+func (s *Server) joinStepAt(id string, i int) joinplan.Step {
+	s.joinMu.Lock()
+	defer s.joinMu.Unlock()
+	p := s.joinSetups[id]
+	if p == nil || i >= len(p.Steps) {
+		return joinplan.Step{}
+	}
+	return p.Steps[i]
+}
+
+// setJoinWait marks a step pending, waiting for w, in words the new
+// computer's `caprock join` prints as they are.
+func (s *Server) setJoinWait(id string, i int, w string) {
+	detail := "Waits for " + joinplan.WaitsLabel(w) + ", then runs by itself."
+	if w == joinplan.WaitsCLT {
+		detail = "Waits for the Command Line Tools: click Install in Apple's window on this Mac."
+	}
+	s.joinMu.Lock()
+	defer s.joinMu.Unlock()
+	p := s.joinSetups[id]
+	if p == nil || i >= len(p.Steps) {
+		return
+	}
+	p.Steps[i].State, p.Steps[i].Detail, p.Steps[i].Waits = joinplan.Pending, detail, w
+	p.UpdatedAt = time.Now().UnixMilli()
+}
+
+func (s *Server) setJoinWaiting(id string, waiting bool, needs []string) {
+	s.joinMu.Lock()
+	defer s.joinMu.Unlock()
+	if p := s.joinSetups[id]; p != nil {
+		p.Waiting, p.Needs, p.UpdatedAt = waiting, needs, time.Now().UnixMilli()
+	}
 }
 
 func (s *Server) finishJoin(ctx context.Context, id, from string) {
@@ -137,7 +353,7 @@ func (s *Server) setJoinStep(id string, i int, state, detail string) {
 	if p == nil || i >= len(p.Steps) {
 		return
 	}
-	p.Steps[i].State, p.Steps[i].Detail = state, detail
+	p.Steps[i].State, p.Steps[i].Detail, p.Steps[i].Waits = state, detail, ""
 	p.UpdatedAt = time.Now().UnixMilli()
 }
 
@@ -205,10 +421,10 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 // joinStep runs one step and says how it ended. rep is that computer's
 // checklist as last read, kept fresh across steps.
-func (s *Server) joinStep(ctx context.Context, id string, st joinplan.Step, plan joinplan.Plan, rep *readiness.Report) (string, string) {
+func (s *Server) joinStep(ctx context.Context, id string, st joinplan.Step, plan joinplan.Plan, rep *readiness.Report, asked *joinAsked) (string, string) {
 	switch st.Kind {
 	case joinplan.KindTool:
-		return s.joinTool(ctx, id, st.What, rep)
+		return s.joinTool(ctx, id, st.What, rep, asked)
 	case joinplan.KindSignIn:
 		return s.joinSignIn(ctx, id, st)
 	case joinplan.KindBypass:
@@ -219,7 +435,7 @@ func (s *Server) joinStep(ctx context.Context, id string, st joinplan.Step, plan
 		cctx, cancel := context.WithTimeout(ctx, joinCallWait)
 		defer cancel()
 		if code, msg := s.farCall(cctx, id, http.MethodPost, "/v1/claude/bypass-consent", map[string]any{}, nil); code != http.StatusOK {
-			return joinplan.Failed, msg
+			return joinplan.Failed, joinplan.Plain(msg)
 		}
 		return joinplan.OK, "Accepted, as you ticked when making the key."
 	case joinplan.KindRepo:
@@ -247,13 +463,15 @@ func toolRow(rep readiness.Report, tool string) (state, command, detail string, 
 	return "", "", "", false
 }
 
-func (s *Server) joinTool(ctx context.Context, id, tool string, rep *readiness.Report) (string, string) {
+func (s *Server) joinTool(ctx context.Context, id, tool string, rep *readiness.Report, asked *joinAsked) (string, string) {
 	state, command, detail, ok := toolRow(*rep, tool)
 	switch {
 	case !ok:
 		return joinplan.Skipped, "Caprock there does not list it: update Caprock there."
 	case state == readiness.OK:
 		return joinplan.OK, "Already installed."
+	case command == "" && toolNeeds(*rep, tool) == readiness.NeedsHomebrew:
+		return joinplan.Pending, joinplan.WaitsHomebrew
 	case command == "":
 		return joinplan.Skipped, detail
 	}
@@ -262,7 +480,7 @@ func (s *Server) joinTool(ctx context.Context, id, tool string, rep *readiness.R
 	code, msg := s.farCall(cctx, id, http.MethodPost, "/v1/setup/run", map[string]string{"step": tool}, &run)
 	cancel()
 	if code != http.StatusOK {
-		return joinplan.Failed, msg
+		return joinplan.Failed, joinplan.Plain(msg)
 	}
 	// Until its run ends there.
 	last := ""
@@ -293,17 +511,32 @@ func (s *Server) joinTool(ctx context.Context, id, tool string, rep *readiness.R
 			return joinplan.Failed, "Still running after " + joinToolWait.String() + ": see it on its page, Show output."
 		}
 	}
-	if fresh, err := s.readSetup(ctx, id); err == nil {
-		*rep = fresh
+	// Read twice: what it installed may be on a PATH that computer's login
+	// shell is still being read again for (its run's end asks for that).
+	for try := 0; try < 2; try++ {
+		if try > 0 && !sleepCtx(ctx, joinPoll) {
+			break
+		}
+		if fresh, err := s.readSetup(ctx, id); err == nil {
+			*rep = fresh
+		}
+		if state, _, _, _ := toolRow(*rep, tool); state == readiness.OK {
+			return joinplan.OK, "Installed."
+		}
 	}
-	if state, _, _, _ := toolRow(*rep, tool); state == readiness.OK {
-		return joinplan.OK, "Installed."
+	// Git on a Mac is Apple's Command Line Tools: the command opens Apple's
+	// window there, and the rest is the person's click on Install.
+	if tool == joinplan.ToolGit && (gitNeedsCLT(*rep) || cltLine(last) || command == readiness.GitInstall("darwin")) {
+		asked.clt = true
+		return joinplan.Pending, joinplan.WaitsCLT
 	}
-	if last == "" {
-		last = "it ended without the tool in place"
-	}
-	return joinplan.Failed, "Not installed: " + last
+	// Never the run's own last line: a prompt, an emoji, a stub's note. Its
+	// output is one click away on that computer's page.
+	return joinplan.Failed, "Did not install. Show output on its page has what it printed."
 }
+
+// cltLine: a line macOS prints as it opens the Command Line Tools installer.
+func cltLine(l string) bool { return cltRequested([]string{l}) }
 
 func (s *Server) readSetup(ctx context.Context, id string) (readiness.Report, error) {
 	var rep readiness.Report
@@ -344,12 +577,12 @@ func (s *Server) joinSignIn(ctx context.Context, id string, st joinplan.Step) (s
 	}
 	if err != nil {
 		_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Host: host, Error: err.Error()})
-		return joinplan.Failed, err.Error()
+		return joinplan.Failed, joinplan.Plain(err.Error())
 	}
 	var got carry.Result
 	if code, msg := s.carryTo(cctx, id, "/v1/setup/carry", p, &got); code != http.StatusOK {
 		_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Host: host, Error: msg})
-		return joinplan.Failed, msg
+		return joinplan.Failed, joinplan.Plain(msg)
 	}
 	_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Host: host, Detail: got.Detail})
 	s.logJoin("brought to a joined computer", "machine", id, "what", st.What, "host", host)
@@ -375,9 +608,9 @@ func (s *Server) joinClone(ctx context.Context, id, addr string, rep *readiness.
 	cancel()
 	if code != http.StatusAccepted && code != http.StatusOK {
 		if strings.Contains(msg, "already exists") {
-			return joinplan.Skipped, msg
+			return joinplan.Skipped, joinplan.Plain(msg)
 		}
-		return joinplan.Failed, msg
+		return joinplan.Failed, joinplan.Plain(msg)
 	}
 	deadline := time.Now().Add(joinCloneWait)
 	for {
@@ -399,7 +632,7 @@ func (s *Server) joinClone(ctx context.Context, id, addr string, rep *readiness.
 				case projects.OpDone:
 					return joinplan.OK, "Cloned into " + op.Dest + "."
 				case projects.OpFailed:
-					return joinplan.Failed, op.Error
+					return joinplan.Failed, joinplan.Plain(op.Error)
 				}
 			}
 		}

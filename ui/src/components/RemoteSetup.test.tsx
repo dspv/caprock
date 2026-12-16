@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RemoteSetup, moreShown } from './RemoteSetup'
 import { AppActionsContext, type SetupReport } from '@/lib/setup'
-import { nextAuto, remoteSteps, stepCounts, type CarryState, type SetupRun } from '@/lib/remotesetup'
+import { nextAuto, ownNeeds, remoteSteps, setupGroups, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
 
 const ID = 'winPC1000000000000000000000000000000000000AB'
 
@@ -127,6 +127,110 @@ describe('remoteSteps', () => {
   it('makes an agent sign-in open its terminal', () => {
     const r: SetupReport = { ...pc, agents: [{ id: 'claude', label: 'Claude Code', on: true, state: 'missing', step: 'signin', detail: 'Not signed in.', command: 'claude auth login' }] }
     expect(remoteSteps(r).find((s) => s.key === 'agent:claude')?.action).toEqual({ kind: 'run', step: 'agent', agent: 'claude', word: 'Sign in', signin: true })
+  })
+})
+
+// The owner's brand-new MacBook (M5, 2026-12-17), linked from his main Mac:
+// Command Line Tools there already, Homebrew not; Claude Code installed into
+// ~/.local/bin, which a terminal's PATH does not carry yet.
+const newMac: SetupReport = {
+  os: 'darwin',
+  items: [
+    { key: 'git', state: 'ok', label: 'Git', detail: 'Installed.' },
+    { key: 'agent', state: 'missing', label: 'Agents', detail: 'Claude Code is installed, but terminals cannot find it.' },
+  ],
+  agents: [{ id: 'claude', label: 'Claude Code', on: true, state: 'missing', step: 'path', action: 'path', detail: 'Installed, but terminals cannot find it.', command: "grep -qsxF 'x' ~/.zshrc || echo 'x' >> ~/.zshrc" }],
+  tools: [
+    { id: 'node', label: 'Node.js', state: 'missing', detail: 'Waits for Homebrew, then installs by itself.', needs: 'homebrew' },
+    { id: 'gh', label: 'GitHub CLI', state: 'missing', detail: 'Waits for Homebrew, then installs by itself.', needs: 'homebrew' },
+    { id: 'gh_auth', label: 'Sign in to GitHub', state: 'missing', detail: 'Waits for the GitHub CLI.', needs: 'gh' },
+    { id: 'git_identity', label: 'Git name and email', state: 'missing', detail: 'Commits there need a name.' },
+    { id: 'glab', label: 'GitLab CLI', state: 'missing', detail: 'Waits for Homebrew, then installs by itself.', needs: 'homebrew' },
+    { id: 'glab_auth', label: 'Sign in to GitLab', state: 'missing', detail: 'Waits for the GitLab CLI.', needs: 'glab' },
+    { id: 'bypass', label: 'Bypass warning', state: 'missing', detail: 'Claude Code asks once.' },
+    { id: 'chrome_default', label: 'Claude in Chrome on by default', state: 'ok', detail: 'On.' },
+  ],
+}
+const macCarry: CarryState = { auto: true, offer: { git: { name: 'Ada', email: 'ada@example.com' }, github: { host: 'github.com', user: 'octo' }, gitlab: [{ host: 'gitlab.com', user: 'ada' }] }, sent: [] }
+
+describe('a brand-new Mac', () => {
+  it('waits, calmly, for Homebrew and for each step’s own prerequisite', () => {
+    const steps = remoteSteps(newMac, [], [], macCarry)
+    const by = (k: string) => steps.find((s) => s.key === k)!
+    expect(by('node')).toMatchObject({ waits: 'homebrew', who: 'auto', detail: 'Waits for Homebrew' })
+    expect(by('gh').waits).toBe('homebrew')
+    expect(by('glab').waits).toBe('homebrew')
+    expect(by('gh_auth')).toMatchObject({ waits: 'gh', detail: 'Waits for the GitHub CLI' })
+    expect(by('glab_auth').waits).toBe('glab')
+    // Homebrew is ONE thing the person does, however many steps wait for it.
+    expect(ownNeeds(steps)).toEqual(['homebrew'])
+    const g = setupGroups(steps)
+    expect(g.needs.map((s) => s.key)).toEqual(['bypass'])
+    expect(g.auto.map((s) => s.key).indexOf('gh_auth')).toBeGreaterThan(g.auto.map((s) => s.key).indexOf('gh'))
+    // None of them runs before its prerequisite; the PATH step and Git's name do.
+    const order: string[] = []
+    const tried = new Set<string>()
+    for (let s = nextAuto(steps, tried); s; s = nextAuto(steps, tried)) { order.push(s.key); tried.add(s.key) }
+    expect(order).toEqual(['agent:claude', 'git_identity'])
+  })
+
+  it('waits for Apple’s window, then for Git, with Git’s name after it', () => {
+    const r: SetupReport = { ...newMac, items: [{ key: 'git', state: 'missing', label: 'Git', detail: 'Install opens Apple’s installer.', command: 'xcode-select --install', needs: 'command_line_tools' }] }
+    const steps = remoteSteps(r, [], [], macCarry)
+    expect(steps.find((s) => s.key === 'git')).toMatchObject({ waits: 'command_line_tools', action: undefined })
+    expect(steps.find((s) => s.key === 'git_identity')?.waits).toBe('git')
+    expect(ownNeeds(steps)).toEqual(['command_line_tools', 'homebrew'])
+    // From an older Caprock there: the run's own words say Apple's window opened.
+    const old: SetupReport = { ...r, items: [{ ...r.items[0]!, needs: undefined }] }
+    const runs: SetupRun[] = [{ key: 'git', step: 'git', shell: 'sh-1', state: 'finished', line: 'xcode-select: note: install requested for command line developer tools', started_at: 1 }]
+    expect(remoteSteps(old, [], runs, macCarry).find((s) => s.key === 'git')?.waits).toBe('command_line_tools')
+  })
+
+  it('runs Claude Code’s PATH step after its install, never calling a working install failed', () => {
+    // The install ran and ended; the row is now at its PATH step.
+    const runs: SetupRun[] = [{ key: 'agent:claude', step: 'agent', agent: 'claude', stage: 'install', shell: 'sh-2', state: 'finished', line: '✅ Installation complete!', started_at: 1, finished_at: 2 }]
+    const steps = remoteSteps(newMac, [], runs, macCarry)
+    const claude = steps.find((s) => s.key === 'agent:claude')!
+    expect(claude.run).toBeUndefined()
+    expect(claude.detail).toBe('Installed. Next its folder goes on the PATH there, so terminals find it.')
+    expect(nextAuto(steps, new Set())?.key).toBe('agent:claude')
+    const st = stepStatus(claude, 'MBP-M5')
+    expect(st.failed).toBe(false)
+    expect(st.text).not.toMatch(/Finished|✅|Installation complete/)
+  })
+
+  it('tries again by itself a sign-in that failed only for want of its CLI, once the CLI is there', () => {
+    const gotGh: SetupReport = { ...newMac, tools: newMac.tools!.map((t) => (t.id === 'gh' ? { ...t, state: 'ok' as const, needs: undefined, detail: 'Installed.' } : t.id === 'gh_auth' ? { ...t, needs: undefined, command: 'gh auth login --web' } : t)) }
+    const failed = { ...macCarry, sent: [{ what: 'github' as const, host: 'github.com', detail: '', at: 1, error: 'gh auth login: gh is not installed here: executable file not found in $PATH' }] }
+    const steps = remoteSteps(gotGh, [], [], failed)
+    const gh = steps.find((s) => s.key === 'gh_auth')!
+    expect(gh.waits).toBeUndefined()
+    expect(stepStatus(gh, 'MBP-M5')).toMatchObject({ failed: false, text: 'Runs again by itself on MBP-M5…' })
+    expect(nextAuto(steps, new Set(['agent:claude', 'git_identity']))?.key).toBe('gh_auth')
+    // A failure of its own stays behind Run again.
+    const own = { ...macCarry, sent: [{ ...failed.sent[0]!, error: 'gh: HTTP 401' }] }
+    expect(nextAuto(remoteSteps(gotGh, [], [], own), new Set(['agent:claude', 'git_identity']))?.key).toBeUndefined()
+  })
+
+  it('never shows a sign-in brought there as open beside its ✓ line', () => {
+    const brought = { ...macCarry, sent: [{ what: 'gitlab' as const, host: 'gitlab.com', detail: 'signed in to gitlab.com as ada', at: 1 }] }
+    const r: SetupReport = { ...newMac, tools: newMac.tools!.map((t) => (t.id === 'glab' ? { ...t, state: 'ok' as const, needs: undefined } : t.id === 'glab_auth' ? { ...t, needs: undefined } : t)) }
+    expect(remoteSteps(r, [], [], brought).find((s) => s.key === 'glab_auth')?.mark).toBe('done')
+    // Signed out there again: open, for Bring from here.
+    const removed = { ...brought, sent: [{ ...brought.sent[0]!, removed: 2 }] }
+    expect(remoteSteps(r, [], [], removed).find((s) => s.key === 'glab_auth')?.mark).toBe('todo')
+  })
+
+  it('says a run’s outcome in plain words, never its raw output', () => {
+    const base = { key: 'node', label: 'Node.js', detail: '', mark: 'todo' as const, who: 'auto' as const, action: { kind: 'run' as const, step: 'node', word: 'Install' } }
+    const run = (line: string, extra: Partial<SetupRun> = {}): SetupRun => ({ key: 'node', step: 'node', shell: 'sh-1', state: 'finished', line, started_at: 1, ...extra })
+    expect(stepStatus({ ...base, run: run('dimas@DimaSs-MacBook-Pro ~ %') }, 'MBP', false, 99_999).text).toBe('Did not finish. Show output has what it printed.')
+    expect(stepStatus({ ...base, run: run('xcode-select: note: install requested for command line developer tools') }, 'MBP', false, 99_999).text).toBe('Waits for you: click Install in the Command Line Tools window on MBP.')
+    // Just ended: that computer may not have caught up; no Run again yet.
+    const fresh = stepStatus({ ...base, run: run('\x1b[32m✅ Installation complete!\x1b[0m', { finished_at: 1000 }) }, 'MBP', false, 2000)
+    expect(fresh).toMatchObject({ checking: true, failed: false, text: 'Checking it on MBP…' })
+    expect(stepStatus({ ...base, mark: 'running', run: run('dimas@DimaSs-MacBook-Pro ~ %', { state: 'running' }) }, 'MBP').text).toBe('Installing on MBP…')
+    expect(stepStatus({ ...base, waits: 'homebrew' }, 'MBP')).toMatchObject({ waiting: true, failed: false, text: 'Waits for Homebrew' })
   })
 })
 
@@ -283,7 +387,9 @@ describe('Set up this computer', () => {
     const section = await screen.findByRole('region', { name: 'Set up this computer' })
     await waitFor(() => expect(section.querySelector('[data-remote-step="node"]')).toHaveAttribute('data-mark', 'running'))
     const row = section.querySelector('[data-remote-step="node"]') as HTMLElement
-    expect(row).toHaveTextContent('██ 45%')
+    // Its live output stays behind Show output: the row says what it does.
+    expect(row).toHaveTextContent('Installing on Win PC1…')
+    expect(row).not.toHaveTextContent('45%')
     fireEvent.click(within(row).getByRole('button', { name: 'Show output' }))
     expect(openRemote).toHaveBeenCalledWith(ID, 'sh-3', 'Node.js on Win PC1')
   })
@@ -317,7 +423,7 @@ describe('Set up this computer', () => {
     })
     render(<RemoteSetup m={{ id: ID, name: 'Win PC1', setup_done: ['site_sign_ins'] }} />)
     const section = await screen.findByRole('region', { name: 'Set up this computer' })
-    expect(section).toHaveTextContent("Needs Win PC1's own screen")
+    expect(section).toHaveTextContent("Later, on Win PC1's own screen")
     const row = section.querySelector('[data-remote-step="chrome_extension"]') as HTMLElement
     await waitFor(() => expect(within(row).getByRole('button', { name: 'Done there' })).toBeInTheDocument())
     fireEvent.click(within(row).getByRole('button', { name: 'Done there' }))

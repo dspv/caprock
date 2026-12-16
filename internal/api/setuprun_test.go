@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -93,6 +94,69 @@ func TestSetupRunRunsTheChecklistsOwnCommand(t *testing.T) {
 	}
 	if len(sh.ran) != 2 {
 		t.Fatalf("ran %q", sh.ran)
+	}
+}
+
+// A brand-new Mac (the owner's M5, 2026-12-17): Git's run is `xcode-select
+// --install`, which only opens Apple's window and ends. Once its screen says
+// so, the checklist's Git item says the window waits for the person
+// (needs: command_line_tools) — and not before, never from a guess. An
+// agent's run carries the stage it started at, and its end asks for the
+// login shell to be read again (Claude Code's ~/.local/bin).
+func TestSetupRunOnANewMac(t *testing.T) {
+	refreshed := 0
+	old := refreshLoginEnv
+	refreshLoginEnv = func(*slog.Logger) { refreshed++ }
+	t.Cleanup(func() { refreshLoginEnv = old })
+	sh := &runShells{}
+	in := readiness.Inputs{GOOS: "darwin", Git: readiness.Git{Fresh: true},
+		Agents: []readiness.Agent{{ID: "claude", Label: "Claude Code", On: true, Install: "curl -fsSL https://claude.ai/install.sh | bash"}},
+		Tools:  &readiness.ToolFacts{}}
+	fs := &fakeSetupChrome{fakeSetup: fakeSetup{in: in}}
+	s, _, _, _ := pairedPhones(t, Deps{Remote: &fakeRemote{}, Setup: fs, Shells: sh})
+	setup := func() readiness.Report {
+		var r readiness.Report
+		_ = json.Unmarshal(serve(s, local("GET", "/v1/setup", "")).Body.Bytes(), &r)
+		return r
+	}
+	gitNeeds := func(r readiness.Report) string {
+		for _, it := range r.Items {
+			if it.Key == readiness.KeyGit {
+				return it.Needs
+			}
+		}
+		return "?"
+	}
+	if n := gitNeeds(setup()); n != "" {
+		t.Fatalf("needs %q before anything ran", n)
+	}
+	// Homebrew is missing: the tools wait for it, calmly, with no command.
+	for _, tl := range setup().Tools {
+		if tl.ID == readiness.ToolNode && (tl.Needs != readiness.NeedsHomebrew || tl.Command != "") {
+			t.Fatalf("node %+v", tl)
+		}
+	}
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"git"}`)); w.Code != 200 || sh.ran[0] != "xcode-select --install" {
+		t.Fatalf("git: %d %q", w.Code, sh.ran)
+	}
+	sh.screen = []string{"me@new ~ % xcode-select --install", "xcode-select: note: install requested for command line developer tools", "me@new ~ %"}
+	if n := gitNeeds(setup()); n != readiness.NeedsCLT {
+		t.Fatalf("needs %q after Apple's window opened", n)
+	}
+	w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"claude"}`))
+	if v := runView(t, w.Body.Bytes()); v.Stage != readiness.StepInstall {
+		t.Fatalf("stage %+v", v)
+	}
+	sh.gone = true
+	var b struct{ Runs []SetupRunView }
+	_ = json.Unmarshal(serve(s, local("GET", "/v1/setup/runs", "")).Body.Bytes(), &b)
+	for _, r := range b.Runs {
+		if r.State != "finished" || r.FinishedAt == 0 {
+			t.Fatalf("run %+v", r)
+		}
+	}
+	if refreshed == 0 {
+		t.Fatal("a run's end did not ask for the login shell again")
 	}
 }
 

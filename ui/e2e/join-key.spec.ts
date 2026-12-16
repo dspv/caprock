@@ -211,7 +211,7 @@ test('Add with a key, set up as ticked: the plan goes with the key and the joine
   await expect(page).toHaveURL(new RegExp(`#/m/${WIN}\\?joined=1$`), { timeout: 10_000 })
   const setup = page.getByRole('region', { name: 'Setting up Win PC1' })
   await expect(setup).toBeVisible()
-  await expect(setup.locator('[data-join-setup-line]')).toHaveText('1 of 4 done · Node.js…')
+  await expect(setup.locator('[data-join-setup-line]')).toHaveText('1 of 4 · Node.js…')
   await expect(setup.locator('[data-join-step="tool:node"]')).toHaveAttribute('data-state', 'running')
   await shoot(page, 'setting-up')
   // The checklist waits while the daemon drives: nothing run from the page.
@@ -220,7 +220,7 @@ test('Add with a key, set up as ticked: the plan goes with the key and the joine
 
   done = true
   await expect(page.locator('[data-join-setup="done"]')).toContainText('Win PC1 is set up', { timeout: 10_000 })
-  await expect(page.locator('[data-join-setup-line]')).toHaveText('Set up from the key: all 4 done.')
+  await expect(page.locator('[data-join-setup-line]')).toHaveText('4 of 4 done')
 })
 
 test('Join with a key on the new computer says what it did and what is next', async ({ app, page }) => {

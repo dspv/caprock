@@ -68,11 +68,67 @@ describe('a key that sets the new computer up (ADR-108, 2026-12-10)', () => {
     const running = vi.fn()
     render(<JoinSetup id="pc" name="Win PC" onRunning={running} />)
     const region = await screen.findByRole('region', { name: 'Setting up Win PC' })
-    expect(region.querySelector('[data-join-setup-line]')!.textContent).toBe('1 of 3 done · Node.js…')
+    expect(region.querySelector('[data-join-setup-line]')!.textContent).toBe('1 of 3 · Node.js…')
     expect(region.querySelector('[data-join-step="tool:node"]')!.getAttribute('data-state')).toBe('running')
+    // A thin bar, done of counted, and the line that it goes on by itself.
+    const bar = region.querySelector('[role="progressbar"]')!
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['1', '3'])
+    expect(region.textContent).toContain('It runs on Win PC by itself — you can switch tabs or close this.')
+    expect(region.textContent).not.toContain('closing this page stops nothing')
     await vi.waitFor(() => expect(running).toHaveBeenLastCalledWith(true))
-    expect(joinSetupLine([{ ...steps[0]! }, { ...steps[1]!, state: 'failed' }], true)).toBe('Set up from the key: 1 of 2 need you.')
-    expect(joinSetupLine([{ ...steps[0]! }], true)).toBe('Set up from the key: all 1 done.')
+  })
+
+  it('once over with steps left, hands them to the live checklist on the page instead of a frozen list', async () => {
+    const steps: JoinStep[] = [
+      { id: 'tool:git', kind: 'tool', label: 'Git', state: 'failed', detail: 'Not installed: xcode-select: note: install requested for command line developer tools' },
+      { id: 'tool:node', kind: 'tool', label: 'Node.js', state: 'ok' },
+    ]
+    vi.spyOn(joinApi, 'setup').mockResolvedValue({ steps, done: true, failed: 1 })
+    render(<JoinSetup id="m5" name="MBP-M5" needsHere={false} />)
+    const region = await screen.findByRole('region', { name: 'Setting up MBP-M5' })
+    expect(region.getAttribute('data-join-setup')).toBe('handed')
+    expect(region.textContent).toContain("The key's setup is over")
+    expect(region.querySelectorAll('[data-join-step]')).toHaveLength(0)
+    expect(region.textContent).not.toContain('is set up')
+    expect(region.textContent).not.toContain('xcode-select')
+    expect(screen.getByRole('button', { name: 'Go to the checklist' })).toBeTruthy()
+  })
+
+  it('never says "is set up" while a step failed or waits', () => {
+    const ok: JoinStep = { id: 'tool:git', kind: 'tool', label: 'Git', state: 'ok' }
+    const skipped: JoinStep = { id: 'bypass', kind: 'bypass', label: 'Bypass', state: 'skipped' }
+    const failed: JoinStep = { id: 'repo:1', kind: 'repo', label: 'Clone app', state: 'failed' }
+    const waits: JoinStep = { id: 'tool:gh', kind: 'tool', label: 'GitHub CLI', state: 'pending', waits: 'homebrew' }
+    expect(joinSetupLine({ steps: [ok, skipped], done: true }, 'MBP')).toEqual({ title: 'MBP is set up', line: '1 of 1 done' })
+    expect(joinSetupLine({ steps: [ok, failed, waits], done: true, needs: ['homebrew'] }, 'MBP')).toEqual({ title: 'MBP is almost ready', line: '2 things need you' })
+    expect(joinSetupLine({ steps: [ok, waits], done: false, needs: ['homebrew'] }, 'MBP')).toEqual({ title: 'Setting up MBP', line: '1 of 2 · 1 thing needs you' })
+  })
+
+  it('a step that waits is grey and calm; the person\'s own steps are numbered with the command and Copy', async () => {
+    const steps: JoinStep[] = [
+      { id: 'tool:git', kind: 'tool', label: 'Git', state: 'pending', waits: 'command_line_tools', detail: 'raw' },
+      { id: 'tool:gh', kind: 'tool', label: 'GitHub CLI', state: 'pending', waits: 'homebrew' },
+      { id: 'sign_in:git', kind: 'sign_in', label: 'Git name and email', state: 'pending', waits: 'git' },
+      { id: 'sign_in:github', kind: 'sign_in', label: 'GitHub sign-in', state: 'pending', waits: 'gh' },
+    ]
+    vi.spyOn(joinApi, 'setup').mockResolvedValue({ steps, done: false, waiting: true, needs: ['command_line_tools', 'homebrew'] })
+    const running = vi.fn()
+    const held = vi.fn()
+    render(<JoinSetup id="m5" name="MBP-M5" onRunning={running} onHeld={held} />)
+    const region = await screen.findByRole('region', { name: 'Setting up MBP-M5' })
+    const text = (id: string) => region.querySelector(`[data-join-step="${id}"]`)!.textContent
+    expect(text('tool:gh')).toContain('Waits for Homebrew')
+    expect(text('sign_in:git')).toContain('Waits for Git')
+    expect(text('sign_in:github')).toContain('Waits for the GitHub CLI')
+    expect(region.querySelectorAll('.text-danger')).toHaveLength(0)
+    const needs = [...region.querySelectorAll('[data-need-there]')].map((n) => n.textContent)
+    expect(needs[0]).toContain('1.On MBP-M5: click Install in the Command Line Tools window')
+    expect(needs[1]).toContain('2.On MBP-M5: install Homebrew')
+    expect(region.querySelector('[data-need-command]')!.textContent).toBe('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
+    // Only waiting for the person: the page's own checklist may run, but leaves the plan's steps to it.
+    await vi.waitFor(() => expect(running).toHaveBeenLastCalledWith(false))
+    expect(held).toHaveBeenLastCalledWith(['git', 'gh', 'git_identity', 'gh_auth'])
+    expect(/\p{Extended_Pictographic}/u.test(region.textContent ?? '')).toBe(false)
   })
 
   it('shows nothing for a computer that joined without a plan', async () => {
