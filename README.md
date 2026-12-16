@@ -2,15 +2,15 @@
 
 ### See every coding agent you run, wherever it runs: who is waiting on you, who is stuck, how close the limit is, and every pull request to release with what it cost.
 
-> **TL;DR:** Caprock is a free, open-source desktop app that shows every Claude Code, Codex, OpenCode and Gemini CLI session
+> **TL;DR:** Caprock is a free, open-source desktop app that brings Claude Code, Codex, OpenCode and Gemini CLI sessions
 > on your machine in one place: who is waiting on you, what each repo costs, and how close the limit is.
 > For developers who run several coding agents at once. Install: `brew install --cask dspv/tap/caprock-app`
-> (Windows and Linux downloads are below). Nothing leaves your machine: no account, no telemetry.
+> (Windows and Linux downloads are below). Your session data stays on your computer by default. No Caprock account or telemetry.
 
-Caprock is a free, open-source (Apache-2.0) desktop app for macOS, Windows and Linux that runs and tracks every
-Claude Code, Codex, OpenCode and Gemini CLI session on your machine in one place: agents side by side in tabs,
+Caprock is a free, open-source (Apache-2.0) desktop app for macOS, Windows and Linux that runs and tracks
+Claude Code, Codex, OpenCode and Gemini CLI sessions on your machine in one place: agents side by side in tabs,
 spend per repo against your plan limits, a searchable history of every session, and your agents from your phone.
-Nothing leaves your machine: no account, no telemetry.
+Optional services and integrations connect when you use them; see [what leaves the machine](SECURITY.md#what-leaves-the-machine).
 
 ```bash
 brew install --cask dspv/tap/caprock-app
@@ -104,8 +104,8 @@ request, so you never answer a command you have not read.
 Claude Code, Codex, OpenCode and Gemini CLI in tabs and split panes, per
 project and per git worktree, with a shell beside them. The sessions you start
 in your own terminal show up too. Keep a work and a personal Claude Code or
-Codex account side by side and pick which one each new session runs on; three
-per agent are free.
+Codex account side by side and pick which one each new session runs on. You can
+keep as many sign-ins as you use, for free.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/tabs-light.webp">
@@ -144,8 +144,8 @@ you hit the limit.
   ([details](#ask-caprock-from-your-agents)).
 - **On your phone, from anywhere.** Pair once with a QR code; an encrypted
   relay carries only ciphertext ([details](#open-it-on-your-phone)).
-- **Local.** One SQLite file on your disk, loopback only. No account, no cloud,
-  no telemetry.
+- **Local-first.** Session data stays on your computer by default. No Caprock
+  account or telemetry; optional services and integrations connect when used.
 
 In August the author ran [$5,898 of Claude Code on a $200 Max plan — 29× at
 API list prices](https://caprock.dev/blog/claude-code-cost-per-month/), and
@@ -235,14 +235,11 @@ old one so the two `caprock` commands don't shadow each other:
 
 ```bash
 pipx uninstall caprock || pip uninstall -y caprock   # whichever you used
-rm -rf ~/.caprock                                    # its old data
-which caprock                                        # should now print nothing
 ```
 
-Then install as above. **Nothing is lost:** this version reads the transcripts
-Claude Code already writes, so your whole history appears on first run — no
-migration, no import. (Only `~/.caprock/savings.jsonl` from the old tool is
-dropped; copy it elsewhere first if you want to keep those numbers.)
+Then install as above. This version reads the transcripts Claude Code already
+writes; it does not import the old tool's data. Keep `~/.caprock` if you want
+to retain the old tool's `savings.jsonl` and other data.
 
 </details>
 On first run `caprock up` asks before adding its hook and status-line entries to
@@ -518,8 +515,7 @@ never forecast.
 OpenCode sessions it started, in terminal tabs; DeepSeek Harness is read only,
 and the task runner works with Claude Code alone. A session started outside
 Caprock refreshes every few seconds rather than instantly, so the Home screen
-lags a little behind it — the Cost and Lifetime screens are unaffected. Verified on macOS; it builds and its tests pass on Linux and
-Windows, but it has not been run on either.
+lags a little behind it — the Cost and Lifetime screens are unaffected.
 
 ### Hermes Agent
 
@@ -615,10 +611,11 @@ Claude Code would otherwise send Anthropic; Caprock itself sends nothing.
   each with continue.
 - **Trust it** — an opt-in task runner whose tasks finish only when the checks
   Caprock runs come back green.
-- **Local-first** — loopback only, no servers, no telemetry, no account. Nothing
-  reaches the network unless you switch it on: the release check, the Gemini
-  chat on your own key, GitHub, and the weekly report, alerts and chat through
-  your own Telegram bot are each off by default. Caprock may ask you about
+- **Local-first** — session data is stored on your computer by default, with no
+  Caprock account or telemetry. Optional integrations and services connect when
+  you use them. A limited automatic check asks whether ready servers are on sale
+  when the computer is overloaded; it sends no user data. See
+  [what leaves the machine](SECURITY.md#what-leaves-the-machine). Caprock may ask you about
   a feature it is considering; your answer reaches caprock.dev only if you
   press Send, and the card says exactly what it sends. A bug report you write
   in Caprock goes privately to Caprock support at caprock.dev, not GitHub,
@@ -735,9 +732,9 @@ from the dashboard, and what gets attached is on screen before you press it.
 
 ## Spend controls, Gemini and the weekly report
 
-Everything in this README is free for one person, Apache-2.0, with no licence
-key — including these, which act on what you are looking at. Caprock for Teams
-is the paid product.
+The desktop app is free for individuals, Apache-2.0, with no licence key —
+including these features, which act on what you are looking at. Caprock Teams
+is free for up to five developers; optional cloud services have their own plans.
 
 **A daily cap.** Pass a number you set, and Caprock pauses the sessions it
 started — paused, not killed, and never a session you started yourself. Built.
@@ -821,10 +818,10 @@ differs).
 
 Caprock can also tell you when a release is out: turn on release checks from
 the banner on the Home screen, or under Privacy in settings. It is off until
-you switch it on, and it sends nothing about you; everything else that leaves
-the machine is an integration you turn on or something you send with a click,
-listed in [SECURITY.md](SECURITY.md#what-leaves-the-machine). It never installs anything by itself — it shows the one command above for
-your install method, and you run it.
+you switch it on, and it sends nothing about you. See
+[SECURITY.md](SECURITY.md#what-leaves-the-machine) for network requests. You can
+also choose automatic updates in the desktop app; otherwise, use the command
+above for your install method.
 
 Downloaded the binary directly? Replace it with a fresh one from
 [Releases](https://github.com/dspv/caprock/releases) and restart.
