@@ -1,5 +1,6 @@
 import { api, errText, isPairedDevice, type SessionSummary } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { isEmptySession } from '@/lib/emptySession'
 import { navigate } from '@/lib/router'
 import { live, useLiveAlerts } from '@/lib/live'
 import { branchLabel, projectLabels, sessionHealth } from '@/lib/sessionLabels'
@@ -145,10 +146,12 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
   // How many the server holds, against how many it sent. The list is capped at
   // 200; past that the "Ended" label would otherwise count the page.
   const sessionTotal = sessions.data?.total ?? everySession.length
-  // Sessions carry their own agent, so this needs no second request.
+  // Sessions carry their own agent, so this needs no second request. An
+  // empty session — no turn, no tokens, no title — is not a card (lib/emptySession.ts).
+  const readable = everySession.filter((s) => !isEmptySession(s))
   const list = agent === 'all'
-    ? everySession
-    : everySession.filter((s) => (s.agent ?? 'claude') === agent)
+    ? readable
+    : readable.filter((s) => (s.agent ?? 'claude') === agent)
   // Every second while something on the screen is under a minute old ("42s
   // ago"), else every 15 s: an idle Now redrew every card each second.
   const now = useNowFor(newestOf(list, alerts))

@@ -46,6 +46,7 @@ import type { SessionSummary } from './api'
 import { leaves, type Tab } from './tabs'
 import { isQuickChat } from './quickchat'
 import { endedClock } from './endedAgent'
+import { isEmptySession } from './emptySession'
 import { OTHER_FOLDERS_ID, type ProjectNode } from './sidebar'
 
 export const RECENTLY_CLOSED_KEY = 'caprock.app.recently-closed'
@@ -244,6 +245,8 @@ export function endedSince(
     const s = sessions.get(id)
     if (!s || s.status !== 'ended' || s.limit_hit) continue
     if (!r.tab && !asked.has(id)) continue
+    // Nothing was said in it: nothing to bring back (lib/emptySession.ts).
+    if (isEmptySession(s)) continue
     out.push({
       sessionId: id,
       title: r.title,
@@ -332,6 +335,8 @@ export function closedEntries(
     if (l.target.kind !== 'session' && l.target.kind !== 'observe') continue
     const s = sessions.get(l.target.sessionId)
     if (s?.kind === 'shell') continue
+    // A tab on a conversation nobody typed into: nothing to reopen (lib/emptySession.ts).
+    if (s && isEmptySession({ ...s, status: 'ended' })) continue
     const one = all.length === 1
     out.push({
       sessionId: l.target.sessionId,

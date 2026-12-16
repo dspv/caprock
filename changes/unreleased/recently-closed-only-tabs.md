@@ -10,3 +10,7 @@ kind: Fixed
   (it was *Show all in History*, which opened the Lifetime cost page) now
   opens the list of every kept closed tab, newest first, where a click
   reopens one.
+- **ui:** empty sessions — a `claude` that started and ended at its prompt
+  with no turn, no token, no tool call and no title — are left out of the
+  sidebar and its counts, Recently closed, ⇧⌘T and Home's lists. They stay
+  in the database and in search.
