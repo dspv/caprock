@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 // CLI asks the user's own logged-in coding CLI, headless, with no tool it
@@ -171,9 +172,10 @@ func (c *CLI) Chat(ctx context.Context, system, user string) (string, error) {
 	defer cancel()
 	cmd := hidewin.CommandContext(cctx, c.Binary, args...)
 	cmd.Dir = c.Dir
-	if len(env) > 0 {
-		cmd.Env = env
+	if len(env) == 0 {
+		env = nil
 	}
+	cmd.Env = probe.Mark(env) // Caprock's own call, not the user's session (internal/probe)
 	cmd.Stdin = strings.NewReader(stdin)
 	// A node CLI's children can hold the pipes after it is killed; do not
 	// wait on them forever.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 // The agents Second Brain can read with (ADR-103): whichever coding CLI the
@@ -130,9 +131,11 @@ func (c cliCall) run(ctx context.Context) ([]byte, string, error) {
 	defer cancel()
 	cmd := hidewin.CommandContext(cctx, c.bin, c.args...)
 	cmd.Dir = c.dir
+	var env []string
 	if len(c.env) > 0 {
-		cmd.Env = c.env
+		env = c.env
 	}
+	cmd.Env = probe.Mark(env) // Caprock's own call, not the user's session (internal/probe)
 	cmd.Stdin = strings.NewReader(c.stdin)
 	// A node CLI's children can hold the pipes after it is killed; do not
 	// wait on them forever.

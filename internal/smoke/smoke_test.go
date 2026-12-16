@@ -203,6 +203,25 @@ func (h *harness) hook(event string, extra map[string]any) {
 	}
 }
 
+// probeSessionID is the session a Caprock probe's hooks name.
+const probeSessionID = "probe-1111-2222-3333-444444444444"
+
+// probeHook runs the real shim as a hook of one of Caprock's own short
+// `claude` runs: CAPROCK_PROBE=1 inherited from it (internal/probe). The shim
+// must exit 0 and print nothing, and send nothing to the daemon.
+func (h *harness) probeHook(event string) {
+	h.t.Helper()
+	body, _ := json.Marshal(map[string]any{"session_id": probeSessionID, "hook_event_name": event, "cwd": h.repo, "permission_mode": "default"})
+	cmd := exec.Command(h.shim)
+	cmd.Env = append(os.Environ(), config.EnvDataDir+"="+h.dataDir, "CAPROCK_PROBE=1")
+	cmd.Stdin = bytes.NewReader(body)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil || out.Len() != 0 {
+		h.t.Fatalf("probe shim %s: err=%v stdout=%q", event, err, out.String())
+	}
+}
+
 // transcriptTurn appends an assistant line with usage (what Claude Code writes).
 func (h *harness) transcriptTurn(msgID string, in, out, cr, cw int64, text string) {
 	h.t.Helper()
@@ -335,6 +354,13 @@ func TestPhase0DefinitionOfDone(t *testing.T) {
 		t.Fatalf("runtime.json exe = %q, want the daemon's absolute path", rt.Exe)
 	}
 
+	// One of Caprock's own probes (`claude mcp list` for the Connectors
+	// section) fires SessionStart and SessionEnd in the repository, marked
+	// CAPROCK_PROBE=1: the shim drops both, and no session appears (checked
+	// with the session list below).
+	h.probeHook("SessionStart")
+	h.probeHook("SessionEnd")
+
 	// DoD 2+3 — user starts claude and gives it a task; within 2s Now shows activity.
 	h.hook("SessionStart", map[string]any{"source": "startup"})
 	h.hook("UserPromptSubmit", map[string]any{"prompt": "add healthz", "prompt_id": "p1"})
@@ -460,6 +486,10 @@ func TestPhase0DefinitionOfDone(t *testing.T) {
 	var list []sessionDTO
 	if code := h.getJSON("/v1/sessions", &list); code != 200 || len(list) != 1 || list[0].SessionID != sessionID || list[0].Stats.Turns != 1 || list[0].Stats.ToolCalls != 7 {
 		t.Fatalf("history after restart: %d %+v", code, list)
+	}
+	// The probe's hooks left nothing: one session in the list, and none by its id.
+	if code := h.getJSON("/v1/sessions/"+probeSessionID, nil); code != http.StatusNotFound {
+		t.Fatalf("a Caprock probe was recorded as a session: GET /v1/sessions/%s = %d, want 404", probeSessionID, code)
 	}
 	// Uninstall leaves the user's hooks intact.
 	if removed, err := hooks.Uninstall(settings, h.shim); err != nil || !removed {

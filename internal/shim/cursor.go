@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 // CursorArg is the argument that makes the shim answer Cursor rather than
@@ -60,7 +61,7 @@ func RunCursor(stdin io.Reader, stdout io.Writer) {
 	} else {
 		defer func() { _, _ = fmt.Fprintln(stdout, reply) }()
 	}
-	if err != nil || len(body) == 0 {
+	if err != nil || len(body) == 0 || probe.Marked() {
 		return
 	}
 	dir, err := config.DataDir()

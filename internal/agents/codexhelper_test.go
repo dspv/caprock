@@ -66,6 +66,28 @@ func TestSetCodexHelper(t *testing.T) {
 	if got := strings.Split(strings.TrimSpace(string(b)), "\n"); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	// Every run, the lists and the changes alike, was marked as Caprock's
+	// own probe, so the hooks real Claude Code fires for it are dropped.
+	assertProbes(t, cwd, 9) // three lists, six changes
+}
+
+// assertProbes checks that the fake claude ran want times in dir, each time
+// with CAPROCK_PROBE=1 (fake-mcp-probe.txt, testdata/fakeclaude/mcp.go).
+func assertProbes(t *testing.T, dir string, want int) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "fake-mcp-probe.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != want {
+		t.Fatalf("%d runs, want %d:\n%s", len(lines), want, b)
+	}
+	for _, l := range lines {
+		if !strings.HasSuffix(l, " probe=1") {
+			t.Errorf("run %q was not marked as Caprock's probe", l)
+		}
+	}
 }
 
 // TestSetCodexHelperOnASubscription changes the subscription's own config.

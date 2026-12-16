@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/probe"
 )
 
 const (
@@ -42,6 +43,12 @@ func Run(stdin io.Reader, stdout io.Writer) {
 	body, err := io.ReadAll(io.LimitReader(stdin, maxStdin))
 	if err != nil || len(body) == 0 {
 		debugf("stdin: %v (len=%d)", err, len(body))
+		return
+	}
+	if probe.Marked() {
+		// One of Caprock's own short runs (`claude mcp list` and the like):
+		// not a session of the user's, so not one to record.
+		debugf("dropped: %s from a Caprock probe", hookEventName(body))
 		return
 	}
 	dir, err := config.DataDir()

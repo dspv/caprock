@@ -23,6 +23,7 @@ broken: npx broken-mcp - ✘ Failed to connect
 // command ran with. A file named fake-mcp-list.fail beside it makes it exit 1
 // after printing.
 func mcpList() {
+	noteProbe("list")
 	out, fail := fakeMCPList, false
 	for _, dir := range []string{os.Getenv("CLAUDE_CONFIG_DIR"), "."} {
 		if dir == "" {
@@ -49,6 +50,7 @@ func mcpList() {
 // sees the scope it was asked for. An add of a name already listed, or a
 // remove of one that is not, fails as Claude Code's does.
 func mcpChange(args []string) {
+	noteProbe(args[0])
 	dir := "."
 	for _, d := range []string{os.Getenv("CLAUDE_CONFIG_DIR"), "."} {
 		if d == "" {
@@ -109,4 +111,18 @@ func mcpChange(args []string) {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// noteProbe appends "<what> probe=<CAPROCK_PROBE>" to fake-mcp-probe.txt in
+// the working folder. Real Claude Code runs the SessionStart and SessionEnd
+// hooks even for `mcp list` and `mcp add/remove`, and a hook inherits its
+// environment; a test reads this file to prove Caprock started the run
+// marked as its own probe (internal/probe), so the shim drops those hooks.
+func noteProbe(what string) {
+	f, err := os.OpenFile("fake-mcp-probe.txt", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, "%s probe=%s\n", what, os.Getenv("CAPROCK_PROBE"))
+	_ = f.Close()
 }

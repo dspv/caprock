@@ -22,6 +22,7 @@ import (
 
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/narrate"
+	"github.com/dspv/caprock/internal/probe"
 	"github.com/dspv/caprock/internal/ptyhost"
 	"github.com/dspv/caprock/internal/ptyman"
 	"github.com/dspv/caprock/internal/store"
@@ -1617,6 +1618,9 @@ func childEnv(base []string) []string {
 		// would read or write another directory's sign-in.
 		"CLAUDE_SECURESTORAGE_CONFIG_DIR": true,
 		"CAPROCK_DATA_DIR":                false, // keep: the child's own hook shim needs it
+		// A session the user asked for is never one of Caprock's probes,
+		// whose hooks the shim drops (internal/probe).
+		probe.Env: true,
 	}
 	var out []string
 	for _, kv := range base {
