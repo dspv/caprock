@@ -67,6 +67,10 @@ type Machine struct {
 	// LetStart is a person's *Let them start talks with my agent* (ADR-110),
 	// set on at accept; people.json only.
 	LetStart bool `json:"let_start,omitempty"`
+	// Server lists it under Settings → Servers rather than Computers: set
+	// when it joined with a server's key (New server, a ready server), or
+	// by the user's *Move to Servers* (ADR-108 amended 2026-12-16).
+	Server bool `json:"server,omitempty"`
 }
 
 // The setup steps only the computer's own screen can do, which the laptop

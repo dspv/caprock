@@ -33,6 +33,7 @@ import { PlanOptions, PlanSuggestion, usePlan } from '@/components/PlanPicker'
 import { AccountPlans, planText } from '@/components/AccountPlan'
 import { subscriptionsFor, useSubscriptionList } from '@/components/SubscriptionPicker'
 import { Computers } from '@/components/Computers'
+import { Servers } from '@/components/Servers'
 import { Pairing, revealWhenDrawn, settingsSectionId, settingsSectionInner } from '@/components/Pairing'
 import { PhoneAlerts } from '@/components/PhoneAlerts'
 import { AdminKeyStatus } from '@/components/AdminKeyStatus'
@@ -181,8 +182,11 @@ export function StatusScreen() {
       {owner && <PhoneAlerts />}
       {owner && <TelegramChatSection />}
       {/* The other computers this one reaches (ADR-067): the sidebar's
-        * "+ Add a machine" and #/settings/computers land here. */}
+        * + lands here with Connect a computer open, #/settings/computers too. */}
       {owner && <Computers />}
+      {/* Servers the user brings and ready servers (ADR-114), apart from
+        * the computers since 2026-12-16; #/settings/servers lands here. */}
+      {owner && <Servers />}
       {/* Caprock Teams (ADR-120): only on a computer that joined a Teams
         * server; a solo install never sees this section. */}
       {owner && s.teams && <TeamsSetting />}

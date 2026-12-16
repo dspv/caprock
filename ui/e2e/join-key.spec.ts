@@ -1,7 +1,7 @@
 /**
  * A new computer joins with one key (ADR-108, issue #1095), both ends.
  *
- * - Where the user works: Settings → Computers → + Add a computer → Or use
+ * - Where the user works: Settings → Computers → Connect a computer → Advanced:
  *   a key instead → Add with a key shows the
  *   key once, `caprock join <key>`, where to paste it in the app there and
  *   the install commands; when the new computer has joined, its page opens
@@ -24,13 +24,17 @@ const KEY = 'cj1-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8
 const json = (b: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(b) })
 
 /**
- * Settings → Computers → + Add a computer → *Or use a key instead*: where a
- * key is made since codes (ADR-108 amended 2026-12-15).
+ * Settings → Computers → Connect a computer → *Advanced*: where a key is
+ * made since codes (ADR-108 amended 2026-12-15 and 2026-12-16). The Connect
+ * screen's own code is answered at the page: the stand's daemon shows none.
  */
 async function openKeyFold(page: Page) {
-  await page.getByRole('button', { name: '+ Add a computer' }).click()
-  const fold = page.locator('[data-use-key]')
-  await fold.locator('summary').click()
+  await page.route(/\/v1\/machines\/join-code$/, (r) => r.request().method() === 'DELETE'
+    ? r.fulfill(json({ withdrawn: true }))
+    : r.fulfill(json({ state: 'waiting', code: 'K7Q-4MZ-81X', expires_at: Date.now() + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online' })))
+  await page.locator('[data-connect-open]').click()
+  const fold = page.locator('[data-connect-advanced]')
+  await fold.locator('summary').first().click()
   return fold
 }
 
@@ -229,8 +233,9 @@ test('Join with a key on the new computer says what it did and what is next', as
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
   await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
-  await page.getByRole('radio', { name: /Run agents for another computer/ }).click()
-  const field = page.getByLabel(/Join with a key/)
+  // Under Computers → Advanced, in this computer's own checklist.
+  await page.locator('[data-computers-advanced] > summary').click()
+  const field = page.locator('[data-computers-advanced]').getByLabel(/Join with a key/)
   await expect(field).toBeVisible()
   await field.fill(`caprock join ${KEY}`)
   await page.getByRole('button', { name: 'Join', exact: true }).click()

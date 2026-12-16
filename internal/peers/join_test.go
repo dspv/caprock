@@ -226,6 +226,8 @@ func TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce(t *testing.T) {
 			Pair:       m.Pair,
 			Base:       ctx,
 			ServerTTL:  peers.OrderJoinTTL,
+			// A server's key lists the computer under Servers.
+			Server: func(id string) { _ = m.SetServer(id, true) },
 		})
 		return d, cancel
 	}
@@ -260,8 +262,11 @@ func TestAKeptServerKeyReopensAfterARestartAndStillJoinsOnce(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := second.State(); got.State != peers.JoinJoined || got.Machine == nil {
+	if got := second.State(); got.State != peers.JoinJoined || got.Machine == nil || !got.Machine.Server {
 		t.Fatalf("after the join = %+v", got)
+	}
+	if list := m.List(); len(list) != 1 || !list[0].Server {
+		t.Fatalf("a server that joined is not listed as one: %+v", list)
 	}
 
 	// An expired kept key does not open.

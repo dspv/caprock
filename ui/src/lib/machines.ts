@@ -57,6 +57,8 @@ export interface Machine {
   traffic?: { msgs_out: number; msgs_in: number; bytes_out: number; bytes_in: number }
   /** The setup steps that need its own screen, marked done there by hand (issue #1088). */
   setup_done?: string[]
+  /** Listed under Settings → Servers: it joined with a server's key, or the user moved it there. */
+  server?: boolean
 }
 
 /** `timeout` is never the list's own state: it is what a read through the
@@ -131,6 +133,8 @@ export const machinesApi = {
   rename: (id: string, name: string) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })),
   /** The setup steps that need its own screen, marked done there by hand, kept here (issue #1088). */
   setSetupDone: (id: string, done: string[]) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ setup_done: done }) })),
+  /** Lists it under Settings → Servers (true) or Computers. */
+  setServer: (id: string, server: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ server }) })),
   /** Deletes it and its token here, after asking it to drop this machine. */
   forget: (id: string) => changed(call<{ forgotten: boolean; released: boolean }>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   /** Every computer's running sessions, kept by the daemon a few seconds, so every window shares one read per computer. */
@@ -450,12 +454,18 @@ export const joinApi = {
 }
 
 /**
- * A join code (ADR-108 amended 2026-12-15) as the new computer shows it,
- * `GET /v1/machines/join-code`: the code itself while it waits (this screen
- * shows it), then how the join it ended in stands.
+ * A join code (ADR-108 amended 2026-12-15 and 2026-12-16) as this computer
+ * shows it, `GET /v1/machines/join-code`: the code itself while it waits
+ * (this screen shows it), then how the link it ended in stands — this
+ * computer joining the other (`joining`, `joined`), or the other handed this
+ * one's key (`hosted`: `GET /v1/machines/join-key` follows it).
  */
 export interface JoinCodeState {
-  state: 'none' | 'waiting' | 'joining' | 'joined' | 'expired' | 'failed'
+  state: 'none' | 'waiting' | 'joining' | 'joined' | 'hosted' | 'expired' | 'failed'
+  /** Shown to join another computer (the welcome's answer). */
+  join?: boolean
+  /** Why the last try stopped without linking, in one sentence; the code still waits. */
+  notice?: string
   /** Nine symbols in three groups, K7Q-4MZ-8PX; only while waiting. */
   code?: string
   /** Unix ms, this machine's clock. */
@@ -470,9 +480,15 @@ export interface JoinCodeState {
   error?: string
 }
 
-/** `POST /v1/machines/add-by-code`'s answer: the new computer's name and the key it now holds. */
+/**
+ * `POST /v1/machines/add-by-code`'s answer: the other computer's name and
+ * which way they linked — `host`, it holds this computer's key (follow
+ * `GET /v1/machines/join-key`), or `join`, this computer joins it (follow
+ * `GET /v1/machines/join-code`). Absent from a daemon before 2026-12-16: host.
+ */
 export interface AddByCodeResult extends JoinKeyState {
   name: string
+  direction?: 'host' | 'join'
 }
 
 /** `GET /v1/join/progress` on the new computer: what the other one sets up here. */
@@ -486,11 +502,13 @@ export interface JoinHereProgress {
 export const CODE_TRIES = 3
 
 export const codeApi = {
-  /** Shows a new code here, withdrawing any shown one. */
-  show: () => call<JoinCodeState>('/v1/machines/join-code', { method: 'POST', body: '{}' }),
+  /** Shows a new code here, withdrawing any shown one: `join` from the welcome's answer, `plan` what this computer's key carries if it hosts. */
+  show: (join = false, plan?: JoinPlan) => call<JoinCodeState>('/v1/machines/join-code', { method: 'POST', body: JSON.stringify({ ...(plan ?? {}), ...(join ? { join: true } : {}) }) }),
+  /** Changes what this computer's key carries if it hosts; the code stays. */
+  setPlan: (plan: JoinPlan) => call<JoinCodeState>('/v1/machines/join-code', { method: 'PUT', body: JSON.stringify(plan) }),
   state: () => call<JoinCodeState>('/v1/machines/join-code'),
   withdraw: () => call<{ withdrawn: boolean }>('/v1/machines/join-code', { method: 'DELETE', body: '{}' }),
-  /** Types a code another computer shows: it is handed a key carrying the plan. */
+  /** Types a code another computer shows: the two choose which hosts, and the host's key carries its plan. */
   add: (code: string, plan?: JoinPlan) => call<AddByCodeResult>('/v1/machines/add-by-code', { method: 'POST', body: JSON.stringify({ ...(plan ?? {}), code }) }),
   /** What the computer this one joined sets up here; `{steps: []}` before any. */
   progress: () => call<JoinHereProgress>('/v1/join/progress'),
@@ -512,16 +530,19 @@ export function tidyCode(typed: string): string {
 export function codeError(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e)
   const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
+  const said = `${msg.charAt(0).toUpperCase()}${msg.slice(1)}${/[.!?]$/.test(msg) ? '' : '.'}`
   switch (e.status) {
-    case 400: return msg.startsWith('send ') ? 'Type the code the new computer shows: nine letters and digits.' : `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`
-    case 403: return 'That code did not match. Check it on the new computer and type it again.'
+    case 400: return msg.startsWith('send ') ? 'Type the code the other computer shows: nine letters and digits.' : said
+    case 403: return 'That code did not match. Check it on the other computer and type it again.'
     case 404:
       // A daemon from before codes answers the route itself with 404 and no
       // word of codes: the fallback is a key.
-      return /code/i.test(msg) ? 'No computer is showing that code now. Check it on the new computer\'s screen — or, if Caprock there is older, use a key instead (below).' : 'This Caprock cannot add a computer by code yet: use a key instead (below).'
-    case 405: return 'This Caprock cannot add a computer by code yet: use a key instead (below).'
-    case 409: return `This computer cannot add one yet: ${msg}`
-    case 410: return `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`
+      return /code/i.test(msg) ? 'No computer is showing that code now. Check it on the other computer — or, if Caprock there is older, use a key (Advanced).' : 'This Caprock cannot connect by code yet: use a key (Advanced).'
+    case 405: return 'This Caprock cannot connect by code yet: use a key (Advanced).'
+    // Two computers that cannot be linked this way (ADR-108 amended
+    // 2026-12-16), or one with no relay key yet: the daemon's one sentence.
+    case 409: return said
+    case 410: return said
     case 504: return 'It took too long. Check that both computers are online, then try again.'
   }
   return msg
@@ -553,7 +574,7 @@ export function joinError(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e)
   const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
   switch (e.status) {
-    case 400: return `That is not a join key. Copy it again from the computer you work on: Settings → Computers → Add with a key.`
+    case 400: return `That is not a join key. Copy it again from the computer you work on: Settings → Computers → Connect a computer → Advanced → Add with a key.`
     case 404: return 'The computer that made this key is not waiting for it: the key expired (15 minutes), was used or cancelled, or that computer is off. Make a new key there.'
     case 403: return `That computer did not accept the key: ${msg}`
     case 504: return 'It took too long. Check that both computers are online, then try again with a new key.'

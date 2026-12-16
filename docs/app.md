@@ -1736,28 +1736,37 @@ appeared:
 
 Agents can run on another computer — a Windows PC, a Mac mini, a server —
 while you start and watch them from this one. **Settings → Computers**
-asks what each computer is:
+lists your computers, one big row each — its name, *this one* for this
+computer, a dot and one word (*running*, *online*, *offline*, *waiting*) —
+with the rest of each under its **More**.
 
-- **Run agents for another computer**, on the computer the agents run on.
-  It shows a checklist of what that computer still needs — Git, Claude Code
-  or Codex, its sign-in, a project, the link to your laptop — each with one
-  button. **Install** and **Sign in** open a terminal tab with the command
-  typed; you press Enter, nothing installs by itself. The list ticks itself,
-  says *Ready. Start agents from your laptop.* when done, and Home shows what
-  is left until then. Beside **Turn on**: the link is end-to-end encrypted,
-  and nothing reaches the computer until you press **Allow** there.
-- **This is where I work**, on your laptop. Paste the other computer's link
-  and press **Add**. Each linked computer then says whether it is ready —
+- **+ Connect a computer** opens one screen, the same on both computers:
+  *This computer's code* in big type, like `K7Q·4MZ·8PX`, and a field for
+  the other computer's code. Read the code on one computer and type it on
+  the other, either way round, and press **Connect**; each then says
+  *Connected to <the other>*. A computer already linked with others adds the
+  new one; between two new ones, the one showing the code does, unless the
+  other was opened with *I use Caprock on another computer* (its first-open
+  answer, which opens this same screen). The two check the code between
+  themselves, so the relay cannot use it; it works once, for 15 minutes,
+  three wrong tries end it, and a new one shows by itself. The **+** beside
+  *Computers* in the sidebar opens the same screen.
+- **Each linked computer** says under **More** whether it is ready —
   online, its agent, signed in, its projects, OS and memory — with **Start
-  an agent there**, or the one step it still needs.
-- **Add a computer with a short code**: on the new computer, choose *I use
-  Caprock on another computer* on its first open (or Settings → Computers →
-  **Link this computer to another**); it shows a code like `K7Q·4MZ·8PX`.
-  On your laptop, press **+** beside *Computers* in the sidebar, type the
-  code and press **Add**. *Set it up like this computer* holds the ticks
-  below. The two check the code between themselves, so the relay cannot
-  use it; it works once, for 15 minutes, and three wrong tries end it.
-- **Or with one key** (*Or use a key instead* in the same panel, for a
+  an agent there**, or the one step it still needs, and **Open**, **Rename**,
+  **Move to Servers** and **Disconnect**.
+- **Advanced**, at the section's foot: bringing your Git and GitHub sign-ins,
+  one 2nd Brain across your computers, and **Run agents here for another
+  computer** — a checklist of what this computer still needs (Git, Claude
+  Code or Codex, its sign-in, a project, the link), each with one button.
+  **Install** and **Sign in** open a terminal tab with the command typed;
+  you press Enter, nothing installs by itself. The list ticks itself and
+  Home shows what is left until then. Linking by a pasted link is there too.
+- **Settings → Servers**, right under it, holds servers apart from your own
+  computers: **Get a ready server**, **New server** (your own provider, or
+  *I already have a server* over SSH), and the servers you linked.
+- **Or with one key** (*Use a key instead* under the Connect screen's
+  **Advanced**, for a
   Caprock too old to show a code), on your laptop: tick what the new
   computer needs — Git, Node.js, the GitHub CLI and Python, installed for
   that user only (no administrator prompt on Windows); your Git and GitHub

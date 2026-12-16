@@ -65,6 +65,9 @@ export const TELEGRAM_SECTION = 'telegram'
 /** Settings → Computers (components/Computers.tsx, ADR-067). */
 export const COMPUTERS_SECTION = 'settings-computers'
 
+/** Settings → Servers (components/Servers.tsx): VMs and servers the user brings, and ready servers. */
+export const SERVERS_SECTION = 'settings-servers'
+
 /** Settings → Voice input (components/VoiceInputSetting.tsx, ADR-104): the voice model on Windows and Linux. */
 export const VOICE_SECTION = 'settings-voice-input'
 
@@ -77,7 +80,7 @@ export const BRAIN_BACKUP = 'settings-brain-backup'
 /** Settings → Sessions from other apps (components/OtherApps.tsx): the first-run card's *All of it* lands here. */
 export const OTHER_APPS_SECTION = 'settings-other-apps'
 
-const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION, 'other-apps': OTHER_APPS_SECTION }
+const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, servers: SERVERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION, 'other-apps': OTHER_APPS_SECTION }
 
 /** A part inside a section a link scrolls to once the section is unfolded: #/settings/brain is its backup. */
 const SECTION_INNER: Partial<Record<SettingsSection, string>> = { brain: BRAIN_BACKUP }

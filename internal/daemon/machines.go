@@ -79,6 +79,24 @@ func (a *machinesAdapter) SetSetupDone(id string, done []string) error {
 	return a.mgr().SetSetupDone(id, done)
 }
 
+// SetServer lists a computer under Settings → Servers or Computers
+// (PATCH /v1/machines/{id} {server}).
+func (a *machinesAdapter) SetServer(id string, on bool) error {
+	return a.mgr().SetServer(id, on)
+}
+
+// markServer is a join desk's word that a computer joined with a server's
+// key: it is listed under Servers. Best effort; the user can move it.
+func (a *machinesAdapter) markServer(id string) {
+	m := a.mgr()
+	if m == nil {
+		return
+	}
+	if err := m.SetServer(id, true); err != nil {
+		a.d.log.Info("a server that joined could not be listed as one", "component", "peers", "err", err)
+	}
+}
+
 func (a *machinesAdapter) Do(id string, req *http.Request) (*http.Response, error) {
 	return a.mgr().Do(id, req)
 }

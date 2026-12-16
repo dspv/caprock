@@ -86,7 +86,7 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    folders the user drops onto a session running on that computer, into
    that session's folder there — only what was dropped, only on the drop
    (issue #1346).
-   And a ready server, only on the user's click in Settings → Computers →
+   And a ready server, only on the user's click in Settings → Servers →
    Get a ready server: caprock.dev receives the order's number, its size,
    monthly or yearly, and the new server's setup script with a one-time key inside, keeps the
    script encrypted until the server is created and deletes it then, and is

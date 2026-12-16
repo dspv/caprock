@@ -88,6 +88,7 @@ func (a *orderAdapter) mgr() *peers.JoinDesk {
 			Pair:      a.d.machines.Pair,
 			Base:      base,
 			ServerTTL: peers.OrderJoinTTL,
+			Server:    a.d.machines.markServer,
 		})
 	})
 	return a.desk

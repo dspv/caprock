@@ -16,6 +16,7 @@ import (
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/joinplan"
+	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
 	"github.com/dspv/caprock/internal/serverscript"
@@ -39,6 +40,12 @@ type joinAdapter struct {
 
 	codeOnce sync.Once
 	codes    *peers.CodeDesk
+
+	// codePlan is what a key this computer hands out by a code carries,
+	// when it hosts (the Connect screen's ticks), whichever side typed it.
+	planMu    sync.Mutex
+	codePlan  joinplan.Plan
+	codeSteps []joinplan.Step
 }
 
 func (a *joinAdapter) mgr() *peers.JoinDesk {
@@ -69,6 +76,7 @@ func (a *joinAdapter) mgr() *peers.JoinDesk {
 				}
 				a.d.goBg(func() { a.d.api.DriveJoinSetup(base, st.ID, machineName(), plan, steps) })
 			},
+			Server: a.d.machines.markServer,
 		})
 	})
 	return a.desk
@@ -108,25 +116,101 @@ func (a *joinAdapter) codeDesk() *peers.CodeDesk {
 				}
 				return res.Joined, err
 			},
+			Standing: a.standing,
+			Linked:   a.linked,
+			Host: func() (string, error) {
+				a.planMu.Lock()
+				plan, steps := a.codePlan, a.codeSteps
+				a.planMu.Unlock()
+				k, err := a.NewJoinKey(plan, steps)
+				return k.Key, err
+			},
 		})
 	})
 	return a.codes
 }
 
-func (a *joinAdapter) NewJoinCode() (peers.CodeState, error) { return a.codeDesk().New() }
+// standing is how this computer stands for a code's exchange (ADR-108
+// amended 2026-12-16): its relay id and name, how many computers it reaches
+// and how many reach it (allowed), and the name of one that does.
+func (a *joinAdapter) standing() peers.CodeStanding {
+	st := peers.CodeStanding{Name: machineName()}
+	if id := a.d.remoteIdentity(); id != nil {
+		st.ID = remote.HostID(id.Public().(ed25519.PublicKey))
+	}
+	if m := a.d.machines.mgr(); m != nil {
+		for _, s := range m.List() {
+			if s.Status != peers.StatusRevoked {
+				st.Reaches++
+			}
+		}
+	}
+	if a.d.pairing != nil {
+		for _, dev := range a.d.pairing.Devices() {
+			if dev.Kind == pairing.KindMachine && !dev.Pending {
+				st.ReachedBy++
+				if st.Hub == "" {
+					st.Hub = dev.Name
+				}
+			}
+		}
+	}
+	return st
+}
+
+// linked says whether the computer with relay id is linked with this one,
+// either way: one this computer reaches, or one bound to its key here.
+func (a *joinAdapter) linked(id string) bool {
+	if id == "" {
+		return false
+	}
+	if m := a.d.machines.mgr(); m != nil {
+		if _, err := m.Get(id); err == nil {
+			return true
+		}
+	}
+	if a.d.pairing != nil {
+		for _, dev := range a.d.pairing.Snapshot() {
+			if dev.Kind == pairing.KindMachine && dev.Key == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// setCodePlan keeps what a key handed out by a code carries.
+func (a *joinAdapter) setCodePlan(plan joinplan.Plan, steps []joinplan.Step) {
+	a.planMu.Lock()
+	a.codePlan, a.codeSteps = plan, steps
+	a.planMu.Unlock()
+}
+
+func (a *joinAdapter) NewJoinCode(plan joinplan.Plan, steps []joinplan.Step, join bool) (peers.CodeState, error) {
+	a.setCodePlan(plan, steps)
+	return a.codeDesk().NewFor(join)
+}
+
+func (a *joinAdapter) SetJoinCodePlan(plan joinplan.Plan, steps []joinplan.Step) {
+	a.setCodePlan(plan, steps)
+}
 
 func (a *joinAdapter) JoinCodeState() peers.CodeState { return a.codeDesk().State() }
 
 func (a *joinAdapter) WithdrawJoinCode() { a.codeDesk().Withdraw() }
 
-// AddByCode types a code shown on a new computer: found at this computer's
+// AddByCode types a code another computer shows: found at this computer's
 // relay, or else the hosted one (where a new computer waits until its owner
-// chose another); proved by the exchange; then handed a join key made with
-// the plan, which is followed from here as any key is.
+// chose another); proved by the exchange; then the two choose which hosts
+// (peers.ChooseHost). Hosting here, the other is handed a join key made with
+// the plan, which is followed from here as any key is; joining, this
+// computer is handed the other's key and joins with it in the background,
+// followed as a code's join is (GET /v1/machines/join-code).
 func (a *joinAdapter) AddByCode(ctx context.Context, code string, plan joinplan.Plan, steps []joinplan.Step) (api.AddByCodeResult, error) {
 	if a.d.remoteIdentity() == nil {
 		return api.AddByCodeResult{}, peers.ErrNoIdentity
 	}
+	desk := a.codeDesk()
 	sent, err := peers.SendCode(ctx, code, peers.CodeSendOptions{
 		Relays: []string{a.d.RemoteState("").Relay, remote.DefaultRelay},
 		Name:   machineName(),
@@ -136,12 +220,25 @@ func (a *joinAdapter) AddByCode(ctx context.Context, code string, plan joinplan.
 			return k.Key, err
 		},
 		Withdraw: a.WithdrawJoinKey,
+		Standing: func() peers.CodeStanding {
+			st := a.standing()
+			st.Join = desk.WantsJoin()
+			return st
+		},
+		Linked: a.linked,
 	})
 	if err != nil {
 		return api.AddByCodeResult{}, err
 	}
+	if sent.Direction == peers.CodeJoin {
+		a.d.log.Info("a code typed here: the other computer hosts, and this one joins it", "component", "peers", "name", sent.Name)
+		desk.Adopt(sent.Name, sent.Key)
+		return api.AddByCodeResult{JoinState: peers.JoinState{State: peers.JoinNone}, Name: sent.Name, Direction: sent.Direction}, nil
+	}
+	// This computer hosts: the code it showed, if any, is done with.
+	desk.Withdraw()
 	a.d.log.Info("a computer was handed a join key by its code", "component", "peers", "name", sent.Name, "steps", len(steps))
-	return api.AddByCodeResult{JoinState: a.JoinKeyState(), Name: sent.Name}, nil
+	return api.AddByCodeResult{JoinState: a.JoinKeyState(), Name: sent.Name, Direction: peers.CodeHost}, nil
 }
 
 func (a *joinAdapter) NewJoinKey(plan joinplan.Plan, steps []joinplan.Step) (peers.NewJoinKey, error) {

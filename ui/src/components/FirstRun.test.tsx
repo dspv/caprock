@@ -54,7 +54,9 @@ describe('the first open’s welcome (ADR-108, 2026-12-15)', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-join-code="K7Q-4MZ-81X"]')).toBeTruthy())
     expect(show).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-first-run]')!.getAttribute('data-first-run')).toBe('link')
-    expect(document.body.textContent).toContain('Computers → + Add a computer')
+    // The same Connect screen as in Settings, its code shown to join.
+    expect(show).toHaveBeenCalledWith(true, expect.anything())
+    expect(screen.getByLabelText('Enter the other computer\'s code')).toBeTruthy()
     // Back to the question, the code still shown on the daemon.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('button', { name: /This is my first Caprock/ })).toBeTruthy()

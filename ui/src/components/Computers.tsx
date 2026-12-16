@@ -1,52 +1,37 @@
 /**
- * Settings → Computers (ADR-067): the computers linked with this one, what
- * this computer is in that, and how to add one.
+ * Settings → Computers (ADR-067): the user's own computers, linked by a
+ * short code. Servers — machines the user brings, and ready servers — are
+ * their own section (Servers.tsx).
  *
- * Rebuilt 2026-10-20 on a mockup the owner approved, and again 2026-11-20
- * (ADR-099) after his first two-computer test, where he got lost: the role
- * cards did not say which to pick for the computer that runs agents, *access
- * from anywhere* sounded like opening the computer to the internet, nothing
- * said the PC lacked Git and Claude Code, and the laptop did not say whether
- * the PC was ready. Led by a code since 2026-12-15 (ADR-108 amended, the
- * owner's variant B). Top to bottom:
+ * Rebuilt 2026-12-16 (ADR-108 amended) on the design the owner approved,
+ * after (translated) "the Computers section is a mess, nothing is clear. I
+ * don't understand the difference between Add a computer and Link this
+ * computer to another. I want everything big, convenient, clear, no walls of
+ * text — only big strokes and choices." Top to bottom:
  *
- * - **+ Add a computer** and **Link this computer to another**, always
- *   shown, each opening its panel under them (AddComputer.tsx): type the code
- *   another computer shows, or show this one's. The sidebar's + opens the
- *   first (lib/addcomputer.ts).
- * - **Connected computers**: this one first, then each computer this one
- *   reaches (from `GET /v1/machines`: its state, version, when it last
- *   answered, its readiness read from it — `MachineReadiness` — **Open**,
- *   **Rename** here, **Disconnect** = the old Forget), then each computer
- *   that reaches this one (the `kind: "machine"` devices of `GET
- *   /v1/pair/state`: **Allow** while it waits, **Disconnect** = remove the
- *   device here).
- * - **More ways to link**, a plain heading over what follows.
- * - **What is this computer?** Two cards. *Run agents for another computer*
- *   is the side that shows a link and is reached (the target in ADR-067);
- *   *This is where I work* is the side that pastes a link and reaches the
- *   others (the controller). The stored values stay `secondary` and `main`.
- *   There is no such mode in the daemon: pairing is per link, one way, and a
- *   computer can be both. The cards only pick what is shown below; the
- *   choice is kept in this browser, and until one is made it follows what is
- *   linked (`defaultRole`).
- * - **Set up this computer** (the target): the checklist of `GET /v1/setup`
- *   (`SetupChecklist`) — Git, an agent, its sign-in, a project, and the link,
- *   whose item holds Turn on and Show the link. A daemon without the route
- *   gets the three steps it had (`SecondarySteps`).
- * - **Other ways to add one** (the controller): a ready server, New server,
- *   then three numbered steps for a link, whose number turns into a tick
- *   when it is done (`mainSteps`).
- * - **(i)** opens what the relay is, where access from anywhere is switched
- *   on and off, and what it sends (rule 4, ADR-047).
+ * - **The computers**, one large row each: this one first (*<name> · this
+ *   one*, *running*), then each computer this one reaches (`GET
+ *   /v1/machines`, servers left out) and each that reaches this one (the
+ *   `kind: "machine"` devices of `GET /v1/pair/state`), each a dot and one
+ *   word — online, offline, waiting… — and **More**, which unfolds the rest:
+ *   version, relay, what to do in a state that needs something, readiness,
+ *   Open, Rename, Move to Servers, Disconnect (Allow stays on the row while a
+ *   computer waits for it: it is the one thing to do).
+ * - **+ Connect a computer**: the one action, the same screen on both
+ *   computers (ConnectComputer.tsx). The sidebar's + beside Computers, and
+ *   its row with none linked, open it (lib/addcomputer.ts).
+ * - **Advanced** (folded): bringing Git and forge sign-ins (ADR-113), one
+ *   2nd Brain across computers (ADR-118), this computer's own checklist to
+ *   run agents for another (ADR-099), linking by a pasted link (ADR-067), and
+ *   what the relay carries (rule 4).
  *
- * Nothing about the protocol changed: the same `POST /v1/machines` with the
- * link, `POST /v1/pair/code {kind: "machine"}` (which turns access from
- * anywhere on, ADR-058 amended), `POST /v1/pair/remote`, Allow and revoke.
+ * Nothing about pairing changed here: the same `POST /v1/machines` with the
+ * link, `POST /v1/pair/code {kind: "machine"}`, `POST /v1/pair/remote`, Allow
+ * and revoke.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errText, type PairedDevice, type RemoteState } from '@/lib/api'
-import { machineLook, machinesApi, orderApi, preparing, stopsOn, type Machine, type ServerOrderList } from '@/lib/machines'
+import { machineLook, machinesApi, stopsOn, useMachines, type Machine } from '@/lib/machines'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
 import { fmtAgo } from '@/lib/format'
@@ -61,12 +46,13 @@ import { MachineReadiness } from './MachineReadiness'
 import { Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { JoinWithKey } from './JoinKey'
-import { AddComputerPanel, ShowCode } from './AddComputer'
-import { addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
-import { NewServer } from './NewServer'
-import { ReadyServer, ServerOrderRows, orderStops, useOrdersEvent } from './ReadyServer'
 
-/** What a failed add means, for a person. */
+import { addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
+
+import { ConnectComputer, readRole } from './ConnectComputer'
+export { readRole, keepRole, ROLE_KEY, type ComputerRole } from './ConnectComputer'
+
+/** What a failed add by link means, for a person. */
 export function addError(e: unknown): string {
   if (!(e instanceof ApiError)) return errText(e)
   const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
@@ -80,44 +66,15 @@ export function addError(e: unknown): string {
   return msg
 }
 
-/** `main` (*This is where I work*) reaches the others (it pastes their links); `secondary` (*Run agents for another computer*) is reached (it shows a link). */
-export type ComputerRole = 'main' | 'secondary'
-
-export const ROLE_KEY = 'caprock.computers.role'
-
-export const ROLE_LABEL: Record<ComputerRole, string> = { main: 'where I work', secondary: 'runs agents for another computer' }
-
-/** The card picked in this browser, if one was. */
-export function readRole(): ComputerRole | null {
-  try {
-    const v = localStorage.getItem(ROLE_KEY)
-    return v === 'main' || v === 'secondary' ? v : null
-  } catch { return null }
-}
-
-function keepRole(r: ComputerRole) {
-  try { localStorage.setItem(ROLE_KEY, r) } catch { /* private window */ }
-}
-
-/**
- * The card shown as chosen before anyone chose: a computer that only is
- * reached (computers paired into it, none added here) connects to another;
- * anything else — nothing linked yet, or computers added here — is the main one.
- */
-export function defaultRole(reaches: number, reachedBy: number): ComputerRole {
-  return reachedBy > 0 && reaches === 0 ? 'secondary' : 'main'
-}
-
 /** The computers that paired this one as a computer (ADR-067): they reach it. */
 export function reachedBy(devices: readonly PairedDevice[] | undefined): PairedDevice[] {
   return (devices ?? []).filter((d) => d.kind === 'machine')
 }
 
 /**
- * The main one's three steps, done or not: 1 install there and choose
- * *Connects to another* — seen here only once its link was pasted; 2 paste
- * the link; 3 Allow there — any computer added that no longer waits for it
- * and was not removed or refused there.
+ * Adding by a pasted link: 1 the other computer shows its link — seen here
+ * only once it was pasted; 2 paste it; 3 Allow there — any computer added
+ * that no longer waits for it and was not removed or refused there.
  */
 export function mainSteps(machines: readonly Pick<Machine, 'status'>[]): [boolean, boolean, boolean] {
   const added = machines.length > 0
@@ -126,13 +83,18 @@ export function mainSteps(machines: readonly Pick<Machine, 'status'>[]): [boolea
 }
 
 /**
- * The other one's three steps: 1 access from anywhere on; 2 the main one
- * chose its card and took the link — seen here as a computer that redeemed
- * it; 3 that computer is allowed here.
+ * Being added by a link: 1 access from anywhere on; 2 the other computer
+ * took the link — seen here as a computer that redeemed it; 3 it is allowed.
  */
 export function secondarySteps(remote: Pick<RemoteState, 'enabled'> | undefined, devices: readonly PairedDevice[] | undefined): [boolean, boolean, boolean] {
   const here = reachedBy(devices)
   return [Boolean(remote?.enabled), here.length > 0, here.some((d) => !d.pending)]
+}
+
+/** One word for a computer's state, as its row shows it. */
+export function stateWord(m: Pick<Machine, 'name' | 'status' | 'error' | 'kind' | 'role'>): string {
+  const label = machineLook(m).label
+  return ({ 'waiting for Allow': 'waiting', 'removed there': 'removed', 'slow to answer': 'slow' } as Record<string, string>)[label] ?? label
 }
 
 function thisComputer(): string {
@@ -142,36 +104,50 @@ function thisComputer(): string {
   return 'This computer'
 }
 
-const SMALL_BTN = 'shrink-0 rounded-sm border border-border px-2 py-1 text-[12px] text-fg-muted disabled:opacity-50'
-const ACCENT_BTN = 'shrink-0 rounded-sm border border-accent px-2 py-1 text-[12px] text-accent hover:bg-accent/10 disabled:opacity-50'
+const ROW = 'grid min-w-0 gap-2 rounded-lg border border-border bg-panel px-4 py-3'
+const SMALL_BTN = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-[12.5px] text-fg-muted hover:text-fg disabled:opacity-50'
+const ACCENT_BTN = 'shrink-0 rounded-md bg-accent px-3 py-1 text-[12.5px] font-medium text-panel disabled:opacity-50'
+const TONE_DOT = { ok: 'bg-ok', muted: 'bg-fg-faint', warn: 'bg-warn', bad: 'bg-danger' } as const
+const TONE_TEXT = { ok: 'text-ok', muted: 'text-fg-muted', warn: 'text-warn', bad: 'text-danger' } as const
+
+/** A row's head: dot, name, a note after it, the one word, and what is on the right. */
+export function RowHead({ tone, name, note, word, children }: { tone: keyof typeof TONE_DOT; name: ReactNode; note?: ReactNode; word: string; children?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span aria-hidden className={`inline-block h-[10px] w-[10px] shrink-0 rounded-full ${TONE_DOT[tone]}`} />
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="min-w-0 truncate text-[15px] font-semibold text-fg">{name}</span>
+        {note && <span className="shrink-0 text-[13px] text-fg-muted">{note}</span>}
+      </span>
+      <span className={`shrink-0 text-[13.5px] ${TONE_TEXT[tone]}`} data-computer-state>{word}</span>
+      {children}
+    </div>
+  )
+}
+
+/** The More toggle at a row's end. */
+export function MoreButton({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open} aria-label={`More about ${label}`} title="More"
+      className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[12.5px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg" data-computer-more>
+      More <span aria-hidden className={`inline-block transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+    </button>
+  )
+}
 
 export function Computers() {
   const now = useNow(30_000)
   const [check, setCheck] = useState(0)
   // Each computer is asked how it stands on open and on Check (up to 12 s);
-  // the half-minute re-read in between is the local list only, so an open
-  // Settings page does not hold every computer's channel up.
+  // the half-minute re-read in between is the local list only.
   const asked = useRef(-1)
   const list = useApi(() => {
     const fresh = asked.current !== check
     asked.current = check
     return machinesApi.list(fresh)
   }, [check], { live: false, intervalMs: 30_000 })
-  const machines = list.data ?? []
-  // Ready servers bought here (ADR-114): read every few seconds while one is
-  // on its way, so its row moves on and the server shows the moment it joins.
-  const [ordering, setOrdering] = useState(false)
-  const orders = useApi(() => orderApi.list(), [], { live: false, intervalMs: ordering ? 4000 : 60_000 })
-  const anyPreparing = (orders.data?.orders ?? []).some(preparing)
-  useEffect(() => { setOrdering(anyPreparing) }, [anyPreparing])
-  const refreshOrders = orders.refresh
-  const refreshList = list.refresh
-  const onOrdersChanged = () => { refreshOrders(); refreshList() }
-  useOrdersEvent(refreshOrders)
-  const joinedCount = (orders.data?.orders ?? []).filter((o) => o.status === 'joined').length
-  useEffect(() => { if (joinedCount > 0) refreshList() }, [joinedCount, refreshList])
-  // Access from anywhere and the computers that reach this one; read fast
-  // while a link is on screen, so the arriving computer shows at once.
+  const computers = (list.data ?? []).filter((m) => !m.server)
+  // Access from anywhere and the computers that reach this one.
   const [linkUp, setLinkUp] = useState(false)
   const pair = useApi(() => api.pairState(), [], { live: false, intervalMs: linkUp ? 2000 : 10_000 })
   const refreshPair = pair.refresh
@@ -181,124 +157,78 @@ export function Computers() {
   const received = useApi(() => secretsApi.received(), [], { live: false, intervalMs: 10_000, active: here.length > 0 })
   const sentHere = latestByComputer(received.data)
 
-  const [chosen, setChosen] = useState<ComputerRole | null>(readRole)
-  const role = chosen ?? defaultRole(machines.length, here.length)
-  const choose = (r: ComputerRole) => { setChosen(r); keepRole(r) }
-  const [info, setInfo] = useState(false)
-  const total = machines.length + here.length
-  // The panel atop the section: Add a computer (type a code) on the computer
-  // the user works on, or this computer's own code for another to type. The
-  // sidebar's + opens the first (lib/addcomputer.ts).
-  const [panel, setPanel] = useState<'add' | 'code' | null>(() => (addComputerAsked() ? 'add' : null))
+  // The Connect screen: the sidebar's + opens it (lib/addcomputer.ts).
+  const [connecting, setConnecting] = useState(() => addComputerAsked())
   const panelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     takeAddComputer()
-    return onAddComputer(() => { takeAddComputer(); setPanel('add') })
+    return onAddComputer(() => { takeAddComputer(); setConnecting(true) })
   }, [])
   useEffect(() => {
-    if (panel) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [panel])
+    if (connecting) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [connecting])
   const onLinked = () => { list.refresh(); refreshPair() }
+  const total = computers.length + here.length
+  // A computer that joined another (it runs agents for it) opens on its own
+  // checklist: Home's *Open the checklist* lands here.
+  const [advancedOpen, setAdvancedOpen] = useState(() => readRole() === 'secondary')
 
   return (
-    <Section id={COMPUTERS_SECTION} title="Computers" aside={total > 0 ? <span className="num text-[12px] text-fg-faint">{total} linked</span> : undefined}>
-      <div className="grid min-w-0 gap-5 text-[13px]">
-        <div className="grid min-w-0 gap-2.5" data-add-row>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <button
-              type="button"
-              onClick={() => setPanel((p) => (p === 'add' ? null : 'add'))}
-              aria-expanded={panel === 'add'}
-              className="shrink-0 rounded-sm bg-accent px-3.5 py-1.5 text-[13px] font-medium text-panel"
-              data-add-computer-open
-            >
-              + Add a computer
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanel((p) => (p === 'code' ? null : 'code'))}
-              aria-expanded={panel === 'code'}
-              className="shrink-0 rounded-sm border border-border px-3 py-1.5 text-[13px] text-fg hover:border-accent hover:text-accent"
-              data-show-code-open
-            >
-              Link this computer to another
-            </button>
-          </span>
-          {panel && (
-            <div ref={panelRef} className="relative grid min-w-0 gap-2 rounded-md border border-border bg-panel-2 px-4 py-3.5" data-computers-panel={panel}>
-              <button type="button" onClick={() => setPanel(null)} aria-label="Close" title="Close" className="absolute right-2 top-1.5 px-1.5 text-[16px] leading-none text-fg-faint hover:text-fg">×</button>
-              {panel === 'add'
-                ? <AddComputerPanel autoFocus />
-                : (
-                  <>
-                    <h3 className="text-[15px] font-semibold text-fg">Link this computer to another</h3>
-                    <ShowCode onDone={() => { setPanel(null); onLinked() }} />
-                  </>
-                )}
-            </div>
-          )}
-        </div>
+    <Section id={COMPUTERS_SECTION} title="Computers" aside={total > 0 ? <span className="num text-[12px] text-fg-faint">{total + 1} linked</span> : undefined}>
+      <div className="grid min-w-0 gap-4 text-[13px]">
+        {list.error && !list.data && <div className="text-danger">Could not read the computers: {list.error.message}</div>}
+        <ul className="grid min-w-0 gap-2" data-computers>
+          <li data-this-computer className={ROW}>
+            <RowHead tone="ok" name={pair.data?.remote?.name || thisComputer()} note="· this one" word="running" />
+          </li>
+          {computers.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} />)}
+          {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
+        </ul>
 
-        <div className="grid min-w-0 gap-1.5" data-connected-computers>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-fg">Connected computers</span>
-            {machines.length > 0 && (
-              <button type="button" onClick={() => setCheck((c) => c + 1)} disabled={list.loading} className="text-[12px] text-accent hover:underline disabled:opacity-50" title="Ask each computer this one reaches how it stands now">
-                {list.loading ? 'checking…' : 'Check'}
+        <div ref={panelRef} className="min-w-0" data-connect-row>
+          {connecting
+            ? <ConnectComputer autoFocus onDone={() => { setConnecting(false); onLinked() }} />
+            : (
+              <button
+                type="button"
+                onClick={() => setConnecting(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-4 py-3.5 text-[15px] font-semibold text-accent hover:border-accent hover:bg-accent/5"
+                data-connect-open
+              >
+                <span aria-hidden className="text-[18px] leading-none">+</span> Connect a computer
               </button>
             )}
-          </div>
-          {list.error && !list.data && <div className="text-danger">Could not read the computers: {list.error.message}</div>}
-          <ul className="grid min-w-0 gap-1.5" data-computers>
-            <li data-this-computer className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-3 py-2">
-              <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-ok" />
-              <span className="font-medium text-fg">{thisComputer()}</span>
-              <span className="text-fg-muted" data-this-role>· this one · {ROLE_LABEL[role]}</span>
-            </li>
-            {machines.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} stops={orderStops(orders.data?.orders, m.id)} />)}
-            <ServerOrderRows orders={orders.data?.orders ?? []} onChanged={onOrdersChanged} />
-            {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
-          </ul>
-          {total === 0 && list.data && <div className="text-[12.5px] text-fg-faint">No other computer yet. Add one with <b className="font-medium">+ Add a computer</b> above.</div>}
         </div>
 
-        <h3 className="-mb-2 border-t border-border pt-4 text-[13.5px] font-medium text-fg" data-more-ways>More ways to link</h3>
-        <div className="grid min-w-0 gap-2" data-computer-role>
-          <span className="text-[12.5px] text-fg-muted" id="computer-role-label">What is this computer?</span>
-          <div role="radiogroup" aria-labelledby="computer-role-label" className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-            <RoleCard role="secondary" on={role === 'secondary'} onPick={choose} title="Run agents for another computer">Agents work here. You start and watch them from another computer or your phone.</RoleCard>
-            <RoleCard role="main" on={role === 'main'} onPick={choose} title="This is where I work">Other computers and your phone connect to this one.</RoleCard>
-          </div>
-        </div>
-
-        <div className="grid min-w-0 gap-2" data-add-computer>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[13.5px] font-medium text-fg">{role === 'main' ? 'Other ways to add one' : 'Set up this computer'}</span>
-            <button
-              type="button"
-              data-relay-info-toggle
-              onClick={() => setInfo((v) => !v)}
-              aria-expanded={info}
-              aria-controls="computers-relay-info"
-              aria-label="How computers connect, and what goes through the relay"
-              title="How computers connect, and what goes through the relay"
-              className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border text-[11px] font-semibold ${info ? 'border-accent text-accent' : 'border-border-strong text-fg-faint hover:text-fg'}`}
-            >
-              i
-            </button>
-          </div>
-          {info && <RelayInfo remote={pair.data?.remote} />}
-          {role === 'main'
-            ? <><MainSteps machines={machines} onAdded={list.refresh} orders={orders.data} onOrdered={() => { setOrdering(true); refreshOrders() }} /><CarryToggle /><BrainShareToggle /></>
-            : (
+        <details className="min-w-0" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} data-computers-advanced>
+          <summary className="cursor-pointer text-[12.5px] text-fg-muted hover:text-fg">Advanced</summary>
+          <div className="mt-3 grid min-w-0 gap-5">
+            <div className="grid min-w-0 gap-3">
+              <CarryToggle />
+              <BrainShareToggle />
+            </div>
+            {computers.length > 0 && (
+              <span>
+                <button type="button" onClick={() => setCheck((c) => c + 1)} disabled={list.loading} className={SMALL_BTN} title="Ask each computer this one reaches how it stands now">
+                  {list.loading ? 'Checking…' : 'Check each computer now'}
+                </button>
+              </span>
+            )}
+            <div className="grid min-w-0 gap-2" data-add-computer>
+              <b className="text-[13px] font-semibold text-fg">Run agents here for another computer</b>
               <SetupChecklist
                 link={<LinkStep remote={pair.data?.remote} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
                 pairKey={pairKey(pair.data?.remote, pair.data?.devices)}
                 fallback={<SecondarySteps remote={pair.data?.remote} devices={pair.data?.devices} loaded={Boolean(pair.data)} onChanged={refreshPair} onLink={setLinkUp} />}
               />
-            )}
-          {role !== 'main' && <BrainShareToggle />}
-        </div>
+            </div>
+            <div className="grid min-w-0 gap-2" data-add-by-link>
+              <b className="text-[13px] font-semibold text-fg">Add one with a link it shows</b>
+              <MainSteps machines={list.data ?? []} onAdded={list.refresh} />
+            </div>
+            <RelayInfo remote={pair.data?.remote} />
+          </div>
+        </details>
       </div>
     </Section>
   )
@@ -339,22 +269,6 @@ export function CarryToggle() {
   )
 }
 
-function RoleCard({ role, on, onPick, title, children }: { role: ComputerRole; on: boolean; onPick: (r: ComputerRole) => void; title: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      data-role={role}
-      onClick={() => onPick(role)}
-      className={`grid min-w-0 gap-0.5 rounded-md border px-3 py-2.5 text-left ${on ? 'border-accent bg-accent/10' : 'border-border hover:border-border-strong'}`}
-    >
-      <b className="font-semibold text-fg">{title}</b>
-      <span className="text-[12.5px] text-fg-muted">{children}</span>
-    </button>
-  )
-}
-
 /** One numbered step; the number is a tick once it is done. */
 function Step({ n, done, children }: { n: number; done: boolean; children: ReactNode }) {
   return (
@@ -370,8 +284,8 @@ function Step({ n, done, children }: { n: number; done: boolean; children: React
   )
 }
 
-/** On the main one: install there, paste its link, allow this one there. */
-function MainSteps({ machines, onAdded, orders, onOrdered }: { machines: Machine[]; onAdded: () => void; orders?: ServerOrderList; onOrdered: () => void }) {
+/** Adding by a pasted link: show it there, paste it here, allow this one there. */
+function MainSteps({ machines, onAdded }: { machines: Machine[]; onAdded: () => void }) {
   const [link, setLink] = useState('')
   const [adding, setAdding] = useState(false)
   const [addErr, setAddErr] = useState('')
@@ -397,13 +311,9 @@ function MainSteps({ machines, onAdded, orders, onOrdered }: { machines: Machine
   }
 
   return (
-    <div className="grid min-w-0 gap-3">
-    {orders && orders.sizes.length > 0 && <ReadyServer sizes={orders.sizes} onOrdered={onOrdered} />}
-    <NewServer />
-    <span className="text-[12.5px] text-fg-muted" data-steps-or>Or with a link the other computer shows:</span>
     <ol className="grid min-w-0 gap-3" data-steps="main">
       <Step n={1} done={done[0]}>
-        <span>On the other computer, install Caprock and choose <b>Run agents for another computer</b> in Settings → Computers. It lists what that computer still needs, each with its button.</span>
+        <span>On the other computer: Settings → Computers → Advanced → <b>Show the link</b>.</span>
         <OtherComputerSteps />
       </Step>
       <Step n={2} done={done[1]}>
@@ -437,11 +347,10 @@ function MainSteps({ machines, onAdded, orders, onOrdered }: { machines: Machine
         )}
       </Step>
     </ol>
-    </div>
   )
 }
 
-/** On the computer that runs agents, for a daemon without the checklist: access from anywhere, the other card, this link. */
+/** For a daemon without the checklist: access from anywhere, the other computer, this link. */
 function SecondarySteps({ remote, devices, loaded, onChanged, onLink }: { remote?: RemoteState; devices?: PairedDevice[]; loaded: boolean; onChanged: () => void; onLink: (up: boolean) => void }) {
   const done = secondarySteps(remote, devices)
   const { busy, err, shown, copied, left, up, turn, show, copy } = useComputerLink(onChanged, onLink)
@@ -453,7 +362,7 @@ function SecondarySteps({ remote, devices, loaded, onChanged, onLink }: { remote
         <AnywhereLine remote={remote} loaded={loaded} busy={busy} turn={turn} status={status} />
       </Step>
       <Step n={2} done={done[1]}>
-        <span>On the main computer, open Settings → Computers and choose <b>This is where I work</b>.</span>
+        <span>On the other computer, open Settings → Computers → Advanced → <b>Add one with a link it shows</b>.</span>
       </Step>
       <Step n={3} done={done[2]}>
         <LinkShown remote={remote} busy={busy} shown={up ? shown : null} left={left} copied={copied} copy={copy} show={show} />
@@ -463,10 +372,7 @@ function SecondarySteps({ remote, devices, loaded, onChanged, onLink }: { remote
   )
 }
 
-/**
- * Access from anywhere and the one-time link, as a hook both the three steps
- * and the checklist's last item use.
- */
+/** Access from anywhere and the one-time link, as a hook the steps and the checklist use. */
 function useComputerLink(onChanged: () => void, onLink: (up: boolean) => void) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -527,7 +433,7 @@ function AnywhereLine({ remote, loaded, busy, turn, status }: { remote?: RemoteS
       ) : (
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-anywhere="off">
           <span>Turn on access from anywhere</span>
-          <button type="button" onClick={() => void turn(true)} disabled={busy} className={ACCENT_BTN}>Turn on</button>
+          <button type="button" onClick={() => void turn(true)} disabled={busy} className="shrink-0 rounded-sm border border-accent px-2 py-1 text-[12px] text-accent hover:bg-accent/10 disabled:opacity-50">Turn on</button>
         </span>
       )}
       <span className="text-[12px] text-fg-muted" data-anywhere-safe>{ANYWHERE_SAFE}</span>
@@ -540,7 +446,7 @@ function LinkShown({ remote, busy, shown, left, copied, copy, show, quiet }: { r
     return (
       <>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span>Enter this link on your laptop, in Settings → Computers → <b>This is where I work</b>:</span>
+          <span>Paste this link on your other computer, in Settings → Computers → Advanced → <b>Add one with a link it shows</b>:</span>
           <span className="text-[12px] text-fg-muted" data-link-valid>valid {Math.ceil(left / 60)} more min, once ·</span>
           <button type="button" onClick={copy} className="text-[12px] text-accent hover:underline">{copied ? 'Copied ✓' : 'Copy'}</button>
         </span>
@@ -551,7 +457,7 @@ function LinkShown({ remote, busy, shown, left, copied, copy, show, quiet }: { r
   }
   return (
     <>
-      {!quiet && <span>Show this computer&apos;s link, enter it on your laptop, then allow the laptop here.</span>}
+      {!quiet && <span>Show this computer&apos;s link, paste it on your other computer, then allow that one here.</span>}
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <button type="button" onClick={() => void show()} disabled={busy} className="rounded-sm border border-border px-2.5 py-1 text-[12.5px] text-fg hover:border-accent hover:text-accent disabled:opacity-50">
           {busy ? 'Making a link…' : 'Show the link'}
@@ -562,13 +468,13 @@ function LinkShown({ remote, busy, shown, left, copied, copy, show, quiet }: { r
   )
 }
 
-/** The checklist's last item: access from anywhere, the link, Allow (in the list above, or the card). */
+/** The checklist's last item: a key, or access from anywhere, the link, Allow. */
 function LinkStep({ remote, loaded, onChanged, onLink }: { remote?: RemoteState; loaded: boolean; onChanged: () => void; onLink: (up: boolean) => void }) {
   const { busy, err, shown, copied, left, up, turn, show, copy } = useComputerLink(onChanged, onLink)
   return (
     <div className="grid min-w-0 gap-2" data-link-step>
       <JoinWithKey onJoined={onChanged} />
-      <span className="text-[12.5px] text-fg-muted">Or turn on access from anywhere, show this computer&apos;s link, and allow your laptop here:</span>
+      <span className="text-[12.5px] text-fg-muted">Or turn on access from anywhere, show this computer&apos;s link, and allow your other computer here:</span>
       <AnywhereLine remote={remote} loaded={loaded} busy={busy} turn={turn} status={remoteStatus(remote)} />
       <div className="grid min-w-0 gap-1.5">
         <LinkShown quiet remote={remote} busy={busy} shown={up ? shown : null} left={left} copied={copied} copy={copy} show={show} />
@@ -583,35 +489,31 @@ function pairKey(remote?: RemoteState, devices?: PairedDevice[]): string {
   return `${remote?.enabled ? 1 : 0}:${reachedBy(devices).map((d) => `${d.id}${d.pending ? 'p' : ''}`).join(',')}`
 }
 
-/**
- * Behind the (i): how the two connect, where access from anywhere is switched
- * on and off, and what the relay carries (rule 4, ADR-047, ADR-058). Divs, so
- * Settings' explanations switch does not hide what the reader opened.
- */
+/** What the relay is, where access from anywhere is switched on and off, and what it carries (rule 4, ADR-047, ADR-058). */
 function RelayInfo({ remote }: { remote?: RemoteState }) {
   let relayHost = remote?.relay ?? ''
   try { if (relayHost) relayHost = new URL(relayHost).host } catch { /* shown as given */ }
   return (
     <div id="computers-relay-info" data-relay-info className="grid min-w-0 gap-2 rounded-md border border-border bg-panel-2 px-3 py-2.5 text-[12.5px] leading-snug text-fg-muted">
       <div>
-        Start and watch agents on another computer — a Mac mini, a Linux box, a Windows PC, a server — from the one you work on. Each link is
-        one way: the computer you work on reaches the one that showed the link, which does not reach back. A computer can be both.
+        Each link is one way: the computer that adds another reaches it, and the one added does not reach back. A computer can be both.
       </div>
       <div>
-        The two talk through a relay. The computer that runs agents waits there with access from anywhere on — switched on in its checklist
-        here, by <b>Show the link</b>, by <b>Connect a phone</b> in Settings → Use on your phone, or by <span className="mono">caprock remote on</span>;
+        The two talk through a relay. A computer that is reached waits there with access from anywhere on — switched on by connecting it,
+        by its checklist here, by <b>Connect a phone</b> in Settings → Use on your phone, or by <span className="mono">caprock remote on</span>;
         off the same way, or <span className="mono">caprock remote off</span>.{relayHost && <> This computer&apos;s relay is <span className="mono">{relayHost}</span>.</>}
       </div>
       <div data-relay-sends>
-        Adding dials the relay the link names, the one the other computer chose. What goes through it is end-to-end encrypted: the relay sees
-        that two machines talk, when and how much, never what.
+        What goes through it is end-to-end encrypted: the relay sees that two machines talk, when and how much, never what.
       </div>
     </div>
   )
 }
 
-function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: number; onChanged: () => void; stops?: number }) {
+/** A computer this one reaches: one big row, the rest under More. */
+export function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: number; onChanged: () => void; stops?: number }) {
   const look = machineLook(m)
+  const [more, setMore] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(m.name)
   const [confirm, setConfirm] = useState(false)
@@ -625,70 +527,73 @@ function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: number; on
     if (!n || n === m.name) return
     try { await machinesApi.rename(m.id, n); onChanged() } catch (e) { setErr(errText(e)) }
   }
-  const forget = async () => {
+  const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
-    try { await machinesApi.forget(m.id); onChanged() } catch (e) { setErr(errText(e)) } finally { setBusy(false); setConfirm(false) }
+    setErr('')
+    try { await fn(); onChanged() } catch (e) { setErr(errText(e)) } finally { setBusy(false); setConfirm(false) }
   }
-  const tone = { ok: 'text-ok', muted: 'text-fg-muted', warn: 'text-warn', bad: 'text-danger' }[look.tone]
-  const dot = { ok: 'bg-ok', muted: 'bg-fg-faint', warn: 'bg-warn', bad: 'bg-danger' }[look.tone]
   let relayHost = m.relay
   try { relayHost = new URL(m.relay).host } catch { /* shown as given */ }
+  const nameEl = renaming
+    ? (
+      <input
+        autoFocus
+        aria-label="Computer name"
+        value={name}
+        maxLength={40}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => void rename()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void rename()
+          if (e.key === 'Escape') { setName(m.name); setRenaming(false) }
+        }}
+        className="min-w-0 rounded-md border border-accent bg-bg px-2 py-0.5 text-[14px] text-fg focus:outline-none"
+      />
+    )
+    : <span title={m.name}>{m.name}</span>
   return (
-    <li data-computer={m.id} data-status={m.status} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-3 py-2">
-      <span className="min-w-0 flex-1 basis-48">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />
-          {renaming ? (
-            <input
-              autoFocus
-              aria-label="Computer name"
-              value={name}
-              maxLength={40}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => void rename()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void rename()
-                if (e.key === 'Escape') { setName(m.name); setRenaming(false) }
-              }}
-              className="min-w-0 flex-1 rounded-sm border border-accent bg-bg px-1.5 py-0.5 text-[13px] text-fg focus:outline-none"
-            />
+    <li data-computer={m.id} data-status={m.status} className={ROW}>
+      <RowHead tone={look.tone} name={nameEl} word={stateWord(m)}>
+        <MoreButton open={more} onClick={() => setMore((v) => !v)} label={m.name} />
+      </RowHead>
+      {stops ? <span className="text-[12.5px] text-warn" data-computer-stops>A ready server: its subscription is cancelled, and it stops on {stopsOn(stops)}. Copy your work off before then.</span> : null}
+      {more && (
+        <div className="grid min-w-0 gap-2 border-t border-border pt-2.5 text-[12.5px]" data-computer-details>
+          <span className="break-words text-fg-faint">
+            {m.version ? `Caprock ${m.version} · ` : ''}
+            {m.last_seen ? `answered ${fmtAgo(m.last_seen, now)}` : 'not heard from since this Caprock started'}
+            {` · through ${relayHost}`}
+          </span>
+          {look.detail && <span className="text-fg-muted" data-computer-detail>{look.detail}</span>}
+          {look.reachable && m.status !== 'offline' && <MachineReadiness m={m} />}
+          {confirm ? (
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-fg-muted">Disconnect {m.name}?</span>
+              <button type="button" onClick={() => void act(() => machinesApi.forget(m.id))} disabled={busy} className="rounded-md border border-danger px-2.5 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
+              <button type="button" onClick={() => setConfirm(false)} className={SMALL_BTN}>Cancel</button>
+            </span>
           ) : (
-            <span className="min-w-0 truncate font-medium text-fg" title={m.name}>{m.name}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {look.reachable && (
+                <a href={href({ name: 'machine', id: m.id })} className={`${SMALL_BTN} hover:border-accent hover:text-accent`}>Open</a>
+              )}
+              <button type="button" onClick={() => setRenaming(true)} className={SMALL_BTN}>Rename</button>
+              <button type="button" onClick={() => void act(() => machinesApi.setServer(m.id, !m.server))} disabled={busy} className={SMALL_BTN} data-computer-move>
+                {m.server ? 'Move to Computers' : 'Move to Servers'}
+              </button>
+              <button type="button" onClick={() => setConfirm(true)} title="Forgets it and its key here, and asks it to drop this computer" className={`${SMALL_BTN} hover:border-danger hover:text-danger`}>Disconnect</button>
+            </span>
           )}
-          <span className={`shrink-0 text-[12px] ${tone}`} data-computer-state>{look.label}</span>
-        </span>
-        <span className="block break-words text-[11px] text-fg-faint">
-          {'reached from here · '}
-          {m.version ? `Caprock ${m.version} · ` : ''}
-          {m.last_seen ? `answered ${fmtAgo(m.last_seen, now)}` : 'not heard from since this Caprock started'}
-          {` · through ${relayHost}`}
-        </span>
-        {look.detail && <span className={`mt-0.5 block text-[12px] ${look.tone === 'muted' ? 'text-fg-faint' : 'text-fg-muted'}`} data-computer-detail>{look.detail}</span>}
-        {stops ? <span className="mt-0.5 block text-[12px] text-warn" data-computer-stops>A ready server: its subscription is cancelled, and it stops on {stopsOn(stops)}. Copy your work off before then.</span> : null}
-        {look.reachable && m.status !== 'offline' && <MachineReadiness m={m} />}
-        {err && <span role="alert" className="mt-0.5 block text-[12px] text-danger">{err}</span>}
-      </span>
-      {confirm ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-fg-muted">Disconnect {m.name}?</span>
-          <button type="button" onClick={() => void forget()} disabled={busy} className="rounded-sm border border-danger px-2 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
-          <button type="button" onClick={() => setConfirm(false)} className="rounded-sm border border-border px-2 py-1 text-fg-muted">Cancel</button>
-        </span>
-      ) : (
-        <span className="flex shrink-0 items-center gap-1.5">
-          {look.reachable && (
-            <a href={href({ name: 'machine', id: m.id })} className="rounded-sm border border-border px-2 py-1 text-[12px] text-fg-muted hover:border-accent hover:text-accent">Open</a>
-          )}
-          <button type="button" onClick={() => setRenaming(true)} className={`${SMALL_BTN} hover:text-fg`}>Rename</button>
-          <button type="button" onClick={() => setConfirm(true)} title="Forgets it and its key here, and asks it to drop this computer" className={`${SMALL_BTN} hover:border-danger hover:text-danger`}>Disconnect</button>
-        </span>
+        </div>
       )}
+      {err && <span role="alert" className="text-[12px] text-danger">{err}</span>}
     </li>
   )
 }
 
 /** A computer that paired this one as a computer: it reaches this one. */
 function ReachesHereRow({ d, now, sent, onChanged }: { d: PairedDevice; now: number; sent?: SecretArrival; onChanged: () => void }) {
+  const [more, setMore] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -698,37 +603,33 @@ function ReachesHereRow({ d, now, sent, onChanged }: { d: PairedDevice; now: num
     try { await fn(); onChanged() } catch (e) { setErr(errText(e)) } finally { setBusy(false); setConfirm(false) }
   }
   return (
-    <li data-reaches-here={d.id} data-pending={d.pending ? 'yes' : undefined} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-3 py-2">
-      <span className="min-w-0 flex-1 basis-48">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span aria-hidden className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${d.pending ? 'bg-warn' : 'bg-ok'}`} />
-          <span className="min-w-0 truncate font-medium text-fg" title={d.name}>{d.name}</span>
-          <span className={`shrink-0 text-[12px] ${d.pending ? 'text-warn' : 'text-fg-muted'}`}>{d.pending ? 'waiting for Allow' : 'reaches this one'}</span>
-        </span>
-        <span className="block text-[11px] text-fg-faint">
-          {d.last_seen ? `connected ${fmtAgo(d.last_seen, now)}` : d.paired_at ? `paired ${fmtAgo(d.paired_at, now)}` : 'not connected yet'}
-        </span>
-        {sent && (
-          <span className="block text-[11px] text-fg-muted" data-secrets-arrived title="Kept in this computer's secret store; the values are never shown">
-            sent the {secretNames(sent.names)} here {fmtAgo(sent.at, now)}
+    <li data-reaches-here={d.id} data-pending={d.pending ? 'yes' : undefined} className={ROW}>
+      <RowHead tone={d.pending ? 'warn' : 'ok'} name={d.name} note={d.pending ? undefined : '· reaches this one'} word={d.pending ? 'waiting' : 'linked'}>
+        {d.pending && <button type="button" onClick={() => void act(() => api.pairAllow(d.id))} disabled={busy} className={ACCENT_BTN}>Allow</button>}
+        <MoreButton open={more} onClick={() => setMore((v) => !v)} label={d.name} />
+      </RowHead>
+      {more && (
+        <div className="grid min-w-0 gap-2 border-t border-border pt-2.5 text-[12.5px]" data-computer-details>
+          <span className="text-fg-faint">
+            {d.last_seen ? `connected ${fmtAgo(d.last_seen, now)}` : d.paired_at ? `paired ${fmtAgo(d.paired_at, now)}` : 'not connected yet'}
           </span>
-        )}
-        {err && <span role="alert" className="mt-0.5 block text-[12px] text-danger">{err}</span>}
-      </span>
-      {confirm ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-fg-muted">Disconnect {d.name}? It stops reaching this one at once.</span>
-          <button type="button" onClick={() => void act(() => api.pairRevoke(d.id))} disabled={busy} className="rounded-sm border border-danger px-2 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
-          <button type="button" onClick={() => setConfirm(false)} className="rounded-sm border border-border px-2 py-1 text-fg-muted">Cancel</button>
-        </span>
-      ) : (
-        <span className="flex shrink-0 items-center gap-1.5">
-          {d.pending && (
-            <button type="button" onClick={() => void act(() => api.pairAllow(d.id))} disabled={busy} className={ACCENT_BTN}>Allow</button>
+          {sent && (
+            <span className="text-fg-muted" data-secrets-arrived title="Kept in this computer's secret store; the values are never shown">
+              sent the {secretNames(sent.names)} here {fmtAgo(sent.at, now)}
+            </span>
           )}
-          <button type="button" onClick={() => setConfirm(true)} title="Removes it here: it stops reaching this computer on its next request" className={`${SMALL_BTN} hover:border-danger hover:text-danger`}>Disconnect</button>
-        </span>
+          {confirm ? (
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-fg-muted">Disconnect {d.name}? It stops reaching this one at once.</span>
+              <button type="button" onClick={() => void act(() => api.pairRevoke(d.id))} disabled={busy} className="rounded-md border border-danger px-2.5 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
+              <button type="button" onClick={() => setConfirm(false)} className={SMALL_BTN}>Cancel</button>
+            </span>
+          ) : (
+            <span><button type="button" onClick={() => setConfirm(true)} title="Removes it here: it stops reaching this computer on its next request" className={`${SMALL_BTN} hover:border-danger hover:text-danger`}>Disconnect</button></span>
+          )}
+        </div>
       )}
+      {err && <span role="alert" className="text-[12px] text-danger">{err}</span>}
     </li>
   )
 }
@@ -747,9 +648,8 @@ function OtherComputerSteps() {
         </li>
         <li>Turn on access from anywhere: <Copyable command="caprock remote on" /></li>
         <li>
-          Show the link: <Copyable command="caprock pair --computer" /> — it prints a link, valid five minutes, once (or, on its screen,
-          Settings → Computers → <b>Run agents for another computer</b> → <b>Show the link</b>). Paste it here. Or do it all at once there:{' '}
-          <Copyable command="caprock setup --link" /> lists what that computer still needs and ends with the link.
+          Show the link: <Copyable command="caprock pair --computer" /> — it prints a link, valid five minutes, once. Paste it here. Or do it
+          all at once there: <Copyable command="caprock setup --link" /> lists what that computer still needs and ends with the link.
         </li>
         <li>Allow this computer there by name: answer the question in that terminal, press <b>Allow</b> on its screen, or run <span className="mono">caprock machines allow &lt;name&gt;</span>.</li>
       </ol>
@@ -758,4 +658,10 @@ function OtherComputerSteps() {
       </div>
     </details>
   )
+}
+
+/** For the Servers section: the machines it lists, read as the sidebar reads them. */
+export function useServerMachines(): { servers: Machine[]; refresh: () => void } {
+  const list = useMachines(15_000)
+  return { servers: (list.data ?? []).filter((m) => m.server), refresh: list.refresh }
 }

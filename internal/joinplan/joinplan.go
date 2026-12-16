@@ -1,6 +1,6 @@
 // Package joinplan is what a join key sets up on the new computer (ADR-108
 // amended 2026-12-10, issue #1095 variant A): the options the user ticked
-// under Settings → Computers → Add a computer when making the key — tools
+// under Settings → Computers → Connect a computer when making the key — tools
 // installed for the user only, the main computer's Git and forge sign-ins
 // brought over the link, Claude Code's bypass warning accepted (only on an
 // explicit "I accept" tick), and repositories cloned — and the steps that

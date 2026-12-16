@@ -12,8 +12,16 @@
  * Also: the agents are switches kept by the daemon, and *Projects here* is
  * optional, last, and opens Add project on Clone into ~/dev in full.
  */
+import type { Page } from '@playwright/test'
 import { startStand, type StandState } from './stand'
 import { expect, test as base } from './fixtures'
+
+/** Settings → Computers → Advanced, unfolded (it may be already). */
+async function openAdvanced(page: Page) {
+  const adv = page.locator('[data-computers-advanced]')
+  await expect(adv).toBeVisible()
+  if (!(await adv.evaluate((e) => (e as HTMLDetailsElement).open))) await adv.locator('summary').first().click()
+}
 
 let bare: StandState | undefined
 let stopBare: (() => Promise<void>) | undefined
@@ -44,7 +52,8 @@ test.describe('the setup checklist on a fresh computer', () => {
     })
     await app.open()
     await page.goto(`${stand.pageURL}/?app=1#/settings/computers`)
-    await page.getByRole('radio', { name: /Run agents for another computer/ }).click()
+    // This computer's own checklist: under Computers → Advanced since 2026-12-16.
+    await openAdvanced(page)
     const list = page.locator('[data-setup-checklist]')
     await expect(list).toBeVisible()
 
@@ -71,6 +80,7 @@ test.describe('the setup checklist on a fresh computer', () => {
 
     // A switch is kept by the daemon.
     await page.goto(`${stand.pageURL}/?app=1#/settings/computers`)
+    await openAdvanced(page)
     await list.getByRole('switch', { name: 'Codex: off' }).click()
     await expect(list.getByRole('switch', { name: 'Codex: on' })).toBeVisible()
     await expect(list.locator('[data-setup-agent="codex"]').getByRole('button', { name: 'Install' })).toBeVisible()

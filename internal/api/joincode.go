@@ -14,38 +14,80 @@ import (
 	"github.com/dspv/caprock/internal/remote"
 )
 
-// Join codes (ADR-108, amended 2026-12-15): Add a computer by a short code
-// the new computer shows, typed on the computer the user works on.
+// Join codes (ADR-108, amended 2026-12-15 and 2026-12-16): Connect a
+// computer by a short code. The same screen on both computers shows this
+// one's code and takes the other's; whichever is typed, the two choose which
+// one hosts (peers.ChooseHost).
 //
-//   - On the new computer: POST /v1/machines/join-code shows a code (single
-//     use, 15 minutes, CodeTries exchanges), GET says how it stands — the
-//     code itself while it waits, since this screen shows it — and DELETE
-//     withdraws it. Once a computer proved the code, this one joins with the
-//     key it handed over, as POST /v1/join does, and GET follows that.
-//   - On the computer the user works on: POST /v1/machines/add-by-code
-//     {code, plan?} proves the code to the computer showing it and hands it a
-//     join key made with the plan; GET /v1/machines/join-key follows it from
-//     there as it follows any key.
+//   - POST /v1/machines/join-code {join?, tools?, sign_ins?, accept_bypass?,
+//     repos?} shows a code (single use, 15 minutes, CodeTries exchanges);
+//     join says the user chose to join another computer with this one, and
+//     the plan is what this computer's key carries if it hosts. PUT changes
+//     the plan and keeps the code. GET says how it stands — the code itself
+//     while it waits, since this screen shows it — and DELETE withdraws it.
+//     Once a computer proved the code, this one joins with the key it handed
+//     over (joining → joined), or hands that one its own key (hosted:
+//     GET /v1/machines/join-key follows it).
+//   - POST /v1/machines/add-by-code {code, plan?} proves the code to the
+//     computer showing it. direction "host": it was handed a join key made
+//     with the plan, followed by GET /v1/machines/join-key; direction "join":
+//     this computer was handed that one's key and joins with it, followed by
+//     GET /v1/machines/join-code.
 //
 // Every route is loopback only and on no device's allowlist, like the join
 // key routes.
 
 // CodeControl is the daemon's side of join codes.
 type CodeControl interface {
-	NewJoinCode() (peers.CodeState, error)
+	NewJoinCode(plan joinplan.Plan, steps []joinplan.Step, join bool) (peers.CodeState, error)
+	SetJoinCodePlan(plan joinplan.Plan, steps []joinplan.Step)
 	JoinCodeState() peers.CodeState
 	WithdrawJoinCode()
-	// AddByCode proves code to the computer showing it and hands it a join
-	// key carrying plan.
+	// AddByCode proves code to the computer showing it; the two choose
+	// which hosts, and the host's key carries its plan.
 	AddByCode(ctx context.Context, code string, plan joinplan.Plan, steps []joinplan.Step) (AddByCodeResult, error)
 }
 
-// AddByCodeResult is POST /v1/machines/add-by-code's answer: the new
-// computer's name, and the key it now holds as GET /v1/machines/join-key
-// says it stands.
+// AddByCodeResult is POST /v1/machines/add-by-code's answer: the other
+// computer's name, the direction (peers.CodeHost or peers.CodeJoin), and,
+// hosting, the key it now holds as GET /v1/machines/join-key says it stands.
 type AddByCodeResult struct {
 	peers.JoinState
-	Name string `json:"name"`
+	Name      string `json:"name"`
+	Direction string `json:"direction"`
+}
+
+// codeShowRequest is the body POST and PUT /v1/machines/join-code take.
+type codeShowRequest struct {
+	Join bool `json:"join"`
+	joinplan.Plan
+}
+
+func (s *Server) readCodeShow(w http.ResponseWriter, r *http.Request) (codeShowRequest, joinplan.Plan, []joinplan.Step, bool) {
+	var req codeShowRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		s.failCode(w, http.StatusBadRequest, errors.New(`send {"join"?: true, "tools"?: [...], "sign_ins"?: true, "accept_bypass"?: true, "repos"?: [...]}`))
+		return req, joinplan.Plan{}, nil, false
+	}
+	plan, steps, err := s.NewJoinPlan(req.Plan)
+	if err != nil {
+		s.failCode(w, http.StatusBadRequest, err)
+		return req, joinplan.Plan{}, nil, false
+	}
+	return req, plan, steps, true
+}
+
+func (s *Server) handleJoinCodePlan(w http.ResponseWriter, r *http.Request) {
+	if !s.codeLocal(w, r) {
+		return
+	}
+	_, plan, steps, ok := s.readCodeShow(w, r)
+	if !ok {
+		return
+	}
+	s.d.Codes.SetJoinCodePlan(plan, steps)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, s.d.Codes.JoinCodeState())
 }
 
 // codeLocal refuses anything but this machine's own clients.
@@ -65,7 +107,11 @@ func (s *Server) handleNewJoinCode(w http.ResponseWriter, r *http.Request) {
 	if !s.codeLocal(w, r) {
 		return
 	}
-	st, err := s.d.Codes.NewJoinCode()
+	req, plan, steps, ok := s.readCodeShow(w, r)
+	if !ok {
+		return
+	}
+	st, err := s.d.Codes.NewJoinCode(plan, steps, req.Join)
 	if err != nil {
 		s.failCode(w, http.StatusBadGateway, err)
 		return
@@ -131,7 +177,7 @@ func (s *Server) handleAddByCode(w http.ResponseWriter, r *http.Request) {
 			code = http.StatusForbidden
 		case errors.Is(err, peers.ErrCodeSpent):
 			code = http.StatusGone
-		case errors.Is(err, peers.ErrNoIdentity):
+		case errors.Is(err, peers.ErrNoIdentity), errors.Is(err, peers.ErrCodeRoles):
 			code = http.StatusConflict
 		case errors.Is(err, context.DeadlineExceeded):
 			code = http.StatusGatewayTimeout

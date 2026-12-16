@@ -94,7 +94,7 @@ the same commit (rule 9) and a changelog fragment.
   allowlist): makes a join key with the 60-minute server lifetime (ADR-108
   amended by ADR-109) and returns the script. The key is in that one answer
   and nowhere else, as ADR-108 requires.
-- UI: Settings → Computers → *Add a computer* → **New server** → *I'll
+- UI: Settings → Servers (Computers → *Add a computer* until 2026-12-16) → **New server** → *I'll
   create it myself*: the script in full, **Copy**, the per-provider line on
   where to paste it, a countdown while the key is open, and the server's
   page once it joins. Contract in `03-contracts.md` in the same commit.
@@ -179,6 +179,12 @@ what it left open:
   `user@<uid>.service` itself after lingering (and prints its status and
   journal when that fails), and it installs `procps`, whose `sysctl` `ufw
   enable` runs and a minimal Debian lacks.
+  On 2026-12-16 two `ubuntu:24.04` runs (#1442) failed on Ubuntu's mirrors
+  mid-sync: a `404 Not Found` on a `python3.12` `.deb` a security update had
+  just replaced, and a `Packages.gz` of the wrong size ("Mirror sync in
+  progress?"). A user's server meets the same, so the script's `apt_get` tries
+  each step three times, reading the package lists again before each retry,
+  and the test's own container setup (`aptRetry`) does the same.
 
 ### I already have a server
 
@@ -320,7 +326,7 @@ wrote, joining it by itself. Built 2026-11-29; the site's switch is off.
   warning come from the subscription's own dates, whatever its length.
   Contabo stays monthly for a yearly customer; its 12-month term is a later
   cost optimisation.
-- **The screen**: Add a computer → **Get a ready server** (a *Monthly |
+- **The screen**: Settings → Servers (Add a computer until 2026-12-16) → **Get a ready server** (a *Monthly |
   Yearly* switch, two sizes with that period's Stripe price, the charge on
   the button), Stripe in the browser, then a row in Connected computers
   until the server joins (`ui/src/components/ReadyServer.tsx`). What runs
@@ -482,7 +488,7 @@ The draft sentence for `CLAUDE.md` rule 4, to land with P2 (not before: P1
 adds no destination), after the voice-model sentence:
 
 > And one provider, on the user's own token: with a Hetzner Cloud API token
-> pasted in Settings → Computers → New server, Caprock calls that provider's
+> pasted in Settings → Servers → New server, Caprock calls that provider's
 > API to list its prices, create a server with the setup script the screen
 > shows, read its status and delete it, and sends it nothing else
 > (ADR-109).

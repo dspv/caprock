@@ -454,12 +454,16 @@ the target runs its ordinary Host and gate, and pairs it as a computer
 - **`machines.json`** in the data directory, mode 0600 (written atomically;
   on Windows the mode is not enforced and the file is in the user's
   profile, as `devices.json` is): a JSON array of `{id, key, relay, name,
-  token, device_id, added_at}` — `id` the target's relay id (its Ed25519
+  token, device_id, added_at, server?}` — `id` the target's relay id (its Ed25519
   key, base64url), `key` its X25519 static key (base64url, pinned by every
   handshake), `relay` the `wss://` address from its link, `name` this
   machine's label for it (40 characters, printable), `token` this machine's
   device token there, `device_id` the target's id for this device, and
-  `added_at` unix milliseconds by this machine's clock. An entry missing
+  `added_at` unix milliseconds by this machine's clock; `server` (absent
+  for false) lists it under Settings → Servers rather than Computers — set
+  when it joined with a server's key (New server, I already have a server, a
+  ready server) or by *Move to Servers*, kept when it is paired again
+  (ADR-108 amended 2026-12-16). An entry missing
   `id`, `key`, `relay` or `token` is skipped on read; a file that is not
   JSON reads as no computers (logged), never as a crash. Never in
   `config.json`.
@@ -495,7 +499,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   Check; the watch below does it before it says `online`.
 - **`GET /v1/machines`** answers `{machines: [{id, name, relay, added_at,
   status, error?, version?, role?, kind?, last_seen?, streams,
-  traffic, setup_done?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
+  traffic, setup_done?, server?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
   /v1/pair/me` through its channel, at once, for 12 s at most. **`POST
   /v1/machines`** `{link}` pairs (60 s at most) and answers that computer's
   entry: `400` for a link that does not parse, carries no code, names this
@@ -503,8 +507,9 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   accepting pairings; `503` offline or relay unreachable; `502` refused
   (another key) or anything else; `504` out of time. The name it gives the
   target is this machine's host name without `.local`. **`PATCH
-  /v1/machines/{id}`** `{name?, setup_done?}` renames it here (`400` empty,
-  or a body with neither, `404` unknown) and answers the entry. `setup_done`
+  /v1/machines/{id}`** `{name?, setup_done?, server?}` renames it here (`400` empty,
+  or a body with none, `404` unknown) and answers the entry; `server` moves
+  it between Settings → Computers (`false`) and Servers (`true`). `setup_done`
   is the setup steps that need that computer's own screen, marked done there
   by hand from its page (*Done there*, issue #1088): `chrome_extension` and
   `site_sign_ins`, anything else dropped; kept with the computer in
@@ -951,12 +956,13 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     `SERVERS_ENABLED`, `Cache-Control: public, max-age=10800`, and logs
     nothing of the requester (caprock-web `functions/api/server-order.ts`).
     The rule-4 sentence for this call is in CLAUDE.md (owner, 2026-11-30).
-- **Join codes** (ADR-108 amended 2026-12-15, `internal/remote/joincode.go`,
-  `internal/peers/joincode.go`, `internal/api/joincode.go`,
-  `internal/daemon/join.go`). The new computer shows a short code; the
-  computer the user works on types it and hands the new one a join key
-  through a PAKE. Every route is loopback only (`403` otherwise, `501`
-  without the feature) and on no device's allowlist.
+- **Join codes** (ADR-108 amended 2026-12-15 and 2026-12-16,
+  `internal/remote/joincode.go`, `internal/peers/joincode.go`,
+  `internal/api/joincode.go`, `internal/daemon/join.go`). One computer shows
+  a short code, the other types it, and through a PAKE the one that hosts
+  (`peers.ChooseHost`, below) hands the other a join key — whichever side
+  typed it. Every route is loopback only (`403` otherwise, `501` without the
+  feature) and on no device's allowlist.
   - **The code** is nine symbols of Crockford's base32
     (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), shown `XXX-XXX-XXX`: a 3-symbol
     nameplate, a 5-symbol password, then a check symbol (the low five bits
@@ -970,7 +976,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     the X25519 key `SHA-256("caprock join code v1 static\0" + nameplate)`,
     a host with no name and no version, answering two in-process routes and
     nothing else (`404`):
-    - `POST /v1/code/pake {v: 1, a}` → `{b, confirm, sid}`: `a` and `b` are
+    - `POST /v1/code/pake {v: 1, a, r?}` → `{b, confirm, sid, stand?}`: `a` and `b` are
       CPace messages (`filippo.io/cpace`, ristretto255; the typing side
       starts) with the password, context `NewContextInfo("caprock: the
       computer that typed the code", "caprock: the computer that shows the
@@ -978,7 +984,29 @@ the target runs its ordinary Host and gate, and pairs it as a computer
       showing side's confirmation. From the CPace key, HKDF-SHA-256 expands
       `"caprock join code v1 confirm shown"`, `"… confirm typed"` and
       `"… seal"` (32 bytes each). Another `v` is `400`; a code no longer
-      waiting, or a fourth exchange, `410`.
+      waiting, or a fourth exchange, `410`. `r: 1` (since 2026-12-16) says
+      the typing side can join as well as host; a showing side that can host
+      then answers `stand`, its standing sealed for the purpose
+      `"standing of the computer that shows the code"` (below).
+    - **Sealed messages** since 2026-12-16 are a random 12-byte nonce then
+      AES-256-GCM under the seal key with additional data `"caprock join
+      code v1 " + purpose` (`remote.SealCodeFor`); the version-1 key message
+      keeps `"caprock join code v1"` alone. A **standing** is `{id, name,
+      reaches, reached_by, hub?, join?}`: the side's relay id and name, how
+      many computers it reaches (`GET /v1/machines`, not counting `revoked`),
+      how many reach it (allowed `kind: "machine"` devices), the name of one
+      that does, and `join` when its code was shown from the first open's *I
+      use Caprock on another computer*.
+    - **Who hosts** (`peers.ChooseHost(typed, shown, linked)`, decided by
+      the typing side, checked again by the showing side): already linked
+      with each other — stop, *these two computers are already connected*;
+      both linked with others — stop, *both computers are already connected
+      to others: disconnect one of them first, then connect again*; one
+      linked — it hosts if it reaches computers, else stop, *<name> is
+      connected to <hub>: connect the new computer from <hub>*; neither —
+      the side with `join` does not host; otherwise the showing side hosts.
+      Hosting on the typing side is the key route below; on the showing
+      side, `give`; a stop, `end`.
     - `POST /v1/code/key {sid, confirm, sealed}` → `{name}`: `confirm` the
       typing side's confirmation, compared in constant time (wrong: `403`,
       a wrong try); `sealed` a random 12-byte nonce then AES-256-GCM (with
@@ -986,34 +1014,66 @@ the target runs its ordinary Host and gate, and pairs it as a computer
       (`cj1-`) and the typing computer's name. An unknown or older-than-a-
       minute `sid` is `410`. The answer is the showing computer's name; the
       code is spent and the new computer joins with the key as `POST
-      /v1/join` does, in the background (two minutes at most).
+      /v1/join` does, in the background (two minutes at most). From a
+      typing side that did not say `r: 1` (a Caprock before 2026-12-16), a
+      showing side linked with others refuses with `409` and the sentence
+      *the computer that showed the code links others already, so it has to
+      add the other one: update Caprock on the computer that typed the code,
+      or use a key* (not a wrong try; the code keeps waiting).
+    - `POST /v1/code/give {sid, confirm, stand}` → `{sealed, name}` (since
+      2026-12-16): the typing side's confirmation (as above) and its standing
+      sealed for `"standing of the computer that typed the code"`; the
+      showing side applies the rule again and, hosting, makes a join key
+      with the plan kept for its code and answers it sealed for `"key from
+      the computer that shows the code"` as `{key, name}`. The code is
+      spent (`hosted`) and the typing side joins with that key as `POST
+      /v1/join` does. A stop is `409` with the rule's sentence, not a wrong
+      try.
+    - `POST /v1/code/end {sid, confirm, notice}` → `{ended: true}` (since
+      2026-12-16): the typing side proved the code and stops by the rule;
+      `notice` is its sentence sealed for `"notice from the computer that
+      typed the code"`, kept as the code's `notice`. Not a wrong try, and the
+      exchange is given back.
     - Binary fields are base64url without padding. Three exchanges per
       code (`peers.CodeTries`): an exchange left without its key, or a
       wrong confirmation, is a wrong try; the third wrong one, or a fourth
       exchange, burns the code (`failed`).
-  - **`POST /v1/machines/join-code`** (new computer) shows a code, withdrawing
-    any shown one, and answers its state with `Cache-Control: no-store`.
-    **`GET /v1/machines/join-code`** (`no-store`) answers `{state, code?,
-    expires_at?, relay?, relay_status?, wrong?, from?, joined?, error?}`:
-    `state` is `none`, `waiting` (`code` the code, `expires_at` 15 minutes
-    after it was shown, `wrong` the wrong tries so far), `joining` (`from`
-    the typing computer's name), `joined` (`joined` POST /v1/join's
-    `{controller, controller_name, status, steps?}`), `expired` or `failed`
-    (`error` why). **`DELETE /v1/machines/join-code`** withdraws it:
-    `{withdrawn: true}`.
+  - **`POST /v1/machines/join-code {join?, tools?, sign_ins?,
+    accept_bypass?, repos?}`** shows a code, withdrawing any shown one, and
+    answers its state with `Cache-Control: no-store`; an empty body is
+    accepted. `join` is the first open's *I use Caprock on another computer*;
+    the plan (`POST /v1/machines/join-key`'s, checked the same way, `400`
+    otherwise) is what this computer's key carries if it hosts. **`PUT
+    /v1/machines/join-code`** `{tools?, …}` changes that plan and keeps the
+    code. **`GET /v1/machines/join-code`** (`no-store`) answers `{state,
+    join?, notice?, code?, expires_at?, relay?, relay_status?, wrong?, from?,
+    joined?, error?}`: `state` is `none`, `waiting` (`code` the code,
+    `expires_at` 15 minutes after it was shown, `wrong` the wrong tries so
+    far, `notice` why the last exchange stopped by the rule), `joining`
+    (`from` the other computer's name: it typed this code and handed its
+    key, or this computer typed its code and joins it), `joined` (`joined`
+    POST /v1/join's `{controller, controller_name, status, steps?}`),
+    `hosted` (`from` the computer that typed this code and was handed this
+    one's key; `GET /v1/machines/join-key` follows it), `expired` or
+    `failed` (`error` why). **`DELETE /v1/machines/join-code`** withdraws
+    it: `{withdrawn: true}`.
   - **`POST /v1/machines/add-by-code {code, tools?, sign_ins?,
-    accept_bypass?, repos?}`** (the computer the user works on; the plan is
-    `POST /v1/machines/join-key`'s, checked the same way) finds the code at
-    this computer's relay, then the hosted one (60 s at most), runs the
-    exchange, and only once the other side's confirmation checks makes a
-    join key with the plan (withdrawing any open one) and hands it over;
-    `GET /v1/machines/join-key` follows it from there. It answers that
-    key's state with `name`, the new computer's. Errors: `400` not a code,
-    a typo, or a bad plan; `404` no computer shows it (mistyped nameplate,
-    expired, withdrawn, that computer off, or a Caprock there too old to
-    show codes); `403` it did not match; `410` it no longer works (used,
-    burned); `409` no relay key here; `504` out of time; `502` anything
-    else. A failed hand-over withdraws the key it made.
+    accept_bypass?, repos?}`** types another computer's code: it finds the
+    code at this computer's relay, then the hosted one (60 s at most), runs
+    the exchange, and once the other side's confirmation checks, the rule
+    decides. Hosting, it makes a join key with the plan (withdrawing any
+    open one), hands it over, withdraws its own shown code, and answers that
+    key's state with `name` and `direction: "host"`; `GET
+    /v1/machines/join-key` follows it. Joining, it is handed the other's
+    key, its own code desk follows the join (`GET /v1/machines/join-code`,
+    `joining` then `joined`), and it answers `{state: "none", name,
+    direction: "join"}`. A showing side with no `stand` (before 2026-12-16)
+    is hosted as before. Errors: `400` not a code, a typo, or a bad plan;
+    `404` no computer shows it (mistyped nameplate, expired, withdrawn, that
+    computer off, or a Caprock there too old to show codes); `403` it did
+    not match; `410` it no longer works (used, burned); `409` no relay key
+    here, or the rule's stop (its sentence as `error`); `504` out of time;
+    `502` anything else. A failed hand-over withdraws the key it made.
 - **The CLI** (`cmd/caprock/machines.go`), against the local daemon:
   `caprock machines` / `ls` (the computers this one reaches, checked, and
   the computers that reach this one from `GET /v1/pair/state`), `add

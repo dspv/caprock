@@ -10,7 +10,7 @@ import (
 	"github.com/dspv/caprock/internal/serverorder"
 )
 
-// A ready server (ADR-114): Settings → Computers → Add a computer → Get a
+// A ready server (ADR-114): Settings → Servers → Get a
 // ready server. POST /v1/machines/server-order {size, period} makes an order
 // here, paid monthly or yearly —
 // an order id, a server key that lives 24 hours and survives restarts, the
