@@ -1626,6 +1626,15 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
 [data-settings-filtering] > :not([data-settings-section]):not([data-settings-keep]):not(:has([data-settings-section]:not([hidden]))) {
   display: none;
 }
+/* Settings tiles (components/SettingsTiles.tsx): a card's sections as big
+ * tiles, two columns where the page's own box is wide enough, one on a phone,
+ * and one while any section in the run is open, so it opens full width under
+ * its own tile. */
+[data-settings-tiles] { container: settings-tiles / inline-size; }
+[data-settings-tile-grid] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@container settings-tiles (min-width: 34rem) {
+  [data-settings-tile-grid]:not(:has(> [data-settings-section][data-open])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 ::highlight(settings-search) {
   background-color: rgba(214, 160, 60, 0.35);
   color: inherit;

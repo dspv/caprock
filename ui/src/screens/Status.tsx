@@ -9,10 +9,10 @@
  * Now a home and six cards (lib/settingsRegistry.ts says which section is on
  * which). The home (#/settings, components/SettingsHome.tsx) is the problems,
  * if any, a large search over every setting, the six cards, five shortcuts
- * and *All settings A–Z*. A card's page (#/settings/agents …) is a big tile
- * per section (components/SettingsTiles.tsx), then its sections in its order,
- * folded until a tile, a link or their title opens one; #/settings/all is
- * every section on one page, A to Z, unfolded. Each
+ * and *All settings A–Z*. A card's page (#/settings/agents …) is its
+ * sections in its order, each drawn as a big tile that opens in place under
+ * itself (components/SettingsTiles.tsx); #/settings/all is every section on
+ * one page, A to Z, unfolded. Each
  * section is the component it always was, with the id it always had: only
  * where it is drawn changed. Every option still says in one line what happens
  * when it is on; anything few people need is one click down.
@@ -46,8 +46,9 @@ import { AdminKeyStatus } from '@/components/AdminKeyStatus'
 import { TelegramChat } from '@/components/TelegramChat'
 import { DesktopNotifications } from '@/components/DesktopNotifications'
 import { StoragePanel } from '@/components/Storage'
-import { Choice, Details, FoldByDefault, Section, Toggle } from '@/components/SettingsParts'
-import { SettingsTiles } from '@/components/SettingsTiles'
+import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
+import { SettingsTiles, TileGrid } from '@/components/SettingsTiles'
+import { tileGroups } from '@/lib/settingsTiles'
 import { GlobalHotkey } from '@/components/GlobalHotkey'
 import { isAppMode, isMacPlatform, isTauri } from '@/lib/appmode'
 import { useSidebarMode, type SidebarMode } from '@/lib/sidebarMode'
@@ -85,7 +86,7 @@ import { CaprockItself } from '@/components/ResourceMeter'
 import { InviteSetting } from '@/components/InviteColleague'
 import { signIns } from '@/lib/subscriptions'
 import { useRoute, type Route, type SettingsPage } from '@/lib/router'
-import { allSorted, cardInfo, cardOf, sectionsOf, type SettingsContext, type SettingsEntry } from '@/lib/settingsRegistry'
+import { allSorted, cardInfo, cardOf, sectionsOf, type SettingsContext } from '@/lib/settingsRegistry'
 import { CopySkipped, copySkippedText, movedPct } from '@/components/MoveNotice'
 
 /**
@@ -239,35 +240,24 @@ export function StatusScreen() {
           <SearchResults search={search} matches={elsewhere} label="Elsewhere in Settings" />
         </div>
       )}
-      {/* A card's page: its tiles first, its sections folded under them. */}
-      {view !== 'all' && !q && <SettingsTiles card={view} s={s} ctx={ctx} />}
-      <FoldByDefault.Provider value={view !== 'all'}>
-        <SectionList entries={entries} s={s} grouped={view !== 'all'} />
-      </FoldByDefault.Provider>
+      {view === 'all'
+        ? entries.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)
+        : (
+          // A card's page: each section is its own tile and opens under it.
+          <SettingsTiles card={view} s={s} ctx={ctx}>
+            {tileGroups(view, ctx).map((g) => (
+              <div key={g.name} data-settings-group={g.name} className="grid gap-2.5">
+                {g.name && <p className="px-1 pt-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-fg-faint">{g.name}</p>}
+                <TileGrid>
+                  {g.entries.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)}
+                </TileGrid>
+              </div>
+            ))}
+          </SettingsTiles>
+        )}
     </div>
     </div>
     </SettingsFilterContext.Provider>
-  )
-}
-
-/** A page's sections, under their group's heading where the card has groups (Agents). */
-function SectionList({ entries, s, grouped }: { entries: SettingsEntry[]; s: Status; grouped: boolean }) {
-  if (!grouped || !entries.some((e) => e.group)) return <>{entries.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)}</>
-  const groups: { name: string; list: SettingsEntry[] }[] = []
-  for (const e of entries) {
-    const last = groups[groups.length - 1]
-    if (last && last.name === (e.group ?? '')) last.list.push(e)
-    else groups.push({ name: e.group ?? '', list: [e] })
-  }
-  return (
-    <>
-      {groups.map((g) => (
-        <div key={g.name} data-settings-group={g.name} className="grid gap-4">
-          {g.name && <p className="px-1 pt-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-fg-faint">{g.name}</p>}
-          {g.list.map((e) => <Fragment key={e.id}>{sectionFor(e.id, s)}</Fragment>)}
-        </div>
-      ))}
-    </>
   )
 }
 

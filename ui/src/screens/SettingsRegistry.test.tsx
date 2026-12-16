@@ -121,18 +121,33 @@ describe('Settings registry', () => {
       const want = SETTINGS.filter((e) => e.card === card.id).map((e) => e.id)
       await open(`#/settings/${card.id}`, want)
       expect(drawn()).toEqual(want)
-      // One tile per section, in the same order; every section folded under them.
+      // Each section is exactly one tile, its own header, folded; no title drawn twice.
       const tiles = [...document.querySelectorAll<HTMLElement>('[data-settings-tile]')].map((t) => t.dataset.settingsTile)
       expect(tiles).toEqual(want)
-      for (const id of want) expect(document.querySelector(`#${id} header [aria-expanded]`), id).toHaveAttribute('aria-expanded', 'false')
+      for (const id of want) {
+        const sec = document.getElementById(id)!
+        expect(sec.querySelectorAll('[data-settings-tile]'), id).toHaveLength(1)
+        expect(sec.querySelector(`[data-settings-tile="${id}"]`), id).toHaveAttribute('aria-expanded', 'false')
+      }
+      // Every cell of a run of tiles is a section itself (its open state sets the run's columns).
+      for (const cell of document.querySelectorAll('[data-settings-tile-grid] > *')) expect(cell.tagName, cell.outerHTML.slice(0, 80)).toBe('SECTION')
+      const titles = [...document.querySelectorAll('[data-settings-tiles] h2')].map((h) => h.textContent)
+      expect(titles).toEqual(SETTINGS.filter((e) => e.card === card.id).map((e) => e.title))
     }, 20000)
   }
 
   it('unfolds a section from its tile, and keeps #/settings/all unfolded', async () => {
     await open('#/settings/devices', ['settings-keep-awake'])
-    fireEvent.click(document.querySelector('[data-settings-tile="settings-keep-awake"]')!)
-    await waitFor(() => expect(document.querySelector('#settings-keep-awake header [aria-expanded]')).toHaveAttribute('aria-expanded', 'true'))
-    expect(screen.getByRole('radiogroup', { name: 'Stay awake' })).toBeInTheDocument()
+    const tile = document.querySelector('[data-settings-tile="settings-keep-awake"]')!
+    fireEvent.click(tile)
+    await waitFor(() => expect(tile).toHaveAttribute('aria-expanded', 'true'))
+    // The body opens inside the tile's own section, under its header.
+    const group = screen.getByRole('radiogroup', { name: 'Stay awake' })
+    expect(document.getElementById('settings-keep-awake')).toContainElement(group)
+    expect(document.getElementById('settings-keep-awake')).toHaveAttribute('data-open')
+    fireEvent.click(tile)
+    await waitFor(() => expect(tile).toHaveAttribute('aria-expanded', 'false'))
+    expect(screen.queryByRole('radiogroup', { name: 'Stay awake' })).toBeNull()
     cleanup()
     await open('#/settings/all', ['settings-keep-awake'])
     expect(document.querySelector('[data-settings-tile]')).toBeNull()

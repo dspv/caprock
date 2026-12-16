@@ -7,8 +7,9 @@
  * - a link from elsewhere — the limit strip's *Add an API key* — opens
  *   Agents on Subscriptions;
  * - All settings A–Z draws every section the computer Caprock runs on has;
- * - a card's page opens on its tiles (Devices), sections folded, and the
- *   Keep awake tile unfolds its section; the tiles fit a 360 and 390 px phone.
+ * - a card's page is its sections as tiles (Devices), each title once, and
+ *   the Keep awake tile opens its section in place, full width; the tiles fit
+ *   a 360 and 390 px phone.
  *
  * Nothing is written: the limit and the sign-ins are answered at the page.
  */
@@ -79,14 +80,16 @@ test('All settings A–Z draws every section, A to Z', async ({ app, page }) => 
   await expect(page).toHaveURL(/#\/settings$/)
 })
 
-test('Devices opens on its tiles, and the Keep awake tile unfolds that section', async ({ app, page }) => {
+test('Devices is its sections as tiles, and the Keep awake tile opens its section in place', async ({ app, page }) => {
   await app.open()
   await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/devices`)
   const tiles = page.locator('[data-settings-tiles="devices"] [data-settings-tile]')
   await expect(tiles.first()).toBeVisible()
   const ids = await tiles.evaluateAll((els) => els.map((e) => e.getAttribute('data-settings-tile')))
   expect(ids).toEqual(expect.arrayContaining(['settings-phone', 'settings-computers', 'settings-servers', 'settings-keep-awake']))
-  // Every section starts folded under them.
+  // Each tile is its section's own header: no title drawn twice.
+  await expect(page.locator('[data-settings-tiles="devices"] h2', { hasText: 'Keep awake' })).toHaveCount(1)
+  expect(await page.locator('[data-settings-section]').count()).toBe(ids.length)
   const awake = page.locator('#settings-keep-awake')
   await expect(awake.locator('header [aria-expanded]')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('radiogroup', { name: 'Stay awake' })).toHaveCount(0)
@@ -94,7 +97,11 @@ test('Devices opens on its tiles, and the Keep awake tile unfolds that section',
   await expect(page.locator('[data-settings-tile="settings-keep-awake"] [data-settings-tile-status]')).toHaveText(/^(Off|While working|Always)$/)
   await page.locator('[data-settings-tile="settings-keep-awake"]').click()
   await expect(awake.locator('header [aria-expanded]')).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('radiogroup', { name: 'Stay awake' })).toBeVisible()
+  // It opens in place, under its own tile, full width.
+  await expect(awake.getByRole('radiogroup', { name: 'Stay awake' })).toBeVisible()
+  const grid = await page.locator('[data-settings-tiles="devices"] [data-settings-tile-grid]').boundingBox()
+  const box = await awake.boundingBox()
+  expect(Math.abs(box!.width - grid!.width)).toBeLessThanOrEqual(1)
   await expect(awake).toHaveAttribute('data-settings-lit', '')
   await expect(awake).toBeInViewport()
 })
