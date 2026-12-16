@@ -75,6 +75,22 @@ export const PHONE_MODE_KEY = '⌥⌘R'
 export const FILES_KEY = '⇧⌘X'
 
 /**
+ * ⇧⌘Space (Ctrl+Shift+Space off macOS): a letter on every open tab, the
+ * letter brings it to the front (lib/tabjump.ts) — the tabs past ⌘1–9 have
+ * no digit (owner, 2026-12-16). Space because it reads as "jump", and both
+ * hands find it with ⌘ or Ctrl held. On a Mac ⌘Space is Spotlight, ⌥⌘Space
+ * Finder's search, ⌃⌘Space the character viewer and ⌃Space the input
+ * source; ⇧⌘Space is none of them, no item of Tauri's default menu, bound by
+ * no Mac browser or terminal, and ⌘ never reaches a shell. Off macOS it has
+ * no ⌘ twin among the app's keys, so it is plain Ctrl+Shift+Space: Ctrl+Space
+ * stays the shell's set-mark and PSReadLine's MenuComplete, and bash's
+ * readline, zsh's emacs keymap, PSReadLine and GNOME bind nothing to it with
+ * Shift added. (Windows Terminal opens its new-tab menu on it, but Caprock
+ * is its own window, not a tab in that one.)
+ */
+export const JUMP_KEY = '⇧⌘Space'
+
+/**
  * ⌥⌘G (Ctrl+Alt+Shift+G off macOS): the highlight where you type — the band
  * on Claude Code's input box and the chat field's resting tint — on or off
  * (owner, 2026-10-17, translated: "a toggle to turn the input field
@@ -152,6 +168,8 @@ export type AppCommand =
   | { kind: 'module'; index: number }
   /** ⇧⌘X: the Files tab of the project in front (FILES_KEY). */
   | { kind: 'files' }
+  /** ⇧⌘Space: a letter on every open tab, to jump to it (JUMP_KEY, lib/tabjump.ts). */
+  | { kind: 'jump-tabs' }
 
 /**
  * How many private modules have a key (ADR-076): lib/modules sets it from the
@@ -428,6 +446,8 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
         // own (ADR-057); it is bound to nothing now and reaches the page.
         // X: the Files tab (FILES_KEY).
         case 'x': return { kind: 'files' }
+        // Space: the jump letters (JUMP_KEY).
+        case ' ': return { kind: 'jump-tabs' }
         default: return null
       }
     }
@@ -444,6 +464,8 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
     case 'd': return { kind: 'dashboard' }
     case 'g': return { kind: 'changes' }
     case 'x': return { kind: 'files' }
+    // Ctrl+Shift+Space: the jump letters (JUMP_KEY).
+    case ' ': return { kind: 'jump-tabs' }
     // Ctrl+Shift+H: no ⌘H twin among the app's keys, and bound by no
     // shell, readline, zsh's emacs keymap, PSReadLine or GNOME default (Ctrl+
     // Shift+U is GNOME's Unicode entry, so not U).
@@ -674,6 +696,7 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   [JARVIS_KEY, 'Jarvis: every agent, what needs you, one command line; there, back'],
   ['⇧⌘H', 'Add to 2nd Brain: keep a line of your own'],
   ['⌘1–8, ⌘9', 'The Nth tab, in the order opened, as its badge says; ⌘9 the last'],
+  [JUMP_KEY, 'Jump to a tab: a letter on every open tab, type it; Esc puts them away'],
   ['⌥⌘↓, ⌥⌘↑', 'Next and previous session of the project in front'],
   ['⌥⌘→, ⌥⌘←', 'Next and previous tab in the strip, shells and the Dashboard among them, round the end'],
   ['⌥⇧↑, ⌥⇧↓', 'Move the focused session row up or down in the sidebar or the Live pulse, or a right panel section by its grip'],

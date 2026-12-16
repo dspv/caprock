@@ -100,6 +100,7 @@ import { subColorOf } from '@/lib/subcolor'
 import { groupScriptRuns, scriptRunsLabel } from '@/lib/scriptRuns'
 import { SubStripe, useSubColorContext } from './SubColor'
 import { PhaseSign } from './PhaseSign'
+import { JumpBadge } from './JumpBadge'
 
 const DOT_CLASS: Record<Dot, string> = {
   working: 'bg-ok',
@@ -960,6 +961,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
         </button>
         <SubStripe sub={sub} />
+        <JumpBadge tabId={tab.id} row />
         {onClose && (
           <span data-row-actions className={`absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5 ${active ? 'flex' : ACTIONS_ON_HOVER}`}>
             <RowAction label={`${closeWord(isFile, !!label?.isShell)} ${title}`} title={closeTip} onClick={onClose}><CloseIcon size={14} /></RowAction>
@@ -999,6 +1001,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
       </button>
       <SubStripe sub={sub} />
+      <JumpBadge tabId={tab.id} row />
       {onClose && (
         <span data-row-actions className={`absolute right-1 top-1/2 -translate-y-1/2 items-center gap-0.5 ${active ? 'flex' : ACTIONS_ON_HOVER}`}>
           <RowAction label={`${closeWord(isFile, !!label?.isShell)} ${title}`} title={closeTip} onClick={onClose}><CloseIcon size={14} /></RowAction>

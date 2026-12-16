@@ -3,7 +3,8 @@
  * native drop handler takes every drag over the window, so an HTML5
  * dragover or drop never reaches the page (.ai/21-app.md § Dropping a file).
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { narrowJump, startJump, stopJump } from '@/lib/tabjump'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TabProject, TabStrip, TerminalStack } from './TerminalTabs'
 import type { Tab } from '@/lib/tabs'
@@ -802,5 +803,81 @@ describe("a shell tab's icon", () => {
     expect(ssh!.querySelector('button')).toBeNull()
     expect(agent!.hasAttribute('data-tab-slim')).toBe(false)
     expect(agent!.querySelector('[data-tab-key]')).not.toBeNull()
+  })
+})
+
+// Owner, 2026-12-16: 10–20 tabs open, ⌘1–9 reach nine of them.
+describe('TabStrip past ⌘1–9', () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => sessTab(`s${i + 1}`))
+  // As AppShell numbers them: 1–8 by place, 9 the last.
+  const digits = new Map<string, number>([...twelve.slice(0, 8).map((t, i) => [t.id, i + 1] as const), ['s12', 9]])
+  const codes = new Map(twelve.map((t, i) => [t.id, 'asdfghjklewr'[i]!] as const))
+  function render12(extra: Partial<Parameters<typeof TabStrip>[0]> = {}) {
+    const onActivate = vi.fn()
+    const onNextWaiting = vi.fn()
+    render(
+      <TabStrip tabs={twelve} activeTabId="s1" sessions={new Map()} permissions={new Set()} inspectorOpen={false} sidebarOpen
+        onActivate={onActivate} onDetach={() => {}} onMove={() => {}} onNewAgent={() => {}} onNewShell={() => {}} onToggleInspector={() => {}}
+        digits={digits} jumpCodes={codes} onNextWaiting={onNextWaiting} {...extra} />,
+    )
+    return { onActivate, onNextWaiting }
+  }
+  afterEach(() => stopJump())
+
+  it('lists the tabs with no digit behind +3, what waits first, each with its letter; a click brings one', () => {
+    // s10 began waiting before s11: the longest waiting on top.
+    const { onActivate } = render12({ waitingSince: new Map([['s11', 200], ['s10', 100]]) })
+    const chip = screen.getByRole('button', { name: /^3 more tabs, 2 waiting on you$/ })
+    expect(chip.textContent).toContain('+3')
+    fireEvent.click(chip)
+    const rows = screen.getAllByRole('menuitem')
+    expect(rows.map((r) => r.getAttribute('data-overflow-tab'))).toEqual(['s10', 's11', 's9'])
+    expect(rows.map((r) => r.querySelector('kbd')?.textContent)).toEqual(['e', 'w', 'l'])
+    fireEvent.click(rows[1]!)
+    expect(onActivate).toHaveBeenCalledWith('s11')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('opens the list from the keyboard and moves through it', () => {
+    render12()
+    const chip = screen.getByRole('button', { name: /^3 more tabs$/ })
+    fireEvent.keyDown(chip, { key: 'ArrowDown' })
+    const menu = screen.getByRole('menu', { name: 'More tabs' })
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getAllByRole('menuitem')[1]!.tabIndex).toBe(0)
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('has no chip with nine tabs or fewer', () => {
+    render(
+      <TabStrip tabs={twelve.slice(0, 9)} activeTabId="s1" sessions={new Map()} permissions={new Set()} inspectorOpen={false} sidebarOpen
+        onActivate={() => {}} onDetach={() => {}} onMove={() => {}} onNewAgent={() => {}} onNewShell={() => {}} onToggleInspector={() => {}}
+        digits={new Map(twelve.slice(0, 9).map((t, i) => [t.id, i + 1] as const))} onNextWaiting={() => {}} />,
+    )
+    expect(document.querySelector('[data-tab-overflow]')).toBeNull()
+    expect(document.querySelector('[data-waiting-chip]')).toBeNull()
+  })
+
+  it('says how many wait, with ⌘J, and a click is Next waiting; nothing at none', () => {
+    const { onNextWaiting } = render12({ waitingCount: 2 })
+    const w = screen.getByRole('button', { name: /^2 waiting on you — next one \(⌘J\)$/ })
+    expect(w.textContent).toContain('2 waiting')
+    expect(w.textContent).toContain('⌘J')
+    fireEvent.click(w)
+    expect(onNextWaiting).toHaveBeenCalledOnce()
+  })
+
+  it('draws every tab’s letter only while the letters are shown, and narrows on a typed first letter', () => {
+    render12()
+    expect(document.querySelectorAll('[data-jump-letter]')).toHaveLength(0)
+    act(() => startJump(new Map([...codes, ['s12', 'xa']])))
+    expect(document.querySelectorAll('[data-jump-letter]')).toHaveLength(12)
+    expect(screen.getAllByRole('tab')[0]!.querySelector('[data-jump-letter]')!.textContent).toBe('A')
+    act(() => narrowJump('x'))
+    const left = [...document.querySelectorAll('[data-jump-letter]')]
+    expect(left.map((e) => e.getAttribute('data-jump-letter'))).toEqual(['xa'])
+    act(() => stopJump())
+    expect(document.querySelectorAll('[data-jump-letter]')).toHaveLength(0)
   })
 })

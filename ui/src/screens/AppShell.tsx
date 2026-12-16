@@ -19,7 +19,8 @@ import { installKeyReveal } from '@/lib/keyreveal'
 import { pageTitle } from '@/lib/pagetitle'
 import { TabPageBar } from '@/components/WhereAmI'
 import { SETTINGS_FIND_EVENT } from '@/lib/settingsSearch'
-import { DASHBOARD_KEY, FILES_KEY, FIND_EVENT, INPUT_HIGHLIGHT_KEY, PIPELINE_KEY, REOPEN_TAB_KEY, THEME_KEY, THEME_MENU_EVENT, WORK_KEY, JARVIS_KEY, isArrowCommand, keyChipMode, keys, matchAppShortcut, tabDigit, type AppCommand } from '@/lib/appkeys'
+import { DASHBOARD_KEY, FILES_KEY, FIND_EVENT, INPUT_HIGHLIGHT_KEY, PIPELINE_KEY, REOPEN_TAB_KEY, THEME_KEY, THEME_MENU_EVENT, WORK_KEY, JARVIS_KEY, JUMP_KEY, isArrowCommand, keyChipMode, keys, matchAppShortcut, tabDigit, type AppCommand } from '@/lib/appkeys'
+import { assignJumpCodes, jumpMode, jumpStep, loadJumpCodes, narrowJump, saveJumpCodes, startJump, stopJump, useJumpOn } from '@/lib/tabjump'
 import { loadRowOrders, ROW_ORDER_EVENT, tabRowKey } from '@/lib/rowOrder'
 import { href, parseHash, type SettingsSection } from '@/lib/router'
 import { goHomeTop, isHomeHash } from '@/lib/screenPlace'
@@ -851,6 +852,32 @@ export function AppShell() {
     })
     return m
   }, [ws.tabs])
+  // Every open tab's jump letter (lib/tabjump.ts): its own until it closes,
+  // kept beside the workspace so a restart brings the same letters back.
+  const jumpPrev = useRef<Record<string, string> | null>(null)
+  const jumpRecord = useMemo(() => {
+    const next = assignJumpCodes(jumpPrev.current ?? loadJumpCodes(), ws.tabs.map((t) => t.id))
+    jumpPrev.current = next
+    return next
+  }, [ws.tabs])
+  useEffect(() => saveJumpCodes(jumpRecord), [jumpRecord])
+  const jumpCodes = useMemo(() => new Map(Object.entries(jumpRecord)), [jumpRecord])
+  // The letters go on a click anywhere or when the window loses the focus.
+  const jumpOn = useJumpOn()
+  useEffect(() => {
+    if (!jumpOn) return
+    const off = () => stopJump()
+    window.addEventListener('pointerdown', off, true)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('pointerdown', off, true)
+      window.removeEventListener('blur', off)
+    }
+  }, [jumpOn])
+  // What the strip's waiting chip counts (⌘J's list), and what its overflow
+  // list puts first: those, and the sessions that finished a turn lately.
+  const waitingCount = useMemo(() => model.inbox.filter((i) => !i.stale).length, [model.inbox])
+  const waitingSince = useMemo(() => new Map([...model.done, ...model.inbox].filter((i) => !i.stale).map((i) => [i.session.session_id, i.since] as const)), [model.inbox, model.done])
   /** A sidebar row brought to the front: its tab, or a tab for it, as a click does. */
   const openRow = useCallback((r: SidebarRow) => {
     if (r.tab) onActivateTab(r.tab.id)
@@ -1672,6 +1699,12 @@ export function AppShell() {
         break
       case 'reopen-tab': reopenLastClosed(); break
       case 'files': filesRef.current?.(); break
+      // ⇧⌘Space: a letter on every open tab; again, they go (lib/tabjump.ts).
+      case 'jump-tabs':
+        if (jumpMode().on) stopJump()
+        else if (jumpCodes.size === 0) setToast('No tabs open to jump to.')
+        else startJump(jumpCodes)
+        break
       case 'changes':
         if (openChangesRef.current) openChangesRef.current()
         else setToast('Changes shows a git project’s diff: bring a session in one to the front.')
@@ -1710,7 +1743,7 @@ export function AppShell() {
         break
       }
     }
-  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepTab, stepSession, dashboardShown, goHash, prefs.sidebar, reopenLastClosed])
+  }, [onNewShell, onNewAgent, onQuickChatNow, onAddProject, workspaceShown, detach, onPalette, showWorkspace, onDashboard, splitShell, jumpToWaiting, current, focusedSession?.cwd, onSettings, frontIsAgent, focusTab, stepTab, stepSession, dashboardShown, goHash, prefs.sidebar, reopenLastClosed, jumpCodes])
 
   // The app's keys, before anything else on the page sees them. The terminal
   // already lets them through (xtermInput), and they are never its keys.
@@ -1724,6 +1757,24 @@ export function AppShell() {
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.type !== 'keydown') return
+      // While the jump letters are shown every key is theirs first, and a
+      // letter never reaches the terminal (lib/tabjump.ts jumpStep).
+      const jm = jumpMode()
+      if (jm.on) {
+        const own = matchAppShortcut(e, isMac)?.kind === 'jump-tabs'
+        // The chord held down repeats: still the press that showed them.
+        if (own && e.repeat) { e.preventDefault(); e.stopPropagation(); return }
+        const step = jumpStep(e, jm.typed, jm.codes, own)
+        if (step.kind === 'ignore') return
+        if (step.kind !== 'cancel' || !step.pass) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+        if (step.kind === 'narrow') { narrowJump(step.typed); return }
+        stopJump()
+        if (step.kind === 'focus') { onActivateTab(step.tabId); return }
+        if (!step.pass) return
+      }
       const c = matchAppShortcut(e, isMac)
       if (!c) return
       // Held down, only the digits and the arrow chords repeat.
@@ -1750,7 +1801,7 @@ export function AppShell() {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener(CLOSE_TAB_EVENT, onCloseTab)
     }
-  }, [isMac, run, sheet])
+  }, [isMac, run, sheet, onActivateTab])
 
   // The dashboard's "open the terminal" links land on a tab here instead.
   useEffect(() => {
@@ -1906,6 +1957,7 @@ export function AppShell() {
       { id: 'a-share', group: 'Actions', label: 'Share my numbers', detail: 'a card of your figures: copy, save or post to X', icon: <SparkIcon size={14} />, run: () => setSheet({ kind: 'share' }) },
       ...SCREENS.map(([route, label, detail]) => ({ id: `a-screen-${route}`, group: 'Actions' as const, label, detail, ...(route === 'work' ? { hint: keys(WORK_KEY) } : route === 'jarvis' ? { hint: keys(JARVIS_KEY) } : {}), icon: route === 'brain' ? <BrainGlyph size={14} /> : <DashboardIcon size={14} />, run: () => { location.hash = `#/${route}` } })),
       { id: 'a-waiting', group: 'Actions', label: 'Next session waiting on you', hint: keys('⌘J'), icon: <SparkIcon size={14} />, run: jumpToWaiting },
+      { id: 'a-jump', group: 'Actions', label: 'Jump to a tab…', detail: 'a letter on every open tab: type it to bring that tab to the front', hint: keys(JUMP_KEY), icon: <SparkIcon size={14} />, run: () => run({ kind: 'jump-tabs' }) },
       { id: 'a-saved', group: 'Actions', label: 'Run saved…', detail: 'a saved prompt or command', icon: <SparkIcon size={14} />, run: () => setSheet({ kind: 'saved' }) },
       manageSaved,
       ...savedItems,
@@ -2538,6 +2590,7 @@ export function AppShell() {
           </div>
         )}
         <main className="flex min-w-0 flex-1 flex-col bg-[var(--app-chrome-bg)]">
+          <div role="status" aria-live="polite" className="sr-only">{jumpOn ? 'Jump letters shown on every tab: type one to bring that tab to the front, Escape to put them away.' : ''}</div>
           <TabStrip
               tabs={tabs}
               activeTabId={workspaceShown ? current?.id : undefined}
@@ -2560,6 +2613,10 @@ export function AppShell() {
               onWarm={onWarmTab}
               onDetach={onCloseTab}
               digits={stripDigits}
+              jumpCodes={jumpCodes}
+              waitingSince={waitingSince}
+              waitingCount={waitingCount}
+              onNextWaiting={jumpToWaiting}
               onMove={onStripMove}
               onNewAgent={() => onNewAgent()}
               onNewShell={() => onNewShell()}

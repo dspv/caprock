@@ -1012,6 +1012,24 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   border: 1px solid color-mix(in srgb, var(--color-fg) 22%, transparent);
   background: color-mix(in srgb, var(--color-fg) 7%, transparent);
 }
+/* A tab's jump letter while ⇧⌘Space has them shown (components/TabJump,
+ * lib/tabjump.ts): small and calm, as Vimium's link hints, in the ground's
+ * inverse so it reads on a light or a dark tab, a row in front or behind. */
+[data-app] .app-jump-badge {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  min-width: 16px;
+  text-align: center;
+  padding: 3px 4px;
+  border-radius: 4px;
+  color: var(--color-bg);
+  background: color-mix(in srgb, var(--color-fg) 88%, var(--color-accent));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
 /* Off macOS a key chip is drawn on demand (lib/appkeys keyChipMode): the
  * keys there are Ctrl+Shift+N and Ctrl+Alt+Shift+T, and drawn always they
  * cut the labels beside them (a Windows user's screenshot, 2026-10-19).
