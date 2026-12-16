@@ -156,7 +156,7 @@ import { ProjectInstructions } from '@/components/ProjectInstructions'
 import { isMultiRepo } from '@/lib/multirepo'
 import { CloseAgentChoice, CloseChatConfirm, CloseShellConfirm } from '@/components/CloseShellConfirm'
 import { ShortcutsSheet } from '@/components/ShortcutsSheet'
-import { KeysHint } from '@/components/KeysHint'
+import { KeysHint, keysHintDue } from '@/components/KeysHint'
 import { loadAgentClose, loadAlwaysAsk } from '@/lib/agentClose'
 import { useSidebarMode } from '@/lib/sidebarMode'
 import { CopiesSheet } from '@/components/CopiesSheet'
@@ -2805,9 +2805,10 @@ export function AppShell() {
       {/* With the sidebar open the strip leaves the plan windows out (the inspector has them, one row per subscription); the day's spend is never here. */}
       {/* The GitHub star ask sits above the status strip, never over a
         * terminal; the share toast floats (lib/nudges.ts, one at a time). */}
-      {/* How to move around, once, while tabs are open: a line in the flow
-        * above the strips, so it covers neither a terminal nor a banner. */}
-      {workspaceShown && numberedTabs(ws.tabs).length > 0 && <KeysHint isMac={isMac} onAllKeys={() => setSheet({ kind: 'keys' })} />}
+      {/* How to move around, once, when there is somewhere to move: two
+        * tabs or more (owner, 2026-12-16: never on the first open). A line in
+        * the flow above the strips, so it covers neither a terminal nor a banner. */}
+      {workspaceShown && keysHintDue(numberedTabs(ws.tabs).length) && <KeysHint isMac={isMac} onAllKeys={() => setSheet({ kind: 'keys' })} />}
       <SetupStrip app />
       <ReadyServerStrip />
       <BrainCloudStrip />

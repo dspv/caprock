@@ -26,17 +26,32 @@
       <div class="bars" aria-hidden="true"><span></span><span></span><span></span></div>
     </section>
 
+    <!-- The one welcome of a new install (owner, 2026-12-16): the two
+         switches and the one question, then the dashboard with nothing more
+         to ask. The dashboard applies the update switch and the answer
+         (commands.rs app_welcome, ui/src/components/FirstRun.tsx). -->
     <section data-state="first_run" hidden>
       <h1>Welcome to Caprock</h1>
-      <p>Caprock runs a small service on this computer that watches your coding-agent sessions and keeps their terminals alive. Nothing leaves this machine.</p>
+      <p class="muted">It watches your coding agents on this computer and keeps their terminals alive.</p>
       <label class="switch-row">
         <span class="switch-text">
           <span class="switch-title">Keep Caprock running in the background</span>
-          <span class="muted">Starts at login, so sessions and monitoring go on when this window is closed. You can change it later from the Caprock menu.</span>
+          <span class="muted">Starts at login, so your sessions go on when this window is closed.</span>
         </span>
         <input type="checkbox" role="switch" id="background" checked />
       </label>
-      <div class="actions"><button class="primary" id="start">Start Caprock</button></div>
+      <label class="switch-row">
+        <span class="switch-text">
+          <span class="switch-title">Check for updates</span>
+          <span class="muted">Every 15 minutes Caprock asks GitHub for the newest version number. Nothing about you or your work is sent, and nothing installs until you click Update.</span>
+        </span>
+        <input type="checkbox" role="switch" id="updates" checked />
+      </label>
+      <div class="choices" role="group" aria-label="Is this your first Caprock?">
+        <button class="choice primary" id="start" data-first-run-fresh><b>This is my first Caprock</b><span>Start fresh on this computer.</span></button>
+        <button class="choice" id="link" data-first-run-link><b>I use Caprock on another computer</b><span>Link this one to it with a short code.</span></button>
+      </div>
+      <p class="muted note">Change these later in Settings and the Caprock menu.</p>
     </section>
 
     <section data-state="stopped" hidden>

@@ -7,11 +7,22 @@
  * new. Got it puts it away for good on
  * this machine; All keys opens the shortcuts sheet. No new panel: one line
  * above the bottom strips, which never takes focus from the terminal.
+ *
+ * Only once two tabs or more are open (owner, 2026-12-16): with one tab
+ * there is nowhere to move, and a first open asks nothing beyond its welcome.
  */
 import { moveKeysLine } from '@/lib/appkeys'
 import { useState } from 'react'
 
 export const KEYS_HINT_KEY = 'caprock.app.keysHint'
+
+/** The tabs that must be open before the line shows. */
+export const KEYS_HINT_MIN_TABS = 2
+
+/** Whether the line may show with `tabs` numbered tabs open. */
+export function keysHintDue(tabs: number): boolean {
+  return tabs >= KEYS_HINT_MIN_TABS
+}
 
 function seen(): boolean {
   try { return localStorage.getItem(KEYS_HINT_KEY) === 'seen' } catch { return false }

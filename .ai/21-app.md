@@ -1565,11 +1565,18 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   three bars for those three stages. Every size follows the window
   (`vmin`), which opens at 660x400. The pages with something to read or press
   (welcome, stopped, needs an update, could not start) keep a smaller mark
-  so they fit that window. The welcome's *Start Caprock* leads into the
-  dashboard's own first-open question, *This is my first Caprock* / *I use
-  Caprock on another computer* ([04-ui.md](04-ui.md) § The first open's
-  welcome, since 2026-12-15): it is asked there, not on this page, because
-  the second answer shows a code the daemon makes. System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
+  so they fit that window. The welcome is a new install's one screen (owner,
+  2026-12-16): the background switch, the **Check for updates** switch (on,
+  saying what it sends and where), and *Is this your first Caprock?* with
+  **This is my first Caprock** and **I use Caprock on another computer**,
+  either of which starts the daemon (`start_daemon` with `background` and
+  `welcome: {updates, link}`). The shell marks the update question answered
+  at once (`app-update.json`) and keeps the rest in memory until the
+  dashboard asks for it, once (`app_welcome`, granted to the daemon's page
+  alone); the dashboard turns the release check on for the switch and, for
+  the second answer, opens on the short code — the code is made by the
+  daemon, so it is shown there, not on this page ([04-ui.md](04-ui.md)
+  § The first open's welcome). System fonts only; the page fetches nothing. Both windows are transparent with no background colour of their
   own; the first paint is the page's (the pre-paint script in
   `ui/index.html`, then `tokens.css`, which paints Dark Pastel for a dark
   `<html>` nothing has marked yet). Only the macOS window has a material
@@ -1584,7 +1591,8 @@ one lean terminal; they stay below Orca (420–541 MB idle) and a Chrome tab.
   `open_external` (https and the editors' schemes, and `tg:` only when an app handles it), `daemon_status`, and
   the updater's `app_update_status`, `app_update_check`,
   `app_update_download` (Update automatically, ADR-042 as amended
-  2026-10-15), `app_update_install` and `app_update_asked` (F20), and `open_mail_app` and
+  2026-10-15), `app_update_install` and `app_update_asked` (F20),
+  `app_welcome` (the first page's answers, once), and `open_mail_app` and
   `open_mail_window`, which open Mail in a window of its own (below). No
   shell, filesystem or HTTP plugin is exposed to the page. The bundled
   fallback page, on the app's own origin, alone gets `start_daemon`,
@@ -3133,9 +3141,16 @@ the user guide [docs/app.md § Updates](../docs/app.md#updates).
   never in a banner at the top (owner 2026-10-16: he looks for the answer
   bottom right; [04-ui.md § Update notice](04-ui.md#update-notice)). A
   check by hand answers even for a version the user dismissed.
-- **The first launch** asks once, in the app (never an OS dialog): *Check for
-  updates automatically?*, **Yes** focused and highlighted. Yes turns on
-  `update_checks`, which makes the daemon check at once; No changes nothing.
+- **The first launch** asks once, in the app (never an OS dialog). A new
+  install asks on its welcome (§ Architecture, the fallback page): a
+  **Check for updates** switch, on, saying *Every 15 minutes Caprock asks
+  GitHub for the newest version number. Nothing about you or your work is
+  sent, and nothing installs until you click Update.* (owner, 2026-12-16:
+  one screen). On sets `update_checks`, which makes the daemon check at
+  once; off changes nothing. An install the welcome did not ask (a daemon
+  was already running) is asked by the dashboard's welcome sheet, or after
+  it by a small card, *Check for updates automatically?*, **Yes** focused
+  and highlighted (`AppUpdateAsk`, which waits while the welcome is up).
   The answer is `<data_dir>/app-update.json` (`{"asked": true}`), kept apart
   from `app.json`, whose absence means the app never started a daemon. With
   checks already on it is not asked. The dashboard banner's own offer is not

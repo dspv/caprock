@@ -33,14 +33,15 @@ import { MonthCompare, monthText, useMonthSpend } from '@/components/PlanMonth'
 const dayWord = (n: number) => (n === 1 ? 'day' : 'days')
 
 export function PlanValue({ summary, plan, days, machines }: { summary?: Summary; plan?: Settings; days: number; machines?: 'all' }) {
-  const [asked] = usePlanAskShowing(plan)
+  const [asked, , ready] = usePlanAskShowing(plan)
   if (!summary) return null
   const usage = summary.cost_usd
 
   // Nothing stated: invite the user to say, and claim nothing — unless the
-  // hero figure is already asking.
+  // hero figure is already asking, or no session with a cost has run since
+  // the welcome (components/PlanAsk usePlanCostSeen).
   if (!plan?.plan_kind) {
-    if (asked) return null
+    if (asked || !ready) return null
     return (
       <Panel fold="cost.plan-value" title="Plan value">
         <div className="px-3 py-3 text-[12px] text-fg-muted">

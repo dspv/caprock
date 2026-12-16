@@ -1506,12 +1506,14 @@ before the app's own update for it is published. Then the version panel says
 itself every couple of minutes, and offers **Update to vX** once it is
 ready.
 
-- **Checking.** On its first launch the app asks once: *Check for updates
-  automatically?* With **Yes**, Caprock asks GitHub for the newest version
+- **Checking.** On its first launch the app asks once, on its welcome
+  screen: **Check for updates**, on unless you switch it off (an app that
+  found Caprock already running asks *Check for updates automatically?*
+  instead). With it on, Caprock asks GitHub for the newest version
   number every 15 minutes, soon after the computer wakes, and when you
   come back to the window if it last asked ten minutes ago or more — so a
   new release shows within minutes; Settings →
-  *Updates* turns it off again and has **Check now**. With **No**, nothing
+  *Updates* turns it off again and has **Check now**. With it off, nothing
   is checked until you ask: **Caprock → Check for Updates…** on macOS,
   **Check for Updates…** in the tray menu, *Check for updates* in the
   command palette (⌘K), or **Check now** in Settings → *Updates*. A check

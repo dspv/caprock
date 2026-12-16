@@ -31,6 +31,7 @@ function render(s) {
   if (booting && !wasBooting && !root.classList.contains('drawn')) root.classList.add('fresh', 'drawn')
   else if (!booting) root.classList.remove('fresh')
   root.classList.toggle('booting', booting)
+  root.classList.toggle('welcome', s.state === 'first_run')
   wasBooting = booting
   if (booting) {
     const n = BOOT_STEP[s.state]
@@ -62,10 +63,18 @@ function busy(button) {
   setTimeout(() => { button.disabled = false }, 3000)
 }
 
-$('start').addEventListener('click', (e) => {
-  busy(e.currentTarget)
-  invoke('start_daemon', { background: $('background').checked }).then(poll)
-})
+// The welcome's two answers both start Caprock; the update switch and which
+// answer it was wait in the shell for the dashboard (commands.rs app_welcome).
+for (const id of ['start', 'link']) {
+  $(id).addEventListener('click', () => {
+    busy($('start'))
+    busy($('link'))
+    invoke('start_daemon', {
+      background: $('background').checked,
+      welcome: { updates: $('updates').checked, link: id === 'link' },
+    }).then(poll)
+  })
+}
 // Starting again uses the choice made on the first run.
 for (const id of ['restart', 'retry']) {
   $(id).addEventListener('click', (e) => {

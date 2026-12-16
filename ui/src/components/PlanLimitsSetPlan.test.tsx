@@ -1,8 +1,9 @@
 /** Until the plan is set, Plan limits asks for it and says why. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlanLimitsPanel } from './PlanLimits'
 import { PLAN_ASK_KEY } from './PlanAsk'
+import { hydratePrompts, resetPromptsHydrated } from '@/lib/prompts'
 
 const saved = vi.hoisted(() => ({ patch: undefined as unknown }))
 vi.mock('@/lib/api', async (orig) => {
@@ -18,7 +19,9 @@ vi.mock('@/lib/api', async (orig) => {
 })
 
 describe('the set-plan banner', () => {
-  afterEach(() => localStorage.clear())
+  // An install from before the welcome: the plan is asked as it always was.
+  beforeEach(() => { resetPromptsHydrated(); hydratePrompts({ 'star-done': 1 }) })
+  afterEach(() => { localStorage.clear(); resetPromptsHydrated() })
 
   it('stays out of sight while the hero cost asks with its chips: one prompt only', async () => {
     localStorage.clear()

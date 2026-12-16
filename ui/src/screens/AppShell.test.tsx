@@ -1011,6 +1011,11 @@ describe('the app workspace', () => {
     const first = await renderApp()
     expect(screen.queryByRole('status', { name: 'Keys to move around' })).toBeNull()
     await openFromPalette('Fix the login bug')
+    await screen.findByRole('tab', { name: /Fix the login bug/ })
+    // One tab: nowhere to move yet, so nothing is said (owner, 2026-12-16).
+    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByRole('status', { name: 'Keys to move around' })).toBeNull()
+    await openFromPalette('Started elsewhere')
     const hint = await screen.findByRole('status', { name: 'Keys to move around' })
     expect(hint).toHaveTextContent('⌘1–9 switch tabs in the order you opened them · double-click a tab to rename')
     fireEvent.click(within(hint).getByRole('button', { name: 'All keys' }))

@@ -7,14 +7,15 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CostHeroSub, PLAN_ASK_CHOICES, PLAN_ASK_KEY, PLAN_ASK_TEAM_SEATS, hasPlanWindows } from './PlanAsk'
+import { CostHeroSub, PLAN_ASK_CHOICES, PLAN_ASK_KEY, PLAN_ASK_TEAM_SEATS, costSince, hasPlanWindows, resetPlanCostSeen } from './PlanAsk'
 import { timesWhatYouPay, monthRange } from './PlanMonth'
-import type { RateLimits, Settings } from '@/lib/api'
+import type { RateLimits, SessionSummary, Settings } from '@/lib/api'
+import { hydratePrompts, resetPrompts, resetPromptsHydrated } from '@/lib/prompts'
 
-const paired = vi.hoisted(() => ({ on: false }))
+const paired = vi.hoisted(() => ({ on: false, sessions: [] as unknown[] }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
-  return { ...actual, isPairedDevice: () => paired.on }
+  return { ...actual, isPairedDevice: () => paired.on, api: { ...actual.api, sessions: async () => paired.sessions } }
 })
 
 const plan = (over: Partial<Settings> = {}): Settings => ({
@@ -27,8 +28,16 @@ function sub(p: Settings | undefined, onSave = vi.fn(), limits?: RateLimits, mea
   return onSave
 }
 
-beforeEach(() => { localStorage.clear(); paired.on = false })
-afterEach(() => { localStorage.clear() })
+// An install from before the welcome existed: the daemon kept answers, none of them `welcome-done`.
+beforeEach(() => {
+  localStorage.clear()
+  paired.on = false
+  paired.sessions = []
+  resetPromptsHydrated()
+  resetPlanCostSeen()
+  hydratePrompts({ 'star-done': 1 })
+})
+afterEach(() => { localStorage.clear(); resetPrompts(); resetPromptsHydrated(); resetPlanCostSeen() })
 
 describe('the plan question', () => {
   it('offers the picker’s own plans and prices, nothing invented', () => {
@@ -116,6 +125,44 @@ describe('the plan question', () => {
 
   it('does not ask a paired device, which cannot save settings', () => {
     paired.on = true
+    sub(plan())
+    expect(screen.queryByText('How do you pay for Claude?')).toBeNull()
+  })
+})
+
+describe('not on day one: after the first session with a cost (owner, 2026-12-16)', () => {
+  const session = (started_at: number, cost_usd: number) => ({ started_at, stats: { cost_usd } }) as unknown as SessionSummary
+
+  it('counts only a session started since the welcome, and only one with a cost', () => {
+    expect(costSince([session(100, 5)], 200)).toBe(false)
+    expect(costSince([session(300, 0)], 200)).toBe(false)
+    expect(costSince([session(300, 0.01)], 200)).toBe(true)
+    expect(costSince(undefined, 200)).toBe(false)
+  })
+
+  it('a new install’s first open asks nothing, even with costly history from before', async () => {
+    resetPromptsHydrated()
+    localStorage.clear()
+    hydratePrompts({})
+    paired.sessions = [session(Date.now() - 86_400_000, 40)]
+    sub(plan())
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(screen.queryByText('How do you pay for Claude?')).toBeNull()
+    expect(screen.getByText('at API list price')).toBeInTheDocument()
+  })
+
+  it('asks once a session started after the welcome has a cost', async () => {
+    resetPromptsHydrated()
+    localStorage.clear()
+    const welcomed = Date.now() - 3_600_000
+    hydratePrompts({ 'welcome-done': welcomed })
+    paired.sessions = [session(welcomed - 86_400_000, 40), session(welcomed + 60_000, 0.12)]
+    sub(plan())
+    expect(await screen.findByText('How do you pay for Claude?')).toBeInTheDocument()
+  })
+
+  it('waits for the daemon’s answers rather than flash the question', () => {
+    resetPromptsHydrated()
     sub(plan())
     expect(screen.queryByText('How do you pay for Claude?')).toBeNull()
   })
