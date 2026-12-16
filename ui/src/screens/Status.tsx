@@ -266,7 +266,12 @@ export function StatusScreen() {
 function PlanSection() {
   const [plan, savePlan] = usePlan()
   // More than one Claude Code sign-in: a plan per account (AccountPlan).
-  const accounts = signIns(subscriptionsFor(useSubscriptionList().all, 'claude'))
+  const all = useSubscriptionList().all
+  const accounts = signIns(subscriptionsFor(all, 'claude'))
+  // Codex's sign-ins each keep their own plan — ChatGPT's or the OpenAI API —
+  // shown once one is signed in or has a plan: a Claude plan never stands for them.
+  const codexAccounts = signIns(subscriptionsFor(all, 'codex'))
+  const showCodex = codexAccounts.some((s) => s.signed_in || s.plan || !s.default)
   if (!plan) return null
   const current = planText(plan, fmtUSD) || 'not set'
   const own = accounts.find((a) => a.default)
@@ -292,6 +297,15 @@ function PlanSection() {
           <div className="max-w-sm rounded-md border border-border p-1.5">
             <PlanOptions plan={plan} onSave={savePlan} />
           </div>
+        </div>
+      )}
+      {showCodex && (
+        <div className="mt-3 grid gap-2" data-codex-plans>
+          <h3 className="text-[12px] font-medium text-fg-muted">Codex</h3>
+          <p className="text-[12px] leading-relaxed text-fg-muted">
+            How you pay for each Codex sign-in — a ChatGPT plan or the OpenAI API — so its sessions are set against it. Your Claude plan never stands for Codex; where Codex&rsquo;s own sign-in names its ChatGPT plan, Caprock offers that to confirm.
+          </p>
+          <AccountPlans list={codexAccounts} main={plan} saveMain={savePlan} />
         </div>
       )}
       <AdminKeyStatus />

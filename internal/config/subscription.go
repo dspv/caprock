@@ -17,9 +17,22 @@ type Subscription struct {
 	// CreatedAt is when it was added, in Unix ms.
 	CreatedAt int64 `json:"created_at"`
 	// Plan is how this sign-in is paid for, stated by the user in Settings →
-	// Plan; nil means the main plan (PlanKind and its two fields)
-	// stands for it too.
+	// Plan; nil means, for Claude Code, that the main plan (PlanKind and its
+	// two fields) stands for it too, and for Codex that none is stated.
 	Plan *Plan `json:"plan,omitempty"`
+}
+
+// OwnPlanFor is the plan stated for the user's own sign-in to agent, or nil:
+// always nil for Claude Code, whose own sign-in's plan is the main one.
+func (c Config) OwnPlanFor(agent string) *Plan {
+	if agent != "codex" {
+		return nil
+	}
+	if p := c.OwnPlans[agent]; p != nil && p.Kind != "" {
+		cp := *p
+		return &cp
+	}
+	return nil
 }
 
 // Plan is how one sign-in is paid for: the same three facts as Config's
@@ -27,8 +40,9 @@ type Subscription struct {
 // own sign-in and of every session no other plan is known for. Caprock never
 // infers one (rule 6); the user states it.
 type Plan struct {
-	// Kind is "flat" (Pro, Max, Ultra, a Team Standard or Premium seat) or
-	// "metered" (API, Bedrock).
+	// Kind is "flat" (Pro, Max, Ultra, a Team Standard or Premium seat;
+	// ChatGPT Plus, Pro, Business, Enterprise for Codex) or "metered" (API,
+	// Bedrock).
 	Kind string `json:"kind"`
 	// Label is the user's own words for it ("Ultra").
 	Label string `json:"label,omitempty"`

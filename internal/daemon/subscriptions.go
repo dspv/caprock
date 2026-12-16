@@ -384,7 +384,9 @@ func (a *subsAdapter) List(ctx context.Context) (api.SubscriptionsResponse, erro
 			IgnoredEnv: subs.CredentialEnvSet(agent, env)}
 		dp := subs.DefaultPaths(agent, home, getenv)
 		preferred := cfg.DefaultSubscriptionFor(agent)
-		def := a.view(ctx, config.Subscription{ID: "", Label: cfg.OwnLabel(agent), Agent: agent}, dp, spend, running)
+		// The own Codex sign-in carries its own plan when one is stated; the
+		// own Claude Code one's is the main plan in /v1/settings.
+		def := a.view(ctx, config.Subscription{ID: "", Label: cfg.OwnLabel(agent), Agent: agent, Plan: cfg.OwnPlanFor(agent)}, dp, spend, running)
 		def.Preferred = preferred == ""
 		g.Subscriptions = append(g.Subscriptions, def)
 		for _, s := range cfg.Subscriptions {
@@ -619,7 +621,8 @@ func (a *subsAdapter) Add(ctx context.Context, agent, label string) (api.Subscri
 // Update renames a subscription, makes it the one new sessions of its agent
 // start on, or sets its plan. id "default" is the user's own sign-in to
 // p.Agent: it can be renamed and made the default again; its plan is the
-// main one in /v1/settings. Nothing here touches a directory, a credential
+// main one in /v1/settings for Claude Code and its own for Codex
+// (config.OwnPlans). Nothing here touches a directory, a credential
 // or a running session: the default is which directory Caprock gives the
 // sessions it starts next.
 func (a *subsAdapter) Update(ctx context.Context, id string, p api.SubscriptionPatch) (api.Subscription, error) {
@@ -639,7 +642,10 @@ func (a *subsAdapter) Update(ctx context.Context, id string, p api.SubscriptionP
 	if own && !subs.Supported(p.Agent) {
 		return api.Subscription{}, errors.New(`say whose own sign-in: "agent" is "claude" or "codex"`)
 	}
-	if own && p.SetPlan {
+	// The own Claude Code sign-in's plan is the main one; the own Codex
+	// sign-in keeps its own (config.OwnPlans): a Claude plan's price says
+	// nothing about what Codex costs.
+	if own && p.SetPlan && p.Agent != subs.AgentCodex {
 		return api.Subscription{}, errors.New("your own sign-in's plan is the main plan: set it in Settings → Plan")
 	}
 	d.cfgMu.Lock()
@@ -680,6 +686,21 @@ func (a *subsAdapter) Update(ctx context.Context, id string, p api.SubscriptionP
 		}
 	}
 	d.opt.Config.Subscriptions = next
+	if own && p.SetPlan {
+		plans := maps.Clone(cfg.OwnPlans)
+		if plans == nil {
+			plans = map[string]*config.Plan{}
+		}
+		if p.Plan == nil {
+			delete(plans, agent)
+		} else {
+			plans[agent] = &config.Plan{Kind: p.Plan.Kind, Label: p.Plan.Label, USDPerMonth: p.Plan.USDPerMonth}
+		}
+		if len(plans) == 0 {
+			plans = nil
+		}
+		d.opt.Config.OwnPlans = plans
+	}
 	if own && label != "" {
 		labels := maps.Clone(cfg.OwnLabels)
 		if labels == nil {

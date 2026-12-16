@@ -170,6 +170,45 @@ describe('SessionPlanButton saves where Settings → Plan does', () => {
   })
 })
 
+// A Codex sign-in is paid by a ChatGPT plan or the OpenAI API, never by the
+// Claude main plan (2026-12-16: it had no way to choose one).
+describe('SessionPlanButton on a Codex session', () => {
+  const cdx = (id: string, over: Partial<Subscription> = {}) => sub(id, { agent: 'codex', label: id === 'default' ? 'Own sign-in' : 'Side', ...over })
+
+  it('the own Codex sign-in: no fallback to the Claude plan, ChatGPT presets, saved on its own with agent named', async () => {
+    render(<SessionPlanButton subscription="" all={[sub('default'), cdx('default')]} agent="codex" />)
+    const button = await screen.findByRole('button', { name: 'No plan set. Set the plan' })
+    expect(button.title).toMatch(/how you pay for Codex/)
+    fireEvent.click(button)
+    expect(screen.getByText('How do you pay for Codex?')).toBeInTheDocument()
+    const picks = items().map((i) => i.getAttribute('data-plan-pick'))
+    expect(picks).toEqual(['none', 'ChatGPT Plus', 'ChatGPT Pro $100', 'ChatGPT Pro $200', 'ChatGPT Pro $500', 'ChatGPT Business', 'ChatGPT Enterprise', 'OpenAI API'])
+    expect(items()[0]).toHaveAttribute('aria-checked', 'true')
+    const plus = () => items().find((i) => i.getAttribute('data-plan-pick') === 'ChatGPT Plus')!
+    fireEvent.click(plus())
+    fireEvent.click(plus())
+    await waitFor(() => expect(h.patched).toEqual([['default', { agent: 'codex', plan: { kind: 'flat', label: 'ChatGPT Plus', usd_per_month: 20 } }]]))
+    expect(h.saved).toEqual([])
+    expect(screen.getByRole('button', { name: /^Plan: ChatGPT Plus/ })).toBeInTheDocument()
+  })
+
+  it('an added Codex sign-in shows its own plan, and Enterprise has no price written', async () => {
+    render(<SessionPlanButton subscription="side" all={[cdx('default'), cdx('side', { plan: { kind: 'metered', label: 'OpenAI API' } })]} agent="codex" />)
+    const button = await screen.findByRole('button', { name: /^Plan: API/ })
+    fireEvent.click(button)
+    expect(items().find((i) => i.getAttribute('data-plan-pick') === 'ChatGPT Enterprise')).toHaveTextContent('price on contract')
+    const ent = () => items().find((i) => i.getAttribute('data-plan-pick') === 'ChatGPT Enterprise')!
+    fireEvent.click(ent())
+    fireEvent.click(ent())
+    await waitFor(() => expect(h.patched).toEqual([['side', { plan: { kind: 'flat', label: 'ChatGPT Enterprise', usd_per_month: 0 } }]]))
+  })
+
+  it('waits for the list: never offers a plan it could save in the wrong place', () => {
+    render(<SessionPlanButton subscription="" all={[sub('default')]} agent="codex" />)
+    expect(document.querySelector('[data-plan-button]')).toBeNull()
+  })
+})
+
 // Ultra has no five-hour limit (owner, 2026-12-02): the plan as the button shows it decides.
 describe('weekOnlyPlan: the sign-ins on Ultra', () => {
   const ULTRA = { update_checks: false, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 } as Settings

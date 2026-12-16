@@ -334,7 +334,7 @@ function SubscriptionRow({ sub, onSignIn, onSignOut, refresh, choice }: { sub: S
       </div>
       <p className="mono text-[11.5px] text-fg-muted">
         {windows.length === 0
-          ? <span className="text-fg-faint">no plan figures yet{sub.agent === 'claude' ? ' — they arrive with its first session' : ''}</span>
+          ? <span className="text-fg-faint">{sub.plan?.kind === 'metered' ? 'no plan limits — billed per token' : 'no plan figures yet — they arrive with its first session'}</span>
           : windows.map((w, i) => (
             <span key={w.window}>
               {i > 0 && ' · '}

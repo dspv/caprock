@@ -293,6 +293,22 @@ func TestSubscriptionsMakeDefaultAndPlans(t *testing.T) {
 	if err != nil || got.Plan != nil {
 		t.Fatalf("clear plan: %+v %v", got, err)
 	}
+	// The own Codex sign-in keeps a plan of its own: a Claude plan says
+	// nothing about what Codex costs. Saved, listed, and cleared by nil.
+	cdx, err := a.Update(ctx, subs.DefaultID, api.SubscriptionPatch{Agent: "codex", SetPlan: true, Plan: &api.SubscriptionPlan{Kind: "flat", Label: "ChatGPT Plus", USDPerMonth: 20}})
+	if err != nil || cdx.Agent != "codex" || !cdx.Default || cdx.Plan == nil || cdx.Plan.Label != "ChatGPT Plus" || cdx.Plan.USDPerMonth != 20 {
+		t.Fatalf("own codex plan: %+v %v", cdx, err)
+	}
+	if saved, err := config.Load(d.opt.DataDir); err != nil || saved.OwnPlanFor("codex") == nil || saved.OwnPlanFor("codex").Label != "ChatGPT Plus" {
+		t.Fatalf("own codex plan not saved: %+v %v", saved.OwnPlans, err)
+	}
+	if d.config().PlanKind != "" {
+		t.Fatalf("the own Codex plan moved the main plan: %q", d.config().PlanKind)
+	}
+	cdx, err = a.Update(ctx, subs.DefaultID, api.SubscriptionPatch{Agent: "codex", SetPlan: true})
+	if err != nil || cdx.Plan != nil || d.config().OwnPlans != nil {
+		t.Fatalf("clear own codex plan: %+v %v %v", cdx, err, d.config().OwnPlans)
+	}
 
 	// Removing the default hands it back to the own sign-in.
 	if _, err := a.Update(ctx, work.ID, api.SubscriptionPatch{MakeDefault: true}); err != nil {
@@ -307,6 +323,39 @@ func TestSubscriptionsMakeDefaultAndPlans(t *testing.T) {
 	if d.config().DefaultSubscription != nil {
 		t.Fatalf("default kept for a removed subscription: %v", d.config().DefaultSubscription)
 	}
+}
+
+// The plan figures price the own Codex sign-in by its own plan when one is
+// stated, and never by the Claude main plan.
+func TestPlanShareOwnCodexPlan(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.PlanKind, cfg.PlanLabel, cfg.PlanUSDPerMonth = "flat", "Ultra", 200
+	codexOwn := func(c config.Config) planShareSignInPlan {
+		for _, s := range planShareSignIns(c) {
+			if s.Agent == subs.AgentCodex && s.Subscription == "" {
+				return planShareSignInPlan{s.Plan.Kind, s.Plan.Label, s.Plan.USDPerMonth}
+			}
+		}
+		t.Fatal("no own Codex sign-in")
+		return planShareSignInPlan{}
+	}
+	if got := codexOwn(cfg); got.kind != "" {
+		t.Fatalf("own Codex took a plan it was never given: %+v", got)
+	}
+	cfg.OwnPlans = map[string]*config.Plan{"codex": {Kind: "flat", Label: "ChatGPT Plus", USDPerMonth: 20}}
+	if got := codexOwn(cfg); got != (planShareSignInPlan{"flat", "ChatGPT Plus", 20}) {
+		t.Fatalf("own Codex plan: %+v", got)
+	}
+	// A Claude entry in own_plans is never read: the main plan is Claude's.
+	cfg.OwnPlans["claude"] = &config.Plan{Kind: "metered"}
+	if p := cfg.OwnPlanFor("claude"); p != nil {
+		t.Fatalf("own Claude plan read from own_plans: %+v", p)
+	}
+}
+
+type planShareSignInPlan struct {
+	kind, label string
+	usd         float64
 }
 
 // Adding a Claude Code subscription offers it the caprock MCP entry (the

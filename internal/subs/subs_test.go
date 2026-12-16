@@ -232,8 +232,44 @@ func TestStatusReadsFilesOnly(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cx, "auth.json"), []byte(auth), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := Status(ProfilePaths(AgentCodex, cx)); !got.SignedIn || got.Account != "dev@example.com" {
+	if got := Status(ProfilePaths(AgentCodex, cx)); !got.SignedIn || got.Account != "dev@example.com" || got.SuggestedPlan != "" {
 		t.Fatalf("codex: %+v", got)
+	}
+}
+
+// A Codex sign-in's ChatGPT plan claim is offered as the picker's preset, in
+// a temporary directory: the real ~/.codex is never read by a test.
+func TestStatusCodexSuggestsPlan(t *testing.T) {
+	cx := t.TempDir()
+	write := func(payload string) {
+		t.Helper()
+		claims := base64.RawURLEncoding.EncodeToString([]byte(payload))
+		if err := os.WriteFile(filepath.Join(cx, "auth.json"), []byte(`{"tokens":{"id_token":"h.`+claims+`.s"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"email":"dev@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus"}}`)
+	if got := Status(ProfilePaths(AgentCodex, cx)); got.Account != "dev@example.com" || got.SuggestedPlan != "ChatGPT Plus" {
+		t.Fatalf("plus: %+v", got)
+	}
+	write(`{"email":"dev@example.com","https://api.openai.com/auth":"not an object"}`)
+	if got := Status(ProfilePaths(AgentCodex, cx)); got.Account != "dev@example.com" || got.SuggestedPlan != "" {
+		t.Fatalf("odd claim must keep the e-mail and suggest nothing: %+v", got)
+	}
+}
+
+func TestSuggestCodexPlan(t *testing.T) {
+	cases := map[string]string{
+		"plus": "ChatGPT Plus", "Plus": "ChatGPT Plus",
+		"business": "ChatGPT Business", "team": "ChatGPT Business",
+		"enterprise": "ChatGPT Enterprise",
+		"pro":        "", // three tiers: the claim does not say which
+		"free":       "", "go": "", "edu": "", "": "", "unknown": "",
+	}
+	for in, want := range cases {
+		if got := SuggestCodexPlan(in); got != want {
+			t.Errorf("SuggestCodexPlan(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

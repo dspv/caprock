@@ -15,8 +15,8 @@ vi.mock('@/lib/api', async (orig) => {
   return { ...actual, api: { ...actual.api, updateSubscription: m.update } }
 })
 
-import { PLAN_SUGGEST_KEY, PlanSuggestion, suggestionFor } from './PlanPicker'
-import { AccountPlans } from './AccountPlan'
+import { CODEX_PLAN_PRESETS, flatPriceText, PLAN_PRESETS, PLAN_SUGGEST_KEY, PlanSuggestion, planPresets, suggestionFor } from './PlanPicker'
+import { AccountPlans, planFor } from './AccountPlan'
 
 function sub(over: Partial<Subscription>): Subscription {
   return {
@@ -99,5 +99,79 @@ describe('Settings → Plan per account', () => {
     await waitFor(() => expect(m.update).toHaveBeenCalledWith('a1', { plan: { kind: 'flat', label: 'Team Premium', usd_per_month: 125 } }))
     fireEvent.click(screen.getAllByRole('button', { name: 'Use' })[0]!)
     expect(saveMain).toHaveBeenCalledWith({ plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 })
+  })
+})
+
+// Codex's own sign-in names its ChatGPT plan in its id token (subs
+// SuggestCodexPlan): offered as Codex's preset, saved on that sign-in with
+// its agent named — never onto the Claude main plan.
+describe('a Codex sign-in', () => {
+  const codex = (over: Partial<Subscription>) => sub({ agent: 'codex', dir: '/h/.codex', login_command: 'codex login', ...over })
+
+  it('suggestionFor reads the agent’s presets', () => {
+    expect(suggestionFor('ChatGPT Plus', undefined, 'codex')).toEqual({ plan_kind: 'flat', plan_label: 'ChatGPT Plus', plan_usd_per_month: 20 })
+    expect(suggestionFor('ChatGPT Business', undefined, 'codex')).toEqual({ plan_kind: 'flat', plan_label: 'ChatGPT Business', plan_usd_per_month: 25 })
+    expect(suggestionFor('ChatGPT Plus', undefined)).toBeNull()
+    expect(suggestionFor('Ultra', undefined, 'codex')).toBeNull()
+  })
+
+  it('says Codex reports, and Dismiss is kept apart from the own Claude sign-in', () => {
+    render(<PlanSuggestion sub={codex({ suggested_plan: 'ChatGPT Plus' })} current={undefined} onUse={vi.fn()} />)
+    expect(screen.getByRole('note')).toHaveTextContent('Codex reports: ChatGPT Plus — use it?')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(JSON.parse(localStorage.getItem(PLAN_SUGGEST_KEY) ?? '{}')).toEqual({ 'codex:default': 'ChatGPT Plus' })
+  })
+
+  it('Use on the own Codex sign-in saves its own plan, with agent codex, and leaves the main plan alone', async () => {
+    const saveMain = vi.fn()
+    render(<AccountPlans list={[codex({ suggested_plan: 'ChatGPT Plus' })]} main={{ ...unset, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }} saveMain={saveMain} />)
+    // The Claude plan never stands for it.
+    expect(screen.getByRole('button', { name: 'Plan for Own sign-in' })).toHaveTextContent('not set')
+    expect(screen.getByText(/No plan stated/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Use' }))
+    await waitFor(() => expect(m.update).toHaveBeenCalledWith('default', { agent: 'codex', plan: { kind: 'flat', label: 'ChatGPT Plus', usd_per_month: 20 } }))
+    expect(saveMain).not.toHaveBeenCalled()
+  })
+
+  it('its picker lists ChatGPT’s plans and the OpenAI API, and a stated Enterprise reads price not set', () => {
+    render(<AccountPlans list={[codex({ plan: { kind: 'flat', label: 'ChatGPT Enterprise' } })]} main={unset} saveMain={vi.fn()} />)
+    const chip = screen.getByRole('button', { name: 'Plan for Own sign-in' })
+    expect(chip).toHaveTextContent('ChatGPT Enterprise · price not set')
+    fireEvent.click(chip)
+    for (const name of ['No plan stated', 'ChatGPT Plus', 'ChatGPT Pro $200', 'ChatGPT Business', 'OpenAI API']) expect(screen.getByRole('button', { name: new RegExp(name.replace('$', '\\$')) })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ultra/ })).toBeNull()
+  })
+})
+
+// The Codex presets, sourced from learn.chatgpt.com/docs/pricing (read
+// 2026-12-16): Plus $20, Pro $100/$200/$500, Business $25 a seat monthly,
+// Enterprise on contract (no price written), and the API metered.
+describe('the Codex plan presets', () => {
+  it('are what OpenAI publishes, and Claude keeps its own', () => {
+    expect(CODEX_PLAN_PRESETS.map((p) => [p.label, p.kind, p.usd])).toEqual([
+      ['ChatGPT Plus', 'flat', 20], ['ChatGPT Pro $100', 'flat', 100], ['ChatGPT Pro $200', 'flat', 200], ['ChatGPT Pro $500', 'flat', 500],
+      ['ChatGPT Business', 'flat', 25], ['ChatGPT Enterprise', 'flat', 0], ['OpenAI API', 'metered', 0],
+    ])
+    expect(planPresets('codex')).toBe(CODEX_PLAN_PRESETS)
+    expect(planPresets('claude')).toBe(PLAN_PRESETS)
+    expect(planPresets(undefined)).toBe(PLAN_PRESETS)
+  })
+
+  it('a named flat plan with no price reads price not set; a custom $0 keeps its figure', () => {
+    const fmt = (n: number) => `$${n.toFixed(2)}`
+    expect(flatPriceText('ChatGPT Enterprise', 0, fmt)).toBe('ChatGPT Enterprise · price not set')
+    expect(flatPriceText('Ultra', 200, fmt)).toBe('Ultra · $200.00/mo')
+    expect(flatPriceText('plan', 0, fmt)).toBe('plan · $0.00/mo')
+  })
+
+  it('planFor: a Codex sign-in has its own plan or none, never the Claude main plan', () => {
+    const main: Settings = { ...unset, plan_kind: 'flat', plan_label: 'Ultra', plan_usd_per_month: 200 }
+    const own = sub({ agent: 'codex' })
+    expect(planFor(own, main)?.plan_kind).toBe('')
+    expect(planFor({ ...own, plan: { kind: 'flat', label: 'ChatGPT Plus', usd_per_month: 20 } }, main)).toMatchObject({ plan_kind: 'flat', plan_label: 'ChatGPT Plus', plan_usd_per_month: 20 })
+    expect(planFor({ ...own, id: 'x1', default: false }, main)?.plan_kind).toBe('')
+    // Claude is unchanged: the own sign-in and an added one with none read the main plan.
+    expect(planFor(sub({}), main)).toBe(main)
+    expect(planFor(sub({ id: 'a1', default: false }), main)).toBe(main)
   })
 })

@@ -3,7 +3,7 @@
  * variant B, translated: "the plan of the subscription cannot be seen or
  * chosen there — only in Settings → Plan"). A small outlined button after
  * the session's subscription name — *Ultra ▾* — whose menu lists the
- * picker's presets (PlanPicker `PLAN_PRESETS`) with the one that applies
+ * picker's presets for the session's agent (PlanPicker `planPresets`: Claude's, or ChatGPT's and the OpenAI API for Codex) with the one that applies
  * ticked. A pick saves at once through the same path Settings → Plan uses
  * (components/AccountPlan `useSessionPlan`): the main plan for the own
  * sign-in, the account's own plan for an added one (PATCH
@@ -11,16 +11,18 @@
  * the main plan it falls back to, and its menu offers *Main plan* ticked;
  * with no plan at all the button reads *plan?* in the accent. Claude Code's
  * reported plan is offered in the menu, never set (PlanSuggestion). A custom
- * price stays in Settings → Plan. Only Claude Code sessions have one.
+ * price stays in Settings → Plan. Claude Code and Codex sessions have one;
+ * a Codex sign-in, the own one too, keeps its own plan and never falls back
+ * to the main (Claude) one, so its menu starts with *No plan*.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isPairedDevice, type Settings, type Subscription } from '@/lib/api'
 import { fmtUSD } from '@/lib/format'
 import type { PlanRow } from '@/lib/planRows'
-import { asSubscriptionPlan, planFields, planFor, planText, saveSubscriptionPlan } from './AccountPlan'
+import { planFields, planFor, planText, saveOwnPlan } from './AccountPlan'
 import { ChevronIcon } from './AppIcons'
-import { PLAN_PRESETS, PlanSuggestion, ULTRA_PLAN, usePlan } from './PlanPicker'
+import { planAgentName, planPresets, PlanSuggestion, ULTRA_PLAN, usePlan } from './PlanPicker'
 
 type PlanPatch = Pick<Settings, 'plan_kind' | 'plan_label' | 'plan_usd_per_month'>
 
@@ -47,9 +49,14 @@ export interface PlanButtonProps {
   onSave: (patch: PlanPatch) => void
   /** A paired device cannot save settings: the plan is shown, not offered. */
   readOnly?: boolean
+  /** Whose sign-in: Codex is offered ChatGPT's plans and the OpenAI API, and
+   *  instead of *Main plan* its menu starts with *No plan*. */
+  agent?: string
 }
 
-export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, readOnly }: PlanButtonProps) {
+export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, readOnly, agent }: PlanButtonProps) {
+  const codex = agent === 'codex'
+  const who = planAgentName(agent)
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<CSSProperties | null>(null)
   // A pick asks once more on its own row, *Confirm change*, so a stray
@@ -66,7 +73,7 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
   const label = planButtonLabel(plan)
   const full = planText(plan, fmtUSD)
   const title = !set
-    ? 'No plan set: how you pay for Claude Code. Caprock cannot detect it, so you tell it'
+    ? `No plan set: how you pay for ${who}. Caprock cannot detect it, so you tell it`
     : fallsBack
       ? `${accountName ?? 'This account'} has no plan of its own, so the main plan stands for it: ${full}. Click to change it`
       : `${accountName ? `${accountName}'s plan` : 'Plan'}: ${full}. Click to change it`
@@ -168,10 +175,12 @@ export function PlanButton({ plan, fallsBack, accountName, sub, stored, onSave, 
       {open && createPortal(
         <div ref={menu} role="menu" aria-label="Plan" data-plan-menu onKeyDown={onKey} style={place ?? { position: 'fixed', visibility: 'hidden' }}
           className="z-30 grid rounded-[8px] border border-border-strong bg-panel p-1 text-[12.5px] shadow-lg">
-          <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">{accountName ? `How is ${accountName} paid for?` : 'How do you pay for Claude Code?'}</p>
+          <p className="px-2 pb-0.5 pt-1 text-[11px] text-fg-faint">{accountName ? `How is ${accountName} paid for?` : `How do you pay for ${who}?`}</p>
           {sub && <div className="px-1 pt-1"><PlanSuggestion sub={sub} current={stored} onUse={pick} compact /></div>}
-          {accountName !== undefined && item('main', 'Main plan', 'own sign-in’s', fallsBack, { plan_kind: '', plan_label: '', plan_usd_per_month: 0 })}
-          {PLAN_PRESETS.map((p) => item(p.label, p.label, p.kind === 'metered' ? 'per token' : `$${p.usd}/mo`,
+          {codex
+            ? item('none', 'No plan', 'not stated', !plan?.plan_kind, { plan_kind: '', plan_label: '', plan_usd_per_month: 0 })
+            : accountName !== undefined && item('main', 'Main plan', 'own sign-in’s', fallsBack, { plan_kind: '', plan_label: '', plan_usd_per_month: 0 })}
+          {planPresets(agent).map((p) => item(p.label, p.label, p.kind === 'metered' ? 'per token' : p.usd ? `$${p.usd}/mo` : p.note,
             !fallsBack && plan?.plan_kind === p.kind && plan?.plan_label === p.label,
             { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd }))}
           <a href="#/settings" onClick={() => close(false)}
@@ -205,30 +214,41 @@ export function weekOnlyPlan(all: readonly Subscription[], main: Settings | unde
 
 /**
  * The session's plan button: the plan that applies to `subscription` ("" or
- * absent: the own sign-in) of a Claude Code session, saved where Settings →
- * Plan saves it. `all` is the subscription list the inspector already reads.
+ * absent: the own sign-in) of a Claude Code or Codex session, saved where
+ * Settings → Plan saves it. `all` is the subscription list the inspector
+ * already reads.
  */
-export function SessionPlanButton({ subscription, all }: { subscription?: string; all: readonly Subscription[] }) {
+export function SessionPlanButton({ subscription, all, agent = 'claude' }: { subscription?: string; all: readonly Subscription[]; agent?: string }) {
   const [main, saveMain] = usePlan()
   const id = subscription || 'default'
-  const sub = all.find((s) => s.agent === 'claude' && s.id === id)
+  const codex = agent === 'codex'
+  const sub = all.find((s) => s.agent === (codex ? 'codex' : 'claude') && s.id === id)
   // An added sign-in's pick shows at once, until the list read again has it.
   const [picked, setPicked] = useState<PlanPatch | null>(null)
   const storedKey = JSON.stringify(sub?.plan ?? null)
   useEffect(() => { setPicked(null) }, [storedKey])
   // An added sign-in's plan is its own: until the list names it, nothing is
-  // offered, so a pick can never land on the main plan by mistake.
-  if (id !== 'default' && !sub) return null
+  // offered, so a pick can never land on the main plan by mistake. A Codex
+  // sign-in's is always its own, so it waits for the list too.
+  if ((codex || id !== 'default') && !sub) return null
   const added = !!sub && !sub.default
-  if (!added) {
+  if (!added && !codex) {
     return <PlanButton plan={main} fallsBack={false} sub={sub} stored={main} onSave={saveMain} readOnly={isPairedDevice()} />
   }
+  if (!sub) return null
   const stored = sub.plan ? planFields(sub.plan) : undefined
   const save = (patch: PlanPatch) => {
     setPicked(patch)
-    void saveSubscriptionPlan(sub.id, asSubscriptionPlan(patch)).catch(() => setPicked(null))
+    void saveOwnPlan(sub, patch).catch(() => setPicked(null))
   }
   const own = picked ? (picked.plan_kind ? picked : undefined) : stored
+  if (codex) {
+    // No fallback: a Codex sign-in with no plan stated reads *plan?*.
+    return (
+      <PlanButton plan={own} fallsBack={false} accountName={added ? sub.label : undefined} sub={sub} stored={stored}
+        onSave={save} readOnly={isPairedDevice()} agent="codex" />
+    )
+  }
   return (
     <PlanButton plan={own ?? main} fallsBack={!own} accountName={sub.label} sub={sub} stored={stored}
       onSave={save} readOnly={isPairedDevice()} />

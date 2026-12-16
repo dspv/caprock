@@ -65,7 +65,11 @@ func planShareSignIns(cfg config.Config) []planshare.SignIn {
 		out = append(out, planshare.SignIn{Agent: subs.AgentClaude, Subscription: subs.OpenRouterID, Label: "OpenRouter",
 			Plan: planshare.Plan{Kind: "metered", Label: "OpenRouter API"}})
 	}
-	out = append(out, planshare.SignIn{Agent: subs.AgentCodex, Label: cfg.OwnLabel(subs.AgentCodex), Window: store.CodexRateLimitPrefix + "seven_day"})
+	var ownCodex planshare.Plan
+	if p := cfg.OwnPlanFor(subs.AgentCodex); p != nil {
+		ownCodex = planshare.Plan{Kind: p.Kind, Label: p.Label, USDPerMonth: p.USDPerMonth}
+	}
+	out = append(out, planshare.SignIn{Agent: subs.AgentCodex, Label: cfg.OwnLabel(subs.AgentCodex), Plan: ownCodex, Window: store.CodexRateLimitPrefix + "seven_day"})
 	for _, s := range cfg.Subscriptions {
 		if s.Agent != subs.AgentCodex {
 			continue

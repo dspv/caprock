@@ -43,6 +43,50 @@ export const PLAN_PRESETS: readonly { label: string; kind: 'flat' | 'metered'; u
   { label: 'API / Bedrock', kind: 'metered', usd: 0, note: 'billed per token' },
 ]
 
+export type PlanPreset = (typeof PLAN_PRESETS)[number]
+
+/** The flat plan with no stated price: a preset whose fee is on a contract
+ *  (ChatGPT Enterprise) saves 0, and a custom price can be typed below. */
+export const NO_PRICE_NOTE = 'price on contract'
+
+/** The plans a Codex sign-in is paid by, as OpenAI publishes them
+ *  (learn.chatgpt.com/docs/pricing — where developers.openai.com/codex/pricing
+ *  and openai.com's ChatGPT pricing lead — read 2026-12-16, US dollars):
+ *  Plus $20 a month; Pro "Plans at $100, $200, or $500 USD per month", no
+ *  annual price for either; Business $25 per user a month billed monthly,
+ *  $20 billed annually (2+ users); Enterprise "Contact sales", so no price is
+ *  written here (rule 6) and the user types theirs; an API key "Pay for Codex
+ *  usage based on API pricing", metered. Codex is included in each. */
+export const CODEX_PLAN_PRESETS: readonly PlanPreset[] = [
+  { label: 'ChatGPT Plus', kind: 'flat', usd: 20, note: '$20/mo' },
+  { label: 'ChatGPT Pro $100', kind: 'flat', usd: 100, note: '$100/mo' },
+  { label: 'ChatGPT Pro $200', kind: 'flat', usd: 200, note: '$200/mo' },
+  { label: 'ChatGPT Pro $500', kind: 'flat', usd: 500, note: '$500/mo' },
+  { label: 'ChatGPT Business', kind: 'flat', usd: 25, note: '$25/mo · $20/mo yearly' },
+  { label: 'ChatGPT Enterprise', kind: 'flat', usd: 0, note: NO_PRICE_NOTE },
+  { label: 'OpenAI API', kind: 'metered', usd: 0, note: 'billed per token' },
+]
+
+/** The presets for an agent's sign-in: Codex's are ChatGPT's and the OpenAI
+ *  API; every other agent's are Claude's. */
+export function planPresets(agent?: string): readonly PlanPreset[] {
+  return agent === 'codex' ? CODEX_PLAN_PRESETS : PLAN_PRESETS
+}
+
+/** "Ultra · $200.00/mo"; a named flat plan saved with no price (ChatGPT
+ *  Enterprise) reads "ChatGPT Enterprise · price not set" rather than a fee
+ *  of $0 nobody pays. */
+export function flatPriceText(label: string | undefined, usd: number | undefined, fmt: (n: number) => string): string {
+  const name = label || 'plan'
+  if (!usd && name !== 'plan') return `${name} · price not set`
+  return `${name} · ${fmt(usd ?? 0)}/mo`
+}
+
+/** The agent's name in "… reports" and "How do you pay for …?". */
+export function planAgentName(agent?: string): string {
+  return agent === 'codex' ? 'Codex' : 'Claude Code'
+}
+
 // The plan is read by the header chip and by any screen that prices usage, so
 // it lives in one tiny store rather than being fetched per component — a stale
 // chip beside a fresh number would be worse than either alone.
@@ -111,7 +155,7 @@ export function PlanChip({ plan, onSave, account }: {
     ? 'set plan'
     : plan.plan_kind === 'metered'
       ? plan.plan_label || 'API'
-      : `${plan.plan_label || 'plan'} · ${fmtUSD(plan.plan_usd_per_month)}/mo`
+      : flatPriceText(plan.plan_label, plan.plan_usd_per_month, fmtUSD)
   const sub = account && !account.default ? account : undefined
 
   return (
@@ -165,7 +209,7 @@ function PlanMenu({ plan, account, onSave }: { plan?: Settings; account?: Subscr
           onUse={onSave}
         />
       )}
-      <PlanOptions plan={account && !account.plan ? undefined : plan} onSave={onSave} useMain={account ? !account.plan : undefined} />
+      <PlanOptions plan={account && !account.plan ? undefined : plan} onSave={onSave} useMain={account ? !account.plan : undefined} agent={account?.agent} />
     </div>
   )
 }
@@ -188,9 +232,9 @@ function readSuggestDismissed(): Record<string, string> {
  * saves — or null when there is none, the name is not one of the picker's
  * presets (its price would be a guess), or the sign-in already has that plan.
  */
-export function suggestionFor(suggested: string | undefined, current: Partial<PlanPatch> | undefined): PlanPatch | null {
+export function suggestionFor(suggested: string | undefined, current: Partial<PlanPatch> | undefined, agent?: string): PlanPatch | null {
   if (!suggested) return null
-  const p = PLAN_PRESETS.find((x) => x.label === suggested)
+  const p = planPresets(agent).find((x) => x.label === suggested)
   if (!p) return null
   if (current?.plan_kind === p.kind && current.plan_label === p.label) return null
   return { plan_kind: p.kind, plan_label: p.label, plan_usd_per_month: p.usd }
@@ -199,7 +243,9 @@ export function suggestionFor(suggested: string | undefined, current: Partial<Pl
 /**
  * "Claude Code reports: Team Premium — use it?" with Use and Dismiss, for a
  * sign-in whose .claude.json names a plan (`suggested_plan`, internal/subs
- * SuggestPlan) that it has not been given. Use saves exactly what picking
+ * SuggestPlan) — or a Codex sign-in whose id token names its ChatGPT plan,
+ * "Codex reports: ChatGPT Plus" (SuggestCodexPlan) — that it has not been
+ * given. Use saves exactly what picking
  * that preset saves; Dismiss hides this suggestion for this sign-in in this
  * browser. Nothing is saved until the user presses Use.
  */
@@ -214,15 +260,18 @@ export function PlanSuggestion({ sub, current, onUse, compact = false }: {
   compact?: boolean
 }) {
   const [, rerender] = useState(0)
-  const s = suggestionFor(sub.suggested_plan, current)
-  if (!s || readSuggestDismissed()[sub.id] === s.plan_label) return null
+  const s = suggestionFor(sub.suggested_plan, current, sub.agent)
+  // Dismissals are keyed by id, and both agents' own sign-ins are "default".
+  const key = sub.agent === 'codex' ? `codex:${sub.id}` : sub.id
+  const who = planAgentName(sub.agent)
+  if (!s || readSuggestDismissed()[key] === s.plan_label) return null
   const dismiss = () => {
-    try { localStorage.setItem(PLAN_SUGGEST_KEY, JSON.stringify({ ...readSuggestDismissed(), [sub.id]: s.plan_label })) } catch { /* private window: hidden until reload */ }
+    try { localStorage.setItem(PLAN_SUGGEST_KEY, JSON.stringify({ ...readSuggestDismissed(), [key]: s.plan_label })) } catch { /* private window: hidden until reload */ }
     rerender((v) => v + 1)
   }
   if (compact) {
     return (
-      <div data-plan-suggestion={sub.id} role="note" title={`Claude Code reports: ${s.plan_label}`}
+      <div data-plan-suggestion={key} role="note" title={`${who} reports: ${s.plan_label}`}
         className="mb-1 flex min-w-0 flex-nowrap items-center gap-1.5 rounded-sm border border-accent/40 bg-panel-2 py-1 pl-2 pr-1 text-[12px]">
         <span className="min-w-0 flex-1 truncate text-fg-muted">Reported: <span className="font-medium text-fg">{s.plan_label}</span></span>
         <button type="button" onClick={() => onUse(s)}
@@ -237,9 +286,9 @@ export function PlanSuggestion({ sub, current, onUse, compact = false }: {
     )
   }
   return (
-    <div data-plan-suggestion={sub.id} role="note" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-accent/40 bg-panel-2 px-2 py-1.5 mb-1.5 text-[12px]">
+    <div data-plan-suggestion={key} role="note" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-accent/40 bg-panel-2 px-2 py-1.5 mb-1.5 text-[12px]">
       <span className="text-fg">
-        Claude Code reports: <span className="font-medium">{s.plan_label}</span> — use it?
+        {who} reports: <span className="font-medium">{s.plan_label}</span> — use it?
       </span>
       <span className="ml-auto flex items-center gap-1">
         <button
@@ -266,12 +315,16 @@ export function PlanSuggestion({ sub, current, onUse, compact = false }: {
  * The plan choices themselves: the header's popover and the Settings screen
  * show the same list, so a plan set in one is the plan the other shows.
  */
-export function PlanOptions({ plan, onSave, useMain }: {
+export function PlanOptions({ plan, onSave, useMain, agent }: {
   plan?: Partial<Settings>
   onSave: (patch: Partial<Settings>) => void
   /** For one of the user's subscriptions: offer "The main plan" first,
    *  marked when it is what applies (true) — it saves plan_kind "". */
   useMain?: boolean
+  /** Whose sign-in: Codex is offered ChatGPT's plans and the OpenAI API, and
+   *  its first row clears the plan — "No plan stated" — since a Claude plan
+   *  never stands for a Codex sign-in. */
+  agent?: string
 }) {
   const [custom, setCustom] = useState(String(plan?.plan_usd_per_month || ''))
   // Only the plan fields are sent: changing the plan must not silently reset
@@ -283,11 +336,11 @@ export function PlanOptions({ plan, onSave, useMain }: {
           onClick={() => onSave({ plan_kind: '', plan_label: '', plan_usd_per_month: 0 })}
           className={`w-full flex items-baseline gap-2 px-1.5 py-1 rounded-sm text-left text-[12px] hover:bg-panel-2 ${useMain ? 'text-accent' : 'text-fg'}`}
         >
-          <span>The main plan</span>
-          <span className="mono text-[11px] text-fg-faint ml-auto">own sign-in&apos;s</span>
+          <span>{agent === 'codex' ? 'No plan stated' : 'The main plan'}</span>
+          {agent !== 'codex' && <span className="mono text-[11px] text-fg-faint ml-auto">own sign-in&apos;s</span>}
         </button>
       )}
-      {PLAN_PRESETS.map((p) => {
+      {planPresets(agent).map((p) => {
         const active = !!plan?.plan_kind && plan?.plan_label === p.label
         return (
           <button

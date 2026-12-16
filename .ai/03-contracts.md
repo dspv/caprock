@@ -6332,7 +6332,10 @@ shell's `CLAUDE_CONFIG_DIR`/`CODEX_HOME` names) is the **own sign-in**: never
 stored, always listed first with `id: "default"` and `default: true` (the
 field's name predates Make default and means "own"), and recorded on a
 session as `""`. Its name is *Own sign-in* until renamed (`own_labels:
-{agent: label}` in `config.json`). A `Subscription` in the API is `{id,
+{agent: label}` in `config.json`), and the own Codex sign-in's plan, when
+stated, is `own_plans: {codex: {kind, label?, usd_per_month?}}` there (since
+2026-12-16; only `codex` is read — the own Claude Code sign-in's plan is the
+main one). A `Subscription` in the API is `{id,
 agent, label, default, preferred, plan?, dir, env_var?, signed_in, account?,
 suggested_plan?, login_command, logout_command?, keychain_item?, windows: [{window,
 used_percentage, resets_at, observed_at}], sessions_7d, cost_7d_usd, running,
@@ -6385,10 +6388,19 @@ read on each request.
   running session never changes account.
 - **`plan`** is how that sign-in is paid for, as the user stated it in
   Settings → Plan: `kind` `flat` or `metered`, the user's words,
-  a monthly price (0 = not stated). Absent: the main plan (`plan_kind`,
-  `plan_label`, `plan_usd_per_month` in `/v1/settings`) stands for it. The
-  own sign-in has no `plan` of its own — the main plan is its plan, and the
-  plan of every session no account plan is known for. Caprock never infers
+  a monthly price (0 = not stated). Absent on a Claude Code sign-in: the
+  main plan (`plan_kind`, `plan_label`, `plan_usd_per_month` in
+  `/v1/settings`) stands for it. The own Claude Code sign-in has no `plan` of
+  its own — the main plan is its plan, and the plan of every Claude Code
+  session no account plan is known for. **A Codex sign-in, the own one too,
+  has only its own** (since 2026-12-16): the main plan is how the user pays
+  for Claude Code and says nothing about Codex, so a Codex sign-in with no
+  `plan` has none, and the own one's comes from `own_plans.codex`. The
+  dashboard offers Codex the plans OpenAI publishes — *ChatGPT Plus* $20,
+  *ChatGPT Pro $100*, *$200* and *$500*, *ChatGPT Business* $25 a seat billed
+  monthly ($20 annually), *ChatGPT Enterprise* with no price (sales quote;
+  saved as 0 for the user to type theirs), and *OpenAI API* `metered`
+  (learn.chatgpt.com/docs/pricing, read 2026-12-16). Caprock never infers
   one (rule 6).
 - **`suggested_plan`** (optional, since 2026-12-01) is the plan Claude
   Code's own `.claude.json` names for a Claude Code sign-in, as the plan
@@ -6404,14 +6416,23 @@ read on each request.
   main plan from it, the dashboard offers it to confirm, and the price
   saved is the picker's preset for that name, never read from the file. A
   dashboard older than it ignores the key; a daemon older than it never
-  sends it, and the dashboard then offers nothing.
+  sends it, and the dashboard then offers nothing. **For a Codex sign-in**
+  (since 2026-12-16) it is the ChatGPT plan its `auth.json` id token names
+  in the `https://api.openai.com/auth` → `chatgpt_plan_type` claim, decoded
+  beside the `email` claim on the same read (`subs.SuggestCodexPlan`):
+  `plus` is `"ChatGPT Plus"`, `business` and `team` (Business's name before
+  the rename) `"ChatGPT Business"`, `enterprise` `"ChatGPT Enterprise"`.
+  `pro` and `prolite` are absent — Pro has three tiers at $100, $200 and
+  $500 and the claim does not say which, so its price would be a guess — as
+  are `free`, `go`, `edu` and anything else. No token is kept or logged.
 
 - **`signed_in` and `account` come from files, never from running the
   agent.** Claude Code: `oauthAccount.emailAddress` (and, for
   `suggested_plan`, `organizationType`, `seatTier` and `planDisplayName`)
   in the directory's `.claude.json` (the Default one's is `~/.claude.json`), or a
   `.credentials.json` beside it. Codex: `auth.json`, whose id token's `email`
-  claim is decoded and nothing else kept. Plan windows stored for it also
+  claim (and, for `suggested_plan`, its `chatgpt_plan_type`) is decoded and
+  nothing else kept. Plan windows stored for it also
   count as signed in (a Codex kept in the OS keyring leaves no file).
 - **`login_command`** is the agent's own sign-in for the directory —
   `CLAUDE_CONFIG_DIR='<dir>' claude auth login` or `CODEX_HOME='<dir>' codex
@@ -6461,7 +6482,8 @@ read on each request.
   /v1/settings` holds the main plan to (`400` for another `kind` or a
   negative or non-finite price; the label is cut at 64 bytes), `null` or
   `kind: ""` clears it. `id` `default` needs `agent` (`claude` or `codex`)
-  and refuses `plan` (`400`: its plan is the main one). `400` for a body
+  and, for `claude`, refuses `plan` (`400`: its plan is the main one); for
+  `codex` it sets or clears `own_plans.codex`. `400` for a body
   that changes nothing, `404` for an unknown id, `403` from a paired device.
 - **`DELETE`** removes it from the config and deletes its directory — only a
   directory directly under `profiles/`. `404` for an unknown id, `409` while
@@ -13983,7 +14005,7 @@ sessions record (`""` the own sign-in, an id, `deepseek`).
   since (`days` < 30). The plan is the sign-in's own; for a Claude Code
   sign-in without one, the main plan (`plan_kind` in `/v1/settings`, which is
   how the user pays for Claude Code). **A Codex sign-in has a plan only when
-  one is stated on it** — a Claude plan's price says nothing about Codex.
+  one is stated on it** (the own one's in `own_plans.codex`, since 2026-12-16) — a Claude plan's price says nothing about Codex.
   Absent with `plan_note`: `metered` (the API figure is the bill),
   `no_plan` (none stated, or a price of 0), `no_spend`.
 - **`week`** `{resets_at, completed, from, to, used_points, api_usd,

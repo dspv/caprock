@@ -43,7 +43,8 @@ type Subscription struct {
 	// is picked (Make default). Exactly one per agent.
 	Preferred bool `json:"preferred"`
 	// Plan is how this sign-in is paid for, when the user said; the own
-	// sign-in's is the main plan in /v1/settings and is not repeated here.
+	// Claude Code sign-in's is the main plan in /v1/settings and is not
+	// repeated here; the own Codex sign-in's is its own (config.OwnPlans).
 	Plan *SubscriptionPlan `json:"plan,omitempty"`
 	// Dir is its configuration directory; EnvVar the variable that selects it
 	// ("" for the Default one, which uses none).
@@ -51,7 +52,8 @@ type Subscription struct {
 	EnvVar string `json:"env_var,omitempty"`
 	// SignedIn and Account are read from files the agent wrote (internal/subs).
 	// SuggestedPlan is the plan Claude Code's .claude.json names for this
-	// sign-in ("Team Premium", "Ultra"; subs.SuggestPlan), "" when it names
+	// sign-in ("Team Premium", "Ultra"; subs.SuggestPlan), or a Codex id
+	// token's ChatGPT plan ("ChatGPT Plus"; subs.SuggestCodexPlan), "" when it names
 	// none Caprock knows: offered to the user to confirm, never applied.
 	// Optional, so a dashboard older than it simply ignores it.
 	SignedIn      bool   `json:"signed_in"`

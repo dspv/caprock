@@ -12,7 +12,7 @@
  * and the copy that drifts is the one nobody is looking at.
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { api, type RateLimits, type RateWindow, type Settings, type Subscription } from '@/lib/api'
+import { api, type RateLimits, type RateWindow, type Settings, type Subscription, type SubscriptionPlan } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { Panel, Stat, usePanelOpen } from '@/components/ui'
 import { ShareWith } from '@/components/PanelShare'
@@ -168,6 +168,15 @@ export { countdown, resetClock }
 export function planName(plan: Settings | undefined): string {
   const label = plan?.plan_kind === 'flat' ? plan.plan_label : ''
   return /^(pro|max|ultra|team)/i.test(label) ? `Claude ${label}` : 'Claude Code'
+}
+
+/**
+ * What the Codex heading calls the plan: the own Codex sign-in's own
+ * ("Codex · ChatGPT Plus"), never the main plan — that is Claude's — or just
+ * "Codex" when none is stated.
+ */
+export function codexPlanName(plan: SubscriptionPlan | undefined): string {
+  return plan?.kind === 'flat' && plan.label && plan.label !== 'plan' ? `Codex · ${plan.label}` : 'Codex'
 }
 
 function gaugeColor(pct: number): string {
@@ -478,7 +487,7 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '',
         <div className={`grid gap-3 px-3 py-3 ${cdx.length > 0 ? 'lg:grid-cols-2' : ''}`}>
           <LimitCard who="lead" name={planName(plan)} l={limits} now={now} source="Claude Code" weekOnly={!limits?.five_hour && !!limits?.seven_day} />
           {cdx.length > 0 && (
-            <LimitCard who="codex" name="Codex" l={codex} now={now} source="Codex"
+            <LimitCard who="codex" name={codexPlanName(all.find((s) => s.agent === 'codex' && s.default)?.plan)} l={codex} now={now} source="Codex"
               note={observed ? <>as of {fmtObserved(observed, now)}</> : undefined} />
           )}
         </div>
