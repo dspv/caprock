@@ -436,10 +436,12 @@ func BrainReadSessions(ctx context.Context, q Querier, since int64) ([]BrainRead
 
 // BrainProjectMemories returns a project's pinned memories, then its newest,
 // for a new session's handoff. An imported note is among them only when
-// every vault it came from lets its notes reach agents (ADR-079).
+// every vault it came from lets its notes reach agents (ADR-079); a memory
+// read from Omi never is (ADR-128, amended 2026-12-16): it is personal, not
+// the repository's, and an agent finds it with search_memories.
 func BrainProjectMemories(ctx context.Context, q Querier, project string, limit int) ([]BrainNode, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+brainCols+` FROM brain_nodes n
-		WHERE n.project = ? AND n.kind NOT IN ('topic','person','project') AND `+brainAgentsMayRead+`
+		WHERE n.project = ? AND n.kind NOT IN ('topic','person','project') AND n.imported_from = '' AND `+brainAgentsMayRead+`
 		ORDER BY n.pinned DESC, n.created_at DESC LIMIT ?`, project, limit)
 	if err != nil {
 		return nil, err
@@ -504,6 +506,9 @@ func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffP
 	var dl []string
 	left := BrainHandoffDecisionRunes
 	for _, d := range decs {
+		if d.ImportedFrom != "" {
+			continue // an Omi memory made a decision by hand: still personal
+		}
 		line := "\n- " + BrainDecisionLine(d)
 		n := utf8.RuneCountInString(line)
 		if n > left {

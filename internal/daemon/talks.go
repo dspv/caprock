@@ -295,7 +295,9 @@ func (a *talksAdapter) agent() talks.Agent {
 
 // talkGround is what a turn may read of this side's 2nd Brain about the
 // goal (ADR-110's default scope): memories agents may read, the folders
-// excluded from Second Brain and those labelled Personal left out.
+// excluded from Second Brain and those labelled Personal left out, and so is
+// every memory read from Omi (ADR-128, amended 2026-12-16): the user's
+// personal notes never ground a turn another person's agent reads.
 type talkGround struct{ d *Daemon }
 
 // talkGroundMax is how many memories a turn is given at most.
@@ -303,7 +305,7 @@ const talkGroundMax = 12
 
 func (g talkGround) Ground(ctx context.Context, goal string) (string, []string) {
 	db := g.d.store.DB()
-	f := store.BrainFilter{Agents: true, Query: goal, Limit: talkGroundMax * 2, Summaries: true,
+	f := store.BrainFilter{Agents: true, Query: goal, Limit: talkGroundMax * 2, Summaries: true, ExcludeImported: true,
 		ExcludeProjects: brain.ExcludedProjects(g.d.config().Brain.Exclude)}
 	graph, err := store.ReadBrainGraph(ctx, db, f)
 	if err == nil && graph.Total == 0 {

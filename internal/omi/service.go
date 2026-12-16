@@ -71,6 +71,10 @@ type state struct {
 	// FullRead is set once a read went through every page: later reads stop
 	// at the first page with nothing new.
 	FullRead bool `json:"full_read,omitempty"`
+	// Filter is the FilterVersion that full read was filed under. An older
+	// one makes the next read a full one again, so memories already in 2nd
+	// Brain are sorted by the newer rule too.
+	Filter int `json:"filter,omitempty"`
 	// WaitUntil is when Omi asked to be read again (unix ms).
 	WaitUntil int64 `json:"wait_until,omitempty"`
 	LastAdded int   `json:"last_added,omitempty"`
@@ -92,9 +96,17 @@ type Status struct {
 	SignInAgain bool          `json:"sign_in_again,omitempty"`
 	Reading     bool          `json:"reading,omitempty"`
 	LastAdded   int           `json:"last_added,omitempty"`
-	Memories    int           `json:"memories"`
-	Host        string        `json:"host"`
-	ClientID    string        `json:"client_id"`
+	// Memories is how many Omi memories 2nd Brain holds; Read how many were
+	// ever read from Omi, Skipped how many of them were left out as noise
+	// (Memory.Noise, duplicates), SkippedBy by reason.
+	Memories  int            `json:"memories"`
+	Read      int            `json:"read"`
+	Skipped   int            `json:"skipped"`
+	SkippedBy map[string]int `json:"skipped_by,omitempty"`
+	// Project is the 2nd Brain project Omi memories are filed under.
+	Project  string `json:"project"`
+	Host     string `json:"host"`
+	ClientID string `json:"client_id"`
 }
 
 // ReadResult is what one read did.
@@ -104,8 +116,16 @@ type ReadResult struct {
 	Updated   int `json:"updated"`
 	Unchanged int `json:"unchanged"`
 	Deleted   int `json:"deleted"`
-	Skipped   int `json:"skipped"`
+	// Skipped is how many of the memories read were left out as noise;
+	// Removed how many of those were in 2nd Brain until this read.
+	Skipped int `json:"skipped"`
+	Removed int `json:"removed"`
 }
+
+// FilterVersion is the noise filter's version (Memory.Noise, duplicates).
+// Raising it makes the next read a full one, so what an older rule kept is
+// sorted again.
+const FilterVersion = 1
 
 // ErrNotConnected is a read asked for while Omi is not connected.
 var ErrNotConnected = errors.New("not connected to Omi")
@@ -216,12 +236,14 @@ func hint(key string) string {
 
 // Status reports the connection for Settings.
 func (s *Service) Status(ctx context.Context) Status {
-	out := Status{Host: s.client().base(), ClientID: ClientID}
+	out := Status{Host: s.client().base(), ClientID: ClientID, Project: store.OmiProject}
 	if u, err := url.Parse(out.Host); err == nil && u.Host != "" {
 		out.Host = u.Host
 	}
 	if s.Store != nil {
-		out.Memories, _ = store.CountOmiMemories(ctx, s.Store.DB())
+		if c, err := store.CountOmi(ctx, s.Store.DB()); err == nil {
+			out.Memories, out.Read, out.Skipped, out.SkippedBy = c.Memories, c.Read, c.Skipped, c.SkippedBy
+		}
 	}
 	st, ok := s.loadState()
 	s.mu.Lock()
@@ -351,7 +373,7 @@ func (s *Service) Read(ctx context.Context) (ReadResult, error) {
 	s.mu.Unlock()
 	s.changed(nil)
 
-	res, nodes, err := s.read(ctx, st.FullRead)
+	res, nodes, err := s.read(ctx, st.FullRead && st.Filter >= FilterVersion)
 
 	s.mu.Lock()
 	defer func() {
@@ -371,8 +393,8 @@ func (s *Service) Read(ctx context.Context) (ReadResult, error) {
 	case err == nil:
 		cur.LastOKAt, cur.LastError, cur.SignInAgain, cur.WaitUntil = now, "", false, 0
 		cur.LastAdded = res.Added
-		if res.Pages > 0 && !cur.FullRead {
-			cur.FullRead = res.full
+		if res.Pages > 0 && res.full {
+			cur.FullRead, cur.Filter = true, FilterVersion
 		}
 	case errors.As(err, &rl):
 		cur.LastError = err.Error()
@@ -394,8 +416,9 @@ func (s *Service) Read(ctx context.Context) (ReadResult, error) {
 	}
 	if err != nil {
 		s.log().Warn("Omi read failed", "component", "omi", "err", err)
-	} else if res.Added+res.Updated > 0 {
-		s.log().Info("Omi read", "component", "omi", "added", res.Added, "updated", res.Updated, "pages", res.Pages)
+	} else if res.Added+res.Updated+res.Removed > 0 {
+		s.log().Info("Omi read", "component", "omi", "added", res.Added, "updated", res.Updated,
+			"skipped", res.Skipped, "removed", res.Removed, "pages", res.Pages)
 	}
 	return res.ReadResult, err
 }
@@ -443,11 +466,13 @@ func (s *Service) read(ctx context.Context, fullDone bool) (readOutcome, []int64
 		out.Pages++
 		mems := make([]store.OmiMemory, 0, len(page.Memories))
 		for _, m := range page.Memories {
-			if m.Locked || strings.TrimSpace(m.Content) == "" || m.ID == "" {
+			if strings.TrimSpace(m.ID) == "" {
 				out.Skipped++
 				continue
 			}
-			mems = append(mems, store.OmiMemory{ID: m.ID, Content: m.Content, Category: m.Category, At: m.At()})
+			// A noisy one is filed too, as a row with its reason and no
+			// memory, so it is counted once and decided again on an edit.
+			mems = append(mems, store.OmiMemory{ID: m.ID, Content: m.Content, Category: m.Category, At: m.At(), Noise: m.Noise()})
 		}
 		var saved store.OmiSaved
 		if len(mems) > 0 {
@@ -464,6 +489,8 @@ func (s *Service) read(ctx context.Context, fullDone bool) (readOutcome, []int64
 		out.Updated += saved.Updated
 		out.Unchanged += saved.Unchanged
 		out.Deleted += saved.Deleted
+		out.Skipped += saved.Skipped
+		out.Removed += saved.Removed
 		nodes = append(nodes, saved.Nodes...)
 		if !page.More() {
 			out.full = true

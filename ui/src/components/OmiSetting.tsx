@@ -11,9 +11,14 @@
  * Rule 4 / ADR-047: the section says, before and after connecting, where
  * Caprock calls (api.omi.me) and what it sends — only the sign-in and which
  * page of memories to read — and that nothing goes back to Omi.
+ *
+ * Connected, it also says how the memories were sorted (ADR-128, amended
+ * 2026-12-16): how many were read and how many skipped as noise (the
+ * reasons in the line's tooltip), and that they live apart, in the project
+ * Omi, never added to a coding session by themselves.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errText, type OmiStatus } from '@/lib/api'
+import { api, errText, type OmiSkipReason, type OmiStatus } from '@/lib/api'
 import { fmtAgo } from '@/lib/format'
 import { openExternal } from '@/lib/nudges'
 import { extTitle } from '@/lib/externalLinks'
@@ -39,6 +44,24 @@ export const OMI_KEY = /^omi_mcp_[0-9a-f]{32}$/
 export const OMI_SENDS =
   'Caprock reads your Omi memories from api.omi.me every 30 minutes and keeps them in 2nd Brain on this computer, where your agents find them. ' +
   'It sends Omi only your sign-in and which page of memories to read, never writes to Omi, and does not copy them to your other computers or the cloud backup.'
+
+/** Each skip reason as the screen names it (store.OmiSkip*, docs/omi.md). */
+export const OMI_SKIP_LABEL: Record<OmiSkipReason, string> = {
+  short: 'too short',
+  duplicate: 'said twice',
+  activity: 'screen activity',
+  removed: 'removed in Omi',
+  outdated: 'no longer true',
+  locked: 'cut short by Omi',
+}
+
+/** The skipped count by reason, for the line's tooltip. */
+function skippedTitle(st: Pick<OmiStatus, 'skipped_by'>): string | undefined {
+  const parts = (Object.keys(OMI_SKIP_LABEL) as OmiSkipReason[])
+    .filter((k) => (st.skipped_by?.[k] ?? 0) > 0)
+    .map((k) => `${(st.skipped_by?.[k] ?? 0).toLocaleString()} ${OMI_SKIP_LABEL[k]}`)
+  return parts.length ? `Skipped: ${parts.join(' · ')}` : undefined
+}
 
 export function OmiSetting() {
   const [st, setSt] = useState<OmiStatus | null>(null)
@@ -195,6 +218,14 @@ export function OmiSetting() {
               {' · '}
               {st.reading ? 'reading now…' : st.last_ok_at ? `last read ${fmtAgo(st.last_ok_at)}` : 'first read starting…'}
             </span>
+          </p>
+          {st.read > 0 && (
+            <p className="text-[13px] text-fg-muted" data-keep data-omi-sorted title={skippedTitle(st)}>
+              {st.read.toLocaleString()} read · {st.skipped.toLocaleString()} skipped as noise
+            </p>
+          )}
+          <p className="text-[13px] text-fg-muted" data-help>
+            Kept apart in the project <span className="text-fg">{st.project || 'Omi'}</span>: never added to a coding session by itself; your agents find them when they search 2nd Brain.
           </p>
           {st.auth === 'key' && (
             <div className="flex flex-wrap items-center gap-2"><SecretPill hint={st.hint} where={st.where} /></div>

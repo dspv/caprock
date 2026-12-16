@@ -39,11 +39,48 @@ database, `config.json` or a log.
 
 ## What arrives
 
-Each Omi memory becomes one 2nd Brain memory marked **Omi**: its first line
-is the title, the whole text its summary. A memory you edit in Omi is updated
-at the next read. One you delete in Caprock stays deleted. Memories Omi
-locks (shows only in part) are skipped. A memory deleted in Omi stays in
-2nd Brain until you remove it there: Omi offers no list of deleted memories.
+Each Omi memory worth keeping becomes one 2nd Brain memory marked **Omi**, in
+its own project, **Omi**, so it never looks like a memory of one of your code
+projects: its first line is the title, the whole text its summary. A memory
+you edit in Omi is updated at the next read. One you delete in Caprock stays
+deleted. A memory deleted in Omi stays in 2nd Brain until you remove it
+there: Omi offers no list of deleted memories.
+
+### What is skipped as noise
+
+Omi hears nearly everything, so Caprock leaves out what says little. A memory
+is skipped when it is:
+
+- **cut short by Omi** — Omi locked it and shows only its first 70
+  characters;
+- **removed in Omi** — you deleted, dismissed or rejected it in the Omi app;
+- **no longer true** — Omi marked it outdated or replaced it with a newer one;
+- **screen activity** — a log like *Focused on Slack for 12 minutes*, as Omi
+  itself marks them;
+- **too short** — fewer than 12 letters, or fewer than three words (a
+  language written without spaces needs 20 letters instead), unless you
+  wrote it yourself in Omi;
+- **said twice** — the same words as another Omi memory already kept, once
+  case, accents, punctuation and spacing are ignored.
+
+Every Omi category is kept: most of what Omi knows about you is filed as
+*system*, so dropping a category would drop the useful part. Settings → Omi
+says how many were read and how many skipped (*1,250 read · 1,208 skipped as
+noise*); point at that line for the reasons. Reading again changes nothing:
+each Omi memory is decided once, and again only when Omi changes it. A
+memory you dismiss in Omi later leaves 2nd Brain at the next read, unless you
+pinned it in Caprock. One that was skipped and that you then edit in Omi
+into something worth keeping arrives.
+
+### How your agents see them
+
+Omi memories are about your life, not your code, so Caprock never adds them
+to a coding session by itself: not to what a new session is handed, not to
+the memories a prompt calls up, and not to a Talk with another person. An
+agent finds them when it searches 2nd Brain (`search_memories` searches every
+project), and each one says `"from": "Omi"` and `"project": "Omi"`, with a
+note that it is personal context heard by your wearable. When an Omi memory
+and one of your own match a search equally well, yours comes first.
 
 Omi memories stay on this computer. They are not passed to your other
 computers ([One 2nd Brain across my computers](machines.md)) nor uploaded to

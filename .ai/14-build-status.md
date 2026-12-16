@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-16 — Omi memories sorted apart, noise skipped (ADR-128 amended)
+
+Built, not yet released. After connecting his Omi the owner said (translated) it records nearly everything, so much is garbage that needs filtering or a separate place; his agent's search showed Omi memories with no project and no mark. Omi memories now live in the 2nd Brain project `Omi` (migration 0115 moves earlier ones), every MCP read marks them `from: "Omi"` with an `omi_note`, and Caprock never puts them into a session itself — handoff, prompt recall and a Talk's grounding leave them out; a search finds them, after the user's own on a tie. The import skips locked, removed (deleted, dismissed, rejected in Omi), outdated, screen-activity, too-short and duplicate memories, recorded in `brain_omi.skipped`, and Settings → Omi says *N read · M skipped as noise*. Categories are all kept: Omi's `system` is the facts about the user. Tests in `internal/omi/sorting_test.go`, `internal/store/brainomi_test.go`, `internal/mcp/omi_test.go`, `OmiSetting.test.tsx`, `BrainNext.test.tsx` and `e2e/omi-connect.spec.ts`. Not verified against a real Omi account.
+
 ### 2026-12-16 — 0.235.0: Omi in 2nd Brain; a plan for Codex sign-ins
 
 The owner bought an Omi wearable and asked for a near-seamless way to bring its memories into 2nd Brain: one Connect button, read-only, off by default (ADR-128). He also noticed a Codex subscription could not choose its plan; it now picks from ChatGPT presets.

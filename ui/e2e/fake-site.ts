@@ -25,7 +25,14 @@ export const OMI_MEMORIES = [
   { id: 'omi-e2e-3', content: 'Prefers tea over coffee in the afternoon', category: 'interesting', created_at: '2026-12-03T09:00:00+00:00' },
   { id: 'omi-e2e-2', content: 'Is training for a half marathon in April', category: 'interesting', created_at: '2026-12-02T09:00:00+00:00' },
   { id: 'omi-e2e-1', content: 'Works on a project called Caprock', category: 'system', created_at: '2026-12-01T09:00:00+00:00' },
+  // Noise Caprock skips (internal/omi Memory.Noise): the same memory said
+  // twice, a screen-activity log, and two words.
+  { id: 'omi-e2e-n1', content: 'prefers tea over coffee in the afternoon!', category: 'system', created_at: '2026-11-30T09:00:00+00:00' },
+  { id: 'omi-e2e-n2', content: 'Focused on Slack for 12 minutes', category: 'system', created_at: '2026-11-29T09:00:00+00:00' },
+  { id: 'omi-e2e-n3', content: 'Likes sushi', category: 'system', created_at: '2026-11-28T09:00:00+00:00' },
 ]
+/** How many of OMI_MEMORIES Caprock keeps; the rest are noise. */
+export const OMI_KEPT = 3
 const omiCodes = new Map<string, string>()
 const omiTokens = new Set<string>([OMI_KEY])
 

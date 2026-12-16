@@ -1,0 +1,3 @@
+-- callers: store.SaveOmiMemories
+SELECT pinned FROM brain_nodes WHERE id = ?
+    SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)

@@ -34,6 +34,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
+
+	"github.com/dspv/caprock/internal/store"
 )
 
 // Omi's endpoints, from https://api.omi.me/.well-known/oauth-protected-resource/v1/mcp
@@ -51,8 +54,8 @@ const ProtocolVersion = "2025-06-18"
 // PageSize is how many memories one call asks for; the tool's maximum.
 const PageSize = 100
 
-// Memory is one Omi memory as get_memories returns it. Only these fields
-// are read.
+// Memory is one Omi memory as get_memories returns it: the whole MemoryDB
+// document (backend/models/memories.py). Only these fields are read.
 type Memory struct {
 	ID       string          `json:"id"`
 	Content  string          `json:"content"`
@@ -63,6 +66,105 @@ type Memory struct {
 	// Locked is a memory Omi shows only the first 70 characters of
 	// (handlers/memories.py): it is not imported, since its text is cut.
 	Locked bool `json:"is_locked"`
+	// Deleted, Dismissed and a UserReview of false are the user taking it
+	// back in the Omi app: deleted, dismissed, or rejected on review.
+	Deleted    bool  `json:"deleted"`
+	Dismissed  bool  `json:"is_dismissed"`
+	UserReview *bool `json:"user_review"`
+	// InvalidAt and SupersededBy are Omi's own word that it is no longer
+	// true (MemoryDB's temporal lifecycle).
+	InvalidAt    json.RawMessage `json:"invalid_at"`
+	SupersededBy string          `json:"superseded_by"`
+	// Manual is a memory the user wrote in Omi rather than one Omi heard.
+	Manual bool `json:"manually_added"`
+	// Tags and Source mark a screen-activity log (utils/mcp_memories.py,
+	// is_activity_memory).
+	Tags       []string `json:"tags"`
+	Source     string   `json:"source"`
+	SourceType string   `json:"source_type"`
+}
+
+// Noise is why a memory is not worth keeping in 2nd Brain, a store.OmiSkip*
+// reason, or "" when it is. The rule, in order:
+//
+//   - locked: Omi showed only its first 70 characters;
+//   - removed: deleted, dismissed or rejected (user_review false) in Omi;
+//   - outdated: Omi invalidated it or a newer memory superseded it;
+//   - activity: a screen-activity log, as Omi itself tells one (an activity
+//     tag or source, or text starting "Focused on", "Distracted on",
+//     "Viewing");
+//   - short: fewer than MinLetters letters and digits, or fewer than
+//     MinWords words unless those run to ShortLetters letters (a language
+//     written without spaces) — except a memory the user wrote in Omi.
+//
+// Every category is kept: Omi's "system" is facts about the user, the bulk
+// of what is worth knowing; "interesting" is advice heard from others;
+// "manual" the user's own; "workflow" how they work. The same memory said
+// twice is the store's to find (store.OmiSkipDuplicate).
+func (m Memory) Noise() string {
+	content := strings.TrimSpace(m.Content)
+	switch {
+	case m.Locked:
+		return store.OmiSkipLocked
+	case m.Deleted || m.Dismissed || (m.UserReview != nil && !*m.UserReview):
+		return store.OmiSkipRemoved
+	case parseTime(m.InvalidAt) > 0 || strings.TrimSpace(m.SupersededBy) != "":
+		return store.OmiSkipOutdated
+	case m.activity(content):
+		return store.OmiSkipActivity
+	}
+	if m.Manual || strings.EqualFold(m.Category, "manual") {
+		if content == "" {
+			return store.OmiSkipShort
+		}
+		return ""
+	}
+	letters := 0
+	for _, r := range content {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			letters++
+		}
+	}
+	if letters < MinLetters || (len(strings.Fields(content)) < MinWords && letters < ShortLetters) {
+		return store.OmiSkipShort
+	}
+	return ""
+}
+
+// The short rule's bounds (Memory.Noise).
+const (
+	MinLetters   = 12
+	MinWords     = 3
+	ShortLetters = 20
+)
+
+// activityTags and activityPrefixes are Omi's own marks of a screen-activity
+// memory (backend/utils/mcp_memories.py, ACTIVITY_TAGS, ACTIVITY_PREFIXES).
+var (
+	activityTags     = map[string]bool{"activity": true, "focus": true, "screen": true, "screen_activity": true, "rewind": true, "distraction": true, "distracted": true}
+	activityPrefixes = []string{"focused on ", "distracted on ", "viewing "}
+)
+
+func (m Memory) activity(content string) bool {
+	for _, t := range m.Tags {
+		if activityTags[strings.ToLower(strings.TrimSpace(t))] {
+			return true
+		}
+	}
+	src := m.Source
+	if src == "" {
+		src = m.SourceType
+	}
+	if activityTags[strings.ToLower(strings.TrimSpace(src))] {
+		return true
+	}
+	low := strings.ToLower(content)
+	for _, p := range activityPrefixes {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // At is the memory's own time in unix ms: when what it says was heard

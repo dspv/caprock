@@ -136,8 +136,11 @@ func BuildBrainRecallVocab(ctx context.Context, q Querier) (*BrainRecallVocab, e
 			m[id] = field
 		}
 	}
+	// A memory read from Omi is never recalled into a prompt (ADR-128,
+	// amended 2026-12-16): it is the user's personal life, not their code;
+	// an agent that wants it searches.
 	rows, err := q.QueryContext(ctx, `SELECT n.id, n.project, n.keywords FROM brain_nodes n
-		WHERE n.kind NOT IN ('topic','person','project') AND `+brainMCPMayRead+` AND `+brainNotSuperseded)
+		WHERE n.kind NOT IN ('topic','person','project') AND n.imported_from = '' AND `+brainMCPMayRead+` AND `+brainNotSuperseded)
 	if err != nil {
 		return nil, err
 	}

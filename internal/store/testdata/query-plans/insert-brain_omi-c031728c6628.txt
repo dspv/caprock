@@ -1,0 +1,2 @@
+-- callers: store.SaveOmiMemories
+INSERT INTO brain_omi (omi_id, node_id, category, source_at, content_hash, imported_at, skipped, norm_hash) VALUES (?, NULL, ?, ?, ?, ?, ?, ?)
