@@ -1350,13 +1350,13 @@ with its Yes and No buttons.
 
 Settings → Devices → *Desktop notifications* has that one switch, on until you turn
 it off. It is separate from the Telegram alerts in
-[Phone alerts](../README.md#hear-about-it-on-your-phone--and-answer-from-telegram), which stay off until
+[Phone alerts](phone.md#hear-about-it-on-your-phone--and-answer-from-telegram), which stay off until
 you turn them on.
 
 With the plan-window stop on (Settings → Agents → *Pause at the plan limit*), a
 notification names the sessions it paused and the time they resume, and a
 second one says when they have. These come whenever the stop acts; there is
-no switch for them. See [the README](../README.md#spend-controls-gemini-and-the-weekly-report).
+no switch for them. See [Costs and limits](costs.md#spend-controls-gemini-and-the-weekly-report).
 
 ## GitHub
 
@@ -1800,7 +1800,7 @@ the same link is under **Connect a phone** in Settings → *Use on your
 phone*), and it scans the code from **Pair with your Mac**. Either way the
 phone reaches this computer through an encrypted relay that passes bytes it
 cannot read
-([how it works](../README.md#from-anywhere-through-an-encrypted-relay)).
+([how it works](phone.md#from-anywhere-through-an-encrypted-relay)).
 
 1. **Open it.** In the app, click **phone** beside *Settings* in the
    sidebar (or open Settings → Devices → *Use on your phone*). The first line answers
@@ -1906,12 +1906,12 @@ listens on the private Wi-Fi address (and Tailscale's, when it is up), and
 `caprock pair`, with access from anywhere off, draws a QR for it. While that
 listener is on, Settings shows its address with a **Turn off** under **How
 it works**. See
-[Without internet](../README.md#without-internet-on-the-same-network-advanced).
+[Without internet](phone.md#without-internet-on-the-same-network-advanced).
 
 A phone paired with the box unticked can look but not change anything
 until you press **Allow control** beside it; **Take control
 away** undoes either at once, and holds on the phone's next keystroke. The rest of what pairing allows, and
-why, is in [Open it on your phone](../README.md#open-it-on-your-phone).
+why, is in [Open it on your phone](phone.md).
 
 ### The phone home
 
