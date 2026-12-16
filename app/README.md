@@ -257,6 +257,7 @@ Commands are granted per origin (`src-tauri/capabilities/`):
 | `app_update_check`       | yes         | no           | no      | no          |
 | `app_update_install`     | yes         | no           | no      | no          |
 | `app_update_asked`       | yes         | no           | no      | no          |
+| `app_welcome`            | yes         | no           | no      | no          |
 | `clipboard_image`        | yes         | no           | no      | no          |
 | `capture_webview`        | yes         | no           | no      | no          |
 | `read_dropped_image`     | yes         | no           | no      | no          |

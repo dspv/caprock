@@ -113,6 +113,18 @@ impl Settings {
     }
 }
 
+/// The first launch's other answers, given on the fallback page's welcome
+/// beside the background switch (owner, 2026-12-16: one screen, not three)
+/// and handed once to the dashboard, which applies them: `updates` turns the
+/// daemon's release check on, `link` opens *Link this computer to another*
+/// with its short code. Kept in memory only: a dashboard that never asks for
+/// it asks its own welcome instead.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Welcome {
+    pub updates: bool,
+    pub link: bool,
+}
+
 fn yes() -> bool {
     true
 }
@@ -146,6 +158,8 @@ struct Inner {
     adopt_tried: bool,
     /// When `upgrading.json` was last seen fresh.
     upgrade_seen: Option<Instant>,
+    /// The welcome's answers, until the dashboard takes them.
+    welcome: Option<Welcome>,
 }
 
 impl Supervisor {
@@ -172,6 +186,7 @@ impl Supervisor {
                 last_poll: None,
                 adopt_tried: false,
                 upgrade_seen: None,
+                welcome: None,
             }),
         })
     }
@@ -294,6 +309,17 @@ impl Supervisor {
         };
         g.state = next.clone();
         next
+    }
+
+    /// Keeps the welcome's answers for the dashboard ([`Welcome`]).
+    pub fn set_welcome(&self, w: Welcome) {
+        self.lock().welcome = Some(w);
+    }
+
+    /// The welcome's answers, once: the dashboard applies them and they are
+    /// gone, so a reload never applies them twice.
+    pub fn take_welcome(&self) -> Option<Welcome> {
+        self.lock().welcome.take()
     }
 
     /// Whether a launch asked for the daemon to be started as before; true
@@ -1325,6 +1351,19 @@ mod tests {
         let s = sup("settings");
         s.save_settings(Settings::new(false)).unwrap();
         assert_eq!(s.settings(), Some(Settings::new(false)));
+    }
+
+    #[test]
+    fn the_welcome_is_handed_to_the_dashboard_once() {
+        let s = sup("welcome");
+        assert_eq!(s.take_welcome(), None);
+        let w = Welcome {
+            updates: true,
+            link: true,
+        };
+        s.set_welcome(w);
+        assert_eq!(s.take_welcome(), Some(w));
+        assert_eq!(s.take_welcome(), None, "a reload never applies it twice");
     }
 }
 

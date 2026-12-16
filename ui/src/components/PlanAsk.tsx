@@ -27,7 +27,9 @@
  * metered one keeps "≈ your bill" (components/CostBasis).
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { isPairedDevice, type RateLimits, type Settings } from '@/lib/api'
+import { api, isPairedDevice, type RateLimits, type SessionSummary, type Settings } from '@/lib/api'
+import { isFreshInstall, promptAt, usePromptStore, usePromptsHydrated } from '@/lib/prompts'
+import { useApi } from '@/lib/useApi'
 import { PLAN_PRESETS } from './PlanPicker'
 
 /** `off` once "Not now" was pressed in this browser. */
@@ -54,16 +56,62 @@ export function usePlanAskDismissed(): [boolean, () => void] {
   return [off, dismiss]
 }
 
+/** When this page opened: a new install's first open counts sessions from here. */
+const PAGE_OPENED = Date.now()
+/** A session with a cost has been seen since the welcome: no need to look again. */
+let costSeen = false
+
+/** For tests: forget that a session with a cost was seen. */
+export function resetPlanCostSeen() {
+  costSeen = false
+}
+
+/**
+ * Whether one of `sessions` started at or after `from` (Unix ms) and has a
+ * cost: the first session with a cost since the welcome.
+ */
+export function costSince(sessions: readonly Pick<SessionSummary, 'started_at' | 'stats'>[] | null | undefined, from: number): boolean {
+  return (sessions ?? []).some((s) => s.started_at >= from && (s.stats?.cost_usd ?? 0) > 0)
+}
+
+/**
+ * Whether the plan may be asked yet (owner, 2026-12-16: not on the first
+ * open, only after the first session that has a cost). A new install — this
+ * page is its first open, or its welcome was answered (`welcome-done`) —
+ * waits for a session started since then with a cost; the history Caprock
+ * read from before it was installed does not count. An install from before
+ * the welcome existed asks as it always did. Nothing is asked until the
+ * daemon's answers are read, so a new install's first open never flashes it.
+ * `want`: the plan is unstated and the question could show; otherwise the
+ * sessions are not even read.
+ */
+export function usePlanCostSeen(want: boolean): boolean {
+  const hydrated = usePromptsHydrated()
+  usePromptStore()
+  const welcomed = promptAt('welcome-done')
+  const from = welcomed ?? (hydrated && isFreshInstall() ? PAGE_OPENED : undefined)
+  const wait = want && hydrated && from !== undefined && !costSeen
+  const list = useApi(() => (wait ? api.sessions(false) : Promise.resolve(null)), [wait], { live: false, intervalMs: 60_000, share: wait ? 'plan-cost-sessions' : false })
+  if (!hydrated) return false
+  if (from === undefined || costSeen) return true
+  if (costSince(list.data, from)) costSeen = true
+  return costSeen
+}
+
 /**
  * Whether the hero cost figures are asking right now: the plan has loaded and
- * is unstated, "Not now" was not pressed, and this is not a paired device.
+ * is unstated, "Not now" was not pressed, this is not a paired device, and a
+ * session with a cost has run since the welcome (usePlanCostSeen).
  * While they ask, the other plan prompts on Home and Cost (Plan limits'
  * "Which plan are you on?" card, Plan value's invitation) stay out of sight,
- * so a new user is asked once (owner, 2026-11-22).
+ * so a new user is asked once (owner, 2026-11-22); before that first cost
+ * none of them asks.
  */
-export function usePlanAskShowing(plan?: Settings): [boolean, () => void] {
+export function usePlanAskShowing(plan?: Settings): [boolean, () => void, boolean] {
   const [dismissed, dismiss] = usePlanAskDismissed()
-  return [!!plan && !plan.plan_kind && !dismissed && !isPairedDevice(), dismiss]
+  const unstated = !!plan && !plan.plan_kind
+  const ready = usePlanCostSeen(unstated)
+  return [unstated && !isPairedDevice() && !dismissed && ready, dismiss, ready]
 }
 
 export interface PlanAskChoice {

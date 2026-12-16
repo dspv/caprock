@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-16 — A first launch with one welcome screen
+
+Built, not yet released. The owner, translated: a fresh install's first launch asks far too much at once. The app's own first page (`app/fallback`) is now the one welcome: the background switch, a **Check for updates** switch (on, saying what it sends), and *This is my first Caprock* / *I use Caprock on another computer*, either of which starts Caprock; the shell hands the update switch and the answer to the dashboard once (`app_welcome`), which turns the release check on and, for the second answer, opens straight on the short code. The separate update card waits while a welcome is up and never follows the app's page. Moved later: the ⌘1–9 line until two tabs are open (`keysHintDue`), and *How do you pay for Claude?* with Plan limits' and Plan value's asks until a session with a cost has started since the welcome (`usePlanCostSeen`). *Take Caprock with you* was already gated on real use (#1435). Tests: the hand-over once and its ACL (`cargo test`), the welcome in and out of the app and the update card staying away (`FirstRun.test.tsx`), the plan gate (`PlanAsk.test.tsx`), the keys line (`AppShell.test.tsx`), and `e2e/first-launch-welcome.spec.ts`. Not verified: the fallback page inside a real app window.
+
 ### 2026-12-16 — 0.235.0: Omi in 2nd Brain; a plan for Codex sign-ins
 
 The owner bought an Omi wearable and asked for a near-seamless way to bring its memories into 2nd Brain: one Connect button, read-only, off by default (ADR-128). He also noticed a Codex subscription could not choose its plan; it now picks from ChatGPT presets.

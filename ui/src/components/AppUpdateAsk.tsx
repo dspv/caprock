@@ -1,19 +1,27 @@
 /**
- * The desktop app's one question about updates (F20), on its first launch:
- * "Check for updates automatically?", Yes highlighted. It is the release
- * check that already exists (Settings → Updates, `update_checks`), asked in
- * the app instead of in a banner, and never an OS dialog. Answered once
- * either way; with checks already on it is not asked at all.
+ * The desktop app's question about updates (F20), for an install the
+ * welcome did not ask: "Check for updates automatically?", Yes highlighted.
+ * It is the release check that already exists (Settings → Updates,
+ * `update_checks`), asked in the app instead of in a banner, and never an
+ * OS dialog. Answered once either way; with checks already on it is not
+ * asked at all.
+ *
+ * A new install answers it on the welcome (owner, 2026-12-16: one screen):
+ * the app's own first page or the welcome sheet (components/FirstRun) carry
+ * the update switch and mark it answered, and while the welcome is still up
+ * this card waits rather than pile on top of it.
  */
 import { useEffect, useRef } from 'react'
 import { appUpdate, useAppUpdate } from '@/lib/appupdate'
 import { usePlan } from './PlanPicker'
+import { useWelcomeDue } from './FirstRun'
 
 export function AppUpdateAsk() {
   const info = useAppUpdate()
   const [plan, savePlan] = usePlan()
+  const welcome = useWelcomeDue()
   const yes = useRef<HTMLButtonElement>(null)
-  const pending = !!info && !info.asked && !!plan
+  const pending = !!info && !info.asked && !!plan && !welcome
   const alreadyOn = pending && plan.update_checks
 
   useEffect(() => {

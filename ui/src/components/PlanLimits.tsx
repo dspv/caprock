@@ -438,8 +438,9 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '',
   seatLine?: { enrolled: boolean }
 }) {
   const [plan, savePlan] = usePlan()
-  // While the hero cost asks (components/PlanAsk), this card does not ask too.
-  const [asked] = usePlanAskShowing(plan)
+  // While the hero cost asks (components/PlanAsk), this card does not ask
+  // too; before the first session with a cost, nothing asks (`ready`).
+  const [asked, , ready] = usePlanAskShowing(plan)
   const [more, setMore] = useState(false)
   const open = usePanelOpen('plan-limits')
   // Every sign-in (ADR-048). With more than one for an agent the panel lists
@@ -492,7 +493,7 @@ export function PlanLimitsPanel({ limits, codex, now, id, empty, className = '',
           )}
         </div>
         )}
-        {plan && !plan.plan_kind && !asked && <SetPlanBanner onSave={savePlan} />}
+        {plan && !plan.plan_kind && !asked && ready && <SetPlanBanner onSave={savePlan} />}
         {advice && (
           <div className="mx-3 mb-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-[12.5px] text-fg" role="note">{advice}</div>
         )}
