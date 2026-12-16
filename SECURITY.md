@@ -12,9 +12,10 @@ OS + version.
 
 ## What leaves the machine
 
-Nothing, unless you turn it on. Out of the box the daemon listens on
-`127.0.0.1` only and makes no outbound calls. Each of the following is off
-until you enable it, and each contacts exactly one host:
+The daemon listens on `127.0.0.1` only. Integrations and services connect when
+you enable or use them. One automatic availability check can contact caprock.dev
+when this computer is short of memory; it sends no user data. The details are
+listed below.
 
 - **Release check** (`update_checks` in Settings) asks
   `api.github.com` for the latest release. It sends nothing about you.
@@ -26,8 +27,8 @@ until you enable it, and each contacts exactly one host:
   created. It carries figures you already see on the dashboard — never a
   prompt, a reply, tool output or a file path. With no bot token configured
   there is no timer at all ([ADR-024](.ai/08-decisions.md)).
-- **What you send to caprock.dev with a click.** Nothing goes automatically;
-  each is one request, only when you press its button, and the screen says
+- **What you send to caprock.dev with a click.** Each is one request, only
+  when you press its button, and the screen says
   what goes first: a survey answer ([ADR-062](.ai/08-decisions.md)), a bug
   report you wrote ([ADR-073](.ai/08-decisions.md)), and a share card — the
   picture alone — when you press X, Threads or LinkedIn in a share sheet, so
