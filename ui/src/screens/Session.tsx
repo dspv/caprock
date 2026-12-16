@@ -170,7 +170,7 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
       return (
         <div className="grid grid-cols-1 gap-2">
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Off a phone the dashboard's header carries ← Home (components/WhereAmI). */}
+            {/* Off a phone the dashboard's header carries the way back: its menu's Home (components/DashboardNav). */}
             {phone && <a href={href({ name: 'now' })} className="link text-fg-muted text-[12px]">← Home</a>}
             <span className="mono text-[11px] text-fg-faint">{id}</span>
           </div>

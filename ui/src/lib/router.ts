@@ -1,5 +1,5 @@
 // Hash router — zero dependencies, good enough for five screens.
-// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/week · #/tasks · #/queue · #/start · #/settings[/phone|/telegram|/computers|/voice] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
+// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/closed · #/week · #/tasks · #/queue · #/start · #/settings[/phone|/telegram|/computers|/voice] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
 import { useEffect, useState } from 'react'
 
 export type Route =
@@ -13,6 +13,8 @@ export type Route =
   | { name: 'session'; id: string; tab?: string; at?: number }
   | { name: 'cost'; section?: string }
   | { name: 'history' }
+  // Every tab closed in the app, newest first, each reopened by a click (screens/Closed.tsx).
+  | { name: 'closed' }
   | { name: 'week'; start?: string }
   // view 'queue' is the Queue tab of Tasks, at #/queue.
   | { name: 'tasks'; view?: 'queue' }
@@ -96,6 +98,8 @@ export function parseHash(hash: string): Route {
     }
     case 'history':
       return { name: 'history' }
+    case 'closed':
+      return { name: 'closed' }
     case 'week': {
       const start = params.get('start') ?? ''
       return /^\d{4}-\d{2}-\d{2}$/.test(start) ? { name: 'week', start } : { name: 'week' }
@@ -172,6 +176,7 @@ export function href(r: Route): string {
     }
     case 'cost': return r.section ? `#/cost?section=${r.section}` : '#/cost'
     case 'history': return '#/history'
+    case 'closed': return '#/closed'
     case 'week': return r.start ? `#/week?start=${r.start}` : '#/week'
     case 'tasks': return r.view === 'queue' ? '#/queue' : '#/tasks'
     case 'graph': return '#/graph'

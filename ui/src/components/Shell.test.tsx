@@ -227,7 +227,7 @@ describe('header nav', () => {
 
   it('leaves the other tabs unmarked and legible', () => {
     render(<Shell route={{ name: 'cost' }}>{null}</Shell>)
-    const other = screen.getByRole('link', { name: 'Lifetime' })
+    const other = screen.getByRole('link', { name: 'Pipeline' })
     expect(other).not.toHaveAttribute('aria-current')
     expect(other.className).not.toMatch(/bg-accent/)
     // Full-strength text, not the muted grey the whole row used to sit in.
@@ -241,6 +241,38 @@ describe('header nav', () => {
   it('keeps a session under its parent screen', () => {
     render(<Shell route={{ name: 'session', id: 'abc' }}>{null}</Shell>)
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  // Owner, 2026-12-16 (translated): "some things highlighted, some not, it's
+  // unclear" — one pill had an icon, twelve words wrapped. Six words, the
+  // same style each, and the rest under More.
+  it('names six screens in words alone, then More', () => {
+    render(<Shell route={{ name: 'cost' }}>{null}</Shell>)
+    const nav = screen.getByRole('navigation', { name: 'Dashboard' })
+    const pills = [...nav.querySelectorAll<HTMLElement>('[data-nav-item]')]
+    expect(pills.map((p) => p.textContent)).toEqual(['Home', 'Work', 'Chats', 'Cost', 'Pipeline', '2nd Brain'])
+    for (const p of pills) expect(p.querySelector('svg')).toBeNull()
+    expect(nav.querySelector('[data-nav-more]')).toHaveTextContent('More')
+  })
+
+  it('opens More on the rest, every one a link to its page', () => {
+    render(<Shell route={{ name: 'cost' }}>{null}</Shell>)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const menu = screen.getByRole('menu', { name: 'More pages' })
+    const items = [...menu.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')]
+    expect(items.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Lifetime', '#/history'], ['Week', '#/week'], ['Memory', '#/notes'], ['Talks', '#/talks'], ['Tasks', '#/tasks'],
+    ])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('a page under More: More is the one item lit, with its name', () => {
+    render(<Shell route={{ name: 'week' }}>{null}</Shell>)
+    const more = screen.getByRole('button', { name: 'Week, other pages' })
+    expect(more).toHaveAttribute('aria-current', 'page')
+    expect(more.className).toMatch(/bg-accent/)
+    expect(document.querySelectorAll('header [aria-current="page"]')).toHaveLength(1)
   })
 })
 

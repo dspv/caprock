@@ -12,6 +12,7 @@
 import { createContext } from 'react'
 import type { SessionSummary, SpawnRequest } from './api'
 import type { DeckWorktree } from './prforce'
+import type { ClosedTab } from './recentlyClosed'
 
 export interface PipelineHost {
   sessions?: readonly SessionSummary[]
@@ -37,6 +38,8 @@ export interface PipelineHost {
   /** *Pin as tab* on the Pipeline page: gives it the pinned tab it had by
    *  default until 2026-12-10. Absent in a browser, which has no tabs. */
   onPinPipeline?: () => void
+  /** Brings a closed tab back, as its sidebar Recently closed row does (screens/Closed.tsx). Absent in a browser: the row opens the session's page. */
+  onReopenClosed?: (entry: ClosedTab) => void
 }
 
 export const PipelineHostContext = createContext<PipelineHost>({})

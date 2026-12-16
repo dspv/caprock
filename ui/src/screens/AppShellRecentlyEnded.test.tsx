@@ -72,13 +72,29 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('Recently closed, for what leaves without a tab closing', () => {
-  it('takes a session with no tab that ends while the sidebar lists it', async () => {
+  // Owner, 2026-12-16: timers and headless runs ending every minute filled
+  // the list with "new session" rows. One that never had a tab is not his.
+  it('leaves out a session with no tab that ends by itself', async () => {
     render(<AppShell />)
     await waitFor(() => expect(document.querySelector('[data-live-row="agent-1"]')).not.toBeNull())
-    expect(loadRecentlyClosed()).toEqual([])
-    // It ends: /exit, ■, End, idle end or another terminal all say so the same way.
     act(() => { live.handle({ type: 'session', data: { session: { session_id: 'agent-1', status: 'ended' } } } as Parameters<typeof live.handle>[0]) })
-    await waitFor(() => expect(loadRecentlyClosed()[0]).toMatchObject({ sessionId: 'agent-1', title: 'Write the release notes' }), { timeout: 10_000 })
+    await waitFor(() => expect(document.querySelector('[data-live-row="agent-1"]')).toBeNull(), { timeout: 10_000 })
+    expect(loadRecentlyClosed()).toEqual([])
+    expect(document.querySelector('[data-recently-closed]')).toBeNull()
+  })
+
+  it('takes a session that had a tab here and ended while it did', async () => {
+    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
+      version: 1,
+      tabs: [{ id: 't1', projectId: 'dir:/w/app', title: 'Write the release notes', focusedPaneId: 'p1', root: { type: 'pane', id: 'p1', target: { kind: 'session', sessionId: 'agent-1' } } }],
+      activeByProject: { 'dir:/w/app': 't1' },
+      activeProject: 'dir:/w/app',
+    }))
+    render(<AppShell />)
+    await waitFor(() => expect(screen.getByTestId('pane-agent-1')).toBeTruthy())
+    // It ends: /exit, idle end or another terminal all say so the same way.
+    act(() => { live.handle({ type: 'session', data: { session: { session_id: 'agent-1', status: 'ended' } } } as Parameters<typeof live.handle>[0]) })
+    await waitFor(() => expect(loadRecentlyClosed()[0]).toMatchObject({ sessionId: 'agent-1', title: 'Write the release notes', from: 'tab' }), { timeout: 10_000 })
     expect(loadRecentlyClosed()[0]!.unexpected).toBeUndefined()
   })
 

@@ -8,6 +8,7 @@ import { SessionScreen } from '@/screens/Session'
 import { CostScreen } from '@/screens/Cost'
 import { StatusScreen } from '@/screens/Status'
 import { HistoryScreen } from '@/screens/History'
+import { ClosedScreen } from '@/screens/Closed'
 import { WeekScreen } from '@/screens/Week'
 import { TasksScreen } from '@/screens/Tasks'
 import { OrchestrationScreen } from '@/screens/Orchestration'
@@ -143,6 +144,7 @@ export function Dashboard({ route, inApp = false, shown = true, scroller = pageS
       case 'cost': return <CostScreen section={r.section} />
       case 'settings': return <StatusScreen />
       case 'history': return <HistoryScreen />
+      case 'closed': return <ClosedScreen />
       case 'week': return <WeekScreen start={r.start} />
       case 'tasks': return <TasksScreen view={r.view} />
       case 'graph': return <OrchestrationScreen />
