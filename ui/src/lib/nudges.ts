@@ -269,6 +269,21 @@ export function starEligible(totals: { days: number; sessions: number } | undefi
   return !!totals && totals.days >= STAR_MIN_DAYS && totals.sessions >= STAR_MIN_SESSIONS
 }
 
+/**
+ * The setup strip (*Take Caprock with you*): only once Caprock is in use,
+ * never on a first open (owner, 2026-12-16). Sessions on two days and three
+ * in all — and a day since the strip first looked (`setup-first-seen`),
+ * because the history counts sessions from before Caprock was installed, so
+ * a new install can meet the first part on its first open.
+ */
+export const SETUP_MIN_DAYS = 2
+export const SETUP_MIN_SESSIONS = 3
+export const SETUP_WAIT_MS = 24 * 60 * 60 * 1000
+export function setupInUse(totals: { days: number; sessions: number } | undefined, firstSeen: number | undefined, now: number): boolean {
+  return !!totals && totals.days >= SETUP_MIN_DAYS && totals.sessions >= SETUP_MIN_SESSIONS
+    && !!firstSeen && now - firstSeen >= SETUP_WAIT_MS
+}
+
 /** The team nudge: two or more people committed to the listed repositories in 30 days. */
 export function teamEligible(sig: { authors: number } | undefined): boolean {
   return !!sig && sig.authors >= 2

@@ -2845,9 +2845,13 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.d.Settings.Get())
 }
 
-// maxPrompts bounds the prompts map: the dashboard has a handful of offers,
-// and a config file that any page can grow without limit is a bug.
-const maxPrompts = 64
+// maxPrompts bounds the prompts map: a config file that any page can grow
+// without limit is a bug. It was 64 until 2026-12-16, below the dashboard's
+// own ids (the offer survey alone has 43, lib/prompts.ts) plus those of cards
+// since removed, which are never pruned. A map that reached it refused every
+// later answer, so *Later* on a strip held only in that window's storage and
+// the strip came back on the next start.
+const maxPrompts = 256
 
 // mergePrompts applies a prompts patch: each named id takes the later of its
 // stored time and the new one, 0 removes it. Ids are short lower-case words with dashes; anything else is

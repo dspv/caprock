@@ -19,8 +19,11 @@ async function freshInstall(page: Page): Promise<string[]> {
     const res = await route.fetch({ method: 'GET', postData: undefined })
     const body = await res.json() as { prompts?: Record<string, number> }
     // The first open's welcome (components/FirstRun.tsx) answered: this
-    // spec is about the question after it.
-    const prompts = { ...Object.fromEntries(Object.entries(body.prompts ?? {}).filter(([k]) => !k.startsWith('offer-found-via-'))), 'welcome-done': Date.parse('2026-01-01T00:00:00Z') }
+    // spec is about the question after it. The setup strip's clock started
+    // long ago, as on an install that updated with the question still due:
+    // on a first open it would wait for real use (SetupStrip.tsx).
+    const long = Date.parse('2026-01-01T00:00:00Z')
+    const prompts = { ...Object.fromEntries(Object.entries(body.prompts ?? {}).filter(([k]) => !k.startsWith('offer-found-via-') && !k.startsWith('setup-'))), 'welcome-done': long, 'setup-first-seen': long }
     if (req.method() === 'GET' || (req.postData() ?? '').includes('found-via')) {
       await route.fulfill({ response: res, json: { ...body, prompts } })
       return
@@ -59,6 +62,17 @@ test('asks on the first open, sends only the one answer on Send, and thanks', as
 
 test('Skip sends nothing, and the setup strip follows', async ({ app, page }) => {
   const posted = await freshInstall(page)
+  // The setup strip's own facts, owned here: no phone paired (another spec
+  // may have paired one with the shared stand), and real use.
+  await page.route(/\/v1\/pair\/state$/, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json() as object), devices: [] } })
+  })
+  await page.route(/\/v1\/history\?range=all/, async (route) => {
+    const res = await route.fetch()
+    const body = await res.json() as { totals: object }
+    await route.fulfill({ response: res, json: { ...body, totals: { ...body.totals, days: 5, sessions: 15 } } })
+  })
   await app.open()
   const strip = page.getByRole('region', { name: 'Question from Caprock' })
   await expect(strip).toContainText(TITLE)

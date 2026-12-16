@@ -15,12 +15,32 @@
  * "0 of 2" chip in the status bar (SetupChip), and the chip opens it again.
  * Folded, it keeps the nudge slot, so folding it never brings another banner
  * up in its place. All of it lives in lib/prompts.ts with the other answers.
+ *
+ * Owner, 2026-12-16 (translated): "Every time after a restart I see the
+ * banner about the phone", with the iOS app paired. The strip is about taking
+ * Caprock away from the desk, and the phone is that: **once any phone has
+ * been paired with this computer, the strip never appears again**, whatever
+ * Telegram's state — Telegram stays in Settings → Telegram. Before, a paired
+ * phone ticked one item and an unset Telegram kept the strip up, its *Later*
+ * running out every three days. A phone counts however it pairs (the Wi-Fi,
+ * Tailscale, the relay the iOS app uses), online or not; a linked computer
+ * or a person linked for Talks does not (api.isPhoneDevice). Seeing one is
+ * kept (`setup-phone-done`), so revoking it or a device list that fails after
+ * a restart does not bring the strip back. *Not needed* on the phone ends it
+ * the same way.
+ *
+ * It never decides before it knows: it waits for the daemon's answers
+ * (Later, ×, Not needed, usePromptsHydrated — the app's window may open on
+ * another port after a restart, with this window's own storage empty), for
+ * the device list and Telegram's state, and an error on either reads as
+ * "don't show". And only after real use, never on a first open (owner,
+ * 2026-12-16; lib/nudges.ts setupInUse).
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { api, isPairedDevice } from '@/lib/api'
+import { api, isPairedDevice, isPhoneDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { markAnswered, promptAt, usePromptDue, usePromptStore } from '@/lib/prompts'
-import { useNudgeSlot } from '@/lib/nudges'
+import { isFreshInstall, markAnswered, notePrompt, promptAt, usePromptDue, usePromptsHydrated, usePromptStore } from '@/lib/prompts'
+import { setupInUse, useNudgeSlot } from '@/lib/nudges'
 import { openPhoneSettings, openSettingsAt } from './Pairing'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
 
@@ -67,18 +87,38 @@ export function resetSetupChip() {
 /** The checklist and whether it has anything to say. */
 function useSetup(now: number) {
   const machine = !isPairedDevice()
-  const pair = useApi(() => (machine ? api.pairState() : Promise.resolve(null)), [machine], { live: false, intervalMs: 30_000 })
-  const tg = useApi(() => (machine ? api.telegram() : Promise.resolve(null)), [machine], { live: false, intervalMs: 30_000 })
+  usePromptStore()
+  const hydrated = usePromptsHydrated()
+  const phoneKept = !usePromptDue('setup-phone-done', now)
   const later = !usePromptDue('setup-later', now)
   const phoneSkipped = !usePromptDue('setup-phone-skip', now)
   const tgSkipped = !usePromptDue('setup-telegram-skip', now)
+  // Nothing more to ask once the phone is settled: no polling for a strip
+  // that cannot come back.
+  const asks = machine && !phoneKept && !phoneSkipped
+  const pair = useApi(() => (asks ? api.pairState() : Promise.resolve(null)), [asks], { live: false, intervalMs: 30_000 })
+  const tg = useApi(() => (asks ? api.telegram() : Promise.resolve(null)), [asks], { live: false, intervalMs: 30_000 })
+  const hist = useApi(() => (asks ? api.history('all') : Promise.resolve(null)), [asks], { live: false, intervalMs: 600_000, share: asks ? 'history:all' : false })
+
+  const phoneSeen = (pair.data?.devices ?? []).some(isPhoneDevice)
+  useEffect(() => {
+    if (asks && hydrated && phoneSeen) notePrompt('setup-phone-done', now)
+  }, [asks, hydrated, phoneSeen, now])
+  // The clock for "never on a first open" starts the first time the strip
+  // looks, once the daemon's answers are read (one kept there wins). Not on
+  // a new install's first open: a mark kept then would make its next open
+  // look like an old install's, and the welcome (FirstRun) would not ask.
+  const firstSeen = promptAt('setup-first-seen')
+  useEffect(() => {
+    if (machine && hydrated && !firstSeen && !isFreshInstall()) notePrompt('setup-first-seen', now)
+  }, [machine, hydrated, firstSeen, now])
 
   const items: Item[] = [
     {
       key: 'phone',
       label: 'Phone',
       what: 'Open sessions and answer them from your phone',
-      done: (pair.data?.devices?.length ?? 0) > 0,
+      done: phoneKept || phoneSeen,
       skipped: phoneSkipped,
       action: 'Open on your phone',
       open: openPhoneSettings,
@@ -95,13 +135,17 @@ function useSetup(now: number) {
       skip: () => markAnswered('setup-telegram-skip', now),
     },
   ]
-  const loaded = !!pair.data && !!tg.data
-  const open = items.filter((i) => !i.done && !i.skipped)
+  // Every answer in, and none of them an error: a request that failed, or
+  // one still on its way after a restart, never shows the strip.
+  const loaded = hydrated && !!pair.data && !pair.error && !!tg.data && !tg.error
+  const phone = items[0]!
   const shown = items.filter((i) => !i.skipped)
   return {
     shown,
     doneCount: shown.filter((i) => i.done).length,
-    eligible: machine && loaded && !later && open.length > 0,
+    // The phone is the strip's point: while it is not connected and not
+    // "Not needed", the strip may ask; after, never — Telegram alone does not.
+    eligible: asks && loaded && !phone.done && !later && setupInUse(hist.data?.totals, firstSeen, now),
   }
 }
 
