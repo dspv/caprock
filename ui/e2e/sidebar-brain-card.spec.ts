@@ -6,7 +6,8 @@
  *
  * - The card is the graph and one number, *6,462 memories*: no *Limit
  *   reached*, no queue, no bar, no backup line; a short warn line only when
- *   something waits on the user (*Needs an agent*).
+ *   something waits on the user (*Needs an agent*); and 2nd Brain Cloud's
+ *   one quiet line (owner, 2026-12-16), one line at every width.
  * - A private module (ADR-076) is a square button at the end of the Settings
  *   row, its initial, *Ops · ⇧⌘1* in its tooltip, marked while it is open; it
  *   has no row of its own.
@@ -103,9 +104,11 @@ for (const height of [900, 700, 600, 540]) {
     await app.open()
     const count = page.locator('[data-brain-count-line]')
     await expect(count).toHaveText('6,462 memories')
-    // Nothing else in the card: no limit, queue, bar or backup line.
+    // Nothing else in the card but 2nd Brain Cloud's one quiet line (owner,
+    // 2026-12-16): no limit, queue, bar or backup line.
     const card = page.locator('[data-brain-card]')
-    await expect(card).toHaveText('6,462 memories')
+    await expect(card).toHaveText(/^6,462 memoriesOnly on this (Mac|computer) ·Keep a copy in the cloud$/)
+    const cloud = page.locator('[data-brain-cloud-card-line="offer"]')
     await expect(card.getByRole('progressbar')).toHaveCount(0)
     await expect(page.locator('[data-brain-sidebar] [data-brain-backup-line], [data-brain-need]')).toHaveCount(0)
     // Ops has no row of its own: it is a square beside Settings.
@@ -123,6 +126,9 @@ for (const height of [900, 700, 600, 540]) {
       expect(m.card.bottom, `the card ends above the footer at ${width}px`).toBeLessThanOrEqual(m.footer.top + 0.5)
       expect(m.footer.bottom, `the footer is whole at ${width}px`).toBeLessThanOrEqual(m.vh + 0.5)
       await expect(count).toBeVisible()
+      // The cloud line is one line at every width: it truncates, never wraps.
+      await expect(cloud).toBeVisible()
+      expect((await cloud.boundingBox())!.height, `one line at ${width}px`).toBeLessThan(20)
     }
     await page.evaluate(() => document.documentElement.style.setProperty('--app-sidebar-w', '260px'))
     if (height === 900 || height === 600) await shoot(page, height === 900 ? 'normal' : 'short')
@@ -153,6 +159,29 @@ test('a need, and only a need, adds one warn line under the number; it still fit
   await shoot(page, 'warn')
   await need.click()
   await expect(page).toHaveURL(/#\/brain$/)
+})
+
+test('2nd Brain Cloud on the card: Keep a copy in the cloud opens the dialog, not the screen; subscribed, Backed up opens Settings', async ({ app, page }) => {
+  await brain(page)
+  await openCard(page)
+  await app.open()
+  await page.getByRole('button', { name: 'Keep a copy in the cloud' }).click()
+  const dialog = page.getByRole('dialog', { name: '2nd Brain Cloud' })
+  await expect(dialog).toBeVisible()
+  await expect(page).not.toHaveURL(/#\/brain$/)
+  await dialog.locator('[data-dialog-close]').click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.unroute(/\/v1\/brain\/backup$/)
+  await page.route(/\/v1\/brain\/backup$/, (r) => r.fulfill(json({
+    on: true, pending: false, has_key: true, key_where: {}, server: 'caprock.dev', min_gap_hours: 6,
+    last_at: Date.now() - 2 * 3_600_000, cloud: { active: true, on_sale: true, has_token: true },
+  })))
+  await page.reload()
+  const line = page.locator('[data-brain-cloud-card-line="ok"]')
+  await expect(line).toHaveText('Backed up · 2 h ago')
+  await line.getByRole('button').click()
+  await expect(page).toHaveURL(/#\/settings\/brain$/)
 })
 
 test('Ops is a square button beside Settings: its key in the tooltip, keyboard reachable, marked while open', async ({ app, page }) => {
