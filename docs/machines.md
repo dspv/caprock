@@ -39,7 +39,9 @@ other. That is all — the second computer's code is never needed.
    laptop shows each setup step, then the new computer's page, where you
    sign in to Claude there. To name the new computer right away, click its
    name in *Connected to <name>* on your laptop, type, and press Enter (Esc
-   keeps the old name).
+   keeps the old name). The name is the computer's own: a rename here (or
+   under its **More** → **Rename**) reaches that computer, the phones paired
+   with it — before or after — and your other computers linked with it.
 
 **Which one adds the other** is decided for you: a computer already linked
 with others adds the new one; between two new ones, the one showing the

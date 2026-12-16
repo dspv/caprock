@@ -774,6 +774,10 @@ var computerRoutes = map[string]bool{
 	// signed out again on its Remove; an SSH key made here for git.
 	"POST /v1/setup/carry":        true,
 	"POST /v1/setup/carry/remove": true,
+	// This computer's own name, renamed from the owner's other computer
+	// (2026-12-17): one name on both, and on the phones paired with this
+	// one. A phone cannot.
+	"PUT /v1/computer/name": true,
 	// Files and folders the owner dropped on one of this computer's
 	// sessions from their other one (issue #1346), written into that
 	// session's folder in parts. A phone pastes through /v1/paste instead.
