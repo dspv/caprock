@@ -205,6 +205,7 @@ export function screenName(r: Route): string {
     case 'session': return 'Session detail'
     case 'cost': return 'Cost'
     case 'history': return 'Lifetime'
+    case 'closed': return 'Closed tabs'
     case 'week': return 'Week'
     case 'tasks': return 'Tasks'
     case 'graph': return 'Graph'

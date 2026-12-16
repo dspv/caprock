@@ -13,6 +13,7 @@ import { uniqueSuffixes } from './sessionLabels'
 import { promptTitle } from './sessionNames'
 import { idleEndedRecently } from './idleEnd'
 import { stalledAge } from './stalled'
+import { isEmptySession } from './emptySession'
 
 /**
  * The group for sessions in folders no listed project holds. The daemon lists
@@ -207,6 +208,9 @@ export function buildSidebar({ projects, sessions, permissions, costs, openSessi
     // here only while it has a tab, or is still at work or asks you
     // something, or answered within CHAT_LINGER_MS (chatListed).
     if ((s.chat || isQuickChat(s)) && !openSessions.has(s.session_id) && !chatListed(s, permissions.has(s.session_id), now)) continue
+    // An empty session — no turn, no tokens, no title — is noise nobody
+    // started to read (lib/emptySession.ts): not a row, not a count.
+    if (!openSessions.has(s.session_id) && !permissions.has(s.session_id) && isEmptySession(s)) continue
     // One Caprock ended for sitting idle with no tab stays a row for a day,
     // saying so, rather than vanishing (lib/idleEnd.ts).
     const shown = s.status !== 'ended' || openSessions.has(s.session_id) || idleEndedRecently(s, now)

@@ -92,8 +92,12 @@ others. Installing it: [install-app.md](install-app.md).
   conversation back in a tab — its own tab again while the agent still
   runs, or continued where it stopped once it ended. **⇧⌘T** reopens the
   newest, as in a browser (Ctrl+Alt+Shift+T on Windows and Linux).
-  *Show all in History* opens every session. Shells are not listed: closing
-  a shell's tab ends it. The list is kept across restarts. A session that
+  Each is named as its tab was, or by its project and the time when it had
+  no title yet (*caprock · 15:42*). Only tabs you closed (or whose agent
+  ended while it had a tab) and rows you put away are listed — never a
+  session a timer, script or another tool ran on its own. *Show all closed
+  tabs* opens the page with every kept one, where a click reopens it too.
+  Shells are not listed: closing a shell's tab ends it. The list is kept across restarts. A session that
   **ended unexpectedly** is listed too, with *ended unexpectedly*, its
   project and the time; clicking it resumes the conversation.
 - **When an agent ends.** Type `/exit` and the agent's tab becomes a shell

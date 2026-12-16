@@ -93,7 +93,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { groupProjects, isBackgroundSession, OTHER_FOLDERS_ID, rowHidden, type HiddenProjects, type HiddenSessions, type ProjectNode, type SidebarModel } from '@/lib/sidebar'
 import { isScriptRunRow } from '@/lib/scriptRuns'
 import { leaves, namingLeaf, type Tab } from '@/lib/tabs'
-import { forgetClosed, hiddenEntry, loadRecentlyClosed, recordClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
+import { CLOSED_ROUTE, forgetClosed, hiddenEntry, loadRecentlyClosed, recordClosed, RECENTLY_CLOSED_EVENT, shownClosed, type ClosedTab } from '@/lib/recentlyClosed'
 import { RecentlyClosed } from './RecentlyClosed'
 import type { SettingsSection } from '@/lib/router'
 import type { TabLabel } from '@/lib/tablabels'
@@ -385,8 +385,9 @@ export function Sidebar(props: SidebarProps) {
   }, [])
   const tabSessions = useMemo(() => new Set((allTabs ?? []).flatMap((t) => leaves(t.root).map((l) => l.target.sessionId))), [allTabs])
   const closed = useMemo(() => (props.onReopenClosed ? shownClosed(closedList, tabSessions) : []), [props.onReopenClosed, closedList, tabSessions])
+  const projectName = useCallback((id: string) => (id === OTHER_FOLDERS_ID ? undefined : model.projects.find((n) => n.project.id === id)?.project.name), [model.projects])
   const closedSection = props.onReopenClosed && closed.length > 0 && (
-    <RecentlyClosed items={closed} now={now} flat={!grouped} onReopen={props.onReopenClosed} onShowAll={props.onRoute ? () => props.onRoute!('#/history') : undefined} />
+    <RecentlyClosed items={closed} now={now} flat={!grouped} onReopen={props.onReopenClosed} projectName={projectName} onShowAll={props.onRoute ? () => props.onRoute!(CLOSED_ROUTE) : undefined} />
   )
   // The Flat list in its three parts: the tabbed rows, then under *Running,
   // no tab* what the user started by hand, then one folded Background · N

@@ -1437,13 +1437,13 @@ export function AppShell() {
     }
   }, [ws.tabs, sessionsById, closeEndedTab, onPaneExit, onPaneGone])
   /**
-   * Every agent conversation the sidebar listed as running that has ended
-   * since the last poll goes on Recently closed (lib/recentlyClosed.ts
-   * `endedSince`; owner, 2026-12-08): /exit, ■ or Stop…, End on a Home row,
-   * Caprock's idle end, another terminal closing it — whether it had a tab
-   * or not. What a tab's close already wrote stays as it is
-   * (`recordMissing`). The first poll only takes note: what ended before the
-   * window opened is History's.
+   * An agent conversation that had a tab here, or that this window asked to
+   * end (■, Stop…, End on a Home row), goes on Recently closed once it ends
+   * (lib/recentlyClosed.ts `endedSince`; owner, 2026-12-08 and 2026-12-16):
+   * /exit, Caprock's idle end, another terminal closing it. A session that
+   * never had a tab — a timer's run, a headless job — never does. What a
+   * tab's close already wrote stays as it is (`recordMissing`). The first
+   * poll only takes note.
    */
   useRecentlyEnded(model.projects, sessionsById, data.loaded)
   /** The daemon's shells now, id to program; the last poll's when it cannot answer. */
@@ -2486,7 +2486,8 @@ export function AppShell() {
     onEndSession: endSessionFromRow,
     pipelinePinned: !!ws.pipelinePinned,
     onPinPipeline: pinPipeline,
-  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent, pinPipeline])
+    onReopenClosed: reopenClosed,
+  }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent, pinPipeline, reopenClosed])
 
   return (
     <div className="flex h-dvh flex-col text-fg">
