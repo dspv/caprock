@@ -71,8 +71,8 @@ Have a work and a personal account? Use both, and pick one for each new session.
 
 ## See who is waiting for you
 
-Agents that need your answer come first. For sessions you start in Caprock, say yes or no in the app,
-from the menu bar or on your phone.
+Agents that need your answer come first. For sessions you start in Caprock, answer Yes or No in the app,
+from a notification, from the Mac menu bar or on your phone.
 
 To connect your phone, scan a QR code. It works from anywhere, and the connection is end-to-end encrypted.
 [Set up your phone](docs/phone.md)
@@ -125,7 +125,7 @@ You can also commit and push without leaving the app.
 
 ## More you can do
 
-- **[Find any past answer](docs/overview.md#and-the-rest).** Search everything your agents wrote, even after Claude Code deletes the transcript.
+- **[Find any past answer](docs/overview.md#and-the-rest).** Search what your agents wrote, even after Claude Code's 30-day cleanup deletes the transcript.
 - **[Keep what matters](docs/obsidian.md).** Save decisions in 2nd Brain. Bring your Obsidian notes too.
 - **[Let agents look things up](docs/command-line.md#ask-caprock-from-your-agents).** They can read past sessions, costs and CI through MCP.
 - **[Stop at a limit](docs/costs.md#spend-controls-gemini-and-the-weekly-report).** Caprock can pause its Claude Code sessions before your plan runs out, and resume them after the reset.
@@ -152,7 +152,7 @@ Do not share it. [What is stored](docs/overview.md#what-it-is)
 
 ## For teams
 
-[Caprock Teams](https://caprock.dev/?ref=gh-team) shows your whole team's agents on one screen, on a server in your own network.
+[Caprock Teams](https://caprock.dev/?ref=gh-team) shows your whole team's agents on one screen, on a server your team runs.
 Free for up to 5 developers.
 
 ## Contribute
