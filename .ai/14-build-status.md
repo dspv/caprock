@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-16 — 0.234.0: 2nd Brain Cloud on the card; a Windows shutdown hang
+
+The owner asked to fit the cloud backup offer into the sidebar 2nd Brain card: one quiet status line under the count. And PR #1425 hit a 10-minute Windows timeout: fsnotify v1.10.1 loses the Close wake-up when an Add races it; our watcher now serialises Add, Remove and Close.
+
 ### 2026-12-16 — 0.233.0: add a computer with a short code
 
 The owner, translated, setting up a new MacBook: adding a computer should be dead simple. He picked variant B of three mock-ups: the new computer shows a 9-symbol code, the old one types it after + Add a computer. CPace over the relay with the code, then the usual join key sealed; the long key stays as a fallback. Not yet tried on two real computers through the hosted relay at release time.
