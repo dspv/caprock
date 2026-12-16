@@ -109,12 +109,14 @@ test('on Windows at 1100px the search field above the sections shows its key bes
 })
 
 for (const width of [1100, 1280]) {
-  test(`at ${width}px a section scrolled to lands below the wrapped header`, async ({ app, page }) => {
+  test(`at ${width}px a section scrolled to lands below the header`, async ({ app, page }) => {
     await openSettingsOnWindows(app, page, width)
     const gap = () => page.evaluate(() => {
       const header = document.querySelector<HTMLElement>('[data-shell-header]')!.getBoundingClientRect()
       const section = document.querySelector<HTMLElement>('[data-settings-section="Computers"]')!.getBoundingClientRect()
-      return Math.round(section.top - header.bottom)
+      // The margin is never under 64px (sectionScrollMargin): under a header
+      // shorter than 48px (one row since 2026-12-16) the gap is what is left.
+      return Math.round(section.top - header.bottom) - Math.max(0, 48 - Math.round(header.height))
     })
     const row = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Computers' })
     if (width >= 1280) await row.click()

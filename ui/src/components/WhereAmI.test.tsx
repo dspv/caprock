@@ -1,16 +1,17 @@
 /**
  * Where am I (.ai/04-ui.md § Where am I; owner, 2026-10-16, translated:
  * "sometimes it's unclear where you went and where you ended up … there must
- * be a button to return to the dashboard"): every page but Home names itself
- * in the header and the browser tab, highlights one item, and leads back to
- * Home in the same tab. Links that leave the dashboard say so (↗ + title).
+ * be a button to return to the dashboard"): every page names itself in the
+ * browser tab and lights one item in the header — or, where the menu has no
+ * item for it, says its name there — and the menu's Home, always first, leads
+ * back in the same tab. Links that leave the dashboard say so (↗ + title).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Shell } from './Shell'
-import { BackHome, TabPageBar } from './WhereAmI'
+import { TabPageBar } from './WhereAmI'
 import { documentTitle, pageTitle } from '@/lib/pagetitle'
 import { extProps, extTitle, opensElsewhere } from '@/lib/externalLinks'
 import { parseHash, type Route } from '@/lib/router'
@@ -41,31 +42,51 @@ const shell = (hash: string) => render(<Shell route={parseHash(hash)}>{null}</Sh
 const PAGES = ['#/work', '#/cost', '#/history', '#/week', '#/pipeline', '#/notes', '#/brain', '#/tasks', '#/queue', '#/settings', '#/session/abc', '#/graph', '#/start']
 
 describe('where am I, in the header', () => {
-  it('on Home: no way back, no page name, the tab says the product', () => {
+  it('on Home: no page name, the tab says the product', () => {
     shell('#/')
-    expect(header().querySelector('[data-back-home]')).toBeNull()
     expect(header().querySelector('[data-page-title]')).toBeNull()
     expect(document.title).toBe('caprock')
     expect(header().querySelectorAll('[aria-current="page"]')).toHaveLength(1)
   })
 
-  it.each(PAGES)('on %s: ← Home back to #/ in this tab, the page named, at most one item current', (hash) => {
+  it.each(PAGES)('on %s: Home first in the menu, back to #/ in this tab; the page named once; at most one item current', (hash) => {
     const { unmount } = shell(hash)
-    const way = header().querySelector<HTMLAnchorElement>('[data-back-home]')!
-    expect(way).toBeInTheDocument()
-    expect(way.getAttribute('href')).toBe('#/')
-    // The same tab: no target, no new window.
-    expect(way.getAttribute('target')).toBeNull()
-    expect(way).toHaveTextContent('← Home')
+    // Home twice in one row (a *← Home* button and the menu's Home) went on
+    // 2026-12-16: the menu's Home is the way back, first and never folded.
+    expect(header().querySelector('[data-back-home]')).toBeNull()
+    const home = header().querySelector<HTMLAnchorElement>('nav [data-nav-item]')!
+    expect(home).toHaveTextContent(/^Home$/)
+    expect(home.getAttribute('href')).toBe('#/')
+    expect(home.getAttribute('target')).toBeNull()
     const title = pageTitle(parseHash(hash))
-    expect(header().querySelector('[data-page-title]')).toHaveTextContent(title)
     expect(document.title).toBe(`${title} · caprock`)
-    expect(header().querySelectorAll('[aria-current="page"]').length).toBeLessThanOrEqual(1)
+    const current = header().querySelectorAll('[aria-current="page"]')
+    expect(current.length).toBeLessThanOrEqual(1)
+    // The name in words only where no menu item names the page: never the
+    // lit pill's word again beside it.
+    const named = header().querySelector('[data-page-title]')
+    if (named) {
+      expect(named).toHaveTextContent(title)
+      for (const c of current) expect(c.textContent).not.toBe(named.textContent)
+    }
     unmount()
   })
 
-  it('highlights exactly one item on every page the nav or Settings names', () => {
-    for (const hash of ['#/work', '#/cost', '#/pipeline', '#/settings', '#/session/abc']) {
+  it('names in words only the pages the menu has no item for', () => {
+    for (const hash of ['#/session/abc', '#/graph', '#/start']) {
+      const { unmount } = shell(hash)
+      expect(header().querySelector('[data-page-title]'), hash).toHaveTextContent(pageTitle(parseHash(hash)))
+      unmount()
+    }
+    for (const hash of ['#/work', '#/cost', '#/history', '#/pipeline', '#/brain', '#/notes', '#/settings']) {
+      const { unmount } = shell(hash)
+      expect(header().querySelector('[data-page-title]'), hash).toBeNull()
+      unmount()
+    }
+  })
+
+  it('highlights exactly one item on every page the menu or Settings names', () => {
+    for (const hash of ['#/work', '#/cost', '#/history', '#/week', '#/notes', '#/pipeline', '#/settings', '#/session/abc']) {
       const { unmount } = shell(hash)
       const current = header().querySelectorAll('[aria-current="page"]')
       expect(current, hash).toHaveLength(1)
@@ -75,26 +96,17 @@ describe('where am I, in the header', () => {
     expect(header().querySelector('[data-settings-button]')).toHaveAttribute('aria-current', 'page')
   })
 
-  it('follows the back link to Home', () => {
-    location.hash = '#/cost'
-    render(<BackHome />)
-    fireEvent.click(screen.getByRole('link', { name: /Home/ }))
-    // jsdom does not follow a hash link on click; the href is the contract.
-    expect(screen.getByRole('link', { name: /Home/ })).toHaveAttribute('href', '#/')
+  it('a page under More lights More, which takes its name', () => {
+    shell('#/history')
+    const more = header().querySelector<HTMLButtonElement>('[data-nav-more]')!
+    expect(more).toHaveAttribute('aria-current', 'page')
+    expect(more).toHaveTextContent('Lifetime')
+    expect(more.className).toMatch(/bg-accent/)
   })
 
-  it('keeps the way back on one line at phone width: the header wraps, the button never does', () => {
-    window.innerWidth = 390
-    window.dispatchEvent(new Event('resize'))
-    shell('#/pipeline?repo=/Users/me/dev/caprock')
-    const way = header().querySelector('[data-back-home]')!
-    expect(way.className).toContain('whitespace-nowrap')
-    expect(way.className).toContain('shrink-0')
-    expect(header().className).toContain('flex-wrap')
-    // The page's name truncates rather than pushing the row wider.
+  it('the page name truncates rather than pushing the row wider', () => {
+    shell('#/session/abc')
     expect(header().querySelector('[data-page-title]')!.className).toContain('truncate')
-    expect(header().querySelector('[data-page-title]')).toHaveTextContent('Pipeline · caprock')
-    window.innerWidth = 1024
   })
 })
 
