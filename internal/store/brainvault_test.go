@@ -45,6 +45,8 @@ func TestMigration0062KeepsTheGraph(t *testing.T) {
 	// 0099's.
 	applyMigration0069Brain(t, s)
 	applyMigration0099Brain(t, s)
+	// 0099's rebuild predates 0114's column, which every read now selects.
+	applyMigration0114Brain(t, s)
 	got, err := GetBrainNode(ctx, db, a.ID)
 	if err != nil || got.Title != "Use WAL" || !got.Pinned || got.Summary != "Why." {
 		t.Fatalf("node after the rebuild: %+v %v", got, err)
@@ -81,6 +83,22 @@ func TestMigration0062KeepsTheGraph(t *testing.T) {
 func applyMigration0099Brain(t *testing.T, s *Store) {
 	t.Helper()
 	b, err := os.ReadFile("migrations/0099_brain_entities.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WithTx(context.Background(), func(q Querier) error {
+		_, err := q.ExecContext(context.Background(), string(b))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// applyMigration0114Brain adds back the Omi column (migration 0114) after a
+// test replayed an older rebuild of brain_nodes.
+func applyMigration0114Brain(t *testing.T, s *Store) {
+	t.Helper()
+	b, err := os.ReadFile("migrations/0114_brain_omi.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

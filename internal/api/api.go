@@ -49,6 +49,7 @@ import (
 	"github.com/dspv/caprock/internal/narrate"
 	"github.com/dspv/caprock/internal/nativeterm"
 	"github.com/dspv/caprock/internal/obsidian"
+	"github.com/dspv/caprock/internal/omi"
 	"github.com/dspv/caprock/internal/otherapps"
 	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/planshare"
@@ -264,6 +265,9 @@ type Deps struct {
 	BrainBackup *brainbackup.Service
 	// Obsidian imports local Markdown vaults; nil without the importer.
 	Obsidian *obsidian.Service
+	// Omi brings the user's Omi memories into 2nd Brain once they connect
+	// it (ADR-128); nil answers 503.
+	Omi *omi.Service
 	// BrainCopies writes copies of 2nd Brain into folders the user picked
 	// (ADR-117); nil without it.
 	BrainCopies *obsidian.Exporter
@@ -1324,6 +1328,13 @@ func New(d Deps) *Server {
 	m.HandleFunc("PATCH /v1/brain/vaults/{id}", s.handlePatchBrainVault)
 	m.HandleFunc("POST /v1/brain/vaults/{id}/refresh", s.handleRefreshBrainVault)
 	m.HandleFunc("DELETE /v1/brain/vaults/{id}", s.handleRemoveBrainVault)
+	m.HandleFunc("GET /v1/omi", s.handleOmiStatus)
+	m.HandleFunc("POST /v1/omi/oauth/start", s.handleOmiStart)
+	m.HandleFunc("GET /v1/omi/oauth/flow", s.handleOmiFlow)
+	m.HandleFunc("GET "+omi.CallbackPath, s.handleOmiCallback)
+	m.HandleFunc("PUT /v1/omi/key", s.handleOmiKey)
+	m.HandleFunc("POST /v1/omi/read", s.handleOmiRead)
+	m.HandleFunc("DELETE /v1/omi", s.handleOmiDisconnect)
 	m.HandleFunc("GET /v1/brain/copies", s.handleBrainCopies)
 	m.HandleFunc("POST /v1/brain/copies", s.handleAddBrainCopy)
 	m.HandleFunc("PATCH /v1/brain/copies/{id}", s.handlePatchBrainCopy)

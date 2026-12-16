@@ -1,0 +1,515 @@
+package omi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/secret"
+	"github.com/dspv/caprock/internal/store"
+)
+
+// SecretItem is where the Omi credential is kept: the macOS login keychain,
+// or a 0600 file in the data directory (internal/secret). Never the
+// database, config.json or a log.
+var SecretItem = secret.Item{Service: "dev.caprock.omi", Label: "Caprock Omi sign-in", File: "omi-credential", Noun: "key"}
+
+// StateFile is the connection's state in the data directory: no secret in it.
+const StateFile = "omi.json"
+
+// How often Omi is read while connected, and how much one read may take.
+const (
+	Interval = 30 * time.Minute
+	// FirstLook is how long after the daemon starts the first read waits.
+	FirstLook = 2 * time.Minute
+	// MaxPages caps one read: 50 pages of 100 is Omi's own scan cap of
+	// 5000 memories.
+	MaxPages = 50
+	// refreshEarly is how long before its expiry an access token is renewed.
+	refreshEarly = 2 * time.Minute
+	// flowTTL is how long a started sign-in waits for the browser.
+	flowTTL = 10 * time.Minute
+)
+
+// Auth kinds.
+const (
+	AuthOAuth = "oauth"
+	AuthKey   = "key"
+)
+
+// keyPattern is an Omi MCP key's shape (backend/utils/api_key_families.py).
+var keyPattern = regexp.MustCompile(`^omi_mcp_[0-9a-f]{32}$`)
+
+// credential is what the secret store holds, as JSON.
+type credential struct {
+	Auth    string `json:"auth"`
+	Key     string `json:"key,omitempty"`
+	Access  string `json:"access_token,omitempty"`
+	Refresh string `json:"refresh_token,omitempty"`
+	Expiry  int64  `json:"expiry,omitempty"` // unix ms
+}
+
+// state is omi.json.
+type state struct {
+	Auth        string `json:"auth"`
+	ConnectedAt int64  `json:"connected_at"`
+	LastReadAt  int64  `json:"last_read_at,omitempty"`
+	LastOKAt    int64  `json:"last_ok_at,omitempty"`
+	LastError   string `json:"last_error,omitempty"`
+	// SignInAgain is set when Omi no longer takes the sign-in: reads stop
+	// until the user connects again.
+	SignInAgain bool `json:"sign_in_again,omitempty"`
+	// FullRead is set once a read went through every page: later reads stop
+	// at the first page with nothing new.
+	FullRead bool `json:"full_read,omitempty"`
+	// WaitUntil is when Omi asked to be read again (unix ms).
+	WaitUntil int64 `json:"wait_until,omitempty"`
+	LastAdded int   `json:"last_added,omitempty"`
+	// Hint is a pasted key's first and last characters, so Settings never
+	// reads the keychain to draw itself.
+	Hint string `json:"hint,omitempty"`
+}
+
+// Status is what Settings shows.
+type Status struct {
+	Connected   bool          `json:"connected"`
+	Auth        string        `json:"auth,omitempty"`
+	Hint        string        `json:"hint,omitempty"`
+	Where       *secret.Where `json:"where,omitempty"`
+	ConnectedAt int64         `json:"connected_at,omitempty"`
+	LastReadAt  int64         `json:"last_read_at,omitempty"`
+	LastOKAt    int64         `json:"last_ok_at,omitempty"`
+	LastError   string        `json:"last_error,omitempty"`
+	SignInAgain bool          `json:"sign_in_again,omitempty"`
+	Reading     bool          `json:"reading,omitempty"`
+	LastAdded   int           `json:"last_added,omitempty"`
+	Memories    int           `json:"memories"`
+	Host        string        `json:"host"`
+	ClientID    string        `json:"client_id"`
+}
+
+// ReadResult is what one read did.
+type ReadResult struct {
+	Pages     int `json:"pages"`
+	Added     int `json:"added"`
+	Updated   int `json:"updated"`
+	Unchanged int `json:"unchanged"`
+	Deleted   int `json:"deleted"`
+	Skipped   int `json:"skipped"`
+}
+
+// ErrNotConnected is a read asked for while Omi is not connected.
+var ErrNotConnected = errors.New("not connected to Omi")
+
+// ErrBadKey is a pasted key that is not an Omi MCP key.
+var ErrBadKey = errors.New("that is not an Omi MCP key: it starts with omi_mcp_ and has 32 more letters and digits")
+
+// Service connects Omi, keeps its credential and reads its memories.
+type Service struct {
+	Store   *store.Store
+	Secret  secret.Store
+	DataDir string
+	Client  *Client
+	Log     *slog.Logger
+	// Changed is told after a read changed 2nd Brain or the connection
+	// changed, to publish a frame.
+	Changed func(nodes []int64)
+	Now     func() time.Time
+
+	mu      sync.Mutex // one read, one credential change at a time
+	reading bool
+	wake    chan struct{}
+	once    sync.Once
+	flows   flows
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Service) log() *slog.Logger {
+	if s.Log == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return s.Log
+}
+
+func (s *Service) client() *Client {
+	if s.Client == nil {
+		s.Client = &Client{}
+	}
+	return s.Client
+}
+
+func (s *Service) wakeCh() chan struct{} {
+	s.once.Do(func() { s.wake = make(chan struct{}, 1) })
+	return s.wake
+}
+
+func (s *Service) statePath() string { return filepath.Join(s.DataDir, StateFile) }
+
+func (s *Service) loadState() (state, bool) {
+	var st state
+	b, err := os.ReadFile(s.statePath())
+	if err != nil {
+		return st, false
+	}
+	if json.Unmarshal(b, &st) != nil {
+		return state{}, false
+	}
+	return st, true
+}
+
+func (s *Service) saveState(st state) error {
+	b, _ := json.MarshalIndent(st, "", "  ")
+	return config.WriteFileAtomic(s.statePath(), append(b, '\n'), 0o600)
+}
+
+func (s *Service) loadCred(ctx context.Context) (credential, error) {
+	var c credential
+	if s.Secret == nil {
+		return c, ErrNotConnected
+	}
+	v, err := s.Secret.Get(ctx)
+	if err != nil {
+		return c, err
+	}
+	if v == "" {
+		return c, ErrNotConnected
+	}
+	if err := json.Unmarshal([]byte(v), &c); err != nil {
+		return credential{}, errors.New("the stored Omi credential could not be read; connect Omi again")
+	}
+	return c, nil
+}
+
+func (s *Service) saveCred(ctx context.Context, c credential) error {
+	b, _ := json.Marshal(c)
+	return s.Secret.Set(ctx, string(b))
+}
+
+func (s *Service) changed(nodes []int64) {
+	if s.Changed != nil {
+		s.Changed(nodes)
+	}
+}
+
+// hint is a key's first and last characters, the only part ever shown.
+func hint(key string) string {
+	if len(key) < 16 {
+		return "omi_mcp_…"
+	}
+	return key[:10] + "…" + key[len(key)-4:]
+}
+
+// Status reports the connection for Settings.
+func (s *Service) Status(ctx context.Context) Status {
+	out := Status{Host: s.client().base(), ClientID: ClientID}
+	if u, err := url.Parse(out.Host); err == nil && u.Host != "" {
+		out.Host = u.Host
+	}
+	if s.Store != nil {
+		out.Memories, _ = store.CountOmiMemories(ctx, s.Store.DB())
+	}
+	st, ok := s.loadState()
+	s.mu.Lock()
+	out.Reading = s.reading
+	s.mu.Unlock()
+	if !ok {
+		return out
+	}
+	out.Connected = true
+	out.Auth, out.ConnectedAt, out.LastReadAt, out.LastOKAt = st.Auth, st.ConnectedAt, st.LastReadAt, st.LastOKAt
+	out.LastError, out.SignInAgain, out.LastAdded, out.Hint = st.LastError, st.SignInAgain, st.LastAdded, st.Hint
+	w := secret.Locate(s.Secret)
+	out.Where = &w
+	return out
+}
+
+// connect stores a credential, writes a fresh state and starts a read.
+func (s *Service) connect(ctx context.Context, c credential) error {
+	s.mu.Lock()
+	if err := s.saveCred(ctx, c); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	st := state{Auth: c.Auth, ConnectedAt: s.now().UnixMilli()}
+	if c.Auth == AuthKey {
+		st.Hint = hint(c.Key)
+	}
+	err := s.saveState(st)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.log().Info("Omi connected", "component", "omi", "auth", c.Auth)
+	s.changed(nil)
+	s.ReadSoon()
+	return nil
+}
+
+// SetKey checks a pasted Omi MCP key with one small read and, when Omi
+// takes it, keeps it and starts the first read.
+func (s *Service) SetKey(ctx context.Context, key string) error {
+	key = strings.TrimSpace(key)
+	if !keyPattern.MatchString(key) {
+		return ErrBadKey
+	}
+	if _, err := s.client().Memories(ctx, key, "", 1); err != nil {
+		if errors.Is(err, ErrUnauthorized) {
+			return errors.New("this key was not accepted by Omi: copy it again in the Omi app")
+		}
+		return err
+	}
+	return s.connect(ctx, credential{Auth: AuthKey, Key: key})
+}
+
+// Disconnect stops the reads and deletes the stored credential and state;
+// with memories, also every Omi memory in 2nd Brain. It never writes to
+// Omi: the access is withdrawn there by the user (Omi offers apps no
+// revocation endpoint).
+func (s *Service) Disconnect(ctx context.Context, memories bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Secret != nil {
+		if err := s.Secret.Delete(ctx); err != nil {
+			return 0, err
+		}
+	}
+	if err := os.Remove(s.statePath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, err
+	}
+	n := 0
+	if memories && s.Store != nil {
+		err := s.Store.WithTx(ctx, func(q store.Querier) error {
+			var err error
+			n, err = store.DeleteOmiMemories(ctx, q)
+			return err
+		})
+		if err != nil {
+			return 0, err
+		}
+	}
+	s.log().Info("Omi disconnected", "component", "omi", "memories_removed", n)
+	s.changed(nil)
+	return n, nil
+}
+
+// bearer is the credential to send, renewing an OAuth access token that is
+// about to expire. Called under s.mu.
+func (s *Service) bearer(ctx context.Context, force bool) (string, error) {
+	c, err := s.loadCred(ctx)
+	if err != nil {
+		return "", err
+	}
+	if c.Auth == AuthKey {
+		return c.Key, nil
+	}
+	if !force && c.Access != "" && time.UnixMilli(c.Expiry).Sub(s.now()) > refreshEarly {
+		return c.Access, nil
+	}
+	if c.Refresh == "" {
+		return "", ErrSignInAgain
+	}
+	t, err := s.client().Refresh(ctx, c.Refresh)
+	if err != nil {
+		return "", err
+	}
+	// Kept before it is used: Omi has already retired the old refresh token.
+	c.Access, c.Refresh, c.Expiry = t.Access, t.Refresh, t.Expiry
+	if err := s.saveCred(ctx, c); err != nil {
+		return "", err
+	}
+	return c.Access, nil
+}
+
+// Read reads Omi's memories now and files what is new or changed.
+func (s *Service) Read(ctx context.Context) (ReadResult, error) {
+	s.mu.Lock()
+	if s.reading {
+		s.mu.Unlock()
+		return ReadResult{}, errors.New("a read is already running")
+	}
+	st, ok := s.loadState()
+	if !ok {
+		s.mu.Unlock()
+		return ReadResult{}, ErrNotConnected
+	}
+	s.reading = true
+	s.mu.Unlock()
+	s.changed(nil)
+
+	res, nodes, err := s.read(ctx, st.FullRead)
+
+	s.mu.Lock()
+	defer func() {
+		s.reading = false
+		s.mu.Unlock()
+		s.changed(nodes)
+	}()
+	cur, ok := s.loadState()
+	if !ok {
+		// Disconnected while reading.
+		return res.ReadResult, ErrNotConnected
+	}
+	now := s.now().UnixMilli()
+	cur.LastReadAt = now
+	var rl *RateLimited
+	switch {
+	case err == nil:
+		cur.LastOKAt, cur.LastError, cur.SignInAgain, cur.WaitUntil = now, "", false, 0
+		cur.LastAdded = res.Added
+		if res.Pages > 0 && !cur.FullRead {
+			cur.FullRead = res.full
+		}
+	case errors.As(err, &rl):
+		cur.LastError = err.Error()
+		cur.WaitUntil = now + rl.After.Milliseconds()
+	case errors.Is(err, ErrSignInAgain), errors.Is(err, ErrUnauthorized):
+		cur.SignInAgain = true
+		if cur.Auth == AuthKey {
+			cur.LastError = "Omi no longer accepts this key: paste a new one, or connect Omi again."
+		} else {
+			cur.LastError = ErrSignInAgain.Error()
+		}
+	case errors.Is(err, ErrForbidden):
+		cur.LastError = "Omi did not allow reading your memories: connect Omi again and allow memories."
+	default:
+		cur.LastError = err.Error()
+	}
+	if serr := s.saveState(cur); serr != nil {
+		s.log().Warn("could not save the Omi state", "component", "omi", "err", serr)
+	}
+	if err != nil {
+		s.log().Warn("Omi read failed", "component", "omi", "err", err)
+	} else if res.Added+res.Updated > 0 {
+		s.log().Info("Omi read", "component", "omi", "added", res.Added, "updated", res.Updated, "pages", res.Pages)
+	}
+	return res.ReadResult, err
+}
+
+type readOutcome struct {
+	ReadResult
+	full bool
+}
+
+// read pages through get_memories, newest change first, filing each page in
+// its own transaction. Once a full read is done, it stops at the first page
+// with nothing new or changed.
+func (s *Service) read(ctx context.Context, fullDone bool) (readOutcome, []int64, error) {
+	var out readOutcome
+	var nodes []int64
+	s.mu.Lock()
+	tok, err := s.bearer(ctx, false)
+	s.mu.Unlock()
+	if err != nil {
+		return out, nil, err
+	}
+	cursor := ""
+	retried := false
+	for out.Pages < MaxPages {
+		page, err := s.client().Memories(ctx, tok, cursor, PageSize)
+		if errors.Is(err, ErrUnauthorized) && !retried {
+			// An access token Omi stopped taking early: renew it once. A key
+			// has nothing to renew.
+			retried = true
+			s.mu.Lock()
+			c, cerr := s.loadCred(ctx)
+			oauth := cerr == nil && c.Auth == AuthOAuth
+			if oauth {
+				tok, err = s.bearer(ctx, true)
+			}
+			s.mu.Unlock()
+			if oauth && err == nil {
+				continue
+			}
+			return out, nodes, err
+		}
+		if err != nil {
+			return out, nodes, err
+		}
+		out.Pages++
+		mems := make([]store.OmiMemory, 0, len(page.Memories))
+		for _, m := range page.Memories {
+			if m.Locked || strings.TrimSpace(m.Content) == "" || m.ID == "" {
+				out.Skipped++
+				continue
+			}
+			mems = append(mems, store.OmiMemory{ID: m.ID, Content: m.Content, Category: m.Category, At: m.At()})
+		}
+		var saved store.OmiSaved
+		if len(mems) > 0 {
+			err = s.Store.WithTx(ctx, func(q store.Querier) error {
+				var err error
+				saved, err = store.SaveOmiMemories(ctx, q, mems, s.now().UnixMilli())
+				return err
+			})
+			if err != nil {
+				return out, nodes, err
+			}
+		}
+		out.Added += saved.Added
+		out.Updated += saved.Updated
+		out.Unchanged += saved.Unchanged
+		out.Deleted += saved.Deleted
+		nodes = append(nodes, saved.Nodes...)
+		if !page.More() {
+			out.full = true
+			break
+		}
+		if fullDone && saved.Seen() {
+			break
+		}
+		cursor = page.NextCursor
+	}
+	return out, nodes, nil
+}
+
+// ReadSoon asks the loop for a read now (a connect, Read now in Settings).
+// Before Run started, the read happens when it does.
+func (s *Service) ReadSoon() {
+	select {
+	case s.wakeCh() <- struct{}{}:
+	default:
+	}
+}
+
+// Run reads Omi every Interval while connected, and at once when asked.
+func (s *Service) Run(ctx context.Context) {
+	wake := s.wakeCh()
+	first := time.NewTimer(FirstLook)
+	defer first.Stop()
+	tick := time.NewTicker(Interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-first.C:
+		case <-tick.C:
+		}
+		st, ok := s.loadState()
+		if !ok || st.SignInAgain {
+			continue
+		}
+		if st.WaitUntil > s.now().UnixMilli() {
+			continue
+		}
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		_, _ = s.Read(rctx)
+		cancel()
+	}
+}

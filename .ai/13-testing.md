@@ -179,6 +179,29 @@ vault on disk, its idle and one-edit refresh and removal. Run it alone after
 other builds/tests finish; record the final result in build-status. It does
 not establish performance on a user's vault or on another OS.
 
+## Omi memories
+
+`internal/omi/omi_test.go` runs the service against a fake Omi in
+`httptest` that behaves as Omi's source does (JSON-RPC `get_memories` with
+a cursor, `updated_desc`, a token endpoint that checks the PKCE verifier and
+rotates refresh tokens). It covers a pasted key (shape, a refused key, the
+hint), the first read over two pages, a second read that stops after one
+page, an edit in Omi, a memory deleted in Caprock staying deleted, a locked
+memory skipped, a multi-line memory's title and summary, and that only
+`limit`, `sort` and `cursor` are sent; the sign-in's URL, a foreign `iss`,
+a reused state, the exchange, the read asked for on connect, renewal an
+hour later with the rotated refresh token kept, a dropped access token
+renewed once, revocation setting *sign in again*; a refused consent and a
+refused grant; disconnect keeping and removing memories (no tombstones
+left); Omi memories absent from `SnapshotBrain` and `ExportBrainChanges`
+and present, marked, in a search; an SSE answer; a 429's `Retry-After`;
+time parsing; and the client document. `internal/api/omi_test.go` covers
+the routes, the loopback-only start, the callback admitted cross-site while
+`GET /v1/omi` is not, and that every route is refused to a paired device.
+`e2e/omi-connect.spec.ts` connects through the fake site playing
+api.omi.me (`CAPROCK_OMI_URL`), sees the memories arrive and disconnects,
+and connects again with a pasted key. Not covered: the real api.omi.me.
+
 ## Agents reading Caprock over MCP
 
 The MCP tests use temporary directories, an in-memory store and a loopback

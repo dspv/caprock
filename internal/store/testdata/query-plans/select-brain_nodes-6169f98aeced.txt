@@ -1,0 +1,3 @@
+-- callers: store.CountOmiMemories
+SELECT COUNT(*) FROM brain_nodes WHERE imported_from = ?
+    SCAN brain_nodes

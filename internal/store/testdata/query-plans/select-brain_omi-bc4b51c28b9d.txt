@@ -1,0 +1,3 @@
+-- callers: store.SaveOmiMemories
+SELECT node_id, content_hash FROM brain_omi WHERE omi_id = ?
+    SEARCH brain_omi USING INDEX sqlite_autoindex_brain_omi_1 (omi_id=?)

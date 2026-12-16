@@ -174,6 +174,19 @@ an unchanged hash. The daemon pokes it on every `brain` frame and it writes
 three minutes later; the import skips the copies' subfolders.
 [03-contracts.md § 2nd Brain copies](03-contracts.md#2nd-brain-copies).
 
+### Omi memories
+
+`internal/omi` reads the user's Omi memories into 2nd Brain once they
+connect Omi ([ADR-128](08-decisions.md)): an OAuth 2.1 sign-in with PKCE in
+the user's browser, redirected to the daemon on loopback, or a pasted Omi
+MCP key, kept through `internal/secret`. One loop reads every 30 minutes,
+and at once on a connect or *Read now*, with JSON-RPC `tools/call
+get_memories` on `api.omi.me/v1/mcp` — never a write tool — and files each
+page in its own transaction through `internal/store/brainomi.go`. The
+memories are ordinary 2nd Brain findings marked `imported_from = 'omi'`,
+which brain sync and the cloud backup leave out. Routes are machine-only.
+[03-contracts.md § Omi](03-contracts.md#omi).
+
 ### Agents reading Caprock over MCP
 
 `caprock mcp` (`cmd/caprock/mcp.go`, `internal/mcp`) is a separate stdio

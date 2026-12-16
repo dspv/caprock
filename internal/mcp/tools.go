@@ -347,7 +347,10 @@ type brainNode struct {
 		SessionID string `json:"session_id"`
 		Project   string `json:"project"`
 	} `json:"source"`
-	Pinned       bool     `json:"pinned"`
+	Pinned bool `json:"pinned"`
+	// ImportedFrom is "omi" for a memory read from the user's Omi account
+	// (ADR-128).
+	ImportedFrom string   `json:"imported_from"`
 	CreatedAt    int64    `json:"created_at"`
 	Degree       int      `json:"degree"`
 	Keywords     []string `json:"keywords"`
@@ -431,15 +434,26 @@ type memoryOut struct {
 	// Conflicts are the open conflicts it is in: another current decision
 	// says otherwise. Absent when none.
 	Conflicts []conflictOut `json:"conflicts,omitempty"`
+	// From names the service a memory was imported from: "Omi" for one the
+	// user's Omi wearable or app recorded (ADR-128). Absent for Caprock's own.
+	From string `json:"from,omitempty"`
 }
 
 func isEntity(kind string) bool { return kind == "topic" || kind == "person" || kind == "project" }
+
+// importedFrom names a memory's outside source for an agent.
+func importedFrom(v string) string {
+	if v == "omi" {
+		return "Omi"
+	}
+	return v
+}
 
 func memoryOf(n brainNode) memoryOut {
 	m := memoryOut{
 		ID: n.ID, Kind: n.Kind, Title: n.Title, Summary: clipRunes(n.Summary, summaryRunes),
 		Project: n.Source.Project, SessionID: n.Source.SessionID, Pinned: n.Pinned, CreatedAt: when(n.CreatedAt),
-		Keywords: n.Keywords, SupersededBy: n.SupersededBy,
+		Keywords: n.Keywords, SupersededBy: n.SupersededBy, From: importedFrom(n.ImportedFrom),
 	}
 	for _, c := range n.Conflicts {
 		m.Conflicts = append(m.Conflicts, conflictOut{Reason: c.Reason, With: conflictMem{

@@ -1,6 +1,7 @@
 -- callers: store.DeleteBrainNode, store.SyncBrainNoteNode
 DELETE FROM brain_nodes WHERE id = ?
     SEARCH brain_nodes USING INTEGER PRIMARY KEY (rowid=?)
+    SEARCH brain_omi USING COVERING INDEX idx_brain_omi_node (node_id=?)
     SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
     SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)
     SEARCH brain_conflicts USING COVERING INDEX idx_brain_conflicts_b (b=?)

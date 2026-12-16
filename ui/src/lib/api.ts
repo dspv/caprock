@@ -2179,10 +2179,41 @@ export type BrainKind = 'note' | 'idea' | 'decision' | 'finding' | 'question' | 
 /** `supersedes` goes from a newer decision to the older one it replaces; `mentions` from a memory to a named entity it names. */
 export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes' | 'mentions'
 
+/** Omi in 2nd Brain (GET /v1/omi, ADR-128). */
+export interface OmiStatus {
+  connected: boolean
+  /** How it is connected: Omi's sign-in, or a pasted Omi MCP key. */
+  auth?: 'oauth' | 'key'
+  /** A pasted key's first and last characters. */
+  hint?: string
+  where?: SecretWhere
+  connected_at?: number
+  last_read_at?: number
+  last_ok_at?: number
+  last_error?: string
+  /** Omi no longer takes the sign-in or key: reads wait for a new connect. */
+  sign_in_again?: boolean
+  reading?: boolean
+  last_added?: number
+  /** Omi memories 2nd Brain holds now. */
+  memories: number
+  /** The only host Caprock calls for Omi: api.omi.me. */
+  host: string
+  client_id: string
+}
+
+/** How a started Omi sign-in is going. */
+export interface OmiFlow {
+  status: 'pending' | 'ok' | 'error' | 'expired'
+  error?: string
+}
+
 /** One node of Second Brain: a memory, or a topic, person or project it hangs off. */
 export interface BrainNode {
   /** The oldest imported source's vault, when present. */
   vault?: string
+  /** The service outside Caprock it was imported from: 'omi' (ADR-128). */
+  imported_from?: 'omi'
   id: number
   kind: BrainKind
   title: string
@@ -3740,6 +3771,12 @@ export const api = {
   patchBrainVault: (id: number, agents: boolean) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}`, { agents }, 'PATCH'),
   refreshBrainVault: (id: number) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}/refresh`, {}),
   removeBrainVault: (id: number) => post<void>(`/v1/brain/vaults/${id}`, {}, 'DELETE'),
+  omi: () => get<OmiStatus>('/v1/omi'),
+  omiStart: () => post<{ auth_url: string; flow: string }>('/v1/omi/oauth/start', {}),
+  omiFlow: (id: string) => get<OmiFlow>('/v1/omi/oauth/flow?id=' + encodeURIComponent(id)),
+  omiKey: (key: string) => post<OmiStatus>('/v1/omi/key', { key }, 'PUT'),
+  omiRead: () => post<{ started: boolean }>('/v1/omi/read', {}),
+  omiDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/omi${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
   brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),
   addBrainCopy: (dir: string, subfolder = '', personal = false) =>
     post<{ copy: BrainCopy; result: BrainCopyResult }>('/v1/brain/copies', { dir, subfolder, personal }),

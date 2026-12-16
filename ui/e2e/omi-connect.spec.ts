@@ -1,0 +1,108 @@
+/**
+ * Settings → Omi (ADR-128): one button connects Omi and the first memories
+ * arrive with nothing else to do. *Connect Omi* opens Omi's consent page in
+ * the browser; approved, Omi sends the browser back to the daemon on
+ * loopback, the section says Connected and the read that starts at once
+ * files Omi's memories into 2nd Brain. *Disconnect and remove them* takes
+ * them out again. The way round — *Paste a key instead* — connects the same.
+ *
+ * api.omi.me is e2e/fake-site.ts (CAPROCK_OMI_URL): its /authorize plays the
+ * user approving and redirects at once. The page never opens the link itself
+ * (window.open is caught); the test opens it in a second tab, as the browser
+ * would. Each test leaves Omi disconnected with no Omi memory behind.
+ */
+import { expect, test } from './fixtures'
+import { OMI_KEY, OMI_MEMORIES } from './fake-site'
+
+async function resetOmi(daemonURL: string): Promise<void> {
+  const r = await fetch(`${daemonURL}/v1/omi?memories=1`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
+  expect(r.ok).toBe(true)
+}
+
+test('Connect Omi signs in through Omi, reads the memories and disconnects', async ({ app, page, stand }) => {
+  test.setTimeout(90_000)
+  await resetOmi(stand.daemonURL)
+  try {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __opened: string[] }
+      w.__opened = []
+      window.open = (u?: string | URL) => { w.__opened.push(String(u ?? '')); return null }
+    })
+    await app.open()
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+
+    const section = page.locator('[data-settings-section="Omi"]')
+    await section.scrollIntoViewIfNeeded()
+    await expect(section.locator('[data-omi-status]')).toHaveText('Off')
+    // Rule 4: where it calls and what it sends, before anything is connected.
+    await expect(section.locator('[data-omi-sends]')).toContainText('api.omi.me')
+    await expect(section.locator('[data-omi-sends]')).toContainText('never writes to Omi')
+
+    await section.getByRole('button', { name: 'Connect Omi' }).click()
+    await expect(section.locator('[data-omi-waiting]')).toBeVisible()
+    const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)
+    expect(opened).toHaveLength(1)
+    const auth = new URL(opened[0]!)
+    expect(auth.pathname).toBe('/authorize')
+    expect(auth.searchParams.get('client_id')).toBe('https://caprock.dev/oauth/omi-client.json')
+    expect(auth.searchParams.get('scope')).toBe('memories.read')
+    expect(new URL(auth.searchParams.get('redirect_uri')!).hostname).toBe('127.0.0.1')
+
+    // The user approves on Omi's page; Omi sends the browser back.
+    const consent = await page.context().newPage()
+    await consent.goto(auth.toString())
+    await expect(consent.getByRole('heading', { name: 'Omi is connected' })).toBeVisible()
+    await consent.close()
+
+    await expect(section.locator('[data-omi-status]')).toHaveText('Connected', { timeout: 20_000 })
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`, { timeout: 20_000 })
+    await expect(section).toContainText('last read')
+
+    // The memories are 2nd Brain's now, marked as Omi's.
+    const graph = await (await fetch(`${stand.daemonURL}/v1/brain?q=${encodeURIComponent('half marathon')}`)).json() as { nodes: { title: string; imported_from?: string }[] }
+    expect(graph.nodes.some((n) => n.title === OMI_MEMORIES[1]!.content && n.imported_from === 'omi')).toBe(true)
+
+    await section.getByRole('button', { name: 'Read now' }).click()
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`)
+
+    await section.getByRole('button', { name: 'Disconnect' }).click()
+    await section.getByRole('button', { name: 'Disconnect and remove them' }).click()
+    await expect(section.locator('[data-omi-status]')).toHaveText('Off')
+    await expect(section.getByRole('button', { name: 'Connect Omi' })).toBeVisible()
+    const after = await (await fetch(`${stand.daemonURL}/v1/omi`)).json() as { connected: boolean; memories: number }
+    expect(after).toMatchObject({ connected: false, memories: 0 })
+  } finally {
+    await resetOmi(stand.daemonURL)
+  }
+})
+
+test('Paste a key instead connects with an Omi MCP key', async ({ app, page, stand }) => {
+  test.setTimeout(60_000)
+  await resetOmi(stand.daemonURL)
+  try {
+    await app.open()
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+    const section = page.locator('[data-settings-section="Omi"]')
+    await section.scrollIntoViewIfNeeded()
+    await section.getByRole('button', { name: /Paste a key instead/ }).click()
+    const field = section.getByLabel('Omi MCP key')
+    await field.fill('not-a-key')
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(section.getByRole('alert')).toContainText('not an Omi MCP key')
+
+    await field.fill(OMI_KEY)
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(section.locator('[data-omi-status]')).toHaveText('Connected', { timeout: 20_000 })
+    await expect(section.locator('[data-secret-saved]')).toContainText('omi_mcp_e2…e2e0')
+    await expect(section.locator('[data-omi-count]')).toHaveText(`${OMI_MEMORIES.length} memories`, { timeout: 20_000 })
+
+    // Disconnect, keeping the memories: they stay, the key goes.
+    await section.getByRole('button', { name: 'Disconnect' }).click()
+    await section.getByRole('button', { name: 'Disconnect, keep them' }).click()
+    await expect(section.locator('[data-omi-status]')).toHaveText('Off')
+    const after = await (await fetch(`${stand.daemonURL}/v1/omi`)).json() as { connected: boolean; memories: number }
+    expect(after).toMatchObject({ connected: false, memories: OMI_MEMORIES.length })
+  } finally {
+    await resetOmi(stand.daemonURL)
+  }
+})

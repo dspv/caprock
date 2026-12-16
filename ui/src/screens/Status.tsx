@@ -67,6 +67,7 @@ import { WindowStopSetting } from '@/components/WindowStopSetting'
 import { BrainAutoSetting } from '@/components/BrainAutoSetting'
 import { BrainObsidianCopy } from '@/components/BrainObsidianCopy'
 import { McpSetting } from '@/components/McpSetting'
+import { OmiSetting } from '@/components/OmiSetting'
 import { SharedPictures } from '@/components/SharedPictures'
 import { UpdatesSetting } from '@/components/UpdatesSetting'
 import { VoiceInputSetting } from '@/components/VoiceInputSetting'
@@ -250,6 +251,8 @@ export function StatusScreen() {
       {owner && <PrivacySection />}
       {owner && <MemorySection />}
       {owner && <BrainSection />}
+      {/* Omi (ADR-128): the user's Omi memories into 2nd Brain, off until connected. */}
+      {owner && <OmiSetting />}
       {/* 2nd Brain's readers: the user's own agents, over MCP (ADR-078). */}
       {owner && <McpSetting executable={s.executable} />}
       <StoragePanel owner={owner} />

@@ -249,7 +249,7 @@ export function BrainScreen({ node }: { node?: number }) {
                               }`}
                             >
                               <span aria-hidden className="inline-block h-[8px] w-[8px] shrink-0 translate-y-[-1px] rounded-full" style={{ background: KIND_COLOR[n.kind] }} />
-                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : KIND_LABEL[n.kind]}</span>
+                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : n.imported_from === 'omi' ? 'Omi' : KIND_LABEL[n.kind]}</span>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[13.5px] text-fg">{n.pinned && <span className="mr-1 text-accent" title="Pinned">●</span>}<Marked text={n.title} terms={graph.terms} /></span>
                                 {(topicsOf.get(n.id)?.length ?? 0) > 0 && (

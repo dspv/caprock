@@ -12803,3 +12803,119 @@ user's input":
 The trade: a hand-over given at a hook is context beside the step, not a
 prompt of its own, so the chat shows no *assignment · approved by you*
 bubble for it; the card and `verify_assignment` keep the record.
+
+## ADR-128 — Omi memories come into 2nd Brain read-only, through Omi's own sign-in
+
+**Date:** 2026-12-16 · **Status:** accepted (the owner asked for it and set
+the shape: Settings → Omi, off by default, one button that signs in on Omi's
+own consent page, a pasted key only as the way round, read-only toward Omi,
+memories marked Omi and deduplicated by Omi's id, removable on disconnect;
+nothing shared between users). Contract: [03-contracts.md § Omi](03-contracts.md#omi);
+screen: [04-ui.md § Omi](04-ui.md#omi); user docs: [docs/omi.md](../docs/omi.md).
+
+**Context.** Omi (omi.me) is a wearable and app that records the user's
+conversations and keeps memories about them — preferences, plans, people,
+facts. Agents in Caprock know what the user's sessions decided, not what the
+user said off the keyboard. Omi publishes an MCP server for exactly this.
+What it offers, from its public source (github.com/BasedHardware/omi,
+`backend/`, read 2026-12-16) and its live metadata:
+
+- **MCP over Streamable HTTP** at `https://api.omi.me/v1/mcp`, stateless: a
+  client may send `tools/call` with no `initialize` and no session id
+  (`utils/mcp_server/transport.py`). The tool `get_memories` takes `limit`
+  (1–100), `cursor`, `sort` (`updated_desc` is the only order that is global;
+  `created_desc` orders only a window of the newest-updated 200), and answers
+  `{memories[], next_cursor, has_more}` in `structuredContent` with a text
+  copy (`utils/mcp_server/payloads.py`). A row is Omi's whole memory:
+  `id`, `content`, `category`, `created_at`, `updated_at` (ISO 8601),
+  `source_at`, `is_locked` (a locked memory's content is cut to 70
+  characters) and more (`utils/mcp_server/handlers/memories.py`).
+- **REST** at `/v1/mcp/memories` returns fewer fields (no `created_at`) and
+  takes only an `omi_mcp_` key; `updated_since` there is refused
+  (`incremental_sync_unsupported`). There is no feed of deleted memories.
+- **OAuth 2.1** (`/.well-known/oauth-authorization-server`): authorization
+  code with PKCE S256, refresh tokens, public clients (`none`), and
+  `client_id_metadata_document_supported: true`. A client id that is an https
+  URL names a Client ID Metadata Document Omi fetches (3 s, no redirects,
+  JSON, 16 KiB; `database/mcp_client_metadata.py`); its `redirect_uris` may be
+  `http` on a loopback host, and Omi matches a loopback redirect on any port
+  (`database/mcp_oauth.py` `validate_redirect_uri`, RFC 8252). Access tokens
+  last an hour; refresh tokens last a year and rotate on every use, a reused
+  one revoking the grant after a short grace. Consent with `memories.read`
+  creates the memory grant the read needs. **An OAuth access token works only
+  on the JSON-RPC endpoint**, not on the REST routes, which shape-check every
+  bearer as an `omi_mcp_` key (`dependencies.py`).
+- **Omi MCP keys** (`omi_mcp_` and 32 hex characters), made in the Omi app,
+  work on the JSON-RPC endpoint too (`utils/mcp_server/auth.py`).
+- **Limits:** every JSON-RPC message counts against 2,000 an hour per user
+  (`utils/rate_limit_config.py`, `mcp:sse`); 429 and 503 carry `Retry-After`.
+
+**Decision.**
+
+- **One button.** Settings → Omi → *Connect Omi* opens Omi's consent page in
+  the user's browser: `client_id=https://caprock.dev/oauth/omi-client.json`,
+  `scope=memories.read`, `resource=https://api.omi.me/v1/mcp`, PKCE S256, a
+  random single-use state, redirect `http://127.0.0.1:<daemon port>/v1/omi/oauth/callback`.
+  The callback is admitted past the cross-site guard exactly as Mail's is
+  (a GET on a loopback Host; the state is its CSRF protection), checks
+  `iss` (RFC 9207), trades the code, keeps the tokens and starts the first
+  read at once. The client document is served by caprock.dev (its JSON is in
+  [docs/omi.md](../docs/omi.md) and `omi.ClientMetadata`); no registration,
+  no client secret.
+- **The way round:** *Paste a key instead* takes an Omi MCP key, checked
+  with a one-memory read before it is kept. Same reads after that.
+- **JSON-RPC for both credentials.** Since an OAuth token cannot use the
+  REST routes, Caprock calls `tools/call get_memories` on `/v1/mcp` with
+  `{limit: 100, sort: "updated_desc", cursor?}` and nothing else. Every 30
+  minutes (first two minutes after start), on *Read now*, and right after
+  connecting. The first read pages through everything (at most 50 pages,
+  Omi's own 5,000 scan cap); later ones stop at the first page with nothing
+  new or changed. A 429 waits for `Retry-After`. An access token within two
+  minutes of expiry is renewed first, and the rotated refresh token is kept
+  before the new access token is used; a 401 renews once. A refresh Omi
+  refuses stops the reads and Settings asks to connect again.
+- **Credential:** one secret item (`dev.caprock.omi`) through
+  `internal/secret` — the login keychain, or a 0600 file — holding the
+  tokens or the key as JSON. The connection's state (`omi.json`) holds no
+  secret. Never the database, `config.json` or a log.
+- **Into 2nd Brain** (migration 0114): each memory a `finding` with
+  `imported_from = 'omi'`, its first line the title, its whole text the
+  summary when the title does not hold it all, no project, Omi's time as its
+  source time. `brain_omi` remembers each Omi id with a hash of the text: an
+  edit in Omi updates the memory; one the user deleted in Caprock stays a
+  tombstone and is not brought back. Locked memories are skipped. Agents find
+  them with `search_memories` and the other reads like any memory; MCP marks
+  them `from: "Omi"`.
+- **This computer only.** Omi memories are left out of One 2nd Brain across
+  my computers (ADR-118) and of 2nd Brain Cloud (ADR-119): the user's
+  personal conversations go no further than Omi already holds them, and two
+  computers connected to the same Omi account would otherwise file each
+  memory twice. Each computer connected to Omi reads it itself.
+- **Read-only toward Omi.** No write, edit or delete tool is ever called.
+  Disconnect deletes the stored credential and state and offers *keep them*
+  or *remove them* for the Omi memories already in 2nd Brain; removing also
+  forgets the Omi ids, so connecting again reads them anew, and their
+  deletions are not passed to other computers, which never had them. Omi's
+  metadata lists no revocation endpoint, so the screen says to remove the
+  access in the Omi app.
+- **Machine-only.** Every `/v1/omi` route is refused to a paired device, and
+  the sign-in can only start from a loopback request: Omi sends the browser
+  back to this computer's loopback.
+- **Rule 4.** A new outbound call, listed in CLAUDE.md rule 4 and said on
+  the screen before and after connecting: to `api.omi.me` only, the sign-in
+  or key and which page to read.
+
+**Not done, follow-ups.**
+
+- **Memories deleted in Omi** stay in 2nd Brain until removed there: Omi has
+  no deleted-memory feed and a full re-list every read would spend the rate
+  budget. A weekly full re-list that drops vanished ids is the cheap fix.
+- **Conversations and action items.** `get_conversations` (title, overview,
+  times) and `get_action_items` (with `updated_since`) are there and need
+  `conversations.read` and `action_items.read`, which would widen the
+  consent. Action items map naturally to 2nd Brain questions or the Work
+  board; left until asked.
+- **The client document must be live** at caprock.dev before *Connect Omi*
+  works; until then *Paste a key instead* does.
+- **Signing out at Omi:** no revocation endpoint is listed; if Omi adds
+  RFC 7009, Disconnect should call it.
