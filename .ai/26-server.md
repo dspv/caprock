@@ -179,6 +179,12 @@ what it left open:
   `user@<uid>.service` itself after lingering (and prints its status and
   journal when that fails), and it installs `procps`, whose `sysctl` `ufw
   enable` runs and a minimal Debian lacks.
+  On 2026-12-16 two `ubuntu:24.04` runs (#1442) failed on Ubuntu's mirrors
+  mid-sync: a `404 Not Found` on a `python3.12` `.deb` a security update had
+  just replaced, and a `Packages.gz` of the wrong size ("Mirror sync in
+  progress?"). A user's server meets the same, so the script's `apt_get` tries
+  each step three times, reading the package lists again before each retry,
+  and the test's own container setup (`aptRetry`) does the same.
 
 ### I already have a server
 

@@ -132,8 +132,12 @@ func TestTheSetupScriptOnALinuxServer(t *testing.T) {
 	// container image has neither, so they are installed here, not by the script
 	// (systemd-pam is the Red Hat family's pam_systemd). The almalinux:9 image
 	// also masks systemd-logind, which no server install does: unmasked here.
-	boot := "if command -v apt-get >/dev/null; then " +
-		"apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd socat ca-certificates; " +
+	// Ubuntu's mirrors are caught mid-sync now and then ("File has unexpected
+	// size … Mirror sync in progress?", a 404 on a .deb a security update just
+	// replaced): apt is tried three times, reading the lists again each time, as
+	// the setup script itself does.
+	boot := "if command -v apt-get >/dev/null; then " + aptRetry(
+		"apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd socat ca-certificates") + "; " +
 		"else dnf -y install systemd systemd-pam dbus socat procps-ng && systemctl --root=/ unmask systemd-logind.service; fi && exec /sbin/init"
 	runArgs := []string{"run", "-d", "--name", name, "--privileged", "--cgroupns=host",
 		"-v", "/sys/fs/cgroup:/sys/fs/cgroup:rw", "--tmpfs", "/run", "--tmpfs", "/run/lock",
@@ -170,7 +174,7 @@ func TestTheSetupScriptOnALinuxServer(t *testing.T) {
 		// a password, password login allowed by a drop-in named as
 		// cloud-init names its own.
 		const password = "Tr0ub4dor-servertest"
-		sshd := "if command -v apt-get >/dev/null; then apt-get install -y --no-install-recommends openssh-server; " +
+		sshd := "if command -v apt-get >/dev/null; then " + aptRetry("apt-get install -y --no-install-recommends openssh-server || { apt-get update; false; }") + "; " +
 			"else dnf -y install openssh-server shadow-utils; fi && mkdir -p /etc/ssh/sshd_config.d && " +
 			"printf 'PermitRootLogin yes\\nPasswordAuthentication yes\\n' >/etc/ssh/sshd_config.d/50-cloud-init.conf && " +
 			"echo 'root:" + password + "' | chpasswd && " +
@@ -425,4 +429,10 @@ func writeArchive(t *testing.T, path, dir string, names ...string) string {
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// aptRetry wraps a shell command in three tries, 15 and 30 seconds apart, so
+// a mirror caught mid-sync does not fail the run; the third failure exits 1.
+func aptRetry(cmd string) string {
+	return `n=0; until { ` + cmd + `; }; do n=$((n+1)); [ "$n" -lt 3 ] || exit 1; sleep $((n*15)); done`
 }

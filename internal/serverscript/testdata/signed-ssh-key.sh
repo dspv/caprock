@@ -108,8 +108,21 @@ echo "$os_id ${os_ver:-rolling} ($family family), $arch"
 
 step 'install packages from the distribution'
 export DEBIAN_FRONTEND=noninteractive
+# A mirror can list a package it no longer holds for a while (a security
+# update replaced it: "404 Not Found" on the .deb), or drop a connection:
+# try three times, reading the package lists again before each retry of an
+# install, so a moment on the distribution's side does not end the setup.
 apt_get() {
-	apt-get -o DPkg::Lock::Timeout=600 -y "$@"
+	apt_try=1
+	until apt-get -o DPkg::Lock::Timeout=600 -y "$@"; do
+		[ "$apt_try" -lt 3 ] || return 1
+		echo "apt-get $1 failed (try $apt_try of 3): reading the package lists again and retrying"
+		sleep $((apt_try * 10))
+		if [ "$1" != update ]; then
+			apt-get -o DPkg::Lock::Timeout=600 -y update || true
+		fi
+		apt_try=$((apt_try + 1))
+	done
 }
 if [ "$family" = redhat ]; then
 	# util-linux: runuser (a minimal Fedora has util-linux-core without it).
