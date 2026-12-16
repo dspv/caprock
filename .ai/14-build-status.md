@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-16 — 0.237.0: one Connect a computer; a calmer menu; no phantom sessions
+
+Setting up a second Mac, the owner found Computers confusing, the dashboard menu too big, and Recently closed full of empty "new session" rows. Connecting is now one screen either side can type into, Servers sit apart, the menu is one row, and Caprock no longer records its own claude mcp list probes as sessions.
+
 ### 2026-12-16 — 0.236.0: a calmer first launch; Omi kept apart
 
 The owner, setting up a new Mac, found the first launch asked too much and the phone banner kept returning; first launch is now one Welcome screen and the banner ends once a phone is paired. After connecting his Omi he asked for its noise to be filtered and kept apart from coding work.
