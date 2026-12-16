@@ -7,9 +7,12 @@
  * at the top, then the sessions to continue and what was saved. There is no
  * chat field here (owner, 2026-12-10): **New chat** beside the Chats fold
  * opens the new chat's own screen (screens/NewChat), where the model is
- * picked and Save to Inbox is under +; **New session** opens Start in a
- * project, as the home-screen shortcut does. Save opens from a shortcut and
- * from another app's share.
+ * picked and Save to Inbox is under +. **New agent**, one full-width button
+ * above Chats (owner, 2026-12-16, translated: "On my phone I can't start an
+ * agent session, only a chat — that's very, very bad"), opens the New agent
+ * sheet: computer, project, agent, first message, Start — a real Claude Code
+ * or Codex session on the computer, opened on the phone at once. Save opens
+ * from a shortcut and from another app's share.
  *
  * Light on purpose: the sessions list, the projects, the Inbox, the release
  * plan and the plan windows — no charts. Continue, Releases and Saved fold to
@@ -49,7 +52,7 @@ import { needsYou, reasonsSentence } from '@/lib/needs'
 import { STALLED_TIP, stalledAge, stalledWord } from '@/lib/stalled'
 import { backgroundShort, backgroundWait, phoneHealth } from '@/lib/cockpit'
 import { agentLabel, isCustomAgent, startable, useAgentCatalog, type SpawnAgent } from './AgentPicker'
-import { CaprockMark, ChatIcon, ChatPlusIcon, ChevronIcon, CloseIcon, FolderIcon, InboxIcon, PaperclipIcon } from './AppIcons'
+import { CaprockMark, ChatIcon, ChatPlusIcon, ChevronIcon, CloseIcon, FolderIcon, InboxIcon, PaperclipIcon, SearchIcon, TerminalIcon } from './AppIcons'
 import { FileKindIcon } from './FileChip'
 import { fileKind } from '@/lib/filepaths'
 import { PermissionPrompt } from './PermissionPrompt'
@@ -60,6 +63,9 @@ import { PhoneReleases } from './PhoneReleases'
 import { AddSubscriptionHint, subscriptionsFor, useSubscriptionList } from './SubscriptionPicker'
 import { chosenId, hasSubscriptions, leftText } from '@/lib/subscriptions'
 import { SUBAGENT_MODELS, rememberSubagentModel, rememberedSubagentModel, type SubagentModel } from '@/lib/subagentModel'
+import { agentChoices, computerChoices, defaultAgent, newAgentAccess, REOPEN_NEW_AGENT, searchProjects, startLabel, VIEW_ONLY_WHY } from '@/lib/phoneAgent'
+import { machineSwitch } from '@/lib/machineswitch'
+import { modeWords, useSpawnModePreference } from '@/lib/permissionMode'
 
 /** The last project, agent and sign-in a chat was started on from here. */
 const CHOICE_KEY = 'caprock.phone.choice'
@@ -141,8 +147,10 @@ export async function pastedPaths(photos: readonly Picked[]): Promise<string[]> 
  */
 interface Place { cwd: string; create?: boolean; project?: boolean }
 
-/** Starts a session in a place and opens its chat; the error, if any, for the caller to show. */
-async function startChat(place: Place, agent: SpawnAgent, subscription: string, text: string, photos: readonly Picked[], model = ''): Promise<void> {
+/** Starts an agent session in a place and opens it on the phone; the error, if any, for the caller to show.
+ *  No mode, model or worktree is named: the computer's own defaults apply (the daemon
+ *  starts a session that names no mode in Settings → New sessions → Start in). */
+async function startAgent(place: Place, agent: SpawnAgent, subscription: string, text: string, photos: readonly Picked[], model = ''): Promise<void> {
   const paths = await pastedPaths(photos)
   const req: SpawnRequest = { cwd: place.cwd }
   if (place.create) req.create = true
@@ -181,7 +189,7 @@ export function newFolderProblem(name: string): string {
   return ''
 }
 
-/** The picks a session starts on in Start in a project. */
+/** The picks a session starts on in New agent. */
 function useChatPicks(projects: readonly Project[]) {
   const { agents, entries, loaded } = useAgents()
   const subs = useSubscriptionList()
@@ -190,7 +198,8 @@ function useChatPicks(projects: readonly Project[]) {
   const [agent, setAgent] = useState<SpawnAgent>((remembered.agent as SpawnAgent) ?? 'claude')
   const [sub, setSub] = useState(remembered.subscription ?? '')
   const project = projects.find((p) => p.root === root) ?? projects[0]
-  const agentNow: SpawnAgent = agents.includes(agent) ? agent : agents[0] ?? 'claude'
+  // The last agent started from here while it is installed, else Claude Code, else Codex (lib/phoneAgent).
+  const agentNow = (defaultAgent(agent, agents) || 'claude') as SpawnAgent
   const subsNow = subscriptionsFor(subs.all, agentNow)
   const subNow = subsNow.length ? chosenId(subsNow, sub) : ''
   return {
@@ -253,11 +262,11 @@ export function PhoneHome() {
 
   // A home-screen shortcut (#/?open=…) or another app's share (/?share=1…)
   // opens its sheet once, and the address is put back so a reload does not.
-  const [sheet, setSheet] = useState<null | { kind: 'chat' } | { kind: 'save'; text: string; photos: Picked[] }>(() => {
+  const [sheet, setSheet] = useState<null | { kind: 'agent' } | { kind: 'save'; text: string; photos: Picked[] }>(() => {
     const shared = sharedFromSearch(window.location.search)
     if (shared) return { kind: 'save', text: shared.text, photos: [] }
     const open = openFromHash(window.location.hash)
-    if (open === 'chat') return { kind: 'chat' }
+    if (open === 'agent') return { kind: 'agent' }
     if (open === 'save') return { kind: 'save', text: '', photos: [] }
     return null
   })
@@ -276,7 +285,7 @@ export function PhoneHome() {
     const onHash = () => {
       const open = openFromHash(window.location.hash)
       if (!open) return
-      setSheet(open === 'chat' ? { kind: 'chat' } : { kind: 'save', text: '', photos: [] })
+      setSheet(open === 'agent' ? { kind: 'agent' } : { kind: 'save', text: '', photos: [] })
       clean()
     }
     window.addEventListener('hashchange', onHash)
@@ -293,7 +302,8 @@ export function PhoneHome() {
       )}
       {waiting[0] && <Waiting session={waiting[0]} others={waiting.slice(1)} now={now} />}
       <LimitsLine glance={limitsGlance(limits.data, now)} />
-      <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere} onNewSession={() => setSheet({ kind: 'chat' })} />
+      <NewAgentButton canControl={canControl} onOpen={() => setSheet({ kind: 'agent' })} />
+      <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere} />
       <Continue rows={cont.rows} source={cont.source} now={now} loading={cont.source === 'reading' || (cont.source === 'live' && !sessions.data && !sessions.error)} canControl={canControl} ended={endedHere}
         folded={folds.continue} onToggle={() => toggle('continue')} />
       <PhoneReleases pull={pull} folded={folds.releases} onToggle={() => toggle('releases')} />
@@ -309,7 +319,7 @@ export function PhoneHome() {
         </span>
         <span aria-hidden="true" className="shrink-0 text-fg-faint"><ChevronIcon size={16} /></span>
       </a>
-      {sheet?.kind === 'chat' && <NewChatSheet projects={projects} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'agent' && <NewAgentSheet projects={projects} canControl={canControl} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'save' && (
         <SaveSheet projects={projects} text={sheet.text} photos={sheet.photos} canSave={canControl} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); inbox.refresh() }} />
       )}
@@ -397,6 +407,27 @@ function healthWord(s: SessionSummary): string {
   return h === 'waiting-on-you' ? 'needs you' : h === 'done' ? 'done' : h === 'working' ? 'working' : h === 'looping' ? 'looping' : h === 'error' ? 'error' : 'idle'
 }
 
+/**
+ * New agent: one full-width button above Chats that starts a real agent
+ * session on the computer (owner, 2026-12-16, translated: "On my phone I
+ * can't start an agent session, only a chat"). Always drawn; on a phone that
+ * may only watch it is off, with the one line that says where control is
+ * granted (lib/phoneAgent newAgentAccess).
+ */
+function NewAgentButton({ canControl, onOpen }: { canControl: boolean; onOpen: () => void }) {
+  const access = newAgentAccess(canControl)
+  return (
+    <div>
+      <button type="button" onClick={onOpen} disabled={!access.enabled} data-new-agent
+        aria-describedby={access.why ? 'phone-new-agent-why' : undefined}
+        className="flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-3 text-[16px] font-semibold text-bg shadow-[0_6px_16px_-8px_var(--color-accent)] disabled:opacity-50 disabled:shadow-none">
+        <TerminalIcon size={18} className="shrink-0" /> <span className="truncate">New agent</span>
+      </button>
+      {access.why && <p id="phone-new-agent-why" data-new-agent-why className="mt-1.5 px-1 text-[13px] leading-[1.4] text-fg-muted">{access.why}</p>}
+    </div>
+  )
+}
+
 /** Chats on the home: the newest few that are still running. */
 const CHATS_SHOWN = 3
 /** Chats read for the home, so a few ended ones at the top do not hide the running ones below. */
@@ -405,13 +436,13 @@ const CHATS_READ = 12
 /**
  * Chats apart from the work, folded by default (owner, 2026-10-19: "chats
  * separately — a tab or a collapsible list", translated). Beside the fold,
- * New chat opens the new chat's screen (#/chats/new) and New session the
- * project sheet. Unfolded: the running chats only, newest first, and an
- * Earlier row to the full list, where the ended ones are (owner,
- * 2026-12-10, translated: "from the home screen I want to see only the
- * active chats; the ended ones open by some tap").
+ * New chat opens the new chat's screen (#/chats/new); an agent session
+ * starts from New agent above. Unfolded: the running chats only, newest
+ * first, and an Earlier row to the full list, where the ended ones are
+ * (owner, 2026-12-10, translated: "from the home screen I want to see only
+ * the active chats; the ended ones open by some tap").
  */
-function ChatsSection({ list, now, canControl, ended, onNewSession }: { list?: ChatList; now: number; canControl: boolean; ended: EndedHere; onNewSession: () => void }) {
+function ChatsSection({ list, now, canControl, ended }: { list?: ChatList; now: number; canControl: boolean; ended: EndedHere }) {
   const [open, setOpen] = useState(false)
   return (
     <section aria-label="Chats">
@@ -427,12 +458,6 @@ function ChatsSection({ list, now, canControl, ended, onNewSession }: { list?: C
           className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent pl-3 pr-4 text-[15px] font-semibold text-bg no-underline shadow-[0_6px_16px_-8px_var(--color-accent)]">
           <ChatPlusIcon size={18} /> New chat
         </a>
-        {/* "Session" on the button, "New session" to a screen reader: with
-          * the whole name, Chats · n was cut to "Ch…" at 390px. */}
-        <button type="button" onClick={onNewSession} data-new-session aria-label="New session"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-border-strong bg-panel pl-2.5 pr-3 text-[14px] font-medium text-fg">
-          <FolderIcon size={15} /> Session
-        </button>
       </div>
       {open && (
         <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -700,7 +725,7 @@ function Chip({ on, onClick, children }: { on?: boolean; onClick: () => void; ch
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[15px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}
+      className={`inline-flex min-h-10 max-w-full shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[15px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}
     >
       {children}
     </button>
@@ -775,13 +800,50 @@ function FolderBrowser({ start, onUse }: { start: string; onUse: (dir: string) =
 
 type Where = 'project' | 'new' | 'other'
 
-export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClose: () => void }) {
+/** An agent's name on the sheet's buttons: *Claude Code*, *Codex*. */
+function agentShort(a: string, entries: Parameters<typeof agentLabel>[1]): string {
+  return agentLabel(a as SpawnAgent, entries).replace(/ CLI$/, '')
+}
+
+/** One agent as a big two-line button: its mark and its name. */
+function AgentButton({ a, on, entries, onPick }: { a: string; on: boolean; entries: Parameters<typeof agentLabel>[1]; onPick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onPick}
+      className={`flex min-h-[52px] min-w-0 items-center justify-center gap-2 rounded-[10px] border px-2 text-[15px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}>
+      <span aria-hidden="true" className="inline-flex shrink-0"><AgentGlyph agent={a} size={18} /></span>
+      <span className="min-w-0 truncate">{agentShort(a, entries)}</span>
+    </button>
+  )
+}
+
+/**
+ * New agent (owner, 2026-12-16, translated: "Let the choices there be fewer
+ * and simpler, but this must be done"): a real agent session on the
+ * computer, the same one the desktop's New agent starts, opened on the
+ * phone as soon as it starts. Four things asked — Computer (only with two or
+ * more paired), Project (recent first, searchable), Agent (Claude Code or
+ * Codex, installed ones only, the last one used), an optional first
+ * message — and everything else is the computer's own default. *More* holds
+ * a new or any other folder, the other installed agents, the sign-in and
+ * where subagents run. Spec: .ai/04-ui.md § The phone home, *New agent*.
+ */
+export function NewAgentSheet({ projects, canControl, onClose }: { projects: Project[]; canControl: boolean; onClose: () => void }) {
   const picks = useChatPicks(projects)
   const [text, setText] = useState('')
+  const [query, setQuery] = useState('')
+  const [allShown, setAllShown] = useState(false)
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const list = more ? projects : projects.slice(0, SHEET_PROJECTS)
+  const found = searchProjects(projects, query)
+  const list = query.trim() || allShown ? found : found.slice(0, SHEET_PROJECTS)
+  // The computers this phone is paired with, when it has two or more: a
+  // pick switches the phone to that computer and reopens this sheet there.
+  const sw = machineSwitch()
+  const computers = computerChoices(sw?.list())
+  const agents = agentChoices(picks.agents)
+  // Mode, model and the rest: the computer's (Settings → New sessions).
+  const modePref = useSpawnModePreference()
   // A listed project, a new folder, or any folder under home (owner,
   // 2026-12-11: start on the computer from the phone wherever the work is).
   const [where, setWhere] = useState<Where>('project')
@@ -802,114 +864,91 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
       : where === 'new' ? (newParent && folderName.trim() && !problem ? { cwd: childPath(newParent, folderName.trim()), create: true } : null)
         : chosen ? { cwd: chosen } : null
   const placeName = !place ? '' : where === 'project' ? picks.project?.name ?? '' : baseName(place.cwd)
-  // Per folder, kept for the next start (startChat reads it back).
+  // Per folder, kept for the next start (startAgent reads it back).
   const [subPicked, setSubPicked] = useState<Record<string, SubagentModel>>({})
   const placeRoot = place?.cwd ?? ''
   const subagents = subPicked[placeRoot] ?? rememberedSubagentModel(placeRoot)
   const pickSubagents = (v: SubagentModel) => { rememberSubagentModel(placeRoot, v); setSubPicked((p) => ({ ...p, [placeRoot]: v })) }
   const pick = (w: Where) => { setWhere(w); setError(''); if (w === 'other' && !chosen) setBrowsing(true) }
   const start = async () => {
-    if (!place) return
+    if (!place || !canControl) return
     setBusy(true)
     setError('')
     try {
-      await startChat(place, picks.agent, picks.sub, text, [])
+      await startAgent(place, picks.agent, picks.sub, text, [])
       onClose()
     } catch (e) {
       setError(errText(e))
       setBusy(false)
     }
   }
+  const agentName = picks.agents.length ? agentShort(picks.agent, picks.entries) : ''
+  const defaults = modePref === undefined ? '' : `Starts with your computer's defaults: ${modePref ? modeWords(modePref) : "the agent's own permission mode"}, its default model, in the folder itself.`
   return (
     <BottomSheet
-      title="Start in a project"
+      title="New agent"
       onClose={onClose}
       footer={
         <>
-          {error && <p role="alert" className="mb-2 text-[13px] text-danger">{error}</p>}
-          <button type="button" disabled={busy || !place || picks.agents.length === 0} onClick={() => void start()} className="inline-flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-3 text-[16px] font-semibold text-bg disabled:opacity-60">
-            <ChatIcon size={18} className="shrink-0" /> <span className="min-w-0 truncate">{busy ? 'Starting…' : `Start chat${placeName ? ` in ${placeName}` : ''}`}</span>
+          {error && <p role="alert" className="mb-2 text-[13px] text-danger [overflow-wrap:anywhere]">{error}</p>}
+          <button type="button" data-start-agent disabled={busy || !place || picks.agents.length === 0 || !canControl} onClick={() => void start()} className="inline-flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-3 text-[16px] font-semibold text-bg disabled:opacity-60">
+            <TerminalIcon size={18} className="shrink-0" /> <span className="min-w-0 truncate">{busy ? 'Starting…' : startLabel(agentName, placeName)}</span>
           </button>
         </>
       }
     >
+      {!canControl && <p data-new-agent-why className="mb-2 mt-1 text-[14px] leading-[1.4] text-warn">{VIEW_ONLY_WHY}</p>}
+      {computers.length > 0 && sw && (
+        <>
+          <FieldLabel>Computer</FieldLabel>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Computer">
+            {computers.map((m) => (
+              <Chip key={m.id} on={m.current} onClick={() => { if (!m.current) sw.select(m.id, REOPEN_NEW_AGENT) }}>
+                <span className="min-w-0 truncate">{m.name}</span>
+              </Chip>
+            ))}
+          </div>
+        </>
+      )}
       <FieldLabel>Project</FieldLabel>
       {projects.length === 0 ? (
-        <p className="mb-2 text-[14px] text-fg-muted">No projects yet. <a href="#/start" className="text-accent">Add one</a> — a folder, a clone or a new repository.</p>
+        <p className="mb-2 text-[14px] text-fg-muted">No projects yet. <a href="#/start" className="text-accent">Add one</a> — a folder, a clone or a new repository — or pick a folder under More.</p>
       ) : (
-        <ul className="mb-2 overflow-hidden rounded-[12px] border border-border bg-bg">
-          {list.map((p) => (
-            <PlaceRow key={p.id} on={where === 'project' && p.root === picks.project?.root} onClick={() => { picks.setRoot(p.root); pick('project') }} name={p.name} sub={p.root} />
-          ))}
-          {!more && projects.length > SHEET_PROJECTS && (
-            <li><button type="button" onClick={() => setMore(true)} className="min-h-11 w-full text-[14px] text-accent">All {projects.length} projects</button></li>
+        <>
+          {projects.length > SHEET_PROJECTS && (
+            <label className="mb-2 flex min-h-12 items-center gap-2 rounded-[12px] border border-border-strong bg-bg px-3.5 text-fg-faint focus-within:border-accent">
+              <SearchIcon size={16} className="shrink-0" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search projects"
+                placeholder="Search projects"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-fg-faint"
+              />
+            </label>
           )}
-        </ul>
+          <ul className="mb-2 overflow-hidden rounded-[12px] border border-border bg-bg">
+            {list.map((p) => (
+              <PlaceRow key={p.id} on={where === 'project' && p.root === picks.project?.root} onClick={() => { picks.setRoot(p.root); pick('project') }} name={p.name} sub={p.root} />
+            ))}
+            {list.length === 0 && <li className="px-3 py-3 text-[14px] text-fg-muted">No project matches “{query.trim()}”.</li>}
+            {!query.trim() && !allShown && projects.length > SHEET_PROJECTS && (
+              <li><button type="button" onClick={() => setAllShown(true)} className="min-h-11 w-full text-[14px] text-accent">All {projects.length} projects</button></li>
+            )}
+          </ul>
+        </>
       )}
-      <ul className="overflow-hidden rounded-[12px] border border-border bg-bg">
-        <PlaceRow on={where === 'new'} onClick={() => pick('new')} name="New folder…" sub={newParent ? `In ${newParent}` : 'Made when the session starts'} />
-        <PlaceRow on={where === 'other'} onClick={() => pick('other')} name="Other folder…" sub={chosen || 'Any folder on the computer'} />
-      </ul>
-      {where === 'new' && (
-        <div className="mt-2">
-          <input
-            value={folderName}
-            onChange={(e) => setFolderName(e.target.value)}
-            aria-label="New folder name"
-            placeholder="Folder name"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-3.5 text-[16px] text-fg outline-none placeholder:text-fg-faint focus:border-accent"
-          />
-          {problem && <p className="mt-1.5 text-[13px] text-danger">{problem}</p>}
-        </div>
-      )}
-      {where === 'other' && (browsing ? (
-        <FolderBrowser start={chosen} onUse={(d) => { setChosen(d); setBrowsing(false) }} />
-      ) : chosen && (
-        <button type="button" onClick={() => setBrowsing(true)} className="mt-2 min-h-11 w-full rounded-[10px] border border-border-strong text-[15px] text-fg">Choose another folder</button>
-      ))}
       <FieldLabel>Agent</FieldLabel>
       {picks.agents.length === 0 ? (
-        <p className="text-[14px] text-fg-muted">{picks.loaded ? 'No coding agent is installed on your Mac.' : 'Reading the agents…'}</p>
+        <p className="text-[14px] text-fg-muted">{picks.loaded ? 'No coding agent is installed on this computer.' : 'Reading the agents…'}</p>
       ) : (
-        <div className="grid grid-cols-4 gap-1.5">
-          {picks.agents.map((a) => {
-            const on = a === picks.agent
-            return (
-              <button key={a} type="button" aria-pressed={on} onClick={() => picks.setAgent(a)} className={`flex min-h-[58px] min-w-0 flex-col items-center justify-center gap-1 rounded-[10px] border px-1 text-[13px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}>
-                <AgentGlyph agent={a} size={16} />
-                <span className="max-w-full truncate">{agentLabel(a, picks.entries).replace(/ (Code|CLI)$/, '')}</span>
-              </button>
-            )
-          })}
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Agent">
+          {agents.main.map((a) => <AgentButton key={a} a={a} on={a === picks.agent} entries={picks.entries} onPick={() => picks.setAgent(a as SpawnAgent)} />)}
         </div>
-      )}
-      {picks.subs.length > 1 && (
-        <>
-          <FieldLabel>Runs on</FieldLabel>
-          <div className="flex flex-wrap gap-2">
-            {picks.subs.map((s) => <Chip key={s.id} on={s.id === picks.sub} onClick={() => picks.setSub(s.id)}>{subText(s)}</Chip>)}
-          </div>
-          {picks.sub === 'deepseek' && (
-            <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This chat runs on DeepSeek: its prompts, files and tool output go to api.deepseek.com on your DeepSeek key.</p>
-          )}
-          {picks.sub === 'openrouter' && (
-            <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This chat runs on OpenRouter: its prompts, files and tool output go to openrouter.ai on your OpenRouter key.</p>
-          )}
-        </>
-      )}
-      {/* Where New agent offers Add subscription: under Runs on, or under
-        * Agent with one sign-in or none read. A line, not a button. */}
-      {picks.agents.length > 0 && hasSubscriptions(picks.agent) && <AddSubscriptionHint className="mt-2" />}
-      {picks.agent === 'claude' && place && (
-        <>
-          <FieldLabel>Subagents run on</FieldLabel>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Subagents run on">
-            {SUBAGENT_MODELS.map((m) => <Chip key={m.value} on={m.value === subagents} onClick={() => pickSubagents(m.value)}>{m.label}</Chip>)}
-          </div>
-        </>
       )}
       <FieldLabel>First message · optional</FieldLabel>
       <textarea
@@ -920,6 +959,78 @@ export function NewChatSheet({ projects, onClose }: { projects: Project[]; onClo
         aria-label="First message"
         className="w-full resize-none rounded-[12px] border border-border-strong bg-bg px-3.5 py-3 text-[16px] leading-[1.4] text-fg outline-none placeholder:text-fg-faint focus:border-accent"
       />
+      <button type="button" aria-expanded={more || where !== 'project'} onClick={() => setMore(!(more || where !== 'project'))} data-new-agent-more
+        className="mt-3 flex min-h-11 w-full items-center gap-2 rounded-[10px] px-1 text-left text-[15px] text-fg-muted">
+        <span className="min-w-0 flex-1 truncate">More: another folder, sign-in, subagents</span>
+        <span aria-hidden="true" className={`shrink-0 transition-transform ${more || where !== 'project' ? 'rotate-90' : ''}`}><ChevronIcon size={14} /></span>
+      </button>
+      {(more || where !== 'project') && (
+        <div data-new-agent-more-body>
+          <FieldLabel>Folder</FieldLabel>
+          <ul className="overflow-hidden rounded-[12px] border border-border bg-bg">
+            <PlaceRow on={where === 'new'} onClick={() => pick('new')} name="New folder…" sub={newParent ? `In ${newParent}` : 'Made when the session starts'} />
+            <PlaceRow on={where === 'other'} onClick={() => pick('other')} name="Other folder…" sub={chosen || 'Any folder on the computer'} />
+          </ul>
+          {where === 'new' && (
+            <div className="mt-2">
+              <input
+                value={folderName}
+                onChange={(e) => setFolderName(e.target.value)}
+                aria-label="New folder name"
+                placeholder="Folder name"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="min-h-12 w-full rounded-[12px] border border-border-strong bg-bg px-3.5 text-[16px] text-fg outline-none placeholder:text-fg-faint focus:border-accent"
+              />
+              {problem && <p className="mt-1.5 text-[13px] text-danger">{problem}</p>}
+            </div>
+          )}
+          {where === 'other' && (browsing ? (
+            <FolderBrowser start={chosen} onUse={(d) => { setChosen(d); setBrowsing(false) }} />
+          ) : chosen && (
+            <button type="button" onClick={() => setBrowsing(true)} className="mt-2 min-h-11 w-full rounded-[10px] border border-border-strong text-[15px] text-fg">Choose another folder</button>
+          ))}
+          {agents.more.length > 0 && (
+            <>
+              <FieldLabel>Other agents</FieldLabel>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Other agents">
+                {agents.more.map((a) => (
+                  <Chip key={a} on={a === picks.agent} onClick={() => picks.setAgent(a as SpawnAgent)}>
+                    <span aria-hidden="true" className="inline-flex shrink-0"><AgentGlyph agent={a} size={14} /></span> <span className="min-w-0 truncate">{agentShort(a, picks.entries)}</span>
+                  </Chip>
+                ))}
+              </div>
+            </>
+          )}
+          {picks.subs.length > 1 && (
+            <>
+              <FieldLabel>Runs on</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {picks.subs.map((s) => <Chip key={s.id} on={s.id === picks.sub} onClick={() => picks.setSub(s.id)}><span className="min-w-0 truncate">{subText(s)}</span></Chip>)}
+              </div>
+              {picks.sub === 'deepseek' && (
+                <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This session runs on DeepSeek: its prompts, files and tool output go to api.deepseek.com on your DeepSeek key.</p>
+              )}
+              {picks.sub === 'openrouter' && (
+                <p className="mt-2 text-[13px] leading-[1.4] text-fg-muted">This session runs on OpenRouter: its prompts, files and tool output go to openrouter.ai on your OpenRouter key.</p>
+              )}
+            </>
+          )}
+          {/* Where New agent offers Add subscription: under Runs on, or here
+            * with one sign-in or none read. A line, not a button. */}
+          {picks.agents.length > 0 && hasSubscriptions(picks.agent) && <AddSubscriptionHint className="mt-2" />}
+          {picks.agent === 'claude' && place && (
+            <>
+              <FieldLabel>Subagents run on</FieldLabel>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Subagents run on">
+                {SUBAGENT_MODELS.map((m) => <Chip key={m.value} on={m.value === subagents} onClick={() => pickSubagents(m.value)}>{m.label}</Chip>)}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {defaults && <p data-new-agent-defaults className="mt-3 text-[13px] leading-[1.4] text-fg-faint">{defaults}</p>}
     </BottomSheet>
   )
 }

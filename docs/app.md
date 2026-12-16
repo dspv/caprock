@@ -328,7 +328,7 @@ others. Installing it: [install-app.md](install-app.md).
   subagents use: *Same as the session* (the default), *Haiku*, *Sonnet* or
   *Opus*. A pick starts the session with `CLAUDE_CODE_SUBAGENT_MODEL` set, which
   is what Claude Code reads for it. The last choice is kept for each project,
-  the phone's *Start in a project* sheet has the same row, and the session's
+  the phone's *New agent* sheet has the same row under *More*, and the session's
   header shows *subagents: Haiku* when one was chosen. On the Week screen, when
   your subagents ran on a pricier model than Haiku and the difference is a
   dollar or more, a note puts their cost beside the same tokens on Haiku, as an
@@ -1917,13 +1917,22 @@ What the phone opens to:
   the bottom, as in a messenger. Your first message starts the chat. **+**
   beside the field attaches photos or files, and **Save to Inbox** there
   keeps what you typed and attached instead.
-- **Session** (with a folder icon), beside it, opens *Start in a project*, where you pick
-  the project, the agent and what it runs on — a second subscription, or
-  DeepSeek on your own key — and an optional first message. Below the
-  projects, **New folder…** takes a name and makes that folder on your
-  computer when the session starts, and **Other folder…** lets you walk
-  your computer's folders and press **Use this folder** to start in any of
-  them.
+- **New agent**, the wide button above Chats, starts a real agent
+  session — Claude Code or Codex working in a project on your computer, the
+  same as *New agent* on the computer — and opens it on the phone, where you
+  watch it, type to it, or switch to its Terminal. Pick the project (type
+  to search when you have more than six), the agent (only the ones
+  installed; it remembers the last one), and an optional first message,
+  then press **Start**. With more than one computer paired, **Computer**
+  at the top switches to the one you tap and reopens the sheet there.
+  Everything else uses your computer's own defaults: the permission mode
+  from Settings → *New sessions* → *Start in*, the agent's default model,
+  no worktree. **More** holds the rest: **New folder…** (a name; the folder
+  is made on your computer when the session starts), **Other folder…**
+  (walk your computer's folders and press **Use this folder**), other
+  installed agents, a second subscription or DeepSeek on your own key, and
+  which model subagents run on. A phone you let only watch shows New agent
+  greyed out, with a line saying where to allow control.
 - **Saved**: what you saved, newest first. It shows in *Quick chat with…*
   on the computer under *Saved*, where **Start a chat** turns it into a
   first message, its photos included, and **Delete** removes it.
@@ -1931,7 +1940,7 @@ What the phone opens to:
   everything else: a new session, all projects and sessions, Settings,
   and Feedback.
 
-On Android, holding the icon also offers **New chat** and **Save**, and
+On Android, holding the icon also offers **New agent**, **New chat** and **Save**, and
 **Share** from another app can send text or a link to Caprock's Save. Both
 need Caprock to be served over `https`, and today it is served over
 `http://` on your network, so for now neither does anything: Android Chrome

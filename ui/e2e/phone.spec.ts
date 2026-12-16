@@ -174,7 +174,7 @@ test('the phone home folds and its Limits line fit at 360, 390 and 412 px', asyn
         await expect(page.locator('[data-phone-limits]')).toContainText('5h 96%', { timeout: 15_000 })
         await expect(page.locator('[data-phone-limits]')).toContainText('week 83%')
         await expect(page.getByRole('link', { name: 'New chat', exact: true })).toBeVisible()
-        await expect(page.getByRole('button', { name: 'New session' })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'New agent', exact: true })).toBeVisible()
         await expect(page.getByRole('button', { name: /^Saved/ })).toHaveAttribute('aria-expanded', folds ? 'true' : 'false')
         await page.waitForTimeout(500)
         const m = await measure(page, width)
@@ -271,6 +271,8 @@ async function neverSideways(app: App, browser: Browser, stand: StandState): Pro
       { name: 'home, no hint', hash: '#/' },
       { name: 'home, chats open', hash: '#/', ready: async (p) => { await p.getByRole('button', { name: /^Chats/ }).click() } },
       { name: 'home, more menu', hash: '#/', ready: tap('More') },
+      { name: 'home, new agent', hash: '#/', ready: tap('New agent') },
+      { name: 'home, new agent, more', hash: '#/', ready: async (p) => { await tap('New agent')(p); await tap(/^More: another folder/)(p) } },
       { name: 'home, row menu', hash: '#/', ready: async (p) => {
         const cont = p.locator('section[aria-label="Continue"][data-continue-source="tabs"]')
         await expect(cont.locator(`[data-continue-row="${s.id}"]`)).toBeVisible()

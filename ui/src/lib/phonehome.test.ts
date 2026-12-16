@@ -103,7 +103,9 @@ describe('sharedFromSearch', () => {
 
 describe('openFromHash', () => {
   it('reads the home-screen shortcuts', () => {
-    expect(openFromHash('#/?open=chat')).toBe('chat')
+    expect(openFromHash('#/?open=agent')).toBe('agent')
+    // The older shortcut has always opened the same start sheet.
+    expect(openFromHash('#/?open=chat')).toBe('agent')
     expect(openFromHash('#/?open=save')).toBe('save')
     expect(openFromHash('#/?open=rm')).toBeNull()
     expect(openFromHash('#/')).toBeNull()

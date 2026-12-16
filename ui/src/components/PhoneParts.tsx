@@ -1,7 +1,7 @@
 /**
  * Pieces the phone home's sections share (.ai/04-ui.md § The phone home):
  * a section's label, a chip that is a native select, and the bottom sheet
- * New chat, Save and Share your week open in.
+ * New agent, Save and Share your week open in.
  */
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'

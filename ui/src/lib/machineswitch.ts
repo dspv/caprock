@@ -18,7 +18,9 @@ export interface MachineChoice {
 
 export interface MachineSwitch {
   list(): MachineChoice[]
-  select(id: string): void
+  /** Switches to that machine and reloads the page at `at` (`#/` when not
+   *  given): New agent's Computer row reopens its own sheet there. */
+  select(id: string, at?: string): void
 }
 
 let current: MachineSwitch | null = null

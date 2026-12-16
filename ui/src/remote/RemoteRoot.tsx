@@ -101,9 +101,9 @@ export default function RemoteRoot() {
         const cur = currentMachine()
         return machines().map((m) => ({ id: m.id, name: m.name, current: m.id === cur?.id, paired: !!m.token }))
       },
-      select: (id) => {
+      select: (id, at = '#/') => {
         selectMachine(id)
-        reloadAt('#/')
+        reloadAt(at)
       },
     })
     return () => provideMachineSwitch(null)

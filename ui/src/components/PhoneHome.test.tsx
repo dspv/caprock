@@ -1,7 +1,7 @@
 /**
  * The phone home: Continue and Saved from the daemon, the running chats with
  * the way to the earlier ones, New chat to its own screen (screens/NewChat),
- * and New session starting one in a project.
+ * and New agent starting an agent session in a project.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,13 +72,13 @@ describe('PhoneHome', () => {
     expect(screen.getByRole('link', { name: 'New chat' }).getAttribute('href')).toBe('#/chats/new')
   })
 
-  it('New session opens Start in a project', async () => {
+  it('New agent opens the New agent sheet', async () => {
     stubs()
     const spawn = vi.spyOn(api, 'spawn')
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    expect(await screen.findByRole('dialog', { name: 'Start in a project' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    expect(await screen.findByRole('dialog', { name: 'New agent' })).toBeTruthy()
     expect(spawn).not.toHaveBeenCalled()
   })
 
@@ -101,16 +101,16 @@ describe('PhoneHome', () => {
     expect(screen.getByText('Full dashboard').closest('a')?.getAttribute('href')).toBe('#/home')
   })
 
-  it('starts a session in the project picked under New session, with the typed words as its first message', async () => {
+  it('starts an agent session in the project picked under New agent, with the typed words as its first message', async () => {
     stubs()
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new1', cwd: '/home/me/beta' })
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    const sheet = await screen.findByRole('dialog', { name: 'New agent' })
     fireEvent.click(await within(sheet).findByRole('button', { name: /beta/ }))
     fireEvent.change(within(sheet).getByLabelText('First message'), { target: { value: 'fix the flaky test' } })
-    fireEvent.click(await within(sheet).findByRole('button', { name: 'Start chat in beta' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Start Claude Code in beta' }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
     expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/beta', prompt: 'fix the flaky test' })
     expect(spawn.mock.calls[0]![0]).not.toHaveProperty('chat')
@@ -126,15 +126,16 @@ describe('PhoneHome', () => {
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new2', cwd: '/home/me/fresh' })
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    const sheet = await screen.findByRole('dialog', { name: 'New agent' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^More/ }))
     fireEvent.click(within(sheet).getByRole('button', { name: /^New folder/ }))
     await within(sheet).findByText('In /home/me')
     const name = within(sheet).getByLabelText('New folder name')
     fireEvent.change(name, { target: { value: 'a/b' } })
     expect(within(sheet).getByText('A folder name, not a path.')).toBeTruthy()
     fireEvent.change(name, { target: { value: 'fresh' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Start chat in fresh' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Start Claude Code in fresh' }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
     expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/fresh', create: true })
     // The spawn makes the folder: a paired phone may not call mkdir itself.
@@ -154,10 +155,11 @@ describe('PhoneHome', () => {
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'new3', cwd: '/home/me/dev/scratch' })
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+    const sheet = await screen.findByRole('dialog', { name: 'New agent' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^More/ }))
     fireEvent.click(within(sheet).getByRole('button', { name: /^Other folder/ }))
-    expect(within(sheet).getByRole('button', { name: /^Start chat/ }).hasAttribute('disabled')).toBe(true)
+    expect(within(sheet).getByRole('button', { name: /^Start Claude Code/ }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(await within(sheet).findByRole('button', { name: 'dev' }))
     fireEvent.click(await within(sheet).findByRole('button', { name: 'scratch' }))
     await within(sheet).findByText('No folders in here.')
@@ -166,7 +168,7 @@ describe('PhoneHome', () => {
     await within(sheet).findByText('No folders in here.')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Use this folder' }))
     expect(within(sheet).queryByRole('button', { name: 'Use this folder' })).toBeNull()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Start chat in scratch' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Start Claude Code in scratch' }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
     expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/home/me/dev/scratch' })
     expect(spawn.mock.calls[0]![0]).not.toHaveProperty('create')
@@ -176,15 +178,16 @@ describe('PhoneHome', () => {
 
   // Owner, 2026-11-18: where New agent offers Add subscription, the phone
   // says where it is done; a line, not a button (a paired device adds none).
-  it('says in Start in a project where a subscription is added, under Runs on or under Agent', async () => {
+  it('says under New agent\'s More where a subscription is added, under Runs on or alone', async () => {
     const sub = (id: string, label: string) => ({ id, agent: 'claude', label, default: id === 'default', dir: '', signed_in: true, login_command: '', windows: [], sessions_7d: 0, cost_7d_usd: 0, running: 0 })
     for (const list of [[], [sub('default', 'Own')], [sub('default', 'Own'), sub('work', 'Work')]]) {
       stubs()
       vi.mocked(api.subscriptions).mockResolvedValue({ agents: [{ agent: 'claude', label: 'Claude Code', installed: true, subscriptions: list }] } as unknown as Awaited<ReturnType<typeof api.subscriptions>>)
       const view = render(<PhoneHome />)
       await screen.findByText('work in alpha')
-      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-      const sheet = await screen.findByRole('dialog', { name: 'Start in a project' })
+      fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+      const sheet = await screen.findByRole('dialog', { name: 'New agent' })
+      fireEvent.click(within(sheet).getByRole('button', { name: /^More/ }))
       const hint = await within(sheet).findByText(ADD_SUBSCRIPTION_HINT)
       expect(hint.tagName).toBe('P')
       if (list.length > 1) {
@@ -337,16 +340,24 @@ describe('PhoneHome folds, limits and rows', () => {
     expect(header('Saved').getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('New chat is the filled pill in the Chats row, New session the outlined one beside it', async () => {
+  // Owner, 2026-12-16 (translated): "On my phone I can't start an agent
+  // session, only a chat". New agent is one full-width button above Chats;
+  // New chat stays the filled pill in the Chats row, alone there.
+  it('New agent is the full-width button above Chats, New chat the filled pill in the Chats row', async () => {
     stubs()
     render(<PhoneHome />)
     await screen.findByText('work in alpha')
+    const agent = screen.getByRole('button', { name: 'New agent' })
+    expect(agent.className).toContain('bg-accent')
+    expect(agent.className).toContain('w-full')
+    expect(agent.hasAttribute('disabled')).toBe(false)
+    const chatsRegion = screen.getByRole('region', { name: 'Chats' })
+    expect(agent.compareDocumentPosition(chatsRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const pill = screen.getByRole('link', { name: 'New chat' })
     expect(pill.className).toContain('bg-accent')
     expect(pill.closest('section')?.getAttribute('aria-label')).toBe('Chats')
-    const session = screen.getByRole('button', { name: 'New session' })
-    expect(session.className).toContain('border-border-strong')
-    expect(pill.nextElementSibling).toBe(session)
+    expect(pill.nextElementSibling).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
   })
 
   it('draws the Limits line: 5-hour with its reset, the week, amber from 80%, red from 95%, a tap to Cost limits', async () => {

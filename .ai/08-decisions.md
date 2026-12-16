@@ -3809,6 +3809,20 @@ beside it opens *Start in a project*; the home's Chats lists only the
 running chats, with *Earlier* to the rest (04-ui.md § The phone home, §
 Chats).
 
+**Amended 2026-12-16 (owner).** Translated: "On my phone I can't start an
+agent session, only a chat — that's very, very bad; I barely use chats.
+Let the choices there be fewer and simpler, but this must be done." The
+small *Session* pill and its *Start in a project* sheet, whose button read
+*Start chat in …*, read as one more way to start a chat. The home now has
+one full-width **New agent** button above Chats; its sheet asks the
+computer (only with two or more paired), the project (searchable), Claude
+Code or Codex and an optional first message, keeps folders, sign-ins and
+subagents under one *More*, starts with the computer's own defaults, and
+opens the new session on the phone. A phone that may only watch sees it
+off with one line saying where control is granted. Same API as before
+(`POST /v1/agents`, a controller's under home, ADR-034); New chat is
+unchanged (04-ui.md § The phone home, *New agent*).
+
 **Not chosen.**
 
 - **A native app now.** Store review and signing for both platforms, for
