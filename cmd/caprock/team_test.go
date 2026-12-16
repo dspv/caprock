@@ -229,6 +229,7 @@ func TestTeamJoinRefusesPlainHTTPToAnotherHost(t *testing.T) {
 
 func TestTeamJoinAnswerNoSendsNothing(t *testing.T) {
 	dir := teamEnv(t)
+	makeDB(t, dir) // read already, so join shows the preview and asks
 	f := &fakeTeams{}
 	srv := f.server(t)
 	root := newRoot()
