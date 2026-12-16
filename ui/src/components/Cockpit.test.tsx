@@ -437,9 +437,16 @@ describe('the agent cockpit', () => {
       const plan = await screen.findByRole('region', { name: 'Plan limits' })
       await waitFor(() => expect(within(plan).getAllByRole('listitem').length).toBeGreaterThan(1))
       expect(plan.querySelector('[data-plan-continue]')).toBeNull()
-      // Only Claude Code subscriptions have a plan: the Codex row has no button.
+      // The Codex row has its own plan button, offering ChatGPT's plans — never
+      // the Claude main plan (it had none before 2026-12-16, the gap fixed).
       expect(plan.querySelector('[data-plan-own] [data-plan-row]')).toHaveAttribute('data-plan-row', 'codex:default')
-      expect(plan.querySelector('[data-plan-button]')).toBeNull()
+      const button = plan.querySelector<HTMLElement>('[data-plan-button]')
+      expect(button).toHaveTextContent('plan?')
+      fireEvent.click(button!)
+      const menu = await screen.findByRole('menu', { name: 'Plan' })
+      expect(within(menu).getByRole('menuitemradio', { name: /ChatGPT Plus/ })).toBeInTheDocument()
+      expect(within(menu).queryByRole('menuitemradio', { name: /Ultra/ })).toBeNull()
+      expect(within(menu).getByRole('menuitemradio', { name: /No plan/ })).toHaveAttribute('aria-checked', 'true')
     })
 
     it('on a paired device, the name without ▾ and no Continue here', async () => {

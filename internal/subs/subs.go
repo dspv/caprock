@@ -400,8 +400,9 @@ type SignIn struct {
 	// in a file that is not the credential itself; "" otherwise.
 	Account string `json:"account,omitempty"`
 	// SuggestedPlan is the plan Claude Code's own .claude.json names for
-	// this sign-in ("Team Premium", "Ultra"), from SuggestPlan; "" when it
-	// names none Caprock knows. A suggestion the user confirms, never a plan
+	// this sign-in ("Team Premium", "Ultra"), from SuggestPlan, or the
+	// ChatGPT plan a Codex auth.json's id token names ("ChatGPT Plus"), from
+	// SuggestCodexPlan; "" when it names none Caprock knows. A suggestion the user confirms, never a plan
 	// set for them.
 	SuggestedPlan string `json:"suggested_plan,omitempty"`
 }
@@ -471,7 +472,8 @@ func Status(p Paths) SignIn {
 		if err != nil {
 			return SignIn{}
 		}
-		return SignIn{SignedIn: true, Account: codexAccount(b)}
+		email, plan := codexAccount(b)
+		return SignIn{SignedIn: true, Account: email, SuggestedPlan: SuggestCodexPlan(plan)}
 	}
 	return SignIn{}
 }
@@ -565,32 +567,62 @@ func planDisplayLabel(s string) string {
 	return s
 }
 
-// codexAccount is the e-mail in auth.json's id token, or "" — an API-key
-// sign-in has none, and a token this cannot read is not an error.
-func codexAccount(b []byte) string {
+// SuggestCodexPlan is the plan name Caprock's picker uses for a Codex
+// sign-in's ChatGPT plan — the `chatgpt_plan_type` claim of its id token,
+// which Codex reads the same way (codex-rs/login token_data.rs) — or "" when
+// it names no plan the picker prices. "team" is the Business plan under its
+// name before the rename. "pro" is not offered: ChatGPT Pro has three tiers
+// at $100, $200 and $500 a month (learn.chatgpt.com/docs/pricing, read
+// 2026-12-16) and the claim does not say which, so its price would be a
+// guess. Free, Go and Edu have no preset. Only ever offered to confirm.
+func SuggestCodexPlan(claim string) string {
+	switch strings.ToLower(strings.TrimSpace(claim)) {
+	case "plus":
+		return "ChatGPT Plus"
+	case "business", "team":
+		return "ChatGPT Business"
+	case "enterprise":
+		return "ChatGPT Enterprise"
+	}
+	return ""
+}
+
+// codexAccount is the e-mail and the ChatGPT plan (`chatgpt_plan_type`, under
+// the `https://api.openai.com/auth` claim) in auth.json's id token, each ""
+// when absent — an API-key sign-in has neither, and a token this cannot read
+// is not an error. Nothing else of the file is kept.
+func codexAccount(b []byte) (email, plan string) {
 	var doc struct {
 		Tokens *struct {
 			IDToken string `json:"id_token"`
 		} `json:"tokens"`
 	}
 	if json.Unmarshal(b, &doc) != nil || doc.Tokens == nil {
-		return ""
+		return "", ""
 	}
 	parts := strings.Split(doc.Tokens.IDToken, ".")
 	if len(parts) < 2 {
-		return ""
+		return "", ""
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var claims struct {
-		Email string `json:"email"`
+		Email string          `json:"email"`
+		Auth  json.RawMessage `json:"https://api.openai.com/auth"`
 	}
 	if json.Unmarshal(raw, &claims) != nil {
-		return ""
+		return "", ""
 	}
-	return claims.Email
+	// A claim of another shape costs the plan only, never the e-mail.
+	var auth struct {
+		Plan string `json:"chatgpt_plan_type"`
+	}
+	if len(claims.Auth) > 0 && json.Unmarshal(claims.Auth, &auth) != nil {
+		auth.Plan = ""
+	}
+	return claims.Email, auth.Plan
 }
 
 // Of names the subscription a transcript belongs to, from its path: a file

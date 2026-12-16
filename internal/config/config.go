@@ -271,6 +271,13 @@ type Config struct {
 	DefaultSubscription map[string]string `json:"default_subscription,omitempty"`
 	// OwnLabels names the user's own sign-in per agent, when renamed.
 	OwnLabels map[string]string `json:"own_labels,omitempty"`
+	// OwnPlans is how the user's own sign-in is paid for, per agent, when it
+	// is not the main plan: only "codex" is kept (OwnPlanFor). The own Claude
+	// Code sign-in's plan is the main one (PlanKind and its two fields); a
+	// Claude plan says nothing about what Codex costs, so the own Codex
+	// sign-in states its own — ChatGPT Plus, Pro, Business, Enterprise or
+	// the API — or has none.
+	OwnPlans map[string]*Plan `json:"own_plans,omitempty"`
 	// Prompts records when each of the dashboard's own offers was last
 	// answered — the GitHub star strip, the Teams nudges, the
 	// share prompt — keyed by prompt id, in Unix ms. Kept here rather than in

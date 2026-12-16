@@ -276,7 +276,7 @@ export function Cockpit({ s, sessionId, hasPermission, summary, changes, ci, rel
     context: <ContextMeter s={s} />,
     limits: limitRows.length > 0 ? (
       <PlanLimitsFold rows={limitRows} subs={subsAll} now={now} colors={subColors} offers={move.offers} onContinue={move.startRow} busy={move.busy} confirmKey={move.asking} confirm={move.confirm}
-        plan={(s.agent ?? 'claude') === 'claude' ? <SessionPlanButton subscription={s.subscription} all={subsAll} /> : undefined} />
+        plan={(s.agent ?? 'claude') === 'claude' || s.agent === 'codex' ? <SessionPlanButton subscription={s.subscription} all={subsAll} agent={s.agent ?? 'claude'} /> : undefined} />
     ) : null,
     spend: <Spend s={s} sessionId={sessionId} events={main} now={now} figures={figures} summary={summary} />,
     tasks: <Foldable id="tasks"><TodoBlock sessionId={sessionId} /></Foldable>,
