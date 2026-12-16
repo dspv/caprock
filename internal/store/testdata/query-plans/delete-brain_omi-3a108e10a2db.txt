@@ -1,0 +1,3 @@
+-- callers: store.DeleteOmiMemories
+DELETE FROM brain_omi
+    SCAN brain_omi

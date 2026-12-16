@@ -1,3 +1,0 @@
--- callers: store.BrainFingerprint
-SELECT COUNT(*), COALESCE(MAX(updated_at), 0), COALESCE(SUM(id), 0) FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note'
-    SCAN brain_nodes
