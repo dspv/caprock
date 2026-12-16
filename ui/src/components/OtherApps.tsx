@@ -14,7 +14,7 @@
  *    only when a session or a detect-only tool was found (then it says only
  *    that its chats are not imported yet); never at phone width or on a paired
  *    device.
- *  - **OtherAppsSetting**: Settings → Sessions from other apps, the same
+ *  - **OtherAppsSetting**: Settings → Agents → Sessions from other apps, the same
  *    list whenever wanted (#/settings/other-apps), with a switch per tool
  *    whose folder Caprock reads for it.
  *
@@ -407,7 +407,7 @@ export function OtherAppsList({ view, onContinue, heading }: { view: OtherAppsVi
  * The first open's card: only on a new install's first open, or while
  * Caprock has no session at all — never to someone already working in it
  * (owner, 2026-12-06: 0.219.0 showed it to every install that updated).
- * Settings → Sessions from other apps keeps the same list for anyone.
+ * Settings → Agents → Sessions from other apps keeps the same list for anyone.
  */
 export function OtherAppsStrip({ busy = false, sessions }: { busy?: boolean; sessions?: number }) {
   const hydrated = usePromptsHydrated()
@@ -470,7 +470,7 @@ export function OtherAppsStrip({ busy = false, sessions }: { busy?: boolean; ses
   )
 }
 
-/** Settings → Sessions from other apps. */
+/** Settings → Agents → Sessions from other apps. */
 export function OtherAppsSetting() {
   const v = useApi(() => api.otherApps(), [], { live: false })
   const [error, setError] = useState('')

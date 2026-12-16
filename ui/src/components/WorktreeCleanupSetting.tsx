@@ -1,5 +1,5 @@
 /**
- * Settings → Worktrees: what happens to finished copies — Caprock's
+ * Settings → Agents → Worktrees: what happens to finished copies — Caprock's
  * worktrees that are merged, pushed, clean and have nothing running in them
  * (internal/projects/cleanup.go; the line is components/CleanupLine).
  *

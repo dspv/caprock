@@ -137,7 +137,7 @@ export function NewChatScreen() {
           />
         ) : (
           <p className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))] text-[13px] leading-snug text-fg-muted">
-            To start chats from here, open Caprock on your computer: Settings → <b className="font-medium text-fg">Use on your phone</b>, then <b className="font-medium text-fg">Allow control</b>.
+            To start chats from here, open Caprock on your computer: Settings → Devices → <b className="font-medium text-fg">Use on your phone</b>, then <b className="font-medium text-fg">Allow control</b>.
           </p>
         )}
       </div>

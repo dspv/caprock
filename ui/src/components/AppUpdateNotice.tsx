@@ -18,7 +18,7 @@
  * Reading `/v1/update` never touches the network; the daemon's own check
  * (due every 15 minutes, and when the window comes to the front if the last
  * one is ten minutes old — lib/updatesoon; conditional, only while
- * Settings → Updates allows it) is what finds a release. The app fetches `latest.json` on a click, or by
+ * Settings → Updates & privacy → Updates allows it) is what finds a release. The app fetches `latest.json` on a click, or by
  * itself with Update automatically chosen (AppAutoUpdate).
  */
 import { useEffect, useRef, useState } from 'react'

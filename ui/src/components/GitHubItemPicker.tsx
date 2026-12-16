@@ -72,7 +72,7 @@ export function GitHubItemPicker({ projectId, onPick, onClose }: { projectId: st
   }
 
   if (list && !list.connected) {
-    return <p className="text-[12px] leading-relaxed text-fg-faint">Connect GitHub in Settings → GitHub to start from an issue or a pull request.</p>
+    return <p className="text-[12px] leading-relaxed text-fg-faint">Connect GitHub in Settings → Apps & alerts → GitHub to start from an issue or a pull request.</p>
   }
   if (list?.reason) {
     return <p className="text-[12px] leading-relaxed text-fg-faint">{list.reason === 'no_remote' ? 'This project has no remote, so it has no issues on GitHub.' : 'This project’s remote is not on github.com.'}</p>

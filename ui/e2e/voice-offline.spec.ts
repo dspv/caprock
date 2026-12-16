@@ -6,7 +6,7 @@
  * download and no OS dialog are touched.
  *
  * The path a new user takes: the chat's mic without a voice model says to
- * download one and links to Settings → Voice input; the download there shows
+ * download one and links to Settings → Look & input → Voice input; the download there shows
  * its progress and ends installed; back in the chat the mic listens, says
  * it is recognised on this computer, and puts the words in the field unsent.
  *
@@ -117,13 +117,13 @@ test('Windows: the mic offers the voice model, Settings downloads it, then the m
     // No model yet: the press says where to get it, and records nothing.
     await field.fill('Please')
     await mic.click()
-    await expect(chat.getByRole('status')).toContainText('Voice input needs a voice model. Download it in Settings → Voice input')
+    await expect(chat.getByRole('status')).toContainText('Voice input needs a voice model. Download it in Settings → Look & input → Voice input')
     await expect(field).toHaveValue('Please')
     await shot(field.locator('xpath=../..'), 'w1-chat-no-model.png')
     await chat.getByTestId('desk-voice-settings').click()
     await expect(page).toHaveURL(/#\/settings\/voice$/)
 
-    // Settings → Voice input: what goes and where, then the download.
+    // Settings → Look & input → Voice input: what goes and where, then the download.
     const section = page.locator('#settings-voice-input')
     await expect(section).toBeVisible()
     await expect(section.getByRole('radio', { name: /Accurate · small, 191 MB/ })).toHaveAttribute('aria-checked', 'true')

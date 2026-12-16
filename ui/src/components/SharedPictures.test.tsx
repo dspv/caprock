@@ -1,5 +1,5 @@
 /**
- * Settings → Privacy lists the cards uploaded to caprock.dev, each with
+ * Settings → Updates & privacy → Privacy lists the cards uploaded to caprock.dev, each with
  * Remove, and draws nothing when there are none.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'

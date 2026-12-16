@@ -18,7 +18,7 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     localStorage.clear()
   })
 
-  it('with none linked, is one quiet "Connect a computer" row that opens Settings → Computers at Connect a computer', async () => {
+  it('with none linked, is one quiet "Connect a computer" row that opens Settings → Devices → Computers at Connect a computer', async () => {
     vi.spyOn(machinesApi, 'list').mockResolvedValue([])
     const onSettingsSection = vi.fn()
     render(<MachineRows onOpen={vi.fn()} onSettingsSection={onSettingsSection} dashboardActive={false} />)

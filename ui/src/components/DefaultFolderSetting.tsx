@@ -1,5 +1,5 @@
 /**
- * Settings → Projects: the default folder (owner, 2026-10-09). Where the Add
+ * Settings → Agents → Projects: the default folder (owner, 2026-10-09). Where the Add
  * project sheet starts — its folder field, a new project's parent, a clone's
  * destination and the folder browser. Stored by the daemon
  * (`default_folder` in /v1/settings), so the app and the browser agree; empty

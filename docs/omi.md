@@ -64,7 +64,7 @@ is skipped when it is:
   case, accents, punctuation and spacing are ignored.
 
 Every Omi category is kept: most of what Omi knows about you is filed as
-*system*, so dropping a category would drop the useful part. Settings → Omi
+*system*, so dropping a category would drop the useful part. Settings → Apps & alerts → Omi
 says how many were read and how many skipped (*1,250 read · 1,208 skipped as
 noise*); point at that line for the reasons. Reading again changes nothing:
 each Omi memory is decided once, and again only when Omi changes it. A
@@ -88,7 +88,7 @@ computers ([One 2nd Brain across my computers](machines.md)) nor uploaded to
 
 ## Disconnect
 
-Settings → Omi → **Disconnect** stops the reads and deletes the stored
+Settings → Apps & alerts → Omi → **Disconnect** stops the reads and deletes the stored
 sign-in or key, then asks whether to keep the Omi memories already in 2nd
 Brain or remove them. To take Caprock's access back at Omi too, remove it in
 the Omi app.

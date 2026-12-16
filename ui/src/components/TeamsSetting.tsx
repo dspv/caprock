@@ -1,5 +1,5 @@
 /**
- * Settings → Teams (ADR-120): shown only on a computer that joined a Caprock
+ * Settings → Apps & alerts → Teams (ADR-120): shown only on a computer that joined a Caprock
  * Teams server with `caprock team join` — the Settings screen renders it only
  * when /v1/status carries `teams`, so a solo install never sees it.
  *

@@ -9,6 +9,7 @@ import { useContext, useEffect } from 'react'
 import type { Route } from './router'
 import { screenName } from './feedback'
 import { ScreenShown } from './refresh'
+import { cardInfo } from './settingsRegistry'
 
 /** Whether a route is the dashboard's home: #/, #/home and the older #/now. */
 export function isHome(r: Route): boolean {
@@ -29,7 +30,11 @@ export function pageTitle(r: Route): string {
   switch (r.name) {
     case 'session': return 'Session'
     case 'pipeline': return r.repo ? `Pipeline · ${folderName(r.repo)}` : 'Pipeline'
-    case 'settings': return r.section === 'phone' ? 'Settings · Phone' : r.section === 'telegram' ? 'Settings · Telegram' : r.section === 'computers' ? 'Settings · Computers' : r.section === 'servers' ? 'Settings · Servers' : r.section === 'voice' ? 'Settings · Voice input' : 'Settings'
+    case 'settings': {
+      if (r.section) return r.section === 'phone' ? 'Settings · Phone' : r.section === 'telegram' ? 'Settings · Telegram' : r.section === 'computers' ? 'Settings · Computers' : r.section === 'servers' ? 'Settings · Servers' : r.section === 'voice' ? 'Settings · Voice input' : r.section === 'brain' ? 'Settings · 2nd Brain' : 'Settings · Sessions from other apps'
+      if (r.card === 'all') return 'Settings · All settings'
+      return r.card ? `Settings · ${cardInfo(r.card).title}` : 'Settings'
+    }
     case 'tasks': return r.view === 'queue' ? 'Tasks · Queue' : 'Tasks'
     default: return screenName(r)
   }

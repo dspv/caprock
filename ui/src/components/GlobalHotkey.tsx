@@ -1,5 +1,5 @@
 /**
- * Settings → Global shortcut (WP-10, F09): the one key that brings the
+ * Settings → Look & input → Global shortcut (WP-10, F09): the one key that brings the
  * desktop app up from any other app. Shown only inside the app; the shell
  * registers it and keeps the choice (app/src-tauri/src/hotkey.rs).
  */

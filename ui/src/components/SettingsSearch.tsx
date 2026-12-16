@@ -8,8 +8,10 @@
  * Ctrl+F too, which nothing on this page holds) puts the cursor in it.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { REVEAL_EVENT } from './SettingsParts'
-import { SETTINGS_FIND_EVENT, findTarget, flash, highlight, indexPage, searchSections, type SectionMatch } from '@/lib/settingsSearch'
+import { SectionIcon } from './SettingsIcons'
+import { REVEAL_EVENT, openSettings } from '@/lib/settingsOpen'
+import { SETTINGS_FIND_EVENT, findTarget, flash, highlight, indexPage, searchSections, settingsIndex, type SectionMatch } from '@/lib/settingsSearch'
+import { cardInfo, type SettingsContext } from '@/lib/settingsRegistry'
 import { keys, matchAppShortcut } from '@/lib/appkeys'
 import { isMacPlatform } from '@/lib/appmode'
 
@@ -30,25 +32,37 @@ export function useFilteredOut(id: string): boolean {
   return !!shown && !shown.has(id)
 }
 
-export function useSettingsSearch(page: RefObject<HTMLElement | null>): SettingsSearchState {
+/**
+ * The search over every section drawn here (`ctx`, the page's own gates): the
+ * page's sections by everything they draw, and the sections on other cards
+ * by the registry (lib/settingsSearch's settingsIndex). `page` is absent on
+ * the home, which draws no sections. A result on this page is jumped to; one
+ * on another card opens that card and lands there (openSettings).
+ */
+export function useSettingsSearch(page: RefObject<HTMLElement | null>, ctx: SettingsContext, view = ''): SettingsSearchState {
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<SectionMatch[]>([])
+  const { owner, app, tauri, teams } = ctx
+  // Another page starts with an empty field: a result followed to its card
+  // shows that card whole, not filtered by the words that found it.
+  useEffect(() => { setQuery('') }, [view])
 
   // Read the page again as it changes: sections arrive with their data, and
   // one unfolded shows the texts it had hidden.
   useEffect(() => {
     const el = page.current
-    if (!el) return
+    const here = { owner, app, tauri, teams }
     let t = 0
     const read = () => {
-      const next = searchSections(indexPage(el), query)
+      const next = searchSections(settingsIndex(el ? indexPage(el) : [], here), query)
       setMatches((prev) => (prev.length === next.length && prev.every((p, i) => p.id === next[i]!.id && p.hit === next[i]!.hit) ? prev : next))
     }
     read()
+    if (!el) return
     const mo = new MutationObserver(() => { window.clearTimeout(t); t = window.setTimeout(read, 120) })
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => { mo.disconnect(); window.clearTimeout(t) }
-  }, [page, query])
+  }, [page, query, owner, app, tauri, teams, view])
 
   // Mark the words once the filter has drawn.
   useEffect(() => {
@@ -57,9 +71,11 @@ export function useSettingsSearch(page: RefObject<HTMLElement | null>): Settings
   useEffect(() => () => highlight(null, ''), [])
 
   const jump = useCallback((m: SectionMatch) => {
+    const root = page.current
+    const s = document.getElementById(m.id)
+    // On another card (or the home): open it there.
+    if (!s || !root || !root.contains(s)) { openSettings(m.id, { hit: m.hit }); return }
     const land = (tries: number) => {
-      const s = document.getElementById(m.id)
-      if (!s) return
       // A folded section unfolds first; its body draws a beat later.
       if (s.querySelector('header [aria-expanded="false"]')) {
         window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: m.id }))
@@ -68,15 +84,48 @@ export function useSettingsSearch(page: RefObject<HTMLElement | null>): Settings
       flash(findTarget(s, m.hit))
     }
     land(0)
-  }, [])
+  }, [page])
 
   return { query, setQuery, matches, jump }
+}
+
+/** Whether a match is a section drawn inside `root` (the page searched), not one on another card. */
+export function isOnPage(root: HTMLElement | null, m: SectionMatch): boolean {
+  if (!root) return false
+  const s = document.getElementById(m.id)
+  return !!s && root.contains(s)
 }
 
 /** The ids a search shows, for SettingsFilterContext; null with no query. */
 export function useShownIds(search: SettingsSearchState): Set<string> | null {
   const { query, matches } = search
   return useMemo(() => (query.trim() ? new Set(matches.map((m) => m.id)) : null), [query, matches])
+}
+
+/**
+ * The results a search finds, each as "Card › Section" and the line inside
+ * that matched: the home's list, and a card page's *Elsewhere in Settings*.
+ */
+export function SearchResults({ search, matches, label }: { search: SettingsSearchState; matches: SectionMatch[]; label: string }) {
+  const q = search.query.trim()
+  if (!q || matches.length === 0) return null
+  return (
+    <ul aria-label={label} data-settings-keep="" data-settings-results="" className="grid grid-cols-1 gap-1">
+      {matches.map((m) => (
+        <li key={m.id}>
+          <button type="button" onClick={() => search.jump(m)}
+            className="grid w-full grid-cols-1 gap-0.5 rounded-[10px] border border-border bg-panel px-4 py-2.5 text-left hover:border-accent">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[15px] text-fg">
+              <SectionIcon title={m.title} size={16} />
+              {m.card && <span className="text-fg-muted">{cardInfo(m.card).title} ›</span>}
+              <span className="min-w-0 font-medium"><Marked text={m.title} query={q} /></span>
+            </span>
+            {m.hit && <span className="min-w-0 truncate pl-[22px] text-[13px] text-fg-muted"><Marked text={m.hit} query={q} /></span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 /**
@@ -106,18 +155,61 @@ export function useFindKey(focus: () => void) {
   }, [])
 }
 
-function SearchIcon() {
+function SearchIcon({ big }: { big?: boolean }) {
+  const size = big ? 20 : 15
   return (
-    <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute left-2.5 text-fg-muted">
+    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`pointer-events-none absolute text-fg-muted ${big ? 'left-4' : 'left-2.5'}`}>
       <circle cx="11" cy="11" r="7" />
       <path d="M20 20l-3.5-3.5" />
     </svg>
   )
 }
 
-export function SettingsSearchField({ search, className = '' }: { search: SettingsSearchState; className?: string }) {
+/**
+ * The search field. `big` is the home's: the first thing on it, large, with
+ * the words a person would type ("Find a setting"); the others sit in the
+ * menu or above a card's sections.
+ */
+export function SettingsSearchField({ search, className = '', big = false }: { search: SettingsSearchState; className?: string; big?: boolean }) {
   const { query, setQuery, matches, jump } = search
   const key = keys('⌘F')
+  if (big) {
+    return (
+      <div data-settings-keep="" className={`@container relative flex items-center ${className}`}>
+        <SearchIcon big />
+        <input
+          type="search"
+          data-settings-search=""
+          data-settings-search-big=""
+          aria-label="Search settings"
+          placeholder="Find a setting"
+          title={`Search settings (${key})`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              if (query) setQuery('')
+              else e.currentTarget.blur()
+            } else if (e.key === 'Enter' && matches[0]) {
+              e.preventDefault()
+              jump(matches[0])
+            }
+          }}
+          className="h-14 w-full min-w-0 rounded-[14px] border border-border bg-panel pl-12 pr-16 text-[17px] text-fg shadow-[var(--shadow-panel)] placeholder:text-fg-faint focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query ? (
+          <button type="button" aria-label="Clear the search" title="Clear (Esc)" onClick={() => setQuery('')}
+            className="absolute right-3 inline-flex h-8 items-center rounded-[6px] px-2 text-[13px] text-fg-muted hover:text-fg">
+            Esc
+          </button>
+        ) : (
+          <kbd data-settings-search-key="" className="pointer-events-none absolute right-4 hidden whitespace-nowrap rounded-[6px] border border-border px-1.5 py-0.5 text-[12px] text-fg-muted @[22rem]:block">{key}</kbd>
+        )}
+      </div>
+    )
+  }
   // The key only where it fits beside the placeholder. Off macOS it is the
   // twelve characters of Ctrl+Shift+F, wider than what the 224px menu has
   // left after "Search settings", and it was drawn over those words (first

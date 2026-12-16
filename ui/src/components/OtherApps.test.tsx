@@ -218,7 +218,7 @@ describe('what was open in Orca', () => {
   })
 })
 
-describe('Settings → Sessions from other apps', () => {
+describe('Settings → Agents → Sessions from other apps', () => {
   it('lists the tools and turns one off by saving the whole list', async () => {
     vi.spyOn(api, 'otherApps').mockResolvedValue(VIEW)
     const save = vi.spyOn(api, 'saveSettings').mockResolvedValue({} as Awaited<ReturnType<typeof api.saveSettings>>)

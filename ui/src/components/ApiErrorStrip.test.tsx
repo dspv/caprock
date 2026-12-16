@@ -72,7 +72,7 @@ describe('the API-error line', () => {
   })
 })
 
-describe('Settings → After an API error', () => {
+describe('Settings → Agents → After an API error', () => {
   it('is on by default and saves the switch', async () => {
     render(<ApiErrorSetting />)
     const box = await screen.findByRole('checkbox', { name: /Resume after API errors/ })

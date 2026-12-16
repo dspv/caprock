@@ -28,9 +28,9 @@ other — either way round.
    it. On its first open it asks *Is this your first Caprock?*: choose **I
    use Caprock on another computer**. It shows *This computer's code*, like
    `K7Q·4MZ·8PX`, and a field for the other computer's code. (Later, it is
-   Settings → Computers → **+ Connect a computer**.)
+   Settings → Devices → Computers → **+ Connect a computer**.)
 2. **On your laptop:** press **+** beside *Computers* in the sidebar (or
-   Settings → Computers → **+ Connect a computer**). The same screen opens.
+   Settings → Devices → Computers → **+ Connect a computer**). The same screen opens.
    Type the new computer's code and press **Connect** — or type your
    laptop's code on the new computer instead.
 3. The two link by themselves: each says *Connected to <the other>*, your
@@ -62,7 +62,7 @@ Servers**, apart from your own computers (below).
 
 ## The quick way: one key
 
-1. **On your laptop:** Settings → Computers → **+ Connect a computer** →
+1. **On your laptop:** Settings → Devices → Computers → **+ Connect a computer** →
    **Advanced**. First tick what the new computer needs (*Set it up like this
    computer*):
    - **Tools** — Git, Node.js, GitHub CLI, Python — installed for that
@@ -111,7 +111,7 @@ Servers**, apart from your own computers (below).
 ### Pair your phone with that computer too
 
 To follow a server's agents from your phone while your laptop sleeps, open
-that computer's page on your laptop (Settings → Computers → **Open**) and
+that computer's page on your laptop (Settings → Devices → Computers → **Open**) and
 press **Connect a phone to <name>** under *Pair your phone with <name> too*.
 Your laptop asks that computer, through your end-to-end encrypted link, for
 an ordinary phone code and shows its QR; scan it with your phone's camera.
@@ -122,11 +122,11 @@ It works any time the link is up, not only during setup. The code is a
 phone's, view only or able to control sessions as the tick says, never one
 that links a computer. The computer gives one only to a computer you
 allowed there; removing a phone, or giving it control later, is done on
-that computer's own Settings → Phone.
+that computer's own Settings → Devices → Use on your phone.
 
 ### Your Git and GitHub/GitLab sign-ins come with you
 
-With Settings → Computers → *Bring my Git and GitHub/GitLab sign-ins to
+With Settings → Devices → Computers → *Bring my Git and GitHub/GitLab sign-ins to
 computers I link* on (the default), a computer you link gets, through your
 end-to-end encrypted link and nothing else:
 
@@ -156,7 +156,7 @@ steps below are the same thing by hand, with a link.
 
 ### One 2nd Brain across your computers
 
-With Settings → Computers → *One 2nd Brain across my computers* on (the
+With Settings → Devices → Computers → *One 2nd Brain across my computers* on (the
 default, on both computers), your agents on every linked computer know what
 your laptop's 2nd Brain knows, and your laptop learns from them:
 
@@ -178,7 +178,7 @@ your laptop's 2nd Brain knows, and your laptop learns from them:
   excluded from 2nd Brain or labelled Personal.
 - The 2nd Brain screen says *Home: <name>* on the other computer and *Also
   learning from: <computers>* on the home. A computer that several others
-  link picks its home in Settings → Computers. To make an always-on server
+  link picks its home in Settings → Devices → Computers. To make an always-on server
   the home, link your laptop *from* the server.
 - Turn it off on either computer and nothing moves between them.
 
@@ -192,7 +192,7 @@ Caprock sells one and sets it up for you.
    then 24 GB or 48 GB of memory — $39 or $59 a month, or $390 or $590 a
    year — and press **Continue to payment**, which names the charge:
    Stripe's page opens in your browser.
-2. **Pay.** That is all. Back in Settings → Computers, a row *Your server is
+2. **Pay.** That is all. Back in Settings → Devices → Computers, a row *Your server is
    being prepared* says where it is — paid, being created, starting,
    installing Caprock — and once the server joins it is an ordinary computer
    in the list. Your laptop's Caprock may restart or sleep meanwhile: the
@@ -327,7 +327,7 @@ Then start it on each: open the app, or run `caprock up`.
 
 ## 2. On the computer that runs agents: its checklist
 
-**Settings → Computers → Advanced → Run agents here for another computer.** It lists what
+**Settings → Devices → Computers → Advanced → Run agents here for another computer.** It lists what
 this computer still needs, in order, each with one button, and ticks each
 item by itself a few seconds after it is done:
 
@@ -388,7 +388,7 @@ restarting Caprock. When Git, the agents and the link are done it says
 
 ## 3. On your laptop: add the computer
 
-**Settings → Computers → Advanced → Add one with a link it shows**, paste the link and press
+**Settings → Devices → Computers → Advanced → Add one with a link it shows**, paste the link and press
 **Add**. Or, in a terminal: `caprock machines add '<link>'`.
 
 The other computer now shows a card: *"MacBook wants to control this
@@ -396,7 +396,7 @@ computer"*. Press **Allow** there. Its checklist ticks *Link to your laptop*.
 
 ## 4. On your laptop: start an agent there
 
-In Settings → Computers the computer reads *ready*, with what it has
+In Settings → Devices → Computers the computer reads *ready*, with what it has
 (*online · Claude Code · Codex · 2 projects · Windows · 32 GB*: each agent
 switched on there and ready, and its projects when it has any), and
 **Start an agent there**: New agent opens on it. Under *Folder* are that
@@ -487,7 +487,7 @@ Linux or macOS, with no Node.js and no root.
 `caprock setup` prints each item with what to do and `run: <command>` for
 the ones a command fixes; run it, then `caprock setup` again. `caprock
 setup --link` ends by printing the link for your laptop (paste it in
-Settings → Computers, or `caprock machines add '<link>'` there) and waits
+Settings → Devices → Computers, or `caprock machines add '<link>'` there) and waits
 to ask *"MacBook" wants to control this computer. Allow? [y/N]*. Later,
 `caprock machines pending` lists who waits and `caprock machines allow
 <name>` allows one.
@@ -534,7 +534,7 @@ Tick each one, and note anything that is not true.
 - [ ] **It goes away and comes back.** Quit Caprock there: within a minute
   the laptop shows it *offline* with why, and never $0 for its cost. Start
   it again: it comes back by itself.
-- [ ] **Remove.** On the computer that runs agents, Settings → Computers →
+- [ ] **Remove.** On the computer that runs agents, Settings → Devices → Computers →
   **Disconnect** the laptop (or `caprock machines revoke <name>`). The
   laptop says *removed there* at once.
 

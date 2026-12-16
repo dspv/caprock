@@ -4,7 +4,7 @@
  * A Team sign-in's .claude.json carries `organizationType: "claude_team"` and
  * `seatTier: "team_tier_1"` in `oauthAccount`, which Claude Code maps to the
  * Premium seat. The daemon reads those two fields (internal/subs) and lists
- * `suggested_plan: "Team Premium"`; Settings → Plan shows *Claude Code
+ * `suggested_plan: "Team Premium"`; Settings → Agents → Plan shows *Claude Code
  * reports: Team Premium — use it?* on that account's row, and nothing is set
  * until Use, which saves the picker's Team Premium preset ($125) as that
  * account's own plan.
@@ -41,7 +41,7 @@ test('a Team sign-in’s seat is suggested, and Use sets it', async ({ app, page
     expect((await listed())?.plan, 'nothing set before Use').toBeUndefined()
 
     await app.open()
-    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/agents`)
     const row = page.locator(`[data-account="${sub.id}"]`)
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toContainText('seat@example.com')

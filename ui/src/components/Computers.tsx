@@ -1,5 +1,5 @@
 /**
- * Settings → Computers (ADR-067): the user's own computers, linked by a
+ * Settings → Devices → Computers (ADR-067): the user's own computers, linked by a
  * short code. Servers — machines the user brings, and ready servers — are
  * their own section (Servers.tsx).
  *
@@ -313,7 +313,7 @@ function MainSteps({ machines, onAdded }: { machines: Machine[]; onAdded: () => 
   return (
     <ol className="grid min-w-0 gap-3" data-steps="main">
       <Step n={1} done={done[0]}>
-        <span>On the other computer: Settings → Computers → Advanced → <b>Show the link</b>.</span>
+        <span>On the other computer: Settings → Devices → Computers → Advanced → <b>Show the link</b>.</span>
         <OtherComputerSteps />
       </Step>
       <Step n={2} done={done[1]}>
@@ -362,7 +362,7 @@ function SecondarySteps({ remote, devices, loaded, onChanged, onLink }: { remote
         <AnywhereLine remote={remote} loaded={loaded} busy={busy} turn={turn} status={status} />
       </Step>
       <Step n={2} done={done[1]}>
-        <span>On the other computer, open Settings → Computers → Advanced → <b>Add one with a link it shows</b>.</span>
+        <span>On the other computer, open Settings → Devices → Computers → Advanced → <b>Add one with a link it shows</b>.</span>
       </Step>
       <Step n={3} done={done[2]}>
         <LinkShown remote={remote} busy={busy} shown={up ? shown : null} left={left} copied={copied} copy={copy} show={show} />
@@ -446,7 +446,7 @@ function LinkShown({ remote, busy, shown, left, copied, copy, show, quiet }: { r
     return (
       <>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span>Paste this link on your other computer, in Settings → Computers → Advanced → <b>Add one with a link it shows</b>:</span>
+          <span>Paste this link on your other computer, in Settings → Devices → Computers → Advanced → <b>Add one with a link it shows</b>:</span>
           <span className="text-[12px] text-fg-muted" data-link-valid>valid {Math.ceil(left / 60)} more min, once ·</span>
           <button type="button" onClick={copy} className="text-[12px] text-accent hover:underline">{copied ? 'Copied ✓' : 'Copy'}</button>
         </span>
@@ -500,7 +500,7 @@ function RelayInfo({ remote }: { remote?: RemoteState }) {
       </div>
       <div>
         The two talk through a relay. A computer that is reached waits there with access from anywhere on — switched on by connecting it,
-        by its checklist here, by <b>Connect a phone</b> in Settings → Use on your phone, or by <span className="mono">caprock remote on</span>;
+        by its checklist here, by <b>Connect a phone</b> in Settings → Devices → Use on your phone, or by <span className="mono">caprock remote on</span>;
         off the same way, or <span className="mono">caprock remote off</span>.{relayHost && <> This computer&apos;s relay is <span className="mono">{relayHost}</span>.</>}
       </div>
       <div data-relay-sends>

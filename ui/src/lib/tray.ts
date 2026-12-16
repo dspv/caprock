@@ -79,7 +79,7 @@ export function mayPeek(i: InboxItem): boolean {
   return r === 'permission' || r === 'question' || r === 'plan'
 }
 
-/** Settings → Desktop notifications: the peek switch, this app only, off unless turned on. */
+/** Settings → Devices → Desktop notifications: the peek switch, this app only, off unless turned on. */
 export const PEEK_KEY = 'caprock.trayPeek'
 const PEEK_EVENT = 'caprock:tray-peek-pref'
 

@@ -1,7 +1,7 @@
 /**
  * The plan button on Plan limits' own row (owner, 2026-12-02, variant B):
  * the plan that applies, its menu of the picker's presets with the current
- * one ticked, and a pick saved where Settings → Plan saves it — the main plan
+ * one ticked, and a pick saved where Settings → Agents → Plan saves it — the main plan
  * for the own sign-in, the account's own plan for an added one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -137,7 +137,7 @@ describe('PlanButton', () => {
   })
 })
 
-describe('SessionPlanButton saves where Settings → Plan does', () => {
+describe('SessionPlanButton saves where Settings → Agents → Plan does', () => {
   it('the own sign-in: the main plan, through the settings', async () => {
     render(<SessionPlanButton subscription="" all={[sub('default')]} />)
     const button = await screen.findByRole('button', { name: /^Plan: Ultra/ })

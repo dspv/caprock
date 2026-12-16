@@ -1,5 +1,5 @@
 /**
- * Settings → Project templates (ADR-065): the templates New project from a
+ * Settings → Agents → Project templates (ADR-065): the templates New project from a
  * template offers — a GitHub template repository, a folder on this
  * computer, or both, with where the brief goes and the agent's first
  * message. Added from that dialog (Save as a template); here they are

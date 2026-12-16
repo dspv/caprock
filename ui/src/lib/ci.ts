@@ -15,7 +15,7 @@ export type CITone = 'running' | 'queued' | 'pass' | 'fail' | 'norunner' | 'skip
 /** What a job GitHub never ran says, wherever it is drawn. */
 export const NO_RUNNER_TITLE = 'GitHub did not give this job a machine; the code was not tested. Rerun it.'
 
-/** What the switch that re-runs these does, where it is offered (Settings → GitHub, and beside Rerun). */
+/** What the switch that re-runs these does, where it is offered (Settings → Apps & alerts → GitHub, and beside Rerun). */
 export const AUTO_RERUN_HINT = 'Caprock reruns a job GitHub never gave a machine, once per run, while it is running: it asks GitHub with your GitHub token, for your repositories only. Off: you click Rerun.'
 
 /** The short words and the hover of Caprock's own re-run, when it did one. */
@@ -25,7 +25,7 @@ export function autoRerunWords(a: AutoRerun | undefined): { text: string; title:
   const jobs = `${a.jobs} job${a.jobs === 1 ? '' : 's'}`
   if (a.error) return { text: 'Caprock could not re-run', tone: 'danger', title: `Caprock asked GitHub to rerun ${jobs} GitHub never gave a machine at ${at}; GitHub refused: ${a.error}\nIt does not ask again. Rerun it yourself.` }
   if (a.again) return { text: 're-run by Caprock once', tone: 'norunner', title: `Caprock reran ${jobs} GitHub never gave a machine at ${at}, and GitHub gave the rerun no machine either.\nCaprock reruns a run only once. Rerun it yourself.` }
-  return { text: 're-run by Caprock', tone: 'muted', title: `Caprock reran ${jobs} GitHub never gave a machine at ${at} (attempt ${a.attempt}). It does this once per run.\nSettings → GitHub → Rerun jobs GitHub never ran.` }
+  return { text: 're-run by Caprock', tone: 'muted', title: `Caprock reran ${jobs} GitHub never gave a machine at ${at} (attempt ${a.attempt}). It does this once per run.\nSettings → Apps & alerts → GitHub → Rerun jobs GitHub never ran.` }
 }
 
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])

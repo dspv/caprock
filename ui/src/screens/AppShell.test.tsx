@@ -1204,7 +1204,7 @@ describe('the app workspace', () => {
     const WAYS: Way[] = ['x', 'mac-key', 'off-mac-key', 'menu']
     const offMacW = () => act(() => { fireEvent.keyDown(window, { key: 'W', code: 'KeyW', ctrlKey: true, shiftKey: true }) })
 
-    /** A fresh app on `platform`, as a viewer with `setting` (and *Always ask*) under Settings → Closing a tab has it. */
+    /** A fresh app on `platform`, as a viewer with `setting` (and *Always ask*) under Settings → Agents → Closing a tab has it. */
     async function fresh(platform: string, setting: 'ask' | 'keep' | 'end', alwaysAsk = false) {
       cleanup()
       spawned.signals = []
@@ -1255,7 +1255,7 @@ describe('the app workspace', () => {
       { name: 'answering, Settings Keep', health: 'working', setting: 'keep', asks: false },
       { name: 'answering, Settings End', health: 'working', setting: 'end', asks: true },
       { name: 'idle, Settings End', health: 'idle', setting: 'end', asks: false },
-      // Settings → Closing a tab → Always ask before closing an agent's tab:
+      // Settings → Agents → Closing a tab → Always ask before closing an agent's tab:
       // an idle agent is asked about as a busy one is, under Ask only.
       { name: 'idle, Settings Ask, always ask', health: 'idle', setting: 'ask', alwaysAsk: true, asks: true },
       { name: 'answering, Settings Ask, always ask', health: 'working', setting: 'ask', alwaysAsk: true, asks: true },

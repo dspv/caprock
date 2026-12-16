@@ -29,7 +29,7 @@ beforeEach(() => {
   m.removeRule.mockClear()
 })
 
-describe('Settings → Sessions in one repository', () => {
+describe('Settings → Agents → Sessions in one repository', () => {
   it('is on when the daemon does not say, and saves only its own field', async () => {
     render(<NeighboursSetting />)
     const box = await screen.findByRole('checkbox', { name: 'Let sessions in the same repository see and message each other' })

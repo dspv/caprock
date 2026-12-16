@@ -1,5 +1,5 @@
 /**
- * Settings → Caprock Mail: since 2026-12-10 (ADR-057) the one way from
+ * Settings → Apps & alerts → Caprock Mail: since 2026-12-10 (ADR-057) the one way from
  * Caprock to Mail, which opens Mail outside Caprock's window.
  */
 import { fireEvent, render, screen } from '@testing-library/react'

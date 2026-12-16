@@ -2334,7 +2334,7 @@ func (a *agentAdapter) customLaunch(sr *agents.SpawnRequest) error {
 	cfg := a.d.config()
 	ca, ok := agentcat.FindCustom(cfg.CustomAgents, sr.Agent)
 	if !ok {
-		return fmt.Errorf("no custom agent called %q; add it in Settings → Agents", strings.TrimPrefix(sr.Agent, agentcat.CustomPrefix))
+		return fmt.Errorf("no custom agent called %q; add it in Settings → Agents → Custom agents", strings.TrimPrefix(sr.Agent, agentcat.CustomPrefix))
 	}
 	bin := agents.FindBinary(ca.Command)
 	if bin == "" {

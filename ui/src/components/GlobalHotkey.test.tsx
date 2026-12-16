@@ -1,5 +1,5 @@
 /**
- * Settings → Global shortcut, inside the desktop app: shows the shell's
+ * Settings → Look & input → Global shortcut, inside the desktop app: shows the shell's
  * hotkey, records a new one from a key press, and says why one was refused.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'

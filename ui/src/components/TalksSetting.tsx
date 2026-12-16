@@ -1,5 +1,5 @@
 /**
- * Settings → Talks (ADR-110, .ai/27-talks.md): how you appear to the people
+ * Settings → Apps & alerts → Talks (ADR-110, .ai/27-talks.md): how you appear to the people
  * you talk with, what never leaves in a Talk, the brief every Talk's agent
  * gets, and the caps a Talk stops at. On the machine only.
  */

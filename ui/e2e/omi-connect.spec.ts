@@ -1,5 +1,5 @@
 /**
- * Settings → Omi (ADR-128): one button connects Omi and the first memories
+ * Settings → Apps & alerts → Omi (ADR-128): one button connects Omi and the first memories
  * arrive with nothing else to do. *Connect Omi* opens Omi's consent page in
  * the browser; approved, Omi sends the browser back to the daemon on
  * loopback, the section says Connected and the read that starts at once
@@ -29,7 +29,7 @@ test('Connect Omi signs in through Omi, reads the memories and disconnects', asy
       window.open = (u?: string | URL) => { w.__opened.push(String(u ?? '')); return null }
     })
     await app.open()
-    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/apps`)
 
     const section = page.locator('[data-settings-section="Omi"]')
     await section.scrollIntoViewIfNeeded()
@@ -87,7 +87,7 @@ test('Paste a key instead connects with an Omi MCP key', async ({ app, page, sta
   await resetOmi(stand.daemonURL)
   try {
     await app.open()
-    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/apps`)
     const section = page.locator('[data-settings-section="Omi"]')
     await section.scrollIntoViewIfNeeded()
     await section.getByRole('button', { name: /Paste a key instead/ }).click()

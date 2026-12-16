@@ -423,7 +423,7 @@ codex mcp add caprock -- caprock mcp       # Codex
 It reads the running Caprock over loopback and opens no port; no tool can type
 into a session, start or stop one, or change a setting. The tools, what each
 returns and what is redacted are in [`docs/mcp.md`](docs/mcp.md); Settings →
-*Use Caprock from your agents* has the commands with a copy button.
+2nd Brain → *Use Caprock from your agents* has the commands with a copy button.
 
 **Building a product on Caprock?** The MCP tools, the pricing table and the
 relay are versioned contracts with a deprecation promise:
@@ -544,7 +544,7 @@ Code's figure for the same model. See [docs/cursor.md](docs/cursor.md).
 ### Claude Code on DeepSeek
 
 Caprock can also start Claude Code itself on DeepSeek's models, on your own
-DeepSeek API key — free. Paste the key in Settings → *Subscriptions*, under
+DeepSeek API key — free. Paste the key in Settings → Agents → *Subscriptions*, under
 Claude Code; *New agent* and *Quick chat* then offer **DeepSeek · your API
 key** in their *Subscription* picker. A session started on it runs in your
 usual Claude Code setup, with DeepSeek's
@@ -572,7 +572,7 @@ claude.ai sign-in is not used and its plan limits do not apply.
 ### Claude Code on OpenRouter
 
 The same way, on your own OpenRouter key: paste it in Settings →
-*Subscriptions* and pick **OpenRouter · your API key**. A session starts on
+Agents → *Subscriptions* and pick **OpenRouter · your API key**. A session starts on
 Claude through `openrouter.ai`; inside it, `/model` lists OpenRouter's other
 models. Models other than Claude may fail on tools. Claude turns are priced
 like Claude's own; other models show no price, and Settings counts those
@@ -837,7 +837,7 @@ alike, with nothing to install on the phone.
 For a phone on mobile data, a laptop at home, a Mac mini in a cupboard
 running agents:
 
-1. In the Caprock app on the computer: **Settings → Use on your phone**.
+1. In the Caprock app on the computer: **Settings → Devices → Use on your phone**.
    Leave **It can control sessions** ticked under **Connect a phone** (the
    default) for a phone that should work on sessions; untick it for one that
    should only look.
@@ -894,7 +894,7 @@ being reached. From a terminal on each:
    that printed the link, press **Allow** on the card its screen shows, or
    run `caprock machines allow <name>`. Until then it reaches nothing.
 
-In the app it is the same, with fewer commands: **Settings → Computers**
+In the app it is the same, with fewer commands: **Settings → Devices → Computers**
 takes the pasted link and lists the steps for the other computer; with no
 computer linked yet, the sidebar's **+ Add a machine** opens it. Once a
 computer is allowed, the sidebar lists the sessions running on it, tagged by
@@ -950,7 +950,7 @@ nothing you need to work:
   only over HTTPS; *Add to Home screen* still works and opens Caprock.
 - **No push notifications.** Web Push needs HTTPS (and, on an iPhone, the
   home-screen app). Alerts that a session needs you go through your own
-  Telegram bot instead (Settings → *Phone alerts*, ADR-036).
+  Telegram bot instead (Settings → Apps & alerts → *Telegram*, ADR-036).
 
 That is the whole setup — no account, no tunnel, nothing on anybody's server.
 The other device is talking to your machine.
@@ -1002,7 +1002,7 @@ place Caprock stops being loopback-only:
 
 ### Hear about it on your phone — and answer from Telegram
 
-Settings → *Telegram* sends a message from a bot you own when a session is
+Settings → Apps & alerts → *Telegram* sends a message from a bot you own when a session is
 **waiting for approval** (at once) or **has finished** (after a minute with
 nothing new) — every session on the machine, from any terminal, each kind with
 its own switch. Free. Make a bot with `@BotFather`, paste its token (Caprock

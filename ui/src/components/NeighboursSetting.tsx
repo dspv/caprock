@@ -1,5 +1,5 @@
 /**
- * Settings → Sessions in one repository (ADR-123): whether live sessions in
+ * Settings → Agents → Sessions in one repository (ADR-123): whether live sessions in
  * one checkout are told about each other at their hooks and may leave each
  * other short messages through Caprock's MCP tools — across subscriptions,
  * which Claude Code's own peer messaging does not reach. On by default.

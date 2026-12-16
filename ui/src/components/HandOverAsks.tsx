@@ -12,7 +12,7 @@
  * many more wait, and *Always allow anything in/from a repository*. Three
  * buttons, each with its key: *Decline*, *Always allow* (approves and sets a
  * standing rule for the pair, so their next hand-overs arrive with no card;
- * rules are listed, and removed, in Settings → Sessions in one repository)
+ * rules are listed, and removed, in Settings → Agents → Sessions in one repository)
  * and *Approve*. On the phone a press signs with a key made and kept there
  * (lib/handover), enrolled on its first Approve; on the computer it is one
  * click, which the daemon takes only from this dashboard's own same-origin
@@ -184,7 +184,7 @@ export function HandOverAsks() {
               <button type="button" disabled={busy} onClick={() => void approve(first, 'repository')} data-handover-always="repository" className="underline-offset-2 hover:text-fg hover:underline disabled:opacity-50">
                 Always allow {repositoryScope(first)}
               </button>
-              {' · '}rules are listed in Settings → Sessions in one repository
+              {' · '}rules are listed in Settings → Agents → Sessions in one repository
             </p>
           )}
         </div>

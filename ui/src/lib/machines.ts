@@ -9,7 +9,7 @@
  * device there, with the role its owner gave it.
  *
  * - **The list** is `GET /v1/machines`, local and cheap; `?check=1` asks
- *   each computer first (Settings → Computers does, on open and on Check).
+ *   each computer first (Settings → Devices → Computers does, on open and on Check).
  * - **Their sessions** are one list, `GET /v1/machines/sessions` (Phase 2):
  *   the daemon reads each computer through its channel, keeps the answer a
  *   few seconds for every window, and says on `/v1/live` (`machines`) when
@@ -57,7 +57,7 @@ export interface Machine {
   traffic?: { msgs_out: number; msgs_in: number; bytes_out: number; bytes_in: number }
   /** The setup steps that need its own screen, marked done there by hand (issue #1088). */
   setup_done?: string[]
-  /** Listed under Settings → Servers: it joined with a server's key, or the user moved it there. */
+  /** Listed under Settings → Devices → Servers: it joined with a server's key, or the user moved it there. */
   server?: boolean
 }
 
@@ -133,7 +133,7 @@ export const machinesApi = {
   rename: (id: string, name: string) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })),
   /** The setup steps that need its own screen, marked done there by hand, kept here (issue #1088). */
   setSetupDone: (id: string, done: string[]) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ setup_done: done }) })),
-  /** Lists it under Settings → Servers (true) or Computers. */
+  /** Lists it under Settings → Devices → Servers (true) or Computers. */
   setServer: (id: string, server: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ server }) })),
   /** Deletes it and its token here, after asking it to drop this machine. */
   forget: (id: string) => changed(call<{ forgotten: boolean; released: boolean }>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'DELETE' })),
@@ -574,7 +574,7 @@ export function joinError(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e)
   const msg = (e.body as { error?: string } | undefined)?.error ?? e.message
   switch (e.status) {
-    case 400: return `That is not a join key. Copy it again from the computer you work on: Settings → Computers → Connect a computer → Advanced → Add with a key.`
+    case 400: return `That is not a join key. Copy it again from the computer you work on: Settings → Devices → Computers → Connect a computer → Advanced → Add with a key.`
     case 404: return 'The computer that made this key is not waiting for it: the key expired (15 minutes), was used or cancelled, or that computer is off. Make a new key there.'
     case 403: return `That computer did not accept the key: ${msg}`
     case 504: return 'It took too long. Check that both computers are online, then try again with a new key.'

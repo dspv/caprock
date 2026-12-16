@@ -93,7 +93,7 @@ export function CloseChatConfirm({ onStop, onKeep, onCancel, agent = false, clos
  * choice, and Esc beside the ×. A key acts only while the focus is in this
  * sheet: pressed with it anywhere else, the key is swallowed and the focus
  * comes back to Keep, so no field behind the sheet sees it.
- * An idle agent gets here only when Settings → Closing a tab has *Always ask
+ * An idle agent gets here only when Settings → Agents → Closing a tab has *Always ask
  * before closing an agent's tab* on (`idle`): the same buttons, its line
  * saying it is idle; otherwise it ends with its tab and a toast says the
  * conversation is saved.

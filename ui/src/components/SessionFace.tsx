@@ -52,7 +52,7 @@ const POOL_ART: Record<FacePool, [Face, Face, Face]> = {
 }
 
 /**
- * Settings → Appearance: which face a session wears unless you picked one
+ * Settings → Look & input → Appearance: which face a session wears unless you picked one
  * for it — one at random per session (hashed from its id) from the faces,
  * the ducks, the pumpkins (in October, or once chosen), the New Year
  * faces, the Holiday table, the dobies, or faces and ducks, or the same for

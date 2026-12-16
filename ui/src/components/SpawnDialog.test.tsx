@@ -88,7 +88,7 @@ describe('SpawnDialog', () => {
   // Worktree and "create the directory" matter to a handful of runs and to
   // nobody else; every field on screen is a decision asked of someone who
   // wanted to press one button.
-  // Settings → New sessions: someone who always runs with permissions
+  // Settings → Agents → New sessions: someone who always runs with permissions
   // skipped should not have to pick it in every dialog.
   it('opens on the mode Settings names for new sessions', async () => {
     pref.mode = 'bypassPermissions'

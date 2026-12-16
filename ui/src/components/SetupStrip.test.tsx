@@ -59,7 +59,7 @@ describe('SetupStrip', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByText('Open on your phone')).toBeTruthy()
     fireEvent.click(screen.getByText('Connect Telegram'))
-    expect(location.hash).toBe('#/settings')
+    expect(location.hash).toBe('#/settings/apps')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

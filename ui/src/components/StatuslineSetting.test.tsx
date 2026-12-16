@@ -1,5 +1,5 @@
 /**
- * Settings → Status line. Full until chosen, so nobody's line changes unless
+ * Settings → Agents → Status line. Full until chosen, so nobody's line changes unless
  * they pick something; a choice saves only the mode and shows at once. Hidden
  * is recommended in words, never picked for anyone.
  */

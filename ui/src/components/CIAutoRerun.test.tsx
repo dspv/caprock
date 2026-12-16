@@ -1,6 +1,6 @@
 /**
  * Rerun jobs GitHub never ran (owner, 2026-11-18): an opt-in switch, in
- * Settings → GitHub and beside each Rerun of a job GitHub never gave a
+ * Settings → Apps & alerts → GitHub and beside each Rerun of a job GitHub never gave a
  * machine, that lets the daemon re-run such a run once by itself; the run
  * then says "re-run by Caprock".
  */
@@ -75,7 +75,7 @@ describe('Rerun jobs GitHub never ran', () => {
     expect(e.title).toContain('The token lacks a scope')
   })
 
-  it('Settings → GitHub: off by default, says what it sends, and saves', async () => {
+  it('Settings → Apps & alerts → GitHub: off by default, says what it sends, and saves', async () => {
     render(<GitHubSettings />)
     const box = await screen.findByRole('checkbox', { name: /Rerun jobs GitHub never ran/ })
     expect(box).not.toBeChecked()

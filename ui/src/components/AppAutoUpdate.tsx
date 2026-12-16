@@ -1,5 +1,5 @@
 /**
- * Update automatically (Settings → Updates; ADR-042 as amended 2026-10-15).
+ * Update automatically (Settings → Updates & privacy → Updates; ADR-042 as amended 2026-10-15).
  *
  * With the choice on, a newer version the daemon's release check found is
  * downloaded and verified in the background, then installed when it is safe

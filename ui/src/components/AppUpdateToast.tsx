@@ -9,7 +9,7 @@
  * restart** downloads with progress, checks the signature, installs and
  * relaunches with every session, tab, split and scroll position back where
  * it was. **Later** hides the card for that version; the strip keeps the
- * offer. **Always update automatically** switches Settings → Updates to
+ * offer. **Always update automatically** switches Settings → Updates & privacy → Updates to
  * Update automatically (AppAutoUpdate), and from then on this card does not
  * ask. It never takes focus from the terminal.
  *
@@ -121,7 +121,7 @@ export function AppUpdateToast() {
             </button>
           </div>
           {/* The standing answer, one click (owner, 2026-10-15): flips
-            * Settings → Updates to Update automatically, which needs the
+            * Settings → Updates & privacy → Updates to Update automatically, which needs the
             * release check on. It does not restart now. */}
           <button
             type="button"

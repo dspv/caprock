@@ -60,14 +60,14 @@ export function optionText(s: Subscription, nowSec = Date.now() / 1000): string 
 }
 
 /**
- * Settings → Subscriptions' add form, for New agent and Quick chat
+ * Settings → Agents → Subscriptions' add form, for New agent and Quick chat
  * (SubscriptionsSetting's AddSubscriptionInline). Loaded on the click: the
  * dialogs do not carry the Settings section's code until it is wanted.
  */
 export const AddSubscriptionFlow = lazy(() => import('./SubscriptionsSetting').then((m) => ({ default: m.AddSubscriptionInline })))
 
 /** What the phone says where the computer offers "Add subscription". */
-export const ADD_SUBSCRIPTION_HINT = 'Add subscription — on your Mac: Settings → Subscriptions'
+export const ADD_SUBSCRIPTION_HINT = 'Add subscription — on your Mac: Settings → Agents → Subscriptions'
 
 /**
  * The phone's stand-in for New agent's *Add subscription* (owner,
@@ -228,7 +228,7 @@ export function SubscriptionNote({
   if (!chosen.signed_in) {
     return (
       <p role="note" className="text-[12px] leading-snug text-fg-muted">
-        {chosen.label} is not signed in yet: sign in from Settings → Subscriptions, or the session will ask.
+        {chosen.label} is not signed in yet: sign in from Settings → Agents → Subscriptions, or the session will ask.
       </p>
     )
   }

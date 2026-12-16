@@ -20,7 +20,7 @@ test('Subscribe opens the payment link, waits, and turns 2nd Brain Cloud on', as
     window.open = (u?: string | URL) => { w.__opened.push(String(u ?? '')); return null }
   })
   await app.open()
-  await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+  await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/second-brain`)
 
   const block = page.locator('[data-brain-backup]')
   const offer = block.locator('[data-brain-cloud-offer]')

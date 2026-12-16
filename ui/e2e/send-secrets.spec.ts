@@ -2,7 +2,7 @@
  * Send secrets to a linked computer (ADR-107, issue #1095): the Windows PC's
  * page offers the keys this computer keeps, none ticked; a key not set here
  * cannot be ticked; Send goes on the click only, with the names alone, and
- * the page says what the PC kept. Its Settings → Computers names what
+ * the page says what the PC kept. Its Settings → Devices → Computers names what
  * arrived under the computer that sent it.
  *
  * Both computers are answered at the page: nothing reaches a relay or a

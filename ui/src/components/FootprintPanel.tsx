@@ -21,6 +21,7 @@ import { useNow } from '@/lib/useNow'
 import { useAbove } from '@/lib/placeAbove'
 import { useMenuDismiss } from './Cockpit'
 import { FreeUpMemory } from './FreeUpMemory'
+import { openSettings } from '@/lib/settingsOpen'
 
 /**
  * Below this window width the strip says memory alone, "caprock 1.1 GB", and
@@ -54,19 +55,9 @@ export function openCaprockDoctor() {
   window.dispatchEvent(new Event(DOCTOR_EVENT))
 }
 
-/** Settings' Storage section, scrolled into view once the screen has drawn it. */
+/** Settings → Updates & privacy → Storage, unfolded and in view once the card has drawn it. */
 export function openStorageSettings() {
-  location.hash = '#/settings'
-  let tries = 0
-  const look = () => {
-    // The retries outlive the click by up to two seconds; a page (or a test's
-    // DOM) gone by then has nothing left to scroll.
-    if (typeof document === 'undefined') return
-    const el = document.getElementById('settings-storage')
-    if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return }
-    if (++tries < 40) window.setTimeout(look, 50)
-  }
-  window.setTimeout(look, 0)
+  openSettings('settings-storage')
 }
 
 /**

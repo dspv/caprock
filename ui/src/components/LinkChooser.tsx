@@ -73,7 +73,7 @@ export function LinkChooser({ url, at, onClose, load = loadBrowsers, caprock = b
         return
       case 'caprock':
         if (openCaprock(url)) onClose()
-        else setError('Could not open a Caprock tab: Settings → In-app browser (beta).')
+        else setError('Could not open a Caprock tab: Settings → Look & input → In-app browser (beta).')
         return
       case 'copy':
         if (await copy(url)) onClose()

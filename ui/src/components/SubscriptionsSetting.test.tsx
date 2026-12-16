@@ -41,7 +41,7 @@ function response(claude: Subscription[]): SubscriptionsResponse {
   }
 }
 
-describe('Settings → Subscriptions', () => {
+describe('Settings → Agents → Subscriptions', () => {
   // A tester, 2026-10-12: "I can't change the default account."
   it('makes another the default, renames the own one, and forgets the remembered picks', async () => {
     localStorage.setItem('caprock.subscription.claude.p1', 'default')

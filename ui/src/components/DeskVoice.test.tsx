@@ -285,12 +285,12 @@ describe('voice input on Windows and Linux (whisper.cpp, ADR-104)', () => {
   it('without the voice model the mic is shown and a press offers the download, listening to nothing', async () => {
     status = { supported: false, reason: 'no-model', engine: 'whisper' }
     const mic = await mountComposer()
-    expect(mic).toHaveAttribute('title', expect.stringContaining('Settings → Voice input'))
+    expect(mic).toHaveAttribute('title', expect.stringContaining('Settings → Look & input → Voice input'))
     fireEvent.change(box(), { target: { value: 'Please' } })
     fireEvent.pointerDown(mic, { button: 0, pointerId: 1 })
     fireEvent.pointerUp(mic, { button: 0, pointerId: 1 })
     const line = await screen.findByRole('status')
-    expect(line).toHaveTextContent('Voice input needs a voice model. Download it in Settings → Voice input (about 190 MB, once).')
+    expect(line).toHaveTextContent('Voice input needs a voice model. Download it in Settings → Look & input → Voice input (about 190 MB, once).')
     expect(invoke).not.toHaveBeenCalledWith('dictation_start', expect.anything())
     // What was typed stays.
     expect(box().value).toBe('Please')

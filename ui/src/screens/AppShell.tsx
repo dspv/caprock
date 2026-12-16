@@ -163,7 +163,7 @@ import { CopiesSheet } from '@/components/CopiesSheet'
 import { AddRepoSheet } from '@/components/AddRepoSheet'
 import { CleanupLine } from '@/components/CleanupLine'
 import { worktreeSlug } from '@/lib/slug'
-import { openPhoneSettings, openSettingsAt, openSettingsSection } from '@/components/Pairing'
+import { openPhoneSettings, openSettings, openSettingsSection } from '@/components/Pairing'
 import { reloadSaved, savedFor, sendPrompt, useSavedPrompts, type SavedPrompt } from '@/lib/saved'
 import { SAVED_SECTION_ID } from '@/components/SavedPromptsSetting'
 
@@ -423,7 +423,7 @@ export function AppShell() {
   const [folderMenu, setFolderMenu] = useState<EditorMenuAt | null>(null)
 
   useEffect(() => { saveWorkspace(ws) }, [ws])
-  // The slab around the terminals follows their palette (Settings → Terminal).
+  // The slab around the terminals follows their palette (Settings → Look & input → Terminal).
   useEffect(() => {
     applyTerminalChrome(getTerminalPrefs())
     return subscribeTerminalPrefs((p) => applyTerminalChrome(p))
@@ -823,7 +823,7 @@ export function AppShell() {
       window.removeEventListener(ROW_ORDER_EVENT, bump)
     }
   }, [])
-  // Tree (projects under Open) unless Settings → Appearance says Tabs (lib/sidebarMode.ts).
+  // Tree (projects under Open) unless Settings → Look & input → Appearance says Tabs (lib/sidebarMode.ts).
   const [sidebarMode] = useSidebarMode()
   const grouped = sidebarMode === 'tree'
   const tabbedProjects = useMemo(() => new Set(ws.tabs.map((t) => t.projectId)), [ws.tabs])
@@ -1351,7 +1351,7 @@ export function AppShell() {
     }))
   }, [saved.items, workspaceShown, focusedSession?.cwd, current?.projectId, activeProjectId, runSaved])
   const manageSaved = useMemo<PaletteItem>(() => ({
-    id: 'a-saved-manage', group: 'Actions', label: 'Add or edit saved prompts and commands', detail: 'Settings', icon: <SettingsIcon size={14} />, run: () => openSettingsAt(SAVED_SECTION_ID),
+    id: 'a-saved-manage', group: 'Actions', label: 'Add or edit saved prompts and commands', detail: 'Settings', icon: <SettingsIcon size={14} />, run: () => openSettings(SAVED_SECTION_ID),
   }), [])
   const onPaneStatus = useCallback((sessionId: string, s: PaneStatus) => setPaneStatus((cur) => ({ ...cur, [sessionId]: s })), [])
   const onFocusPane = useCallback((tabId: string, paneId: string) => dispatch({ type: 'focus-pane', tabId, paneId }), [])
@@ -1483,7 +1483,7 @@ export function AppShell() {
    * its tab, no question, and a toast says the conversation is saved; one
    * working or waiting on you gets one sentence and two equal buttons,
    * *Keep it running* (focused) and *Stop it* (owner, 2026-10-17).
-   * Settings → Closing a tab can make it always keep or always end, or,
+   * Settings → Agents → Closing a tab can make it always keep or always end, or,
    * with *Always ask before closing an agent's tab*, put the same question
    * to an idle agent too (Keep then keeps all of them). An agent another
    * terminal started only loses its tab (rule 7).
@@ -2752,7 +2752,7 @@ export function AppShell() {
                 <div ref={dashScroll} data-dashboard-view className="app-scroll absolute inset-0 overflow-y-auto bg-bg" hidden={!dashboardShown}>
                   {/* Settings' own × and Escape close it as its tab's × does (lib/settingsClose.ts). */}
                   <CloseSettingsContext.Provider value={closeDashboard}>
-                    {/* Settings → Subscriptions types a sign-in into a shell tab (ADR-048). */}
+                    {/* Settings → Agents → Subscriptions types a sign-in into a shell tab (ADR-048). */}
                     <SetupShellContext.Provider value={onSetupAgent}>
                       {/* The setup checklist's Add and Start an agent there (ADR-099). */}
                       <AppActionsContext.Provider value={appActions}>

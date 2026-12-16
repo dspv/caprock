@@ -20,7 +20,7 @@
  *   text and the selection, on cells with the default background only: a
  *   cell Claude Code coloured itself or drew in inverse (its cursor) keeps
  *   its colours. Anchored to buffer lines, the band scrolls with the box.
- * - **Yours to switch off.** Settings → Terminal → *Highlight where you
+ * - **Yours to switch off.** Settings → Look & input → Terminal → *Highlight where you
  *   type*, or ⌥⌘G from anywhere (owner, 2026-10-17, translated: "a toggle to
  *   turn the input field highlight on/off"): hidden, the box is still found,
  *   so pointing at it can say which key brings the band back (`boxRows`).

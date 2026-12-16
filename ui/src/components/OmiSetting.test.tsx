@@ -20,7 +20,7 @@ beforeEach(() => {
   m.disconnect.mockResolvedValue({ disconnected: true, removed: 42 })
 })
 
-describe('Settings → Omi', () => {
+describe('Settings → Apps & alerts → Omi', () => {
   it('is off, says where it calls and what it sends, and connects with one button', async () => {
     render(<OmiSetting />)
     const button = await screen.findByRole('button', { name: 'Connect Omi' })

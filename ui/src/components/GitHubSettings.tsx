@@ -1,5 +1,5 @@
 /**
- * Settings → GitHub (F14, WP-19): connect, see who and with what, and whether
+ * Settings → Apps & alerts → GitHub (F14, WP-19): connect, see who and with what, and whether
  * it works.
  *
  * Three ways in, the easiest first (ADR-039): the GitHub CLI's login, read

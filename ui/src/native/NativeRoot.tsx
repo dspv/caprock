@@ -206,7 +206,7 @@ export function Welcome() {
         <ol className="mt-6 grid gap-3">
           <li className="flex gap-3 text-[15px] leading-snug text-fg-muted">
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-border-strong text-[13px] font-semibold text-fg">1</span>
-            <span>On the Mac, open <b className="font-semibold text-fg">Caprock → Settings → Use on your phone → Connect a phone</b>.</span>
+            <span>On the Mac, open <b className="font-semibold text-fg">Caprock → Settings → Devices → Use on your phone → Connect a phone</b>.</span>
           </li>
           <li className="flex gap-3 text-[15px] leading-snug text-fg-muted">
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-border-strong text-[13px] font-semibold text-fg">2</span>

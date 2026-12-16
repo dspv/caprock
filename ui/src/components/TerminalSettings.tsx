@@ -1,5 +1,5 @@
 /**
- * Settings → Terminal (F21): the app terminal's palette, font, size, line
+ * Settings → Look & input → Terminal (F21): the app terminal's palette, font, size, line
  * height and cursor, with a preview drawn from the same values. Every open
  * pane follows each change at once (lib/termprefs). Kept in this browser,
  * like Appearance.

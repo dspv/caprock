@@ -19,7 +19,7 @@ function pairState(remote: RemoteState | undefined, devices: PairedDevice[] = []
 const step = (n: number) => document.querySelector(`[data-steps="main"] [data-step="${n}"]`)!
 const advanced = () => document.querySelector('[data-computers-advanced]') as HTMLDetailsElement
 
-describe('Settings → Computers (ADR-067, rebuilt 2026-12-16)', () => {
+describe('Settings → Devices → Computers (ADR-067, rebuilt 2026-12-16)', () => {
   beforeEach(() => {
     localStorage.removeItem(ROLE_KEY)
     // A daemon from before the checklist (404): the three steps it had.

@@ -22,7 +22,7 @@ import { announceContinued, choiceTitle, continueChoices, heldMoveLine, limitLin
 import { backgroundCounts } from '@/lib/cockpit'
 import { AgentCharacter } from './Characters'
 import { useSubscriptionsChanged } from './SubscriptionPicker'
-import { openSettingsAt } from './Pairing'
+import { openSettings } from './Pairing'
 
 export function LimitStrip({ session }: { session: SessionSummary }) {
   const hit = session.limit_hit
@@ -86,7 +86,7 @@ function HeldMove({ session }: { session: SessionSummary }) {
 function StripBody({ session, onWait }: { session: SessionSummary; onWait: () => void }) {
   const hit = session.limit_hit!
   const subs = useApi(() => api.subscriptions(), [], { live: false, share: 'subscriptions' })
-  // Settings → When a limit is reached: Wait shows the line, the targets on a click.
+  // Settings → Agents → When a limit is reached: Wait shows the line, the targets on a click.
   const st = useApi(() => api.settings(), [], { live: false })
   const [opened, setOpened] = useState(false)
   const quiet = st.data?.limit_action === 'wait' && !opened
@@ -117,7 +117,7 @@ function StripBody({ session, onWait }: { session: SessionSummary; onWait: () =>
       {error && <span role="alert" className="min-w-0 shrink truncate text-danger" title={error}>{error}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {subs.data && choices.length === 0 && (
-          <button type="button" onClick={() => openSettingsAt('subscriptions')} className="text-fg-faint underline-offset-2 hover:text-fg hover:underline">
+          <button type="button" onClick={() => openSettings('subscriptions')} className="text-fg-faint underline-offset-2 hover:text-fg hover:underline">
             Add an API key
           </button>
         )}

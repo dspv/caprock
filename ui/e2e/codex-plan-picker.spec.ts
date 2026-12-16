@@ -2,7 +2,7 @@
  * A Codex sign-in picks its own plan (2026-12-16): until then a Codex
  * subscription could only fall back to the Claude main plan.
  *
- * Settings → Plan lists Codex's sign-ins under *Codex*, each with ChatGPT's
+ * Settings → Agents → Plan lists Codex's sign-ins under *Codex*, each with ChatGPT's
  * plans and the OpenAI API to choose from. Where the sign-in's auth.json id
  * token names its ChatGPT plan (`chatgpt_plan_type`), the daemon lists
  * `suggested_plan` and the row offers *Codex reports: ChatGPT Plus — use it?*;
@@ -40,7 +40,7 @@ test('a Codex sign-in picks a ChatGPT plan, and its reported plan is offered', a
     expect((await listed())?.plan, 'nothing set before a pick').toBeUndefined()
 
     await app.open()
-    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings`)
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/agents`)
     const row = page.locator(`[data-codex-plans] [data-account="codex:${sub.id}"]`)
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toContainText('codex@example.com')

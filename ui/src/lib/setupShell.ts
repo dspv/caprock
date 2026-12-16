@@ -1,6 +1,6 @@
 /**
  * Opening a shell tab with a command typed and not run, from a screen that is
- * not the app shell — Settings → Subscriptions' sign-in (ADR-048).
+ * not the app shell — Settings → Agents → Subscriptions' sign-in (ADR-048).
  *
  * The app shell owns the tabs, and its `setupAgent` already does exactly this
  * for an agent's install or sign-in (ADR-046), so it provides that function

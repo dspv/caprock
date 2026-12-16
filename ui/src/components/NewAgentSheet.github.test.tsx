@@ -126,6 +126,6 @@ describe('New agent from GitHub', () => {
   it('says how to connect when asked for from the palette while not connected', async () => {
     gh.items.mockResolvedValue({ ...LIST, connected: false, items: [] })
     render(<NewAgentSheet projects={onGitHub} projectId="1" fromGitHub onClose={vi.fn()} onStarted={vi.fn()} />)
-    expect(await screen.findByText(/Connect GitHub in Settings → GitHub to start from an issue/)).toBeTruthy()
+    expect(await screen.findByText(/Connect GitHub in Settings → Apps & alerts → GitHub to start from an issue/)).toBeTruthy()
   })
 })

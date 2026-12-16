@@ -93,7 +93,7 @@ describe('the hand-over card', () => {
     expect(details().querySelector('[data-handover-prompt]')?.textContent).toContain(pending.owner_prompt)
     expect(details().textContent).toContain('numbered 12')
     expect(details().textContent).toContain('1 more waiting after this one')
-    expect(details().textContent).toContain('rules are listed in Settings → Sessions in one repository')
+    expect(details().textContent).toContain('rules are listed in Settings → Agents → Sessions in one repository')
     // No hour's tick any more.
     expect(screen.queryByRole('checkbox')).toBeNull()
   })

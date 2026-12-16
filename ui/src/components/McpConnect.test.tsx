@@ -106,7 +106,7 @@ describe('Connect your agents to Caprock (MCP)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Work' }))
     await waitFor(() => expect(m.connect).toHaveBeenCalledWith('claude'))
     expect(await screen.findByText('and Work')).toBeInTheDocument()
-    expect(screen.getByText(/each subscription from Settings → Subscriptions — that one entry, nothing else from your config/)).toBeInTheDocument()
+    expect(screen.getByText(/each subscription from Settings → Agents → Subscriptions — that one entry, nothing else from your config/)).toBeInTheDocument()
     expect(needsConnect([own('not_connected')])).toBe(true)
     expect(needsConnect([own('connected')])).toBe(false)
   })

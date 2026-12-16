@@ -697,7 +697,7 @@ function AutoRerunWord({ a }: { a: AutoRerun }) {
 }
 
 /**
- * The switch Settings → GitHub has (*Rerun jobs GitHub never ran*), beside a
+ * The switch Settings → Apps & alerts → GitHub has (*Rerun jobs GitHub never ran*), beside a
  * job GitHub never gave a machine: the same setting, ticked here or there.
  * Shown only on this computer (a paired device may not change it) and by a
  * daemon that has it. `short` is the folded line's one word.
@@ -716,7 +716,7 @@ function AutoRerunSwitch({ short = false }: { short?: boolean }) {
     try { set(await githubApi.setAutoRerun(v)) } catch (e) { setError(githubErrorText(e)) } finally { setWant(undefined) }
   }
   return (
-    <label data-auto-rerun-switch={short ? 'short' : 'full'} title={error || `${AUTO_RERUN_HINT}\nThe same switch as Settings → GitHub.`}
+    <label data-auto-rerun-switch={short ? 'short' : 'full'} title={error || `${AUTO_RERUN_HINT}\nThe same switch as Settings → Apps & alerts → GitHub.`}
       className={`inline-flex min-w-0 shrink cursor-pointer items-center gap-1 whitespace-nowrap text-[10.5px] ${error ? 'text-danger' : 'text-fg-muted hover:text-fg'}`}>
       <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void flip(e.target.checked)}
         aria-label="Always rerun jobs GitHub never ran" className="h-[11px] w-[11px] shrink-0 accent-[var(--color-accent)]" />

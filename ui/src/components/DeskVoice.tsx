@@ -10,7 +10,7 @@
  * recognition on a Mac (ADR-102), whisper.cpp in the app on Windows and
  * Linux (ADR-104); nothing is recorded or sent anywhere. Shown where the
  * shell says it can listen — and on Windows and Linux before the voice model
- * is in, where a press says to download it in Settings → Voice input
+ * is in, where a press says to download it in Settings → Look & input → Voice input
  * instead. A browser tab never shows it.
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
@@ -25,7 +25,7 @@ import { COMMON_SPEECH_LANGS, baseLang, langChip, langName, myLangs, nextSpeechL
  */
 export const FINISH_WAIT_MS: Record<VoiceEngine, number> = { apple: 3000, whisper: 60_000 }
 
-/** Settings → Voice input (Windows, Linux): where the voice model is downloaded. */
+/** Settings → Look & input → Voice input (Windows, Linux): where the voice model is downloaded. */
 export const VOICE_SETTINGS_HASH = '#/settings/voice'
 
 export interface DeskVoice {
@@ -268,7 +268,7 @@ export function DeskMic({ v, compact = false }: { v: DeskVoice; compact?: boolea
         data-phase={v.state.phase}
         aria-pressed={active}
         aria-label={active ? 'Stop voice input' : 'Voice input: hold to talk, or click to start'}
-        title={active ? 'Stop: the words stay in the field' : v.needsModel ? 'Voice input needs a voice model: download it in Settings → Voice input.' : `Hold to talk — release and the words are in the field, not sent. Or click to start and click again to stop. ${langName(v.lang)}, recognised on ${v.engine === 'whisper' ? 'this computer' : 'this Mac'}.`}
+        title={active ? 'Stop: the words stay in the field' : v.needsModel ? 'Voice input needs a voice model: download it in Settings → Look & input → Voice input.' : `Hold to talk — release and the words are in the field, not sent. Or click to start and click again to stop. ${langName(v.lang)}, recognised on ${v.engine === 'whisper' ? 'this computer' : 'this Mac'}.`}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           // The field keeps the focus; the release is ours wherever it lands.

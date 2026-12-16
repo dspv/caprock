@@ -110,7 +110,7 @@ export function FirstRunWelcome() {
   }
   const done = () => { setKeep(false); markAnswered('welcome-done', Date.now()) }
   const close = () => {
-    // Closed while a code waits: it stops working (Settings → Computers shows a new one).
+    // Closed while a code waits: it stops working (Settings → Devices → Computers shows a new one).
     if (linking) void codeApi.state().then((s) => { if (s.state === 'waiting') void codeApi.withdraw() }, () => {})
     done()
   }
@@ -158,7 +158,7 @@ export function FirstRunWelcome() {
                 <span className="text-[12.5px] text-fg-muted">Connect this one to it with a short code.</span>
               </button>
             </div>
-            <p className="text-[12px] text-fg-muted">{askUpdates ? 'Change these later in Settings.' : 'Settings → Computers connects computers later.'}</p>
+            <p className="text-[12px] text-fg-muted">{askUpdates ? 'Change these later in Settings.' : 'Settings → Devices → Computers connects computers later.'}</p>
           </>
         ) : (
           <>

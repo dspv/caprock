@@ -1,5 +1,5 @@
 /**
- * Settings → Servers (ADR-108 amended 2026-12-16): machines the user brings —
+ * Settings → Devices → Servers (ADR-108 amended 2026-12-16): machines the user brings —
  * a VM, a rented server, a box over SSH — and ready servers from Caprock
  * (ADR-114), apart from the user's own computers (owner, translated: "I'd
  * separate Computers and Servers").

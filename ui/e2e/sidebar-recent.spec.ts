@@ -158,7 +158,7 @@ test('an agent ended with its tab comes back from its Recently closed row, read-
   try {
     await fetch(`${app.stand.daemonURL}/v1/sessions/${id}/name`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: s.name }) })
     await app.open()
-    // Close ends the agent (Settings → Closing a tab: End the agent), SIGTERM first.
+    // Close ends the agent (Settings → Agents → Closing a tab: End the agent), SIGTERM first.
     await page.evaluate(() => localStorage.setItem('caprock.app.agent-close', 'end'))
     await app.row(s.name).first().click()
     const tab = app.tabs.getByRole('tab', { name: new RegExp(`^${s.name}`) })

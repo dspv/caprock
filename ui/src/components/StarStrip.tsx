@@ -18,7 +18,7 @@ import { Banner, BannerButton, BannerDismiss } from './Banner'
 import { extProps, extTitle } from '@/lib/externalLinks'
 
 /**
- * A plain *Star on GitHub* link, for Settings → About this install beside the
+ * A plain *Star on GitHub* link, for Settings → Updates & privacy → About this install beside the
  * version: there whenever someone looks, never a prompt — no
  * banner, no counter, no answer kept.
  */

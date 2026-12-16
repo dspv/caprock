@@ -80,7 +80,7 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
     setFolds(next)
     saveFolds(next)
   }
-  // Settings → Computers, its Connect screen open (lib/addcomputer.ts).
+  // Settings → Devices → Computers, its Connect screen open (lib/addcomputer.ts).
   const addComputer = () => {
     requestAddComputer()
     if (onSettingsSection) onSettingsSection('computers')
@@ -94,7 +94,7 @@ export function MachineRows({ onOpen, onSettingsSection, dashboardActive }: {
         data-nav-row
         data-add-machine
         onClick={addComputer}
-        title="Connect a computer with a short code. Settings → Computers"
+        title="Connect a computer with a short code. Settings → Devices → Computers"
         className="mt-2 flex h-[26px] w-full items-center gap-2 rounded-[6px] pl-2.5 pr-2 text-left text-[12px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted"
       >
         <PlusIcon size={13} />

@@ -1,5 +1,5 @@
 /**
- * Settings → New sessions. Someone who always runs with permissions skipped
+ * Settings → Agents → New sessions. Someone who always runs with permissions skipped
  * says so once, here, instead of in every dialog; the daemon keeps it so the
  * app, a browser and the phone agree.
  */

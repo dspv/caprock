@@ -70,7 +70,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
-describe('Settings → GitHub', () => {
+describe('Settings → Apps & alerts → GitHub', () => {
   it('connects with the GitHub CLI login and shows the account, scopes and health', async () => {
     handler = (c) => c.url === '/v1/github/connect' ? { body: connected() } : { body: NOT_CONNECTED }
     render(<GitHubSettings />)
@@ -85,7 +85,7 @@ describe('Settings → GitHub', () => {
 
   it('shows a 401 for a pasted token, and keeps the field', async () => {
     handler = (c) => c.url === '/v1/github/connect'
-      ? fail(502, 'auth', 'Connecting GitHub', 'GitHub rejected the token (401: Bad credentials): it was revoked, expired or mistyped. Paste a new token in Settings → GitHub.')
+      ? fail(502, 'auth', 'Connecting GitHub', 'GitHub rejected the token (401: Bad credentials): it was revoked, expired or mistyped. Paste a new token in Settings → Apps & alerts → GitHub.')
       : { body: NOT_CONNECTED }
     render(<GitHubSettings />)
     fireEvent.change(await screen.findByLabelText('GitHub token'), { target: { value: 'ghp_bad' } })
@@ -196,7 +196,7 @@ describe('the clone picker', () => {
 
   it('says how to connect when not connected', async () => {
     render(<RepoPicker onPick={() => {}} />)
-    expect(await screen.findByText(/Connect GitHub in Settings → GitHub/)).toBeTruthy()
+    expect(await screen.findByText(/Connect GitHub in Settings → Apps & alerts → GitHub/)).toBeTruthy()
     expect(calls.some((c) => c.url.startsWith('/v1/github/repos'))).toBe(false)
   })
 })

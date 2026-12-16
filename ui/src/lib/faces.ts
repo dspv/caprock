@@ -65,7 +65,7 @@ export type FacePool = 'random' | 'random-ducks' | 'random-pumpkins' | 'random-n
 export type FaceDefault = FacePool | Face
 export const FACE_POOLS: readonly FacePool[] = ['random', 'random-ducks', 'random-pumpkins', 'random-newyear', 'random-table', 'random-dobermans', 'random-all']
 
-/** A set of faces: a tab in the face menu and a row in Settings → Appearance. The ids are stored nowhere. */
+/** A set of faces: a tab in the face menu and a row in Settings → Look & input → Appearance. The ids are stored nowhere. */
 export type FaceSet = 'faces' | 'ducks' | 'pumpkins' | 'newyear' | 'table' | 'dobermans'
 /** The sets, in tab order; faceSetsShown says which of them show now. */
 export const FACE_SETS: readonly FaceSet[] = ['faces', 'ducks', 'pumpkins', 'newyear', 'table', 'dobermans']

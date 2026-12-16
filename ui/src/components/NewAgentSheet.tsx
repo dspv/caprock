@@ -106,7 +106,7 @@ function baseName(path: string): string {
 type NewAgentProps = Parameters<typeof LocalAgentSheet>[0] & {
   /** A session started on another computer (ADR-067, Phase 2); by default its route opens. */
   onStartedOn?: (machine: string, sessionId: string, title: string) => void
-  /** Opens on that computer (Settings → Computers' *Start an agent there*, ADR-099). */
+  /** Opens on that computer (Settings → Devices → Computers' *Start an agent there*, ADR-099). */
   machine?: string
 }
 

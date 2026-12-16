@@ -7,7 +7,7 @@
  * check is at least ten minutes old. The daemon holds the same floor
  * (`update.SoonInterval`), so however often the window is switched to,
  * unforced checks stay at one per ten minutes between the two. Only while
- * Settings → Updates allows checks (rule 4); the daemon refuses otherwise.
+ * Settings → Updates & privacy → Updates allows checks (rule 4); the daemon refuses otherwise.
  */
 import { api, type UpdateStatus } from './api'
 import { onPageVisibility } from './visible'

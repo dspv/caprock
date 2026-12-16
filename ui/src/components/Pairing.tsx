@@ -1,5 +1,5 @@
 /**
- * Settings → Use on your phone.
+ * Settings → Devices → Use on your phone.
  *
  * The owner, 2026-10-18 (translated), on the panel this replaced: "I don't
  * understand at all what's going on here — not one clear piece of info." It
@@ -49,26 +49,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errText, type PairAddress, type PairedDevice, type PairState, type RemoteState } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { REVEAL_EVENT, Section } from '@/components/SettingsParts'
+import { Section } from '@/components/SettingsParts'
 import { fmtWhen } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { encodeQR, qrPath } from '@/lib/qr'
 import type { SettingsSection } from '@/lib/router'
 import { openExternal } from '@/lib/nudges'
 import { extTitle } from '@/lib/externalLinks'
+import { revealWhenDrawn } from '@/lib/settingsOpen'
+export { openSettings, revealSection, revealWhenDrawn } from '@/lib/settingsOpen'
 
 /** The phone section's id: the palette's *Open Caprock on your phone* scrolls to it. */
 export const PHONE_SECTION = 'settings-phone'
 /** The Telegram section's id (PhoneAlerts), right after the phone's. */
 export const TELEGRAM_SECTION = 'telegram'
 
-/** Settings → Computers (components/Computers.tsx, ADR-067). */
+/** Settings → Devices → Computers (components/Computers.tsx, ADR-067). */
 export const COMPUTERS_SECTION = 'settings-computers'
 
-/** Settings → Servers (components/Servers.tsx): VMs and servers the user brings, and ready servers. */
+/** Settings → Devices → Servers (components/Servers.tsx): VMs and servers the user brings, and ready servers. */
 export const SERVERS_SECTION = 'settings-servers'
 
-/** Settings → Voice input (components/VoiceInputSetting.tsx, ADR-104): the voice model on Windows and Linux. */
+/** Settings → Look & input → Voice input (components/VoiceInputSetting.tsx, ADR-104): the voice model on Windows and Linux. */
 export const VOICE_SECTION = 'settings-voice-input'
 
 /** Settings → 2nd Brain (BrainAutoSetting); the id its title gave it before it had one, so a saved fold still applies. */
@@ -77,7 +79,7 @@ export const BRAIN_SECTION = 'settings-2nd-brain'
 /** The backup inside it (BrainBackupSetting, ADR-119): where the sidebar card's *Back up…* lands. */
 export const BRAIN_BACKUP = 'settings-brain-backup'
 
-/** Settings → Sessions from other apps (components/OtherApps.tsx): the first-run card's *All of it* lands here. */
+/** Settings → Agents → Sessions from other apps (components/OtherApps.tsx): the first-run card's *All of it* lands here. */
 export const OTHER_APPS_SECTION = 'settings-other-apps'
 
 const SECTION_IDS: Record<SettingsSection, string> = { phone: PHONE_SECTION, telegram: TELEGRAM_SECTION, computers: COMPUTERS_SECTION, servers: SERVERS_SECTION, voice: VOICE_SECTION, brain: BRAIN_SECTION, 'other-apps': OTHER_APPS_SECTION }
@@ -127,53 +129,6 @@ export function settingsSectionId(section: SettingsSection): string {
 /** The element id inside that section a link scrolls to, if it names one. */
 export function settingsSectionInner(section: SettingsSection): string | undefined {
   return SECTION_INNER[section]
-}
-
-/** Open Settings and bring the section with this id into view once it has rendered. */
-export function openSettingsAt(id: string, hash = '#/settings'): void {
-  location.hash = hash
-  revealWhenDrawn(id)
-}
-
-/**
- * Reveal the section with this id as soon as it is on the page (up to a
- * second); with `inner`, then scroll that part of it into view, drawn once
- * the section unfolds.
- */
-export function revealWhenDrawn(id: string, inner?: string): void {
-  let tries = 0
-  const look = () => {
-    // The page can be gone before the section renders (a test's teardown).
-    if (typeof document === 'undefined') return
-    const el = document.getElementById(id)
-    if (el) {
-      revealSection(el)
-      if (inner) scrollWhenDrawn(inner)
-    } else if (++tries < 40) setTimeout(look, 25)
-  }
-  setTimeout(look, 0)
-}
-
-function scrollWhenDrawn(id: string): void {
-  let tries = 0
-  const look = () => {
-    if (typeof document === 'undefined') return
-    const el = document.getElementById(id)
-    if (el) el.scrollIntoView?.({ block: 'start' })
-    else if (++tries < 40) setTimeout(look, 25)
-  }
-  setTimeout(look, 0)
-}
-
-/** Unfold a Settings section, scroll it to the top and light its edge briefly. */
-export function revealSection(el: HTMLElement): void {
-  window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: el.id }))
-  el.scrollIntoView?.({ block: 'start' })
-  el.dataset.settingsLit = ''
-  el.style.transition = 'box-shadow 700ms ease-out'
-  el.style.boxShadow = '0 0 0 2px var(--color-accent)'
-  setTimeout(() => { el.style.boxShadow = '' }, 1400)
-  setTimeout(() => { delete el.dataset.settingsLit; el.style.transition = '' }, 2200)
 }
 
 /** The link a phone's camera opens: the address, with the code to redeem. */
@@ -1007,7 +962,7 @@ export function OpenAgain({ app, anywhere, telegram, onTurnOn, name, busy }: Ope
             </button>
             {/* Rule 4: say where it goes and what it carries. */}
             <span className="text-[12px] text-fg-faint">
-              One message to your Telegram chat through your own bot (Settings → Telegram): the address {page.url}, no code and no key.
+              One message to your Telegram chat through your own bot (Settings → Apps & alerts → Telegram): the address {page.url}, no code and no key.
             </span>
             {error && <span className="text-[12px] text-danger">{error}</span>}
           </div>

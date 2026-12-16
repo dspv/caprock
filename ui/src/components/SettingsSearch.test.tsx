@@ -11,12 +11,13 @@ import { Section } from './SettingsParts'
 import { NothingMatches, SettingsFilterContext, SettingsSearchField, useFindKey, useSettingsSearch, useShownIds } from './SettingsSearch'
 import { SETTINGS_FIND_EVENT } from '@/lib/settingsSearch'
 
+const NONE = { owner: false, app: false, tauri: false, teams: false }
 const m = vi.hoisted(() => ({ mac: true }))
 vi.mock('@/lib/appmode', async (orig) => ({ ...(await orig<typeof import('@/lib/appmode')>()), isMacPlatform: () => m.mac }))
 
 function Page() {
   const page = useRef<HTMLDivElement>(null)
-  const search = useSettingsSearch(page)
+  const search = useSettingsSearch(page, NONE)
   useFindKey(() => document.querySelector<HTMLInputElement>('input[data-settings-search]')?.focus())
   return (
     <SettingsFilterContext.Provider value={useShownIds(search)}>

@@ -446,7 +446,7 @@ export function BrowserView({ pageKey, url, visible, enabled = true, armed, onAr
   const content = !inApp ? (
     <Note url={url} text="The in-app browser is part of the desktop app." />
   ) : !enabled ? (
-    <Note url={url} text="The in-app browser is off. Turn it on in Settings → In-app browser, or open the page in your browser." />
+    <Note url={url} text="The in-app browser is off. Turn it on in Settings → Look & input → In-app browser, or open the page in your browser." />
   ) : !url ? (
     <Note text={`Type an address, or words to search with ${searchWith}.`} />
   ) : !armed ? (

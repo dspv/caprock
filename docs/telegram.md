@@ -134,10 +134,10 @@ Telegram lets one computer at a time read a bot, so you set the bot up on one
 computer — the one that is on the most, a Mac mini at home, say — and your
 other computers send through it:
 
-1. Link the computers first (Settings → Computers, see
+1. Link the computers first (Settings → Devices → Computers, see
    [machines.md](machines.md)) on the computer that will send: it must reach
    the one with the bot.
-2. On that computer, Settings → Telegram lists the computers it reaches that
+2. On that computer, Settings → Apps & alerts → Telegram lists the computers it reaches that
    have a bot. Press **Send through Mac mini**.
 
 From then on its alerts and questions reach the same chat, each with a first
@@ -149,7 +149,7 @@ reach only the computer that has the bot.
 
 **When the computer with the bot is asleep or offline**, nothing is lost:
 the messages wait on the computer that sent them (at most 200, none older
-than a day) and go out when it is back, marked as late. Settings → Telegram
+than a day) and go out when it is back, marked as late. Settings → Apps & alerts → Telegram
 on the sending computer says how many wait and why.
 
 **To move the bot** to the computer you are on — no new bot, no new pairing

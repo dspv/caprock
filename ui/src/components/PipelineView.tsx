@@ -263,7 +263,7 @@ function ViewBody({ sessionId, session: s, visible, onBack, onToast, worktrees, 
       ) : stats && !stats.connected ? (
         <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-panel)] border border-border bg-panel px-3 py-3 text-[13px]">
           <span className="text-fg-muted">The figures, the repository’s pull requests and their CI are read from GitHub.</span>
-          <button type="button" data-prs-connect disabled={connecting} onClick={() => void connect()} title="Reads GitHub through your GitHub CLI login; turn it off in Settings → GitHub"
+          <button type="button" data-prs-connect disabled={connecting} onClick={() => void connect()} title="Reads GitHub through your GitHub CLI login; turn it off in Settings → Apps & alerts → GitHub"
             className="font-medium text-accent hover:underline disabled:opacity-60">{connecting ? 'connecting…' : 'Connect GitHub'}</button>
         </div>
       ) : null}

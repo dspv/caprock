@@ -151,7 +151,7 @@ export function ReadyCard({ name, me, offer, onOpen, onClose, page = typeof wind
             <>This phone can type, start agents, approve and stop</>
           ) : (
             <>
-              <b className="font-semibold text-fg">View only.</b> To type, on the computer: Caprock app → Settings → Use on your phone →{' '}
+              <b className="font-semibold text-fg">View only.</b> To type, on the computer: Caprock app → Settings → Devices → Use on your phone →{' '}
               <b className="font-semibold text-fg">Allow control</b> next to this phone. This page notices by itself.
             </>
           )}

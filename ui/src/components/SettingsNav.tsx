@@ -11,7 +11,7 @@
  */
 import { useEffect, useState, type RefObject, type SyntheticEvent } from 'react'
 import { SectionIcon } from './SettingsIcons'
-import { Marked, NothingMatches, SettingsSearchField, type SettingsSearchState } from './SettingsSearch'
+import { Marked, NothingMatches, SettingsSearchField, isOnPage, type SettingsSearchState } from './SettingsSearch'
 
 /**
  * A row's full name as its tooltip, only while the menu cuts it: one on every
@@ -44,7 +44,7 @@ export interface SettingsFrame {
  * view. The nearest ancestor whose overflow is not `visible`, which is the
  * box `position: sticky` holds the header and the menu to.
  */
-function scrollBox(el: HTMLElement): HTMLElement | null {
+export function scrollBox(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
     // '' is jsdom's answer for a box with no overflow set.
     if (!/^(|visible|clip)$/.test(getComputedStyle(p).overflowY)) return p
@@ -132,8 +132,12 @@ export function SettingsNav({ root, search, frame }: { root: RefObject<HTMLEleme
     return () => io.disconnect()
   }, [items, root, top, room])
 
-  if (items.length < 4) return null
+  // Always drawn from `xl`, however few sections the page has: the search
+  // field above the sections is hidden there, and this is the one in reach.
   const q = search.query.trim()
+  // The menu's results are this page's sections; the ones on other cards are
+  // listed above the sections (*Elsewhere in Settings*, StatusScreen).
+  const here = search.matches.filter((m) => isOnPage(root.current, m))
   // The lists are one column that may shrink (`grid-cols-1`, minmax(0, 1fr)):
   // a bare `grid` sizes its column to the longest title, so every row grew
   // past the menu and the titles were cut at its edge mid-letter, with no
@@ -141,10 +145,10 @@ export function SettingsNav({ root, search, frame }: { root: RefObject<HTMLEleme
   return (
     <nav aria-label="Settings sections" style={{ top, maxHeight }} className="sticky hidden w-[248px] shrink-0 self-start overflow-y-auto xl:block">
       <SettingsSearchField search={search} className="mb-2" />
-      {q && search.matches.length === 0 && <NothingMatches query={q} className="px-3 py-1.5" />}
+      {q && here.length === 0 && <NothingMatches query={q} className="px-3 py-1.5" />}
       {q ? (
         <ul className="grid grid-cols-1 gap-0.5" data-settings-results="">
-          {search.matches.map((m) => (
+          {here.map((m) => (
             <li key={m.id}>
               <button type="button"
                 onPointerEnter={(e) => titleIfCut(e, m.title)} onFocus={(e) => titleIfCut(e, m.title)}

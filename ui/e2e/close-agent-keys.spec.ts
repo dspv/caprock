@@ -77,7 +77,7 @@ for (const run of RUNS) {
     try {
       await page.addInitScript((p) => {
         Object.defineProperty(Navigator.prototype, 'platform', { get: () => p, configurable: true })
-        // Settings → Closing a tab as a fresh install has it: ask, about a working agent only.
+        // Settings → Agents → Closing a tab as a fresh install has it: ask, about a working agent only.
         try {
           localStorage.removeItem('caprock.app.agent-close')
           localStorage.removeItem('caprock.app.agent-close-always-ask')

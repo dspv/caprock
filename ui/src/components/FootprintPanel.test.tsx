@@ -256,7 +256,7 @@ describe('the panel', () => {
     expect(container.querySelector('[data-doctor-rows]')?.textContent ?? '').not.toContain('history database')
   })
 
-  it('warns of a nearly full disk, names the history and opens Settings → Storage', async () => {
+  it('warns of a nearly full disk, names the history and opens Settings → Updates & privacy → Storage', async () => {
     const f = healthy()
     const low: Footprint = {
       ...f,
@@ -283,7 +283,7 @@ describe('the panel', () => {
       location.hash = ''
       fireEvent.click(open)
       expect(container.querySelector('[data-footprint-panel]')).toBeNull()
-      expect(location.hash).toBe('#/settings')
+      expect(location.hash).toBe('#/settings/updates')
     } finally {
       settings.remove()
       location.hash = ''

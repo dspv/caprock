@@ -27,7 +27,7 @@ export const FORCE_TITLE: Record<ForceKind, string> = {
   update: 'Merge the base into this branch on GitHub, as its Update branch button does. Needs the token’s Pull requests (write) permission',
 }
 /** What a device that may only watch is told beside an action it may not take. */
-export const WATCH_ONLY = 'This device can only watch. To act from it, open the Caprock app on your computer: Settings → Use on your phone, then press Allow control next to this device.'
+export const WATCH_ONLY = 'This device can only watch. To act from it, open the Caprock app on your computer: Settings → Devices → Use on your phone, then press Allow control next to this device.'
 
 /**
  * Why nothing can be queued to the session itself ('' when it can): a fix

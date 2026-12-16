@@ -156,7 +156,7 @@ export const shell = {
   dictationStart: (lang: string) => shellInvoke<number>('dictation_start', { lang }),
   /** Stop listening: the final words follow; with `cancel`, only the end. */
   dictationStop: (id: number, cancel = false) => shellInvoke<void>('dictation_stop', { id, cancel }),
-  /** Settings → Voice input on Windows and Linux (ADR-104, app/src-tauri/src/voicemodel.rs): the voice model's state. */
+  /** Settings → Look & input → Voice input on Windows and Linux (ADR-104, app/src-tauri/src/voicemodel.rs): the voice model's state. */
   voiceModelStatus: () => shellInvoke<VoiceModelStatus>('voice_model_status'),
   /** Downloads `model` from huggingface.co, SHA-256 checked; returns at once and the status follows it. Only on the user's click (rule 4). */
   voiceModelDownload: (model: VoiceModelId) => shellInvoke<void>('voice_model_download', { model }),

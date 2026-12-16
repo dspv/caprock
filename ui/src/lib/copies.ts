@@ -7,7 +7,7 @@
  *
  * Finished copies — Caprock's, merged, pushed, clean and idle — clean
  * themselves up, asking first by default (`GET /v1/projects/{id}/cleanup`;
- * components/CleanupLine): Off, Ask or Auto in Settings → Worktrees.
+ * components/CleanupLine): Off, Ask or Auto in Settings → Agents → Worktrees.
  */
 import { fmtBytes } from './format'
 

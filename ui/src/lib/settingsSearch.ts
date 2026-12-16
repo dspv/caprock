@@ -2,16 +2,20 @@
  * Settings search (owner, 2026-10-18, translated: "the settings menu is
  * already complicated — there's no search").
  *
- * The index is the page itself: each `[data-settings-section]` section's
- * title and every piece of text inside it — labels, hints, button names,
- * placeholders and aria-labels — read from the rendered DOM, so a new option
- * is found the day it is drawn, with nothing to keep in sync. A folded
- * section has no body on the page; what it said the last time it was open is
- * kept in memory, and until then its title and the synonyms below find it.
+ * Two indexes, merged. The page itself: each `[data-settings-section]`
+ * section's title and every piece of text inside it — labels, hints, button
+ * names, placeholders and aria-labels — read from the rendered DOM, so a new
+ * option is found the day it is drawn. And the registry
+ * (lib/settingsRegistry.ts): every section's title, the words people type for
+ * it (`keywords`) and its main controls' names (`labels`), so the home and a
+ * card's page find a section on another card, whose body is not drawn. What a
+ * section said the last time it was drawn is kept in memory and searched too.
  *
  * Pure apart from `indexPage`, `findTarget` and `highlight`, which read the
  * DOM; `searchSections` is what the tests drive.
  */
+import { SETTINGS, settingsEntry, shownHere, type SettingsContext } from './settingsRegistry'
+import type { SettingsCard } from './router'
 
 /** Dispatched on window by ⌘F (Ctrl+Shift+F off macOS) when Settings is in front of the app (AppShell). */
 export const SETTINGS_FIND_EVENT = 'caprock:settings-find'
@@ -21,6 +25,8 @@ export interface SectionIndex {
   title: string
   /** The section's texts, in page order, each as written. */
   entries: string[]
+  /** Words that find it whose title says it differently; from the registry when absent. */
+  keywords?: string[]
 }
 
 export interface SectionMatch {
@@ -28,66 +34,32 @@ export interface SectionMatch {
   title: string
   /** The text inside the section that matched; absent when the title or a synonym did. */
   hit?: string
+  /** The card it is on (lib/settingsRegistry.ts); absent for one the registry does not list. */
+  card?: SettingsCard
 }
-
-/**
- * Words people type for a section whose title says it differently. A typed
- * word finds the sections whose title matches the pattern; it matches a word
- * here when it is that word, or the start of it from three letters on.
- */
-const SYNONYMS: [words: string[], title: RegExp][] = [
-  [['token', 'bot', 'botfather', 'telegram', 'alert', 'alerts', 'message'], /^telegram$/i],
-  [['chat', 'reply', 'telegram'], /talk to your agents/i],
-  [['wearable', 'pendant', 'necklace', 'conversations', 'integration', 'integrations'], /^omi$/i],
-  [['mcp', 'agents', 'agent', 'tools', 'tool', 'claude', 'codex', 'server', 'integration'], /from your agents/i],
-  [['computer', 'computers', 'mac', 'pc', 'laptop', 'machine', 'machines', 'connect', 'link', 'code', 'join'], /^computers$/i],
-  [['server', 'servers', 'vm', 'vps', 'virtual', 'ssh', 'cloud', 'hetzner', 'digitalocean', 'ready', 'host'], /^servers$/i],
-  [['phone', 'mobile', 'iphone', 'android', 'tablet', 'qr', 'pair', 'pairing', 'remote', 'anywhere', 'tailscale'], /use on your phone/i],
-  [['theme', 'dark', 'light', 'colour', 'color', 'palette', 'mode', 'sidebar', 'zoom', 'scale', 'size'], /appearance/i],
-  [['font', 'shell', 'cursor', 'scrollback'], /^terminal$/i],
-  [['keys', 'shortcut', 'shortcuts', 'hotkey', 'keyboard', 'chord'], /shortcut|hotkey|keyboard/i],
-  [['pay', 'paid', 'price', 'pro', 'max', 'ultra', 'team', 'seat', 'billing'], /^plan$/i],
-  [['account', 'login', 'signin', 'sign', 'profile', 'openrouter', 'deepseek', 'kimi', 'provider'], /subscriptions/i],
-  [['notification', 'notify', 'sound', 'banner'], /notifications/i],
-  [['sleep', 'awake', 'caffeinate', 'lid'], /keep awake/i],
-  [['update', 'upgrade', 'version', 'release'], /^updates$|about this install/i],
-  [['disk', 'database', 'space', 'storage', 'cleanup'], /^storage$/i],
-  [['git', 'pull', 'ci', 'actions'], /github/i],
-  [['ide', 'vscode', 'code', 'zed', 'open'], /^editor$/i],
-  [['limit', 'quota', 'pause', 'window'], /plan limit/i],
-  [['limit', 'rate', 'quota', 'kimi', 'deepseek', 'fallback', 'switch', 'continue'], /when a limit is reached/i],
-  [['brain', 'graph', 'notes', 'second'], /2nd brain/i],
-  [['memory', 'remember'], /memory between sessions/i],
-  [['prompt', 'prompts', 'snippet', 'command', 'commands'], /saved prompts/i],
-  [['template', 'scaffold'], /project templates/i],
-  [['privacy', 'telemetry', 'data', 'tracking'], /privacy/i],
-  [['agent', 'agents', 'codex', 'gemini', 'opencode'], /custom agents|own coding agents|new sessions/i],
-  [['permission', 'permissions', 'bypass', 'dangerous', 'model'], /new sessions/i],
-  [['worktree', 'worktrees', 'branch'], /worktrees/i],
-  [['folder', 'directory', 'path'], /default folder|projects/i],
-  [['statusline', 'status'], /status line/i],
-  [['browser', 'web'], /browser/i],
-  [['close', 'tab'], /closing a tab/i],
-]
 
 /** Lower case, accents off, one space between words: what is compared. */
 export function fold(s: string): string {
   return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
-function synonymHits(term: string, title: string): boolean {
-  for (const [words, re] of SYNONYMS) {
-    if (!re.test(title)) continue
-    if (words.some((w) => w === term || (term.length >= 3 && w.startsWith(term)))) return true
-  }
-  return false
+const BY_TITLE = new Map(SETTINGS.map((e) => [fold(e.title), e]))
+
+/** A section's keywords: its own, else its registry entry's (by id, then by title). */
+function keywordsOf(s: SectionIndex): string[] {
+  return s.keywords ?? settingsEntry(s.id)?.keywords ?? BY_TITLE.get(fold(s.title))?.keywords ?? []
+}
+
+/** A typed word finds a keyword when it is that word, or the start of it from three letters on. */
+function synonymHits(term: string, keywords: string[]): boolean {
+  return keywords.some((k) => fold(k).split(' ').some((w) => w === term || (term.length >= 3 && w.startsWith(term))))
 }
 
 /**
  * The sections a query finds, best first: the whole query in the title, then
  * every word in the title or a synonym of it, then the whole query in one
  * text inside, then every word somewhere in the section. Ties keep the
- * page's order. An empty query finds nothing (the caller shows everything).
+ * index's order. An empty query finds nothing (the caller shows everything).
  */
 export function searchSections(index: SectionIndex[], query: string): SectionMatch[] {
   const q = fold(query)
@@ -96,22 +68,44 @@ export function searchSections(index: SectionIndex[], query: string): SectionMat
   const ranked: { m: SectionMatch; rank: number; at: number }[] = []
   index.forEach((s, at) => {
     const title = fold(s.title)
+    const keywords = keywordsOf(s)
     const folded = s.entries.map(fold)
     const whole = folded.findIndex((e) => e.includes(q))
     let rank = -1
     let hit: string | undefined
     if (title.includes(q)) rank = 0
-    else if (terms.every((t) => title.includes(t) || synonymHits(t, s.title))) rank = 1
+    else if (terms.every((t) => title.includes(t) || synonymHits(t, keywords))) rank = 1
     else if (whole >= 0) { rank = 2; hit = s.entries[whole] }
-    else if (terms.every((t) => title.includes(t) || synonymHits(t, s.title) || folded.some((e) => e.includes(t)))) {
+    else if (terms.every((t) => title.includes(t) || synonymHits(t, keywords) || folded.some((e) => e.includes(t)))) {
       rank = 3
       const first = terms.find((t) => !title.includes(t))
       const i = first ? folded.findIndex((e) => e.includes(first)) : -1
       if (i >= 0) hit = s.entries[i]
     }
-    if (rank >= 0) ranked.push({ m: { id: s.id, title: s.title, hit }, rank, at })
+    const card = settingsEntry(s.id)?.card
+    if (rank >= 0) ranked.push({ m: { id: s.id, title: s.title, hit, ...(card ? { card } : {}) }, rank, at })
   })
   return ranked.sort((a, b) => a.rank - b.rank || a.at - b.at).map((r) => r.m)
+}
+
+/**
+ * The whole index Settings searches: the sections on the page first, in its
+ * order, each with what it draws and its registry labels; then every other
+ * section the page would draw here (the same gates), from the registry and
+ * from what it said the last time it was on screen.
+ */
+export function settingsIndex(live: SectionIndex[], ctx: SettingsContext): SectionIndex[] {
+  const out: SectionIndex[] = live.map((s) => {
+    const e = settingsEntry(s.id)
+    return e ? { ...s, entries: [...s.entries, ...e.labels.filter((l) => !s.entries.includes(l))] } : s
+  })
+  const onPage = new Set(live.map((s) => s.id))
+  for (const e of SETTINGS) {
+    if (onPage.has(e.id) || !shownHere(e, ctx)) continue
+    const said = seen.get(e.id) ?? []
+    out.push({ id: e.id, title: e.title, entries: [...said, ...e.labels.filter((l) => !said.includes(l))] })
+  }
+  return out
 }
 
 /** What a folded section said the last time it was open, by id. */

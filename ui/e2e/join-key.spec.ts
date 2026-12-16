@@ -1,7 +1,7 @@
 /**
  * A new computer joins with one key (ADR-108, issue #1095), both ends.
  *
- * - Where the user works: Settings → Computers → Connect a computer → Advanced:
+ * - Where the user works: Settings → Devices → Computers → Connect a computer → Advanced:
  *   a key instead → Add with a key shows the
  *   key once, `caprock join <key>`, where to paste it in the app there and
  *   the install commands; when the new computer has joined, its page opens
@@ -24,7 +24,7 @@ const KEY = 'cj1-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8
 const json = (b: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(b) })
 
 /**
- * Settings → Computers → Connect a computer → *Advanced*: where a key is
+ * Settings → Devices → Computers → Connect a computer → *Advanced*: where a key is
  * made since codes (ADR-108 amended 2026-12-15 and 2026-12-16). The Connect
  * screen's own code is answered at the page: the stand's daemon shows none.
  */

@@ -18,7 +18,7 @@ import { expect, test, type App } from './fixtures'
 
 const LONG = 'Use Caprock from your agents (MCP)'
 
-async function openSettingsOnWindows(app: App, page: Page, width: number): Promise<void> {
+async function openSettingsOnWindows(app: App, page: Page, width: number, home = false): Promise<void> {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { get: () => 'Win32' })
   })
@@ -26,8 +26,11 @@ async function openSettingsOnWindows(app: App, page: Page, width: number): Promi
   await app.open()
   await app.sidebar.getByRole('button', { name: /^Settings/ }).click()
   await expect(page.locator('[data-settings-page]')).toBeVisible()
-  await expect(page.locator(`[data-settings-section="${LONG}"]`)).toBeAttached()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  if (home) return
+  // Every section on one page: All settings A–Z, from the home.
+  await page.locator('[data-settings-all]').click()
+  await expect(page.locator(`[data-settings-section="${LONG}"]`)).toBeAttached()
 }
 
 /** The search field that is drawn: where its placeholder ends, and its key if shown. */
@@ -107,6 +110,24 @@ test('on Windows at 1100px the search field above the sections shows its key bes
   expect(field!.key!.left).toBeGreaterThan(field!.placeholderEnd)
   expect(field!.key!.right).toBeLessThanOrEqual(field!.right)
 })
+
+for (const width of [720, 1280]) {
+  test(`on Windows at ${width}px the home's search names Ctrl+Shift+F beside "Find a setting", and the key finds it`, async ({ app, page }) => {
+    await openSettingsOnWindows(app, page, width, true)
+    const field = await searchField(page)
+    expect(field).not.toBeNull()
+    expect(field!.title).toBe('Search settings (Ctrl+Shift+F)')
+    expect(field!.placeholderEnd).toBeLessThan(field!.right)
+    if (field!.key) {
+      expect(field!.keyText).toBe('Ctrl+Shift+F')
+      expect(field!.key.left).toBeGreaterThan(field!.placeholderEnd)
+      expect(field!.key.right).toBeLessThanOrEqual(field!.right)
+    }
+    await page.locator('[data-settings-card="agents"]').focus()
+    await page.keyboard.press('Control+Shift+F')
+    await expect(page.locator('input[data-settings-search-big]')).toBeFocused()
+  })
+}
 
 for (const width of [1100, 1280]) {
   test(`at ${width}px a section scrolled to lands below the header`, async ({ app, page }) => {

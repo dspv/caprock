@@ -166,7 +166,7 @@ describe('group by project, off', () => {
     expect(list.querySelectorAll('[data-state]')).toHaveLength(4)
     expect(list.querySelectorAll('[data-row-dot]')).toHaveLength(0)
     // The Projects | Tabs switch left the heading on 2026-11-05: Open is
-    // the tabs' list now, and Settings → Appearance keeps the choice.
+    // the tabs' list now, and Settings → Look & input → Appearance keeps the choice.
     expect(screen.queryByRole('radiogroup', { name: 'List sessions by' })).toBeNull()
   })
 

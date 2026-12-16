@@ -210,7 +210,7 @@ describe('the move toast', () => {
   })
 })
 
-describe('Settings → When a limit is reached', () => {
+describe('Settings → Agents → When a limit is reached', () => {
   it('saves the action, the order and the return, with only the set-up targets enabled', async () => {
     m.settings.mockResolvedValue({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, limit_action: 'ask', limit_fallbacks: ['kimi'], limit_return_after_reset: false })
     m.list.mockResolvedValue(response([sub({}), sub({ id: 'a1', label: 'Work', default: false }), deepseek]))

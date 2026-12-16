@@ -1,5 +1,5 @@
 /**
- * Settings → Updates (owner, 2026-10-15, translated: "check for a new
+ * Settings → Updates & privacy → Updates (owner, 2026-10-15, translated: "check for a new
  * version a bit more often, and add an option — turn on auto-update, or ask
  * the user").
  *

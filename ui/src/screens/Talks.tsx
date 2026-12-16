@@ -348,7 +348,7 @@ export function TalkScreen({ id }: { id: string }) {
         )}
         {v && canType && <TalkComposer id={id} name={name} phone={phone} onSent={view.refresh} />}
         {v && !canControl && !ended && (
-          <p className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Use on your phone on your computer.</p>
+          <p className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Devices → Use on your phone on your computer.</p>
         )}
       </div>
       {sheet === 'log' && v && <LeftLog v={v} onClose={() => setSheet(null)} />}

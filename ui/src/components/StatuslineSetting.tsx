@@ -1,5 +1,5 @@
 /**
- * Settings → Status line: what Caprock's line at the bottom of Claude Code
+ * Settings → Agents → Status line: what Caprock's line at the bottom of Claude Code
  * shows (internal/statusline). In the app the cockpit already shows cost,
  * turns and limits, so the full line repeats it and takes a terminal row.
  *

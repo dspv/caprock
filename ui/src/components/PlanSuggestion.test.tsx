@@ -80,7 +80,7 @@ describe('PlanSuggestion', () => {
   })
 })
 
-describe('Settings → Plan per account', () => {
+describe('Settings → Agents → Plan per account', () => {
   it('Use on an added sign-in saves its own plan; the own sign-in’s sets the main one', async () => {
     const saveMain = vi.fn()
     render(<AccountPlans

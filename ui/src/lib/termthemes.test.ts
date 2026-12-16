@@ -61,7 +61,7 @@ describe('terminal palettes', () => {
     expect(TERMINAL_CHOICES[0]).toEqual({ id: MATCH_APP_THEME, name: 'Match app' })
   })
 
-  it('offers the new palettes by name in Settings → Terminal', () => {
+  it('offers the new palettes by name in Settings → Look & input → Terminal', () => {
     const names = TERMINAL_CHOICES.map((c) => c.name)
     for (const n of ['Dark Warm', 'Dark Cold', 'Dark Side', 'Book', 'Light Cold', 'Light Side', 'Sunlight']) expect(names).toContain(n)
   })

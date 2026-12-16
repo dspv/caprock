@@ -1,5 +1,5 @@
 /**
- * Settings → Saved prompts and commands (ADR-051).
+ * Settings → Agents → Saved prompts and commands (ADR-051).
  *
  * A prompt is something you say to an agent often — "run the tests and fix
  * what fails" — sent to the session in front from ⌘K, the strip's + menu

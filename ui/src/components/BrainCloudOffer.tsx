@@ -319,7 +319,7 @@ export function BrainCloudDialog({ memories, backupOn = false, onClose }: { memo
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-brain-cloud-active>
           {on
             ? <span className="text-[13.5px] text-fg">Daily encrypted copies and sync between your computers start within minutes.</span>
-            : <a href="#/settings" onClick={onClose} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel" data-brain-cloud-settings>Turn on the backup in Settings → 2nd Brain</a>}
+            : <a href="#/settings/brain" onClick={onClose} className="shrink-0 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-semibold text-panel" data-brain-cloud-settings>Turn on the backup in Settings → 2nd Brain</a>}
           <button type="button" onClick={onClose} className="ml-auto text-[12.5px] text-fg-faint underline hover:text-fg">Close</button>
         </span>
       ) : (

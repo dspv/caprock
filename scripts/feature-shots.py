@@ -161,7 +161,7 @@ SHOTS = [
     dict(name="feat-spawn", route="now", dialog="NEW SESSION", width=1400,
          steps=[click("button", "+ New session")],
          why="start Claude Code, Codex, OpenCode or Gemini from the dashboard"),
-    dict(name="feat-pairing", route="settings", needle="Open Caprock on your phone", stub=PAIR_STUB,
+    dict(name="feat-pairing", route="settings/devices", needle="Open Caprock on your phone", stub=PAIR_STUB,
          wait="Point your phone",
          why="pairing a phone by QR code — example address and code"),
     dict(name="feat-premium", route="now", dialog='[role="dialog"]', width=1400,

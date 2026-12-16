@@ -5,7 +5,7 @@
  *
  * - `BrainShareLine`: one line under 2nd Brain's tagline — *Home: MacBook*
  *   on a reader, *Also learning from: PC1, server* on the home.
- * - `BrainShareToggle`: Settings → Computers, the switch that names what
+ * - `BrainShareToggle`: Settings → Devices → Computers, the switch that names what
  *   moves (rule 4), and the home's pick when more than one computer reaches
  *   this one.
  */

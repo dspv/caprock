@@ -1,6 +1,6 @@
 /**
  * Send Caprock to a colleague, as the browser draws it (.ai/04-ui.md §
- * Settings → About this install, § The share sheet). jsdom cannot say
+ * Settings → Updates & privacy → About this install, § The share sheet). jsdom cannot say
  * whether Settings' "explanations off" stylesheet hides the message, so this
  * looks: the message and the hint are on screen, Copy puts exactly the
  * message with the full `?ref=invite` link on the clipboard, Share… shows
@@ -16,6 +16,8 @@ const MESSAGE = "I use Caprock to see what my coding agents do and what they cos
 async function openAbout(app: App, page: Page) {
   await app.open()
   await app.sidebar.getByRole('button', { name: /^Settings/ }).click()
+  // The home, then Updates & privacy, where About this install is.
+  await page.locator('[data-settings-card="updates"]').click()
   const row = page.locator('[data-invite-setting]')
   await row.scrollIntoViewIfNeeded()
   return row

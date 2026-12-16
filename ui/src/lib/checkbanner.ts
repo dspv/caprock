@@ -3,7 +3,7 @@
  * "when you check for updates and everything is fine, show a big banner
  * like 'all good', with Close").
  *
- * - A check by hand — Check now in Settings → Updates or the version panel,
+ * - A check by hand — Check now in Settings → Updates & privacy → Updates or the version panel,
  *   *Check for updates* in the palette, **Check for Updates…** in the app
  *   or tray menu — that finds nothing newer shows *You're up to date*; one
  *   that fails shows the error with **Retry**. A newer version is the

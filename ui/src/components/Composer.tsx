@@ -1,7 +1,7 @@
 /**
  * The composer (.ai/21-app.md § Composer): a box docked under an agent's
  * terminal to write a message in, for people who would rather not compose a
- * long prompt inside a TUI. Off by default (Settings → Terminal); a pane with
+ * long prompt inside a TUI. Off by default (Settings → Look & input → Terminal); a pane with
  * it off is exactly the pane it always was.
  *
  * - **Sending** is the chat field's path (`POST /v1/agents/{id}/queue`,
@@ -225,7 +225,7 @@ export function Composer({ sessionId, agent, asking, onFiles, onBack }: {
             <button type="button" role="menuitem" onClick={() => { setMenu(''); setComposerEnabled(false); onBack() }}
               className="flex w-full flex-col items-start rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-fg hover:bg-accent/15">
               <span>Turn the composer off</span>
-              <span className="text-[12px] text-fg-muted">Every pane; Settings → Terminal turns it back on</span>
+              <span className="text-[12px] text-fg-muted">Every pane; Settings → Look & input → Terminal turns it back on</span>
             </button>
           )}
         </div>

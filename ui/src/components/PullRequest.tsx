@@ -8,6 +8,7 @@
  * failure is shown with what was being done and what GitHub said.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { api, isPairedDevice } from '@/lib/api'
 import type { WorktreeRef } from '@/lib/changes'
 import { messageFromSummary } from '@/lib/changes'
@@ -316,7 +317,7 @@ export function GitHubStrip({ target, title, sessionId, fix }: { target: Worktre
         <span className="text-[12px] text-fg-muted">Not on GitHub yet.</span>
         {info.connected
           ? <button type="button" onClick={() => setPublishing(true)} className="rounded-[6px] px-1.5 text-[12px] text-accent hover:bg-[var(--app-row-hover)]">Create a GitHub repository…</button>
-          : <a href="#/settings" className="text-[12px] text-accent hover:underline">Connect GitHub to publish it</a>}
+          : <a {...settingsLink('settings-github')} className="text-[12px] text-accent hover:underline">Connect GitHub to publish it</a>}
         {publishing && <CreateRepoSheet projectId={target.projectId} defaultName={title.split(' · ')[0] ?? ''} onClose={() => setPublishing(false)} onDone={() => { setPublishing(false); reload() }} />}
       </Strip>
     )
@@ -384,7 +385,7 @@ export function PullRequestCard({ target, canControl, sessionId }: { target: Wor
           <PRStatus pr={info.pr} compact onRefresh={canControl && info.connected ? refresh : undefined} />
         </>
       ) : !info.connected ? (
-        <p className="text-[12px] text-fg-muted">GitHub is not connected. To open a pull request, connect it in the Caprock app on your computer: Settings → GitHub.</p>
+        <p className="text-[12px] text-fg-muted">GitHub is not connected. To open a pull request, connect it in the Caprock app on your computer: Settings → Apps & alerts → GitHub.</p>
       ) : creating ? (
         <CreatePRForm target={target} info={info} sessionId={sessionId} compact onCancel={() => setCreating(false)} onCreated={(pr) => { setOpened(pr); setCreating(false); reload() }} />
       ) : canControl ? (

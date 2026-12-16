@@ -86,7 +86,7 @@ describe('App', () => {
 
   // A paired phone told once "not paired" by a daemon that was restarting, or
   // by a request that crossed a reconnect, went to the pairing form and its
-  // "Settings → Use on your phone" (owner, 2026-10-14).
+  // "Settings → Devices → Use on your phone" (owner, 2026-10-14).
   it('a device holding a token is not sent to the pairing form by one 401', () => {
     const e401 = new ApiError(401, 'this device is not paired with Caprock')
     expect(accessAfter(e401, { paired: false, remote: false, tries: 1 })).toBe('needs-pairing')

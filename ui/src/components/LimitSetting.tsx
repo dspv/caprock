@@ -1,5 +1,5 @@
 /**
- * Settings → When a limit is reached (ADR-090, V3): what happens when a
+ * Settings → Agents → When a limit is reached (ADR-090, V3): what happens when a
  * Claude Code session Caprock started stops at its plan's usage limit.
  *
  * - Ask me (the default): the line under the terminal offers where to go on.

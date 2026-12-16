@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { UpdateCheckBanner } from './UpdateCheckBanner'
 import { CloseButton, DialogBackdrop } from '@/components/Dialog'
 import type { ReactNode } from 'react'
@@ -430,7 +431,7 @@ function UpdateDialog({ onClose }: { onClose: () => void }) {
           {u?.enabled === false ? (
             <div className="text-[13px] text-fg-muted">
               Release checks are off, so this copy never asks GitHub what the latest version is. Turn them on in{' '}
-              <a href="#/settings" onClick={onClose} className="text-accent no-underline hover:text-accent-strong">Settings</a>.
+              <a {...settingsLink('settings-updates', onClose)} className="text-accent no-underline hover:text-accent-strong">Settings → Updates &amp; privacy → Updates</a>.
             </div>
           ) : !u?.update_available ? (
             <div className="text-[13px] text-fg-muted">
