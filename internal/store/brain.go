@@ -145,6 +145,10 @@ type BrainNode struct {
 	// brainconflicts.go), each with the other memory, filled in by the graph
 	// read, the current decisions and a node's own read. Absent when none.
 	Conflicts []BrainConflictRef `json:"conflicts,omitempty"`
+	// ImportedFrom names the service outside Caprock a memory was imported
+	// from (migration 0114): "omi" for an Omi memory (ADR-128). Absent for
+	// everything Caprock made itself.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // BrainKeywordsMax caps a memory's keywords, and BrainKeywordRunes each one.
@@ -249,10 +253,10 @@ func ClipRunes(s string, n int) string {
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
 
-const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type`
+const brainCols = `n.id, n.kind, n.title, n.summary, n.session_id, COALESCE(n.event_id, 0), n.source_ts, n.project, n.manual, n.pinned, COALESCE(n.run_id, 0), n.created_at, n.updated_at, n.keywords, n.entity_type, n.imported_from`
 
 func brainDest(v *BrainNode) []any {
-	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords, &v.EntityType}
+	return []any{&v.ID, &v.Kind, &v.Title, &v.Summary, &v.Source.SessionID, &v.Source.EventID, &v.Source.Ts, &v.Source.Project, &v.Manual, &v.Pinned, &v.RunID, &v.CreatedAt, &v.UpdatedAt, &v.Keywords, &v.EntityType, &v.ImportedFrom}
 }
 
 func scanBrain(sc interface{ Scan(...any) error }) (BrainNode, error) {
@@ -320,10 +324,10 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 		}
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO brain_nodes
-		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(kind, title, norm, summary, search, session_id, event_id, source_ts, project, manual, pinned, run_id, created_at, updated_at, keywords, entity_type, imported_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.Kind, v.Title, norm, v.Summary, BrainSearchDoc(v.Title, v.Summary, v.Source.Project, v.Keywords...), v.Source.SessionID,
-		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String(), v.EntityType)
+		nullID(v.Source.EventID), v.Source.Ts, v.Source.Project, v.Manual, v.Pinned, nullID(v.RunID), now, now, v.Keywords.String(), v.EntityType, v.ImportedFrom)
 	if err != nil {
 		return BrainNode{}, false, err
 	}

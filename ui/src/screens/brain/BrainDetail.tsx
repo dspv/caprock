@@ -152,10 +152,10 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
             <a className="link" href={href({ name: 'session', id: src.session_id, at: src.ts || undefined })} title="Open the session at this moment">
               the session, {fmtAgo(src.ts || node.created_at)}
             </a>
-          ) : node.vault ? `Obsidian · ${node.vault}` : node.manual ? 'typed in by hand' : '—'}
+          ) : node.vault ? `Obsidian · ${node.vault}` : node.imported_from === 'omi' ? 'Omi' : node.manual ? 'typed in by hand' : '—'}
         </dd></>}
         <dt className="text-fg-faint">Kept</dt>
-        <dd className="text-fg-muted">{fmtAgo(node.created_at)} · {node.kind === 'note' ? 'from Obsidian' : node.manual ? 'by hand' : node.run_id ? 'by the automatic extraction' : 'with the first memory linked to it'}</dd>
+        <dd className="text-fg-muted">{fmtAgo(node.created_at)} · {node.kind === 'note' ? 'from Obsidian' : node.imported_from === 'omi' ? 'read from Omi' : node.manual ? 'by hand' : node.run_id ? 'by the automatic extraction' : 'with the first memory linked to it'}</dd>
       </dl>
 
       {(node.conflicts?.length ?? 0) > 0 && (

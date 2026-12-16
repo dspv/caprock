@@ -123,6 +123,15 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    team's rules and approved memories, given to agents here while that
    switch is on; `caprock team leave` stops both and removes them from this
    computer ([ADR-120](.ai/08-decisions.md)).
+   And Omi, once the user connects it in Settings → Omi, signing in on Omi's
+   own page or pasting an Omi MCP key: to api.omi.me only, the sign-in or key
+   and which page of memories to read (how many, and where the last page
+   ended), every 30 minutes, on Read now and right after connecting — and
+   the sign-in's code and hourly renewal. Back come the user's Omi memories,
+   kept in 2nd Brain on this computer only, never passed to their other
+   computers or 2nd Brain Cloud; nothing is ever written to Omi. Disconnect
+   deletes the sign-in and offers to remove those memories
+   ([ADR-128](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

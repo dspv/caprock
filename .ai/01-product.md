@@ -108,6 +108,9 @@ Every MVP feature must trace to a documented user pain. **Rule: a feature with n
 14. **"An API error stopped the session and I found out hours later."**
    - Evidence: the owner, 2026-11-25 (translated): Claude Code showed `API error · retrying… attempt 2/10`, and he wants Caprock to retry on its own rather than him checking later and pinging or restarting the session, and to know it happened.
    - Feature: **Resume after API errors** — "continue" typed into a session Caprock started after a transient API error, backing off, three tries, stopping when the user acts; a line under the terminal and the give-up's alert say so ([ADR-105](08-decisions.md), [04-ui.md § The API-error line](04-ui.md#the-api-error-line)).
+15. **"My agents don't know what I said away from the keyboard."**
+   - Evidence: the owner, 2026-12-16, asking for the user's Omi memories (what an Omi wearable or app keeps from their conversations) in 2nd Brain, connected with one button.
+   - Feature: **Omi** — Settings → Omi → Connect Omi signs in on Omi's own page and reads the memories into 2nd Brain, read-only, on this computer only ([ADR-128](08-decisions.md), [user guide](../docs/omi.md)).
 
 ## Product principles
 

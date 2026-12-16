@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-16 — Omi memories in 2nd Brain (ADR-128)
+
+Built, not yet released. The owner asked for the user's Omi memories in 2nd Brain, then (translated) for it to be near-seamless: one button. Settings → Omi → **Connect Omi** opens Omi's own consent page (OAuth 2.1, PKCE S256, Caprock's Client ID Metadata Document at `https://caprock.dev/oauth/omi-client.json`, a loopback redirect to the daemon on any port); approved, the first read starts at once. *Paste a key instead* takes an Omi MCP key. Because Omi takes an OAuth token only on its JSON-RPC endpoint, both credentials read through MCP `tools/call get_memories` (`internal/omi`); memories are filed as findings marked `imported_from = 'omi'` and deduplicated by Omi id (migration 0114, `internal/store/brainomi.go`), kept out of brain sync and the cloud backup. Read-only toward Omi; Disconnect deletes the credential and offers to remove the memories. Tests: a fake Omi for the key and the sign-in, paging, edits, tombstones, locked memories, token renewal and rotation, a dropped token, revocation, a refused grant, an SSE answer, a 429, disconnect both ways, and that Omi memories stay out of the backup and sync pages (`internal/omi/omi_test.go`); the routes, the cross-site callback and machine-only gating (`internal/api/omi_test.go`); `e2e/omi-connect.spec.ts` with the fake site playing api.omi.me. Not verified: a real Omi account — the client document is not yet live on caprock.dev, and no request has been made to api.omi.me.
+
 ### 2026-12-16 — 0.234.0: 2nd Brain Cloud on the card; a Windows shutdown hang
 
 The owner asked to fit the cloud backup offer into the sidebar 2nd Brain card: one quiet status line under the count. And PR #1425 hit a 10-minute Windows timeout: fsnotify v1.10.1 loses the Close wake-up when an Add races it; our watcher now serialises Add, Remove and Close.

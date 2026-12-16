@@ -68,8 +68,8 @@ type BrainSnapshotNode struct {
 }
 
 // brainBackupNodes is the nodes a backup holds: everything not imported from
-// a vault.
-const brainBackupNodes = `vault_id IS NULL AND kind != 'note'`
+// a vault or from a service outside Caprock (Omi, ADR-128).
+const brainBackupNodes = `vault_id IS NULL AND kind != 'note' AND imported_from = ''`
 
 // SnapshotBrain reads the brain for a backup, nodes and edges in id order, so
 // the same brain exports to the same bytes.
@@ -104,7 +104,7 @@ func SnapshotBrain(ctx context.Context, q Querier, now int64) (BrainSnapshot, er
 	rows.Close()
 	erows, err := q.QueryContext(ctx, `SELECT e.src, e.dst, e.kind, e.weight FROM brain_edges e
 		JOIN brain_nodes a ON a.id = e.src JOIN brain_nodes b ON b.id = e.dst
-		WHERE a.vault_id IS NULL AND a.kind != 'note' AND b.vault_id IS NULL AND b.kind != 'note'
+		WHERE a.vault_id IS NULL AND a.kind != 'note' AND a.imported_from = '' AND b.vault_id IS NULL AND b.kind != 'note' AND b.imported_from = ''
 		ORDER BY e.src, e.dst, e.kind`)
 	if err != nil {
 		return out, err

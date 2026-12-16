@@ -61,6 +61,7 @@ import (
 	"github.com/dspv/caprock/internal/morning"
 	"github.com/dspv/caprock/internal/nativeterm"
 	"github.com/dspv/caprock/internal/obsidian"
+	"github.com/dspv/caprock/internal/omi"
 	"github.com/dspv/caprock/internal/opencode"
 	"github.com/dspv/caprock/internal/orchestrator"
 	"github.com/dspv/caprock/internal/pairing"
@@ -863,6 +864,13 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": op, "vault": id}})
 	}}
 	d.goBg(func() { vaults.Run(ctx) })
+	// Omi memories in 2nd Brain (ADR-128): idle until the user connects Omi
+	// in Settings → Omi.
+	omiSvc := &omi.Service{Store: d.store, Secret: d.secretStore(omi.SecretItem), DataDir: d.opt.DataDir, Client: &omi.Client{}, Log: d.log,
+		Changed: func(nodes []int64) {
+			d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "omi", "nodes": len(nodes)}})
+		}}
+	d.goBg(func() { omiSvc.Run(ctx) })
 	// Copies of 2nd Brain in the user's vaults (ADR-117): idle until one is
 	// switched on.
 	copies := d.newBrainCopies()
@@ -954,7 +962,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Codes: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
+		Obsidian: vaults, Omi: omiSvc, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})

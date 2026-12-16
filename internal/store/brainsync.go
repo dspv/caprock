@@ -161,10 +161,13 @@ func NoteBrainSyncPeer(ctx context.Context, q Querier, peer, name, machine strin
 }
 
 type brainSyncRow struct {
-	node    BrainSyncNode
-	id      int64
-	vault   bool
-	session string
+	node  BrainSyncNode
+	id    int64
+	vault bool
+	// imported is a memory imported from outside Caprock (Omi, ADR-128):
+	// it stays on this computer.
+	imported bool
+	session  string
 }
 
 func loadSyncNode(ctx context.Context, q Querier, id int64) (brainSyncRow, error) {
@@ -172,9 +175,9 @@ func loadSyncNode(ctx context.Context, q Querier, id int64) (brainSyncRow, error
 	var kw string
 	var vault sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT id, uid, origin, kind, title, summary, keywords, entity_type, project, session_id,
-		source_ts, manual, pinned, created_at, updated_at, vault_id FROM brain_nodes WHERE id = ?`, id).
+		source_ts, manual, pinned, created_at, updated_at, vault_id, imported_from != '' FROM brain_nodes WHERE id = ?`, id).
 		Scan(&r.id, &r.node.UID, &r.node.Origin, &r.node.Kind, &r.node.Title, &r.node.Summary, &kw, &r.node.EntityType,
-			&r.node.Project, &r.node.SessionID, &r.node.SourceTs, &r.node.Manual, &r.node.Pinned, &r.node.CreatedAt, &r.node.UpdatedAt, &vault)
+			&r.node.Project, &r.node.SessionID, &r.node.SourceTs, &r.node.Manual, &r.node.Pinned, &r.node.CreatedAt, &r.node.UpdatedAt, &vault, &r.imported)
 	if err != nil {
 		return r, err
 	}
@@ -196,7 +199,7 @@ type syncScope struct {
 }
 
 func (s *syncScope) allows(ctx context.Context, r brainSyncRow) bool {
-	if r.vault || r.node.Kind == BrainNote || !IsBrainKind(r.node.Kind) {
+	if r.vault || r.imported || r.node.Kind == BrainNote || !IsBrainKind(r.node.Kind) {
 		return false
 	}
 	if IsBrainEntity(r.node.Kind) {

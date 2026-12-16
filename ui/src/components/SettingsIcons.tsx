@@ -39,6 +39,7 @@ const P: Record<string, string> = {
   mic: 'M9 3h6v11H9zM5 11a7 7 0 0 0 14 0M12 18v3',
   people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-5-6.7',
   mail: 'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM4 7l8 6 8-6',
+  pendant: 'M8 3c0 3 1.5 5 4 6 2.5-1 4-3 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 15h.01',
 }
 
 const BY_TITLE: [RegExp, string][] = [
@@ -46,6 +47,8 @@ const BY_TITLE: [RegExp, string][] = [
   [/^talks$/i, 'people'],
   // Caprock Mail, an app of its own (ADR-057): the envelope.
   [/^caprock mail/i, 'mail'],
+  // Omi (ADR-128): the wearable's pendant on its cord.
+  [/^omi$/i, 'pendant'],
   [/^new sessions/i, 'play'],
   [/keep awake/i, 'coffee'],
   [/saved prompts/i, 'bookmark'],

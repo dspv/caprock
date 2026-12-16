@@ -158,8 +158,12 @@ func checkOrigin(r *http.Request, lanHosts ...string) string {
 // (RFC 6749 §10.12). Every other route keeps the full guard.
 const mailOAuthCallback = "/v1/mail/oauth/callback"
 
+// omiOAuthCallback is the same for Omi's consent page (ADR-128): admitted on
+// the same terms, its state issued by POST /v1/omi/oauth/start.
+const omiOAuthCallback = "/v1/omi/oauth/callback"
+
 func isMailOAuthCallback(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == mailOAuthCallback && isLoopbackHost(r.Host)
+	return r.Method == http.MethodGet && (r.URL.Path == mailOAuthCallback || r.URL.Path == omiOAuthCallback) && isLoopbackHost(r.Host)
 }
 
 // isJSONContentType reports whether the media type is application/json,

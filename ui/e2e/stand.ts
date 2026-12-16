@@ -189,6 +189,8 @@ export async function startStand({ bare = false, codex = false }: { bare?: boole
     // env -i: nothing of the caller's environment reaches the daemon.
     const env = {
       CAPROCK_BRAIN_BACKUP_URL: `${site.url}/api/brain-backup`,
+      // Omi (ADR-128) is the fake site too: e2e/fake-site.ts plays api.omi.me.
+      CAPROCK_OMI_URL: site.url,
       HOME: home, USERPROFILE: home, TMPDIR: tmp, CAPROCK_DATA_DIR: data,
       CAPROCK_SECRET_STORE: 'file', CAPROCK_SERVICE_LABEL: 'dev.caprock.e2e',
       PATH: [bin, '/usr/bin', '/bin'].join(path.delimiter), LANG: 'en_US.UTF-8', TERM: 'xterm-256color',

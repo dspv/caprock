@@ -13,6 +13,64 @@ export const SITE_LINKS = { month: 'https://buy.stripe.com/e2e-month', year: 'ht
 /** 30 Nov 2027, the renewal the fake site reports. */
 export const SITE_RENEWS = 1827532800
 
+/**
+ * api.omi.me as the stand's daemon meets it (CAPROCK_OMI_URL points here;
+ * ADR-128): /authorize plays the user approving on Omi's consent page and
+ * redirects at once with a code, /token checks the PKCE verifier and issues
+ * tokens, /v1/mcp answers the get_memories tool with OMI_MEMORIES. The key
+ * OMI_KEY works there too, as a pasted Omi MCP key does.
+ */
+export const OMI_KEY = 'omi_mcp_' + 'e2e0'.repeat(8)
+export const OMI_MEMORIES = [
+  { id: 'omi-e2e-3', content: 'Prefers tea over coffee in the afternoon', category: 'interesting', created_at: '2026-12-03T09:00:00+00:00' },
+  { id: 'omi-e2e-2', content: 'Is training for a half marathon in April', category: 'interesting', created_at: '2026-12-02T09:00:00+00:00' },
+  { id: 'omi-e2e-1', content: 'Works on a project called Caprock', category: 'system', created_at: '2026-12-01T09:00:00+00:00' },
+]
+const omiCodes = new Map<string, string>()
+const omiTokens = new Set<string>([OMI_KEY])
+
+async function sha256url(s: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
+  return Buffer.from(d).toString('base64url')
+}
+
+async function fakeOmi(method: string, url: URL, headers: http.IncomingHttpHeaders, body: string, self: string):
+  Promise<{ status: number; body?: unknown; location?: string } | null> {
+  if (method === 'GET' && url.pathname === '/authorize') {
+    const q = url.searchParams
+    if (q.get('client_id') !== 'https://caprock.dev/oauth/omi-client.json' || q.get('code_challenge_method') !== 'S256' ||
+      q.get('scope') !== 'memories.read' || q.get('resource') !== 'https://api.omi.me/v1/mcp') return { status: 400, body: { error: 'invalid_request' } }
+    const redirect = new URL(q.get('redirect_uri') ?? '')
+    if (redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1' || redirect.pathname !== '/v1/omi/oauth/callback') return { status: 400, body: { error: 'invalid_redirect_uri' } }
+    const code = 'omi_code_' + Math.random().toString(36).slice(2)
+    omiCodes.set(code, q.get('code_challenge') ?? '')
+    redirect.searchParams.set('code', code)
+    redirect.searchParams.set('state', q.get('state') ?? '')
+    redirect.searchParams.set('iss', self)
+    return { status: 302, location: redirect.toString() }
+  }
+  if (method === 'POST' && url.pathname === '/token') {
+    const f = new URLSearchParams(body)
+    const challenge = omiCodes.get(f.get('code') ?? '')
+    omiCodes.delete(f.get('code') ?? '')
+    if (f.get('grant_type') !== 'authorization_code' || !challenge || (await sha256url(f.get('code_verifier') ?? '')) !== challenge) {
+      return { status: 400, body: { error: 'invalid_grant' } }
+    }
+    const access = 'omi_oat_' + Math.random().toString(36).slice(2)
+    omiTokens.add(access)
+    return { status: 200, body: { access_token: access, refresh_token: 'omi_ort_' + Math.random().toString(36).slice(2), token_type: 'Bearer', expires_in: 3600, scope: 'memories.read' } }
+  }
+  if (method === 'POST' && url.pathname === '/v1/mcp') {
+    const bearer = String(headers.authorization ?? '').replace(/^Bearer /, '')
+    if (!omiTokens.has(bearer)) return { status: 401 }
+    const rpc = JSON.parse(body || '{}') as { id?: number; params?: { name?: string; arguments?: { limit?: number } } }
+    if (rpc.params?.name !== 'get_memories') return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'unknown tool' } } }
+    const page = { memories: OMI_MEMORIES.slice(0, rpc.params.arguments?.limit ?? 100), next_cursor: null, has_more: false }
+    return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { structuredContent: page, content: [{ type: 'text', text: JSON.stringify(page) }] } } }
+  }
+  return null
+}
+
 export async function startFakeSite(): Promise<{ url: string; close: () => Promise<void> }> {
   const paid = new Map<string, 'month' | 'year'>()
   const hashOf = async (tok: string) => {
@@ -41,6 +99,14 @@ export async function startFakeSite(): Promise<{ url: string; close: () => Promi
             links: SITE_LINKS, manage_url: '', price: { month: 4, year: 36 },
             subscription: period ? { active: true, status: 'active', period, current_period_end: SITE_RENEWS, cancel_at_period_end: false, ended_at: 0, restore_until: 0 } : null,
           })
+        }
+        const omi = await fakeOmi(req.method ?? 'GET', url, req.headers, Buffer.concat(chunks).toString('utf8'), `http://${req.headers.host}`)
+        if (omi) {
+          if (omi.location) {
+            res.writeHead(302, { Location: omi.location, 'Cache-Control': 'no-store' })
+            return res.end()
+          }
+          return send(omi.status, omi.body)
         }
         return send(402, { error: 'subscription_required' })
       })()

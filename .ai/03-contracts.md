@@ -7881,7 +7881,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
-  entity_type?, conflicts?}`; times are unix ms. `conflicts` (migration
+  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account (§ Omi), absent otherwise. `conflicts` (migration
   0104) is the open conflicts the memory is in, `[{id, reason, with: {id,
   kind, title, summary, project?, created_at}}]`, `with` the other memory
   (*Conflicts*, below), in the graph read, a search, the current decisions
@@ -8574,7 +8574,7 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   one's own when made here). A change copied from the computer the page
   goes to is left out (`brain_changes.src`), so nothing goes back where it
   came from.
-- **Never in a page:** a node with `vault_id` or of kind `note`; a memory
+- **Never in a page:** a node with `vault_id` or of kind `note`; an Omi memory (`imported_from` set, § Omi); a memory
   whose `project` is one excluded from 2nd Brain (`brain.ExcludedProjects`
   of `brain.exclude`), or a project entity of that name; a memory made here
   whose session's `cwd` is under a folder labelled Personal (§ Folder
@@ -8667,8 +8667,8 @@ switch off, or no payment links; `400` a period other than month or year;
   Brain id of the computer it was taken on (`meta.brain_sync_id`), `uid`
   and `origin` a node's as § 2nd Brain across computers keeps them. It
   opens to at most 256 MB.
-- **What it holds.** Every `brain_nodes` row except Obsidian notes
-  (`vault_id` set, or kind `note`), and the edges between those. Never the
+- **What it holds.** Every `brain_nodes` row except Obsidian notes and Omi memories
+  (`vault_id` set, or kind `note`; `imported_from` set, § Omi), and the edges between those. Never the
   vault tables, `brain_runs`, `brain_gaps`, `brain_injections`, sessions,
   prose or events.
 - **When.** Every 5 minutes (a cloud sync round, § 2nd Brain Cloud) the daemon compares a fingerprint of the brain
@@ -8684,7 +8684,7 @@ switch off, or no payment links; `400` a period other than month or year;
 - **Restore.** The daemon downloads and opens the backup, writes the brain
   as it is to `brain-backups/before-restore-<id>.json.gz` (gzip'd
   `BrainSnapshot`, 0600, the newest 5 kept), then in one transaction:
-  *replace* deletes every node a backup holds — not a vault's notes, nor a
+  *replace* deletes every node a backup holds — not a vault's notes or an Omi memory, nor a
   memory a vault note is a source of — and writes the backup; *merge* adds
   only what is missing, an entity matched by kind and title, a memory by
   `uid`, else by kind, title and `created_at`, and leaves what is here as
@@ -8860,6 +8860,81 @@ Existing reads gain:
 The schema and ownership rules are below (§ Obsidian vaults DDL). Removing an
 import preserves other sources and independent edges, including a manual or
 extracted link added after the import first claimed it.
+
+### Omi
+
+The user's Omi memories in 2nd Brain ([ADR-128](08-decisions.md),
+[docs/omi.md](../docs/omi.md)). Code: `internal/omi`, `internal/api/omi.go`,
+`internal/store/brainomi.go`; DDL in § Omi DDL (migration 0114). Every route
+is machine-only: a paired device gets `403`, controllers included.
+
+```
+GET    /v1/omi                      → OmiStatus
+POST   /v1/omi/oauth/start          {} → {auth_url, flow}        loopback Host only, else 403
+GET    /v1/omi/oauth/flow?id=<flow> → {status: pending|ok|error|expired, error?}
+GET    /v1/omi/oauth/callback       ?state&code&iss | ?state&error&error_description → an HTML page
+PUT    /v1/omi/key                  {key} → OmiStatus            400 not an omi_mcp_ key, 502 Omi refused it
+POST   /v1/omi/read                 {} → 202 {started: true}     409 while not connected
+DELETE /v1/omi[?memories=1]         → {disconnected: true, removed}
+
+OmiStatus {connected, auth?: oauth|key, hint?, where?: SecretWhere, connected_at?, last_read_at?, last_ok_at?,
+           last_error?, sign_in_again?, reading?, last_added?, memories, host, client_id}
+```
+
+- **Sign-in.** `POST /v1/omi/oauth/start` makes a state (24 random bytes),
+  a PKCE verifier (48) and a flow id (12), kept in memory for ten minutes,
+  and answers Omi's consent page:
+  `<base>/authorize?response_type=code&client_id=https://caprock.dev/oauth/omi-client.json&redirect_uri=http://127.0.0.1:<port>/v1/omi/oauth/callback&scope=memories.read&state&code_challenge&code_challenge_method=S256&resource=https://api.omi.me/v1/mcp`,
+  `<port>` the one the request reached. The screen opens it and polls the
+  flow. The callback is admitted past the cross-site guard like Mail's
+  (§ Cross-site request protection: a GET on a loopback Host); the state is
+  single-use. An `iss` other than Omi's base, an `error`, or a token
+  request Omi refuses ends the flow as `error`; a token answer without a
+  refresh token too. `POST <base>/token` (form, `client_id`, `resource`, no
+  secret) trades the code; the refresh grant renews it, and the rotated
+  refresh token is stored before the new access token is used.
+- **The client document** at `client_id` is served by caprock.dev; its
+  JSON is `omi.ClientMetadata` (in docs/omi.md): one redirect URI,
+  `http://127.0.0.1/v1/omi/oauth/callback`, which Omi matches on any port.
+- **Reading.** `POST <base>/v1/mcp`, JSON-RPC 2.0 `tools/call` of
+  `get_memories` with `{limit: 100, sort: "updated_desc", cursor?}` and
+  nothing else, `Authorization: Bearer <access token or key>`,
+  `MCP-Protocol-Version: 2025-06-18`, `Accept: application/json` (an SSE
+  answer is read too). The page is `structuredContent` (else the text
+  copy): `{memories: [{id, content, category, created_at, updated_at,
+  source_at, is_locked, …}], next_cursor, has_more}`. `401` renews an
+  OAuth token once, then sets `sign_in_again`; `403`, JSON-RPC `-32003` or a
+  tool error with a grant code is "not allowed"; `429`/`503` or a tool
+  error with a rate or cap code waits `Retry-After` (an hour for a cap).
+  Every 30 minutes (the first two minutes after start), at once after a
+  connect, and on `POST /v1/omi/read`; one read at a time. The first read
+  pages until Omi has no more (at most 50 pages); later ones stop at the
+  first page with nothing added or changed.
+- **Filing** (`store.SaveOmiMemories`, a transaction a page): a new Omi id
+  becomes a `finding` with `imported_from = 'omi'`, no project, `source_ts`
+  Omi's `source_at`, else `created_at`, else `updated_at`; its first line
+  the title (80 runes), its whole text the summary unless the title already
+  holds all of it; redacted and clipped as every memory is. A known id whose
+  text's SHA-256 changed is updated through `UpdateBrainNode`; one the user
+  deleted in Caprock (`node_id` NULL) is counted and left deleted. A memory
+  with `is_locked` or no content is skipped. A `brain` frame `{op: "omi",
+  nodes}` follows a read or a connection change.
+- **Credential and state.** One secret item, `dev.caprock.omi` (keychain
+  service) or `omi-credential` (0600 file), holding
+  `{auth, key?, access_token?, refresh_token?, expiry?}` as JSON.
+  `omi.json` in the data directory (0600) holds `{auth, connected_at,
+  last_read_at?, last_ok_at?, last_error?, sign_in_again?, full_read?,
+  wait_until?, last_added?, hint?}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
+- **Disconnect.** `DELETE /v1/omi` deletes the credential and `omi.json`;
+  with `memories=1` also every Omi memory (`store.DeleteOmiMemories`, their
+  tombstones in `brain_changes` included, so no deletion reaches another
+  computer) and every `brain_omi` row. Nothing is sent to Omi.
+- **Where Omi memories go.** Everywhere a memory goes on this computer:
+  graph, search, agent reads (`agents=1` keeps them), MCP, where
+  `search_memories`, `get_memory` and `current_decisions` mark one
+  `from: "Omi"`. Never into a sync page (§ 2nd Brain across computers) or a
+  backup (§ 2nd Brain cloud backup).
+- `CAPROCK_OMI_URL` replaces `https://api.omi.me` (the e2e stand's fake).
 
 ### 2nd Brain copies
 
@@ -10631,7 +10706,7 @@ JSON, as the CSRF guard requires. Before the first account exists only `GET
 - `POST /v1/mail/accounts` — `{name, email, username, imap_*, smtp_*, password}`; IMAP and SMTP are tried first and a refusal is `422` with nothing stored. A server that stops answering within the 30 s bound on connecting and signing in is a `422` that names the host, the bound and what to check (`<host> stopped answering after 30s. Check the server name, the port and your connection …`), with no socket addresses, no library parser trace and no guessed cause such as a wrong password or a connection limit; the network error stays wrapped for the daemon's own checks. A sign-in name the server refuses is retried with the address and, on iCloud, the part before the @ (SMTP: the @icloud.com form) — at most three names, only on a credentials refusal, never on `NO [UNAVAILABLE]`, which Dovecot (Spacemail and many hosts) sends for a wrong password on a real mailbox and while it locks sign-in after failures; the name that worked is stored. iCloud and Gmail refusals carry what to do (an app-specific password); an `UNAVAILABLE` refusal says the password was not accepted. `PUT /v1/mail/accounts/{id}` edits (a new password is optional; refused with `400` on an OAuth account, whose `auth` only a new sign-in changes), `DELETE` removes the account, its mail and its password or refresh token, and answers `{ok: true}`; for an OAuth account it then revokes the refresh token at the provider (Google: `POST https://oauth2.googleapis.com/revoke`, RFC 7009, at most 5 s, best effort; Microsoft has no such endpoint for apps, so nothing is sent) and adds `revoked: bool` — whether the provider confirmed it. The account is gone either way. Every account carries `auth`: `password` (the default), `oauth2:google` or `oauth2:microsoft`. An OAuth account signs in with SASL XOAUTH2 using an access token refreshed from the stored refresh token and cached in memory until a minute before it expires (a rotated refresh token is saved back); a refresh token the provider refuses (`invalid_grant`), or a token the server refuses, is a sync error that says to sign in again.
 - `GET /v1/mail/oauth/providers` — `{google: bool, microsoft: bool}`: which *Sign in with …* buttons work in this build (a provider without a client ID is `false`; see [docs/mail-oauth.md](../docs/mail-oauth.md)). Answers without opening Mail.
 - `POST /v1/mail/oauth/start` — `{provider: "google" | "microsoft", login_hint?}` → `{auth_url, flow}`, the provider's page for the screen to open in the browser; `login_hint` (an address) is passed on so the provider's page starts on that account, and `flow` is an opaque id, not the state, for `GET /v1/mail/oauth/flow`. The authorization code flow with PKCE (S256); `state` and the verifier stay in memory, single use, for 10 minutes. The redirect is this daemon's own port on loopback: `http://127.0.0.1:<port>/v1/mail/oauth/callback` for Google, `http://localhost:<port>/…` for Microsoft (which ignores the port only for `localhost`). `409` when the provider has no client ID, `403` when the request did not reach the daemon by a loopback name (a paired phone: the browser could not come back).
-- `GET /v1/mail/oauth/callback?code=&state=` — where the provider sends the browser. Exchanges the code (with the verifier), reads the address from the ID token, checks IMAP and SMTP with XOAUTH2, stores the refresh token in the secret store under the account's item, and creates the account — or switches an existing account with the same address to the sign-in, keeping its mail. Answers a small self-contained HTML page (*Connected — you can close this tab*, or the error); the screen learns how it ended through `GET /v1/mail/oauth/flow`. It is the one `/v1` route admitted as a cross-site top-level GET (the browser arrives from the provider's page): only as `GET`, only on a loopback `Host`; the single-use `state` is its CSRF protection. Unknown, used or expired state is `400`. How the sign-in ended is recorded under its flow id.
+- `GET /v1/mail/oauth/callback?code=&state=` — where the provider sends the browser. Exchanges the code (with the verifier), reads the address from the ID token, checks IMAP and SMTP with XOAUTH2, stores the refresh token in the secret store under the account's item, and creates the account — or switches an existing account with the same address to the sign-in, keeping its mail. Answers a small self-contained HTML page (*Connected — you can close this tab*, or the error); the screen learns how it ended through `GET /v1/mail/oauth/flow`. It and `GET /v1/omi/oauth/callback` (§ Omi) are the two `/v1` routes admitted as a cross-site top-level GET (the browser arrives from the provider's page): only as `GET`, only on a loopback `Host`; the single-use `state` is its CSRF protection. Unknown, used or expired state is `400`. How the sign-in ended is recorded under its flow id.
 - `GET /v1/mail/oauth/flow?id=` — `{status: "pending" | "ok" | "error" | "expired", email?, error?}`: how the sign-in started with that flow id is going. `pending` while the browser has not come back or its callback is exchanging tokens and checking the mail servers; `ok` with the address that was connected (the one the user signed in with, which may differ from the hint); `error` with the sentence the callback page showed; `expired` (with a sentence) for a flow that was never finished within 10 minutes, or an unknown id. Outcomes are kept in memory for 10 minutes. The import screen and the add-account sign-in (Settings' *Sign in again* included) poll it every 1.5 s while a sign-in is out, and stop on `error` or `expired` with its sentence.
 - `POST /v1/mail/import/grant` — macOS only (404 elsewhere): opens System Settings' Full Disk Access list (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`) and reveals the daemon's executable in Finder, on the user's click; answers `{program}`. Nothing is read or sent.
 - `GET /v1/mail/import` — the accounts the user already has in another client, so Mail can offer to add them instead of retyping: `{sources: [{kind, label, accounts: [Account], needs_permission?, error?, last_used?}], accounts: [Found], oauth: {google, microsoft}}`. `Account` is `{name, email, username, imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls, has_password, provider?, last_used?}`; `last_used` (unix ms) is when the mail app last wrote the profile the account came from — Thunderbird's `prefs.js`, Apple Mail's `Accounts4.sqlite` — and a source's is the newest of its accounts'; `kind` is `thunderbird` or `apple_mail`; `provider` is `google`, `microsoft`, `icloud`, `yahoo` or `fastmail` by the IMAP host or the address's domain, absent for any other server. `accounts` is every source's accounts merged by address (case-insensitive), in scan order: `Found` is the `Account` plus `source` (the kind to import it from — the one holding a saved password when any does), `from` (every kind that has it) and `signin`, the one step left: `ready` (its password came with it), `oauth` (Google or Microsoft with a client ID in this build), `app_password` (iCloud, Yahoo, Fastmail, and Google or Microsoft without one) or `password`. It reads only that client's own local files and opens nothing else (no `mail.db`, no engine). Passwords are never in the answer: Thunderbird's are decrypted locally (pure-Go NSS: PBKDF2-SHA256 + AES-256-CBC key wrap, 3DES or AES login blobs) and `has_password` is set, but the password stays in the daemon; Apple Mail passwords are not recoverable, so `has_password` is always false there. Apple Mail is read from `~/Library/Accounts/Accounts4.sqlite`: its IMAP accounts with their SMTP pair, and the Google, iCloud and Exchange accounts added in System Settings › Internet Accounts (`com.apple.account.Google`, `.AppleAccount` with its `.IMAPMail` child, `.Exchange`), which store no servers and get their provider's (Gmail; imap.mail.me.com; outlook.office365.com); an Apple Account whose address is not iCloud's and that has no mail child is skipped. `needs_permission: "full_disk_access"` is returned for Apple Mail when its account store cannot be read without Full Disk Access (the open fails with EPERM; macOS never prompts a launchd daemon for it), with `error` saying so in plain words and `program`, the daemon's own executable with symlinks resolved — the file to allow; the screen shows that one source as a box with the way to grant it, never one with another error and no accounts. Outlook for Mac is not read: its profile sits in another app's group container, which macOS 14 and later guard with an OS prompt Caprock does not raise. `CAPROCK_MAIL_IMPORT_HOME` replaces the home directory scanned, for preview daemons on fake profiles (the directory service answers the real home whatever `$HOME` says).
@@ -12618,6 +12693,33 @@ CREATE TABLE IF NOT EXISTS brain_vault_edges (
 CREATE INDEX IF NOT EXISTS idx_brain_vault_edges_edge ON brain_vault_edges(src, dst, kind);
 CREATE INDEX IF NOT EXISTS idx_brain_vault_edges_dst ON brain_vault_edges(dst);
 ```
+
+### Omi DDL (migration 0114)
+
+[0114_brain_omi.sql](../internal/store/migrations/0114_brain_omi.sql)
+(§ Omi; ADR-128):
+
+```sql
+ALTER TABLE brain_nodes ADD COLUMN imported_from TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_brain_nodes_imported ON brain_nodes(imported_from) WHERE imported_from != '';
+CREATE TABLE IF NOT EXISTS brain_omi (
+  omi_id        TEXT    PRIMARY KEY,
+  node_id       INTEGER REFERENCES brain_nodes(id) ON DELETE SET NULL,
+  category      TEXT    NOT NULL DEFAULT '',
+  source_at     INTEGER NOT NULL DEFAULT 0,
+  content_hash  TEXT    NOT NULL DEFAULT '',
+  imported_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_brain_omi_node ON brain_omi(node_id) WHERE node_id IS NOT NULL;
+```
+
+- **`imported_from`** — the service outside Caprock a memory came from:
+  `'omi'`, else `''`. A node with it set is left out of
+  `brainBackupNodes` and of every sync page (`syncScope.allows`).
+- **`brain_omi`** — one row per Omi id ever filed. `node_id` goes NULL when
+  the user deletes the memory, which keeps it from being filed again;
+  `content_hash` is the SHA-256 (hex) of the text last filed; `source_at`
+  and `imported_at` are unix ms. Emptied by Disconnect with *remove them*.
 
 ### 2nd Brain reader DDL (migration 0092)
 
