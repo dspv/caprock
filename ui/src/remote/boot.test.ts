@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEVICE_TOKEN_KEY, abandonPairing, currentMachine, forDaemon, forgetMachine, keepStorage, machines, notPairedHere, parsePairLink, prepare, relayAllowed, selectMachine } from './boot'
+import { DEVICE_TOKEN_KEY, abandonPairing, adoptName, currentMachine, forDaemon, forgetMachine, keepStorage, machines, notPairedHere, parsePairLink, prepare, relayAllowed, selectMachine } from './boot'
 
 const id = 'a'.repeat(43)
 const key = 'b'.repeat(43)
@@ -59,6 +59,22 @@ describe('machines on this phone', () => {
     expect(m?.name).toBe('Mac mini')
     expect(loc.hash).toBe('#/pair?code=123456')
     expect(localStorage.getItem(DEVICE_TOKEN_KEY)).toBeNull()
+  })
+
+  it('takes the name the machine says in its welcome: renamed since this phone paired, the phone says the new one', () => {
+    const { loc, hist } = fakeLocation(link())
+    const m = prepare(loc, hist)!
+    expect(m.name).toBe('Mac mini')
+    expect(adoptName(m.id, 'MBP-M5')).toBe(true)
+    expect(currentMachine()?.name).toBe('MBP-M5')
+    expect(machines().find((x) => x.id === m.id)?.name).toBe('MBP-M5')
+    // Nothing to change, or nothing said: the name stands.
+    expect(adoptName(m.id, 'MBP-M5')).toBe(false)
+    expect(adoptName(m.id, '')).toBe(false)
+    expect(adoptName(m.id, undefined)).toBe(false)
+    expect(adoptName(m.id, 'Caprock')).toBe(false)
+    expect(adoptName('nobody', 'Other')).toBe(false)
+    expect(currentMachine()?.name).toBe('MBP-M5')
   })
 
   it('keeps the token the pairing screen stored, for that machine', () => {

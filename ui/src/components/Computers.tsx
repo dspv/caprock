@@ -43,11 +43,11 @@ import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
 import { BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
-import { Section, Toggle } from './SettingsParts'
+import { REVEAL_EVENT, Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { JoinWithKey } from './JoinKey'
 
-import { addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
+import { CONNECT_ROW_ID, addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
 
 import { ConnectComputer, readRole } from './ConnectComputer'
 export { readRole, keepRole, ROLE_KEY, type ComputerRole } from './ConnectComputer'
@@ -165,7 +165,23 @@ export function Computers() {
     return onAddComputer(() => { takeAddComputer(); setConnecting(true) })
   }, [])
   useEffect(() => {
-    if (connecting) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+    // Its top in view when it would be cut: the code and what to do with it
+    // come first, even in the app's smallest window (720×480), where
+    // `nearest` — and Settings scrolling the section to its top after — left
+    // them below the fold.
+    if (!connecting) return
+    const show = () => {
+      const el = panelRef.current
+      if (el && el.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView?.({ block: 'start' })
+    }
+    show()
+    const onReveal = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      const el = panelRef.current
+      if (el && id && document.getElementById(id)?.contains(el)) window.setTimeout(show, 0)
+    }
+    window.addEventListener(REVEAL_EVENT, onReveal)
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal)
   }, [connecting])
   const onLinked = () => { list.refresh(); refreshPair() }
   const total = computers.length + here.length
@@ -185,9 +201,9 @@ export function Computers() {
           {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
         </ul>
 
-        <div ref={panelRef} className="min-w-0" data-connect-row>
+        <div ref={panelRef} id={CONNECT_ROW_ID} className="min-w-0 scroll-mt-[var(--settings-top,4rem)]" data-connect-row>
           {connecting
-            ? <ConnectComputer autoFocus onDone={() => { setConnecting(false); onLinked() }} />
+            ? <ConnectComputer onDone={() => { setConnecting(false); onLinked() }} />
             : (
               <button
                 type="button"

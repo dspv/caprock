@@ -7,6 +7,13 @@
  */
 const EVENT = 'caprock:add-computer'
 
+/**
+ * The element id of the Connect screen's row in Computers: a link that lands
+ * on Computers with an ask waiting scrolls to it, not to the section's top,
+ * so the code is in view even in the app's smallest window.
+ */
+export const CONNECT_ROW_ID = 'settings-computers-connect'
+
 let pending = false
 
 /** Ask Settings → Devices → Computers to open Connect a computer. */

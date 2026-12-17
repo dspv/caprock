@@ -57,6 +57,7 @@ import type { SettingsSection } from '@/lib/router'
 import { openExternal } from '@/lib/nudges'
 import { extTitle } from '@/lib/externalLinks'
 import { revealWhenDrawn } from '@/lib/settingsOpen'
+import { CONNECT_ROW_ID, addComputerAsked } from '@/lib/addcomputer'
 export { openSettings, revealSection, revealWhenDrawn } from '@/lib/settingsOpen'
 
 /** The phone section's id: the palette's *Open Caprock on your phone* scrolls to it. */
@@ -113,7 +114,7 @@ export function openSettingsSection(section: SettingsSection, opts: { showCode?:
     window.dispatchEvent(new Event(CODE_EVENT))
   }
   location.hash = `#/settings/${section}`
-  revealWhenDrawn(SECTION_IDS[section], SECTION_INNER[section])
+  revealWhenDrawn(SECTION_IDS[section], settingsSectionInner(section))
 }
 
 /** The palette's *Open Caprock on your phone*: the section, with a code. */
@@ -128,6 +129,8 @@ export function settingsSectionId(section: SettingsSection): string {
 
 /** The element id inside that section a link scrolls to, if it names one. */
 export function settingsSectionInner(section: SettingsSection): string | undefined {
+  // Computers with Connect a computer asked for: the Connect screen itself.
+  if (section === 'computers' && addComputerAsked()) return CONNECT_ROW_ID
   return SECTION_INNER[section]
 }
 

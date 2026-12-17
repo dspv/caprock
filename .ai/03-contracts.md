@@ -221,7 +221,9 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   `anywhere` is true while access from anywhere is on, and `app` (sent with
   it) is the phone's page, so a Wi-Fi link's notice names where the app is.
   A computer (below) also gets `kind: "machine"`, and `pending: true` while
-  its owner has not allowed it. `DELETE /v1/pair/me` is open to every
+  its owner has not allowed it. Every caller with a Remote also gets
+  `computer` (2026-12-17): what this computer is called, its own name (below)
+  else its host name; a Caprock from before says none. `DELETE /v1/pair/me` is open to every
   paired device, waiting or not: it removes the asking device itself (its
   token stops, its sockets close) and answers `{revoked: 1}`; on loopback it
   is `400` — the machine is no device (ADR-067).
@@ -506,9 +508,13 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   machine, or a code the computer refused; `409` when the computer is not
   accepting pairings; `503` offline or relay unreachable; `502` refused
   (another key) or anything else; `504` out of time. The name it gives the
-  target is this machine's host name without `.local`. **`PATCH
+  target is what this machine is called (its own name, below, else its host
+  name without `.local`). **`PATCH
   /v1/machines/{id}`** `{name?, setup_done?, server?}` renames it here (`400` empty,
-  or a body with none, `404` unknown) and answers the entry; `server` moves
+  or a body with none, `404` unknown) and answers the entry; a `name` is also
+  written through the link to that computer itself (`PUT /v1/computer/name`
+  there, 10 s at most, best effort: a Caprock from before answers `404` and
+  keeps its own, and the rename here stands); `server` moves
   it between Settings → Computers (`false`) and Servers (`true`). `setup_done`
   is the setup steps that need that computer's own screen, marked done there
   by hand from its page (*Done there*, issue #1088): `chrome_extension` and
@@ -517,6 +523,35 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   computer to drop this machine (`DELETE /v1/pair/me`, 10 s at most, best
   effort), deletes it and its token here, and answers `{forgotten: true,
   released}`.
+- **One name for a computer** (2026-12-17; the owner renamed a new Mac from
+  his laptop, paired his phone with it, and the phone showed its host name:
+  the rename had been a label on the laptop only). The one source of truth
+  is the name a computer keeps for itself: the `computer-name` file in its
+  data directory (one line, control characters dropped, at most 40 runes),
+  else its host name without `.local`. Everything that says what this
+  computer is called reads it — the pairing link's `n=`, the relay Welcome's
+  `name`, `RemoteState.name`, `GET /v1/pair/me`'s `computer`, Talks,
+  Telegram, 2nd Brain's peer name; the name a pairing or join hello gives
+  another computer is read when the daemon starts (`peers.Options.Name`).
+  **`PUT /v1/computer/name`** `{name}` sets it (`""` goes back to the host
+  name) and answers `{name}`, the name it is called now; loopback, or a
+  computer allowed here through its link (on the computer allowlist), never
+  a phone (`403`). Set, the next relay Welcome says it (`remote.Host.SetName`;
+  a channel already open keeps the name it was welcomed with until it
+  reconnects).
+  - **A computer linked with it** keeps `far_name` beside each computer's
+    `name` in `machines.json`: what the computer called itself at the last
+    `GET /v1/pair/me`. A new name there (renamed there, or from another
+    computer) becomes the `name` here. A `name` here that differs while the
+    computer has not changed its own since (a rename here, before this
+    existed or while it was offline) is written to it (`PUT
+    /v1/computer/name`) at the check; one that cannot take it keeps its own
+    and the label here stands. *a computer*, a link's missing name, is never
+    written.
+  - **A phone** takes the machine's `name` from the Welcome each time its
+    channel opens (`ui/src/remote/boot.ts adoptName`), so one paired before
+    a rename says the new name too; an empty name or *Caprock* changes
+    nothing.
 - **The proxy `/v1/m/{id}/{path…}`**, any method: `path` is a path on that
   computer's API (`v1/…` or `healthz`, else `404`), carried with the query
   through its channel as this machine's device there. HTTP goes through
@@ -5383,8 +5418,9 @@ was not opened.
   name are what its pairing QR already shows.
 - **The local link** is `http://127.0.0.1:<port>/#/session/<id>`.
 - **`RemoteState.name`** (`GET /v1/pair/state`'s `remote`, `POST
-  /v1/pair/remote`) is that machine name — the host name a pairing link
-  calls it — added for the session link; optional, ignored by older readers.
+  /v1/pair/remote`) is that machine name — what a pairing link calls it: its
+  own name, else its host name (*One name for a computer*) — added for the
+  session link; optional, ignored by older readers.
 
 **Ending idle sessions** (`internal/daemon/endidle.go`; owner,
 2026-10-21). An agent session Caprock started that no tab shows — a chat from

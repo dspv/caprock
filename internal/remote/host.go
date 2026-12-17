@@ -69,6 +69,10 @@ type Host struct {
 
 	msgsIn, msgsOut, bytesIn, bytesOut atomic.Uint64
 
+	// name is what each new phone's Welcome calls this machine: opt.Name
+	// until SetName, so a rename reaches the next phone to connect.
+	name atomic.Pointer[string]
+
 	// wait sleeps d between attempts, or until ctx ends; a test replaces it
 	// to read the schedule without a clock.
 	wait func(ctx context.Context, d time.Duration)
@@ -124,7 +128,23 @@ func NewHost(opt Options) *Host {
 	if opt.Client == nil {
 		opt.Client = &http.Client{Transport: &http.Transport{Proxy: nil, DisableCompression: true}}
 	}
-	return &Host{opt: opt, log: opt.Log, state: State{Status: "connecting", Since: time.Now()}, wait: sleepCtx, dialTimeout: dialTimeout}
+	h := &Host{opt: opt, log: opt.Log, state: State{Status: "connecting", Since: time.Now()}, wait: sleepCtx, dialTimeout: dialTimeout}
+	h.SetName(opt.Name)
+	return h
+}
+
+// SetName changes what the Welcome calls this machine, from the next phone
+// that connects on (a phone adopts it: ui/src/remote/boot.ts adoptName).
+func (h *Host) SetName(name string) {
+	h.name.Store(&name)
+}
+
+// Name is what the Welcome calls this machine now.
+func (h *Host) Name() string {
+	if p := h.name.Load(); p != nil {
+		return *p
+	}
+	return h.opt.Name
 }
 
 // State reports the connection's state.
@@ -444,7 +464,7 @@ func (p *phone) loop() {
 }
 
 func (p *phone) handshake(msg1 []byte) error {
-	welcome, _ := json.Marshal(Welcome{V: ProtocolVersion, Version: p.h.opt.Version, Name: p.h.opt.Name})
+	welcome, _ := json.Marshal(Welcome{V: ProtocolVersion, Version: p.h.opt.Version, Name: p.h.Name()})
 	reply, payload, sess, err := Respond(p.h.opt.Keys.Static, msg1, welcome, nil)
 	if err != nil {
 		return err

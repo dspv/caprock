@@ -42,6 +42,8 @@ var computerMayAlso = map[string]bool{
 	"GET /v1/pair/phones": true, "POST /v1/pair/phones/code": true, "DELETE /v1/pair/phones/code": true,
 	// Git and forge sign-ins the owner's other computer brought (ADR-113).
 	"POST /v1/setup/carry": true, "POST /v1/setup/carry/remove": true,
+	// This computer's own name, renamed from the owner's other computer (2026-12-17).
+	"PUT /v1/computer/name": true,
 	// Files and folders dropped on a session here from the owner's other computer (issue #1346).
 	"POST /v1/drop": true, "POST /v1/drop/{id}/chunk": true, "POST /v1/drop/{id}/done": true, "DELETE /v1/drop/{id}": true,
 	// A join key's setup, as the computer that drives it says (ADR-108, 2026-12-10).

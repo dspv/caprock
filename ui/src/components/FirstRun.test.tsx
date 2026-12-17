@@ -56,7 +56,8 @@ describe('the first open’s welcome (ADR-108, 2026-12-15)', () => {
     expect(document.querySelector('[data-first-run]')!.getAttribute('data-first-run')).toBe('link')
     // The same Connect screen as in Settings, its code shown to join.
     expect(show).toHaveBeenCalledWith(true, expect.anything())
-    expect(screen.getByLabelText('Enter the other computer\'s code')).toBeTruthy()
+    expect(screen.getByText('Type this code on your other computer')).toBeTruthy()
+    expect(screen.queryByLabelText('Type the other computer\'s code')).toBeNull()
     // Back to the question, the code still shown on the daemon.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('button', { name: /This is my first Caprock/ })).toBeTruthy()

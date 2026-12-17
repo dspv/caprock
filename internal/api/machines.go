@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/remote"
 )
@@ -124,7 +125,46 @@ func (s *Server) handleAddMachine(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// handlePatchMachine renames a computer here; the computer is not told.
+// machineRenameWait bounds a rename's write-through to the computer itself.
+const machineRenameWait = 10 * time.Second
+
+// handleComputerName is PUT /v1/computer/name {name}: this computer's own
+// name, the one source of truth for what it is called (daemon
+// computername.go) — set here, or by a linked computer renaming this one
+// through its link. A phone cannot. "" goes back to the host name. Answers
+// {name}, the name it is called now.
+func (s *Server) handleComputerName(w http.ResponseWriter, r *http.Request) {
+	if dev := deviceFrom(r); dev != nil && dev.Kind != pairing.KindMachine {
+		s.failCode(w, http.StatusForbidden, errors.New("a computer's name is set on it, or from a computer linked with it"))
+		return
+	}
+	if s.d.SetComputerName == nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("this build cannot keep a name"))
+		return
+	}
+	var req struct {
+		Name *string `json:"name"`
+	}
+	if !decodeLimited(w, r, 4<<10, &req, `{"name": "…"}`) {
+		return
+	}
+	if req.Name == nil {
+		s.failCode(w, http.StatusBadRequest, errors.New(`send {"name": "…"}`))
+		return
+	}
+	n, err := s.d.SetComputerName(*req.Name)
+	if err != nil {
+		s.failCode(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": n})
+}
+
+// handlePatchMachine renames a computer here and, through the link, the
+// computer itself (PUT /v1/computer/name there, best effort: a Caprock from
+// before 2026-12-17, or one offline, keeps its name, and this label stands),
+// so the phones paired with it and the other computers linked with it say
+// the same name.
 func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 	if !s.machinesLocal(w, r) {
 		return
@@ -146,6 +186,14 @@ func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 		if err := s.d.Machines.Rename(id, *req.Name); err != nil {
 			writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
 			return
+		}
+		if st, err := s.d.Machines.Get(id); err == nil {
+			ctx, cancel := context.WithTimeout(r.Context(), machineRenameWait)
+			code, msg := s.farCall(ctx, id, http.MethodPut, "/v1/computer/name", map[string]string{"name": st.Name}, nil)
+			cancel()
+			if code != http.StatusOK && s.d.Log != nil {
+				s.d.Log.Info("renamed a computer here only: it did not take the name", "component", "api", "machine", id, "status", code, "error", msg)
+			}
 		}
 	}
 	if req.SetupDone != nil {

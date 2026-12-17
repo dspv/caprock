@@ -53,6 +53,25 @@ export function machines(): Machine[] {
   return read<Machine[]>(MACHINES_KEY, []).filter((m) => m && m.id && m.key && m.relay)
 }
 
+/**
+ * What a machine calls itself, from its Welcome on each connect (2026-12-17:
+ * the owner renamed a new Mac, paired his phone, and the phone kept the host
+ * name its QR carried). Kept for that machine when it differs; a name the
+ * machine did not say (an older Caprock's empty one, or the default) changes
+ * nothing. True when it changed.
+ */
+export function adoptName(id: string, name: string | undefined): boolean {
+  const n = (name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 64)
+  if (!n || n === 'Caprock') return false
+  const ms = machines()
+  const i = ms.findIndex((x) => x.id === id)
+  const was = ms[i]
+  if (!was || was.name === n) return false
+  ms[i] = { ...was, name: n }
+  saveMachines(ms)
+  return true
+}
+
 export function saveMachines(ms: Machine[]) {
   write(MACHINES_KEY, ms)
 }
@@ -365,6 +384,9 @@ export function install(m: Machine, w: Window & typeof globalThis = window) {
   let was = ch.state
   let opened = false
   ch.onState((s) => {
+    // The machine's own name, as its Welcome says it: renamed since this
+    // phone paired, the phone says the new one.
+    if (s === 'open') adoptName(m.id, ch.welcome?.name)
     if (s === 'open' && was !== 'open') {
       if (opened) w.dispatchEvent(new Event(LINK_BACK_EVENT))
       opened = true

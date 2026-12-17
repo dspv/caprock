@@ -507,6 +507,7 @@ func newDaemon(ctx context.Context, opt Options) (*Daemon, error) {
 	det := loop.New(opt.Config.LoopK, time.Duration(opt.Config.LoopTMinutes)*time.Minute)
 	d := &Daemon{opt: opt, log: log, store: st, bus: b, table: table, rec: rec, det: det, alerts: map[string]*loop.Alert{}, start: time.Now(), upd: update.New(), res: newResourceMeter(), whole: make(chan struct{})}
 	d.io, d.unlock, d.actions = newIORing(d.start), unlock, newActionLog()
+	loadComputerName(opt.DataDir)
 	d.subMCP = d.connectSubMCP
 	rec.OnWrite = d.writes.want
 	ok = true
@@ -911,6 +912,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	d.api = api.New(api.Deps{
 		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,
+		SetComputerName: d.setComputerName,
 		SessionMCP:      d.sessionMCP,
 		CodexHelper:     d.codexHelper,
 		SetCodexHelper:  d.setCodexHelper,
