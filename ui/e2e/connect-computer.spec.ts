@@ -95,6 +95,9 @@ test('Connect a computer: the sidebar opens it, the code shows by itself, and ty
   await expect(screen.locator('[data-code-line]')).toHaveText('Waiting for the code to be typed on the other computer…')
   await expect(screen.locator('[data-code-how]')).toContainText('Type this code on your other computer')
   await expect(screen.locator('[data-connect-advanced]')).not.toHaveAttribute('open', '')
+  // One Advanced on screen: the section's own is not drawn under the card.
+  await expect(page.getByText('Advanced', { exact: true })).toHaveCount(1)
+  await expect(page.locator('[data-computers-advanced]')).toHaveCount(0)
 
   // One code, typed once: the field for the other's is folded until asked for.
   await expect(screen.getByLabel('Type the other computer\'s code')).toHaveCount(0)

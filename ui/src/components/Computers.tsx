@@ -23,7 +23,8 @@
  * - **Advanced** (folded): bringing Git and forge sign-ins (ADR-113), one
  *   2nd Brain across computers (ADR-118), this computer's own checklist to
  *   run agents for another (ADR-099), linking by a pasted link (ADR-067), and
- *   what the relay carries (rule 4).
+ *   what the relay carries (rule 4). Not drawn while Connect a computer is
+ *   open, whose own Advanced would make it the second on screen.
  *
  * Nothing about pairing changed here: the same `POST /v1/machines` with the
  * link, `POST /v1/pair/code {kind: "machine"}`, `POST /v1/pair/remote`, Allow
@@ -216,7 +217,10 @@ export function Computers() {
             )}
         </div>
 
-        <details className="min-w-0" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} data-computers-advanced>
+        {/* One Advanced on screen: while Connect a computer is open, its own
+            Advanced is the one (owner, 2026-12-17: it read twice, inside the
+            card and under it); this one is back once it closes. */}
+        {!connecting && <details className="min-w-0" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} data-computers-advanced>
           <summary className="cursor-pointer text-[12.5px] text-fg-muted hover:text-fg">Advanced</summary>
           <div className="mt-3 grid min-w-0 gap-5">
             <div className="grid min-w-0 gap-3">
@@ -244,7 +248,7 @@ export function Computers() {
             </div>
             <RelayInfo remote={pair.data?.remote} />
           </div>
-        </details>
+        </details>}
       </div>
     </Section>
   )
