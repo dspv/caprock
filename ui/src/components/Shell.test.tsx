@@ -331,6 +331,29 @@ describe("what's new", () => {
     expect(dialog.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
+  it('has one quiet link that opens a half-written letter about a team', async () => {
+    status.version = 'v0.9.4'
+    update.value = {
+      enabled: true, current: 'v0.9.4', latest: 'v0.9.4', update_available: false,
+      notes: '### Fixed\n- the thing that was broken',
+      notes_for: 'v0.9.4',
+    }
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    renderShell()
+    fireEvent.click(await screen.findByRole('button', { name: /what's new/i }))
+    const dialog = await screen.findByRole('dialog', { name: /what's new/i })
+    const link = screen.getByText('Agents in a team? Write to the developer')
+    expect(dialog.contains(link)).toBe(true)
+    const url = new URL(link.closest('a')!.getAttribute('href')!)
+    expect(url.protocol).toBe('mailto:')
+    expect(url.pathname).toBe('hi@caprock.dev')
+    expect(url.searchParams.get('subject')).toBe('Caprock Teams release question')
+    expect(url.searchParams.get('body')).toBe('How many developers use coding agents:\nWhat we want to know:\n')
+    fireEvent.click(link)
+    expect(open).toHaveBeenCalledWith(link.closest('a')!.getAttribute('href'), '_blank', 'noopener')
+    open.mockRestore()
+  })
+
   it('offers nothing when there are no notes to show', async () => {
     status.version = 'v0.9.4'
     update.value = { enabled: false, current: 'v0.9.4', update_available: false }
