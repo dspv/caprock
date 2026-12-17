@@ -171,8 +171,17 @@ version, date or commit compiled in — and also counts a change to
 `ios/`, `capacitor.config.json` or the app's packages. Nothing new: the run
 ends with a notice. Something new: the version is the last one's minor plus
 one (`ios/1.13` → 1.14), *What's New* says *Fixes and improvements.*, and it
-goes all the way to App Review. After every upload the job *tag
-ios/<version>* tags the commit, the next comparison's base.
+goes all the way to App Review. Before building, it asks App Store Connect
+whether another version is still with Apple, rejected, or unsent: App Store
+Connect then makes no new version, so the run skips the macOS build with a
+notice. Once a build is submitted, the job *tag ios/<version>* tags the
+commit, the next comparison's base; a build that was not submitted leaves the
+tag where it was, so the next release carries its changes again.
+
+The iPhone app carries the phone's page inside it (`webDir`, no server URL in
+`capacitor.config.json`): deploying m.caprock.dev changes the page in a
+browser, never the app. That is why any change to the page is a new app
+version.
 
 By hand, the inputs decide instead. The build runs on `macos-latest` in the
 `ios-release` environment: it builds the phone's page in remote mode, syncs it

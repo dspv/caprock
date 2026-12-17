@@ -15,6 +15,12 @@
 //   6. unless SUBMIT=prepare, add the version to a review submission and
 //      submit it.
 //
+// SUBMIT=check does none of it: it says whether another version is with
+// Apple (in review, waiting for it, approved and not yet out) or rejected or
+// unsent and waiting for a person, when a new one cannot be created and
+// building would be wasted. It writes busy=yes|no
+// to $GITHUB_OUTPUT and needs no BUILD_NUMBER or WHATS_NEW.
+//
 // Env: APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8 (the
 // .p8 text or its base64), MARKETING_VERSION, BUILD_NUMBER, WHATS_NEW;
 // optional BUNDLE_ID (dev.caprock.ios), SUBMIT (review | prepare),
@@ -43,12 +49,12 @@ const KEY_ID = env('APPSTORE_API_KEY_ID')
 const ISSUER = env('APPSTORE_API_ISSUER_ID')
 const P8RAW = env('APPSTORE_API_KEY_P8')
 const VERSION = env('MARKETING_VERSION')
-const BUILD = env('BUILD_NUMBER')
-const WHATS_NEW = env('WHATS_NEW')
-const BUNDLE = env('BUNDLE_ID', 'dev.caprock.ios')
 const SUBMIT = env('SUBMIT', 'review')
+if (!['review', 'prepare', 'check'].includes(SUBMIT)) die(`SUBMIT must be review, prepare or check, not ${SUBMIT}`)
+const BUILD = SUBMIT === 'check' ? '' : env('BUILD_NUMBER')
+const WHATS_NEW = SUBMIT === 'check' ? '' : env('WHATS_NEW')
+const BUNDLE = env('BUNDLE_ID', 'dev.caprock.ios')
 const WAIT_MIN = Number(env('WAIT_MINUTES', '60'))
-if (!['review', 'prepare'].includes(SUBMIT)) die(`SUBMIT must be review or prepare, not ${SUBMIT}`)
 if (WHATS_NEW.length > 4000) die("WHATS_NEW is longer than Apple's 4000 characters")
 
 const pem = P8RAW.includes('BEGIN PRIVATE KEY') ? P8RAW : Buffer.from(P8RAW, 'base64').toString('utf8')
@@ -92,6 +98,20 @@ async function main() {
   const apps = await get(`/v1/apps?${q({ 'filter[bundleId]': BUNDLE })}`)
   const app = apps.data?.[0]
   if (!app) fail(`no app with bundle id ${BUNDLE} for this key`)
+
+  if (SUBMIT === 'check') {
+    const all = await get(`/v1/apps/${app.id}/appStoreVersions?${q({ 'filter[platform]': 'IOS', limit: '20' })}`)
+    // With Apple, or rejected and waiting for a person: either way App Store
+    // Connect makes no other version until it is out or removed.
+    const inFlight = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_DEVELOPER_RELEASE', 'PENDING_APPLE_RELEASE', 'PROCESSING_FOR_DISTRIBUTION', 'ACCEPTED',
+      'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY']
+    const busy = (all.data ?? []).find((v) => v.attributes.versionString !== VERSION && inFlight.includes(v.attributes.appVersionState ?? v.attributes.appStoreState))
+    if (busy) note(`version ${busy.attributes.versionString} is with Apple (${busy.attributes.appVersionState ?? busy.attributes.appStoreState}): ${VERSION} waits`)
+    else note(`no other version with Apple: ${VERSION} can go`)
+    const f = process.env.GITHUB_OUTPUT
+    if (f) appendFileSync(f, `busy=${busy ? 'yes' : 'no'}\n`)
+    return
+  }
 
   // 1. The build, processed.
   const deadline = Date.now() + WAIT_MIN * 60_000

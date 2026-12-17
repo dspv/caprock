@@ -52,9 +52,10 @@ jobs:
   decide:
     name: anything new for the app?
     runs-on: ubuntu-latest
+    environment: ios-release
     timeout-minutes: 20
     outputs:
-      build: ${{ steps.d.outputs.build }}
+      build: ${{ steps.go.outputs.build }}
       version: ${{ steps.d.outputs.version }}
       submit: ${{ steps.d.outputs.submit }}
       destination: ${{ steps.d.outputs.destination }}
@@ -77,6 +78,29 @@ jobs:
           INPUT_SIGNING: ${{ inputs.signing }}
           INPUT_WHATS_NEW: ${{ inputs.whats_new }}
           INPUT_SUBMIT_BUILD: ${{ inputs.submit_build }}
+      # On a tag, a version still with Apple means a new one cannot be made:
+      # skip the macOS build; the changes go with the next release, since the
+      # ios/<version> tag has not moved.
+      - id: busy
+        if: github.event_name == 'push' && steps.d.outputs.build == 'yes'
+        run: node ios-app/scripts/asc-submit.mjs
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          MARKETING_VERSION: ${{ steps.d.outputs.version }}
+          SUBMIT: check
+      - id: go
+        env:
+          BUILD: ${{ steps.d.outputs.build }}
+          BUSY: ${{ steps.busy.outputs.busy }}
+        run: |
+          if [ "$BUILD" = yes ] && [ "$BUSY" = yes ]; then
+            echo "::notice::Another iOS version is with Apple: no build now; these changes go with the next release"
+            echo "build=no" >>"$GITHUB_OUTPUT"
+          else
+            echo "build=$BUILD" >>"$GITHUB_OUTPUT"
+          fi
 
   app-store:
     name: archive, sign, upload
@@ -178,11 +202,16 @@ jobs:
           SUBMIT: ${{ needs.decide.outputs.submit }}
 
   # What the next release tag compares with (scripts/ios-decide.sh): the
-  # commit whose build went to App Store Connect, as ios/<version>.
+  # commit whose build went to Apple, as ios/<version>. Only once it was
+  # submitted (or the run asked for no submission): a failed submission
+  # leaves the tag where it was, so the next release carries these changes.
   tag:
     name: tag ios/<version>
-    needs: [decide, app-store]
-    if: needs.app-store.result == 'success' && needs.decide.outputs.destination == 'upload'
+    needs: [decide, app-store, submit]
+    if: >-
+      always() && needs.app-store.result == 'success' &&
+      needs.decide.outputs.destination == 'upload' &&
+      (needs.submit.result == 'success' || needs.decide.outputs.submit == 'no')
     runs-on: ubuntu-latest
     permissions:
       contents: write
