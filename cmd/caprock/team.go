@@ -75,6 +75,39 @@ func teamBatch(ctx context.Context, dir string, st team.State) (team.Batch, erro
 		LoopWindow: time.Duration(cfg.LoopTMinutes) * time.Minute, Now: time.Now()}, st)
 }
 
+// sessionsUnread reports whether Caprock has not finished reading this
+// computer's sessions, so a preview built from the database would leave out
+// what the first report will hold. That is the case with no database, and
+// with a running daemon whose first read is not done (or that cannot say).
+// A first read cut short by stopping the daemon leaves no mark to tell by.
+func sessionsUnread(dir string) bool {
+	if _, err := os.Stat(config.DBPath(dir)); errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	rt, err := config.ReadRuntime(dir)
+	if err != nil || !daemonAlive(rt) {
+		return false
+	}
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(fmt.Sprintf("http://127.0.0.1:%d/v1/status", rt.Port))
+	if err != nil {
+		return true
+	}
+	defer resp.Body.Close()
+	var st struct {
+		Ingest *struct {
+			BackfillDone bool `json:"backfill_done"`
+		} `json:"ingest"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&st) != nil {
+		return true
+	}
+	return st.Ingest != nil && !st.Ingest.BackfillDone
+}
+
+const unread = "Caprock has not read this computer's sessions yet, so it cannot show what would be sent."
+
+const unreadNext = "Open Caprock (or run `caprock up`), give it a few minutes to read them, then run the same line again."
+
 // summarize says in words what a batch holds.
 func summarize(w io.Writer, b team.Batch) {
 	if len(b.Buckets) == 0 {
@@ -133,7 +166,9 @@ func teamJoinCmd() *cobra.Command {
 			"in it). Join your other computers with --same-as <code>, or add\n" +
 			"&person=<code> to the join link, and the server counts them as one person.\n\n" +
 			"Before anything is sent, this shows what the first report would hold\n" +
-			"and asks. The first report reaches back five weeks.",
+			"and asks. The first report reaches back five weeks. Before Caprock has\n" +
+			"read this computer's sessions there is nothing to show, and it does not\n" +
+			"join: run `caprock up` first. With --yes it joins and says so.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -163,15 +198,18 @@ func teamJoinCmd() *cobra.Command {
 				return fmt.Errorf("teams: this computer already joined %s (%s); run `caprock team leave` first", old.Team, old.Server)
 			}
 			c, err := team.NewClient(raw, caFile, "")
+			if errors.Is(err, team.ErrPlainHTTP) {
+				return withJoinHelp(err)
+			}
 			if err != nil {
 				return err
 			}
 			hello, err := c.Hello(ctx)
 			if err != nil {
-				return reachErr(c.Base, caFile, err)
+				return withJoinHelp(reachErr(c.Base, caFile, err))
 			}
 			if hello.Product != "caprock-teams" || !team.Speaks(hello, teamapi.FeatureUsage) {
-				return fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major)
+				return withJoinHelp(fmt.Errorf("teams: %s is not a Caprock Teams server this version can report to (contract %d)", c.Base, teamapi.Major))
 			}
 			if token == "" {
 				fmt.Fprint(out, "Team token: ")
@@ -195,12 +233,24 @@ func teamJoinCmd() *cobra.Command {
 			}
 			fmt.Fprintf(out, "Teams: joining %q at %s.\n\n", hello.Team, c.Base)
 			if st.Report {
-				b, err := teamBatch(ctx, dir, st)
-				if err != nil {
-					return err
+				if sessionsUnread(dir) {
+					// --yes asked for no preview: a script joining new
+					// computers goes on, and is told what was not shown.
+					if !yes {
+						return errors.New("teams: not joined, nothing was sent. " + unread + "\n" +
+							unreadNext + "\n" +
+							"To join without reporting, add --no-report")
+					}
+					fmt.Fprintln(out, unread)
+					fmt.Fprintln(out, "The first report will reach back five weeks. Once Caprock runs: caprock team preview")
+				} else {
+					b, err := teamBatch(ctx, dir, st)
+					if err != nil {
+						return err
+					}
+					fmt.Fprintln(out, "The first report would send:")
+					summarize(out, b)
 				}
-				fmt.Fprintln(out, "The first report would send:")
-				summarize(out, b)
 				fmt.Fprintln(out, "  Per bucket: agent, model, tokens, cost, re-reads, commit hashes, loops by tool name, repository, branch, folder name, Git email.")
 				fmt.Fprintln(out, "  Per repository: merged pull request numbers and tags that hold those commits (numbers, hashes, times; no titles).")
 				fmt.Fprintln(out, "  "+teamNever)
@@ -226,7 +276,7 @@ func teamJoinCmd() *cobra.Command {
 			}
 			resp, err := c.Enrol(ctx, teamapi.EnrolRequest{Token: token, MachineID: st.MachineID, Person: st.Person, Status: team.StatusOf(st, version.Version)})
 			if err != nil {
-				return fmt.Errorf("teams: the server refused to enrol this computer: %w", err)
+				return withJoinHelp(fmt.Errorf("teams: the server refused to enrol this computer: %w", err))
 			}
 			if resp.Team != "" {
 				st.Team = resp.Team
@@ -261,6 +311,15 @@ func teamJoinCmd() *cobra.Command {
 	return cmd
 }
 
+// joinHelp ends a join that failed on the way to the server: where to read
+// what joining needs, and whom to write to. It names no server, link or token.
+const joinHelp = "What a join needs: https://caprock.dev/teams/join/?ref=join-help " +
+	"(Still stuck? Write to the developer at hi@caprock.dev, subject \"Caprock join question\"; " +
+	"leave your join link out, it holds your team's token)."
+
+// withJoinHelp puts that line after the error and any hint it carries.
+func withJoinHelp(err error) error { return fmt.Errorf("%w\n%s", err, joinHelp) }
+
 // reachErr is join's error when the server did not answer. A certificate
 // this computer does not trust — a server behind Caddy's or a company's own
 // CA — gets one more line naming --ca-file, the flag that fixes it (seen
@@ -285,7 +344,9 @@ func teamPreviewCmd() *cobra.Command {
 		Short: "Teams: print exactly what the next report sends",
 		Long: "Print the next report this computer would send its Caprock Teams server,\n" +
 			"as the JSON that goes over the wire (indented here for reading). With\n" +
-			"--last, the last report the server accepted.",
+			"--last, the last report the server accepted. Before Caprock has read\n" +
+			"this computer's sessions, the next report is not yet what will be\n" +
+			"sent, and it says so.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, err := config.DataDir()
 			if err != nil {
@@ -321,7 +382,13 @@ func teamPreviewCmd() *cobra.Command {
 			if err := enc.Encode(pages); err != nil {
 				return err
 			}
-			summarize(cmd.ErrOrStderr(), b)
+			// Before the sessions are read an empty report says nothing about
+			// what will be sent, so the words are join's.
+			if sessionsUnread(dir) {
+				fmt.Fprintln(cmd.ErrOrStderr(), unread+"\n"+unreadNext)
+			} else {
+				summarize(cmd.ErrOrStderr(), b)
+			}
 			return nil
 		},
 	}

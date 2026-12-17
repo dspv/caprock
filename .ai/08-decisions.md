@@ -11972,6 +11972,13 @@ records the half that lives here: what the laptop runs, sends and shows.
   kept in the login keychain (else a 0600 file). `caprock team preview`
   prints the next report byte for byte (`--last`: the last one accepted);
   `caprock team status`, `set`, `exclude`, `include` and `leave` do the rest.
+  Before Caprock has read the computer's sessions (no database, or a running
+  daemon whose first read is not done) there is no preview, so join refuses;
+  `--yes`, which asks for none, joins and says so (2026-12-16). `caprock
+  team preview` says the same there instead of "Nothing new to send."; its
+  JSON is unchanged. A join that fails on the way to the server ends
+  with one more line on stderr: the page about joining and the developer's
+  public address. It names no server, link or token, and sends nothing.
 - **The laptop always calls; the server never does.** HTTPS to the address
   the user gave (plain http only to localhost), optional company CA file,
   never through caprock.dev or its relay. The server answers with data and
