@@ -281,13 +281,19 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
   await app.open()
   await page.locator(`[data-machine-rows] [data-machine-row="${MAC}"] [data-machine-row-open]`).click()
 
-  const section = page.getByRole('region', { name: 'Set up this computer' })
-  const plan = page.getByRole('region', { name: 'Setting up MBP-M5' })
+  // ONE card (owner, 2026-12-17): the key's setup and the live checklist feed
+  // the same rows, so they never differ.
+  const section = page.getByRole('region', { name: 'Setting up MBP-M5' })
   const needs = section.locator('[data-remote-setup-needs]')
   const noRaw = async () => {
     const text = (await page.locator(`[data-machine="${MAC}"]`).textContent()) ?? ''
     expect(text).not.toMatch(/@[\w-]+ ~ %|xcode-select: note|is not installed here|Install Homebrew there first|Finished, but not done yet/)
     expect(/\p{Extended_Pictographic}/u.test(text)).toBe(false)
+  }
+  const oneCard = async () => {
+    await expect(page.getByRole('region', { name: 'Set up this computer' })).toHaveCount(0)
+    await expect(page.locator('[data-join-setup]')).toHaveCount(0)
+    await expect(section.locator('[role="progressbar"]')).toHaveCount(1)
   }
 
   // 1. Command Line Tools: Apple's window waits for a click there; Homebrew next.
@@ -296,14 +302,13 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
   await expect(needs.locator('[data-need-there="homebrew"]')).toContainText('2.On MBP-M5: install Homebrew')
   await expect(section.locator('[data-remote-step="node"]')).toHaveAttribute('data-waits', 'homebrew')
   await expect(section.locator('[data-remote-step="git_identity"]')).toContainText('Waits for Git')
+  await expect(section.locator('[data-remote-step="gh_auth"]')).toContainText('Waits for the GitHub CLI')
+  await expect(section.locator('[data-remote-step="gh_auth"]')).toHaveCount(1)
   await expect(section.getByRole('button', { name: 'Run again' })).toHaveCount(0)
-  // The plan's own card: grey waits, its steps left to it, said once (needs live below).
-  await expect(plan.locator('[data-join-step="sign_in:github"]')).toContainText('Waits for the GitHub CLI')
-  await expect(plan).toContainText('It runs on MBP-M5 by itself — you can switch tabs or close this.')
-  await expect(plan.locator('[data-need-there]')).toHaveCount(0)
+  await expect(section).toContainText('It runs on MBP-M5 by itself — you can switch tabs or close this.')
+  await oneCard()
   await noRaw()
   await shoot(page, 'mac-clt-needed')
-  await shootRegion(plan, 'mac-all-waiting')
 
   // 2. The Command Line Tools are in: Homebrew is the one thing left.
   stage = 'brew'
@@ -311,36 +316,28 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
   await expect(needs.locator('[data-need-there="homebrew"]')).toContainText('1.On MBP-M5: install Homebrew, paste this in Terminal there')
   await expect(needs.locator('[data-need-command]')).toHaveText('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
   await expect(section.locator('[data-remote-step="gh_auth"]')).toContainText('Waits for the GitHub CLI')
+  await oneCard()
   await noRaw()
   await shoot(page, 'mac-brew-missing')
 
-  // 3. Homebrew is there: the plan installs, one at a time, with a bar.
+  // 3. Homebrew is there: the plan installs, one at a time, in the same rows.
   stage = 'mid'
-  await expect(plan.locator('[data-join-setup-line]')).toHaveText('3 of 6 · GitHub CLI…', { timeout: 25_000 })
-  await expect(plan.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '3')
+  await expect(section.locator('[data-remote-step="gh"]')).toHaveAttribute('data-mark', 'running', { timeout: 25_000 })
   // Nothing left for the person: the checklist's next read drops Homebrew.
   await expect(needs).toHaveCount(0, { timeout: 25_000 })
   await expect(section.locator('[data-remote-step="node"]')).toHaveCount(0)
+  await oneCard()
   await noRaw()
   await shoot(page, 'mac-mid-progress')
 
   // 4. Done: only now "is set up".
   stage = 'done'
-  await expect(plan).toContainText('MBP-M5 is set up', { timeout: 25_000 })
-  await expect(page.locator('[data-remote-setup="done"]')).toContainText('Set up · all done', { timeout: 25_000 })
+  await expect(page.locator('[data-remote-setup="done"]')).toContainText('MBP-M5 is set up', { timeout: 25_000 })
+  await expect(page.locator('[data-join-setup]')).toHaveCount(0)
   await noRaw()
+  await page.locator('button[data-remote-setup="done"]').click()
+  await expect(page.getByRole('region', { name: 'MBP-M5 is set up' })).toBeVisible()
   await shoot(page, 'mac-done')
   // The page ran nothing beside the plan: its steps were left to it.
   expect(asked).toEqual([])
 })
-
-async function shootRegion(loc: import('@playwright/test').Locator, name: string) {
-  if (!shotsDir) return
-  const page = loc.page()
-  for (const theme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
-    await page.waitForTimeout(150)
-    await loc.screenshot({ path: path.join(shotsDir, `remote-setup-${name}-${theme}.png`) })
-  }
-}

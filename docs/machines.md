@@ -100,7 +100,8 @@ Servers**, apart from your own computers (below).
    the line in was opened before them, so open a new one to use them
    there.
 3. **Back on your laptop:** the new computer's page opens by itself and
-   shows the same steps live under **Setting up <name>**, with a progress
+   shows the same steps live under **Setting up <name>** — one card, the
+   key's steps and the computer's checklist in the same rows — with a progress
    bar, as your laptop's Caprock runs them — it runs on that computer by
    itself, so you can switch tabs or close the page. Then it sets up what is
    left that the key did not ask for (an agent, Claude in Chrome's setting),
@@ -129,10 +130,11 @@ Every step that only waits for one of these stays grey — *Waits for
 Homebrew*, *Waits for Git*, *Waits for the GitHub CLI* — with no button and
 no error, and runs by itself once what it waits for is there: your Git name
 and email after Git, your GitHub sign-in after the GitHub CLI, the SSH key
-after the sign-ins. Nothing is brought before the tool it needs. If the
-key's setup ends with steps left, its card says *<name> is almost ready*
-and points to **Set up this computer** below, which finishes them as each
-one's need appears; it never says *is set up* while a step is open.
+after the sign-ins. Nothing is brought before the tool it needs. The
+key's setup and the computer's own checklist are one card, **Setting up
+<name>**, with one bar: if the key's setup ends with steps left, the same
+rows finish them as each one's need appears, and the card never says *is
+set up* while a step is open.
 
 Claude Code's installer puts `claude` in `~/.local/bin`, which a new Mac's
 terminal does not look in yet: its row reads *Installed. Next its folder

@@ -12,8 +12,9 @@
  * whose need is not there yet — Git's name before Git, the GitHub sign-in
  * before its CLI, the CLIs before Homebrew — waits, grey, and runs by itself
  * once it is there. The person's own steps (Apple's Command Line Tools
- * window, Homebrew) are numbered at the top; on a computer's page the
- * checklist below says them (`needsHere` off), so they are said once.
+ * window, Homebrew) are numbered at the top. On an online computer's page
+ * (`needsHere` off) it draws nothing: its reads feed the live checklist's
+ * rows (`onProgress`), one card for both.
  */
 import { useEffect, useState } from 'react'
 import { joinApi, type JoinProgress, type JoinStep } from '@/lib/machines'
@@ -74,7 +75,7 @@ export function heldKeys(steps: readonly JoinStep[]): string[] {
  * does not start the same steps beside it; `onHeld` names the plan's steps
  * not over yet, which the checklist leaves to it.
  */
-export function JoinSetup({ id, name, onRunning, onHeld, needsHere = true }: { id: string; name: string; onRunning?: (running: boolean) => void; onHeld?: (keys: string[]) => void; needsHere?: boolean }) {
+export function JoinSetup({ id, name, onRunning, onHeld, onProgress, needsHere = true }: { id: string; name: string; onRunning?: (running: boolean) => void; onHeld?: (keys: string[]) => void; onProgress?: (p: JoinProgress | null) => void; needsHere?: boolean }) {
   const [done, setDone] = useState(false)
   const [none, setNone] = useState(false)
   // None there (joined without a plan, or long ago): looked at again now and
@@ -91,26 +92,17 @@ export function JoinSetup({ id, name, onRunning, onHeld, needsHere = true }: { i
   useEffect(() => { if (answered) onRunning?.(running) }, [answered, running, onRunning])
   const held = p && Array.isArray(p.steps) && !p.done ? heldKeys(p.steps).join(',') : ''
   useEffect(() => { onHeld?.(held ? held.split(',') : []) }, [held, onHeld])
+  // Every read, for the one list on a computer's page.
+  useEffect(() => { onProgress?.(p && Array.isArray(p.steps) && p.steps.length ? p : null) }, [p, onProgress])
   if (!p || !Array.isArray(p.steps) || p.steps.length === 0) return null
   const { done: n, total } = joinCounted(p.steps)
   const pct = total ? Math.round((n / total) * 100) : 0
   const head = joinSetupLine(p, name)
   const needs = needsHere ? (p.needs ?? []).filter((x): x is 'command_line_tools' | 'homebrew' => x === 'command_line_tools' || x === 'homebrew') : []
-  // Over, with steps left: never a frozen list with nothing to do (the
-  // owner's M5 showed Git failed long after its Command Line Tools were in,
-  // 2026-12-17). On a computer's page the live checklist below re-reads that
-  // computer, waits for each step's need and runs it by itself: point there.
-  // Its own snapshot of the steps is not repeated beside the live list:
-  // two lists that disagree (the owner, 2026-12-17) are worse than one.
-  if (p.done && n < total && !needsHere) {
-    return (
-      <section aria-label={`Setting up ${name}`} data-join-setup="handed" className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] border border-border bg-panel px-5 py-3 text-[13.5px]">
-        <b className="font-semibold text-fg">The key&apos;s setup is over</b>
-        <span className="text-[12.5px] text-fg-muted" data-join-setup-line>What is left is in Set up this computer below, with its retries; it goes on by itself as each step&apos;s need is there.</span>
-        <button type="button" className="ml-auto text-[12.5px] text-accent hover:underline" onClick={() => document.querySelector('[aria-label="Set up this computer"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Go to the checklist</button>
-      </section>
-    )
-  }
+  // On a computer's page with its live checklist, the plan feeds that one
+  // list (RemoteSetup's `plan`, lib/remotesetup mergePlan): no second list
+  // of the same steps (owner, 2026-12-17: "minimalism").
+  if (!needsHere) return null
   return (
     <section aria-label={`Setting up ${name}`} data-join-setup={p.done ? 'done' : p.waiting ? 'waiting' : 'running'} className="grid min-w-0 gap-2 rounded-[10px] border border-border bg-panel px-5 py-3.5 text-[13.5px]">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">

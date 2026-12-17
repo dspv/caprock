@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RemoteSetup, moreShown } from './RemoteSetup'
 import { AppActionsContext, type SetupReport } from '@/lib/setup'
-import { nextAuto, ownNeeds, remoteSteps, setupGroups, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
+import { mergePlan, nextAuto, ownNeeds, remoteSteps, setupGroups, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
+import type { JoinProgress, JoinStep } from '@/lib/machines'
 
 const ID = 'winPC1000000000000000000000000000000000000AB'
 
@@ -221,6 +222,37 @@ describe('a brand-new Mac', () => {
     expect(remoteSteps(r, [], [], removed).find((s) => s.key === 'glab_auth')?.mark).toBe('todo')
   })
 
+  it('feeds the key’s setup into the same rows: one list, live state first', () => {
+    const live = remoteSteps({ ...newMac, tools: [...newMac.tools!, { id: 'python', label: 'Python', state: 'missing', detail: 'Waits for Homebrew, then installs by itself.', needs: 'homebrew' }] }, [], [], macCarry)
+    const plan: JoinStep[] = [
+      { id: 'tool:git', kind: 'tool', label: 'Git', state: 'failed', detail: 'Not installed: xcode-select: note: x' },
+      { id: 'tool:gh', kind: 'tool', label: 'GitHub CLI', state: 'running' },
+      { id: 'tool:python', kind: 'tool', label: 'Python', state: 'pending', waits: 'homebrew' },
+      { id: 'sign_in:github', kind: 'sign_in', label: 'GitHub sign-in', state: 'pending', waits: 'gh' },
+      { id: 'sign_in:gitlab:gitlab.com', kind: 'sign_in', label: 'GitLab sign-in (gitlab.com)', state: 'pending', waits: 'glab' },
+      { id: 'repo:1', kind: 'repo', label: 'Clone app', state: 'pending', waits: 'git' },
+      { id: 'bypass', kind: 'bypass', label: 'Bypass', state: 'skipped' },
+    ]
+    const steps = mergePlan(live, plan)
+    const by = (k: string) => steps.find((s) => s.key === k)!
+    // Done there stays done, whatever the plan last said of it.
+    expect(by('git').mark).toBe('done')
+    expect(by('gh').mark).toBe('running')
+    // A plan's tick counts Python, which the page alone keeps behind More.
+    expect(by('python').optional).toBe(false)
+    expect(by('glab_auth').waits).toBe('glab')
+    // A clone only the plan has: one row of its own, never run from here.
+    expect(by('repo:1')).toMatchObject({ fromPlan: true, waits: 'git' })
+    expect(by('repo:1').action).toBeUndefined()
+    // One row per step: no key twice.
+    expect(new Set(steps.map((s) => s.key)).size).toBe(steps.length)
+    expect(steps.filter((s) => s.key === 'gh_auth')).toHaveLength(1)
+    // A plan's failure of its own is offered again, in plain words.
+    const failed = mergePlan(remoteSteps({ ...newMac, items: [{ key: 'git', state: 'missing', label: 'Git', detail: '', command: 'xcode-select --install' }] }, [], [], macCarry), plan).find((s) => s.key === 'git')!
+    expect(stepStatus(failed, 'M5')).toMatchObject({ failed: true })
+    expect(mergePlan(live, undefined)).toEqual(live)
+  })
+
   it('says a run’s outcome in plain words, never its raw output', () => {
     const base = { key: 'node', label: 'Node.js', detail: '', mark: 'todo' as const, who: 'auto' as const, action: { kind: 'run' as const, step: 'node', word: 'Install' } }
     const run = (line: string, extra: Partial<SetupRun> = {}): SetupRun => ({ key: 'node', step: 'node', shell: 'sh-1', state: 'finished', line, started_at: 1, ...extra })
@@ -248,6 +280,28 @@ function answer(by: Handler) {
 
 describe('Set up this computer', () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  it('with a key’s setup, is one card: "Setting up <name>", one bar, the plan’s own steps in the same list', async () => {
+    answer((_method, path) => {
+      if (path === '/v1/setup') return newMac
+      if (path === '/v1/setup/runs') return { runs: [] }
+      if (path === `/v1/machines/${ID}/carry`) return macCarry
+      return undefined
+    })
+    const plan = { done: false, waiting: true, needs: ['homebrew'], steps: [
+      { id: 'tool:git', kind: 'tool', label: 'Git', state: 'ok' },
+      { id: 'tool:gh', kind: 'tool', label: 'GitHub CLI', state: 'pending', waits: 'homebrew' },
+      { id: 'repo:1', kind: 'repo', label: 'Clone app', state: 'pending', waits: 'git' },
+    ] } as JoinProgress
+    render(<RemoteSetup m={{ id: ID, name: 'MBP-M5' }} plan={plan} held={['gh']} />)
+    const section = await screen.findByRole('region', { name: 'Setting up MBP-M5' })
+    expect(screen.getAllByRole('region')).toHaveLength(1)
+    expect(section.querySelectorAll('[role="progressbar"]')).toHaveLength(1)
+    expect(section).toHaveTextContent('It runs on MBP-M5 by itself — you can switch tabs or close this.')
+    expect(section.querySelector('[data-remote-setup-needs]')).toHaveTextContent('On MBP-M5: install Homebrew')
+    expect(section.querySelectorAll('[data-remote-step="gh"]')).toHaveLength(1)
+    expect(section.querySelector('[data-remote-step="repo:1"]')).toHaveAttribute('data-waits', 'git')
+  })
 
   it('runs what it can there by itself, and leaves the device code to the person', async () => {
     let runs: SetupRun[] = []

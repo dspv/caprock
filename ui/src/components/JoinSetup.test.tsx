@@ -78,20 +78,17 @@ describe('a key that sets the new computer up (ADR-108, 2026-12-10)', () => {
     await vi.waitFor(() => expect(running).toHaveBeenLastCalledWith(true))
   })
 
-  it('once over with steps left, hands them to the live checklist on the page instead of a frozen list', async () => {
+
+  it('on a page with the live checklist, draws no list of its own and hands its steps over', async () => {
     const steps: JoinStep[] = [
       { id: 'tool:git', kind: 'tool', label: 'Git', state: 'failed', detail: 'Not installed: xcode-select: note: install requested for command line developer tools' },
       { id: 'tool:node', kind: 'tool', label: 'Node.js', state: 'ok' },
     ]
     vi.spyOn(joinApi, 'setup').mockResolvedValue({ steps, done: true, failed: 1 })
-    render(<JoinSetup id="m5" name="MBP-M5" needsHere={false} />)
-    const region = await screen.findByRole('region', { name: 'Setting up MBP-M5' })
-    expect(region.getAttribute('data-join-setup')).toBe('handed')
-    expect(region.textContent).toContain("The key's setup is over")
-    expect(region.querySelectorAll('[data-join-step]')).toHaveLength(0)
-    expect(region.textContent).not.toContain('is set up')
-    expect(region.textContent).not.toContain('xcode-select')
-    expect(screen.getByRole('button', { name: 'Go to the checklist' })).toBeTruthy()
+    const progress = vi.fn()
+    const { container } = render(<JoinSetup id="m5" name="MBP-M5" needsHere={false} onProgress={progress} />)
+    await vi.waitFor(() => expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ steps, done: true })))
+    expect(container.textContent).toBe('')
   })
 
   it('never says "is set up" while a step failed or waits', () => {

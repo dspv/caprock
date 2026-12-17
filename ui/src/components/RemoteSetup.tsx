@@ -37,7 +37,7 @@
  * running a Caprock from before the checklist shows nothing.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { machineBase, machinesApi, type Machine } from '@/lib/machines'
+import { machineBase, machinesApi, type JoinProgress, type Machine } from '@/lib/machines'
 import { fetchSetup, notThere, type SetupReport } from '@/lib/setup'
 import { useAppActions } from '@/lib/setup'
 import { useApi } from '@/lib/useApi'
@@ -51,6 +51,7 @@ import {
   chromeDefaultOn,
   fetchCarry,
   fetchRuns,
+  mergePlan,
   nextAuto,
   ownNeeds,
   remoteSteps,
@@ -81,7 +82,7 @@ const QUIET = 'shrink-0 rounded-[6px] border border-border-strong px-2.5 py-1 te
  * daemon (components/JoinSetup); nothing runs by itself here meanwhile, so a
  * step is not started twice.
  */
-export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean; held?: readonly string[] }) {
+export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean; held?: readonly string[]; plan?: JoinProgress | null }) {
   const actions = useAppActions()
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -110,7 +111,8 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   // The page waits for what it can bring before it runs anything by itself,
   // so a sign-in to bring is not taken for one the person must do.
   const settled = carry.loadedAt > 0 || !!carry.error
-  const steps = remoteSteps(rep, m.setup_done ?? [], runs.data ?? [], carryState)
+  // The key's setup, when there is one, feeds the same rows (mergePlan): one list.
+  const steps = mergePlan(remoteSteps(rep, m.setup_done ?? [], runs.data ?? [], carryState), plan?.steps)
   // And after each step, for the reads that show where it now stands: a run
   // just started is not yet listed as running, and the next would start
   // beside it.
@@ -189,7 +191,7 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   if (!rep || steps.length === 0) return null
   const { done, total, left } = stepCounts(steps)
   // An older Caprock there lists no tools: nothing new to say once it is ready.
-  if (left === 0 && !rep.tools) return null
+  if (left === 0 && !rep.tools && !plan?.steps.length) return null
 
   const unmark = (s: RemoteStep) => {
     if (s.action?.kind !== 'mark') return
@@ -207,7 +209,7 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   if (left === 0 && !open) {
     return (
       <button type="button" onClick={() => setOpen(true)} data-remote-setup="done" className="flex items-center gap-2 justify-self-start text-[13px] text-fg-muted hover:text-fg">
-        <CheckIcon size={14} className="text-ok" />Set up · all done
+        <CheckIcon size={14} className="text-ok" />{plan?.steps.length ? `${m.name} is set up · ${done} of ${total} done` : 'Set up · all done'}
       </button>
     )
   }
@@ -230,7 +232,9 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   const asks = there.length + needs.length
   const status = asks > 0
     ? `${asks} need${asks === 1 ? 's' : ''} you`
-    : working ? `setting up on ${m.name}…` : 'the rest is set up by itself'
+    : working ? `setting up on ${m.name}…` : left === 0 ? 'all done' : 'the rest is set up by itself'
+  // With a key's setup, one list titled for that computer; never "is set up" while a step is open.
+  const title = plan?.steps.length ? (left === 0 ? `${m.name} is set up` : `Setting up ${m.name}`) : 'Set up this computer'
   const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void; num?: number }) => (
     <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} next={extra?.next} num={extra?.num} onUndo={extra?.onUndo}
       onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
@@ -246,12 +250,15 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
     </StepRow>
   )
   return (
-    <section aria-label="Set up this computer" data-remote-setup={left === 0 ? 'done' : 'left'} className="grid min-w-0 gap-3 rounded-[10px] border border-border bg-panel px-5 py-4">
+    <section aria-label={title} data-remote-setup={left === 0 ? 'done' : 'left'} data-plan={plan?.steps.length ? (plan.done ? 'over' : 'running') : undefined} className="grid min-w-0 gap-3 rounded-[10px] border border-border bg-panel px-5 py-4">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-[15px] font-semibold text-fg">Set up this computer</h2>
+        <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
         <span className="tabular-nums text-[12.5px] text-fg-muted" data-remote-setup-count>{done} of {total} done · {status}</span>
         <button type="button" onClick={() => (left === 0 ? setOpen(false) : setHidden(true))} className="ml-auto text-[12.5px] text-fg-muted hover:text-fg">Hide</button>
       </div>
+      {plan?.steps.length && !plan.done ? (
+        <span className="-mt-2 text-[12.5px] text-fg-muted" data-plan-runs>It runs on {m.name} by itself — you can switch tabs or close this.</span>
+      ) : null}
       {asks > 0 && (
         <div className="grid min-w-0 gap-0.5" data-remote-setup-needs>
           <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-warn">Needs you</div>

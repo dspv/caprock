@@ -31,7 +31,7 @@
  * short *Needs you* list.
  */
 import { ApiError } from './api'
-import { machineBase } from './machines'
+import { machineBase, type JoinStep } from './machines'
 import { shownItems, stepWord, type SetupReport } from './setup'
 import { failedText, gitWait, OWN_WAITS, plainLine, runningText, SETTLE_MS, toolWait, waitsText } from './setupstatus'
 
@@ -138,6 +138,10 @@ export interface RemoteStep {
   waits?: string
   /** An agent row's step (install, path, signin): a run started at another stage is not this one's. */
   stage?: string
+  /** The key's setup tried it and it failed, in plain words (JoinStep.detail): offered again with Run again. */
+  planFailed?: string
+  /** A step only the key's setup has (a clone, a second GitLab host): shown, never run from the page. */
+  fromPlan?: boolean
 }
 
 /** The entry for an item brought there, if any. */
@@ -336,6 +340,55 @@ export function nextAuto(steps: readonly RemoteStep[], tried: ReadonlySet<string
     (s.after ?? []).every((k) => !present.has(k) || done.has(k)))
 }
 
+/** A join step's row on the page's checklist, or none (a clone, a GitLab host past the first). */
+export function planKey(s: Pick<JoinStep, 'id' | 'kind'>): string | undefined {
+  if (s.kind === 'tool') return s.id.slice('tool:'.length)
+  if (s.id === 'sign_in:git') return 'git_identity'
+  if (s.id === 'sign_in:github') return 'gh_auth'
+  if (s.id === 'sign_in:ssh_key') return 'ssh_key'
+  if (s.kind === 'bypass') return 'bypass'
+  return undefined
+}
+
+/**
+ * One list (owner, 2026-12-17: "minimalism"): the key's setup and the page's
+ * own checklist feed the same rows, union by step, so the two never differ.
+ * A row's live state wins — done there is done — then what the key's setup
+ * says of it: running, waiting, or failed (offered again with Run again). A
+ * step the plan ticked is counted even where the page would put it behind
+ * More (Python); a step only the plan has (a clone, a second GitLab host) is
+ * added, shown from the plan, never run from here. Skipped plan steps add
+ * nothing.
+ */
+export function mergePlan(steps: readonly RemoteStep[], plan: readonly JoinStep[] | undefined): RemoteStep[] {
+  if (!plan?.length) return [...steps]
+  const out = steps.map((s) => ({ ...s }))
+  const byKey = new Map(out.map((s) => [s.key, s] as const))
+  let gitlabTaken = false
+  for (const p of plan) {
+    let key = planKey(p)
+    if (!key && p.id.startsWith('sign_in:gitlab') && !gitlabTaken) { key = 'glab_auth'; gitlabTaken = true }
+    const row = key ? byKey.get(key) : undefined
+    if (row) {
+      if (p.state !== 'skipped') row.optional = false
+      if (row.mark === 'done') continue
+      if (p.state === 'ok') row.mark = 'done'
+      else if (p.state === 'running') row.mark = 'running'
+      else if (p.state === 'pending' && p.waits && !row.waits) { row.waits = p.waits; row.detail = waitsText(p.waits) }
+      else if (p.state === 'failed') row.planFailed = p.detail || 'it did not finish'
+      continue
+    }
+    if (p.state === 'skipped') continue
+    out.push({
+      key: p.id, label: p.label, detail: plainLine(p.detail), who: 'auto', fromPlan: true,
+      mark: p.state === 'ok' ? 'done' : p.state === 'running' ? 'running' : 'todo',
+      waits: p.state === 'pending' ? p.waits : undefined,
+      planFailed: p.state === 'failed' ? p.detail || 'it did not finish' : undefined,
+    })
+  }
+  return out
+}
+
 /**
  * The person's own steps on that computer that some counted step waits for,
  * in the order they are done: Apple's Command Line Tools window, then
@@ -411,6 +464,7 @@ export function stepStatus(s: RemoteStep, name: string, pending = false, now = D
   }
   if (waiting) return { ...out, text: waitsText(s.waits!) }
   if (s.mark === 'todo' && s.sent?.error && prerequisiteError(s.sent.error)) return { ...out, text: `Runs again by itself on ${name}…` }
+  if (s.mark === 'todo' && s.planFailed && !ran) return { ...out, failed: true, text: `Not done: ${plainLine(s.planFailed)}` }
   if (s.mark === 'todo' && s.sent?.error) return { ...out, failed: true, text: `Not done: ${plainLine(s.sent.error)}` }
   if (ran) return { ...out, failed: !checking, text: failedText(run?.line, s.label, name, checking) }
   return { ...out, text: plainLine(s.detail) }

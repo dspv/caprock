@@ -24,8 +24,9 @@ kind: Fixed
   no emoji, no escape codes. Known outcomes are a short sentence; the output
   stays behind **Show output**. *Run again* is offered only on a step that
   failed for a reason of its own.
-- **machines:** **Setting up <name>** has a progress bar (*3 of 8*), says *It
-  runs on <name> by itself — you can switch tabs or close this.*, and says
-  *is set up* only when every step is done (*<name> is almost ready · 2 things
-  need you* otherwise). Once over with steps left, it points to the live
-  checklist below instead of staying a frozen list.
+- **machines:** a computer set up with a key shows one card, **Setting up
+  <name>**, instead of two lists of the same steps that could disagree: the
+  key's steps and the live checklist are the same rows, with one progress
+  bar, *It runs on <name> by itself — you can switch tabs or close this.*,
+  and *is set up* only when every step is done. A sign-in brought over shows
+  once, not as both done and open.
