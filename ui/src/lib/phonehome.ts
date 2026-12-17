@@ -12,7 +12,8 @@ import { isNativeApp } from '@/native/platform'
 
 /**
  * How many rows Continue lists when the computer's tabs are not known. With
- * the tabs known there is no cap: the tabs are the set the user chose.
+ * the tabs known there is no cap on the tabs: they are the set the user
+ * chose; it caps only the untabbed sessions after them.
  */
 export const CONTINUE_LIVE_MAX = 8
 
@@ -31,8 +32,11 @@ export type ContinueSource = 'tabs' | 'live' | 'reading'
  * doing: its dot and words change in place.
  *
  * - The computer's tabs known (`GET /v1/tabs`): the sessions open as tabs,
- *   in tab-strip order, whatever their state. A session that is not a tab is
- *   not here (All sessions has it).
+ *   in tab-strip order, whatever their state; then the live sessions Caprock
+ *   started that are not a tab there, oldest started first (owner,
+ *   2026-12-17: a session started from the phone, or one whose tab was closed
+ *   on the Mac, vanished from Continue while it worked). A session Caprock
+ *   did not start and that is not a tab is not here (All sessions has it).
  * - Not known (no app reported for a week, or a daemon from before): the
  *   live sessions, oldest started first — a new one goes last, one that ends
  *   leaves without the others changing places. At most CONTINUE_LIVE_MAX,
@@ -52,14 +56,17 @@ export function continueRows(
       seen.add(s.session_id)
       return true
     })
-    return { rows, source: 'tabs' }
+    const untabbed = oldestStarted(sessions.filter((s) => s.owned && s.status !== 'ended' && s.kind !== 'shell' && !seen.has(s.session_id)))
+    return { rows: [...rows, ...untabbed.slice(Math.max(0, untabbed.length - max))], source: 'tabs' }
   }
   if (!tabs && !tabsFailed) return { rows: [], source: 'reading' }
-  const live = sessions
-    .filter((s) => s.status !== 'ended' && s.kind !== 'shell')
-    .slice()
-    .sort((a, b) => (a.started_at || 0) - (b.started_at || 0) || (a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : 0))
+  const live = oldestStarted(sessions.filter((s) => s.status !== 'ended' && s.kind !== 'shell'))
   return { rows: live.slice(Math.max(0, live.length - max)), source: 'live' }
+}
+
+/** Oldest started first, ties by id: a new session goes last and nobody else moves. */
+function oldestStarted(list: readonly SessionSummary[]): SessionSummary[] {
+  return list.slice().sort((a, b) => (a.started_at || 0) - (b.started_at || 0) || (a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : 0))
 }
 
 /** Sessions that need you and that this screen may answer, oldest first: the amber card. */

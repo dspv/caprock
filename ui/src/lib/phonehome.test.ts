@@ -34,18 +34,38 @@ describe('continueRows', () => {
     expect(ids(continueRows(tabs([c, a, b]), false, []))).toEqual(['c', 'a', 'b'])
   })
 
-  it('lists only the tabs: no cap, a background session left out, an ended tab kept, shells never', () => {
+  it('lists the tabs: no cap, a session Caprock did not start left out, an ended tab kept, shells never', () => {
     const many = Array.from({ length: 12 }, (_, i) => s(`t${i}`, 'idle', NOW - i))
     const ended = s('gone', 'idle', NOW - 9, { status: 'ended' } as Partial<SessionSummary>)
     const shell = s('sh', 'idle', NOW, { kind: 'shell' } as Partial<SessionSummary>)
-    const background = s('bg', 'working', NOW)
+    const background = s('bg', 'working', NOW, { owned: false } as Partial<SessionSummary>)
     const r = continueRows(tabs([...many, ended, shell, many[0]!]), false, [background, ...many])
     expect(ids(r)).toEqual([...many.map((x) => x.session_id), 'gone'])
   })
 
-  it('a known empty list is empty, not the live sessions', () => {
-    const r = continueRows({ known: true, at: NOW, sessions: [], items: [] }, false, [s('x', 'working', NOW)])
+  it('a known empty list is empty, not the live sessions Caprock did not start', () => {
+    const r = continueRows({ known: true, at: NOW, sessions: [], items: [] }, false, [s('x', 'working', NOW, { owned: false } as Partial<SessionSummary>)])
     expect(r).toEqual({ rows: [], source: 'tabs' })
+  })
+
+  // Owner, 2026-12-17: a session started from the phone on a second computer,
+  // with no tab open there, was missing from Continue while it worked.
+  it('after the tabs: the live sessions Caprock started that are not a tab, oldest started first, state moving nobody', () => {
+    const own = (id: string, state: string, started: number, more: Partial<SessionSummary> = {}) =>
+      s(id, state, NOW, { owned: true, started_at: started, ...more } as Partial<SessionSummary>)
+    const tabA = own('a', 'idle', 1)
+    const tabB = own('b', 'working', 2)
+    const late = own('late', 'working', 30)
+    const early = own('early', 'idle', 10)
+    const theirs = s('theirs', 'working', NOW, { owned: false, started_at: 5 } as Partial<SessionSummary>)
+    const gone = own('gone', 'idle', 20, { status: 'ended' } as Partial<SessionSummary>)
+    const shell = own('sh', 'idle', 25, { kind: 'shell' } as Partial<SessionSummary>)
+    const r = continueRows(tabs([tabA, tabB]), false, [late, tabB, theirs, early, gone, shell, tabA])
+    expect(r.source).toBe('tabs')
+    expect(ids(r)).toEqual(['a', 'b', 'early', 'late'])
+    // early starts working, late goes idle: nobody moves.
+    const next = continueRows(tabs([tabA, tabB]), false, [own('late', 'idle', 30), own('early', 'working', 10)])
+    expect(ids(next)).toEqual(['a', 'b', 'early', 'late'])
   })
 
   it('draws nothing while the tabs are first read, so the rows never jump from one order to another', () => {
