@@ -104,7 +104,7 @@ export function PairScreen() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 pt-[env(safe-area-inset-top)]">
+    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 pt-[var(--safe-top)]">
       <h1 className="text-[18px] text-fg">{busy ? 'Pairing…' : 'Pair this device'}</h1>
       {homeScreen ? (
         <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">

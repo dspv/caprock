@@ -7,11 +7,13 @@
  * every phone screen, with content made to be wide: a long URL, a code block
  * with a long line, a wide table, long file paths and long tool lines.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
-import { devices, type Browser, type Page } from '@playwright/test'
+import { devices, type Browser, type Locator, type Page } from '@playwright/test'
 import { expect, stopAgent, test, type App } from './fixtures'
-import type { StandState } from './stand'
+import { REPO, UI_DIR, dashboard, freePort, type StandState } from './stand'
 
 const WIDTHS = [360, 390, 430]
 
@@ -424,5 +426,163 @@ test('a link in a chat reply can be tapped on a phone, and a long one wraps, at 
   } finally {
     // The chat is this test's (rule 7): left live, it was in every later spec's lists.
     await stopAgent(stand.daemonURL, chat.session_id)
+  }
+})
+
+/** A notch for the test: the raw top inset (design/tokens.css `--inset-top`), which headless Chromium reports as 0. */
+const NOTCH = 47
+
+async function edges(l: Locator): Promise<{ top: number; bottom: number; pad: number }> {
+  return l.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), pad: Math.round(parseFloat(getComputedStyle(el).paddingTop)) }
+  })
+}
+
+function listening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1')
+    c.once('connect', () => { c.destroy(); resolve(true) })
+    c.once('error', () => resolve(false))
+  })
+}
+
+async function until(what: string, ms: number, ok: () => Promise<boolean>): Promise<void> {
+  const end = Date.now() + ms
+  for (;;) {
+    try {
+      if (await ok()) return
+    } catch { /* not yet */ }
+    if (Date.now() > end) throw new Error(`${what}: not within ${ms} ms`)
+    await new Promise((r) => setTimeout(r, 200))
+  }
+}
+
+// Owner, 2026-12-17: on the iPhone app, once a second computer was paired,
+// the computer switcher (the remote page's machine bar) sat under the status
+// bar and the phone home's header under it padded itself for the status bar
+// again — an empty band between them. The topmost bar pays the inset, once
+// (lib/topbar.ts). The real phone page, paired through a local relay, with
+// a notch given through --inset-top.
+test('the top safe area is paid once: switcher, then header, no band between, at 390 px', async ({ browser, stand }) => {
+  test.setTimeout(240_000)
+  const exe = process.platform === 'win32' ? '.exe' : ''
+  const caprock = path.join(REPO, 'bin', `caprock${exe}`)
+  const out = path.join(stand.dir, 'ui-remote-switcher')
+  dashboard(out, 'remote')
+  const rport = await freePort()
+  const pport = await freePort()
+  const relayURL = `ws://127.0.0.1:${rport}`
+  const pageURL = `http://127.0.0.1:${pport}`
+  const daemon = (method: string, p: string, body?: unknown) => fetch(`${stand.daemonURL}${p}`, {
+    method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const deviceIds = async () => ((await (await daemon('GET', '/v1/pair/state')).json() as { devices?: { id: string }[] }).devices ?? []).map((d) => d.id)
+  const before = new Set(await deviceIds())
+  let relay: ChildProcess | undefined
+  let preview: ChildProcess | undefined
+  const stop = (p: ChildProcess | undefined) => { if (p && p.exitCode === null && p.signalCode === null) p.kill('SIGTERM') }
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } })
+  await ctx.addInitScript((px) => {
+    const set = () => document.documentElement.style.setProperty('--inset-top', `${px}px`)
+    if (document.documentElement) set()
+    else document.addEventListener('DOMContentLoaded', set)
+  }, NOTCH)
+  const shot = async (page: Page, name: string) => {
+    await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+    if (process.env.CAPROCK_E2E_SHOTS) {
+      mkdirSync(process.env.CAPROCK_E2E_SHOTS, { recursive: true })
+      await page.screenshot({ path: path.join(process.env.CAPROCK_E2E_SHOTS, `${name}.png`) })
+    }
+  }
+  try {
+    const rlog = openSync(path.join(stand.dir, 'relay-switcher.log'), 'a')
+    // env -i: the relay sees nothing of the caller's environment.
+    relay = spawn('env', ['-i', `HOME=${path.join(stand.dir, 'home')}`, `TMPDIR=${path.join(stand.dir, 'tmp')}`, caprock, 'remote', 'relay', '--addr', `127.0.0.1:${rport}`],
+      { stdio: ['ignore', rlog, rlog] })
+    closeSync(rlog)
+    await until('relay listening', 15_000, () => listening(rport))
+    const plog = openSync(path.join(stand.dir, 'preview-switcher.log'), 'a')
+    preview = spawn(path.join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--outDir', out, '--host', '127.0.0.1', '--port', String(pport), '--strictPort', '--bypass-lock'],
+      { cwd: UI_DIR, env: { ...process.env, CAPROCK_DAEMON_URL: stand.daemonURL }, stdio: ['ignore', plog, plog] })
+    closeSync(plog)
+    await until('the phone page is served', 20_000, async () => (await fetch(`${pageURL}/favicon.svg`)).ok)
+    expect((await daemon('POST', '/v1/pair/remote', { on: true, relay: relayURL, app: `${pageURL}/` })).ok).toBe(true)
+    await until('the computer waits at the relay', 20_000, async () => {
+      const st = await (await daemon('GET', '/v1/pair/state')).json() as { remote?: { status?: string } }
+      return st.remote?.status === 'online'
+    })
+    const code = await (await daemon('POST', '/v1/pair/code')).json() as { remote?: { link?: string } }
+    expect(code.remote?.link, 'the daemon hands out a link through the relay').toBeTruthy()
+
+    const page = await ctx.newPage()
+    await page.goto(code.remote!.link!)
+    await page.getByRole('button', { name: 'Open sessions' }).click({ timeout: 30_000 })
+    const switcher = page.locator('[data-machine-bar]')
+    const header = page.locator('header[data-phone-bar]')
+
+    // One computer: no switcher, and the header pays the inset itself.
+    await page.goto(`${pageURL}/#/`)
+    await expect(header).toBeVisible({ timeout: 30_000 })
+    await expect(switcher).toHaveCount(0)
+    const alone = await edges(header)
+    expect(alone.top, 'the header is the first thing on the screen').toBe(0)
+    expect(alone.pad, 'and clears the notch').toBe(NOTCH)
+    await shot(page, 'switcher-gap-one-computer')
+
+    // Two computers: the switcher pays the inset, the header starts at its bottom.
+    await page.evaluate(() => {
+      const ms = JSON.parse(localStorage.getItem('caprock.remote.machines') ?? '[]') as Record<string, unknown>[]
+      ms.push({ ...ms[0], id: 'S'.repeat(43), key: 'K'.repeat(43), name: 'Studio Mac', token: 'e2e' })
+      localStorage.setItem('caprock.remote.machines', JSON.stringify(ms))
+    })
+    await page.reload()
+    await expect(header).toBeVisible({ timeout: 30_000 })
+    await expect(switcher).toBeVisible()
+    const bar = await edges(switcher)
+    const under = await edges(header)
+    await shot(page, 'switcher-gap-two-computers')
+    expect(bar.top, 'the switcher is the first thing on the screen').toBe(0)
+    expect(bar.pad, 'and clears the notch').toBe(NOTCH)
+    expect(under.top, `the header starts at the switcher's bottom (${bar.bottom})`).toBe(bar.bottom)
+    expect(under.pad, 'and does not clear the notch again').toBeLessThan(NOTCH)
+    const m = await measure(page, 390)
+    expect(m.scroll, m.cut.join(' | ')).toBeLessThanOrEqual(390)
+    expect(m.cut).toEqual([])
+    // Scrolled, the header sticks under the switcher, not behind it.
+    await page.evaluate(() => window.scrollTo(0, 600))
+    if (await page.evaluate(() => window.scrollY > 0)) {
+      expect((await edges(header)).top, 'stuck under the switcher').toBe(bar.bottom)
+    }
+    await page.evaluate(() => window.scrollTo(0, 0))
+
+    // A full-screen chat under the switcher starts at its bottom too.
+    await page.goto(`${pageURL}/#/chats/new`)
+    const chatHead = page.locator('main header').first()
+    await expect(chatHead).toBeVisible({ timeout: 30_000 })
+    await expect(switcher).toBeVisible()
+    const chat = await edges(chatHead)
+    await shot(page, 'switcher-gap-new-chat')
+    expect(chat.top, 'the chat header starts at the switcher bottom').toBe((await edges(switcher)).bottom)
+    expect(chat.pad).toBe(0)
+
+    // The second computer forgotten: the switcher goes, the header pays the inset again.
+    await page.goto(`${pageURL}/#/`)
+    await expect(switcher).toBeVisible({ timeout: 30_000 })
+    await switcher.getByRole('button').first().click()
+    await switcher.getByRole('button', { name: 'Forget Studio Mac on this phone' }).click()
+    await expect(header).toBeVisible({ timeout: 30_000 })
+    await expect(switcher).toHaveCount(0, { timeout: 30_000 })
+    const back = await edges(header)
+    expect(back.top).toBe(0)
+    expect(back.pad).toBe(NOTCH)
+  } finally {
+    await ctx.close()
+    for (const id of await deviceIds().catch(() => [] as string[])) {
+      if (!before.has(id)) await daemon('DELETE', `/v1/pair/devices/${id}`).catch(() => {})
+    }
+    await daemon('POST', '/v1/pair/remote', { on: false }).catch(() => {})
+    stop(preview)
+    stop(relay)
   }
 })
