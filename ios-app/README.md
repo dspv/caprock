@@ -301,6 +301,11 @@ What follows for 1.0 (owner's call, 2026-10-28: France out of 1.0):
   `ITSAppUsesNonExemptEncryption` to `true` with that code as
   `ITSEncryptionExportComplianceCode` stops the questions on later builds.
 
+The release workflow repeats these answers itself (`scripts/asc-submit.mjs`):
+the app has no encryption declaration, and App Store Connect stored the
+answers above on each build as `usesNonExemptEncryption: false` (build 15,
+read 2026-12-17), so each new build gets the newest answered build's value.
+
 Rule 4 is unchanged: the encryption protects the user's own traffic to the
 user's own computer.
 
