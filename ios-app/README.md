@@ -158,9 +158,24 @@ Not in 1.0:
 
 ## Release
 
-`.github/workflows/ios-release.yml`, run by hand (Actions → ios-release →
-Run workflow, the GitHub app on a phone included), never on a push or a tag. It runs on `macos-latest` in the
-`ios-release` environment, builds the phone's page in remote mode, syncs it
+`.github/workflows/ios-release.yml` runs on every release tag (`v*`) and by
+hand (Actions → ios-release → Run workflow, the GitHub app on a phone
+included).
+
+**On a release tag it builds only when the app would carry something new**
+(job *anything new for the app?*, `scripts/ios-decide.sh`, owner's decision
+2026-12-17: a desktop-only release makes no App Store version). It builds the
+phone's page in remote mode at the tag and at the last `ios/<version>` tag and
+compares the files byte for byte — the build is reproducible, with no
+version, date or commit compiled in — and also counts a change to
+`ios/`, `capacitor.config.json` or the app's packages. Nothing new: the run
+ends with a notice. Something new: the version is the last one's minor plus
+one (`ios/1.13` → 1.14), *What's New* says *Fixes and improvements.*, and it
+goes all the way to App Review. After every upload the job *tag
+ios/<version>* tags the commit, the next comparison's base.
+
+By hand, the inputs decide instead. The build runs on `macos-latest` in the
+`ios-release` environment: it builds the phone's page in remote mode, syncs it
 in, and runs `scripts/app-store.sh`:
 
 1. **Archive** a Release build for `generic/platform=iOS`, unsigned

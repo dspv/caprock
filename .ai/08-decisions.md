@@ -7340,7 +7340,11 @@ the same App Store Connect API key (`ios-app/scripts/asc-submit.mjs`):
 waits for processing, gives the build the app's approved encryption
 declaration from the earlier hand-answered builds, creates the version,
 chooses the build, fills *What's New* and submits; its *submit* input can
-stop before that. The reason: a phone fix shipped in a release waited on a
+stop before that. It also runs on every release tag, and there builds only
+when the phone's page built at the tag differs byte for byte from the one at
+the last `ios/<version>` tag, or the native project changed
+(`ios-app/scripts/ios-decide.sh`): a desktop-only release makes no App Store
+version. The reason: a phone fix shipped in a release waited on a
 sign-in to App Store Connect from a phone, at an airport.
 
 **Revisit if:** Apple rejects the app under 4.2 or 2.1 despite the native
