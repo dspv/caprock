@@ -148,7 +148,7 @@ func TestCloudReadApplyRemove(t *testing.T) {
 		}
 	}
 	for _, f := range []string{filepath.Join(there.Home, ".config", "hcloud", "cli.toml"), filepath.Join(there.Home, ".config", ".wrangler", "config", "default.toml")} {
-		if st, err := os.Stat(f); err != nil || st.Mode().Perm() != 0o600 {
+		if st, err := os.Stat(f); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 			t.Fatalf("%s: %v", f, err)
 		}
 	}
