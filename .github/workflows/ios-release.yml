@@ -24,6 +24,19 @@ on:
         type: choice
         options: [auto, cloud, certificate]
         default: auto
+      submit:
+        description: review sends the build to App Review once processed; prepare only sets up the version; no stops at the upload
+        type: choice
+        options: [review, prepare, no]
+        default: review
+      whats_new:
+        description: What's New in This Version, filled where a language has none
+        required: true
+        default: Fixes and improvements.
+      submit_build:
+        description: Skip the build and send this already uploaded build number of the version instead (e.g. 16)
+        required: false
+        default: ''
 
 concurrency:
   group: ios-release
@@ -35,6 +48,7 @@ permissions:
 jobs:
   app-store:
     name: archive, sign, upload
+    if: inputs.submit_build == ''
     runs-on: macos-latest
     environment: ios-release
     timeout-minutes: 45
@@ -99,3 +113,32 @@ jobs:
             ${{ runner.temp }}/ios-release/*.log
             ${{ runner.temp }}/ios-release/ExportOptions.plist
             ${{ runner.temp }}/ios-release/export/*.ipa
+
+  # App Review through the App Store Connect API (scripts/asc-submit.mjs): no
+  # sign-in to App Store Connect for a release (owner, 2026-12-17; ADR-083).
+  # On Linux, since most of it is waiting for Apple to process the build.
+  submit:
+    name: send to App Review
+    needs: app-store
+    if: >-
+      always() && inputs.submit != 'no' &&
+      ((needs.app-store.result == 'success' && inputs.destination == 'upload') ||
+       (needs.app-store.result == 'skipped' && inputs.submit_build != ''))
+    runs-on: ubuntu-latest
+    environment: ios-release
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: wait for processing, then submit
+        run: node ios-app/scripts/asc-submit.mjs
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          MARKETING_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.submit_build || github.run_number }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          SUBMIT: ${{ inputs.submit }}

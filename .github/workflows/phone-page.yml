@@ -1,0 +1,63 @@
+name: phone-page
+
+# Deploys the phone's page, m.caprock.dev (relay/m), from GitHub: on every
+# release tag, and by hand (Actions → phone-page → Run workflow). Owner,
+# 2026-12-17: a fix shipped in a release must reach the phone without anyone
+# signing in to Cloudflare on a Mac.
+#
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (a token with
+# *Workers Scripts: Edit* on the account that serves m.caprock.dev) and
+# CLOUDFLARE_ACCOUNT_ID. Without them the job says so and does nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-page
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: build and deploy m.caprock.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: the Cloudflare token is set
+        id: token
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set: m.caprock.dev was not deployed (see .github/workflows/phone-page.yml)"
+            echo "set=no" >>"$GITHUB_OUTPUT"
+          else
+            echo "set=yes" >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.set == 'yes'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.token.outputs.set == 'yes'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - if: steps.token.outputs.set == 'yes'
+        run: npm ci
+        working-directory: ui
+      - if: steps.token.outputs.set == 'yes'
+        name: build the phone's page (remote mode)
+        working-directory: ui
+        run: npx vite build --mode remote
+      # iOS 15 web views cannot parse regex lookbehind (as in ios-release.yml).
+      - if: steps.token.outputs.set == 'yes'
+        name: no regex lookbehind in the page (iOS before 16.4)
+        run: python3 scripts/check-no-lookbehind.py ui/dist-remote
+      - if: steps.token.outputs.set == 'yes'
+        name: deploy
+        working-directory: relay/m
+        run: npx --yes wrangler@4.175.0 deploy

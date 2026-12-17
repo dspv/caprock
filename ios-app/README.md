@@ -159,7 +159,7 @@ Not in 1.0:
 ## Release
 
 `.github/workflows/ios-release.yml`, run by hand (Actions → ios-release →
-Run workflow), never on a push or a tag. It runs on `macos-latest` in the
+Run workflow, the GitHub app on a phone included), never on a push or a tag. It runs on `macos-latest` in the
 `ios-release` environment, builds the phone's page in remote mode, syncs it
 in, and runs `scripts/app-store.sh`:
 
@@ -179,8 +179,22 @@ in, and runs `scripts/app-store.sh`:
    *destination: export* stops at a signed `.ipa`, kept 7 days as the run's
    artifact with the logs, and uploads nothing.
 
-Submitting the build for review is a click in App Store Connect, not the
-workflow's.
+3. **Send to App Review** (job *send to App Review*, on Linux,
+   `scripts/asc-submit.mjs`, owner's decision 2026-12-17: a release needs
+   no sign-in to App Store Connect). With the same API key it waits until
+   the build has processed, gives it the app's newest approved encryption
+   declaration (the answers given by hand on earlier builds; a build already
+   answered is left alone), creates the App Store version if there is none,
+   chooses the build, fills an empty *What's New* in each language with the
+   run's *whats_new* input, and submits the version for review, released as
+   soon as Apple approves it. Each step is skipped when done, so a run that
+   stopped can be repeated.
+
+The run's *submit* input: `review` (default) does all of it, `prepare` stops
+before submitting, `no` stops at the upload. *submit_build* skips the build
+and sends an already uploaded build number of *version* instead, for a build
+whose processing outlasted the job or that was uploaded before this step
+existed. Apple's review itself is still Apple's.
 
 ## Signing
 
