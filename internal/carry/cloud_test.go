@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -111,7 +112,8 @@ func TestCloudReadApplyRemove(t *testing.T) {
 	}
 	for _, n := range []string{"config", "credentials"} {
 		st, err := os.Stat(filepath.Join(there.Home, ".aws", n))
-		if err != nil || st.Mode().Perm() != 0o600 {
+		// Windows has no POSIX permission bits: there only the file's presence counts.
+		if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 			t.Fatalf("%s: %v %v", n, err, st)
 		}
 	}

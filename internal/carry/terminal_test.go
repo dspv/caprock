@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -267,6 +268,9 @@ func newMacEnv(t *testing.T, src Sources) (Env, *fakeRun) {
 // file and iTerm2's settings and profiles, as whole path segments; ~ and a
 // longer name that only starts the same are left alone. Said once.
 func TestApplyTerminalRehomesPaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the terminal is carried to macOS and Linux only; their homes are POSIX paths")
+	}
 	// No maker is reachable: every address is a closed local port, and
 	// iTerm2 is there already.
 	mac, _ := newMacEnv(t, Sources{OhMyZsh: "https://127.0.0.1:1/omz.git", ITermPage: "http://127.0.0.1:1/d.html", NerdFonts: "http://127.0.0.1:1/nf"})
@@ -309,6 +313,9 @@ func TestApplyTerminalRehomesPaths(t *testing.T) {
 }
 
 func TestApplyTerminalOnANewMac(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the terminal is carried to macOS and Linux only; POSIX permission bits")
+	}
 	lap, _ := laptopEnv(t)
 	p, err := lap.Read(context.Background(), WhatTerminal, "")
 	if err != nil {
