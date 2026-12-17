@@ -30,7 +30,7 @@ const r = vi.hoisted(() => ({
 vi.mock('@/lib/remotesetup', async (orig) => ({ ...(await orig<typeof import('@/lib/remotesetup')>()), runStep: r.runStep, fetchRuns: r.fetchRuns }))
 vi.mock('@/lib/nudges', async (orig) => ({ ...(await orig<typeof import('@/lib/nudges')>()), openExternal: (u: string) => { h.opened.push(u) } }))
 
-import { CockpitConnectors, resetConnectorFoldsForTest } from './CockpitConnectors'
+import { CockpitConnectors } from './CockpitConnectors'
 
 const s = { session_id: 's1', agent: 'claude', cwd: '/work/app' } as SessionSummary
 const srv = (name: string, state: MCPServer['state'], kind: MCPServer['kind'] = 'stdio', detail?: string): MCPServer => ({ name, kind, state, detail })
@@ -44,12 +44,15 @@ async function draw(setup: ((c: string, home?: string) => void) | null = null, i
 
 const section = () => screen.getByRole('region', { name: 'Connectors' })
 const fold = () => section().closest('[data-fold]')!
+/** The heading's chevron button, the section's fold. */
+const chevron = () => section().querySelector<HTMLButtonElement>('[data-section-head] button[aria-expanded]')!
 const rows = () => Array.from(section().querySelectorAll<HTMLElement>('[data-connector-row]'))
 
 beforeEach(() => {
   h.asks = []
   h.opened = []
-  resetConnectorFoldsForTest()
+  localStorage.clear()
+  sessionStorage.clear()
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -65,7 +68,7 @@ describe('the Connectors section', () => {
     expect(within(section()).getByRole('button', { expanded: false })).toBeTruthy()
   })
 
-  it('opens by itself and sorts the rows needing the user first', async () => {
+  it('stays folded when a row needs the user, its line saying so, and sorts those rows first', async () => {
     h.answer = answer([
       srv('notes', 'connected'),
       srv('broken', 'failed', 'stdio', 'Failed to connect'),
@@ -73,7 +76,8 @@ describe('the Connectors section', () => {
       srv('github', 'connected', 'http'),
     ])
     await draw()
-    expect(fold().hasAttribute('data-folded')).toBe(false)
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+    expect(chevron().getAttribute("aria-expanded")).toBe("false")
     expect(rows().map((r) => r.dataset.connectorRow)).toEqual(['needs-auth', 'failed', 'connected', 'connected'])
     const parts = Array.from(section().querySelectorAll('[data-fit-variant="0"] [data-connectors-part]')).map((p) => `${p.textContent}:${p.getAttribute('data-connectors-part')}`)
     expect(parts).toEqual(['1 needs sign-in:warn', '1 failed:danger'])
@@ -85,13 +89,25 @@ describe('the Connectors section', () => {
     expect(rows()[2]!.querySelector('[data-connector-dot]')!.getAttribute('data-connector-dot')).toBe('ok')
   })
 
-  it("keeps the user's fold for the session over the auto-open", async () => {
+  it('unfolds for the moment only: never stored, folded again on the next draw and for another session', async () => {
     h.answer = answer([srv('sentry', 'needs-auth', 'http')])
     const first = await draw()
-    fireEvent.click(within(section()).getByRole('button', { expanded: true }))
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+    fireEvent.click(chevron())
+    expect(fold().hasAttribute('data-folded')).toBe(false)
+    // Nothing kept anywhere a reload would read it.
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+    // Another session in the same panel: folded.
+    first.rerender(<SetupShellContext.Provider value={null}><CockpitConnectors s={{ ...s, session_id: 's2' }} sessionId="s2" /></SetupShellContext.Provider>)
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
     expect(fold().hasAttribute('data-folded')).toBe(true)
     first.unmount()
+    // The same session drawn again (a new panel, a reload): folded.
     await draw()
+    expect(fold().hasAttribute('data-folded')).toBe(true)
+    fireEvent.click(chevron())
+    fireEvent.click(chevron())
     expect(fold().hasAttribute('data-folded')).toBe(true)
   })
 
@@ -152,7 +168,7 @@ describe('the Connectors section', () => {
     await act(async () => { await new Promise((ok) => setTimeout(ok, 0)) })
     expect(h.asks.map((a) => !!a.opts?.refresh)).toEqual([false, true])
     expect(section().querySelector('[data-connectors-error]')!.textContent).toBe('claude mcp list did not finish in 20s')
-    expect(fold().hasAttribute('data-folded')).toBe(false)
+    expect(fold().hasAttribute('data-folded')).toBe(true)
   })
 })
 
