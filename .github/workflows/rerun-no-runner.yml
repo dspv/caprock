@@ -23,9 +23,14 @@ name: rerun no runner
 # here re-runs it and the jobs after it that attach the .dmg and mark Latest.
 # No `branches` filter: a release run's branch is its tag; the job's `if`
 # picks master's ci runs and tag-pushed release runs.
+#
+# The same for an `ios-release` run, on a tag or by hand: its one macOS job
+# is the app's build. On 2026-12-17 the 1.13 build sat queued 20 minutes and
+# GitHub cancelled it the same way; the App Review and tag jobs after it were
+# skipped, so re-running the failed jobs re-runs the build and them.
 on:
   workflow_run:
-    workflows: [ci, release]
+    workflows: [ci, release, ios-release]
     types: [completed]
 
 permissions:
@@ -36,14 +41,16 @@ jobs:
     name: re-run jobs GitHub never ran
     # ci: master's own runs only, push, nightly and by hand; a pull request,
     # even from a fork's branch named master, is not ours to re-run. release:
-    # a tag push in this repository.
+    # a tag push in this repository. ios-release: a tag push or a run by hand.
     if: >-
       github.event.workflow_run.conclusion != 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       ((github.event.workflow_run.name == 'ci' &&
         github.event.workflow_run.head_branch == 'master' &&
         contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)) ||
-       (github.event.workflow_run.name == 'release' && github.event.workflow_run.event == 'push'))
+       (github.event.workflow_run.name == 'release' && github.event.workflow_run.event == 'push') ||
+       (github.event.workflow_run.name == 'ios-release' &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
     runs-on: ubuntu-latest
     permissions:
       actions: write
