@@ -192,6 +192,12 @@ export interface JoinPlan {
   /** The user's own "I accept" of Claude Code's bypass warning there. Never a default. */
   accept_bypass?: boolean
   repos?: string[]
+  /** Bring this terminal there (ADR-129): zsh, Oh My Zsh and its plugins, Nerd Fonts, iTerm2 and its settings. */
+  terminal?: boolean
+  /** Dotfile lines that look like secrets, brought anyway by their IDs; every other stays here. */
+  include_lines?: string[]
+  /** The cloud CLIs whose profile files go there: aws, hcloud, wrangler. */
+  cloud?: string[]
 }
 
 /** One step of a key's plan, as it stands. */

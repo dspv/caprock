@@ -60,10 +60,13 @@ import {
   setupGroups,
   stepCounts,
   stepStatus,
+  type CarryOffer,
   type CarrySent,
   type RemoteStep,
   type SetupRun,
 } from '@/lib/remotesetup'
+import { cloudGoes, isCopy, terminalGoes } from '@/lib/carrycopy'
+import { WhatGoes } from './CarryCopy'
 import { needThere, type NeedThere } from '@/lib/setupstatus'
 import { AlertIcon, CheckIcon, CopyIcon, RunningIcon, TodoIcon, WaitIcon } from './AppIcons'
 import { BypassConsentNote } from './BypassConsent'
@@ -92,6 +95,8 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   const [hidden, setHidden] = useState(false)
   const [showDone, setShowDone] = useState(false)
   const [more, setMore] = useState(false)
+  // The dotfile lines that look like secrets the user brings anyway (ADR-129).
+  const [include, setInclude] = useState<string[]>([])
   // A setting's answer, shown at once until a read newer than it.
   const [fresh, setFresh] = useState<{ rep: SetupReport; at: number } | undefined>(undefined)
   // Read often while a step runs there, else now and then.
@@ -160,6 +165,13 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
       case 'carry':
         void act(s, () => carryTo(m.id, a.what, a.host, byItself))
         return
+      case 'copy':
+        // Only on this click (ADR-129), one item after another.
+        if (byItself) return
+        void act(s, async () => {
+          for (const w of a.whats) await carryTo(m.id, w, undefined, false, w === 'terminal' ? include : undefined)
+        })
+        return
     }
   }
 
@@ -197,7 +209,7 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
     void act(s, () => machinesApi.setSetupDone(m.id, (m.setup_done ?? []).filter((k) => k !== step)))
   }
   const remove = (x: CarrySent) => {
-    if (x.what !== 'github' && x.what !== 'gitlab') return
+    if (x.what !== 'github' && x.what !== 'gitlab' && !isCopy(x.what)) return
     setPending(`remove:${x.what}`)
     setError('')
     removeCarried(m.id, x.what, x.host).catch((e) => setError(runError(e, m.name))).finally(() => { setPending(null); refresh() })
@@ -233,7 +245,8 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
     : working ? `setting up on ${m.name}…` : 'the rest is set up by itself'
   const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void; num?: number }) => (
     <StepRow key={s.key} s={s} name={m.name} pending={pending === s.key} next={extra?.next} num={extra?.num} onUndo={extra?.onUndo}
-      onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}>
+      onAction={() => onAction(s)} onOutput={s.run ? () => showOutput(s.run!, s.label) : undefined}
+      goes={s.action?.kind === 'copy' && s.mark !== 'done' ? copyGoes(s, carryState?.offer, include, setInclude) : undefined}>
       {s.key === 'bypass' && reading && s.mark !== 'done' ? (
         <div className="grid gap-2">
           <BypassConsentNote button="Accept" on={m.name} />
@@ -276,7 +289,7 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
             <li key={`${x.what}:${x.host ?? ''}`} data-brought={x.what} className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12.5px] text-fg-muted">
               <CheckIcon size={13} className="text-ok" />
               <span className="min-w-0 truncate" title={line}>{line}</span>
-              {!x.removed && (x.what === 'github' || x.what === 'gitlab') && (
+              {!x.removed && (x.what === 'github' || x.what === 'gitlab' || isCopy(x.what)) && (
                 <button type="button" className="text-[12px] text-fg-faint hover:text-fg disabled:opacity-50" disabled={pending === `remove:${x.what}`} onClick={() => remove(x)}>Remove from {m.name}</button>
               )}
             </li>
@@ -314,7 +327,13 @@ export function RemoteSetup({ m, paused = false, held = [] }: { m: Pick<Machine,
   )
 }
 
-function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, children }: {
+/** *What goes* under a copy row (ADR-129): names and masked lines only. */
+function copyGoes(s: RemoteStep, offer: CarryOffer | undefined, include: string[], setInclude: (v: string[]) => void): ReactNode {
+  if (s.key === 'copy:terminal') return <WhatGoes lines={terminalGoes(offer?.terminal)} secrets={offer?.terminal?.secrets} include={include} setInclude={setInclude} />
+  return <WhatGoes lines={cloudGoes(offer?.cloud ?? [], offer?.sign_in_there)} />
+}
+
+function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, children, goes }: {
   s: RemoteStep
   name: string
   pending: boolean
@@ -325,10 +344,12 @@ function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, chil
   onOutput?: () => void
   onUndo?: () => void
   children?: ReactNode
+  /** A copy row's *What goes*, below it; the button stays. */
+  goes?: ReactNode
 }) {
   const run = s.run
   const a = s.action
-  const word = a?.kind === 'run' || a?.kind === 'carry' ? a.word : a?.kind === 'bypass' ? 'Read and accept' : a?.kind === 'chrome' ? 'Turn on' : 'Done there'
+  const word = a?.kind === 'run' || a?.kind === 'carry' || a?.kind === 'copy' ? a.word : a?.kind === 'bypass' ? 'Read and accept' : a?.kind === 'chrome' ? 'Turn on' : 'Done there'
   const quiet = a?.kind === 'mark'
   const st = stepStatus(s, name, pending, Date.now())
   const { running, failed, waiting } = st
@@ -361,6 +382,7 @@ function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, chil
         {run?.url && !run.code && s.mark === 'running' && <SignInPage url={run.url} />}
         {run?.note && s.mark === 'running' && <p data-sign-in-note className="text-[12px] text-warn">{run.note}</p>}
         {children}
+        {goes}
       </div>
     </li>
   )

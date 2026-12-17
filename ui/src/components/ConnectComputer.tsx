@@ -22,7 +22,8 @@
  *   what it sets up here (`GET /v1/join/progress`).
  * - **Advanced** (folded): what this computer's key carries when it hosts
  *   (*Set it up like this computer*: every tool and the sign-ins ticked, the
- *   bypass warning never; changes go to `PUT /v1/machines/join-code`), the
+ *   bypass warning never, the terminal and cloud CLI profiles as this
+ *   computer has them, ADR-129; changes go to `PUT /v1/machines/join-code`), the
  *   key for a Caprock too old for codes (Add with a key, Join with a key),
  *   the install commands, and what goes through the relay (rule 4).
  *
@@ -122,8 +123,8 @@ export function ConnectComputer({ join = false, onDone, autoFocus = false }: { j
   const [keySt, setKeySt] = useState<JoinKeyState | null>(null)
   // What this computer's key carries if it hosts (Advanced), the key's too.
   const ticks = usePlanTicks()
-  const { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos } = ticks
-  const plan = planOf(tools, signIns, bypass, repos)
+  const { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos, copy } = ticks
+  const plan = planOf(tools, signIns, bypass, repos, copy)
   const planKey = JSON.stringify(plan)
   const planRef = useRef(plan)
   planRef.current = plan
@@ -360,7 +361,7 @@ export function ConnectComputer({ join = false, onDone, autoFocus = false }: { j
           <div className="grid min-w-0 gap-1.5" data-add-plan>
             <b className="text-[13px] font-semibold text-fg">Set it up like this computer</b>
             <span>When this computer adds the other one, it installs and signs in there what is ticked.</span>
-            <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} />
+            <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} copy={copy} />
           </div>
           <div className="grid min-w-0 gap-1.5" data-use-key>
             <b className="text-[13px] font-semibold text-fg">Use a key instead</b>

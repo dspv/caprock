@@ -677,6 +677,23 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`POST /v1/machines/{id}/carry/remove`** `{what: github|gitlab, host?}`
     signs that CLI out there (`POST /v1/setup/carry/remove`) and marks the
     entry `removed`; an item removed is never brought by itself again.
+  - **The terminal and cloud CLI profiles** (ADR-129,
+    `internal/carry/terminal.go`, `cloud.go`). `offer` also carries
+    `terminal?: {oh_my_zsh, plugins: [{kind: plugin|theme, name, source:
+    git|files, origin?, commit?}], dotfiles: ["~/.zshrc"…], secrets: [{id,
+    file, line, name, masked}], fonts: [{family, verified, note?}], iterm2,
+    iterm2_profiles?}` (never on Windows), `cloud: [{provider:
+    aws|hcloud|wrangler, label, profiles, sso?, files, note?}]` and
+    `sign_in_there: [{id: gcloud|az, label, command}]` — names and masked
+    lines, never a value. `POST /v1/machines/{id}/carry` takes `what:
+    terminal|aws|hcloud|wrangler` with `include?: [line id]` (the dotfile
+    lines that look like secrets brought anyway; every other is replaced by
+    a comment) and runs up to 15 minutes; `auto` is `409` for them (only on
+    a click or a plan's step). `/carry/remove` takes them too: there, the
+    files that copy wrote are put back (`carried-here.json`, below).
+    **`GET /v1/carry/offer`** (loopback only, `501` without the feature)
+    answers `{offer}`, this computer's own, for the plan's ticks before any
+    computer is linked.
 - **Join keys** (ADR-108, `internal/remote/join.go`, `internal/peers/join.go`,
   `internal/api/join.go`, `internal/daemon/join.go`). One paste links a new
   computer to the one the user works on; every route is loopback only (`403`
@@ -695,7 +712,10 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     no-store` — the only answer that ever holds the key; `409` when this
     machine has no relay key to pre-approve. **A plan** (ADR-108 amended
     2026-12-10, `internal/joinplan`) is `{tools?: ["git"|"node"|"gh"|
-    "python"], sign_ins?: bool, accept_bypass?: bool, repos?: [address]}`:
+    "python"], sign_ins?: bool, accept_bypass?: bool, repos?: [address],
+    terminal?: bool, include_lines?: [line id], cloud?: ["aws"|"hcloud"|
+    "wrangler"]}` (the last three ADR-129's; `include_lines` kept only with
+    `terminal`, `cloud` ordered and deduplicated, any other name `400`):
     tools are ordered git, node, gh, python and deduplicated; repositories
     are trimmed, deduplicated, at most 20, each passing
     `projects.CheckCloneURL` (`https://` or `git@host:path`); anything else
@@ -703,7 +723,9 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     this computer and nothing sets it. The plan is laid out as steps —
     `tool:<id>`, then with `sign_ins` `sign_in:git`, `sign_in:github`,
     `sign_in:gitlab:<host>` per GitLab host this computer is signed in to,
-    `sign_in:ssh_key`, then `bypass` when ticked, then `repo:<n>` — and kept
+    `sign_in:ssh_key`, then `copy:terminal` and `copy:<provider>` (kind
+    `copy`; the terminal waits for the `git` item there, as a clone does),
+    then `bypass` when ticked, then `repo:<n>` — and kept
     with the key, in memory, never in the key string; `setup: true` says a
     key carries one. A plan with nothing in it is a plain key. From then until it is spent, withdrawn, burned or
     `expires_at` (15 minutes, this machine's clock; 60 for a server key,
@@ -1543,7 +1565,7 @@ GET /v1/setup → {"os": "windows"|"darwin"|"linux",
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
 GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at", "stage"?, "finished_at"?}]}
-POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
+POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?, "terminal"?, "cloud"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
 POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?, "waits"?}], "done", "failed"?, "waiting"?, "needs"?} → {"ok": true}
 GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
@@ -1842,12 +1864,37 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
     "Caprock <host>"` when the GitHub CLI is signed in there and `glab api
     --hostname <h> --method POST user/keys -f title=… -f key=<pub>` for each
     GitLab host; a forge that refuses is named in `refused`, not a failure.
+  - `terminal` `{terminal: {src_home?, oh_my_zsh?, plugins?: [{kind, name,
+    origin?, commit?, file?, files?: [{path, data, mode?}]}], dotfiles?:
+    [{path, data, mode?}], left_out?, fonts?: [family], iterm2?: {prefs?,
+    profiles?}}}` (ADR-129; `data` base64; macOS and Linux, `422` on
+    Windows): Oh My Zsh by `git clone --depth=1` of the official repository
+    when absent; each plugin or theme into `$ZSH_CUSTOM/{plugins,themes}/
+    <name>` by `git clone <origin>` then `git -C … checkout <commit>` (only
+    an https origin, a 40- or 64-hex commit; one already there is left), or
+    its files; only the five dotfiles by name, 0644 or 0600; every
+    `src_home/…` path in the files rewritten to this home; fonts from the
+    Nerd Fonts release checked against its `SHA-256.txt`; iTerm2 from
+    iterm2.com checked against its page's SHA-256 and `codesign --verify`,
+    its preferences by `defaults import` while it is not running, its
+    dynamic profiles copied. Each part is done on its own: the answer's
+    `added` lists what was done, `refused` each part not done and why, and
+    `detail` both in a line; `422` only when nothing was done.
+  - `aws` | `hcloud` | `wrangler` `{cloud: {files: [{path, data}]}}`: only
+    that provider's names (`config`, `credentials`; `cli.toml`; `<name>.toml`)
+    into its place here, 0600 in a 0700 folder; anything else `422`.
+  Files ride only with `terminal` or a provider (`400` otherwise). A file
+  there before is kept once as `<name>.caprock-backup`, a file with the same
+  bytes left alone, and the paths written (never their contents) listed in
+  `carried-here.json` in the data directory. The body is 24 MiB at most.
   A token is one line of 8–1024 printable bytes, never in an argument, a
   file, a terminal, an answer or a log. `422` with the CLI's first line,
   redacted (`internal/redact`), when it fails.
-- **`POST /v1/setup/carry/remove`** `{what: github|gitlab, host?}` (the same
-  caller rule): `gh auth logout --hostname github.com`, or `glab auth logout
-  --hostname <host>`.
+- **`POST /v1/setup/carry/remove`** `{what: github|gitlab|terminal|aws|
+  hcloud|wrangler, host?}` (the same caller rule): `gh auth logout
+  --hostname github.com`, or `glab auth logout --hostname <host>`; for a
+  copy, each file `carried-here.json` lists for it put back — its backup
+  over it, or removed when there was none.
 - **`caprock setup`** prints the same items, `[ok]`, `[  ]`, `[ ?]`, or `[ ·]`
   for the optional project with none, with each `detail` and `run:
   <command>`; under *Agents* each agent switched on with its state and

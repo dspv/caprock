@@ -86,6 +86,19 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    folders the user drops onto a session running on that computer, into
    that session's folder there — only what was dropped, only on the drop
    (issue #1346).
+   And to that same linked computer only, through that link as end-to-end
+   ciphertext, only on the user's tick in a join key's plan or a click on
+   that computer's page (off unless ticked; *Set it up like this computer*
+   starts ticked for what this computer has): the shell dotfiles minus the
+   lines flagged as secrets unless the user includes them, the sources of
+   the Oh My Zsh plugins and themes (a git address and commit, or the
+   files), iTerm2's preferences and dynamic profiles, and the AWS, Hetzner
+   Cloud and Cloudflare Wrangler profile files — never stored or logged by
+   Caprock, removable from that computer's page; that computer then fetches
+   Oh My Zsh and those plugins from their own git addresses, iTerm2 from
+   iterm2.com and Nerd Fonts from github.com, the last two kept only when
+   their SHA-256 is the one their maker publishes, nothing sent with them
+   ([ADR-129](.ai/08-decisions.md)).
    And a ready server, only on the user's click in Settings → Servers →
    Get a ready server: caprock.dev receives the order's number, its size,
    monthly or yearly, and the new server's setup script with a one-time key inside, keeps the

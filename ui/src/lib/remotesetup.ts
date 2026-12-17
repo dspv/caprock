@@ -34,6 +34,7 @@ import { ApiError } from './api'
 import { machineBase } from './machines'
 import { shownItems, stepWord, type SetupReport } from './setup'
 import { failedText, gitWait, OWN_WAITS, plainLine, runningText, SETTLE_MS, toolWait, waitsText } from './setupstatus'
+import { CLOUD_LINE, COPY_LABEL, TERMINAL_LINE, isCopy, type CloudOffer, type CopyWhat, type SignInThere, type TerminalOffer } from './carrycopy'
 
 /** A step run there (`GET /v1/setup/runs`). */
 export interface SetupRun {
@@ -66,6 +67,10 @@ export interface CarryOffer {
   git?: { name: string; email: string }
   github?: ForgeHost
   gitlab: ForgeHost[]
+  /** ADR-129: this computer's terminal and cloud CLI profiles, names only. */
+  terminal?: TerminalOffer
+  cloud?: CloudOffer[]
+  sign_in_there?: SignInThere[]
 }
 
 /** One item brought there, as this computer keeps it. */
@@ -80,7 +85,7 @@ export interface CarrySent {
   error?: string
 }
 
-export type CarryWhat = 'git' | 'github' | 'gitlab' | 'ssh_key'
+export type CarryWhat = 'git' | 'github' | 'gitlab' | 'ssh_key' | CopyWhat
 
 export interface CarryState {
   /** The Settings switch: bring them by themselves. */
@@ -106,6 +111,8 @@ export type StepAction =
   | { kind: 'mark'; step: ScreenStep }
   /** Brought from this computer (POST /v1/machines/<id>/carry). */
   | { kind: 'carry'; what: CarryWhat; host?: string; word: string }
+  /** Files copied from this computer, on a click only (ADR-129): the terminal, or each cloud CLI's profiles. */
+  | { kind: 'copy'; whats: CopyWhat[]; word: string }
 
 /**
  * Who does a step: `auto`, the page by itself; `you`, only the person (an
@@ -294,6 +301,10 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       if (!s.sent?.error) s.detail = waitsText(first)
     }
   }
+  // ADR-129: the terminal and the cloud CLIs' profiles, only on a click and
+  // never counted — behind More until brought. A Windows computer takes no
+  // terminal.
+  for (const s of copySteps(rep, carry)) add(s)
   // Its own screen: only beside Claude Code there (the bypass row says it is
   // installed), whose Chrome extension and sign-ins they are.
   if (tools.some((t) => t.id === 'bypass')) {
@@ -317,6 +328,22 @@ export function remoteSteps(rep: SetupReport | undefined, done: readonly string[
       who: 'you',
     })
   }
+  return out
+}
+
+/** The two copy rows (ADR-129), for what this computer has. */
+export function copySteps(rep: SetupReport, carry?: CarryState): RemoteStep[] {
+  const out: RemoteStep[] = []
+  const offer = carry?.offer
+  const row = (key: string, label: string, detail: string, whats: CopyWhat[]): RemoteStep => {
+    const sent = whats.map((w) => sentFor(carry, w))
+    const done = sent.every(broughtOK)
+    const last = sent.find((x) => x && (x.error || x.removed)) ?? sent.find(Boolean)
+    return { key, label, detail, mark: done ? 'done' : 'todo', who: 'click', optional: !done || undefined, sent: last, action: { kind: 'copy', whats, word: 'Bring' } }
+  }
+  if (offer?.terminal && rep.os !== 'windows') out.push(row('copy:terminal', 'Terminal like this one', TERMINAL_LINE, ['terminal']))
+  const cloud = offer?.cloud ?? []
+  if (cloud.length) out.push(row('copy:cloud', 'Cloud CLI profiles', CLOUD_LINE, cloud.map((c) => c.provider)))
   return out
 }
 
@@ -399,7 +426,7 @@ export interface StepStatus {
 export function stepStatus(s: RemoteStep, name: string, pending = false, now = Date.now()): StepStatus {
   const run = s.run
   const a = s.action
-  const running = s.mark === 'running' || (pending && a?.kind === 'carry')
+  const running = s.mark === 'running' || (pending && (a?.kind === 'carry' || a?.kind === 'copy'))
   const waiting = s.mark !== 'done' && !!s.waits && !running
   const ran = s.mark === 'todo' && run?.state === 'finished'
   const checking = ran && !waiting && !!run?.finished_at && now - run.finished_at < SETTLE_MS
@@ -407,7 +434,7 @@ export function stepStatus(s: RemoteStep, name: string, pending = false, now = D
   if (running) {
     if (run?.code) return { ...out, text: `Enter the code below on ${s.key === 'gh_auth' ? 'GitHub' : 'its sign-in page'}, from this computer.` }
     if (run?.url) return { ...out, text: 'Sign in on the page that opened here, then finish in its terminal there.' }
-    return { ...out, text: runningText(a?.kind === 'run' || a?.kind === 'carry' ? a.word : '', name) }
+    return { ...out, text: runningText(a?.kind === 'run' || a?.kind === 'carry' || a?.kind === 'copy' ? a.word : '', name) }
   }
   if (waiting) return { ...out, text: waitsText(s.waits!) }
   if (s.mark === 'todo' && s.sent?.error && prerequisiteError(s.sent.error)) return { ...out, text: `Runs again by itself on ${name}…` }
@@ -501,18 +528,23 @@ export function fetchCarry(id: string): Promise<CarryState> {
 }
 
 /** Brings one item there now; `auto` is the page's own try. */
-export function carryTo(id: string, what: CarryWhat, host?: string, auto = false): Promise<{ sent: CarrySent; skipped?: boolean }> {
-  return hereJSON(`/v1/machines/${encodeURIComponent(id)}/carry`, { method: 'POST', body: JSON.stringify({ what, ...(host ? { host } : {}), ...(auto ? { auto } : {}) }) })
+export function carryTo(id: string, what: CarryWhat, host?: string, auto = false, include?: string[]): Promise<{ sent: CarrySent; skipped?: boolean }> {
+  return hereJSON(`/v1/machines/${encodeURIComponent(id)}/carry`, { method: 'POST', body: JSON.stringify({ what, ...(host ? { host } : {}), ...(auto ? { auto } : {}), ...(include?.length ? { include } : {}) }) })
 }
 
-/** *Remove from <name>*: that forge's CLI signed out there. */
-export function removeCarried(id: string, what: 'github' | 'gitlab', host?: string): Promise<{ sent: CarrySent }> {
+/** *Remove from <name>*: that forge's CLI signed out there, or the files a copy wrote put back as they were. */
+export function removeCarried(id: string, what: 'github' | 'gitlab' | CopyWhat, host?: string): Promise<{ sent: CarrySent }> {
   return hereJSON(`/v1/machines/${encodeURIComponent(id)}/carry/remove`, { method: 'POST', body: JSON.stringify({ what, ...(host ? { host } : {}) }) })
 }
 
 /** The one-line note for an item brought there, or none. */
 export function carriedNote(x: CarrySent): string | undefined {
   if (x.error) return undefined
+  if (isCopy(x.what)) {
+    // The detail names the provider itself ("AWS: 2 profiles (…)").
+    if (x.removed) return x.what === 'terminal' ? 'Terminal: put back as it was there' : `${COPY_LABEL[x.what]}: put back as it was there`
+    return x.what === 'terminal' ? `Terminal: ${x.detail}` : x.detail
+  }
   const what = x.what === 'git' ? 'Git' : x.what === 'github' ? 'GitHub' : x.what === 'gitlab' ? 'GitLab' : 'SSH key'
   if (x.removed) return x.what === 'github' || x.what === 'gitlab' ? `${what}: signed out there` : undefined
   return x.what === 'ssh_key' ? `${what}: ${x.detail}` : `${what}: ${x.detail}, from this computer`

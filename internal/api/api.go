@@ -1083,6 +1083,7 @@ func New(d Deps) *Server {
 	// Bringing sign-ins (ADR-113, carry.go): the laptop's routes are loopback
 	// only; the receiving two are for a computer allowed here alone.
 	m.HandleFunc("GET /v1/machines/{id}/carry", s.handleCarryState)
+	m.HandleFunc("GET /v1/carry/offer", s.handleCarryOffer)
 	m.HandleFunc("POST /v1/machines/{id}/carry", s.handleCarry)
 	m.HandleFunc("POST /v1/machines/{id}/carry/remove", s.handleCarryRemove)
 	m.HandleFunc("POST /v1/setup/carry", s.handleSetupCarry)

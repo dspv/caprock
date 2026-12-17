@@ -70,18 +70,78 @@ type Plan struct {
 	AcceptBypass bool `json:"accept_bypass,omitempty"`
 	// Repos are cloned there, into its default clone folder.
 	Repos []string `json:"repos,omitempty"`
+	// Terminal brings this computer's terminal there (ADR-129): Oh My Zsh
+	// and its custom plugins and themes, the shell dotfiles without the
+	// lines that look like secrets, Nerd Fonts, iTerm2 and its settings.
+	Terminal bool `json:"terminal,omitempty"`
+	// IncludeLines are the dotfile lines that look like secrets the user
+	// chose to bring anyway, by carry.SecretLine ID; every other is left
+	// out.
+	IncludeLines []string `json:"include_lines,omitempty"`
+	// Cloud names the cloud CLIs whose profile files go there: aws, hcloud,
+	// wrangler.
+	Cloud []string `json:"cloud,omitempty"`
+}
+
+// The cloud CLIs a plan may bring the profiles of, in the order they run
+// (internal/carry's names).
+const (
+	CloudAWS      = "aws"
+	CloudHcloud   = "hcloud"
+	CloudWrangler = "wrangler"
+)
+
+// Clouds are the cloud CLIs a plan may name, in order.
+var Clouds = []string{CloudAWS, CloudHcloud, CloudWrangler}
+
+// CloudLabel is a cloud CLI's profiles as a step names them.
+func CloudLabel(id string) string {
+	switch id {
+	case CloudAWS:
+		return "AWS profiles"
+	case CloudHcloud:
+		return "Hetzner Cloud CLI profiles"
+	case CloudWrangler:
+		return "Cloudflare Wrangler sign-in"
+	}
+	return id
 }
 
 // Empty reports whether the plan sets nothing up: a key made the old way.
 func (p Plan) Empty() bool {
-	return len(p.Tools) == 0 && !p.SignIns && !p.AcceptBypass && len(p.Repos) == 0
+	return len(p.Tools) == 0 && !p.SignIns && !p.AcceptBypass && len(p.Repos) == 0 && !p.Terminal && len(p.Cloud) == 0
 }
 
 // Clean is the plan with tools in their running order and no repeats, and
 // repositories trimmed, blank lines dropped and repeats removed. It does not
 // judge them: Check does.
 func (p Plan) Clean() Plan {
-	out := Plan{SignIns: p.SignIns, AcceptBypass: p.AcceptBypass}
+	out := Plan{SignIns: p.SignIns, AcceptBypass: p.AcceptBypass, Terminal: p.Terminal}
+	if p.Terminal {
+		inc := map[string]bool{}
+		for _, id := range p.IncludeLines {
+			if id = strings.TrimSpace(id); id != "" && !inc[id] {
+				inc[id] = true
+				out.IncludeLines = append(out.IncludeLines, id)
+			}
+		}
+	}
+	cl := map[string]bool{}
+	for _, c := range p.Cloud {
+		cl[strings.TrimSpace(c)] = true
+	}
+	for _, c := range Clouds {
+		if cl[c] {
+			out.Cloud = append(out.Cloud, c)
+			delete(cl, c)
+		}
+	}
+	for _, c := range p.Cloud {
+		if c = strings.TrimSpace(c); cl[c] {
+			out.Cloud = append(out.Cloud, c)
+			delete(cl, c)
+		}
+	}
 	want := map[string]bool{}
 	for _, t := range p.Tools {
 		want[strings.TrimSpace(t)] = true
@@ -124,6 +184,18 @@ func (p Plan) Check(checkURL func(string) error) error {
 			return fmt.Errorf("%q is not a tool a key installs: say %s", t, strings.Join(Tools, ", "))
 		}
 	}
+	cl := map[string]bool{}
+	for _, c := range Clouds {
+		cl[c] = true
+	}
+	for _, c := range p.Cloud {
+		if !cl[c] {
+			return fmt.Errorf("%q is not a cloud CLI a key brings: say %s", c, strings.Join(Clouds, ", "))
+		}
+	}
+	if len(p.IncludeLines) > 200 {
+		return errors.New("too many lines to include")
+	}
 	if len(p.Repos) > MaxRepos {
 		return fmt.Errorf("a key clones at most %d repositories", MaxRepos)
 	}
@@ -143,7 +215,13 @@ const (
 	KindSignIn = "sign_in"
 	KindBypass = "bypass"
 	KindRepo   = "repo"
+	// KindCopy copies files there (ADR-129): What is "terminal" or a cloud
+	// CLI's id.
+	KindCopy = "copy"
 )
+
+// CopyTerminal is the terminal's copy step's What.
+const CopyTerminal = "terminal"
 
 // The sign-ins brought, as internal/carry names them.
 const (
@@ -226,6 +304,11 @@ func Needs(s Step) string {
 	switch s.Kind {
 	case KindRepo:
 		return WaitsGit
+	case KindCopy:
+		// Oh My Zsh and its plugins are git clones there.
+		if s.What == CopyTerminal {
+			return WaitsGit
+		}
 	case KindSignIn:
 		switch s.What {
 		case SignInGit:
@@ -287,7 +370,8 @@ type Offer struct {
 
 // Steps lays a clean plan out as steps, every one pending: tools, then
 // sign-ins (Git name and email, GitHub, each GitLab host, then an SSH key,
-// which is added to the forges signed in there), then the bypass warning,
+// which is added to the forges signed in there), then the terminal and the
+// cloud CLIs' profiles (copy:terminal, copy:aws…), then the bypass warning,
 // then each repository — so a clone has Git and the sign-in it may need.
 func Steps(p Plan, o Offer) []Step {
 	var out []Step
@@ -302,6 +386,13 @@ func Steps(p Plan, o Offer) []Step {
 			out = append(out, Step{ID: KindSignIn + ":" + SignInGitLab + ":" + h, Kind: KindSignIn, What: SignInGitLab, Host: h, Label: "GitLab sign-in (" + h + ")", State: Pending})
 		}
 		out = append(out, Step{ID: KindSignIn + ":" + SignInSSHKey, Kind: KindSignIn, What: SignInSSHKey, Label: "SSH key for git", State: Pending})
+	}
+	// ADR-129: the terminal, then each cloud CLI's profiles.
+	if p.Terminal {
+		out = append(out, Step{ID: KindCopy + ":" + CopyTerminal, Kind: KindCopy, What: CopyTerminal, Label: "Terminal like this one", State: Pending})
+	}
+	for _, c := range p.Cloud {
+		out = append(out, Step{ID: KindCopy + ":" + c, Kind: KindCopy, What: c, Label: CloudLabel(c), State: Pending})
 	}
 	if p.AcceptBypass {
 		out = append(out, Step{ID: KindBypass, Kind: KindBypass, Label: "Claude Code's bypass warning", State: Pending})

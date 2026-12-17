@@ -249,7 +249,7 @@ func machinesKeyCmd() *cobra.Command {
 			"reached from this one, as a pasted link and Allow do. While it is open this computer waits\n" +
 			"for it at its relay (Settings → Use on your phone names it); only end-to-end ciphertext\n" +
 			"passes through. The key is printed here once and kept nowhere.\n\n" +
-			"With --tool, --sign-ins, --repo or --accept-bypass the key also carries what the new\n" +
+			"With --tool, --sign-ins, --terminal, --cloud, --repo or --accept-bypass the key also carries what the new\n" +
 			"computer needs, and this computer sets it up once it has joined: tools for that user only\n" +
 			"(no administrator prompt on Windows), your Git name and email and GitHub/GitLab sign-ins\n" +
 			"through the end-to-end encrypted link, Claude Code's bypass warning accepted, repositories\n" +
@@ -289,6 +289,8 @@ func machinesKeyCmd() *cobra.Command {
 	c.Flags().BoolVar(&plan.SignIns, "sign-ins", false, "bring your Git name and email and GitHub/GitLab sign-ins there, and make an SSH key there")
 	c.Flags().BoolVar(&plan.AcceptBypass, "accept-bypass", false, "I accept Claude Code's bypass warning there: sessions in Bypass run commands without asking")
 	c.Flags().StringArrayVar(&plan.Repos, "repo", nil, "clone this repository there, into its default clone folder (repeat)")
+	c.Flags().BoolVar(&plan.Terminal, "terminal", false, "bring this terminal there: Oh My Zsh and its plugins and themes, shell dotfiles (lines that look like secrets left out), Nerd Fonts, iTerm2 and its settings")
+	c.Flags().StringSliceVar(&plan.Cloud, "cloud", nil, "bring these cloud CLIs' profile files there: aws, hcloud, wrangler (repeat, or comma-separated)")
 	return c
 }
 
