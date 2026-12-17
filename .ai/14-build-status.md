@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-17 — 0.238.0: a new computer sets up clearly; carry the terminal and cloud profiles
+
+Linking a second Mac, the owner could not tell which code went where or which step ran on which computer. Connecting is one code typed once, the computer is named once and everywhere, setup is one card that says what needs you and what runs by itself, and the terminal look and the AWS, Hetzner and Cloudflare profiles can be carried over with two ticks.
+
 ### 2026-12-16 — 0.237.0: one Connect a computer; a calmer menu; no phantom sessions
 
 Setting up a second Mac, the owner found Computers confusing, the dashboard menu too big, and Recently closed full of empty "new session" rows. Connecting is now one screen either side can type into, Servers sit apart, the menu is one row, and Caprock no longer records its own claude mcp list probes as sessions.
