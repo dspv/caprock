@@ -466,12 +466,12 @@ describe("PhoneHome Continue mirrors the computer's tabs", () => {
   const order = () => rows().map((r) => r.dataset.continueRow)
   const tabbed = (items: SessionSummary[]) => ({ known: true, at: NOW, sessions: items.map((s) => s.session_id), items })
 
-  it('lists the tabs in strip order, leaves a background session out, and keeps each row in place as its state changes', async () => {
+  it('lists the tabs in strip order, leaves out a session Caprock did not start, and keeps each row in place as its state changes', async () => {
     stubs()
     const web = session('web', 'caprock-web', 'idle', { name: 'site copy' })
     const cap = session('cap', 'caprock', 'working', { name: 'phone tabs' })
     const ops = session('ops', 'caprock-ops', 'idle', { name: 'deploy' })
-    vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [session('bg', 'caprock-web', 'working', { name: 'background' }), cap, web, ops], total: 4 })
+    vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [session('bg', 'caprock-web', 'working', { name: 'background', owned: false }), cap, web, ops], total: 4 })
     vi.mocked(api.tabs).mockResolvedValue(tabbed([cap, web, ops]))
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<PhoneHome />)
