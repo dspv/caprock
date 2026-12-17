@@ -27,6 +27,7 @@ import { INSTALL_COMMANDS, JOIN_TOOLS, joinApi, joinCommand, joinError, repoLine
 import { errText } from '@/lib/api'
 import { navigate } from '@/lib/router'
 import { useNow } from '@/lib/useNow'
+import { CopyTickRows, copyPlan, useCopyTicks, type CopyTicks } from './CarryCopy'
 import { Copyable } from './ui'
 
 /** How often an open key is read while it waits. */
@@ -58,8 +59,8 @@ export function joinLine(st: Pick<JoinKeyState, 'state' | 'relay' | 'relay_statu
 export const DEFAULT_TOOLS: readonly JoinTool[] = JOIN_TOOLS.map((t) => t.id)
 
 /** What the user ticked, as the plan POST /v1/machines/join-key takes. */
-export function planOf(tools: readonly JoinTool[], signIns: boolean, acceptBypass: boolean, repos: string): JoinPlan {
-  const plan: JoinPlan = {}
+export function planOf(tools: readonly JoinTool[], signIns: boolean, acceptBypass: boolean, repos: string, copy?: CopyTicks): JoinPlan {
+  const plan: JoinPlan = { ...copyPlan(copy) }
   if (tools.length) plan.tools = JOIN_TOOLS.map((t) => t.id).filter((id) => tools.includes(id))
   if (signIns) plan.sign_ins = true
   if (acceptBypass) plan.accept_bypass = true
@@ -71,11 +72,13 @@ export function planOf(tools: readonly JoinTool[], signIns: boolean, acceptBypas
 const TICK = 'h-3.5 w-3.5 shrink-0 accent-[var(--color-accent)]'
 
 /** What the new computer needs, ticked before the key is made. */
-export function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos }: {
+export function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos, copy }: {
   tools: JoinTool[]; setTools: (t: JoinTool[]) => void
   signIns: boolean; setSignIns: (v: boolean) => void
   bypass: boolean; setBypass: (v: boolean) => void
   repos: string; setRepos: (v: string) => void
+  /** The terminal and cloud CLI profiles ticks (ADR-129). */
+  copy?: CopyTicks
 }) {
   return (
     <fieldset className="grid min-w-0 gap-2 rounded-md border border-border px-3 py-2.5 text-[13px]" data-join-plan>
@@ -96,6 +99,7 @@ export function PlanForm({ tools, setTools, signIns, setSignIns, bypass, setBypa
         <input type="checkbox" className={`${TICK} mt-[3px]`} checked={signIns} onChange={(e) => setSignIns(e.target.checked)} data-join-signins />
         <span><b className="font-medium">Sign in to GitHub and Git as me</b> <span className="text-fg-muted">— this computer&apos;s Git name and email and its GitHub and GitLab sign-ins, through the end-to-end encrypted link; an SSH key made there.</span></span>
       </label>
+      {copy && <CopyTickRows c={copy} />}
       <label className="flex min-w-0 items-start gap-1.5">
         <input type="checkbox" className={`${TICK} mt-[3px]`} checked={bypass} onChange={(e) => setBypass(e.target.checked)} data-join-bypass />
         <span><b className="font-medium">I accept Claude Code&apos;s bypass warning there</b> <span className="text-fg-muted">— sessions there in Bypass run commands without asking first. Left unticked, Claude Code asks there before its first Bypass session.</span></span>
@@ -115,6 +119,7 @@ export interface PlanTicks {
   signIns: boolean; setSignIns: (v: boolean) => void
   bypass: boolean; setBypass: (v: boolean) => void
   repos: string; setRepos: (v: string) => void
+  copy: CopyTicks
 }
 
 /** The plan's ticks, as a new key starts them. */
@@ -123,13 +128,14 @@ export function usePlanTicks(): PlanTicks {
   const [signIns, setSignIns] = useState(true)
   const [bypass, setBypass] = useState(false)
   const [repos, setRepos] = useState('')
-  return { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos }
+  const copy = useCopyTicks()
+  return { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos, copy }
 }
 
 /** `ticks`: a plan drawn elsewhere on the screen (Connect a computer's), so it is not drawn twice. */
 export function AddWithKey({ ticks }: { ticks?: PlanTicks } = {}) {
   const own = usePlanTicks()
-  const { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos } = ticks ?? own
+  const { tools, setTools, signIns, setSignIns, bypass, setBypass, repos, setRepos, copy } = ticks ?? own
   const [key, setKey] = useState<string | null>(null)
   const [st, setSt] = useState<JoinKeyState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -157,7 +163,7 @@ export function AddWithKey({ ticks }: { ticks?: PlanTicks } = {}) {
     setBusy(true)
     setErr('')
     try {
-      const k = await joinApi.make(planOf(tools, signIns, bypass, repos))
+      const k = await joinApi.make(planOf(tools, signIns, bypass, repos, copy))
       setKey(k.key)
       setSt(k)
     } catch (e) {
@@ -175,7 +181,7 @@ export function AddWithKey({ ticks }: { ticks?: PlanTicks } = {}) {
   if (!key || !st || st.state === 'none') {
     return (
       <div className="grid min-w-0 gap-1.5" data-join-key="none">
-        {!ticks && <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} />}
+        {!ticks && <PlanForm tools={tools} setTools={setTools} signIns={signIns} setSignIns={setSignIns} bypass={bypass} setBypass={setBypass} repos={repos} setRepos={setRepos} copy={copy} />}
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <button type="button" onClick={() => void make()} disabled={busy} className="shrink-0 rounded-sm bg-accent px-3 py-1.5 text-[13px] font-medium text-panel disabled:opacity-50" data-join-key-make>
             {busy ? 'Making a key…' : 'Add with a key'}

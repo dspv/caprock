@@ -33,6 +33,9 @@ import (
 //     read again;
 //   - a sign-in: ADR-113's bring (CarryRead here, POST /v1/setup/carry
 //     there, store to store, never a token in an answer, log or event);
+//   - the terminal or a cloud CLI's profiles (ADR-129): the same way, the
+//     files written there, the dotfile lines that look like secrets left
+//     out unless the plan includes them;
 //   - the bypass warning: POST /v1/claude/bypass-consent there, only for a
 //     plan whose AcceptBypass the user ticked;
 //   - a repository: POST /v1/projects {clone} there, into its default clone
@@ -440,8 +443,41 @@ func (s *Server) joinStep(ctx context.Context, id string, st joinplan.Step, plan
 		return joinplan.OK, "Accepted, as you ticked when making the key."
 	case joinplan.KindRepo:
 		return s.joinClone(ctx, id, st.What, rep)
+	case joinplan.KindCopy:
+		return s.joinCopy(ctx, id, st, plan.IncludeLines)
 	}
 	return joinplan.Skipped, "Not a step this Caprock knows."
+}
+
+// joinCopy brings the terminal or a cloud CLI's profiles there (ADR-129),
+// as POST /v1/machines/{id}/carry does on a click: read here, the dotfile
+// lines that look like secrets left out unless the plan includes them,
+// posted through the link, written there.
+func (s *Server) joinCopy(ctx context.Context, id string, st joinplan.Step, include []string) (string, string) {
+	if s.d.Carry == nil {
+		return joinplan.Skipped, "This Caprock cannot bring files."
+	}
+	cctx, cancel := context.WithTimeout(ctx, carryCopyWait)
+	defer cancel()
+	p, err := s.d.Carry.CarryRead(cctx, st.What, "", include)
+	if errors.Is(err, carry.ErrNothing) {
+		if st.What == joinplan.CopyTerminal {
+			return joinplan.Skipped, "This computer has no Oh My Zsh, shell dotfiles, Nerd Fonts or iTerm2 to bring."
+		}
+		return joinplan.Skipped, "This computer has no " + joinplan.CloudLabel(st.What) + " to bring."
+	}
+	if err != nil {
+		_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Error: err.Error()})
+		return joinplan.Failed, joinplan.Plain(err.Error())
+	}
+	var got carry.Result
+	if code, msg := s.carryTo(cctx, id, "/v1/setup/carry", p, &got); code != http.StatusOK {
+		_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Error: msg})
+		return joinplan.Failed, joinplan.Plain(msg)
+	}
+	_ = s.d.Carry.CarryRecord(id, carry.Sent{What: st.What, Detail: got.Detail})
+	s.logJoin("copied to a joined computer", "machine", id, "what", st.What)
+	return joinplan.OK, got.Detail
 }
 
 // toolRow is a tool's state and command in a checklist: Git is an item, the
@@ -563,7 +599,7 @@ func (s *Server) joinSignIn(ctx context.Context, id string, st joinplan.Step) (s
 	}
 	cctx, cancel := context.WithTimeout(ctx, joinCarryLimit)
 	defer cancel()
-	p, err := s.d.Carry.CarryRead(cctx, st.What, host)
+	p, err := s.d.Carry.CarryRead(cctx, st.What, host, nil)
 	if errors.Is(err, carry.ErrNothing) {
 		switch st.What {
 		case carry.WhatGit:

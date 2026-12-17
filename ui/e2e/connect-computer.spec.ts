@@ -33,6 +33,9 @@ async function noMachinesYet(page: Page, machines: () => unknown[]) {
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines: machines() })) : r.fallback())
   await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: [] })))
   await page.route(/\/v1\/secrets\/received$/, (r) => r.fulfill(json({ arrivals: [] })))
+  // Nothing of a terminal or cloud CLI to bring (ADR-129): the stand's
+  // daemon would find iTerm2 in the host's /Applications.
+  await page.route(/\/v1\/carry\/offer$/, (r) => r.fulfill(json({ offer: { cloud: [], sign_in_there: [], gitlab: [] } })))
 }
 
 /**

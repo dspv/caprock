@@ -253,6 +253,30 @@ describe('a brand-new Mac', () => {
     expect(mergePlan(live, undefined)).toEqual(live)
   })
 
+  it('puts the plan’s terminal and cloud ticks on the card’s two copy rows, the clouds as one', () => {
+    const carry: CarryState = { ...macCarry, offer: { ...macCarry.offer!,
+      terminal: { oh_my_zsh: true, plugins: [], dotfiles: ['.zshrc'], secrets: [], fonts: [], iterm2: false },
+      cloud: [{ provider: 'aws', label: 'AWS', profiles: ['default'], files: [] }, { provider: 'hcloud', label: 'Hetzner Cloud', profiles: ['p'], files: [] }] } }
+    const live = remoteSteps(newMac, [], [], carry)
+    // Alone, the page keeps them behind More.
+    expect(live.filter((s) => s.key.startsWith('copy:')).every((s) => s.optional)).toBe(true)
+    const plan: JoinStep[] = [
+      { id: 'copy:terminal', kind: 'copy', label: 'Terminal like this one', state: 'ok' },
+      { id: 'copy:aws', kind: 'copy', label: 'AWS profiles', state: 'ok' },
+      { id: 'copy:hcloud', kind: 'copy', label: 'Hetzner Cloud profiles', state: 'pending' },
+    ]
+    const steps = mergePlan(live, plan)
+    const by = (k: string) => steps.find((s) => s.key === k)!
+    expect(by('copy:terminal')).toMatchObject({ mark: 'done', optional: false })
+    // One cloud still to go: the one row is not done yet.
+    expect(by('copy:cloud')).toMatchObject({ mark: 'todo', optional: false })
+    expect(steps.some((s) => s.key === 'copy:aws' || s.key === 'copy:hcloud')).toBe(false)
+    expect(new Set(steps.map((s) => s.key)).size).toBe(steps.length)
+    expect(setupGroups(steps).auto.map((s) => s.key)).toEqual(expect.arrayContaining(['copy:terminal', 'copy:cloud']))
+    const all = mergePlan(live, plan.map((p) => ({ ...p, state: 'ok' as const })))
+    expect(all.find((s) => s.key === 'copy:cloud')?.mark).toBe('done')
+  })
+
   it('gives the sidebar the card’s own word: who is waited on, else setting up, else nothing', () => {
     const live = remoteSteps(newMac, [], [], macCarry)
     // Homebrew and the agent's own step are the person's: the same words as the card's header.

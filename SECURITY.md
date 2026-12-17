@@ -94,6 +94,24 @@ listed below.
 - **Files you drop onto a session on another computer** of yours go to
   that computer only, through your end-to-end encrypted link, into that
   session's folder: only what you dropped, only when you drop it.
+- **Your terminal and cloud CLI profiles, to another computer of yours**,
+  only when you tick *Terminal like this one* or *Cloud CLI profiles* in a
+  join key's plan or press **Bring** on that computer's page — never by
+  itself — through your end-to-end encrypted link to that computer alone:
+  your shell dotfiles (`.zshrc`, `.zprofile`, `.zshenv`, `.p10k.zsh`,
+  `.aliases`) without the lines that look like keys unless you include them
+  one by one, where each custom Oh My Zsh plugin and theme comes from (its
+  git address and commit, or its files), iTerm2's preferences and dynamic
+  profiles, and your AWS, Hetzner Cloud and Cloudflare Wrangler profile
+  files. *What goes* names them, never a value; Caprock does not store or
+  log their contents on either computer; that computer writes the profiles
+  readable by you only, keeps any file it replaces as
+  `<name>.caprock-backup`, and **Remove from <name>** puts them back. That
+  computer then downloads Oh My Zsh and those plugins from their own git
+  addresses, iTerm2 from `iterm2.com` and Nerd Fonts from `github.com`, the
+  last two kept only when their SHA-256 matches the one their maker
+  publishes; nothing about you is sent with those requests
+  ([ADR-129](.ai/08-decisions.md)).
 - **LAN access** (`caprock up --lan`, or the switch in the dashboard) opens a
   second listener on one private address of this machine, never `0.0.0.0`.
   See [Other devices](#other-devices).

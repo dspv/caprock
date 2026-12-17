@@ -41,13 +41,14 @@ func (c *carrier) env() carry.Env {
 	if run == nil {
 		run = loginRunner(env.Vars)
 	}
-	return carry.Env{GOOS: runtime.GOOS, Home: env.Home, Getenv: func(k string) string { return envVar(env.Vars, k) }, Run: run, Hostname: host}
+	return carry.Env{GOOS: runtime.GOOS, Home: env.Home, Getenv: func(k string) string { return envVar(env.Vars, k) }, Run: run, Hostname: host,
+		Manifest: filepath.Join(c.d.opt.DataDir, "carried-here.json")}
 }
 
 func (c *carrier) CarryOffer() carry.Offer { return c.env().Offer() }
 
-func (c *carrier) CarryRead(ctx context.Context, what, host string) (carry.Payload, error) {
-	return c.env().Read(ctx, what, host)
+func (c *carrier) CarryRead(ctx context.Context, what, host string, include []string) (carry.Payload, error) {
+	return c.env().Read(ctx, what, host, include...)
 }
 
 func (c *carrier) CarryApply(ctx context.Context, p carry.Payload) (carry.Result, error) {
