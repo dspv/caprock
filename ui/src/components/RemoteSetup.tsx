@@ -52,6 +52,8 @@ import {
   fetchCarry,
   fetchRuns,
   mergePlan,
+  saySetupWord,
+  setupWord,
   nextAuto,
   ownNeeds,
   remoteSteps,
@@ -185,6 +187,11 @@ export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Ma
       }
     }
   }, [runList])
+
+  // The sidebar's word for this computer, from these very rows.
+  const word = rep && steps.length ? setupWord(steps) : undefined
+  useEffect(() => { saySetupWord(m.id, word) }, [m.id, word])
+  useEffect(() => () => saySetupWord(m.id, undefined), [m.id])
 
   // A Caprock there from before the checklist, or nothing to set up there.
   if (setup.error && notThere(setup.error)) return null
@@ -360,7 +367,7 @@ function StepRow({ s, name, pending, next, num, onAction, onOutput, onUndo, chil
           </span>
           {onOutput && (s.mark === 'running' || st.ran) && <button type="button" className="shrink-0 text-[12.5px] text-accent hover:underline" onClick={onOutput}>Show output</button>}
           {button && <button type="button" className={quiet ? QUIET : BUTTON} onClick={onAction}>{failed ? 'Run again' : word}</button>}
-          {s.mark === 'done' && onUndo && <button type="button" className="shrink-0 text-[12px] text-fg-faint hover:text-fg" onClick={onUndo}>Not yet</button>}
+          {s.mark === 'done' && onUndo && <button type="button" className="shrink-0 text-[12px] text-fg-faint hover:text-fg" onClick={onUndo} title="Not done there after all: show it as to do again">Undo</button>}
         </div>
         {s.key === 'gh_auth' && run?.code && s.mark === 'running' && <DeviceCode code={run.code} />}
         {/* Codex's sign-in by code, run from here: its code, shown as GitHub's is. */}

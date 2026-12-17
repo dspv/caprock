@@ -460,6 +460,7 @@ export function stepStatus(s: RemoteStep, name: string, pending = false, now = D
   if (running) {
     if (run?.code) return { ...out, text: `Enter the code below on ${s.key === 'gh_auth' ? 'GitHub' : 'its sign-in page'}, from this computer.` }
     if (run?.url) return { ...out, text: 'Sign in on the page that opened here, then finish in its terminal there.' }
+    if (s.fromPlan && s.key.startsWith('repo:')) return { ...out, text: `Cloning on ${name}…` }
     return { ...out, text: runningText(a?.kind === 'run' || a?.kind === 'carry' ? a.word : '', name) }
   }
   if (waiting) return { ...out, text: waitsText(s.waits!) }
@@ -484,6 +485,44 @@ export function stepCounts(steps: readonly RemoteStep[]): { done: number; total:
   const counted = steps.filter((s) => !s.optional)
   const done = counted.filter((s) => s.mark === 'done').length
   return { done, total: counted.length, left: counted.length - done }
+}
+
+/** What needs the person: their own steps there (Command Line Tools, Homebrew), then each *Needs you* row. */
+export function setupAsks(steps: readonly RemoteStep[]): number {
+  return ownNeeds(steps).length + setupGroups(steps).needs.length
+}
+
+/**
+ * The sidebar's word for a computer's setup, from the same rows as its card
+ * (owner, 2026-12-17): *1 needs you* / *2 need you* while the person has
+ * something to do there, *setting up* while only steps that run by
+ * themselves are open, nothing once only *Later, on its own screen* is left
+ * or all is done.
+ */
+export function setupWord(steps: readonly RemoteStep[]): string {
+  const asks = setupAsks(steps)
+  if (asks > 0) return `${asks} need${asks === 1 ? 's' : ''} you`
+  const open = setupGroups(steps).auto.some((s) => s.mark !== 'done')
+  return open ? 'setting up' : ''
+}
+
+// The word the open card last said, per computer: the sidebar shows it while
+// the card is mounted, so the two read the very same rows.
+const said = new Map<string, string>()
+const listeners = new Set<() => void>()
+/** The card says its word (or undefined when it goes). */
+export function saySetupWord(id: string, word: string | undefined) {
+  if (word === undefined ? !said.has(id) : said.get(id) === word) return
+  if (word === undefined) said.delete(id)
+  else said.set(id, word)
+  for (const l of listeners) l()
+}
+export function subscribeSetupWord(l: () => void): () => void {
+  listeners.add(l)
+  return () => { listeners.delete(l) }
+}
+export function saidSetupWord(id: string): string | undefined {
+  return said.get(id)
 }
 
 async function farJSON<T>(id: string, path: string, init?: RequestInit): Promise<T> {

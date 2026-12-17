@@ -132,9 +132,9 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
 
-  // The sidebar says how many are left: Node, the sign-in, the warning, Chrome, the extension.
+  // The sidebar says who is waited on, in the card's own words (the sign-in and the warning are the person's).
   const row = page.locator(`[data-machine-rows] [data-machine-row="${WIN}"]`)
-  await expect(row.locator('[data-machine-row-setup]')).toHaveText('5 to set up')
+  await expect(row.locator('[data-machine-row-setup]')).toHaveText(/^\d+ needs? you$/)
   await row.locator('[data-machine-row-open]').click()
 
   // Node.js: run there by itself as the page opens, the row says the last line.
@@ -264,7 +264,7 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
     // Once the plan is over the checklist may run what it still reads as
     // left (its next read sees it done); while the plan lives, nothing.
     if (method === 'POST' && p === '/v1/setup/run') {
-      if (stage !== 'done') asked.push(`${method} ${p}`)
+      if (stage !== 'done') asked.push(`${method} ${p} ${JSON.stringify(r.request().postDataJSON())} at ${stage}`)
       return r.fulfill(json({ key: 'gh', step: 'gh', shell: 'sh-gh', state: 'finished', started_at: now }))
     }
     if (method === 'POST') { asked.push(`${method} ${p}`); return r.fulfill(json({ error: 'not in this test' }, 409)) }
@@ -290,6 +290,8 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
     expect(text).not.toMatch(/@[\w-]+ ~ %|xcode-select: note|is not installed here|Install Homebrew there first|Finished, but not done yet/)
     expect(/\p{Extended_Pictographic}/u.test(text)).toBe(false)
   }
+  // The sidebar says the card's own word, from the same rows.
+  const sidebar = page.locator(`[data-machine-rows] [data-machine-row="${MAC}"] [data-machine-row-setup]`)
   const oneCard = async () => {
     await expect(page.getByRole('region', { name: 'Set up this computer' })).toHaveCount(0)
     await expect(page.locator('[data-join-setup]')).toHaveCount(0)
@@ -318,6 +320,8 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
   await expect(section.locator('[data-remote-step="gh_auth"]')).toContainText('Waits for the GitHub CLI')
   await oneCard()
   await noRaw()
+  await expect(sidebar).toHaveText('1 needs you')
+  await expect(section.locator('[data-remote-setup-count]')).toContainText('· 1 needs you')
   await shoot(page, 'mac-brew-missing')
 
   // 3. Homebrew is there: the plan installs, one at a time, in the same rows.
@@ -328,12 +332,14 @@ test('A brand-new Mac: the person’s two steps first, the rest waits and goes o
   await expect(section.locator('[data-remote-step="node"]')).toHaveCount(0)
   await oneCard()
   await noRaw()
+  await expect(sidebar).toHaveText('setting up')
   await shoot(page, 'mac-mid-progress')
 
   // 4. Done: only now "is set up".
   stage = 'done'
   await expect(page.locator('[data-remote-setup="done"]')).toContainText('MBP-M5 is set up', { timeout: 25_000 })
   await expect(page.locator('[data-join-setup]')).toHaveCount(0)
+  await expect(sidebar).toHaveCount(0)
   await noRaw()
   await page.locator('button[data-remote-setup="done"]').click()
   await expect(page.getByRole('region', { name: 'MBP-M5 is set up' })).toBeVisible()

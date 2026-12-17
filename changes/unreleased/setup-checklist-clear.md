@@ -29,4 +29,7 @@ kind: Fixed
   key's steps and the live checklist are the same rows, with one progress
   bar, *It runs on <name> by itself — you can switch tabs or close this.*,
   and *is set up* only when every step is done. A sign-in brought over shows
-  once, not as both done and open.
+  once, not as both done and open. The sidebar says the card's own word —
+  *1 needs you*, *setting up*, or nothing — instead of a separate count, a
+  clone reads *Cloning on <name>…*, and a step for later ticked done there has
+  *Undo* beside its check instead of *Not yet*.

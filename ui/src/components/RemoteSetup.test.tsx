@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RemoteSetup, moreShown } from './RemoteSetup'
 import { AppActionsContext, type SetupReport } from '@/lib/setup'
-import { mergePlan, nextAuto, ownNeeds, remoteSteps, setupGroups, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
+import { mergePlan, nextAuto, ownNeeds, remoteSteps, saidSetupWord, setupAsks, setupGroups, setupWord, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
 import type { JoinProgress, JoinStep } from '@/lib/machines'
 
 const ID = 'winPC1000000000000000000000000000000000000AB'
@@ -253,6 +253,20 @@ describe('a brand-new Mac', () => {
     expect(mergePlan(live, undefined)).toEqual(live)
   })
 
+  it('gives the sidebar the card’s own word: who is waited on, else setting up, else nothing', () => {
+    const live = remoteSteps(newMac, [], [], macCarry)
+    // Homebrew and the agent's own step are the person's: the same words as the card's header.
+    expect(setupWord(live)).toBe('2 need you')
+    expect(setupAsks(live)).toBe(2)
+    const brewed = live.map((s) => (s.who === 'you' || s.screen ? { ...s, mark: 'done' as const } : { ...s, waits: undefined }))
+    expect(setupWord(brewed)).toBe('setting up')
+    const done = brewed.map((s) => ({ ...s, mark: 'done' as const }))
+    expect(setupWord(done)).toBe('')
+    // A clone runs from the key's setup: it clones, it does not install.
+    const clone = mergePlan(live, [{ id: 'repo:1', kind: 'repo', label: 'Clone app', state: 'running' }]).find((s) => s.key === 'repo:1')!
+    expect(stepStatus(clone, 'M5').text).toBe('Cloning on M5…')
+  })
+
   it('says a run’s outcome in plain words, never its raw output', () => {
     const base = { key: 'node', label: 'Node.js', detail: '', mark: 'todo' as const, who: 'auto' as const, action: { kind: 'run' as const, step: 'node', word: 'Install' } }
     const run = (line: string, extra: Partial<SetupRun> = {}): SetupRun => ({ key: 'node', step: 'node', shell: 'sh-1', state: 'finished', line, started_at: 1, ...extra })
@@ -301,6 +315,27 @@ describe('Set up this computer', () => {
     expect(section.querySelector('[data-remote-setup-needs]')).toHaveTextContent('On MBP-M5: install Homebrew')
     expect(section.querySelectorAll('[data-remote-step="gh"]')).toHaveLength(1)
     expect(section.querySelector('[data-remote-step="repo:1"]')).toHaveAttribute('data-waits', 'git')
+    // The sidebar reads the card's own word, from these rows.
+    await waitFor(() => expect(saidSetupWord(ID)).toMatch(/need/))
+    expect(section.querySelector('[data-remote-setup-count]')!.textContent).toContain(`· ${saidSetupWord(ID)}`)
+  })
+
+  it('a step for later on its own screen: the to-do icon until ticked; once ticked a check and Undo, never "Not yet"', async () => {
+    answer((_method, path) => {
+      if (path === '/v1/setup') return newMac
+      if (path === '/v1/setup/runs') return { runs: [] }
+      if (path === `/v1/machines/${ID}/carry`) return macCarry
+      return undefined
+    })
+    render(<RemoteSetup m={{ id: ID, name: 'MBP-M5', setup_done: ['site_sign_ins'] }} />)
+    const section = await screen.findByRole('region', { name: 'Set up this computer' })
+    const ext = section.querySelector('[data-remote-step="chrome_extension"]') as HTMLElement
+    const signins = section.querySelector('[data-remote-step="site_sign_ins"]') as HTMLElement
+    expect(within(ext).getByLabelText('to do')).toBeInTheDocument()
+    expect(within(ext).queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(within(signins).getByLabelText('done')).toBeInTheDocument()
+    expect(within(signins).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(section).not.toHaveTextContent('Not yet')
   })
 
   it('runs what it can there by itself, and leaves the device code to the person', async () => {
