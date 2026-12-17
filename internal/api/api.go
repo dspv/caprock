@@ -135,6 +135,10 @@ type Deps struct {
 	// and the route answers 501.
 	BypassAccepted func() (bool, error)
 	AcceptBypass   func() error
+	// SetComputerName keeps this computer's own name (PUT /v1/computer/name;
+	// "" goes back to the host name) and answers the name it is called now.
+	// nil ⇒ 501.
+	SetComputerName func(name string) (string, error)
 	// ReadRetention reads how long Claude Code keeps transcripts
 	// (cleanupPeriodDays in user settings: the period applied, and whether
 	// the settings name one); KeepTranscripts writes that period. nil ⇒ 501
@@ -1012,6 +1016,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/machines/sessions", s.handleMachineSessions)
 	m.HandleFunc("POST /v1/machines", s.handleAddMachine)
 	m.HandleFunc("PATCH /v1/machines/{id}", s.handlePatchMachine)
+	m.HandleFunc("PUT /v1/computer/name", s.handleComputerName)
 	m.HandleFunc("DELETE /v1/machines/{id}", s.handleForgetMachine)
 	m.HandleFunc("/v1/m/{id}/{path...}", s.handleMachineProxy)
 	// Files and folders dropped on one of that computer's sessions, sent
@@ -1083,6 +1088,7 @@ func New(d Deps) *Server {
 	// Bringing sign-ins (ADR-113, carry.go): the laptop's routes are loopback
 	// only; the receiving two are for a computer allowed here alone.
 	m.HandleFunc("GET /v1/machines/{id}/carry", s.handleCarryState)
+	m.HandleFunc("GET /v1/carry/offer", s.handleCarryOffer)
 	m.HandleFunc("POST /v1/machines/{id}/carry", s.handleCarry)
 	m.HandleFunc("POST /v1/machines/{id}/carry/remove", s.handleCarryRemove)
 	m.HandleFunc("POST /v1/setup/carry", s.handleSetupCarry)

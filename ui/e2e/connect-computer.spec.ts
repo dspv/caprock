@@ -33,6 +33,9 @@ async function noMachinesYet(page: Page, machines: () => unknown[]) {
   await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines: machines() })) : r.fallback())
   await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: [] })))
   await page.route(/\/v1\/secrets\/received$/, (r) => r.fulfill(json({ arrivals: [] })))
+  // Nothing of a terminal or cloud CLI to bring (ADR-129): the stand's
+  // daemon would find iTerm2 in the host's /Applications.
+  await page.route(/\/v1\/carry\/offer$/, (r) => r.fulfill(json({ offer: { cloud: [], sign_in_there: [], gitlab: [] } })))
 }
 
 /**
@@ -89,10 +92,18 @@ test('Connect a computer: the sidebar opens it, the code shows by itself, and ty
   // No click: this computer's code is there, with the plan its key carries if it hosts.
   await expect(screen.locator(`[data-join-code="${MINE}"]`)).toContainText('K7Q·4MZ·81X')
   expect(shownWith).toEqual({ tools: ['git', 'node', 'gh', 'python'], sign_ins: true })
-  await expect(screen.locator('[data-code-line]')).toHaveText('Waiting for the other computer…')
+  await expect(screen.locator('[data-code-line]')).toHaveText('Waiting for the code to be typed on the other computer…')
+  await expect(screen.locator('[data-code-how]')).toContainText('Type this code on your other computer')
   await expect(screen.locator('[data-connect-advanced]')).not.toHaveAttribute('open', '')
+  // One Advanced on screen: the section's own is not drawn under the card.
+  await expect(page.getByText('Advanced', { exact: true })).toHaveCount(1)
+  await expect(page.locator('[data-computers-advanced]')).toHaveCount(0)
 
-  const field = screen.getByLabel('Enter the other computer\'s code')
+  // One code, typed once: the field for the other's is folded until asked for.
+  await expect(screen.getByLabel('Type the other computer\'s code')).toHaveCount(0)
+  await screen.getByRole('button', { name: 'The other computer is showing a code?' }).click()
+  const field = screen.getByLabel('Type the other computer\'s code')
+  await expect(field).toBeFocused()
   await field.fill('a1b 2c3 d4e')
   await expect(field).toHaveValue(THEIRS)
   await screen.getByRole('button', { name: 'Connect', exact: true }).click()
@@ -104,6 +115,22 @@ test('Connect a computer: the sidebar opens it, the code shows by itself, and ty
   await expect(page.locator('[data-connect-result]')).toHaveText('✓ Connected to Win PC1')
   await expect(page.locator('[data-join-step="tool:node"]')).toHaveAttribute('data-state', 'running')
   await expect(page.locator('[data-add-open]')).toHaveText('Open Win PC1')
+
+  // Named right away: the name in the heading is the field.
+  let renamedTo: unknown
+  await page.route(new RegExp(`/v1/machines/${WIN}$`), (r) => {
+    if (r.request().method() !== 'PATCH') return r.fallback()
+    renamedTo = r.request().postDataJSON()
+    return r.fulfill(json({ ...pc, name: 'Studio PC' }))
+  })
+  await page.locator('[data-connect-name]').click()
+  const name = page.getByLabel('Computer name')
+  await expect(name).toBeFocused()
+  await name.fill('Studio PC')
+  await name.press('Enter')
+  await expect(page.locator('[data-connect-result]')).toHaveText('✓ Connected to Studio PC')
+  expect(renamedTo).toEqual({ name: 'Studio PC' })
+  await expect(page.locator('[data-add-open]')).toHaveText('Open Studio PC')
 })
 
 test('Connect a computer: typing the other\'s code, this one joins it and says what is set up here', async ({ app, page }) => {
@@ -120,8 +147,9 @@ test('Connect a computer: typing the other\'s code, this one joins it and says w
   await page.locator('[data-connect-open]').click()
   const screen = page.locator('[data-connect-computer]')
   await expect(screen.locator(`[data-join-code="${MINE}"]`)).toBeVisible()
-  await screen.getByLabel('Enter the other computer\'s code').fill(THEIRS)
-  await screen.getByLabel('Enter the other computer\'s code').press('Enter')
+  await screen.getByRole('button', { name: 'The other computer is showing a code?' }).click()
+  await screen.getByLabel('Type the other computer\'s code').fill(THEIRS)
+  await screen.getByLabel('Type the other computer\'s code').press('Enter')
   linked = { state: 'joining', from: 'MacBook' }
   await expect(page.locator('[data-connect-result]')).toHaveText('Connecting to MacBook…')
 
@@ -184,9 +212,45 @@ test('a new install’s first open asks whether this is its first Caprock, and t
   await expect(dialog).toContainText('Is this your first Caprock?')
   await dialog.getByRole('button', { name: /I use Caprock on another computer/ }).click()
   await expect(dialog.locator(`[data-join-code="${MINE}"]`)).toBeVisible()
-  await expect(dialog.getByLabel('Enter the other computer\'s code')).toBeVisible()
+  await expect(dialog.locator('[data-code-how]')).toContainText('Type this code on your other computer')
+  await expect(dialog.getByLabel('Type the other computer\'s code')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'The other computer is showing a code?' }).click()
+  await expect(dialog.getByLabel('Type the other computer\'s code')).toBeVisible()
   expect(shownWith).toMatchObject({ join: true })
   await dialog.getByRole('button', { name: 'Back' }).click()
   await dialog.getByRole('button', { name: /This is my first Caprock/ }).click()
   await expect(dialog).toBeHidden()
 })
+
+/** True when the whole of `sel` lies inside the window and inside the Connect panel's sides. */
+async function seenWhole(page: Page, sel: string): Promise<boolean> {
+  return page.evaluate((s) => {
+    const el = document.querySelector(s)
+    const panel = document.querySelector('[data-connect-computer]')
+    if (!el || !panel) return false
+    const r = el.getBoundingClientRect()
+    const p = panel.getBoundingClientRect()
+    return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= Math.max(0, p.left) - 0.5 && r.right <= Math.min(window.innerWidth, p.right) + 0.5
+  }, sel)
+}
+
+for (const [width, height] of [[720, 480], [1100, 700]] as const) {
+  test(`Connect a computer at ${width}×${height}: the code and what to do with it are in view, nothing cut`, async ({ app, page }) => {
+    await noMachinesYet(page, () => [])
+    await page.route(/\/v1\/machines\/join-code$/, codeRoute(() => undefined))
+    await noPhonesThere(page)
+    // 720×480 is the app window's smallest (app/src-tauri/src/shell.rs).
+    await page.setViewportSize({ width, height })
+    await app.open()
+    await page.locator('[data-add-machine]').click()
+    const screen = page.locator('[data-connect-computer]')
+    await expect(screen.locator(`[data-join-code="${MINE}"]`)).toBeVisible()
+    for (const sel of ['[data-join-code]', '[data-code-how]', '[data-code-line]', '[data-connect-theirs-open]']) {
+      await expect.poll(() => seenWhole(page, sel), { message: `${sel} in view at ${width}×${height}` }).toBe(true)
+    }
+    await screen.getByRole('button', { name: 'The other computer is showing a code?' }).click()
+    for (const sel of ['#connect-code', '[data-add-go]']) {
+      await expect.poll(() => seenWhole(page, sel), { message: `${sel} in view at ${width}×${height}` }).toBe(true)
+    }
+  })
+}

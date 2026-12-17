@@ -251,8 +251,10 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
       {!inApp && !phone && <BrowserProjects />}
       {/* First on a phone: what someone opens Caprock there for. */}
       {phone && !inApp && <PhoneSessions sessions={[...working, ...done, ...rest]} now={now} canControl={canControl} />}
-      {/* Installing hooks is done on the machine; on a phone the button would only answer 403. */}
-      {status.data?.hooks && !isPairedDevice() && <HooksBanner missing={status.data?.hooks?.missing ?? []} settingsPath={status.data?.hooks?.settings_path ?? ''} partial={(status.data?.hooks?.installed?.length ?? 0) > 0} />}
+      {/* Installing hooks is done on the machine; on a phone the button would only answer 403.
+        * Not while Claude Code itself is missing: Settings says how to install
+        * it, and "hooks not installed" read as the thing to fix. */}
+      {status.data?.hooks && status.data.claude_available && !isPairedDevice() && <HooksBanner missing={status.data?.hooks?.missing ?? []} settingsPath={status.data?.hooks?.settings_path ?? ''} partial={(status.data?.hooks?.installed?.length ?? 0) > 0} />}
       {/* Only sessions Caprock spawned end with the daemon; the ones the user
         * started themselves are untouched by an upgrade. */}
       <UpdateBanner plan={plan} onSave={savePlan} now={now} owned={list.filter((s) => s.owned && s.status !== 'ended' && !s.detached && !s.survives_restart).length} />

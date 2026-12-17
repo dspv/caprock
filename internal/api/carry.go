@@ -26,13 +26,22 @@ import (
 // encrypted channel to that computer — and the computer hands them to its
 // own CLI on standard input. The page never holds a token; no answer, log,
 // event or file on either side carries one.
+//
+// ADR-129 brings files the same way, never by itself: the terminal (Oh My
+// Zsh, its plugins and themes, the shell dotfiles without the lines that
+// look like secrets unless included, Nerd Fonts, iTerm2 and its settings)
+// and each cloud CLI's profiles (AWS, Hetzner Cloud, Cloudflare Wrangler),
+// on a click on the computer's page or as a step of a join key's plan the
+// user ticked. Their contents are in no answer or log line here; Remove
+// from <name> puts back there what was there before.
 
 // Carrier is the daemon's side of it.
 type Carrier interface {
 	// CarryOffer is what this computer has to bring, read from files.
 	CarryOffer() carry.Offer
-	// CarryRead reads one item's values here for one send.
-	CarryRead(ctx context.Context, what, host string) (carry.Payload, error)
+	// CarryRead reads one item's values here for one send; include names
+	// the dotfile lines that look like secrets the user brings anyway.
+	CarryRead(ctx context.Context, what, host string, include []string) (carry.Payload, error)
 	// CarryApply sets an item that arrived here.
 	CarryApply(ctx context.Context, p carry.Payload) (carry.Result, error)
 	// CarryRemove signs a forge's CLI out here.
@@ -47,6 +56,21 @@ type Carrier interface {
 // carryWait bounds one item: the channel, and there the CLI's own check of
 // the token with its forge.
 const carryWait = 90 * time.Second
+
+// carryCopyWait bounds an item that copies files (ADR-129): the terminal
+// clones Oh My Zsh and its plugins and may download iTerm2 and fonts there.
+const carryCopyWait = 15 * time.Minute
+
+// carrySetupBody bounds what /v1/setup/carry takes: a terminal's dotfiles,
+// plugin files and iTerm2's settings, under the channel's 32 MiB.
+const carrySetupBody = 24 << 20
+
+func carryWaitFor(what string) time.Duration {
+	if carry.Copies(what) {
+		return carryCopyWait
+	}
+	return carryWait
+}
 
 // CarryState is GET /v1/machines/{id}/carry.
 type CarryState struct {
@@ -78,6 +102,17 @@ func (s *Server) handleCarryState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, CarryState{Auto: s.d.Carry.CarryAuto(), Offer: s.d.Carry.CarryOffer(), Sent: s.d.Carry.CarrySent(id)})
 }
 
+// handleCarryOffer is GET /v1/carry/offer: what this computer has to bring,
+// before any computer is linked — the setup plan's ticks mirror it (*Set it
+// up like this computer*, ADR-129). Loopback only. Names and masked lines,
+// never a value.
+func (s *Server) handleCarryOffer(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesLocal(w, r) || !s.requireCarry(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]carry.Offer{"offer": s.d.Carry.CarryOffer()})
+}
+
 // carryOnce is POST /v1/machines/{id}/carry's answer.
 type carryOnce struct {
 	Sent carry.Sent `json:"sent"`
@@ -98,8 +133,11 @@ func (s *Server) handleCarry(w http.ResponseWriter, r *http.Request) {
 		What string `json:"what"`
 		Host string `json:"host,omitempty"`
 		Auto bool   `json:"auto,omitempty"`
+		// Include: the dotfile lines that look like secrets the user
+		// brings anyway, by ID (the terminal only).
+		Include []string `json:"include,omitempty"`
 	}
-	if !decodeLimited(w, r, 1<<10, &body, `{"what": "git|github|gitlab|ssh_key", "host"?: "<gitlab host>", "auto"?: true}`) {
+	if !decodeLimited(w, r, 16<<10, &body, `{"what": "git|github|gitlab|ssh_key|terminal|aws|hcloud|wrangler", "host"?: "<gitlab host>", "auto"?: true, "include"?: ["<line id>"]}`) {
 		return
 	}
 	id := r.PathValue("id")
@@ -111,8 +149,14 @@ func (s *Server) handleCarry(w http.ResponseWriter, r *http.Request) {
 	switch body.What {
 	case carry.WhatGitHub:
 		host = carry.GitHubHost
-	case carry.WhatGit, carry.WhatSSHKey:
+	case carry.WhatGit, carry.WhatSSHKey, carry.WhatTerminal, carry.WhatAWS, carry.WhatHcloud, carry.WhatWrangler:
 		host = ""
+	}
+	// A terminal or a cloud CLI's profiles go only on the user's own tick
+	// (ADR-129): never by the page itself.
+	if body.Auto && carry.Copies(body.What) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this is brought only when you tick it"})
+		return
 	}
 	if body.Auto {
 		if !s.d.Carry.CarryAuto() {
@@ -124,9 +168,9 @@ func (s *Server) handleCarry(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), carryWait)
+	ctx, cancel := context.WithTimeout(r.Context(), carryWaitFor(body.What))
 	defer cancel()
-	p, err := s.d.Carry.CarryRead(ctx, body.What, host)
+	p, err := s.d.Carry.CarryRead(ctx, body.What, host, body.Include)
 	if errors.Is(err, carry.ErrNothing) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
@@ -176,14 +220,17 @@ func (s *Server) handleCarryRemove(w http.ResponseWriter, r *http.Request) {
 		What string `json:"what"`
 		Host string `json:"host,omitempty"`
 	}
-	if !decodeLimited(w, r, 1<<10, &body, `{"what": "github|gitlab", "host"?: "<gitlab host>"}`) {
+	if !decodeLimited(w, r, 1<<10, &body, `{"what": "github|gitlab|terminal|aws|hcloud|wrangler", "host"?: "<gitlab host>"}`) {
 		return
 	}
 	if body.What == carry.WhatGitHub {
 		body.Host = carry.GitHubHost
 	}
-	if body.What != carry.WhatGitHub && body.What != carry.WhatGitLab {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "only a GitHub or GitLab sign-in is removed from there"})
+	if carry.Copies(body.What) {
+		body.Host = ""
+	}
+	if body.What != carry.WhatGitHub && body.What != carry.WhatGitLab && !carry.Copies(body.What) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "only a GitHub or GitLab sign-in, a terminal or a cloud CLI's profiles are removed from there"})
 		return
 	}
 	id := r.PathValue("id")
@@ -267,10 +314,15 @@ func (s *Server) handleSetupCarry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p carry.Payload
-	if !decodeLimited(w, r, 16<<10, &p, `{"what": "git|github|gitlab|ssh_key", ...}`) {
+	if !decodeLimited(w, r, carrySetupBody, &p, `{"what": "git|github|gitlab|ssh_key|terminal|aws|hcloud|wrangler", ...}`) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), carryWait)
+	// A token rides only with its sign-in; files only with what copies them.
+	if (p.Terminal != nil && p.What != carry.WhatTerminal) || (p.Cloud != nil && !carry.IsCloud(p.What)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "files arrived with an item that brings none"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), carryWaitFor(p.What))
 	defer cancel()
 	got, err := s.d.Carry.CarryApply(ctx, p)
 	what, host := p.What, p.Host

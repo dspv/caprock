@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { ConnectComputer, ROLE_KEY, codeLine, readRole } from './ConnectComputer'
+import { ConnectComputer, RENAME_HINT_KEY, ROLE_KEY, STILL_WAITING_MS, codeLine, readRole } from './ConnectComputer'
 import { JOIN_POLL_MS } from './JoinKey'
 import { ApiError } from '@/lib/api'
-import { codeApi, codeError, codeGroups, joinApi, tidyCode, type Machine } from '@/lib/machines'
+import { codeApi, codeError, codeGroups, joinApi, machinesApi, tidyCode, type Machine } from '@/lib/machines'
 
 const pc: Machine = { id: 'f7kc4QaG4HRPYEjg19Pr-au-FeTljmKHkikFrAmRTzM', name: 'Home PC', relay: 'wss://relay.caprock.dev', added_at: 1, status: 'online', kind: 'machine', role: 'controller', streams: 0 }
 const waiting = { state: 'waiting' as const, code: 'K7Q-4MZ-81X', expires_at: Date.now() + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online' }
-const field = () => screen.getByLabelText('Enter the other computer\'s code') as HTMLInputElement
+/** The other computer's code field, unfolded from its quiet link first. */
+const field = () => {
+  const open = screen.queryByRole('button', { name: 'The other computer is showing a code?' })
+  if (open) fireEvent.click(open)
+  return screen.getByLabelText('Type the other computer\'s code') as HTMLInputElement
+}
 
 describe('Connect a computer (ADR-108, amended 2026-12-16)', () => {
   beforeEach(() => { localStorage.removeItem(ROLE_KEY) })
@@ -37,10 +42,8 @@ describe('Connect a computer (ADR-108, amended 2026-12-16)', () => {
     expect(big.getAttribute('data-join-code')).toBe('K7Q-4MZ-81X')
     expect(big.textContent).toContain('K7Q·4MZ·81X')
     expect(document.querySelector('[data-connect-mine]')!.textContent).toContain('This computer\'s code')
-    expect(document.querySelector('[data-code-line]')!.textContent).toBe('Waiting for the other computer…')
+    expect(document.querySelector('[data-code-line]')!.textContent).toBe('Waiting for the code to be typed on the other computer…')
     expect(document.querySelector('[data-code-left]')!.textContent).toContain('15 min')
-    expect(field()).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy()
     // Everything technical is folded.
     const adv = document.querySelector('[data-connect-advanced]') as HTMLDetailsElement
     expect(adv.open).toBe(false)
@@ -48,6 +51,100 @@ describe('Connect a computer (ADR-108, amended 2026-12-16)', () => {
     expect(within(adv).getByRole('button', { name: 'Add with a key' })).toBeTruthy()
     expect(within(adv).getByLabelText(/Join with a key/)).toBeTruthy()
     expect(within(adv).getByRole('checkbox', { name: 'Python' })).toBeTruthy()
+  })
+
+  it('one code, typed once: says where to type this one, and folds the field for the other\'s until asked', async () => {
+    vi.spyOn(codeApi, 'state').mockResolvedValue(waiting)
+    render(<ConnectComputer />)
+    await vi.waitFor(() => expect(document.querySelector('[data-join-code]')).toBeTruthy())
+    const how = document.querySelector('[data-code-how]')!
+    expect(how.textContent).toBe('Type this code on your other computerThere: Caprock → + beside Computers (or + Connect a computer) in the sidebar.')
+    // Never a second code to type: the field is not on the screen until the link is pressed.
+    expect(screen.queryByLabelText('Type the other computer\'s code')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
+    expect(document.querySelector('[data-connect-theirs]')!.getAttribute('data-connect-theirs')).toBe('folded')
+    const text = document.querySelector('[data-connect-computer]')!.textContent!
+    expect(text).not.toMatch(/both codes|each other's code|then type/i)
+    const link = screen.getByRole('button', { name: 'The other computer is showing a code?' })
+    expect(link.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(link)
+    const input = screen.getByLabelText('Type the other computer\'s code')
+    expect(document.activeElement).toBe(input)
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy()
+    expect(document.querySelector('[data-connect-once]')!.textContent).toBe('Either way, one code typed once is enough.')
+    expect(screen.queryByRole('button', { name: 'The other computer is showing a code?' })).toBeNull()
+  })
+
+  it('after a minute with nobody typing the code, one faint hint says what to check there', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(codeApi, 'state').mockResolvedValue(waiting)
+    render(<ConnectComputer />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(document.querySelector('[data-join-code]')).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(STILL_WAITING_MS - 1_000) })
+    expect(document.querySelector('[data-code-still-waiting]')).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(document.querySelector('[data-code-still-waiting]')!.textContent).toContain('Check that Caprock is open on the other computer')
+  })
+
+  describe('connected, the new computer\'s name is quietly editable', () => {
+    beforeEach(() => { localStorage.removeItem(RENAME_HINT_KEY) })
+    afterEach(() => { localStorage.removeItem(RENAME_HINT_KEY) })
+    const connected = async () => {
+      vi.spyOn(codeApi, 'state').mockResolvedValue(waiting)
+      vi.spyOn(codeApi, 'add').mockResolvedValue({ state: 'joined', name: 'Home PC', direction: 'host', machine: pc })
+      vi.spyOn(joinApi, 'state').mockResolvedValue({ state: 'joined', machine: pc })
+      render(<ConnectComputer />)
+      await vi.waitFor(() => expect(document.querySelector('[data-join-code]')).toBeTruthy())
+      fireEvent.change(field(), { target: { value: 'A1B2C3D4E' } })
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      await vi.waitFor(() => expect(document.querySelector('[data-connect-result]')!.textContent).toBe('✓ Connected to Home PC'))
+    }
+    const nameButton = () => screen.getByRole('button', { name: 'Home PC' })
+    const input = () => screen.getByLabelText('Computer name') as HTMLInputElement
+
+    it('Enter saves through the rename the Computers rows use, and the screen says the new name; the hint shows the first time only', async () => {
+      const rename = vi.spyOn(machinesApi, 'rename').mockResolvedValue({ ...pc, name: 'Studio PC' })
+      await connected()
+      expect(document.querySelector('[data-connect-rename-hint]')!.textContent).toBe('Click the name to rename it.')
+      expect(localStorage.getItem(RENAME_HINT_KEY)).toBe('1')
+      fireEvent.click(nameButton())
+      expect(document.activeElement).toBe(input())
+      expect(input().value).toBe('Home PC')
+      fireEvent.change(input(), { target: { value: '  Studio PC ' } })
+      fireEvent.keyDown(input(), { key: 'Enter' })
+      await vi.waitFor(() => expect(rename).toHaveBeenCalledWith(pc.id, 'Studio PC'))
+      expect(rename).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(document.querySelector('[data-connect-result]')!.textContent).toBe('✓ Connected to Studio PC'))
+      expect(document.querySelector('[data-add-open]')!.textContent).toBe('Open Studio PC')
+      cleanup()
+      await connected()
+      expect(document.querySelector('[data-connect-rename-hint]')).toBeNull()
+    })
+
+    it('leaving the field saves too', async () => {
+      const rename = vi.spyOn(machinesApi, 'rename').mockResolvedValue({ ...pc, name: 'Den' })
+      await connected()
+      fireEvent.click(nameButton())
+      fireEvent.change(input(), { target: { value: 'Den' } })
+      fireEvent.blur(input())
+      await vi.waitFor(() => expect(rename).toHaveBeenCalledWith(pc.id, 'Den'))
+    })
+
+    it('Esc cancels, and an empty name keeps the old one', async () => {
+      const rename = vi.spyOn(machinesApi, 'rename').mockResolvedValue(pc)
+      await connected()
+      fireEvent.click(nameButton())
+      fireEvent.change(input(), { target: { value: 'Nope' } })
+      fireEvent.keyDown(input(), { key: 'Escape' })
+      expect(screen.queryByLabelText('Computer name')).toBeNull()
+      expect(document.querySelector('[data-connect-result]')!.textContent).toBe('✓ Connected to Home PC')
+      fireEvent.click(nameButton())
+      fireEvent.change(input(), { target: { value: '   ' } })
+      fireEvent.keyDown(input(), { key: 'Enter' })
+      expect(document.querySelector('[data-connect-result]')!.textContent).toBe('✓ Connected to Home PC')
+      expect(rename).not.toHaveBeenCalled()
+    })
   })
 
   it('the welcome\'s answer shows a code that joins; a code shown for the other purpose is replaced', async () => {
@@ -102,8 +199,8 @@ describe('Connect a computer (ADR-108, amended 2026-12-16)', () => {
     const state = vi.spyOn(joinApi, 'state').mockResolvedValue({ state: 'joined', machine: pc })
     render(<ConnectComputer />)
     await vi.waitFor(() => expect(document.querySelector('[data-join-code]')).toBeTruthy())
-    const go = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement
     fireEvent.change(field(), { target: { value: 'k7q4mz' } })
+    const go = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement
     expect(field().value).toBe('K7Q-4MZ')
     expect(go.disabled).toBe(true)
     fireEvent.change(field(), { target: { value: 'a1b 2c3 d4e' } })

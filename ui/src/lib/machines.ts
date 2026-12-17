@@ -192,15 +192,24 @@ export interface JoinPlan {
   /** The user's own "I accept" of Claude Code's bypass warning there. Never a default. */
   accept_bypass?: boolean
   repos?: string[]
+  /** Bring this terminal there (ADR-129): zsh, Oh My Zsh and its plugins, Nerd Fonts, iTerm2 and its settings. */
+  terminal?: boolean
+  /** Dotfile lines that look like secrets, brought anyway by their IDs; every other stays here. */
+  include_lines?: string[]
+  /** The cloud CLIs whose profile files go there: aws, hcloud, wrangler. */
+  cloud?: string[]
 }
 
 /** One step of a key's plan, as it stands. */
 export interface JoinStep {
   id: string
-  kind: 'tool' | 'sign_in' | 'bypass' | 'repo'
+  /** `copy` (ADR-129): `copy:terminal`, or one cloud CLI's profiles (`copy:aws`, `copy:hcloud`, `copy:wrangler`). */
+  kind: 'tool' | 'sign_in' | 'bypass' | 'repo' | 'copy'
   label: string
   state: 'pending' | 'running' | 'ok' | 'failed' | 'skipped'
   detail?: string
+  /** A pending step's wait: `git`, `gh`, `glab`, `homebrew`, `command_line_tools`. Runs by itself once it is there. */
+  waits?: string
 }
 
 /** `GET /v1/machines/<id>/join-setup`: the setup this computer drives there. */
@@ -208,6 +217,10 @@ export interface JoinProgress {
   steps: JoinStep[]
   done: boolean
   failed?: number
+  /** Every step left waits for the person's own steps there (`needs`); it goes on by itself. */
+  waiting?: boolean
+  /** The person's own steps there, in order: `command_line_tools`, `homebrew`. */
+  needs?: string[]
   started_at?: number
   updated_at?: number
 }

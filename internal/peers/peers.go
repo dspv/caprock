@@ -71,6 +71,11 @@ type Machine struct {
 	// when it joined with a server's key (New server, a ready server), or
 	// by the user's *Move to Servers* (ADR-108 amended 2026-12-16).
 	Server bool `json:"server,omitempty"`
+	// FarName is what the computer called itself at the last check (GET
+	// /v1/pair/me's `computer`, 2026-12-17). When that changes — it was
+	// renamed there, or from another computer linked with it — Name follows,
+	// so every computer and phone says the one name the computer keeps.
+	FarName string `json:"far_name,omitempty"`
 }
 
 // The setup steps only the computer's own screen can do, which the laptop

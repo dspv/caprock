@@ -19,12 +19,20 @@
 // end-to-end encrypted channel to the user's own computer (ADR-058, ADR-067).
 // It is in no answer, log line, event, file or terminal on either side:
 // errors are redacted before they leave this package.
+//
+// ADR-129 adds items that copy files the same way, each on the user's tick:
+// the terminal (terminal.go: Oh My Zsh and its plugins and themes, the shell
+// dotfiles without the lines that look like secrets, Nerd Fonts, iTerm2 and
+// its settings) and each cloud CLI's profiles (cloud.go: AWS, Hetzner
+// Cloud, Cloudflare Wrangler). What they write there is listed, paths only,
+// in carried-here.json, so Remove puts each file back as it was.
 package carry
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,6 +70,16 @@ type Env struct {
 	Run    Runner
 	// Hostname names this computer in an SSH key's comment and title.
 	Hostname string
+	// Manifest is carried-here.json: the files a copy wrote here (ADR-129).
+	Manifest string
+	// HTTP downloads iTerm2 and fonts; nil is a client with a 15-minute
+	// bound. Sources are the makers' addresses; empty fields are
+	// DefaultSources'.
+	HTTP    *http.Client
+	Sources Sources
+	// AppsDirs are where iTerm2 is looked for and installed; nil is
+	// /Applications, then ~/Applications.
+	AppsDirs []string
 }
 
 func (e Env) getenv(k string) string {
@@ -83,11 +101,16 @@ type Offer struct {
 	Git    *Identity             `json:"git,omitempty"`
 	GitHub *readiness.ForgeHost  `json:"github,omitempty"`
 	GitLab []readiness.ForgeHost `json:"gitlab"`
+	// Terminal, Cloud and SignInThere are ADR-129's: names and masked
+	// lines, never a file's contents.
+	Terminal    *TerminalOffer `json:"terminal,omitempty"`
+	Cloud       []CloudOffer   `json:"cloud"`
+	SignInThere []SignInThere  `json:"sign_in_there"`
 }
 
 // Offer reads what there is to bring, from files only.
 func (e Env) Offer() Offer {
-	o := Offer{GitLab: []readiness.ForgeHost{}}
+	o := Offer{GitLab: []readiness.ForgeHost{}, Terminal: e.terminalOffer(), Cloud: e.cloudOffers(), SignInThere: e.signInThere()}
 	if n, m := readiness.GitIdentity(e.Home, e.getenv); n != "" && m != "" {
 		o.Git = &Identity{Name: n, Email: m}
 	}
@@ -110,7 +133,14 @@ type Payload struct {
 	Host  string `json:"host,omitempty"`
 	User  string `json:"user,omitempty"`
 	Token string `json:"token,omitempty"`
+	// Terminal and Cloud are ADR-129's files.
+	Terminal *Terminal `json:"terminal,omitempty"`
+	Cloud    *Cloud    `json:"cloud,omitempty"`
 }
+
+// Copies reports an item that copies files there (ADR-129), as opposed to
+// a sign-in handed to a CLI.
+func Copies(what string) bool { return what == WhatTerminal || IsCloud(what) }
 
 // ErrNothing is an item this computer does not have to bring.
 var ErrNothing = errors.New("this computer has nothing to bring for that")
@@ -119,8 +149,13 @@ var hostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(
 
 // Read reads one item's values on this computer, for one send: the Git
 // identity from its files, a GitHub or GitLab token from that CLI. host
-// picks a GitLab host, and must be one Offer lists.
-func (e Env) Read(ctx context.Context, what, host string) (Payload, error) {
+// picks a GitLab host, and must be one Offer lists. include names the
+// dotfile lines that look like secrets the user chose to bring anyway (the
+// terminal only); every other one is left out.
+func (e Env) Read(ctx context.Context, what, host string, include ...string) (Payload, error) {
+	if Copies(what) {
+		return e.readBundle(ctx, what, include)
+	}
 	o := e.Offer()
 	switch what {
 	case WhatGit:
@@ -248,6 +283,10 @@ func (e Env) Apply(ctx context.Context, p Payload) (Result, error) {
 		return Result{What: WhatGitLab, Detail: signedAs(p.Host, p.User)}, nil
 	case WhatSSHKey:
 		return e.sshKey(ctx)
+	case WhatTerminal:
+		return e.applyTerminal(ctx, p.Terminal)
+	case WhatAWS, WhatHcloud, WhatWrangler:
+		return e.applyCloud(p.What, p.Cloud)
 	}
 	return Result{}, fmt.Errorf("nothing called %q is set here", p.What)
 }
@@ -280,6 +319,9 @@ func (e Env) Remove(ctx context.Context, what, host string) error {
 			return clean("glab auth logout", err)
 		}
 		return nil
+	case WhatTerminal, WhatAWS, WhatHcloud, WhatWrangler:
+		// The files a copy wrote, put back as they were before it.
+		return e.removeCopied(what)
 	}
 	return fmt.Errorf("%q is not signed out from here", what)
 }

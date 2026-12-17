@@ -93,3 +93,31 @@ func TestCheckProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// ADR-129: the terminal and the cloud CLIs are copy steps after the
+// sign-ins, the terminal waits for Git there, and lines to include travel
+// only with the terminal.
+func TestPlanCopiesTerminalAndCloud(t *testing.T) {
+	p := Plan{Cloud: []string{"wrangler", " aws ", "aws"}, IncludeLines: []string{".zshrc:abc"}}.Clean()
+	if strings.Join(p.Cloud, ",") != "aws,wrangler" || p.IncludeLines != nil || p.Empty() {
+		t.Fatalf("%+v", p)
+	}
+	p = Plan{Terminal: true, IncludeLines: []string{".zshrc:abc", ".zshrc:abc", " "}, SignIns: true}.Clean()
+	if strings.Join(p.IncludeLines, ",") != ".zshrc:abc" {
+		t.Fatalf("include %v", p.IncludeLines)
+	}
+	if err := (Plan{Cloud: []string{"gcloud"}}).Check(nil); err == nil || !strings.Contains(err.Error(), "gcloud") {
+		t.Fatalf("gcloud: %v", err)
+	}
+	steps := Steps(Plan{Terminal: true, Cloud: []string{"aws"}, SignIns: true, Repos: []string{"https://github.com/a/b"}}, Offer{})
+	var ids []string
+	for _, s := range steps {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, ",") != "sign_in:git,sign_in:github,sign_in:ssh_key,copy:terminal,copy:aws,repo:1" {
+		t.Fatalf("steps %v", ids)
+	}
+	if Needs(steps[3]) != WaitsGit || Needs(steps[4]) != "" {
+		t.Fatalf("needs %q %q", Needs(steps[3]), Needs(steps[4]))
+	}
+}

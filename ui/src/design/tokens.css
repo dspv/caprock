@@ -505,6 +505,19 @@ body {
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
+/* The top inset is paid once, by the topmost bar (lib/topbar.ts).
+ * --inset-top is the raw inset (a test sets it on <html> to stand in for a
+ * notch); --safe-top is what an in-flow header pads by, 0 while a bar above it
+ * already pays; --top-chrome is that bar's height, where sticky headers stick. */
+:root {
+  --inset-top: env(safe-area-inset-top, 0px);
+  --safe-top: var(--inset-top);
+  --top-chrome: 0px;
+}
+:root[data-top-bar] {
+  --safe-top: 0px;
+}
+
 /* Paper: caprock.dev's light palette, all of it (owner, 2026-10-10: the
  * product and its screenshots on the site must read as one thing). Surfaces,
  * ink and accent are the site's `:root[data-theme="light"]` values: a cream

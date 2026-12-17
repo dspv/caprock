@@ -2,8 +2,8 @@
  * Set up a linked computer from this one (issue #1088, variant A of the
  * mockup the owner picked on 2026-11-26; by itself since 2026-11-29,
  * ADR-113): the Windows PC's page lists what it still needs and runs what it
- * can there by itself, one step at a time — Node.js installs with the last
- * line it printed, this computer's GitHub sign-in and Git name and email are
+ * can there by itself, one step at a time — Node.js installs (its output
+ * behind Show output), this computer's GitHub sign-in and Git name and email are
  * brought there and said in one line each, with Remove, and Claude in
  * Chrome's setting is turned on. What is left is the person's: Claude Code's
  * bypass warning, read and accepted here (Needs you), and the steps of its
@@ -132,16 +132,17 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.open()
 
-  // The sidebar says how many are left: Node, the sign-in, the warning, Chrome, the extension.
+  // The sidebar says who is waited on, in the card's own words (the sign-in and the warning are the person's).
   const row = page.locator(`[data-machine-rows] [data-machine-row="${WIN}"]`)
-  await expect(row.locator('[data-machine-row-setup]')).toHaveText('5 to set up')
+  await expect(row.locator('[data-machine-row-setup]')).toHaveText(/^\d+ needs? you$/)
   await row.locator('[data-machine-row-open]').click()
 
   // Node.js: run there by itself as the page opens, the row says the last line.
   const section = page.getByRole('region', { name: 'Set up this computer' })
   const node = section.locator('[data-remote-step="node"]')
   await expect(node).toHaveAttribute('data-mark', 'running')
-  await expect(node.locator('[data-remote-step-detail]')).toContainText('42%')
+  // Its live output stays behind Show output; the row says what it does.
+  await expect(node.locator('[data-remote-step-detail]')).toHaveText('Installing on Win PC1…')
   expect(asked).toEqual(['run node'])
   await shoot(page, 'running')
 
@@ -194,4 +195,155 @@ test('A linked Windows PC sets itself up from its page; only the bypass warning 
   await expect(page.locator('[data-remote-setup="done"]')).toContainText('Set up · all done')
 
 
+})
+
+// The owner's brand-new MacBook (M5, 2026-12-17), set up through Caprock from
+// nothing: no Command Line Tools, no Homebrew. One ordered path — the
+// person's two steps numbered at the top, everything else grey and waiting,
+// running by itself as each need appears — and never a raw prompt, an emoji
+// or "is set up" while steps are open.
+test('A brand-new Mac: the person’s two steps first, the rest waits and goes on by itself', async ({ app, page }) => {
+  // Each stage is seen on the checklist's own idle read (15 s), not a click.
+  test.setTimeout(120_000)
+  const MAC = 'mbpM5000000000000000000000000000000000000AB'
+  const now = Date.now()
+  let stage: 'clt' | 'brew' | 'mid' | 'done' = 'clt'
+  const machines = () => [{ id: MAC, name: 'MBP-M5', relay: 'wss://relay.invalid', added_at: now, status: 'online', kind: 'machine', role: 'controller', version: '0.238.0', last_seen: now, streams: 0, setup_done: ['chrome_extension', 'site_sign_ins'] }]
+  const after = (s: typeof stage, ...from: (typeof stage)[]) => from.includes(s)
+  const setup = () => {
+    const git = after(stage, 'clt')
+      ? { key: 'git', state: 'missing', label: 'Git', detail: 'Install opens Apple’s installer.', command: 'xcode-select --install', needs: 'command_line_tools' }
+      : { key: 'git', state: 'ok', label: 'Git', detail: 'Installed.' }
+    const brew = after(stage, 'mid', 'done')
+    const installed = (id: string) => stage === 'done' || (stage === 'mid' && id === 'node')
+    const t = (id: string, label: string) => installed(id) ? { id, label, state: 'ok', detail: 'Installed.' }
+      : brew ? { id, label, state: 'missing', detail: 'Install runs Homebrew there.', command: `brew install ${id}` }
+        : { id, label, state: 'missing', detail: 'Waits for Homebrew, then installs by itself.', needs: 'homebrew' }
+    const done = stage === 'done'
+    return {
+      os: 'darwin',
+      items: [git, { key: 'agent', state: 'ok', label: 'Agents', detail: 'Claude Code ready.' }, { key: 'link', state: 'ok', label: 'Link to your laptop', detail: 'MacBook can start agents here.' }],
+      agents: [{ id: 'claude', label: 'Claude Code', on: true, state: 'ok', detail: 'Signed in. Ready.' }],
+      tools: [
+        t('node', 'Node.js'),
+        t('gh', 'GitHub CLI'),
+        done ? { id: 'gh_auth', label: 'Sign in to GitHub', state: 'ok', detail: 'Signed in.' } : { id: 'gh_auth', label: 'Sign in to GitHub', state: 'missing', detail: 'Waits for the GitHub CLI.', needs: 'gh' },
+        done || stage !== 'clt' ? { id: 'git_identity', label: 'Git name and email', state: 'ok', detail: 'Ada Lovelace <ada@example.com>' } : { id: 'git_identity', label: 'Git name and email', state: 'missing', detail: 'Commits there need a name and an email.', needs: 'git' },
+        { id: 'bypass', label: 'Bypass warning', state: 'ok', detail: 'Accepted.' },
+        { id: 'chrome_default', label: 'Claude in Chrome on by default', state: 'ok', detail: 'On.' },
+      ],
+    }
+  }
+  const step = (id: string, kind: string, label: string, state: string, waits?: string) => ({ id, kind, label, state, ...(waits ? { waits } : {}) })
+  const join = () => {
+    switch (stage) {
+      case 'clt': return { steps: [step('tool:git', 'tool', 'Git', 'pending', 'command_line_tools'), step('tool:node', 'tool', 'Node.js', 'pending', 'homebrew'), step('tool:gh', 'tool', 'GitHub CLI', 'pending', 'homebrew'),
+        step('sign_in:git', 'sign_in', 'Git name and email', 'pending', 'git'), step('sign_in:github', 'sign_in', 'GitHub sign-in', 'pending', 'gh'), step('sign_in:ssh_key', 'sign_in', 'SSH key for git', 'pending', 'sign_ins')],
+      done: false, waiting: true, needs: ['command_line_tools', 'homebrew'] }
+      case 'brew': return { steps: [step('tool:git', 'tool', 'Git', 'ok'), step('tool:node', 'tool', 'Node.js', 'pending', 'homebrew'), step('tool:gh', 'tool', 'GitHub CLI', 'pending', 'homebrew'),
+        step('sign_in:git', 'sign_in', 'Git name and email', 'ok'), step('sign_in:github', 'sign_in', 'GitHub sign-in', 'pending', 'gh'), step('sign_in:ssh_key', 'sign_in', 'SSH key for git', 'pending', 'sign_ins')],
+      done: false, waiting: true, needs: ['homebrew'] }
+      case 'mid': return { steps: [step('tool:git', 'tool', 'Git', 'ok'), step('tool:node', 'tool', 'Node.js', 'ok'), step('tool:gh', 'tool', 'GitHub CLI', 'running'),
+        step('sign_in:git', 'sign_in', 'Git name and email', 'ok'), step('sign_in:github', 'sign_in', 'GitHub sign-in', 'pending', 'gh'), step('sign_in:ssh_key', 'sign_in', 'SSH key for git', 'pending', 'sign_ins')], done: false }
+      default: return { steps: ['tool:git', 'tool:node', 'tool:gh', 'sign_in:git', 'sign_in:github', 'sign_in:ssh_key'].map((id) => step(id, id.split(':')[0]!, id, 'ok')), done: true }
+    }
+  }
+  const asked: string[] = []
+  await page.route(/\/v1\/machines(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill(json({ machines: machines() })) : r.fallback())
+  await page.route(/\/v1\/machines\/[^/]+\/join-setup$/, (r) => r.fulfill(json(join())))
+  await page.route(/\/v1\/machines\/[^/]+\/carry$/, (r) => r.request().method() === 'GET'
+    ? r.fulfill(json({ auto: true, offer: { git: { name: 'Ada Lovelace', email: 'ada@example.com' }, github: { host: 'github.com', user: 'octo' }, gitlab: [] }, sent: [] }))
+    : (asked.push('carry'), r.fulfill(json({ error: 'not in this test' }, 409))))
+  await page.route(/\/v1\/machines\/sessions$/, (r) => r.fulfill(json({ machines: [{ id: MAC, name: 'MBP-M5', status: 'online', at: now, sessions: [] }] })))
+  await page.route(/\/v1\/m\/[^/]+\//, (r) => {
+    const u = new URL(r.request().url())
+    const p = u.pathname.replace(/^\/v1\/m\/[^/]+/, '')
+    const method = r.request().method()
+    if (p === '/v1/setup') return r.fulfill(json(setup()))
+    if (p === '/v1/setup/runs') return r.fulfill(json({ runs: [] }))
+    // Once the plan is over the checklist may run what it still reads as
+    // left (its next read sees it done); while the plan lives, nothing.
+    if (method === 'POST' && p === '/v1/setup/run') {
+      if (stage !== 'done') asked.push(`${method} ${p} ${JSON.stringify(r.request().postDataJSON())} at ${stage}`)
+      return r.fulfill(json({ key: 'gh', step: 'gh', shell: 'sh-gh', state: 'finished', started_at: now }))
+    }
+    if (method === 'POST') { asked.push(`${method} ${p}`); return r.fulfill(json({ error: 'not in this test' }, 409)) }
+    if (p === '/v1/status') return r.fulfill(json({ version: '0.238.0', claude_bypass_accepted: true }))
+    if (p === '/v1/resources') return r.fulfill(json({ at: now, sessions: [], machine: { cpus: 10, mem_total: 32 * 2 ** 30, mem_available: 24 * 2 ** 30 } }))
+    if (p === '/v1/sessions') return r.fulfill(json([]))
+    if (method !== 'GET') return r.fulfill(json({ error: 'not in this test' }, 404))
+    u.pathname = p
+    return r.continue({ url: u.toString() })
+  })
+  await noPhonesThere(page)
+  await page.routeWebSocket(/\/v1\/m\//, () => {})
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await app.open()
+  await page.locator(`[data-machine-rows] [data-machine-row="${MAC}"] [data-machine-row-open]`).click()
+
+  // ONE card (owner, 2026-12-17): the key's setup and the live checklist feed
+  // the same rows, so they never differ.
+  const section = page.getByRole('region', { name: 'Setting up MBP-M5' })
+  const needs = section.locator('[data-remote-setup-needs]')
+  const noRaw = async () => {
+    const text = (await page.locator(`[data-machine="${MAC}"]`).textContent()) ?? ''
+    expect(text).not.toMatch(/@[\w-]+ ~ %|xcode-select: note|is not installed here|Install Homebrew there first|Finished, but not done yet/)
+    expect(/\p{Extended_Pictographic}/u.test(text)).toBe(false)
+  }
+  // The sidebar says the card's own word, from the same rows.
+  const sidebar = page.locator(`[data-machine-rows] [data-machine-row="${MAC}"] [data-machine-row-setup]`)
+  const oneCard = async () => {
+    await expect(page.getByRole('region', { name: 'Set up this computer' })).toHaveCount(0)
+    await expect(page.locator('[data-join-setup]')).toHaveCount(0)
+    await expect(section.locator('[role="progressbar"]')).toHaveCount(1)
+  }
+
+  // 1. Command Line Tools: Apple's window waits for a click there; Homebrew next.
+  await expect(needs.locator('[data-need-there]')).toHaveCount(2)
+  await expect(needs.locator('[data-need-there="command_line_tools"]')).toContainText('1.On MBP-M5: click Install in the Command Line Tools window')
+  await expect(needs.locator('[data-need-there="homebrew"]')).toContainText('2.On MBP-M5: install Homebrew')
+  await expect(section.locator('[data-remote-step="node"]')).toHaveAttribute('data-waits', 'homebrew')
+  await expect(section.locator('[data-remote-step="git_identity"]')).toContainText('Waits for Git')
+  await expect(section.locator('[data-remote-step="gh_auth"]')).toContainText('Waits for the GitHub CLI')
+  await expect(section.locator('[data-remote-step="gh_auth"]')).toHaveCount(1)
+  await expect(section.getByRole('button', { name: 'Run again' })).toHaveCount(0)
+  await expect(section).toContainText('It runs on MBP-M5 by itself — you can switch tabs or close this.')
+  await oneCard()
+  await noRaw()
+  await shoot(page, 'mac-clt-needed')
+
+  // 2. The Command Line Tools are in: Homebrew is the one thing left.
+  stage = 'brew'
+  await expect(needs.locator('[data-need-there]')).toHaveCount(1, { timeout: 25_000 })
+  await expect(needs.locator('[data-need-there="homebrew"]')).toContainText('1.On MBP-M5: install Homebrew, paste this in Terminal there')
+  await expect(needs.locator('[data-need-command]')).toHaveText('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
+  await expect(section.locator('[data-remote-step="gh_auth"]')).toContainText('Waits for the GitHub CLI')
+  await oneCard()
+  await noRaw()
+  await expect(sidebar).toHaveText('1 needs you')
+  await expect(section.locator('[data-remote-setup-count]')).toContainText('· 1 needs you')
+  await shoot(page, 'mac-brew-missing')
+
+  // 3. Homebrew is there: the plan installs, one at a time, in the same rows.
+  stage = 'mid'
+  await expect(section.locator('[data-remote-step="gh"]')).toHaveAttribute('data-mark', 'running', { timeout: 25_000 })
+  // Nothing left for the person: the checklist's next read drops Homebrew.
+  await expect(needs).toHaveCount(0, { timeout: 25_000 })
+  await expect(section.locator('[data-remote-step="node"]')).toHaveCount(0)
+  await oneCard()
+  await noRaw()
+  await expect(sidebar).toHaveText('setting up')
+  await shoot(page, 'mac-mid-progress')
+
+  // 4. Done: only now "is set up".
+  stage = 'done'
+  await expect(page.locator('[data-remote-setup="done"]')).toContainText('MBP-M5 is set up', { timeout: 25_000 })
+  await expect(page.locator('[data-join-setup]')).toHaveCount(0)
+  await expect(sidebar).toHaveCount(0)
+  await noRaw()
+  await page.locator('button[data-remote-setup="done"]').click()
+  await expect(page.getByRole('region', { name: 'MBP-M5 is set up' })).toBeVisible()
+  await shoot(page, 'mac-done')
+  // The page ran nothing beside the plan: its steps were left to it.
+  expect(asked).toEqual([])
 })

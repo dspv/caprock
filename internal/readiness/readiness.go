@@ -65,7 +65,26 @@ type Item struct {
 	// project. Its state is ok or not_needed, so a reader from before the
 	// field treats it as done too.
 	Optional bool `json:"optional,omitempty"`
+	// Needs names what the item waits for that only the person at this
+	// computer can do: NeedsCLT on Git once `xcode-select --install` was run
+	// here and macOS said it opened its installer window (api, setup runs).
+	Needs string `json:"needs,omitempty"`
 }
+
+// What a row waits for (Item.Needs, Tool.Needs): NeedsCLT and NeedsHomebrew
+// are the person's own steps at that computer, the rest another row there
+// (the tool's id), which runs by itself once its own wait is over.
+const (
+	// NeedsCLT: Apple's Command Line Tools window, opened by `xcode-select
+	// --install`, waits for a click on Install there.
+	NeedsCLT = "command_line_tools"
+	// NeedsHomebrew: Homebrew is not installed on this Mac, and the tools
+	// install with it. Caprock never installs Homebrew (ADR-108 names what
+	// it may fetch); the person pastes brew.sh's command there.
+	NeedsHomebrew = "homebrew"
+	// NeedsGit: Git itself.
+	NeedsGit = "git"
+)
 
 // ActionPath: the agent item's command adds ~/.local/bin to the user's PATH.
 const ActionPath = "path"
@@ -188,7 +207,9 @@ func Build(in Inputs) Report {
 	// New agent, so a computer is ready without one (owner, 2026-11-20).
 	r.Items = append(r.Items, gitItem(in.GOOS, in.Git), agentItem(in.Agents, r.Agents), linkItem(in.Link), projectItem(in.Projects, in.CloneDir))
 	if in.Tools != nil {
-		r.Tools = BuildTools(in.GOOS, *in.Tools)
+		f := *in.Tools
+		f.Git = in.Git.Found
+		r.Tools = BuildTools(in.GOOS, f)
 	}
 	return r
 }

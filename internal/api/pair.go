@@ -478,6 +478,9 @@ type pairMe struct {
 	Installed bool `json:"installed,omitempty"`
 	// Kind is "machine" for a computer (ADR-067), absent for a phone.
 	Kind string `json:"kind,omitempty"`
+	// Computer is what this computer is called (its own name, else its host
+	// name; 2026-12-17), so a computer linked with it lists the same name.
+	Computer string `json:"computer,omitempty"`
 	// Pending says the owner has not allowed this computer yet: it reaches
 	// nothing but this answer until they do.
 	Pending bool `json:"pending,omitempty"`
@@ -503,9 +506,11 @@ func (s *Server) handlePairMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if s.d.Remote != nil {
-		if st := s.d.Remote.RemoteState(""); st.Enabled {
+		st := s.d.Remote.RemoteState("")
+		if st.Enabled {
 			me.Anywhere, me.App = true, st.App
 		}
+		me.Computer = st.Name
 	}
 	writeJSON(w, http.StatusOK, me)
 }

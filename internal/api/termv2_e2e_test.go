@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand"
 	"net/http"
 	"os"
@@ -45,6 +46,8 @@ func TestMain(m *testing.M) {
 	case os.Getenv(envTermChild) == "1":
 		os.Exit(lineREPL())
 	}
+	// A setup run's end reads the login shell again: never the real one here.
+	refreshLoginEnv = func(*slog.Logger) {}
 	os.Exit(m.Run())
 }
 

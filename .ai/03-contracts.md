@@ -221,7 +221,9 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   `anywhere` is true while access from anywhere is on, and `app` (sent with
   it) is the phone's page, so a Wi-Fi link's notice names where the app is.
   A computer (below) also gets `kind: "machine"`, and `pending: true` while
-  its owner has not allowed it. `DELETE /v1/pair/me` is open to every
+  its owner has not allowed it. Every caller with a Remote also gets
+  `computer` (2026-12-17): what this computer is called, its own name (below)
+  else its host name; a Caprock from before says none. `DELETE /v1/pair/me` is open to every
   paired device, waiting or not: it removes the asking device itself (its
   token stops, its sockets close) and answers `{revoked: 1}`; on loopback it
   is `400` — the machine is no device (ADR-067).
@@ -506,9 +508,13 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   machine, or a code the computer refused; `409` when the computer is not
   accepting pairings; `503` offline or relay unreachable; `502` refused
   (another key) or anything else; `504` out of time. The name it gives the
-  target is this machine's host name without `.local`. **`PATCH
+  target is what this machine is called (its own name, below, else its host
+  name without `.local`). **`PATCH
   /v1/machines/{id}`** `{name?, setup_done?, server?}` renames it here (`400` empty,
-  or a body with none, `404` unknown) and answers the entry; `server` moves
+  or a body with none, `404` unknown) and answers the entry; a `name` is also
+  written through the link to that computer itself (`PUT /v1/computer/name`
+  there, 10 s at most, best effort: a Caprock from before answers `404` and
+  keeps its own, and the rename here stands); `server` moves
   it between Settings → Computers (`false`) and Servers (`true`). `setup_done`
   is the setup steps that need that computer's own screen, marked done there
   by hand from its page (*Done there*, issue #1088): `chrome_extension` and
@@ -517,6 +523,35 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   computer to drop this machine (`DELETE /v1/pair/me`, 10 s at most, best
   effort), deletes it and its token here, and answers `{forgotten: true,
   released}`.
+- **One name for a computer** (2026-12-17; the owner renamed a new Mac from
+  his laptop, paired his phone with it, and the phone showed its host name:
+  the rename had been a label on the laptop only). The one source of truth
+  is the name a computer keeps for itself: the `computer-name` file in its
+  data directory (one line, control characters dropped, at most 40 runes),
+  else its host name without `.local`. Everything that says what this
+  computer is called reads it — the pairing link's `n=`, the relay Welcome's
+  `name`, `RemoteState.name`, `GET /v1/pair/me`'s `computer`, Talks,
+  Telegram, 2nd Brain's peer name; the name a pairing or join hello gives
+  another computer is read when the daemon starts (`peers.Options.Name`).
+  **`PUT /v1/computer/name`** `{name}` sets it (`""` goes back to the host
+  name) and answers `{name}`, the name it is called now; loopback, or a
+  computer allowed here through its link (on the computer allowlist), never
+  a phone (`403`). Set, the next relay Welcome says it (`remote.Host.SetName`;
+  a channel already open keeps the name it was welcomed with until it
+  reconnects).
+  - **A computer linked with it** keeps `far_name` beside each computer's
+    `name` in `machines.json`: what the computer called itself at the last
+    `GET /v1/pair/me`. A new name there (renamed there, or from another
+    computer) becomes the `name` here. A `name` here that differs while the
+    computer has not changed its own since (a rename here, before this
+    existed or while it was offline) is written to it (`PUT
+    /v1/computer/name`) at the check; one that cannot take it keeps its own
+    and the label here stands. *a computer*, a link's missing name, is never
+    written.
+  - **A phone** takes the machine's `name` from the Welcome each time its
+    channel opens (`ui/src/remote/boot.ts adoptName`), so one paired before
+    a rename says the new name too; an empty name or *Caprock* changes
+    nothing.
 - **The proxy `/v1/m/{id}/{path…}`**, any method: `path` is a path on that
   computer's API (`v1/…` or `healthz`, else `404`), carried with the query
   through its channel as this machine's device there. HTTP goes through
@@ -677,6 +712,23 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   - **`POST /v1/machines/{id}/carry/remove`** `{what: github|gitlab, host?}`
     signs that CLI out there (`POST /v1/setup/carry/remove`) and marks the
     entry `removed`; an item removed is never brought by itself again.
+  - **The terminal and cloud CLI profiles** (ADR-129,
+    `internal/carry/terminal.go`, `cloud.go`). `offer` also carries
+    `terminal?: {oh_my_zsh, plugins: [{kind: plugin|theme, name, source:
+    git|files, origin?, commit?}], dotfiles: ["~/.zshrc"…], secrets: [{id,
+    file, line, name, masked}], fonts: [{family, verified, note?}], iterm2,
+    iterm2_profiles?}` (never on Windows), `cloud: [{provider:
+    aws|hcloud|wrangler, label, profiles, sso?, files, note?}]` and
+    `sign_in_there: [{id: gcloud|az, label, command}]` — names and masked
+    lines, never a value. `POST /v1/machines/{id}/carry` takes `what:
+    terminal|aws|hcloud|wrangler` with `include?: [line id]` (the dotfile
+    lines that look like secrets brought anyway; every other is replaced by
+    a comment) and runs up to 15 minutes; `auto` is `409` for them (only on
+    a click or a plan's step). `/carry/remove` takes them too: there, the
+    files that copy wrote are put back (`carried-here.json`, below).
+    **`GET /v1/carry/offer`** (loopback only, `501` without the feature)
+    answers `{offer}`, this computer's own, for the plan's ticks before any
+    computer is linked.
 - **Join keys** (ADR-108, `internal/remote/join.go`, `internal/peers/join.go`,
   `internal/api/join.go`, `internal/daemon/join.go`). One paste links a new
   computer to the one the user works on; every route is loopback only (`403`
@@ -695,7 +747,10 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     no-store` — the only answer that ever holds the key; `409` when this
     machine has no relay key to pre-approve. **A plan** (ADR-108 amended
     2026-12-10, `internal/joinplan`) is `{tools?: ["git"|"node"|"gh"|
-    "python"], sign_ins?: bool, accept_bypass?: bool, repos?: [address]}`:
+    "python"], sign_ins?: bool, accept_bypass?: bool, repos?: [address],
+    terminal?: bool, include_lines?: [line id], cloud?: ["aws"|"hcloud"|
+    "wrangler"]}` (the last three ADR-129's; `include_lines` kept only with
+    `terminal`, `cloud` ordered and deduplicated, any other name `400`):
     tools are ordered git, node, gh, python and deduplicated; repositories
     are trimmed, deduplicated, at most 20, each passing
     `projects.CheckCloneURL` (`https://` or `git@host:path`); anything else
@@ -703,7 +758,9 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     this computer and nothing sets it. The plan is laid out as steps —
     `tool:<id>`, then with `sign_ins` `sign_in:git`, `sign_in:github`,
     `sign_in:gitlab:<host>` per GitLab host this computer is signed in to,
-    `sign_in:ssh_key`, then `bypass` when ticked, then `repo:<n>` — and kept
+    `sign_in:ssh_key`, then `copy:terminal` and `copy:<provider>` (kind
+    `copy`; the terminal waits for the `git` item there, as a clone does),
+    then `bypass` when ticked, then `repo:<n>` — and kept
     with the key, in memory, never in the key string; `setup: true` says a
     key carries one. A plan with nothing in it is a plain key. From then until it is spent, withdrawn, burned or
     `expires_at` (15 minutes, this machine's clock; 60 for a server key,
@@ -759,11 +816,27 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     /v1/projects/ops` (30 minutes at most), `skipped` when the folder
     exists. A step's `state` is `pending`, `running`, `ok`, `failed` or
     `skipped`, with a `detail`. After every change the whole progress is
-    posted there.
+    posted there. **A step runs only once what it needs is there**
+    (2026-12-17, the owner's new MacBook): Git's name and email and every
+    clone need the `git` item `ok`, the GitHub sign-in the `gh` tool, a
+    GitLab sign-in the `glab` tool, the SSH key the plan's GitHub and GitLab
+    sign-ins over; a tool whose row `needs` Homebrew waits for it; Git on a
+    Mac waits, after its run opened Apple's installer (or its item `needs`
+    `command_line_tools`), for the person's click there. Such a step stays
+    `pending` with `waits` (`git`, `gh`, `glab`, `sign_ins`, `homebrew`,
+    `command_line_tools`) and a detail *Waits for …, then runs by itself.* —
+    never `failed` — unless this computer has nothing to bring for it, which
+    is `skipped` at once. The driver passes over the steps again, reading
+    that computer's checklist every 10 s (`waiting: true` and `needs`, the
+    person's own steps in order, `command_line_tools` then `homebrew`, while
+    only waits are left), for 2 hours at most; then the plan is `done` with
+    those steps still `pending`. A failure's `detail` is plain
+    (`joinplan.Plain`: no escape sequences or emoji, a missing CLI or
+    Apple's stub said in a sentence), never a run's last line.
   - **`GET /v1/machines/{id}/join-setup`** (loopback only) answers that
     computer's `{machine, steps: [{id, kind, label, what?, host?, state,
-    detail?}], done, failed?, started_at, updated_at}`; `{steps: []}` when
-    none ran since this daemon started.
+    detail?, waits?}], done, failed?, waiting?, needs?, started_at,
+    updated_at}`; `{steps: []}` when none ran since this daemon started.
   - **`POST /v1/setup/progress`** (on `computerRoutes`; only a device of
     kind machine, allowed — `403` otherwise, this machine's own clients
     included) takes the same shape with `from`, the driving computer's
@@ -1520,16 +1593,16 @@ This computer's readiness for running agents for another computer
 
 ```
 GET /v1/setup → {"os": "windows"|"darwin"|"linux",
-                 "items": [{"key", "state", "label", "detail", "command"?, "action"?, "optional"?}],
+                 "items": [{"key", "state", "label", "detail", "command"?, "action"?, "optional"?, "needs"?}],
                  "agents": [{"id", "label", "on", "state", "detail", "step"?, "command"?, "action"?}],
-                 "tools": [{"id", "label", "state", "detail", "command"?}],
+                 "tools": [{"id", "label", "state", "detail", "command"?, "needs"?}],
                  "clone_dir"?}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
 POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
-GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at"}]}
-POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?} → {"what", "detail", "added"?, "refused"?}
+GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at", "stage"?, "finished_at"?}]}
+POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?, "terminal"?, "cloud"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
-POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?}], "done", "failed"?} → {"ok": true}
+POST /v1/setup/progress {"from", "steps": [{"id", "kind", "label", "state", "detail"?, "waits"?}], "done", "failed"?, "waiting"?, "needs"?} → {"ok": true}
 GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
 ```
 
@@ -1669,8 +1742,20 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
     --accept-source-agreements` (the winget-pkgs id; the two flags answer
     winget's first-run agreement prompt); on macOS `brew install node` /
     `brew install gh` / `brew install python` when Homebrew is installed,
-    else no command and *Install Homebrew there first*; on Linux no command,
-    the detail names apt, dnf and pacman. The answer also carries
+    else no command, `needs: "homebrew"` and *Waits for Homebrew, then
+    installs by itself.* (Caprock never installs Homebrew: the laptop's page
+    shows brew.sh's command for the person to paste there); on Linux no
+    command, the detail names apt, dnf and pacman. **`needs`** (since
+    2026-12-17, optional, on a missing tool or item) names what the row waits
+    for — `homebrew`; `gh` on `gh_auth` and `glab` on `glab_auth` while their
+    CLI is missing (*Waits for the GitHub CLI.*); `git` on `git_identity`
+    while Git is missing; and on the `git` **item**, `command_line_tools`
+    once this computer's own Git run (`xcode-select --install`) printed that
+    macOS opened its Command Line Tools installer (*install requested for
+    command line developer tools*, or a /usr/bin stub's *No developer tools
+    were found, requesting install*) and Git is still missing — the window
+    itself is never claimed without that. A reader from before the field
+    ignores it. The answer also carries
     `clone_dir`, where a clone goes here by default (the `project` item's
     folder);
   - **`caprock setup install node|gh`** (`internal/userinstall`, Windows
@@ -1746,7 +1831,15 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
   that shell's prompt, `finished` once it is idle again, the shell is gone,
   or nothing showed in front of it for 20 s; finished says nothing of
   success — the next `GET /v1/setup` does. `line` is the last line it
-  printed (once finished, the one above the prompt), at most 200 characters.
+  printed (once finished, the one above the prompt), at most 200 characters;
+  a client quotes it only stripped and never as a step's status (04-ui §
+  Set up this computer). Since 2026-12-17, optional: `stage`, an agent's
+  row step when its run started (`install`, `path`, `signin`), so a client
+  matches a run to the row only at the same stage; `finished_at`, unix ms,
+  once it is seen to end — at which point this daemon reads the login
+  shell's environment again (`userenv.Warm`), so an install's new PATH
+  entry (Claude Code's `~/.local/bin`) is seen by the next `GET /v1/setup`
+  rather than a minute later.
   For `gh_auth`, while it runs, `code` is the one-time code read off its
   screen (`one-time code: XXXX-XXXX`), gone once it prints *Logged in as*;
   the daemon answers the CLI's two questions, each once, with their
@@ -1806,12 +1899,37 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
     "Caprock <host>"` when the GitHub CLI is signed in there and `glab api
     --hostname <h> --method POST user/keys -f title=… -f key=<pub>` for each
     GitLab host; a forge that refuses is named in `refused`, not a failure.
+  - `terminal` `{terminal: {src_home?, oh_my_zsh?, plugins?: [{kind, name,
+    origin?, commit?, file?, files?: [{path, data, mode?}]}], dotfiles?:
+    [{path, data, mode?}], left_out?, fonts?: [family], iterm2?: {prefs?,
+    profiles?}}}` (ADR-129; `data` base64; macOS and Linux, `422` on
+    Windows): Oh My Zsh by `git clone --depth=1` of the official repository
+    when absent; each plugin or theme into `$ZSH_CUSTOM/{plugins,themes}/
+    <name>` by `git clone <origin>` then `git -C … checkout <commit>` (only
+    an https origin, a 40- or 64-hex commit; one already there is left), or
+    its files; only the five dotfiles by name, 0644 or 0600; every
+    `src_home/…` path in the files rewritten to this home; fonts from the
+    Nerd Fonts release checked against its `SHA-256.txt`; iTerm2 from
+    iterm2.com checked against its page's SHA-256 and `codesign --verify`,
+    its preferences by `defaults import` while it is not running, its
+    dynamic profiles copied. Each part is done on its own: the answer's
+    `added` lists what was done, `refused` each part not done and why, and
+    `detail` both in a line; `422` only when nothing was done.
+  - `aws` | `hcloud` | `wrangler` `{cloud: {files: [{path, data}]}}`: only
+    that provider's names (`config`, `credentials`; `cli.toml`; `<name>.toml`)
+    into its place here, 0600 in a 0700 folder; anything else `422`.
+  Files ride only with `terminal` or a provider (`400` otherwise). A file
+  there before is kept once as `<name>.caprock-backup`, a file with the same
+  bytes left alone, and the paths written (never their contents) listed in
+  `carried-here.json` in the data directory. The body is 24 MiB at most.
   A token is one line of 8–1024 printable bytes, never in an argument, a
   file, a terminal, an answer or a log. `422` with the CLI's first line,
   redacted (`internal/redact`), when it fails.
-- **`POST /v1/setup/carry/remove`** `{what: github|gitlab, host?}` (the same
-  caller rule): `gh auth logout --hostname github.com`, or `glab auth logout
-  --hostname <host>`.
+- **`POST /v1/setup/carry/remove`** `{what: github|gitlab|terminal|aws|
+  hcloud|wrangler, host?}` (the same caller rule): `gh auth logout
+  --hostname github.com`, or `glab auth logout --hostname <host>`; for a
+  copy, each file `carried-here.json` lists for it put back — its backup
+  over it, or removed when there was none.
 - **`caprock setup`** prints the same items, `[ok]`, `[  ]`, `[ ?]`, or `[ ·]`
   for the optional project with none, with each `detail` and `run:
   <command>`; under *Agents* each agent switched on with its state and
@@ -5383,8 +5501,9 @@ was not opened.
   name are what its pairing QR already shows.
 - **The local link** is `http://127.0.0.1:<port>/#/session/<id>`.
 - **`RemoteState.name`** (`GET /v1/pair/state`'s `remote`, `POST
-  /v1/pair/remote`) is that machine name — the host name a pairing link
-  calls it — added for the session link; optional, ignored by older readers.
+  /v1/pair/remote`) is that machine name — what a pairing link calls it: its
+  own name, else its host name (*One name for a computer*) — added for the
+  session link; optional, ignored by older readers.
 
 **Ending idle sessions** (`internal/daemon/endidle.go`; owner,
 2026-10-21). An agent session Caprock started that no tab shows — a chat from

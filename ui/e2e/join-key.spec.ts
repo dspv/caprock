@@ -28,7 +28,10 @@ const json = (b: unknown, status = 200) => ({ status, contentType: 'application/
  * made since codes (ADR-108 amended 2026-12-15 and 2026-12-16). The Connect
  * screen's own code is answered at the page: the stand's daemon shows none.
  */
-async function openKeyFold(page: Page) {
+async function openKeyFold(page: Page, offer: unknown = { cloud: [], sign_in_there: [], gitlab: [] }) {
+  // What this computer has to bring (ADR-129) is answered here too: the
+  // stand's daemon would find iTerm2 in the host's /Applications.
+  await page.route(/\/v1\/carry\/offer$/, (r) => r.fulfill(json({ offer })))
   await page.route(/\/v1\/machines\/join-code$/, (r) => r.request().method() === 'DELETE'
     ? r.fulfill(json({ withdrawn: true }))
     : r.fulfill(json({ state: 'waiting', code: 'K7Q-4MZ-81X', expires_at: Date.now() + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online' })))
@@ -211,16 +214,55 @@ test('Add with a key, set up as ticked: the plan goes with the key and the joine
   await expect(page).toHaveURL(new RegExp(`#/m/${WIN}\\?joined=1$`), { timeout: 10_000 })
   const setup = page.getByRole('region', { name: 'Setting up Win PC1' })
   await expect(setup).toBeVisible()
-  await expect(setup.locator('[data-join-setup-line]')).toHaveText('1 of 4 done · Node.js…')
-  await expect(setup.locator('[data-join-step="tool:node"]')).toHaveAttribute('data-state', 'running')
+  // One card: the key's setup and the page's checklist feed the same rows.
+  await expect(page.getByRole('region', { name: 'Set up this computer' })).toHaveCount(0)
+  await expect(setup.locator('[data-remote-setup-count]')).toContainText('1 of 4 done')
+  await expect(setup.locator('[data-remote-step="tool:node"]')).toHaveAttribute('data-mark', 'running')
+  // Git, done there, sits in the done fold: never also an open row.
+  await expect(setup.locator('[data-remote-step="git"]')).toHaveCount(0)
+  await expect(setup).toContainText('It runs on Win PC1 by itself — you can switch tabs or close this.')
   await shoot(page, 'setting-up')
   // The checklist waits while the daemon drives: nothing run from the page.
-  await expect(page.getByRole('region', { name: 'Set up this computer' })).toContainText('Git')
   expect(ran).toEqual([])
 
   done = true
-  await expect(page.locator('[data-join-setup="done"]')).toContainText('Win PC1 is set up', { timeout: 10_000 })
-  await expect(page.locator('[data-join-setup-line]')).toHaveText('Set up from the key: all 4 done.')
+  await expect(page.locator('[data-remote-setup="done"]')).toContainText('Win PC1 is set up · 4 of 4 done', { timeout: 10_000 })
+})
+
+test('Set it up like this computer: the terminal and cloud CLI profiles are two ticks, on when this computer has them', async ({ app, page }) => {
+  test.setTimeout(60_000)
+  let made: unknown
+  await page.route(/\/v1\/machines\/join-key$/, (r) => {
+    if (r.request().method() === 'POST') made = r.request().postDataJSON()
+    if (r.request().method() === 'DELETE') return r.fulfill(json({ withdrawn: true }))
+    return r.fulfill(json({ state: 'waiting', expires_at: Date.now() + 15 * 60_000, relay: 'wss://relay.caprock.dev', relay_status: 'online', setup: true, key: KEY }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await app.open()
+  await page.goto(`${new URL(page.url()).origin}/?app=1#/settings/computers`)
+  const fold = await openKeyFold(page, {
+    gitlab: [],
+    terminal: {
+      oh_my_zsh: true, plugins: [{ kind: 'plugin', name: 'zsh-autosuggestions', source: 'git' }], dotfiles: ['~/.zshrc'],
+      secrets: [{ id: '.zshrc:aaaaaaaaaaaa', file: '.zshrc', line: 3, name: 'GITHUB_TOKEN', masked: 'export GITHUB_TOKEN=••••' }],
+      fonts: [], iterm2: true,
+    },
+    cloud: [{ provider: 'aws', label: 'AWS', profiles: ['default'], files: ['config'] }],
+    sign_in_there: [],
+  })
+  const plan = fold.locator('[data-join-plan]')
+  await expect(plan.locator('[data-join-terminal]')).toBeChecked()
+  await expect(plan.locator('[data-join-cloud]')).toBeChecked()
+  await expect(plan.locator('[data-join-terminal-row]')).toContainText('zsh, Oh My Zsh plugins, iTerm2 settings')
+  // The key-shaped line stays here, said in one quiet line; shown masked.
+  const lines = plan.locator('[data-secret-lines]')
+  await expect(lines).toContainText('1 line that looks like a key stays here')
+  await lines.getByRole('button', { name: 'show' }).click()
+  await expect(lines.locator('[data-secret-line]')).toHaveText(/export GITHUB_TOKEN=••••/)
+  await fold.getByRole('button', { name: 'Add with a key' }).click()
+  await expect(page.locator('[data-join-key="waiting"]')).toBeVisible()
+  expect(made).toMatchObject({ terminal: true, cloud: ['aws'] })
+  expect(made).not.toHaveProperty('include_lines')
 })
 
 test('Join with a key on the new computer says what it did and what is next', async ({ app, page }) => {

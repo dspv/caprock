@@ -13078,3 +13078,124 @@ leaves out screen-activity memories unless asked (`include_activity`).
   memories read before this amendment are sorted by it too.
 - Everything else stands: read-only, off by default, this computer only, not
   synced, not in the cloud backup.
+
+## ADR-129 — A linked computer gets the terminal and cloud CLI profiles of this one, on the user's tick
+
+**Date:** 2026-12-17 · **Status:** accepted (owner, translated: "pretty
+terminal: iTerm2 + Oh My Zsh + zsh + all the themes and all the plugins I
+have must be installed, this is important; ideally carry this config over
+… plus carry the AWS profiles and so on", while setting up a brand-new
+MacBook linked to his main Mac; and "please don't complicate it": two ticks,
+nothing more). Amends
+[ADR-113](#adr-113--a-linked-computer-sets-itself-up-and-brings-the-laptops-git-and-forge-sign-ins)
+(same channel, same receiving rule) and
+[ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)
+(two more plan fields). Contract: [03-contracts.md](03-contracts.md) §
+Other computers, *Bringing sign-ins*, and § Setup checklist, `POST
+/v1/setup/carry`.
+
+**Context.** The owner moved his dotfiles from his M1 (`/Users/ds`) to his
+M5 (`/Users/dimas`) by hand; zsh then stopped at `source:170: no such file
+or directory: /Users/ds/.oh-my-zsh/oh-my-zsh.sh`. Nothing carried the
+terminal, its fonts or the cloud CLIs' profiles, and copying a `.zshrc`
+blindly carries every `export GITHUB_TOKEN=…` in it.
+
+**The decision.**
+
+- **Two ticks, nothing else on screen.** *Terminal like this one* (`zsh, Oh
+  My Zsh plugins, iTerm2 settings`) and *Cloud CLI profiles* (`AWS,
+  Hetzner, Cloudflare profiles`), in the join key's plan (*Set it up like
+  this computer*, where they start ticked when this computer has them) and
+  as two rows on a linked computer's page, behind *More* until brought,
+  each on a click (never by the page itself: `auto` is refused). The names
+  — plugins, dotfiles, fonts, profile names — sit behind *What goes*.
+- **The terminal** (`internal/carry/terminal.go`), macOS and Linux, never
+  Windows:
+  - Oh My Zsh: `git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git
+    ~/.oh-my-zsh` there when it is not there; its install script never runs,
+    so nothing overwrites the `.zshrc` brought after it.
+  - Each custom plugin and theme under `$ZSH_CUSTOM/{plugins,themes}`: a git
+    checkout is cloned there from its origin (read from `.git/config`, an SSH
+    address made https, a user or token in the address dropped) and checked
+    out at the same commit (read from `HEAD`, its ref or `packed-refs`);
+    anything else is copied (plain files, 1 MiB each, 8 MiB in all).
+  - `.zshrc`, `.zprofile`, `.zshenv`, `.p10k.zsh`, `.aliases` when present.
+    **Secret lines** (`carry.ScanSecrets`): an assignment of a name ending
+    `_TOKEN`, `_KEY`, `_SECRET`, `APIKEY`, `_PAT` or holding `PASSWORD`,
+    `PASSWD`, `SECRET`, with a value written in the file (not `$(…)` or
+    `$VAR`), or any value `internal/redact` finds shaped like a key. Each is
+    named and masked on screen (`export GITHUB_TOKEN=••••`), never shown or
+    logged with its value, and replaced in the copy by a comment saying what
+    was left out — unless the user ticks *include anyway* for it (by an ID
+    that is the file and 12 hex digits of the line's SHA-256); a file that
+    keeps one is written 0600.
+  - **Paths follow the home folder.** In every file brought, an absolute path
+    under the home folder there becomes the same path under this one's, as
+    a whole path segment (`/Users/ds/` → `/Users/dimas/`, `/Users/dsx` left
+    alone, `~` unchanged); the result says so in one line when it did.
+  - Nerd Fonts installed for this user (`~/Library/Fonts`, `~/.local/share/
+    fonts`): each family's archive from the latest Nerd Fonts release
+    (`github.com/ryanoasis/nerd-fonts/releases/latest/download/<Family>.zip`),
+    kept only when its SHA-256 is the one that release's `SHA-256.txt`
+    lists, its `.ttf`/`.otf` files unpacked for the user. Powerlevel10k's
+    *MesloLGS NF* comes from a repository that publishes no checksum: it is
+    named as not installed, and `p10k configure` there offers it.
+  - iTerm2 when it is installed here: when it is not there, the latest
+    stable zip linked from `iterm2.com/downloads.html`, kept only when its
+    SHA-256 is the one that page prints for it (in its PGP-signed block; the
+    PGP signature itself is not checked: Caprock carries no key for it),
+    unpacked with `ditto`, then accepted only when `codesign --verify --deep
+    --strict` passes, moved into `/Applications` (`~/Applications` when the
+    user cannot write there). Its preferences (`defaults export
+    com.googlecode.iterm2 -` here) are imported there with `defaults import`
+    while iTerm2 is not running there, the file before kept as
+    `.caprock-backup`; the Dynamic Profiles folder's files are copied.
+- **Cloud CLI profiles** (`internal/carry/cloud.go`), one tick for every
+  provider this computer has, each its own item and step: AWS
+  (`~/.aws/config`, `~/.aws/credentials`, or `AWS_CONFIG_FILE` /
+  `AWS_SHARED_CREDENTIALS_FILE`; a profile with `sso_start_url` or
+  `sso_session` brings its config only — its sections leave the credentials
+  file — and the screen says *sign in there with aws sso login*); Hetzner
+  Cloud (`~/.config/hcloud/cli.toml`, `HCLOUD_CONFIG`; hetznercloud/cli
+  `config_unix.go`, read 2026-12-17; not on Windows); Cloudflare Wrangler
+  (`config/*.toml` under `~/.wrangler` when present, else `.wrangler` under
+  `$XDG_CONFIG_HOME`, `~/Library/Preferences` on macOS, `%APPDATA%\
+  xdg.config` on Windows, `~/.config` elsewhere — cloudflare/workers-sdk
+  `global-wrangler-config-path.ts` and `xdg-app-paths.ts`, read
+  2026-12-17). Written 0600 in a 0700 folder. The Google Cloud and Azure
+  CLIs are listed as *sign in there* only: their sign-ins are large and
+  bound to the computer.
+- **Backups, idempotent, removable.** A file already there is kept once as
+  `<name>.caprock-backup` (a file an earlier copy wrote is never taken for
+  it); a file that holds the same bytes is left alone; a plugin folder
+  already there is not cloned again. `carried-here.json` in the data folder
+  there lists the paths written, never their contents, so *Remove from
+  <name>* puts each back (the backup over it, or the file removed). Oh My
+  Zsh, cloned plugins, fonts and iTerm2 itself stay installed.
+- **How it travels.** As ADR-113's items: read here on the click (or the
+  plan's step), posted in one request through `peers.Manager.Do` to `POST
+  /v1/setup/carry`, which only a computer allowed there may call (24 MiB at
+  most, 15 minutes for the terminal), written there by that computer's
+  daemon. Contents are in no answer, log line or event on either side.
+- **Rule 4** names it in one sentence beside ADR-113's, with the downloads
+  the computer there makes for it.
+
+**Threats.** A linked computer can read every file brought to it, as it can
+read everything an agent there does; AWS keys in particular are long-lived
+— *What goes* names the profiles before the click, and the secret scanner
+keeps dotfile keys home unless included. A plugin cloned from its origin is
+whatever that origin serves at that commit; a plugin whose origin is gone
+fails there and is said. Wrangler renews its sign-in, so two computers with
+one copy may sign each other out; the note says to run `wrangler login`
+there.
+
+**Rejected.** Copying `~/.oh-my-zsh` whole (megabytes of a repository that
+git fetches faster, and stale). Running Oh My Zsh's install script (it
+rewrites `.zshrc`). Bringing MesloLGS NF unchecked. One tick per provider
+(the owner: two ticks only). Bringing by itself like the sign-ins: files a
+person chooses to share are chosen, not assumed.
+
+*Not verified on a real second Mac:* the iTerm2 download, `ditto` and
+`codesign` on a real release (the tests use a fake page, zip and runner),
+`defaults import` of a real iTerm2 preferences file, and a 15-minute request
+through the hosted relay.

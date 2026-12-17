@@ -39,6 +39,12 @@ type target struct {
 	set       *remote.Settings
 	keys      *remote.Keys
 	relay     *httptest.Server
+	// computer is the name it keeps for itself, said in GET /v1/pair/me
+	// (empty: a Caprock from before 2026-12-17); named are the names PUT
+	// /v1/computer/name gave it, taken while takesName.
+	computer  string
+	takesName bool
+	named     []string
 }
 
 func newTarget(t *testing.T) *target {
@@ -86,9 +92,26 @@ func newTarget(t *testing.T) *target {
 			return
 		}
 		tg.mu.Lock()
-		pending := tg.pending
+		pending, computer := tg.pending, tg.computer
 		tg.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]any{"role": role, "id": "dev-1", "kind": "machine", "pending": pending})
+		_ = json.NewEncoder(w).Encode(map[string]any{"role": role, "id": "dev-1", "kind": "machine", "pending": pending, "computer": computer})
+	})
+	mux.HandleFunc("PUT /v1/computer/name", func(w http.ResponseWriter, r *http.Request) {
+		if auth(r) == "" {
+			http.Error(w, `{"error":"not paired"}`, http.StatusUnauthorized)
+			return
+		}
+		var req struct{ Name string }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		tg.mu.Lock()
+		defer tg.mu.Unlock()
+		if !tg.takesName {
+			http.Error(w, "404 page not found", http.StatusNotFound)
+			return
+		}
+		tg.named = append(tg.named, req.Name)
+		tg.computer = req.Name
+		_ = json.NewEncoder(w).Encode(map[string]string{"name": req.Name})
 	})
 	mux.HandleFunc("DELETE /v1/pair/me", func(w http.ResponseWriter, r *http.Request) {
 		if auth(r) == "" {

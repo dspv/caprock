@@ -36,7 +36,7 @@ export function PhoneBar({ link, heardAt }: { link: LinkStatus; heardAt: () => n
   const native = isNativeApp()
   const item = 'flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] text-fg no-underline hover:no-underline active:bg-panel-2'
   return (
-    <header data-shell-header data-phone-bar className="sticky top-0 z-20 flex min-h-12 items-center gap-2 border-b border-border bg-panel px-4 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top))]">
+    <header data-shell-header data-phone-bar className="sticky top-[var(--top-chrome)] z-20 flex min-h-12 items-center gap-2 border-b border-border bg-panel px-4 pb-1.5 pt-[max(0.375rem,var(--safe-top))]">
       <a href="#/" className="flex items-center gap-2 text-fg no-underline hover:no-underline">
         <CaprockMark size={20} />
         <span className="text-[17px] font-semibold tracking-tight">Caprock</span>

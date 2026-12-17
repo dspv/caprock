@@ -19,23 +19,29 @@ every one on one screen, in your own VPC.
 
 ## The quickest way: Connect a computer
 
-Both computers show the same screen. Read the code on one, type it on the
-other — either way round.
+One code, typed once: read the code on one computer and type it on the
+other. That is all — the second computer's code is never needed.
 
 1. **On the new computer:** install Caprock (macOS `curl -fsSL
    https://caprock.dev/mac.sh | sh`, Windows `irm https://caprock.dev/win.ps1
    | iex`, Linux `curl -fsSL https://caprock.dev/linux.sh | sh`) and open
    it. On its first open it asks *Is this your first Caprock?*: choose **I
    use Caprock on another computer**. It shows *This computer's code*, like
-   `K7Q·4MZ·8PX`, and a field for the other computer's code. (Later, it is
-   Settings → Devices → Computers → **+ Connect a computer**.)
+   `K7Q·4MZ·8PX`, and under it *Type this code on your other computer*.
+   (Later, it is Settings → Devices → Computers → **+ Connect a computer**.)
 2. **On your laptop:** press **+** beside *Computers* in the sidebar (or
-   Settings → Devices → Computers → **+ Connect a computer**). The same screen opens.
-   Type the new computer's code and press **Connect** — or type your
-   laptop's code on the new computer instead.
+   Settings → Devices → Computers → **+ Connect a computer**), press *The
+   other computer is showing a code?*, type the new computer's code and
+   press **Connect**. Done — nothing more is typed on the new computer.
+   (It works the other way round too: type the laptop's code on the new
+   computer instead. Either way, once.)
 3. The two link by themselves: each says *Connected to <the other>*, your
    laptop shows each setup step, then the new computer's page, where you
-   sign in to Claude there.
+   sign in to Claude there. To name the new computer right away, click its
+   name in *Connected to <name>* on your laptop, type, and press Enter (Esc
+   keeps the old name). The name is the computer's own: a rename here (or
+   under its **More** → **Rename**) reaches that computer, the phones paired
+   with it — before or after — and your other computers linked with it.
 
 **Which one adds the other** is decided for you: a computer already linked
 with others adds the new one; between two new ones, the one showing the
@@ -43,7 +49,8 @@ code does, unless the other was opened with *I use Caprock on another
 computer*. If two computers cannot be connected this way — already
 connected, or both already linked to others — both screens say what to do
 in one sentence. *Set it up like this computer* under **Advanced** holds
-the same ticks as the key below, all on except the bypass warning; the
+the same ticks as the key below, all on except the bypass warning (the
+terminal and cloud profiles ticks on when this computer has them); the
 computer that adds the other uses its own.
 
 The code works once, for 15 minutes; three wrong tries end it, and a new
@@ -74,6 +81,9 @@ Servers**, apart from your own computers (below).
    - **Sign in to GitHub and Git as me** — your Git name and email and your
      GitHub and GitLab sign-ins, through your end-to-end encrypted link
      (below), and an SSH key made there.
+   - **Terminal like this one** and **Cloud CLI profiles** — shown only when
+     this computer has them, and then ticked (below, *Your terminal and
+     cloud profiles*).
    - **I accept Claude Code's bypass warning there** — unticked unless you
      tick it. Ticked, sessions there in Bypass run commands without asking
      first, and Claude Code does not stop the first one to ask.
@@ -100,13 +110,45 @@ Servers**, apart from your own computers (below).
    the line in was opened before them, so open a new one to use them
    there.
 3. **Back on your laptop:** the new computer's page opens by itself and
-   shows the same steps live, as your laptop's Caprock runs them — closing
-   the page stops nothing. Then it sets up what is left that the key did
-   not ask for (an agent, Claude in Chrome's setting), one step at a time.
-   What only you can do is one short **Needs you** list: an agent's sign-in
-   (one click opens its sign-in page on your laptop), and Claude Code's
-   bypass warning if you did not tick it. **Send secrets** sends only the
-   keys you tick.
+   shows the same steps live under **Setting up <name>** — one card, the
+   key's steps and the computer's checklist in the same rows — with a progress
+   bar, as your laptop's Caprock runs them — it runs on that computer by
+   itself, so you can switch tabs or close the page. Then it sets up what is
+   left that the key did not ask for (an agent, Claude in Chrome's setting),
+   one step at a time. What only you can do is one short, numbered **Needs
+   you** list at the top: an agent's sign-in (one click opens its sign-in
+   page on your laptop), and Claude Code's bypass warning if you did not
+   tick it. **Send secrets** sends only the keys you tick.
+
+### A brand-new Mac
+
+A Mac fresh out of the box has neither Apple's Command Line Tools (which
+carry Git) nor Homebrew (which Node.js and the GitHub and GitLab CLIs
+install with). That is the usual start, not an error, and two steps on that
+Mac are yours; the page says them once, numbered, at the top of **Needs
+you**:
+
+1. **On <name>: click Install in the Command Line Tools window (5–10
+   min).** Caprock asks for the tools there, and macOS opens its own
+   window on that Mac's screen; the page says so only once that Mac reports
+   the window opened.
+2. **On <name>: install Homebrew, paste this in Terminal there** — the
+   one line from brew.sh, with **Copy**. It asks for your Mac password
+   there. Caprock never installs Homebrew itself.
+
+Every step that only waits for one of these stays grey — *Waits for
+Homebrew*, *Waits for Git*, *Waits for the GitHub CLI* — with no button and
+no error, and runs by itself once what it waits for is there: your Git name
+and email after Git, your GitHub sign-in after the GitHub CLI, the SSH key
+after the sign-ins. Nothing is brought before the tool it needs. The
+key's setup and the computer's own checklist are one card, **Setting up
+<name>**, with one bar: if the key's setup ends with steps left, the same
+rows finish them as each one's need appears, and the card never says *is
+set up* while a step is open.
+
+Claude Code's installer puts `claude` in `~/.local/bin`, which a new Mac's
+terminal does not look in yet: its row reads *Installed. Next its folder
+goes on the PATH there…*, and that step runs by itself too.
 
 ### Pair your phone with that computer too
 
@@ -148,6 +190,50 @@ was brought, one line each, with **Remove from <name>** for a GitHub or
 GitLab sign-in (signs that CLI out there; it is not brought back by
 itself). Turned off, each is a button on that page. A laptop with no
 GitHub sign-in leaves the GitHub CLI's device code on that page instead.
+
+### Your terminal and cloud profiles, on a tick
+
+Two ticks, in *Set it up like this computer* and as two rows on a linked
+computer's page — rows of the same **Setting up <name>** card when a key
+ticked them, otherwise behind **More** until brought, each on its
+**Bring**:
+
+- **Terminal like this one** — *zsh, Oh My Zsh plugins, iTerm2 settings*.
+  On a Mac or a Linux computer (not Windows) it installs Oh My Zsh (a `git
+  clone` of the official repository; its install script never runs, so
+  your `.zshrc` is not overwritten), clones each custom plugin and theme
+  from its own git address at the same commit (copies it when it is plain
+  files), copies `.zshrc`, `.zprofile`, `.zshenv`, `.p10k.zsh` and
+  `.aliases`, installs your Nerd Fonts from the Nerd Fonts release, and
+  iTerm2 from iterm2.com with its settings and dynamic profiles. iTerm2 and
+  the fonts are kept only when their SHA-256 is the one their maker
+  publishes, and iTerm2 only when macOS's `codesign` accepts it.
+  Powerlevel10k's own *MesloLGS NF* has no published checksum, so it is not
+  installed there: `p10k configure` there offers it. Quit iTerm2 there
+  first, or its settings wait for the next **Bring**.
+- **Cloud CLI profiles** — *AWS, Hetzner, Cloudflare profiles*: `~/.aws/
+  config` and `credentials`, `hcloud`'s `cli.toml`, Wrangler's sign-in
+  (`config/default.toml` in its folder), written there readable by you
+  only (0600). A profile that signs in with AWS SSO goes as config only:
+  run `aws sso login` there. Google Cloud and Azure CLIs are listed as
+  *sign in there*. Wrangler renews its sign-in, so if it stops working on
+  one computer, run `wrangler login` there.
+
+**What goes** under each tick names the plugins, files, fonts and profiles,
+never a value. Lines in your dotfiles that look like keys — `export
+*_TOKEN=…`, `*_KEY`, `*_SECRET`, `*PASSWORD*`, or a value shaped like a key
+— stay on this computer: one quiet line says *2 lines that look like keys
+stay here · show*, and **show** lists them masked, each with *include
+anyway*. In the copy, each one left out is a comment saying so.
+
+Paths under your home folder follow it: a `.zshrc` from `/Users/ds` with
+`export ZSH="/Users/ds/.oh-my-zsh"` reads `/Users/dimas/.oh-my-zsh` on a Mac
+whose user is `dimas`, and the result says so. A file already there is kept
+once as `<name>.caprock-backup`; bringing again changes only what changed;
+**Remove from <name>** puts back the files it wrote (Oh My Zsh, plugins,
+fonts and iTerm2 stay installed). `caprock machines key --terminal --cloud
+aws,hcloud,wrangler` puts the same in a key (lines that look like keys stay
+here).
 
 The key carries no secrets and grants nothing a pasted link and Allow do
 not. While it is open your laptop waits for the new computer at its relay;

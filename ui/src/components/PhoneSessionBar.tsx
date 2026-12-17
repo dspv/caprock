@@ -107,7 +107,7 @@ export function PhoneSessionBar({
         data-phone-bar
         data-hidden={away ? '' : undefined}
         data-sticky={overlay ? undefined : ''}
-        className={`${overlay ? 'absolute -left-3 -right-3 top-0 h-11' : 'sticky top-0 -mx-3 -mt-[env(safe-area-inset-top)] bg-panel pt-[env(safe-area-inset-top)]'} z-30 overflow-hidden ${away ? 'pointer-events-none' : ''}`}
+        className={`${overlay ? 'absolute -left-3 -right-3 top-0 h-11' : 'sticky top-[var(--top-chrome)] -mx-3 -mt-[var(--safe-top)] bg-panel pt-[var(--safe-top)]'} z-30 overflow-hidden ${away ? 'pointer-events-none' : ''}`}
       >
         <div className={`flex h-11 items-center gap-1 border-b border-border bg-panel pl-0.5 pr-1.5 transition-transform duration-200 motion-reduce:transition-none ${away ? '-translate-y-full' : ''}`}>
           <a href={backHref} aria-label="Back to Home" className="flex h-11 w-11 shrink-0 items-center justify-center text-[24px] leading-none text-fg-muted no-underline hover:no-underline">
@@ -178,7 +178,7 @@ export function PhoneSessionBar({
         <>
           <div aria-hidden className="fixed inset-0 z-20" onClick={() => setPanel(null)} />
           <div data-phone-panel={panel} role={panel === 'lang' ? 'menu' : 'dialog'} aria-label={panel === 'keys' ? 'Keys' : 'Dictation language'}
-            className="fixed inset-x-2 top-[calc(env(safe-area-inset-top)+3rem)] z-40 max-h-[60dvh] overflow-y-auto rounded-md border border-border-strong bg-panel p-2 shadow-lg">
+            className="fixed inset-x-2 top-[calc(var(--top-chrome)+var(--safe-top)+3rem)] z-40 max-h-[60dvh] overflow-y-auto rounded-md border border-border-strong bg-panel p-2 shadow-lg">
             <div className="flex items-center pb-1.5 pl-1">
               <span className="text-[13px] font-medium text-fg">{panel === 'keys' ? 'Keys' : 'Dictation language'}</span>
               <button type="button" onClick={() => setPanel(null)} className="ml-auto h-9 px-2 text-[13px] text-fg-muted">Done</button>
@@ -200,7 +200,7 @@ export function PhoneSessionBar({
         <>
           <div aria-hidden className="fixed inset-0 z-20 bg-black/30" onClick={() => { setSheet(false); setMenu(false) }} />
           {menu ? (
-            <div role="menu" aria-label="Other views" className="fixed right-2 top-[calc(env(safe-area-inset-top)+3rem)] z-40 w-44 overflow-hidden rounded-md border border-border-strong bg-panel py-1 shadow-lg">
+            <div role="menu" aria-label="Other views" className="fixed right-2 top-[calc(var(--top-chrome)+var(--safe-top)+3rem)] z-40 w-44 overflow-hidden rounded-md border border-border-strong bg-panel py-1 shadow-lg">
               {rest.map((v) => (
                 <button
                   key={v}
@@ -230,7 +230,7 @@ export function PhoneSessionBar({
               )}
             </div>
           ) : (
-            <div data-phone-sheet className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+2.75rem)] z-40 max-h-[75dvh] overflow-y-auto overflow-x-hidden border-b border-border bg-panel px-3 pb-3 pt-2.5 shadow-lg">
+            <div data-phone-sheet className="fixed inset-x-0 top-[calc(var(--top-chrome)+var(--safe-top)+2.75rem)] z-40 max-h-[75dvh] overflow-y-auto overflow-x-hidden border-b border-border bg-panel px-3 pb-3 pt-2.5 shadow-lg">
               {endWhy && (
                 <p data-phone-end-why className="mb-2.5 border-b border-border pb-2.5 text-[13px] leading-snug text-fg-muted">
                   <span className="font-medium text-fg">End</span> · {endWhy}

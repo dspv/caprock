@@ -29,6 +29,28 @@ type newPC struct {
 	bypass    int
 	cloned    []string
 	ops       []string
+	// mac makes it a brand-new Mac: Git is Apple's Command Line Tools,
+	// whose run only opens Apple's window (installed once clicked is set),
+	// and the GitHub CLI waits for Homebrew until brew is set.
+	mac, clicked, brew bool
+}
+
+// macSetup is the new Mac's checklist.
+func (pc *newPC) macSetup() readiness.Report {
+	git := readiness.Item{Key: readiness.KeyGit, State: readiness.Missing, Command: readiness.GitInstall("darwin")}
+	if pc.clicked {
+		git = readiness.Item{Key: readiness.KeyGit, State: readiness.OK}
+	} else if pc.runs["git"] != "" {
+		git.Needs = readiness.NeedsCLT
+	}
+	gh := readiness.Tool{ID: "gh", State: readiness.Missing, Needs: readiness.NeedsHomebrew, Detail: "Waits for Homebrew, then installs by itself."}
+	switch {
+	case pc.installed["gh"]:
+		gh = readiness.Tool{ID: "gh", State: readiness.OK}
+	case pc.brew:
+		gh = readiness.Tool{ID: "gh", State: readiness.Missing, Command: "brew install gh"}
+	}
+	return readiness.Report{OS: "darwin", Items: []readiness.Item{git}, Tools: []readiness.Tool{gh}, CloneDir: "/Users/pc/dev"}
 }
 
 func (pc *newPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +64,10 @@ func (pc *newPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/setup":
+		if pc.mac {
+			answer(200, pc.macSetup())
+			return
+		}
 		git := readiness.Item{Key: readiness.KeyGit, State: readiness.Missing, Command: "winget install --id Git.Git --scope user"}
 		if pc.installed["git"] {
 			git = readiness.Item{Key: readiness.KeyGit, State: readiness.OK}
@@ -60,10 +86,14 @@ func (pc *newPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /v1/setup/runs":
 		var out []SetupRunView
 		for k, st := range pc.runs {
+			line := "done"
 			if st == "running" {
-				pc.runs[k], pc.installed[k] = "finished", true
+				pc.runs[k], pc.installed[k] = "finished", !pc.mac || k != "git"
 			}
-			out = append(out, SetupRunView{Key: k, State: pc.runs[k], Line: "done"})
+			if pc.mac && k == "git" {
+				line = "xcode-select: note: install requested for command line developer tools"
+			}
+			out = append(out, SetupRunView{Key: k, State: pc.runs[k], Line: line})
 		}
 		answer(200, map[string]any{"runs": out})
 	case "POST /v1/setup/carry":
@@ -200,6 +230,93 @@ func TestDriveJoinSetupRunsThePlanThere(t *testing.T) {
 	}
 }
 
+// A brand-new Mac (the owner's M5, 2026-12-17): Git's run only opens Apple's
+// window, Homebrew is not there. Nothing fails and nothing runs before what
+// it needs: Git's name waits for Git, the GitHub sign-in for the GitHub CLI,
+// which waits for Homebrew. The person's two steps are named, in order. Once
+// they are done there, the waiting steps run by themselves.
+func TestDriveJoinSetupWaitsOnANewMac(t *testing.T) {
+	old := []time.Duration{joinUserPoll, joinUserWait}
+	joinUserPoll, joinUserWait = 5*time.Millisecond, time.Minute
+	t.Cleanup(func() { joinUserPoll, joinUserWait = old[0], old[1] })
+	pc := &newPC{installed: map[string]bool{}, runs: map[string]string{}, mac: true}
+	here := &fakeCarrier{token: fakeGHToken, offer: carry.Offer{
+		Git:    &carry.Identity{Name: "Ada", Email: "ada@example.com"},
+		GitHub: &readiness.ForgeHost{Host: "github.com", User: "octo"},
+		GitLab: []readiness.ForgeHost{},
+	}}
+	fastJoin(t)
+	s := New(Deps{Machines: &fakeMachines{status: "online", far: pc}, Carry: here})
+	plan, steps, err := s.NewJoinPlan(joinplan.Plan{Tools: []string{"git", "gh"}, SignIns: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { s.DriveJoinSetup(context.Background(), "m5", "MacBook", plan, steps); close(done) }()
+
+	// It settles into waiting, saying for what.
+	var p *joinplan.Progress
+	for i := 0; i < 2000; i++ {
+		if p = s.joinView("m5"); p != nil && p.Waiting {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if p == nil || !p.Waiting || p.Done {
+		t.Fatalf("not waiting: %+v", p)
+	}
+	waits := map[string]string{}
+	for _, st := range p.Steps {
+		if st.State == joinplan.Failed {
+			t.Fatalf("%s failed while it only waits: %q", st.ID, st.Detail)
+		}
+		waits[st.ID] = st.Waits
+	}
+	want := map[string]string{"tool:git": "command_line_tools", "tool:gh": "homebrew", "sign_in:git": "git", "sign_in:github": "gh"}
+	for id, w := range want {
+		if waits[id] != w {
+			t.Errorf("%s waits %q, want %q (%+v)", id, waits[id], w, p.Steps)
+		}
+	}
+	if strings.Join(p.Needs, ",") != "command_line_tools,homebrew" {
+		t.Fatalf("needs %v", p.Needs)
+	}
+	pc.mu.Lock()
+	if len(pc.carried) != 0 {
+		t.Fatalf("brought %v before its tool was there", pc.carried)
+	}
+	// The person clicks Install in Apple's window, and installs Homebrew.
+	pc.clicked, pc.brew = true, true
+	pc.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the setup did not go on by itself")
+	}
+	p = s.joinView("m5")
+	for _, st := range p.Steps {
+		if st.ID != "sign_in:ssh_key" && st.State != joinplan.OK {
+			t.Errorf("%s: %s %q", st.ID, st.State, st.Detail)
+		}
+	}
+	if p.Waiting || len(p.Needs) != 0 || !p.Done {
+		t.Fatalf("end: %+v", p)
+	}
+}
+
+func TestPlainWords(t *testing.T) {
+	cases := map[string]string{
+		"git config: xcode-select: note: No developer tools were found, requesting install.": "Needs the Command Line Tools there first.",
+		"gh auth login: gh is not installed here: executable file not found in $PATH":        "Needs the GitHub CLI there first.",
+		"\x1b[32m✅ Installation complete!\x1b[0m\n":                                          "Installation complete!",
+	}
+	for in, want := range cases {
+		if got := joinplan.Plain(in); got != want {
+			t.Errorf("Plain(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // The tick: accepted there once, and only then.
 func TestDriveJoinSetupAcceptsTheBypassWarningOnlyWhenTicked(t *testing.T) {
 	pc := &newPC{installed: map[string]bool{}, runs: map[string]string{}}
@@ -217,7 +334,7 @@ func TestDriveJoinSetupAcceptsTheBypassWarningOnlyWhenTicked(t *testing.T) {
 	}
 	// Belt and braces: a step that says bypass in a plan that did not tick
 	// it is refused by the driver itself.
-	st, _ := s.joinStep(context.Background(), "mini", joinplan.Step{ID: "bypass", Kind: joinplan.KindBypass}, joinplan.Plan{}, &readiness.Report{})
+	st, _ := s.joinStep(context.Background(), "mini", joinplan.Step{ID: "bypass", Kind: joinplan.KindBypass}, joinplan.Plan{}, &readiness.Report{}, &joinAsked{})
 	if st != joinplan.Skipped || pc.bypass != 1 {
 		t.Fatalf("an unticked bypass step: %s, accepted %d", st, pc.bypass)
 	}

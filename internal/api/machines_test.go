@@ -41,7 +41,11 @@ type fakeMachines struct {
 }
 
 func (f *fakeMachines) st() peers.Status {
-	return peers.Status{ID: "mini", Name: "Mac mini", Relay: "wss://relay.example", Status: f.status}
+	name := "Mac mini"
+	if f.renamed != "" {
+		name = f.renamed
+	}
+	return peers.Status{ID: "mini", Name: name, Relay: "wss://relay.example", Status: f.status}
 }
 func (f *fakeMachines) List() []peers.Status {
 	f.mu.Lock()
@@ -104,6 +108,10 @@ func (f *fakeMachines) Do(id string, req *http.Request) (*http.Response, error) 
 		return nil, req.Context().Err()
 	}
 	w := httptest.NewRecorder()
+	if f.far == nil {
+		http.NotFound(w, req) // a computer with no such route
+		return w.Result(), nil
+	}
 	f.far.ServeHTTP(w, req)
 	return w.Result(), nil
 }

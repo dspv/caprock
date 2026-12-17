@@ -1754,9 +1754,10 @@ computer, a dot and one word (*running*, *online*, *offline*, *waiting*) —
 with the rest of each under its **More**.
 
 - **+ Connect a computer** opens one screen, the same on both computers:
-  *This computer's code* in big type, like `K7Q·4MZ·8PX`, and a field for
-  the other computer's code. Read the code on one computer and type it on
-  the other, either way round, and press **Connect**; each then says
+  *This computer's code* in big type, like `K7Q·4MZ·8PX`, and under it
+  *Type this code on your other computer*. One code, typed once: read it on
+  one computer and type it on the other (there, *The other computer is
+  showing a code?* opens the field), and press **Connect**; each then says
   *Connected to <the other>*. A computer already linked with others adds the
   new one; between two new ones, the one showing the code does, unless the
   other was opened with *I use Caprock on another computer* (its first-open

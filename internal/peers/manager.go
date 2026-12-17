@@ -308,7 +308,7 @@ func (m *Manager) Pair(ctx context.Context, link string) (Status, error) {
 		mach.Name = cleanName(p.client.State().Name)
 	}
 	if mach.Name == "" {
-		mach.Name = "a computer"
+		mach.Name = unnamed
 	}
 	p.lastSeen = time.Now()
 
@@ -647,13 +647,77 @@ func (m *Manager) Check(ctx context.Context, id string) (Status, error) {
 		p.revoked, p.role, p.pending = true, "", false
 	case http.StatusOK:
 		var me struct {
-			Role    string `json:"role"`
-			Kind    string `json:"kind"`
-			Pending bool   `json:"pending"`
+			Role     string `json:"role"`
+			Kind     string `json:"kind"`
+			Pending  bool   `json:"pending"`
+			Computer string `json:"computer"`
 		}
 		_ = json.Unmarshal(b, &me)
 		p.revoked, p.role, p.kind, p.pending = false, me.Role, me.Kind, me.Pending
+		m.mu.Unlock()
+		m.followName(ctx, id, tok, p, cleanName(me.Computer))
+		return m.Get(id)
 	}
 	m.mu.Unlock()
 	return m.Get(id)
+}
+
+// unnamed is the label of a computer whose link gave no name: never handed
+// over as its name.
+const unnamed = "a computer"
+
+// followName keeps one name for a computer (2026-12-17): the name it keeps
+// itself, `far` from its GET /v1/pair/me. Renamed there (or by another
+// computer linked with it) since the last check, the label here follows. A
+// label renamed here before that computer could keep a name — the first
+// check that sees one — is written to it (PUT /v1/computer/name), so the
+// rename the user made reaches it and its phones; one that cannot take it
+// (a Caprock from before) keeps its own, and the label stands.
+func (m *Manager) followName(ctx context.Context, id, tok string, p *peer, far string) {
+	if far == "" {
+		return // a Caprock from before 2026-12-17 says no name
+	}
+	m.mu.Lock()
+	var cur Machine
+	for _, x := range m.list {
+		if x.ID == id {
+			cur = x
+		}
+	}
+	m.mu.Unlock()
+	if cur.ID == "" || (cur.FarName == far && cur.Name == far) {
+		return
+	}
+	name := far
+	if (cur.FarName == "" || cur.FarName == far) && cur.Name != "" && cur.Name != far && cur.Name != unnamed {
+		// Renamed here, and not there since: hand the user's name over (again,
+		// if that computer was offline when it was renamed).
+		body, _ := json.Marshal(map[string]string{"name": cur.Name})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "http://machine/v1/computer/name", bytes.NewReader(body))
+		req.Header.Set("X-Caprock-Device", tok)
+		req.Header.Set("Content-Type", "application/json")
+		if res, err := p.client.RoundTrip(req); err == nil {
+			var got struct {
+				Name string `json:"name"`
+			}
+			if res.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&got) == nil && cleanName(got.Name) != "" {
+				far = cleanName(got.Name)
+			}
+			_ = res.Body.Close()
+		}
+		name = cur.Name
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := append([]Machine(nil), m.list...)
+	for i := range list {
+		if list[i].ID == id {
+			list[i].Name, list[i].FarName = name, far
+		}
+	}
+	if err := WriteFile(m.opt.Dir, m.file(), list); err != nil {
+		m.log.Info("could not keep a computer's name", "component", "peers", "id", id, "error", err.Error())
+		return
+	}
+	m.list = list
 }

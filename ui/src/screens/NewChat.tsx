@@ -98,9 +98,9 @@ export function NewChatScreen() {
 
   return (
     // Full-bleed on a phone, as a chat is (screens/Chat.tsx).
-    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[env(safe-area-inset-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} data-new-chat className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
-        <header className={`relative flex min-h-12 shrink-0 items-center justify-center border-b border-border px-14 ${phone ? 'pt-[env(safe-area-inset-top)]' : ''}`}>
+        <header className={`relative flex min-h-12 shrink-0 items-center justify-center border-b border-border px-14 ${phone ? 'pt-[var(--safe-top)]' : ''}`}>
           <a href={href(phone ? { name: 'now' } : { name: 'chats' })} aria-label={phone ? 'Home' : 'All chats'}
             className="absolute bottom-0.5 left-1.5 grid h-11 w-11 place-items-center rounded-full text-fg-muted no-underline hover:text-fg">
             <span className="rotate-180"><ChevronIcon size={18} /></span>

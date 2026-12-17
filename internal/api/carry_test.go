@@ -27,10 +27,15 @@ type fakeCarrier struct {
 	removed []string
 	ledger  map[string][]carry.Sent
 	fail    error
+	// included is the last read's include list.
+	included []string
 }
 
 func (f *fakeCarrier) CarryOffer() carry.Offer { return f.offer }
-func (f *fakeCarrier) CarryRead(_ context.Context, what, host string) (carry.Payload, error) {
+func (f *fakeCarrier) CarryRead(_ context.Context, what, host string, include []string) (carry.Payload, error) {
+	f.mu.Lock()
+	f.included = include
+	f.mu.Unlock()
 	switch what {
 	case carry.WhatGit:
 		if f.offer.Git == nil {
@@ -42,6 +47,18 @@ func (f *fakeCarrier) CarryRead(_ context.Context, what, host string) (carry.Pay
 			return carry.Payload{}, carry.ErrNothing
 		}
 		return carry.Payload{What: what, Host: host, User: f.offer.GitHub.User, Token: f.token}, nil
+	case carry.WhatTerminal:
+		if f.offer.Terminal == nil {
+			return carry.Payload{}, carry.ErrNothing
+		}
+		return carry.Payload{What: what, Terminal: &carry.Terminal{Dotfiles: []carry.File{{Path: ".zshrc", Data: []byte("plugins=(git)\n")}}}}, nil
+	case carry.WhatAWS, carry.WhatHcloud, carry.WhatWrangler:
+		for _, c := range f.offer.Cloud {
+			if c.Provider == what {
+				return carry.Payload{What: what, Cloud: &carry.Cloud{Files: []carry.File{{Path: "config", Data: []byte("[default]\nregion = eu-west-1\n")}}}}, nil
+			}
+		}
+		return carry.Payload{}, carry.ErrNothing
 	}
 	return carry.Payload{What: what}, nil
 }
@@ -54,6 +71,9 @@ func (f *fakeCarrier) CarryApply(_ context.Context, p carry.Payload) (carry.Resu
 	f.applied = append(f.applied, p)
 	if p.What == carry.WhatGitHub {
 		return carry.Result{What: p.What, Detail: "signed in to github.com as " + p.User}, nil
+	}
+	if carry.Copies(p.What) {
+		return carry.Result{What: p.What, Detail: p.What + " copied"}, nil
 	}
 	return carry.Result{What: p.What, Detail: p.Name + " <" + p.Email + ">"}, nil
 }

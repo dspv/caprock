@@ -108,4 +108,13 @@ export const SendIcon = (p: P) => <Icon {...p}><path d="M20.5 3.5 10 14M20.5 3.5
 /** A stack of disks: the database (the sidebar's hint to compress it). */
 export const DatabaseIcon = (p: P) => <Icon {...p}><ellipse cx="12" cy="5.5" rx="7.5" ry="2.75" /><path d="M4.5 5.5v13c0 1.5 3.4 2.75 7.5 2.75s7.5-1.25 7.5-2.75v-13M4.5 12c0 1.5 3.4 2.75 7.5 2.75s7.5-1.25 7.5-2.75" /></Icon>
 /** Lines of differing length: a document's contents. */
-export const ListIcon = (p: P) => <Icon {...p}><path d="M4 6h16M7 12h13M10 18h10" /></Icon>
+export const CheckIcon = (p: P) => <Icon {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Icon>
+/** A step that waits: a clock face. */
+export const WaitIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 2" /></Icon>
+/** A step still to do: an empty ring. */
+export const TodoIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="7.5" /></Icon>
+/** A step that runs: a ring with its quarter drawn. */
+export const RunningIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="7.5" opacity="0.35" /><path d="M12 4.5a7.5 7.5 0 0 1 7.5 7.5" /></Icon>
+/** A step that failed for its own reason: a ring with a bang. */
+export const AlertIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5M12 15.8h.01" /></Icon>
+export const ListIcon =(p: P) => <Icon {...p}><path d="M4 6h16M7 12h13M10 18h10" /></Icon>

@@ -3,18 +3,49 @@
  * stand's daemon and its fake claude, whose `claude mcp list` prints the
  * fake-mcp-list.txt it finds in the session's folder (testdata/fakeclaude
  * mcp.go): one claude.ai connector that needs a sign-in, two connected
- * servers, one that failed. The section opens by itself, sorts the rows
- * needing the user first, says why one failed, and Connect on the connector
- * opens claude.ai's page — caught at the page, so nothing leaves the stand.
- * Nothing is typed into the fake claude and no shell is started.
+ * servers, one that failed. The section is always folded when drawn, its
+ * line naming the problems; unfolded, it sorts the rows needing the user
+ * first, says why one failed, and Connect on the connector opens claude.ai's
+ * page — caught at the page, so nothing leaves the stand. A reload folds it
+ * again. Nothing is typed into the fake claude and no shell is started.
+ *
+ * Each test owns its list (rule 13): every spec that opens *e2e alpha* reads
+ * that folder's `claude mcp list`, which then answers the fake's default
+ * list (four rows too, in another order) for a minute, and a ↻ joins a run
+ * already in flight. So the daemon is asked with refresh until it answers
+ * this test's own file before the page opens (ownList), and a ↻ is waited
+ * out before the rows are read (checked).
  *
  * With CAPROCK_SHOTS_DIR set it also photographs the Inspector at 1440×900,
  * dark and light (the PR's own verification, not a test).
  */
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test, type App } from './fixtures'
+
+/**
+ * Asks the stand's daemon for the session's list, with refresh, until it
+ * names exactly these servers: the answer cached and any run in flight are
+ * this test's own from here on.
+ */
+async function ownList(app: App, sessionId: string, names: string[]): Promise<void> {
+  await expect.poll(async () => {
+    const r = await fetch(`${app.stand.daemonURL}/v1/sessions/${encodeURIComponent(sessionId)}/mcp?refresh=1`)
+    if (!r.ok) return `HTTP ${r.status}`
+    const body = await r.json() as { servers?: { name: string }[] }
+    return (body.servers ?? []).map((s) => s.name).sort().join(', ')
+  }, { message: 'the daemon answers this test’s own list', timeout: 30_000 }).toBe([...names].sort().join(', '))
+}
+
+/** A ↻ (or the first read) answered: no *checking…*, the button usable again. */
+async function checked(section: Locator): Promise<void> {
+  await expect(section.locator('[data-connectors-checking]')).toHaveCount(0)
+  await expect(section.getByRole('button', { name: 'Check the connectors again' })).toBeEnabled()
+}
+
+/** The heading's chevron, the section's fold. */
+const chevron = (section: Locator) => section.locator('[data-section-head] button[aria-expanded]')
 
 const LIST = `Checking MCP server health…
 
@@ -37,11 +68,12 @@ async function theme(page: Page, which: 'dark' | 'light') {
   }, which)
 }
 
-test('Connectors lists the session’s servers, attention first, and connects a claude.ai connector on claude.ai', async ({ app, page }) => {
+test('Connectors starts folded with its problems in one line, lists the servers attention first, and connects a claude.ai connector on claude.ai', async ({ app, page }) => {
   const alpha = app.session('alpha')
   const file = path.join(alpha.cwd, 'fake-mcp-list.txt')
   writeFileSync(file, LIST)
   try {
+    await ownList(app, alpha.id, ['claude.ai Google Drive', 'broken', 'docs-search', 'notes'])
     // A link opened for the user is caught here: the page never leaves the stand.
     await page.addInitScript(() => {
       (window as unknown as { __opened: string[] }).__opened = []
@@ -53,18 +85,36 @@ test('Connectors lists the session’s servers, attention first, and connects a 
     const inspector = page.getByRole('complementary', { name: 'Inspector' })
     const section = inspector.locator('[data-section-frame="connectors"]').filter({ visible: true })
     await expect(section.locator('[data-connectors]')).toBeVisible()
-    // The daemon keeps an answer a minute: ↻ asks for this folder's list now.
-    await section.getByRole('button', { name: 'Check the connectors again' }).click()
-    await expect(section.locator('[data-connector-row]')).toHaveCount(4)
-    expect(await section.locator('[data-connector-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-connector-row'))))
-      .toEqual(['needs-auth', 'failed', 'connected', 'connected'])
+    await checked(section)
+    // Folded although two rows need the user: the heading's line says so.
+    const folds = section.locator('[data-fold="connectors"]')
+    await expect(folds).toHaveAttribute('data-folded', '')
+    await expect(chevron(section)).toHaveAttribute('aria-expanded', 'false')
     await expect(section).toContainText('Connectors · 4')
     // The wording that fits the default 324px panel, never cut.
     const said = section.locator('[data-fit-summary] > :not(.invisible)')
     await expect(said.locator('[data-connectors-part="warn"]')).toHaveText(/^1 (needs )?sign-in$/)
     await expect(said.locator('[data-connectors-part="danger"]')).toHaveText('1 failed')
-    // Opened by itself: something needs the user.
-    await expect(section.locator('[data-fold="connectors"]')).not.toHaveAttribute('data-folded', '')
+    await expect(section.locator('[data-connector-row]').first()).toBeHidden()
+    if (shotsDir) {
+      for (const which of ['dark', 'light'] as const) {
+        await theme(page, which)
+        await page.waitForTimeout(150)
+        await section.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: path.join(shotsDir, `inspector-connectors-folded-${which}.png`) })
+        const b = (await section.boundingBox())!
+        await page.screenshot({ path: path.join(shotsDir, `connectors-folded-${which}.png`), clip: { x: b.x - 16, y: b.y - 12, width: b.width + 32, height: b.height + 24 } })
+      }
+    }
+
+    // ↻ reads this folder's list again; unfolded by hand, the rows.
+    await section.getByRole('button', { name: 'Check the connectors again' }).click()
+    await checked(section)
+    await chevron(section).click()
+    await expect(folds).not.toHaveAttribute('data-folded', '')
+    await expect(section.locator('[data-connector-row]').first()).toBeVisible()
+    await expect.poll(() => section.locator('[data-connector-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-connector-row'))))
+      .toEqual(['needs-auth', 'failed', 'connected', 'connected'])
     const drive = section.locator('[data-connector-row]').first()
     await expect(drive).toContainText('Google Drive')
     await expect(drive.locator('[data-connector-hint]')).toHaveText('claude.ai')
@@ -108,6 +158,14 @@ test('Connectors lists the session’s servers, attention first, and connects a 
         await page.screenshot({ path: path.join(shotsDir, `connectors-after-connect-${which}.png`), clip: { x: b.x - 16, y: b.y - 12, width: b.width + 32, height: b.height + 24 } })
       }
     }
+
+    // The unfold was for the moment: a reload draws it folded again.
+    await page.reload()
+    await expect(page.getByRole('status', { name: /Last heard from the daemon/ })).toBeVisible()
+    await expect(section.locator('[data-connectors]')).toBeVisible()
+    await checked(section)
+    await expect(folds).toHaveAttribute('data-folded', '')
+    await expect(chevron(section)).toHaveAttribute('aria-expanded', 'false')
   } finally {
     rmSync(file, { force: true })
   }
@@ -128,6 +186,7 @@ test('Codex as a helper turns on and off for the session’s project', async ({ 
   const auth = path.join(app.stand.dir, 'home', '.codex')
   writeFileSync(file, 'Checking MCP server health…\n\nnotes: node notes-server.mjs - ✔ Connected\n')
   try {
+    await ownList(app, alpha.id, ['notes'])
     await page.setViewportSize({ width: 1440, height: 900 })
     await app.open()
     await app.openSession('alpha').catch(async () => { await app.row(alpha.name).first().click() })
@@ -138,9 +197,11 @@ test('Codex as a helper turns on and off for the session’s project', async ({ 
 
     // No Codex on this computer: Install in the switch's place.
     await check.click()
-    // Folded while everything is connected: open it to see the row.
+    await checked(section)
+    // Always folded when drawn: open it to see the row.
     await expect(section.locator('[data-fold="connectors"]')).toHaveAttribute('data-folded', '')
-    await section.locator('[data-section-head]').getByRole('button', { expanded: false }).click()
+    await chevron(section).click()
+    await expect(section.locator('[data-fold="connectors"]')).not.toHaveAttribute('data-folded', '')
     const row = section.locator('[data-codex-helper]')
     await expect(row).toHaveAttribute('data-codex-helper', 'install')
     await expect(row.getByRole('button', { name: 'Install' })).toBeVisible()

@@ -200,7 +200,7 @@ d('a spawned Codex or OpenCode session', () => {
     const bar = container.querySelector<HTMLElement>('[data-phone-bar]')!
     expect(bar.hasAttribute('data-sticky')).toBe(true)
     expect(bar.className).toContain('sticky')
-    expect(bar.className).toContain('top-0')
+    expect(bar.className).toContain('top-[var(--top-chrome)]')
     vi.unstubAllGlobals()
   })
 

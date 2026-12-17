@@ -23,7 +23,8 @@
  * - **Advanced** (folded): bringing Git and forge sign-ins (ADR-113), one
  *   2nd Brain across computers (ADR-118), this computer's own checklist to
  *   run agents for another (ADR-099), linking by a pasted link (ADR-067), and
- *   what the relay carries (rule 4).
+ *   what the relay carries (rule 4). Not drawn while Connect a computer is
+ *   open, whose own Advanced would make it the second on screen.
  *
  * Nothing about pairing changed here: the same `POST /v1/machines` with the
  * link, `POST /v1/pair/code {kind: "machine"}`, `POST /v1/pair/remote`, Allow
@@ -43,11 +44,11 @@ import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
 import { BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
-import { Section, Toggle } from './SettingsParts'
+import { REVEAL_EVENT, Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { JoinWithKey } from './JoinKey'
 
-import { addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
+import { CONNECT_ROW_ID, addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
 
 import { ConnectComputer, readRole } from './ConnectComputer'
 export { readRole, keepRole, ROLE_KEY, type ComputerRole } from './ConnectComputer'
@@ -165,7 +166,23 @@ export function Computers() {
     return onAddComputer(() => { takeAddComputer(); setConnecting(true) })
   }, [])
   useEffect(() => {
-    if (connecting) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+    // Its top in view when it would be cut: the code and what to do with it
+    // come first, even in the app's smallest window (720×480), where
+    // `nearest` — and Settings scrolling the section to its top after — left
+    // them below the fold.
+    if (!connecting) return
+    const show = () => {
+      const el = panelRef.current
+      if (el && el.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView?.({ block: 'start' })
+    }
+    show()
+    const onReveal = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      const el = panelRef.current
+      if (el && id && document.getElementById(id)?.contains(el)) window.setTimeout(show, 0)
+    }
+    window.addEventListener(REVEAL_EVENT, onReveal)
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal)
   }, [connecting])
   const onLinked = () => { list.refresh(); refreshPair() }
   const total = computers.length + here.length
@@ -185,9 +202,9 @@ export function Computers() {
           {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
         </ul>
 
-        <div ref={panelRef} className="min-w-0" data-connect-row>
+        <div ref={panelRef} id={CONNECT_ROW_ID} className="min-w-0 scroll-mt-[var(--settings-top,4rem)]" data-connect-row>
           {connecting
-            ? <ConnectComputer autoFocus onDone={() => { setConnecting(false); onLinked() }} />
+            ? <ConnectComputer onDone={() => { setConnecting(false); onLinked() }} />
             : (
               <button
                 type="button"
@@ -200,7 +217,10 @@ export function Computers() {
             )}
         </div>
 
-        <details className="min-w-0" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} data-computers-advanced>
+        {/* One Advanced on screen: while Connect a computer is open, its own
+            Advanced is the one (owner, 2026-12-17: it read twice, inside the
+            card and under it); this one is back once it closes. */}
+        {!connecting && <details className="min-w-0" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} data-computers-advanced>
           <summary className="cursor-pointer text-[12.5px] text-fg-muted hover:text-fg">Advanced</summary>
           <div className="mt-3 grid min-w-0 gap-5">
             <div className="grid min-w-0 gap-3">
@@ -228,7 +248,7 @@ export function Computers() {
             </div>
             <RelayInfo remote={pair.data?.remote} />
           </div>
-        </details>
+        </details>}
       </div>
     </Section>
   )

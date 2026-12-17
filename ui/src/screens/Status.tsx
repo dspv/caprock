@@ -88,6 +88,7 @@ import { signIns } from '@/lib/subscriptions'
 import { useRoute, type Route, type SettingsPage } from '@/lib/router'
 import { allSorted, cardInfo, cardOf, sectionsOf, type SettingsContext } from '@/lib/settingsRegistry'
 import { CopySkipped, copySkippedText, movedPct } from '@/components/MoveNotice'
+import { ClaudeSetupProblem } from '@/components/ClaudeSetupProblem'
 
 /**
  * The page's own way out (lib/settingsClose.ts): a × beside the heading, and
@@ -511,7 +512,6 @@ function MemorySection() {
 
 /** Things that are wrong, each with the one action that fixes it. */
 function Problems({ s }: { s: Status }) {
-  const missingHooks = s.hooks ? (s.hooks.missing ?? []) : []
   return (
     <>
       {/* A dead tailer meant nothing was being captured while every other row
@@ -536,22 +536,9 @@ function Problems({ s }: { s: Status }) {
           </p>
         </Section>
       )}
-      {!s.claude_available && (
-        <Section title="Claude Code was not found" explained>
-          <p className="text-fg-muted">
-            Caprock cannot start sessions for you, but it still records every session you start yourself. Install
-            Claude Code, or make sure <span className="mono">claude</span> is on the PATH Caprock was started with.
-          </p>
-        </Section>
-      )}
-      {missingHooks.length > 0 && (
-        <Section title="Live activity is a few seconds late" explained>
-          <p className="text-fg-muted">
-            Some Claude Code hooks are missing (<span className="mono break-words">{missingHooks.join(', ')}</span>). Run{' '}
-            <span className="mono text-fg">caprock hooks install</span> to see activity as it happens.
-          </p>
-        </Section>
-      )}
+      {/* One banner, not two: missing hooks are a consequence of a missing
+        * Claude Code, so that case says only how to install it. */}
+      <ClaudeSetupProblem s={s} owner={!isPairedDevice()} />
     </>
   )
 }

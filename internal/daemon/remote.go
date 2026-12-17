@@ -207,9 +207,12 @@ func (d *Daemon) remoteIdentity() ed25519.PrivateKey {
 	return keys.Sign
 }
 
-// machineName is what a phone calls this machine until told otherwise: the
-// host name without the ".local" macOS appends.
+// machineName is what this computer is called: the name kept for it
+// (computername.go), else the host name without the ".local" macOS appends.
 func machineName() string {
+	if p := ownName.Load(); p != nil && *p != "" {
+		return *p
+	}
 	n, err := os.Hostname()
 	if err != nil || n == "" {
 		return "Caprock"

@@ -87,7 +87,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         * menu takes a row of its own under them, centred, and folds into
         * More rather than wrap: one row of menu at any width. */}
       <header ref={header} data-shell-header data-layout={row ? 'row' : 'stacked'}
-        className={`${immersive || phoneHome ? 'hidden' : row ? 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-x-4' : 'flex flex-wrap gap-x-3 gap-y-1.5'} min-h-10 items-center border-b border-border bg-panel px-3 pb-1 pt-[max(0.25rem,env(safe-area-inset-top))] sticky top-0 z-10`}>
+        className={`${immersive || phoneHome ? 'hidden' : row ? 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-x-4' : 'flex flex-wrap gap-x-3 gap-y-1.5'} min-h-10 items-center border-b border-border bg-panel px-3 pb-1 pt-[max(0.25rem,var(--safe-top))] sticky top-[var(--top-chrome)] z-10`}>
         {/* The mark leads Home, as the menu's Home does; off Home the page's
           * name takes the wordmark's place only where the menu has no item
           * for it (a session, the graph, Start work). */}
@@ -139,7 +139,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           </a>
         </div>
       </header>
-      <main className={`flex-1 p-3 max-w-[1600px] w-full mx-auto ${immersive ? 'pt-[env(safe-area-inset-top)]' : ''}`}>{children}</main>
+      <main className={`flex-1 p-3 max-w-[1600px] w-full mx-auto ${immersive ? 'pt-[var(--safe-top)]' : ''}`}>{children}</main>
       {/* The star strip sits above the footer, never over content; one offer
         * at a time (lib/nudges.ts), the share card's moment among them. */}
       {!immersive && !phoneHome && <SetupStrip app={app} />}

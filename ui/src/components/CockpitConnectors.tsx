@@ -1,9 +1,8 @@
 /**
  * The Inspector's **Connectors** section (issue #1345, variant A): the
  * session's MCP servers and claude.ai connectors as `claude mcp list` on its
- * computer reports them (api.sessionMCP; .ai/04-ui.md § Inspector). Folded
- * while every one is connected, open by itself when one needs the user; a
- * fold the user chose holds for that session. Rules in lib/connectors.ts.
+ * computer reports them (api.sessionMCP; .ai/04-ui.md § Inspector). Rules in
+ * lib/connectors.ts.
  *
  * - **Connect** on a row that needs sign-in: a claude.ai connector is
  *   connected on claude.ai (opened in the browser); another server is signed
@@ -19,6 +18,11 @@
  * Read once when the session's panel is first drawn, and on ↻ (refresh=1);
  * the daemon keeps an answer a minute. A session on another computer is
  * read there (`machine`). Not drawn for an agent other than Claude Code.
+ *
+ * Always folded when drawn (owner, 2026-12-17): the heading's one line
+ * (*4 · 2 sign-in 1 failed*) keeps a problem in sight. The user may unfold
+ * it for the moment; that is never remembered, not for another session, a
+ * new panel or a reload.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api, mcpReadError, type CodexHelper, type MCPServer, type SessionMCP, type SessionSummary } from '@/lib/api'
@@ -31,16 +35,8 @@ import { useSetupShell } from '@/lib/setupShell'
 import { FoldCtx, SectionLabel } from './Cockpit'
 import { FitSummary } from './FitSummary'
 
-/** A fold the user chose, per session, for as long as the window is open. */
-const chosen = new Map<string, boolean>()
-
 /** How often Codex's install or sign-in on another computer is read again while it runs (RemoteSetup's pace). */
 const RUN_POLL_MS = 2500
-
-/** For tests: forget the folds chosen. */
-export function resetConnectorFoldsForTest(): void {
-  chosen.clear()
-}
 
 const DOT: Record<ReturnType<typeof stateTone>, string> = { ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', faint: 'bg-fg-faint' }
 const WORD: Record<ReturnType<typeof stateTone>, string> = { ok: 'text-fg-faint', warn: 'text-warn', danger: 'text-danger', faint: 'text-fg-faint' }
@@ -73,12 +69,13 @@ export function CockpitConnectors({ s, sessionId }: { s: SessionSummary; session
   }, [sessionId, machine, tick])
 
   const servers = useMemo(() => sortServers(data?.servers ?? []), [data])
-  const attention = !!error || servers.some((x) => needsAttention(x.state))
-  const [pick, setPick] = useState<boolean | undefined>(() => chosen.get(sessionId))
-  const open = pick ?? attention
+  // Folded on every draw; unfolded only for the moment, by this session's own
+  // panel, and never stored: another session, a new panel or a reload folds it.
+  const [openFor, setOpenFor] = useState('')
+  const open = openFor === sessionId
   const fold = useMemo(() => ({
     full: open,
-    toggle: () => { chosen.set(sessionId, !open); setPick(!open) },
+    toggle: () => setOpenFor(open ? '' : sessionId),
   }), [open, sessionId])
 
   // Another agent: Claude Code is the one `claude mcp list` speaks for. The
