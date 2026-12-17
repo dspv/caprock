@@ -130,7 +130,8 @@ async function main() {
 
   // 2. Export compliance, as answered by hand before.
   if (build.attributes.usesNonExemptEncryption == null) {
-    const decl = await get(`/v1/apps/${app.id}/appEncryptionDeclarations?limit=200`)
+    const decl = await get(`/v1/appEncryptionDeclarations?${q({ 'filter[app]': app.id, limit: '200' })}`)
+    log(`encryption declarations on the app: ${(decl.data ?? []).map((d) => `${d.id} ${d.attributes?.appEncryptionDeclarationState}`).join(', ') || 'none'}`)
     const approved = (decl.data ?? [])
       .filter((d) => d.attributes?.appEncryptionDeclarationState === 'APPROVED')
       .sort((a, b) => String(b.attributes?.createdDate ?? b.attributes?.uploadedDate ?? '').localeCompare(String(a.attributes?.createdDate ?? a.attributes?.uploadedDate ?? '')))
