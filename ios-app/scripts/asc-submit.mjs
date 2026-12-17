@@ -6,9 +6,10 @@
 // Steps, each skipped when already done, so a second run picks up where the
 // first stopped:
 //   1. wait until the build has processed (VALID);
-//   2. export compliance: give the build the app's newest approved encryption
-//      declaration, the answers given by hand on earlier builds (README §
-//      Export compliance); a build already answered is left alone;
+//   2. export compliance, as answered by hand on earlier builds (README §
+//      Export compliance): the app's newest approved encryption declaration,
+//      or, with none, the newest answered build's usesNonExemptEncryption; a
+//      build already answered is left alone;
 //   3. find or create the App Store version MARKETING_VERSION;
 //   4. choose the build for it;
 //   5. fill an empty "What's New" in each of its languages with WHATS_NEW;
@@ -135,11 +136,21 @@ async function main() {
     const approved = (decl.data ?? [])
       .filter((d) => d.attributes?.appEncryptionDeclarationState === 'APPROVED')
       .sort((a, b) => String(b.attributes?.createdDate ?? b.attributes?.uploadedDate ?? '').localeCompare(String(a.attributes?.createdDate ?? a.attributes?.uploadedDate ?? '')))
-    if (!approved.length) fail('no approved encryption declaration on the app: answer export compliance on this build by hand once (README § Export compliance), then run again')
-    const d = approved[0]
-    const r = await call('PATCH', `/v1/builds/${build.id}/relationships/appEncryptionDeclaration`, { data: { type: 'appEncryptionDeclarations', id: d.id } }, { ok: [403, 404, 405, 409] })
-    if (r.status >= 400) await call('POST', `/v1/appEncryptionDeclarations/${d.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] })
-    note(`export compliance: the app's approved declaration ${d.id} given to the build`)
+    if (approved.length) {
+      const d = approved[0]
+      const r = await call('PATCH', `/v1/builds/${build.id}/relationships/appEncryptionDeclaration`, { data: { type: 'appEncryptionDeclarations', id: d.id } }, { ok: [403, 404, 405, 409] })
+      if (r.status >= 400) await call('POST', `/v1/appEncryptionDeclarations/${d.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] })
+      note(`export compliance: the app's approved declaration ${d.id} given to the build`)
+    } else {
+      // No declaration: the answers given by hand live on each build. Give
+      // this one the same answer as the newest build that has one.
+      const prev = await get(`/v1/builds?${q({ 'filter[app]': app.id, sort: '-uploadedDate', limit: '30', 'fields[builds]': 'version,usesNonExemptEncryption' })}`)
+      const answered = (prev.data ?? []).find((b) => b.id !== build.id && b.attributes?.usesNonExemptEncryption != null)
+      if (!answered) fail('no earlier build has export compliance answered and no approved declaration: answer it on this build by hand once (README § Export compliance), then run again')
+      const v = answered.attributes.usesNonExemptEncryption
+      await call('PATCH', `/v1/builds/${build.id}`, { data: { type: 'builds', id: build.id, attributes: { usesNonExemptEncryption: v } } })
+      note(`export compliance: usesNonExemptEncryption ${v}, as answered on build ${answered.attributes.version}`)
+    }
   } else {
     note('export compliance: already answered on the build')
   }
