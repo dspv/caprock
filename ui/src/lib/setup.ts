@@ -28,6 +28,8 @@ export interface SetupItem {
   action?: 'path' | string
   /** Never a step left (the project): `ok` or `not_needed`, drawn with a dashed circle. */
   optional?: boolean
+  /** Git on a Mac: `command_line_tools` once Apple's installer window waits for a click there. */
+  needs?: string
 }
 
 /** One agent under the Agents item, with its switch (ADR-099 amendment, 2026-11-20). */
@@ -66,6 +68,8 @@ export interface SetupTool {
   detail: string
   /** What `POST /v1/setup/run` runs there; absent when there is no one command. */
   command?: string
+  /** What it waits for while missing: `homebrew`, `git`, or another tool's id (`gh`, `glab`). */
+  needs?: string
 }
 
 export const done = (it: SetupItem | undefined) => it?.state === 'ok' || it?.state === 'not_needed'

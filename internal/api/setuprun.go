@@ -11,6 +11,7 @@ import (
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/readiness"
 	"github.com/dspv/caprock/internal/subs"
+	"github.com/dspv/caprock/internal/userenv"
 )
 
 // Setting a computer up from another one (issue #1088, ADR-099 amendment of
@@ -25,6 +26,10 @@ import (
 // It runs in a shell tab started for it in the home folder, so its output is
 // a terminal the laptop opens with *Show output*, and anything it asks can be
 // answered there.
+
+// refreshLoginEnv reads the login shell's environment again in the
+// background (userenv.Warm); tests swap it.
+var refreshLoginEnv = userenv.Warm
 
 // setupRunStale is how long a finished run is still listed.
 const setupRunStale = time.Hour
@@ -50,6 +55,27 @@ type setupRun struct {
 	answered map[string]bool
 	// device: Codex's sign-in by a one-time code (CodexDeviceLogin).
 	device bool
+	// stage is an agent row's step when the run started (install, path,
+	// signin): a finished install says nothing of the PATH step after it.
+	stage string
+	// cltAsked: macOS said it opened the Command Line Tools installer
+	// (Git's run on a Mac, cltRequested).
+	cltAsked bool
+}
+
+// cltRequested reports whether a screen shows macOS opening its Command Line
+// Tools installer: `xcode-select --install` prints "install requested for
+// command line developer tools", and the /usr/bin stubs (git, python3) "No
+// developer tools were found, requesting install." (macOS 15, as the owner's
+// new Mac printed them on 2026-12-17).
+func cltRequested(screen []string) bool {
+	for _, l := range screen {
+		l = strings.ToLower(l)
+		if strings.Contains(l, "install requested for command line developer tools") || strings.Contains(l, "no developer tools were found, requesting install") {
+			return true
+		}
+	}
+	return false
 }
 
 // SetupRunView is a run as GET /v1/setup/runs lists it.
@@ -75,6 +101,12 @@ type SetupRunView struct {
 	// page on this computer*. https only.
 	URL       string `json:"url,omitempty"`
 	StartedAt int64  `json:"started_at"`
+	// Stage is an agent row's step when the run started: install, path or
+	// signin. The laptop matches a run to the row only at the same stage.
+	Stage string `json:"stage,omitempty"`
+	// FinishedAt is when it was seen to end; the checklist's next reads may
+	// take a moment to see what it installed (the login shell is read again).
+	FinishedAt int64 `json:"finished_at,omitempty"`
 }
 
 // The shell operations a run needs beyond ShellController; the daemon's
@@ -159,7 +191,16 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Link = s.setupLink()
-	command := setupStepCommand(readiness.Build(in), body.Step, body.Agent)
+	rep := readiness.Build(in)
+	command := setupStepCommand(rep, body.Step, body.Agent)
+	stage := ""
+	if body.Step == readiness.KeyAgent {
+		for _, a := range rep.Agents {
+			if a.ID == body.Agent {
+				stage = a.Step
+			}
+		}
+	}
 	if command == "" {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "nothing to run for " + body.Step + ": it is done, or has no command here"})
 		return
@@ -195,7 +236,7 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shells.RunAtPrompt(sh.ID, command)
-	run := &setupRun{key: key, step: body.Step, agent: body.Agent, shell: sh.ID, command: command, started: time.Now(), answered: map[string]bool{}, device: device}
+	run := &setupRun{key: key, step: body.Step, agent: body.Agent, shell: sh.ID, command: command, started: time.Now(), answered: map[string]bool{}, device: device, stage: stage}
 	if s.setupRuns == nil {
 		s.setupRuns = map[string]*setupRun{}
 	}
@@ -230,7 +271,7 @@ func (s *Server) handleSetupRuns(w http.ResponseWriter, r *http.Request) {
 
 // viewRun reads a run's state from its shell. The caller holds setupMu.
 func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
-	v := SetupRunView{Key: run.key, Step: run.step, Agent: run.agent, Shell: run.shell, StartedAt: run.started.UnixMilli(), State: "running"}
+	v := SetupRunView{Key: run.key, Step: run.step, Agent: run.agent, Shell: run.shell, StartedAt: run.started.UnixMilli(), State: "running", Stage: run.stage}
 	program, alive := "", false
 	for _, sh := range s.d.Shells.Shells() {
 		if sh.ID == run.shell {
@@ -239,6 +280,9 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 		}
 	}
 	screen, _ := shells.ShellScreen(run.shell)
+	if run.step == readiness.KeyGit && !run.cltAsked {
+		run.cltAsked = cltRequested(screen)
+	}
 	if run.finished.IsZero() {
 		switch {
 		case !alive:
@@ -248,9 +292,16 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 		case run.busy || time.Since(run.started) > setupRunQuiet:
 			run.finished = time.Now()
 		}
+		if !run.finished.IsZero() {
+			// What it installed may be on a PATH only the login shell's
+			// profile names (Claude Code's ~/.local/bin, a PATH line just
+			// added): read that shell again now, not a minute later.
+			refreshLoginEnv(s.d.Log)
+		}
 	}
 	if !run.finished.IsZero() {
 		v.State = "finished"
+		v.FinishedAt = run.finished.UnixMilli()
 	}
 	v.Line = lastLine(screen, v.State == "finished")
 	if run.step == readiness.ToolGHAuth && v.State == "running" {

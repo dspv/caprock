@@ -106,13 +106,45 @@ Servers**, apart from your own computers (below).
    the line in was opened before them, so open a new one to use them
    there.
 3. **Back on your laptop:** the new computer's page opens by itself and
-   shows the same steps live, as your laptop's Caprock runs them — closing
-   the page stops nothing. Then it sets up what is left that the key did
-   not ask for (an agent, Claude in Chrome's setting), one step at a time.
-   What only you can do is one short **Needs you** list: an agent's sign-in
-   (one click opens its sign-in page on your laptop), and Claude Code's
-   bypass warning if you did not tick it. **Send secrets** sends only the
-   keys you tick.
+   shows the same steps live under **Setting up <name>** — one card, the
+   key's steps and the computer's checklist in the same rows — with a progress
+   bar, as your laptop's Caprock runs them — it runs on that computer by
+   itself, so you can switch tabs or close the page. Then it sets up what is
+   left that the key did not ask for (an agent, Claude in Chrome's setting),
+   one step at a time. What only you can do is one short, numbered **Needs
+   you** list at the top: an agent's sign-in (one click opens its sign-in
+   page on your laptop), and Claude Code's bypass warning if you did not
+   tick it. **Send secrets** sends only the keys you tick.
+
+### A brand-new Mac
+
+A Mac fresh out of the box has neither Apple's Command Line Tools (which
+carry Git) nor Homebrew (which Node.js and the GitHub and GitLab CLIs
+install with). That is the usual start, not an error, and two steps on that
+Mac are yours; the page says them once, numbered, at the top of **Needs
+you**:
+
+1. **On <name>: click Install in the Command Line Tools window (5–10
+   min).** Caprock asks for the tools there, and macOS opens its own
+   window on that Mac's screen; the page says so only once that Mac reports
+   the window opened.
+2. **On <name>: install Homebrew, paste this in Terminal there** — the
+   one line from brew.sh, with **Copy**. It asks for your Mac password
+   there. Caprock never installs Homebrew itself.
+
+Every step that only waits for one of these stays grey — *Waits for
+Homebrew*, *Waits for Git*, *Waits for the GitHub CLI* — with no button and
+no error, and runs by itself once what it waits for is there: your Git name
+and email after Git, your GitHub sign-in after the GitHub CLI, the SSH key
+after the sign-ins. Nothing is brought before the tool it needs. The
+key's setup and the computer's own checklist are one card, **Setting up
+<name>**, with one bar: if the key's setup ends with steps left, the same
+rows finish them as each one's need appears, and the card never says *is
+set up* while a step is open.
+
+Claude Code's installer puts `claude` in `~/.local/bin`, which a new Mac's
+terminal does not look in yet: its row reads *Installed. Next its folder
+goes on the PATH there…*, and that step runs by itself too.
 
 ### Pair your phone with that computer too
 

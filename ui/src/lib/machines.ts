@@ -201,6 +201,8 @@ export interface JoinStep {
   label: string
   state: 'pending' | 'running' | 'ok' | 'failed' | 'skipped'
   detail?: string
+  /** A pending step's wait: `git`, `gh`, `glab`, `homebrew`, `command_line_tools`. Runs by itself once it is there. */
+  waits?: string
 }
 
 /** `GET /v1/machines/<id>/join-setup`: the setup this computer drives there. */
@@ -208,6 +210,10 @@ export interface JoinProgress {
   steps: JoinStep[]
   done: boolean
   failed?: number
+  /** Every step left waits for the person's own steps there (`needs`); it goes on by itself. */
+  waiting?: boolean
+  /** The person's own steps there, in order: `command_line_tools`, `homebrew`. */
+  needs?: string[]
   started_at?: number
   updated_at?: number
 }

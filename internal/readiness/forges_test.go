@@ -71,6 +71,15 @@ check_update: false
 	if got := GLabHosts(nil, env); len(got) != 1 || got[0].Host != "gl.corp.example" {
 		t.Fatalf("env %+v", got)
 	}
+	// A Mac with an empty config in Library beside the one `glab auth login`
+	// wrote: the sign-in in the second is seen (the owner's M5, 2026-12-17).
+	lib := filepath.Join(t.TempDir(), "config.yml")
+	write(t, lib, "hosts:\n    gitlab.com:\n        token: \"\"\n")
+	xdg := filepath.Join(t.TempDir(), "config.yml")
+	write(t, xdg, "hosts:\n    gitlab.example.net:\n        user: dimas\n")
+	if got := GLabHosts([]string{lib, xdg}, noEnv); len(got) != 1 || got[0].Host != "gitlab.example.net" {
+		t.Fatalf("two configs: %+v", got)
+	}
 }
 
 func TestGLabConfigs(t *testing.T) {

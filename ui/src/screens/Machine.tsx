@@ -22,7 +22,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, type SessionSummary } from '@/lib/api'
-import { machineLook, machinePageURL, offlineWhy, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions as MachineRead } from '@/lib/machines'
+import { machineLook, machinePageURL, offlineWhy, machinesApi, useMachineSessions, useMachines, type JoinProgress, type Machine, type MachineSessions as MachineRead } from '@/lib/machines'
 import { gb, machineState, osName, seenAgo, stateStatus, useMachineSpec } from '@/lib/machinespec'
 import { ready, useAppActions } from '@/lib/setup'
 import { MachineCard, MachineMeters, MachineReadyList, OsGlyph } from '@/components/MachineCard'
@@ -101,6 +101,11 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
   // started unpaused, the checklist's read could answer first and run Git's
   // step beside the daemon's (a flaky e2e, 2026-12-10).
   const [driving, setDriving] = useState(!!joined)
+  // The plan's steps not over yet, left to it while it only waits for the
+  // person there (Apple's window, Homebrew): the checklist runs the rest.
+  const [held, setHeld] = useState<string[]>([])
+  // The plan's steps feed the checklist's rows: one list while it is online.
+  const [plan, setPlan] = useState<JoinProgress | null>(null)
   const lastKnown = [f?.mem_total ? `${gb(f.mem_total)} GB memory` : '', f?.cpus ? `${f.cpus} cores` : '', m.version ? `Caprock ${m.version}` : ''].filter(Boolean).join(', ')
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5" data-machine={m.id}>
@@ -139,9 +144,9 @@ function MachineSessions({ m, joined }: { m: Machine; joined?: boolean }) {
       {/* Just joined with a key made here (ADR-108): what is left is offered, nothing runs. */}
       {joined && <JoinedNote m={m} online={st.online} />}
       {/* What the key's plan sets up there, step by step (ADR-108, 2026-12-10). */}
-      <JoinSetup id={m.id} name={m.name} onRunning={setDriving} />
+      <JoinSetup id={m.id} name={m.name} onRunning={setDriving} onHeld={setHeld} onProgress={setPlan} needsHere={!st.online} />
       {/* What it still needs, run there by itself where it can (#1088, ADR-113). */}
-      {st.online && <RemoteSetup m={m} paused={driving} />}
+      {st.online && <RemoteSetup m={m} paused={driving} held={held} plan={plan} />}
       {/* Keys copied there on a click, through the link (ADR-107, #1095). */}
       {st.online && <SendSecrets m={m} />}
       {/* A phone code asked from it through the link, its QR drawn here (OQ-33). */}

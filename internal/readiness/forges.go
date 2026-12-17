@@ -129,8 +129,8 @@ func GLabConfigs(goos, home string, getenv func(string) string) []string {
 }
 
 // GLabHosts are the hosts the GitLab CLI is signed in to: GITLAB_TOKEN in
-// the environment (for GITLAB_HOST, else gitlab.com), and every host in the
-// first config.yml found that holds a token or names a user (a token kept in
+// the environment (for GITLAB_HOST, else gitlab.com), and every host in
+// every config.yml found that holds a token or names a user (a token kept in
 // the keyring leaves only the user). Only whether a token line has a value
 // is looked at.
 func GLabHosts(paths []string, getenv func(string) string) []ForgeHost {
@@ -144,6 +144,11 @@ func GLabHosts(paths []string, getenv func(string) string) []ForgeHost {
 		out = append(out, ForgeHost{Host: h})
 		seen[h] = true
 	}
+	// Every config there, not the first found: a Mac can hold glab's
+	// ~/Library/Application Support/glab-cli (an older glab's, or one made
+	// by its first run) beside the ~/.config/glab-cli that `glab auth login`
+	// wrote, and reading only the first left a sign-in brought there open on
+	// the checklist under its own ✓ line (the owner's M5, 2026-12-17).
 	for _, p := range paths {
 		if !regularFile(p) {
 			continue
@@ -154,7 +159,6 @@ func GLabHosts(paths []string, getenv func(string) string) []ForgeHost {
 				out = append(out, h)
 			}
 		}
-		break
 	}
 	return out
 }

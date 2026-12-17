@@ -211,16 +211,19 @@ test('Add with a key, set up as ticked: the plan goes with the key and the joine
   await expect(page).toHaveURL(new RegExp(`#/m/${WIN}\\?joined=1$`), { timeout: 10_000 })
   const setup = page.getByRole('region', { name: 'Setting up Win PC1' })
   await expect(setup).toBeVisible()
-  await expect(setup.locator('[data-join-setup-line]')).toHaveText('1 of 4 done · Node.js…')
-  await expect(setup.locator('[data-join-step="tool:node"]')).toHaveAttribute('data-state', 'running')
+  // One card: the key's setup and the page's checklist feed the same rows.
+  await expect(page.getByRole('region', { name: 'Set up this computer' })).toHaveCount(0)
+  await expect(setup.locator('[data-remote-setup-count]')).toContainText('1 of 4 done')
+  await expect(setup.locator('[data-remote-step="tool:node"]')).toHaveAttribute('data-mark', 'running')
+  // Git, done there, sits in the done fold: never also an open row.
+  await expect(setup.locator('[data-remote-step="git"]')).toHaveCount(0)
+  await expect(setup).toContainText('It runs on Win PC1 by itself — you can switch tabs or close this.')
   await shoot(page, 'setting-up')
   // The checklist waits while the daemon drives: nothing run from the page.
-  await expect(page.getByRole('region', { name: 'Set up this computer' })).toContainText('Git')
   expect(ran).toEqual([])
 
   done = true
-  await expect(page.locator('[data-join-setup="done"]')).toContainText('Win PC1 is set up', { timeout: 10_000 })
-  await expect(page.locator('[data-join-setup-line]')).toHaveText('Set up from the key: all 4 done.')
+  await expect(page.locator('[data-remote-setup="done"]')).toContainText('Win PC1 is set up · 4 of 4 done', { timeout: 10_000 })
 })
 
 test('Join with a key on the new computer says what it did and what is next', async ({ app, page }) => {

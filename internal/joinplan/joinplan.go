@@ -19,7 +19,9 @@ package joinplan
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode"
 )
 
 // The tools a plan may install, in the order they run: Git first (the GitHub
@@ -176,6 +178,98 @@ type Step struct {
 	Host   string `json:"host,omitempty"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// Waits names what a pending step waits for (WaitsGit, WaitsGH,
+	// WaitsGLab, WaitsHomebrew, WaitsCLT): it runs by itself once that is
+	// there. A calm wait, never a failure.
+	Waits string `json:"waits,omitempty"`
+}
+
+// What a step waits for (Step.Waits). WaitsCLT and WaitsHomebrew are the
+// person's own steps on the computer being set up (Progress.Needs); the rest
+// are other tools there.
+const (
+	WaitsGit      = "git"
+	WaitsGH       = "gh"
+	WaitsGLab     = "glab"
+	WaitsHomebrew = "homebrew"
+	WaitsCLT      = "command_line_tools"
+	// WaitsSignIns: the SSH key, added to the forges signed in there, waits
+	// for the GitHub and GitLab sign-ins of the plan.
+	WaitsSignIns = "sign_ins"
+)
+
+// WaitsLabel is a wait as a person reads it: "Waits for <it>."
+func WaitsLabel(w string) string {
+	switch w {
+	case WaitsGit:
+		return "Git"
+	case WaitsGH:
+		return "the GitHub CLI"
+	case WaitsGLab:
+		return "the GitLab CLI"
+	case WaitsHomebrew:
+		return "Homebrew"
+	case WaitsCLT:
+		return "the Command Line Tools"
+	case WaitsSignIns:
+		return "the sign-ins"
+	}
+	return w
+}
+
+// Needs is the tool a step needs there before it can run, by its id in that
+// computer's checklist ("" for none): Git's name and email and every clone
+// need Git, the GitHub sign-in the GitHub CLI, a GitLab sign-in the GitLab
+// CLI. Brought before them, a sign-in failed with "gh is not installed here"
+// and `git config` opened Apple's installer on a new Mac (2026-12-17).
+func Needs(s Step) string {
+	switch s.Kind {
+	case KindRepo:
+		return WaitsGit
+	case KindSignIn:
+		switch s.What {
+		case SignInGit:
+			return WaitsGit
+		case SignInGitHub:
+			return WaitsGH
+		case SignInGitLab:
+			return WaitsGLab
+		}
+	}
+	return ""
+}
+
+// ansi matches a terminal's escape sequences (colours, cursor moves).
+var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07`)
+
+// Plain is a failure's words fit for a step's line: no escape sequences, no
+// emoji or pictographs, one line, and a known cause said plainly — a CLI
+// that is not there yet, or Apple's installer stub answering for Git —
+// rather than the tool's own message (the owner's new Mac, 2026-12-17:
+// "git config: xcode-select: note: No developer tools were found…").
+func Plain(msg string) string {
+	msg = ansi.ReplaceAllString(msg, "")
+	low := strings.ToLower(msg)
+	switch {
+	case strings.Contains(low, "no developer tools were found") || strings.Contains(low, "install requested for command line developer tools"):
+		return "Needs the Command Line Tools there first."
+	case strings.Contains(low, "gh is not installed") || (strings.Contains(low, "executable file not found") && strings.Contains(low, "gh ")):
+		return "Needs the GitHub CLI there first."
+	case strings.Contains(low, "glab is not installed"):
+		return "Needs the GitLab CLI there first."
+	}
+	var b strings.Builder
+	for _, r := range msg {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			b.WriteRune(' ')
+		case unicode.IsControl(r), r >= 0x1F000, r >= 0x2600 && r <= 0x27BF, r == 0xFE0F, r == 0x200D:
+			// Emoji, dingbats and their joiners; a stray control byte.
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // Final reports whether a step is over.
@@ -242,10 +336,17 @@ type Progress struct {
 	Machine string `json:"machine,omitempty"`
 	Steps   []Step `json:"steps"`
 	// Done: every step is over; Failed counts those that failed.
-	Done      bool  `json:"done"`
-	Failed    int   `json:"failed,omitempty"`
-	StartedAt int64 `json:"started_at,omitempty"`
-	UpdatedAt int64 `json:"updated_at,omitempty"`
+	Done   bool `json:"done"`
+	Failed int  `json:"failed,omitempty"`
+	// Waiting: every step left waits for something only the person can do
+	// there (Needs); the setup reads that computer again now and then and
+	// goes on by itself. The page's own checklist may run meanwhile.
+	Waiting bool `json:"waiting,omitempty"`
+	// Needs are the person's own steps there, in order: WaitsCLT (click
+	// Install in Apple's window), WaitsHomebrew (paste brew.sh's command).
+	Needs     []string `json:"needs,omitempty"`
+	StartedAt int64    `json:"started_at,omitempty"`
+	UpdatedAt int64    `json:"updated_at,omitempty"`
 }
 
 // ErrNoSteps is a progress report that lists no step.

@@ -32,12 +32,13 @@
  * the daemon says one of them changed; a session there that needs its owner
  * sorts first with the warn dot and the reason, as one here does.
  */
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { errText } from '@/lib/api'
 import { requestAddComputer } from '@/lib/addcomputer'
-import { machineLook, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions } from '@/lib/machines'
+import { joinApi, machineLook, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions } from '@/lib/machines'
 import { machineLine, machineState, stateStatus, useMachineSpec } from '@/lib/machinespec'
-import { remoteSteps, stepCounts } from '@/lib/remotesetup'
+import { mergePlan, remoteSteps, saidSetupWord, setupWord, subscribeSetupWord } from '@/lib/remotesetup'
+import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
 import { useRoute, type SettingsSection } from '@/lib/router'
 import { needLabel, needsYou, oldestFirst } from '@/lib/needs'
@@ -153,9 +154,12 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
   const waiting = oldestFirst(live.filter((s) => needsYou(s)))
   const running = [...waiting, ...live.filter((s) => !needsYou(s))]
   const line = machineLine({ offline: st.offline, state, lastSeen: m.last_seen, spec: spec.data, running: running.length, now })
-  // Steps its page's *Set up this computer* still lists (#1088), from the
-  // same read: said in amber when nothing else is.
-  const toSetUp = st.online ? stepCounts(remoteSteps(spec.data?.setup, m.setup_done)).left : 0
+  // Its setup in one word from the same rows as its page's card (#1088;
+  // owner, 2026-12-17): the word the open card says, else the same rows
+  // built here — that computer's read and its key's setup, merged.
+  const plan = useApi(() => joinApi.setup(m.id), [m.id], { live: false, intervalMs: 30_000, active: st.online })
+  const cardWord = useSyncExternalStore(subscribeSetupWord, () => saidSetupWord(m.id))
+  const setupSays = !st.online ? '' : cardWord ?? (spec.data?.setup ? setupWord(mergePlan(remoteSteps(spec.data.setup, m.setup_done), plan.data?.steps)) : '')
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(m.name)
@@ -228,7 +232,7 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
         <span className={`min-w-0 truncate text-[13px] ${st.offline ? 'text-fg-faint' : 'text-fg'}`}>{m.name}</span>
         {waiting.length > 0 ? <span className="shrink-0 text-[11px] text-warn" data-machine-row-waiting>{waiting.length} need{waiting.length === 1 ? 's' : ''} you</span>
           : running.length > 0 && !st.down ? <span className="num shrink-0 rounded-[9px] bg-accent px-1.5 text-[11px] font-medium leading-[17px] text-panel" data-machine-row-count>{running.length}</span>
-            : toSetUp > 0 ? <span className="shrink-0 text-[11px] text-warn" data-machine-row-setup>{toSetUp} to set up</span>
+            : setupSays ? <span className={`shrink-0 text-[11px] ${setupSays === 'setting up' ? 'text-fg-muted' : 'text-warn'}`} data-machine-row-setup>{setupSays}</span>
               : <span />}
         <span className={`tabular-nums col-start-2 col-end-4 min-w-0 truncate text-[11.5px] ${state ? 'text-fg-muted' : 'text-fg-faint'}`} data-machine-row-line {...(state || st.offline ? { 'data-machine-row-state': '' } : {})}>{line}</span>
       </button>

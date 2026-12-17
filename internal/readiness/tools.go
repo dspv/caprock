@@ -53,10 +53,16 @@ type Tool struct {
 	// there; "" when there is no one command (no Homebrew, Linux), or the
 	// step is not a command (the bypass warning, Chrome's setting).
 	Command string `json:"command,omitempty"`
+	// Needs is what the row waits for while it is missing (NeedsHomebrew,
+	// NeedsGit, or another tool's id: gh, glab): a calm wait, not a failure.
+	Needs string `json:"needs,omitempty"`
 }
 
 // ToolFacts are what the daemon found for the tools.
 type ToolFacts struct {
+	// Git: Git is installed (Build copies Inputs.Git.Found): the Git name
+	// and email are set with it, so that row waits for it.
+	Git  bool
 	Node bool
 	GH   bool
 	// GHSignedIn: the GitHub CLI holds a sign-in for github.com (GHHosts).
@@ -175,7 +181,7 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 	case f.GHSignedIn:
 		auth.State, auth.Detail = OK, "Signed in."
 	case !f.GH:
-		auth.State, auth.Detail = Missing, "Install the GitHub CLI first."
+		auth.State, auth.Detail, auth.Needs = Missing, "Waits for the GitHub CLI.", ToolGH
 	default:
 		auth.State, auth.Command = Missing, GHLogin
 		auth.Detail = "By a one-time code you enter on GitHub from this computer; Git there uses the same sign-in."
@@ -186,6 +192,9 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 		id.State, id.Detail = OK, f.GitName+" <"+f.GitEmail+">"
 	} else {
 		id.State, id.Detail = Missing, "Commits there need a name and an email: brought from this computer's Git."
+		if !f.Git {
+			id.Needs = NeedsGit
+		}
 	}
 	out = append(out, id)
 	out = append(out, installTool(goos, ToolGLab, "GitLab CLI", f.GLab, f,
@@ -200,7 +209,7 @@ func BuildTools(goos string, f ToolFacts) []Tool {
 		}
 		gl.State, gl.Detail = OK, "Signed in to "+strings.Join(hosts, ", ")+"."
 	case !f.GLab:
-		gl.State, gl.Detail = Missing, "Install the GitLab CLI first."
+		gl.State, gl.Detail, gl.Needs = Missing, "Waits for the GitLab CLI.", ToolGLab
 	default:
 		gl.State, gl.Command = Missing, GLabLogin
 		gl.Detail = "In a terminal there: the host, then a token or a browser sign-in."
@@ -248,7 +257,10 @@ func installTool(goos, id, label string, found bool, f ToolFacts, why, linux str
 	case goos == "darwin" && f.Brew:
 		t.Detail = why + " Install runs Homebrew there."
 	case goos == "darwin":
-		t.Detail = why + " Install Homebrew there first (brew.sh), then it installs from here."
+		// A brand-new Mac has no Homebrew: the usual start, not a failure.
+		// The page asks for it once, as the person's own step, and this row
+		// installs by itself once it is there.
+		t.Detail, t.Needs = "Waits for Homebrew, then installs by itself.", NeedsHomebrew
 	case id == ToolGLab:
 		t.Detail = why + " Install it there from " + linux + "."
 	default:
