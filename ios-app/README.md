@@ -158,9 +158,33 @@ Not in 1.0:
 
 ## Release
 
-`.github/workflows/ios-release.yml`, run by hand (Actions → ios-release →
-Run workflow), never on a push or a tag. It runs on `macos-latest` in the
-`ios-release` environment, builds the phone's page in remote mode, syncs it
+`.github/workflows/ios-release.yml` runs on every release tag (`v*`) and by
+hand (Actions → ios-release → Run workflow, the GitHub app on a phone
+included).
+
+**On a release tag it builds only when the app would carry something new**
+(job *anything new for the app?*, `scripts/ios-decide.sh`, owner's decision
+2026-12-17: a desktop-only release makes no App Store version). It builds the
+phone's page in remote mode at the tag and at the last `ios/<version>` tag and
+compares the files byte for byte — the build is reproducible, with no
+version, date or commit compiled in — and also counts a change to
+`ios/`, `capacitor.config.json` or the app's packages. Nothing new: the run
+ends with a notice. Something new: the version is the last one's minor plus
+one (`ios/1.13` → 1.14), *What's New* says *Fixes and improvements.*, and it
+goes all the way to App Review. Before building, it asks App Store Connect
+whether another version is still with Apple, rejected, or unsent: App Store
+Connect then makes no new version, so the run skips the macOS build with a
+notice. Once a build is submitted, the job *tag ios/<version>* tags the
+commit, the next comparison's base; a build that was not submitted leaves the
+tag where it was, so the next release carries its changes again.
+
+The iPhone app carries the phone's page inside it (`webDir`, no server URL in
+`capacitor.config.json`): deploying m.caprock.dev changes the page in a
+browser, never the app. That is why any change to the page is a new app
+version.
+
+By hand, the inputs decide instead. The build runs on `macos-latest` in the
+`ios-release` environment: it builds the phone's page in remote mode, syncs it
 in, and runs `scripts/app-store.sh`:
 
 1. **Archive** a Release build for `generic/platform=iOS`, unsigned
@@ -179,8 +203,22 @@ in, and runs `scripts/app-store.sh`:
    *destination: export* stops at a signed `.ipa`, kept 7 days as the run's
    artifact with the logs, and uploads nothing.
 
-Submitting the build for review is a click in App Store Connect, not the
-workflow's.
+3. **Send to App Review** (job *send to App Review*, on Linux,
+   `scripts/asc-submit.mjs`, owner's decision 2026-12-17: a release needs
+   no sign-in to App Store Connect). With the same API key it waits until
+   the build has processed, gives it the app's newest approved encryption
+   declaration (the answers given by hand on earlier builds; a build already
+   answered is left alone), creates the App Store version if there is none,
+   chooses the build, fills an empty *What's New* in each language with the
+   run's *whats_new* input, and submits the version for review, released as
+   soon as Apple approves it. Each step is skipped when done, so a run that
+   stopped can be repeated.
+
+The run's *submit* input: `review` (default) does all of it, `prepare` stops
+before submitting, `no` stops at the upload. *submit_build* skips the build
+and sends an already uploaded build number of *version* instead, for a build
+whose processing outlasted the job or that was uploaded before this step
+existed. Apple's review itself is still Apple's.
 
 ## Signing
 

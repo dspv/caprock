@@ -1,13 +1,16 @@
 name: ios-release
 
 # Caprock for iPhone to App Store Connect (ADR-083, ios-app/README.md
-# § Release). Manual only: a person presses Run workflow; nothing triggers it
-# on a push, a tag or a schedule. It builds the phone's page in remote mode,
-# syncs it into the Capacitor project, archives a Release build, signs it for
-# App Store distribution and uploads it (ios-app/scripts/app-store.sh). The
-# build then waits in App Store Connect; submitting it for review is a click
-# there, never this workflow's.
+# § Release). Runs by hand (Run workflow) and on every release tag. On a tag
+# it builds only when what the app carries differs from the last iOS release,
+# tagged ios/<version> (scripts/ios-decide.sh), so a desktop-only release
+# makes no App Store version. It builds the phone's page in remote mode, syncs
+# it into the Capacitor project, archives a Release build, signs it for App
+# Store distribution and uploads it (scripts/app-store.sh), then sends it to
+# App Review (scripts/asc-submit.mjs) and tags the commit ios/<version>.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -24,6 +27,19 @@ on:
         type: choice
         options: [auto, cloud, certificate]
         default: auto
+      submit:
+        description: review sends the build to App Review once processed; prepare only sets up the version; no stops at the upload
+        type: choice
+        options: [review, prepare, no]
+        default: review
+      whats_new:
+        description: What's New in This Version, filled where a language has none
+        required: true
+        default: Fixes and improvements.
+      submit_build:
+        description: Skip the build and send this already uploaded build number of the version instead (e.g. 16)
+        required: false
+        default: ''
 
 concurrency:
   group: ios-release
@@ -33,8 +49,63 @@ permissions:
   contents: read
 
 jobs:
+  decide:
+    name: anything new for the app?
+    runs-on: ubuntu-latest
+    environment: ios-release
+    timeout-minutes: 20
+    outputs:
+      build: ${{ steps.go.outputs.build }}
+      version: ${{ steps.d.outputs.version }}
+      submit: ${{ steps.d.outputs.submit }}
+      destination: ${{ steps.d.outputs.destination }}
+      signing: ${{ steps.d.outputs.signing }}
+      whats_new: ${{ steps.d.outputs.whats_new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - id: d
+        run: bash ios-app/scripts/ios-decide.sh
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SUBMIT: ${{ inputs.submit }}
+          INPUT_DESTINATION: ${{ inputs.destination }}
+          INPUT_SIGNING: ${{ inputs.signing }}
+          INPUT_WHATS_NEW: ${{ inputs.whats_new }}
+          INPUT_SUBMIT_BUILD: ${{ inputs.submit_build }}
+      # On a tag, a version still with Apple means a new one cannot be made:
+      # skip the macOS build; the changes go with the next release, since the
+      # ios/<version> tag has not moved.
+      - id: busy
+        if: github.event_name == 'push' && steps.d.outputs.build == 'yes'
+        run: node ios-app/scripts/asc-submit.mjs
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          MARKETING_VERSION: ${{ steps.d.outputs.version }}
+          SUBMIT: check
+      - id: go
+        env:
+          BUILD: ${{ steps.d.outputs.build }}
+          BUSY: ${{ steps.busy.outputs.busy }}
+        run: |
+          if [ "$BUILD" = yes ] && [ "$BUSY" = yes ]; then
+            echo "::notice::Another iOS version is with Apple: no build now; these changes go with the next release"
+            echo "build=no" >>"$GITHUB_OUTPUT"
+          else
+            echo "build=$BUILD" >>"$GITHUB_OUTPUT"
+          fi
+
   app-store:
     name: archive, sign, upload
+    needs: decide
+    if: needs.decide.outputs.build == 'yes'
     runs-on: macos-latest
     environment: ios-release
     timeout-minutes: 45
@@ -84,9 +155,9 @@ jobs:
           IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 || '' }}
           # The build number only grows: the run number of this workflow.
           BUILD_NUMBER: ${{ github.run_number }}
-          MARKETING_VERSION: ${{ inputs.version }}
-          DESTINATION: ${{ inputs.destination }}
-          SIGNING: ${{ inputs.signing }}
+          MARKETING_VERSION: ${{ needs.decide.outputs.version }}
+          DESTINATION: ${{ needs.decide.outputs.destination }}
+          SIGNING: ${{ needs.decide.outputs.signing }}
           OUT: ${{ runner.temp }}/ios-release
       - name: keep the logs and the .ipa
         if: always()
@@ -99,3 +170,56 @@ jobs:
             ${{ runner.temp }}/ios-release/*.log
             ${{ runner.temp }}/ios-release/ExportOptions.plist
             ${{ runner.temp }}/ios-release/export/*.ipa
+
+  # App Review through the App Store Connect API (scripts/asc-submit.mjs): no
+  # sign-in to App Store Connect for a release (owner, 2026-12-17; ADR-083).
+  # On Linux, since most of it is waiting for Apple to process the build.
+  submit:
+    name: send to App Review
+    needs: [decide, app-store]
+    if: >-
+      always() && needs.decide.result == 'success' &&
+      needs.decide.outputs.submit != 'no' &&
+      ((needs.app-store.result == 'success' && needs.decide.outputs.destination == 'upload') ||
+       (needs.app-store.result == 'skipped' && inputs.submit_build != ''))
+    runs-on: ubuntu-latest
+    environment: ios-release
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: wait for processing, then submit
+        run: node ios-app/scripts/asc-submit.mjs
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          MARKETING_VERSION: ${{ needs.decide.outputs.version }}
+          BUILD_NUMBER: ${{ inputs.submit_build || github.run_number }}
+          WHATS_NEW: ${{ needs.decide.outputs.whats_new }}
+          SUBMIT: ${{ needs.decide.outputs.submit }}
+
+  # What the next release tag compares with (scripts/ios-decide.sh): the
+  # commit whose build went to Apple, as ios/<version>. Only once it was
+  # submitted (or the run asked for no submission): a failed submission
+  # leaves the tag where it was, so the next release carries these changes.
+  tag:
+    name: tag ios/<version>
+    needs: [decide, app-store, submit]
+    if: >-
+      always() && needs.app-store.result == 'success' &&
+      needs.decide.outputs.destination == 'upload' &&
+      (needs.submit.result == 'success' || needs.decide.outputs.submit == 'no')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: push the tag
+        env:
+          V: ${{ needs.decide.outputs.version }}
+        run: |
+          git tag -f "ios/$V" "$GITHUB_SHA"
+          git push -f origin "refs/tags/ios/$V"

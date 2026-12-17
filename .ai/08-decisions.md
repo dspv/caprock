@@ -7334,6 +7334,19 @@ ITMS-90592), App Store Connect asks the questions on each build, and France
 is out of 1.0 until a French encryption declaration is accepted (owner,
 2026-10-28; ios-app/README.md § Export compliance).
 
+*Amended 2026-12-17 (owner):* submitting for review is no longer the
+owner's click. `ios-release.yml` sends the build to App Review itself with
+the same App Store Connect API key (`ios-app/scripts/asc-submit.mjs`):
+waits for processing, gives the build the app's approved encryption
+declaration from the earlier hand-answered builds, creates the version,
+chooses the build, fills *What's New* and submits; its *submit* input can
+stop before that. It also runs on every release tag, and there builds only
+when the phone's page built at the tag differs byte for byte from the one at
+the last `ios/<version>` tag, or the native project changed
+(`ios-app/scripts/ios-decide.sh`): a desktop-only release makes no App Store
+version. The reason: a phone fix shipped in a release waited on a
+sign-in to App Store Connect from a phone, at an airport.
+
 **Revisit if:** Apple rejects the app under 4.2 or 2.1 despite the native
 features and the demo mode (`RISK-11`); the Notification Service Extension
 cannot decrypt reliably within its time budget, which would leave (a) as the

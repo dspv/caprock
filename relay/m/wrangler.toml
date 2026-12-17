@@ -2,7 +2,8 @@
 # code. Build first: `cd ../../ui && npx vite build --mode remote`.
 #
 # The top level is Caprock's own, m.caprock.dev: `npx wrangler deploy` from
-# this folder, as before.
+# this folder, as before, or from GitHub by .github/workflows/phone-page.yml
+# (on every release tag, or by hand) once CLOUDFLARE_API_TOKEN is set.
 #
 # Your own: `npx wrangler deploy --env selfhost` serves it at
 # https://caprock-m.<your-subdomain>.workers.dev on the account you are logged
