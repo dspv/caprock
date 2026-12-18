@@ -105,7 +105,7 @@ func (c Conversation) Noise() string {
 		return store.OmiSkipRemoved
 	case c.Kind == "media" || c.Kind == "background":
 		return store.OmiSkipBackground
-	case tooShort(c.Structured.Overview):
+	case TooShort(c.Structured.Overview):
 		return store.OmiSkipShort
 	}
 	return ""

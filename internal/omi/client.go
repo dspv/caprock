@@ -120,14 +120,14 @@ func (m Memory) Noise() string {
 		}
 		return ""
 	}
-	if tooShort(content) {
+	if TooShort(content) {
 		return store.OmiSkipShort
 	}
 	return ""
 }
 
-// tooShort is the short rule: too few letters, or too few words.
-func tooShort(content string) bool {
+// TooShort is the short rule: too few letters, or too few words.
+func TooShort(content string) bool {
 	letters := 0
 	for _, r := range content {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {

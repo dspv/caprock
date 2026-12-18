@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-18 — Limitless and Bee exports into 2nd Brain (ADR-128 amended)
+
+Built, not yet released. *Import Limitless or Bee…* on the 2nd Brain screen reads the text export the user picks: titles, summaries and confirmed facts, each source in its own project under the rules Omi's memories have. The formats come from Omi's importer and `bee-cli`'s source; no export from a real account was tried.
+
 ### 2026-12-18 — Omi conversations and to-dos; OpenClaw connects (ADR-128 amended)
 
 Built, not yet released. The owner asked for the gaps left after Omi (translated: "we do all of it"). Omi conversations are read into 2nd Brain as title and summary under the rules memories have; transcripts are read from Omi when opened and not stored, so a search does not look inside them. Omi's to-dos show on the 2nd Brain screen, read only, and one becomes a GitHub issue only on the user's click. Connections made before ask nothing new until *Also read conversations and to-dos*. OpenClaw joined the agents that connect to `caprock mcp` with one click. Not tried: a real Omi account, and an OpenClaw agent calling the tools.

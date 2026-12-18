@@ -39,7 +39,7 @@ import { isPairedDevice, type BrainNode } from '@/lib/api'
 import { McpConnectRow } from '@/components/McpConnect'
 import { BrainShareLine } from '@/components/BrainShare'
 import { BrainBackupLine } from '@/components/BrainBackupLine'
-import { BRAIN_TAGLINE, isBuilding, isEntity, KIND_COLOR, KIND_LABEL, openBrainCapture, useBrainGraph, useBrainStatus } from '@/lib/brain'
+import { BRAIN_TAGLINE, IMPORT_LABEL, isBuilding, isEntity, KIND_COLOR, KIND_LABEL, openBrainCapture, useBrainGraph, useBrainStatus } from '@/lib/brain'
 import { matchRanges } from '@/lib/brainsearch'
 import { fmtAgo } from '@/lib/format'
 import { keys } from '@/lib/appkeys'
@@ -49,6 +49,7 @@ import { Empty, Skeleton } from '@/components/ui'
 import { BrainGlyph } from '@/components/BrainDrop'
 import { ObsidianVaults } from './ObsidianVaults'
 import { BrainDetail } from './BrainDetail'
+import { WearableImport } from './WearableImport'
 import { BrainStart } from './BrainStart'
 import { BrainStrip } from './BrainStrip'
 import { BrainSpend } from './BrainSpend'
@@ -81,6 +82,7 @@ const PAGE = 40
 
 export function BrainScreen({ node }: { node?: number }) {
   const [vaultsOpen, setVaultsOpen] = useState(false)
+  const [wearableOpen, setWearableOpen] = useState(false)
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [project, setProject] = useState('')
@@ -162,6 +164,8 @@ export function BrainScreen({ node }: { node?: number }) {
         </div>
         {owner && <button type="button" onClick={() => setVaultsOpen(true)}
           className="h-[30px] rounded-[7px] border border-border px-2.5 text-[12.5px] text-fg-muted hover:text-fg">Import from Obsidian…</button>}
+        {owner && <button type="button" onClick={() => setWearableOpen(true)}
+          className="h-[30px] rounded-[7px] border border-border px-2.5 text-[12.5px] text-fg-muted hover:text-fg">Import Limitless or Bee…</button>}
         {phase !== 'start' && phase !== 'loading' && owner && (
           <div className="flex items-center gap-2 pt-1">
             <button type="button" onClick={addNote} title={isAppMode() ? `Add a note (${keys('⇧⌘H')})` : undefined}
@@ -174,6 +178,7 @@ export function BrainScreen({ node }: { node?: number }) {
       </header>
 
       {owner && phase !== 'loading' && <McpConnectRow />}
+      {wearableOpen && <WearableImport onClose={() => setWearableOpen(false)} />}
       {vaultsOpen && <ObsidianVaults onClose={() => setVaultsOpen(false)} />}
       {phase === 'loading' && <Skeleton rows={5} className="rounded-[var(--radius-panel)] border border-border bg-panel" />}
 
@@ -252,7 +257,7 @@ export function BrainScreen({ node }: { node?: number }) {
                               }`}
                             >
                               <span aria-hidden className="inline-block h-[8px] w-[8px] shrink-0 translate-y-[-1px] rounded-full" style={{ background: KIND_COLOR[n.kind] }} />
-                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : n.imported_from ? 'Omi' : KIND_LABEL[n.kind]}</span>
+                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : n.imported_from ? IMPORT_LABEL[n.imported_from] : KIND_LABEL[n.kind]}</span>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[13.5px] text-fg">{n.pinned && <span className="mr-1 text-accent" title="Pinned">●</span>}<Marked text={n.title} terms={graph.terms} /></span>
                                 {(topicsOf.get(n.id)?.length ?? 0) > 0 && (

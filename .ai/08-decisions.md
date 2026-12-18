@@ -13131,6 +13131,17 @@ lists deletions, which memories do not have; `get_action_items` has
   (none is chosen for them: it may be public), through the GitHub connection
   they already made. One to-do makes one issue.
 
+**Amended 2026-12-18 — Limitless and Bee exports.** The owner asked for
+these two as well, from a file. *Import Limitless or Bee…* on the 2nd Brain
+screen reads the text export the user picks, on this computer, and sends
+nothing. The formats are taken from Omi's own Limitless importer and from
+`bee-cli`'s source, not from an export of ours: **neither was tried on a real
+one**. Bee documents no account export file, so the folder `bee sync` writes
+is what is read. The memories follow Omi's rules, each source in its own
+project. Speech is left out as it is for Omi; here Caprock cannot fetch it
+later, so the screen says to keep the file. Removing one source's memories is
+one button.
+
 ## ADR-129 — A linked computer gets the terminal and cloud CLI profiles of this one, on the user's tick
 
 **Date:** 2026-12-17 · **Status:** accepted (owner, translated: "pretty

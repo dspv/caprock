@@ -1,0 +1,2 @@
+-- callers: store.SaveImportItems
+INSERT INTO brain_imports (source, item_id, node_id, body, content_hash, norm_hash, skipped, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source, item_id) DO UPDATE SET node_id = excluded.node_id, body = excluded.body, content_hash = excluded.content_hash, norm_hash = excluded.norm_hash, skipped = excluded.skipped

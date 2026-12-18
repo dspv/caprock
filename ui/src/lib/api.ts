@@ -2238,6 +2238,14 @@ export interface OmiConversation {
   transcript_error?: string
 }
 
+/** A wearable whose export 2nd Brain reads (POST /v1/brain/imports). */
+export type ImportSource = 'limitless' | 'bee'
+
+/** What one export file did, by source. */
+export interface BrainImportResult {
+  sources: Partial<Record<ImportSource, { added: number; updated: number; unchanged: number; deleted: number; skipped: number }>>
+}
+
 /** One Omi to-do (GET /v1/omi/tasks). */
 export interface OmiTask {
   id: number
@@ -2264,7 +2272,7 @@ export interface BrainNode {
   /** The oldest imported source's vault, when present. */
   vault?: string
   /** The service outside Caprock it was imported from (ADR-128): an Omi memory, or an Omi conversation's summary. */
-  imported_from?: 'omi' | 'omi_conversation'
+  imported_from?: 'omi' | 'omi_conversation' | 'limitless' | 'bee'
   id: number
   kind: BrainKind
   title: string
@@ -3843,6 +3851,18 @@ export const api = {
   omiMore: (on: boolean, remove = false) => post<OmiStatus>('/v1/omi/more', { on, remove }),
   omiConversation: (memory: number, transcript: boolean, cursor = '') =>
     get<OmiConversation>(`/v1/omi/conversations/${memory}${transcript ? `?transcript=1&cursor=${encodeURIComponent(cursor)}` : ''}`),
+  /** Memories held from each wearable's export. */
+  brainImports: () => get<{ memories: Partial<Record<ImportSource, number>> }>('/v1/brain/imports'),
+  importWearable: async (file: File): Promise<BrainImportResult> => {
+    const res = await fetch(`/v1/brain/imports?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: withDevice({ 'Content-Type': 'application/octet-stream' }), body: file })
+    if (!res.ok) {
+      let b: unknown
+      try { b = await res.json() } catch { /* not JSON */ }
+      throw new ApiError(res.status, `${res.status} ${res.statusText}`, b)
+    }
+    return (await res.json()) as BrainImportResult
+  },
+  removeBrainImport: (source: ImportSource) => post<{ removed: number }>(`/v1/brain/imports/${source}`, {}, 'DELETE'),
   omiTasks: () => get<{ tasks: OmiTask[] }>('/v1/omi/tasks'),
   /** Creates a GitHub issue from a to-do, with this title and text: only on the user's click. */
   omiTaskIssue: (id: number, issue: { project_id: number; title: string; body: string }) => post<OmiTask>(`/v1/omi/tasks/${id}/issue`, issue),
