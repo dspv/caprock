@@ -1,0 +1,3 @@
+-- callers: store.CountImports
+SELECT source, COUNT(node_id) FROM brain_imports GROUP BY source
+    SCAN brain_imports

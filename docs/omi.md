@@ -135,6 +135,11 @@ vault then carries them too. The copy has no switch that leaves only Omi
 out: if you do not want them there, delete them in 2nd Brain, or keep the
 copy off.
 
+## Coming from Limitless or Bee
+
+Their exports can be read from a file: see
+[Import Limitless or Bee](wearable-exports.md).
+
 ## Disconnect
 
 Settings → Apps & alerts → Omi → **Disconnect** stops the reads and deletes the stored

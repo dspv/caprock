@@ -551,6 +551,15 @@ func (s *Server) handleBrainNode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// The whole summary of a memory from an export, when it holds its start.
+	body, err := store.ImportBody(r.Context(), s.d.Store.DB(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if len(body) <= len(n.Summary) {
+		body = ""
+	}
 	links, err := store.BrainNeighbours(r.Context(), s.d.Store.DB(), id, 200)
 	if err != nil {
 		s.fail(w, err)
@@ -569,7 +578,7 @@ func (s *Server) handleBrainNode(w http.ResponseWriter, r *http.Request) {
 		links = slices.DeleteFunc(links, func(l store.BrainLink) bool { return !allowed[l.Node.ID] })
 		// get_memory: checked on use.
 		s.brainUsed([]store.BrainNode{n})
-		writeJSON(w, http.StatusOK, map[string]any{"node": n, "links": links})
+		writeJSON(w, http.StatusOK, map[string]any{"node": n, "links": links, "body": body})
 		return
 	}
 	sources, err := store.BrainNodeSources(r.Context(), s.d.Store.DB(), id)
@@ -580,7 +589,7 @@ func (s *Server) handleBrainNode(w http.ResponseWriter, r *http.Request) {
 	if len(sources) > 0 {
 		n.Vault = sources[0].Vault
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"node": n, "links": links, "sources": sources})
+	writeJSON(w, http.StatusOK, map[string]any{"node": n, "links": links, "sources": sources, "body": body})
 }
 
 // brainDrop is POST /v1/brain/nodes.

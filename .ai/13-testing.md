@@ -224,6 +224,14 @@ makes one issue), `OmiTasks.test.tsx` (nothing sent before *Create the
 issue*), and the e2e spec opens a conversation's transcript. Not covered:
 the real api.omi.me.
 
+## Wearable exports
+
+`internal/wearimport/wearimport_test.go` reads Limitless and Bee files written
+as the two sources above write them: a second import changing nothing, a
+retitle, a deletion kept, a Mac archive's `._` twins, and speech and places
+never stored. `internal/api/brainimports_test.go` covers the routes and that a
+paired device is refused. Not covered: an export from a real account.
+
 ## Agents reading Caprock over MCP
 
 The MCP tests use temporary directories, an in-memory store and a loopback

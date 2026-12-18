@@ -547,6 +547,8 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`DROP TABLE handover_rules`, `ALTER TABLE handovers DROP COLUMN rule_id`,
 		// 0114
 		`DROP TABLE brain_omi`, `DROP INDEX idx_brain_nodes_imported`, `ALTER TABLE brain_nodes DROP COLUMN imported_from`,
+		// 0117
+		`DROP TABLE brain_imports`,
 		// 0116
 		`DROP TABLE brain_omi_conversations`, `DROP TABLE omi_tasks`,
 	} {

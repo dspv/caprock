@@ -25,6 +25,7 @@ const (
 	maxLimit     = 50
 	noteRunes    = 1500
 	summaryRunes = 600
+	importRunes  = 8000 // the whole summary of a conversation from an export
 	// memoryCandidates is how many memories search_memories returns by
 	// default: enough candidates for the calling agent to judge by meaning,
 	// each with a short summary (candidateRunes).
@@ -463,6 +464,9 @@ func importedFrom(v string) string {
 	if v == store.ImportedFromOmi || v == store.ImportedFromOmiConversation {
 		return "Omi"
 	}
+	if p, ok := store.ImportProjects[v]; ok {
+		return p
+	}
 	return v
 }
 
@@ -486,12 +490,18 @@ const omiNote = "Memories with from: \"Omi\" (project Omi) were recorded by the 
 	"personal context, not this or any code project's decisions, and names in them may be mis-heard. Use one only when it plainly fits. " +
 	"conversation: true is a whole conversation's summary; omi_conversation with its id gives the full one and what was said."
 
-// noteOmi adds omiNote to a result when one of its memories came from Omi.
+// importNote is omiNote for a memory from a wearable's export.
+const importNote = "Memories with from: \"Limitless\" or \"Bee\" come from that wearable's export, summaries of everyday conversations: " +
+	"personal context, not this or any code project's decisions, and names in them may be mis-heard. Use one only when it plainly fits."
+
+// noteOmi adds omiNote or importNote to a result when one of its memories
+// came from a wearable.
 func noteOmi(res map[string]any, mems []memoryOut) {
 	for _, m := range mems {
 		if m.From == "Omi" {
 			res["omi_note"] = omiNote
-			return
+		} else if m.From != "" {
+			res["import_note"] = importNote
 		}
 	}
 }
@@ -735,6 +745,7 @@ func (t *tools) getMemory(ctx context.Context, args json.RawMessage) (any, error
 			Kind string    `json:"kind"`
 			Out  bool      `json:"out"`
 		} `json:"links"`
+		Body string `json:"body"`
 	}
 	if err := t.c.get(ctx, "/v1/brain/nodes/"+strconv.FormatInt(a.ID, 10), nil, &r); err != nil {
 		return nil, err
@@ -747,6 +758,9 @@ func (t *tools) getMemory(ctx context.Context, args json.RawMessage) (any, error
 	}
 	m := memoryOf(r.Node)
 	m.Summary = clipRunes(r.Node.Summary, noteRunes)
+	if r.Body != "" {
+		m.Summary = clipRunes(r.Body, importRunes)
+	}
 	links := []link{}
 	for _, l := range r.Links {
 		if len(links) == maxLinks {

@@ -8083,7 +8083,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
-  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), absent otherwise. `conflicts` (migration
+  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), `"limitless"` or `"bee"` on one from that export (§ Wearable exports), absent otherwise. `conflicts` (migration
   0104) is the open conflicts the memory is in, `[{id, reason, with: {id,
   kind, title, summary, project?, created_at}}]`, `with` the other memory
   (*Conflicts*, below), in the graph read, a search, the current decisions
@@ -9212,6 +9212,38 @@ under (`"Omi"`).
   (`BrainFilter.ExcludeImported`). Never into a sync page (§ 2nd Brain
   across computers) or a backup (§ 2nd Brain cloud backup).
 - `CAPROCK_OMI_URL` replaces `https://api.omi.me` (the e2e stand's fake).
+
+### Wearable exports
+
+Limitless and Bee text exports in 2nd Brain (ADR-128 amended 2026-12-18,
+[docs/wearable-exports.md](../docs/wearable-exports.md)). Code:
+`internal/wearimport`, `internal/store/brainimports.go`,
+`internal/api/brainimports.go`; DDL in § Wearable exports DDL. Machine-only.
+
+```
+POST   /v1/brain/imports?name=<file name>   body: the .zip, or one .md/.txt → {sources: {limitless|bee: {added, updated, unchanged, deleted, skipped}}}
+                                            400 not such an export, 413 over 4 GB
+GET    /v1/brain/imports                    → {memories: {limitless|bee: n}}
+DELETE /v1/brain/imports/{limitless|bee}    → {removed}
+```
+
+- **Limitless:** a file named `YYYY-MM-DD_HHhMMmSSs_title.md`, or one with a
+  `](#startMs=…&` quote. Id: the time in the name (else the first quote's);
+  title: the H1; summary: the H2 and H3 headings; time: the first quote's,
+  else the name's read as UTC.
+- **Bee** (`bee sync` files): `# Conversation N` → id `cN`, the short
+  summary's first line as title, `## Summary` (else the short one) as
+  summary; `# Facts` → each line under `## Confirmed`, id `f<id>`. Pending
+  facts, to-dos, daily summaries and insights are not read.
+- What was said, places and links are never taken. Each item is a `finding`
+  in the project `Limitless` or `Bee`, `imported_from` `limitless` or `bee`,
+  and goes nowhere an Omi memory does not (§ Omi). Skipped: `short` and
+  `duplicate` (within one source). The same file again changes nothing; a
+  changed item updates its memory; one deleted in Caprock stays deleted.
+- `GET /v1/brain/nodes/{id}` carries `body`, the whole summary, when the
+  memory holds only its start; `get_memory` gives that as `summary`. MCP
+  marks them `from: "Limitless"` or `"Bee"` and adds `import_note`.
+- A `brain` frame `{op: "import"}` follows an import or a removal.
 
 ### 2nd Brain copies
 
@@ -13036,6 +13068,27 @@ UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' 
 - **The update** files the Omi memories read before 0115 under the project
   `Omi`; their emptied search document is written again at the next start
   (`backfillBrainSearch`).
+
+### Wearable exports DDL (migration 0117)
+
+[0117_brain_imports.sql](../internal/store/migrations/0117_brain_imports.sql)
+(§ Wearable exports):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_imports (
+  source        TEXT    NOT NULL,             -- 'limitless' | 'bee'
+  item_id       TEXT    NOT NULL,
+  node_id       INTEGER REFERENCES brain_nodes(id) ON DELETE SET NULL,
+  body          TEXT    NOT NULL DEFAULT '',
+  content_hash  TEXT    NOT NULL DEFAULT '',
+  norm_hash     TEXT    NOT NULL DEFAULT '',
+  skipped       TEXT    NOT NULL DEFAULT '',
+  imported_at   INTEGER NOT NULL,
+  PRIMARY KEY (source, item_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_brain_imports_node ON brain_imports(node_id) WHERE node_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_brain_imports_norm ON brain_imports(source, norm_hash) WHERE norm_hash != '';
+```
 
 ### Omi conversations DDL (migration 0116)
 

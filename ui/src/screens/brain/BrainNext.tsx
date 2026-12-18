@@ -26,17 +26,17 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * 2026-12-16). No session is ever handed them, so it is not a repository a
  * new session opens in: left out here.
  */
-const OMI_PROJECT = 'Omi'
+const WEARABLE_PROJECTS = new Set(['Omi', 'Limitless', 'Bee'])
 
 /** The project to open on: the one with the newest memory, else the one with the most — never Omi's. */
 export function defaultProject(memories: BrainNode[], projects: { project: string; count: number }[]): string {
   let best = ''
   let at = -1
   for (const n of memories) {
-    if (n.imported_from || n.source.project === OMI_PROJECT) continue
+    if (n.imported_from || WEARABLE_PROJECTS.has(n.source.project ?? '')) continue
     if (n.source.project && n.created_at > at) { best = n.source.project; at = n.created_at }
   }
-  return best || projects.find((p) => p.project !== OMI_PROJECT)?.project || ''
+  return best || projects.find((p) => !WEARABLE_PROJECTS.has(p.project))?.project || ''
 }
 
 function useHandoff(project: string): BrainHandoffView | null | 'error' {
@@ -79,7 +79,7 @@ export function BrainNext({ projects, initial, selected, onSelect, handoff }: {
           <span className="shrink-0">A new session in</span>
           <select className="input !h-[28px] !w-auto min-w-0 max-w-[220px] !py-0 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Repository" data-brain-next-project>
             {!projects.some((p) => p.project === project) && project && <option value={project}>{project}</option>}
-            {projects.filter((p) => p.project !== OMI_PROJECT).map((p) => <option key={p.project} value={p.project}>{p.project}</option>)}
+            {projects.filter((p) => !WEARABLE_PROJECTS.has(p.project)).map((p) => <option key={p.project} value={p.project}>{p.project}</option>)}
           </select>
         </label>
       </div>

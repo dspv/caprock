@@ -1,0 +1,3 @@
+-- callers: store.ImportBody
+SELECT body FROM brain_imports WHERE node_id = ?
+    SEARCH brain_imports USING INDEX idx_brain_imports_node (node_id=?)
