@@ -2347,7 +2347,7 @@ export interface BrainNoteSource {
 }
 /** One agent's registration of `caprock mcp` (GET /v1/mcp/agents, ADR-078). */
 export interface McpAgent {
-  agent: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor'
+  agent: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'openclaw'
   name: string
   state: 'not_installed' | 'not_connected' | 'connected' | 'different'
   /** What the agent's config starts, when caprock is registered. */
