@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-18 — Omi conversations and to-dos; OpenClaw connects (ADR-128 amended)
+
+Built, not yet released. The owner asked for the gaps left after Omi (translated: "we do all of it"). Omi conversations are read into 2nd Brain as title and summary under the rules memories have; transcripts are read from Omi when opened and not stored, so a search does not look inside them. Omi's to-dos show on the 2nd Brain screen, read only, and one becomes a GitHub issue only on the user's click. Connections made before ask nothing new until *Also read conversations and to-dos*. OpenClaw joined the agents that connect to `caprock mcp` with one click. Not tried: a real Omi account, and an OpenClaw agent calling the tools.
+
 ### 2026-12-17 — 0.238.0: a new computer sets up clearly; carry the terminal and cloud profiles
 
 Linking a second Mac, the owner could not tell which code went where or which step ran on which computer. Connecting is one code typed once, the computer is named once and everywhere, setup is one card that says what needs you and what runs by itself, and the terminal look and the AWS, Hetzner and Cloudflare profiles can be carried over with two ticks.

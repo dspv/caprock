@@ -1,0 +1,3 @@
+-- callers: store.SaveOmiConversations
+SELECT 1 FROM brain_omi_conversations WHERE norm_hash = ? AND conv_id != ? AND node_id IS NOT NULL LIMIT 1
+    SEARCH brain_omi_conversations USING INDEX idx_brain_omi_conv_node (node_id>?)

@@ -19,6 +19,7 @@ type flow struct {
 	id       string // what the screen polls, never the state
 	verifier string
 	redirect string
+	scope    string
 	expires  time.Time
 }
 
@@ -97,14 +98,19 @@ func (f *flows) status(id string) FlowStatus {
 }
 
 // StartSignIn begins a sign-in for a daemon listening on port and returns
-// Omi's consent page and the flow id the screen polls.
-func (s *Service) StartSignIn(port string) (authURL, flowID string) {
+// Omi's consent page and the flow id the screen polls. more asks for
+// conversations and to-dos too.
+func (s *Service) StartSignIn(port string, more bool) (authURL, flowID string) {
+	scope := Scope
+	if more {
+		scope = MoreScope
+	}
 	state := RandomString(24)
 	verifier := RandomString(48) // 64 characters; RFC 7636 wants 43–128
 	redirect := RedirectURI(port)
 	flowID = RandomString(12)
-	s.flows.put(state, flow{id: flowID, verifier: verifier, redirect: redirect, expires: time.Now().Add(flowTTL)})
-	return s.client().AuthURL(state, verifier, redirect), flowID
+	s.flows.put(state, flow{id: flowID, verifier: verifier, redirect: redirect, scope: scope, expires: time.Now().Add(flowTTL)})
+	return s.client().AuthURL(state, verifier, redirect, scope), flowID
 }
 
 // SignInStatus is how the sign-in flowID is going.
@@ -148,7 +154,11 @@ func (s *Service) Finish(ctx context.Context, state, code, iss, oauthErr, oauthE
 	if t.Refresh == "" {
 		return fail(errors.New("no refresh token came from Omi, so Caprock could not stay connected: try again"))
 	}
-	if err := s.connect(ctx, credential{Auth: AuthOAuth, Access: t.Access, Refresh: t.Refresh, Expiry: t.Expiry}); err != nil {
+	if t.Scope == "" {
+		t.Scope = fl.scope // RFC 6749 §5.1: unsaid means as asked
+	}
+	more := fl.scope == MoreScope && grantsMore(t.Scope)
+	if err := s.connect(ctx, credential{Auth: AuthOAuth, Access: t.Access, Refresh: t.Refresh, Expiry: t.Expiry}, t.Scope, more); err != nil {
 		return fail(err)
 	}
 	s.flows.finish(fl.id, FlowStatus{Status: "ok"})

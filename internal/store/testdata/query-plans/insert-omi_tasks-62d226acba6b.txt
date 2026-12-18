@@ -1,0 +1,2 @@
+-- callers: store.SaveOmiTasks
+INSERT INTO omi_tasks (omi_id, description, completed, created_at, due_at, completed_at, norm_hash) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (omi_id) DO UPDATE SET description = excluded.description, completed = excluded.completed, created_at = excluded.created_at, due_at = excluded.due_at, completed_at = excluded.completed_at, norm_hash = excluded.norm_hash WHERE description != excluded.description OR completed != excluded.completed OR due_at != excluded.due_at OR completed_at != excluded.completed_at

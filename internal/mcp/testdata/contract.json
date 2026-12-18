@@ -22,6 +22,12 @@
       "args": {"id": "$memory_id"},
       "output": ["memory", "memory.id", "memory.kind", "memory.title", "memory.summary", "links", "links[].relation", "links[].id", "links[].kind", "links[].title"]
     },
+    "omi_conversation": {
+      "input": {"id": "integer", "transcript": "boolean", "cursor": "string"},
+      "required": ["id"],
+      "args": null,
+      "output": ["title", "summary", "category", "started_at", "finished_at", "omi_note", "transcript", "next_cursor"]
+    },
     "memory_topics": {
       "input": {"project": "string"},
       "required": [],

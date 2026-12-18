@@ -1,0 +1,4 @@
+-- callers: store.readOmiConv
+SELECT c.node_id, c.content_hash, c.skipped, COALESCE(n.pinned, 0) FROM brain_omi_conversations c LEFT JOIN brain_nodes n ON n.id = c.node_id WHERE c.conv_id = ?
+    SEARCH c USING INDEX sqlite_autoindex_brain_omi_conversations_1 (conv_id=?)
+    SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN

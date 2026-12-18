@@ -21,7 +21,8 @@
  *   - in the middle, first **Conflicts** (BrainConflicts) while any is
  *     open — two current decisions that say different things, each with
  *     Keep A, Keep B and Dismiss — then **What your next session gets** (BrainNext): the
- *     memories a new session in a repository is handed, then **Recent
+ *     memories a new session in a repository is handed, then one folded line
+ *     of **To-dos from Omi** (OmiTasks) when there are any, then **Recent
  *     memories** — search, a project, a span, the list;
  *   - on the side, the graph as a card (BrainGraphCard) that opens the
  *     interactive graph in a near-full-screen dialog, and the memory opened.
@@ -54,6 +55,7 @@ import { BrainSpend } from './BrainSpend'
 import { BrainSettings } from './BrainSettings'
 import { BrainNext, defaultProject } from './BrainNext'
 import { BrainConflicts } from './BrainConflicts'
+import { OmiTasks } from './OmiTasks'
 import { BrainGraphCard, BrainGraphDialog, type UnfoldFrom } from './BrainGraphCard'
 
 /** Text with the search's terms marked where they occur, in any case or accent. */
@@ -194,6 +196,7 @@ export function BrainScreen({ node }: { node?: number }) {
                 <>
                   <BrainConflicts owner={owner} onSelect={select} now={now} />
                   <BrainNext projects={status?.projects ?? []} initial={initialProject} selected={selected} onSelect={select} handoff={auto?.handoff} />
+                  {owner && <OmiTasks now={now} />}
 
                   <section ref={recent} className="grid min-w-0 grid-cols-1 gap-2 scroll-mt-3" aria-labelledby="brain-recent-title" data-brain-recent-memories>
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -249,7 +252,7 @@ export function BrainScreen({ node }: { node?: number }) {
                               }`}
                             >
                               <span aria-hidden className="inline-block h-[8px] w-[8px] shrink-0 translate-y-[-1px] rounded-full" style={{ background: KIND_COLOR[n.kind] }} />
-                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : n.imported_from === 'omi' ? 'Omi' : KIND_LABEL[n.kind]}</span>
+                              <span className="hidden w-[62px] shrink-0 text-[11.5px] text-fg-muted sm:inline">{n.vault ? 'Obsidian' : n.imported_from ? 'Omi' : KIND_LABEL[n.kind]}</span>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[13.5px] text-fg">{n.pinned && <span className="mr-1 text-accent" title="Pinned">●</span>}<Marked text={n.title} terms={graph.terms} /></span>
                                 {(topicsOf.get(n.id)?.length ?? 0) > 0 && (

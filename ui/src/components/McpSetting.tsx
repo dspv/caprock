@@ -21,6 +21,7 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['search_memories', 'search 2nd Brain'],
   ['current_decisions', 'the decisions in force for a project'],
   ['get_memory', 'one memory and what it links to'],
+  ['omi_conversation', 'one Omi conversation: its summary, and what was said'],
   ['memory_topics', 'the topics and projects 2nd Brain knows'],
   ['next_session_handoff', 'what a new session in this repository is handed'],
   ['recent_sessions', 'recent sessions here, or everywhere'],

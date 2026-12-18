@@ -1,15 +1,19 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/dspv/caprock/internal/omi"
 	"github.com/dspv/caprock/internal/secret"
+	"github.com/dspv/caprock/internal/store"
 )
 
 func omiEnv(t *testing.T) *env {
@@ -88,11 +92,73 @@ func TestOmiIsMachineOnly(t *testing.T) {
 			code, _ := e.codeAs(t, `{"role":"`+role+`"}`)
 			dev := e.redeem(t, code)
 			for _, req := range [][2]string{{"GET", "/v1/omi"}, {"POST", "/v1/omi/oauth/start"}, {"GET", "/v1/omi/oauth/flow?id=x"},
-				{"PUT", "/v1/omi/key"}, {"POST", "/v1/omi/read"}, {"DELETE", "/v1/omi"}} {
+				{"PUT", "/v1/omi/key"}, {"POST", "/v1/omi/read"}, {"DELETE", "/v1/omi"},
+				{"POST", "/v1/omi/more"}, {"GET", "/v1/omi/conversations/1"}, {"GET", "/v1/omi/tasks"}, {"POST", "/v1/omi/tasks/1/issue"}} {
 				if w := e.asDevice(req[0], req[1], dev.Token); w.Code != 403 {
 					t.Fatalf("%s %s: %d", req[0], req[1], w.Code)
 				}
 			}
 		})
+	}
+}
+
+func TestOmiMoreAndConversationRoutes(t *testing.T) {
+	e := omiEnv(t)
+	if code, out := brainDo(t, e, "POST", "/v1/omi/more", map[string]any{"on": true}); code != 409 {
+		t.Fatalf("switched on while not connected: %d %v", code, out)
+	}
+	ctx := context.Background()
+	saved, err := store.SaveOmiConversations(ctx, e.st.DB(), []store.OmiConversation{{ID: "c1", Title: "Roof repair quote", Overview: "The roofer can start in January."}}, 1)
+	if err != nil || saved.Added != 1 {
+		t.Fatalf("%+v %v", saved, err)
+	}
+	path := "/v1/omi/conversations/" + strconv.FormatInt(saved.Nodes[0], 10)
+	if code, out := brainDo(t, e, "GET", path, nil); code != 200 || out["overview"] != "The roofer can start in January." || out["transcript"] != "" {
+		t.Fatalf("conversation: %d %v", code, out)
+	}
+	// Not connected, the summary is still there and the transcript says why not.
+	if code, out := brainDo(t, e, "GET", path+"?transcript=1", nil); code != 200 || out["transcript_error"] == nil {
+		t.Fatalf("transcript: %d %v", code, out)
+	}
+	if code, _ := brainDo(t, e, "GET", "/v1/omi/conversations/999", nil); code != 404 {
+		t.Fatalf("no such conversation: %d", code)
+	}
+}
+
+// One to-do makes one issue, however often the button is pressed.
+func TestOmiTaskMakesOneIssue(t *testing.T) {
+	made := 0
+	s, _, _, _, id, _ := githubServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/repos/ada/repo/issues" {
+			made++
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":9,"html_url":"https://github.com/ada/repo/issues/9"}`))
+			return
+		}
+		fakeRoutes(w, r)
+	})
+	call(t, s, machine, "", "POST", "/v1/github/connect", `{"source":"token","token":"ghp_good"}`)
+	if _, err := store.SaveOmiTasks(context.Background(), s.d.Store.DB(), []store.OmiTask{{OmiID: "t1", Description: "Call the roofer back"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	list := call(t, s, machine, "", "GET", "/v1/omi/tasks", "")
+	var got struct {
+		Tasks []store.OmiTask `json:"tasks"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &got); err != nil || len(got.Tasks) != 1 {
+		t.Fatalf("tasks %s %v", list.Body, err)
+	}
+	path := "/v1/omi/tasks/" + strconv.FormatInt(got.Tasks[0].ID, 10) + "/issue"
+	body := `{"project_id":` + id + `,"title":"Call the roofer back"}`
+	for range 2 {
+		if w := call(t, s, machine, "", "POST", path, body); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"url":"https://github.com/ada/repo/issues/9"`) {
+			t.Fatalf("issue: %d %s", w.Code, w.Body)
+		}
+	}
+	if made != 1 {
+		t.Fatalf("%d issues", made)
+	}
+	if w := call(t, s, machine, "", "POST", "/v1/omi/tasks/999/issue", body); w.Code != http.StatusNotFound || made != 1 {
+		t.Fatalf("no such to-do: %d", w.Code)
 	}
 }

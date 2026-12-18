@@ -1,0 +1,3 @@
+-- callers: store.SaveOmiTasks
+UPDATE omi_tasks SET seen_at = ? WHERE omi_id = ?
+    SEARCH omi_tasks USING INDEX sqlite_autoindex_omi_tasks_1 (omi_id=?)

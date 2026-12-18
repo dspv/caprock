@@ -1,0 +1,3 @@
+-- callers: store.DropOmiConversations
+UPDATE brain_omi_conversations SET node_id = NULL, title = '', overview = '', skipped = ? WHERE conv_id = ?
+    SEARCH brain_omi_conversations USING INDEX sqlite_autoindex_brain_omi_conversations_1 (conv_id=?)

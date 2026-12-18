@@ -41,6 +41,10 @@
       "description": "One memory in full, with what it links to"
     },
     {
+      "name": "omi_conversation",
+      "description": "A conversation the user's Omi recorded: its summary and, when asked, the transcript"
+    },
+    {
       "name": "memory_topics",
       "description": "The topics 2nd Brain knows, and the memories per project"
     },
