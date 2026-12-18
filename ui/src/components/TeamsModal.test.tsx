@@ -29,6 +29,14 @@ describe('TeamsModal', () => {
     }
   })
 
+  it('names the free server and links its install page with a tag of its own', () => {
+    render(<TeamsModal onClose={() => {}} />)
+    const link = screen.getByRole('link', { name: 'Install your own server' }) as HTMLAnchorElement
+    expect(link.href).toBe('https://caprock.dev/teams/install/?ref=window-free')
+    expect(link.target).toBe('_blank')
+    expect(link.parentElement?.textContent).toBe('Free for up to 5 developers, for good. Install your own server')
+  })
+
   it('leaves the banner link on ref=app', () => {
     expect(TEAMS_URL).toBe('https://caprock.dev/teams/?ref=app')
   })
