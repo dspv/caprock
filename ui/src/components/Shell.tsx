@@ -77,7 +77,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const title = pageTitle(route)
   // The browser tab says it too ("Pipeline · caprock"); the app's window is not a tab.
   useDocumentTitle(documentTitle(route), !app)
-  const { header, left, right, row, avail, setNavMin } = useHeaderLayout()
+  const hidden = immersive || phoneHome
+  const { header, left, right, row, avail, setNavMin } = useHeaderLayout(hidden)
   return (
     <div className="min-h-screen flex flex-col">
       {/* The answer to a check by hand; the app draws its own (AppShell). */}
@@ -88,7 +89,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         * menu takes a row of its own under them, centred, and folds into
         * More rather than wrap: one row of menu at any width. */}
       <header ref={header} data-shell-header data-layout={row ? 'row' : 'stacked'}
-        className={`${immersive || phoneHome ? 'hidden' : row ? 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-x-4' : 'flex flex-wrap gap-x-3 gap-y-1.5'} min-h-10 items-center border-b border-border bg-panel px-3 pb-1 pt-[max(0.25rem,var(--safe-top))] sticky top-[var(--top-chrome)] z-10`}>
+        className={`${hidden ? 'hidden' : row ? 'grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-x-4' : 'flex flex-wrap gap-x-3 gap-y-1.5'} min-h-10 items-center border-b border-border bg-panel px-3 pb-1 pt-[max(0.25rem,var(--safe-top))] sticky top-[var(--top-chrome)] z-10`}>
         {/* The mark leads Home, as the menu's Home does; off Home the page's
           * name takes the wordmark's place only where the menu has no item
           * for it (a session, the graph, Start work). */}
@@ -101,7 +102,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {titled && <span data-page-title className="min-w-0 truncate text-[13px] font-semibold text-fg">{title}</span>}
         </span>
         <div className={row ? 'min-w-0 justify-self-center' : 'order-last flex basis-full justify-center'}>
-          <DashboardNav route={route} items={PRIMARY} more={more} avail={avail} center={!row} onMinWidth={setNavMin} />
+          <DashboardNav route={route} items={PRIMARY} more={more} avail={avail} center={!row} hidden={hidden} onMinWidth={setNavMin} />
         </div>
         <div ref={right} className={`flex items-center gap-x-3 gap-y-1 max-sm:gap-x-2.5 text-[11px] text-fg-muted ${row ? 'justify-self-end' : 'ml-auto min-w-0 flex-wrap justify-end'}`}>
           {/* The screen name rides along, so a report never has to answer
@@ -170,9 +171,10 @@ function partWidth(el: HTMLElement): number {
  * into. Measured, never guessed by breakpoint: the app's dashboard is
  * narrower than its window by the sidebar, the browser carries more tools,
  * and fonts are wider on some systems. Until a width is known (a test's DOM
- * has none) it is one row with every item shown.
+ * has none) it is one row with every item shown. A hidden header has no
+ * widths, so it is measured again as it is shown, before that frame is drawn.
  */
-function useHeaderLayout() {
+function useHeaderLayout(hidden: boolean) {
   const header = useRef<HTMLElement>(null)
   const left = useRef<HTMLSpanElement>(null)
   const right = useRef<HTMLDivElement>(null)
@@ -211,7 +213,7 @@ function useHeaderLayout() {
     const mo = typeof MutationObserver === 'function' ? new MutationObserver(() => { watch(); read() }) : undefined
     for (const el of [left.current, right.current]) if (el && mo) mo.observe(el, { childList: true })
     return () => { ro.disconnect(); mo?.disconnect() }
-  }, [navMin])
+  }, [navMin, hidden])
   return { header, left, right, ...layout, setNavMin }
 }
 
