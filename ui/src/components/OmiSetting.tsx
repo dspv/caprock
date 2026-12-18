@@ -33,7 +33,7 @@ const PROVIDER: SecretProvider = {
   name: 'Omi',
   host: 'api.omi.me',
   sentWhen: 'when Caprock reads your memories, every 30 minutes and on Read now.',
-  revokeAt: 'the Omi app (Settings → Developer → MCP)',
+  revokeAt: 'the Omi app (Settings → Developer Settings → MCP Server → API Keys)',
   revokeHow: 'delete the key there.',
 }
 
@@ -187,7 +187,7 @@ export function OmiSetting() {
           {pasting && (
             <div className="grid gap-1.5">
               <p className="text-[13px] text-fg-muted">
-                In the Omi app: Settings → Developer → MCP → create a key, then copy it here. It starts with <span className="mono">omi_mcp_</span>.
+                In the Omi app: Settings → Developer Settings → MCP Server → API Keys → create a key, then copy it here. It starts with <span className="mono">omi_mcp_</span>.
               </p>
               <SecretField
                 label="Omi MCP key"

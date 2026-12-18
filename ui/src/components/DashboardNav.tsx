@@ -23,7 +23,7 @@ const OFF = 'text-fg hover:text-accent'
 
 interface Measured { items: number[]; more: Record<string, number> }
 
-export function DashboardNav({ route, items, more, avail, center = false, onMinWidth }: {
+export function DashboardNav({ route, items, more, avail, center = false, hidden = false, onMinWidth }: {
   route: Route
   /** The screens always named, in order (PRIMARY). */
   items: readonly NavItem[]
@@ -33,6 +33,8 @@ export function DashboardNav({ route, items, more, avail, center = false, onMinW
   avail: number
   /** On a row of its own: centred across it. */
   center?: boolean
+  /** The header is not drawn (the phone's home): its pills have no width until it is. */
+  hidden?: boolean
   /** The row's width with MIN_IN_ROW items and More, for the header to choose its layout. */
   onMinWidth?: (width: number) => void
 }) {
@@ -59,7 +61,7 @@ export function DashboardNav({ route, items, more, avail, center = false, onMinW
     // Each pill, so a font arriving late is read whichever pill it widens.
     if (ro) for (const e of p.querySelectorAll('[data-probe-item], [data-probe-more]')) ro.observe(e)
     return () => { live = false; ro?.disconnect() }
-  }, [labels])
+  }, [labels, hidden])
 
   const all = [...items, ...more]
   const active = all.find((i) => isCurrent(i.route, route))

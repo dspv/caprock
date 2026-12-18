@@ -17,8 +17,8 @@ Connect on the computer Caprock runs on: Omi sends the browser back to
 `127.0.0.1` there, which a phone or another computer cannot reach.
 
 **Sign-in not working? Paste a key instead.** In the Omi app: Settings →
-Developer → MCP → create a key (it starts with `omi_mcp_`), then paste it
-there. Caprock checks it with one small read before keeping it.
+Developer Settings → MCP Server → API Keys → create a key (it starts with
+`omi_mcp_`), then paste it there. Caprock checks it with one small read before keeping it.
 
 ## What Caprock sends, and where
 
@@ -85,6 +85,17 @@ and one of your own match a search equally well, yours comes first.
 Omi memories stay on this computer. They are not passed to your other
 computers ([One 2nd Brain across my computers](machines.md)) nor uploaded to
 2nd Brain Cloud; a computer of yours connected to Omi reads them itself.
+
+### In your Obsidian copy
+
+If you keep [a copy of 2nd Brain in your Obsidian
+vault](obsidian.md#a-copy-of-2nd-brain-in-your-vault), your Omi memories are
+in it: each one is a note in `Caprock 2nd Brain/Memories/` with
+`project: "Omi"` in its frontmatter, linked from `Projects/Omi.md`, and it
+follows the memory when you edit or remove it. What syncs or publishes that
+vault then carries them too. The copy has no switch that leaves only Omi
+out: if you do not want them there, delete them in 2nd Brain, or keep the
+copy off.
 
 ## Disconnect
 

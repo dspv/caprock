@@ -9640,9 +9640,9 @@ path cannot be read. Settings puts it in the MCP command when asked.
 click.
 
 - **`GET /v1/mcp/agents`** → `{executable, unstable?, agents: [{agent:
-  "claude"|"codex"|"gemini"|"grok"|"cursor", name, state, command?,
+  "claude"|"codex"|"gemini"|"grok"|"cursor"|"openclaw", name, state, command?,
   config?, subscriptions?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
-  ADR-115). `subscriptions` (Claude Code only, since 2026-11-30, ADR-078
+  ADR-115; OpenClaw since 2026-12-18). `subscriptions` (Claude Code only, since 2026-11-30, ADR-078
   amended) is `[{id, label, state}]`, one per added Claude Code
   subscription whose directory exists, `state` read the same way from
   `<data dir>/profiles/<id>/.claude.json` (`not_connected`, `connected`,
@@ -9661,7 +9661,11 @@ click.
   `~/.gemini/settings.json`, Grok Build's the `[mcp_servers.caprock]` table
   of `~/.grok/config.toml` (read as Codex's), Cursor's `mcpServers.caprock`
   of `~/.cursor/mcp.json`; Cursor counts as installed when `cursor-agent`
-  is found or `~/.cursor` exists. A registered `command` counts as this caprock when it equals
+  is found or `~/.cursor` exists. OpenClaw's is
+  `mcp.servers.caprock` of its JSON5 config (an entry with `enabled: false`
+  is not a connection): `$OPENCLAW_CONFIG_PATH`, else `openclaw.json` in
+  `$OPENCLAW_STATE_DIR`, else `.openclaw/openclaw.json` in `$OPENCLAW_HOME`
+  or the home directory. A registered `command` counts as this caprock when it equals
   `executable`, is a bare `caprock` (the copy command), or resolves through
   links to the same file. A file that cannot be read or parsed reads as
   `not_connected`. The parse is cached on the file's size and mtime.
@@ -9672,7 +9676,8 @@ click.
   environment, from the home directory, no stdin, a one-minute bound:
   `claude mcp add -s user caprock -- <executable> mcp`, `codex mcp add
   caprock -- <executable> mcp`, `gemini mcp add -s user caprock
-  <executable> mcp` or `grok mcp add caprock -- <executable> mcp`. Cursor
+  <executable> mcp`, `grok mcp add caprock -- <executable> mcp` or `openclaw
+  mcp add caprock --command <executable> --arg mcp --no-probe`. Cursor
   has no `mcp add`: its connect sets `mcpServers.caprock` to `{command:
   <executable>, args: ["mcp"]}` in `~/.cursor/mcp.json`, every other key
   kept in its order, the file as it was saved once as
@@ -9690,14 +9695,14 @@ click.
   the user's own Claude Code reads `connected`.
 - **`POST /v1/mcp/agents/{agent}/disconnect`** runs `claude mcp remove -s
   user caprock`, `codex mcp remove caprock`, `gemini mcp remove -s user
-  caprock` or `grok mcp remove caprock`, and for Cursor deletes
+  caprock`, `grok mcp remove caprock` or `openclaw mcp unset caprock`, and for Cursor deletes
   `mcpServers.caprock` alone; `not_connected` runs nothing. For Claude
   Code the remove also runs in every subscription not `not_connected`,
   whatever the user's own state.
   → `200` and the new status.
 - **Errors** are `{error, agent}`: `403` from any paired device (a phone or
   an allowed computer: this changes the machine's agent config), `404` an
-  agent other than those five, `409` not installed or an unstable
+  agent other than those six, `409` not installed or an unstable
   path, `502` the CLI failed — `error` is `<Name>: ` and the last 600
   characters of what it printed. One change runs at a time.
 

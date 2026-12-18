@@ -92,24 +92,25 @@ that it is pointed at, OpenCode through `OPENCODE_CONFIG_CONTENT`. Nothing
 is written to the agent's config, and nothing is added when that agent
 already has caprock (Connect, the plugin, or your own lines). Grok Build
 reads Claude Code's servers, so it has it once Claude Code is connected.
-Cursor and Hermes have no way to add a server for one session: use Connect
+Cursor, Hermes and OpenClaw have no way to add a server for one session: use Connect
 or the lines below. Which agent gets what from 2nd Brain is in
 [ADR-115](../.ai/08-decisions.md).
 
 **One click.** Open 2nd Brain: the row on top, *Let your agents ask 2nd
 Brain*, has a **Connect** button for each agent installed on this computer
-(Claude Code, Codex, Gemini CLI, Grok Build, Cursor). Settings → *Use Caprock
+(Claude Code, Codex, Gemini CLI, Grok Build, Cursor, OpenClaw). Settings → *Use Caprock
 from your agents (MCP)* has the same buttons. Connect runs the agent's own
 command for you —
 `claude mcp add -s user caprock -- <path to caprock> mcp`,
 `codex mcp add caprock -- <path to caprock> mcp`,
-`gemini mcp add -s user caprock <path to caprock> mcp` or
-`grok mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
+`gemini mcp add -s user caprock <path to caprock> mcp`,
+`grok mcp add caprock -- <path to caprock> mcp` or
+`openclaw mcp add caprock --command <path to caprock> --arg mcp --no-probe` — so Caprock is in that
 agent's MCP servers for your user, in every project. Cursor has no such
 command, so its Connect adds a `caprock` entry to `~/.cursor/mcp.json`
 itself, keeping everything else in the file as it was (the file as it was
 is saved once beside it as `mcp.json.caprock-backup`). **Disconnect** runs its
-`mcp remove`. If the agent's config points at an older caprock (you moved or
+`mcp remove` (OpenClaw's is `mcp unset`). If the agent's config points at an older caprock (you moved or
 reinstalled it), the button reads **Update path**. Nothing happens until you
 click, the click only changes that agent's config file on this computer, and
 it is not offered on a paired phone. If the agent's command fails, its
@@ -184,6 +185,17 @@ mcp_servers:
     args: ["mcp"]
 ```
 
+**OpenClaw:**
+
+```bash
+openclaw mcp add caprock --command caprock --arg mcp --no-probe
+```
+
+It writes `mcp.servers.caprock` in `~/.openclaw/openclaw.json`; a running
+gateway picks it up at its next turn. OpenClaw answers people on chat apps:
+whoever can talk to that agent can ask it what 2nd Brain holds, so connect it
+only where that is you. Caprock does not show OpenClaw's own sessions.
+
 **Any other MCP client:** a stdio server whose command is `caprock` and whose
 one argument is `mcp`.
 
@@ -197,7 +209,7 @@ To turn it off, uninstall the plugin, press **Disconnect**, or remove it from
 the agent yourself:
 `claude mcp remove caprock` (add `-s user` if you added it for every
 project), `codex mcp remove caprock`, `gemini mcp remove -s user caprock`,
-`grok mcp remove caprock`, or delete the lines. A session Caprock starts
+`grok mcp remove caprock`, `openclaw mcp unset caprock`, or delete the lines. A session Caprock starts
 stops getting it when Memory between sessions is off. Nothing in
 Caprock changes either way.
 

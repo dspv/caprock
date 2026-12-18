@@ -10,7 +10,9 @@
 // has no `mcp add` (cursor.com/docs/cli/mcp, read 2026-11-29: list,
 // list-tools, login, enable, disable), so its Connect merges one entry into
 // the documented ~/.cursor/mcp.json, keeping every other key in its order
-// (ADR-115).
+// (ADR-115). OpenClaw's is `openclaw mcp add … --no-probe`: without the flag
+// it starts the server once before saving, and refuses to while its gateway
+// runs (docs.openclaw.ai/cli/mcp/registry; tried on 2026.6.35, 2026-12-18).
 //
 // Why the status reads the file instead of asking `claude mcp get caprock`:
 // that command starts Node (about a second) and then health-checks the server
@@ -47,13 +49,15 @@ const (
 	Gemini = "gemini"
 	Grok   = "grok"
 	Cursor = "cursor"
+	// OpenClaw is the OpenClaw gateway's CLI, `openclaw`.
+	OpenClaw = "openclaw"
 )
 
 // Agents is the order the screens list them in.
-var Agents = []string{Claude, Codex, Gemini, Grok, Cursor}
+var Agents = []string{Claude, Codex, Gemini, Grok, Cursor, OpenClaw}
 
 // Name is the name the screens use for each agent.
-var Name = map[string]string{Claude: "Claude Code", Codex: "Codex", Gemini: "Gemini CLI", Grok: "Grok Build", Cursor: "Cursor"}
+var Name = map[string]string{Claude: "Claude Code", Codex: "Codex", Gemini: "Gemini CLI", Grok: "Grok Build", Cursor: "Cursor", OpenClaw: "OpenClaw"}
 
 // ServerName is the name Caprock registers under.
 const ServerName = "caprock"
@@ -98,7 +102,7 @@ type SubStatus struct {
 }
 
 // ErrUnknownAgent is a Connect or Disconnect for an agent not in Agents.
-var ErrUnknownAgent = errors.New("unknown agent: want claude, codex, gemini, grok or cursor")
+var ErrUnknownAgent = errors.New("unknown agent: want claude, codex, gemini, grok, cursor or openclaw")
 
 // ErrNotInstalled is a Connect for an agent whose CLI is not on this machine.
 var ErrNotInstalled = errors.New("not installed on this machine")
@@ -276,6 +280,9 @@ func (g *Registrar) installed(agent string) bool {
 //   - Grok Build: ~/.grok/config.toml, [mcp_servers.<name>]
 //     (docs.x.ai/build/features/mcp-servers).
 //   - Cursor: ~/.cursor/mcp.json, `mcpServers` (cursor.com/docs/cli/mcp).
+//   - OpenClaw: ~/.openclaw/openclaw.json, JSON5, `mcp.servers`; moved by
+//     OPENCLAW_CONFIG_PATH, else OPENCLAW_STATE_DIR, else OPENCLAW_HOME
+//     (docs.openclaw.ai/help/environment).
 func (g *Registrar) configPath(agent string) string {
 	home, _ := g.Home()
 	env := g.CachedEnv()
@@ -286,6 +293,17 @@ func (g *Registrar) configPath(agent string) string {
 		return filepath.Join(home, ".grok", "config.toml")
 	case Cursor:
 		return filepath.Join(home, ".cursor", "mcp.json")
+	case OpenClaw:
+		if p := envValue(env, "OPENCLAW_CONFIG_PATH"); p != "" {
+			return underHome(home, p)
+		}
+		if d := envValue(env, "OPENCLAW_STATE_DIR"); d != "" {
+			return filepath.Join(underHome(home, d), "openclaw.json")
+		}
+		if d := envValue(env, "OPENCLAW_HOME"); d != "" {
+			home = underHome(home, d)
+		}
+		return filepath.Join(home, ".openclaw", "openclaw.json")
 	case Claude:
 		if d := envValue(env, "CLAUDE_CONFIG_DIR"); d != "" {
 			return filepath.Join(d, ".claude.json")
@@ -298,6 +316,17 @@ func (g *Registrar) configPath(agent string) string {
 		return filepath.Join(home, ".codex", "config.toml")
 	}
 	return ""
+}
+
+// underHome is p with a leading ~ read as home, as OpenClaw reads its paths.
+func underHome(home, p string) string {
+	if p == "~" {
+		return home
+	}
+	if strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		return filepath.Join(home, p[2:])
+	}
+	return p
 }
 
 // envValue is key's value in env, falling back to the daemon's own.
@@ -328,9 +357,12 @@ func (g *Registrar) read(agent, path string) *server {
 		return nil
 	}
 	var srv *server
-	if agent == Codex || agent == Grok {
+	switch agent {
+	case Codex, Grok:
 		srv = parseCodex(b)
-	} else {
+	case OpenClaw:
+		srv = parseOpenClaw(b)
+	default:
 		srv = parseClaude(b)
 	}
 	g.cache.Store(path, cachedRead{mod: fi.ModTime(), size: fi.Size(), srv: srv})
@@ -353,6 +385,28 @@ func parseClaude(b []byte) *server {
 	}
 	s, ok := cfg.MCPServers[ServerName]
 	if !ok {
+		return nil
+	}
+	return &server{command: s.Command, args: s.Args}
+}
+
+// parseOpenClaw finds mcp.servers.caprock in OpenClaw's JSON5 config. An
+// entry switched off there (`enabled: false`) is not a connection.
+func parseOpenClaw(b []byte) *server {
+	var cfg struct {
+		MCP struct {
+			Servers map[string]struct {
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+				Enabled *bool    `json:"enabled"`
+			} `json:"servers"`
+		} `json:"mcp"`
+	}
+	if json.Unmarshal(json5ToJSON(b), &cfg) != nil {
+		return nil
+	}
+	s, ok := cfg.MCP.Servers[ServerName]
+	if !ok || (s.Enabled != nil && !*s.Enabled) {
 		return nil
 	}
 	return &server{command: s.Command, args: s.Args}
@@ -667,14 +721,19 @@ func AddArgs(agent, exe string) []string {
 		return []string{"mcp", "add", "-s", "user", ServerName, "--", exe, "mcp"}
 	case Gemini:
 		return []string{"mcp", "add", "-s", "user", ServerName, exe, "mcp"}
+	case OpenClaw:
+		return []string{"mcp", "add", ServerName, "--command", exe, "--arg", "mcp", "--no-probe"}
 	}
 	return []string{"mcp", "add", ServerName, "--", exe, "mcp"}
 }
 
 // RemoveArgs is the argv after the agent's CLI that removes the registration.
 func RemoveArgs(agent string) []string {
-	if agent == Claude || agent == Gemini {
+	switch agent {
+	case Claude, Gemini:
 		return []string{"mcp", "remove", "-s", "user", ServerName}
+	case OpenClaw:
+		return []string{"mcp", "unset", ServerName}
 	}
 	return []string{"mcp", "remove", ServerName}
 }
