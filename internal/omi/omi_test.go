@@ -36,6 +36,8 @@ type fakeOmi struct {
 	bodies   []string // every tools/call arguments, as sent
 	sse      bool     // answer as an event stream
 	forbid   bool
+	scope    string // what the token endpoint grants; "" is Scope
+	tools    map[string]func(args map[string]any) (map[string]any, error)
 }
 
 func newFakeOmi(t *testing.T, n int) (*fakeOmi, *httptest.Server) {
@@ -74,9 +76,13 @@ func (f *fakeOmi) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issue := func() {
+		scope := f.scope
+		if scope == "" {
+			scope = Scope
+		}
 		a, rt := "omi_oat_"+RandomString(8), "omi_ort_"+RandomString(8)
 		f.access[a], f.refresh[rt] = true, true
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": a, "refresh_token": rt, "token_type": "Bearer", "expires_in": 3600, "scope": Scope})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": a, "refresh_token": rt, "token_type": "Bearer", "expires_in": 3600, "scope": scope})
 	}
 	switch r.Form.Get("grant_type") {
 	case "authorization_code":
@@ -116,9 +122,22 @@ func (f *fakeOmi) mcp(w http.ResponseWriter, r *http.Request) {
 			Arguments json.RawMessage `json:"arguments"`
 		} `json:"params"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Method != "tools/call" || req.Params.Name != "get_memories" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Method != "tools/call" || (req.Params.Name != "get_memories" && f.tools[req.Params.Name] == nil) {
 		f.t.Errorf("unexpected call %+v %v", req, err)
 		w.WriteHeader(400)
+		return
+	}
+	if tool := f.tools[req.Params.Name]; tool != nil {
+		var args map[string]any
+		_ = json.Unmarshal(req.Params.Arguments, &args)
+		out := map[string]any{"jsonrpc": "2.0", "id": req.ID}
+		if obj, err := tool(args); err != nil {
+			out["error"] = map[string]any{"code": -32003, "message": err.Error()}
+		} else {
+			out["result"] = map[string]any{"structuredContent": obj}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
 		return
 	}
 	f.calls++
@@ -193,16 +212,16 @@ func (r *rig) count(t *testing.T, q string) int {
 func TestKeyConnectsAndReadsIncrementally(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, 150)
-	if err := r.svc.SetKey(ctx, "sk-not-omi"); !errors.Is(err, ErrBadKey) {
+	if err := r.svc.SetKey(ctx, "sk-not-omi", false); !errors.Is(err, ErrBadKey) {
 		t.Fatalf("bad key: %v", err)
 	}
-	if err := r.svc.SetKey(ctx, "omi_mcp_"+strings.Repeat("cd", 16)); err == nil || !strings.Contains(err.Error(), "not accepted") {
+	if err := r.svc.SetKey(ctx, "omi_mcp_"+strings.Repeat("cd", 16), false); err == nil || !strings.Contains(err.Error(), "not accepted") {
 		t.Fatalf("refused key: %v", err)
 	}
 	if r.svc.Status(ctx).Connected {
 		t.Fatal("a refused key connected")
 	}
-	if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+	if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 		t.Fatal(err)
 	}
 	st := r.svc.Status(ctx)
@@ -270,7 +289,7 @@ func TestKeyConnectsAndReadsIncrementally(t *testing.T) {
 func TestSignInWithOmiRefreshesAndRotates(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, 3)
-	authURL, flowID := r.svc.StartSignIn("22999")
+	authURL, flowID := r.svc.StartSignIn("22999", false)
 	u, err := url.Parse(authURL)
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +313,7 @@ func TestSignInWithOmiRefreshesAndRotates(t *testing.T) {
 	if err := r.svc.Finish(ctx, q.Get("state"), "omi_code_1", r.srv.URL, "", ""); !errors.Is(err, ErrFlowUnknown) {
 		t.Fatalf("reused state: %v", err)
 	}
-	authURL, flowID = r.svc.StartSignIn("22999")
+	authURL, flowID = r.svc.StartSignIn("22999", false)
 	u, _ = url.Parse(authURL)
 	q = u.Query()
 	r.fake.mu.Lock()
@@ -351,7 +370,7 @@ func TestSignInWithOmiRefreshesAndRotates(t *testing.T) {
 func TestDeniedConsentAndForbiddenRead(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, 1)
-	authURL, flowID := r.svc.StartSignIn("1")
+	authURL, flowID := r.svc.StartSignIn("1", false)
 	u, _ := url.Parse(authURL)
 	if err := r.svc.Finish(ctx, u.Query().Get("state"), "", "", "access_denied", ""); err == nil || !strings.Contains(err.Error(), "did not allow") {
 		t.Fatalf("denied: %v", err)
@@ -359,7 +378,7 @@ func TestDeniedConsentAndForbiddenRead(t *testing.T) {
 	if st := r.svc.SignInStatus(flowID); st.Status != "error" {
 		t.Fatalf("flow %+v", st)
 	}
-	if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+	if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 		t.Fatal(err)
 	}
 	r.fake.mu.Lock()
@@ -377,7 +396,7 @@ func TestDisconnectRemovesKeyAndOptionallyMemories(t *testing.T) {
 	ctx := context.Background()
 	for _, remove := range []bool{false, true} {
 		r := newRig(t, 5)
-		if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+		if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := r.svc.Read(ctx); err != nil {
@@ -412,7 +431,7 @@ func TestDisconnectRemovesKeyAndOptionallyMemories(t *testing.T) {
 func TestOmiMemoriesStayOnThisComputer(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, 2)
-	if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+	if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Read(ctx); err != nil {

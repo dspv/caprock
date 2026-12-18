@@ -1,0 +1,3 @@
+-- callers: store.DropUnseenOmiTasks
+DELETE FROM omi_tasks WHERE seen_at != ?
+    SCAN omi_tasks

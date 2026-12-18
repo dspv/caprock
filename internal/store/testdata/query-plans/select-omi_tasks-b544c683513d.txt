@@ -1,0 +1,4 @@
+-- callers: store.ListOmiTasks
+SELECT id, omi_id, description, completed, created_at, due_at, completed_at, norm_hash, issue_repo, issue_number, issue_url FROM omi_tasks ORDER BY completed, created_at, id
+    SCAN omi_tasks
+    USE TEMP B-TREE FOR ORDER BY

@@ -8083,7 +8083,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
-  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account (§ Omi), absent otherwise. `conflicts` (migration
+  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), absent otherwise. `conflicts` (migration
   0104) is the open conflicts the memory is in, `[{id, reason, with: {id,
   kind, title, summary, project?, created_at}}]`, `with` the other memory
   (*Conflicts*, below), in the graph read, a search, the current decisions
@@ -9065,23 +9065,30 @@ extracted link added after the import first claimed it.
 
 ### Omi
 
-The user's Omi memories in 2nd Brain ([ADR-128](08-decisions.md),
+The user's Omi memories, conversations and to-dos ([ADR-128](08-decisions.md),
 [docs/omi.md](../docs/omi.md)). Code: `internal/omi`, `internal/api/omi.go`,
-`internal/store/brainomi.go`; DDL in § Omi DDL (migrations 0114, 0115). Every route
+`internal/store/brainomi.go`, `brainomiconv.go`; DDL in § Omi DDL (migrations 0114–0116). Every route
 is machine-only: a paired device gets `403`, controllers included.
 
 ```
 GET    /v1/omi                      → OmiStatus
-POST   /v1/omi/oauth/start          {} → {auth_url, flow}        loopback Host only, else 403
+POST   /v1/omi/oauth/start          {more?: bool} → {auth_url, flow}   loopback Host only, else 403
 GET    /v1/omi/oauth/flow?id=<flow> → {status: pending|ok|error|expired, error?}
 GET    /v1/omi/oauth/callback       ?state&code&iss | ?state&error&error_description → an HTML page
-PUT    /v1/omi/key                  {key} → OmiStatus            400 not an omi_mcp_ key, 502 Omi refused it
+PUT    /v1/omi/key                  {key, more?: bool} → OmiStatus     400 not an omi_mcp_ key, 502 Omi refused it
 POST   /v1/omi/read                 {} → 202 {started: true}     409 while not connected
 DELETE /v1/omi[?memories=1]         → {disconnected: true, removed}
+POST   /v1/omi/more                 {on, remove?} → OmiStatus    409 while not connected, or Omi has to be asked again
+GET    /v1/omi/conversations/{id}   [?transcript=1&cursor=] → OmiConversation   {id} a memory's; 404 when it is not one
+GET    /v1/omi/tasks                → {tasks: OmiTask[]}
+POST   /v1/omi/tasks/{id}/issue     {project_id, title, body?} → OmiTask        GitHub's refusals as § GitHub's
 
 OmiStatus {connected, auth?: oauth|key, hint?, where?: SecretWhere, connected_at?, last_read_at?, last_ok_at?,
            last_error?, sign_in_again?, reading?, last_added?, memories, read, skipped,
-           skipped_by?: {locked|removed|outdated|activity|short|duplicate: n}, project, host, client_id}
+           skipped_by?: {locked|removed|outdated|activity|short|duplicate: n}, project, host, client_id,
+           more: {on, needs_sign_in?, error?, conversations, read, skipped, skipped_by?, tasks_open, tasks_done}}
+OmiConversation {title, overview, category?, started_at?, finished_at?, transcript, next_cursor?, transcript_error?}
+OmiTask {id, description, completed, created_at?, due_at?, completed_at?, issue?: {repo, number, url}}
 ```
 
 `memories` is the Omi memories 2nd Brain holds, `read` the `brain_omi` rows
@@ -9092,8 +9099,9 @@ under (`"Omi"`).
 - **Sign-in.** `POST /v1/omi/oauth/start` makes a state (24 random bytes),
   a PKCE verifier (48) and a flow id (12), kept in memory for ten minutes,
   and answers Omi's consent page:
-  `<base>/authorize?response_type=code&client_id=https://caprock.dev/oauth/omi-client.json&redirect_uri=http://127.0.0.1:<port>/v1/omi/oauth/callback&scope=memories.read&state&code_challenge&code_challenge_method=S256&resource=https://api.omi.me/v1/mcp`,
-  `<port>` the one the request reached. The screen opens it and polls the
+  `<base>/authorize?response_type=code&client_id=https://caprock.dev/oauth/omi-client.json&redirect_uri=http://127.0.0.1:<port>/v1/omi/oauth/callback&scope=<scope>&state&code_challenge&code_challenge_method=S256&resource=https://api.omi.me/v1/mcp`,
+  `<port>` the one the request reached, `<scope>` `memories.read`, or with
+  `more` `memories.read conversations.read action_items.read`. The screen opens it and polls the
   flow. The callback is admitted past the cross-site guard like Mail's
   (§ Cross-site request protection: a GET on a loopback Host); the state is
   single-use. An `iss` other than Omi's base, an `error`, or a token
@@ -9146,16 +9154,50 @@ under (`"Omi"`).
   tombstone too) and its row given the reason, unless the memory is pinned;
   a skipped one that is no longer noise is filed. A `brain` frame `{op: "omi",
   nodes}` follows a read or a connection change.
+- **Conversations and to-dos** (`internal/omi/more.go`, ADR-128 amended
+  2026-12-18), read after the memories while `more.on`. It is on for a
+  connection made with `more: true` whose token answer's `scope` holds both
+  scopes (absent: as asked), or a key; `POST /v1/omi/more` switches it, and
+  answers 409 for a sign-in without them (`more.needs_sign_in`). Omi refusing
+  them sets `more.error` and leaves the memories read. Calls:
+  `get_conversations` `{limit: 100, fields: [title, overview, category,
+  started_at, finished_at, created_at, discarded, kind], cursor?}`, newest
+  first: to the end the first time (at most 100 pages), later until a page
+  with nothing new lies more than three days behind the newest;
+  `get_deleted_conversations` `{deleted_since, cursor?}`;
+  `get_action_items` `{limit: 500, updated_since?, cursor?}`, all of them once
+  a day (what was not listed is deleted here), else the changed ones, where
+  `deleted: true` deletes. No participants, places or transcripts are asked
+  for in a read.
+- **A conversation** (`store.SaveOmiConversations`) becomes a `finding`
+  with `imported_from = 'omi_conversation'`, project `Omi`, `created_at` and
+  `source_ts` the conversation's start, Omi's title and the start of its
+  overview (400 runes); the whole overview is in `brain_omi_conversations`.
+  Noise (`omi.Conversation.Noise`): `removed` (`discarded`), `background`
+  (`kind` `media` or `background`), `short` (the overview, by the rule
+  above), `duplicate`; nothing of a skipped one's words is stored. Updates,
+  tombstones and pins as for memories. One deleted in Omi is deleted here
+  unless pinned.
+- **A transcript** is read from Omi (`get_conversation_by_id`
+  `{conversation_id, cursor?}`) when `GET /v1/omi/conversations/{id}` asks
+  with `transcript=1`, and never stored or searched; `transcript_error` says
+  why there is none, with `200`.
+- **To-dos** are `omi_tasks` rows, never memories; no MCP tool reads them.
+  `GET /v1/omi/tasks` lists open ones first, newest first, and of open ones
+  with the same words the oldest. `POST …/issue` is the user's click: `POST
+  /repos/{owner}/{repo}/issues` with exactly `title` and `body`; a to-do that
+  has an issue answers with it and makes no second.
 - **Credential and state.** One secret item, `dev.caprock.omi` (keychain
   service) or `omi-credential` (0600 file), holding
   `{auth, key?, access_token?, refresh_token?, expiry?}` as JSON.
   `omi.json` in the data directory (0600) holds `{auth, connected_at,
   last_read_at?, last_ok_at?, last_error?, sign_in_again?, full_read?,
-  filter?, wait_until?, last_added?, hint?}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
+  filter?, wait_until?, last_added?, hint?, scope?, more?: {on, full_read?, deleted_since?, tasks_since?, tasks_full_at?, error?}}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
 - **Disconnect.** `DELETE /v1/omi` deletes the credential and `omi.json`;
   with `memories=1` also every Omi memory (`store.DeleteOmiMemories`, their
   tombstones in `brain_changes` included, so no deletion reaches another
-  computer) and every `brain_omi` row. Nothing is sent to Omi.
+  computer) and every `brain_omi` row, and every conversation and to-do
+  (`store.DeleteOmiMore`). Nothing is sent to Omi.
 - **Where Omi memories go.** Where an agent or the user asks for them on
   this computer: graph, search, agent reads (`agents=1` keeps them), MCP,
   where `search_memories`, `get_memory` and `current_decisions` mark one
@@ -9467,6 +9509,11 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
 - **`get_memory`** `{id}` → `GET /v1/brain/nodes/{id}` → `{memory, links:
   [{relation, id, kind, title}]}`, at most 30 links; `relation` is the edge
   kind, `(from)` when the edge points at this memory.
+- **`omi_conversation`** `{id, transcript?, cursor?}` →
+  `GET /v1/omi/conversations/{id}` → `{title, summary, category, started_at,
+  finished_at, omi_note}`, and with `transcript` or `cursor` also
+  `{transcript, next_cursor, transcript_error?}`. For a memory marked
+  `conversation: true` (every read that marks `from: "Omi"`).
 - **`memory_topics`** `{project?}` → `GET /v1/brain` and `/v1/brain/status`
   → `{memories, topics: [{title, memories}], projects: [{project, count}]}`,
   topics by linked memories, at most 60 of each. With `project`, `memories`
@@ -12960,7 +13007,7 @@ CREATE INDEX IF NOT EXISTS idx_brain_omi_node ON brain_omi(node_id) WHERE node_i
 ```
 
 - **`imported_from`** — the service outside Caprock a memory came from:
-  `'omi'`, else `''`. A node with it set is left out of
+  `'omi'` or (0116) `'omi_conversation'`, else `''`. A node with it set is left out of
   `brainBackupNodes` and of every sync page (`syncScope.allows`).
 - **`brain_omi`** — one row per Omi id ever filed. `node_id` goes NULL when
   the user deletes the memory, which keeps it from being filed again;
@@ -12989,6 +13036,49 @@ UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' 
 - **The update** files the Omi memories read before 0115 under the project
   `Omi`; their emptied search document is written again at the next start
   (`backfillBrainSearch`).
+
+### Omi conversations DDL (migration 0116)
+
+[0116_brain_omi_conversations.sql](../internal/store/migrations/0116_brain_omi_conversations.sql)
+(§ Omi; ADR-128 amended 2026-12-18):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_omi_conversations (
+  conv_id       TEXT    PRIMARY KEY,
+  node_id       INTEGER REFERENCES brain_nodes(id) ON DELETE SET NULL,
+  title         TEXT    NOT NULL DEFAULT '',
+  overview      TEXT    NOT NULL DEFAULT '',
+  category      TEXT    NOT NULL DEFAULT '',
+  started_at    INTEGER NOT NULL DEFAULT 0,  -- unix ms, Omi's time
+  finished_at   INTEGER NOT NULL DEFAULT 0,
+  content_hash  TEXT    NOT NULL DEFAULT '', -- SHA-256 of title and summary as Omi gave them
+  norm_hash     TEXT    NOT NULL DEFAULT '', -- the same, folded: finds one said twice
+  skipped       TEXT    NOT NULL DEFAULT '',
+  imported_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_brain_omi_conv_node ON brain_omi_conversations(node_id) WHERE node_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_brain_omi_conv_norm ON brain_omi_conversations(norm_hash) WHERE norm_hash != '';
+CREATE TABLE IF NOT EXISTS omi_tasks (
+  id            INTEGER PRIMARY KEY,
+  omi_id        TEXT    NOT NULL UNIQUE,
+  description   TEXT    NOT NULL,
+  completed     INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL DEFAULT 0,  -- unix ms, Omi's time
+  due_at        INTEGER NOT NULL DEFAULT 0,
+  completed_at  INTEGER NOT NULL DEFAULT 0,
+  norm_hash     TEXT    NOT NULL DEFAULT '',
+  seen_at       INTEGER NOT NULL DEFAULT 0,  -- the full read that last listed it
+  issue_repo    TEXT    NOT NULL DEFAULT '',
+  issue_number  INTEGER NOT NULL DEFAULT 0,
+  issue_url     TEXT    NOT NULL DEFAULT ''
+);
+```
+
+- **`brain_omi_conversations`** — one row per Omi conversation ever read.
+  `node_id`, `content_hash`, `norm_hash` and `skipped` as in `brain_omi`;
+  `title` and `overview` are redacted, and empty on a skipped row.
+- **`omi_tasks`** — Omi's to-dos as Omi has them now; `issue_*` the GitHub
+  issue the user made from one.
 
 ### 2nd Brain reader DDL (migration 0092)
 

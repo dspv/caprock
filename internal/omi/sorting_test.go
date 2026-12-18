@@ -68,7 +68,7 @@ func TestReadSortsOmiApartAndSkipsNoise(t *testing.T) {
 		{"id": "g", "content": "Short note typed by hand", "category": "manual", "manually_added": true},
 		{"id": "h", "content": "Locked memory cut to seventy...", "is_locked": true},
 	}
-	if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+	if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 		t.Fatal(err)
 	}
 	res, err := r.svc.Read(ctx)
@@ -144,7 +144,7 @@ func TestReadSortsOmiApartAndSkipsNoise(t *testing.T) {
 func TestNewerFilterRereadsEverything(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, 150)
-	if err := r.svc.SetKey(ctx, r.fake.key); err != nil {
+	if err := r.svc.SetKey(ctx, r.fake.key, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Read(ctx); err != nil {

@@ -744,6 +744,8 @@ type Server struct {
 	// shell (POST /v1/shells with replaces).
 	replMu   sync.Mutex
 	replaced map[string]string
+	// omiIssueMu makes one GitHub issue of an Omi to-do clicked twice.
+	omiIssueMu sync.Mutex
 	// setupRuns are the setup steps a linked laptop started here, by step
 	// (setuprun.go, issue #1088).
 	setupMu   sync.Mutex
@@ -1342,6 +1344,10 @@ func New(d Deps) *Server {
 	m.HandleFunc("PUT /v1/omi/key", s.handleOmiKey)
 	m.HandleFunc("POST /v1/omi/read", s.handleOmiRead)
 	m.HandleFunc("DELETE /v1/omi", s.handleOmiDisconnect)
+	m.HandleFunc("POST /v1/omi/more", s.handleOmiMore)
+	m.HandleFunc("GET /v1/omi/conversations/{id}", s.handleOmiConversation)
+	m.HandleFunc("GET /v1/omi/tasks", s.handleOmiTasks)
+	m.HandleFunc("POST /v1/omi/tasks/{id}/issue", s.handleOmiTaskIssue)
 	m.HandleFunc("GET /v1/brain/copies", s.handleBrainCopies)
 	m.HandleFunc("POST /v1/brain/copies", s.handleAddBrainCopy)
 	m.HandleFunc("PATCH /v1/brain/copies/{id}", s.handlePatchBrainCopy)

@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 24 tools.
+Contract version **1**, 25 tools.
 
 ### `ci_status`
 
@@ -216,6 +216,13 @@ What the next session gets.
 
 - **Input:** `repo` (string).
 - **Output:** `project`, `current_decisions`, `memories`, `max_memories`.
+
+### `omi_conversation`
+
+Read an Omi conversation.
+
+- **Input:** `cursor` (string), `id` (integer, required), `transcript` (boolean).
+- **Output:** `title`, `summary`, `category`, `started_at`, `finished_at`, `omi_note`, `transcript`, `next_cursor`.
 
 ### `project_state`
 

@@ -115,3 +115,20 @@ func TestItemsNotGitHub(t *testing.T) {
 		t.Fatal("asked GitHub about a repository not on it")
 	}
 }
+
+// CreateIssue sends the title and the text, and nothing else.
+func TestCreateIssue(t *testing.T) {
+	x := newFixture(t)
+	x.connect(t)
+	ctx := context.Background()
+	if _, err := x.s.CreateIssue(ctx, 1, "  ", "text"); err == nil || len(x.f.created) != 0 {
+		t.Fatalf("no title: %v, sent %v", err, x.f.created)
+	}
+	got, err := x.s.CreateIssue(ctx, 1, "Call the roofer back", "")
+	if err != nil || got != (NewIssue{Repo: "ada/caprock", Number: 21, URL: "https://github.com/ada/caprock/issues/21"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if len(x.f.created) != 1 || len(x.f.created[0]) != 1 || x.f.created[0]["title"] != "Call the roofer back" {
+		t.Fatalf("sent %v", x.f.created)
+	}
+}

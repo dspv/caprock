@@ -219,32 +219,33 @@ A tool about "this repository" uses the directory your agent started the
 server in — normally the project it is working in — unless it is given
 another (`repo`). A linked git worktree counts as its repository.
 
-| Tool                   | What it answers                                                        |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `search_memories`      | Up to 30 ranked 2nd Brain memories for some words, to judge by meaning |
-| `current_decisions`    | The decisions in force for this repository, newest first               |
-| `get_memory`           | One memory in full, with what it links to                              |
-| `memory_topics`        | The topics 2nd Brain knows, and the memories per project               |
-| `next_session_handoff` | What a new session here is handed: current decisions, then memories    |
-| `recent_sessions`      | Recent sessions here (or everywhere): status, branch, cost, loop alert |
-| `session_summary`      | One session: description, files touched, pull requests, cost           |
-| `session_prose`        | What one session's agent wrote, newest first                           |
-| `search_prose`         | What agents wrote, searched across every session                       |
-| `cost`                 | Spend and tokens per day and model, for this repository or all         |
-| `ci_status`            | GitHub Actions on the default branch and the open pull request         |
-| `loop_alerts`          | Running sessions repeating the same tool call                          |
-| `whoami`               | Which session the agent is, and whether Caprock controls it            |
-| `fleet`                | Every live session across projects, and what each waits on you for     |
-| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI   |
-| `limits`               | The plan's usage windows: share used, when each resets                 |
-| `session_plan`         | A session's own task list and how far it has got                       |
-| `neighbours`           | The other live sessions in this repository, on any subscription        |
-| `tell_session`         | Leave a session here, or in another repository, a short message        |
-| `inbox`                | Messages other sessions left for this one                              |
-| `hand_over`            | Ask you to approve a task for another session, here or on your phone   |
-| `verify_assignment`    | Whether you approved the assignment with this number                   |
-| `module_docs`          | What your Caprock modules publish to agents, and a collection's ids    |
-| `module_doc`           | One document a module publishes, as JSON                               |
+| Tool                   | What it answers                                                                |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `search_memories`      | Up to 30 ranked 2nd Brain memories for some words, to judge by meaning         |
+| `current_decisions`    | The decisions in force for this repository, newest first                       |
+| `get_memory`           | One memory in full, with what it links to                                      |
+| `omi_conversation`     | One conversation your Omi recorded: its summary and, when asked, what was said |
+| `memory_topics`        | The topics 2nd Brain knows, and the memories per project                       |
+| `next_session_handoff` | What a new session here is handed: current decisions, then memories            |
+| `recent_sessions`      | Recent sessions here (or everywhere): status, branch, cost, loop alert         |
+| `session_summary`      | One session: description, files touched, pull requests, cost                   |
+| `session_prose`        | What one session's agent wrote, newest first                                   |
+| `search_prose`         | What agents wrote, searched across every session                               |
+| `cost`                 | Spend and tokens per day and model, for this repository or all                 |
+| `ci_status`            | GitHub Actions on the default branch and the open pull request                 |
+| `loop_alerts`          | Running sessions repeating the same tool call                                  |
+| `whoami`               | Which session the agent is, and whether Caprock controls it                    |
+| `fleet`                | Every live session across projects, and what each waits on you for             |
+| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI           |
+| `limits`               | The plan's usage windows: share used, when each resets                         |
+| `session_plan`         | A session's own task list and how far it has got                               |
+| `neighbours`           | The other live sessions in this repository, on any subscription                |
+| `tell_session`         | Leave a session here, or in another repository, a short message                |
+| `inbox`                | Messages other sessions left for this one                                      |
+| `hand_over`            | Ask you to approve a task for another session, here or on your phone           |
+| `verify_assignment`    | Whether you approved the assignment with this number                           |
+| `module_docs`          | What your Caprock modules publish to agents, and a collection's ids            |
+| `module_doc`           | One document a module publishes, as JSON                                       |
 
 **Sessions in one repository see each other.** Claude Code's own peer
 messaging reaches only the sessions that share its config directory, and each
@@ -434,6 +435,9 @@ know is an error that lists the ones it does.
   with an `omi_note` saying it is personal context, and so they reach your
   agent's model as every memory it reads does. They are never handed to a
   session by themselves, and rank after your own memories on an equal match.
+  Your Omi conversations are there the same way, as their summaries; with
+  `omi_conversation` an agent you ask can also read what was said, so other
+  people's words reach its model then.
 - **Trimmed.** Lists stop at 50 items (10 unless asked; a module's ids at 100), long prose is cut,
   and one answer is at most 48 KiB. Paths of transcripts, process ids and
   commands Caprock used to start sessions are never included.

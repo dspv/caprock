@@ -1,0 +1,3 @@
+-- callers: store.OmiConversationOf
+SELECT conv_id, title, overview, category, started_at, finished_at FROM brain_omi_conversations WHERE node_id = ?
+    SEARCH brain_omi_conversations USING INDEX idx_brain_omi_conv_node (node_id=?)

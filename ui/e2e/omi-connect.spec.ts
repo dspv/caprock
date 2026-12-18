@@ -12,7 +12,7 @@
  * would. Each test leaves Omi disconnected with no Omi memory behind.
  */
 import { expect, test } from './fixtures'
-import { OMI_KEPT, OMI_KEY, OMI_MEMORIES } from './fake-site'
+import { OMI_CONVERSATIONS_KEPT, OMI_KEPT, OMI_KEY, OMI_MEMORIES } from './fake-site'
 
 async function resetOmi(daemonURL: string): Promise<void> {
   const r = await fetch(`${daemonURL}/v1/omi?memories=1`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
@@ -47,7 +47,7 @@ test('Connect Omi signs in through Omi, reads the memories and disconnects', asy
     const auth = new URL(opened[0]!)
     expect(auth.pathname).toBe('/authorize')
     expect(auth.searchParams.get('client_id')).toBe('https://caprock.dev/oauth/omi-client.json')
-    expect(auth.searchParams.get('scope')).toBe('memories.read')
+    expect(auth.searchParams.get('scope')).toBe('memories.read conversations.read action_items.read')
     expect(new URL(auth.searchParams.get('redirect_uri')!).hostname).toBe('127.0.0.1')
 
     // The user approves on Omi's page; Omi sends the browser back.
@@ -67,6 +67,10 @@ test('Connect Omi signs in through Omi, reads the memories and disconnects', asy
     // The memories are 2nd Brain's now, marked as Omi's, in the project Omi.
     const graph = await (await fetch(`${stand.daemonURL}/v1/brain?q=${encodeURIComponent('half marathon')}`)).json() as { nodes: { title: string; imported_from?: string; source: { project?: string } }[] }
     expect(graph.nodes.some((n) => n.title === OMI_MEMORIES[1]!.content && n.imported_from === 'omi' && n.source.project === 'Omi')).toBe(true)
+
+    // So are the conversations, marked apart; the television is not there.
+    await expect(section.locator('[data-omi-more]')).toContainText(`${OMI_CONVERSATIONS_KEPT} conversations (1 more skipped as noise)`, { timeout: 20_000 })
+    await expect(section.locator('[data-omi-more]')).toContainText('1 open to-do')
 
     // Reading again changes nothing: the same counts.
     await section.getByRole('button', { name: 'Read now' }).click()
@@ -111,6 +115,35 @@ test('Paste a key instead connects with an Omi MCP key', async ({ app, page, sta
     await expect(section.locator('[data-omi-status]')).toHaveText('Off')
     const after = await (await fetch(`${stand.daemonURL}/v1/omi`)).json() as { connected: boolean; memories: number }
     expect(after).toMatchObject({ connected: false, memories: OMI_KEPT })
+  } finally {
+    await resetOmi(stand.daemonURL)
+  }
+})
+
+test('an Omi conversation opens with what was said, and a to-do waits for the click', async ({ app, page, stand }) => {
+  test.setTimeout(60_000)
+  await resetOmi(stand.daemonURL)
+  try {
+    const key = await fetch(`${stand.daemonURL}/v1/omi/key`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: OMI_KEY, more: true }) })
+    expect(key.ok).toBe(true)
+    await expect.poll(async () => ((await (await fetch(`${stand.daemonURL}/v1/omi`)).json()) as { more: { conversations: number; tasks_open: number } }).more, { timeout: 20_000 })
+      .toMatchObject({ conversations: OMI_CONVERSATIONS_KEPT, tasks_open: 1 })
+    await app.open()
+    await page.goto(`${new URL(page.url()).origin}/?app=1#/brain`)
+
+    await page.getByLabel('Search memories').fill('Lisbon')
+    await page.locator('[data-brain-row]', { hasText: 'Planning the Lisbon trip' }).click()
+    const said = page.locator('[data-omi-conversation]')
+    await said.getByRole('button', { name: 'Show what was said' }).click()
+    await expect(said.locator('[data-omi-transcript]')).toContainText('the words of omi-conv-1')
+
+    // The to-do: read only, and nothing goes to GitHub before a repository is chosen.
+    const tasks = page.locator('[data-omi-tasks]')
+    await tasks.locator('summary').first().click()
+    await expect(tasks.locator('[data-omi-task]')).toHaveCount(1)
+    await tasks.getByRole('button', { name: 'Make a GitHub issue' }).click()
+    await expect(tasks.getByLabel('Issue title')).toHaveValue('Call the roofer back')
+    await expect(tasks.getByRole('button', { name: 'Create the issue' })).toBeDisabled()
   } finally {
     await resetOmi(stand.daemonURL)
   }

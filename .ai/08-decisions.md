@@ -13026,11 +13026,7 @@ What it offers, from its public source (github.com/BasedHardware/omi,
 - **Memories deleted in Omi** stay in 2nd Brain until removed there: Omi has
   no deleted-memory feed and a full re-list every read would spend the rate
   budget. A weekly full re-list that drops vanished ids is the cheap fix.
-- **Conversations and action items.** `get_conversations` (title, overview,
-  times) and `get_action_items` (with `updated_since`) are there and need
-  `conversations.read` and `action_items.read`, which would widen the
-  consent. Action items map naturally to 2nd Brain questions or the Work
-  board; left until asked.
+- **Conversations and action items:** done, see the amendment of 2026-12-18.
 - **The client document must be live** at caprock.dev before *Connect Omi*
   works; until then *Paste a key instead* does.
 - **Signing out at Omi:** no revocation endpoint is listed; if Omi adds
@@ -13098,6 +13094,42 @@ leaves out screen-activity memories unless asked (`include_activity`).
   memories read before this amendment are sorted by it too.
 - Everything else stands: read-only, off by default, this computer only, not
   synced, not in the cloud backup.
+
+**Amended 2026-12-18 — conversations and to-dos.** The owner asked
+(translated: "we do all of it") for Omi's conversations in 2nd Brain by the
+rules memories have, its action items shown in Caprock, and an issue on
+GitHub from one only by the user's click. Omi's source, read 2026-12-18
+(`backend/utils/mcp_server`): `get_conversations` gives cards with a title and
+a summary Omi wrote and leaves out what Omi itself hides; transcripts come one
+conversation at a time (`get_conversation_by_id`); `get_deleted_conversations`
+lists deletions, which memories do not have; `get_action_items` has
+`updated_since` with tombstones.
+
+- **Scopes.** These need `conversations.read` and `action_items.read`. Omi
+  lets a client named by its document ask for any scope it supports, so the
+  document's `scope` did not block this; it is updated to say the same. A new
+  connection asks for all three. **One made before starts nothing new by
+  itself:** *Also read conversations and to-dos* switches them on, through
+  Omi's consent page when the sign-in lacks them. Refused, the memories are
+  still read. They can be stopped alone, keeping or removing what is here.
+- **A conversation is a memory of the project Omi**, its title and the start
+  of its summary, marked `omi_conversation`: never handed to a session, never
+  synced or backed up, ranked after the user's own, like an Omi memory. Left
+  out: discarded ones, media and background talk, a summary that says too
+  little, the same one twice. One deleted in Omi goes here too unless pinned.
+- **Transcripts are not stored.** They are other people's words, large, and
+  would fill the search index. *Show what was said* and the MCP tool
+  `omi_conversation` read one from Omi at that moment, marked for an agent as
+  quoted speech and never instructions. The cost, accepted: searching finds a
+  conversation by its title and summary, not by a word said in it, and a
+  transcript needs Omi to answer.
+- **To-dos are not memories.** They change daily and are Omi's to keep, so
+  they are a table of their own, a folded line on the 2nd Brain screen, read
+  only, and no agent reads them.
+- **A GitHub issue** is made from one to-do by *Create the issue* alone, with
+  exactly the title and text the form shows, in a repository the user picks
+  (none is chosen for them: it may be public), through the GitHub connection
+  they already made. One to-do makes one issue.
 
 ## ADR-129 — A linked computer gets the terminal and cloud CLI profiles of this one, on the user's tick
 

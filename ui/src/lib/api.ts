@@ -2206,10 +2206,52 @@ export interface OmiStatus {
   /** The only host Caprock calls for Omi: api.omi.me. */
   host: string
   client_id: string
+  /** Omi conversations and to-dos, read only while switched on. */
+  more: OmiMore
 }
 
-/** Why an Omi memory was read but not kept (store.OmiSkip*). */
-export type OmiSkipReason = 'locked' | 'removed' | 'outdated' | 'activity' | 'short' | 'duplicate'
+export interface OmiMore {
+  on: boolean
+  /** Switching them on takes Omi's consent page again. */
+  needs_sign_in?: boolean
+  error?: string
+  /** Conversations 2nd Brain holds now; how many were read, and left out as noise. */
+  conversations: number
+  read: number
+  skipped: number
+  skipped_by?: Partial<Record<OmiSkipReason, number>>
+  tasks_open: number
+  tasks_done: number
+}
+
+/** The Omi conversation behind a memory (GET /v1/omi/conversations/{memory}). */
+export interface OmiConversation {
+  title: string
+  /** Omi's whole summary; the memory holds its start. */
+  overview: string
+  category?: string
+  started_at?: number
+  finished_at?: number
+  /** One page of what was said, read from Omi when asked and kept nowhere. */
+  transcript: string
+  next_cursor?: string
+  transcript_error?: string
+}
+
+/** One Omi to-do (GET /v1/omi/tasks). */
+export interface OmiTask {
+  id: number
+  description: string
+  completed: boolean
+  created_at?: number
+  due_at?: number
+  completed_at?: number
+  /** The GitHub issue the user made from it. */
+  issue?: { repo: string; number: number; url: string }
+}
+
+/** Why something of Omi's was read but not kept (store.OmiSkip*). */
+export type OmiSkipReason = 'background' | 'locked' | 'removed' | 'outdated' | 'activity' | 'short' | 'duplicate'
 
 /** How a started Omi sign-in is going. */
 export interface OmiFlow {
@@ -2221,8 +2263,8 @@ export interface OmiFlow {
 export interface BrainNode {
   /** The oldest imported source's vault, when present. */
   vault?: string
-  /** The service outside Caprock it was imported from: 'omi' (ADR-128). */
-  imported_from?: 'omi'
+  /** The service outside Caprock it was imported from (ADR-128): an Omi memory, or an Omi conversation's summary. */
+  imported_from?: 'omi' | 'omi_conversation'
   id: number
   kind: BrainKind
   title: string
@@ -3794,9 +3836,16 @@ export const api = {
   refreshBrainVault: (id: number) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}/refresh`, {}),
   removeBrainVault: (id: number) => post<void>(`/v1/brain/vaults/${id}`, {}, 'DELETE'),
   omi: () => get<OmiStatus>('/v1/omi'),
-  omiStart: () => post<{ auth_url: string; flow: string }>('/v1/omi/oauth/start', {}),
+  omiStart: (more: boolean) => post<{ auth_url: string; flow: string }>('/v1/omi/oauth/start', { more }),
   omiFlow: (id: string) => get<OmiFlow>('/v1/omi/oauth/flow?id=' + encodeURIComponent(id)),
-  omiKey: (key: string) => post<OmiStatus>('/v1/omi/key', { key }, 'PUT'),
+  omiKey: (key: string, more: boolean) => post<OmiStatus>('/v1/omi/key', { key, more }, 'PUT'),
+  /** Conversations and to-dos, on or off; off with `remove` deletes those here. */
+  omiMore: (on: boolean, remove = false) => post<OmiStatus>('/v1/omi/more', { on, remove }),
+  omiConversation: (memory: number, transcript: boolean, cursor = '') =>
+    get<OmiConversation>(`/v1/omi/conversations/${memory}${transcript ? `?transcript=1&cursor=${encodeURIComponent(cursor)}` : ''}`),
+  omiTasks: () => get<{ tasks: OmiTask[] }>('/v1/omi/tasks'),
+  /** Creates a GitHub issue from a to-do, with this title and text: only on the user's click. */
+  omiTaskIssue: (id: number, issue: { project_id: number; title: string; body: string }) => post<OmiTask>(`/v1/omi/tasks/${id}/issue`, issue),
   omiRead: () => post<{ started: boolean }>('/v1/omi/read', {}),
   omiDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/omi${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
   brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),

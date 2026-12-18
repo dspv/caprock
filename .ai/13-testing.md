@@ -216,7 +216,13 @@ move to the project Omi, and the folded-words hash.
 api.omi.me (`CAPROCK_OMI_URL`), whose memories include three of noise, sees
 the useful ones arrive in the project Omi, *N read · M skipped as noise*
 before and after *Read now*, disconnects, and connects again with a pasted
-key. Not covered: the real api.omi.me.
+key. Conversations and to-dos: `internal/omi/more_test.go` (noise, updates,
+deletions in Omi and in Caprock, pins, the daily full list of to-dos, Omi
+refusing them while memories are still read, switching off, consent asked
+again, a transcript never stored), `internal/api/omi_test.go` (one to-do
+makes one issue), `OmiTasks.test.tsx` (nothing sent before *Create the
+issue*), and the e2e spec opens a conversation's transcript. Not covered:
+the real api.omi.me.
 
 ## Agents reading Caprock over MCP
 

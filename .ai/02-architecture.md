@@ -188,6 +188,10 @@ The memories are 2nd Brain findings in the project `Omi`, marked
 `imported_from = 'omi'`, which brain sync and the cloud backup leave out,
 and which the handoff, prompt recall and a Talk's grounding never carry:
 agents reach them only by searching. Routes are machine-only.
+`internal/omi/more.go` reads conversations and to-dos on the same loop while
+they are switched on (`store/brainomiconv.go`): a conversation's summary is a
+finding marked `omi_conversation`, its transcript is fetched when opened and
+not stored, and to-dos are the table `omi_tasks`, not memories.
 [03-contracts.md § Omi](03-contracts.md#omi).
 
 ### Agents reading Caprock over MCP

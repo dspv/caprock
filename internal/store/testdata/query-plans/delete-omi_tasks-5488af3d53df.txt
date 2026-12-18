@@ -1,0 +1,2 @@
+-- callers: store.DeleteOmiMore
+DELETE FROM omi_tasks

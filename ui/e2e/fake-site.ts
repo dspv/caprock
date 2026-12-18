@@ -17,7 +17,7 @@ export const SITE_RENEWS = 1827532800
  * api.omi.me as the stand's daemon meets it (CAPROCK_OMI_URL points here;
  * ADR-128): /authorize plays the user approving on Omi's consent page and
  * redirects at once with a code, /token checks the PKCE verifier and issues
- * tokens, /v1/mcp answers the get_memories tool with OMI_MEMORIES. The key
+ * tokens, /v1/mcp answers the read tools Caprock calls (omiTool). The key
  * OMI_KEY works there too, as a pasted Omi MCP key does.
  */
 export const OMI_KEY = 'omi_mcp_' + 'e2e0'.repeat(8)
@@ -33,6 +33,34 @@ export const OMI_MEMORIES = [
 ]
 /** How many of OMI_MEMORIES Caprock keeps; the rest are noise. */
 export const OMI_KEPT = 3
+/** Omi's conversations: two kept, one a television Caprock skips. */
+export const OMI_CONVERSATIONS = [
+  { id: 'omi-conv-2', title: 'Roof repair quote', overview: 'The roofer offered to start in January and wants half of the money in advance.', kind: 'conversation', at: '2026-12-03T10:00:00+00:00' },
+  { id: 'omi-conv-tv', title: 'Evening news', overview: 'A news programme about the weather was playing in the background of the room.', kind: 'media', at: '2026-12-02T10:00:00+00:00' },
+  { id: 'omi-conv-1', title: 'Planning the Lisbon trip', overview: 'They compared flights and hotels for a week in Lisbon in May.', kind: 'conversation', at: '2026-12-01T10:00:00+00:00' },
+]
+export const OMI_CONVERSATIONS_KEPT = 2
+export const OMI_TASKS = [
+  { id: 'omi-task-1', description: 'Call the roofer back', completed: false, created_at: '2026-12-03T10:05:00+00:00' },
+  { id: 'omi-task-2', description: 'Book the Lisbon hotel', completed: true, created_at: '2026-12-01T10:05:00+00:00' },
+]
+const OMI_SCOPE = 'memories.read conversations.read action_items.read'
+
+/** What Omi's MCP tools answer; null for one it does not have. */
+function omiTool(name: string | undefined, args: { limit?: number; conversation_id?: string }): unknown {
+  switch (name) {
+    case 'get_memories': return { memories: OMI_MEMORIES.slice(0, args.limit ?? 100), next_cursor: null, has_more: false }
+    case 'get_conversations': return {
+      conversations: OMI_CONVERSATIONS.map((c) => ({ id: c.id, kind: c.kind, discarded: false, created_at: c.at, started_at: c.at, finished_at: c.at,
+        structured: { title: c.title, overview: c.overview, category: 'personal' } })),
+      next_cursor: null, has_more: false,
+    }
+    case 'get_deleted_conversations': return { deleted: [], next_cursor: null, has_more: false }
+    case 'get_action_items': return { action_items: OMI_TASKS, next_cursor: null, has_more: false }
+    case 'get_conversation_by_id': return { conversation: { id: args.conversation_id, transcript: `[0:01] Speaker 1: the words of ${args.conversation_id}` }, next_cursor: null }
+    default: return null
+  }
+}
 const omiCodes = new Map<string, string>()
 const omiTokens = new Set<string>([OMI_KEY])
 
@@ -46,7 +74,7 @@ async function fakeOmi(method: string, url: URL, headers: http.IncomingHttpHeade
   if (method === 'GET' && url.pathname === '/authorize') {
     const q = url.searchParams
     if (q.get('client_id') !== 'https://caprock.dev/oauth/omi-client.json' || q.get('code_challenge_method') !== 'S256' ||
-      q.get('scope') !== 'memories.read' || q.get('resource') !== 'https://api.omi.me/v1/mcp') return { status: 400, body: { error: 'invalid_request' } }
+      q.get('scope') !== OMI_SCOPE || q.get('resource') !== 'https://api.omi.me/v1/mcp') return { status: 400, body: { error: 'invalid_request' } }
     const redirect = new URL(q.get('redirect_uri') ?? '')
     if (redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1' || redirect.pathname !== '/v1/omi/oauth/callback') return { status: 400, body: { error: 'invalid_redirect_uri' } }
     const code = 'omi_code_' + Math.random().toString(36).slice(2)
@@ -65,14 +93,14 @@ async function fakeOmi(method: string, url: URL, headers: http.IncomingHttpHeade
     }
     const access = 'omi_oat_' + Math.random().toString(36).slice(2)
     omiTokens.add(access)
-    return { status: 200, body: { access_token: access, refresh_token: 'omi_ort_' + Math.random().toString(36).slice(2), token_type: 'Bearer', expires_in: 3600, scope: 'memories.read' } }
+    return { status: 200, body: { access_token: access, refresh_token: 'omi_ort_' + Math.random().toString(36).slice(2), token_type: 'Bearer', expires_in: 3600, scope: OMI_SCOPE } }
   }
   if (method === 'POST' && url.pathname === '/v1/mcp') {
     const bearer = String(headers.authorization ?? '').replace(/^Bearer /, '')
     if (!omiTokens.has(bearer)) return { status: 401 }
-    const rpc = JSON.parse(body || '{}') as { id?: number; params?: { name?: string; arguments?: { limit?: number } } }
-    if (rpc.params?.name !== 'get_memories') return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'unknown tool' } } }
-    const page = { memories: OMI_MEMORIES.slice(0, rpc.params.arguments?.limit ?? 100), next_cursor: null, has_more: false }
+    const rpc = JSON.parse(body || '{}') as { id?: number; params?: { name?: string; arguments?: { limit?: number; conversation_id?: string } } }
+    const page = omiTool(rpc.params?.name, rpc.params?.arguments ?? {})
+    if (!page) return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'unknown tool' } } }
     return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { structuredContent: page, content: [{ type: 'text', text: JSON.stringify(page) }] } } }
   }
   return null
