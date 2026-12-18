@@ -156,6 +156,7 @@ func serviceUninstallCmd() *cobra.Command {
 				fmt.Fprintf(out, "autostart deregistered; no file at %s\n", path)
 			}
 			fmt.Fprintln(out, "The daemon keeps running if it is up now; `caprock down` stops it.")
+			sayUninstallPage(out)
 			return nil
 		},
 	}

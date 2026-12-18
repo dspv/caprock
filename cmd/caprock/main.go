@@ -639,10 +639,16 @@ func hooksCmd() *cobra.Command {
 				// Caprock granted, never one the user accepted themselves. Best-effort:
 				// a failure here must not fail the hook uninstall that already
 				// succeeded.
-				if n, err := agents.RevokeTrustGrants(); err != nil {
+				n, err := agents.RevokeTrustGrants()
+				if err != nil {
 					fmt.Fprintln(cmd.ErrOrStderr(), "could not revoke folder-trust grants:", err)
-				} else if n > 0 {
+					return nil
+				}
+				if n > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "revoked %d folder-trust grant(s) from ~/.claude.json\n", n)
+				}
+				if removed {
+					sayUninstallPage(cmd.OutOrStdout())
 				}
 				return nil
 			},
