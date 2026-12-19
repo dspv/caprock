@@ -438,8 +438,9 @@ know is an error that lists the ones it does.
   Your Omi conversations are there the same way, as their summaries; with
   `omi_conversation` an agent you ask can also read what was said, so other
   people's words reach its model then.
-  Memories [imported from Limitless or Bee](wearable-exports.md) behave the
-  same and say `"from": "Limitless"` or `"Bee"`, with an `import_note`.
+  Memories [imported from Limitless or Bee](wearable-exports.md), and
+  [Pocket recordings](pocket.md), behave the same and say `"from":
+  "Limitless"`, `"Bee"` or `"Pocket"`, with an `import_note`.
 - **Trimmed.** Lists stop at 50 items (10 unless asked; a module's ids at 100), long prose is cut,
   and one answer is at most 48 KiB. Paths of transcripts, process ids and
   commands Caprock used to start sessions are never included.

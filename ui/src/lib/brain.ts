@@ -547,5 +547,5 @@ export function setBrainArrivals(on: boolean) {
 
 /** What a memory from outside Caprock is labelled, by its imported_from. */
 export const IMPORT_LABEL: Record<NonNullable<BrainNode['imported_from']>, string> = {
-  omi: 'Omi', omi_conversation: 'Omi', limitless: 'Limitless', bee: 'Bee',
+  omi: 'Omi', omi_conversation: 'Omi', limitless: 'Limitless', bee: 'Bee', pocket: 'Pocket',
 }

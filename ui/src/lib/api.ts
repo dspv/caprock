@@ -2179,6 +2179,32 @@ export type BrainKind = 'note' | 'idea' | 'decision' | 'finding' | 'question' | 
 /** `supersedes` goes from a newer decision to the older one it replaces; `mentions` from a memory to a named entity it names. */
 export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes' | 'mentions'
 
+/** Pocket in 2nd Brain (GET /v1/pocket, ADR-128 amended 2026-12-19). */
+export interface PocketStatus {
+  connected: boolean
+  /** The pasted key's first and last characters. */
+  hint?: string
+  where?: SecretWhere
+  connected_at?: number
+  last_read_at?: number
+  last_ok_at?: number
+  last_error?: string
+  /** Pocket no longer takes the key: reads wait for a new one. */
+  key_refused?: boolean
+  reading?: boolean
+  last_added?: number
+  /** Pocket recordings 2nd Brain holds now. */
+  memories: number
+  /** Recordings ever read; of them, how many were left out as noise, and why. */
+  read: number
+  skipped: number
+  skipped_by?: Partial<Record<OmiSkipReason, number>>
+  /** The 2nd Brain project Pocket recordings are filed under: "Pocket". */
+  project: string
+  /** The only host Caprock calls for Pocket: public.heypocketai.com. */
+  host: string
+}
+
 /** Omi in 2nd Brain (GET /v1/omi, ADR-128). */
 export interface OmiStatus {
   connected: boolean
@@ -2271,8 +2297,8 @@ export interface OmiFlow {
 export interface BrainNode {
   /** The oldest imported source's vault, when present. */
   vault?: string
-  /** The service outside Caprock it was imported from (ADR-128): an Omi memory, or an Omi conversation's summary. */
-  imported_from?: 'omi' | 'omi_conversation' | 'limitless' | 'bee'
+  /** The service outside Caprock it was imported from (ADR-128): an Omi memory, an Omi conversation's summary, a wearable's export, or a Pocket recording's summary. */
+  imported_from?: 'omi' | 'omi_conversation' | 'limitless' | 'bee' | 'pocket'
   id: number
   kind: BrainKind
   title: string
@@ -3868,6 +3894,11 @@ export const api = {
   omiTaskIssue: (id: number, issue: { project_id: number; title: string; body: string }) => post<OmiTask>(`/v1/omi/tasks/${id}/issue`, issue),
   omiRead: () => post<{ started: boolean }>('/v1/omi/read', {}),
   omiDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/omi${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
+  pocket: () => get<PocketStatus>('/v1/pocket'),
+  /** Checked by Pocket with one small read before it is kept. */
+  pocketKey: (key: string) => post<PocketStatus>('/v1/pocket/key', { key }, 'PUT'),
+  pocketRead: () => post<{ started: boolean }>('/v1/pocket/read', {}),
+  pocketDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/pocket${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
   brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),
   addBrainCopy: (dir: string, subfolder = '', personal = false) =>
     post<{ copy: BrainCopy; result: BrainCopyResult }>('/v1/brain/copies', { dir, subfolder, personal }),

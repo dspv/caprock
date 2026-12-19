@@ -1,0 +1,4 @@
+-- callers: store.CountImportSource
+SELECT skipped, COUNT(*), COUNT(node_id) FROM brain_imports WHERE source = ? GROUP BY skipped
+    SEARCH brain_imports USING PRIMARY KEY (source=?)
+    USE TEMP B-TREE FOR GROUP BY

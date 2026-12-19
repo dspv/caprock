@@ -66,6 +66,7 @@ import (
 	"github.com/dspv/caprock/internal/opencode"
 	"github.com/dspv/caprock/internal/orchestrator"
 	"github.com/dspv/caprock/internal/pairing"
+	"github.com/dspv/caprock/internal/pocket"
 	"github.com/dspv/caprock/internal/projcheck"
 	"github.com/dspv/caprock/internal/projects"
 	"github.com/dspv/caprock/internal/ptyman"
@@ -875,6 +876,13 @@ func (d *Daemon) run(ctx context.Context) error {
 			d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "omi", "nodes": len(nodes)}})
 		}}
 	d.goBg(func() { omiSvc.Run(ctx) })
+	// Pocket recordings in 2nd Brain (ADR-128 amended 2026-12-19): idle until
+	// the user pastes a Pocket API key in Settings → Pocket.
+	pocketSvc := &pocket.Service{Store: d.store, Secret: d.secretStore(pocket.SecretItem), DataDir: d.opt.DataDir, Client: &pocket.Client{}, Log: d.log,
+		Changed: func() {
+			d.bus.Publish(bus.Frame{Type: bus.FrameBrain, Data: map[string]any{"op": "pocket"}})
+		}}
+	d.goBg(func() { pocketSvc.Run(ctx) })
 	// Copies of 2nd Brain in the user's vaults (ADR-117): idle until one is
 	// switched on.
 	copies := d.newBrainCopies()
@@ -967,7 +975,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		},
 		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Codes: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
-		Obsidian: vaults, Omi: omiSvc, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
+		Obsidian: vaults, Omi: omiSvc, Pocket: pocketSvc, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
 		TLDR:              d.newTLDRRunner(),
 		BrainHandoffState: d.brainHandoffState,
 	})

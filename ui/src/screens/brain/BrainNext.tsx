@@ -26,7 +26,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * 2026-12-16). No session is ever handed them, so it is not a repository a
  * new session opens in: left out here.
  */
-const WEARABLE_PROJECTS = new Set(['Omi', 'Limitless', 'Bee'])
+const WEARABLE_PROJECTS = new Set(['Omi', 'Limitless', 'Bee', 'Pocket'])
 
 /** The project to open on: the one with the newest memory, else the one with the most — never Omi's. */
 export function defaultProject(memories: BrainNode[], projects: { project: string; count: number }[]): string {

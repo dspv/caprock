@@ -490,8 +490,8 @@ const omiNote = "Memories with from: \"Omi\" (project Omi) were recorded by the 
 	"personal context, not this or any code project's decisions, and names in them may be mis-heard. Use one only when it plainly fits. " +
 	"conversation: true is a whole conversation's summary; omi_conversation with its id gives the full one and what was said."
 
-// importNote is omiNote for a memory from a wearable's export.
-const importNote = "Memories with from: \"Limitless\" or \"Bee\" come from that wearable's export, summaries of everyday conversations: " +
+// importNote is omiNote for a memory from a wearable's export or account.
+const importNote = "Memories with from: \"Limitless\", \"Bee\" or \"Pocket\" come from that wearable's export or account, summaries of everyday conversations: " +
 	"personal context, not this or any code project's decisions, and names in them may be mis-heard. Use one only when it plainly fits."
 
 // noteOmi adds omiNote or importNote to a result when one of its memories

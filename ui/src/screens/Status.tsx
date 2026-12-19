@@ -77,6 +77,7 @@ import { BrainAutoSetting } from '@/components/BrainAutoSetting'
 import { BrainObsidianCopy } from '@/components/BrainObsidianCopy'
 import { McpSetting } from '@/components/McpSetting'
 import { OmiSetting } from '@/components/OmiSetting'
+import { PocketSetting } from '@/components/PocketSetting'
 import { SharedPictures } from '@/components/SharedPictures'
 import { UpdatesSetting } from '@/components/UpdatesSetting'
 import { VoiceInputSetting } from '@/components/VoiceInputSetting'
@@ -299,6 +300,8 @@ function sectionFor(id: string, s: Status): ReactNode {
     case 'settings-github': return <GitHubSettings />
     // Omi (ADR-128): the user's Omi memories into 2nd Brain, off until connected.
     case 'settings-omi': return <OmiSetting />
+    // Pocket (ADR-128 amended 2026-12-19): the user's Pocket recordings into 2nd Brain, off until a key is pasted.
+    case 'settings-pocket': return <PocketSetting />
     // Mail is an app of its own (ADR-057, 2026-12-10): its one way in from Caprock.
     case 'settings-caprock-mail': return <CaprockMailSetting />
     // Talks (ADR-110): the people you talk with through your agents.

@@ -140,6 +140,11 @@ copy off.
 Their exports can be read from a file: see
 [Import Limitless or Bee](wearable-exports.md).
 
+## Also wearing Pocket
+
+Its recordings' summaries can be read the same way: see
+[Bring your Pocket into 2nd Brain](pocket.md).
+
 ## Disconnect
 
 Settings → Apps & alerts → Omi → **Disconnect** stops the reads and deletes the stored
