@@ -105,7 +105,7 @@ func TestAnOwnedPromptNotifiesWithinASecond(t *testing.T) {
 	if n.Kind != "approval" || n.Session != id || n.PromptID != promptID || !reflect.DeepEqual(n.Actions, []string{"allow", "deny"}) {
 		t.Fatalf("frame %+v, want an approval for %s with prompt %s and allow/deny", n, id, promptID)
 	}
-	if !strings.HasPrefix(n.Title, "Needs approval · ") || !strings.Contains(n.Body, "Bash: date > out.txt") {
+	if !strings.HasPrefix(n.Title, "⚠️ Needs approval · ") || !strings.Contains(n.Body, "Bash: date > out.txt") {
 		t.Fatalf("title %q body %q do not say what is asked", n.Title, n.Body)
 	}
 

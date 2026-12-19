@@ -1,0 +1,4 @@
+-- callers: store.CountOmiMore
+SELECT skipped, COUNT(*), COUNT(node_id) FROM brain_omi_conversations GROUP BY skipped
+    SCAN brain_omi_conversations
+    USE TEMP B-TREE FOR GROUP BY

@@ -21,6 +21,8 @@ import (
 	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/loop"
 	"github.com/dspv/caprock/internal/obsidian"
+	"github.com/dspv/caprock/internal/omi"
+	"github.com/dspv/caprock/internal/secret"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/team"
 )
@@ -138,6 +140,7 @@ func newFixture(t *testing.T) *fixture {
 	srv := httptest.NewServer(api.New(api.Deps{
 		Store: st, Bus: bus.New(), Table: tb, Version: "test", Now: time.Now,
 		DataDir: dataDir, Admin: admin, AdminVerify: verify,
+		Omi: &omi.Service{Store: st, Secret: secret.File{Path: filepath.Join(dataDir, omi.SecretItem.File)}, DataDir: dataDir},
 		ActiveLoops: func(id string) *loop.Alert {
 			if id == "s-new" {
 				return alert
@@ -193,8 +196,8 @@ func callTool(t *testing.T, ts map[string]Tool, name string, args any) (map[stri
 
 func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
 	f := newFixture(t)
-	if len(f.tools) != 24 {
-		t.Errorf("%d tools, want 24", len(f.tools))
+	if len(f.tools) != 25 {
+		t.Errorf("%d tools, want 25", len(f.tools))
 	}
 	for name, tl := range f.tools {
 		if tl.Description == "" || tl.Schema["type"] != "object" {

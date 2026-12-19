@@ -325,11 +325,10 @@ func deleteOmiNode(ctx context.Context, q Querier, id int64) (gone bool, err err
 	return true, nil
 }
 
-// DeleteOmiMemories deletes every Omi memory and forgets which Omi ids were
-// read, so connecting again reads them anew. Their deletions are not passed
-// to the user's other computers: those never had them (ADR-128).
-func DeleteOmiMemories(ctx context.Context, q Querier) (int, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id FROM brain_nodes WHERE imported_from = ?`, ImportedFromOmi)
+// deleteImported deletes every memory imported from one source, without
+// passing the deletions to the user's other computers: those never had them.
+func deleteImported(ctx context.Context, q Querier, from string) (int, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM brain_nodes WHERE imported_from = ?`, from)
 	if err != nil {
 		return 0, err
 	}
@@ -356,6 +355,17 @@ func DeleteOmiMemories(ctx context.Context, q Querier) (int, error) {
 		if gone {
 			n++
 		}
+	}
+	return n, nil
+}
+
+// DeleteOmiMemories deletes every Omi memory and forgets which Omi ids were
+// read, so connecting again reads them anew (ADR-128). DeleteOmiMore does
+// the same for conversations and to-dos.
+func DeleteOmiMemories(ctx context.Context, q Querier) (int, error) {
+	n, err := deleteImported(ctx, q, ImportedFromOmi)
+	if err != nil {
+		return n, err
 	}
 	_, err = q.ExecContext(ctx, `DELETE FROM brain_omi`)
 	return n, err

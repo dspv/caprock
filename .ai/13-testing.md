@@ -216,7 +216,34 @@ move to the project Omi, and the folded-words hash.
 api.omi.me (`CAPROCK_OMI_URL`), whose memories include three of noise, sees
 the useful ones arrive in the project Omi, *N read · M skipped as noise*
 before and after *Read now*, disconnects, and connects again with a pasted
-key. Not covered: the real api.omi.me.
+key. Conversations and to-dos: `internal/omi/more_test.go` (noise, updates,
+deletions in Omi and in Caprock, pins, the daily full list of to-dos, Omi
+refusing them while memories are still read, switching off, consent asked
+again, a transcript never stored), `internal/api/omi_test.go` (one to-do
+makes one issue), `OmiTasks.test.tsx` (nothing sent before *Create the
+issue*), and the e2e spec opens a conversation's transcript. Not covered:
+the real api.omi.me.
+
+## Pocket
+
+`internal/pocket/pocket_test.go` reads from a fake of Pocket's Public API as
+its reference documents it: a key checked before it is kept, two pages, a
+recording opened only while new or changed and never with its transcript, a
+summary arriving later, noise skipped, a new summary updating its memory, a
+memory deleted in Caprock kept deleted, 429 and a revoked key, Disconnect
+keeping or removing, the key never in the state or database, and the
+memories left out of sync and the cloud backup. `internal/api/pocket_test.go`
+covers the routes and that a paired device is refused;
+`PocketSetting.test.tsx` the screen. Not covered: the real
+public.heypocketai.com.
+
+## Wearable exports
+
+`internal/wearimport/wearimport_test.go` reads Limitless and Bee files written
+as the two sources above write them: a second import changing nothing, a
+retitle, a deletion kept, a Mac archive's `._` twins, and speech and places
+never stored. `internal/api/brainimports_test.go` covers the routes and that a
+paired device is refused. Not covered: an export from a real account.
 
 ## Agents reading Caprock over MCP
 

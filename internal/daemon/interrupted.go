@@ -45,16 +45,20 @@ const headlessScanBytes = 256 << 10
 // isHeadless reports whether a session was a print-mode or SDK run, by the
 // entrypoint in its transcript; a session with no readable transcript is not.
 func (d *Daemon) isHeadless(s *store.Session) bool {
-	if v, ok := d.headless.Load(s.SessionID); ok {
-		return v.(bool)
+	return headlessEntrypoint(d.entrypoint(s))
+}
+
+// entrypoint is how a Claude Code session was started, as its transcript says
+// it, read once per session; "" while the transcript does not say yet.
+func (d *Daemon) entrypoint(s *store.Session) string {
+	if v, ok := d.entrypoints.Load(s.SessionID); ok {
+		return v.(string)
 	}
 	ep := transcriptEntrypoint(s.TranscriptPath)
-	if ep == "" {
-		return false // not known yet: ask again next time
+	if ep != "" {
+		d.entrypoints.Store(s.SessionID, ep)
 	}
-	h := headlessEntrypoint(ep)
-	d.headless.Store(s.SessionID, h)
-	return h
+	return ep
 }
 
 // headlessEntrypoint reports whether Claude Code's entrypoint is a

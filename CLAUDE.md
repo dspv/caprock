@@ -138,13 +138,26 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    computer ([ADR-120](.ai/08-decisions.md)).
    And Omi, once the user connects it in Settings → Omi, signing in on Omi's
    own page or pasting an Omi MCP key: to api.omi.me only, the sign-in or key
-   and which page of memories to read (how many, and where the last page
-   ended), every 30 minutes, on Read now and right after connecting — and
-   the sign-in's code and hourly renewal. Back come the user's Omi memories,
-   kept in 2nd Brain on this computer only, never passed to their other
-   computers or 2nd Brain Cloud; nothing is ever written to Omi. Disconnect
-   deletes the sign-in and offers to remove those memories
-   ([ADR-128](.ai/08-decisions.md)).
+   and what to read (which page of memories and, unless the user left or
+   switched them off, of conversation summaries and to-dos: how many, where
+   the last page ended, since when), every 30 minutes, on Read now and right
+   after connecting; which conversation's transcript, when the user or their
+   agent opens it — and the sign-in's code and hourly renewal. Back come the
+   user's Omi memories, conversation summaries and to-dos, kept on this
+   computer only, never passed to their other computers or 2nd Brain Cloud;
+   a transcript is shown and not kept; nothing is ever written to Omi.
+   Disconnect deletes the sign-in and offers to remove what came
+   ([ADR-128](.ai/08-decisions.md)). An Omi to-do becomes a GitHub issue only
+   on the user's click, with the title and text the form shows, in the
+   repository they pick, through the GitHub connection they made.
+   And Pocket, once the user pastes a Pocket API key in Settings → Pocket: to
+   public.heypocketai.com only, the key and which page of recordings to list,
+   and which recording to open for its summary (never its transcript), every
+   30 minutes, on Read now and right after connecting. Back come the
+   recordings' titles, summaries and action items, kept on this computer only,
+   never passed to their other computers or 2nd Brain Cloud; nothing is ever
+   written to Pocket. Disconnect deletes the key and offers to remove what
+   came ([ADR-128](.ai/08-decisions.md), amended 2026-12-19).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

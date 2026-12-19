@@ -1,0 +1,2 @@
+-- callers: store.SaveOmiConversations
+INSERT INTO brain_omi_conversations (conv_id, node_id, title, overview, category, started_at, finished_at, content_hash, norm_hash, skipped, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conv_id) DO UPDATE SET node_id = excluded.node_id, title = excluded.title, overview = excluded.overview, category = excluded.category, started_at = excluded.started_at, finished_at = excluded.finished_at, content_hash = excluded.content_hash, norm_hash = excluded.norm_hash, skipped = excluded.skipped

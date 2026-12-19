@@ -8,6 +8,7 @@ Conventions that apply to every contract here: JSON casing is **snake_case**; al
 
 - Single Go binary `caprock-hook` (same repo, tiny), installed to Caprock's data dir. The daemon brings `<data_dir>/caprock-hook` up to date on every start (`hooks.EnsureShim`): a `caprock-hook` beside the running `caprock` is copied in whenever the bytes differ; with none beside it (the desktop app ships `caprock` alone) an existing data-dir shim is replaced by a copy of the running `caprock`, which runs as the shim when started under that name. Each write is a temporary file in the data dir renamed over the shim, so Claude Code never finds it missing or half-written; on Windows a running shim is left and replaced on the next start. Before this, a shim a Homebrew install had put there in August was still feeding hooks to a 0.147.0 daemon in October.
 - Registered in `~/.claude/settings.json` under events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `SessionEnd`, `PreCompact`, `StopFailure`, `PermissionRequest`. Installer merges JSON non-destructively; `caprock hooks uninstall` reverts; back up the settings file before first write.
+- After `caprock hooks uninstall` removes hooks, and after `caprock service uninstall` removes or deregisters the autostart entry, the last line of standard output is *To take Caprock off this computer fully: https://caprock.dev/uninstall/*. Only when standard output is a terminal; never after `nothing to remove`, after an error, or after a failed revoke of the folder-trust grants. What is removed and the exit code are the same with and without it; nothing is asked, counted or sent.
 - Behavior (Phase 0–1: fire-and-forget): read stdin JSON → POST to `http://127.0.0.1:<port>/v1/hook` with `Authorization: Bearer <run-token>` and `X-Caprock-Ppid: <os.Getppid()>` (the daemon climbs past a shell to the agent, § SQLite schema, "A session ends when its process does") → always exit 0 within a 1s budget. Never print to stdout (a broken shim must not affect the user's Claude session). If the daemon is down, drop silently.
 - One server, one port: `/v1/hook` lives on the same listener as the API and UI (default **22776** on a fresh install; an existing install that never wrote `config.json` keeps its old **4173** origin, because a port is part of a browser origin and moving it would strand bookmarks and LAN-pairing tokens); `<data_dir>/runtime.json` holds `{port, token}`, written by the daemon, read by the shim per invocation. Nothing Caprock prints or calls assumes a port: every CLI command reads `runtime.json`, and `caprock url` prints `http://127.0.0.1:<port>` alone — the running daemon's port, else the one `config.json` names (a note on stderr says it is not running) — so a script runs `curl "$(caprock url)/v1/status"` on a computer on 22776 and one on 4173 alike (#1095); `caprock status` names the same address while the daemon is down (`url` in `--json`).
 - Phase 2 extended this protocol for **Stop events** — request-response with a 5s timeout; see [05-orchestration.md § Stop-hook decision protocol](05-orchestration.md#stop-hook-decision-protocol-shim-upgrade-t19). Two more events wait for an answer the same way, each on a shorter budget, and print it only when it is a `200` with valid JSON: `SessionStart` (1.5s, § SessionStart handoff) and, since 2026-11-28, `UserPromptSubmit` (400ms, § Prompt recall). Since 2026-12-03 `PreToolUse` and `PostToolUse` print a `200`'s valid JSON too, read on the same 900ms budget the shim always waited on them (§ Neighbours: a neighbour's message, or a warning that one edited the file). Every other event is fire-and-forget; a miss on any budget is silence and exit 0. With a first argument the shim answers another agent instead: `cursor` (ADR-095) and, since 2026-11-29, `gemini` (§ 2nd Brain for every agent).
@@ -2539,8 +2540,10 @@ One policy for both sockets, `ui/src/lib/reconnect.ts` (WP-13, [21-app.md § Pha
 
 - **From another computer** (ADR-067, Phase 2; buttons Phase 3, 2026-11-07). A frame with `machine` and `machine_name` was decided on a computer this one reaches and re-published here, local only (§ Other computers). Its `session_id`, `prompt_id` and `actions` are that computer's. The app shows it with ` · on <machine_name>` after the title and hands the shell `{title, body, id: "m-<id>", sessionId, promptId, actions, machine}`: with `machine` set the shell's Approve and Deny answer **there**, with `POST /v1/m/{machine}/v1/agents/{session_id}/permission` `{id: prompt_id, choice}` to its loopback daemon, which carries it through its link (a 409 there is *Already answered*; a `403`, `502` or `503` from the link is *Could not answer*, *the other computer could not be reached*), and a click on the body opens `#/m/<machine>/session/<session_id>` (the shell's `caprock:open-route`, which the page takes only in that shape, ids of letters, digits, `_`, `-` and `.`). Whether it still waits is asked with `GET /v1/m/{machine}/v1/agents/{session_id}/permission`; when a `machines` frame says `why: "answered"` for that computer and session, the page withdraws it (`withdraw_notifications`). On Windows, as for this machine's, the click opens the session, whose prompt card answers it. A shell from before `machine` ignores it and would answer on this machine, where no such session waits: the daemon refuses it and the shell says *Could not answer*. Telegram here never sends it.
 - **One decision, two senders.** The alert rules (below, § Phone alerts) run once over the stored events; a kind is decided while Telegram's switch or the app's is on, and the 3-minute per-session cooldown and the 20-an-hour cap count each decision once for both. Each sender then delivers it only if its own switch is on. `PUT /v1/settings` takes `notify_approval` (on unless turned off; every "Needs you": a dialog, and since 2026-10-21 a turn that ended on a question or an error) and `notify_finished` (accepted and returned, no longer read: a Done turn raises no notification, § Needs you and Done), stored as pointers in `config.json`; `GET` returns both. Telegram's `alert_*` switches are untouched and stay off unless turned on.
-- **Fields.** `id` is `<alert kind>-<session_id>-<trigger ms>`, unique per alert and the same on a replay. `kind`: `approval`, `finished`, `question` for a turn whose last message asks something (§ Needs you and Done), or `error` for a turn that ended on a StopFailure. `project` is the session's project, else its folder's name. `title` is plain text, `Needs approval · <project>` (`Needs your answer`, `Finished`, `Queued message done` — § Queue —, `Stopped: <error>`); `body` is lines of plain text: the session's name, branch and a non-Claude agent (left out when it would only repeat the project), then for a dialog the tool and its command, file, URL or question (100 characters), for a finished run its duration, cost, tool calls, changed files and — while `alert_reply` is on — the reply's first line; the twentieth of an hour adds that the rest wait. Nothing is HTML-escaped; the frame never leaves the machine except to a paired dashboard, which already sees the same tool inputs on `event` frames.
+- **Fields.** `id` is `<alert kind>-<session_id>-<trigger ms>`, unique per alert and the same on a replay. `kind`: `approval`, `finished`, `question` for a turn whose last message asks something (§ Needs you and Done), or `error` for a turn that ended on a StopFailure. `project` is the session's project, else its folder's name. `title` is plain text, `⚠️ Needs approval · <project>` (`❓ Needs your answer`, `Finished`, `Queued message done` — § Queue —, `⚠️ Stopped: <error>`); `body` is lines of plain text: the session's name, branch and a non-Claude agent (left out when it would only repeat the project), then for a dialog the tool and its command, file, URL or question (100 characters), for a finished run its duration, cost, tool calls, changed files and — while `alert_reply` is on — the reply's first line; the twentieth of an hour adds that the rest wait. Nothing is HTML-escaped; the frame never leaves the machine except to a paired dashboard, which already sees the same tool inputs on `event` frames.
 - **Prompt and actions.** For an approval in an owned Claude Code session waiting on exactly one ADR-035 prompt, `prompt_id` is that prompt's `id`; with two or more outstanding neither field is set, since which dialog the terminal shows is unknown (amended 2026-10-09). A subagent's request says so in the body: `Subagent (general-purpose) · Bash: …`. With one, `actions` lists `choice` values of `POST /v1/agents/{id}/permission`, which answers only while that prompt waits (409 otherwise): `["allow","deny"]` when the body shows the whole request (the command, file, URL or query on one line, not clipped), else `["deny"]` — a notification does not approve what it did not show; the prompt card does. `always` is never offered. The hook sets the prompt before the event is stored, so it is there when the alert is decided. No prompt (a session Caprock did not start, another agent, AskUserQuestion's menu): neither field.
+- **Nobody to ask.** A permission dialog of a `claude -p` run Caprock did not start (its transcript's `entrypoint` is `sdk-cli`) is no alert, for the app or Telegram, and uses neither the cooldown nor the hourly cap: Claude Code runs the `PermissionRequest` hook there too, then refuses the tool by itself and goes on, so the click led to a session with nothing to answer (owner, 2026-12-19). `sdk-ts` and `sdk-py` runs still alert: another app's user may be answering there. Code: `alerts.Rules.Unattended`, `internal/daemon/scriptruns.go`.
+- **Reminder.** A notification with a `prompt_id` whose same prompt is still the only one waiting 2 minutes later (`alerts.RemindAfter`, checked every 5 s) is published once more: `id` with `-reminder` appended, `title` `⚠️ Still needs approval · <project>`, `reminder: true`, the rest unchanged. The app only, never Telegram; under `notify_approval`; not counted against the hourly cap. Without a `prompt_id` there is none: an approved command can run for minutes with no event, so whether it still waits is unknown. The page withdraws the first notification before showing it.
 - **The app.** In the Tauri shell only, `ui/src/lib/notify.ts` shows each new `id` once through the `notify` command (`{title, body, id, sessionId, promptId, actions, route, machine}`; a shell that predates the last six ignores them; `machine` above), unless the window has focus and that session is in front, or an approval's prompt (checked with `GET /v1/agents/{id}/permission`) no longer waits. On macOS, in the app bundle, the shell shows it through UNUserNotificationCenter: `["allow","deny"]` becomes **Approve** and **Deny**, `["deny"]` becomes **Open in Caprock** and **Deny**. The shell answers a button itself, from Rust, with `POST /v1/agents/{session_id}/permission` `{id: prompt_id, choice}` to the loopback daemon it is attached to (the supervisor's connected port; never another host), without bringing the window forward; a 409 is followed by an "Already answered" notification, any other failure by "Could not answer" with the reason, and a click on either opens the session. A click on a notification's body, or Open, brings the window up and opens the session as the tray does (`caprock:shown`, then `caprock:open-session`). When a `permission` frame says a session no longer waits, the page withdraws the approval notifications it showed for that session with `withdraw_notifications` (`{ids}`, the notify ids; macOS removes them from Notification Center, other OSes ignore it). Where the shell reports clicks (macOS and Linux) the window coming forward is never taken for one: a Cmd-Tab back to the app opens nothing (owner, 2026-12-07). On Windows the official notification plugin shows a title and body and reports neither clicks nor actions, so Approve and Deny are the prompt card's buttons: the app coming forward within 2 minutes of a notification it showed while in the background opens `#/session/<id>?tab=terminal` (the session's tab, its prompt card in view), unless the prompt was answered meanwhile or the shell brought the window up itself: the menu bar, tray and hotkey (WP-10) dispatch `caprock:shown` before showing it, and the open waits 300 ms for that event and drops the notification when it comes. A browser tab shows no notification of its own.
 
 `GET`/`HEAD`/`OPTIONS` are otherwise permissive because every `GET` route on the router is a query. The two that reach a live process — `WS /v1/live` and `WS /v1/agents/{id}/term` — are WebSocket upgrades guarded by coder/websocket's `OriginPatterns`, which already refuses a missing or foreign `Origin`. **A new `GET` with a side effect belongs behind a `POST`**, not on the safe-method list.
@@ -3026,7 +3029,7 @@ nothing).
 **Notifications.** A finished alert carries the turn's need
 (`alerts.Alert.Need`). The desktop app's notify frame is never sent for a
 `done` turn; a turn that ended on `asks` is `kind: "question"`, titled
-`Needs your answer · <project>`, and goes under `notify_approval` with the
+`❓ Needs your answer · <project>`, and goes under `notify_approval` with the
 dialogs; `notify_finished` is no longer read. Telegram titles an `asks` turn
 `❓ Needs your answer` and still sends a `done` turn as `✅ Finished` while
 `alert_done` (on unless turned off) and `alert_finished` are on. A kind the
@@ -8083,7 +8086,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
-  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account (§ Omi), absent otherwise. `conflicts` (migration
+  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), `"limitless"` or `"bee"` on one from that export (§ Wearable exports), `"pocket"` on a Pocket recording's summary (§ Pocket), absent otherwise. `conflicts` (migration
   0104) is the open conflicts the memory is in, `[{id, reason, with: {id,
   kind, title, summary, project?, created_at}}]`, `with` the other memory
   (*Conflicts*, below), in the graph read, a search, the current decisions
@@ -9065,23 +9068,30 @@ extracted link added after the import first claimed it.
 
 ### Omi
 
-The user's Omi memories in 2nd Brain ([ADR-128](08-decisions.md),
+The user's Omi memories, conversations and to-dos ([ADR-128](08-decisions.md),
 [docs/omi.md](../docs/omi.md)). Code: `internal/omi`, `internal/api/omi.go`,
-`internal/store/brainomi.go`; DDL in § Omi DDL (migrations 0114, 0115). Every route
+`internal/store/brainomi.go`, `brainomiconv.go`; DDL in § Omi DDL (migrations 0114–0116). Every route
 is machine-only: a paired device gets `403`, controllers included.
 
 ```
 GET    /v1/omi                      → OmiStatus
-POST   /v1/omi/oauth/start          {} → {auth_url, flow}        loopback Host only, else 403
+POST   /v1/omi/oauth/start          {more?: bool} → {auth_url, flow}   loopback Host only, else 403
 GET    /v1/omi/oauth/flow?id=<flow> → {status: pending|ok|error|expired, error?}
 GET    /v1/omi/oauth/callback       ?state&code&iss | ?state&error&error_description → an HTML page
-PUT    /v1/omi/key                  {key} → OmiStatus            400 not an omi_mcp_ key, 502 Omi refused it
+PUT    /v1/omi/key                  {key, more?: bool} → OmiStatus     400 not an omi_mcp_ key, 502 Omi refused it
 POST   /v1/omi/read                 {} → 202 {started: true}     409 while not connected
 DELETE /v1/omi[?memories=1]         → {disconnected: true, removed}
+POST   /v1/omi/more                 {on, remove?} → OmiStatus    409 while not connected, or Omi has to be asked again
+GET    /v1/omi/conversations/{id}   [?transcript=1&cursor=] → OmiConversation   {id} a memory's; 404 when it is not one
+GET    /v1/omi/tasks                → {tasks: OmiTask[]}
+POST   /v1/omi/tasks/{id}/issue     {project_id, title, body?} → OmiTask        GitHub's refusals as § GitHub's
 
 OmiStatus {connected, auth?: oauth|key, hint?, where?: SecretWhere, connected_at?, last_read_at?, last_ok_at?,
            last_error?, sign_in_again?, reading?, last_added?, memories, read, skipped,
-           skipped_by?: {locked|removed|outdated|activity|short|duplicate: n}, project, host, client_id}
+           skipped_by?: {locked|removed|outdated|activity|short|duplicate: n}, project, host, client_id,
+           more: {on, needs_sign_in?, error?, conversations, read, skipped, skipped_by?, tasks_open, tasks_done}}
+OmiConversation {title, overview, category?, started_at?, finished_at?, transcript, next_cursor?, transcript_error?}
+OmiTask {id, description, completed, created_at?, due_at?, completed_at?, issue?: {repo, number, url}}
 ```
 
 `memories` is the Omi memories 2nd Brain holds, `read` the `brain_omi` rows
@@ -9092,8 +9102,9 @@ under (`"Omi"`).
 - **Sign-in.** `POST /v1/omi/oauth/start` makes a state (24 random bytes),
   a PKCE verifier (48) and a flow id (12), kept in memory for ten minutes,
   and answers Omi's consent page:
-  `<base>/authorize?response_type=code&client_id=https://caprock.dev/oauth/omi-client.json&redirect_uri=http://127.0.0.1:<port>/v1/omi/oauth/callback&scope=memories.read&state&code_challenge&code_challenge_method=S256&resource=https://api.omi.me/v1/mcp`,
-  `<port>` the one the request reached. The screen opens it and polls the
+  `<base>/authorize?response_type=code&client_id=https://caprock.dev/oauth/omi-client.json&redirect_uri=http://127.0.0.1:<port>/v1/omi/oauth/callback&scope=<scope>&state&code_challenge&code_challenge_method=S256&resource=https://api.omi.me/v1/mcp`,
+  `<port>` the one the request reached, `<scope>` `memories.read`, or with
+  `more` `memories.read conversations.read action_items.read`. The screen opens it and polls the
   flow. The callback is admitted past the cross-site guard like Mail's
   (§ Cross-site request protection: a GET on a loopback Host); the state is
   single-use. An `iss` other than Omi's base, an `error`, or a token
@@ -9146,16 +9157,50 @@ under (`"Omi"`).
   tombstone too) and its row given the reason, unless the memory is pinned;
   a skipped one that is no longer noise is filed. A `brain` frame `{op: "omi",
   nodes}` follows a read or a connection change.
+- **Conversations and to-dos** (`internal/omi/more.go`, ADR-128 amended
+  2026-12-18), read after the memories while `more.on`. It is on for a
+  connection made with `more: true` whose token answer's `scope` holds both
+  scopes (absent: as asked), or a key; `POST /v1/omi/more` switches it, and
+  answers 409 for a sign-in without them (`more.needs_sign_in`). Omi refusing
+  them sets `more.error` and leaves the memories read. Calls:
+  `get_conversations` `{limit: 100, fields: [title, overview, category,
+  started_at, finished_at, created_at, discarded, kind], cursor?}`, newest
+  first: to the end the first time (at most 100 pages), later until a page
+  with nothing new lies more than three days behind the newest;
+  `get_deleted_conversations` `{deleted_since, cursor?}`;
+  `get_action_items` `{limit: 500, updated_since?, cursor?}`, all of them once
+  a day (what was not listed is deleted here), else the changed ones, where
+  `deleted: true` deletes. No participants, places or transcripts are asked
+  for in a read.
+- **A conversation** (`store.SaveOmiConversations`) becomes a `finding`
+  with `imported_from = 'omi_conversation'`, project `Omi`, `created_at` and
+  `source_ts` the conversation's start, Omi's title and the start of its
+  overview (400 runes); the whole overview is in `brain_omi_conversations`.
+  Noise (`omi.Conversation.Noise`): `removed` (`discarded`), `background`
+  (`kind` `media` or `background`), `short` (the overview, by the rule
+  above), `duplicate`; nothing of a skipped one's words is stored. Updates,
+  tombstones and pins as for memories. One deleted in Omi is deleted here
+  unless pinned.
+- **A transcript** is read from Omi (`get_conversation_by_id`
+  `{conversation_id, cursor?}`) when `GET /v1/omi/conversations/{id}` asks
+  with `transcript=1`, and never stored or searched; `transcript_error` says
+  why there is none, with `200`.
+- **To-dos** are `omi_tasks` rows, never memories; no MCP tool reads them.
+  `GET /v1/omi/tasks` lists open ones first, newest first, and of open ones
+  with the same words the oldest. `POST …/issue` is the user's click: `POST
+  /repos/{owner}/{repo}/issues` with exactly `title` and `body`; a to-do that
+  has an issue answers with it and makes no second.
 - **Credential and state.** One secret item, `dev.caprock.omi` (keychain
   service) or `omi-credential` (0600 file), holding
   `{auth, key?, access_token?, refresh_token?, expiry?}` as JSON.
   `omi.json` in the data directory (0600) holds `{auth, connected_at,
   last_read_at?, last_ok_at?, last_error?, sign_in_again?, full_read?,
-  filter?, wait_until?, last_added?, hint?}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
+  filter?, wait_until?, last_added?, hint?, scope?, more?: {on, full_read?, deleted_since?, tasks_since?, tasks_full_at?, error?}}` (`hint` a pasted key's first ten and last four characters, so a status read never opens the keychain): connected means it exists.
 - **Disconnect.** `DELETE /v1/omi` deletes the credential and `omi.json`;
   with `memories=1` also every Omi memory (`store.DeleteOmiMemories`, their
   tombstones in `brain_changes` included, so no deletion reaches another
-  computer) and every `brain_omi` row. Nothing is sent to Omi.
+  computer) and every `brain_omi` row, and every conversation and to-do
+  (`store.DeleteOmiMore`). Nothing is sent to Omi.
 - **Where Omi memories go.** Where an agent or the user asks for them on
   this computer: graph, search, agent reads (`agents=1` keeps them), MCP,
   where `search_memories`, `get_memory` and `current_decisions` mark one
@@ -9170,6 +9215,74 @@ under (`"Omi"`).
   (`BrainFilter.ExcludeImported`). Never into a sync page (§ 2nd Brain
   across computers) or a backup (§ 2nd Brain cloud backup).
 - `CAPROCK_OMI_URL` replaces `https://api.omi.me` (the e2e stand's fake).
+
+### Wearable exports
+
+Limitless and Bee text exports in 2nd Brain (ADR-128 amended 2026-12-18,
+[docs/wearable-exports.md](../docs/wearable-exports.md)). Code:
+`internal/wearimport`, `internal/store/brainimports.go`,
+`internal/api/brainimports.go`; DDL in § Wearable exports DDL. Machine-only.
+
+```
+POST   /v1/brain/imports?name=<file name>   body: the .zip, or one .md/.txt → {sources: {limitless|bee: {added, updated, unchanged, deleted, skipped}}}
+                                            400 not such an export, 413 over 4 GB
+GET    /v1/brain/imports                    → {memories: {limitless|bee: n}}
+DELETE /v1/brain/imports/{limitless|bee}    → {removed}
+```
+
+- **Limitless:** a file named `YYYY-MM-DD_HHhMMmSSs_title.md`, or one with a
+  `](#startMs=…&` quote. Id: the time in the name (else the first quote's);
+  title: the H1; summary: the H2 and H3 headings; time: the first quote's,
+  else the name's read as UTC.
+- **Bee** (`bee sync` files): `# Conversation N` → id `cN`, the short
+  summary's first line as title, `## Summary` (else the short one) as
+  summary; `# Facts` → each line under `## Confirmed`, id `f<id>`. Pending
+  facts, to-dos, daily summaries and insights are not read.
+- What was said, places and links are never taken. Each item is a `finding`
+  in the project `Limitless` or `Bee`, `imported_from` `limitless` or `bee`,
+  and goes nowhere an Omi memory does not (§ Omi). Skipped: `short` and
+  `duplicate` (within one source). The same file again changes nothing; a
+  changed item updates its memory; one deleted in Caprock stays deleted.
+- `GET /v1/brain/nodes/{id}` carries `body`, the whole summary, when the
+  memory holds only its start; `get_memory` gives that as `summary`. MCP
+  marks them `from: "Limitless"` or `"Bee"` and adds `import_note`.
+- A `brain` frame `{op: "import"}` follows an import or a removal.
+
+### Pocket
+
+The user's Pocket recordings in 2nd Brain (ADR-128 amended 2026-12-19,
+[docs/pocket.md](../docs/pocket.md)). Code: `internal/pocket`,
+`internal/api/pocket.go`; filed through `store.SaveImportItems` with source
+`pocket` (§ Wearable exports DDL, no new table). Machine-only.
+
+```
+GET    /v1/pocket               → PocketStatus
+PUT    /v1/pocket/key {key}     → PocketStatus   400 not a pk_ key, 502 Pocket refused it or was not reached
+POST   /v1/pocket/read          → 202 {started}  409 not connected
+DELETE /v1/pocket?memories=1    → {disconnected, removed}
+```
+
+- **`PocketStatus`** — `{connected, hint?, where?, connected_at?,
+  last_read_at?, last_ok_at?, last_error?, key_refused?, reading?,
+  last_added?, memories, read, skipped, skipped_by?, project, host}`; times
+  are unix ms; `skipped_by` keys are the `OmiSkip*` reasons.
+- **Pocket's side** (docs.heypocketai.com/docs/api, read 2026-12-19): `GET
+  https://public.heypocketai.com/api/v1/public/recordings?page=&limit=100`
+  and `GET …/recordings/{id}?include_transcript=false&include_summarizations=true`,
+  `Authorization: Bearer pk_…`. Nothing else is called; 401 stops the reads
+  until a new key (`key_refused`), 429 and 503 wait for `Retry-After`.
+- **What is kept:** of a recording, its id, the newest finished summary's
+  title (else the recording's), and the summary's markdown (else its bullet
+  points) with its action items, as a `finding` in the project `Pocket`,
+  `imported_from` `pocket`, MCP `from: "Pocket"` with `import_note`. A
+  recording without a summary is read again next time, and filed as `short`
+  when Pocket reported a summary error or a day has passed. The key lives in
+  the secret store (`dev.caprock.pocket`, file `pocket-credential`), the state
+  in `pocket.json` (no secret: the key's hint, times, the last error, and
+  each filed recording's `updated_at`, so an unchanged one is not opened
+  again).
+- `CAPROCK_POCKET_URL` replaces `https://public.heypocketai.com` (tests).
+- A `brain` frame `{op: "pocket"}` follows a read or a connection change.
 
 ### 2nd Brain copies
 
@@ -9467,6 +9580,11 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
 - **`get_memory`** `{id}` → `GET /v1/brain/nodes/{id}` → `{memory, links:
   [{relation, id, kind, title}]}`, at most 30 links; `relation` is the edge
   kind, `(from)` when the edge points at this memory.
+- **`omi_conversation`** `{id, transcript?, cursor?}` →
+  `GET /v1/omi/conversations/{id}` → `{title, summary, category, started_at,
+  finished_at, omi_note}`, and with `transcript` or `cursor` also
+  `{transcript, next_cursor, transcript_error?}`. For a memory marked
+  `conversation: true` (every read that marks `from: "Omi"`).
 - **`memory_topics`** `{project?}` → `GET /v1/brain` and `/v1/brain/status`
   → `{memories, topics: [{title, memories}], projects: [{project, count}]}`,
   topics by linked memories, at most 60 of each. With `project`, `memories`
@@ -9640,9 +9758,9 @@ path cannot be read. Settings puts it in the MCP command when asked.
 click.
 
 - **`GET /v1/mcp/agents`** → `{executable, unstable?, agents: [{agent:
-  "claude"|"codex"|"gemini"|"grok"|"cursor", name, state, command?,
+  "claude"|"codex"|"gemini"|"grok"|"cursor"|"openclaw", name, state, command?,
   config?, subscriptions?}]}` (Gemini CLI, Grok Build and Cursor since 2026-11-29,
-  ADR-115). `subscriptions` (Claude Code only, since 2026-11-30, ADR-078
+  ADR-115; OpenClaw since 2026-12-18). `subscriptions` (Claude Code only, since 2026-11-30, ADR-078
   amended) is `[{id, label, state}]`, one per added Claude Code
   subscription whose directory exists, `state` read the same way from
   `<data dir>/profiles/<id>/.claude.json` (`not_connected`, `connected`,
@@ -9661,7 +9779,11 @@ click.
   `~/.gemini/settings.json`, Grok Build's the `[mcp_servers.caprock]` table
   of `~/.grok/config.toml` (read as Codex's), Cursor's `mcpServers.caprock`
   of `~/.cursor/mcp.json`; Cursor counts as installed when `cursor-agent`
-  is found or `~/.cursor` exists. A registered `command` counts as this caprock when it equals
+  is found or `~/.cursor` exists. OpenClaw's is
+  `mcp.servers.caprock` of its JSON5 config (an entry with `enabled: false`
+  is not a connection): `$OPENCLAW_CONFIG_PATH`, else `openclaw.json` in
+  `$OPENCLAW_STATE_DIR`, else `.openclaw/openclaw.json` in `$OPENCLAW_HOME`
+  or the home directory. A registered `command` counts as this caprock when it equals
   `executable`, is a bare `caprock` (the copy command), or resolves through
   links to the same file. A file that cannot be read or parsed reads as
   `not_connected`. The parse is cached on the file's size and mtime.
@@ -9672,7 +9794,8 @@ click.
   environment, from the home directory, no stdin, a one-minute bound:
   `claude mcp add -s user caprock -- <executable> mcp`, `codex mcp add
   caprock -- <executable> mcp`, `gemini mcp add -s user caprock
-  <executable> mcp` or `grok mcp add caprock -- <executable> mcp`. Cursor
+  <executable> mcp`, `grok mcp add caprock -- <executable> mcp` or `openclaw
+  mcp add caprock --command <executable> --arg mcp --no-probe`. Cursor
   has no `mcp add`: its connect sets `mcpServers.caprock` to `{command:
   <executable>, args: ["mcp"]}` in `~/.cursor/mcp.json`, every other key
   kept in its order, the file as it was saved once as
@@ -9690,14 +9813,14 @@ click.
   the user's own Claude Code reads `connected`.
 - **`POST /v1/mcp/agents/{agent}/disconnect`** runs `claude mcp remove -s
   user caprock`, `codex mcp remove caprock`, `gemini mcp remove -s user
-  caprock` or `grok mcp remove caprock`, and for Cursor deletes
+  caprock`, `grok mcp remove caprock` or `openclaw mcp unset caprock`, and for Cursor deletes
   `mcpServers.caprock` alone; `not_connected` runs nothing. For Claude
   Code the remove also runs in every subscription not `not_connected`,
   whatever the user's own state.
   → `200` and the new status.
 - **Errors** are `{error, agent}`: `403` from any paired device (a phone or
   an allowed computer: this changes the machine's agent config), `404` an
-  agent other than those five, `409` not installed or an unstable
+  agent other than those six, `409` not installed or an unstable
   path, `502` the CLI failed — `error` is `<Name>: ` and the last 600
   characters of what it printed. One change runs at a time.
 
@@ -12955,7 +13078,7 @@ CREATE INDEX IF NOT EXISTS idx_brain_omi_node ON brain_omi(node_id) WHERE node_i
 ```
 
 - **`imported_from`** — the service outside Caprock a memory came from:
-  `'omi'`, else `''`. A node with it set is left out of
+  `'omi'` or (0116) `'omi_conversation'`, else `''`. A node with it set is left out of
   `brainBackupNodes` and of every sync page (`syncScope.allows`).
 - **`brain_omi`** — one row per Omi id ever filed. `node_id` goes NULL when
   the user deletes the memory, which keeps it from being filed again;
@@ -12984,6 +13107,70 @@ UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' 
 - **The update** files the Omi memories read before 0115 under the project
   `Omi`; their emptied search document is written again at the next start
   (`backfillBrainSearch`).
+
+### Wearable exports DDL (migration 0117)
+
+[0117_brain_imports.sql](../internal/store/migrations/0117_brain_imports.sql)
+(§ Wearable exports):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_imports (
+  source        TEXT    NOT NULL,             -- 'limitless' | 'bee'
+  item_id       TEXT    NOT NULL,
+  node_id       INTEGER REFERENCES brain_nodes(id) ON DELETE SET NULL,
+  body          TEXT    NOT NULL DEFAULT '',
+  content_hash  TEXT    NOT NULL DEFAULT '',
+  norm_hash     TEXT    NOT NULL DEFAULT '',
+  skipped       TEXT    NOT NULL DEFAULT '',
+  imported_at   INTEGER NOT NULL,
+  PRIMARY KEY (source, item_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_brain_imports_node ON brain_imports(node_id) WHERE node_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_brain_imports_norm ON brain_imports(source, norm_hash) WHERE norm_hash != '';
+```
+
+### Omi conversations DDL (migration 0116)
+
+[0116_brain_omi_conversations.sql](../internal/store/migrations/0116_brain_omi_conversations.sql)
+(§ Omi; ADR-128 amended 2026-12-18):
+
+```sql
+CREATE TABLE IF NOT EXISTS brain_omi_conversations (
+  conv_id       TEXT    PRIMARY KEY,
+  node_id       INTEGER REFERENCES brain_nodes(id) ON DELETE SET NULL,
+  title         TEXT    NOT NULL DEFAULT '',
+  overview      TEXT    NOT NULL DEFAULT '',
+  category      TEXT    NOT NULL DEFAULT '',
+  started_at    INTEGER NOT NULL DEFAULT 0,  -- unix ms, Omi's time
+  finished_at   INTEGER NOT NULL DEFAULT 0,
+  content_hash  TEXT    NOT NULL DEFAULT '', -- SHA-256 of title and summary as Omi gave them
+  norm_hash     TEXT    NOT NULL DEFAULT '', -- the same, folded: finds one said twice
+  skipped       TEXT    NOT NULL DEFAULT '',
+  imported_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_brain_omi_conv_node ON brain_omi_conversations(node_id) WHERE node_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_brain_omi_conv_norm ON brain_omi_conversations(norm_hash) WHERE norm_hash != '';
+CREATE TABLE IF NOT EXISTS omi_tasks (
+  id            INTEGER PRIMARY KEY,
+  omi_id        TEXT    NOT NULL UNIQUE,
+  description   TEXT    NOT NULL,
+  completed     INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL DEFAULT 0,  -- unix ms, Omi's time
+  due_at        INTEGER NOT NULL DEFAULT 0,
+  completed_at  INTEGER NOT NULL DEFAULT 0,
+  norm_hash     TEXT    NOT NULL DEFAULT '',
+  seen_at       INTEGER NOT NULL DEFAULT 0,  -- the full read that last listed it
+  issue_repo    TEXT    NOT NULL DEFAULT '',
+  issue_number  INTEGER NOT NULL DEFAULT 0,
+  issue_url     TEXT    NOT NULL DEFAULT ''
+);
+```
+
+- **`brain_omi_conversations`** — one row per Omi conversation ever read.
+  `node_id`, `content_hash`, `norm_hash` and `skipped` as in `brain_omi`;
+  `title` and `overview` are redacted, and empty on a skipped row.
+- **`omi_tasks`** — Omi's to-dos as Omi has them now; `issue_*` the GitHub
+  issue the user made from one.
 
 ### 2nd Brain reader DDL (migration 0092)
 
@@ -14458,7 +14645,7 @@ per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
 
 ## Statusline
 
-`caprock statusline` is registered as Claude Code's `statusLine.command`. Registration is offered by `caprock up` (same consent contract as hooks — TTY prompt or `--yes`) and can be done or reverted explicitly with `caprock statusline install` / `caprock statusline uninstall`; it writes the single `statusLine` key in `~/.claude/settings.json` (backed up once) and never clobbers a statusLine the user set to something else. One entry of ours **is** rewritten: a version quoted the whole command (`"…/caprock statusline"`), which the shell resolves as a single nonexistent filename, so the line printed nothing and said nothing about why — `up` recognises that spelling, repairs it, and says it did. The daemon, at start, also repoints an entry of ours whose program is missing or is another binary (a `/opt/homebrew/bin/caprock` that was uninstalled) at its own stable path (`hooks.RepairPaths`), keeping any flags after `statusline`. Nothing else is normalised; a working command of ours, by any spelling of this binary's path, is left as it is, and a statusLine of the user's own is never touched. Claude Code pipes its status JSON on stdin (per assistant message, 300ms debounce); the command prints a compact one-line status to stdout (`⛰ · model · ctx% · $cost · 5h N% resets HH:MM · 7d N%`) and, best-effort, forwards the `rate_limits` windows (`used_percentage` 0–100, `resets_at` unix seconds) to the daemon via `POST /v1/statusline`. Like the shim it is fire-and-forget and can never break the session: it prints from the stdin JSON **first**, then POSTs with a ≤300ms budget, drops silently if the daemon is down, and always exits 0. `rate_limits` is present only for subscription sign-ins — Pro, Max, Ultra, and Team seats, whose `five_hour` and `seven_day` were measured on a Team sign-in on 2026-12-01 (absent → the line still renders, no POST); a verified Ultra account has no five-hour window, so its `five_hour` is expected to be absent (see `OQ-26`). `$cost` is Claude Code's own `cost.total_cost_usd`, shown only when `model.id` (without `anthropic/`) is a `claude-` id or absent, and never when the session's `ANTHROPIC_BASE_URL` is OpenRouter's: Claude Code prices a model it does not know at a Claude rate, so on another model its figure is a guess ([ADR-124](08-decisions.md); a `deepseek/deepseek-v4.1-flash` turn through OpenRouter showed $0.0467 on 2026-12-04). The daemon's `/v1/stats/summary` returns `rate_limits` (current window state) with a `forecast` string only when the measured usage slope is rising and would reach the limit before the window resets — otherwise the fact alone, never a guess. `limit_at` (unix ms) is set exactly when `forecast` is: the time that same pace reaches 100%, so the dashboard can name the clock time ("around 19:10 — about 1 h before it resets") without parsing the sentence.
+`caprock statusline` is registered as Claude Code's `statusLine.command`. The path stored there, and in the login item `caprock service install` writes, is the running binary's, except that a Homebrew keg path, which the next upgrade deletes, is stored as the `<prefix>/bin/caprock` link when that link exists (`config.LinkedStablePath`). Registration is offered by `caprock up` (same consent contract as hooks — TTY prompt or `--yes`) and can be done or reverted explicitly with `caprock statusline install` / `caprock statusline uninstall`; it writes the single `statusLine` key in `~/.claude/settings.json` (backed up once) and never clobbers a statusLine the user set to something else. One entry of ours **is** rewritten: a version quoted the whole command (`"…/caprock statusline"`), which the shell resolves as a single nonexistent filename, so the line printed nothing and said nothing about why — `up` recognises that spelling, repairs it, and says it did. The daemon, at start, also repoints an entry of ours whose program is missing or is another binary (a `/opt/homebrew/bin/caprock` that was uninstalled) at its own stable path (`hooks.RepairPaths`), keeping any flags after `statusline`. Nothing else is normalised; a working command of ours, by any spelling of this binary's path, is left as it is, and a statusLine of the user's own is never touched. Claude Code pipes its status JSON on stdin (per assistant message, 300ms debounce); the command prints a compact one-line status to stdout (`⛰ · model · ctx% · $cost · 5h N% resets HH:MM · 7d N%`) and, best-effort, forwards the `rate_limits` windows (`used_percentage` 0–100, `resets_at` unix seconds) to the daemon via `POST /v1/statusline`. Like the shim it is fire-and-forget and can never break the session: it prints from the stdin JSON **first**, then POSTs with a ≤300ms budget, drops silently if the daemon is down, and always exits 0. `rate_limits` is present only for subscription sign-ins — Pro, Max, Ultra, and Team seats, whose `five_hour` and `seven_day` were measured on a Team sign-in on 2026-12-01 (absent → the line still renders, no POST); a verified Ultra account has no five-hour window, so its `five_hour` is expected to be absent (see `OQ-26`). `$cost` is Claude Code's own `cost.total_cost_usd`, shown only when `model.id` (without `anthropic/`) is a `claude-` id or absent, and never when the session's `ANTHROPIC_BASE_URL` is OpenRouter's: Claude Code prices a model it does not know at a Claude rate, so on another model its figure is a guess ([ADR-124](08-decisions.md); a `deepseek/deepseek-v4.1-flash` turn through OpenRouter showed $0.0467 on 2026-12-04). The daemon's `/v1/stats/summary` returns `rate_limits` (current window state) with a `forecast` string only when the measured usage slope is rising and would reach the limit before the window resets — otherwise the fact alone, never a guess. `limit_at` (unix ms) is set exactly when `forecast` is: the time that same pace reaches 100%, so the dashboard can name the clock time ("around 19:10 — about 1 h before it resets") without parsing the sentence.
 
 The line also carries **the session's own counters**, which the stdin JSON does not: `N turns · N steps · cache −N% · in N · out N`. They are on by default and need no registration change — an existing `… statusline` entry starts showing them on upgrade, with nothing written to the user's settings. `--plain` opts out. `--rich` survives as a hidden no-op so that a settings.json written while it was still a flag keeps working; nothing new registers it. They come from `GET /v1/statusline/{id}` (bearer-gated), which returns `turns`, `tool_calls`, `tokens_in`, `tokens_out`, `cache_read` and `cache_write` from `session_stats` — one indexed row, no derived work, because this runs ahead of a line the user is waiting for. An unknown session returns zeros rather than 404: the first call of a session races its first turn being recorded, and the caller renders both the same way.
 

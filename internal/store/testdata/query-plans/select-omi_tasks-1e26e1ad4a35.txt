@@ -1,0 +1,3 @@
+-- callers: store.GetOmiTask
+SELECT id, omi_id, description, completed, created_at, due_at, completed_at, norm_hash, issue_repo, issue_number, issue_url FROM omi_tasks WHERE id = ?
+    SEARCH omi_tasks USING INTEGER PRIMARY KEY (rowid=?)

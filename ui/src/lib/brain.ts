@@ -544,3 +544,8 @@ export function brainArrivalsSetting(): boolean {
 export function setBrainArrivals(on: boolean) {
   try { if (on) localStorage.removeItem(ARRIVALS_KEY); else localStorage.setItem(ARRIVALS_KEY, 'off') } catch { /* private window: this page only */ }
 }
+
+/** What a memory from outside Caprock is labelled, by its imported_from. */
+export const IMPORT_LABEL: Record<NonNullable<BrainNode['imported_from']>, string> = {
+  omi: 'Omi', omi_conversation: 'Omi', limitless: 'Limitless', bee: 'Bee', pocket: 'Pocket',
+}

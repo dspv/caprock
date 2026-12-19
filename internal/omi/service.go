@@ -81,6 +81,10 @@ type state struct {
 	// Hint is a pasted key's first and last characters, so Settings never
 	// reads the keychain to draw itself.
 	Hint string `json:"hint,omitempty"`
+	// Scope is what Omi granted the sign-in; "" for a key, and for a sign-in
+	// made before 2026-12-18, which has memories alone.
+	Scope string    `json:"scope,omitempty"`
+	More  moreState `json:"more,omitzero"`
 }
 
 // Status is what Settings shows.
@@ -107,6 +111,8 @@ type Status struct {
 	Project  string `json:"project"`
 	Host     string `json:"host"`
 	ClientID string `json:"client_id"`
+	// More is conversations and to-dos (more.go).
+	More MoreStatus `json:"more"`
 }
 
 // ReadResult is what one read did.
@@ -244,6 +250,9 @@ func (s *Service) Status(ctx context.Context) Status {
 		if c, err := store.CountOmi(ctx, s.Store.DB()); err == nil {
 			out.Memories, out.Read, out.Skipped, out.SkippedBy = c.Memories, c.Read, c.Skipped, c.SkippedBy
 		}
+		if c, err := store.CountOmiMore(ctx, s.Store.DB()); err == nil {
+			out.More.OmiMoreCounts = c
+		}
 	}
 	st, ok := s.loadState()
 	s.mu.Lock()
@@ -255,19 +264,22 @@ func (s *Service) Status(ctx context.Context) Status {
 	out.Connected = true
 	out.Auth, out.ConnectedAt, out.LastReadAt, out.LastOKAt = st.Auth, st.ConnectedAt, st.LastReadAt, st.LastOKAt
 	out.LastError, out.SignInAgain, out.LastAdded, out.Hint = st.LastError, st.SignInAgain, st.LastAdded, st.Hint
+	out.More.On, out.More.Error = st.More.On, st.More.Error
+	out.More.NeedsSignIn = st.Auth == AuthOAuth && !grantsMore(st.Scope)
 	w := secret.Locate(s.Secret)
 	out.Where = &w
 	return out
 }
 
-// connect stores a credential, writes a fresh state and starts a read.
-func (s *Service) connect(ctx context.Context, c credential) error {
+// connect stores a credential, writes a fresh state and starts a read. more
+// switches conversations and to-dos on.
+func (s *Service) connect(ctx context.Context, c credential, scope string, more bool) error {
 	s.mu.Lock()
 	if err := s.saveCred(ctx, c); err != nil {
 		s.mu.Unlock()
 		return err
 	}
-	st := state{Auth: c.Auth, ConnectedAt: s.now().UnixMilli()}
+	st := state{Auth: c.Auth, ConnectedAt: s.now().UnixMilli(), Scope: scope, More: moreState{On: more}}
 	if c.Auth == AuthKey {
 		st.Hint = hint(c.Key)
 	}
@@ -283,8 +295,9 @@ func (s *Service) connect(ctx context.Context, c credential) error {
 }
 
 // SetKey checks a pasted Omi MCP key with one small read and, when Omi
-// takes it, keeps it and starts the first read.
-func (s *Service) SetKey(ctx context.Context, key string) error {
+// takes it, keeps it and starts the first read; more switches conversations
+// and to-dos on.
+func (s *Service) SetKey(ctx context.Context, key string, more bool) error {
 	key = strings.TrimSpace(key)
 	if !keyPattern.MatchString(key) {
 		return ErrBadKey
@@ -295,7 +308,7 @@ func (s *Service) SetKey(ctx context.Context, key string) error {
 		}
 		return err
 	}
-	return s.connect(ctx, credential{Auth: AuthKey, Key: key})
+	return s.connect(ctx, credential{Auth: AuthKey, Key: key}, "", more)
 }
 
 // Disconnect stops the reads and deletes the stored credential and state;
@@ -317,7 +330,11 @@ func (s *Service) Disconnect(ctx context.Context, memories bool) (int, error) {
 	if memories && s.Store != nil {
 		err := s.Store.WithTx(ctx, func(q store.Querier) error {
 			var err error
-			n, err = store.DeleteOmiMemories(ctx, q)
+			if n, err = store.DeleteOmiMemories(ctx, q); err != nil {
+				return err
+			}
+			m, err := store.DeleteOmiMore(ctx, q)
+			n += m
 			return err
 		})
 		if err != nil {
@@ -373,7 +390,14 @@ func (s *Service) Read(ctx context.Context) (ReadResult, error) {
 	s.mu.Unlock()
 	s.changed(nil)
 
-	res, nodes, err := s.read(ctx, st.FullRead && st.Filter >= FilterVersion)
+	tok := &token{s: s}
+	res, nodes, err := s.read(ctx, tok, st.FullRead && st.Filter >= FilterVersion)
+	more := st.More
+	if err == nil && more.On {
+		var changed []int64
+		changed, err = s.readMore(ctx, tok, &more)
+		nodes = append(nodes, changed...)
+	}
 
 	s.mu.Lock()
 	defer func() {
@@ -388,6 +412,9 @@ func (s *Service) Read(ctx context.Context) (ReadResult, error) {
 	}
 	now := s.now().UnixMilli()
 	cur.LastReadAt = now
+	if cur.More.On && st.More.On {
+		cur.More = more // how far it got, also when it did not end
+	}
 	var rl *RateLimited
 	switch {
 	case err == nil:
@@ -428,38 +455,59 @@ type readOutcome struct {
 	full bool
 }
 
+// token is the credential one read sends. An access token Omi stops taking
+// early is renewed once; a key has nothing to renew.
+type token struct {
+	s       *Service
+	value   string
+	renewed bool
+}
+
+// do calls fn with the credential, and once more with a renewed one after a
+// refusal.
+func (t *token) do(ctx context.Context, fn func(bearer string) error) error {
+	if t.value == "" {
+		t.s.mu.Lock()
+		v, err := t.s.bearer(ctx, false)
+		t.s.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		t.value = v
+	}
+	err := fn(t.value)
+	if !errors.Is(err, ErrUnauthorized) || t.renewed {
+		return err
+	}
+	t.renewed = true
+	t.s.mu.Lock()
+	c, cerr := t.s.loadCred(ctx)
+	if cerr != nil || c.Auth != AuthOAuth {
+		t.s.mu.Unlock()
+		return err
+	}
+	v, rerr := t.s.bearer(ctx, true)
+	t.s.mu.Unlock()
+	if rerr != nil {
+		return rerr
+	}
+	t.value = v
+	return fn(v)
+}
+
 // read pages through get_memories, newest change first, filing each page in
 // its own transaction. Once a full read is done, it stops at the first page
 // with nothing new or changed.
-func (s *Service) read(ctx context.Context, fullDone bool) (readOutcome, []int64, error) {
+func (s *Service) read(ctx context.Context, tok *token, fullDone bool) (readOutcome, []int64, error) {
 	var out readOutcome
 	var nodes []int64
-	s.mu.Lock()
-	tok, err := s.bearer(ctx, false)
-	s.mu.Unlock()
-	if err != nil {
-		return out, nil, err
-	}
 	cursor := ""
-	retried := false
 	for out.Pages < MaxPages {
-		page, err := s.client().Memories(ctx, tok, cursor, PageSize)
-		if errors.Is(err, ErrUnauthorized) && !retried {
-			// An access token Omi stopped taking early: renew it once. A key
-			// has nothing to renew.
-			retried = true
-			s.mu.Lock()
-			c, cerr := s.loadCred(ctx)
-			oauth := cerr == nil && c.Auth == AuthOAuth
-			if oauth {
-				tok, err = s.bearer(ctx, true)
-			}
-			s.mu.Unlock()
-			if oauth && err == nil {
-				continue
-			}
-			return out, nodes, err
-		}
+		var page Page
+		err := tok.do(ctx, func(bearer string) (err error) {
+			page, err = s.client().Memories(ctx, bearer, cursor, PageSize)
+			return err
+		})
 		if err != nil {
 			return out, nodes, err
 		}

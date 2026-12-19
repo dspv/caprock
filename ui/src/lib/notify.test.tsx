@@ -51,6 +51,22 @@ describe('Notifier', () => {
     expect(invoke.mock.calls.filter((c) => (c as unknown[])[0] === 'withdraw_notifications')).toHaveLength(1)
   })
 
+  it('shows a reminder in place of the first notification, and withdraws it when answered', async () => {
+    const { n, invoke } = setup({ focused: false })
+    await n.receive(approval())
+    expect(await n.receive(approval({ id: 'approval-s1-1-reminder', reminder: true }))).toBe(true)
+    expect(invoke.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['notify', 'withdraw_notifications', 'notify'])
+    expect(invoke).toHaveBeenCalledWith('withdraw_notifications', { ids: ['approval-s1-1'] })
+    n.answered('s1')
+    expect(invoke).toHaveBeenLastCalledWith('withdraw_notifications', { ids: ['approval-s1-1-reminder'] })
+  })
+
+  it('does not remind of a prompt that is no longer waiting', async () => {
+    const { n, invoke } = setup({ focused: false }, false)
+    expect(await n.receive(approval({ reminder: true }))).toBe(false)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
   it('passes a module notification’s route to the shell, and its click opens the module', async () => {
     const { n, invoke, open } = setup({ focused: false })
     const mod = approval({ id: 'module-ops-1', kind: 'module', session_id: '', prompt_id: undefined, actions: undefined, title: 'Ops desk · Review ready', body: '3 items', route: '#/x/ops' })

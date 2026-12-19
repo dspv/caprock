@@ -352,3 +352,24 @@ func TestOwnership(t *testing.T) {
 }
 
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
+
+// An Omi memory is a finding like any other: it is in the copy, under the
+// project Omi (docs/omi.md says so).
+func TestExportHoldsOmiMemories(t *testing.T) {
+	f := newFixture(t)
+	if _, err := store.SaveOmiMemories(f.ctx, f.st.DB(), []store.OmiMemory{{ID: "m1", Content: "Prefers trains to planes", At: 1}}, f.now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	vault := t.TempDir()
+	e, _, err := f.exporter().Add(f.ctx, vault, "", false)
+	if err != nil || e.Memories != 1 {
+		t.Fatalf("%+v %v", e, err)
+	}
+	found, err := filepath.Glob(filepath.Join(vault, store.BrainExportSubfolder, "Memories", "Prefers trains*.md"))
+	if err != nil || len(found) != 1 {
+		t.Fatalf("files %v %v", found, err)
+	}
+	if text := readFile(t, found[0]); !strings.Contains(text, `project: "Omi"`) {
+		t.Errorf("no project in:\n%s", text)
+	}
+}

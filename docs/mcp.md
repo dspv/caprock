@@ -92,24 +92,25 @@ that it is pointed at, OpenCode through `OPENCODE_CONFIG_CONTENT`. Nothing
 is written to the agent's config, and nothing is added when that agent
 already has caprock (Connect, the plugin, or your own lines). Grok Build
 reads Claude Code's servers, so it has it once Claude Code is connected.
-Cursor and Hermes have no way to add a server for one session: use Connect
+Cursor, Hermes and OpenClaw have no way to add a server for one session: use Connect
 or the lines below. Which agent gets what from 2nd Brain is in
 [ADR-115](../.ai/08-decisions.md).
 
 **One click.** Open 2nd Brain: the row on top, *Let your agents ask 2nd
 Brain*, has a **Connect** button for each agent installed on this computer
-(Claude Code, Codex, Gemini CLI, Grok Build, Cursor). Settings → *Use Caprock
+(Claude Code, Codex, Gemini CLI, Grok Build, Cursor, OpenClaw). Settings → *Use Caprock
 from your agents (MCP)* has the same buttons. Connect runs the agent's own
 command for you —
 `claude mcp add -s user caprock -- <path to caprock> mcp`,
 `codex mcp add caprock -- <path to caprock> mcp`,
-`gemini mcp add -s user caprock <path to caprock> mcp` or
-`grok mcp add caprock -- <path to caprock> mcp` — so Caprock is in that
+`gemini mcp add -s user caprock <path to caprock> mcp`,
+`grok mcp add caprock -- <path to caprock> mcp` or
+`openclaw mcp add caprock --command <path to caprock> --arg mcp --no-probe` — so Caprock is in that
 agent's MCP servers for your user, in every project. Cursor has no such
 command, so its Connect adds a `caprock` entry to `~/.cursor/mcp.json`
 itself, keeping everything else in the file as it was (the file as it was
 is saved once beside it as `mcp.json.caprock-backup`). **Disconnect** runs its
-`mcp remove`. If the agent's config points at an older caprock (you moved or
+`mcp remove` (OpenClaw's is `mcp unset`). If the agent's config points at an older caprock (you moved or
 reinstalled it), the button reads **Update path**. Nothing happens until you
 click, the click only changes that agent's config file on this computer, and
 it is not offered on a paired phone. If the agent's command fails, its
@@ -184,6 +185,17 @@ mcp_servers:
     args: ["mcp"]
 ```
 
+**OpenClaw:**
+
+```bash
+openclaw mcp add caprock --command caprock --arg mcp --no-probe
+```
+
+It writes `mcp.servers.caprock` in `~/.openclaw/openclaw.json`; a running
+gateway picks it up at its next turn. OpenClaw answers people on chat apps:
+whoever can talk to that agent can ask it what 2nd Brain holds, so connect it
+only where that is you. Caprock does not show OpenClaw's own sessions.
+
 **Any other MCP client:** a stdio server whose command is `caprock` and whose
 one argument is `mcp`.
 
@@ -197,7 +209,7 @@ To turn it off, uninstall the plugin, press **Disconnect**, or remove it from
 the agent yourself:
 `claude mcp remove caprock` (add `-s user` if you added it for every
 project), `codex mcp remove caprock`, `gemini mcp remove -s user caprock`,
-`grok mcp remove caprock`, or delete the lines. A session Caprock starts
+`grok mcp remove caprock`, `openclaw mcp unset caprock`, or delete the lines. A session Caprock starts
 stops getting it when Memory between sessions is off. Nothing in
 Caprock changes either way.
 
@@ -207,32 +219,33 @@ A tool about "this repository" uses the directory your agent started the
 server in — normally the project it is working in — unless it is given
 another (`repo`). A linked git worktree counts as its repository.
 
-| Tool                   | What it answers                                                        |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `search_memories`      | Up to 30 ranked 2nd Brain memories for some words, to judge by meaning |
-| `current_decisions`    | The decisions in force for this repository, newest first               |
-| `get_memory`           | One memory in full, with what it links to                              |
-| `memory_topics`        | The topics 2nd Brain knows, and the memories per project               |
-| `next_session_handoff` | What a new session here is handed: current decisions, then memories    |
-| `recent_sessions`      | Recent sessions here (or everywhere): status, branch, cost, loop alert |
-| `session_summary`      | One session: description, files touched, pull requests, cost           |
-| `session_prose`        | What one session's agent wrote, newest first                           |
-| `search_prose`         | What agents wrote, searched across every session                       |
-| `cost`                 | Spend and tokens per day and model, for this repository or all         |
-| `ci_status`            | GitHub Actions on the default branch and the open pull request         |
-| `loop_alerts`          | Running sessions repeating the same tool call                          |
-| `whoami`               | Which session the agent is, and whether Caprock controls it            |
-| `fleet`                | Every live session across projects, and what each waits on you for     |
-| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI   |
-| `limits`               | The plan's usage windows: share used, when each resets                 |
-| `session_plan`         | A session's own task list and how far it has got                       |
-| `neighbours`           | The other live sessions in this repository, on any subscription        |
-| `tell_session`         | Leave a session here, or in another repository, a short message        |
-| `inbox`                | Messages other sessions left for this one                              |
-| `hand_over`            | Ask you to approve a task for another session, here or on your phone   |
-| `verify_assignment`    | Whether you approved the assignment with this number                   |
-| `module_docs`          | What your Caprock modules publish to agents, and a collection's ids    |
-| `module_doc`           | One document a module publishes, as JSON                               |
+| Tool                   | What it answers                                                                |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `search_memories`      | Up to 30 ranked 2nd Brain memories for some words, to judge by meaning         |
+| `current_decisions`    | The decisions in force for this repository, newest first                       |
+| `get_memory`           | One memory in full, with what it links to                                      |
+| `omi_conversation`     | One conversation your Omi recorded: its summary and, when asked, what was said |
+| `memory_topics`        | The topics 2nd Brain knows, and the memories per project                       |
+| `next_session_handoff` | What a new session here is handed: current decisions, then memories            |
+| `recent_sessions`      | Recent sessions here (or everywhere): status, branch, cost, loop alert         |
+| `session_summary`      | One session: description, files touched, pull requests, cost                   |
+| `session_prose`        | What one session's agent wrote, newest first                                   |
+| `search_prose`         | What agents wrote, searched across every session                               |
+| `cost`                 | Spend and tokens per day and model, for this repository or all                 |
+| `ci_status`            | GitHub Actions on the default branch and the open pull request                 |
+| `loop_alerts`          | Running sessions repeating the same tool call                                  |
+| `whoami`               | Which session the agent is, and whether Caprock controls it                    |
+| `fleet`                | Every live session across projects, and what each waits on you for             |
+| `project_state`        | One project: decisions, open questions, newest passage, sessions, CI           |
+| `limits`               | The plan's usage windows: share used, when each resets                         |
+| `session_plan`         | A session's own task list and how far it has got                               |
+| `neighbours`           | The other live sessions in this repository, on any subscription                |
+| `tell_session`         | Leave a session here, or in another repository, a short message                |
+| `inbox`                | Messages other sessions left for this one                                      |
+| `hand_over`            | Ask you to approve a task for another session, here or on your phone           |
+| `verify_assignment`    | Whether you approved the assignment with this number                           |
+| `module_docs`          | What your Caprock modules publish to agents, and a collection's ids            |
+| `module_doc`           | One document a module publishes, as JSON                                       |
 
 **Sessions in one repository see each other.** Claude Code's own peer
 messaging reaches only the sessions that share its config directory, and each
@@ -422,6 +435,12 @@ know is an error that lists the ones it does.
   with an `omi_note` saying it is personal context, and so they reach your
   agent's model as every memory it reads does. They are never handed to a
   session by themselves, and rank after your own memories on an equal match.
+  Your Omi conversations are there the same way, as their summaries; with
+  `omi_conversation` an agent you ask can also read what was said, so other
+  people's words reach its model then.
+  Memories [imported from Limitless or Bee](wearable-exports.md), and
+  [Pocket recordings](pocket.md), behave the same and say `"from":
+  "Limitless"`, `"Bee"` or `"Pocket"`, with an `import_note`.
 - **Trimmed.** Lists stop at 50 items (10 unless asked; a module's ids at 100), long prose is cut,
   and one answer is at most 48 KiB. Paths of transcripts, process ids and
   commands Caprock used to start sessions are never included.

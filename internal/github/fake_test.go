@@ -170,6 +170,11 @@ func (f *fakeGitHub) repoRoute(w http.ResponseWriter, r *http.Request, seg []str
 	full := seg[0] + "/" + seg[1]
 	rest := seg[2:]
 	switch {
+	case len(rest) == 1 && rest[0] == "issues" && r.Method == http.MethodPost:
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.created = append(f.created, body)
+		answer(w, r, 201, map[string]any{"number": 21, "title": body["title"], "html_url": "https://github.com/" + full + "/issues/21"})
 	case len(rest) == 1 && rest[0] == "issues":
 		answer(w, r, 200, f.issues)
 	case len(rest) == 2 && rest[0] == "issues":

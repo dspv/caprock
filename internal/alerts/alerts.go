@@ -156,6 +156,11 @@ type Rules struct {
 	// cooldown or the hour — Caprock is answering it itself (a turn ended
 	// on an API error it resumes, ADR-105).
 	Hold func(sessionID string, trigger event.Event) bool
+	// Unattended, when set, is asked about a session that shows a permission
+	// dialog: true means no person can answer it (a `claude -p` run, which
+	// Claude Code refuses by itself at once), so there is nothing to say and
+	// nothing is counted against the cooldown or the hour.
+	Unattended func(sessionID string) bool
 
 	sessions map[string]*session
 	sent     []time.Time
@@ -189,6 +194,9 @@ func (r *Rules) Observe(ev event.Event, now time.Time) []Alert {
 			return nil // one message per wait
 		}
 		s.waitingSince = ev.Ts
+		if r.Unattended != nil && r.Unattended(ev.SessionID) {
+			return nil
+		}
 		out := r.emit(KindApproval, "", ev.SessionID, now)
 		for i := range out {
 			out[i].Question = ev.Tool == "AskUserQuestion"

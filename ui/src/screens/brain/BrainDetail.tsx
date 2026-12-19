@@ -5,8 +5,9 @@
  */
 import { useEffect, useState } from 'react'
 import { api, errText, type BrainKind, type BrainLink, type BrainNode, type BrainNoteSource } from '@/lib/api'
-import { isEntity, KIND_COLOR, KIND_LABEL, MEMORY_KINDS, useBrainFrames } from '@/lib/brain'
+import { IMPORT_LABEL, isEntity, KIND_COLOR, KIND_LABEL, MEMORY_KINDS, useBrainFrames } from '@/lib/brain'
 import { fmtAgo } from '@/lib/format'
+import { OmiConversationBody } from './OmiConversation'
 import { href } from '@/lib/router'
 import { CloseButton } from '@/components/Dialog'
 
@@ -28,7 +29,7 @@ export function BrainDetail({ id, onSelect, onClose, editable, className = 'grid
   /** Its display and width: beside the graph, or a column's whole width. */
   className?: string
 }) {
-  const [data, setData] = useState<{ node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[] } | null>(null)
+  const [data, setData] = useState<{ node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[]; body?: string } | null>(null)
   const [error, setError] = useState('')
   const [gone, setGone] = useState(false)
   const load = () => {
@@ -109,7 +110,7 @@ function Editable({ node, editable, onSaved }: { node: BrainNode; editable: bool
 }
 
 function Body({ data, editable, onSelect, onChanged, onDeleted }: {
-  data: { node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[] }
+  data: { node: BrainNode; links: BrainLink[]; sources?: BrainNoteSource[]; body?: string }
   editable: boolean
   onSelect: (id: number) => void
   onChanged: () => void
@@ -152,11 +153,20 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
             <a className="link" href={href({ name: 'session', id: src.session_id, at: src.ts || undefined })} title="Open the session at this moment">
               the session, {fmtAgo(src.ts || node.created_at)}
             </a>
-          ) : node.vault ? `Obsidian · ${node.vault}` : node.imported_from === 'omi' ? 'Omi' : node.manual ? 'typed in by hand' : '—'}
+          ) : node.vault ? `Obsidian · ${node.vault}` : node.imported_from === 'omi_conversation' ? `an Omi conversation, ${fmtAgo(src.ts || node.created_at)}` : node.imported_from ? IMPORT_LABEL[node.imported_from] : node.manual ? 'typed in by hand' : '—'}
         </dd></>}
         <dt className="text-fg-faint">Kept</dt>
-        <dd className="text-fg-muted">{fmtAgo(node.created_at)} · {node.kind === 'note' ? 'from Obsidian' : node.imported_from === 'omi' ? 'read from Omi' : node.manual ? 'by hand' : node.run_id ? 'by the automatic extraction' : 'with the first memory linked to it'}</dd>
+        <dd className="text-fg-muted">{node.imported_from === 'omi_conversation' ? '' : `${fmtAgo(node.created_at)} · `}{node.kind === 'note' ? 'from Obsidian' : node.imported_from ? `read from ${IMPORT_LABEL[node.imported_from]}` : node.manual ? 'by hand' : node.run_id ? 'by the automatic extraction' : 'with the first memory linked to it'}</dd>
       </dl>
+
+      {node.imported_from === 'omi_conversation' && editable && <OmiConversationBody key={node.id} memory={node.id} shown={node.summary} />}
+
+      {data.body && (
+        <details data-brain-body-whole>
+          <summary className="cursor-pointer text-[12px] text-fg-muted hover:text-fg">The whole summary</summary>
+          <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-fg-muted [overflow-wrap:anywhere]">{data.body}</p>
+        </details>
+      )}
 
       {(node.conflicts?.length ?? 0) > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1" data-brain-detail-conflicts>

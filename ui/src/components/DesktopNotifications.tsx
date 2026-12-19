@@ -41,7 +41,7 @@ export function DesktopNotifications() {
         checked={s.notify_approval !== false}
         onChange={(on) => toggle('notify_approval', on)}
         label="When a session needs you"
-        hint="A permission, a question or a plan to approve at once. A turn that ended on a question (Needs your answer) or an error, after a minute with nothing new."
+        hint="A permission, a question or a plan to approve at once. A turn that ended on a question (Needs your answer) or an error, after a minute with nothing new. A permission nobody has answered in 2 minutes is shown once more."
       />
       {isMacPlatform() && (
         <Toggle

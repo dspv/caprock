@@ -16,6 +16,11 @@
  * 2026-12-16): how many were read and how many skipped as noise (the
  * reasons in the line's tooltip), and that they live apart, in the project
  * Omi, never added to a coding session by themselves.
+ *
+ * Conversations and to-dos (amended 2026-12-18) come with a new connection.
+ * One made before starts nothing new by itself: *Also read conversations and
+ * to-dos* switches them on, through Omi's consent page again when the
+ * sign-in was for memories alone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errText, type OmiSkipReason, type OmiStatus } from '@/lib/api'
@@ -32,8 +37,8 @@ const LINK = 'justify-self-start text-[12.5px] text-fg-muted underline decoratio
 const PROVIDER: SecretProvider = {
   name: 'Omi',
   host: 'api.omi.me',
-  sentWhen: 'when Caprock reads your memories, every 30 minutes and on Read now.',
-  revokeAt: 'the Omi app (Settings → Developer → MCP)',
+  sentWhen: 'when Caprock reads your Omi, every 30 minutes and on Read now.',
+  revokeAt: 'the Omi app (Settings → Developer Settings → MCP Server → API Keys)',
   revokeHow: 'delete the key there.',
 }
 
@@ -42,6 +47,12 @@ export const OMI_KEY = /^omi_mcp_[0-9a-f]{32}$/
 
 /** What goes where, said on the screen (ADR-047). */
 export const OMI_SENDS =
+  'Caprock reads your Omi memories, conversation summaries and to-dos from api.omi.me every 30 minutes and keeps them on this computer, where your agents find the memories and summaries. ' +
+  'A transcript is read only when you or your agent opens it, and is not kept. ' +
+  'It sends Omi only your sign-in and what to read, never writes to Omi, and does not copy any of it to your other computers or the cloud backup.'
+
+/** The same for a connection that reads memories alone. */
+export const OMI_SENDS_MEMORIES =
   'Caprock reads your Omi memories from api.omi.me every 30 minutes and keeps them in 2nd Brain on this computer, where your agents find them. ' +
   'It sends Omi only your sign-in and which page of memories to read, never writes to Omi, and does not copy them to your other computers or the cloud backup.'
 
@@ -53,6 +64,7 @@ export const OMI_SKIP_LABEL: Record<OmiSkipReason, string> = {
   removed: 'removed in Omi',
   outdated: 'no longer true',
   locked: 'cut short by Omi',
+  background: 'TV or other people',
 }
 
 /** The skipped count by reason, for the line's tooltip. */
@@ -70,6 +82,7 @@ export function OmiSetting() {
   const [pasting, setPasting] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [moreOff, setMoreOff] = useState(false)
   const alive = useRef(true)
 
   const load = useCallback(async () => {
@@ -117,11 +130,11 @@ export function OmiSetting() {
     return () => window.clearInterval(t)
   }, [following, load])
 
-  const connect = async () => {
+  const connect = async (more = true) => {
     setError('')
     setBusy(true)
     try {
-      const r = await api.omiStart()
+      const r = await api.omiStart(more)
       setFlow({ id: r.flow, url: r.auth_url })
       openExternal(r.auth_url)
     } catch (e) {
@@ -138,6 +151,20 @@ export function OmiSetting() {
       setSt((s) => (s ? { ...s, reading: true } : s))
     } catch (e) {
       setError(errText(e))
+    }
+  }
+
+  const setMore = async (on: boolean, remove = false) => {
+    if (on && st?.more.needs_sign_in) return connect(true)
+    setError('')
+    setBusy(true)
+    try {
+      setSt(await api.omiMore(on, remove))
+      setMoreOff(false)
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -162,7 +189,7 @@ export function OmiSetting() {
   return (
     <Section title="Omi" aside={st && <span data-omi-status className={`text-[13px] ${connected && !st.sign_in_again ? 'text-ok' : st?.sign_in_again ? 'text-warn' : 'text-fg-muted'}`}>{status}</span>}>
       <p className="text-[14px] text-fg-muted">
-        Bring what your Omi wearable or app remembers about you into 2nd Brain, so your agents know it too.
+        Bring what your Omi wearable or app remembers, your conversations and your to-dos into Caprock, so your agents know them too.
       </p>
 
       {!connected && (
@@ -187,7 +214,7 @@ export function OmiSetting() {
           {pasting && (
             <div className="grid gap-1.5">
               <p className="text-[13px] text-fg-muted">
-                In the Omi app: Settings → Developer → MCP → create a key, then copy it here. It starts with <span className="mono">omi_mcp_</span>.
+                In the Omi app: Settings → Developer Settings → MCP Server → API Keys → create a key, then copy it here. It starts with <span className="mono">omi_mcp_</span>.
               </p>
               <SecretField
                 label="Omi MCP key"
@@ -199,7 +226,7 @@ export function OmiSetting() {
                 busyLabel="Checking…"
                 onSave={async (key) => {
                   if (!OMI_KEY.test(key.trim())) throw new Error('That is not an Omi MCP key: it starts with omi_mcp_ and has 32 more letters and digits.')
-                  setSt(await api.omiKey(key))
+                  setSt(await api.omiKey(key, true))
                   setPasting(false)
                   setError('')
                 }}
@@ -224,6 +251,33 @@ export function OmiSetting() {
               {st.read.toLocaleString()} read · {st.skipped.toLocaleString()} skipped as noise
             </p>
           )}
+          {st.more.on && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-[13px] text-fg-muted" data-keep data-omi-more title={skippedTitle(st.more)}>
+                {st.more.conversations.toLocaleString()} {st.more.conversations === 1 ? 'conversation' : 'conversations'}
+                {st.more.skipped > 0 && ` (${st.more.skipped.toLocaleString()} more skipped as noise)`}
+                {' · '}{st.more.tasks_open.toLocaleString()} open {st.more.tasks_open === 1 ? 'to-do' : 'to-dos'}
+              </p>
+              {!moreOff && <button type="button" className={LINK} disabled={busy} onClick={() => setMoreOff(true)} data-omi-more-off>Stop reading these</button>}
+            </div>
+          )}
+          {moreOff && st.more.on && (
+            <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-strong p-3" data-omi-more-confirm>
+              <p className="w-full text-[14px] text-fg">Stop reading conversations and to-dos. Keep those already here?</p>
+              <button type="button" className={BUTTON} disabled={busy} onClick={() => void setMore(false)}>Stop, keep them</button>
+              <button type="button" className={`${BUTTON} text-danger`} disabled={busy} onClick={() => void setMore(false, true)}>Stop and remove them</button>
+              <button type="button" className="text-[13px] text-fg-muted hover:text-fg" onClick={() => setMoreOff(false)}>Cancel</button>
+            </div>
+          )}
+          {st.more.on && st.more.error && <p role="status" data-keep className="text-[13px] text-warn">{st.more.error}</p>}
+          {!st.more.on && !st.sign_in_again && (
+            <div className="grid gap-1">
+              <button type="button" className={`${BUTTON} justify-self-start`} disabled={busy} onClick={() => void setMore(true)} data-omi-more-on>Also read conversations and to-dos</button>
+              <p className="text-[12.5px] text-fg-muted" data-help>
+                Their summaries go into 2nd Brain and your to-dos onto its screen; a transcript is read only when opened.{st.more.needs_sign_in && ' Omi asks you to allow it first.'}
+              </p>
+            </div>
+          )}
           <p className="text-[13px] text-fg-muted" data-help>
             Kept apart in the project <span className="text-fg">{st.project || 'Omi'}</span>: never added to a coding session by itself; your agents find them when they search 2nd Brain.
           </p>
@@ -234,7 +288,7 @@ export function OmiSetting() {
           {st.last_error && <p role="status" data-keep className="text-[13px] text-warn [overflow-wrap:anywhere]">{st.last_error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {st.sign_in_again ? (
-              <button type="button" className={PRIMARY} disabled={busy} onClick={() => void connect()} data-omi-connect>Connect Omi again</button>
+              <button type="button" className={PRIMARY} disabled={busy} onClick={() => void connect(st.more.on)} data-omi-connect>Connect Omi again</button>
             ) : (
               <button type="button" className={BUTTON} disabled={!!st.reading} onClick={() => void readNow()} data-omi-read>Read now</button>
             )}
@@ -243,7 +297,7 @@ export function OmiSetting() {
           {flow && <p className="text-[13px] text-fg-muted">Approve Caprock on Omi’s page in your browser.</p>}
           {confirm && (
             <div className="grid gap-2 rounded-[10px] border border-border-strong p-3" data-omi-confirm>
-              <p className="text-[14px] text-fg">Stop reading Omi and delete the stored sign-in. Keep the {st.memories.toLocaleString()} Omi memories already in 2nd Brain?</p>
+              <p className="text-[14px] text-fg">Stop reading Omi and delete the stored sign-in. Keep the {(st.memories + st.more.conversations).toLocaleString()} Omi memories{st.more.conversations > 0 && ' and conversations'} already in 2nd Brain?</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={BUTTON} disabled={busy} onClick={() => void disconnect(false)} data-omi-keep>Disconnect, keep them</button>
                 <button type="button" className={`${BUTTON} text-danger`} disabled={busy} onClick={() => void disconnect(true)} data-omi-remove>Disconnect and remove them</button>
@@ -255,7 +309,7 @@ export function OmiSetting() {
         </div>
       )}
 
-      <p className="text-[12.5px] leading-snug text-fg-muted" data-keep data-omi-sends>{OMI_SENDS}</p>
+      <p className="text-[12.5px] leading-snug text-fg-muted" data-keep data-omi-sends>{connected && st && !st.more.on ? OMI_SENDS_MEMORIES : OMI_SENDS}</p>
       {error && <p role="alert" className="text-[13px] text-danger [overflow-wrap:anywhere]">{error}</p>}
     </Section>
   )

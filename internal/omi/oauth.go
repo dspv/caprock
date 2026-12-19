@@ -30,9 +30,15 @@ const ClientID = "https://caprock.dev/oauth/omi-client.json"
 // CallbackPath is where Omi sends the browser back.
 const CallbackPath = "/v1/omi/oauth/callback"
 
-// Scope is the one scope asked for: reading memories. Omi's consent with it
-// creates the memory grant the read needs (database/mcp_oauth.py).
-const Scope = "memories.read"
+// Scope is what a sign-in asks for: reading memories. Omi's consent with it
+// creates the memory grant the read needs (database/mcp_oauth.py). MoreScope
+// is asked for instead when the user also wants conversations and to-dos.
+// Omi lets a client named by its document ask for any scope it supports
+// (database/mcp_client_metadata.py, read 2026-12-18); none of these writes.
+const (
+	Scope     = "memories.read"
+	MoreScope = "memories.read conversations.read action_items.read"
+)
 
 // Resource is the MCP endpoint the token is for (RFC 8707); sent on both
 // the authorization and the token request so they match.
@@ -54,7 +60,7 @@ func ClientMetadata() map[string]any {
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
-		"scope":                      Scope,
+		"scope":                      MoreScope,
 	}
 }
 
@@ -73,13 +79,13 @@ func Challenge(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// AuthURL is Omi's consent page for one sign-in.
-func (c *Client) AuthURL(state, verifier, redirect string) string {
+// AuthURL is Omi's consent page for one sign-in, asking for scope.
+func (c *Client) AuthURL(state, verifier, redirect, scope string) string {
 	q := url.Values{}
 	q.Set("response_type", "code")
 	q.Set("client_id", ClientID)
 	q.Set("redirect_uri", redirect)
-	q.Set("scope", Scope)
+	q.Set("scope", scope)
 	q.Set("state", state)
 	q.Set("code_challenge", Challenge(verifier))
 	q.Set("code_challenge_method", "S256")
@@ -93,6 +99,8 @@ type Token struct {
 	Refresh string `json:"refresh_token"`
 	// Expiry is unix ms.
 	Expiry int64 `json:"expiry"`
+	// Scope is what Omi granted, space-separated; "" when it did not say.
+	Scope string `json:"-"`
 }
 
 // ErrSignInAgain means the refresh token no longer works (revoked, expired,
@@ -142,6 +150,7 @@ func (c *Client) token(ctx context.Context, v url.Values) (Token, error) {
 		Access      string `json:"access_token"`
 		Refresh     string `json:"refresh_token"`
 		ExpiresIn   int64  `json:"expires_in"`
+		Scope       string `json:"scope"`
 		Error       string `json:"error"`
 		Description string `json:"error_description"`
 	}
@@ -165,5 +174,6 @@ func (c *Client) token(ctx context.Context, v url.Values) (Token, error) {
 	if tr.ExpiresIn <= 0 {
 		tr.ExpiresIn = 3600
 	}
-	return Token{Access: tr.Access, Refresh: tr.Refresh, Expiry: time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second).UnixMilli()}, nil
+	return Token{Access: tr.Access, Refresh: tr.Refresh, Scope: tr.Scope,
+		Expiry: time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second).UnixMilli()}, nil
 }

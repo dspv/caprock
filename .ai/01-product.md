@@ -111,6 +111,7 @@ Every MVP feature must trace to a documented user pain. **Rule: a feature with n
 15. **"My agents don't know what I said away from the keyboard."**
    - Evidence: the owner, 2026-12-16, asking for the user's Omi memories (what an Omi wearable or app keeps from their conversations) in 2nd Brain, connected with one button.
    - Feature: **Omi** — Settings → Omi → Connect Omi signs in on Omi's own page and reads the memories into 2nd Brain, read-only, on this computer only ([ADR-128](08-decisions.md), [user guide](../docs/omi.md)).
+   - Feature: **Pocket** — Settings → Pocket takes a Pocket API key and reads the summaries of the user's recordings into 2nd Brain, read-only, never the transcript, on this computer only ([ADR-128](08-decisions.md), amended 2026-12-19, [user guide](../docs/pocket.md)).
 
 ## Product principles
 

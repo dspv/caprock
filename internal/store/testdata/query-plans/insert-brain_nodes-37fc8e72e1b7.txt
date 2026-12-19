@@ -1,5 +1,7 @@
 -- callers: store.InsertBrainNoteNode
 INSERT INTO brain_nodes (kind, title, norm, summary, search, source_ts, project, manual, pinned, created_at, updated_at, vault_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+    SEARCH brain_imports USING INDEX idx_brain_imports_node (node_id=?)
+    SEARCH brain_omi_conversations USING COVERING INDEX idx_brain_omi_conv_node (node_id=?)
     SEARCH brain_omi USING COVERING INDEX idx_brain_omi_node (node_id=?)
     SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
     SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)

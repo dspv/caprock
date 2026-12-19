@@ -3,6 +3,8 @@ DELETE FROM brain_nodes WHERE vault_id IS NULL AND kind != 'note' AND imported_f
     SCAN brain_nodes
     CORRELATED SCALAR SUBQUERY 1
         SEARCH v USING COVERING INDEX idx_brain_vault_notes_node (node_id=?)
+    SEARCH brain_imports USING INDEX idx_brain_imports_node (node_id=?)
+    SEARCH brain_omi_conversations USING COVERING INDEX idx_brain_omi_conv_node (node_id=?)
     SEARCH brain_omi USING COVERING INDEX idx_brain_omi_node (node_id=?)
     SEARCH brain_conflict_checks USING INDEX idx_brain_conflict_checks_b (b=?)
     SEARCH brain_conflict_checks USING PRIMARY KEY (a=?)

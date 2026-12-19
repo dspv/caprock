@@ -1,7 +1,8 @@
 // Package omi brings the user's Omi memories (omi.me) into 2nd Brain
 // (ADR-128). Off until the user connects their Omi account in Settings →
-// Omi; read-only toward Omi: the only call it makes there is the MCP tool
-// get_memories, and the OAuth sign-in and token refresh that let it.
+// Omi; read-only toward Omi: it calls the MCP tool get_memories, once the
+// user also switched on conversations and to-dos the four read tools in
+// more.go, and the OAuth sign-in and token refresh that let it.
 //
 // What Omi offers, from its public source (github.com/BasedHardware/omi,
 // read 2026-12-16) and live metadata:
@@ -119,16 +120,21 @@ func (m Memory) Noise() string {
 		}
 		return ""
 	}
+	if TooShort(content) {
+		return store.OmiSkipShort
+	}
+	return ""
+}
+
+// TooShort is the short rule: too few letters, or too few words.
+func TooShort(content string) bool {
 	letters := 0
 	for _, r := range content {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			letters++
 		}
 	}
-	if letters < MinLetters || (len(strings.Fields(content)) < MinWords && letters < ShortLetters) {
-		return store.OmiSkipShort
-	}
-	return ""
+	return letters < MinLetters || (len(strings.Fields(content)) < MinWords && letters < ShortLetters)
 }
 
 // The short rule's bounds (Memory.Noise).
@@ -369,7 +375,7 @@ func (c *Client) callTool(ctx context.Context, bearer, name string, args map[str
 		if strings.Contains(code, "rate") || strings.Contains(code, "cap") {
 			return nil, &RateLimited{After: time.Hour}
 		}
-		if strings.Contains(code, "grant") || strings.Contains(code, "forbidden") {
+		if strings.Contains(code, "grant") || strings.Contains(code, "forbidden") || strings.Contains(code, "authorization") {
 			return nil, ErrForbidden
 		}
 		if te.Error.Message != "" {

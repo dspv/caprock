@@ -79,6 +79,22 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-19 — 0.239.0: what your wearables heard, in 2nd Brain; notifications you notice and can act on
+
+Omi conversations and to-dos, Limitless and Bee exports and Pocket recordings' summaries come into 2nd Brain, each in a project of its own, and OpenClaw can ask it. A notification that needs you starts with a sign and is said once more after 2 minutes; a scheduled `claude -p` run, which nobody can answer, no longer raises one. Not tried with a real Omi or Pocket account, a real Limitless or Bee export, or OpenClaw on Windows.
+
+### 2026-12-19 — Pocket recordings into 2nd Brain (ADR-128 amended)
+
+Built, not yet released. Settings → Pocket takes a Pocket API key and reads the summaries of the user's recordings every 30 minutes, through Pocket's documented Public API, never the transcript; each is a memory in the project Pocket under the rules Omi's have. No real Pocket account was tried. Plaud was looked at and not built: its MCP server signs in like Omi, but what its tools return is undocumented and needs a real account.
+
+### 2026-12-18 — Limitless and Bee exports into 2nd Brain (ADR-128 amended)
+
+Built, not yet released. *Import Limitless or Bee…* on the 2nd Brain screen reads the text export the user picks: titles, summaries and confirmed facts, each source in its own project under the rules Omi's memories have. The formats come from Omi's importer and `bee-cli`'s source; no export from a real account was tried.
+
+### 2026-12-18 — Omi conversations and to-dos; OpenClaw connects (ADR-128 amended)
+
+Built, not yet released. The owner asked for the gaps left after Omi (translated: "we do all of it"). Omi conversations are read into 2nd Brain as title and summary under the rules memories have; transcripts are read from Omi when opened and not stored, so a search does not look inside them. Omi's to-dos show on the 2nd Brain screen, read only, and one becomes a GitHub issue only on the user's click. Connections made before ask nothing new until *Also read conversations and to-dos*. OpenClaw joined the agents that connect to `caprock mcp` with one click. Not tried: a real Omi account, and an OpenClaw agent calling the tools.
+
 ### 2026-12-17 — 0.238.0: a new computer sets up clearly; carry the terminal and cloud profiles
 
 Linking a second Mac, the owner could not tell which code went where or which step ran on which computer. Connecting is one code typed once, the computer is named once and everywhere, setup is one card that says what needs you and what runs by itself, and the terminal look and the AWS, Hetzner and Cloudflare profiles can be carried over with two ticks.

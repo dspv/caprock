@@ -21,6 +21,7 @@ export const MCP_TOOLS: [name: string, what: string][] = [
   ['search_memories', 'search 2nd Brain'],
   ['current_decisions', 'the decisions in force for a project'],
   ['get_memory', 'one memory and what it links to'],
+  ['omi_conversation', 'one Omi conversation: its summary, and what was said'],
   ['memory_topics', 'the topics and projects 2nd Brain knows'],
   ['next_session_handoff', 'what a new session in this repository is handed'],
   ['recent_sessions', 'recent sessions here, or everywhere'],
@@ -45,7 +46,7 @@ export const MCP_TOOLS: [name: string, what: string][] = [
 /** Which sessions get the server without Connect (ADR-115). */
 export const MCP_AT_LAUNCH =
   'A Claude Code, Codex, Gemini CLI or OpenCode session Caprock starts gets it for that session alone while Memory between sessions is on, ' +
-  'unless that agent already has it: nothing is written to its config. Grok Build reads Claude Code’s, Cursor and Hermes only their own, so for those use Connect or add it yourself.'
+  'unless that agent already has it: nothing is written to its config. Grok Build reads Claude Code’s, Cursor, Hermes and OpenClaw only their own, so for those use Connect or add it yourself.'
 
 /** A path as one shell word: double-quoted when it holds a space or a quote.
  *  Backslashes are left alone: inside double quotes a POSIX shell keeps one

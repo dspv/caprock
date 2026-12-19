@@ -1,0 +1,3 @@
+-- callers: store.DeleteImports
+DELETE FROM brain_imports WHERE source = ?
+    SEARCH brain_imports USING PRIMARY KEY (source=?)

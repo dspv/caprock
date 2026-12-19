@@ -221,3 +221,60 @@ func (s *Service) searchItems(ctx context.Context, repo Repo, q string, out *Ite
 	out.More, out.Search = found.Total > len(found.Items), true
 	return nil
 }
+
+// issueTitleMax is GitHub's own limit on an issue's title, issueBodyMax on
+// its body, in characters.
+const (
+	issueTitleMax = 256
+	issueBodyMax  = 65536
+)
+
+var issueNeeds = []string{`"Issues" repository permission (write), for a fine-grained token`, `"repo" scope, for a classic token`}
+
+// NewIssue is an issue Caprock created, and where.
+type NewIssue struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	URL    string `json:"url"`
+}
+
+// CreateIssue opens an issue in a project's repository, as the user, with
+// exactly the title and body given. Only ever called on the user's click.
+func (s *Service) CreateIssue(ctx context.Context, projectID int64, title, body string) (NewIssue, error) {
+	s.init()
+	const doing = "Creating the issue"
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	switch {
+	case title == "":
+		return NewIssue{}, errorf(KindInvalid, doing, "the issue needs a title")
+	case utf8.RuneCountInString(title) > issueTitleMax:
+		return NewIssue{}, errorf(KindInvalid, doing, "the title is longer than %d characters", issueTitleMax)
+	case utf8.RuneCountInString(body) > issueBodyMax:
+		return NewIssue{}, errorf(KindInvalid, doing, "the text is longer than %d characters", issueBodyMax)
+	}
+	c, err := s.Projects.Changes(ctx, projectID, "")
+	if err != nil {
+		return NewIssue{}, err
+	}
+	repo, ok := ParseRemote(c.RemoteURL)
+	if c.Remote == "" || !ok {
+		return NewIssue{}, errorf(KindInvalid, doing, "this project has no repository on GitHub")
+	}
+	send := map[string]any{"title": title}
+	if body != "" {
+		send["body"] = body
+	}
+	res, e := s.call(ctx, request{method: http.MethodPost, path: repoPath(repo) + "/issues", body: send, doing: doing})
+	if e != nil {
+		return NewIssue{}, needsFor(e, issueNeeds)
+	}
+	var made apiIssue
+	if e := decode(res, doing, &made); e != nil {
+		return NewIssue{}, e
+	}
+	// The picker's kept lists do not have it.
+	s.mu.Lock()
+	s.items = nil
+	s.mu.Unlock()
+	return NewIssue{Repo: repo.FullName(), Number: made.Number, URL: made.HTMLURL}, nil
+}

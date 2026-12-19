@@ -74,3 +74,41 @@ func TestOmiMemoriesAreMarkedInEveryRead(t *testing.T) {
 		t.Errorf("a note on no Omi memory: %v", out)
 	}
 }
+
+// A conversation is marked as one, and omi_conversation reads it: the whole
+// summary, and the transcript only when asked.
+func TestOmiConversationTool(t *testing.T) {
+	f := newFixture(t)
+	overview := strings.Repeat("They compared hotels in Lisbon. ", 30)
+	saved, err := store.SaveOmiConversations(context.Background(), f.st.DB(), []store.OmiConversation{
+		{ID: "c1", Title: "Planning the Lisbon trip", Overview: overview, Category: "travel", StartedAt: 1_700_000_000_000},
+	}, 1_800_000_000_000)
+	if err != nil || saved.Added != 1 {
+		t.Fatalf("%+v %v", saved, err)
+	}
+	out, errText := f.call(t, "search_memories", map[string]any{"query": "lisbon"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	m := out["memories"].([]any)[0].(map[string]any)
+	if m["from"] != "Omi" || m["conversation"] != true || out["omi_note"] == nil {
+		t.Fatalf("memory %v", m)
+	}
+	out, errText = f.call(t, "omi_conversation", map[string]any{"id": m["id"]})
+	if errText != "" || out["summary"] != strings.TrimSpace(overview) || out["category"] != "travel" || out["omi_note"] == nil {
+		t.Fatalf("%v %s", out, errText)
+	}
+	if _, ok := out["transcript"]; ok {
+		t.Fatal("a transcript nobody asked for")
+	}
+	// Omi is not connected here: the answer says why there is no transcript.
+	out, errText = f.call(t, "omi_conversation", map[string]any{"id": m["id"], "transcript": true})
+	if errText != "" || !strings.Contains(out["transcript_error"].(string), "not connected") {
+		t.Fatalf("%v %s", out, errText)
+	}
+	out, _ = f.call(t, "search_memories", map[string]any{"query": "sso"})
+	plain := out["memories"].([]any)[0].(map[string]any)["id"]
+	if _, errText := f.call(t, "omi_conversation", map[string]any{"id": plain}); !strings.Contains(errText, "not found") {
+		t.Fatalf("a memory that is no conversation: %q", errText)
+	}
+}

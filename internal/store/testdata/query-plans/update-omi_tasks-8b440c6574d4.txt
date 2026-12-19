@@ -1,0 +1,3 @@
+-- callers: store.SetOmiTaskIssue
+UPDATE omi_tasks SET issue_repo = ?, issue_number = ?, issue_url = ? WHERE id = ?
+    SEARCH omi_tasks USING INTEGER PRIMARY KEY (rowid=?)

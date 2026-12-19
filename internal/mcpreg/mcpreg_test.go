@@ -529,3 +529,69 @@ func TestWithEnvReplaces(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// OpenClaw keeps its servers in a JSON5 file people edit by hand, moved by
+// its own environment variables.
+func TestStatusReadsOpenClawConfig(t *testing.T) {
+	g, home := fixture(t, OpenClaw)
+	for _, k := range []string{"OPENCLAW_CONFIG_PATH", "OPENCLAW_STATE_DIR", "OPENCLAW_HOME"} {
+		t.Setenv(k, "")
+	}
+	cfg := filepath.Join(home, ".openclaw", "openclaw.json")
+	if s := g.Status(OpenClaw); s.State != NotConnected || s.Config != cfg {
+		t.Fatalf("no file: %+v", s)
+	}
+	for _, c := range []struct{ body, want string }{
+		{`{"mcp": {"servers": {"caprock": {"command": "` + exe + `", "args": ["mcp"]}}}}`, Connected},
+		{"// mine\n{ mcp: { servers: { /* ours */ caprock: { command: '" + exe + "', args: ['mcp',], }, }, }, port: 0x1F, }", Connected},
+		{`{mcp: {servers: {caprock: {command: '/old/caprock', args: ['mcp']}}}}`, Different},
+		{`{mcp: {servers: {caprock: {command: '` + exe + `', args: ['mcp'], enabled: false}}}}`, NotConnected},
+		{`{mcp: {servers: {"docs": {command: 'uvx'}}}}`, NotConnected},
+		{`{mcp: {servers: `, NotConnected},
+	} {
+		write(t, cfg, c.body)
+		g.cache.Clear()
+		if s := g.Status(OpenClaw); s.State != c.want {
+			t.Errorf("%s: %+v, want %s", c.body, s, c.want)
+		}
+	}
+	for _, c := range []struct {
+		env  []string
+		want string
+	}{
+		{[]string{"OPENCLAW_HOME=" + filepath.Join(home, "h")}, filepath.Join(home, "h", ".openclaw", "openclaw.json")},
+		{[]string{"OPENCLAW_HOME=/x", "OPENCLAW_STATE_DIR=~/state"}, filepath.Join(home, "state", "openclaw.json")},
+		{[]string{"OPENCLAW_STATE_DIR=/x", "OPENCLAW_CONFIG_PATH=" + filepath.Join(home, "c.json")}, filepath.Join(home, "c.json")},
+	} {
+		g.CachedEnv = func() []string { return c.env }
+		if got := g.configPath(OpenClaw); got != c.want {
+			t.Errorf("%v: %s, want %s", c.env, got, c.want)
+		}
+	}
+}
+
+// The argv OpenClaw 2026.6.35 takes (tried against the real CLI, 2026-12-18).
+func TestOpenClawArgs(t *testing.T) {
+	if got, want := strings.Join(AddArgs(OpenClaw, exe), " "), "mcp add caprock --command "+exe+" --arg mcp --no-probe"; got != want {
+		t.Errorf("add: %s, want %s", got, want)
+	}
+	if got, want := strings.Join(RemoveArgs(OpenClaw), " "), "mcp unset caprock"; got != want {
+		t.Errorf("remove: %s, want %s", got, want)
+	}
+}
+
+func TestJSON5ToJSON(t *testing.T) {
+	for in, want := range map[string]string{
+		`{a: 1, 'b': "x\'y", $c: [true, null,],}`:       `{"a":1,"b":"x'y","$c":[true,null]}`,
+		"{u: 'http://x/y', // c\n}":                     `{"u":"http://x/y"}`,
+		`{n: .5, i: Infinity, "q": 'say "hi"'}`:         `{"n":null,"i":null,"q":"say \"hi\""}`,
+		`{win: 'C:\\x\\caprock.exe', t: 'a\x41\u00e9'}`: `{"win":"C:\\x\\caprock.exe","t":"aAé"}`,
+	} {
+		if got := string(json5ToJSON([]byte(in))); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+	for _, in := range []string{"", "{", "/", "'open", "{a: 'x", "/* open"} {
+		json5ToJSON([]byte(in)) // must end
+	}
+}

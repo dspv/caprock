@@ -2179,6 +2179,32 @@ export type BrainKind = 'note' | 'idea' | 'decision' | 'finding' | 'question' | 
 /** `supersedes` goes from a newer decision to the older one it replaces; `mentions` from a memory to a named entity it names. */
 export type BrainEdgeKind = 'relates' | 'follows' | 'contradicts' | 'part_of' | 'supersedes' | 'mentions'
 
+/** Pocket in 2nd Brain (GET /v1/pocket, ADR-128 amended 2026-12-19). */
+export interface PocketStatus {
+  connected: boolean
+  /** The pasted key's first and last characters. */
+  hint?: string
+  where?: SecretWhere
+  connected_at?: number
+  last_read_at?: number
+  last_ok_at?: number
+  last_error?: string
+  /** Pocket no longer takes the key: reads wait for a new one. */
+  key_refused?: boolean
+  reading?: boolean
+  last_added?: number
+  /** Pocket recordings 2nd Brain holds now. */
+  memories: number
+  /** Recordings ever read; of them, how many were left out as noise, and why. */
+  read: number
+  skipped: number
+  skipped_by?: Partial<Record<OmiSkipReason, number>>
+  /** The 2nd Brain project Pocket recordings are filed under: "Pocket". */
+  project: string
+  /** The only host Caprock calls for Pocket: public.heypocketai.com. */
+  host: string
+}
+
 /** Omi in 2nd Brain (GET /v1/omi, ADR-128). */
 export interface OmiStatus {
   connected: boolean
@@ -2206,10 +2232,60 @@ export interface OmiStatus {
   /** The only host Caprock calls for Omi: api.omi.me. */
   host: string
   client_id: string
+  /** Omi conversations and to-dos, read only while switched on. */
+  more: OmiMore
 }
 
-/** Why an Omi memory was read but not kept (store.OmiSkip*). */
-export type OmiSkipReason = 'locked' | 'removed' | 'outdated' | 'activity' | 'short' | 'duplicate'
+export interface OmiMore {
+  on: boolean
+  /** Switching them on takes Omi's consent page again. */
+  needs_sign_in?: boolean
+  error?: string
+  /** Conversations 2nd Brain holds now; how many were read, and left out as noise. */
+  conversations: number
+  read: number
+  skipped: number
+  skipped_by?: Partial<Record<OmiSkipReason, number>>
+  tasks_open: number
+  tasks_done: number
+}
+
+/** The Omi conversation behind a memory (GET /v1/omi/conversations/{memory}). */
+export interface OmiConversation {
+  title: string
+  /** Omi's whole summary; the memory holds its start. */
+  overview: string
+  category?: string
+  started_at?: number
+  finished_at?: number
+  /** One page of what was said, read from Omi when asked and kept nowhere. */
+  transcript: string
+  next_cursor?: string
+  transcript_error?: string
+}
+
+/** A wearable whose export 2nd Brain reads (POST /v1/brain/imports). */
+export type ImportSource = 'limitless' | 'bee'
+
+/** What one export file did, by source. */
+export interface BrainImportResult {
+  sources: Partial<Record<ImportSource, { added: number; updated: number; unchanged: number; deleted: number; skipped: number }>>
+}
+
+/** One Omi to-do (GET /v1/omi/tasks). */
+export interface OmiTask {
+  id: number
+  description: string
+  completed: boolean
+  created_at?: number
+  due_at?: number
+  completed_at?: number
+  /** The GitHub issue the user made from it. */
+  issue?: { repo: string; number: number; url: string }
+}
+
+/** Why something of Omi's was read but not kept (store.OmiSkip*). */
+export type OmiSkipReason = 'background' | 'locked' | 'removed' | 'outdated' | 'activity' | 'short' | 'duplicate'
 
 /** How a started Omi sign-in is going. */
 export interface OmiFlow {
@@ -2221,8 +2297,8 @@ export interface OmiFlow {
 export interface BrainNode {
   /** The oldest imported source's vault, when present. */
   vault?: string
-  /** The service outside Caprock it was imported from: 'omi' (ADR-128). */
-  imported_from?: 'omi'
+  /** The service outside Caprock it was imported from (ADR-128): an Omi memory, an Omi conversation's summary, a wearable's export, or a Pocket recording's summary. */
+  imported_from?: 'omi' | 'omi_conversation' | 'limitless' | 'bee' | 'pocket'
   id: number
   kind: BrainKind
   title: string
@@ -2347,7 +2423,7 @@ export interface BrainNoteSource {
 }
 /** One agent's registration of `caprock mcp` (GET /v1/mcp/agents, ADR-078). */
 export interface McpAgent {
-  agent: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor'
+  agent: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'openclaw'
   name: string
   state: 'not_installed' | 'not_connected' | 'connected' | 'different'
   /** What the agent's config starts, when caprock is registered. */
@@ -3794,11 +3870,35 @@ export const api = {
   refreshBrainVault: (id: number) => post<{ vault: BrainVault }>(`/v1/brain/vaults/${id}/refresh`, {}),
   removeBrainVault: (id: number) => post<void>(`/v1/brain/vaults/${id}`, {}, 'DELETE'),
   omi: () => get<OmiStatus>('/v1/omi'),
-  omiStart: () => post<{ auth_url: string; flow: string }>('/v1/omi/oauth/start', {}),
+  omiStart: (more: boolean) => post<{ auth_url: string; flow: string }>('/v1/omi/oauth/start', { more }),
   omiFlow: (id: string) => get<OmiFlow>('/v1/omi/oauth/flow?id=' + encodeURIComponent(id)),
-  omiKey: (key: string) => post<OmiStatus>('/v1/omi/key', { key }, 'PUT'),
+  omiKey: (key: string, more: boolean) => post<OmiStatus>('/v1/omi/key', { key, more }, 'PUT'),
+  /** Conversations and to-dos, on or off; off with `remove` deletes those here. */
+  omiMore: (on: boolean, remove = false) => post<OmiStatus>('/v1/omi/more', { on, remove }),
+  omiConversation: (memory: number, transcript: boolean, cursor = '') =>
+    get<OmiConversation>(`/v1/omi/conversations/${memory}${transcript ? `?transcript=1&cursor=${encodeURIComponent(cursor)}` : ''}`),
+  /** Memories held from each wearable's export. */
+  brainImports: () => get<{ memories: Partial<Record<ImportSource, number>> }>('/v1/brain/imports'),
+  importWearable: async (file: File): Promise<BrainImportResult> => {
+    const res = await fetch(`/v1/brain/imports?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: withDevice({ 'Content-Type': 'application/octet-stream' }), body: file })
+    if (!res.ok) {
+      let b: unknown
+      try { b = await res.json() } catch { /* not JSON */ }
+      throw new ApiError(res.status, `${res.status} ${res.statusText}`, b)
+    }
+    return (await res.json()) as BrainImportResult
+  },
+  removeBrainImport: (source: ImportSource) => post<{ removed: number }>(`/v1/brain/imports/${source}`, {}, 'DELETE'),
+  omiTasks: () => get<{ tasks: OmiTask[] }>('/v1/omi/tasks'),
+  /** Creates a GitHub issue from a to-do, with this title and text: only on the user's click. */
+  omiTaskIssue: (id: number, issue: { project_id: number; title: string; body: string }) => post<OmiTask>(`/v1/omi/tasks/${id}/issue`, issue),
   omiRead: () => post<{ started: boolean }>('/v1/omi/read', {}),
   omiDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/omi${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
+  pocket: () => get<PocketStatus>('/v1/pocket'),
+  /** Checked by Pocket with one small read before it is kept. */
+  pocketKey: (key: string) => post<PocketStatus>('/v1/pocket/key', { key }, 'PUT'),
+  pocketRead: () => post<{ started: boolean }>('/v1/pocket/read', {}),
+  pocketDisconnect: (memories: boolean) => post<{ disconnected: boolean; removed: number }>(`/v1/pocket${memories ? '?memories=1' : ''}`, {}, 'DELETE'),
   brainCopies: () => get<{ copies: BrainCopy[] }>('/v1/brain/copies'),
   addBrainCopy: (dir: string, subfolder = '', personal = false) =>
     post<{ copy: BrainCopy; result: BrainCopyResult }>('/v1/brain/copies', { dir, subfolder, personal }),
