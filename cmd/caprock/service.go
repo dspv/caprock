@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -43,11 +42,11 @@ func servicePlan(port int, hiveDir string) (service.Plan, string, error) {
 	if port != 0 {
 		cfg.Port = port
 	}
-	self, err := os.Executable()
+	self, err := executablePath()
 	if err != nil {
 		return service.Plan{}, "", fmt.Errorf("resolve this executable: %w", err)
 	}
-	p, err := service.NewPlan(self, dir, cfg.Port, hiveDir)
+	p, err := service.NewPlan(config.LinkedStablePath(self), dir, cfg.Port, hiveDir)
 	return p, dir, err
 }
 

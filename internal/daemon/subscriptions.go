@@ -150,7 +150,7 @@ func (d *Daemon) prepareSub(sub config.Subscription) error {
 		shim = hooks.ShimCommand(d.opt.DataDir)
 		// Settings → Status line: Off keeps it out of every sign-in.
 		if self, err := os.Executable(); err == nil && config.StatuslineRegistered(d.config().StatuslineMode) {
-			statusline = hooks.ShellCommand(self) + " statusline"
+			statusline = hooks.ShellCommand(config.LinkedStablePath(self)) + " statusline"
 		}
 		defSettings, _ = hooks.DefaultSettingsPath()
 	}
@@ -815,7 +815,7 @@ func (d *Daemon) applyStatuslineMode(cfg config.Config) {
 		d.log.Warn("status line: no executable path", "component", "statusline", "err", err)
 		return
 	}
-	cmd := hooks.ShellCommand(self) + " statusline"
+	cmd := hooks.ShellCommand(config.LinkedStablePath(self)) + " statusline"
 	on := config.StatuslineRegistered(cfg.StatuslineMode)
 	var paths []string
 	if sp, err := hooks.DefaultSettingsPath(); err == nil {

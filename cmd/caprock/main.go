@@ -348,7 +348,7 @@ func maybeInstallHooks(cmd *cobra.Command, dir string, yes bool) error {
 // statuslineCommandStr is the command to register as Claude Code's
 // statusLine.command: this executable plus the `statusline` subcommand.
 func statuslineCommandStr() string {
-	self, err := os.Executable()
+	self, err := executablePath()
 	if err != nil {
 		return "caprock statusline"
 	}
@@ -358,7 +358,7 @@ func statuslineCommandStr() string {
 	// carried the spaces-only version of the bug that broke every Windows
 	// install's hooks — including its statusLine, which a user had to repair by
 	// hand.
-	return hooks.ShellCommand(self) + " statusline"
+	return hooks.ShellCommand(config.LinkedStablePath(self)) + " statusline"
 }
 
 // maybeInstallStatusline offers to register `caprock statusline` as Claude Code's
