@@ -171,6 +171,23 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual([i["model"] for i in f["ignored"]], ["genie-4"])
         self.assertEqual(pw.exit_code(f), 0)
 
+    def test_reads_html_tables(self):
+        # Issue #1415: the page's `{% table %}` became HTML and `{% id %}` became
+        # `{#id}` in December 2026, and every Gemini price went unchecked.
+        m = by_id(pw.parse_gemini(fixture("gemini-html.md.txt")))
+        self.assertEqual(sorted(m), ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-helium"])
+        self.assertEqual(m["gemini-helium"].prices, {"input": 1.5, "output": 7.5, "cache_read": 0.075,
+                                                     "cache_write_5m": None, "cache_write_1h": None})
+        self.assertEqual(m["gemini-3.8-flash"].prices["input"], 0.75)
+        self.assertTrue(any("January 1, 2027" in a for a in m["gemini-3.8-flash"].announced))
+        pro = m["gemini-3.1-pro-preview"]
+        self.assertEqual(pro.prices["input"], 2.0)
+        self.assertEqual(pro.tier_prices, {"input": 4.0, "output": 18.0, "cache_read": 0.4})
+        self.assertFalse(any("storage" in t for t in pro.tiers))
+        table = json.loads((pw.ROOT / "pricing" / "pricing.json").read_text(encoding="utf-8"))
+        f = pw.compare(table, [(source("google"), list(m.values()), "fixture", None)], "2026-12-20")
+        self.assertEqual((f["missing"], f["changed"]), ([], []))
+
     def test_entered_change_is_flagged(self):
         table = {"version": "t", "models": [
             row("gemini-4-carbon", 2, 0, 0, 0.1, 10, until="2026-11-30"),
@@ -421,7 +438,11 @@ class DeepSeekTest(unittest.TestCase):
 class MiniMaxTest(unittest.TestCase):
     def test_standard_tab_and_tier(self):
         m = by_id(pw.parse_minimax(fixture("minimax.md.txt")))
-        self.assertEqual(sorted(m), ["minimax-m3", "minimax-m3.1-flash", "minimax-m4"])
+        self.assertEqual(sorted(m), ["minimax-m3", "minimax-m3.1-flash", "minimax-m4", "minimax-m4-highspeed"])
+        # Issue #1415: DeepSeek-Flash, resold at DeepSeek's peak and off-peak
+        # rates, is DeepSeek's page to price; "US Hosting" is not the model's price.
+        self.assertNotIn("deepseek-flash", m)
+        self.assertEqual(m["minimax-m4-highspeed"].prices["input"], 1.6)
         self.assertEqual(m["minimax-m3.1-flash"].prices["cache_read"], 0.015)
         self.assertEqual(m["minimax-m4"].prices, {"input": 0.8, "output": 3.1, "cache_read": 0.05,
                                                   "cache_write_5m": None, "cache_write_1h": None})

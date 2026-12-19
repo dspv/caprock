@@ -70,8 +70,14 @@ export interface OverlapChip {
   /** `warn` when files were edited by both; `info` when they share only the folder. */
   tone: 'warn' | 'info'
   label: string
-  /** Who, where and in what window, as one sentence (the hover card's first line). */
+  /** Who, where and in what window, as one sentence: the accessible name's first line. */
   summary: string
+  /** The sessions the chip is about, one a line on the hover card. */
+  names: string[]
+  /** The checkout's last folder. */
+  folder: string
+  /** How far back edits are compared, in minutes. */
+  windowMinutes: number
   /** The same as plain text with every file, one a line: the chip's accessible name. */
   title: string
   /** Files edited by this session and a neighbour, relative to the checkout. */
@@ -101,7 +107,7 @@ export function overlapChip(o: Overlap, s: Pick<SessionSummary, 'session_id' | '
   const who = names.length === 1 ? names[0]! : `${names[0]} and ${names.length - 1} more`
   let newer = { session_id: s.session_id, name: ownName, started_at: s.started_at }
   for (const p of peers) if (p.started_at > newer.started_at) newer = { session_id: p.session_id, name: peerName(p), started_at: p.started_at }
-  const base = { files, checkout: entry.checkout, newer: { session_id: newer.session_id, name: newer.name } }
+  const base = { names, folder: baseName(entry.checkout), windowMinutes: o.window_minutes, files, checkout: entry.checkout, newer: { session_id: newer.session_id, name: newer.name } }
   const where = `in ${baseName(entry.checkout)}`
   if (files.length === 0) {
     const summary = `${names.join(', ')} ${names.length === 1 ? 'works' : 'work'} ${where} too, the same folder. No file edited by both in the last ${o.window_minutes} minutes.`

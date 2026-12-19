@@ -8,7 +8,8 @@
  * `unexpected`): a non-zero exit or a signal, not a Stop, a closed tab, a
  * freed session or a restart from Caprock, and not an exit at once (that one
  * has its own panel, components/EarlyExit.tsx). A clean `/exit` is the
- * user's own and says nothing.
+ * user's own and says nothing — except within minutes of a move to another
+ * subscription (lib/continueOn.ts arrivedByMove), which the line then says.
  *
  * The tab that falls back to a shell keeps the session's name and shows one
  * line at its top (components/EndedNotice.tsx) with Resume and a ×; the
@@ -29,6 +30,8 @@ export interface EndedAgent {
   at: number
   /** The folder it ran in, where Resume starts it. */
   cwd?: string
+  /** It closed cleanly just after a move to another subscription (issue #1405). */
+  moved?: boolean
   /** The × was pressed: the line is gone, the tab keeps the name. */
   dismissed?: boolean
 }
@@ -54,8 +57,9 @@ export function endedClock(at: number, now = Date.now()): string {
   return today ? hm : `${d.getDate()} ${MONTHS[d.getMonth()]} ${hm}`
 }
 
-/** The notice's line: "ops ended unexpectedly at 19:58 (killed by a signal)". */
+/** The notice's line: "ops ended unexpectedly at 19:58 (killed by a signal)", or "ops closed at 01:52, just after it moved to another subscription". */
 export function endedText(e: EndedAgent, now = Date.now()): string {
+  if (e.moved) return `${e.title || 'The session'} closed at ${endedClock(e.at, now)}, just after it moved to another subscription`
   return `${e.title || 'The session'} ended unexpectedly at ${endedClock(e.at, now)} (${endCause(e.code)})`
 }
 

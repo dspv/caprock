@@ -161,6 +161,8 @@ export function waitOut(id: string, hit: LimitHit): void { waited.add(waitKey(id
 type Listener = (r: ContinueOnResult) => void
 const listeners = new Set<Listener>()
 const moves = new Map<string, ContinueOnResult>()
+/** When each continuation took over, by its own id (arrivedByMove). */
+const arrivals = new Map<string, number>()
 const waiters = new Map<string, Set<(r: ContinueOnResult) => void>>()
 
 /** A session moved: tell the workspace, once per move. */
@@ -168,6 +170,7 @@ export function announceContinued(r: ContinueOnResult): void {
   const prev = moves.get(r.continued_from)
   if (prev && prev.session_id === r.session_id) return
   moves.set(r.continued_from, r)
+  arrivals.set(r.session_id, Date.now())
   for (const fn of waiters.get(r.continued_from) ?? []) fn(r)
   waiters.delete(r.continued_from)
   for (const fn of listeners) fn(r)
@@ -195,9 +198,25 @@ export function movedAway(id: string, ms: number): Promise<ContinueOnResult | nu
   })
 }
 
+/** How long after a move its session still counts as just moved. */
+export const JUST_MOVED_MS = 5 * 60_000
+
+/**
+ * This session took over another's tab by a move moments ago (issue #1405;
+ * owner, 2026-12-13: moved to another subscription, the session "dropped to
+ * the terminal"). `/exit` typed right after a move is a clean exit, but the
+ * person is still finding out where their session went: its tab must say what
+ * ended and offer it back, not turn into a nameless shell.
+ */
+export function arrivedByMove(id: string, now = Date.now()): boolean {
+  const at = arrivals.get(id)
+  return at !== undefined && now - at <= JUST_MOVED_MS
+}
+
 /** Tests: forget every move and wait. */
 export function resetContinued(): void {
   moves.clear()
+  arrivals.clear()
   waiters.clear()
   waited.clear()
 }

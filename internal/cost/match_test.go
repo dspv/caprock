@@ -90,6 +90,9 @@ func TestObservedIDsKeepTheirRows(t *testing.T) {
 		"deepseek-v4-pro":           "deepseek-v4-pro",
 		"MiniMax-M2.7":              "minimax-m2.7",
 		"MiniMax-M3":                "minimax-m3",
+		"MiniMax-M4":                "minimax-m4",
+		"MiniMax-M4-Highspeed":      "minimax-m4-highspeed",
+		"gemini-helium":             "gemini-helium",
 		"minimax/minimax-m3":        "minimax-m3",
 		"openai/gpt-5.5":            "gpt-5.5",
 		"kimi-k3[1m]":               "kimi-k3",
@@ -331,6 +334,9 @@ func TestTiersInTheTable(t *testing.T) {
 		{"gpt-6.3-astra", event.TokenDelta{In: 10_000, CacheRead: 300_000, Out: 2_000}, (10_000*16 + 300_000*0.80 + 2_000*60) / mtok},
 		// ... and under it: $8 input, $0.40 cached, $40 output.
 		{"gpt-6.3-astra", event.TokenDelta{In: 2_000, CacheRead: 100_000, Out: 2_000}, (2_000*8 + 100_000*0.40 + 2_000*40) / mtok},
+		// minimax-m4-highspeed and gemini-helium (2026-12-20.1).
+		{"MiniMax-M4-Highspeed", event.TokenDelta{In: 10_000, CacheRead: 100_000, Out: 2_000}, (10_000*1.6 + 100_000*0.10 + 2_000*6.2) / mtok},
+		{"gemini-helium", event.TokenDelta{In: 10_000, CacheRead: 100_000, Out: 2_000}, (10_000*1.5 + 100_000*0.075 + 2_000*7.5) / mtok},
 		{"gemini-3.1-pro-preview", event.TokenDelta{In: 250_000, Out: 1_000}, (250_000*4 + 1_000*18) / mtok},
 		{"minimax-m3", event.TokenDelta{In: 600_000, Out: 1_000}, (600_000*0.6 + 1_000*2.4) / mtok},
 		// Fable 5.2 at its own price, not Fable 5's: the turn the audit found.

@@ -101,7 +101,7 @@ import { AppUpdateToast } from '@/components/AppUpdateToast'
 import { ContinuedToast } from '@/components/ContinuedToast'
 import { SentToast, type SentNote } from '@/components/SentToast'
 import { StartExitToast } from '@/components/StartExitToast'
-import { announceContinued, movedAway, onContinued } from '@/lib/continueOn'
+import { announceContinued, arrivedByMove, movedAway, onContinued } from '@/lib/continueOn'
 import { live } from '@/lib/live'
 import { ComputerAsks } from '@/components/ComputerAsks'
 import { HandOverAsks } from '@/components/HandOverAsks'
@@ -1054,7 +1054,9 @@ export function AppShell() {
       // owner, 2026-11-20: "ops" died when he quit Chrome, its tab silently
       // became a shell, and the session was nowhere, not in Recently closed).
       // The shell keeps its name and says so at its top, with Resume, and the
-      // session goes on Recently closed. A clean /exit says nothing.
+      // session goes on Recently closed. A clean /exit says nothing, unless
+      // the session had only just moved here from another subscription: then
+      // the line says so, with the same Resume (issue #1405).
       // The exit frame says whether it was (`unexpected`): only then is the
       // report asked for. Asked on every exit, a session with none recorded —
       // one stopped after a /clear — was a 404 in the console.
@@ -1067,6 +1069,9 @@ export function AppShell() {
         const projectId = tab?.projectId ?? activeProjectId
         const project = projectsById.get(projectId)?.name
         recordClosed([{ sessionId, title, projectId, ...(cwd ? { cwd } : {}), closedAt: ended.at, unexpected: true, ...(project ? { project } : {}) }])
+      }
+      if (!ended && arrivedByMove(sessionId)) {
+        ended = { sessionId, title: tab?.title || (s && sessionTitle(s)) || 'session', code: 0, at: Date.now(), moved: true, ...(cwd ? { cwd } : {}) }
       }
       if (!cwd) { dispatch({ type: 'drop-session', sessionId }); return }
       try {

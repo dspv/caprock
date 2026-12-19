@@ -403,7 +403,8 @@ describe('two sessions in one checkout', () => {
     // Hovering opens a card naming the neighbour and every file, relative to the checkout.
     fireEvent.mouseEnter(chips[0]!.parentElement!)
     const card = await screen.findByRole('tooltip')
-    expect(card).toHaveTextContent(/Edited by this session and Router/)
+    expect(card.querySelector('[data-overlap-names]')).toHaveTextContent('Router')
+    expect(card.querySelector('[data-overlap-verdict]')).toHaveTextContent("In caprock, in the last 30 minutes. One can write over the other's change.")
     expect(card).toHaveTextContent('ui/main.ts')
     fireEvent.mouseLeave(chips[0]!.parentElement!)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
@@ -419,6 +420,20 @@ describe('two sessions in one checkout', () => {
     render(<PulsePanel sessions={pair()} now={NOW} />)
     const chip = await screen.findByText('shares checkout with Router')
     expect(chip.parentElement!.dataset.overlap).toBe('info')
+  })
+
+  // Issue #1404: five sessions in one sentence could not be read.
+  it('lists each neighbour on its own line, with the verdict apart', async () => {
+    localStorage.clear()
+    const peers = ['Router', 'Docs', 'Release', 'Mail', 'Phone'].map((name, i) => ({ session_id: `p${i}`, name, name_source: 'name', started_at: 200, files: [] }))
+    seeded.overlap = { window_minutes: 30, sessions: { a: { checkout: '/r/caprock', with: peers } } }
+    render(<PulsePanel sessions={pair()} now={NOW} />)
+    const chip = await screen.findByText('shares checkout with Router and 4 more')
+    fireEvent.mouseEnter(chip.parentElement!)
+    const card = await screen.findByRole('tooltip')
+    expect([...card.querySelectorAll('[data-overlap-names] li')].map((li) => li.textContent)).toEqual(['Router', 'Docs', 'Release', 'Mail', 'Phone'])
+    expect(card.querySelector('[data-overlap-verdict]')).toHaveTextContent('No file edited by both in the last 30 minutes.')
+    expect(card.querySelector('[data-overlap-files]')).toBeNull()
   })
 
   it('asks nothing when no two sessions could share a folder', async () => {
