@@ -14833,7 +14833,9 @@ button: neither the daemon nor `caprock hooks install` writes it.
   and on demand) runs `scripts/pricing-watch.py`, which reads the Anthropic,
   OpenAI, Gemini, DeepSeek, MiniMax and Kimi pricing pages (Kimi's table is
   rendered in the browser, so its figures are read from the page's JS
-  payload) and compares each listed model with the row in force today (a row
+  payload; Gemini's page is read in both the bullet-table and the HTML form
+  it has had; MiniMax's resold DeepSeek rows are left to DeepSeek's page) and
+  compares each listed model with the row in force today (a row
   whose `until` is today or later, as `cost.Lookup` reads it, matched by the
   same exact-id rule). It reports a model with no row, a model the matching
   rule prices as a different row (Fable 5.2 as `claude-fable-5` was the case

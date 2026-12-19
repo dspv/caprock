@@ -4,12 +4,16 @@ import type { OverlapChip } from '@/lib/overlap'
 
 /** The most files the hover card lists; the rest are counted. */
 const FILES_SHOWN = 12
+/** The most sessions it names; the rest are counted. */
+const NAMES_SHOWN = 8
 
 /**
  * Another live session in the same checkout, on one line: a quiet chip when
  * they share only the folder, a warning when both edited the same files in
  * the last half hour, and the one way out. Hovering or focusing the chip
- * opens a card with who and every file both touched — a card rather than the
+ * opens a card: each session on its own line, every file both touched, and
+ * the verdict set apart below (issue #1404: one sentence naming five
+ * sessions was a wall of text) — a card rather than the
  * browser's tooltip, which waits a second and cuts a long list. Shared with
  * the agent cockpit.
  */
@@ -50,16 +54,32 @@ function OverlapCard({ chip, anchor }: { chip: OverlapChip; anchor: HTMLElement 
     setStyle({ left, top })
   }, [anchor, chip])
   const more = chip.files.length - FILES_SHOWN
+  const moreNames = chip.names.length - NAMES_SHOWN
+  const warn = chip.tone === 'warn'
   return createPortal(
     <div ref={card} role="tooltip" data-overlap-card style={style}
       className="pointer-events-none fixed z-50 w-max max-w-[min(380px,calc(100vw-16px))] rounded-[8px] border border-border-strong bg-panel px-3 py-2 text-[11.5px] leading-[1.45] text-fg shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)]">
-      <p className="text-fg-muted">{chip.summary}</p>
+      <p className="text-fg-muted">{warn ? 'Same files edited here and by' : <>Also working in <span className="text-fg">{chip.folder}</span></>}</p>
+      <ul data-overlap-names className="mt-1 grid gap-0.5">
+        {chip.names.slice(0, NAMES_SHOWN).map((n, i) => (
+          <li key={i} className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="h-[4px] w-[4px] shrink-0 rounded-full bg-fg-faint" />
+            <span className="truncate">{n}</span>
+          </li>
+        ))}
+        {moreNames > 0 && <li className="text-fg-faint">and {moreNames} more</li>}
+      </ul>
       {chip.files.length > 0 && (
-        <ul className="mt-1.5 grid gap-0.5">
+        <ul data-overlap-files className="mt-2 grid gap-0.5 border-t border-border pt-2">
           {chip.files.slice(0, FILES_SHOWN).map((f) => <li key={f} className="mono truncate text-fg">{f}</li>)}
           {more > 0 && <li className="text-fg-faint">and {more} more</li>}
         </ul>
       )}
+      <p data-overlap-verdict className="mt-2 border-t border-border pt-2 text-fg-muted">
+        {warn
+          ? `In ${chip.folder}, in the last ${chip.windowMinutes} minutes. One can write over the other's change.`
+          : `No file edited by both in the last ${chip.windowMinutes} minutes.`}
+      </p>
     </div>,
     document.body,
   )

@@ -8796,6 +8796,12 @@ would nag); reading Chrome's quit as the cause (the daemon cannot see why a
 process was signalled, only that it was); the exit code as the only word
 (code -1 means nothing to a person — *killed by a signal* does).
 
+**Amended 2026-12-20** (issue #1405). A clean exit within 5 minutes of a move
+to another subscription does say so. The owner's session moved at 01:51 on
+2026-12-13; `/exit` was entered in the moved session 45 seconds later, and
+the tab became a nameless shell with no way back. The line reads *closed at
+01:52, just after it moved to another subscription*, with the same Resume.
+
 **Revisit if** an agent exits non-zero on a normal quit, which would make
 the line nag after a typed `/exit`: that agent's quit code then counts as
 clean.

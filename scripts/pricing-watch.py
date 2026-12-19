@@ -397,12 +397,16 @@ def _openai_table(rows: list, out: dict) -> None:
 
 # ---------------------------------------------------------------- Google
 
-_GEMINI_SECTION = re.compile(r'^## (.+?)\s*\{%\s*id="([^"]+)"\s*%\}', re.M)
+# `## Name {% id="slug" %}` until December 2026, `## Name {#slug}` since.
+_GEMINI_SECTION = re.compile(r'^## (.+?)\s*\{(?:%\s*id="([^"]+)"\s*%|#([^}\s]+))\}', re.M)
 
 
 def parse_gemini(text: str) -> list:
     """ai.google.dev/gemini-api/docs/pricing as markdown: one `## Model` section
-    per model, a Standard tab, a bullet table whose third cell is the paid tier.
+    per model, a Standard tab, a table whose third cell is the paid tier. The
+    page wrote tabs and bullet tables as `{% tab %}` and `{% table %}` until
+    December 2026; since then a tab is its name on a line of its own and the
+    table is HTML. Both are read.
     The first dollar amount in that cell is today's price; prompt-size tiers and
     dated changes after it are reported for information.
     """
@@ -411,11 +415,16 @@ def parse_gemini(text: str) -> list:
     for n, h in enumerate(heads):
         body = text[h.end(): heads[n + 1].start() if n + 1 < len(heads) else len(text)]
         ident = re.search(r"\*\[`([a-z0-9.\-]+)`\]", body)
-        mid = (ident.group(1) if ident else h.group(2)).lower()
+        mid = (ident.group(1) if ident else h.group(2) or h.group(3)).lower()
         tab = re.search(r'\{%\s*tab title="Standard"\s*%\}(.*?)\{%\s*/tab\s*%\}', body, re.S)
-        if not tab:
-            continue
-        cells = _gemini_cells(tab.group(1))
+        if tab:
+            cells = _gemini_cells(tab.group(1))
+        else:
+            tab = re.search(r"^Standard\s*$\s*(<table>.*?</table>)", body, re.M | re.S)
+            if not tab:
+                continue
+            cells = [(strip_markup(row[0]), strip_markup_keep_lines(row[2]))
+                     for row in html_tables(tab.group(1))[0] if len(row) >= 3]
         prices = {f: None for f in FIELDS}
         announced, tiers, tier_prices = [], [], {}
         for feature, paid in cells:
@@ -568,7 +577,9 @@ def parse_minimax(text: str) -> list:
     """platform.minimax.io/docs/guides/pricing-paygo, the "## LLM" section: a
     table per tab (Standard, Priority), inside blockquotes; a promotion strikes
     the old price through (~~$0.60~~ $0.30). Priority (1.5x) is not modelled,
-    so only untabbed and Standard tables are read. A "> 512k input tokens" row
+    so only untabbed and Standard tables are read. MiniMax also resells other
+    vendors' models (DeepSeek-Flash, a row for peak hours and one for the
+    rest): those are priced from their own vendor's page, not here. A "> 512k input tokens" row
     is the model's upper prompt-size tier."""
     sec = re.search(r"^#+\s*LLM\s*$(.*?)(?=^##\s)", text, re.M | re.S)
     if not sec:
@@ -612,6 +623,8 @@ def _minimax_table(rows: list, out: dict) -> None:
         if not name:
             continue
         mid = name.group(1).strip().lower()
+        if not mid.startswith("minimax-"):
+            continue
         rest = strip_markup(name.group(2).replace("\\", ""))
         prices = _blank()
         for k, i in col.items():

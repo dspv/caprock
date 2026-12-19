@@ -18,6 +18,7 @@ import { PHONE_PREFS_KEY } from '@/lib/phonemode'
 // transformed the whole app inside the first test's 5 s budget, and on a busy
 // machine that alone timed it out. vi.mock is hoisted above this.
 import { AppShell, nextWaiting, worktreeSlug } from './AppShell'
+import { announceContinued, resetContinued } from '@/lib/continueOn'
 // The dashboard AppShell loads lazily, loaded with this file for the same
 // reason: whichever test opens it first must not pay for transforming it.
 import '@/App'
@@ -200,6 +201,44 @@ describe('the app workspace', () => {
     expect(document.documentElement.hasAttribute('data-caprock-chrome')).toBe(true)
     view.unmount()
     expect(document.documentElement.hasAttribute('data-caprock-chrome')).toBe(false)
+  })
+
+  // Issue #1405 (owner, 2026-12-13): moved to another subscription, the
+  // session "dropped to the terminal": a clean /exit a minute after the move
+  // left a nameless shell and nothing said where the session went.
+  describe('a clean exit', () => {
+    const shells = () => fetchMock.mockImplementation(async (url?: unknown) => String(url).endsWith('/v1/shells')
+      ? new Response(JSON.stringify({ shell: { id: 'sh-1', cwd: '/w/app' } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 }))
+    afterEach(() => resetContinued())
+
+    it('just after a move keeps the name and offers Resume, in the tab', async () => {
+      sessions.push(sess({ session_id: 'moved-1', title: 'Fix the login bug' }))
+      await renderApp()
+      await openFromPalette('Fix the login bug')
+      await screen.findByTestId('pane-agent-1')
+      shells()
+      act(() => announceContinued({
+        session_id: 'moved-1', cwd: '/w/app', continued_from: 'agent-1', target: 'work', from: 'default', how: 'copy',
+        same_conversation: true, stopped_original: true, note: '',
+      }))
+      fireEvent.click(await screen.findByTestId('exit-moved-1'))
+      await screen.findByTestId('pane-sh-1')
+      const notice = document.querySelector<HTMLElement>('[data-ended-notice="moved-1"]')!
+      expect(notice).toHaveTextContent(/Fix the login bug closed at \d\d:\d\d, just after it moved to another subscription/)
+      expect(screen.getByRole('tab', { name: /Fix the login bug/ })).toBeInTheDocument()
+      fireEvent.click(within(notice).getByRole('button', { name: 'Resume' }))
+      await waitFor(() => expect(spawned.reqs).toContainEqual(expect.objectContaining({ resume: 'moved-1', fork: false })))
+    })
+
+    it('with no move before it stays quiet', async () => {
+      await renderApp()
+      await openFromPalette('Fix the login bug')
+      shells()
+      fireEvent.click(await screen.findByTestId('exit-agent-1'))
+      await screen.findByTestId('pane-sh-1')
+      expect(document.querySelector('[data-ended-notice]')).toBeNull()
+    })
   })
 
   it('opens a session as a tab, and ⌘W then Enter closes the tab without stopping anything', async () => {

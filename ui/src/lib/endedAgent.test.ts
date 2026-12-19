@@ -15,6 +15,7 @@ describe('an agent that ended unexpectedly', () => {
 
   it('says which session, when and why, in one line', () => {
     expect(endedText({ sessionId: 's', title: 'ops', code: -1, at }, now)).toBe('ops ended unexpectedly at 19:58 (killed by a signal)')
+    expect(endedText({ sessionId: 's', title: 'ops', code: 0, at, moved: true }, now)).toBe('ops closed at 19:58, just after it moved to another subscription')
     expect(endedClock(at, new Date(2026, 10, 22, 9, 0).getTime())).toBe('20 Nov 19:58')
   })
 
