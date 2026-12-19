@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-19 — Pocket recordings into 2nd Brain (ADR-128 amended)
+
+Built, not yet released. Settings → Pocket takes a Pocket API key and reads the summaries of the user's recordings every 30 minutes, through Pocket's documented Public API, never the transcript; each is a memory in the project Pocket under the rules Omi's have. No real Pocket account was tried. Plaud was looked at and not built: its MCP server signs in like Omi, but what its tools return is undocumented and needs a real account.
+
 ### 2026-12-18 — Limitless and Bee exports into 2nd Brain (ADR-128 amended)
 
 Built, not yet released. *Import Limitless or Bee…* on the 2nd Brain screen reads the text export the user picks: titles, summaries and confirmed facts, each source in its own project under the rules Omi's memories have. The formats come from Omi's importer and `bee-cli`'s source; no export from a real account was tried.

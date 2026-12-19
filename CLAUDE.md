@@ -150,6 +150,14 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    ([ADR-128](.ai/08-decisions.md)). An Omi to-do becomes a GitHub issue only
    on the user's click, with the title and text the form shows, in the
    repository they pick, through the GitHub connection they made.
+   And Pocket, once the user pastes a Pocket API key in Settings → Pocket: to
+   public.heypocketai.com only, the key and which page of recordings to list,
+   and which recording to open for its summary (never its transcript), every
+   30 minutes, on Read now and right after connecting. Back come the
+   recordings' titles, summaries and action items, kept on this computer only,
+   never passed to their other computers or 2nd Brain Cloud; nothing is ever
+   written to Pocket. Disconnect deletes the key and offers to remove what
+   came ([ADR-128](.ai/08-decisions.md), amended 2026-12-19).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

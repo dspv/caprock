@@ -8086,7 +8086,7 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **`BrainNode`** — `{id, kind, title, summary, source: {session_id?,
   event_id?, ts?, project?}, manual, pinned, run_id?, created_at, updated_at,
   degree?, rank?, close?, matched?, vault?, keywords?, superseded_by?,
-  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), `"limitless"` or `"bee"` on one from that export (§ Wearable exports), absent otherwise. `conflicts` (migration
+  entity_type?, conflicts?, imported_from?}`; times are unix ms. `imported_from` (migration 0114) is `"omi"` on a memory read from the user's Omi account and `"omi_conversation"` on an Omi conversation's (§ Omi), `"limitless"` or `"bee"` on one from that export (§ Wearable exports), `"pocket"` on a Pocket recording's summary (§ Pocket), absent otherwise. `conflicts` (migration
   0104) is the open conflicts the memory is in, `[{id, reason, with: {id,
   kind, title, summary, project?, created_at}}]`, `with` the other memory
   (*Conflicts*, below), in the graph read, a search, the current decisions
@@ -9247,6 +9247,42 @@ DELETE /v1/brain/imports/{limitless|bee}    → {removed}
   memory holds only its start; `get_memory` gives that as `summary`. MCP
   marks them `from: "Limitless"` or `"Bee"` and adds `import_note`.
 - A `brain` frame `{op: "import"}` follows an import or a removal.
+
+### Pocket
+
+The user's Pocket recordings in 2nd Brain (ADR-128 amended 2026-12-19,
+[docs/pocket.md](../docs/pocket.md)). Code: `internal/pocket`,
+`internal/api/pocket.go`; filed through `store.SaveImportItems` with source
+`pocket` (§ Wearable exports DDL, no new table). Machine-only.
+
+```
+GET    /v1/pocket               → PocketStatus
+PUT    /v1/pocket/key {key}     → PocketStatus   400 not a pk_ key, 502 Pocket refused it or was not reached
+POST   /v1/pocket/read          → 202 {started}  409 not connected
+DELETE /v1/pocket?memories=1    → {disconnected, removed}
+```
+
+- **`PocketStatus`** — `{connected, hint?, where?, connected_at?,
+  last_read_at?, last_ok_at?, last_error?, key_refused?, reading?,
+  last_added?, memories, read, skipped, skipped_by?, project, host}`; times
+  are unix ms; `skipped_by` keys are the `OmiSkip*` reasons.
+- **Pocket's side** (docs.heypocketai.com/docs/api, read 2026-12-19): `GET
+  https://public.heypocketai.com/api/v1/public/recordings?page=&limit=100`
+  and `GET …/recordings/{id}?include_transcript=false&include_summarizations=true`,
+  `Authorization: Bearer pk_…`. Nothing else is called; 401 stops the reads
+  until a new key (`key_refused`), 429 and 503 wait for `Retry-After`.
+- **What is kept:** of a recording, its id, the newest finished summary's
+  title (else the recording's), and the summary's markdown (else its bullet
+  points) with its action items, as a `finding` in the project `Pocket`,
+  `imported_from` `pocket`, MCP `from: "Pocket"` with `import_note`. A
+  recording without a summary is read again next time, and filed as `short`
+  when Pocket reported a summary error or a day has passed. The key lives in
+  the secret store (`dev.caprock.pocket`, file `pocket-credential`), the state
+  in `pocket.json` (no secret: the key's hint, times, the last error, and
+  each filed recording's `updated_at`, so an unchanged one is not opened
+  again).
+- `CAPROCK_POCKET_URL` replaces `https://public.heypocketai.com` (tests).
+- A `brain` frame `{op: "pocket"}` follows a read or a connection change.
 
 ### 2nd Brain copies
 

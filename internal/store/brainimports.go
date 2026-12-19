@@ -12,16 +12,18 @@ import (
 // Memories from a wearable's export file (migration 0117): internal/wearimport
 // reads the file the user picked. They follow the rules Omi's do (brainomi.go):
 // a project of their own, never put into a session by themselves, never synced
-// or backed up.
+// or backed up. Pocket's recordings are filed the same way, read from the
+// user's Pocket account by internal/pocket rather than from a file.
 
-// The exports read; each is its memories' imported_from.
+// The sources read; each is its memories' imported_from.
 const (
 	ImportedFromLimitless = "limitless"
 	ImportedFromBee       = "bee"
+	ImportedFromPocket    = "pocket"
 )
 
-// ImportProjects names the 2nd Brain project each export is filed under.
-var ImportProjects = map[string]string{ImportedFromLimitless: "Limitless", ImportedFromBee: "Bee"}
+// ImportProjects names the 2nd Brain project each source is filed under.
+var ImportProjects = map[string]string{ImportedFromLimitless: "Limitless", ImportedFromBee: "Bee", ImportedFromPocket: "Pocket"}
 
 // ImportItem is one conversation's summary, or one fact, of an export.
 type ImportItem struct {
@@ -153,4 +155,37 @@ func DeleteImports(ctx context.Context, q Querier, source string) (int, error) {
 	}
 	_, err = q.ExecContext(ctx, `DELETE FROM brain_imports WHERE source = ?`, source)
 	return n, err
+}
+
+// ImportCounts is what one source holds: memories kept, items ever read, and
+// how many of those were skipped as noise, by reason.
+type ImportCounts struct {
+	Memories  int
+	Read      int
+	Skipped   int
+	SkippedBy map[string]int
+}
+
+// CountImportSource counts what one source holds and skipped.
+func CountImportSource(ctx context.Context, q Querier, source string) (ImportCounts, error) {
+	c := ImportCounts{SkippedBy: map[string]int{}}
+	rows, err := q.QueryContext(ctx, `SELECT skipped, COUNT(*), COUNT(node_id) FROM brain_imports WHERE source = ? GROUP BY skipped`, source)
+	if err != nil {
+		return c, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var why string
+		var n, kept int
+		if err := rows.Scan(&why, &n, &kept); err != nil {
+			return c, err
+		}
+		c.Read += n
+		c.Memories += kept
+		if why != "" {
+			c.Skipped += n
+			c.SkippedBy[why] += n
+		}
+	}
+	return c, rows.Err()
 }

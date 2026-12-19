@@ -13142,6 +13142,31 @@ project. Speech is left out as it is for Omi; here Caprock cannot fetch it
 later, so the screen says to keep the file. Removing one source's memories is
 one button.
 
+**Amended 2026-12-19 — Pocket.** The owner asked for the next recorder after
+Omi, Pocket (heypocket.com) first. Pocket documents a Public API
+(docs.heypocketai.com/docs/api, read 2026-12-19): `GET
+/api/v1/public/recordings`, paged, and `GET /api/v1/public/recordings/{id}`
+with `include_transcript` and `include_summarizations`, on
+`public.heypocketai.com`, with a `pk_` key the user makes in the Pocket app
+(Settings → Developer → API Keys; read-only keys exist). That is the one way
+in it documents for an app like Caprock (its OAuth serves MCP clients), so
+Settings → Pocket is a key field, kept like Omi's key. Every 30 minutes, on
+Read now and after connecting, Caprock lists the recordings and opens one
+only when its summary is new or changed and the list did not carry it,
+always with `include_transcript=false`: what was said is never asked for.
+Each summary, with its action items, is a memory in the project Pocket,
+marked Pocket, under the rules Omi's memories have; it is filed in
+`brain_imports` (source `pocket`) beside the Limitless and Bee exports, so
+no new table. The shape of `summarizations` is left open by the reference;
+it is read as the Webhooks page shows it, defensively. **No real Pocket
+account was tried**, nor is it known whether a free plan may make a key.
+Plaud, asked as the next one, is not built yet: its REST API is for partners
+(a client id and secret, docs.plaud.ai/plaud-embedded); its way in for a
+personal account is the MCP server at mcp.plaud.ai/mcp (docs.plaud.ai/plaud-mcp-cli),
+whose metadata offers OAuth with PKCE and open client registration — the
+shape of Omi's sign-in — but whose tools' results (`list_files`, `get_note`)
+are not documented, so a real Plaud account has to show them first.
+
 ## ADR-129 — A linked computer gets the terminal and cloud CLI profiles of this one, on the user's tick
 
 **Date:** 2026-12-17 · **Status:** accepted (owner, translated: "pretty
