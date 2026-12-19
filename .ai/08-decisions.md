@@ -4672,6 +4672,15 @@ to caprock.dev. Nothing else.* Send is still the only thing that sends;
 Skip and × send nothing and retire it for good. Nothing else of this
 decision changes.
 
+*Amended 2026-12-20:* a second card of the one-press shape, `first-size`,
+*How many developers on your team run coding agents?* The question for
+teams asks two things and has no way to say "only me". This one is asked
+once, of someone who sent the first-run question, on a later day, by the
+calm rule above, before the team cards, which it replaces for that install.
+No email field (the daemon refuses one). For an answer of two or more its
+thanks links to the Teams page with `ref=first-size`. Send is still the only
+thing that sends.
+
 ## ADR-063 — Second Brain: the sessions' decisions and findings, kept as a graph on this machine; free
 
 **Date:** 2026-10-14 · **Status:** accepted (owner, 2026-10-14)

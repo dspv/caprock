@@ -17,6 +17,9 @@
  * place of "Not interested", from the first open and ahead of the setup
  * strip; never at phone width.
  *
+ * `first-size` is the same one-press shape, asked a later day. Its thanks to
+ * a team carries one link and so stays until closed.
+ *
  * A survey card is the headline, one line, two one-click questions and an
  * optional email. Send is the only thing that sends anything, and the line
  * under it says what and where. "Not interested" and × send nothing; every
@@ -28,6 +31,7 @@ import { useApi } from '@/lib/useApi'
 import { notePrompt, usePromptsHydrated, usePromptStore } from '@/lib/prompts'
 import { teamEligible, useNudgeSlot } from '@/lib/nudges'
 import { useNarrowScreen } from '@/lib/phone'
+import { extTitle } from '@/lib/externalLinks'
 import {
   firstQuestion, forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
   useKeyboardQuiet, type Offer, type OfferQuestion,
@@ -82,24 +86,39 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
     if (!forced && !offer.first) markShown(offer, now)
   }, [mine, offer, held, forced, now])
 
+  const link = offer?.oneTap?.link?.answers.includes(answers.q1 ?? '') ? offer.oneTap.link : undefined
+
   useEffect(() => {
-    if (!sent) return
+    // A thanks with a link stays until closed: four seconds is no time to press it.
+    if (!sent || link) return
     const t = setTimeout(() => { setSent(false); setHeld(null); setAnswers({}); setEmail('') }, 4000)
     return () => clearTimeout(t)
-  }, [sent])
+  }, [sent, link])
 
   if (!mine || !offer) return null
   const close = () => { if (!forced) markOfferAnswered(offer, 'no', now); setHeld(null); setAnswers({}) }
 
   if (sent) {
-    return <Banner id="offer" edge art="done" role="region" label="Question from Caprock" title={<span role="status">{offer.first?.thanks ?? OFFER_THANKS}</span>} />
+    const done = () => { setSent(false); setHeld(null); setAnswers({}) }
+    return (
+      <Banner
+        id="offer"
+        edge
+        art="done"
+        role="region"
+        label="Question from Caprock"
+        title={<span role="status">{offer.oneTap?.thanks ?? OFFER_THANKS}</span>}
+        line={link && <a href={link.url} target="_blank" rel="noreferrer" title={extTitle()} className="text-accent underline">{link.label}</a>}
+        actions={link && <BannerDismiss icon onClick={done} aria-label="Close" title="Close" />}
+      />
+    )
   }
 
   const send = async () => {
     setSending(true)
     setError('')
     try {
-      const e = offer.first ? '' : email.trim()
+      const e = offer.oneTap ? '' : email.trim()
       await api.sendOffer({ offer: offer.id, answers, ...(e ? { email: e } : {}) })
       if (!forced) {
         markOfferAnswered(offer, 'sent', now)
@@ -115,10 +134,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
     }
   }
 
-  // The first-run question has no email field: its card sends one answer.
-  const emailOk = !!offer.first || email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  // A one-press card has no email field: it sends one answer.
+  const emailOk = !!offer.oneTap || email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   const ready = offer.questions.every((q) => !!answers[q.key]) && emailOk && !sending
-  const dismiss = offer.first?.dismiss ?? 'Not interested'
+  const dismiss = offer.oneTap?.dismiss ?? 'Not interested'
   return (
     <Banner
       id="offer"
@@ -133,10 +152,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
           <span className="of-lede">{offer.line}</span>
           <form className="of-form" onSubmit={(e) => { e.preventDefault(); if (ready) void send() }}>
             {offer.questions.map((q) => (
-              // The first-run question's one question is its title: not said twice.
-              <Choice key={q.key} q={q} bare={!!offer.first} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
+              // A one-press card's question is its title: not said twice.
+              <Choice key={q.key} q={q} bare={!!offer.oneTap} value={answers[q.key] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))} />
             ))}
-            {!offer.first && (
+            {!offer.oneTap && (
               <label className="of-row">
                 <span className="of-q">{offer.emailLabel ?? EMAIL_LABEL}</span>
                 <input
@@ -154,7 +173,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
           </form>
         </>
       }
-      foot={<span className="of-disclose">{offer.first?.disclosure ?? OFFER_DISCLOSURE}</span>}
+      foot={<span className="of-disclose">{offer.oneTap?.disclosure ?? OFFER_DISCLOSURE}</span>}
       actions={<>
         <BannerButton disabled={!ready} onClick={() => void send()}>{sending ? 'Sending…' : 'Send'}</BannerButton>
         <BannerDismiss onClick={close}>{dismiss}</BannerDismiss>

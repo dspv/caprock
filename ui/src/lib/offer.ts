@@ -8,6 +8,12 @@
  *  - `found-via` asks how the person found Caprock: from the first open,
  *    ahead of the setup strip, until answered (Send, Skip or ×), never at
  *    phone width. One question, no email (issue #1180).
+ *  - `first-size` asks how many developers on the person's team run coding
+ *    agents, once, only of someone who pressed Send on `found-via`, and on a
+ *    later day than that. One question, no email, the shared rules below. For
+ *    a team its thanks links to the Teams page. It comes before the team
+ *    cards, and an install that answered or dismissed it is asked none of
+ *    them (nor it after them): nobody is asked about a team twice.
  *  - `team-needs` asks what a team would need from Caprock, once, and only
  *    where two or more people commit to the listed repositories (the team
  *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
@@ -89,14 +95,22 @@ export type Offer = {
   /**
    * The first-run question (`found-via`): asked from the first open rather
    * than after two days, ahead of the setup strip (`first-question` in
-   * lib/nudges.ts), never at phone width, and until answered. One question,
-   * no email field; its own disclosure, Skip and thanks below.
+   * lib/nudges.ts), never at phone width, and until answered.
    */
-  first?: {
+  first?: boolean
+  /**
+   * A one-press card: one question, which is the title, no email field, and
+   * its own disclosure, dismiss and thanks.
+   */
+  oneTap?: {
     disclosure: string
     dismiss: string
     thanks: string
+    /** A link under the thanks, for these answers only; the thanks then stays until closed. */
+    link?: { answers: readonly string[]; label: string; url: string }
   }
+  /** Asked only once this offer's answer was sent, on a later day than that. */
+  after?: OfferId
 }
 
 const WORK_QUESTIONS: readonly OfferQuestion[] = [
@@ -145,6 +159,13 @@ const TEAM_QUESTIONS: readonly OfferQuestion[] = [
   },
 ]
 
+/** The words of a one-press card. */
+const ONE_TAP = {
+  disclosure: 'Sends this one answer to caprock.dev. Nothing else.',
+  dismiss: 'Skip',
+  thanks: 'Thanks. That helps us decide.',
+}
+
 /** In the order they are tried: the first eligible one is the day's offer. */
 export const OFFERS: readonly Offer[] = [
   {
@@ -167,10 +188,31 @@ export const OFFERS: readonly Offer[] = [
     ],
     maxShows: 1,
     drawn: false,
-    first: {
-      disclosure: 'Sends this one answer to caprock.dev. Nothing else.',
-      dismiss: 'Skip',
-      thanks: 'Thanks. That helps us decide.',
+    first: true,
+    oneTap: ONE_TAP,
+  },
+  {
+    id: 'first-size',
+    title: 'How many developers on your team run coding agents?',
+    line: 'One question, asked once.',
+    questions: [
+      {
+        key: 'q1',
+        label: 'How many developers on your team run coding agents?',
+        options: [
+          { value: 'alone', label: 'Just me' },
+          { value: '2-5', label: '2 to 5' },
+          { value: '6-plus', label: '6 or more' },
+        ],
+      },
+    ],
+    maxShows: 1,
+    drawn: false,
+    after: 'found-via',
+    sameAs: ['team-needs', 'team-invite', 'team-steady', 'team-spend', 'team-modal'],
+    oneTap: {
+      ...ONE_TAP,
+      link: { answers: ['2-5', '6-plus'], label: 'See Caprock for Teams', url: 'https://caprock.dev/teams/?ref=first-size' },
     },
   },
   {
@@ -181,7 +223,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     team: true,
-    sameAs: ['team-invite', 'team-steady', 'team-spend', 'team-modal'],
+    sameAs: ['first-size', 'team-invite', 'team-steady', 'team-spend', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -192,7 +234,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     invite: true,
-    sameAs: ['team-needs', 'team-steady', 'team-spend', 'team-modal'],
+    sameAs: ['first-size', 'team-needs', 'team-steady', 'team-spend', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -203,7 +245,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     steady: true,
-    sameAs: ['team-needs', 'team-invite', 'team-spend', 'team-modal'],
+    sameAs: ['first-size', 'team-needs', 'team-invite', 'team-spend', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -214,7 +256,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     spend: true,
-    sameAs: ['team-needs', 'team-invite', 'team-steady', 'team-modal'],
+    sameAs: ['first-size', 'team-needs', 'team-invite', 'team-steady', 'team-modal'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -225,7 +267,7 @@ export const OFFERS: readonly Offer[] = [
     maxShows: 1,
     drawn: false,
     modal: true,
-    sameAs: ['team-needs', 'team-invite', 'team-steady', 'team-spend'],
+    sameAs: ['first-size', 'team-needs', 'team-invite', 'team-steady', 'team-spend'],
     emailLabel: 'Email, if you want the developer to write back (optional)',
   },
   {
@@ -346,6 +388,10 @@ export function offerShowable(offer: Offer, now: number, rand: () => number = Ma
   if (offer.steady && (team || days < OFFER_STEADY_DAYS || !!promptAt('invite-used') || !!promptAt('found-via-colleague'))) return false
   if (offer.spend && (team || days >= OFFER_STEADY_DAYS || weekUsd < OFFER_SPEND_USD || !!promptAt('invite-used') || !!promptAt('found-via-colleague'))) return false
   if (offer.invite && !inviteMoment(opened)) return false
+  if (offer.after) {
+    const sentAt = promptAt(kind(offer.after, 'sent'))
+    if (!sentAt || sentAt > now || dayOf(sentAt) === dayOf(now)) return false
+  }
   if (offer.sameAs?.some((s) => !isDue(kind(s, 'no'), now) || !isDue(kind(s, 'sent'), now))) return false
   if (!isDue(kind(offer.id, 'no'), now) || !isDue(kind(offer.id, 'sent'), now)) return false
   if (offer.until !== undefined && now >= offer.until) return false
