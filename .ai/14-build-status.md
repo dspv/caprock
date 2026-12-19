@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-20 — 0.239.1: a moved session that closes can be brought back
+
+A session that closes within minutes of moving to another subscription keeps its name in the tab and offers Resume, instead of leaving a nameless terminal. The *shares checkout with…* card lists one session a line. Gemini Helium and MiniMax M4 Highspeed are priced, and the daily price check reads Google's page again. The Teams window says the team server is free for up to 5 developers.
+
 ### 2026-12-19 — 0.239.0: what your wearables heard, in 2nd Brain; notifications you notice and can act on
 
 Omi conversations and to-dos, Limitless and Bee exports and Pocket recordings' summaries come into 2nd Brain, each in a project of its own, and OpenClaw can ask it. A notification that needs you starts with a sign and is said once more after 2 minutes; a scheduled `claude -p` run, which nobody can answer, no longer raises one. Not tried with a real Omi or Pocket account, a real Limitless or Bee export, or OpenClaw on Windows.

@@ -12,6 +12,30 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.239.1] - 2026-12-20
+
+### Added
+
+- **ui:** the Caprock for Teams window says the team server is free for up to
+  5 developers and links to its install page, and that the price goes by the
+  number of developers, as on the pricing page, not one flat price.
+
+### Changed
+
+- **ui:** hovering *shares checkout with…* lists each session on its own line,
+  with the files both edited and the verdict set apart below, instead of one
+  long sentence.
+
+### Fixed
+
+- **ui:** a session that closes within minutes of moving to another
+  subscription no longer leaves a nameless terminal in its tab: the tab keeps
+  the session's name, says it closed just after the move, and offers Resume.
+- **pricing:** turns on Gemini Helium and MiniMax M4 Highspeed are priced;
+  before, neither model had a row. Google's and MiniMax's pages, read
+  2026-12-20, list $1.50 input, $0.075 cached input and $7.50 output, and
+  $1.60, $0.10 and $6.20, per 1M tokens. Pricing table `2026-12-20.1`.
+
 ## [0.239.0] - 2026-12-19
 
 ### Added
