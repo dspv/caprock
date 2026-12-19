@@ -15,7 +15,7 @@
  * The trust line claims exactly what the team page and .ai/17-teams.md claim:
  * it runs on the team's own infrastructure and receives counters only —
  * prompts and code never leave a laptop. The price is a shape, not a figure:
- * one flat price for the whole team, never per seat, with a link to the
+ * by how many developers the server serves, with a link to the
  * pricing page. A figure copied here would eventually contradict that page.
  *
  * Rule 11: the team version is presented as the product. Nothing here says
@@ -41,6 +41,9 @@ import { NotSoldHere } from './NotSoldHere'
 const TEAMS = TEAMS_URL.replace('ref=app', 'ref=app-modal')
 const BOOK = 'https://caprock.dev/book/?ref=app-modal'
 const PRICING = 'https://caprock.dev/pricing/?ref=app-modal'
+// The free server has a tag of its own: who came for it is told from who came
+// for the price or a call.
+const INSTALL = 'https://caprock.dev/teams/install/?ref=window-free'
 
 export interface TeamsFact {
   costUSD: number
@@ -233,7 +236,11 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
         </p>
         <p className="flex items-start gap-2">
           <span aria-hidden className="mt-[1px] text-accent">{Icon.coin}</span>
-          <span>One flat price for the whole team — never per seat, never a share of spend. Every developer keeps the free Caprock.</span>
+          <span>Priced by the number of developers, never a share of your AI spend. Every developer keeps the free Caprock.</span>
+        </p>
+        <p className="flex items-start gap-2">
+          <span aria-hidden className="mt-[1px] text-accent">{Icon.stack}</span>
+          <span>Free for up to 5 developers, for good. <a href={INSTALL} target="_blank" title={extTitle()} rel="noreferrer" className="text-accent underline">Install your own server</a></span>
         </p>
       </div>
     </UpsellDialog>

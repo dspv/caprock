@@ -154,6 +154,9 @@ Do not share it. [What is stored](docs/overview.md#what-it-is)
 
 [Caprock Teams](https://caprock.dev/?ref=gh-team) shows your whole team's agents on one screen, on a server your team runs.
 Free for up to 5 developers.
+If you have a question about your team's agents, write to me, Caprock's developer, at
+[hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)
+with the subject `Caprock readme question`, and you get an answer by email.
 
 ## Contribute
 
