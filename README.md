@@ -13,6 +13,8 @@ Free and open source, for macOS, Windows and Linux. No Caprock account and no te
 ![platform](https://img.shields.io/badge/macOS%20·%20Linux%20·%20Windows-informational)
 [![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-dspv-caprock-782ea103/badge.svg)](https://www.tensorblock.co/mcp/servers/github-dspv-caprock-782ea103)
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
   <img alt="The Caprock app: six Claude Code sessions in tabs and in the sidebar, one of them waiting on you; the one in front runs background agents, and on the right are its cost per hour, context, plan limits, spend chart and running subagents" src="docs/readme/hero.webp">
