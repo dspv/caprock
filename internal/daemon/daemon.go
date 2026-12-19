@@ -184,9 +184,9 @@ type Daemon struct {
 	subSpend subSpendCache
 	// planShareC keeps GET /v1/plan-share's rates (planshare.go).
 	planShareC planShareCache
-	// headless remembers which sessions were print-mode runs (interrupted.go),
-	// by session id; a transcript's entrypoint never changes.
-	headless sync.Map
+	// entrypoints remembers how each session was started (interrupted.go), by
+	// session id; a transcript's entrypoint never changes.
+	entrypoints sync.Map
 	// execRuns remembers the `codex exec` runs the Codex importers have read,
 	// by session id (scriptruns.go): filled again on every start, since the
 	// first pass tells the live ones again even when their files were read

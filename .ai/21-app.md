@@ -2586,6 +2586,10 @@ them first.
     that needs you starts with ⚠️ or ❓, and a prompt still waiting after 2
     minutes is shown once more in place of the first
     ([03-contracts.md § Notify frame](03-contracts.md#notify-frame)).
+  - **Not for a run with nobody in it (owner, 2026-12-19).** A `claude -p`
+    run started by a script or a schedule sends no approval notification:
+    Claude Code refuses the tool by itself, and the click opened a page with
+    nothing to answer.
   - **Withdrawn when answered elsewhere.** A `permission` frame saying the
     session no longer waits makes the page withdraw the approval
     notifications it showed for it, by notify id, so Notification Center
