@@ -50,13 +50,55 @@ user's clicks, not the agent's.
 
 ## How to remove it
 
-- If Claude Code was connected, remove Caprock's entries from its settings
-  first: `caprock hooks uninstall` and `caprock statusline uninstall` (other
-  hooks and a status line that is not Caprock's are left alone).
-- Stop the background service: `caprock service uninstall`.
-- Remove the app: move Caprock to the Trash (macOS), Settings → Apps → Caprock
-  (Windows), delete the AppImage (Linux).
-- Delete the data directory above to remove the history too.
+The full steps, with a line to copy for each system, are at
+<https://caprock.dev/uninstall/>. In this order, because the commands need
+Caprock's files:
+
+1. **In Caprock first.** End the sessions started in it (quitting does not end
+   them). Undo what was switched on there: *Remove Cursor hooks* (Cost),
+   *Disconnect* under *Use Caprock from your agents (MCP)* (Settings), *Codex
+   as a helper* off, and Disconnect for Telegram, GitHub, Omi and mail
+   accounts. A Claude Code plugin or Claude Desktop extension the user added
+   is removed in that program (`claude plugin uninstall caprock@caprock`,
+   then `claude plugin marketplace remove caprock`).
+2. **Leave the team**, if this computer joined one: `caprock team leave` stops
+   the reports and asks the team's server to delete this computer's data.
+3. **Quit the app** and do not open it again: it would register itself again.
+4. **Undo what Caprock registered**, then stop it: `caprock hooks uninstall`,
+   `caprock statusline uninstall`, `caprock service uninstall`, `caprock
+   down`. Other hooks and a status line that is not Caprock's are left alone.
+5. **Remove the program:** move Caprock to the Trash (macOS; `brew uninstall
+   --cask --zap caprock-app` from Homebrew), Settings → Apps → Caprock
+   (Windows), `sudo apt remove caprock` or `sudo dnf remove caprock` or delete
+   the AppImage (Linux); `brew uninstall caprock`, `scoop uninstall caprock`,
+   or delete the binaries for any other install.
+
+The app does not put a `caprock` command on the `PATH`. With only the app, call
+the copy in the data directory by its full path, in steps 2 and 4:
+
+- **macOS:** `~/"Library/Application Support/caprock/bin/caprock"`
+- **Windows (PowerShell):** `& "$env:APPDATA\caprock\bin\caprock.exe"`
+- **Linux:** `~/.config/caprock/bin/caprock`
+
+What stays on the computer, to delete by hand if wanted:
+
+- **The data directory** above: history, prompts and replies in plain text,
+  and the chats of subscriptions added in Caprock. Deleting it cannot be
+  undone.
+- **Copies of settings** made before Caprock changed them:
+  `settings.json.caprock-backup-*` and `settings.json.caprock-created` in
+  `~/.claude`, `*.caprock-backup` in `~/.cursor`.
+- **The app's own files:** the `dev.caprock.app` folders and preferences
+  (under `~/Library` on macOS, `~/.local/share` on Linux, `%LOCALAPPDATA%` on
+  Windows).
+- **Saved keys** not disconnected in step 1: Keychain, Credential Manager or
+  keyring entries whose names start with `dev.caprock`, and, for added
+  subscriptions on macOS, `Claude Code-credentials-…`.
+- **Tools and worktrees:** Codex, if Caprock installed it
+  (`~/.local/share/caprock/codex`); Node.js and the GitHub CLI, if it installed
+  them on a linked Windows computer; `.caprock-worktrees` inside repositories
+  (check for unmerged work first).
+- **Linked computers** have their own Caprock: repeat these steps there.
 
 More: [install-app.md](install-app.md) (every way to install, upgrade and
 uninstall) and [app.md](app.md) (using the app).
