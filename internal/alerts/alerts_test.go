@@ -225,3 +225,25 @@ func TestHoldDropsAFinishedTurnWithoutSpendingTheCooldown(t *testing.T) {
 		t.Fatalf("held queued turn alerted: %+v", got)
 	}
 }
+
+// A dialog nobody can answer says nothing and spends neither the hour nor the
+// cooldown.
+func TestAnUnattendedDialogIsNotAnAlert(t *testing.T) {
+	now := time.Date(2026, 12, 19, 14, 0, 0, 0, time.UTC)
+	r := New(func(Kind) bool { return true })
+	unattended := true
+	r.Unattended = func(string) bool { return unattended }
+	ask := event.Event{SessionID: "s1", Kind: event.KindPermissionPrompt, Tool: "Bash", Ts: now}
+	if got := r.Observe(ask, now); len(got) != 0 {
+		t.Fatalf("unattended dialog alerted: %+v", got)
+	}
+	if len(r.sent) != 0 {
+		t.Fatalf("it used %d of the hour", len(r.sent))
+	}
+	unattended = false
+	r.Observe(event.Event{SessionID: "s1", Kind: event.KindToolPost, Ts: now.Add(time.Second)}, now.Add(time.Second))
+	ask.Ts = now.Add(2 * time.Second)
+	if got := r.Observe(ask, ask.Ts); len(got) != 1 {
+		t.Fatalf("the next answerable dialog: %d alerts, want 1", len(got))
+	}
+}

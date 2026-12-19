@@ -138,6 +138,7 @@ func (d *Daemon) alertLoop(ctx context.Context, sub *bus.Subscriber) {
 	rules.Hold = func(id string, trigger event.Event) bool {
 		return trigger.Kind == event.KindThrottle && d.apiResumeCovers(ctx, id)
 	}
+	rules.Unattended = func(id string) bool { return d.unattended(ctx, id) }
 	t := time.NewTicker(alertTick)
 	defer t.Stop()
 	for {

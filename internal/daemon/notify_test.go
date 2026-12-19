@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -201,3 +202,27 @@ func TestOnlyATurnThatNeedsYouNotifies(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A `claude -p` run asks for a permission and Claude Code refuses it by itself:
+// nobody can answer, so neither sender says anything. A person's session is
+// announced as before (owner, 2026-12-19).
+func TestAPrintModeRunsDialogPagesNobody(t *testing.T) {
+	on := true
+	d, tg, sink, ctx := alertHarness(t, config.Config{ReportBotToken: "tok", ReportChatID: "chat", AlertApproval: &on})
+	for _, s := range []struct{ id, transcript string }{{"print", "print_mode.jsonl"}, {"person", "normal.jsonl"}} {
+		p, err := filepath.Abs(filepath.Join("..", "..", "testdata", "transcripts", s.transcript))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev := &event.Event{SessionID: s.id, Source: event.SourceHook, Kind: event.KindPermissionPrompt, Tool: "Bash", Ts: reportNow,
+			Payload: json.RawMessage(`{"tool_name":"Bash","tool_input":{"command":"go test ./..."}}`)}
+		if _, err := d.rec.Record(ctx, ev, rollup.SessionInfo{Cwd: "/home/u/caprock", TranscriptPath: p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle(t, tg, sink, 1)
+	notes := sink.all()
+	if tg.count() != 1 || len(notes) != 1 || notes[0].SessionID != "person" {
+		t.Fatalf("telegram sent %d, notify published %+v; want the person's session alone", tg.count(), notes)
+	}
+}
