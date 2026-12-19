@@ -3,7 +3,7 @@
  * opens (owner, 2026-12-16: it opened the Lifetime cost page instead).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClosedScreen } from './Closed'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { recordClosed, RECENTLY_CLOSED_KEY, type ClosedTab } from '@/lib/recentlyClosed'
@@ -12,7 +12,13 @@ const MIN = 60_000
 const tab = (id: string, title: string, minsAgo: number, extra: Partial<ClosedTab> = {}): ClosedTab =>
   ({ sessionId: id, title, projectId: 'p', project: 'caprock', cwd: '/w/caprock', closedAt: Date.now() - minsAgo * MIN, at: 0, ...extra })
 
-beforeEach(() => localStorage.clear())
+// At noon, so "30 minutes ago" is today whatever the clock says: run just
+// after midnight, the row rightly carried yesterday's date and the test failed.
+beforeEach(() => {
+  localStorage.clear()
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 16, 12, 0) })
+})
+afterEach(() => { vi.useRealTimers() })
 
 describe('Closed tabs', () => {
   it('lists every kept closed tab, newest first, by name, and reopens one in the app', () => {
