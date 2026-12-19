@@ -15,7 +15,7 @@
  * The trust line claims exactly what the team page and .ai/17-teams.md claim:
  * it runs on the team's own infrastructure and receives counters only —
  * prompts and code never leave a laptop. The price is a shape, not a figure:
- * one flat price for the whole team, never per seat, with a link to the
+ * by how many developers the server serves, with a link to the
  * pricing page. A figure copied here would eventually contradict that page.
  *
  * Rule 11: the team version is presented as the product. Nothing here says
@@ -236,7 +236,7 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
         </p>
         <p className="flex items-start gap-2">
           <span aria-hidden className="mt-[1px] text-accent">{Icon.coin}</span>
-          <span>One flat price for the whole team — never per seat, never a share of spend. Every developer keeps the free Caprock.</span>
+          <span>Priced by the number of developers, never a share of your AI spend. Every developer keeps the free Caprock.</span>
         </p>
         <p className="flex items-start gap-2">
           <span aria-hidden className="mt-[1px] text-accent">{Icon.stack}</span>
