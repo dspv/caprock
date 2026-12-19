@@ -1318,9 +1318,13 @@ When an agent stops on a permission prompt, the app shows a notification
 naming the project, the session and what it wants to do: `Bash: go test
 ./...`, the file an edit would change, or the question it asked. Nothing is
 shown for the session you are already looking at. A turn that ended on a
-question reads *Needs your answer*, one that failed *Stopped: rate limit*;
+question reads *❓ Needs your answer*, one that failed *⚠️ Stopped: rate limit*;
 a turn that ended asking nothing is *Done* and shows no notification. One
 switch in Settings, *When a session needs you*, covers them all.
+
+A permission prompt in an agent Caprock started that nobody has answered
+after 2 minutes is shown once more, as *⚠️ Still needs approval*, in place of
+the first. Answer it anywhere and the reminder does not come.
 
 On macOS the notification carries buttons:
 

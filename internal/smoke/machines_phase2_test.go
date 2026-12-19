@@ -253,7 +253,7 @@ func TestLaptopDrivesTheHomeMachine(t *testing.T) {
 		`"permission_suggestions":[{"type":"addDirectories","directories":["`+filepath.ToSlash(proj)+`"],"destination":"session"}]}`)
 	n := lv.waitNotify(t, mid, sid, logs)
 	t.Logf("home's prompt reached the laptop's live socket %v after the hook: %+v", time.Since(asked).Round(time.Millisecond), n)
-	if n.Kind != "approval" || n.MachineName == "" || !strings.HasPrefix(n.Title, "Needs approval") {
+	if n.Kind != "approval" || n.MachineName == "" || !strings.HasPrefix(n.Title, "⚠️ Needs approval") {
 		t.Fatalf("the laptop's notification: %+v", n)
 	}
 	waitListed(t, lBase, mid, sid, func(s listedSession) bool { return s.Activity.Health == "waiting-on-you" }, logs)

@@ -25,13 +25,13 @@ func TestATurnEndingOnAQuestionNeedsAnAnswer(t *testing.T) {
 	d := Details{Cwd: "/w/proj"}
 	d.Reply = "Should I also add a search tool now, or leave it for a separate PR?"
 	n := Notify(asks, d, "")
-	if n.Kind != "question" || !strings.HasPrefix(n.Title, "Needs your answer · ") {
+	if n.Kind != "question" || !strings.HasPrefix(n.Title, "❓ Needs your answer · ") {
 		t.Fatalf("asks notification: %+v", n)
 	}
 	if n := Notify(done, Details{Cwd: "/w/proj"}, ""); n.Kind != "finished" || !strings.HasPrefix(n.Title, "Finished · ") {
 		t.Fatalf("done notification: %+v", n)
 	}
-	if n := Notify(failed, Details{Cwd: "/w/proj"}, ""); n.Kind != "error" || !strings.HasPrefix(n.Title, "Stopped: rate limit") {
+	if n := Notify(failed, Details{Cwd: "/w/proj"}, ""); n.Kind != "error" || !strings.HasPrefix(n.Title, "⚠️ Stopped: rate limit") {
 		t.Fatalf("failed notification: %+v", n)
 	}
 	if m := Message(asks, d); !strings.Contains(m, "Needs your answer") {

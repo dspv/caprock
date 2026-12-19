@@ -25,6 +25,7 @@ import (
 
 	"github.com/dspv/caprock/internal/agentcat"
 	"github.com/dspv/caprock/internal/agents"
+	"github.com/dspv/caprock/internal/alerts"
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/board"
 	"github.com/dspv/caprock/internal/brain"
@@ -168,6 +169,8 @@ type Daemon struct {
 	// its open handle kept caprock.db from being deleted.
 	bg      sync.WaitGroup
 	secrets secretStores
+	// reminders are the prompts the app notified about, to say once more.
+	reminders alerts.Reminders
 	// statusDB is /v1/status's snapshot of what it reads from the database
 	// (statusdb.go).
 	statusDB statusCache

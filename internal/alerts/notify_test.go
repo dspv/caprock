@@ -20,7 +20,7 @@ func TestAnApprovalNotificationSaysWhoWantsWhat(t *testing.T) {
 	n := Notify(a, d, "p1")
 	want := Notification{
 		ID: "approval-s-1700000000000", Kind: "approval", SessionID: "s", Project: "caprock",
-		Title:    "Needs approval · caprock",
+		Title:    "⚠️ Needs approval · caprock",
 		Body:     "Tidy the <cache> · main\nBash: rm -rf <dist> && go test ./...",
 		PromptID: "p1", Actions: []string{"allow", "deny"},
 	}
@@ -51,11 +51,11 @@ func TestNoPromptNoActions(t *testing.T) {
 	if n.PromptID != "" || n.Actions != nil {
 		t.Fatalf("actions without a prompt: %+v", n)
 	}
-	if n.Title != "Needs approval · proj" || n.Body != "proj · Codex\nWrite: a.go" {
+	if n.Title != "⚠️ Needs approval · proj" || n.Body != "proj · Codex\nWrite: a.go" {
 		t.Fatalf("title %q body %q", n.Title, n.Body)
 	}
 	q := Notify(approval("AskUserQuestion", `{"tool_input":{"questions":[{"question":"Which port?"}]}}`), d, "p2")
-	if q.Actions != nil || q.Title != "Needs your answer · proj" || q.Body != "proj · Codex\nWhich port?" {
+	if q.Actions != nil || q.Title != "❓ Needs your answer · proj" || q.Body != "proj · Codex\nWhich port?" {
 		t.Fatalf("question: %+v", q)
 	}
 }
@@ -101,7 +101,7 @@ func TestAFinishedNotificationSaysWhatTheRunDid(t *testing.T) {
 	failed := Alert{Kind: KindFinished, SessionID: "s", LastThisHour: true,
 		Trigger: event.Event{Kind: event.KindThrottle, Payload: json.RawMessage(`{"error":"rate_limit"}`)}}
 	e := Notify(failed, Details{Cwd: "/w/proj"}, "")
-	if e.Kind != "error" || e.Title != "Stopped: rate limit · proj" {
+	if e.Kind != "error" || e.Title != "⚠️ Stopped: rate limit · proj" {
 		t.Fatalf("%+v", e)
 	}
 	if want := "That is 20 this hour; the rest wait until it is over."; e.Body != want {
