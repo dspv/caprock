@@ -88,6 +88,9 @@ What stays on the computer, to delete by hand if wanted:
 - **Copies of settings** made before Caprock changed them:
   `settings.json.caprock-backup-*` and `settings.json.caprock-created` in
   `~/.claude`, `*.caprock-backup` in `~/.cursor`.
+  A linked computer that was set up from another one also has `*.caprock-backup`
+  beside each file the setup replaced (shell dotfiles, cloud profiles, iTerm2
+  preferences).
 - **The app's own files:** the `dev.caprock.app` folders and preferences
   (under `~/Library` on macOS, `~/.local/share` on Linux, `%LOCALAPPDATA%` on
   Windows).
