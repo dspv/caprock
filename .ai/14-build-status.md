@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-19 — 0.239.0: what your wearables heard, in 2nd Brain; notifications you notice and can act on
+
+Omi conversations and to-dos, Limitless and Bee exports and Pocket recordings' summaries come into 2nd Brain, each in a project of its own, and OpenClaw can ask it. A notification that needs you starts with a sign and is said once more after 2 minutes; a scheduled `claude -p` run, which nobody can answer, no longer raises one. Not tried with a real Omi or Pocket account, a real Limitless or Bee export, or OpenClaw on Windows.
+
 ### 2026-12-19 — Pocket recordings into 2nd Brain (ADR-128 amended)
 
 Built, not yet released. Settings → Pocket takes a Pocket API key and reads the summaries of the user's recordings every 30 minutes, through Pocket's documented Public API, never the transcript; each is a memory in the project Pocket under the rules Omi's have. No real Pocket account was tried. Plaud was looked at and not built: its MCP server signs in like Omi, but what its tools return is undocumented and needs a real account.
