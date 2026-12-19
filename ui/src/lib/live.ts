@@ -51,6 +51,8 @@ export interface NotifyFrame {
   actions?: string[]
   /** The route a click opens when it is about no session: a private module's `#/x/<id>` (ADR-076). */
   route?: string
+  /** The second and last word on a prompt nobody has answered: takes the first one's place. */
+  reminder?: boolean
   /** Set when another computer said it (ADR-067, Phase 2): its id here, and
    *  its name. The session and the prompt are that computer's. */
   machine?: string

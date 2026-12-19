@@ -145,7 +145,7 @@ func TestTheAppHearsOfADialogWithTelegramOff(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("no notify frame within a second of the dialog: %+v", got)
 	}
-	if n := got[0]; n.Kind != "approval" || n.Title != "Needs approval · caprock" || !strings.Contains(n.Body, "Bash: go test ./...") {
+	if n := got[0]; n.Kind != "approval" || n.Title != "⚠️ Needs approval · caprock" || !strings.Contains(n.Body, "Bash: go test ./...") {
 		t.Fatalf("notification %+v", n)
 	}
 	time.Sleep(100 * time.Millisecond)

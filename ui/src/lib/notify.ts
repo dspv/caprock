@@ -19,6 +19,8 @@
  *   (a `permission` frame with none), the approval notifications shown for it
  *   are withdrawn by id (`withdraw_notifications`; macOS), so Notification
  *   Center keeps no stale Approve button.
+ * - **Said twice at most.** A prompt unanswered after two minutes comes once
+ *   more (`reminder`), and the first notification is withdrawn for it.
  * - **Elsewhere the click opens the prompt.** The official plugin reports no
  *   clicks or actions there, so Approve and Deny live in the app: a click
  *   brings the app forward, and the app coming forward soon after a
@@ -122,6 +124,7 @@ export class Notifier {
     if (n.prompt_id && !(await this.deps.stillWaiting(n))) return false
     if (isWatched(n, this.deps.viewing())) return false
     if (!this.deps.viewing().focused && !this.deps.clicksReported) this.pending = { n, at: this.now() }
+    if (n.reminder) this.withdraw(n.machine ? `${n.machine}/${n.session_id}` : n.session_id)
     try {
       if (n.machine) {
         // Its buttons answer there, through the link (the shell's `machine`).
@@ -183,7 +186,10 @@ export class Notifier {
   answered(sessionId: string, machine?: string): void {
     const p = this.pending?.n
     if (p?.kind === 'approval' && p.session_id === sessionId && (p.machine ?? '') === (machine ?? '')) this.pending = null
-    const key = machine ? `${machine}/${sessionId}` : sessionId
+    this.withdraw(machine ? `${machine}/${sessionId}` : sessionId)
+  }
+
+  private withdraw(key: string): void {
     const ids = this.shownFor.get(key)
     if (!ids) return
     this.shownFor.delete(key)

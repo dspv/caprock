@@ -22,7 +22,7 @@ type Notification struct {
 	SessionID string `json:"session_id"`
 	Project   string `json:"project,omitempty"`
 	// Title is what a lock screen shows first: what happened and where,
-	// "Needs approval · caprock".
+	// "⚠️ Needs approval · caprock".
 	Title string `json:"title"`
 	// Body is the session, then what it asks about or what the run did.
 	Body string `json:"body"`
@@ -33,6 +33,9 @@ type Notification struct {
 	// Route is the dashboard route a click opens when the notification is
 	// about no session: "#/x/<id>" for a private module's (ADR-076).
 	Route string `json:"route,omitempty"`
+	// Reminder marks the second and last notification of a prompt nobody has
+	// answered (Reminders); it takes the first one's place.
+	Reminder bool `json:"reminder,omitempty"`
 }
 
 // The kinds a notification has beyond the alert's own: a turn that ended on an
@@ -91,25 +94,27 @@ func project(d Details) string {
 	return name(d)
 }
 
+// plainHeadline is what happened. One that needs the owner starts with a sign,
+// so it stands out from a finished run among other notifications.
 func plainHeadline(a Alert) string {
 	switch {
 	case a.Kind == KindFinished && a.Trigger.Kind == event.KindThrottle:
 		if why := failure(a.Trigger.Payload); why != "" {
-			return "Stopped: " + why
+			return "⚠️ Stopped: " + why
 		}
-		return "Stopped on an error"
+		return "⚠️ Stopped on an error"
 	case a.Kind == KindFinished && a.Queued != "":
 		return "Queued message done"
 	case a.Kind == KindFinished && a.Need() == narrate.NeedAsks:
 		// The turn ended on a question: what it wants is an answer, and
 		// "Finished" told the owner there was nothing to do (2026-10-21).
-		return "Needs your answer"
+		return "❓ Needs your answer"
 	case a.Kind == KindFinished:
 		return "Finished"
 	case a.Question:
-		return "Needs your answer"
+		return "❓ Needs your answer"
 	}
-	return "Needs approval"
+	return "⚠️ Needs approval"
 }
 
 // bodyLines: the session's name with its branch and a non-Claude agent; then,

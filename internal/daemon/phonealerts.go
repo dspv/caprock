@@ -164,6 +164,7 @@ func (d *Daemon) alertLoop(ctx context.Context, sub *bus.Subscriber) {
 			for _, a := range rules.Due(d.rec.Now()) {
 				go d.deliverAlert(ctx, a)
 			}
+			d.publishReminders()
 		}
 	}
 }
@@ -199,7 +200,27 @@ func (d *Daemon) publishNotify(ctx context.Context, a alerts.Alert) {
 	det := d.alertDetails(ctx, a)
 	n := alerts.Notify(a, det, d.waitingPrompt(a))
 	d.bus.Publish(bus.Frame{Type: bus.FrameNotify, Data: n})
+	d.reminders.Add(n, d.rec.Now())
 	d.log.Info("notify frame published", "component", "alerts", "kind", n.Kind, "session_id", a.SessionID, "prompt", n.PromptID != "")
+}
+
+// publishReminders says once more what nobody has answered (alerts.Reminders):
+// to the app only, while its switch is on, and outside the hourly cap, since
+// each repeats a notification that cap let through.
+func (d *Daemon) publishReminders() {
+	for _, n := range d.reminders.Due(d.rec.Now(), d.promptWaits) {
+		if !d.notifyEnabled(alerts.KindApproval, "") {
+			continue
+		}
+		d.bus.Publish(bus.Frame{Type: bus.FrameNotify, Data: n})
+		d.log.Info("notify reminder published", "component", "alerts", "session_id", n.SessionID)
+	}
+}
+
+// promptWaits reports whether an owned session still waits on that prompt and
+// no other.
+func (d *Daemon) promptWaits(sessionID, promptID string) bool {
+	return d.mgr != nil && answerablePrompt(d.mgr.PendingPermission(sessionID)) == promptID
 }
 
 // waitingPrompt is the id of the prompt an owned session waits on, for an

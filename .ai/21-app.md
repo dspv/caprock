@@ -2581,6 +2581,11 @@ them first.
     what the user's rules do not allow, and a list would be incomplete and
     read as a safety promise. "Always" is never offered from a notification:
     it writes a rule. Approve carries the authentication-required option.
+  - **Seen, and said once more (owner, 2026-12-19).** The owner called the
+    notification "not bright enough" (translated) and wanted no sound: a title
+    that needs you starts with ⚠️ or ❓, and a prompt still waiting after 2
+    minutes is shown once more in place of the first
+    ([03-contracts.md § Notify frame](03-contracts.md#notify-frame)).
   - **Withdrawn when answered elsewhere.** A `permission` frame saying the
     session no longer waits makes the page withdraw the approval
     notifications it showed for it, by notify id, so Notification Center
