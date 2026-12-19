@@ -348,7 +348,7 @@ func maybeInstallHooks(cmd *cobra.Command, dir string, yes bool) error {
 // statuslineCommandStr is the command to register as Claude Code's
 // statusLine.command: this executable plus the `statusline` subcommand.
 func statuslineCommandStr() string {
-	self, err := os.Executable()
+	self, err := executablePath()
 	if err != nil {
 		return "caprock statusline"
 	}
@@ -358,7 +358,7 @@ func statuslineCommandStr() string {
 	// carried the spaces-only version of the bug that broke every Windows
 	// install's hooks — including its statusLine, which a user had to repair by
 	// hand.
-	return hooks.ShellCommand(self) + " statusline"
+	return hooks.ShellCommand(config.LinkedStablePath(self)) + " statusline"
 }
 
 // maybeInstallStatusline offers to register `caprock statusline` as Claude Code's
@@ -639,10 +639,16 @@ func hooksCmd() *cobra.Command {
 				// Caprock granted, never one the user accepted themselves. Best-effort:
 				// a failure here must not fail the hook uninstall that already
 				// succeeded.
-				if n, err := agents.RevokeTrustGrants(); err != nil {
+				n, err := agents.RevokeTrustGrants()
+				if err != nil {
 					fmt.Fprintln(cmd.ErrOrStderr(), "could not revoke folder-trust grants:", err)
-				} else if n > 0 {
+					return nil
+				}
+				if n > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "revoked %d folder-trust grant(s) from ~/.claude.json\n", n)
+				}
+				if removed {
+					sayUninstallPage(cmd.OutOrStdout())
 				}
 				return nil
 			},
