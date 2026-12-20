@@ -67,6 +67,9 @@ export type OfferQuestion = {
   options: readonly { value: string; label: string }[]
 }
 
+/** The step under a thanks: one link, and a line before it when one is needed. */
+export type ThanksLink = { note?: string; label: string; url: string }
+
 export type Offer = {
   id: OfferId
   title: string
@@ -109,6 +112,8 @@ export type Offer = {
     /** A link under the thanks, for these answers only; the thanks then stays until closed. */
     link?: { answers: readonly string[]; label: string; url: string }
   }
+  /** The step under the thanks, by the team size sent (`q2`); the thanks then stays until closed. */
+  sizeLinks?: Readonly<Record<string, ThanksLink>>
   /** Asked only once this offer's answer was sent, on a later day than that. */
   after?: OfferId
 }
@@ -158,6 +163,21 @@ const TEAM_QUESTIONS: readonly OfferQuestion[] = [
     ],
   },
 ]
+
+/** A larger team is shown the Teams page; up to five, the free server. */
+const TEAM_PAGE: ThanksLink = { label: 'See Caprock for Teams', url: 'https://caprock.dev/teams/?ref=team-answered' }
+
+/** The step after the question for teams, asked as a strip. The address holds no answer. */
+const TEAM_SIZE_LINKS: Readonly<Record<string, ThanksLink>> = {
+  '2-5': {
+    note: 'Caprock Teams is free for up to 5 developers.',
+    label: 'Install your own server',
+    url: 'https://caprock.dev/teams/install/?ref=team-answered',
+  },
+  '6-20': TEAM_PAGE,
+  '21-50': TEAM_PAGE,
+  'over-50': TEAM_PAGE,
+}
 
 /** The words of a one-press card. */
 const ONE_TAP = {
@@ -220,6 +240,7 @@ export const OFFERS: readonly Offer[] = [
     title: 'What would your team need from Caprock?',
     line: 'Other people commit to your repositories. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
     questions: TEAM_QUESTIONS,
+    sizeLinks: TEAM_SIZE_LINKS,
     maxShows: 1,
     drawn: false,
     team: true,
@@ -231,6 +252,7 @@ export const OFFERS: readonly Offer[] = [
     title: 'What would your team need from Caprock?',
     line: 'You know someone else who runs coding agents. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
     questions: TEAM_QUESTIONS,
+    sizeLinks: TEAM_SIZE_LINKS,
     maxShows: 1,
     drawn: false,
     invite: true,
@@ -242,6 +264,7 @@ export const OFFERS: readonly Offer[] = [
     title: 'What would your team need from Caprock?',
     line: 'You run coding agents most weeks. Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
     questions: TEAM_QUESTIONS,
+    sizeLinks: TEAM_SIZE_LINKS,
     maxShows: 1,
     drawn: false,
     steady: true,
@@ -253,6 +276,7 @@ export const OFFERS: readonly Offer[] = [
     title: 'What would your team need from Caprock?',
     line: 'Caprock for Teams shows every laptop\'s agents and cost on a server your team runs.',
     questions: TEAM_QUESTIONS,
+    sizeLinks: TEAM_SIZE_LINKS,
     maxShows: 1,
     drawn: false,
     spend: true,

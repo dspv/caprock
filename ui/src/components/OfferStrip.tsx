@@ -18,7 +18,8 @@
  * strip; never at phone width.
  *
  * `first-size` is the same one-press shape, asked a later day. Its thanks to
- * a team carries one link and so stays until closed.
+ * a team carries one link and so stays until closed. So does the thanks to
+ * the question for teams: the step there is the one for the size sent.
  *
  * A survey card is the headline, one line, two one-click questions and an
  * optional email. Send is the only thing that sends anything, and the line
@@ -34,7 +35,7 @@ import { useNarrowScreen } from '@/lib/phone'
 import { extTitle } from '@/lib/externalLinks'
 import {
   firstQuestion, forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
-  useKeyboardQuiet, type Offer, type OfferQuestion,
+  useKeyboardQuiet, type Offer, type OfferQuestion, type ThanksLink,
 } from '@/lib/offer'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
 import './OfferStrip.css'
@@ -86,7 +87,9 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
     if (!forced && !offer.first) markShown(offer, now)
   }, [mine, offer, held, forced, now])
 
-  const link = offer?.oneTap?.link?.answers.includes(answers.q1 ?? '') ? offer.oneTap.link : undefined
+  const link: ThanksLink | undefined = offer?.oneTap?.link?.answers.includes(answers.q1 ?? '')
+    ? offer.oneTap.link
+    : offer?.sizeLinks?.[answers.q2 ?? '']
 
   useEffect(() => {
     // A thanks with a link stays until closed: four seconds is no time to press it.
@@ -108,7 +111,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
         role="region"
         label="Question from Caprock"
         title={<span role="status">{offer.oneTap?.thanks ?? OFFER_THANKS}</span>}
-        line={link && <a href={link.url} target="_blank" rel="noreferrer" title={extTitle()} className="text-accent underline">{link.label}</a>}
+        line={link && <>
+          {link.note && `${link.note} `}
+          <a href={link.url} target="_blank" rel="noreferrer" title={extTitle()} className="text-accent underline">{link.label}</a>
+        </>}
         actions={link && <BannerDismiss icon onClick={done} aria-label="Close" title="Close" />}
       />
     )

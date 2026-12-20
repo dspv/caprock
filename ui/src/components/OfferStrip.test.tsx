@@ -756,3 +756,77 @@ describe('first-size', () => {
     expect(screen.queryByText('See Caprock for Teams')).toBe(null)
   })
 })
+
+// After the question for teams, the thanks stays and links the step for the size sent.
+describe('the step after the question for teams', () => {
+  const TITLE = 'What would your team need from Caprock?'
+  const FREE = 'https://caprock.dev/teams/install/?ref=team-answered'
+  const PAGE = 'https://caprock.dev/teams/?ref=team-answered'
+
+  async function card(id: 'team-needs' | 'team-invite' | 'team-steady' | 'team-spend') {
+    const send = given(8, 3, 250)
+    history.replaceState(null, '', `/?offer=${id}`)
+    const view = render(<OfferStrip now={NOW} quietMs={0} />)
+    expect(await screen.findByText(TITLE)).toBeTruthy()
+    return { send, ...view }
+  }
+
+  async function answer(size: string) {
+    fireEvent.click(screen.getByText('Budgets and rules before the bill'))
+    fireEvent.click(screen.getByText(size))
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText(OFFER_THANKS)
+  }
+
+  for (const id of ['team-needs', 'team-invite', 'team-steady', 'team-spend'] as const) {
+    for (const [size, value] of [['2–5', '2-5'], ['6–20', '6-20'], ['21–50', '21-50'], ['Over 50', 'over-50']] as const) {
+      it(`${id} links the step for ${value}, and sends what it sent before`, async () => {
+        const { send, container } = await card(id)
+        expect(container.querySelector('a')).toBe(null)
+        await answer(size)
+        expect(send.mock.calls[0]![0]).toEqual({ offer: id, answers: { q1: 'budgets-rules', q2: value } })
+        const links = [...container.querySelectorAll('a')]
+        expect(links.map((a) => a.getAttribute('href'))).toEqual([value === '2-5' ? FREE : PAGE])
+        expect(links[0]!.textContent).toBe(value === '2-5' ? 'Install your own server' : 'See Caprock for Teams')
+        expect(container.textContent!.includes('Caprock Teams is free for up to 5 developers.')).toBe(value === '2-5')
+      })
+    }
+  }
+
+  it('gives the same thanks with an email', async () => {
+    const { send, container } = await card('team-needs')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'lead@example.com' } })
+    await answer('2–5')
+    expect(send.mock.calls[0]![0]).toEqual({ offer: 'team-needs', answers: { q1: 'budgets-rules', q2: '2-5' }, email: 'lead@example.com' })
+    expect(container.querySelector('a')!.getAttribute('href')).toBe(FREE)
+  })
+
+  it('stays after four seconds and goes on ×', async () => {
+    const { container } = await card('team-needs')
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByText('Budgets and rules before the bill'))
+      fireEvent.click(screen.getByText('6–20'))
+      await act(async () => { fireEvent.click(screen.getByText('Send')) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+      expect(screen.getByText('See Caprock for Teams')).toBeTruthy()
+      fireEvent.click(screen.getByLabelText('Close'))
+      expect(container.querySelector('a')).toBe(null)
+      expect(screen.queryByText(OFFER_THANKS)).toBe(null)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('has no step after "Not interested"', async () => {
+    const { send, container } = await card('team-needs')
+    fireEvent.click(screen.getByText('2–5'))
+    fireEvent.click(screen.getByText('Not interested'))
+    expect(send).not.toHaveBeenCalled()
+    expect(container.querySelector('a')).toBe(null)
+  })
+
+  it('is on the four strip cards only', () => {
+    expect(OFFERS.filter((o) => o.sizeLinks).map((o) => o.id)).toEqual(['team-needs', 'team-invite', 'team-steady', 'team-spend'])
+  })
+})

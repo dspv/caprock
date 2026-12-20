@@ -4681,6 +4681,12 @@ No email field (the daemon refuses one). For an answer of two or more its
 thanks links to the Teams page with `ref=first-size`. Send is still the only
 thing that sends.
 
+*Amended 2026-12-20:* the thanks to the question for teams (`team-needs`,
+`team-invite`, `team-steady`, `team-spend`) stays until closed and links one
+step by the size sent: the free server's install page for 2–5, the Teams page
+for more, both with `ref=team-answered`. It closed after four seconds, so a
+team the free server covers was told of neither.
+
 ## ADR-063 — Second Brain: the sessions' decisions and findings, kept as a graph on this machine; free
 
 **Date:** 2026-10-14 · **Status:** accepted (owner, 2026-10-14)
