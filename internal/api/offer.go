@@ -20,7 +20,7 @@ import (
 // when they press the button — the dashboard never calls it on its own.
 //
 // What leaves the machine is exactly the fields below — which offer, its
-// answers, the email if typed (never for the first-run question, which has
+// answers, the email if typed (never for a one-press card, which has
 // no email field) — and the card says so before the button is
 // pressed. No identifier,
 // no install id, no usage figure, no path: the body is rebuilt here from
@@ -88,6 +88,11 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 			"q1": set("cost-shipped", "budgets-rules", "shared-memory", "other"),
 			"q2": set("2-5", "6-20", "21-50", "over-50"),
 		},
+		// Asked on a later day of someone who sent the first-run question: how
+		// many developers on their team run coding agents. One answer.
+		"first-size": {
+			"q1": set("alone", "2-5", "6-plus"),
+		},
 		// The first-run question, "How did you find Caprock?": one answer.
 		"found-via": {
 			"q1": set("colleague", "video", "ai", "search", "post", "other"),
@@ -97,7 +102,7 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 
 // offerNoEmail is every offer whose card has no email field: its card says
 // it sends "this one answer" and nothing else, so an email is refused.
-var offerNoEmail = map[string]bool{"found-via": true}
+var offerNoEmail = map[string]bool{"found-via": true, "first-size": true}
 
 // OfferAnswer is the body of POST /v1/offer.
 type OfferAnswer struct {

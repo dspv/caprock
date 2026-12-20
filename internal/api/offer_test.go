@@ -78,9 +78,13 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 	if code := e.offer(t, `{"offer":"found-via","answers":{"q1":"ai"},"version":"9","id":"x"}`); code != http.StatusOK {
 		t.Fatalf("the first-run question: %d", code)
 	}
+	// The team-size question: one answer, the same way.
+	if code := e.offer(t, `{"offer":"first-size","answers":{"q1":"6-plus"}}`); code != http.StatusOK {
+		t.Fatalf("the team-size question: %d", code)
+	}
 	bodies := got()
-	if len(bodies) != 8 {
-		t.Fatalf("site got %d bodies, want 8", len(bodies))
+	if len(bodies) != 9 {
+		t.Fatalf("site got %d bodies, want 9", len(bodies))
 	}
 	want := []map[string]any{
 		{"offer": "youtube", "answers": map[string]any{"q1": "8-12", "q2": "over-70"}, "email": "a@b.co"},
@@ -91,6 +95,7 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 		{"offer": "team-spend", "answers": map[string]any{"q1": "shared-memory", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "team-modal", "answers": map[string]any{"q1": "budgets-rules", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "found-via", "answers": map[string]any{"q1": "ai"}},
+		{"offer": "first-size", "answers": map[string]any{"q1": "6-plus"}},
 	}
 	for i := range want {
 		if !reflect.DeepEqual(bodies[i], want[i]) {
@@ -121,6 +126,8 @@ func TestOfferRefusesWhatIsNotAnAnswer(t *testing.T) {
 		`{"offer":"found-via","answers":{"q1":"a newsletter"}}`,
 		`{"offer":"found-via","answers":{"q1":"search","q2":"2-5"}}`,
 		`{"offer":"found-via","answers":{"q1":"search"},"email":"a@b.co"}`,
+		`{"offer":"first-size","answers":{"q1":"6-20"}}`,
+		`{"offer":"first-size","answers":{"q1":"alone"},"email":"a@b.co"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"not an address"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"Name <a@b.co>"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"a@localhost"}`,
