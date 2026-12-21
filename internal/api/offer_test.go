@@ -82,9 +82,13 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 	if code := e.offer(t, `{"offer":"first-size","answers":{"q1":"6-plus"}}`); code != http.StatusOK {
 		t.Fatalf("the team-size question: %d", code)
 	}
+	// The second step of its thanks: the size and the address, both required.
+	if code := e.offer(t, `{"offer":"size-write","answers":{"q2":"21-50"},"email":" a@b.co ","version":"9"}`); code != http.StatusOK {
+		t.Fatalf("the second step: %d", code)
+	}
 	bodies := got()
-	if len(bodies) != 9 {
-		t.Fatalf("site got %d bodies, want 9", len(bodies))
+	if len(bodies) != 10 {
+		t.Fatalf("site got %d bodies, want 10", len(bodies))
 	}
 	want := []map[string]any{
 		{"offer": "youtube", "answers": map[string]any{"q1": "8-12", "q2": "over-70"}, "email": "a@b.co"},
@@ -96,6 +100,7 @@ func TestOfferForwardsExactlyTheAnswers(t *testing.T) {
 		{"offer": "team-modal", "answers": map[string]any{"q1": "budgets-rules", "q2": "6-20"}, "email": "a@b.co"},
 		{"offer": "found-via", "answers": map[string]any{"q1": "ai"}},
 		{"offer": "first-size", "answers": map[string]any{"q1": "6-plus"}},
+		{"offer": "size-write", "answers": map[string]any{"q2": "21-50"}, "email": "a@b.co"},
 	}
 	for i := range want {
 		if !reflect.DeepEqual(bodies[i], want[i]) {
@@ -128,6 +133,12 @@ func TestOfferRefusesWhatIsNotAnAnswer(t *testing.T) {
 		`{"offer":"found-via","answers":{"q1":"search"},"email":"a@b.co"}`,
 		`{"offer":"first-size","answers":{"q1":"6-20"}}`,
 		`{"offer":"first-size","answers":{"q1":"alone"},"email":"a@b.co"}`,
+		`{"offer":"size-write","answers":{"q2":"6-20"}}`,
+		`{"offer":"size-write","answers":{"q2":"6-20"},"email":"  "}`,
+		`{"offer":"size-write","answers":{"q2":"2-5"},"email":"a@b.co"}`,
+		`{"offer":"size-write","answers":{"q1":"6-plus"},"email":"a@b.co"}`,
+		`{"offer":"size-write","answers":{"q2":"6-20","q1":"6-plus"},"email":"a@b.co"}`,
+		`{"offer":"size-write","answers":{"q2":"6-20"},"email":"not an address"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"not an address"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"Name <a@b.co>"}`,
 		`{"offer":"ads","answers":{"q1":"under-4","q2":"under-30"},"email":"a@localhost"}`,

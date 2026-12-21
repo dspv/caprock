@@ -21,6 +21,11 @@
  * a team carries one link and so stays until closed. So does the thanks to
  * the question for teams: the step there is the one for the size sent.
  *
+ * After "6 or more" is sent to `first-size`, its thanks gets a second step
+ * (`size-write`): the team's size in one press and a required email, with its
+ * own Send, "No thanks" and ×. It stays until one of them, is never shown for
+ * another answer, and sends nothing before its own Send.
+ *
  * A survey card is the headline, one line, two one-click questions and an
  * optional email. Send is the only thing that sends anything, and the line
  * under it says what and where. "Not interested" and × send nothing; every
@@ -35,7 +40,7 @@ import { useNarrowScreen } from '@/lib/phone'
 import { extTitle } from '@/lib/externalLinks'
 import {
   firstQuestion, forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
-  useKeyboardQuiet, type Offer, type OfferQuestion, type ThanksLink,
+  SIZE_WRITE, sizeWriteDue, useKeyboardQuiet, type Offer, type OfferQuestion, type ThanksLink,
 } from '@/lib/offer'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
 import './OfferStrip.css'
@@ -67,6 +72,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const [email, setEmail] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  // The second step under the thanks of "6 or more": asking, or thanked.
+  const [step, setStep] = useState<null | 'ask' | 'thanks'>(null)
+  const [writeSize, setWriteSize] = useState('')
+  const [writeEmail, setWriteEmail] = useState('')
 
   // Not before the team signal has answered: the question for teams is tried
   // first, and a card picked a moment early would take its day.
@@ -102,7 +111,65 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const close = () => { if (!forced) markOfferAnswered(offer, 'no', now); setHeld(null); setAnswers({}) }
 
   if (sent) {
-    const done = () => { setSent(false); setHeld(null); setAnswers({}) }
+    const done = () => { setSent(false); setHeld(null); setAnswers({}); setStep(null); setWriteSize(''); setWriteEmail('') }
+    const writeOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(writeEmail.trim())
+    const writeReady = !!writeSize && writeOk && !sending
+    const noThanks = () => { if (!forced) notePrompt('offer-size-write-no', now); done() }
+    const sendWrite = async () => {
+      setSending(true)
+      setError('')
+      try {
+        await api.sendOffer({ offer: SIZE_WRITE.id, answers: { [SIZE_WRITE.question.key]: writeSize }, email: writeEmail.trim() })
+        if (!forced) notePrompt('offer-size-write-sent', now)
+        setStep('thanks')
+      } catch (err) {
+        setError(errText(err) || 'Could not send. Nothing was saved; try again.')
+      } finally {
+        setSending(false)
+      }
+    }
+    if (step === 'ask') {
+      return (
+        <Banner
+          id="offer"
+          edge
+          art="ask"
+          role="region"
+          label="Question from Caprock"
+          className="of-banner"
+          title={<span role="status">{offer.oneTap?.thanks}</span>}
+          line={<>
+            {link && <span className="of-lede">
+              <a href={link.url} target="_blank" rel="noreferrer" title={extTitle()} className="text-accent underline">{link.label}</a>
+            </span>}
+            <span className="of-lede" style={{ marginTop: 8 }}><strong>{SIZE_WRITE.title}</strong></span>
+            <form className="of-form" onSubmit={(e) => { e.preventDefault(); if (writeReady) void sendWrite() }}>
+              <Choice q={SIZE_WRITE.question} value={writeSize} onChange={setWriteSize} />
+              <label className="of-row">
+                <span className="of-q">{SIZE_WRITE.emailLabel}</span>
+                <input
+                  type="email"
+                  required
+                  className="of-email"
+                  value={writeEmail}
+                  maxLength={254}
+                  autoComplete="email"
+                  aria-invalid={(writeEmail.trim() !== '' && !writeOk) || undefined}
+                  onChange={(e) => setWriteEmail(e.target.value)}
+                />
+              </label>
+              {error && <p className="of-error" role="alert">{error}</p>}
+            </form>
+          </>}
+          foot={<span className="of-disclose">{SIZE_WRITE.disclosure}</span>}
+          actions={<>
+            <BannerButton disabled={!writeReady} onClick={() => void sendWrite()}>{sending ? 'Sending…' : SIZE_WRITE.send}</BannerButton>
+            <BannerDismiss onClick={noThanks}>{SIZE_WRITE.dismiss}</BannerDismiss>
+            <BannerDismiss icon onClick={noThanks} aria-label={`Close, ${SIZE_WRITE.dismiss.toLowerCase()}`} title={SIZE_WRITE.dismiss} />
+          </>}
+        />
+      )
+    }
     return (
       <Banner
         id="offer"
@@ -110,7 +177,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
         art="done"
         role="region"
         label="Question from Caprock"
-        title={<span role="status">{offer.oneTap?.thanks ?? OFFER_THANKS}</span>}
+        title={<span role="status">{step === 'thanks' ? SIZE_WRITE.thanks : offer.oneTap?.thanks ?? OFFER_THANKS}</span>}
         line={link && <>
           {link.note && `${link.note} `}
           <a href={link.url} target="_blank" rel="noreferrer" title={extTitle()} className="text-accent underline">{link.label}</a>
@@ -132,6 +199,8 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
         // A fact noted beside the answer, which markOfferAnswered records: not an answer itself.
         if (offer.id === 'found-via' && answers.q1 === 'colleague') notePrompt('found-via-colleague', now)
       }
+      // "6 or more": the thanks gets its second step, once (never after it was answered or closed).
+      setStep(offer.id === 'first-size' && answers.q1 === '6-plus' && (forced || sizeWriteDue(now)) ? 'ask' : null)
       setSent(true)
     } catch (err) {
       setError(errText(err) || 'Could not send. Nothing was saved; try again.')
