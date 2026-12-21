@@ -3470,7 +3470,9 @@ export const api = {
   sharedCards: () => get<{ items: SharedCard[] }>('/v1/share/cards'),
   /** Take an uploaded card down on caprock.dev, then forget it here. */
   removeSharedCard: (id: string) => post<{ removed: boolean; already_gone?: boolean }>(`/v1/share/cards/${encodeURIComponent(id)}`, {}, 'DELETE'),
-  renameSession: (id: string, name: string) => post<{ session_id: string; name: string }>(`/v1/sessions/${encodeURIComponent(id)}/name`, { name }, 'PUT'),
+  /** A session on another computer: pass `machine`, renamed there through /v1/m/{machine}/…. */
+  renameSession: (id: string, name: string, opts?: { machine?: string }) =>
+    post<{ session_id: string; name: string }>(`${opts?.machine ? `/v1/m/${encodeURIComponent(opts.machine)}` : ''}/v1/sessions/${encodeURIComponent(id)}/name`, { name }, 'PUT'),
   /** "needs me?" (true) or "not needed" (false) on the turn that ended last; 409 mid-turn. */
   setNeeds: (id: string, needs: boolean) => post<{ session_id: string; needs: boolean }>(`/v1/sessions/${encodeURIComponent(id)}/needs`, { needs }, 'PUT'),
   /** Chats (ADR-071, 03-contracts.md § Chats): newest first; `q` searches every prompt. */
