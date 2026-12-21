@@ -12,11 +12,13 @@ import type { RenameOf } from '@/lib/tablabels'
 
 /** InlineRename for what a tab's Rename renames (lib/tablabels.ts renameOf). */
 export function RenameField({ of, onDone, className }: { of: RenameOf; onDone: () => void; className?: string }) {
-  return <InlineRename sessionId={of.id} initial={of.initial} current={of.current} shell={of.kind === 'shell'} onDone={onDone} className={className} />
+  return <InlineRename sessionId={of.id} initial={of.initial} current={of.current} shell={of.kind === 'shell'} machine={of.kind === 'session' ? of.machine : undefined} onDone={onDone} className={className} />
 }
 
-export function InlineRename({ sessionId, initial, current = '', onDone, className = '', shell = false }: {
+export function InlineRename({ sessionId, initial, current = '', onDone, className = '', shell = false, machine }: {
   sessionId: string
+  /** A session on another computer: that computer's id; renamed there. */
+  machine?: string
   /** A shell's tab: names the tab (nameShell), not a session; emptied, it is "Shell N" again. */
   shell?: boolean
   /** What the field opens with: the name shown now. */
@@ -39,7 +41,7 @@ export function InlineRename({ sessionId, initial, current = '', onDone, classNa
     // Unchanged text keeps whatever names it now, the made-up name included.
     if (save && value.trim() !== initial.trim()) {
       if (shell) nameShell(sessionId, value)
-      else renameSession(sessionId, value, current).catch(() => { /* rolled back */ })
+      else renameSession(sessionId, value, current, machine).catch(() => { /* rolled back */ })
     }
     onDone()
   }

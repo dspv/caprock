@@ -62,6 +62,8 @@ export interface TabLabel {
   folder?: string
   /** A session on another computer: its row in that computer's list, when the list has it. */
   remote?: SessionSummary
+  /** A session on another computer: that computer's id, which its Rename goes to. */
+  machineId?: string
   dot: Dot
 }
 
@@ -97,7 +99,7 @@ export function agentInShell(shell: SessionSummary | undefined, sessions: Readon
 
 /** What Rename on a tab renames: the session it is named after, or a shell's tab itself. */
 export type RenameOf =
-  | { kind: 'session'; id: string; initial: string; current: string }
+  | { kind: 'session'; id: string; initial: string; current: string; machine?: string }
   | { kind: 'shell'; id: string; initial: string; current: string }
 
 /**
@@ -112,6 +114,8 @@ export function renameOf(l: TabLabel | undefined): RenameOf | undefined {
   if (!l || l.file !== undefined || l.page !== undefined) return undefined
   const s = l.isShell ? l.inside : l.session
   if (s && renamable(s)) return { kind: 'session', id: s.session_id, initial: s.name?.trim() || sessionAbout(s), current: s.name ?? '' }
+  // A session on another computer is renamed there (lib/sessionNames.ts).
+  if (l.remote && l.machineId && renamable(l.remote)) return { kind: 'session', id: l.remote.session_id, initial: l.remote.name?.trim() || sessionAbout(l.remote), current: l.remote.name ?? '', machine: l.machineId }
   if (l.isShell && l.session) return { kind: 'shell', id: l.session.session_id, initial: l.shellTitle || l.shellName || 'Shell', current: l.shellTitle ?? '' }
   return undefined
 }
@@ -144,7 +148,7 @@ export function tabLabels(
       const r = remote?.sessions.get(leaf.target.sessionId)
       const machine = remote?.names.get(leaf.target.machine ?? '') || leaf.target.machineName || 'another computer'
       const folder = r ? remoteFolder(r) : ''
-      out.set(t.id, { title: r ? sessionTitle(r) : t.title || 'session', isShell: false, machine, ...(folder ? { folder } : {}), ...(r ? { remote: r } : {}), dot: r ? dotOf(r, false) : 'idle' })
+      out.set(t.id, { title: r ? sessionTitle(r) : t.title || 'session', isShell: false, machine, ...(folder ? { folder } : {}), ...(r ? { remote: r } : {}), ...(r && leaf.target.machine ? { machineId: leaf.target.machine } : {}), dot: r ? dotOf(r, false) : 'idle' })
       continue
     }
     if (leaf.target.kind === 'page') {

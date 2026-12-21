@@ -27,6 +27,11 @@
  * /v1/machines/{id}` — the owner could not rename one from here in his first
  * two-computer test (2026-11-20).
  *
+ * A session row has the same menu — **Open** and **Rename…** — and renames on
+ * a double-click, as one of this machine's does; the name is set on that
+ * computer itself, through the link (owner, 2026-12-21, translated: "can't I
+ * rename from M1 a session I opened on M5?").
+ *
  * Their sessions are the one list (lib/machines.ts useMachineSessions, GET
  * /v1/machines/sessions), read while the window is in view and again when
  * the daemon says one of them changed; a session there that needs its owner
@@ -44,6 +49,9 @@ import { useRoute, type SettingsSection } from '@/lib/router'
 import { needLabel, needsYou, oldestFirst } from '@/lib/needs'
 import { ExternalIcon, PencilIcon, PlusIcon } from './AppIcons'
 import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
+import { InlineRename } from './InlineRename'
+import { renamable } from '@/lib/sessionNames'
+import { sessionAbout } from '@/lib/sidebar'
 
 /** How many of a computer's running sessions the sidebar lists; the rest are a click away. */
 export const MACHINE_ROWS_MAX = 6
@@ -162,6 +170,10 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
   const setupSays = !st.online ? '' : cardWord ?? (spec.data?.setup ? setupWord(mergePlan(remoteSteps(spec.data.setup, m.setup_done), plan.data?.steps)) : '')
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [renaming, setRenaming] = useState(false)
+  // A session row's menu and the one renamed in place: renamed on that
+  // computer itself (lib/sessionNames.ts renameSession).
+  const [rowMenu, setRowMenu] = useState<{ id: string; at: MenuAt } | null>(null)
+  const [renamingSession, setRenamingSession] = useState<string | null>(null)
   const [name, setName] = useState(m.name)
   const [err, setErr] = useState('')
   const rename = async () => {
@@ -251,6 +263,14 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
             const active = activeSession === s.session_id
             const waits = needsYou(s)
             const why = waits ? needLabel(s.activity?.need) || 'needs you' : ''
+            if (renamingSession === s.session_id) {
+              return (
+                <li key={s.session_id} className="flex h-[30px] items-center pl-[37px] pr-2">
+                  <InlineRename sessionId={s.session_id} machine={m.id} initial={s.name?.trim() || sessionAbout(s)} current={s.name ?? ''} onDone={() => setRenamingSession(null)} className=" w-full" />
+                </li>
+              )
+            }
+            const menuAt = (at: MenuAt) => { if (renamable(s)) setRowMenu({ id: s.session_id, at }) }
             return (
               <li key={s.session_id}>
                 <button
@@ -260,6 +280,15 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
                   data-needs-you={waits ? '' : undefined}
                   aria-current={active ? 'true' : undefined}
                   onClick={() => onOpen(`#/m/${m.id}/session/${encodeURIComponent(s.session_id)}`)}
+                  onDoubleClick={() => { if (renamable(s)) setRenamingSession(s.session_id) }}
+                  onContextMenu={(e) => { e.preventDefault(); menuAt({ x: e.clientX, y: e.clientY }) }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                      e.preventDefault()
+                      const r = e.currentTarget.getBoundingClientRect()
+                      menuAt({ x: r.left + 12, y: r.bottom })
+                    }
+                  }}
                   title={`${title} — on ${m.name}, in ${s.cwd}${why ? ` · needs you: ${why}` : ''}`}
                   className={`app-row flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[7px] pl-[37px] pr-2 text-left text-[12.5px] ${active ? 'app-row-selected' : ''}`}
                 >
@@ -270,6 +299,12 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
               </li>
             )
           })}
+          {rowMenu && (
+            <MenuBox at={rowMenu.at} label="Session menu" onClose={() => setRowMenu(null)}>
+              <MenuItem icon={<ExternalIcon size={13} />} label="Open" onClick={() => { const id = rowMenu.id; setRowMenu(null); onOpen(`#/m/${m.id}/session/${encodeURIComponent(id)}`) }} />
+              <MenuItem icon={<PencilIcon size={13} />} label="Rename…" onClick={() => { const id = rowMenu.id; setRowMenu(null); setRenamingSession(id) }} />
+            </MenuBox>
+          )}
           {running.length > MACHINE_ROWS_MAX && (
             <li>
               <button type="button" data-nav-row onClick={() => onOpen(`#/m/${m.id}`)} className="flex h-[24px] w-full items-center rounded-[6px] pl-[37px] pr-2 text-left text-[11.5px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-fg-muted">

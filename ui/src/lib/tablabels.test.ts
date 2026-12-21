@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from './api'
 import { renameOf, tabLabels } from './tablabels'
 import { renamable } from './sessionNames'
-import { leaves, parseWorkspace, workspaceReducer, type Tab } from './tabs'
+import { leaves, parseWorkspace, remoteKey, remoteTarget, workspaceReducer, type Tab } from './tabs'
 
 const pane = (id: string, kind: 'session' | 'shell' | 'file', sessionId: string, path?: string) =>
   ({ type: 'pane' as const, id, target: { kind, sessionId, path } })
@@ -73,6 +73,17 @@ describe('tab labels, shared by the strip and the sidebar', () => {
       const agent = tabLabels([tab('a', 'p1', pane('1', 'session', 'c1'))], new Map([['c1', inner({ name: 'Mine' })]]), new Set(), () => undefined).get('a')
       expect(renameOf(agent)).toEqual({ kind: 'session', id: 'c1', initial: 'Mine', current: 'Mine' })
       expect(renameOf(undefined)).toBeUndefined()
+    })
+
+    // Owner, 2026-12-21 (translated): "can't I rename from M1 a session I opened on M5?"
+    it('a session on another computer: renamed there, by its own id and its computer', () => {
+      const t = tab('r', 'p1', { type: 'pane', id: '1', target: remoteTarget('m5', 'c9', 'M5') })
+      const r = sess({ session_id: 'c9', title: 'Ship the fix', cwd: '/Users/me/proj' })
+      const l = tabLabels([t], new Map(), new Set(), () => undefined, { names: new Map([['m5', 'M5']]), sessions: new Map([[remoteKey('m5', 'c9'), r]]) }).get('r')!
+      expect(l).toMatchObject({ machine: 'M5', machineId: 'm5' })
+      expect(renameOf(l)).toEqual({ kind: 'session', id: 'c9', initial: 'Ship the fix', current: '', machine: 'm5' })
+      // Not yet in that computer's list: nothing to rename.
+      expect(renameOf(tabLabels([t], new Map(), new Set(), () => undefined, { names: new Map(), sessions: new Map() }).get('r'))).toBeUndefined()
     })
   })
 })

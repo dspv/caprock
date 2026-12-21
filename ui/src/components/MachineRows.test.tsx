@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MACHINE_FOLDS_KEY, MachineRows } from './MachineRows'
-import { type SessionSummary } from '@/lib/api'
+import { api, type SessionSummary } from '@/lib/api'
 import { machinesApi, type Machine } from '@/lib/machines'
 import { clearShared } from '@/lib/refresh'
 import { onAddComputer, takeAddComputer } from '@/lib/addcomputer'
@@ -130,6 +130,27 @@ describe('MachineRows — the sidebar’s other computers (ADR-067)', () => {
     fireEvent.change(input, { target: { value: 'Home PC' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await vi.waitFor(() => expect(rename).toHaveBeenCalledWith(ID, 'Home PC'))
+  })
+
+  // Owner, 2026-12-21 (translated): "can't I rename from M1 a session I
+  // opened on M5?" — a session row had no menu; now it is renamed there.
+  it('renames a session there from its row: right-click, Rename…, Enter — on that computer, through the link', async () => {
+    vi.spyOn(machinesApi, 'list').mockResolvedValue([mini])
+    vi.spyOn(machinesApi, 'allSessions').mockResolvedValue([{ id: ID, name: 'Mac mini', status: 'online', at: 1, sessions: [session('s1', 'Fix the build')] }])
+    const put = vi.spyOn(api, 'renameSession').mockResolvedValue({ session_id: 's1', name: 'Release notes' })
+    render(<MachineRows onOpen={vi.fn()} dashboardActive={false} />)
+    const row = await screen.findByRole('button', { name: /Fix the build/ })
+    fireEvent.keyDown(row, { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menuitem', { name: 'Open' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }))
+    const input = screen.getByRole('textbox', { name: 'Session name' })
+    expect((input as HTMLInputElement).value).toBe('Fix the build')
+    fireEvent.change(input, { target: { value: 'Release notes' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith('s1', 'Release notes', { machine: ID }))
+    // A double-click renames too, as one of this machine's rows does.
+    fireEvent.doubleClick(await screen.findByRole('button', { name: /Fix the build/ }))
+    expect(screen.getByRole('textbox', { name: 'Session name' })).toBeTruthy()
   })
 
   it('opens the same menu from the keyboard, Shift+F10 as on Windows and Linux', async () => {

@@ -10,6 +10,7 @@
  */
 import { api, type SessionSummary } from './api'
 import { pathsAsNames } from './filepaths'
+import { MACHINES_EVENT } from './machines'
 
 type Listener = (id: string, name: string) => void
 const listeners = new Set<Listener>()
@@ -20,10 +21,22 @@ export function onSessionRenamed(fn: Listener): () => void {
   return () => { listeners.delete(fn) }
 }
 
-/** Rename a session; '' gives it back the name it had. Rolled back on failure. */
-export async function renameSession(id: string, name: string, previous = ''): Promise<void> {
+/**
+ * Rename a session; '' gives it back the name it had. Rolled back on failure.
+ * A session on another computer (`machine`, its id) is renamed there, through
+ * the link: its name is that computer's, so every computer and phone linked
+ * with it shows the new one, and this machine's list of its sessions is read
+ * again (owner, 2026-12-21, translated: "can't I rename from M1 a session I
+ * opened on M5?").
+ */
+export async function renameSession(id: string, name: string, previous = '', machine?: string): Promise<void> {
   const next = name.replace(/\s+/g, ' ').trim()
   if (next === previous.trim()) return
+  if (machine) {
+    await api.renameSession(id, next, { machine })
+    window.dispatchEvent(new Event(MACHINES_EVENT))
+    return
+  }
   for (const fn of listeners) fn(id, next)
   try {
     await api.renameSession(id, next)

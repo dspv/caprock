@@ -367,7 +367,13 @@ One window, three regions:
   sends a session frame, which renames it in every other window. A shell's
   tab renames too (2026-11-20, [04-ui.md § Renaming a shell's
   tab](04-ui.md#renaming-a-shells-tab)): the agent session running in it,
-  as that session, else the tab itself. A file tab has no rename. Unnamed, a session is called by
+  as that session, else the tab itself. A session on another computer
+  (its tab, or its row under that computer in the sidebar, which has the
+  same menu and double-click) is renamed there, through the link: `PUT
+  /v1/m/{id}/v1/sessions/{sid}/name`, so that computer and everything
+  linked with it show the name; this machine's list of its sessions is read
+  again at once (owner, 2026-12-21, translated: "can't I rename from M1 a
+  session I opened on M5?"). A file tab has no rename. Unnamed, a session is called by
   `sessionTitle`: the agent's title, else `promptTitle` — up to four words
   that carry meaning from its first meaningful prompt, the request's
   opening ("can you please", "I want you to") dropped, cut at the first
