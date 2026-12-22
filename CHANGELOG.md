@@ -12,6 +12,31 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.240.0] - 2026-12-22
+
+### Added
+
+- **ui:** a day or more after someone answers how they found Caprock, one
+  question asks how many developers on their team run coding agents: one
+  press, no email, asked once, and nothing leaves the machine before Send.
+- **ui:** the thanks after the question about what a team needs now stays until
+  closed and links the next step for the size given: the free server's install
+  page for up to 5 developers, the Caprock for Teams page for more.
+
+### Fixed
+
+- **ui:** a session running on another computer can be renamed from this one:
+  a double-click on its tab, or *Rename…* in its sidebar row's menu (new) or a
+  double-click there. The name is set on that computer, so it and every
+  computer and phone linked with it show it.
+- **pricing:** Claude Opus 5.6 and Claude Sonnet 5.6 are priced ($4/$20 and
+  $2/$10 per million tokens, cache reads $0.20 and $0.10, read from Anthropic's
+  pricing page on 2026-12-22). Their turns showed as unpriced until now; the
+  next start prices them.
+- **spawn:** New agent and quick chat start Claude Code on Opus 5.6, and offer
+  Opus 5.6 and Sonnet 5.6 in place of the 5.5 models. Codex and OpenCode on
+  OpenRouter start on `anthropic/claude-opus-5.6`.
+
 ## [0.239.1] - 2026-12-20
 
 ### Added
