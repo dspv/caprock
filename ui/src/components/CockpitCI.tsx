@@ -122,6 +122,7 @@ import { CI_IDLE_MS, CI_RUNNING_MS, PRS_PENDING_MS, usePoll } from '@/lib/usePol
 import { costText, costTitle } from '@/lib/prboard'
 import { PR_WORKFLOW, runTimeLabel } from '@/lib/citime'
 import { titleIsNumber } from '@/lib/work'
+import { settingsLink } from '@/lib/settingsOpen'
 import { externalFailed, prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
 import { extTitle } from '@/lib/externalLinks'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
@@ -453,6 +454,13 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   }, [running, prs.at, ci.at])
   // Hidden only where there is nothing to read: no answer yet, GitHub not
   // connected, or no GitHub repository here.
+  // Not connected, in a GitHub repository: one line that says so and
+  // connects, never a block gone without a word (owner, 2026-12-22,
+  // translated: "why don't I see the CI section?" — GitHub was not connected
+  // on that Mac, with the GitHub CLI signed in).
+  if (!hasRepo && !ownLead && statsMeta.confirmed && stats && !stats.connected && stats.repo) {
+    return <NotConnected repo={stats.repo} onConnected={statsMeta.retry} />
+  }
   if (!hasRepo && !ownLead) return null
   const leadAt = lead === ownL && ownL ? prs.at : (ci.at || ciAt)
   const leadNow = fresh || !leadAt ? now : Math.min(now, leadAt)
@@ -898,6 +906,43 @@ function RowAction({ p, kit, worktrees, now }: { p: SessionPRLive; kit: Kit; wor
  * · last: #1041 merged 2h ago*. GitHub refusing the read with nothing kept
  * says so: *Pull requests not read · GitHub: …*.
  */
+/**
+ * The CI block while GitHub is not connected: *GitHub not connected ·
+ * Connect*, one press when the GitHub CLI is signed in here (the source
+ * Settings → GitHub offers first), else a link to that section. A paired
+ * device, which cannot change the computer's settings, gets the words alone.
+ */
+export function NotConnected({ repo, onConnected }: { repo: string; onConnected?: () => void }) {
+  const { status, set } = useGitHubStatus()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const viaGH = !!status?.sources.gh && !isPairedDevice()
+  const connect = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      set(await githubApi.connect('gh'))
+      onConnected?.()
+    } catch (e) {
+      setErr(githubErrorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section aria-label="CI" data-cockpit-ci-off className="grid gap-1">
+      <SectionLabel after={<span data-fold-only className="truncate text-[11.5px] text-fg-faint">GitHub not connected</span>}>CI</SectionLabel>
+      <p className="text-[12px] text-fg-muted" title={`Pull requests and checks of ${repo} are read from GitHub`}>
+        GitHub not connected
+        {!isPairedDevice() && <>{' · '}{viaGH
+          ? <button type="button" data-cockpit-ci-connect disabled={busy} onClick={() => void connect()} title="Connect with your GitHub CLI login" className="text-accent hover:underline disabled:opacity-50">{busy ? 'Connecting…' : 'Connect'}</button>
+          : <a data-cockpit-ci-connect {...settingsLink('settings-github')} className="text-accent hover:underline">Connect in Settings</a>}</>}
+      </p>
+      {err && <p role="alert" className="text-[12px] text-danger">{err}</p>}
+    </section>
+  )
+}
+
 function Quiet({ f, now, refused, short = false }: { f: Flight; now: number; refused?: string; short?: boolean }) {
   const rel = f.release
   // Unfolded it wraps onto a second line rather than lose its end at the

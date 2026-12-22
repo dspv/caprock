@@ -7,6 +7,7 @@ import { CheckSummary } from './CheckSummary'
 import { forgetPRProgress } from '@/lib/usePRForce'
 import { FoldCtx } from './Cockpit'
 import { PipelineHostContext } from '@/lib/pipelineHost'
+import { settingsLink } from '@/lib/settingsOpen'
 
 const now = Date.now()
 const live = (n: number, checks: object, p: object = {}) => ({ number: n, url: `https://github.com/a/b/pull/${n}`, title: `PR ${n}`, state: 'open', draft: false,
@@ -1082,5 +1083,43 @@ describe('a failed external check', () => {
     expect(sent.text).toContain('Cloudflare Pages — Build failed')
     expect(sent.text).toContain(LOG)
     expect(sent.text).toContain('npx wrangler pages deployment')
+  })
+})
+
+// Owner, 2026-12-22, translated: "why don't I see the CI section?" — GitHub
+// was not connected on that Mac, and the block was gone without a word.
+describe('the CI block while GitHub is not connected', () => {
+  const answer = (body: object) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  const status = (gh: boolean, connected = false) => ({ connected, scopes: [], scopes_known: false, sources: { gh, stored: false, store: 'keychain', oauth: false }, health: {}, notify: true, auto_rerun: false, tracked: 0 })
+
+  it('says so in a GitHub repository, and connects with the GitHub CLI login in one press', async () => {
+    let connected = false
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/v1/github/connect') { connected = true; expect(JSON.parse(String(init?.body))).toMatchObject({ source: 'gh' }); return answer(status(true, true)) }
+      if (url === '/v1/github') return answer(status(true, connected))
+      if (url.startsWith('/v1/sessions/s1/ci/stats')) return answer(connected ? { connected: true, repo: 'a/b', prs: [], fetched_at: now } : { connected: false, repo: 'a/b', prs: [], fetched_at: now })
+      return answer({ connected, prs: [] })
+    })
+    vi.stubGlobal('fetch', fetch)
+    render(<CockpitCI sessionId="s1" repoScope="/w" onOpen={() => {}} />)
+    const btn = await screen.findByRole('button', { name: 'Connect' })
+    expect(document.querySelector('[data-cockpit-ci-off]')).toHaveTextContent('GitHub not connected · Connect')
+    fireEvent.click(btn)
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/v1/github/connect', expect.anything()))
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-off]')).toBeNull())
+    expect(document.querySelector('[data-cockpit-ci]')).not.toBeNull()
+  })
+
+  it('points to Settings when the GitHub CLI is not signed in, and is gone outside a GitHub repository', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/v1/github' ? answer(status(false)) : answer({ connected: false, repo: 'a/b', prs: [], fetched_at: now })))
+    const { unmount } = render(<CockpitCI sessionId="s1" repoScope="/w" onOpen={() => {}} />)
+    const link = await screen.findByRole('link', { name: 'Connect in Settings' })
+    expect(link.getAttribute('href')).toBe(settingsLink('settings-github').href)
+    unmount()
+    forgetDeckAnswers()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/v1/github' ? answer(status(true)) : answer({ connected: false, prs: [], fetched_at: now })))
+    const { container } = render(<CockpitCI sessionId="s2" repoScope="/x" onOpen={() => {}} />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(container.querySelector('[data-cockpit-ci-off]')).toBeNull()
   })
 })
