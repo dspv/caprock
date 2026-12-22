@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import type { Frame } from '@/lib/live'
 import type { HandoversView } from '@/lib/api'
-import { approvalMessage } from '@/lib/handover'
+import { approvalMessage, taskHeadline } from '@/lib/handover'
 import { HandOverAsks } from './HandOverAsks'
 
 const h = vi.hoisted(() => ({
@@ -78,18 +78,19 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('the hand-over card', () => {
-  it('is one line, the task in two, and the rest in a closed Details', async () => {
+  it('leads with what to do: where it goes, the task’s first sentence large, why under it, the rest in a closed Full text', async () => {
     h.handovers.mockResolvedValue({ ...view('computer'), handovers: [pending, { ...pending, id: 13 }] })
     render(<HandOverAsks />)
     const card = await screen.findByTestId('handover-asks')
-    expect(card.querySelector('p')?.textContent).toBe('Checkout page hands Migrations a task')
+    expect(card.getAttribute('aria-label')).toBe('Checkout page hands Migrations a task')
+    expect(card.querySelector('[data-handover-route]')?.textContent).toBe('Checkout page → Migrations')
     const summary = card.querySelector('[data-handover-summary]')!
-    expect(summary.textContent).toBe(pending.task)
-    expect(summary.className).toContain('line-clamp-2')
+    expect(summary.textContent).toBe(taskHeadline(pending.task).head)
+    expect(summary.className).toContain('text-[16px]')
+    expect(card.querySelector('[data-handover-why]')?.textContent).toBe('it owns the migrations')
     // Closed by default; what it holds is there to open.
     expect(details().open).toBe(false)
     expect(details().querySelector('[data-handover-task]')?.textContent).toContain(pending.task)
-    expect(details().textContent).toContain('Why: it owns the migrations')
     expect(details().querySelector('[data-handover-prompt]')?.textContent).toContain(pending.owner_prompt)
     expect(details().textContent).toContain('numbered 12')
     expect(details().textContent).toContain('1 more waiting after this one')

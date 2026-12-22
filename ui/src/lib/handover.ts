@@ -164,3 +164,28 @@ export function signApproval(
   if (always) body.always = always
   return body
 }
+
+/** The headline's limit: two lines of the card's 16px text. */
+export const HEADLINE_MAX = 140
+
+/**
+ * What the card leads with: the task's first sentence (its first line when
+ * that comes sooner), cut at a word with an ellipsis past HEADLINE_MAX. An
+ * agent writes a task of one to two thousand characters, ids and paths in
+ * it (the owner's, 2026-12-22, translated: "it should read EASILY, clearly
+ * and briefly"), and hand_over asks it to open with one plain sentence of
+ * what to do — so that sentence is the card, the rest is under *Full text*.
+ * `more` says whether anything is left after it.
+ */
+export function taskHeadline(task: string): { head: string; more: boolean } {
+  const t = task.trim()
+  const line = (t.split(/\n/, 1)[0] ?? '').trim()
+  const m = /^.+?[.!?…](?=\s|$)/u.exec(line)
+  let head = (m ? m[0] : line).trim()
+  if (head.length > HEADLINE_MAX) {
+    const cut = head.slice(0, HEADLINE_MAX)
+    const sp = cut.lastIndexOf(' ')
+    head = `${(sp > HEADLINE_MAX / 2 ? cut.slice(0, sp) : cut).replace(/[\s,;:—-]+$/u, '')}…`
+  }
+  return { head, more: head.replace(/…$/, '').length < t.length }
+}

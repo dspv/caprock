@@ -5079,7 +5079,9 @@ user's authority (§ Neighbours). `internal/handover` (the signed text),
   in this checkout a part of a name; never `all`, `400`) and must be a live
   session Caprock started (`409` otherwise: an assignment is typed in, rule
   7). `task` is 1 to 4,096 bytes (`400` past it), `why` at most 500 bytes
-  (cut). At most 3 pending per asker (`429`). The row keeps `owner_prompt`:
+  (cut). The tool's description asks the agent to open `task` with one
+  short plain sentence of what to do, which the card shows large (2026-12-22);
+  nothing enforces it. At most 3 pending per asker (`429`). The row keeps `owner_prompt`:
   the asker's newest main-thread `turn.user` whose payload `via` is empty or
   `telegram` (what the person typed, not a message Caprock typed for
   someone else), cut to 600 runes. An hour's trust, then a standing rule,

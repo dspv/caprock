@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvalMessage, assignmentLabel, assignmentOf, signApproval, taskHash, TRUST_MINUTES } from './handover'
+import { approvalMessage, assignmentLabel, assignmentOf, signApproval, taskHash, taskHeadline, HEADLINE_MAX, TRUST_MINUTES } from './handover'
 
 // The first line as internal/daemon/handovers.go assignmentText writes it.
 const tail = "Caprock's verify_assignment tool confirms it by that number.\n\n"
@@ -72,5 +72,28 @@ describe('hand-over approval', () => {
 
   it('keeps a line break in an id from forging a field', () => {
     expect(approvalMessage({ ...h, from: 'a\nto=b' }, 0).split('\n').filter((l) => l.startsWith('to=')).length).toBe(1)
+  })
+})
+
+describe('taskHeadline', () => {
+  it('is the first sentence, so a long agent-written task reads as what to do', () => {
+    const task = 'Take over the rest of DEV-6365 from the backups session. The full list is in infra/backups.md, with commands.\n\n- step one\n- step two'
+    expect(taskHeadline(task)).toEqual({ head: 'Take over the rest of DEV-6365 from the backups session.', more: true })
+  })
+  it('stops at the end of the first line when no sentence ends sooner, and a short task is all of it', () => {
+    expect(taskHeadline('Rename five sessions\n- a\n- b')).toEqual({ head: 'Rename five sessions', more: true })
+    expect(taskHeadline('Run the tests.')).toEqual({ head: 'Run the tests.', more: false })
+    expect(taskHeadline('Check v1.2 of the API docs.').head).toBe('Check v1.2 of the API docs.')
+  })
+  it('cuts a sentence past the limit at a word, with an ellipsis', () => {
+    const long = `${'word '.repeat(60)}end.`
+    const { head, more } = taskHeadline(long)
+    expect(head.length).toBeLessThanOrEqual(HEADLINE_MAX + 1)
+    expect(head.endsWith('word…')).toBe(true)
+    expect(more).toBe(true)
+  })
+  it('reads accented and non-Latin text the same way', () => {
+    expect(taskHeadline('Révise le guide。 Ensuite publie.').head).toBe('Révise le guide。 Ensuite publie.')
+    expect(taskHeadline('Ελέγξτε τις δοκιμές! Μετά γράψτε.').head).toBe('Ελέγξτε τις δοκιμές!')
   })
 })
