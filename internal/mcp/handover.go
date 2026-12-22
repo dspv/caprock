@@ -41,8 +41,8 @@ func (t *tools) handoverTools() []Tool {
 				"For a note without the user's authority, use tell_session.",
 			Schema: obj(map[string]any{
 				"to":   str("The session to give the task: its id (or the start of it) or its name, as neighbours lists it."),
-				"task": str(fmt.Sprintf("The task, written as the user would type it to that session, at most %d KB.", handover.TaskMax>>10)),
-				"why":  str("One line for the user: why this session should do it (optional)."),
+				"task": str(fmt.Sprintf("The task, written as the user would type it to that session, at most %d KB. Open with one short sentence in plain words, in the user's language, saying what to do: the user's card shows that sentence large and the rest only when opened, so ids, paths and steps go after it.", handover.TaskMax>>10)),
+				"why":  str("One short line for the user, shown under that sentence: why this session should do it (optional)."),
 			}, "to", "task"),
 			Writes: true,
 			Call:   t.handOver,

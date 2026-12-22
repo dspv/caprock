@@ -29,7 +29,7 @@ import { isMacPlatform } from '@/lib/appmode'
 import { live } from '@/lib/live'
 import { useCanControl } from '@/lib/useCanControl'
 import {
-  HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval,
+  HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval, taskHeadline,
 } from '@/lib/handover'
 import { KeyChip } from './Sheet'
 
@@ -145,31 +145,34 @@ export function HandOverAsks() {
 
   if (!view || !first || !here) return null
   const more = view.handovers.filter((h) => h.status === 'pending').length - 1
+  const headline = taskHeadline(first.task)
   const approvers = view.approvers.map((a) => a.name).join(', ')
   const pair = `${first.from_name} → ${first.to_name}`
   return (
     <div
       role="alertdialog"
-      aria-label="A session asks to hand another a task on your behalf"
+      aria-label={`${first.from_name} hands ${first.to_name} a task`}
       data-testid="handover-asks"
       className="app-fade-in pointer-events-auto fixed left-1/2 top-3 z-50 grid max-h-[calc(100vh-24px)] w-[480px] max-w-[calc(100vw-24px)] -translate-x-1/2 gap-2.5 overflow-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
     >
-      <p className="truncate text-[15px]">
-        <strong data-handover-from className="font-semibold">{first.from_name}</strong> hands <strong data-handover-to className="font-semibold">{first.to_name}</strong> a task
+      <p data-handover-route className="truncate text-[12.5px] text-fg-faint">
+        <span data-handover-from className="font-medium text-fg-muted">{first.from_name}</span>
+        {' → '}
+        <span data-handover-to className="font-medium text-fg-muted">{first.to_name}</span>
       </p>
-      <p data-handover-summary className="line-clamp-2 text-fg-muted [overflow-wrap:anywhere]">{first.task}</p>
+      <p data-handover-summary className="line-clamp-3 text-[16px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{headline.head}</p>
+      {first.why && <p data-handover-why className="line-clamp-2 text-fg-muted [overflow-wrap:anywhere]">{first.why}</p>}
       <details
         data-handover-details
         open={open}
         onToggle={(e) => setOpenId(e.currentTarget.open ? firstId : 0)}
         className="text-[12.5px] text-fg-muted"
       >
-        <summary className="cursor-pointer select-none text-fg-faint hover:text-fg">Details</summary>
+        <summary className="cursor-pointer select-none text-fg-faint hover:text-fg">{headline.more ? 'Full text' : 'Details'}</summary>
         <div className="mt-2 grid gap-2">
-          <pre data-handover-task className="max-h-[200px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[inherit] text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">
+          <pre data-handover-task className="max-h-[320px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[inherit] text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">
             {first.task}
           </pre>
-          {first.why && <p>Why: {first.why}</p>}
           <p data-handover-prompt>
             {first.owner_prompt
               ? <>Your latest prompt to {first.from_name}: “{first.owner_prompt}”</>
