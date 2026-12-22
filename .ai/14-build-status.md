@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-23 — 0.241.1: a quick chat in Bypass on a computer that has not accepted it
+
+A patch for the same Orca user. Her new sessions start in Bypass, and she had accepted Claude Code's one-time warning on her station only. A quick chat starts on the computer whose window asked, her Windows PC, so it was refused there with a toast and no way to accept. The quick chat now shows the warning with *Accept and start*, as New agent does (#1488). #1471 still waits for a macOS runner.
+
 ### 2026-12-22 — 0.241.0: the first Orca user's report, and plan limits for the default sign-in
 
 The first user moving from Orca (a station with Claude Code next to Orca, and a Windows PC linked to it) reported four things. All four are in this release:

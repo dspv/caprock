@@ -12,6 +12,12 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.1] - 2026-12-23
+
+### Fixed
+
+- **ui:** a quick chat on a computer where new sessions start in Bypass, and Claude Code's one-time warning was not yet accepted there, now shows that warning with *Accept and start* instead of a message saying to go and start a session elsewhere. Accepting it on a linked computer does not count for this one, which is what tripped a user who works on a remote station.
+
 ## [0.241.0] - 2026-12-22
 
 ### Added
