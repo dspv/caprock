@@ -93,6 +93,12 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 		"first-size": {
 			"q1": set("alone", "2-5", "6-plus"),
 		},
+		// The second step of the team-size thanks (W466, H220): after "6 or more"
+		// was sent, how many of them, and the address to write back to. The
+		// address is required (offerNeedsEmail).
+		"size-write": {
+			"q2": set("6-20", "21-50", "over-50"),
+		},
 		// The first-run question, "How did you find Caprock?": one answer.
 		"found-via": {
 			"q1": set("colleague", "video", "ai", "search", "post", "other"),
@@ -103,6 +109,10 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 // offerNoEmail is every offer whose card has no email field: its card says
 // it sends "this one answer" and nothing else, so an email is refused.
 var offerNoEmail = map[string]bool{"found-via": true, "first-size": true}
+
+// offerNeedsEmail is every offer that is an address to write back to: it is
+// refused without one.
+var offerNeedsEmail = map[string]bool{"size-write": true}
 
 // OfferAnswer is the body of POST /v1/offer.
 type OfferAnswer struct {
@@ -139,6 +149,9 @@ func (a *OfferAnswer) validate() error {
 		}
 	}
 	if a.Email == "" {
+		if offerNeedsEmail[a.Offer] {
+			return errors.New("this offer needs an email")
+		}
 		return nil
 	}
 	if offerNoEmail[a.Offer] {

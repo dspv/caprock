@@ -742,7 +742,7 @@ describe('first-size', () => {
       await screen.findByText('Thanks. That helps us decide.')
       expect(send.mock.calls[0]![0]).toEqual({ offer: 'first-size', answers: { q1: value } })
       expect(screen.getByText('See Caprock for Teams').getAttribute('href')).toBe('https://caprock.dev/teams/?ref=first-size')
-      fireEvent.click(screen.getByLabelText('Close'))
+      fireEvent.click(screen.getByLabelText(value === '6-plus' ? 'Close, no thanks' : 'Close'))
       expect(screen.queryByText('See Caprock for Teams')).toBe(null)
     })
   }
@@ -754,6 +754,107 @@ describe('first-size', () => {
     await screen.findByText('Thanks. That helps us decide.')
     expect(send.mock.calls[0]![0]).toEqual({ offer: 'first-size', answers: { q1: 'alone' } })
     expect(screen.queryByText('See Caprock for Teams')).toBe(null)
+  })
+})
+
+// The second step under the thanks of "6 or more" (W466, H220).
+describe('size-write', () => {
+  const ASK = 'Want the developer to write to you about your team?'
+  async function sent(label: string) {
+    const send = given(3)
+    act(() => hydratePrompts({ 'offer-found-via-sent': NOW - DAY }))
+    const view = render(<OfferStrip now={NOW} quietMs={0} />)
+    await screen.findByText('How many developers on your team run coding agents?')
+    fireEvent.click(screen.getByText(label))
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText('Thanks. That helps us decide.')
+    return { send, ...view }
+  }
+  const fill = (size = '21–50', email = 'a@b.co') => {
+    fireEvent.click(screen.getByText(size))
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
+  }
+
+  it('is shown after "6 or more" is sent, with its words, and not before', async () => {
+    const { send, container } = await sent('6 or more')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(ASK)).toBeTruthy()
+    expect(screen.getByText('Developers who run agents')).toBeTruthy()
+    expect([...container.querySelectorAll('.of-opt')].map((b) => b.textContent)).toEqual(['6–20', '21–50', 'Over 50'])
+    expect(screen.getByText('Sends the team size and your email to caprock.dev, so the developer can write back. Nothing else.')).toBeTruthy()
+    expect(screen.getByText('See Caprock for Teams')).toBeTruthy()
+    expect(screen.getByText('No thanks')).toBeTruthy()
+  })
+
+  it('is not shown before the first answer is sent', async () => {
+    given(3)
+    act(() => hydratePrompts({ 'offer-found-via-sent': NOW - DAY }))
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    await screen.findByText('How many developers on your team run coding agents?')
+    fireEvent.click(screen.getByText('6 or more'))
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  for (const label of ['Just me', '2 to 5']) {
+    it(`is not shown for "${label}"`, async () => {
+      await sent(label)
+      expect(screen.queryByText(ASK)).toBe(null)
+    })
+  }
+
+  it('needs a size and an address before Send, and sends exactly them', async () => {
+    const { send } = await sent('6 or more')
+    const go = screen.getByText('Send') as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.click(screen.getByText('21–50'))
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'not an address' } })
+    expect(go.disabled).toBe(true)
+    fill()
+    expect(go.disabled).toBe(false)
+    fireEvent.click(go)
+    await screen.findByText('Thanks. The developer will write to you.')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]![0]).toEqual({ offer: 'size-write', answers: { q2: '21-50' }, email: 'a@b.co' })
+    expect(isDue('offer-size-write-sent', NOW + 1)).toBe(false)
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  it('sends nothing on No thanks, and never asks again', async () => {
+    const { send } = await sent('6 or more')
+    fill()
+    fireEvent.click(screen.getByText('No thanks'))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(isDue('offer-size-write-no', NOW + 1)).toBe(false)
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  it('sends nothing on ×', async () => {
+    const { send } = await sent('6 or more')
+    fireEvent.click(screen.getByLabelText('Close, no thanks'))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(isDue('offer-size-write-no', NOW + 1)).toBe(false)
+  })
+
+  it('is not shown again once closed or answered', async () => {
+    given(3)
+    act(() => hydratePrompts({ 'offer-found-via-sent': NOW - DAY, 'offer-size-write-no': NOW - DAY }))
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    await screen.findByText('How many developers on your team run coding agents?')
+    fireEvent.click(screen.getByText('6 or more'))
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText('Thanks. That helps us decide.')
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  it('shows an error and keeps the step when the site did not take it', async () => {
+    const { send } = await sent('6 or more')
+    send.mockRejectedValueOnce(new Error('caprock.dev answered 500'))
+    fill('6–20')
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByRole('alert')
+    expect(screen.getByText(ASK)).toBeTruthy()
+    expect(isDue('offer-size-write-sent', NOW + 1)).toBe(true)
   })
 })
 

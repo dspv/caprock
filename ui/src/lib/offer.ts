@@ -14,6 +14,11 @@
  *    a team its thanks links to the Teams page. It comes before the team
  *    cards, and an install that answered or dismissed it is asked none of
  *    them (nor it after them): nobody is asked about a team twice.
+ *  - `size-write` is not a card of its own: it is the second step under the
+ *    thanks of `first-size` after "6 or more" was sent (SIZE_WRITE below, shown
+ *    by OfferStrip), once, and only for that answer. It asks for an address the
+ *    developer may write to, with the team's size; it keeps only its own `no`
+ *    and `sent` marks, and nothing leaves before its own Send.
  *  - `team-needs` asks what a team would need from Caprock, once, and only
  *    where two or more people commit to the listed repositories (the team
  *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
@@ -184,6 +189,31 @@ const ONE_TAP = {
   disclosure: 'Sends this one answer to caprock.dev. Nothing else.',
   dismiss: 'Skip',
   thanks: 'Thanks. That helps us decide.',
+}
+
+/** The second step under the thanks of `first-size` "6 or more" (W466, H220). Never one of OFFERS: it is shown by the strip, not drawn by a rule. */
+export const SIZE_WRITE = {
+  id: 'size-write' as const,
+  title: 'Want the developer to write to you about your team?',
+  question: {
+    key: 'q2' as const,
+    label: 'Developers who run agents',
+    options: [
+      { value: '6-20', label: '6–20' },
+      { value: '21-50', label: '21–50' },
+      { value: 'over-50', label: 'Over 50' },
+    ],
+  } satisfies OfferQuestion,
+  emailLabel: 'Email',
+  send: 'Send',
+  dismiss: 'No thanks',
+  disclosure: 'Sends the team size and your email to caprock.dev, so the developer can write back. Nothing else.',
+  thanks: 'Thanks. The developer will write to you.',
+}
+
+/** Whether the second step may still be shown: not answered, not closed. */
+export function sizeWriteDue(now: number): boolean {
+  return isDue(kind(SIZE_WRITE.id, 'no'), now) && isDue(kind(SIZE_WRITE.id, 'sent'), now)
 }
 
 /** In the order they are tried: the first eligible one is the day's offer. */
