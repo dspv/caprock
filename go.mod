@@ -7,17 +7,17 @@ require (
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/coder/websocket v1.8.16
 	github.com/ebitengine/purego v0.11.3
-	github.com/emersion/go-imap/v2 v2.0.0-beta.9
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/emersion/go-smtp v0.26.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/spf13/cobra v1.10.2
-	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/crypto v0.61.0
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 	modernc.org/libc v1.81.0
