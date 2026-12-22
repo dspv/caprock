@@ -437,7 +437,12 @@ describe('ChatView', () => {
       pre(4, 'Bash', { command: 'nvidia-smi' }, 'b'),
     ]
     render(<ChatView sessionId="s" canType={false} desk />)
-    await waitFor(() => expect(renderedIds()).toEqual([1, 2, 4]))
+    // Two calls in a row are one line saying what they did; a click opens them.
+    const steps = await waitFor(() => { const el = log().querySelector('[data-steps]'); expect(el).toBeTruthy(); return el! })
+    expect(renderedIds()).toEqual([1])
+    expect(steps.textContent).toBe('2 steps · searched the web, ran a commandrunning')
+    fireEvent.click(steps.querySelector('button')!)
+    expect(renderedIds()).toEqual([1, 2, 4])
     const line = (id: number) => log().querySelector(`[data-msg-id="${id}"]`)!
     expect(line(2).textContent).toBe('Searched the web: rtx 3060 ti local llm')
     expect(line(4).textContent).toBe('Ran nvidia-smirunning')
