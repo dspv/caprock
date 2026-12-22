@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,5 +94,66 @@ func TestInstallThenStatusAgreeThroughTheAPI(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
 		t.Fatalf("install wrote nothing to the temp home: %v", err)
+	}
+}
+
+// Install hooks in the app is how the desktop app's user gets hooks into
+// ~/.claude: it must add the status line too, or that sign-in never reports
+// plan limits (the owner's Zen1, 2026-12-22). One the user set stays theirs,
+// and Settings → Status line Off adds none.
+func TestInstallHooksAddsTheStatusLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, before string
+		want               string // "" means no statusLine
+		ours               bool
+	}{
+		{name: "none set", mode: "", ours: true},
+		{name: "the user's own", mode: "", before: `{"statusLine":{"type":"command","command":"ccusage statusline"}}`, want: "ccusage statusline"},
+		{name: "off in Settings", mode: config.StatuslineOff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			sp := filepath.Join(home, ".claude", "settings.json")
+			if tc.before != "" {
+				if err := os.MkdirAll(filepath.Dir(sp), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(sp, []byte(tc.before), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := config.Defaults()
+			cfg.StatuslineMode = tc.mode
+			d := &Daemon{log: slog.New(slog.NewTextHandler(io.Discard, nil)), opt: Options{Config: cfg, DataDir: t.TempDir()}}
+			if _, err := d.installHooks(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(sp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				StatusLine *struct{ Command string } `json:"statusLine"`
+			}
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			switch {
+			case tc.ours:
+				if got.StatusLine == nil || !strings.HasSuffix(got.StatusLine.Command, " statusline") {
+					t.Fatalf("statusLine = %+v, want Caprock's", got.StatusLine)
+				}
+			case tc.want != "":
+				if got.StatusLine == nil || got.StatusLine.Command != tc.want {
+					t.Fatalf("statusLine = %+v, want the user's %q kept", got.StatusLine, tc.want)
+				}
+			default:
+				if got.StatusLine != nil {
+					t.Fatalf("statusLine = %+v with the status line Off", got.StatusLine)
+				}
+			}
+		})
 	}
 }
