@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-22 — 0.240.1: an agent that dies on its own closes its tab
+
+When an agent ends and nobody asked it to (a signal or a crash), its tab closes and a toast names the session, the time and the cause. Before, it became an empty shell under the session's name and stayed under Open. The session stays on Recently closed, where reopening it resumes it. Shells already left that way close on load when nobody used them.
+
 ### 2026-12-22 — 0.240.0: Opus 5.6 and Sonnet 5.6 are priced and are what new sessions start on
 
 Claude Opus 5.6 and Claude Sonnet 5.6 are priced at Anthropic's list prices (read 2026-12-22), and turns already recorded on them, unpriced until now, are priced on the next start. New agent and quick chat start Claude Code on Opus 5.6 and offer Opus 5.6 and Sonnet 5.6 in place of the 5.5 models; Codex and OpenCode on OpenRouter start on Opus 5.6. A session on another computer can be renamed from this one. A one-press question asks how many developers on a team run coding agents, and the team-needs thanks links the next step for that size.

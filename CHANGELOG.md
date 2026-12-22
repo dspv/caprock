@@ -12,6 +12,18 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.240.1] - 2026-12-22
+
+### Changed
+
+- **ui:** when an agent dies on its own (a signal or a crash, not `/exit`),
+  its tab now closes and a toast names the session, the time and the cause.
+  Before, it became an empty shell under the session's name, which stayed
+  under *Open*. The session is on Recently closed, and reopening it there
+  continues the conversation. Shells already left that way close when the
+  app loads, if nothing was typed into them: their line neither answered nor
+  dismissed, and no program running in them.
+
 ## [0.240.0] - 2026-12-22
 
 ### Added
