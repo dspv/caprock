@@ -96,6 +96,7 @@ func TestObservedIDsKeepTheirRows(t *testing.T) {
 		"minimax/minimax-m3":        "minimax-m3",
 		"openai/gpt-5.5":            "gpt-5.5",
 		"kimi-k3[1m]":               "kimi-k3",
+		"kimi-k3.2-flash":           "kimi-k3.2-flash",
 		"kimi-k2.7-code":            "kimi-k2.7-code",
 		"deepseek-v4-flash":         "deepseek-v4-flash",
 	} {
@@ -345,6 +346,8 @@ func TestTiersInTheTable(t *testing.T) {
 		// DeepSeek V4 Pro at the page's off-peak price.
 		{"deepseek-v4-pro", event.TokenDelta{In: 1_000_000, CacheRead: 1_000_000, Out: 1_000_000}, 0.66 + 0.022 + 1.98},
 		{"kimi-k3[1m]", event.TokenDelta{In: 1_000, CacheWrite: 1_000, CacheRead: 1_000, Out: 1_000}, (1_000*3 + 1_000*3 + 1_000*0.30 + 1_000*15) / mtok},
+		// Kimi K3.2 Flash (2026-12-22.2): $0.30 input and 5-minute write, $0.006 cached, $1.20 output.
+		{"kimi-k3.2-flash", event.TokenDelta{In: 10_000, CacheWrite: 20_000, CacheRead: 500_000, Out: 3_000}, (10_000*0.30 + 20_000*0.30 + 500_000*0.006 + 3_000*1.20) / mtok},
 		// Gemini 4 Neon (2026-11-29.2): $3 input, $0.15 cache read, $15 output at every prompt size.
 		{"gemini-4-neon", event.TokenDelta{In: 300_000, CacheRead: 100_000, Out: 2_000}, (300_000*3 + 100_000*0.15 + 2_000*15) / mtok},
 		// MiniMax M4 (2026-12-08.1): $0.80 input, $0.05 cache read, $3.10 output, no tier.

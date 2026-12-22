@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "2026-12-22.1",
+  "version": "2026-12-22.2",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
   "fetched_at": "2026-12-22",
   "currency": "USD",
   "unit": "per_million_tokens",
   "notes": [
+    "2026-12-22.2 acts on the pricing-watch issue (#1478) of 2026-12-22. kimi-k3.2-flash read from https://platform.kimi.ai/docs/pricing/chat on 2026-12-22 (the K3 table, rendered by the page's script), input / output / cached input / 5-minute write / 1-hour write per 1M: $0.30/$1.20/$0.006/$0.30/$0.60. The page says the model \"isn\u2019t available on the Kimi API Platform yet\" and to contact sales for access, but lists its price, and \"All K3 series models support a 1,048,576-token context window\". No correction: the id matched no row, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-22.1 adds claude-opus-5-6 and claude-sonnet-5-6, read from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-22. Base input / 5m cache write / 1h cache write / cache hit / output per 1M: Claude Opus 5.6 $4/$5/$8/$0.20/$20 and Claude Sonnet 5.6 $2/$2.50/$4/$0.10/$10, the same figures as Opus 5.5 and Sonnet 5.5. The page's footnote 2 prices cache hits on Opus 5.6, Opus 5.5, Sonnet 5.6 and Sonnet 5.5 at 0.05x the base input price. Claude 4.6 and later models other than Haiku 5.5 get the full 1M context window at standard pricing, so neither row has tiers. OpenRouter lists anthropic/claude-opus-5.6 and anthropic/claude-sonnet-5.6 at the same prices (https://openrouter.ai/api/v1/models, read 2026-12-22). No correction: since 2026-11-17.1 the exact-id matcher has not priced claude-opus-5-6 as claude-opus-5, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-20.1 acts on the pricing-watch issue (#1415) of 2026-12-19. minimax-m4-highspeed read from https://platform.minimax.io/docs/guides/pricing-paygo.md on 2026-12-20: $1.60 input, $0.10 cache read, $6.20 output per 1M, twice minimax-m4; the page lists no cache write, so the write columns equal input as on the other MiniMax rows, and the US Hosting price (1.5x, by partners) is not modelled, because the transcript does not say which endpoint served a turn. Its context window is not stated on that page, so 0. gemini-helium read from https://ai.google.dev/gemini-api/docs/pricing.md.txt on 2026-12-20, Standard paid tier: $1.50 input, $0.075 context caching, $7.50 output per 1M, with a unified 1M-token (1,048,576) context window on its model page https://ai.google.dev/gemini-api/docs/models/gemini-helium.md.txt, same date; no cache write is billed now, so those columns are 0 as on the other Gemini rows. deepseek-flash does not change: the $0.30/$0.006/$1.20 the issue took from MiniMax's page is DeepSeek's peak-hours rate, and https://api-docs.deepseek.com/quick_start/pricing.md, same date, still lists $0.15/$0.003/$0.60 off-peak, the rate the row carries. No correction: both models' turns were unpriced, not mispriced.",
     "2026-12-14.1 acts on the pricing-watch issue (#1384) of 2026-12-13. gpt-6.3-astra read from https://developers.openai.com/api/docs/pricing.md and its model page https://developers.openai.com/api/docs/models/gpt-6.3-astra.md on 2026-12-14, standard tier, input / cached input / 30-minute cache write / output per 1M: $8.00/$0.40/$10.00/$40.00, and over 272K input tokens (\"long-context rates apply to the entire request\") $16.00/$0.80/$20.00/$60.00, the same figures as gpt-6.2-astra. The 12-hour write ($20.00 short context, $40.00 long) is not a column, so cache_write_1h carries the 30-minute rate as on the other gpt-6 rows. The model page states a 1,050,000-token context window (922,000 max input, 128,000 max output). It supports Fast mode (2x Standard) and not Ultrafast; fast mode is not modelled, as the transcript does not say a turn used it. Codex offers it in its picker (https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json, read 2026-12-14, visibility \"list\"). gpt-6.3-astra-healthcare is one of OpenAI's Healthcare model configurations, which the same catalog does not list, so like the other -healthcare ids it gets no row and stays on the watch's ignore list. No correction: the exact-id matcher never priced gpt-6.3-astra as another model, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
@@ -499,6 +500,16 @@
       "cache_read": 0.06,
       "output": 1.2,
       "context_window": 0
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "display": "Kimi K3.2 Flash",
+      "input": 0.3,
+      "cache_write_5m": 0.3,
+      "cache_write_1h": 0.6,
+      "cache_read": 0.006,
+      "output": 1.2,
+      "context_window": 1048576
     },
     {
       "id": "kimi-k3.1-pro-highspeed",
