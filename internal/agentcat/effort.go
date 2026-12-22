@@ -14,13 +14,16 @@ import (
 // out, and the sheet then marks none.
 
 // claudeDocumentedEffort is each current Claude model's own default effort:
-// "Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5 default to medium"
-// (code.claude.com/docs/en/model-config, "Adjust effort level", read
-// 2026-11-23). Only the models the New agent sheet offers are named; for any
-// other the default is not stated here.
+// "medium: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku
+// 5.5" (code.claude.com/docs/en/model-config, "Adjust effort level", read
+// 2026-12-22). Only the models the New agent sheet offers are named, and the
+// 5.5 ones it offered until Opus 5.6 and Sonnet 5.6, which a saved pick can
+// still name; for any other the default is not stated here.
 var claudeDocumentedEffort = map[string]string{
 	"claude-fable-5-2":  "medium",
+	"claude-opus-5-6":   "medium",
 	"claude-opus-5-5":   "medium",
+	"claude-sonnet-5-6": "medium",
 	"claude-sonnet-5-5": "medium",
 	"claude-haiku-5-5":  "medium",
 }

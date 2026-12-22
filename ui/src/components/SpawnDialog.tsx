@@ -24,7 +24,7 @@ import { useEffortChoice } from '@/lib/effort'
 // not be one that never asks. Bypass is one pick away, and the pick is kept
 // (useInitialMode). A saved preference wins, and a bypass session started
 // from a paired phone is still confirmed.
-const DEFAULT_MODEL = 'claude-opus-5-5'
+const DEFAULT_MODEL = 'claude-opus-5-6'
 export const DEFAULT_MODE = 'acceptEdits'
 
 // Labelled, because `bypassPermissions` is not a phrase anyone thinks in and
@@ -48,7 +48,7 @@ export const GEMINI_MODELS: [value: string, label: string][] = [
 
 // Ordered most capable first, and labelled with the axis someone actually
 // picks on: price relative to the others. The ranking is pricing.json's, per
-// million output tokens (Fable 5.2 40, Opus 5.5 20, Sonnet 5.5 10, Haiku 5.5 0.5) — the figures
+// million output tokens (Fable 5.2 40, Opus 5.6 20, Sonnet 5.6 10, Haiku 5.5 0.5) — the figures
 // the Cost screen bills these sessions with, not a remembered ordering.
 //
 // Each label stays within 25 characters: the New agent sheet gives the model
@@ -74,8 +74,8 @@ export const GEMINI_MODELS: [value: string, label: string][] = [
 // answer from the real `claude`.
 export const MODELS: [value: string, label: string][] = [
   ['claude-fable-5-2', 'Fable 5.2 · top, priciest'],
-  ['claude-opus-5-5', 'Opus 5.5 · all-rounder'],
-  ['claude-sonnet-5-5', 'Sonnet 5.5 · fast, cheap'],
+  ['claude-opus-5-6', 'Opus 5.6 · all-rounder'],
+  ['claude-sonnet-5-6', 'Sonnet 5.6 · fast, cheap'],
   ['claude-haiku-5-5', 'Haiku 5.5 · cheapest'],
 ]
 

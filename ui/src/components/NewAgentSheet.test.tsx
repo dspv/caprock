@@ -114,9 +114,9 @@ describe('the New agent sheet on the keyboard', () => {
   it('changes a select with the arrow keys, in place', async () => {
     open()
     const model = await screen.findByLabelText<HTMLSelectElement>('Model')
-    expect(model.value).toBe('claude-opus-5-5')
+    expect(model.value).toBe('claude-opus-5-6')
     fireEvent.keyDown(model, { key: 'ArrowDown' })
-    expect(model.value).toBe('claude-sonnet-5-5')
+    expect(model.value).toBe('claude-sonnet-5-6')
     fireEvent.keyDown(model, { key: 'ArrowUp' })
     fireEvent.keyDown(model, { key: 'ArrowUp' })
     expect(model.value).toBe('claude-fable-5-2')
@@ -131,7 +131,7 @@ describe('the New agent sheet on the keyboard', () => {
     fireEvent.keyDown(model, { key: 'ArrowDown' })
     fireEvent.keyDown(model, { key: 'Enter', metaKey: true })
     await waitFor(() => expect(spawn).toHaveBeenCalledOnce())
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/w/app', model: 'claude-sonnet-5-5', permission_mode: 'acceptEdits' })
+    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/w/app', model: 'claude-sonnet-5-6', permission_mode: 'acceptEdits' })
   })
 
   it('starts with ⌘↩ while a footer button has focus', async () => {

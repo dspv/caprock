@@ -195,7 +195,7 @@ const PROVIDER_NOTES: Record<NonNullable<Subscription['provider']>, string> = {
 /** OpenRouter's note for Codex and OpenCode (ADR-125): the same destination,
  *  and where each picks another model. */
 const OPENROUTER_AGENT_NOTES: Partial<Record<Subscription['agent'], string>> = {
-  codex: 'Codex runs on Claude Opus 5.5 through OpenRouter, whatever Model says: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
+  codex: 'Codex runs on Claude Opus 5.6 through OpenRouter, whatever Model says: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
   opencode: 'OpenCode starts on Claude through OpenRouter; its model list picks another OpenRouter model there: this session sends its prompts, files and tool output to openrouter.ai, billed to your OpenRouter key. Caprock sends nothing.',
 }
 

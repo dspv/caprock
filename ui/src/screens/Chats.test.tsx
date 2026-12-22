@@ -63,10 +63,10 @@ describe('ChatsScreen', () => {
     render(<ChatsScreen />)
     fireEvent.click(await screen.findByRole('button', { name: /Model:/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Model for new chats' })
-    fireEvent.click(within(sheet).getByText('Sonnet 5.5'))
+    fireEvent.click(within(sheet).getByText('Sonnet 5.6'))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Model for new chats' })).toBeNull())
-    expect(screen.getByRole('button', { name: /Model: Claude · Sonnet 5\.5/ })).toBeTruthy()
-    expect(JSON.parse(localStorage.getItem('caprock.quickchat') ?? '{}')).toMatchObject({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    expect(screen.getByRole('button', { name: /Model: Claude · Sonnet 5\.6/ })).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem('caprock.quickchat') ?? '{}')).toMatchObject({ agent: 'claude', model: 'claude-sonnet-5-6' })
     expect(spawn).not.toHaveBeenCalled()
   })
 

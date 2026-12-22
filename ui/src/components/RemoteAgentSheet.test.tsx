@@ -335,7 +335,7 @@ describe('New agent on another computer: model and effort', () => {
   const claude = {
     id: 'claude', label: 'Claude Code', installed: true, ready: true, models: [], observed: true, prompt: true,
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-    model_efforts: { 'claude-opus-5-5': 'high', 'claude-sonnet-5-5': 'medium', 'claude-haiku-5-5': 'medium', 'claude-fable-5-2': 'medium' },
+    model_efforts: { 'claude-opus-5-6': 'high', 'claude-sonnet-5-6': 'medium', 'claude-haiku-5-5': 'medium', 'claude-fable-5-2': 'medium' },
   }
   const codex = { id: 'codex', label: 'Codex', installed: true, ready: true, models: [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }, { id: 'gpt-6-sol', label: 'GPT-6-Sol' }], default: 'gpt-6-astra', observed: true, prompt: true, efforts: ['low', 'medium', 'high', 'xhigh'], effort_default: 'xhigh' }
   const gemini = { id: 'gemini', label: 'Gemini CLI', installed: true, ready: true, models: [], observed: true, prompt: true }
@@ -361,12 +361,12 @@ describe('New agent on another computer: model and effort', () => {
     setup()
     await open()
     const model = await screen.findByRole('combobox', { name: 'Model' }) as HTMLSelectElement
-    await waitFor(() => expect(model.value).toBe('claude-opus-5-5'))
-    expect([...model.options].map((o) => o.value)).toEqual(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+    await waitFor(() => expect(model.value).toBe('claude-opus-5-6'))
+    expect([...model.options].map((o) => o.value)).toEqual(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'])
     await waitFor(() => expect(checked()).toBe('high'))
     expect(marked()).toEqual(['high'])
     // The default moves with the model.
-    fireEvent.change(model, { target: { value: 'claude-sonnet-5-5' } })
+    fireEvent.change(model, { target: { value: 'claude-sonnet-5-6' } })
     expect(checked()).toBe('medium')
     expect(marked()).toEqual(['medium'])
   })
@@ -377,7 +377,7 @@ describe('New agent on another computer: model and effort', () => {
     await waitFor(() => expect(checked()).toBe('high'))
     fireEvent.click(screen.getByRole('button', { name: /Start/ }))
     await waitFor(() => expect(s.sent().cwd).toBe('/home/me/api'))
-    expect(s.sent()).toMatchObject({ model: 'claude-opus-5-5' })
+    expect(s.sent()).toMatchObject({ model: 'claude-opus-5-6' })
     expect('effort' in s.sent()).toBe(false)
   })
 
