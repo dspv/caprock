@@ -79,6 +79,22 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-22 — 0.241.0: the first Orca user's report, and plan limits for the default sign-in
+
+The first user moving from Orca (a station with Claude Code next to Orca, and a Windows PC linked to it) reported four things. All four are in this release:
+- A finished reply ends the turn even when no Stop hook came, so no false *may have stalled*.
+- New agent opens on the computer the last agent started on.
+- Orca's `::orca-visual` pages are drawn in the reply.
+- Tool calls in a row fold into one line.
+
+The other changes:
+- The sign-in in `~/.claude` now reports plan limits in the desktop app; the app's Install hooks had never added the status line there.
+- The hand-over card leads with the task's first sentence.
+- The CI section says *GitHub not connected · Connect* instead of vanishing.
+- Kimi K3.2 Flash is priced.
+
+The UI dependency bump (#1471, jsdom held at 31.2.0) waits for a macOS runner for its iOS build.
+
 ### 2026-12-22 — 0.240.1: an agent that dies on its own closes its tab
 
 When an agent ends and nobody asked it to (a signal or a crash), its tab closes and a toast names the session, the time and the cause. Before, it became an empty shell under the session's name and stayed under Open. The session stays on Recently closed, where reopening it resumes it. Shells already left that way close on load when nobody used them.
