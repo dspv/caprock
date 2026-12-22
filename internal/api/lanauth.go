@@ -330,6 +330,7 @@ var pairedDeviceRoutes = map[string]bool{
 	"GET /v1/sessions/{id}/subagents/{agent}": true,
 	"GET /v1/sessions/{id}/codex-runs":        true,
 	"GET /v1/sessions/{id}/calls":             true,
+	"GET /v1/sessions/{id}/visual":            true, // a page an Orca agent showed in its reply
 	"GET /v1/sessions/{id}/notes":             true,
 	"GET /v1/sessions/{id}/todos":             true,
 	"GET /v1/sessions/{id}/diff":              true,

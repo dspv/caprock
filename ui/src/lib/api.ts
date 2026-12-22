@@ -3538,6 +3538,8 @@ export const api = {
     get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?newest=1&main=1&kind=${encodeURIComponent(kinds.join(','))}&limit=${limit}&slim=1`),
   /** Every priced model call of the session's main thread, oldest first (the spend scrubber). */
   sessionCalls: (id: string) => get<SessionCall[]>(`/v1/sessions/${encodeURIComponent(id)}/calls`),
+  /** A page an Orca agent showed in its reply, its pictures put in (`::orca-visual`, lib/orcaVisual.ts). */
+  sessionVisual: (id: string, file: string) => get<{ file: string; html: string; missing: string[] }>(`/v1/sessions/${encodeURIComponent(id)}/visual?file=${encodeURIComponent(file)}`),
   /** The subagents working in a session now, and how many finished lately. */
   /** With `hour`, also how many worked in each minute of the last hour (the cockpit's chart). */
   subagents: (id: string, recent = 0, hour = false) => {

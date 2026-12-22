@@ -114,3 +114,7 @@ func underAny(dir string, roots []string) bool {
 	}
 	return false
 }
+
+// OrcaUserData is Orca's userData folders on this computer: its chats'
+// scratch folders are under them (internal/orcavisual).
+func OrcaUserData(env Env) []string { return orcaDirs(env) }

@@ -740,6 +740,9 @@ type Server struct {
 	d   Deps
 	mux *http.ServeMux
 	ws  *wsHub
+	// orcaScratchRoots stands in for Orca's chat-scratch folders in tests
+	// (handleSessionVisual); nil reads this computer's.
+	orcaScratchRoots []string
 	// LAN access can be switched on while the daemon runs, and every request
 	// reads it, so it lives behind a lock rather than in Deps.
 	lanMu sync.RWMutex
@@ -939,6 +942,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/sessions/{id}/subagents/{agent}", s.handleSubagentDetail)
 	m.HandleFunc("GET /v1/sessions/{id}/codex-runs", s.handleSessionCodexRuns)
 	m.HandleFunc("GET /v1/sessions/{id}/calls", s.handleSessionCalls)
+	m.HandleFunc("GET /v1/sessions/{id}/visual", s.handleSessionVisual)
 	m.HandleFunc("GET /v1/sessions/{id}/notes", s.handleSessionNotes)
 	m.HandleFunc("GET /v1/sessions/{id}/todos", s.handleSessionTodos)
 	// Who macOS asks about for a session, and its pane on a click (ADR-106).
