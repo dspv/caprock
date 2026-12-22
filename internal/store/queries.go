@@ -338,14 +338,15 @@ func MergeAssistantText(ctx context.Context, q Querier, sessionID, key string, p
 		return false, nil
 	}
 	var in struct {
-		Text  string   `json:"text"`
-		Tools []string `json:"tools"`
+		Text       string   `json:"text"`
+		Tools      []string `json:"tools"`
+		StopReason string   `json:"stop_reason"`
 	}
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return false, nil //nolint:nilerr // an unreadable line has nothing to add
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.Text == "" && len(in.Tools) == 0 {
+	if in.Text == "" && len(in.Tools) == 0 && in.StopReason == "" {
 		return false, nil
 	}
 	var id int64
@@ -396,6 +397,11 @@ func MergeAssistantText(ctx context.Context, q Querier, sessionID, key string, p
 			}
 		}
 		stored["tools"] = tools
+	}
+	// How the response ended, from whichever of its lines carries it.
+	if in.StopReason != "" && stored["stop_reason"] != in.StopReason {
+		stored["stop_reason"] = in.StopReason
+		changed = true
 	}
 	if !changed {
 		return false, nil

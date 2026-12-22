@@ -122,11 +122,23 @@ export function openTurn(events: readonly Event[], ended = false): TurnState | n
   if (ended) return null
   const done = new Set<string>()
   let running: Event | null = null
+  // A call or a reply seen newer than where the walk is: the turn went on.
+  let later = false
   for (let k = events.length - 1; k >= 0; k--) {
     const e = events[k]!
     if (!mainThread(e)) continue
     // A turn that ended on an error (StopFailure, a Codex request refused) is over too.
     if (e.kind === 'agent.stop' || e.kind === 'session.end' || e.kind === 'throttle') return null
+    // The reply that ended the turn, when its Stop hook never came (Claude
+    // Code started before the hooks were installed: a station's Orca session,
+    // 2026-12-22). Not when the turn went on past it: a Stop hook that blocks
+    // sends the agent on.
+    if (e.kind === 'turn.assistant') {
+      if (!later && endedTurn(e)) return null
+      later = true
+      continue
+    }
+    if (e.kind === 'tool.pre' || e.kind === 'tool.post') later = true
     if (e.kind === 'tool.post') {
       const use = (e.payload as { tool_use_id?: unknown } | null)?.tool_use_id
       if (typeof use === 'string') done.add(use)
@@ -147,6 +159,16 @@ export function openTurn(events: readonly Event[], ended = false): TurnState | n
     }
   }
   return null
+}
+
+/**
+ * A reply whose stop_reason ends the turn: end_turn, stop_sequence,
+ * max_tokens, refusal (tool_use and pause_turn go on). The daemon's twin is
+ * narrate.EndedTurn, which the sidebar's *no reply* reads.
+ */
+export function endedTurn(e: Pick<Event, 'payload'>): boolean {
+  const r = (e.payload as { stop_reason?: unknown } | null)?.stop_reason
+  return r === 'end_turn' || r === 'stop_sequence' || r === 'max_tokens' || r === 'refusal'
 }
 
 /** The agent's name in "Claude is thinking…", from the session's `agent`. */

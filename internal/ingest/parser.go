@@ -92,7 +92,10 @@ type Line struct {
 		Model   string          `json:"model"`
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
-		Usage   *struct {
+		// StopReason is the API's: end_turn on a response that ended the
+		// turn, tool_use on one that called a tool (empty on older lines).
+		StopReason string `json:"stop_reason"`
+		Usage      *struct {
 			InputTokens              int64 `json:"input_tokens"`
 			OutputTokens             int64 `json:"output_tokens"`
 			CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
@@ -482,10 +485,16 @@ func assistantPayload(l *Line) json.RawMessage {
 		}
 	}
 	joined := clipRunes(strings.Join(text, "\n"), MaxAssistantText)
-	return mustJSON(map[string]any{
+	p := map[string]any{
 		"model": l.Message.Model, "message_id": l.Message.ID, "text": joined, "tools": tools,
 		"sidechain": l.IsSidechain, "_from": "transcript",
-	})
+	}
+	// How the response ended: a turn whose Stop hook never fired (a session
+	// started before the hooks were installed) still ends on end_turn.
+	if l.Message.StopReason != "" {
+		p["stop_reason"] = l.Message.StopReason
+	}
+	return mustJSON(p)
 }
 
 func mustJSON(v any) json.RawMessage {

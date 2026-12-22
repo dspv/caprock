@@ -27,6 +27,23 @@ describe('openTurn', () => {
     expect(openTurn([ev(1, 'agent.stop'), ev(2, 'turn.user', { prompt: '<task-notification><summary>done</summary></task-notification>' })])).toBeNull()
     expect(openTurn([])).toBeNull()
   })
+
+  it('ends on a reply that ended the turn when no Stop hook came, unless the turn went on', () => {
+    // A station's Orca session started before Caprock's hooks: the transcript only.
+    const prompt = ev(1, 'turn.user', { prompt: 'three styles' }, { source: 'transcript' })
+    const reply = (id: number, stop: string) => ev(id, 'turn.assistant', { text: 'Which style?', stop_reason: stop }, { source: 'transcript' })
+    expect(openTurn([prompt, reply(2, 'end_turn')])).toBeNull()
+    expect(openTurn([prompt, reply(2, 'tool_use')])).not.toBeNull()
+    expect(openTurn([prompt, ev(2, 'turn.assistant', { text: 'older line, no stop reason' })])).not.toBeNull()
+    // A Stop hook that blocks sends the agent on past its end_turn.
+    const pre = ev(3, 'tool.pre', { tool_name: 'Read', tool_use_id: 'a' }, { tool: 'Read' })
+    expect(openTurn([prompt, reply(2, 'end_turn'), pre])?.step).toBe('Reading files')
+    expect(openTurn([prompt, reply(2, 'end_turn'), pre, ev(4, 'tool.post', { tool_use_id: 'a' })])).not.toBeNull()
+    // A subagent's ended reply is not the main thread's.
+    expect(openTurn([prompt, ev(2, 'turn.assistant', { stop_reason: 'end_turn' }, { agent_id: 'x' })])).not.toBeNull()
+    // The next prompt opens a new turn.
+    expect(openTurn([prompt, reply(2, 'end_turn'), ev(3, 'turn.user', { prompt: 'the first' })])?.text).toBe('the first')
+  })
 })
 
 describe('donePhrase', () => {
