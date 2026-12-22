@@ -39,6 +39,7 @@ var viewerMay = map[string]bool{
 	"GET /v1/sessions/{id}/subagents/{agent}": true, // one subagent opened; its events already say it
 	"GET /v1/sessions/{id}/codex-runs":        true, // the Codex exec runs it drove (ADR-121), beside its subagents
 	"GET /v1/sessions/{id}/calls":             true, // the priced model calls; the events already say them
+	"GET /v1/sessions/{id}/visual":            true, // a page an Orca agent showed in a reply the events already hold
 	"GET /v1/sessions/{id}/todos":             true, // the agent's own task list; the events already say it
 	"GET /v1/stats/limits":                    true, // the plan windows the summary already carries
 	"GET /v1/plan-share":                      true, // the rates behind the plan figures beside a cost

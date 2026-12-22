@@ -32,6 +32,8 @@ import { CHAT_PAGE_EVENTS, followChat, followedChat, takeChatLoad, unfollow } fr
 import { keepChat, keptChat } from '@/lib/chatCache'
 import { BrainDropButton } from './BrainDrop'
 import { PhoneReply } from './PhoneReply'
+import { ChatVisual } from './ChatVisual'
+import { replyParts } from '@/lib/orcaVisual'
 import { live, useLiveConn, useLiveLink } from '@/lib/live'
 import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
@@ -888,7 +890,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div role="status" aria-label="Loading the conversation" data-chat-loading><ChatSkeleton /></div>
           )}
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
-          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
+          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} sessionId={sessionId} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
@@ -974,7 +976,7 @@ function ClearedParts({ ids, onPath, plain, phone }: { ids: readonly string[]; o
     <>
       {parts.map((p) => (
         <div key={p.id} data-cleared-part={p.id}>
-          {p.messages.map((m) => <Message key={m.id} m={m} onPath={onPath} plain={plain} phone={phone} />)}
+          {p.messages.map((m) => <Message key={m.id} m={m} sessionId={p.id} onPath={onPath} plain={plain} phone={phone} />)}
           <div role="separator" data-cleared-divider className="my-3 flex items-center gap-2 text-[11px] text-fg-faint">
             <span className="h-px flex-1 bg-border" />
             <span className="shrink-0">{CLEARED_DIVIDER}</span>
@@ -987,7 +989,7 @@ function ClearedParts({ ids, onPath, plain, phone }: { ids: readonly string[]; o
 }
 
 /** A finished message never changes, so it renders once. */
-const Message = memo(function Message({ m, onPath, plain = false, phone = false, origin, onSwitch }: { m: ChatMessage; onPath?: (path: string) => void; plain?: boolean; phone?: boolean; origin?: string; onSwitch?: (m: ChatMessage) => void }) {
+const Message = memo(function Message({ m, sessionId, onPath, plain = false, phone = false, origin, onSwitch }: { m: ChatMessage; sessionId?: string; onPath?: (path: string) => void; plain?: boolean; phone?: boolean; origin?: string; onSwitch?: (m: ChatMessage) => void }) {
   if (m.kind === 'failure') return <FailureLine m={m} onSwitch={onSwitch} />
 
   if (m.kind === 'user') {
@@ -1007,11 +1009,24 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
     )
   }
   if (m.kind === 'assistant') {
+    // An Orca agent's page shown where its line was (lib/orcaVisual.ts).
+    const parts = sessionId ? replyParts(m.text) : [{ kind: 'text' as const, text: m.text }]
     // The phone's: Markdown as a document, the hold's menu for Copy and 2nd Brain.
-    if (phone) return <PhoneReply id={m.id} text={m.text} onPath={onPath} />
+    if (phone) {
+      if (parts.length === 1 && parts[0]!.kind === 'text') return <PhoneReply id={m.id} text={m.text} onPath={onPath} />
+      return (
+        <div data-msg-id={m.id}>
+          {parts.map((p, i) => p.kind === 'visual'
+            ? <ChatVisual key={i} sessionId={sessionId!} file={p.file} title={p.title} />
+            : <PhoneReply key={i} id={m.id} text={p.text} onPath={onPath} />)}
+        </div>
+      )
+    }
     return (
       <div data-msg-id={m.id} className="group py-1.5 [&_div]:text-fg [&>div]:text-[14px]">
-        <Prose text={m.text} onPath={onPath} />
+        {parts.map((p, i) => p.kind === 'visual'
+          ? <ChatVisual key={i} sessionId={sessionId!} file={p.file} title={p.title} />
+          : <Prose key={i} text={p.text} onPath={onPath} />)}
         {/* Keep it in 2nd Brain (ADR-063): quiet until the reply is hovered or focused. */}
         <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none">
           <BrainDropButton eventId={m.id} className="-ml-1 mt-0.5" />
@@ -1023,7 +1038,7 @@ const Message = memo(function Message({ m, onPath, plain = false, phone = false,
   if (m.kind === 'notice') return <NoticeLine m={m} />
   // On a phone, as in the app's Chat view: each call in plain words, in the text's face.
   return <ToolLine m={m} plain={plain || phone} />
-}, (a, b) => a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && !a.onSwitch === !b.onSwitch && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode && a.m.neighbour?.waiting === b.m.neighbour?.waiting)
+}, (a, b) => a.sessionId === b.sessionId && a.origin === b.origin && a.plain === b.plain && a.phone === b.phone && !a.onSwitch === !b.onSwitch && a.m.id === b.m.id && a.m.text === b.m.text && a.m.result === b.m.result && a.m.failed === b.m.failed && a.m.exitCode === b.m.exitCode && a.m.neighbour?.waiting === b.m.neighbour?.waiting)
 
 /**
  * A message between this session and another in the same checkout (ADR-123):

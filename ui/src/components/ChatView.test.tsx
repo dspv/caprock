@@ -966,6 +966,27 @@ describe('ChatView: on a phone', () => {
     expect(log().querySelector('[data-phone-reply]')).not.toBeNull()
   })
 
+  it('an Orca agent\'s ::orca-visual line is its page, in the reply, on the desktop and the phone', async () => {
+    const seen: string[] = []
+    const actual = await import('@/lib/api')
+    const spy = vi.spyOn(actual.api, 'sessionVisual').mockImplementation(async (id, file) => {
+      seen.push(`${id}/${file}`)
+      return { file, html: '<p>three frames</p>', missing: [] }
+    })
+    onTestFinished(() => spy.mockRestore())
+    const text = 'Three frames.\n\n::orca-visual{file="snegir.html" title="Bullfinch: three styles"}\n\nI would take plasticine.'
+    store.events = [msg(1, 'show me'), reply(2, text)]
+    const { unmount } = render(<ChatView sessionId="s" canType={false} />)
+    const frame = await screen.findByTitle('Bullfinch: three styles')
+    expect(frame.tagName).toBe('IFRAME')
+    expect(log().textContent).not.toContain('::orca-visual')
+    expect(log().textContent).toContain('I would take plasticine.')
+    unmount()
+    render(<ChatView sessionId="s" canType={false} phone />)
+    await screen.findByTitle('Bullfinch: three styles')
+    expect(seen).toContain('s/snegir.html')
+  })
+
   it('the desktop chat keeps its renderer and its hover button', async () => {
     store.events = [msg(1, 'show me'), reply(2, 'Here:\n\n```go\nfunc main() {}\n```')]
     render(<ChatView sessionId="s" canType={false} />)
