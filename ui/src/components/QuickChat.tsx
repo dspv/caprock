@@ -28,7 +28,9 @@
  * vendor. The chooser starts exactly one.
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { type CatalogEntry, type SpawnRequest } from '@/lib/api'
+import { errText, isPairedDevice, type CatalogEntry, type SpawnRequest } from '@/lib/api'
+import { useSpawnModePreference } from '@/lib/permissionMode'
+import { BypassConsentNote, useBypassConsent } from './BypassConsent'
 import { isMacPlatform } from '@/lib/appmode'
 import { agentLabel, isCustomAgent, knownCatalogEntry, SPAWN_AGENTS, useAgentCatalog, type SpawnAgent } from './AgentPicker'
 import { AgentObservedNote, AgentSetupNote } from './AgentSetup'
@@ -124,12 +126,17 @@ const SHORT: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini
 
 export function QuickChatSheet({
   agents,
+  consentAsked = false,
   onStart,
   onClose,
   onSetup,
 }: {
   /** The agents this machine can start, in the order offered. */
   agents: readonly SpawnAgent[]
+  /** A start was just refused for Bypass's one-time consent here: show the
+   *  warning even if this computer's status says it was given (the refusing
+   *  settings can be a sign-in's own). */
+  consentAsked?: boolean
   onStart: (c: QuickChoice) => void
   onClose: () => void
   /** Opens a shell tab in `home` with an agent's install or sign-in typed, not run. */
@@ -166,7 +173,22 @@ export function QuickChatSheet({
   // Settings' add form, opened here (owner, 2026-11-18).
   const [addingSub, setAddingSub] = useState(false)
 
-  const start = (m = model, a = agent) => onStart({ agent: a, model: m, ...(a === agent && subscription ? { subscription } : {}) })
+  // A chat starts in the mode new sessions start in (Settings → Agents →
+  // New sessions). When that is Bypass and Claude Code's one-time warning was
+  // not accepted on this computer — accepted on a linked one is not here — the
+  // warning is shown above Start, which accepts it, as New agent does
+  // (ADR-041; 22.12: a quick chat refused with only a toast).
+  const consent = useBypassConsent(agent, useSpawnModePreference() ?? '')
+  const needsConsent = consent.needed || (consentAsked && agent === 'claude' && !isPairedDevice())
+  const [consentError, setConsentError] = useState('')
+  const go = async (c: QuickChoice) => {
+    if (needsConsent && c.agent === 'claude') {
+      setConsentError('')
+      try { await consent.accept() } catch (e) { setConsentError(errText(e)); return }
+    }
+    onStart(c)
+  }
+  const start = (m = model, a = agent) => { void go({ agent: a, model: m, ...(a === agent && subscription ? { subscription } : {}) }) }
   const step = (d: number) => {
     const i = offered.findIndex((a) => a.key === agent)
     const next = offered[(i + d + offered.length) % offered.length]
@@ -206,7 +228,7 @@ export function QuickChatSheet({
             <span className="mono">←→</span> agent · <span className="mono">↑↓</span> model · <span className="mono">↩</span> starts · <span className="mono">esc</span> cancels
           </p>
           <SheetButton primary disabled={agents.length === 0 || !!setupFor} onClick={() => start()} aria-keyshortcuts="Enter" title="Start (↩)" keyHint="↩">
-            Start
+            {needsConsent ? 'Accept and start' : 'Start'}
           </SheetButton>
         </>
       }
@@ -265,6 +287,8 @@ export function QuickChatSheet({
               ))}
             </ul>
             <AgentObservedNote entry={entry} />
+            {needsConsent && <BypassConsentNote />}
+            {consentError && <p role="alert" className="text-[12.5px] text-danger">{consentError}</p>}
           </>
         )}
         {setupFor && (
@@ -290,7 +314,7 @@ export function QuickChatSheet({
       {/* Outside the keyed area: Enter on one of its buttons presses that
         * button, not Start. Started on the agent, model and sign-in picked above. */}
       {!setupFor && agents.length > 0 && (
-        <InboxList onStart={(more) => onStart({ agent, model, ...(subscription ? { subscription } : {}), ...more })} />
+        <InboxList onStart={(more) => { void go({ agent, model, ...(subscription ? { subscription } : {}), ...more }) }} />
       )}
     </Sheet>
   )

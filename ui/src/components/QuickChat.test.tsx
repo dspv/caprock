@@ -6,6 +6,7 @@ const entry = (id: string, more: Partial<CatalogEntry> = {}): CatalogEntry => ({
 const catalog = vi.hoisted(() => ({ agents: [] as unknown[] }))
 const inbox = vi.hoisted(() => ({ items: [] as unknown[], removed: [] as number[] }))
 const subs = vi.hoisted(() => ({ value: undefined as unknown, add: (async () => ({})) as (agent: string, label: string) => Promise<unknown> }))
+const bypass = vi.hoisted(() => ({ mode: '', accepted: true, accepts: 0 }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
   return {
@@ -17,6 +18,9 @@ vi.mock('@/lib/api', async (orig) => {
       removeInbox: async (id: number) => { inbox.removed.push(id) },
       subscriptions: async () => { if (!subs.value) throw new Error('not offered'); return subs.value },
       addSubscription: async (agent: string, label: string) => subs.add(agent, label),
+      status: async () => ({ claude_bypass_accepted: bypass.accepted }),
+      settings: async () => ({ spawn_permission_mode: bypass.mode }),
+      acceptBypass: async () => { bypass.accepts++; bypass.accepted = true; return { accepted: true } },
     },
   }
 })
@@ -24,7 +28,44 @@ vi.mock('@/lib/appmode', async (orig) => ({ ...(await orig<typeof import('@/lib/
 
 import { QuickChatSheet, quickChatRequest, quickModels, rememberQuickChoice, rememberedQuickChoice } from './QuickChat'
 
-beforeEach(() => { localStorage.clear(); catalog.agents = []; inbox.items = []; inbox.removed = []; subs.value = undefined })
+beforeEach(() => { localStorage.clear(); catalog.agents = []; inbox.items = []; inbox.removed = []; subs.value = undefined; bypass.mode = ''; bypass.accepted = true; bypass.accepts = 0 })
+
+/** ADR-041 in a quick chat: new sessions start in Bypass, accepted on another computer but not this one (22.12). */
+describe('Quick chat in Bypass before the one-time consent here', () => {
+  it('shows the warning, and Accept and start accepts it before the chat starts', async () => {
+    bypass.mode = 'bypassPermissions'
+    bypass.accepted = false
+    const started: unknown[] = []
+    render(<QuickChatSheet agents={['claude']} onStart={(c) => started.push(c)} onClose={() => {}} />)
+    expect(await screen.findByRole('note', { name: 'Bypass consent' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Accept and start/ }))
+    await waitFor(() => expect(started).toHaveLength(1))
+    expect(bypass.accepts).toBe(1)
+  })
+
+  it('says nothing and starts at once when the consent was given here, or the mode asks', async () => {
+    bypass.mode = 'bypassPermissions'
+    const started: unknown[] = []
+    const { unmount } = render(<QuickChatSheet agents={['claude']} onStart={(c) => started.push(c)} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Start/ }))
+    await waitFor(() => expect(started).toHaveLength(1))
+    expect(screen.queryByRole('note', { name: 'Bypass consent' })).toBeNull()
+    unmount()
+    bypass.mode = 'acceptEdits'
+    bypass.accepted = false
+    render(<QuickChatSheet agents={['claude']} onStart={(c) => started.push(c)} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Start/ }))
+    await waitFor(() => expect(started).toHaveLength(2))
+    expect(bypass.accepts).toBe(0)
+  })
+
+  it('shows the warning when the daemon refused a start, even if its status says accepted', async () => {
+    bypass.mode = 'bypassPermissions'
+    render(<QuickChatSheet agents={['claude']} consentAsked onStart={() => {}} onClose={() => {}} />)
+    expect(await screen.findByRole('note', { name: 'Bypass consent' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Accept and start/ })).toBeTruthy()
+  })
+})
 
 /** ADR-048: a second sign-in, found where a chat is started (owner, 2026-11-18). */
 describe('Add subscription in Quick chat', () => {
