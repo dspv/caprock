@@ -88,11 +88,11 @@ export function machineStartable(m: Machine, entry?: MachineSessionsEntry): { ok
  * reaches. Drawn only when there is another computer, so a single machine's
  * sheet looks as it always did.
  */
-export function MachinePicker({ machines, value, onChange }: { machines: readonly Machine[]; value: string; onChange: (id: string) => void }) {
+export function MachinePicker({ machines, value, onChange, hint }: { machines: readonly Machine[]; value: string; onChange: (id: string) => void; hint?: string }) {
   const one = useAllMachineSessions(machines.length > 0)
   const entries = one.data ?? []
   return (
-    <SheetField label="Machine" hint={value ? 'runs there' : undefined}>
+    <SheetField label="Machine" hint={hint ?? (value ? 'runs there' : undefined)}>
       <select className="input" aria-label="Machine" value={value} onChange={(e) => onChange(e.target.value)} data-machine-picker>
         <option value="">{thisComputer()}</option>
         {machines.map((m) => {
@@ -152,9 +152,11 @@ export function needsRemoteConsent(agent: string, mode: string, accepted: boolea
 
 interface Stat { path: string; exists: boolean; is_dir: boolean }
 
-export function RemoteAgentSheet({ machines, machine, onMachine, prompt: initialPrompt = '', onClose, onStarted }: {
+export function RemoteAgentSheet({ machines, machine, machineHint, onMachine, prompt: initialPrompt = '', onClose, onStarted }: {
   machines: readonly Machine[]
   machine: string
+  /** Why Machine stands where it does when nobody picked it (NewAgentSheet's machineToOpen). */
+  machineHint?: string
   onMachine: (id: string) => void
   prompt?: string
   onClose: () => void
@@ -342,7 +344,7 @@ export function RemoteAgentSheet({ machines, machine, onMachine, prompt: initial
         * sheet's right edge. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-5 py-4" data-remote-agent={machine} onKeyDown={(e) => { stepSelect(e) }}>
         <div className="grid grid-cols-2 gap-3">
-          <MachinePicker machines={machines} value={machine} onChange={onMachine} />
+          <MachinePicker machines={machines} value={machine} onChange={onMachine} hint={machineHint} />
           <SheetField label="Agent">
             <select className="input" aria-label="Agent" value={agent} onChange={(e) => { setAgent(e.target.value); setModel(DEFAULT_MODELS[e.target.value as SpawnAgent] ?? '') }} disabled={agents.length === 0}>
               {agents.length === 0 && <option value="claude">{catalog.error ? 'Claude Code' : noAgent ? 'none installed there' : 'reading…'}</option>}

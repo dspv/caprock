@@ -241,6 +241,8 @@ type SheetState =
       kind: 'agent'; projectId?: string; cwd?: string; prompt?: string; worktree?: string
       /** Open on another computer (ADR-099: *Start an agent there*). */
       machine?: string
+      /** Open on the computer the last agent started on (NewAgentSheet's lastMachine). */
+      lastMachine?: boolean
       /** Start in `cwd` itself (This folder for the main checkout), not the remembered choice. */
       here?: boolean
       /** Open on the From GitHub picker: an open issue or pull request to start from. */
@@ -1229,7 +1231,9 @@ export function AppShell() {
   // The user's own New shell opens right after the tab in front; a new
   // agent, like every tab opened for him (a run, a handoff, a template),
   // goes last (owner, 2026-12-11).
-  const onNewAgent = useCallback((projectId?: string, cwd?: string) => setSheet({ kind: 'agent', projectId: projectId ?? activeProjectId, cwd }), [activeProjectId])
+  // With no project or folder named (the New agent button, ⌘N), on the
+  // computer the last agent started on (NewAgentSheet's machineToOpen).
+  const onNewAgent = useCallback((projectId?: string, cwd?: string) => setSheet({ kind: 'agent', projectId: projectId ?? activeProjectId, cwd, lastMachine: projectId === undefined && cwd === undefined }), [activeProjectId])
   const onNewShell = useCallback((projectId?: string, cwd?: string) => { void newShell(projectId, cwd, undefined, true) }, [newShell])
   // The wizard needs the projects API (scan); without it, the plain sheet.
   const onAddProject = useCallback(() => setSheet(source === 'api' ? { kind: 'new-project' } : { kind: 'project' }), [source])
@@ -2942,6 +2946,7 @@ export function AppShell() {
           here={sheet.here}
           fromGitHub={sheet.fromGitHub}
           machine={sheet.machine}
+          lastMachine={sheet.lastMachine}
           onStartedOn={(machine, sessionId, title) => openRemote(machine, sessionId, title)}
           onClose={() => setSheet(null)}
           onSetup={onSetupAgent}

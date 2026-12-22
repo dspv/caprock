@@ -5560,6 +5560,18 @@ Phase 2's smoke adds a Windows target to the matrix.
       GitHub items, attempts and subscriptions are left to that computer for
       now; the short path (where, agent, mode, first message) is what the
       goal needs. No new route on the target, no new scope.
+      *Amended 2026-12-22:* New agent opened with no project or folder
+      named (the New agent button, ⌘N) stands Machine on the computer the
+      last agent was started on, while it is still linked, with *as last
+      time* beside the field; before any start, on a linked computer when
+      this one has no project, with *your projects are there*. One pick of
+      Machine changes it and the next start remembers that
+      (`machineToOpen`, `localStorage` `caprock.newAgent.machine`). A
+      project's or a folder's own New agent still opens here. Why: the
+      first person moved off Orca works on a station from her Windows PC
+      and was offered only that PC's agents; she installed Claude there and
+      never found the station (2026-12-22). The owner chose remembering the
+      last choice, changeable at once, over asking every time.
     - *One list, read once.* `GET /v1/machines/sessions` on the controller
       reads every computer's running sessions through its channel and keeps
       each answer 10 s for every window and screen, instead of each window
