@@ -34,6 +34,7 @@ import { BrainDropButton } from './BrainDrop'
 import { PhoneReply } from './PhoneReply'
 import { ChatVisual } from './ChatVisual'
 import { replyParts } from '@/lib/orcaVisual'
+import { foldSteps, runningCount, stepsSummary } from '@/lib/toolGroups'
 import { live, useLiveConn, useLiveLink } from '@/lib/live'
 import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
@@ -890,7 +891,9 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             <div role="status" aria-label="Loading the conversation" data-chat-loading><ChatSkeleton /></div>
           )}
           {loaded && start === 0 && exhausted && earlier.length > 0 && <ClearedParts ids={earlier} onPath={onPath} plain={desk} phone={phone} />}
-          {shownWithNeighbours.map((m) => <Message key={m.id} m={m} sessionId={sessionId} onPath={onPath} plain={desk} phone={phone} origin={m.kind === 'user' ? originOf(sessionId, m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
+          {foldSteps(shownWithNeighbours).map((row) => row.kind === 'steps'
+            ? <StepsLine key={`steps-${row.id}`} calls={row.calls} plain={desk || phone} />
+            : <Message key={row.m.id} m={row.m} sessionId={sessionId} onPath={onPath} plain={desk} phone={phone} origin={row.m.kind === 'user' ? originOf(sessionId, row.m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
           {!ended && (turn || permission) && (
             <ChatWorking
@@ -976,7 +979,9 @@ function ClearedParts({ ids, onPath, plain, phone }: { ids: readonly string[]; o
     <>
       {parts.map((p) => (
         <div key={p.id} data-cleared-part={p.id}>
-          {p.messages.map((m) => <Message key={m.id} m={m} sessionId={p.id} onPath={onPath} plain={plain} phone={phone} />)}
+          {foldSteps(p.messages).map((row) => row.kind === 'steps'
+            ? <StepsLine key={`steps-${row.id}`} calls={row.calls} plain={!!plain || !!phone} />
+            : <Message key={row.m.id} m={row.m} sessionId={p.id} onPath={onPath} plain={plain} phone={phone} />)}
           <div role="separator" data-cleared-divider className="my-3 flex items-center gap-2 text-[11px] text-fg-faint">
             <span className="h-px flex-1 bg-border" />
             <span className="shrink-0">{CLEARED_DIVIDER}</span>
@@ -1109,6 +1114,41 @@ function NoticeLine({ m }: { m: ChatMessage }) {
       </button>
       {open && (
         <pre className="mono ml-5 max-h-[240px] overflow-auto whitespace-pre-wrap border-l border-border pl-2.5 text-[11.5px] text-fg-muted [overflow-wrap:anywhere]">{m.raw}</pre>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A run of tool calls as one line (lib/toolGroups.ts; .ai/04-ui.md § Chat,
+ * *Steps folded*): how many, what they did in plain words, one still
+ * running or failed said at the end. A click opens them, each a ToolLine.
+ */
+function StepsLine({ calls, plain }: { calls: ChatMessage[]; plain: boolean }) {
+  const [open, setOpen] = useState(false)
+  const running = runningCount(calls)
+  const failed = calls.filter((c) => c.failed).length
+  return (
+    <div data-steps={calls.length} data-steps-from={calls[0]!.id} className="py-0.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 max-sm:min-h-11 text-left text-[12.5px] text-fg-muted hover:bg-panel-2"
+      >
+        <ChevronIcon size={12} className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-fg">{calls.length} steps</span>
+          <span aria-hidden> · </span>
+          {stepsSummary(calls)}
+        </span>
+        {running > 0 && <span className="shrink-0 text-[11px] text-fg-faint">running</span>}
+        {failed > 0 && <span className="shrink-0 text-[11px] text-danger">{failed} failed</span>}
+      </button>
+      {open && (
+        <div className="ml-3 border-l border-border pl-1.5">
+          {calls.map((c) => <ToolLine key={c.id} m={c} plain={plain} />)}
+        </div>
       )}
     </div>
   )
