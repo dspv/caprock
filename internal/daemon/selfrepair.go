@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/hooks"
 	"github.com/dspv/caprock/internal/version"
 )
@@ -50,5 +52,38 @@ func (d *Daemon) repairHookPaths() {
 	}
 	if r.Changed() {
 		d.log.Info("hook paths repaired", "component", "hooks", "settings", sp, "hooks", r.Hooks, "statusline", r.Statusline)
+	}
+	if st, err := hooks.Inspect(sp, hooks.ShimCommand(d.opt.DataDir)); err == nil && slices.Contains(st.Installed, "SessionStart") {
+		d.ensureStatusline(sp)
+	}
+}
+
+// ensureStatusline registers Caprock's status line in the Claude Code
+// settings at sp when no status line is set there and Settings → Status line
+// is not Off. A status line the user set (ccusage, their own script) is left
+// alone, as everywhere else.
+//
+// The desktop app starts the daemon with `up --no-hooks` and installs the
+// hooks through Install hooks (POST /v1/hooks/install), which never added the
+// status line: only `caprock up` in a terminal offered it, and an added
+// sign-in got it when it was added. So the sign-in in ~/.claude reported no
+// plan limits while the added ones did — the owner's Plan limits showed Zen2's
+// figures and a dash for Zen1 with nine sessions running on it (2026-12-22).
+func (d *Daemon) ensureStatusline(sp string) {
+	d.cfgMu.RLock()
+	mode := d.opt.Config.StatuslineMode
+	d.cfgMu.RUnlock()
+	if !config.StatuslineRegistered(mode) {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := hooks.ShellCommand(config.LinkedStablePath(self)) + " statusline"
+	if changed, err := hooks.SetStatuslineOn(sp, cmd, true); err != nil {
+		d.log.Warn("status line not added", "component", "statusline", "settings", sp, "err", err)
+	} else if changed {
+		d.log.Info("status line added", "component", "statusline", "settings", sp)
 	}
 }

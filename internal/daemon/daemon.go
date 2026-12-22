@@ -3646,6 +3646,7 @@ func (d *Daemon) installHooks(context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.ensureStatusline(sp)
 	return struct {
 		Hooks  hooks.Status `json:"hooks"`
 		Backup string       `json:"backup,omitempty"`
