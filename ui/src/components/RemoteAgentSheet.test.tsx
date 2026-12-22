@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { NewAgentSheet } from './NewAgentSheet'
+import { NewAgentSheet, machineToOpen } from './NewAgentSheet'
 import { machineStartable, needsRemoteConsent, remoteConsentError, remoteStartError } from './RemoteAgentSheet'
 import type { Machine } from '@/lib/machines'
 
@@ -406,3 +406,54 @@ describe('New agent on another computer: model and effort', () => {
     expect((screen.getByRole('combobox', { name: 'Model' }) as HTMLSelectElement).value).toBe('gemini-3.5-flash-lite')
   })
 })
+
+describe('which computer New agent opens on', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('is the last one started on, else a linked one when this computer has no project', () => {
+    const linked = [{ id: 'a' }, { id: 'b' }]
+    expect(machineToOpen(linked, 'b', 3)).toEqual({ id: 'b', why: 'as last time' })
+    expect(machineToOpen(linked, 'here', 0)).toEqual({ id: '' })
+    // Never started: this computer's projects keep it here; none, and a linked one has them.
+    expect(machineToOpen(linked, null, 2)).toEqual({ id: '' })
+    expect(machineToOpen(linked, null, 0)).toEqual({ id: 'a', why: 'your projects are there' })
+    // A computer since unlinked is not opened on.
+    expect(machineToOpen(linked, 'gone', 0)).toEqual({ id: '' })
+    expect(machineToOpen([], null, 0)).toEqual({ id: '' })
+  })
+
+  it('opens where the last agent started, says so, and a pick of Machine changes it', async () => {
+    const started = vi.fn()
+    stubFetch(homeRoutes({ body: { session_id: 'far-1', cwd: '/home/me/api' } }))
+    const { unmount } = render(<NewAgentSheet projects={[]} lastMachine onClose={vi.fn()} onStarted={vi.fn()} onStartedOn={started} />)
+    // Nothing started yet and no project here: the linked computer, with why.
+    expect(await screen.findByText('New agent on Mac mini')).toBeTruthy()
+    expect(screen.getByText('your projects are there')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('What should it do?'), { target: { value: 'go' } })
+    await waitFor(() => expect((screen.getByRole('textbox', { name: 'Folder on Mac mini' }) as HTMLInputElement).value).toBe('/home/me/api'))
+    fireEvent.click(screen.getByRole('button', { name: /Start/ }))
+    await waitFor(() => expect(started).toHaveBeenCalledWith(ID, 'far-1', 'go'))
+    unmount()
+
+    render(<NewAgentSheet projects={[]} lastMachine onClose={vi.fn()} onStarted={vi.fn()} onStartedOn={started} />)
+    expect(await screen.findByText('New agent on Mac mini')).toBeTruthy()
+    expect(screen.getByText('as last time')).toBeTruthy()
+    // Back to this computer: one pick.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Machine' }), { target: { value: '' } })
+    await waitFor(() => expect(screen.queryByText('New agent on Mac mini')).toBeNull())
+  })
+
+  it('opens on this computer when a project or folder names where', async () => {
+    localStorage.setItem('caprock.newAgent.machine', ID)
+    stubFetch(homeRoutes({ body: {} }))
+    render(<NewAgentSheet projects={[]} onClose={vi.fn()} onStarted={vi.fn()} />)
+    expect(((await screen.findByRole('combobox', { name: 'Machine' })) as HTMLSelectElement).value).toBe('')
+    expect(screen.queryByText('New agent on Mac mini')).toBeNull()
+  })
+})
+

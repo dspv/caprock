@@ -60,7 +60,7 @@
  * RemoteAgentSheet, read from and run on that computer.
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useMachines, machineSessionRoute } from '@/lib/machines'
+import { useMachines, machineSessionRoute, type Machine } from '@/lib/machines'
 import { MachinePicker, RemoteAgentSheet } from './RemoteAgentSheet'
 import { api, errText } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
@@ -108,28 +108,74 @@ type NewAgentProps = Parameters<typeof LocalAgentSheet>[0] & {
   onStartedOn?: (machine: string, sessionId: string, title: string) => void
   /** Opens on that computer (Settings → Devices → Computers' *Start an agent there*, ADR-099). */
   machine?: string
+  /**
+   * Opens on the computer the last agent started on (machineToOpen): the
+   * New agent button, not a project's or a folder's own, which name where.
+   */
+  lastMachine?: boolean
+}
+
+const MACHINE_KEY = 'caprock.newAgent.machine'
+/** What MACHINE_KEY holds for this computer, so it differs from "never chosen". */
+const HERE = 'here'
+function readMachine(): string | null {
+  try { return localStorage.getItem(MACHINE_KEY) } catch { return null }
+}
+function writeMachine(v: string): void {
+  try { localStorage.setItem(MACHINE_KEY, v || HERE) } catch { /* not remembered */ }
+}
+
+/**
+ * Where New agent opens when nothing named a computer, and the words that say
+ * why beside Machine: the computer the last agent was started on, while it is
+ * still linked; before any start, a linked computer when this one has no
+ * project of its own — someone who works on a station from their laptop was
+ * offered only their laptop's agents (the first Orca user, 2026-12-22). One
+ * pick of Machine changes it, and the next start remembers that.
+ */
+export function machineToOpen(machines: readonly Pick<Machine, 'id'>[], last: string | null, localProjects: number): { id: string; why?: string } {
+  if (last === HERE) return { id: '' }
+  if (last && machines.some((m) => m.id === last)) return { id: last, why: 'as last time' }
+  if (last === null && localProjects === 0 && machines.length > 0) return { id: machines[0]!.id, why: 'your projects are there' }
+  return { id: '' }
 }
 
 /**
  * New agent, on this computer or — with another one linked — on one of
  * them (Machine, ADR-067 Phase 2). A single machine's sheet is unchanged.
  */
-export function NewAgentSheet({ onStartedOn, machine: initialMachine = '', ...props }: NewAgentProps) {
+export function NewAgentSheet({ onStartedOn, machine: initialMachine = '', lastMachine = false, ...props }: NewAgentProps) {
   const machines = useMachines().data ?? []
-  const [machine, setMachine] = useState(initialMachine)
+  const [picked, setPicked] = useState<string | undefined>(initialMachine || undefined)
+  const fallback = lastMachine ? machineToOpen(machines, readMachine(), props.projects.length) : { id: '' }
+  const machine = picked ?? fallback.id
+  const why = picked === undefined ? fallback.why : undefined
   if (machine && machines.some((m) => m.id === machine)) {
     return (
       <RemoteAgentSheet
         machines={machines}
         machine={machine}
-        onMachine={setMachine}
+        machineHint={why}
+        onMachine={setPicked}
         prompt={props.prompt}
         onClose={props.onClose}
-        onStarted={onStartedOn ?? ((id, sid) => { location.hash = machineSessionRoute(id, sid) })}
+        onStarted={(id, sid, title) => {
+          writeMachine(id)
+          if (onStartedOn) onStartedOn(id, sid, title)
+          else location.hash = machineSessionRoute(id, sid)
+        }}
       />
     )
   }
-  return <LocalAgentSheet {...props} machinePicker={machines.length > 0 ? <MachinePicker machines={machines} value="" onChange={setMachine} /> : undefined} />
+  const remember = () => { if (machines.length > 0) writeMachine('') }
+  return (
+    <LocalAgentSheet
+      {...props}
+      onStarted={(id, pid, title) => { remember(); props.onStarted(id, pid, title) }}
+      onAttempts={props.onAttempts && ((ids, pid, title, error) => { remember(); props.onAttempts!(ids, pid, title, error) })}
+      machinePicker={machines.length > 0 ? <MachinePicker machines={machines} value="" onChange={setPicked} /> : undefined}
+    />
+  )
 }
 
 function LocalAgentSheet({
