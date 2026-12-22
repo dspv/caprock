@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "2026-12-20.1",
+  "version": "2026-12-22.1",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "fetched_at": "2026-12-20",
+  "fetched_at": "2026-12-22",
   "currency": "USD",
   "unit": "per_million_tokens",
   "notes": [
+    "2026-12-22.1 adds claude-opus-5-6 and claude-sonnet-5-6, read from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-22. Base input / 5m cache write / 1h cache write / cache hit / output per 1M: Claude Opus 5.6 $4/$5/$8/$0.20/$20 and Claude Sonnet 5.6 $2/$2.50/$4/$0.10/$10, the same figures as Opus 5.5 and Sonnet 5.5. The page's footnote 2 prices cache hits on Opus 5.6, Opus 5.5, Sonnet 5.6 and Sonnet 5.5 at 0.05x the base input price. Claude 4.6 and later models other than Haiku 5.5 get the full 1M context window at standard pricing, so neither row has tiers. OpenRouter lists anthropic/claude-opus-5.6 and anthropic/claude-sonnet-5.6 at the same prices (https://openrouter.ai/api/v1/models, read 2026-12-22). No correction: since 2026-11-17.1 the exact-id matcher has not priced claude-opus-5-6 as claude-opus-5, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-20.1 acts on the pricing-watch issue (#1415) of 2026-12-19. minimax-m4-highspeed read from https://platform.minimax.io/docs/guides/pricing-paygo.md on 2026-12-20: $1.60 input, $0.10 cache read, $6.20 output per 1M, twice minimax-m4; the page lists no cache write, so the write columns equal input as on the other MiniMax rows, and the US Hosting price (1.5x, by partners) is not modelled, because the transcript does not say which endpoint served a turn. Its context window is not stated on that page, so 0. gemini-helium read from https://ai.google.dev/gemini-api/docs/pricing.md.txt on 2026-12-20, Standard paid tier: $1.50 input, $0.075 context caching, $7.50 output per 1M, with a unified 1M-token (1,048,576) context window on its model page https://ai.google.dev/gemini-api/docs/models/gemini-helium.md.txt, same date; no cache write is billed now, so those columns are 0 as on the other Gemini rows. deepseek-flash does not change: the $0.30/$0.006/$1.20 the issue took from MiniMax's page is DeepSeek's peak-hours rate, and https://api-docs.deepseek.com/quick_start/pricing.md, same date, still lists $0.15/$0.003/$0.60 off-peak, the rate the row carries. No correction: both models' turns were unpriced, not mispriced.",
     "2026-12-14.1 acts on the pricing-watch issue (#1384) of 2026-12-13. gpt-6.3-astra read from https://developers.openai.com/api/docs/pricing.md and its model page https://developers.openai.com/api/docs/models/gpt-6.3-astra.md on 2026-12-14, standard tier, input / cached input / 30-minute cache write / output per 1M: $8.00/$0.40/$10.00/$40.00, and over 272K input tokens (\"long-context rates apply to the entire request\") $16.00/$0.80/$20.00/$60.00, the same figures as gpt-6.2-astra. The 12-hour write ($20.00 short context, $40.00 long) is not a column, so cache_write_1h carries the 30-minute rate as on the other gpt-6 rows. The model page states a 1,050,000-token context window (922,000 max input, 128,000 max output). It supports Fast mode (2x Standard) and not Ultrafast; fast mode is not modelled, as the transcript does not say a turn used it. Codex offers it in its picker (https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json, read 2026-12-14, visibility \"list\"). gpt-6.3-astra-healthcare is one of OpenAI's Healthcare model configurations, which the same catalog does not list, so like the other -healthcare ids it gets no row and stays on the watch's ignore list. No correction: the exact-id matcher never priced gpt-6.3-astra as another model, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-11.1 acts on the pricing-watch issue (#1369) of 2026-12-10. cursor-muse-ember-1.1 read from https://cursor.com/docs/models on 2026-12-11 (the address now redirects to https://docs.grok.com/build/agents-window/models-and-pricing, the same table): Muse Ember 1.1 (Meta, Cursor's model id muse-ember-1.1 on its model page https://cursor.com/docs/models/muse-ember-1-1, same date) lists input \"Free\", cache write \"-\", cache read \"Free\", output \"Free\", with the footnote \"Free promotional pricing through December 15, 2026 at 4:00 PM PST. After December 15, 2026: $0.07 input, $0.002 cache read, $0.35 output per 1M tokens\". 4:00 PM PST on December 15 is 2026-12-16 00:00 UTC, so the first row is $0 with `until` 2026-12-15 (UTC, inclusive) and the second, from 2026-12-16, is $0.07 input, $0.002 cache read, $0.35 output; the page lists no cache-write charge for it, so both write columns are 0 in both rows. Like Muse Wonder and Muse Spark 1.3 it is Cursor's figure at the model's API list price, not read from Meta, so it sits under cursor-, and internal/api cursorFamilyIDs maps muse-ember-1.1 to it. Context window 0: the model page says \"300k\", max \"1M\", without saying whether k is 1,000 or 1,024 (as OQ-27), and \"Up to 1M tokens in Max Mode at the same per-token rates\" is Max Mode's limit. Muse Ember 1.0 is not on the page and gets no row. No correction: the id matched no row, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced); a Cursor chat is never priced from the table (ADR-095).",
@@ -189,6 +190,16 @@
       "context_window": 1000000
     },
     {
+      "id": "claude-opus-5-6",
+      "display": "Claude Opus 5.6",
+      "input": 4.0,
+      "cache_write_5m": 5.0,
+      "cache_write_1h": 8.0,
+      "cache_read": 0.2,
+      "output": 20.0,
+      "context_window": 1000000
+    },
+    {
       "id": "claude-opus-5-5",
       "display": "Claude Opus 5.5",
       "input": 4.0,
@@ -267,6 +278,16 @@
       "cache_read": 1.5,
       "output": 75.0,
       "context_window": 200000
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "display": "Claude Sonnet 5.6",
+      "input": 2.0,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4.0,
+      "cache_read": 0.1,
+      "output": 10.0,
+      "context_window": 1000000
     },
     {
       "id": "claude-sonnet-5-5",

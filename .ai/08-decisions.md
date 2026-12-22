@@ -12566,7 +12566,8 @@ use such a provider. Checked with a real key on 2026-12-05, model
 - **Claude is the start.** A Claude model picked at launch is kept, spelled
   OpenRouter's way; anything else (a Codex model from the launcher's list)
   is replaced by `anthropic/claude-opus-5.5`, Claude Code's own default on
-  OpenRouter. A continued session keeps the model it ran on. Other models
+  OpenRouter — `anthropic/claude-opus-5.6` since 2026-12-22, when Opus 5.6
+  became Claude Code's default (code.claude.com/docs/en/model-config). A continued session keeps the model it ran on. Other models
   are the user's choice inside the session: OpenCode's model list reads
   OpenRouter's catalog. Codex's `/model` lists OpenAI's presets, which
   OpenRouter does not serve under those names, so Codex on OpenRouter stays

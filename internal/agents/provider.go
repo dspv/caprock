@@ -189,9 +189,10 @@ const OpenRouterKeyEnv = "OPENROUTER_API_KEY"
 
 // OpenRouterDefaultModel is the Claude model a Codex or OpenCode session on
 // OpenRouter starts on when the launcher named none: Claude Code's own
-// default on OpenRouter (ADR-124), in OpenRouter's spelling, and a row of the
-// pricing table.
-const OpenRouterDefaultModel = "anthropic/claude-opus-5.5"
+// default (ADR-124; Opus 5.6 on the Anthropic API since Claude Code
+// v2.1.354, code.claude.com/docs/en/model-config, read 2026-12-22), in
+// OpenRouter's spelling, and a row of the pricing table.
+const OpenRouterDefaultModel = "anthropic/claude-opus-5.6"
 
 // OnOpenRouter reports whether agent can run on the user's OpenRouter key.
 func OnOpenRouter(agent string) bool {

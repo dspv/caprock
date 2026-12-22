@@ -74,7 +74,7 @@ describe('SpawnDialog', () => {
 
   it('starts on a real model and permission mode, not an empty default', () => {
     open()
-    expect(screen.getByLabelText<HTMLSelectElement>(/Model/).value).toBe('claude-opus-5-5')
+    expect(screen.getByLabelText<HTMLSelectElement>(/Model/).value).toBe('claude-opus-5-6')
     // ADR-043 (owner, 2026-10-08): a new install asks before running commands.
     expect(modeIn()).toBe('acceptEdits')
   })
@@ -183,7 +183,7 @@ describe('choosing an agent', () => {
    *  not exist or you may not have access to it". Being priceable says we can
    *  cost a model, never that the account can call it. */
   const REAL_CLAUDE_MODELS = [
-    'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5',
+    'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5',
   ]
 
   it('offers every Claude model the CLI can actually run', () => {
@@ -218,14 +218,14 @@ describe('choosing an agent', () => {
   it('names the exact version in every Claude label', () => {
     render(<SpawnDialog available onClose={() => {}} initialCwd="/x" />)
     const labels = Array.from(screen.getByLabelText<HTMLSelectElement>(/Model/).options).map((o) => o.text)
-    expect(labels.map((l) => l.split(' · ')[0])).toEqual(['Fable 5.2', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'])
+    expect(labels.map((l) => l.split(' · ')[0])).toEqual(['Fable 5.2', 'Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'])
   })
 
   it('orders the Claude models by capability, priciest first', () => {
     render(<SpawnDialog available onClose={() => {}} initialCwd="/x" />)
     const offered = Array.from(screen.getByLabelText<HTMLSelectElement>(/Model/).options).map((o) => o.value)
-    // pricing.json, per million output tokens: Fable 5.2 40, Opus 5.5 20,
-    // Sonnet 5.5 10, Haiku 5.5 0.5. The list is a ranking, so it has to match the money.
+    // pricing.json, per million output tokens: Fable 5.2 40, Opus 5.6 20,
+    // Sonnet 5.6 10, Haiku 5.5 0.5. The list is a ranking, so it has to match the money.
     expect(offered).toEqual(REAL_CLAUDE_MODELS)
   })
 })

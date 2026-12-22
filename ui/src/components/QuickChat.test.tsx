@@ -72,7 +72,7 @@ describe('Add subscription in Quick chat', () => {
 
 describe('the quick chat choice', () => {
   it('is Claude Code on its default until something else was used', () => {
-    expect(rememberedQuickChoice(['claude', 'codex'])).toEqual({ agent: 'claude', model: 'claude-opus-5-5' })
+    expect(rememberedQuickChoice(['claude', 'codex'])).toEqual({ agent: 'claude', model: 'claude-opus-5-6' })
     rememberQuickChoice({ agent: 'gemini', model: 'gemini-3.5-flash' })
     expect(rememberedQuickChoice(['claude', 'gemini'])).toEqual({ agent: 'gemini', model: 'gemini-3.5-flash' })
     // Gemini since uninstalled: the first agent here, on its default.
@@ -87,14 +87,14 @@ describe('the quick chat choice', () => {
   it('starts on the subscription last picked for quick chats (ADR-048)', () => {
     localStorage.setItem('caprock.subscription.claude.-', 'ab12')
     const c = rememberedQuickChoice(['claude'])
-    expect(c).toEqual({ agent: 'claude', model: 'claude-opus-5-5', subscription: 'ab12' })
-    expect(quickChatRequest(c)).toEqual({ chat: true, model: 'claude-opus-5-5', subscription: 'ab12' })
+    expect(c).toEqual({ agent: 'claude', model: 'claude-opus-5-6', subscription: 'ab12' })
+    expect(quickChatRequest(c)).toEqual({ chat: true, model: 'claude-opus-5-6', subscription: 'ab12' })
     // An agent without subscriptions never carries one.
     expect(quickChatRequest({ agent: 'gemini', model: '', subscription: 'ab12' })).toEqual({ chat: true, agent: 'gemini' })
   })
 
   it('offers each agent’s models as the New agent sheet labels them', () => {
-    expect(quickModels('claude').map(([v]) => v)).toContain('claude-sonnet-5-5')
+    expect(quickModels('claude').map(([v]) => v)).toContain('claude-sonnet-5-6')
     expect(quickModels('codex', entry('codex', { label: 'Codex', default: 'gpt-5.5', models: [{ id: 'gpt-5.5', label: 'gpt-5.5' }, { id: 'o9', label: 'o9' }] }))).toEqual([['', 'gpt-5.5 (default)'], ['o9', 'o9']])
     expect(quickModels('opencode')).toEqual([['', 'OpenCode default']])
     expect(quickModels('opencode', entry('opencode', { label: 'OpenCode', models: [{ id: 'deepseek/deepseek-chat', label: 'DeepSeek · DeepSeek Chat' }] }))).toEqual([['', 'OpenCode default'], ['deepseek/deepseek-chat', 'DeepSeek · DeepSeek Chat']])
@@ -103,13 +103,13 @@ describe('the quick chat choice', () => {
 
 describe('the chooser', () => {
   it('starts on the remembered choice with Enter', () => {
-    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-6' })
     const onStart = vi.fn()
     render(<QuickChatSheet agents={['claude', 'codex', 'gemini']} onStart={onStart} onClose={() => {}} />)
     const list = screen.getByRole('listbox', { name: 'Claude model' })
     expect(list).toHaveFocus()
     fireEvent.keyDown(list, { key: 'Enter' })
-    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-6' })
   })
 
   it('starts another vendor’s model in two clicks', () => {
@@ -189,17 +189,17 @@ describe('the Inbox in the chooser', () => {
 
   it('starts a chat from an item on the agent picked, in its project, with the item as the first message', async () => {
     inbox.items = saved
-    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-6' })
     const onStart = vi.fn()
     render(<QuickChatSheet agents={['claude', 'codex']} onStart={onStart} onClose={() => {}} />)
     const [first] = await screen.findAllByRole('button', { name: /Start a chat/ }, { timeout: 5000 })
     fireEvent.click(first!)
-    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-5', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', cwd: '/work/alpha' })
+    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-6', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', cwd: '/work/alpha' })
     const req = quickChatRequest(onStart.mock.calls[0]![0])
-    expect(req).toEqual({ cwd: '/work/alpha', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', model: 'claude-sonnet-5-5' })
+    expect(req).toEqual({ cwd: '/work/alpha', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', model: 'claude-sonnet-5-6' })
     // The message and folder are this chat's, never remembered for the next.
     rememberQuickChoice(onStart.mock.calls[0]![0])
-    expect(rememberedQuickChoice(['claude'])).toEqual({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    expect(rememberedQuickChoice(['claude'])).toEqual({ agent: 'claude', model: 'claude-sonnet-5-6' })
   })
 
   it('deletes on the second click, not the first', async () => {

@@ -24,7 +24,7 @@ vi.mock('@/lib/api', async (orig) => {
       settings: async () => ({ spawn_permission_mode: '' }),
       agentCatalog: async () => ({
         agents: [
-          { id: 'claude', label: 'Claude Code', installed: true, ready: true, observed: true, prompt: true, models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], model_efforts: { 'claude-opus-5-5': 'medium', 'claude-sonnet-5-5': 'low' } },
+          { id: 'claude', label: 'Claude Code', installed: true, ready: true, observed: true, prompt: true, models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], model_efforts: { 'claude-opus-5-6': 'medium', 'claude-sonnet-5-6': 'low' } },
           { id: 'gemini', label: 'Gemini CLI', installed: true, ready: true, observed: true, prompt: true, models: [] },
         ],
       }),
@@ -52,7 +52,7 @@ describe('Effort in the New session dialog', () => {
     // One line in the segment; the default is named in the label row, the name stays "Effort".
     expect(def[0]!.textContent).toBe('Med')
     expect(document.querySelector('[data-effort-hint]')?.textContent).toBe(' · Med is default')
-    fireEvent.change(screen.getByLabelText<HTMLSelectElement>(/Model/), { target: { value: 'claude-sonnet-5-5' } })
+    fireEvent.change(screen.getByLabelText<HTMLSelectElement>(/Model/), { target: { value: 'claude-sonnet-5-6' } })
     expect(checked()).toBe('low')
     // No default known for this one: nothing marked, nothing checked.
     fireEvent.change(screen.getByLabelText<HTMLSelectElement>(/Model/), { target: { value: 'claude-haiku-5-5' } })
@@ -70,7 +70,7 @@ describe('Effort in the New session dialog', () => {
     expect(checked()).toBe('xhigh')
     fireEvent.click(screen.getByRole('button', { name: 'Start session' }))
     await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ effort: 'xhigh', model: 'claude-opus-5-5' })
+    expect(spawn.mock.calls[0]![0]).toMatchObject({ effort: 'xhigh', model: 'claude-opus-5-6' })
     cleanup()
     open()
     await waitFor(() => expect(checked()).toBe('xhigh'))

@@ -660,34 +660,34 @@ describe('the app workspace', () => {
   })
 
   it('starts on ⌥⌘N at once, on the agent and model picked last', async () => {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-5' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-6' }))
     await renderApp()
     await cmd('n', { altKey: true })
     const tab = await screen.findByRole('tab', { name: /Quick chat/ })
     expect(tab).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('dialog', { name: 'Quick chat' })).toBeNull()
-    expect(spawned.reqs[0]).toMatchObject({ chat: true, model: 'claude-sonnet-5-5' })
+    expect(spawned.reqs[0]).toMatchObject({ chat: true, model: 'claude-sonnet-5-6' })
     expect(screen.getByTestId('pane-chat-1')).toBeInTheDocument()
   })
 
   it('asks which agent and model from Quick chat with…, and Esc starts nothing', async () => {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-5' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-6' }))
     await renderApp()
     fireEvent.click(screen.getAllByRole('button', { name: 'New' })[0]!)
     fireEvent.click(await screen.findByRole('menuitem', { name: /Quick chat with/ }))
     const chooser = await screen.findByRole('dialog', { name: 'Quick chat' })
     const list = within(chooser).getByRole('listbox')
     expect(list).toHaveFocus()
-    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent(/Sonnet 5\.5/)
+    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent(/Sonnet 5\.6/)
     fireEvent.keyDown(list, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Quick chat' })).toBeNull())
     expect(spawned.n).toBe(0)
     expect(screen.queryByRole('tab')).toBeNull()
   })
 
-  /** Starts a quick chat on Opus 5.5 the way the owner does, and waits for its tab. */
+  /** Starts a quick chat on Opus 5.6 the way the owner does, and waits for its tab. */
   async function startChat() {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-opus-5-5' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-opus-5-6' }))
     await renderApp()
     await cmd('n', { altKey: true })
     return screen.findByRole('tab', { name: /Quick chat/ })
@@ -696,17 +696,17 @@ describe('the app workspace', () => {
   // Owner, 2026-10-12: the tab said "Outside projects", the group it sits in.
   it('names a quick chat’s tab, sidebar row and inspector after the chat, not its group', async () => {
     const tab = await startChat()
-    await waitFor(() => expect(tab).toHaveTextContent('Quick chat · Opus 5.5'))
+    await waitFor(() => expect(tab).toHaveTextContent('Quick chat · Opus 5.6'))
     expect(tab).not.toHaveTextContent('Outside projects')
     // The sidebar lists tabs by the strip's own labels (lib/tablabels.ts); nothing says "new session".
     expect(screen.queryByText('new session')).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Quick chat · Opus 5.5' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Quick chat · Opus 5.6' })).toBeInTheDocument()
   })
 
   it('says in the chat how to leave it, until the hint is dismissed for good', async () => {
     await startChat()
     const hint = await screen.findByRole('note', { name: 'Quick chat' })
-    expect(hint).toHaveTextContent('Quick chat with Claude · Opus 5.5 — ⌘W or /exit ends it')
+    expect(hint).toHaveTextContent('Quick chat with Claude · Opus 5.6 — ⌘W or /exit ends it')
     fireEvent.click(within(hint).getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('note', { name: 'Quick chat' })).toBeNull()
     expect(localStorage.getItem('caprock.quickchat.hint')).toBe('dismissed')
@@ -764,7 +764,7 @@ describe('the app workspace', () => {
     spawned.health = 'working'
     // The close reads the session list: wait until it has the chat, answering.
     await startChat()
-    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.5' })
+    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.6' })
     await waitFor(() => expect(screen.getAllByText('Working').length).toBeGreaterThan(0))
     await cmd('w')
     const ask = await screen.findByRole('dialog', { name: 'Close a chat that is answering' })
@@ -779,7 +779,7 @@ describe('the app workspace', () => {
     spawned.health = 'working'
     // The close reads the session list: wait until it has the chat, answering.
     await startChat()
-    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.5' })
+    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.6' })
     await waitFor(() => expect(screen.getAllByText('Working').length).toBeGreaterThan(0))
     await cmd('w')
     const ask = await screen.findByRole('dialog', { name: 'Close a chat that is answering' })
@@ -803,7 +803,7 @@ describe('the app workspace', () => {
   it('ends an idle quick chat when its group’s tabs are closed in bulk, as ⌘W does', async () => {
     daemonProjects()
     await startChat()
-    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.5' })
+    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.6' })
     await closeOutsideTabs()
     await waitFor(() => expect(spawned.signals).toEqual([['chat-1', 'end']]))
     expect(screen.queryByRole('tab', { name: /Quick chat/ })).toBeNull()
@@ -813,7 +813,7 @@ describe('the app workspace', () => {
     daemonProjects()
     spawned.health = 'working'
     await startChat()
-    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.5' })
+    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.6' })
     await waitFor(() => expect(screen.getAllByText('Working').length).toBeGreaterThan(0))
     await closeOutsideTabs()
     const ask = await screen.findByRole('dialog', { name: 'Stop chats that are answering' })
@@ -828,7 +828,7 @@ describe('the app workspace', () => {
     daemonProjects()
     spawned.health = 'working'
     await startChat()
-    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.5' })
+    await screen.findByRole('heading', { name: 'Quick chat · Opus 5.6' })
     await waitFor(() => expect(screen.getAllByText('Working').length).toBeGreaterThan(0))
     await closeOutsideTabs()
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Stop chats that are answering' })).getByRole('button', { name: 'Stop' }))
