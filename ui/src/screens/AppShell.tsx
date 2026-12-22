@@ -60,7 +60,7 @@ import { idleEnded } from '@/lib/idleEnd'
 import { useReportTabs } from '@/lib/reportTabs'
 import { usePendingTabOpens } from '@/lib/pendingTabs'
 import { clearMoves, clearedParts } from '@/lib/clearChain'
-import { endedUnexpectedly, type EndedAgent } from '@/lib/endedAgent'
+import { endedClosedToast, endedUnexpectedly, unusedEndedShells, type EndedAgent } from '@/lib/endedAgent'
 import { endedElsewhereToast, endedTabAction, endedTabSessions } from '@/lib/endedTabs'
 import { closedEntries, forgetClosed, loadRecentlyClosed, markEnding, recordClosed, reopenPlan, shownClosed, useRecentlyEnded, type ClosedTab } from '@/lib/recentlyClosed'
 import { AGENT_SAVED_TOAST, isShellLeaf, liveShells, planAgentClose, planChatClose, planClose, planProjectClose, planTabsChatClose, shellNames, type AgentClosePlan, type ChatClosePlan, type ClosePlan, type ClosingShell, type ProjectShellsOutcome } from '@/lib/closeShell'
@@ -1053,10 +1053,12 @@ export function AppShell() {
       // Ended and nobody asked it to — a signal, a crash (lib/endedAgent.ts;
       // owner, 2026-11-20: "ops" died when he quit Chrome, its tab silently
       // became a shell, and the session was nowhere, not in Recently closed).
-      // The shell keeps its name and says so at its top, with Resume, and the
-      // session goes on Recently closed. A clean /exit says nothing, unless
-      // the session had only just moved here from another subscription: then
-      // the line says so, with the same Resume (issue #1405).
+      // The session goes on Recently closed with Resume, and its tab closes
+      // with a toast that says so (owner, 2026-12-22: the shells such tabs
+      // became stayed under Open for days). A clean /exit leaves a shell and
+      // says nothing, unless the session had only just moved here from
+      // another subscription: then the shell's line says so, with Resume
+      // (issue #1405).
       // The exit frame says whether it was (`unexpected`): only then is the
       // report asked for. Asked on every exit, a session with none recorded —
       // one stopped after a /clear — was a 404 in the console.
@@ -1070,7 +1072,13 @@ export function AppShell() {
         const project = projectsById.get(projectId)?.name
         recordClosed([{ sessionId, title, projectId, ...(cwd ? { cwd } : {}), closedAt: ended.at, unexpected: true, ...(project ? { project } : {}) }])
       }
-      if (!ended && arrivedByMove(sessionId)) {
+      if (ended) {
+        const leaf = tab && leaves(tab.root).find((l) => l.target.sessionId === sessionId)
+        if (tab && leaf) dispatch(leaves(tab.root).length === 1 ? { type: 'close', tabId: tab.id } : { type: 'close-pane', tabId: tab.id, paneId: leaf.id })
+        setToast(endedClosedToast(ended))
+        return
+      }
+      if (arrivedByMove(sessionId)) {
         ended = { sessionId, title: tab?.title || (s && sessionTitle(s)) || 'session', code: 0, at: Date.now(), moved: true, ...(cwd ? { cwd } : {}) }
       }
       if (!cwd) { dispatch({ type: 'drop-session', sessionId }); return }
@@ -1120,6 +1128,27 @@ export function AppShell() {
     refresh()
   }, [openTab, refresh, activeProjectId])
   const onEndedDismiss = useCallback((shellId: string) => dispatch({ type: 'dismiss-ended', sessionId: shellId }), [])
+  /**
+   * The shells an end nobody asked for left in agents' tabs, before such a
+   * tab closed instead (owner, 2026-12-22, translated: closed sessions, even
+   * their Claude closed, stayed in the sidebar), that nobody used since
+   * (lib/endedAgent.ts unusedEndedShells): each closes and its idle shell
+   * ends. Their sessions are on Recently closed already.
+   */
+  const sweptShells = useRef(new Set<string>())
+  useEffect(() => {
+    const ids = unusedEndedShells(ws.tabs, sessionsById).filter((id) => !sweptShells.current.has(id))
+    if (ids.length === 0) return
+    for (const id of ids) {
+      sweptShells.current.add(id)
+      dispatch({ type: 'drop-session', sessionId: id })
+      void api.signal(id, 'kill').catch(() => { /* already gone */ })
+    }
+    setToast(ids.length === 1
+      ? 'Closed a tab whose agent had ended. Resume it from Recently closed.'
+      : `Closed ${ids.length} tabs whose agents had ended. Resume them from Recently closed.`)
+    refresh()
+  }, [ws.tabs, sessionsById, refresh])
 
   // A session continued on another provider or sign-in (ADR-090), by the
   // limit strip or by Caprock: its tab shows the new session in its place.

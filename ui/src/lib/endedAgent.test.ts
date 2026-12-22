@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { endCause, endedClock, endedText, endedUnexpectedly } from './endedAgent'
-import { EMPTY_WORKSPACE, parseWorkspace, workspaceReducer } from './tabs'
+import { endCause, endedClock, endedText, endedUnexpectedly, unusedEndedShells, type EndedAgent } from './endedAgent'
+import { EMPTY_WORKSPACE, parseWorkspace, workspaceReducer, type Tab } from './tabs'
 import { tabLabels } from './tablabels'
+import type { SessionSummary } from './api'
 
 const at = new Date(2026, 10, 20, 19, 58).getTime()
 const now = new Date(2026, 10, 20, 21, 0).getTime()
@@ -49,5 +50,19 @@ describe('an agent that ended unexpectedly', () => {
     expect(back.tabs).toHaveLength(1)
     const root = back.tabs[0]!.root
     expect(root.type === 'pane' && root.target.ended).toBeUndefined()
+  })
+})
+
+describe('unusedEndedShells', () => {
+  const tab = (id: string, ended?: Partial<EndedAgent>): Tab => ({
+    id: `t-${id}`, projectId: 'p', focusedPaneId: id, title: id,
+    root: { type: 'pane', id, target: { kind: 'shell', sessionId: id, ...(ended ? { ended: { sessionId: `a-${id}`, title: id, code: 143, at: 1, ...ended } } : {}) } },
+  })
+  const on = { status: 'active' } as Pick<SessionSummary, 'status' | 'program'>
+  const live = new Map<string, Pick<SessionSummary, 'status' | 'program'>>([['idle', on], ['plain', on], ['moved', on], ['gone', { status: 'ended' }], ['busy', { ...on, program: 'npm' }], ['dismissed', on]])
+
+  it('names only the shells an end left that nobody used, and not ones the list does not carry', () => {
+    const tabs = [tab('idle', {}), tab('plain'), tab('moved', { moved: true }), tab('gone', {}), tab('busy', {}), tab('dismissed', { dismissed: true }), tab('unlisted', {})]
+    expect(unusedEndedShells(tabs, live)).toEqual(['idle'])
   })
 })

@@ -1,7 +1,9 @@
 /**
  * One line at the top of a shell that took over an agent session which
- * ended unexpectedly (lib/endedAgent.ts; owner, 2026-11-20, translated: the
- * session died with Chrome and the tab silently became a shell). It says
+ * closed just after a move to another subscription, or which ended
+ * unexpectedly before 2026-12-22, when such a tab started closing instead
+ * (lib/endedAgent.ts; owner, 2026-11-20, translated: the session died with
+ * Chrome and the tab silently became a shell). It says
  * which session, when and why — "ops ended unexpectedly at 19:58 (killed by
  * a signal)" — with **Resume**, which continues the same conversation in
  * this tab, and a × that leaves the shell as it is. The quick chat's hint
