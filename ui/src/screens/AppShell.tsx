@@ -133,6 +133,7 @@ import type { SendTarget } from '@/components/FileTools'
 import { CloseSettingsContext } from '@/lib/settingsClose'
 import { SetupShellContext } from '@/lib/setupShell'
 import { AppActionsContext, type AppActions } from '@/lib/setup'
+import { isBypassConsentError } from '@/components/BypassConsent'
 import { availableChoice, QuickChatSheet, quickChatRequest, quickChoiceLabel, rememberQuickChoice, rememberedQuickChoice, type QuickChoice } from '@/components/QuickChat'
 import { dismissHint, hintDismissed, isQuickChat, quickChatHint, rememberStartedChat, startedChat } from '@/lib/quickchat'
 import { isChat } from '@/lib/chats'
@@ -262,8 +263,9 @@ type SheetState =
   | { kind: 'keys' }
   /** ⌘K "Share my numbers": the share sheet. */
   | { kind: 'share' }
-  /** Quick chat's vendor and model chooser (components/QuickChat.tsx). */
-  | { kind: 'quick-chat' }
+  /** Quick chat's vendor and model chooser (components/QuickChat.tsx); `consent`
+   *  when a start was refused for Bypass's one-time consent on this computer. */
+  | { kind: 'quick-chat'; consent?: boolean }
   /** *Run saved…*: the palette narrowed to the saved prompts and commands (ADR-051). */
   | { kind: 'saved' }
   /** ⌘K → Preview on phone…: the local servers seen, or (`url`) an address to type. */
@@ -1279,6 +1281,12 @@ export function AppShell() {
       }
       refresh()
     } catch (e) {
+      // New sessions here start in Bypass and its one-time warning was not
+      // accepted on this computer (accepted on a linked one, say): the
+      // chooser shows the warning with Accept and start, as New agent does,
+      // rather than a toast telling the user to go elsewhere (22.12: a
+      // Windows user who had accepted it on her Linux station).
+      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return }
       setToast(`Could not start a quick chat: ${errText(e)}`)
     }
   }, [openTab, refresh])
@@ -2959,6 +2967,7 @@ export function AppShell() {
       {sheet?.kind === 'quick-chat' && (
         <QuickChatSheet
           agents={spawnable}
+          consentAsked={sheet.consent}
           onClose={closeSheet}
           onSetup={onSetupAgent}
           onStart={(c) => { setSheet(null); void startQuickChat(c) }}

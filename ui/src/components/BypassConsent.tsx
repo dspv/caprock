@@ -14,6 +14,11 @@ import { useState } from 'react'
 import { api, ApiError, isPairedDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 
+/** Whether a refused start was the daemon asking for the consent (409 bypass_consent). */
+export function isBypassConsentError(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && (e.body as { code?: string } | undefined)?.code === 'bypass_consent'
+}
+
 /** Whether this start needs the consent first, and how to give it. */
 export function useBypassConsent(agent: string, mode: string) {
   const status = useApi(() => api.status(), [], { live: false })
@@ -30,7 +35,7 @@ export function useBypassConsent(agent: string, mode: string) {
     /** True when the error was the daemon asking for the consent; the dialog
      *  then shows it rather than the message. */
     noteRefusal: (e: unknown) => {
-      const asked = e instanceof ApiError && e.status === 409 && (e.body as { code?: string } | undefined)?.code === 'bypass_consent'
+      const asked = isBypassConsentError(e)
       if (asked && !remote) setRefused(true)
       return asked && !remote
     },
