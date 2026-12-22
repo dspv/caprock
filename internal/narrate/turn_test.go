@@ -16,6 +16,11 @@ func TestTurnOpen(t *testing.T) {
 		return e
 	}
 	tr := func(k event.Kind) event.Event { return event.Event{Kind: k, Source: event.SourceTranscript} }
+	reply := func(stop string) event.Event {
+		e := tr(event.KindTurnAssistant)
+		e.Payload = json.RawMessage(`{"stop_reason":"` + stop + `"}`)
+		return e
+	}
 	sub := func(k event.Kind) event.Event {
 		e := hook(k, "")
 		e.AgentID = "a1"
@@ -48,6 +53,10 @@ func TestTurnOpen(t *testing.T) {
 		{"auto compaction is the turn's", []event.Event{hook(event.KindTurnUser, ""), hook(event.KindContextCompact, `{"trigger":"auto"}`), hook(event.KindAgentSpawn, `{"source":"compact"}`)}, true},
 		{"a manual /compact is not a turn", []event.Event{hook(event.KindAgentStop, ""), hook(event.KindContextCompact, `{"trigger":"manual"}`), hook(event.KindAgentSpawn, `{"source":"compact"}`)}, false},
 		{"a notification Claude Code wrote is passed over", []event.Event{hook(event.KindAgentStop, ""), hook(event.KindTurnUser, `{"prompt":"<task-notification><status>done</status></task-notification>"}`)}, false},
+		{"a reply that ended the turn, its Stop hook missing", []event.Event{hook(event.KindTurnUser, ""), reply("end_turn")}, false},
+		{"a reply that calls a tool goes on", []event.Event{hook(event.KindTurnUser, ""), reply("tool_use")}, true},
+		{"a Stop hook that blocks sends it on past its end_turn", []event.Event{hook(event.KindTurnUser, ""), reply("end_turn"), hook(event.KindToolPre, `{"tool_use_id":"t1"}`), hook(event.KindToolPost, `{"tool_use_id":"t1"}`)}, true},
+		{"a new prompt after the ended reply opens a turn", []event.Event{reply("end_turn"), hook(event.KindTurnUser, `{"prompt":"go on"}`)}, true},
 		{"other kinds are passed over", []event.Event{hook(event.KindTurnUser, ""), hook(event.KindContextOverhead, "")}, true},
 	}
 	for _, tc := range cases {

@@ -163,3 +163,29 @@ func TestCacheWrite1hIsBoundedByTotalWrite(t *testing.T) {
 		})
 	}
 }
+
+// A response that ended the turn says so in its payload, so a session whose
+// Stop hook never fired (started before the hooks were installed) is not read
+// as waiting on the model for ever.
+func TestAssistantPayloadCarriesStopReason(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{`{"type":"assistant","sessionId":"s1","uuid":"u1","message":{"role":"assistant","id":"m1","model":"claude-opus-5-6","stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}}`, `"stop_reason":"end_turn"`},
+		{`{"type":"assistant","sessionId":"s1","uuid":"u2","message":{"role":"assistant","id":"m2","model":"claude-opus-5-6","stop_reason":null,"content":[{"type":"text","text":"…"}]}}`, ""},
+	} {
+		line, err := ParseLine([]byte(tc.raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		evs := line.Events(time.Now())
+		if len(evs) != 1 {
+			t.Fatalf("want one turn, got %d events", len(evs))
+		}
+		got := string(evs[0].Payload)
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("payload %s lacks %s", got, tc.want)
+		}
+		if tc.want == "" && strings.Contains(got, "stop_reason") {
+			t.Errorf("payload %s names a stop reason the line did not have", got)
+		}
+	}
+}

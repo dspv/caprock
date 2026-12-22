@@ -9,7 +9,8 @@ import (
 
 // TurnOpen reports whether a Claude Code session's main thread is in a turn
 // and waits on the model: by its hooks, a prompt or a compaction Claude Code
-// started with no Stop after it, and no call running — every main-thread
+// started with no Stop after it (nor, from the transcript, a reply that
+// ended the turn: EndedTurn), and no call running — every main-thread
 // tool.pre since has its tool.post (by tool_use_id). A call still running is
 // work, not a turn gone quiet: a build or a test suite can run half an hour
 // with nothing logged. Events are oldest first, as Summarize takes them; only
@@ -29,7 +30,18 @@ func TurnOpen(events []event.Event) bool {
 	inTurn := false
 	for i := len(events) - 1; i >= 0; i-- {
 		e := events[i]
-		if e.Source != event.SourceHook || e.Subagent() {
+		if e.Subagent() {
+			continue
+		}
+		// The response that ended the turn, read from the transcript: the
+		// Stop hook it should have fired is missing when Claude Code started
+		// before the hooks were installed (a station's Orca session, 22.12).
+		// Only when nothing of the turn came after it: a Stop hook that
+		// blocks sends the agent on past its end_turn.
+		if e.Source == event.SourceTranscript && e.Kind == event.KindTurnAssistant && !inTurn && EndedTurn(e.Payload) {
+			return false
+		}
+		if e.Source != event.SourceHook {
 			continue
 		}
 		switch e.Kind {
@@ -66,6 +78,18 @@ func TurnOpen(events []event.Event) bool {
 	}
 	// The window began inside the turn: its prompt is older than the events read.
 	return inTurn
+}
+
+// EndedTurn reports whether a turn.assistant payload's stop_reason is one the
+// API gives a response that ends the turn: end_turn, stop_sequence,
+// max_tokens or refusal (tool_use and pause_turn go on). The chat's twin is
+// endedTurn in ui/src/lib/chatActivity.ts.
+func EndedTurn(raw json.RawMessage) bool {
+	switch payloadKey(raw, "stop_reason") {
+	case "end_turn", "stop_sequence", "max_tokens", "refusal":
+		return true
+	}
+	return false
 }
 
 // harnessPrompt is a prompt Claude Code wrote itself: a background task's
