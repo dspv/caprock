@@ -11,13 +11,19 @@
  * user's own and says nothing — except within minutes of a move to another
  * subscription (lib/continueOn.ts arrivedByMove), which the line then says.
  *
- * The tab that falls back to a shell keeps the session's name and shows one
- * line at its top (components/EndedNotice.tsx) with Resume and a ×; the
- * session goes on Recently closed with *ended unexpectedly*. What the line
- * says is kept on the shell's tab target (`TabTarget.ended`), so it
- * survives a reload and a restart of the background service.
+ * Its tab closes, and the session goes on Recently closed with *ended
+ * unexpectedly* and Resume (owner, 2026-12-22, translated: sessions whose
+ * Claude had ended were still listed under Open three days later, each tab
+ * an empty shell). Until then the tab fell back to a shell that kept the
+ * session's name and a line at its top (components/EndedNotice.tsx) with
+ * Resume and a ×; such a shell nobody has used since closes too
+ * (`unusedEndedShells`). The line is still what a clean exit just after a
+ * move to another subscription shows (`moved`). What the line says is kept
+ * on the shell's tab target (`TabTarget.ended`), so it survives a reload
+ * and a restart of the background service.
  */
-import type { AgentExit } from './api'
+import type { AgentExit, SessionSummary } from './api'
+import type { PaneLeaf, PaneNode, Tab } from './tabs'
 
 export interface EndedAgent {
   /** The agent session that ended; Resume continues it under this id. */
@@ -68,4 +74,37 @@ export function validEnded(x: unknown): x is EndedAgent {
   const e = x as EndedAgent
   return !!e && typeof e === 'object' && typeof e.sessionId === 'string' && e.sessionId !== '' &&
     typeof e.title === 'string' && typeof e.code === 'number' && typeof e.at === 'number'
+}
+
+/**
+ * The shells left in an agent's place by an end nobody asked for, before
+ * such a tab closed instead (owner, 2026-12-22), that nobody has used since:
+ * the line on top neither dismissed (its × keeps the shell) nor answered, and
+ * no program running in it. Their tabs close; the session is already on
+ * Recently closed. A move's line (`moved`) is left: that exit was the user's
+ * own. A shell the list does not carry yet is left too, rather than closed
+ * on a list that has not loaded. Pure; in tab order, each once.
+ */
+export function unusedEndedShells(tabs: readonly Tab[], sessions: ReadonlyMap<string, Pick<SessionSummary, 'status' | 'program'>>): string[] {
+  const out: string[] = []
+  for (const t of tabs) {
+    for (const l of panes(t.root)) {
+      const e = l.target.kind === 'shell' ? l.target.ended : undefined
+      if (!e || e.moved || e.dismissed) continue
+      const s = sessions.get(l.target.sessionId)
+      if (!s || s.status === 'ended' || s.program || out.includes(l.target.sessionId)) continue
+      out.push(l.target.sessionId)
+    }
+  }
+  return out
+}
+
+// tabs.ts imports this file, so its leaves() is not imported back.
+function panes(n: PaneNode): PaneLeaf[] {
+  return n.type === 'pane' ? [n] : n.children.flatMap(panes)
+}
+
+/** The toast for a tab closed because its agent ended unexpectedly. */
+export function endedClosedToast(e: EndedAgent, now = Date.now()): string {
+  return `${endedText(e, now)}, so its tab closed. Resume it from Recently closed.`
 }

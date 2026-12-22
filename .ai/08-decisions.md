@@ -8817,6 +8817,19 @@ to another subscription does say so. The owner's session moved at 01:51 on
 the tab became a nameless shell with no way back. The line reads *closed at
 01:52, just after it moved to another subscription*, with the same Resume.
 
+**Amended 2026-12-22** (owner, translated: "many sessions were closed, even
+their Claude, but they did not go from the left menu"). A dozen sessions on
+one computer were killed together on 19 Dec (exit code 143, SIGTERM); three
+days later each was still an empty shell under its session's name, listed
+under *Open*. The tab of an end nobody asked for now closes, with a toast
+naming the session, the time and the cause, and the session stays on
+Recently closed, where reopening it resumes it. A shell left by the earlier
+rule closes when the app loads if nobody used it: its line neither answered
+nor dismissed, no program running in it. The owner chose this over keeping
+the tab marked as ended with a *Close N ended* button, and over closing even
+a shell somebody had used. The line stays for a clean exit just after a move
+(above).
+
 **Revisit if** an agent exits non-zero on a normal quit, which would make
 the line nag after a typed `/exit`: that agent's quit code then counts as
 clean.

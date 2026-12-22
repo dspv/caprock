@@ -1,17 +1,19 @@
 /**
  * An agent session that ended unexpectedly (lib/endedAgent.ts; owner,
  * 2026-11-20: "ops" died when he quit Chrome, its tab silently became a
- * shell, and the session was nowhere, not even in Recently closed). The
- * shell that takes the tab keeps the session's name and says so at its top,
- * Resume continues the conversation there (POST /v1/agents with resume),
- * the × leaves the shell, and Recently closed lists the session. A clean
- * exit says nothing.
+ * shell, and the session was nowhere, not even in Recently closed). Its tab
+ * closes with a toast that says so, Recently closed lists the session, and
+ * reopening it there resumes the conversation (POST /v1/agents with
+ * resume). The shells such tabs became before (owner, 2026-12-22: they
+ * stayed under Open for days) close when nobody used them since. A clean
+ * exit leaves a shell and says nothing.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentExit, SessionSummary, SpawnRequest } from '@/lib/api'
 import { AppShell } from './AppShell'
 import { loadRecentlyClosed } from '@/lib/recentlyClosed'
+import { WORKSPACE_KEY } from '@/lib/tabs'
 import '@/App'
 
 // The pane is a button that "exits" its session, as the terminal's exit
@@ -43,6 +45,7 @@ const h = vi.hoisted(() => ({
   shells: [] as { cwd?: string; replaces?: string }[],
   signals: [] as [string, string][],
   asked: 0,
+  live: [] as { id: string; cwd: string; started_at: number; kind: 'shell'; program?: string }[],
 }))
 
 vi.mock('@/lib/api', async (orig) => {
@@ -75,6 +78,7 @@ vi.mock('@/lib/projects', async (orig) => {
     projectsApi: {
       ...actual.projectsApi,
       startShell: async (req: { cwd?: string; replaces?: string }) => { h.shells.push(req); return { id: 'shell-1', cwd: req.cwd ?? '', started_at: 1, kind: 'shell' as const } },
+      shells: async () => h.live,
     },
   }
 })
@@ -89,34 +93,45 @@ beforeEach(() => {
   h.spawned = []
   h.shells = []
   h.signals = []
+  h.live = []
   vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })))
   location.hash = '#/app'
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-async function openAndExit() {
+async function openAndExit(shell = true) {
   render(<AppShell />)
   await waitFor(() => expect(document.querySelector('[data-project-row]')).toBeTruthy())
   act(() => { fireEvent.keyDown(window, { key: 'k', code: 'KeyK', metaKey: true }) })
   fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'Ops scripts' } })
   fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith('Ops scripts'))!)
   fireEvent.click(await screen.findByTestId('pane-agent-1'))
-  await screen.findByTestId('pane-shell-1')
+  if (shell) await screen.findByTestId('pane-shell-1')
+  else await waitFor(() => expect(screen.queryByTestId('pane-agent-1')).toBeNull())
+}
+
+/** A workspace stored with one tab per shell an end left behind before such a tab closed instead. */
+function storeLeftShells(shells: { id: string; title: string; dismissed?: boolean }[]) {
+  localStorage.setItem(WORKSPACE_KEY, JSON.stringify({
+    version: 1, activeByProject: {}, activeProject: '',
+    tabs: shells.map((sh, i) => ({
+      id: `t${i}`, projectId: 'dir:/w/app', focusedPaneId: `p${i}`, title: sh.title,
+      root: { type: 'pane', id: `p${i}`, target: { kind: 'shell', sessionId: sh.id, ended: { sessionId: `agent-${sh.id}`, title: sh.title, code: 143, at: 1, ...(sh.dismissed ? { dismissed: true } : {}) } } },
+    })),
+  }))
 }
 
 const notice = () => document.querySelector<HTMLElement>('[data-ended-notice="agent-1"]')
 
 describe('an agent session that ended unexpectedly', () => {
-  it('leaves a shell that keeps its name and says so, and lists it in Recently closed', async () => {
+  it('closes its tab, says so, and lists it in Recently closed', async () => {
     h.exit = { session_id: 'agent-1', agent: 'claude', code: -1, early: false, unexpected: true, ran_ms: 60000, tail: '', at: new Date(2026, 10, 20, 19, 58).getTime() }
-    await openAndExit()
-    expect(h.shells).toEqual([expect.objectContaining({ cwd: '/w/app', replaces: 'agent-1' })])
-    await waitFor(() => expect(notice()).toBeTruthy())
-    expect(notice()!.textContent).toContain('Ops scripts ended unexpectedly at')
-    expect(notice()!.textContent).toContain('19:58 (killed by a signal)')
-    // The tab keeps the session's name, not "Shell 1".
-    expect(screen.getByRole('tab', { name: /Ops scripts/ })).toBeTruthy()
+    await openAndExit(false)
+    // No shell in its place: the tab is gone.
+    expect(h.shells).toEqual([])
+    expect(screen.queryByRole('tab', { name: /Ops scripts/ })).toBeNull()
+    expect(await screen.findByText(/Ops scripts ended unexpectedly at .*19:58 \(killed by a signal\), so its tab closed\. Resume it from Recently closed\./)).toBeTruthy()
     // Recently closed lists it, with why.
     const row = await waitFor(() => {
       const r = document.querySelector<HTMLElement>('[data-closed-row="agent-1"]')
@@ -127,28 +142,23 @@ describe('an agent session that ended unexpectedly', () => {
     expect(loadRecentlyClosed()[0]).toMatchObject({ sessionId: 'agent-1', unexpected: true })
   })
 
-  it('resumes the same conversation in that tab and ends the idle shell', async () => {
-    h.exit = { session_id: 'agent-1', agent: 'claude', code: -1, early: false, unexpected: true, ran_ms: 60000, tail: '', at: Date.now() }
-    await openAndExit()
-    await waitFor(() => expect(notice()).toBeTruthy())
-    fireEvent.click(notice()!.querySelector('[data-ended-resume]')!)
-    await waitFor(() => expect(h.spawned).toEqual([{ cwd: '/w/app', resume: 'agent-1', fork: false, permission_mode: 'auto' }]))
-    await screen.findByTestId('pane-agent-1')
-    expect(screen.queryByTestId('pane-shell-1')).toBeNull()
-    await waitFor(() => expect(h.signals).toEqual([['shell-1', 'kill']]))
-    expect(loadRecentlyClosed().some((e) => e.sessionId === 'agent-1')).toBe(false)
-  })
-
-  it('dismisses the line and keeps the shell and its name', async () => {
-    h.exit = { session_id: 'agent-1', agent: 'claude', code: 1, early: false, unexpected: true, ran_ms: 60000, tail: '', at: Date.now() }
-    await openAndExit()
-    await waitFor(() => expect(notice()).toBeTruthy())
-    expect(notice()!.textContent).toContain('(exited with code 1)')
-    fireEvent.click(notice()!.querySelector('[data-ended-dismiss]')!)
-    await waitFor(() => expect(notice()).toBeNull())
-    expect(screen.getByTestId('pane-shell-1')).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Ops scripts/ })).toBeTruthy()
-    expect(h.spawned).toEqual([])
+  it('closes the shells an earlier end left that nobody used, and keeps the rest', async () => {
+    storeLeftShells([
+      { id: 'sh-idle', title: 'NF #1574' },
+      { id: 'sh-busy', title: 'NF #1564' },
+      { id: 'sh-kept', title: 'NF #1590', dismissed: true },
+    ])
+    h.live = [
+      { id: 'sh-idle', cwd: '/w/app', started_at: 1, kind: 'shell' },
+      { id: 'sh-busy', cwd: '/w/app', started_at: 1, kind: 'shell', program: 'npm' },
+      { id: 'sh-kept', cwd: '/w/app', started_at: 1, kind: 'shell' },
+    ]
+    render(<AppShell />)
+    await waitFor(() => expect(h.signals).toEqual([['sh-idle', 'kill']]))
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /NF #1574/ })).toBeNull())
+    expect(screen.getByRole('tab', { name: /NF #1564/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /NF #1590/ })).toBeTruthy()
+    expect(await screen.findByText('Closed a tab whose agent had ended. Resume it from Recently closed.')).toBeTruthy()
   })
 
   it('asks for no report when the frame says the end was not unexpected', async () => {
