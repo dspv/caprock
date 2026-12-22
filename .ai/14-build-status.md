@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-22 — 0.240.0: Opus 5.6 and Sonnet 5.6 are priced and are what new sessions start on
+
+Claude Opus 5.6 and Claude Sonnet 5.6 are priced at Anthropic's list prices (read 2026-12-22), and turns already recorded on them, unpriced until now, are priced on the next start. New agent and quick chat start Claude Code on Opus 5.6 and offer Opus 5.6 and Sonnet 5.6 in place of the 5.5 models; Codex and OpenCode on OpenRouter start on Opus 5.6. A session on another computer can be renamed from this one. A one-press question asks how many developers on a team run coding agents, and the team-needs thanks links the next step for that size.
+
 ### 2026-12-20 — 0.239.1: a moved session that closes can be brought back
 
 A session that closes within minutes of moving to another subscription keeps its name in the tab and offers Resume, instead of leaving a nameless terminal. The *shares checkout with…* card lists one session a line. Gemini Helium and MiniMax M4 Highspeed are priced, and the daily price check reads Google's page again. The Teams window says the team server is free for up to 5 developers.
