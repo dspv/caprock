@@ -12,6 +12,23 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.3] - 2026-12-23
+
+### Changed
+
+- **update:** the release check now asks caprock.dev for the newest version
+  number, and GitHub when caprock.dev does not answer. The request is the same
+  as before, with nothing about you, your work or your version in it, and the
+  check is still off until you turn it on. caprock.dev counts how many copies
+  check each day, without keeping your IP address. If you turned release checks
+  on earlier, this applies to you too; the switch is in Settings → Updates &
+  privacy → Updates.
+- **ui:** Quick chat starts on the computer the last agent started on, as New agent opens, so someone who works on a linked station gets the chat there rather than on the computer in front of them. The *Quick chat with…* chooser has a Machine field when another computer is linked; Bypass's one-time warning for that computer is shown and accepted there.
+
+### Fixed
+
+- **ui:** a message sent to a new session that never took it in — Claude Code still on a screen of its own, such as signing in — no longer reads *Queued — goes in after the current turn* with no turn running; after 20 seconds it says it was not taken in, with **Show terminal**.
+
 ## [0.241.2] - 2026-12-23
 
 ### Fixed
