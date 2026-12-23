@@ -51,7 +51,13 @@ export const DOBERMANS = ['dobie-black', 'dobie-red', 'dobie-blue', 'dobie-fawn'
 /** The Holiday table: the New Year's Eve dishes, Grandfather Frost and the midnight chimes; a group and a pool of their own. */
 export const TABLE = ['nyt-tangerine', 'nyt-olivier', 'nyt-herring', 'nyt-champagne', 'nyt-aspic', 'nyt-caviar', 'nyt-frost', 'nyt-chimes'] as const
 /** The faces-and-ducks pool: fixed at the sixteen it had, so the pumpkins moved nobody in it. */
-const FACES_AND_DUCKS = [...FACES, ...DUCKS] as const
+/**
+ * *Every set*: each face but the pumpkins, which stay October's (owner,
+ * 2026-12-08). It was the faces and the ducks alone, and a user who wanted a
+ * face from every tab found the new sessions all from the first (owner,
+ * 2026-12-23). The faces lead, so the pool's first face stays the cap.
+ */
+const EVERY_SET = [...FACES, ...DUCKS, ...NEW_YEAR, ...TABLE, ...DOBERMANS] as const
 export const ALL_FACES = [...FACES, ...DUCKS, ...PUMPKINS, ...NEW_YEAR, ...DOBERMANS, ...TABLE] as const
 export type ClaudeFace = (typeof FACES)[number]
 export type Duck = (typeof DUCKS)[number]
@@ -142,7 +148,7 @@ export const POOL_NAME: Record<FacePool, string> = {
   'random-newyear': 'A New Year face per session',
   'random-table': 'A holiday dish per session',
   'random-dobermans': 'A dobie per session',
-  'random-all': 'Faces and ducks',
+  'random-all': 'Every set',
 }
 
 /** A session's own pick: `{ [session_id]: face }`. */
@@ -189,7 +195,7 @@ function poolOf(pool: FacePool): readonly Face[] {
     case 'random-newyear': return NEW_YEAR
     case 'random-table': return TABLE
     case 'random-dobermans': return DOBERMANS
-    case 'random-all': return FACES_AND_DUCKS
+    case 'random-all': return EVERY_SET
     default: return FACES
   }
 }
