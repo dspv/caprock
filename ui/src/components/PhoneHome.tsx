@@ -304,7 +304,7 @@ export function PhoneHome() {
       <LimitsLine glance={limitsGlance(limits.data, now)} />
       <NewAgentButton canControl={canControl} onOpen={() => setSheet({ kind: 'agent' })} />
       <ChatsSection list={chats.data} now={now} canControl={canControl} ended={endedHere} />
-      <Continue rows={cont.rows} source={cont.source} now={now} loading={cont.source === 'reading' || (cont.source === 'live' && !sessions.data && !sessions.error)} canControl={canControl} ended={endedHere}
+      <Continue rows={cont.rows} tabbed={cont.tabbed} source={cont.source} now={now} loading={cont.source === 'reading' || (cont.source === 'live' && !sessions.data && !sessions.error)} canControl={canControl} ended={endedHere}
         folded={folds.continue} onToggle={() => toggle('continue')} />
       <PhoneReleases pull={pull} folded={folds.releases} onToggle={() => toggle('releases')} />
       <Saved items={inbox.items} now={now} canDelete={canControl} folded={folds.saved} onToggle={() => toggle('saved')} />
@@ -550,9 +550,10 @@ function emptyContinue(source: ContinueSource): string {
 /**
  * Continue: the computer's tabs in their order, or the live sessions oldest
  * first (lib/phonehome continueRows). Keyed by session, so a row that
- * changes state redraws in place and never moves.
+ * changes state redraws in place and never moves. The live sessions that are
+ * no tab there come after *Running, no tab*, as on the Mac's sidebar.
  */
-function Continue({ rows, source, now, loading, canControl, ended, folded, onToggle }: { rows: SessionSummary[]; source: ContinueSource; now: number; loading: boolean; canControl: boolean; ended: EndedHere; folded: boolean; onToggle: () => void }) {
+function Continue({ rows, tabbed, source, now, loading, canControl, ended, folded, onToggle }: { rows: SessionSummary[]; tabbed: number; source: ContinueSource; now: number; loading: boolean; canControl: boolean; ended: EndedHere; folded: boolean; onToggle: () => void }) {
   const labels = projectLabels(rows)
   return (
     <section aria-label="Continue" data-continue-source={source}>
@@ -565,7 +566,7 @@ function Continue({ rows, source, now, loading, canControl, ended, folded, onTog
         </div>
       ) : (
         <ul id="phone-continue-body" className="overflow-hidden rounded-[12px] border border-border bg-panel">
-          {rows.map(ended.view).map((s) => {
+          {rows.map(ended.view).map((s, i) => {
             const waiting = needsYou(s)
             const when = s.worked_at || s.last_event_at
             // The tab's own name on the computer (lib/tablabels), then where it runs.
@@ -577,7 +578,7 @@ function Continue({ rows, source, now, loading, canControl, ended, folded, onTog
             const about = phrase || (s.description && s.description !== title ? s.description : '')
             // A turn with no reply for STALL_MS: an amber dot and *no reply 2d* (lib/stalled.ts).
             const stall = stalledAge(s, now)
-            return (
+            const row = (
               <EndableRow key={s.session_id} s={s} title={title} canControl={canControl} onEnded={() => ended.mark(s.session_id)}>
                 <a
                   href={href({ name: 'session', id: s.session_id, tab: 'chat' })}
@@ -606,6 +607,13 @@ function Continue({ rows, source, now, loading, canControl, ended, folded, onTog
                 </a>
               </EndableRow>
             )
+            // The Mac's sidebar heads the same sessions so: open there as
+            // tabs above, running with no tab below.
+            if (i !== tabbed) return row
+            return [
+              <li key="untabbed-heading" data-untabbed-heading className="px-3 pb-1 pt-3 text-[11px] font-medium uppercase tracking-[0.06em] text-fg-faint">Running, no tab</li>,
+              row,
+            ]
           })}
         </ul>
       )}

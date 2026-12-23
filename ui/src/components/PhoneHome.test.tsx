@@ -496,6 +496,33 @@ describe("PhoneHome Continue mirrors the computer's tabs", () => {
     await waitFor(() => expect(order()).toEqual(['ops', 'cap', 'web']))
   })
 
+  // Owner, 2026-12-23: the phone listed sessions the Mac showed nowhere in
+  // sight. The Mac's sidebar heads them *Running, no tab*; so does Continue.
+  it('puts the sessions running with no tab under Running, no tab, as the Mac does', async () => {
+    stubs()
+    const cap = session('cap', 'caprock', 'working', { name: 'phone tabs' })
+    const timer = session('timer', 'caprock-ops', 'working', { name: 'ops-timer', started_at: 5 } as Partial<SessionSummary>)
+    vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [cap, timer], total: 2 })
+    vi.mocked(api.tabs).mockResolvedValue(tabbed([cap]))
+    render(<PhoneHome />)
+    await screen.findByText('ops-timer')
+    expect(order()).toEqual(['cap', 'timer'])
+    const heading = document.querySelector('[data-untabbed-heading]')
+    expect(heading?.textContent).toBe('Running, no tab')
+    expect(heading?.previousElementSibling?.querySelector('[data-continue-row]')?.getAttribute('data-continue-row')).toBe('cap')
+    expect(heading?.nextElementSibling?.querySelector('[data-continue-row]')?.getAttribute('data-continue-row')).toBe('timer')
+  })
+
+  it('draws no Running, no tab heading when every row is a tab', async () => {
+    stubs()
+    const cap = session('cap', 'caprock', 'working', { name: 'phone tabs' })
+    vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [cap], total: 1 })
+    vi.mocked(api.tabs).mockResolvedValue(tabbed([cap]))
+    render(<PhoneHome />)
+    await screen.findByText('phone tabs')
+    expect(document.querySelector('[data-untabbed-heading]')).toBeNull()
+  })
+
   it('without tabs from the computer lists the live sessions oldest first, and activity moves nobody', async () => {
     stubs()
     const list = (busy: string) => ['a', 'b', 'c'].map((id, i) => session(id, `p${id}`, id === busy ? 'working' : 'idle', { started_at: NOW - (3 - i) * 60_000, worked_at: id === busy ? NOW : NOW - 600_000 }))

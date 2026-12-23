@@ -37,6 +37,9 @@ export type ContinueSource = 'tabs' | 'live' | 'reading'
  *   2026-12-17: a session started from the phone, or one whose tab was closed
  *   on the Mac, vanished from Continue while it worked). A session Caprock
  *   did not start and that is not a tab is not here (All sessions has it).
+ *   `tabbed` is how many rows are tabs: the rest sit under *Running, no
+ *   tab*, the heading the Mac's sidebar puts over the same sessions (owner,
+ *   2026-12-23: the phone listed sessions the Mac showed nowhere in sight).
  * - Not known (no app reported for a week, or a daemon from before): the
  *   live sessions, oldest started first — a new one goes last, one that ends
  *   leaves without the others changing places. At most CONTINUE_LIVE_MAX,
@@ -48,7 +51,7 @@ export type ContinueSource = 'tabs' | 'live' | 'reading'
  */
 export function continueRows(
   tabs: TabsAnswer | undefined, tabsFailed: boolean, sessions: readonly SessionSummary[], max = CONTINUE_LIVE_MAX,
-): { rows: SessionSummary[]; source: ContinueSource } {
+): { rows: SessionSummary[]; source: ContinueSource; tabbed: number } {
   if (tabs?.known) {
     const seen = new Set<string>()
     const rows = (tabs.items ?? []).filter((s) => {
@@ -57,11 +60,12 @@ export function continueRows(
       return true
     })
     const untabbed = oldestStarted(sessions.filter((s) => s.owned && s.status !== 'ended' && s.kind !== 'shell' && !seen.has(s.session_id)))
-    return { rows: [...rows, ...untabbed.slice(Math.max(0, untabbed.length - max))], source: 'tabs' }
+    return { rows: [...rows, ...untabbed.slice(Math.max(0, untabbed.length - max))], source: 'tabs', tabbed: rows.length }
   }
-  if (!tabs && !tabsFailed) return { rows: [], source: 'reading' }
+  if (!tabs && !tabsFailed) return { rows: [], source: 'reading', tabbed: 0 }
   const live = oldestStarted(sessions.filter((s) => s.status !== 'ended' && s.kind !== 'shell'))
-  return { rows: live.slice(Math.max(0, live.length - max)), source: 'live' }
+  const rows = live.slice(Math.max(0, live.length - max))
+  return { rows, source: 'live', tabbed: rows.length }
 }
 
 /** Oldest started first, ties by id: a new session goes last and nobody else moves. */
