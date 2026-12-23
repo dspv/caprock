@@ -12,6 +12,12 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.5] - 2026-12-23
+
+### Fixed
+
+- **ui:** in the app, Home's Quick chat button starts the chat where the sidebar's does — on the computer the last agent was started on, opened as a chat — instead of always on this computer.
+
 ## [0.241.4] - 2026-12-23
 
 ### Fixed
