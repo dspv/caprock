@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	filippo.io/cpace v0.0.0-20210101143347-24d601e2e469
 	github.com/aymanbagabas/go-pty v0.2.3
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/ebitengine/purego v0.11.3
 	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/emersion/go-message v0.18.2
