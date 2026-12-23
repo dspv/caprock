@@ -77,9 +77,15 @@ export function VersionPanel({ shown, title, status, onStatus }: {
   useEffect(() => {
     if (open) recheckOnOpen(opened.current.info, opened.current.st)
   }, [open])
-  const latest = st?.latest ? v(st.latest) : undefined
-  const available = Boolean(latest && newerVersion(latest, shown))
   const offer = offerFor(info, st, '')
+  // The app's own updater can find a release before the daemon's check does
+  // (that one runs every few hours): the panel then said *You're on the
+  // latest version* over *Update to v… — Restart* (2026-12-23, a Windows
+  // user). Either one finding a newer version makes it available.
+  const daemonLatest = st?.latest ? v(st.latest) : undefined
+  const appNext = (offer.kind === 'install' || offer.kind === 'progress' || offer.kind === 'installing') && newerVersion(offer.next, shown) ? offer.next : undefined
+  const latest = appNext && !(daemonLatest && newerVersion(daemonLatest, appNext)) ? appNext : daemonLatest
+  const available = Boolean(latest && newerVersion(latest, shown))
   const preparing = available && offer.kind === 'preparing'
   const commands = st ? upgradeCommands(st) : []
   // The app and the daemon behind it should run one version: the app replaces

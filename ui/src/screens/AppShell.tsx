@@ -1285,6 +1285,12 @@ export function AppShell() {
         rememberQuickChoice(choice)
         writeMachine(on)
         watchStart({ machine: on, name, sessionId: session_id })
+        // A chat opens on the conversation, wherever it runs: a linked
+        // computer's tab opens on its terminal unless told (2026-12-23: the
+        // first chat on a station opened as a terminal, "the chat is gone").
+        const key = remoteKey(on, session_id)
+        rememberView(key, 'chat')
+        setViews((cur) => ({ ...cur, [key]: 'chat' }))
         openRemote(on, session_id, 'Quick chat')
       } catch (e) {
         if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return }

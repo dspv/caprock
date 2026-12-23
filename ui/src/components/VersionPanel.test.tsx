@@ -147,6 +147,18 @@ describe('the version panel between a release and its app update', () => {
     expect(document.querySelector('[data-preparing]')).toBeNull()
   })
 
+  it('the updater found a release the daemon has not checked for yet: an update, never "latest" (2026-12-23)', () => {
+    vi.spyOn(appUpdate, 'recheck').mockResolvedValue(undefined)
+    app.info = on({ phase: 'available', next: '0.189.1' })
+    const stale: UpdateStatus = { ...base, current: 'v0.189.0', latest: 'v0.189.0', update_available: false, checked_at: Date.now() - 52 * 60_000 }
+    render(<VersionPanel shown="0.189.0" title="" onStatus={() => {}} status={stale} />)
+    fireEvent.click(screen.getByText('0.189.0'))
+    const dlg = screen.getByRole('dialog', { name: 'Caprock version' })
+    expect(dlg.querySelector('[data-up-to-date]')).toBeNull()
+    expect(dlg.textContent).toMatch(/v0\.189\.1 is out/)
+    expect(screen.getByRole('button', { name: 'Update to v0.189.1' })).toBeTruthy()
+  })
+
   it('looks for the app update on opening when the updater never asked', () => {
     const check = vi.spyOn(appUpdate, 'check').mockResolvedValue(undefined)
     app.info = on({ phase: 'idle' })
