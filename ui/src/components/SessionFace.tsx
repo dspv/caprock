@@ -48,7 +48,7 @@ const POOL_ART: Record<FacePool, [Face, Face, Face]> = {
   'random-newyear': ['ny-santa', 'ny-snowman', 'ny-tree'],
   'random-table': ['nyt-tangerine', 'nyt-champagne', 'nyt-olivier'],
   'random-dobermans': ['dobie-black', 'dobie-cool', 'dobie-fawn'],
-  'random-all': ['beanie', 'duck', 'crown'],
+  'random-all': ['beanie', 'ny-santa', 'dobie-black'],
 }
 
 /**

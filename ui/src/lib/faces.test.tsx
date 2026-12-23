@@ -116,8 +116,8 @@ describe('rubber ducks', () => {
     expect([...ducks].sort()).toEqual([...DUCKS].sort())
     expect(faceFor(undefined)).toBe('duck')
     saveFaceDefault('random-all')
-    const all = new Set(Array.from({ length: 600 }, (_, i) => faceFor(`s-${i}`)))
-    expect(all.size).toBe(16)
+    const all = new Set(Array.from({ length: 3000 }, (_, i) => faceFor(`s-${i}`)))
+    expect(all.size).toBe(40)
     saveFaceDefault('duck-pirate')
     expect(faceFor('any')).toBe('duck-pirate')
   })
@@ -150,14 +150,14 @@ describe('rubber ducks', () => {
     expect(isDuck(faceFor('x'))).toBe(true)
     fireEvent.click(screen.getByRole('radio', { name: 'Rainbow duck' }))
     expect(faceFor('x')).toBe('duck-rainbow')
-    expect(screen.getByRole('radio', { name: 'Faces and ducks' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('radio', { name: 'Every set' })).toHaveAttribute('aria-checked', 'false')
   })
 })
 
 describe('pumpkins', () => {
   // October, when the pumpkins are on offer to everyone.
   beforeEach(() => onDate(new Date(2027, 9, 16, 11)))
-  it('move nobody: the faces pool and the faces-and-ducks pool keep their hashes', () => {
+  it('move nobody, and stay out of Every set', () => {
     for (let i = 0; i < 100; i++) expect(FACES).toContain(hashedFace(`p-${i}`))
     saveFaceDefault('random-all')
     for (let i = 0; i < 300; i++) expect(isPumpkin(faceFor(`p-${i}`))).toBe(false)
@@ -202,13 +202,12 @@ describe('pumpkins', () => {
 })
 
 describe('New Year faces and dobies', () => {
-  it('move nobody: the faces pool and the faces-and-ducks pool keep their hashes', () => {
+  it('move nobody in the faces pool, and are in Every set', () => {
     for (let i = 0; i < 100; i++) expect(FACES).toContain(hashedFace(`n-${i}`))
     saveFaceDefault('random-all')
-    for (let i = 0; i < 300; i++) {
-      expect(isNewYear(faceFor(`n-${i}`))).toBe(false)
-      expect(isDobie(faceFor(`n-${i}`))).toBe(false)
-    }
+    const every = Array.from({ length: 600 }, (_, i) => faceFor(`n-${i}`))
+    expect(every.some(isNewYear)).toBe(true)
+    expect(every.some(isDobie)).toBe(true)
   })
   it('each has a pool of its own that draws from all eight', () => {
     saveFaceDefault('random-newyear')
@@ -335,7 +334,7 @@ describe('the Holiday table', () => {
     expect(TABLE.map((f) => FACE_NAME[f])).toEqual(['Tangerine', 'Olivier salad', 'Herring under a fur coat', 'Champagne', 'Aspic', 'Caviar sandwich', 'Grandfather Frost', 'Midnight chimes'])
     for (let i = 0; i < 100; i++) expect(FACES).toContain(hashedFace(`t-${i}`))
     saveFaceDefault('random-all')
-    for (let i = 0; i < 300; i++) expect(isTableFace(faceFor(`t-${i}`))).toBe(false)
+    expect(Array.from({ length: 600 }, (_, i) => faceFor(`t-${i}`)).some(isTableFace)).toBe(true)
     saveFaceDefault('random-table')
     expect([...new Set(Array.from({ length: 300 }, (_, i) => faceFor(`t-${i}`)))].sort()).toEqual([...TABLE].sort())
     expect(faceFor(undefined)).toBe('nyt-tangerine')
