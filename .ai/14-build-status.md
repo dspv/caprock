@@ -83,6 +83,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 Built, not yet released. The owner, paraphrased: we cannot tell how many people really use Caprock. The release check now asks `caprock.dev/api/release/latest` and falls back to GitHub when that gives no usable answer; the request is unchanged and still off by default. caprock.dev counts the copies that ask each day without storing the IP address, and the screens that switch the check on say so ([ADR-130](08-decisions.md)). The endpoint is caprock-web's; until it is live every check takes the fallback.
 
+### 2026-12-23 — 0.241.6: answers from the phone work again; sign Codex in again
+
+Three fixes from one day of live use. Answering a session's question from the phone or the dashboard was refused for every session (*caprock did not start this session*): the daemon had lost its answer method in the Jarvis V2 revert (#917), and the API's tests use a fake that has it; it is back with compile-time checks (#1501). The same station user's Codex exited at once: OpenAI refused its saved ChatGPT sign-in (*refresh token was already used… Please log out and sign in again*), while its auth.json still made Codex and the setup checklist read it as signed in, so nothing offered a new sign-in. The exit card now reads that message and offers *Sign in to Codex again*, which runs Codex's sign-in by code there; `POST /v1/setup/run` gains `again` for it (#1500). And Settings → Appearance's *Faces and ducks* is *Every set* (#1501); the phone's Continue heads the sessions running with no tab *Running, no tab*, as the Mac's sidebar does, so the rows above are exactly the Mac's tabs (#1502).
+
 ### 2026-12-23 — 0.241.5: Home's Quick chat goes where the sidebar's does
 
 Found live-checking 0.241.4 on a Mac linked to a station: the sidebar's Quick chat started on the station and opened as a chat, but Home's own Quick chat button, beside *+ New session*, still started on the computer in front of the user. In the app it now calls the same start as the sidebar (#1498).
