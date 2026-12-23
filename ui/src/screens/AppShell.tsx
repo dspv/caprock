@@ -124,7 +124,9 @@ import { attachable, detachedSession, ObservePane } from '@/components/ObservePa
 import { PipelineHostContext, type PipelineHost } from '@/lib/pipelineHost'
 import { ScreenShown } from '@/lib/refresh'
 import { FilePicker } from '@/components/FilePicker'
-import { NewAgentSheet } from '@/components/NewAgentSheet'
+import { machineToOpen, NewAgentSheet, readMachine, writeMachine } from '@/components/NewAgentSheet'
+import { far, remoteStartError } from '@/components/RemoteAgentSheet'
+import { watchStart } from '@/lib/startwatch'
 import type { HandoffTarget } from '@/components/AgentHandoff'
 import { liveOwnedSession } from '@/lib/handoff'
 import { locateFile, OPEN_PATH_EVENT, type FileRoot, type OpenPathDetail } from '@/lib/mdreader'
@@ -265,7 +267,7 @@ type SheetState =
   | { kind: 'share' }
   /** Quick chat's vendor and model chooser (components/QuickChat.tsx); `consent`
    *  when a start was refused for Bypass's one-time consent on this computer. */
-  | { kind: 'quick-chat'; consent?: boolean }
+  | { kind: 'quick-chat'; consent?: boolean; machine?: string }
   /** *Run saved…*: the palette narrowed to the saved prompts and commands (ADR-051). */
   | { kind: 'saved' }
   /** ⌘K → Preview on phone…: the local servers seen, or (`url`) an address to type. */
@@ -1268,10 +1270,32 @@ export function AppShell() {
    * `replaces` is an ended chat whose tab the new one takes: Start again.
    */
   const spawnable = useSpawnableAgents()
+  // Where a quick chat runs when nothing picked it: the computer the last
+  // agent started on, as New agent opens (machineToOpen; owner, 2026-12-23 —
+  // a quick chat opened on a Windows PC whose user works on a linked station).
+  const quickMachines = useMemo(() => machineList ?? [], [machineList])
+  const localProjectCount = useMemo(() => model.projects.filter((n) => n.project.root).length, [model.projects])
+  const quickTarget = useCallback(() => machineToOpen(quickMachines, readMachine(), localProjectCount), [quickMachines, localProjectCount])
   const startQuickChat = useCallback(async (choice: QuickChoice, replaces?: string) => {
+    const on = choice.machine && quickMachines.some((m) => m.id === choice.machine) ? choice.machine : ''
+    if (on) {
+      const name = quickMachines.find((m) => m.id === on)?.name ?? on
+      try {
+        const { session_id } = await far<{ session_id: string }>(on, '/v1/agents', { method: 'POST', body: JSON.stringify(quickChatRequest(choice)) })
+        rememberQuickChoice(choice)
+        writeMachine(on)
+        watchStart({ machine: on, name, sessionId: session_id })
+        openRemote(on, session_id, 'Quick chat')
+      } catch (e) {
+        if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return }
+        setToast(`Could not start a quick chat on ${name}: ${remoteStartError(e, name)}`)
+      }
+      return
+    }
     try {
       const { session_id } = await api.spawn(quickChatRequest(choice))
       rememberQuickChoice(choice)
+      if (quickMachines.length > 0) writeMachine('')
       rememberStartedChat(session_id, { agent: choice.agent, model: choice.model, label: quickChoiceLabel(choice) })
       if (replaces) {
         dispatch({ type: 'replace-session', sessionId: replaces, target: { kind: 'session', sessionId: session_id }, title: 'Quick chat' })
@@ -1289,7 +1313,7 @@ export function AppShell() {
       if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return }
       setToast(`Could not start a quick chat: ${errText(e)}`)
     }
-  }, [openTab, refresh])
+  }, [openTab, refresh, quickMachines, openRemote])
   const onQuickChatChooser = useCallback(() => setSheet({ kind: 'quick-chat' }), [])
   /**
    * Quick chat in one keystroke (ADR-071; owner, 2026-10-16, translated:
@@ -1300,7 +1324,10 @@ export function AppShell() {
    * being asked with whom"). The chat's own header names the model; the
    * chooser stays as *Quick chat with…* in the + menu and the palette.
    */
-  const onQuickChatNow = useCallback(() => { void startQuickChat(rememberedQuickChoice(spawnable)) }, [startQuickChat, spawnable])
+  const onQuickChatNow = useCallback(() => {
+    const on = quickTarget().id
+    void startQuickChat({ ...rememberedQuickChoice(spawnable), ...(on ? { machine: on } : {}) })
+  }, [startQuickChat, spawnable, quickTarget])
   // What a quick chat's pane shows around its terminal (components/QuickChatPane.tsx).
   const [hintOff, setHintOff] = useState(hintDismissed)
   const onChatHintDismiss = useCallback(() => { dismissHint(); setHintOff(true) }, [])
@@ -2967,6 +2994,9 @@ export function AppShell() {
       {sheet?.kind === 'quick-chat' && (
         <QuickChatSheet
           agents={spawnable}
+          machines={quickMachines}
+          machine={sheet.machine ?? quickTarget().id}
+          machineHint={sheet.machine === undefined ? quickTarget().why : undefined}
           consentAsked={sheet.consent}
           onClose={closeSheet}
           onSetup={onSetupAgent}
