@@ -85,7 +85,7 @@ Built, not yet released. The owner, paraphrased: we cannot tell how many people 
 
 ### 2026-12-23 — 0.241.3: quick chat where the user works
 
-The same Orca user opened a quick chat after 0.241.2. It ran on her Windows PC, where Claude Code was not signed in, and her message read *Queued* with no turn running. Quick chat now starts on the computer the last agent started on, as New agent opens, with a Machine field in the chooser (#1494). A message a new session never took in says so, with *Show terminal*, instead of *Queued* (#1493).
+The same Orca user opened a quick chat after 0.241.2. It ran on her Windows PC, where Claude Code was not signed in, and her message read *Queued* with no turn running. Quick chat now starts on the computer the last agent started on, as New agent opens, with a Machine field in the chooser (#1494). A message a new session never took in says so, with *Show terminal*, instead of *Queued* (#1493). Also in it: the release check, when the user has turned it on, asks caprock.dev first and GitHub when caprock.dev does not answer (#1492).
 
 ### 2026-12-23 — 0.241.2: the hand-over card on a phone
 
