@@ -83,6 +83,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 Built, not yet released. The owner, paraphrased: we cannot tell how many people really use Caprock. The release check now asks `caprock.dev/api/release/latest` and falls back to GitHub when that gives no usable answer; the request is unchanged and still off by default. caprock.dev counts the copies that ask each day without storing the IP address, and the screens that switch the check on say so ([ADR-130](08-decisions.md)). The endpoint is caprock-web's; until it is live every check takes the fallback.
 
+### 2026-12-23 — 0.241.5: Home's Quick chat goes where the sidebar's does
+
+Found live-checking 0.241.4 on a Mac linked to a station: the sidebar's Quick chat started on the station and opened as a chat, but Home's own Quick chat button, beside *+ New session*, still started on the computer in front of the user. In the app it now calls the same start as the sidebar (#1498).
+
 ### 2026-12-23 — 0.241.4: a quick chat on the station opens as a chat
 
 Two more from the same Orca user on 0.241.3. A quick chat started on her linked station opened as a remote tab on its terminal, which she read as the chat gone; it now opens on the conversation. And the version panel said *You're on the latest version* above the app's own *Update to v0.241.3 — Restart*, because it read only the daemon's release check, which had run before the release; it now takes the newer of that and what the app's updater found (#1496).
