@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Event, TypedMessage } from './api'
-import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, type Outgoing, type Prompt } from './outgoing'
+import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, UNTAKEN_AFTER_MS, UNTAKEN_LABEL, type Outgoing, type Prompt } from './outgoing'
 
 const T0 = Date.parse('2026-12-01T10:00:00Z')
 
@@ -27,6 +27,16 @@ describe('outgoing: the state of a sent message', () => {
     expect(outState(sent(), false, T0 + QUEUED_AFTER_MS + 1)).toBe('queued')
     expect(outState({ ...sent(), phase: 'failed' }, false, T0)).toBe('failed')
     expect(outLabel('failed')).toBe('Not sent')
+  })
+
+  it('in a session that took no prompt yet, with no turn running, says it was not taken in, never Queued', () => {
+    expect(outState(sent(), false, T0 + QUEUED_AFTER_MS + 1, true)).toBe('sent')
+    expect(outState(sent(), false, T0 + UNTAKEN_AFTER_MS + 1, true)).toBe('untaken')
+    expect(outLabel('untaken')).toBe(UNTAKEN_LABEL)
+    // A turn the chat sees running is still what it waits for.
+    expect(outState(sent(), true, T0 + UNTAKEN_AFTER_MS + 1, true)).toBe('queued')
+    // The timer wakes for the change.
+    expect(nextChange([sent({ typedId: 7 })], true, T0 + QUEUED_AFTER_MS + 2, false, true)).toBe(UNTAKEN_AFTER_MS - QUEUED_AFTER_MS - 1)
   })
 
   it('reads the prompts of the main thread only', () => {

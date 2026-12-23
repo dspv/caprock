@@ -616,16 +616,19 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // (those kept across a reload): never read back from the daemon again.
   const settledTyped = useRef(new Set<number>(loadDismissed(sessionId)))
   const prompts = useMemo(() => promptsOf(events), [events])
+  // The session has taken no prompt and said nothing yet: a message with no
+  // record is then not queued behind a turn but not taken in (lib/outgoing).
+  const fresh = useMemo(() => !events.some((e) => !e.agent_id && (e.kind === 'turn.user' || e.kind === 'turn.assistant')), [events])
   useEffect(() => {
     if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0) && !(unrecordedList && unrecordedList.length > 0)) return
     const now = Date.now()
     const next = reconcile(outgoing, { typed: typedList, unrecorded: unrecordedList }, prompts, now, settledTyped.current)
     if (next !== outgoing) { setOutgoing(next); return }
-    const wait = nextChange(outgoing, typedList !== null, now, unrecordedList !== null)
+    const wait = nextChange(outgoing, typedList !== null, now, unrecordedList !== null, fresh)
     if (wait === null) return
     const t = window.setTimeout(() => setOutNow(Date.now()), Math.min(wait, 60_000))
     return () => window.clearTimeout(t)
-  }, [prompts, outgoing, typedList, unrecordedList, outNow])
+  }, [prompts, outgoing, typedList, unrecordedList, outNow, fresh])
   // What is drawn: never a bubble whose record is already in this render.
   // reconcile, above, runs after the render that first draws the prompt, and
   // that one frame showed the message twice (queue-not-sent e2e, 2026-12-01).
@@ -828,8 +831,9 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       key={`out-${o.key}`}
       o={o}
       origin={o.origin ?? originOf(sessionId, o.text)}
-      state={outState(o, !ended && !!turn, outNow)}
+      state={outState(o, !ended && !!turn, outNow, fresh)}
       phone={phone}
+      onOpenTerminal={onOpenTerminal}
       onRetry={canType ? () => void submitText(o.text, o.key) : undefined}
       onEdit={canType ? () => { setOutgoing((list) => list.filter((x) => x.key !== o.key)); fillIn.current?.(o.text) } : undefined}
       onDismiss={() => dismissOut(o)}
@@ -1468,8 +1472,10 @@ function PastedBlock({ text, lines }: { text: string; lines: number }) {
 }
 
 /** Your message the moment you send it, with its state under it (lib/outgoing). */
-function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = false }: {
+function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, onOpenTerminal, phone = false }: {
   origin?: string
+  /** Shows the session's terminal, where an agent that never took a message in shows why. */
+  onOpenTerminal?: () => void
   o: Outgoing
   state: OutState
   onRetry?: () => void
@@ -1478,6 +1484,7 @@ function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = 
   phone?: boolean
 }) {
   const queued = state === 'queued'
+  const untaken = state === 'untaken'
   const failed = state === 'failed'
   // Its turn ended and no record carries it: it went, and the transcript
   // will not show it (lib/outgoing). An end state, said plainly, not a wait.
@@ -1485,10 +1492,10 @@ function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = 
   const btn = `min-h-[32px] px-1 text-[12px] underline underline-offset-2 ${phone ? 'max-sm:min-h-11' : ''}`
   return (
     <div data-outgoing={state} className={`flex justify-end py-1.5 ${phone ? 'chat-sent-in' : ''}`}>
-      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : unrecorded ? 'border border-dashed border-border-strong bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
+      <div className={`grid max-w-[85%] min-w-0 gap-1 rounded-[12px] rounded-br-[4px] px-3 py-2 ${failed ? 'border border-dashed border-danger/60 bg-panel-2' : unrecorded || untaken ? 'border border-dashed border-border-strong bg-panel-2' : queued ? 'border border-border-strong bg-panel-2' : 'bg-panel-2'} ${phone ? 'text-[16px] leading-[1.5]' : 'text-[14px] leading-relaxed'} text-fg`}>
         {origin && <div className="text-[11px] text-fg-faint" data-outgoing-origin>{origin}</div>}
         <div className="whitespace-pre-wrap [overflow-wrap:anywhere]"><FileText text={o.text} /></div>
-        <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued || unrecorded ? 'text-fg-muted' : 'text-fg-faint'}`}>
+        <div role="status" aria-live="polite" className={`flex flex-wrap items-center justify-end gap-x-2 text-[11.5px] ${failed ? 'text-danger' : queued || unrecorded || untaken ? 'text-fg-muted' : 'text-fg-faint'}`}>
           {queued && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />}
           {failed ? (
             <>
@@ -1496,6 +1503,11 @@ function OutgoingBubble({ o, origin, state, onRetry, onEdit, onDismiss, phone = 
               {onRetry && <button type="button" className={`${btn} font-medium text-accent no-underline`} onClick={onRetry}>Retry</button>}
               {onEdit && <button type="button" className={`${btn} text-fg-muted`} onClick={onEdit}>Edit</button>}
               <button type="button" className={`${btn} text-fg-muted`} onClick={onDismiss}>Dismiss</button>
+            </>
+          ) : untaken ? (
+            <>
+              <span className="mr-auto" title="No turn is running and the session recorded no prompt: the agent is likely on a screen of its own, such as signing in">{outLabel(state)}</span>
+              {onOpenTerminal && <button type="button" className={`${btn} font-medium text-accent no-underline`} onClick={onOpenTerminal}>Show terminal</button>}
             </>
           ) : unrecorded ? (
             <>
