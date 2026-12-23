@@ -32,17 +32,19 @@ updates:
       day: monday
     open-pull-requests-limit: 3
     ignore:
-      # Capacitor and its plugins move together: a plugin's major names the
-      # Capacitor major it needs as a peer (#1303, speech-recognition 9.0.0
-      # wanted @capacitor/core 9 under 8.6.3 and npm ci failed). Bumped alone
-      # they can never install; the Capacitor major is one hand-made PR across
-      # ui/ and ios-app/ with the native iOS project.
+      # Capacitor and its plugins move by hand, in one PR across ui/ and
+      # ios-app/ with the native iOS project, never here. Each is pinned in
+      # both package.json files and ios.yml's check-versions.mjs fails when
+      # they differ: a plugin's major names the Capacitor major it needs as a
+      # peer (#1303, speech-recognition 9.0.0 wanted @capacitor/core 9 under
+      # 8.6.3 and npm ci failed), and a patch bumped in ui/ alone fails the
+      # check (#1471, @capacitor/core 8.7.1 in ui/ against 8.6.3 in ios-app/;
+      # read as a flaky iOS job while macOS runners were short and the job
+      # was cancelled before it reached the check). ios-app/ has no entry
+      # here, so a bump in ui/ alone can only ever be half of one.
       - dependency-name: "@capacitor/*"
-        update-types: ["version-update:semver-major"]
       - dependency-name: "@capgo/*"
-        update-types: ["version-update:semver-major"]
       - dependency-name: "@aparajita/*"
-        update-types: ["version-update:semver-major"]
       # jsdom 31.3.0's Blob is one Vitest cannot read ("Vitest cannot read the
       # bytes of a jsdom Blob"), so every paste and drop test fails (#1471,
       # 2026-12-22). Held at 31.2.0 in ui/package.json until Vitest reads it.
