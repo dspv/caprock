@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-23 — 0.241.2: the hand-over card on a phone
+
+On an iPhone the hand-over card sat under the status bar, its first line cut off. Below 640 px it is now a sheet at the bottom over a dimmed screen, inside the safe area (#1490). 0.241.1 was never marked Latest: GitHub gave its macOS app build no runner twice, so this release carries its fix to the desktop apps too.
+
 ### 2026-12-23 — 0.241.1: a quick chat in Bypass on a computer that has not accepted it
 
 A patch for the same Orca user. Her new sessions start in Bypass, and she had accepted Claude Code's one-time warning on her station only. A quick chat starts on the computer whose window asked, her Windows PC, so it was refused there with a toast and no way to accept. The quick chat now shows the warning with *Accept and start*, as New agent does (#1488). #1471 still waits for a macOS runner.

@@ -12,6 +12,12 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.2] - 2026-12-23
+
+### Fixed
+
+- **ui:** on a phone the hand-over card is a sheet at the bottom over a dimmed screen, clear of the notch and the home indicator; at the top it sat under the iOS status bar, its first line cut off.
+
 ## [0.241.1] - 2026-12-23
 
 ### Fixed
