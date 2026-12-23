@@ -436,7 +436,7 @@ type SettingsController interface {
 // cannot detect how a user pays for Claude Code and never guesses — these
 // values are stated by the user and stored locally.
 type Settings struct {
-	// UpdateChecks enables the release check — one of three calls that can
+	// UpdateChecks enables the release check (ADR-130) — one of the calls that can
 	// leave the machine, all off unless the user turns them on.
 	UpdateChecks bool `json:"update_checks"`
 	// Memory decides whether a session opening a folder is told what the last

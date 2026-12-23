@@ -50,7 +50,13 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    Gemini, and access from anywhere, whose relay carries only end-to-end
    ciphertext ([ADR-058](.ai/08-decisions.md)): each off by default,
    revocable, to a destination the user chose, and saying where it is
-   switched on what it sends ([ADR-047](.ai/08-decisions.md)). Three more,
+   switched on what it sends ([ADR-047](.ai/08-decisions.md)). The release
+   check asks caprock.dev, which reads GitHub, and GitHub itself when
+   caprock.dev does not answer: a plain GET with no body, version or
+   identifier. caprock.dev counts how many copies check each day by one hash
+   of the IP address a day, under a random salt made for that day, hash and
+   salt deleted after two days, the address itself never stored; only the
+   day's count is kept ([ADR-130](.ai/08-decisions.md)). Three more,
    each only on the user's click, to caprock.dev, after the screen names
    what goes, and nothing sent automatically: a survey answer
    ([ADR-062](.ai/08-decisions.md)); a bug report or message the user

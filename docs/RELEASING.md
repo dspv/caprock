@@ -339,7 +339,7 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.config/caprock-release/tauri
 
 Until `make app-latest` runs, the release is published but not Latest: the
 previous one is, and the update check (`GET /v1/update`, which reads
-`releases/latest`) keeps offering it. Homebrew is not affected; its formula
+`releases/latest` through caprock.dev) keeps offering it. Homebrew is not affected; its formula
 names the version.
 Run it once the Windows and Linux files are attached too, or with
 `ARGS=--allow-missing` to mark Latest without them — their download links then

@@ -3092,7 +3092,7 @@ the user guide [docs/app.md § Updates](../docs/app.md#updates).
 - **Between a release and its app update** (owner 2026-11-23: the version
   panel read *Caprock 0.189.0 · v0.190.0 is out · Checked 5m ago* over
   **Update to v0.189.1**, and did not look again). The daemon's check reads
-  GitHub's latest release, which exists as soon as it is published; the
+  GitHub's latest release (through caprock.dev since ADR-130), which exists as soon as it is published; the
   release workflow uploads `latest.json`, which the app's updater reads,
   a few minutes later. Measured with `gh release view` (published →
   `latest.json` uploaded) for the eight releases of 2026-11-21 to
@@ -3159,8 +3159,9 @@ the user guide [docs/app.md § Updates](../docs/app.md#updates).
 - **The first launch** asks once, in the app (never an OS dialog). A new
   install asks on its welcome (§ Architecture, the fallback page): a
   **Check for updates** switch, on, saying *Every 15 minutes Caprock asks
-  GitHub for the newest version number. Nothing about you or your work is
-  sent, and nothing installs until you click Update.* (owner, 2026-12-16:
+  caprock.dev for the newest version number. Nothing about you or your work
+  is sent; caprock.dev counts how many copies check each day, without
+  keeping your IP address, and nothing installs until you click Update.* (owner, 2026-12-16:
   one screen). On sets `update_checks`, which makes the daemon check at
   once; off changes nothing. An install the welcome did not ask (a daemon
   was already running) is asked by the dashboard's welcome sheet, or after
@@ -3223,7 +3224,8 @@ None. No analytics, no crash upload, no usage pings. A crash or a stall the
 app detects (a UI long task over 1 second, a WebView reload) is written to a
 local log, and Settings has **Copy diagnostics**, which the user may send
 themselves. The update check is the release check that exists, off until the
-user turns it on; the app asks once on its first launch (§ Updates).
+user turns it on; caprock.dev counts how many copies ask it each day
+([ADR-130](08-decisions.md)); the app asks once on its first launch (§ Updates).
 
 ## Risks and mitigations
 

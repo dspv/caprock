@@ -9,7 +9,8 @@ and Gemini CLI sessions: terminals per project, what each session is doing,
 what it costs, plan limits. Open source, Apache-2.0
 ([LICENSE](../LICENSE)). It runs on the user's machine; there is no account
 and no cloud service. Rule 4 of [CLAUDE.md](../CLAUDE.md) lists the only
-outbound calls (the release check, and integrations the user turns on).
+outbound calls (the release check, which asks caprock.dev once the user turns
+it on, and integrations the user turns on).
 
 ## What the install does
 

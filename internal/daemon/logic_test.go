@@ -10,8 +10,10 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -132,6 +134,20 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 }
 
+// offlineUpdates is a release checker that reaches nothing: switching checks on
+// runs one at once, and a test run must not be counted as a copy of Caprock.
+func offlineUpdates() *update.Checker {
+	c := update.New()
+	c.HTTPClient = &http.Client{Transport: noNetwork{}}
+	return c
+}
+
+type noNetwork struct{}
+
+func (noNetwork) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no network in tests")
+}
+
 // Rule 4: the release check is the single outbound call, and it is off until
 // the user turns it on. The daemon enforces that, not the UI — so the flag must
 // travel exactly as given, in both directions.
@@ -141,7 +157,7 @@ func TestUpdateChecksFollowTheUserExactly(t *testing.T) {
 		log:     quietLog(),
 		opt:     Options{DataDir: dir},
 		baseCtx: context.Background(),
-		upd:     update.New(),
+		upd:     offlineUpdates(),
 	}
 	a := &settingsAdapter{d: d}
 
@@ -178,7 +194,7 @@ func TestSettingsDoNotDisturbEachOther(t *testing.T) {
 		log:     quietLog(),
 		opt:     Options{DataDir: dir},
 		baseCtx: context.Background(),
-		upd:     update.New(),
+		upd:     offlineUpdates(),
 	}
 	a := &settingsAdapter{d: d}
 

@@ -1,12 +1,17 @@
 // Package update checks whether a newer Caprock release exists and works out
 // the command that would install it.
 //
-// This is the ONE place in Caprock that talks to the network, and it is off
-// until the user turns it on. Engineering rule 4 ("no outbound calls") is not
-// bent quietly: the check is opt-in, asked for once, visible in the UI with the
-// time of the last check, and revocable. The request carries no body, no
-// identifiers, and no usage data — GitHub learns an IP asked for a release tag,
-// which is what any `brew update` already tells it.
+// The check is off until the user turns it on. Engineering rule 4 ("no
+// outbound calls") is not bent quietly: it is opt-in, asked for once, visible
+// in the UI with the time of the last check, and revocable. The request
+// carries no body, no identifiers, no version and no usage data.
+//
+// It asks caprock.dev, which reads GitHub's latest release, and falls back to
+// GitHub when caprock.dev does not answer (ADR-130). caprock.dev counts how
+// many copies check each day: one hash of the address under a random salt made
+// for that day, hash and salt gone after two days, the address itself never
+// stored. GitHub, when asked, learns an IP asked for a release tag, which is
+// what any `brew update` already tells it.
 //
 // Caprock deliberately does NOT install the update itself. Upgrading means
 // replacing the running binary, so the daemon would be killing the process
@@ -37,8 +42,13 @@ import (
 	"time"
 )
 
-// LatestURL is the release endpoint. Overridable in tests.
-var LatestURL = "https://api.github.com/repos/dspv/caprock/releases/latest"
+// LatestURL is the release endpoint: caprock.dev, answering with GitHub's
+// latest release in GitHub's own two fields (ADR-130). Overridable in tests.
+var LatestURL = "https://caprock.dev/api/release/latest"
+
+// GitHubURL is asked when LatestURL gives no usable answer, so an outage of
+// caprock.dev never stops release checks. Overridable in tests.
+var GitHubURL = "https://api.github.com/repos/dspv/caprock/releases/latest"
 
 // ReleasesPage is where a user without a package manager goes.
 const ReleasesPage = "https://github.com/dspv/caprock/releases/latest"
@@ -85,7 +95,7 @@ type Checker struct {
 	// MinInterval throttles the background checks (default Interval, 15
 	// minutes). Releases ship several times a day, and the request is a
 	// conditional one (ETag): an unchanged answer is a 304 with no body,
-	// which GitHub does not count against the rate limit.
+	// which GitHub, when asked, does not count against the rate limit.
 	MinInterval time.Duration
 	// SoonAfter is the floor for a check asked for because the app's window
 	// came to the front (default SoonInterval, 10 minutes): CheckSoon runs
@@ -103,10 +113,13 @@ type Checker struct {
 	// IsDir is os.Stat's view of a directory; injectable for tests.
 	IsDir func(string) bool
 
-	mu        sync.Mutex
-	latest    string
-	notes     string
+	mu     sync.Mutex
+	latest string
+	notes  string
+	// etag is the cached release's, and etagURL the address that gave it:
+	// caprock.dev's and GitHub's differ, so it is sent back only there.
 	etag      string
+	etagURL   string
 	checkedAt time.Time
 	failedAt  time.Time
 	lastErr   string
@@ -201,7 +214,7 @@ func (c *Checker) Status(enabled bool, current string) Status {
 	return st
 }
 
-// Check asks GitHub for the latest release tag, respecting MinInterval unless
+// Check asks for the latest release tag, respecting MinInterval unless
 // forced. A failure is recorded and returned but never escalated: not knowing
 // about an update must not degrade a working dashboard.
 func (c *Checker) Check(ctx context.Context, force bool) error {
@@ -238,14 +251,14 @@ func (c *Checker) check(ctx context.Context, force bool, floor time.Duration) er
 		}
 		c.running = true
 	}
-	etag := c.etag
+	etag, etagURL := c.etag, c.etagURL
 	if c.latest == "" {
 		// Nothing cached to fall back on, so a 304 would leave no answer.
 		etag = ""
 	}
 	c.mu.Unlock()
 
-	rel, err := fetchLatestRelease(ctx, c.HTTPClient, LatestURL, etag)
+	rel, from, err := c.fetch(ctx, etag, etagURL)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !force {
@@ -256,13 +269,46 @@ func (c *Checker) check(ctx context.Context, force bool, floor time.Duration) er
 		return err
 	}
 	if !rel.unchanged {
-		c.latest, c.notes, c.etag = rel.tag, rel.notes, rel.etag
+		c.latest, c.notes, c.etag, c.etagURL = rel.tag, rel.notes, rel.etag, from
 	}
 	c.lastErr, c.checkedAt, c.failedAt = "", c.Now(), time.Time{}
 	return nil
 }
 
-// release is one answer from GitHub: the tag and notes, or unchanged (a 304
+// fetch asks caprock.dev and, when it gives no usable answer, GitHub. It
+// returns the address that answered. The ETag goes only to the address it came
+// from, so a 304 always means the cached release.
+func (c *Checker) fetch(ctx context.Context, etag, etagURL string) (release, string, error) {
+	ask := func(url string) (release, error) {
+		if url != etagURL {
+			return fetchLatestRelease(ctx, c.HTTPClient, url, "")
+		}
+		return fetchLatestRelease(ctx, c.HTTPClient, url, etag)
+	}
+	rel, err := ask(LatestURL)
+	if err == nil {
+		return rel, LatestURL, nil
+	}
+	if ctx.Err() != nil {
+		return release{}, "", err
+	}
+	rel, ghErr := ask(GitHubURL)
+	if ghErr != nil {
+		return release{}, "", fmt.Errorf("caprock.dev: %w; GitHub: %w", err, ghErr)
+	}
+	return rel, GitHubURL, nil
+}
+
+// LatestFromGitHub reads the latest release's tag from GitHub alone and keeps
+// nothing. It is for a click that already reads GitHub and works with release
+// checks off (a development build's New server), which must therefore not
+// reach caprock.dev or be counted there.
+func (c *Checker) LatestFromGitHub(ctx context.Context) (string, error) {
+	rel, err := fetchLatestRelease(ctx, c.HTTPClient, GitHubURL, "")
+	return rel.tag, err
+}
+
+// release is one answer: the tag and notes, or unchanged (a 304
 // to a conditional request) when what is cached is still current.
 type release struct {
 	tag, notes, etag string

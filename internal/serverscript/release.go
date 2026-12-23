@@ -36,8 +36,8 @@ func Archive(version, arch string) string {
 }
 
 // FetchRelease reads version's checksums.txt from base (ReleaseBase when
-// empty) — GitHub, which the release check already talks to, so no new
-// destination (rule 4) — and asks whether each Linux archive has its
+// empty) — GitHub, where releases are published (rule 4: only on the click
+// that makes a server's script) — and asks whether each Linux archive has its
 // .minisig. A request carries nothing but the path.
 func FetchRelease(ctx context.Context, hc *http.Client, base, version string) (Release, error) {
 	if hc == nil {

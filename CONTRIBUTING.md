@@ -128,7 +128,8 @@ request that carries code runs the macOS legs on `master` as any other.
 Full engineering rules: [`.ai/06-engineering-rules.md`](.ai/06-engineering-rules.md). The non-negotiables:
 
 - **Local-first** — no telemetry, and no outbound call the user did not switch
-  on (the release check, and integrations the user turns on — Gemini, GitHub,
+  on (the release check, which asks caprock.dev and, when that does not
+  answer, GitHub; and integrations the user turns on — Gemini, GitHub,
   Telegram — each off by default and saying what it sends).
 - **No invented numbers** — a figure that isn't measured or sourced doesn't ship.
 - **The shim never breaks a user's Claude session** — every error path exits 0.

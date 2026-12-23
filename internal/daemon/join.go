@@ -261,8 +261,7 @@ const releaseBaseEnv = "CAPROCK_TEST_RELEASE_BASE"
 // first — the laptop's own version, or the latest release for a development
 // build — so a GitHub that does not answer opens no key; then a server key
 // (60 minutes), and the script with both inside. The checksums come from
-// GitHub, which the release check already talks to (rule 4: no new
-// destination), on this click.
+// GitHub, where releases are published, on this click.
 func (a *joinAdapter) NewServerScript(ctx context.Context, req api.ServerScriptRequest) (api.ServerScript, error) {
 	rel, base, err := a.d.serverRelease(ctx)
 	if err != nil {
@@ -295,10 +294,13 @@ func (a *joinAdapter) NewServerScript(ctx context.Context, req api.ServerScriptR
 func (d *Daemon) serverRelease(ctx context.Context) (serverscript.Release, string, error) {
 	ver := d.opt.Version
 	if !serverscript.IsRelease(ver) {
-		if err := d.upd.Check(ctx, true); err != nil {
+		// GitHub alone: this click works with release checks off, so it must
+		// not reach caprock.dev, which counts those (ADR-130).
+		latest, err := d.upd.LatestFromGitHub(ctx)
+		if err != nil {
 			return serverscript.Release{}, "", fmt.Errorf("%w: this is a development build, and the latest release could not be read: %w", api.ErrNoRelease, err)
 		}
-		ver = d.upd.Status(true, ver).Latest
+		ver = latest
 	}
 	ver = strings.TrimPrefix(ver, "v")
 	base := os.Getenv(releaseBaseEnv)

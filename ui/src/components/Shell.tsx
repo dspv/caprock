@@ -447,7 +447,7 @@ function UpdateDialog({ onClose }: { onClose: () => void }) {
 
           {u?.enabled === false ? (
             <div className="text-[13px] text-fg-muted">
-              Release checks are off, so this copy never asks GitHub what the latest version is. Turn them on in{' '}
+              Release checks are off, so this copy never asks what the latest version is. Turn them on in{' '}
               <a {...settingsLink('settings-updates', onClose)} className="text-accent no-underline hover:text-accent-strong">Settings → Updates &amp; privacy → Updates</a>.
             </div>
           ) : !u?.update_available ? (
