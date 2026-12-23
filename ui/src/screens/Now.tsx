@@ -48,6 +48,7 @@ import { PipelineHostContext } from '@/lib/pipelineHost'
 import { useNow, useNowFor } from '@/lib/useNow'
 import { STALLED_TIP, stalledAge, stalledWord } from '@/lib/stalled'
 import { startChat } from '@/lib/chats'
+import { useAppActions } from '@/lib/setup'
 import { rememberedQuickChoice } from '@/components/QuickChat'
 import { LivePace, NOW_LIVE_MS } from '@/lib/refresh'
 import { useNarrowScreen } from '@/lib/phone'
@@ -556,10 +557,15 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
 function QuickChatButton({ available }: { available: boolean | undefined }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const app = useAppActions()
   if (available === false) return null
   // A chat (ADR-071): on the vendor and model picked last, opened as a
-  // conversation on the Chats screen, not in a terminal.
+  // conversation on the Chats screen, not in a terminal. In the app it is the
+  // sidebar's Quick chat, which starts on the computer the last agent was
+  // started on: this one started here even when the user works on a linked
+  // computer (a user's report, 2026-12-23).
   const start = async () => {
+    if (app.quickChat) { app.quickChat(); return }
     setBusy(true); setError('')
     try {
       const id = await startChat(rememberedQuickChoice([]))

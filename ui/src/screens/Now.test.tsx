@@ -18,6 +18,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NowScreen } from './Now'
+import { AppActionsContext } from '@/lib/setup'
 import { api, type SessionSummary, type Status, type Summary, type Trends } from '@/lib/api'
 
 const state = vi.hoisted(() => ({
@@ -234,6 +235,21 @@ it('starts a chat without asking where it should live', async () => {
   const req = state.spawned[0] as { chat?: boolean; cwd?: string }
   expect(req.chat).toBe(true)
   expect(req.cwd).toBeUndefined()
+})
+
+it('in the app, starts the quick chat the sidebar starts', async () => {
+  state.summary = emptySummary()
+  state.status = { claude_available: true }
+  state.spawned = []
+  const quickChat = vi.fn()
+  render(<AppActionsContext.Provider value={{ quickChat }}><NowScreen inApp /></AppActionsContext.Provider>)
+
+  // The sidebar's Quick chat starts on the computer the last agent was started
+  // on; Home's started on this one whatever the user worked on (a user's
+  // report, 2026-12-23). In the app both are the one start.
+  fireEvent.click(await screen.findByRole('button', { name: /Quick chat/ }))
+  expect(quickChat).toHaveBeenCalledTimes(1)
+  expect(state.spawned).toHaveLength(0)
 })
 
 it('offers no chat button when claude is missing', async () => {
