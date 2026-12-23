@@ -2473,6 +2473,12 @@ so the shell never installs an older one in its name. Same URL, same
 headers, only while the release check is on: no new destination (rule 4).
 Details and the measured delays: 21-app.md § Updates.
 
+**Amended 2026-12-23 by [ADR-130](#adr-130--the-release-check-asks-caprockdev-which-counts-the-copies-that-ask-github-is-the-fallback):**
+the daemon's release check asks caprock.dev, which reads GitHub's latest
+release, and GitHub when caprock.dev does not answer. The app's own updater
+(`latest.json` and the bundle) still reads GitHub alone, and still nothing
+says which version a user runs.
+
 ## ADR-044 — Sessions answer for themselves to macOS privacy prompts; background reads skip every guarded place
 
 **Date:** 2026-10-09 · **Status:** accepted (decided without the owner; he
@@ -13334,3 +13340,64 @@ person chooses to share are chosen, not assumed.
 `codesign` on a real release (the tests use a fake page, zip and runner),
 `defaults import` of a real iTerm2 preferences file, and a 15-minute request
 through the hosted relay.
+
+## ADR-130 — The release check asks caprock.dev, which counts the copies that ask; GitHub is the fallback
+
+**Date:** 2026-12-23 · **Status:** accepted (owner, translated and
+paraphrased: "we cannot tell how many people really use Caprock; route the
+release check through caprock.dev so we can count living copies, as long as
+it does not break our no-telemetry rule"). Amends
+[ADR-042](#adr-042--the-app-updates-itself-in-one-click-a-minisign-signed-bundle-one-channel-checked-only-when-the-release-check-is-on-or-the-user-asks).
+
+**Context.** Downloads say how often a file was fetched, not how many copies
+are alive. The release check is a request a living copy already makes, on the
+user's word, so counting it needs nothing new from the machine.
+
+**The decision.**
+
+- **Where it goes.** `GET https://caprock.dev/api/release/latest`
+  (`update.LatestURL`), which reads GitHub's latest release and answers its
+  `tag_name` and `body`, with the tag as `ETag`.
+- **What goes.** The same request as before: no body, no cookie, no
+  identifier, no version, `User-Agent: caprock`. Still off by default, asked
+  once, revocable; when it runs is unchanged.
+- **What caprock.dev keeps.** One hash a day of the IP address, under a random
+  salt made for that day. Hash and salt expire after two days, the address
+  itself is never stored, and only the day's count is kept. Nothing else of
+  the request is.
+- **GitHub is the fallback** (`update.GitHubURL`): a network error, any status
+  but `200` or a `304` to our own `ETag`, or a body without `tag_name` sends
+  the same check to GitHub at once, so an outage of caprock.dev never stops
+  release checks. An `ETag` is sent back only to the address that gave it.
+- **The screens say it**, where the check is switched on and in Settings: it
+  asks caprock.dev, and caprock.dev counts how many copies check each day
+  without keeping the IP address.
+- **Only release checks are counted.** *New server* on a development build
+  reads the latest release on a click that works with release checks off, so it
+  asks GitHub alone (`Checker.LatestFromGitHub`). The app's updater is
+  unchanged. Tests never reach either address.
+
+**Why this is not telemetry.** Nothing new leaves the machine: no usage, no
+identifier, no version. What changes is who answers, and that the answerer
+counts. A copy with checks off is never seen.
+
+**What the count means.** Copies with release checks on that asked that day,
+by address: copies behind one address count once, and copies with checks off
+or answered by GitHub not at all, so it is read as a lower bound. One laptop
+that asks from two networks in a day counts twice. It cannot say who came
+back: the salt changes daily.
+
+**Rules out:** an install id, a version or an OS in the request; a hash that
+outlives its day's salt; making the check run with the switch off.
+
+**Rejected.** *An install id*: an identifier, which rule 4 forbids. *A
+separate ping*: a call that serves only us. *Sending the version*: useful, but
+it says something about the user's machine, and ADR-042 already refused it.
+
+**Not asked again:** someone who switched the check on when it named GitHub is
+not shown the question a second time. The changelog and Settings → Updates
+say where it goes now, and the switch there turns it off.
+
+**Revisit if** the count is needed per version or platform (a new question to
+the user, not a header), or caprock.dev's answers lag GitHub's enough to delay
+the update card.

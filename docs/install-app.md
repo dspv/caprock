@@ -103,8 +103,9 @@ The app looks for a Caprock daemon before it starts one, so it never runs two:
   app): the app uses it and opens on your terminals.
 - **None is running:** the app shows one welcome screen: **Keep Caprock
   running in the background** (on), **Check for updates** (on: every 15
-  minutes Caprock asks GitHub for the newest version number, and nothing
-  about you or your work is sent), and *Is this your first Caprock?* —
+  minutes Caprock asks caprock.dev for the newest version number; nothing
+  about you or your work is sent, and caprock.dev counts how many copies
+  check each day without keeping your IP address), and *Is this your first Caprock?* —
   **This is my first Caprock**, or **I use Caprock on another computer**,
   which then shows a short code to type on that computer. Either answer
   starts Caprock, and nothing more is asked that day beyond which agent

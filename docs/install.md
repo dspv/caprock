@@ -138,8 +138,9 @@ differs).
 
 Caprock can also tell you when a release is out: turn on release checks from
 the banner on the Home screen, or under Privacy in settings. It is off until
-you switch it on, and it sends nothing about you. See
-[SECURITY.md](../SECURITY.md#what-leaves-the-machine) for network requests. You can
+you switch it on, and it sends nothing about you: it asks caprock.dev, which
+reads GitHub and counts how many copies check each day without keeping your IP
+address. See [SECURITY.md](../SECURITY.md#what-leaves-the-machine) for network requests. You can
 also choose automatic updates in the desktop app; otherwise, use the command
 above for your install method.
 

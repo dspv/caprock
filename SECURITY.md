@@ -14,11 +14,20 @@ OS + version.
 
 The daemon listens on `127.0.0.1` only. Integrations and services connect when
 you enable or use them. One automatic availability check can contact caprock.dev
-when this computer is short of memory; it sends no user data. The details are
+when this computer is short of memory; it sends no user data. The release check,
+once you turn it on, asks caprock.dev too. The details are
 listed below.
 
-- **Release check** (`update_checks` in Settings) asks
-  `api.github.com` for the latest release. It sends nothing about you.
+- **Release check** (`update_checks` in Settings, off until you turn it on)
+  asks `caprock.dev`, which reads GitHub, for the latest release, every 15
+  minutes and when you come back to the window. When caprock.dev does not
+  answer, it asks `api.github.com` instead. The request is a plain GET: no
+  body, no identifier, no version, nothing about you or your work.
+  caprock.dev counts how many copies check each day: it keeps one hash a day
+  of the IP address, under a random salt made for that day, deletes the hash
+  and the salt after two days, never stores the address itself, and keeps
+  only the day's count. Turn it off in Settings → Updates & privacy →
+  Updates ([ADR-130](.ai/08-decisions.md)).
 - **Gemini questions** go to `generativelanguage.googleapis.com` with your own
   key, only when you send one. This one carries content: the text you typed.
   The key is the one you enter on the dashboard, or `GEMINI_API_KEY` in the

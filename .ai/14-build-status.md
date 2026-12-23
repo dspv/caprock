@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-23 — The release check asks caprock.dev, which counts the copies that ask
+
+Built, not yet released. The owner, paraphrased: we cannot tell how many people really use Caprock. The release check now asks `caprock.dev/api/release/latest` and falls back to GitHub when that gives no usable answer; the request is unchanged and still off by default. caprock.dev counts the copies that ask each day without storing the IP address, and the screens that switch the check on say so ([ADR-130](08-decisions.md)). The endpoint is caprock-web's; until it is live every check takes the fallback.
+
 ### 2026-12-23 — 0.241.2: the hand-over card on a phone
 
 On an iPhone the hand-over card sat under the status bar, its first line cut off. Below 640 px it is now a sheet at the bottom over a dimmed screen, inside the safe area (#1490). 0.241.1 was never marked Latest: GitHub gave its macOS app build no runner twice, so this release carries its fix to the desktop apps too.

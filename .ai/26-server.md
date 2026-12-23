@@ -81,8 +81,8 @@ the same commit (rule 9) and a changelog fragment.
   printed before it runs; a failed step stops the script with the step's
   name, which is what the provider's console log shows.
 - The laptop fills in the archive's SHA-256 from that release's
-  `checksums.txt` when the script is made — the release check already talks
-  to GitHub (`internal/update`), so no new destination.
+  `checksums.txt` when the script is made, from GitHub, where releases are
+  published, on that click.
 - **Signed archives** (OQ-32, decided 2026-11-28): the release workflow
   signs each `caprock_<version>_linux_<arch>.tar.gz` with the minisign key
   the app updater uses (ADR-042) and publishes the `.minisig` beside it; the

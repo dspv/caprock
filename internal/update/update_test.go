@@ -2,12 +2,22 @@ package update
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+// No test may reach the real endpoints: caprock.dev counts who asks, and a
+// failing LatestURL falls back to GitHubURL. Port 0 refuses at once; a test
+// that needs an answer points these at its own server.
+func TestMain(m *testing.M) {
+	LatestURL, GitHubURL = "http://127.0.0.1:0/caprock", "http://127.0.0.1:0/github"
+	os.Exit(m.Run())
+}
 
 // A wrong "update available" badge is worse than none: it nags a user who is
 // already current, or tells someone running their own build to "upgrade" to
@@ -448,5 +458,187 @@ func TestAFailedCheckWaitsBeforeTheNext(t *testing.T) {
 	_ = c.Check(context.Background(), false)
 	if hits != 3 {
 		t.Fatalf("no retry after FailRetry: %d", hits)
+	}
+}
+
+// endpoint is a fake release endpoint: its status, tag and ETag can change
+// between checks, and it keeps every request's If-None-Match.
+type endpoint struct {
+	status    int
+	tag, etag string
+	seen      []string
+}
+
+func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	inm := r.Header.Get("If-None-Match")
+	e.seen = append(e.seen, inm)
+	if e.status != http.StatusOK {
+		w.WriteHeader(e.status)
+		return
+	}
+	if inm != "" && inm == e.etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("ETag", e.etag)
+	_, _ = w.Write([]byte(`{"tag_name":"` + e.tag + `","body":"notes of ` + e.tag + `"}`))
+}
+
+// twoEndpoints points the checker at a fake caprock.dev and a fake GitHub.
+func twoEndpoints(t *testing.T, site, gh *endpoint) {
+	t.Helper()
+	siteSrv, ghSrv := httptest.NewServer(site), httptest.NewServer(gh)
+	oldLatest, oldGitHub := LatestURL, GitHubURL
+	LatestURL, GitHubURL = siteSrv.URL, ghSrv.URL
+	t.Cleanup(func() {
+		LatestURL, GitHubURL = oldLatest, oldGitHub
+		siteSrv.Close()
+		ghSrv.Close()
+	})
+}
+
+func wantLatest(t *testing.T, c *Checker, tag string) {
+	t.Helper()
+	st := c.Status(true, "v0.1.0")
+	if st.Latest != tag || st.Notes != "notes of "+tag || st.Error != "" || st.CheckedAt == 0 {
+		t.Fatalf("status %+v, want %s and its notes with no error", st, tag)
+	}
+}
+
+// caprock.dev answers: GitHub is not asked, and the request says nothing but
+// that a Caprock asked.
+func TestCaprockDevAnswers(t *testing.T) {
+	gh := &endpoint{status: 200, tag: "v0.9.0", etag: `"gh"`}
+	twoEndpoints(t, &endpoint{}, gh)
+	var got *http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Clone(context.Background())
+		_, _ = w.Write([]byte(`{"tag_name":"v0.9.0","body":"notes of v0.9.0"}`))
+	}))
+	defer srv.Close()
+	LatestURL = srv.URL + "/api/release/latest"
+
+	c := New()
+	if err := c.Check(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	wantLatest(t, c, "v0.9.0")
+	if len(gh.seen) != 0 {
+		t.Fatalf("GitHub was asked %d times though caprock.dev answered", len(gh.seen))
+	}
+	if got.Method != http.MethodGet || got.URL.RequestURI() != "/api/release/latest" || got.ContentLength != 0 {
+		t.Errorf("request %s %s with %d bytes, want a bare GET", got.Method, got.URL.RequestURI(), got.ContentLength)
+	}
+	for name, v := range got.Header {
+		switch name {
+		case "User-Agent":
+			if got.UserAgent() != "caprock" {
+				t.Errorf("User-Agent %q, want exactly caprock", got.UserAgent())
+			}
+		case "Accept", "Accept-Encoding":
+		default:
+			t.Errorf("the request carries %s: %q", name, v)
+		}
+	}
+}
+
+// Whatever caprock.dev gets wrong, GitHub is asked and the check succeeds.
+func TestGitHubAnswersWhenCaprockDevDoesNot(t *testing.T) {
+	reply := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	for name, h := range map[string]http.HandlerFunc{
+		"502":               reply(502, ""),
+		"404 page":          reply(404, "<html>"),
+		"no tag":            reply(200, `{"body":"x"}`),
+		"not JSON":          reply(200, "<html>"),
+		"304 not asked for": reply(304, ""),
+		"unreachable":       nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gh := &endpoint{status: 200, tag: "v0.9.0", etag: `"gh"`}
+			twoEndpoints(t, &endpoint{}, gh)
+			srv := httptest.NewServer(h)
+			LatestURL = srv.URL
+			if h == nil {
+				srv.Close()
+			} else {
+				defer srv.Close()
+			}
+			c := New()
+			if err := c.Check(context.Background(), true); err != nil {
+				t.Fatal(err)
+			}
+			wantLatest(t, c, "v0.9.0")
+			if len(gh.seen) != 1 {
+				t.Fatalf("GitHub was asked %d times, want once", len(gh.seen))
+			}
+		})
+	}
+}
+
+// caprock.dev's ETag and GitHub's differ: each is sent back only to the
+// address that gave it, through an outage and after it.
+func TestEachETagGoesOnlyWhereItCameFrom(t *testing.T) {
+	site := &endpoint{status: 200, tag: "v0.9.0", etag: `"v0.9.0"`}
+	gh := &endpoint{status: 200, tag: "v0.9.0", etag: `"gh"`}
+	twoEndpoints(t, site, gh)
+	c := New()
+	check := func() {
+		t.Helper()
+		if err := c.Check(context.Background(), true); err != nil {
+			t.Fatal(err)
+		}
+		wantLatest(t, c, "v0.9.0")
+	}
+	check() // caprock.dev, in full
+	check() // caprock.dev, 304
+	site.status = 502
+	check() // GitHub, in full: its ETag is not known yet
+	check() // GitHub, 304
+	site.status = 200
+	check() // caprock.dev again, in full
+	check() // and 304
+	if got, want := strings.Join(site.seen, "|"), `|"v0.9.0"|"v0.9.0"|||"v0.9.0"`; got != want {
+		t.Errorf("caprock.dev was sent %s, want %s", got, want)
+	}
+	if got, want := strings.Join(gh.seen, "|"), `|"gh"`; got != want {
+		t.Errorf("GitHub was sent %s, want %s", got, want)
+	}
+}
+
+// Both down: the error names both, and a cancelled check asks no one else.
+func TestBothEndpointsDown(t *testing.T) {
+	gh := &endpoint{status: 503}
+	twoEndpoints(t, &endpoint{status: 502}, gh)
+	c := New()
+	err := c.Check(context.Background(), true)
+	if err == nil || !strings.Contains(err.Error(), "502") || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("error %v, want both failures", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.Check(ctx, true); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error %v, want the cancellation", err)
+	}
+	if len(gh.seen) != 1 {
+		t.Fatalf("GitHub was asked %d times, want once", len(gh.seen))
+	}
+}
+
+// A click that works with release checks off asks GitHub alone: caprock.dev
+// counts release checks, and this is not one.
+func TestLatestFromGitHubNeverAsksCaprockDev(t *testing.T) {
+	site := &endpoint{status: 200, tag: "v0.9.0"}
+	twoEndpoints(t, site, &endpoint{status: 200, tag: "v0.9.1"})
+	tag, err := New().LatestFromGitHub(context.Background())
+	if err != nil || tag != "v0.9.1" {
+		t.Fatalf("tag %q, err %v", tag, err)
+	}
+	if len(site.seen) != 0 {
+		t.Fatal("caprock.dev was asked")
 	}
 }

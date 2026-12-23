@@ -458,8 +458,9 @@ function PrivacySection() {
   return (
     <Section title="Privacy">
       <p className="text-[12px] leading-relaxed text-fg-muted">
-        The release check {plan.update_checks ? 'is on' : 'is off'} (Updates, above): it asks GitHub for the latest version number,
-        and with Update automatically the app then downloads that version from GitHub. Apart from it, the Telegram messages you set
+        The release check {plan.update_checks ? 'is on' : 'is off'} (Updates, above): it asks caprock.dev (or GitHub, when
+        caprock.dev does not answer) for the latest version number, sending nothing about you; caprock.dev counts how many copies check
+        each day, without keeping your IP address. With Update automatically the app then downloads that version from GitHub. Apart from it, the Telegram messages you set
         up yourself and GitHub once you connect it, Caprock sends nothing over the internet — except what you send with a click: a
         share card to caprock.dev when you press X, Threads or LinkedIn, a survey answer, a bug report, and on Windows and Linux the
         voice model from huggingface.co when you press Download under Voice input. Everything else stays on this computer.

@@ -66,7 +66,7 @@ export function resetWelcomeHandover() {
 
 /** Update checks, said where they are switched on (rule 4). */
 export const UPDATE_CHECKS_LINE =
-  'Every 15 minutes Caprock asks GitHub for the newest version number. Nothing about you or your work is sent, and nothing installs until you click Update.'
+  'Every 15 minutes Caprock asks caprock.dev for the newest version number. Nothing about you or your work is sent; caprock.dev counts how many copies check each day, without keeping your IP address, and nothing installs until you click Update.'
 
 export function FirstRunWelcome() {
   const hydrated = usePromptsHydrated()

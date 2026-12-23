@@ -106,8 +106,10 @@ type Config struct {
 	//                so it must never be framed as a saving
 	// PlanLabel is the user's own words for the plan ("Max", "Team Premium").
 	// PlanUSDPerMonth is what they pay per month for one seat; 0 = not stated.
-	// UpdateChecks enables the one outbound call Caprock makes: asking GitHub
-	// for the latest release tag. Off by default and asked for once — see
+	// UpdateChecks enables the release check: asking caprock.dev, which reads
+	// GitHub, for the latest release tag (GitHub itself when caprock.dev does
+	// not answer). caprock.dev counts how many copies check each day without
+	// storing the IP address (ADR-130). Off by default and asked for once — see
 	// internal/update for why this is opt-in and why Caprock never installs
 	// the update itself.
 	UpdateChecks bool `json:"update_checks"`

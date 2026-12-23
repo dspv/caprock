@@ -6,7 +6,8 @@
  * - **The release check** (`update_checks`, rule 4's one standing outbound
  *   call): off until switched on; every 15 minutes while Caprock runs, on
  *   waking, and when the window comes to the front if the last check is ten
- *   minutes old — a conditional request to GitHub. Moved here from Privacy, which
+ *   minutes old — a conditional request to caprock.dev, or GitHub when that
+ *   does not answer (ADR-130). Moved here from Privacy, which
  *   still names it.
  * - **When it was last asked, and Check now** — the daemon's check and, in
  *   the app, the app's own updater, as the version panel's button does.
@@ -81,7 +82,7 @@ export function UpdatesSetting() {
         checked={checks}
         onChange={(on) => savePlan({ update_checks: on })}
         label="Tell me when a new version is out"
-        hint="Every 15 minutes while Caprock runs, and when you come back to the window or the computer wakes, it asks GitHub for the latest version number. Nothing about you is sent, and nothing goes to us."
+        hint="Every 15 minutes while Caprock runs, and when you come back to the window or the computer wakes, it asks caprock.dev, which reads GitHub, for the latest version number; if caprock.dev does not answer, it asks GitHub. Nothing about you is sent. caprock.dev counts how many copies check each day, without keeping your IP address."
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px]">
         <span className="text-fg-muted" data-update-checked>

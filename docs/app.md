@@ -1530,10 +1530,13 @@ ready.
 - **Checking.** On its first launch the app asks once, on its welcome
   screen: **Check for updates**, on unless you switch it off (an app that
   found Caprock already running asks *Check for updates automatically?*
-  instead). With it on, Caprock asks GitHub for the newest version
-  number every 15 minutes, soon after the computer wakes, and when you
+  instead). With it on, Caprock asks caprock.dev, which reads GitHub, for
+  the newest version number (or GitHub itself, when caprock.dev does not
+  answer) every 15 minutes, soon after the computer wakes, and when you
   come back to the window if it last asked ten minutes ago or more — so a
-  new release shows within minutes; Settings →
+  new release shows within minutes. Nothing about you or your work is
+  sent; caprock.dev counts how many copies check each day, without keeping
+  your IP address. Settings →
   *Updates* turns it off again and has **Check now**. With it off, nothing
   is checked until you ask: **Caprock → Check for Updates…** on macOS,
   **Check for Updates…** in the tray menu, *Check for updates* in the

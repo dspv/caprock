@@ -14,7 +14,8 @@
  * installs and relaunches (ADR-042), instead of a link to the release page
  * (owner, 2026-10-31, translated: "seamless, not through a link to GitHub").
  *
- * The check reaches GitHub for a version number and nothing else, so it is off until
+ * The check asks caprock.dev (GitHub when that does not answer) for a version
+ * number and sends nothing else (ADR-130), and it is off until
  * you turn it on — this component is also where you turn it on, and off again.
  */
 import { useEffect, useState } from 'react'
@@ -64,7 +65,7 @@ export function UpdateBanner({ plan, onSave, now, owned = 0 }: {
         id="update"
         art="update"
         title="Know when a new Caprock is out"
-        line="Off until you turn it on. It asks GitHub for one version number and sends no usage data."
+        line="Off until you turn it on. It asks caprock.dev for one version number and sends no usage data; caprock.dev counts how many copies check each day, without keeping your IP address."
         actions={<>
           <BannerButton onClick={() => onSave({ update_checks: true })}>Check for updates</BannerButton>
           <BannerDismiss onClick={() => { localStorage.setItem(DISMISS_KEY, 'offer'); setDismissed('offer') }}>No thanks</BannerDismiss>
