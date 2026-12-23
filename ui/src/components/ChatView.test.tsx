@@ -1151,6 +1151,21 @@ describe('ChatView: a message the agent holds until its turn ends', () => {
     }
   })
 
+  it('a new session that took nothing in says so, with the terminal a click away, never Queued (2026-12-23)', async () => {
+    const restore = await typedDaemon([{ id: 1, text: 'make a video', at: new Date(Date.now() - 60_000).toISOString() }])
+    try {
+      store.events = []
+      const onOpenTerminal = vi.fn()
+      render(<ChatView sessionId="s" canType onOpenTerminal={onOpenTerminal} />)
+      await waitFor(() => expect(document.querySelector('[data-outgoing="untaken"]')?.textContent).toContain('make a video'))
+      expect(screen.queryByText('Queued — goes in after the current turn')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Show terminal' }))
+      expect(onOpenTerminal).toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
   it('a page loaded again shows what the daemon typed and the session has not recorded', async () => {
     const restore = await typedDaemon([{ id: 4, text: 'and open a PR', at: new Date().toISOString() }])
     try {

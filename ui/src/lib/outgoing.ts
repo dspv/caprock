@@ -38,7 +38,7 @@ import type { Event, TypedMessage } from './api'
 export type OutPhase = 'sending' | 'sent' | 'failed'
 
 /** What a bubble says, as drawn (`data-outgoing`). */
-export type OutState = 'sending' | 'sent' | 'queued' | 'unrecorded' | 'failed'
+export type OutState = 'sending' | 'sent' | 'queued' | 'untaken' | 'unrecorded' | 'failed'
 
 export interface Outgoing {
   key: number
@@ -77,6 +77,11 @@ export const TYPED_GRACE_MS = 8_000
 export const RECORD_WAIT_MS = 60_000
 /** Sent and not recorded this long: the agent took it into its own queue. */
 export const QUEUED_AFTER_MS = 6_000
+/** Sent into a session that has taken no prompt yet, with no turn running,
+ *  and not recorded this long: the agent never took it in — Claude Code on a
+ *  screen of its own (signing in, trusting the folder), not in a turn. Long
+ *  enough for a slow first start on Windows. */
+export const UNTAKEN_AFTER_MS = 20_000
 /** Clock difference allowed between the daemon's typed time and the prompt's. */
 const SKEW_MS = 2_000
 
@@ -188,13 +193,20 @@ function same(a: readonly Outgoing[], b: readonly Outgoing[]): boolean {
   return a.length === b.length && a.every((o, i) => o === b[i])
 }
 
-/** What a bubble says now: `turnOpen` is the chat's own sight of a running turn. */
-export function outState(o: Outgoing, turnOpen: boolean, now: number): OutState {
+/** What a bubble says now: `turnOpen` is the chat's own sight of a running
+ *  turn; `fresh`, that the session has taken no prompt yet. */
+export function outState(o: Outgoing, turnOpen: boolean, now: number, fresh = false): OutState {
   if (o.phase !== 'sent') return o.phase
   if (o.unrecorded) return 'unrecorded'
   // The daemon let it go (its prompt is on the way): no longer waiting.
   if (o.gone !== undefined) return 'sent'
-  return turnOpen || now - o.at > QUEUED_AFTER_MS ? 'queued' : 'sent'
+  if (turnOpen) return 'queued'
+  // Nothing to queue behind in a session that never took a prompt: no record
+  // means the agent did not take it in. "Queued" there sent a user waiting
+  // for a turn that was not running (2026-12-23: Claude Code on a Windows PC
+  // stood on a first screen of its own).
+  if (fresh) return now - o.at > UNTAKEN_AFTER_MS ? 'untaken' : 'sent'
+  return now - o.at > QUEUED_AFTER_MS ? 'queued' : 'sent'
 }
 
 /** The line under a bubble. */
@@ -202,6 +214,7 @@ export function outLabel(s: OutState): string {
   switch (s) {
     case 'sending': return 'Sending…'
     case 'queued': return QUEUED_LABEL
+    case 'untaken': return UNTAKEN_LABEL
     case 'unrecorded': return UNRECORDED_LABEL
     case 'sent': return 'Sent ✓'
     default: return 'Not sent'
@@ -211,15 +224,18 @@ export function outLabel(s: OutState): string {
 /** Said under a message that waits for the agent's turn to end. */
 export const QUEUED_LABEL = 'Queued — goes in after the current turn'
 
+/** Said under a message the agent never took in (`untaken`). */
+export const UNTAKEN_LABEL = 'Not taken in — the agent may be waiting on a screen of its own'
+
 /** Said under a message whose turn ended with no record of it. */
 export const UNRECORDED_LABEL = 'Sent — not shown in the transcript'
 
 /** When the bubbles next change by the clock alone, ms from now; null for never. */
-export function nextChange(list: readonly Outgoing[], typedKnown: boolean, now: number, unrecordedKnown = false): number | null {
+export function nextChange(list: readonly Outgoing[], typedKnown: boolean, now: number, unrecordedKnown = false, fresh = false): number | null {
   let soonest = Infinity
   for (const o of list) {
     if (o.phase !== 'sent' || o.unrecorded) continue
-    const at = [o.at + QUEUED_AFTER_MS + 1]
+    const at = [o.at + (fresh ? UNTAKEN_AFTER_MS : QUEUED_AFTER_MS) + 1]
     if (o.gone !== undefined) at.push(o.gone + (unrecordedKnown ? RECORD_WAIT_MS : TYPED_GRACE_MS) + 1)
     else if (o.typedId === undefined) at.push(o.at + (typedKnown ? TYPED_GRACE_MS : OUTGOING_KEEP_MS) + 1)
     for (const t of at) if (t > now) soonest = Math.min(soonest, t)
