@@ -83,6 +83,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 Built, not yet released. The owner, paraphrased: we cannot tell how many people really use Caprock. The release check now asks `caprock.dev/api/release/latest` and falls back to GitHub when that gives no usable answer; the request is unchanged and still off by default. caprock.dev counts the copies that ask each day without storing the IP address, and the screens that switch the check on say so ([ADR-130](08-decisions.md)). The endpoint is caprock-web's; until it is live every check takes the fallback.
 
+### 2026-12-23 — 0.241.3: quick chat where the user works
+
+The same Orca user opened a quick chat after 0.241.2. It ran on her Windows PC, where Claude Code was not signed in, and her message read *Queued* with no turn running. Quick chat now starts on the computer the last agent started on, as New agent opens, with a Machine field in the chooser (#1494). A message a new session never took in says so, with *Show terminal*, instead of *Queued* (#1493). Also in it: the release check, when the user has turned it on, asks caprock.dev first and GitHub when caprock.dev does not answer (#1492).
+
 ### 2026-12-23 — 0.241.2: the hand-over card on a phone
 
 On an iPhone the hand-over card sat under the status bar, its first line cut off. Below 640 px it is now a sheet at the bottom over a dimmed screen, inside the safe area (#1490). 0.241.1 was never marked Latest: GitHub gave its macOS app build no runner twice, so this release carries its fix to the desktop apps too.
