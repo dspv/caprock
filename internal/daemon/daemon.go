@@ -2531,6 +2531,38 @@ func (a *agentAdapter) AnswerPermission(id, promptID, choice string) error {
 	return a.m.AnswerPermission(id, promptID, agents.PermissionChoice(choice))
 }
 
+// AnswerQuestion presses an option in an owned session's question dialog, or
+// types on its Other row (agents.AnswerQuestion, ADR-096). It went with the
+// Jarvis V2 revert (#917), and every answer from the phone or the dashboard
+// was refused as "caprock did not start this session" until 2026-12-23.
+func (a *agentAdapter) AnswerQuestion(id string, input json.RawMessage, option int, text string) error {
+	return a.m.AnswerQuestion(id, input, option, text)
+}
+
+// SessionPID is a held session's pid, for Privacy's "who macOS asks about"
+// (api.sessionResponsible); 0 when it is not held here.
+func (a *agentAdapter) SessionPID(id string) int { return a.m.SessionPID(id) }
+
+// The optional halves of api.AgentController the API finds by a type
+// assertion: a method lost here is a feature that answers "not started" or
+// guesses, silently, as AnswerQuestion did. Each is checked when this builds.
+var (
+	_ interface {
+		AnswerQuestion(string, json.RawMessage, int, string) error
+	} = (*agentAdapter)(nil)
+	_ interface{ SessionPID(string) int } = (*agentAdapter)(nil)
+	_ interface {
+		Exit(string) (agents.ExitReport, bool)
+	} = (*agentAdapter)(nil)
+	_ interface {
+		Permission(string) (any, bool)
+		AnswerPermission(string, string, string) error
+	} = (*agentAdapter)(nil)
+	_ interface{ PasteMode(string) bool }  = (*agentAdapter)(nil)
+	_ interface{ Restarting(string) bool } = (*agentAdapter)(nil)
+	_ interface{ Survives(string) bool }   = (*agentAdapter)(nil)
+)
+
 // observeHook hands the manager what a hook says about a permission prompt.
 func (d *Daemon) observeHook(p hookd.Payload) {
 	if p.AgentID == "" {
