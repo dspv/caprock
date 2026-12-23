@@ -296,6 +296,26 @@ func TestSetupRunCodexDeviceAuth(t *testing.T) {
 	}
 }
 
+// A Codex whose auth.json is there reads as signed in, though OpenAI may have
+// stopped taking its token ("Please log out and sign in again"): `again`
+// signs it in once more, by code; without it the step is done, as before.
+func TestSetupRunCodexSignInAgain(t *testing.T) {
+	sh := &runShells{}
+	in := readiness.Inputs{GOOS: "linux", Git: readiness.Git{Found: true, Fresh: true},
+		Agents: []readiness.Agent{{ID: "codex", Label: "Codex", On: true, Installed: true, SignIn: readiness.OK, SignInCommand: "codex login"}}}
+	fs := &fakeSetupChrome{fakeSetup: fakeSetup{in: in}}
+	s, _, _, _ := pairedPhones(t, Deps{Remote: &fakeRemote{}, Setup: fs, Shells: sh})
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"codex"}`)); w.Code != http.StatusConflict || len(sh.ran) != 0 {
+		t.Fatalf("signed in, no again: %d %q", w.Code, sh.ran)
+	}
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"claude","again":true}`)); w.Code != http.StatusConflict || len(sh.ran) != 0 {
+		t.Fatalf("again is Codex's only: %d %q", w.Code, sh.ran)
+	}
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"codex","again":true}`)); w.Code != 200 || len(sh.ran) != 1 || sh.ran[0] != "codex login --device-auth || codex login" {
+		t.Fatalf("again: %d %q", w.Code, sh.ran)
+	}
+}
+
 // Chrome's setting is written by the daemon, not a command, and answers the
 // checklist.
 func TestSetupRunChromeDefault(t *testing.T) {

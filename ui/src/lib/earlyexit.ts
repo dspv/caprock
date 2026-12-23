@@ -22,6 +22,18 @@ export function earlyExitWhen(ranMs: number | undefined): string {
 }
 
 /**
+ * Whether Codex ended because OpenAI no longer takes its ChatGPT sign-in:
+ * "Your access token could not be refreshed because your refresh token was
+ * already used. Please log out and sign in again. (code -32603)" (a user's
+ * Codex 0.175.0 on a linked station, 2026-12-23). Its auth.json is still
+ * there, so Codex itself and Caprock's checklist both read it as signed in.
+ */
+export function codexSignInGone(tail: string): boolean {
+  const flat = tail.toLowerCase().replace(/\s+/g, '')
+  return flat.includes('logoutandsigninagain') || (flat.includes('refreshtoken') && (flat.includes('alreadyused') || flat.includes('reused') || flat.includes('expired')))
+}
+
+/**
  * What the printed lines usually mean, when they say something known
  * (measured with Claude Code 2.1.309, 2026-10-24): one sentence with what to
  * do, or undefined. The lines themselves are always shown; this is a reading
@@ -57,6 +69,9 @@ export function earlyExitHint(tail: string): string | undefined {
   }
   if (t.includes('is invalid. allowed choices') || t.includes('unknown option') || t.includes('error: option')) {
     return 'This copy of the agent refused a flag Caprock passed. Caprock’s background service may start an older copy than your terminal does: compare the path above with `which claude`, and update or remove the old one.'
+  }
+  if (codexSignInGone(tail)) {
+    return 'Codex’s ChatGPT sign-in no longer works: OpenAI refused its saved token. Sign in to Codex again.'
   }
   if (t.includes('not logged in') || t.includes('/login') || t.includes('invalid api key')) {
     return 'It is not signed in. Run it once in a terminal and sign in, then try again.'
