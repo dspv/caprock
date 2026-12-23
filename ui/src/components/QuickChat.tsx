@@ -28,7 +28,10 @@
  * vendor. The chooser starts exactly one.
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { errText, isPairedDevice, type CatalogEntry, type SpawnRequest } from '@/lib/api'
+import { errText, isPairedDevice, type AgentCatalog, type CatalogEntry, type SpawnRequest } from '@/lib/api'
+import type { Machine } from '@/lib/machines'
+import { useApi } from '@/lib/useApi'
+import { far, MachinePicker, remoteConsentError } from './RemoteAgentSheet'
 import { useSpawnModePreference } from '@/lib/permissionMode'
 import { BypassConsentNote, useBypassConsent } from './BypassConsent'
 import { isMacPlatform } from '@/lib/appmode'
@@ -43,7 +46,9 @@ import { chosenId, hasSubscriptions, preferredId, rememberedSubscription, rememb
 /** `subscription` is the sign-in (ADR-048): "default" is the user's own, absent the one made the default.
  *  `prompt` and `cwd` are a chat started from a saved Inbox item (lib/inbox):
  *  its first message, and its project's folder in place of a chat folder. */
-export interface QuickChoice { agent: SpawnAgent; model: string; subscription?: string; prompt?: string; cwd?: string }
+export interface QuickChoice { agent: SpawnAgent; model: string; subscription?: string; prompt?: string; cwd?: string
+  /** A linked computer to start it on (lib/machines Machine.id); absent, this one. */
+  machine?: string }
 
 const KEY = 'caprock.quickchat'
 
@@ -125,7 +130,10 @@ export function quickChoiceLabel(c: QuickChoice, entry?: CatalogEntry): string {
 const SHORT: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', opencode: 'OpenCode', grok: 'Grok' }
 
 export function QuickChatSheet({
-  agents,
+  agents: localAgents,
+  machines = [],
+  machine: initialMachine = '',
+  machineHint,
   consentAsked = false,
   onStart,
   onClose,
@@ -133,6 +141,12 @@ export function QuickChatSheet({
 }: {
   /** The agents this machine can start, in the order offered. */
   agents: readonly SpawnAgent[]
+  /** The computers this one reaches: with any, a Machine field picks where the chat runs. */
+  machines?: readonly Machine[]
+  /** Where it opens: a linked computer's id, '' for this one (NewAgentSheet's machineToOpen). */
+  machine?: string
+  /** Why Machine stands where it does when nobody picked it. */
+  machineHint?: string
   /** A start was just refused for Bypass's one-time consent here: show the
    *  warning even if this computer's status says it was given (the refusing
    *  settings can be a sign-in's own). */
@@ -142,7 +156,18 @@ export function QuickChatSheet({
   /** Opens a shell tab in `home` with an agent's install or sign-in typed, not run. */
   onSetup?: (command: string, home?: string) => void
 }) {
-  const catalog = useAgentCatalog()
+  // Where the chat runs (owner, 2026-12-23): a quick chat started on this
+  // computer when its user worked on a linked station, where Claude Code was
+  // signed in and her projects were — the computer the last agent started on,
+  // as New agent opens, and one pick here changes it.
+  const [on, setOn] = useState(machines.some((m) => m.id === initialMachine) ? initialMachine : '')
+  const remote = on !== ''
+  const onName = machines.find((m) => m.id === on)?.name ?? on
+  const localCatalog = useAgentCatalog()
+  const remoteCatalog = useApi(() => (on ? far<AgentCatalog>(on, '/v1/agents/catalog') : Promise.resolve(null)), [on], { live: false })
+  const catalog = remote ? { entries: (remoteCatalog.data?.agents ?? []), home: remoteCatalog.data?.home } : localCatalog
+  const reading = remote && !remoteCatalog.data && !remoteCatalog.error
+  const agents = useMemo<readonly SpawnAgent[]>(() => (remote ? (remoteCatalog.data?.agents ?? []).filter((e) => e.installed).map((e) => e.id as SpawnAgent) : localAgents), [remote, remoteCatalog.data, localAgents])
   const initial = useMemo(() => rememberedQuickChoice(agents), [agents])
   const [agent, setAgent] = useState<SpawnAgent>(initial.agent)
   // The highlighted model per agent: the remembered one for the remembered
@@ -159,13 +184,15 @@ export function QuickChatSheet({
   useEffect(() => { list.current?.focus() }, [])
   const isMac = isMacPlatform()
   const offered = agents.map((key) => ({ key, label: agentLabel(key, catalog.entries) }))
-  const missing = catalog.entries.filter((e) => !e.installed && !e.custom)
+  // Installing an agent opens a shell here: offered for this computer only.
+  const missing = remote ? [] : catalog.entries.filter((e) => !e.installed && !e.custom)
   const short = (a: SpawnAgent) => SHORT[a] ?? agentLabel(a, catalog.entries)
-  const setup = onSetup && ((cmd: string) => { onSetup(cmd, catalog.home); onClose() })
+  const setup = !remote && onSetup ? (cmd: string) => { onSetup(cmd, catalog.home); onClose() } : undefined
   // The sign-in (ADR-048): remembered for quick chats; a pick from the
   // near-limit note holds for this chat only.
   const subscriptions = useSubscriptionList()
-  const subList = subscriptionsFor(subscriptions.all, agent)
+  // Sign-ins are this computer's (ADR-048); a linked one starts on its own default.
+  const subList = remote ? [] : subscriptionsFor(subscriptions.all, agent)
   const [subPick, setSubPick] = useState<Record<string, string>>({})
   const subWanted = subPick[agent] ?? rememberedSubscription(agent, '')
   const subId = chosenId(subList, subWanted)
@@ -178,17 +205,26 @@ export function QuickChatSheet({
   // not accepted on this computer — accepted on a linked one is not here — the
   // warning is shown above Start, which accepts it, as New agent does
   // (ADR-041; 22.12: a quick chat refused with only a toast).
+  // On a linked computer, once that computer refused the start for it: its
+  // own warning, accepted there (RemoteAgentSheet does the same).
   const consent = useBypassConsent(agent, useSpawnModePreference() ?? '')
-  const needsConsent = consent.needed || (consentAsked && agent === 'claude' && !isPairedDevice())
+  const askedHere = consentAsked && initialMachine === on
+  const needsConsent = agent === 'claude' && (remote ? askedHere : consent.needed || (askedHere && !isPairedDevice()))
   const [consentError, setConsentError] = useState('')
   const go = async (c: QuickChoice) => {
     if (needsConsent && c.agent === 'claude') {
       setConsentError('')
-      try { await consent.accept() } catch (e) { setConsentError(errText(e)); return }
+      try {
+        if (remote) await far(on, '/v1/claude/bypass-consent', { method: 'POST', body: '{}' })
+        else await consent.accept()
+      } catch (e) {
+        setConsentError(remote ? remoteConsentError(e, onName) : errText(e))
+        return
+      }
     }
-    onStart(c)
+    onStart({ ...c, ...(remote ? { machine: on } : {}) })
   }
-  const start = (m = model, a = agent) => { void go({ agent: a, model: m, ...(a === agent && subscription ? { subscription } : {}) }) }
+  const start = (m = model, a = agent) => { void go({ agent: a, model: m, ...(!remote && a === agent && subscription ? { subscription } : {}) }) }
   const step = (d: number) => {
     const i = offered.findIndex((a) => a.key === agent)
     const next = offered[(i + d + offered.length) % offered.length]
@@ -233,9 +269,17 @@ export function QuickChatSheet({
         </>
       }
     >
+      {machines.length > 0 && (
+        // Outside the keyed area: the arrows move the select, not the model.
+        <div className="px-5 pt-4">
+          <MachinePicker machines={machines} value={on} onChange={(id) => { setOn(id); setConsentError('') }} hint={on === initialMachine ? machineHint : undefined} />
+        </div>
+      )}
       <div className="grid gap-3 px-5 py-4" onKeyDown={onKey}>
-        {agents.length === 0 && !setupFor && (
-          <p className="text-[13px] text-fg-muted">No agent Caprock can start was found on this machine.</p>
+        {reading && <p className="text-[13px] text-fg-muted">Reading the agents on {onName}…</p>}
+        {remote && remoteCatalog.error && <p role="alert" className="text-[13px] text-danger">{onName} did not answer: {errText(remoteCatalog.error)}</p>}
+        {agents.length === 0 && !setupFor && !reading && !(remote && remoteCatalog.error) && (
+          <p className="text-[13px] text-fg-muted">No agent Caprock can start was found on {remote ? onName : 'this machine'}.</p>
         )}
         {agents.length > 0 && !setupFor && (
           <>
@@ -287,7 +331,7 @@ export function QuickChatSheet({
               ))}
             </ul>
             <AgentObservedNote entry={entry} />
-            {needsConsent && <BypassConsentNote />}
+            {needsConsent && <BypassConsentNote {...(remote ? { on: onName } : {})} />}
             {consentError && <p role="alert" className="text-[12.5px] text-danger">{consentError}</p>}
           </>
         )}

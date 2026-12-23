@@ -109,7 +109,7 @@ export function MachinePicker({ machines, value, onChange, hint }: { machines: r
 }
 
 /** A remote read through the proxy; the error body is kept for the words. */
-async function far<T>(machine: string, path: string, init?: RequestInit): Promise<T> {
+export async function far<T>(machine: string, path: string, init?: RequestInit): Promise<T> {
   const write = !!init?.method && init.method !== 'GET'
   const res = await fetch(`${machineBase(machine)}${path}`, { ...init, headers: { Accept: 'application/json', ...(write ? { 'Content-Type': 'application/json' } : {}) } })
   if (!res.ok) {

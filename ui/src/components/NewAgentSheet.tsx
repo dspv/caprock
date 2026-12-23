@@ -118,10 +118,11 @@ type NewAgentProps = Parameters<typeof LocalAgentSheet>[0] & {
 const MACHINE_KEY = 'caprock.newAgent.machine'
 /** What MACHINE_KEY holds for this computer, so it differs from "never chosen". */
 const HERE = 'here'
-function readMachine(): string | null {
+/** The computer the last agent was started on ('here' for this one), shared with Quick chat. */
+export function readMachine(): string | null {
   try { return localStorage.getItem(MACHINE_KEY) } catch { return null }
 }
-function writeMachine(v: string): void {
+export function writeMachine(v: string): void {
   try { localStorage.setItem(MACHINE_KEY, v || HERE) } catch { /* not remembered */ }
 }
 

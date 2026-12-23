@@ -30,6 +30,65 @@ import { QuickChatSheet, quickChatRequest, quickModels, rememberQuickChoice, rem
 
 beforeEach(() => { localStorage.clear(); catalog.agents = []; inbox.items = []; inbox.removed = []; subs.value = undefined; bypass.mode = ''; bypass.accepted = true; bypass.accepts = 0 })
 
+/** A quick chat on a linked computer (owner, 2026-12-23): its user worked on a station, and the chat opened on her PC. */
+describe('Quick chat on another computer', () => {
+  const station = { id: 'm1', name: 'agent015', status: 'online' } as unknown as import('@/lib/machines').Machine
+  function farFetch(onConsent?: () => void) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/v1/m/m1/v1/agents/catalog')) return new Response(JSON.stringify({ agents: [entry('claude')] }), { status: 200 })
+      if (url.startsWith('/v1/m/m1/v1/claude/bypass-consent') && init?.method === 'POST') { onConsent?.(); return new Response('{"accepted":true}', { status: 200 }) }
+      return new Response('[]', { status: 200 })
+    })
+  }
+
+  it('opens on the computer it was given, says so, and starts there', async () => {
+    const f = farFetch()
+    try {
+      const started: { machine?: string }[] = []
+      render(<QuickChatSheet agents={['claude', 'codex']} machines={[station]} machine="m1" machineHint="as last time" onStart={(c) => started.push(c)} onClose={() => {}} />)
+      expect((screen.getByRole('combobox', { name: 'Machine' }) as HTMLSelectElement).value).toBe('m1')
+      expect(screen.getByText('as last time')).toBeTruthy()
+      fireEvent.click(await screen.findByRole('button', { name: /^Start/ }))
+      await waitFor(() => expect(started).toHaveLength(1))
+      expect(started[0]!.machine).toBe('m1')
+    } finally {
+      f.mockRestore()
+    }
+  })
+
+  it('this computer picked instead starts here, with no machine', async () => {
+    const f = farFetch()
+    try {
+      const started: { machine?: string }[] = []
+      render(<QuickChatSheet agents={['claude']} machines={[station]} machine="m1" onStart={(c) => started.push(c)} onClose={() => {}} />)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Machine' }), { target: { value: '' } })
+      fireEvent.click(await screen.findByRole('button', { name: /^Start/ }))
+      await waitFor(() => expect(started).toHaveLength(1))
+      expect(started[0]!.machine).toBeUndefined()
+    } finally {
+      f.mockRestore()
+    }
+  })
+
+  it('refused there for the Bypass consent: the warning names that computer, and Accept and start gives it there', async () => {
+    let given = 0
+    const f = farFetch(() => { given++ })
+    try {
+      const started: { machine?: string }[] = []
+      render(<QuickChatSheet agents={['claude']} machines={[station]} machine="m1" consentAsked onStart={(c) => started.push(c)} onClose={() => {}} />)
+      expect(await screen.findByText('First bypass session on agent015')).toBeTruthy()
+      fireEvent.click(await screen.findByRole('button', { name: /Accept and start/ }))
+      await waitFor(() => expect(started).toHaveLength(1))
+      expect(given).toBe(1)
+      expect(bypass.accepts).toBe(0)
+      expect(started[0]!.machine).toBe('m1')
+    } finally {
+      f.mockRestore()
+    }
+  })
+})
+
 /** ADR-041 in a quick chat: new sessions start in Bypass, accepted on another computer but not this one (22.12). */
 describe('Quick chat in Bypass before the one-time consent here', () => {
   it('shows the warning, and Accept and start accepts it before the chat starts', async () => {
