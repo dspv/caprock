@@ -602,9 +602,13 @@ export async function fetchRuns(id: string): Promise<SetupRun[]> {
   }
 }
 
-/** POST /v1/setup/run there: one step, run there now. */
-export function runStep(id: string, step: string, agent?: string): Promise<SetupRun> {
-  return farJSON<SetupRun>(id, '/v1/setup/run', { method: 'POST', body: JSON.stringify(agent ? { step, agent } : { step }) })
+/**
+ * POST /v1/setup/run there: one step, run there now. `again` signs Codex in
+ * once more over a sign-in the checklist reads as done (a daemon from before
+ * it answers 409, the step being done).
+ */
+export function runStep(id: string, step: string, agent?: string, again = false): Promise<SetupRun> {
+  return farJSON<SetupRun>(id, '/v1/setup/run', { method: 'POST', body: JSON.stringify(agent ? { step, agent, ...(again ? { again } : {}) } : { step }) })
 }
 
 /** Claude in Chrome on by default there; answers its checklist as it now reads. */

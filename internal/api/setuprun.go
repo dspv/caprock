@@ -149,6 +149,17 @@ func setupStepCommand(rep readiness.Report, step, agent string) string {
 	return ""
 }
 
+// codexSignedIn is whether the checklist reads Codex as on and signed in:
+// the one state `again` signs in over.
+func codexSignedIn(rep readiness.Report) bool {
+	for _, a := range rep.Agents {
+		if a.ID == agents.AgentCodex && a.On && a.State == readiness.OK {
+			return true
+		}
+	}
+	return false
+}
+
 // handleSetupRun is POST /v1/setup/run {"step", "agent"?}: one step of this
 // computer's checklist, run here. A step with a command starts a shell tab in
 // the home folder and runs it there (200, the run); the same step still
@@ -163,8 +174,12 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Step  string `json:"step"`
 		Agent string `json:"agent,omitempty"`
+		// Again signs Codex in once more although its auth.json is there: a
+		// sign-in whose token OpenAI no longer takes ("Please log out and sign
+		// in again") still reads as signed in.
+		Again bool `json:"again,omitempty"`
 	}
-	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|python|gh_auth|glab|glab_auth|chrome_default", "agent"?: "<id>"}`) {
+	if !decodeLimited(w, r, 1<<10, &body, `{"step": "git|agent|node|gh|python|gh_auth|glab|glab_auth|chrome_default", "agent"?: "<id>", "again"?: true}`) {
 		return
 	}
 	if body.Step == readiness.ToolChrome {
@@ -193,6 +208,9 @@ func (s *Server) handleSetupRun(w http.ResponseWriter, r *http.Request) {
 	in.Link = s.setupLink()
 	rep := readiness.Build(in)
 	command := setupStepCommand(rep, body.Step, body.Agent)
+	if command == "" && body.Again && body.Step == readiness.KeyAgent && body.Agent == agents.AgentCodex && codexSignedIn(rep) {
+		command = subs.LoginCommand(agents.AgentCodex, "", in.GOOS)
+	}
 	stage := ""
 	if body.Step == readiness.KeyAgent {
 		for _, a := range rep.Agents {

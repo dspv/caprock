@@ -1600,7 +1600,7 @@ GET /v1/setup → {"os": "windows"|"darwin"|"linux",
                  "tools": [{"id", "label", "state", "detail", "command"?, "needs"?}],
                  "clone_dir"?}
 PUT /v1/setup/agents/{id} {"on": bool} → the same answer, as it now reads
-POST /v1/setup/run {"step", "agent"?} → a run, or (chrome_default) the same answer as GET
+POST /v1/setup/run {"step", "agent"?, "again"?} → a run, or (chrome_default) the same answer as GET
 GET /v1/setup/runs → {"runs": [{"key", "step", "agent"?, "shell", "state", "line"?, "code"?, "url"?, "note"?, "started_at", "stage"?, "finished_at"?}]}
 POST /v1/setup/carry {"what", "name"?, "email"?, "host"?, "user"?, "token"?, "terminal"?, "cloud"?} → {"what", "detail", "added"?, "refused"?}
 POST /v1/setup/carry/remove {"what", "host"?} → {"removed": true}
@@ -1822,7 +1822,11 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
   started in the home folder and the command typed and run there
   (`RunAtPrompt`), and the answer is the run. The same step still running
   answers that run and starts nothing. `409` when the row is done or has no
-  command here, `501` without the checklist or shells. `chrome_default`
+  command here, `501` without the checklist or shells. `again: true` with
+  `agent: codex` signs Codex in once more although its row reads `ok` (its
+  auth.json is there, but OpenAI no longer takes its token: *Please log out
+  and sign in again*), by its one-time code as any Codex sign-in asked from
+  a laptop; for any other step or agent it changes nothing. `chrome_default`
   writes `claudeInChromeDefaultEnabled: true` in place, every other key kept
   in place and order, a file that does not parse never written, and answers
   the checklist. Who may: this machine's own clients and an allowed computer
