@@ -45,7 +45,7 @@ describe('continueRows', () => {
 
   it('a known empty list is empty, not the live sessions Caprock did not start', () => {
     const r = continueRows({ known: true, at: NOW, sessions: [], items: [] }, false, [s('x', 'working', NOW, { owned: false } as Partial<SessionSummary>)])
-    expect(r).toEqual({ rows: [], source: 'tabs' })
+    expect(r).toEqual({ rows: [], source: 'tabs', tabbed: 0 })
   })
 
   // Owner, 2026-12-17: a session started from the phone on a second computer,
@@ -63,13 +63,15 @@ describe('continueRows', () => {
     const r = continueRows(tabs([tabA, tabB]), false, [late, tabB, theirs, early, gone, shell, tabA])
     expect(r.source).toBe('tabs')
     expect(ids(r)).toEqual(['a', 'b', 'early', 'late'])
+    // The two tabs, then Running, no tab (owner, 2026-12-23).
+    expect(r.tabbed).toBe(2)
     // early starts working, late goes idle: nobody moves.
     const next = continueRows(tabs([tabA, tabB]), false, [own('late', 'idle', 30), own('early', 'working', 10)])
     expect(ids(next)).toEqual(['a', 'b', 'early', 'late'])
   })
 
   it('draws nothing while the tabs are first read, so the rows never jump from one order to another', () => {
-    expect(continueRows(undefined, false, [s('x', 'working', NOW)])).toEqual({ rows: [], source: 'reading' })
+    expect(continueRows(undefined, false, [s('x', 'working', NOW)])).toEqual({ rows: [], source: 'reading', tabbed: 0 })
   })
 
   it('without tabs: the live sessions, oldest started first, a change of state moving nobody', () => {
