@@ -1242,12 +1242,16 @@ export function AppShell() {
   // The wizard needs the projects API (scan); without it, the plain sheet.
   const onAddProject = useCallback(() => setSheet(source === 'api' ? { kind: 'new-project' } : { kind: 'project' }), [source])
   const onPalette = useCallback(() => setSheet({ kind: 'palette' }), [])
+  // Home's Quick chat in the app: the same start as the sidebar's, which is
+  // defined further down (onQuickChatNow), reached through a ref set there.
+  const quickChatRef = useRef<(() => void) | undefined>(undefined)
   const appActions = useMemo<AppActions>(() => ({
     newAgentOn: (machine: string) => setSheet({ kind: 'agent', projectId: activeProjectId, machine }),
     addProject: onAddProject,
     // The checklist's Projects here → Clone: the sheet on Clone, into ~/dev.
     cloneProject: () => setSheet({ kind: 'project', mode: 'clone' }),
     openRemote,
+    quickChat: () => quickChatRef.current?.(),
   }), [activeProjectId, onAddProject, openRemote])
   /**
    * To the dashboard where it was left (lib/screenPlace.ts); from the
@@ -1334,6 +1338,7 @@ export function AppShell() {
     const on = quickTarget().id
     void startQuickChat({ ...rememberedQuickChoice(spawnable), ...(on ? { machine: on } : {}) })
   }, [startQuickChat, spawnable, quickTarget])
+  useEffect(() => { quickChatRef.current = onQuickChatNow }, [onQuickChatNow])
   // What a quick chat's pane shows around its terminal (components/QuickChatPane.tsx).
   const [hintOff, setHintOff] = useState(hintDismissed)
   const onChatHintDismiss = useCallback(() => { dismissHint(); setHintOff(true) }, [])

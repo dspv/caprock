@@ -178,6 +178,13 @@ export interface AppActions {
   cloneProject?: () => void
   /** A session or shell on another computer in a tab here (#1085): *Show output* of a setup step run there (#1088). */
   openRemote?: (machine: string, session: string, title?: string) => void
+  /**
+   * Quick chat as the sidebar's button and ⌥⌘N start it: on the computer the
+   * last agent was started on, opened as a chat. Home's own Quick chat uses it
+   * in the app, so it does not start on this computer when the user works on a
+   * linked one.
+   */
+  quickChat?: () => void
 }
 
 export const AppActionsContext = createContext<AppActions>({})
