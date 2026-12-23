@@ -148,12 +148,21 @@ export function HandOverAsks() {
   const headline = taskHeadline(first.task)
   const approvers = view.approvers.map((a) => a.name).join(', ')
   const pair = `${first.from_name} → ${first.to_name}`
+  // On a phone the card is a sheet at the bottom over a dimmed screen, clear
+  // of the notch and the home indicator: at the top it sat under the status
+  // bar, its first line cut off, and read as a banner (owner, 2026-12-23, on
+  // iOS). From 640px up, the floating card at the top as before, the page
+  // under it still usable; the safe area is kept there too, for an iPad.
   return (
+    <div
+      data-handover-layer
+      className="app-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] sm:pointer-events-none sm:bottom-auto sm:items-start sm:bg-transparent sm:pb-0"
+    >
     <div
       role="alertdialog"
       aria-label={`${first.from_name} hands ${first.to_name} a task`}
       data-testid="handover-asks"
-      className="app-fade-in pointer-events-auto fixed left-1/2 top-3 z-50 grid max-h-[calc(100vh-24px)] w-[480px] max-w-[calc(100vw-24px)] -translate-x-1/2 gap-2.5 overflow-auto rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)]"
+      className="pointer-events-auto grid max-h-[calc(100dvh-24px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[480px] max-w-full gap-2.5 overflow-auto rounded-[14px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] sm:rounded-[12px]"
     >
       <p data-handover-route className="truncate text-[12.5px] text-fg-faint">
         <span data-handover-from className="font-medium text-fg-muted">{first.from_name}</span>
@@ -240,6 +249,7 @@ export function HandOverAsks() {
           )}
         </div>
       )}
+    </div>
     </div>
   )
 }
