@@ -12,6 +12,12 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.4] - 2026-12-23
+
+### Fixed
+
+- **ui:** a quick chat on a linked computer opens as a chat, not on its terminal; and the version panel no longer says *You're on the latest version* when the app has already found a newer release — it offers that update with its button.
+
 ## [0.241.3] - 2026-12-23
 
 ### Changed
