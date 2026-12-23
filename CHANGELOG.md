@@ -12,6 +12,18 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.241.6] - 2026-12-23
+
+### Changed
+
+- **ui:** Settings → Appearance's *Faces and ducks* is now *Every set*: a new session's face comes from every set — faces, ducks, New Year, the holiday table and the dobies — not the first two alone; the pumpkins stay October's.
+- **phone:** Continue lists the computer's tabs first, as the Mac shows them, and the sessions running there with no tab after a *Running, no tab* heading — the Mac sidebar's own words — instead of mixing them in.
+
+### Fixed
+
+- **ui:** when Codex on a linked computer exits at once because OpenAI no longer takes its ChatGPT sign-in ("Please log out and sign in again"), the card says so and offers *Sign in to Codex again*, which starts the sign-in by code there; `POST /v1/setup/run` gains `again` for it.
+- **daemon:** answering a session's question from the phone or the dashboard works again: every tap was refused as "caprock did not start this session", because the daemon had lost its answer method in the Jarvis V2 revert. Privacy's "who macOS asks about" now reads the session's own process instead of guessing.
+
 ## [0.241.5] - 2026-12-23
 
 ### Fixed
