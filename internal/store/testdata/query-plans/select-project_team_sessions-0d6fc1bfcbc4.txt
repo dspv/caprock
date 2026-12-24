@@ -1,0 +1,5 @@
+-- callers: store.LiveTeamSessions
+SELECT t.session_id, t.project_id, t.agent, t.role, t.kind, t.started_by, t.started_at, COALESCE(s.status, '') FROM project_team_sessions t LEFT JOIN sessions s ON s.session_id = t.session_id WHERE t.project_id = ? AND COALESCE(s.status, '') != ? ORDER BY t.started_at, t.session_id
+    SEARCH t USING INDEX idx_project_team_sessions_project (project_id=?)
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN
+    USE TEMP B-TREE FOR LAST TERM OF ORDER BY

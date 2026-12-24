@@ -1,0 +1,4 @@
+-- callers: store.GetTeamSession
+SELECT t.session_id, t.project_id, t.agent, t.role, t.kind, t.started_by, t.started_at, COALESCE(s.status, '') FROM project_team_sessions t LEFT JOIN sessions s ON s.session_id = t.session_id WHERE t.session_id = ?
+    SEARCH t USING INDEX sqlite_autoindex_project_team_sessions_1 (session_id=?)
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?) LEFT-JOIN

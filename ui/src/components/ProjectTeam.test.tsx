@@ -79,6 +79,12 @@ describe('project team', () => {
     await waitFor(() => expect(m.set).toHaveBeenCalledWith('7', [{ agent: 'claude', role: 'landing pages and deploy', lead: true }]))
   })
 
+  it('asks nothing for a project that is not listed', () => {
+    const { container } = render(<ProjectTeam project={{ ...project, id: 'dir:/w/site' }} />)
+    expect(m.get).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-project-team]')).toBeNull()
+  })
+
   it('stays away on a daemon without teams', async () => {
     m.get.mockRejectedValue(new Error('not supported'))
     const { container } = render(<ProjectTeam project={project} />)

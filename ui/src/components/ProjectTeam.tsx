@@ -46,14 +46,18 @@ export function ProjectTeam({ project, onOpen }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // Only a listed project has a team: a project found from sessions alone
+  // ("dir:…") has no row to keep one under, and nothing is asked for it.
+  const listed = /^\d+$/.test(project.id)
   const load = useCallback(() => {
+    if (!listed) return
     let alive = true
     projectTeamApi.get(project.id).then(
       (v) => { if (alive) { setTeam(v); setLoadError('') } },
       (e) => { if (alive) setLoadError(errText(e)) },
     )
     return () => { alive = false }
-  }, [project.id])
+  }, [project.id, listed])
   useEffect(() => load(), [load])
   // While the team has sessions running, their list follows them.
   const running = (team?.live.length ?? 0) > 0
@@ -97,7 +101,7 @@ export function ProjectTeam({ project, onOpen }: {
   const members = team?.team ?? []
   const has = members.length > 0
 
-  if (!team && !loadError) return null
+  if (!listed || (!team && !loadError)) return null
   if (loadError && !team) {
     // An older daemon has no team: the card stays away rather than erring.
     return null
