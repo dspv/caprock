@@ -19,6 +19,12 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
 - **phone:** the attach menu (**+** in a chat, Attach) has **Take photo** at
   the top, set off by a thin line: it opens the camera at once, where a photo
   used to take two taps, Photos and then Take Photo.
+- **ui:** the hand-over card sits in the middle of the window instead of over
+  the tabs, titled with its number and the two sessions, and shows the task in
+  full rather than its first sentence behind *Full text*; the rest is under
+  *More*. The card that says what became of a hand-over hides by itself after
+  eight seconds, a thin line along it showing the time left (paused under the
+  pointer), and comes back at the next step.
 
 ## [0.242.0] - 2026-12-24
 
