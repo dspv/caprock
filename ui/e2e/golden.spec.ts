@@ -104,7 +104,8 @@ test('a file dropped by the native shell types its path into the terminal under 
 test('the command palette opens and runs a command', async ({ app, page }) => {
   await app.open()
   await app.chord('k')
-  const search = page.getByRole('combobox').or(page.getByPlaceholder(/search|type a command/i)).first()
+  // In the palette: the project page has a combobox of its own (the Agent picker).
+  const search = page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox', { name: 'Search' })
   await expect(search).toBeFocused()
   await page.keyboard.type('Open the dashboard')
   await expect(page.getByRole('option', { name: /Open the dashboard/ }).first()).toBeVisible()
