@@ -148,7 +148,7 @@ function ConnectorRow({ x, cwd }: { x: MCPServer; cwd?: string }) {
         <span className="flex shrink-0 items-center gap-1.5">
           <span className={`whitespace-nowrap text-[11px] ${WORD[tone]}`}>{STATE_WORD[x.state] ?? x.state}</span>
           {x.state === 'needs-auth' && (
-            <button type="button" data-connector-connect onClick={connect} title={connector ? 'Connect it on claude.ai' : `Type ${command} into a new shell tab`}
+            <button type="button" data-connector-connect onClick={connect} title={connector ? 'Connect it on claude.ai' : `Type ${command} into a new terminal tab`}
               className="rounded-[5px] border border-accent bg-accent/15 px-1.5 text-[11px] font-medium leading-[18px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
               Connect
             </button>
@@ -266,7 +266,7 @@ function CodexHelperRow({ h, sessionId, machine, cwd, onChanged }: { h: CodexHel
           </button>
         ) : (
           <button type="button" data-codex-helper-fix onClick={fix} disabled={running}
-            title={action.remote ? `${action.kind === 'install' ? 'Install' : 'Sign in to'} Codex on that computer` : action.command ? `Type ${action.command} into a new shell tab` : undefined}
+            title={action.remote ? `${action.kind === 'install' ? 'Install' : 'Sign in to'} Codex on that computer` : action.command ? `Type ${action.command} into a new terminal tab` : undefined}
             className="rounded-[5px] border border-accent bg-accent/15 px-1.5 text-[11px] font-medium leading-[18px] text-accent outline-none hover:bg-accent/25 focus-visible:ring-1 focus-visible:ring-[var(--color-accent)] disabled:opacity-60">
             {action.kind === 'install' ? 'Install' : 'Sign in'}
           </button>

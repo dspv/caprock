@@ -63,7 +63,7 @@ others. Installing it: [install-app.md](install-app.md).
   or focus it and press ⌥⇧↑ / ⌥⇧↓ (Ctrl+Shift off macOS); that order is
   kept, also after a restart. An ended session is
   on the project's page (*Recent*) and in ⌘K. Pinned projects come first,
-  then the rest by name, and clicking a project never moves it. Hover a project for *New agent* and *New shell*. Sessions in a
+  then the rest by name, and clicking a project never moves it. Hover a project for *New agent* (its tooltip says it starts an agent in that project's folder) and *New terminal*. Sessions in a
   folder that is not a repository sit under *Outside projects*, and so does a
   quick chat.
 - **Projects or Tabs.** A switch beside the sidebar's heading says both
@@ -340,12 +340,19 @@ others. Installing it: [install-app.md](install-app.md).
   your subagents ran on a pricier model than Haiku and the difference is a
   dollar or more, a note puts their cost beside the same tokens on Haiku, as an
   estimate at list prices.
-- **Agents that are not set up.** In *New agent*, an agent that is not
-  installed is listed after the others, marked *not installed*, and never
-  picked for you. Choose it and the sheet shows the official install command
-  with *Install in a shell tab*: a new shell tab opens with the command typed
-  at the prompt, not run — read it and press Enter. Copy and the agent's docs
-  are beside it. Grok (xAI's `grok`) is started like the others, but Caprock
+- **Agents that are not set up.** Caprock runs the agents you install on
+  this computer; it doesn't include them. In *New agent*, Quick chat and a
+  project's *Start an agent here*, an agent that is not installed is listed
+  after the others, marked *not installed*, and never picked for you. Choose
+  it and you see that line, the official install command and **Install**:
+  one click runs that command in a terminal tab on this computer (the same
+  install Settings → Computers' checklist has: Claude Code's installer from
+  claude.ai, Codex with npm or OpenAI's own build from GitHub, checked
+  against the checksum OpenAI publishes), and the agent can be picked once it
+  is found, without a reload. *Type it in a terminal instead* opens a new
+  terminal tab with the command typed at the prompt, not run — read it and
+  press Enter. Copy and the agent's docs are beside it; a paired phone gets
+  the command to copy. Grok (xAI's `grok`) is started like the others, but Caprock
   does not read its turns or cost, and says so.
 - **Custom agents** (free). Settings → Agents → *Custom agents* adds any terminal
   coding agent by name, command and arguments, one per line, with `{prompt}`
@@ -399,7 +406,7 @@ others. Installing it: [install-app.md](install-app.md).
   session's name is shortened first, and a project name that still does
   not fit scrolls into view while you point at the tab. The tooltip has
   both in full. The amber + (its tooltip: *New terminal* ⌘T, Ctrl+Shift+T
-  on Windows and Linux) opens a menu: New agent, Quick chat, New shell, Run
+  on Windows and Linux) opens a menu: New agent, Quick chat, New terminal, Run
   saved…, Open file, Add project, each with its key.
 - **A new shell says what to do.** Under the prompt of an empty new shell
   one dim line reads *Run claude, codex or any command · ⌘W closes this tab*
@@ -533,9 +540,16 @@ others. Installing it: [install-app.md](install-app.md).
   you watch its output there. Ctrl+C skips it; if it fails or runs past ten
   minutes, the agent starts anyway. It never runs in a copy that already
   exists. A paired phone can see the command but not change it.
-- **A project with no tab open** shows its recent agent sessions under
-  *New agent* and *New shell*: what they cost and when they were last worked
-  on. *Continue* carries an ended one on in a new tab, in the permission mode
+- **A project with no tab open** leads with one button, **Start an agent
+  here**, and an Agent choice beside it (Claude Code, Codex, any other you
+  installed): one click starts a new session of that agent in the project's
+  folder, in a tab, ready for you to say what to do. *More options…* opens
+  New agent on the project for a separate copy, a model, a first message or
+  another computer; *New terminal* (⌘T) and *Add a project* (⌘O) are small
+  links under it, and *New terminal* is left out while *Start here* is
+  guiding you. Every action there explains itself on hover. Below are the
+  project's recent agent sessions: what they cost and when they were last
+  worked on. *Continue* carries an ended one on in a new tab, in the permission mode
   it was last running in; *Open* goes to a running one. The sidebar lists only
   what is running, so this is where yesterday's work is.
 - **Tabs.** One strip holds every open tab of every project, in the order
@@ -1089,7 +1103,7 @@ On macOS:
 
 | Keys        | Does                                                                                |
 | ----------- | ----------------------------------------------------------------------------------- |
-| ⌘T          | New shell in the folder of the tab                                                  |
+| ⌘T          | New terminal in the folder of the tab                                               |
 | ⇧⌘N         | New agent session                                                                   |
 | ⌥⌘N         | Quick chat, at once on the model used last                                          |
 | ⌘O          | Add a project: one repository or several (clone, new: in its footer)                |
@@ -1102,7 +1116,7 @@ On macOS:
 | ⌥←, ⌥→      | In a browser tab (beta): the tab before and after, outside a text field             |
 | ⌘W          | Close the tab or pane (an idle agent ends, a working one asks); Dashboard: nothing  |
 | ⇧⌘T         | Reopen the last closed tab: its conversation back in a tab                          |
-| ⌘E, ⇧⌘E     | Split: a new shell beside, below                                                    |
+| ⌘E, ⇧⌘E     | Split: a new terminal beside, below                                                 |
 | ⌘[ ]        | Previous and next pane                                                              |
 | ⌘J          | Next session waiting on you                                                         |
 | ⇧⌘H         | Add to 2nd Brain: keep a line of your own                                           |
@@ -1129,7 +1143,7 @@ On macOS:
 On Windows and Linux each is Ctrl+Shift with the same letter or arrow
 (Quick chat is Ctrl+Alt+Shift+N and the input highlight Ctrl+Alt+Shift+G; Send feedback Ctrl+Alt+Shift+F, Work
 Ctrl+Alt+Shift+W and Reopen closed tab Ctrl+Alt+Shift+T, since Ctrl+Shift+F, W and T
-are Find, Close and New shell; the theme is Ctrl+Alt+Shift+P; the Dashboard is Ctrl+Shift+D, never Ctrl+D,
+are Find, Close and New terminal; the theme is Ctrl+Alt+Shift+P; the Dashboard is Ctrl+Shift+D, never Ctrl+D,
 which stays the shell's end of input; tabs are
 Ctrl+Shift+1–9; jump letters are Ctrl+Shift+Space; Add to 2nd Brain is Ctrl+Shift+H; Files is Ctrl+Shift+X and
 its actions Alt+3–Alt+8 (F3–F8 too); a link opens on

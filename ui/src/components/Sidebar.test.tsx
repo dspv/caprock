@@ -780,7 +780,7 @@ describe('the sidebar, V1', () => {
     fireEvent.click(within(block).getByRole('button', { name: 'Quick chat' }))
     expect(onQuickChat).toHaveBeenCalled()
     fireEvent.click(within(block).getByRole('button', { name: 'More actions' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^New shell/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^New terminal/ }))
     expect(props.onNewShell).toHaveBeenCalledWith('beta')
   })
 

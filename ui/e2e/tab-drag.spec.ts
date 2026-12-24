@@ -18,7 +18,7 @@ test('a dragged tab follows the pointer and lands in the slot its neighbours ope
     // Three shells of its own, so the strip holds only what this test opened.
     for (let i = 0; i < 3; i++) {
       await app.tabs.getByRole('button', { name: 'New', exact: true }).click()
-      await page.getByRole('menuitem', { name: /New shell/ }).click()
+      await page.getByRole('menuitem', { name: /New terminal/ }).click()
     }
     const tabs = app.tabs.locator('[data-tab-index]')
     await expect(tabs).toHaveCount(3)

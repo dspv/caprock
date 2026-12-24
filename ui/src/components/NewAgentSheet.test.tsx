@@ -464,7 +464,7 @@ describe('the project search', () => {
 /** ADR-046: an agent that is not installed is listed, never the default, and
  *  picking it shows how to install it instead of a model list. */
 describe('an agent that is not installed', () => {
-  it('is listed after the rest, and picking it offers the install in a shell tab', async () => {
+  it('is listed after the rest, and picking it says why and offers Install, or the command typed in a terminal tab', async () => {
     catalogExtra.agents = [{ id: 'grok', label: 'Grok', installed: false, ready: false, models: [], observed: false, prompt: true, setup: { reason: 'not_installed', text: 'Grok is not installed on this machine.', command: 'curl -fsSL https://x.ai/cli/install.sh | bash', docs: 'https://docs.x.ai/build/overview' } }]
     try {
       const onSetup = vi.fn()
@@ -477,7 +477,9 @@ describe('an agent that is not installed', () => {
       expect(screen.getByText('Grok is not installed on this machine.')).toBeInTheDocument()
       expect(screen.queryByLabelText('Model')).toBeNull()
       expect(screen.getByRole('button', { name: /^Start/ })).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: 'Install in a shell tab' }))
+      expect(screen.getByText(/runs the agents you install on this computer; it doesn’t include them/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled()
+      fireEvent.click(screen.getByRole('button', { name: 'Type it in a terminal instead' }))
       expect(onSetup).toHaveBeenCalledWith('curl -fsSL https://x.ai/cli/install.sh | bash', '/h')
       expect(onClose).toHaveBeenCalled()
     } finally {

@@ -1536,3 +1536,51 @@ describe('Start here in the app', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'What should we work on?' })).toBeNull())
   }, 20_000)
 })
+
+// A non-developer, 2026-12-24 (translated): "It's not intuitive how to
+// continue an existing project … I didn't understand I had to press New agent
+// and pick the same folder. I don't know what a shell is." The project page
+// leads with one button that starts an agent in the project's folder.
+describe('the project page', () => {
+  const withProject = () => fetchMock.mockImplementation(async (url: unknown) => String(url).endsWith('/v1/projects')
+    ? new Response(JSON.stringify({ projects: [{ id: 1, name: 'app', root: '/w/app', kind: 'folder' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    : new Response('', { status: 404 }))
+  const openProject = async () => {
+    const row = await waitFor(() => {
+      const r = [...document.querySelectorAll<HTMLElement>('[data-project-row]')].find((b) => b.textContent?.startsWith('app'))
+      expect(r).toBeTruthy()
+      return r!
+    }, { timeout: 8000 })
+    fireEvent.click(row)
+    return screen.findByRole('button', { name: 'Start an agent here' }, { timeout: 8000 })
+  }
+
+  it('leads with Start an agent here: one click starts the agent in the project folder; New terminal and Add a project are small links under it', async () => {
+    withProject()
+    location.hash = ''
+    render(<AppShell />)
+    const start = await openProject()
+    expect(start.getAttribute('title')).toMatch(/^Start Claude Code in app: a new session/)
+    const links = document.querySelector<HTMLElement>('[data-project-links]')!
+    expect(within(links).getAllByRole('button').map((b) => b.textContent)).toEqual(['New terminal⌘T', 'Add a project⌘O'])
+    for (const b of within(links).getAllByRole('button')) expect(b.getAttribute('title')).toBeTruthy()
+    fireEvent.click(start)
+    await waitFor(() => expect(spawned.reqs).toHaveLength(1))
+    expect(spawned.reqs[0]).toEqual({ cwd: '/w/app' })
+    // Its tab opens in front, in the project.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start an agent here' })).toBeNull())
+  }, 20_000)
+
+  it('a newcomer: no New terminal on the project page', async () => {
+    withProject()
+    notePrompt('start-here-new', 1)
+    location.hash = ''
+    render(<AppShell />)
+    await openProject()
+    const links = document.querySelector<HTMLElement>('[data-project-links]')!
+    expect(within(links).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add a project⌘O'])
+    // More options… is the full New agent sheet, on this project.
+    fireEvent.click(screen.getByRole('button', { name: 'More options…' }))
+    expect(await screen.findByRole('dialog', { name: 'New agent' })).toBeInTheDocument()
+  }, 20_000)
+})
