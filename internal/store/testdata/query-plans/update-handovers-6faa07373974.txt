@@ -1,0 +1,3 @@
+-- callers: store.TakeHandover
+UPDATE handovers SET taken_at = ?, taken_via = ? WHERE id = ? AND status = 'approved' AND delivered_at > 0 AND taken_at = 0
+    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

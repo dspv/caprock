@@ -1,0 +1,4 @@
+-- callers: store.UnfinishedHandovers
+SELECT id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id, delivered_via, taken_at, taken_via, finished_at, finished_via, outcome FROM handovers WHERE status = 'approved' AND ts >= ? AND finished_at = 0 ORDER BY id
+    SEARCH handovers USING INDEX idx_handovers_status (status=? AND ts>?)
+    USE TEMP B-TREE FOR ORDER BY

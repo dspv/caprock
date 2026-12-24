@@ -196,8 +196,8 @@ func callTool(t *testing.T, ts map[string]Tool, name string, args any) (map[stri
 
 func TestToolsAreReadOnlyAndDescribed(t *testing.T) {
 	f := newFixture(t)
-	if len(f.tools) != 25 {
-		t.Errorf("%d tools, want 25", len(f.tools))
+	if len(f.tools) != 26 {
+		t.Errorf("%d tools, want 26", len(f.tools))
 	}
 	for name, tl := range f.tools {
 		if tl.Description == "" || tl.Schema["type"] != "object" {

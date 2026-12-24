@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ type fakeHandovers struct {
 	declined []string
 	forgot   []string
 	removed  []int64
+	verified []string // id:session of each verify_assignment that named its caller
 }
 
 func (f *fakeHandovers) Ask(_ context.Context, from, to, task, why string) (Handover, error) {
@@ -56,6 +58,9 @@ func (f *fakeHandovers) Decline(_ context.Context, id int64, by string) (Handove
 	return Handover{ID: id, Status: "declined"}, nil
 }
 func (f *fakeHandovers) Approvers(context.Context) ([]HandoverApprover, error) { return nil, nil }
+func (f *fakeHandovers) Verified(_ context.Context, id int64, session string) {
+	f.verified = append(f.verified, fmt.Sprintf("%d:%s", id, session))
+}
 func (f *fakeHandovers) ForgetApprover(_ context.Context, d string) (bool, error) {
 	f.forgot = append(f.forgot, d)
 	return true, nil
@@ -270,5 +275,34 @@ func TestHandoverListSaysWhereToApprove(t *testing.T) {
 	s.ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("unknown hand-over: %d", w.Code)
+	}
+}
+
+// verify_assignment names its caller (verifier): from this computer that
+// reaches the daemon, so the receiver's call takes the hand-over on; a
+// paired phone reading the same number never does.
+func TestHandoverVerifierOnlyFromThisComputer(t *testing.T) {
+	f := &fakeHandovers{}
+	s, _, _, controller := pairedPhones(t, Deps{Handovers: f})
+	get := func(r *http.Request) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	local := httptest.NewRequest(http.MethodGet, "/v1/handovers/1?verifier=receiver-1", nil)
+	local.RemoteAddr, local.Host = "127.0.0.1:50000", "127.0.0.1:22776"
+	get(local)
+	plain := httptest.NewRequest(http.MethodGet, "/v1/handovers/1", nil)
+	plain.RemoteAddr, plain.Host = "127.0.0.1:50000", "127.0.0.1:22776"
+	get(plain)
+	phone := httptest.NewRequest(http.MethodGet, "/v1/handovers/1?verifier=receiver-1", nil)
+	phone.RemoteAddr = testPhone
+	phone.Header.Set(deviceTokenHeader, controller.Token)
+	get(phone)
+	if strings.Join(f.verified, ",") != "1:receiver-1" {
+		t.Errorf("verified %v, want only the computer's call", f.verified)
 	}
 }

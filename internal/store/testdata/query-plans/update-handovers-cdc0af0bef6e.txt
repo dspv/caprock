@@ -1,0 +1,3 @@
+-- callers: store.TypedQueuedHandover
+UPDATE handovers SET delivered_at = ?, note = ?, delivered_via = 'typed' WHERE id = ? AND status = 'approved' AND delivered_via = 'queued'
+    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

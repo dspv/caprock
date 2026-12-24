@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-24 — A hand-over's asker hears what became of it
+
+Built, not yet released. The owner, about hand-over 32 (translated): the sending session had only *pending* and could not tell whether its hand-over was approved, delivered or taken on. Caprock now records each step after the decision on the row (migration 0118) and tells the asking session by itself through the neighbours' delivery path, one line in Caprock's voice per step: approved or declined (or expired), delivered (typed in, at the next step, or from the queue), taken on (the receiver's first tool call after it got the task, or its `verify_assignment` call), finished (its turn's Stop, with its last line quoted, Codex's `task_complete`, or its session ending). The closing notices are also typed in at an idle asker's prompt. The new MCP tool `hand_over_status` reads the record by number, for the asker or the receiver only; the app lists the same line for hand-overs approved in the last two hours ([ADR-127](08-decisions.md), amended 2026-12-24). Hand-overs stay between sessions on one computer, so a team-enrolled computer works the same and sends nothing more to its team server. Not checked against live sessions: the steps are covered by daemon tests that drive the hooks.
+
 ### 2026-12-23 — The release check asks caprock.dev, which counts the copies that ask
 
 Built, not yet released. The owner, paraphrased: we cannot tell how many people really use Caprock. The release check now asks `caprock.dev/api/release/latest` and falls back to GitHub when that gives no usable answer; the request is unchanged and still off by default. caprock.dev counts the copies that ask each day without storing the IP address, and the screens that switch the check on say so ([ADR-130](08-decisions.md)). The endpoint is caprock-web's; until it is live every check takes the fallback.

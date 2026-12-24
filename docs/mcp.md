@@ -244,6 +244,7 @@ another (`repo`). A linked git worktree counts as its repository.
 | `inbox`                | Messages other sessions left for this one                                      |
 | `hand_over`            | Ask you to approve a task for another session, here or on your phone           |
 | `verify_assignment`    | Whether you approved the assignment with this number                           |
+| `hand_over_status`     | What became of a hand-over this session asked for or was given                 |
 | `module_docs`          | What your Caprock modules publish to agents, and a collection's ids            |
 | `module_doc`           | One document a module publishes, as JSON                                       |
 
@@ -331,6 +332,22 @@ answers from Caprock whether you approved exactly that task for that session,
 and how: on your phone, on the computer, under the hour's trust or by a
 standing rule. The other session must be one Caprock started. A hand-over
 waits a day, then expires.
+
+**Hearing what became of it.** The agent that asked does not have to poll:
+Caprock tells it by itself, at its next step, beside its context, each step
+in one line that names the number — approved or declined (and where),
+delivered (typed in, or given at the receiver's next step), taken on (the
+receiver's first tool call after it got the task, or its
+`verify_assignment` call), and finished (its turn on it ended, with the last
+line it wrote, quoted as its words; or its session ended). The closing ones
+— declined, expired, not delivered, finished — are also typed in at the
+asking session's prompt when Caprock started it and it is waiting there.
+`hand_over_status` with the number gives the whole record to the session that
+asked or the one it was for, and the app lists the same line, *Approved 12:27
+· delivered 12:28 · taken on 12:29 · finished 12:55*, for each hand-over you
+approved in the last two hours. Codex is seen taking a hand-over on only by
+its `verify_assignment` call; OpenCode and Gemini sessions are never seen to
+finish one. All of it stays on this computer.
 
 **Always allow.** *Always allow* on the card (⇧⌘↩, Ctrl+Alt+Shift+Enter on
 Windows and Linux) approves this one and sets a standing rule: from then on a hand-over between
