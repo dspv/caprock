@@ -19,6 +19,7 @@ import { PHONE_PREFS_KEY } from '@/lib/phonemode'
 // machine that alone timed it out. vi.mock is hoisted above this.
 import { AppShell, nextWaiting, worktreeSlug } from './AppShell'
 import { announceContinued, resetContinued } from '@/lib/continueOn'
+import { notePrompt } from '@/lib/prompts'
 // The dashboard AppShell loads lazily, loaded with this file for the same
 // reason: whichever test opens it first must not pay for transforming it.
 import '@/App'
@@ -1484,5 +1485,38 @@ describe('workspace helpers', () => {
     expect(screen.getByRole('tab', { name: /Shell 1/ })).toHaveAttribute('aria-selected', 'true')
     // One shell: nothing was started that has no tab.
     expect(shellPosts).toHaveLength(1)
+  }, 20_000)
+})
+
+// Start here (components/StartHere.tsx, .ai/04-ui.md § Start here): only a
+// computer noted as a newcomer's on its first open sees it; any other keeps
+// the workspace it had.
+describe('Start here in the app', () => {
+  it('an install in use: the empty workspace and the sidebar as they were', async () => {
+    sessions.splice(0)
+    location.hash = ''
+    render(<AppShell />)
+    expect(await screen.findByRole('heading', { name: 'Add a project to begin' }, { timeout: 8000 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+  }, 20_000)
+
+  it('a newcomer: one box in place of the empty workspace; a task starts a chat in a tab, then the checklist', async () => {
+    sessions.splice(0)
+    notePrompt('start-here-new', 1)
+    location.hash = ''
+    render(<AppShell />)
+    const box = await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })
+    expect(screen.queryByRole('heading', { name: 'Add a project to begin' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    fireEvent.change(box, { target: { value: 'Make a birthday card page' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(spawned.reqs).toHaveLength(1))
+    expect(spawned.reqs[0]).toMatchObject({ chat: true, prompt: 'Make a birthday card page' })
+    expect(spawned.reqs[0]!.cwd).toBeUndefined()
+    // Its tab, on the conversation; the checklist in the sidebar with two steps done.
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Quick chat/ })).toHaveAttribute('aria-selected', 'true'))
+    const list = await screen.findByRole('region', { name: 'Start here' })
+    expect(within(list).getByText('2 of 4')).toBeInTheDocument()
   }, 20_000)
 })

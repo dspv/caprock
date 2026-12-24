@@ -89,6 +89,7 @@ import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
 import { FirstRunWelcome } from '@/components/FirstRun'
+import { FirstAgentHome, StartHereChecklist, useStartHere, useStartHereMark } from '@/components/StartHere'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { BrainGlyph } from '@/components/BrainDrop'
 import { moduleAt } from '@/lib/modules'
@@ -396,6 +397,9 @@ export function AppShell() {
   }, [])
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
+  // A newcomer's first open is noted once; who sees Start here (components/StartHere.tsx).
+  useStartHereMark()
+  const startHere = useStartHere()
   const [toast, setToast] = useState('')
   // Where a fix went, with Show (components/SentToast): one toast at a time,
   // so the plain one gives way to it.
@@ -1245,6 +1249,8 @@ export function AppShell() {
   // Home's Quick chat in the app: the same start as the sidebar's, which is
   // defined further down (onQuickChatNow), reached through a ref set there.
   const quickChatRef = useRef<(() => void) | undefined>(undefined)
+  // Start here's one box: a quick chat with its first message (startQuickChat, below).
+  const startChatRef = useRef<((prompt: string) => Promise<boolean>) | undefined>(undefined)
   const appActions = useMemo<AppActions>(() => ({
     newAgentOn: (machine: string) => setSheet({ kind: 'agent', projectId: activeProjectId, machine }),
     addProject: onAddProject,
@@ -1252,7 +1258,9 @@ export function AppShell() {
     cloneProject: () => setSheet({ kind: 'project', mode: 'clone' }),
     openRemote,
     quickChat: () => quickChatRef.current?.(),
-  }), [activeProjectId, onAddProject, openRemote])
+    startChatWith: (prompt: string) => startChatRef.current?.(prompt) ?? Promise.resolve(false),
+    newAgent: () => onNewAgent(),
+  }), [activeProjectId, onAddProject, openRemote, onNewAgent])
   /**
    * To the dashboard where it was left (lib/screenPlace.ts); from the
    * dashboard itself, Home at its top — the quick way home (owner,
@@ -1280,7 +1288,7 @@ export function AppShell() {
   const quickMachines = useMemo(() => machineList ?? [], [machineList])
   const localProjectCount = useMemo(() => model.projects.filter((n) => n.project.root).length, [model.projects])
   const quickTarget = useCallback(() => machineToOpen(quickMachines, readMachine(), localProjectCount), [quickMachines, localProjectCount])
-  const startQuickChat = useCallback(async (choice: QuickChoice, replaces?: string) => {
+  const startQuickChat = useCallback(async (choice: QuickChoice, replaces?: string): Promise<boolean> => {
     const on = choice.machine && quickMachines.some((m) => m.id === choice.machine) ? choice.machine : ''
     if (on) {
       const name = quickMachines.find((m) => m.id === on)?.name ?? on
@@ -1296,11 +1304,12 @@ export function AppShell() {
         rememberView(key, 'chat')
         setViews((cur) => ({ ...cur, [key]: 'chat' }))
         openRemote(on, session_id, 'Quick chat')
+        return true
       } catch (e) {
-        if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return }
+        if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return false }
         setToast(`Could not start a quick chat on ${name}: ${remoteStartError(e, name)}`)
       }
-      return
+      return false
     }
     try {
       const { session_id } = await api.spawn(quickChatRequest(choice))
@@ -1314,15 +1323,17 @@ export function AppShell() {
         openTab({ kind: 'session', sessionId: session_id }, OTHER_FOLDERS_ID, 'Quick chat')
       }
       refresh()
+      return true
     } catch (e) {
       // New sessions here start in Bypass and its one-time warning was not
       // accepted on this computer (accepted on a linked one, say): the
       // chooser shows the warning with Accept and start, as New agent does,
       // rather than a toast telling the user to go elsewhere (22.12: a
       // Windows user who had accepted it on her Linux station).
-      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return }
+      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return false }
       setToast(`Could not start a quick chat: ${errText(e)}`)
     }
+    return false
   }, [openTab, refresh, quickMachines, openRemote])
   const onQuickChatChooser = useCallback(() => setSheet({ kind: 'quick-chat' }), [])
   /**
@@ -1339,6 +1350,12 @@ export function AppShell() {
     void startQuickChat({ ...rememberedQuickChoice(spawnable), ...(on ? { machine: on } : {}) })
   }, [startQuickChat, spawnable, quickTarget])
   useEffect(() => { quickChatRef.current = onQuickChatNow }, [onQuickChatNow])
+  // The one box's task as the chat's first message, where Quick chat starts.
+  const onFirstChat = useCallback((prompt: string) => {
+    const on = quickTarget().id
+    return startQuickChat({ ...rememberedQuickChoice(spawnable), prompt, ...(on ? { machine: on } : {}) })
+  }, [startQuickChat, spawnable, quickTarget])
+  useEffect(() => { startChatRef.current = onFirstChat }, [onFirstChat])
   // What a quick chat's pane shows around its terminal (components/QuickChatPane.tsx).
   const [hintOff, setHintOff] = useState(hintDismissed)
   const onChatHintDismiss = useCallback(() => { dismissHint(); setHintOff(true) }, [])
@@ -2645,6 +2662,7 @@ export function AppShell() {
               onNewAgent={onNewAgent}
               onNewShell={onNewShell}
               onQuickChat={onQuickChatNow}
+              startHere={<StartHereChecklist variant="sidebar" onAnother={onQuickChatNow} />}
               onFolderMenu={editors ? onFolderMenu : undefined}
               onAddProject={onAddProject}
               onDashboard={onDashboard}
@@ -2822,6 +2840,7 @@ export function AppShell() {
                   )}
                   {!current && (
                     <EmptyWorkspace
+                      first={startHere.home && !activeProject ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} /> : undefined}
                       project={activeProject}
                       hasProjects={model.projects.length > 0}
                       onNewAgent={() => onNewAgent()}
@@ -3141,6 +3160,7 @@ function worktreesKey(p?: Project): string {
 }
 
 function EmptyWorkspace({
+  first,
   project,
   hasProjects,
   onNewAgent,
@@ -3151,6 +3171,8 @@ function EmptyWorkspace({
   recent,
   cleanup,
 }: {
+  /** A newcomer's one box (components/StartHere.tsx), in place of the page's own content. */
+  first?: React.ReactNode
   project?: Project
   hasProjects: boolean
   onNewAgent: () => void
@@ -3165,6 +3187,9 @@ function EmptyWorkspace({
   /** Finished copies: "3 copies done · Clean up" (components/CleanupLine). */
   cleanup?: React.ReactNode
 }) {
+  if (first) {
+    return <div className="app-slab app-scroll absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-8">{first}</div>
+  }
   return (
     <div className="app-slab app-scroll absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-8">
       <div className="grid w-full max-w-[520px] grid-cols-[minmax(0,1fr)] gap-6">
