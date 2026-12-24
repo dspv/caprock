@@ -21,10 +21,35 @@ running.
 - The session's title, the project folder's name, the agent and the model.
 
 They don't see the terminal, what commands print, the contents of files, or
-any other session. They can't type, answer or change anything.
+any other session. They can't type, answer or change anything, unless you
+let a teammate do so.
 
 **Look through the conversation before you send a link.** Caprock hides the
 keys and passwords it recognises, and it can't recognise all of them.
+
+## Let a teammate correct it, or take over
+
+This is part of [Caprock Teams](https://caprock.dev/teams/). You and your
+teammate both join your team's server, so Caprock knows who is typing; a name
+typed on the page is not enough. If the server is too old to confirm people,
+Caprock says so.
+
+Your teammate opens your link from their own Caprock: **Settings → Teams →
+Open a live link**. In your list they are marked *your team*, and you choose:
+
+- **Can suggest.** They write a message; you press **Send to the session** or
+  **Don't send**.
+- **Can control.** They send messages to the agent and answer Yes or No when
+  it asks for permission. That means running commands on your computer, so
+  give it to people you would lend your keyboard to.
+- **Let drive.** One person at a time: while they drive, nobody else on the
+  link can type. They can hand over to another person, or give it back. You
+  can type at your computer at any time, and **Take back** ends it at once.
+
+Every message shows who wrote it, to the agent too. **Who did what** in the
+same window lists it all: who joined, wrote, answered and drove. That list
+stays on your computer for 90 days. It works in sessions you started in
+Caprock.
 
 ## Ending it
 

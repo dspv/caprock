@@ -13453,3 +13453,26 @@ caprock.dev*: rule 4.
 
 **Revisit if** redaction misses a kind of secret in practice, or owners ask
 for viewers to be let in one by one.
+
+**Amended 2026-12-24: suggesting, controlling and handing over** (proposed;
+built on this side). The handler gains three inputs, refused without a right.
+
+- **A right is given by the owner to a person, never to a link or a typed
+  name.** The person is confirmed by a pass their team's server signs, for one
+  link, once, for minutes (contract 1.4,
+  [ADR-120](#adr-120--caprock-teams-on-the-laptop-inert-until-joined-counters-up-a-contract-the-server-pins)).
+  The server learns that a member opens some live link, and a hash that names
+  it to its owner alone.
+- **Inputs are whole and named**: a message through the queue under its
+  author's name, or Yes once or No to the question shown complete. No raw
+  keys, no *don't ask again*, no slash command.
+- **One driver at a time**, the owner by default, who can always type and
+  always take the place back.
+- **The log is written before an input is applied**, and stays on the owner's
+  computer.
+
+**Rejected.** *An email address or a sign-in with GitHub to prove who a viewer
+is*: another party, and a person outside the team would pass. *Mirroring the
+keyboard*: a key press cannot be named, logged or refused in words. *Sending
+the log to the team server now*: new data leaving the computer, which the
+owner has not decided.

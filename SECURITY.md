@@ -136,10 +136,17 @@ listed below.
   one line per tool call, what it waits for, its title, project folder's
   name, agent, model and status, and its cost if you allow it. Never tool
   output, file contents, the terminal, your home folder's path or another
-  session. The link has relay keys of its own, lets nobody type, and ends
+  session. The link has relay keys of its own and ends
   after 24 hours unless you pick another time, on *Stop sharing*, or when
   access from anywhere is turned off. Redaction does not know every secret.
-  Anyone with the link can watch, and a name on it is only typed. Threat
+  Anyone with the link can watch, and a name on it is only typed. Nobody can
+  type unless you let them, one person at a time, and only a person your
+  Teams server confirmed: *Can suggest* (you send each message or not) or
+  *Can control* (messages, and Yes or No to what the agent asks: that is
+  running commands on this computer). Each input is kept with its author's
+  name in a log on this computer for 90 days, sent nowhere. When you press
+  *Confirm who I am* for a teammate's link, your Teams server is sent
+  `link`, a hash of that link's id and key, and signs who you are. Threat
   model: [`.ai/30-share-live.md`](.ai/30-share-live.md)
   ([ADR-131](.ai/08-decisions.md)).
 - **Caprock Teams** — only after `caprock team join <server>` with the

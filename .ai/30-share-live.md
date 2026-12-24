@@ -1,7 +1,8 @@
 # Share live view: several people in one agent session
 
-**Status: phase 1 built 2026-12-24; phases 2 and 3 designed here, for the
-team version.** The decision is
+**Status: all three phases built on this side, 2026-12-24.** Phases 2 and 3
+need a team server that signs passes (contract 1.4); the server is a separate
+product and does not do it yet, so nobody can be given a right until it does. The decision is
 [ADR-131](08-decisions.md#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
 this file is its build plan and threat model.
 
@@ -49,7 +50,8 @@ sessions through an encrypted relay. What was missing is other **people**.
   off.
 - **The handler is the whole surface.** A viewer's requests are answered in
   process (`inProcess`), never replayed onto the daemon's API. Three things
-  can be asked: join, stream, an earlier page. There is no route to another
+  can be asked: join, stream, an earlier page; phases 2 and 3 add three inputs,
+  each refused without a right. There is no route to another
   session, a file, a setting or a keyboard.
 - **The link** is `<page>/#/watch?r=<relay>&h=<id>&k=<key>&s=<secret>`. A
   browser never sends what follows `#`. The secret lets a new person in; the
@@ -71,14 +73,15 @@ knowledge of who can see it.
 - **The link leaks** (a forwarded chat, a screenshot). Whoever holds it can
   watch. Held by: read-only, one session, an end time, names shown to the
   owner, *Remove* and *Stop sharing*. Not held by: anything that proves who a
-  viewer is; a name is what they typed. That is phase 2's team identity.
+  viewer is; a name is what they typed. Only a team pass does (phase 2).
 - **A secret in the conversation.** Redaction knows the shapes in
   `internal/redact` and no others. Tool output, where most secrets appear, is
   never sent. The sheet says plainly that not every secret is recognised.
 - **The relay is hostile.** It sees a random id, sizes and times. It cannot
   read or answer for the computer, whose key is in the link (Noise NK). It can
   refuse service.
-- **A hostile viewer.** No route but three; bodies capped at 16 KB, 8 streams
+- **A hostile viewer.** Three routes, and three more that answer only a person
+  with a right; bodies capped at 16 KB, 8 streams
   a connection, 50 names a link; the relay allows 32 connections a link.
 - **A removed viewer still has the link.** Removing replaces the secret, so
   the old link lets nobody new in. Those already watching go on.
@@ -94,41 +97,76 @@ knowledge of who can see it.
   session, as it can already read the transcripts. The pill makes a link
   visible.
 
-## Phase 2: suggest and control
+## Phase 2: suggest and control, as built
 
-- **Rights belong to a proven team member, not to a link.** Everybody starts
-  as a viewer. The owner raises one person at a time, for this session only.
-  A typed name can never be given a right.
-- **Identity from the team server.** The viewer's computer, already joined to
-  the team ([ADR-120](08-decisions.md)), asks the team server for a short-lived
-  pass signed by the server: who, which team, for which link and for which
-  viewer. The owner's computer checks the signature against the key of the
-  team it joined itself. A pass for one link is worthless on another.
-- **Suggest.** A message waits on the owner's screen under the person's name;
-  the owner sends it or drops it. Nothing reaches the session until then.
-- **Control.** Whole messages, through the same queue the phone uses, and Yes
-  or No to the prompt on the screen, matched by its id. Never raw keys: each
-  input is a thing somebody can be named for. *Control means running commands
-  on the owner's computer*, and the screen that grants it says so. Only for
-  sessions Caprock started (rule 7).
-- **Names.** Each input is recorded with the person, the time, the link and
-  what was done: kept on the owner's computer, shown in the session. The
-  agent is told who wrote a message.
-- **Taking it back** is checked at the moment an input is applied, not when it
-  was sent.
+- **Rights belong to a person the team server confirmed.** Everybody starts
+  as a viewer. The owner raises one person at a time, on this link only. A
+  typed name can never be given a right.
+- **The pass.** The teammate pastes the link into their own Caprock (Settings
+  → Teams → *Open a live link*). It asks the team server for a pass: the
+  server's id and name for the person, signed with Ed25519, good for one link,
+  once, 5 minutes. The server is sent a hash of the link's id and key, which
+  names the link to nobody but its owner. The owner's computer checks the
+  signature with the key from the server it joined itself
+  (`teamapi/pass.go`, `internal/team/pass.go`).
+- **Suggest.** At most 5 messages wait per person. *Send to the session* or
+  *Don't send*; nothing reaches the session before that.
+- **Control.** Whole messages through the queue the owner's phone uses, and
+  Yes (once) or No to the one permission question on the screen, matched by
+  its id. Never raw keys, never *don't ask again*. Yes is refused when any
+  part of the question was redacted or cut for the viewer. The screen says
+  that control means running commands on this computer.
+- **Only sessions Caprock started** (rule 7), and never a shell.
+- **Names.** A message arrives as `[Ana Pérez, by live link] …`, so the agent,
+  the transcript and every viewer see who wrote it. It also means it can never
+  start with `/` or `!`.
 
-## Phase 3: hand it over
+## Phase 3: hand it over, as built
 
-- **One driver.** The owner by default. Passing the place gives one person
-  with *control* the only remote right to type; the others' input is refused
-  with the driver's name.
-- **The owner is never locked out.** Typing at the computer always works, and
-  *Take back* is immediate. The place returns to the owner when the driver
-  leaves, is removed or loses the right, or the link ends.
-- **Audit log.** Who joined, was given a right, suggested, sent, answered,
-  drove and was removed. On the owner's computer first. What of it goes to
-  the team server is counters and names, never the text of a message, in
-  line with ADR-120's *no content by construction*.
+- **One driver.** With the place at the owner, everybody with control may
+  send. *Let drive* gives one person the only remote right to type; the
+  others are told who drives. The driver can pass the place to somebody else
+  with control, or give it back.
+- **The owner is never locked out.** Typing at the computer always works.
+  *Take back* is immediate. The place returns when the driver is removed or
+  loses control.
+- **The log.** `live_share_log` holds who joined, was given a right,
+  suggested, wrote, answered, drove and was removed, on the owner's computer,
+  for 90 days or until the session is removed. An input is written down before
+  it is applied, and one that cannot be is refused.
+
+## Threat model of phases 2 and 3
+
+- **Somebody pretends to be a teammate.** They need a pass signed by the team
+  the owner's computer joined. A pass caught by a relay or a page that passes
+  itself off as the link is bound to the key it was asked for, so it opens
+  nothing else. Caprock opens the pass on its own page, never on the page a
+  pasted link names.
+- **The team server is hostile or broken into.** It can sign a pass in any
+  member's name. It still cannot open a link it was not given, nor give a
+  right: the owner does that, by hand, for each link. Whoever runs the server
+  is trusted with who is who.
+- **A right taken back while a message is on its way.** The right is checked
+  when the input is applied; a message still in the queue is withdrawn. One
+  already typed cannot be.
+- **The owner leaves the team.** A right counts only while this computer is in
+  the membership that vouched for the person. Joining again brings none back.
+- **A teammate leaves the team.** Their right on a link that is out stays until
+  the owner takes it or the link ends, 7 days at most: the owner's computer
+  does not ask the server again.
+- **A teammate with control is hostile.** They can make the agent run
+  commands. That is what control is; the owner is told, and the log names
+  them.
+
+## What is left
+
+- The team server's half: `POST /team/v1/pass`, `pass_key` in `hello`, a name
+  for each member.
+- Sending the log to the team server. Not built: it is new data leaving the
+  computer, for the owner to decide. If it goes, names and actions only, never
+  text (ADR-120).
+- Telling the owner on the phone that a suggestion waits.
+- Answering a multiple-choice question from the watch page.
 
 ## Open questions for the owner
 
@@ -141,3 +179,4 @@ Tracked as `OQ-39` in [12-risks.md](12-risks.md).
 - **Rule 4's sentence** in `CLAUDE.md` and [00-index.md](00-index.md).
 - **Should the owner let each person in** before they see anything?
 - **Tool output** is never sent. Should an owner be able to include it?
+- **The log at the team server**: should it get names and actions?
