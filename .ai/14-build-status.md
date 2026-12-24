@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-24 — 0.244.0: one button to start in a project; a project's Team
+
+A non-developer could not tell how to continue a project that already had agents, did not know what a shell is, and did not see why Caprock asked her to install Claude Code and Codex in a terminal (translated). The project page now leads with one *Start an agent here* button beside the agent picker; *New shell* reads *New terminal* everywhere and a newcomer's project page leaves it out; an agent that is not installed says why in one line and offers *Install*, this computer's own setup-checklist install (#1517). A project's Team says which agent does what; *Give the team a task* starts the lead, which starts its teammates for their parts with `start_teammate` (ADR-131, #1518).
+
 ### 2026-12-24 — A project's Team
 
 Built, not yet released. A non-developer (translated): they write Claude and Codex their instructions separately and babysit each separately, and want to say in one window that Codex does data scraping and content and Claude builds and deploys landing pages. The project's page gains a *Team* card: rows of an installed agent and what it is responsible for, one the lead. Every Claude Code, Codex, Grok and Hermes session started in the project is told the team, its own part and the teammates running now. *Give the team a task* starts the lead with the task; the lead starts each teammate for its part with the new caprock MCP tool `start_teammate` — only agents on that team, in the same folder and mode, one level deep, at most four at once — and the teammates report back with `tell_session` (migration 0119, [ADR-131](08-decisions.md)). Nothing leaves the computer.
