@@ -159,6 +159,7 @@ import { RecentInProject } from '@/components/RecentInProject'
 import { ProjectRepos } from '@/components/ProjectRepos'
 import { ProjectWizard } from '@/components/ProjectWizard'
 import { ProjectInstructions } from '@/components/ProjectInstructions'
+import { ProjectTeam } from '@/components/ProjectTeam'
 import { isMultiRepo } from '@/lib/multirepo'
 import { CloseAgentChoice, CloseChatConfirm, CloseShellConfirm } from '@/components/CloseShellConfirm'
 import { ShortcutsSheet } from '@/components/ShortcutsSheet'
@@ -2875,7 +2876,11 @@ export function AppShell() {
                       ) : undefined}
                       terminal={!startHere.home && !startHere.checklist}
                       instructions={source === 'api' && activeProject?.root ? (
-                        <ProjectInstructions key={activeProject.id} project={activeProject} />
+                        <>
+                          <ProjectInstructions key={activeProject.id} project={activeProject} />
+                          {/* A project's Team (ADR-131): its own component, one mount point. */}
+                          <ProjectTeam key={`team:${activeProject.id}`} project={activeProject} onOpen={(id, title) => { openTab({ kind: 'session', sessionId: id }, activeProject.id, title); data.refresh() }} />
+                        </>
                       ) : undefined}
                       repos={source === 'api' && activeProject && isMultiRepo(activeProject) ? (
                         <ProjectRepos project={activeProject} projects={model.projects.map((n) => n.project)} />

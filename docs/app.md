@@ -531,6 +531,20 @@ others. Installing it: [install-app.md](install-app.md).
   multi-repo project's members' too); *Show* reads either, *Edit* changes
   Caprock's. Under the Project field, a multi-repo project names its
   repositories (*3 repos: api, web, infra*).
+- **A project's Team.** On the project's page, *Team → Set up a team* says
+  which agent is responsible for what: Codex for data scraping and content,
+  Claude Code for landing pages and deploy. One agent is the lead (the first,
+  unless you pick another). Every Claude Code, Codex, Grok and Hermes session
+  started in the project is then told the team, its own part and which
+  teammates are running, after the project's instructions. *Give the team a
+  task* takes one task in one box: Caprock starts the lead in the project's
+  folder with it; the lead does its own part and starts each teammate for its
+  part (the caprock MCP tool `start_teammate`, given to the team's sessions
+  even with Memory between sessions off). Each teammate appears in the sidebar
+  under the project named for its part (*Codex · data scraping, content*) and
+  tells the lead when it is done. Caprock starts only agents on that team, in
+  the same folder and permission mode, one level deep (a teammate cannot start
+  another) and at most four at once; nothing leaves your computer.
 - **New copies are ready to run.** When *New agent* makes a new copy of a
   branch (a git worktree), the ignored files your repository lists in
   `.worktreeinclude` — `.env`, local config — are copied into it from the

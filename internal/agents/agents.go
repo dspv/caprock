@@ -304,6 +304,17 @@ type Manager struct {
 	// system prompt; the hook-driven agents get them from their start hooks.
 	// Not tied to Memory between sessions. Set by the daemon; nil gives none.
 	TeamRules func(cwd string) string
+	// ProjectTeam returns the roster of the project cwd is in for a session
+	// of agent (ADR-131): who is responsible for what, its own part, the
+	// teammates running now; "" when the project has no team. Claude Code,
+	// Codex, Grok and Hermes take it after the project's instructions in
+	// their system prompt. Set by the daemon; nil gives none.
+	ProjectTeam func(cwd, agent string) string
+	// TeamMCP returns the caprock MCP server for a session of agent in a
+	// project with a team when 2nd Brain gave it none, so its lead can call
+	// start_teammate (ADR-131); "" when the agent's own settings start it
+	// already or it cannot be given one. Set by the daemon; nil gives none.
+	TeamMCP func(agent, configDir string) string
 	// ProjectRepos returns the other member repositories of the multi-repo
 	// project a directory is in (projects' OtherRepos, ADR-055): a Claude
 	// Code or Codex session started there gets each as --add-dir, a Gemini
@@ -776,11 +787,23 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 				in.SystemPrompt = withPreamble(in.SystemPrompt, m.TeamRules(cwd))
 			}
 		}
+		// The project's Team (ADR-131), after its instructions, for the
+		// agents whose system prompt takes text.
+		team := ""
+		if m.ProjectTeam != nil && (agent == AgentClaude || agent == AgentCodex || agent == AgentGrok || agent == AgentHermes) {
+			team = m.ProjectTeam(cwd, agent)
+			in.SystemPrompt = withPreamble(in.SystemPrompt, team)
+		}
 		in.PreambleFile = brain.PreambleFile
 		// A JSON or TOML value through a Windows batch shim's cmd.exe line
 		// loses its quotes, so a CLI installed as one registers nothing.
 		if !isBatch(m.binary(agent)) {
 			in.MCP = brain.MCP
+			// A team's session reaches start_teammate and tell_session
+			// even with 2nd Brain off.
+			if in.MCP == "" && team != "" && m.TeamMCP != nil {
+				in.MCP = m.TeamMCP(agent, req.ConfigDir)
+			}
 		}
 		if m.ProjectRepos != nil {
 			in.RepoDirs = m.ProjectRepos(cwd)

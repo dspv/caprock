@@ -7249,6 +7249,10 @@ PATCH  /v1/projects/{id}                   {name?, pinned?, sort?, defaults?: {a
 POST   /v1/projects/{id}/instructions/draft → {draft: InstructionsDraft}; one draft by 2nd Brain's reader, kept for review; 409 while one runs (machine only)
 GET    /v1/projects/{id}/instructions/draft → {draft: InstructionsDraft | null, running}; the draft waiting for review (machine only)
 DELETE /v1/projects/{id}/instructions/draft → 204; drops the draft waiting, stops one being written (machine only)
+GET    /v1/projects/{id}/team          → {team: [TeamMember], live: [TeamSession]}; the project's Team (machine only)
+PUT    /v1/projects/{id}/team          {team: [TeamMember]} → as GET; the whole team in order, [] removes it (machine only)
+POST   /v1/projects/{id}/team/task     {task} → TeamStart; starts the lead with the task and the team; 409 with no team (machine only)
+POST   /v1/team/start                  {from, agent, task} → TeamStart; start_teammate's start; 409 {error} when refused (machine only)
 GET    /v1/projects/{id}/repos             → {repos: [RepoView]}; a multi-repo project's members, with open pull requests
 POST   /v1/projects/{id}/split             → {projects: [Project]}; one project per member, this one unlisted (machine only)
 DELETE /v1/projects/{id}                   → 204; unlists it: nothing on disk is touched, no session or cost changes
@@ -7676,6 +7680,86 @@ WS     /v1/live "shells" frame             → {shells: [Shell]}: every running 
   are read from files. An agent's `tool.post` of an edit or shell tool asks
   git again after 2 s; a session starting, stopping, asking or ending sends a
   `project` frame after 1 s. Nothing runs on a timer: idle projects run no git.
+
+### Project team
+
+A project's Team ([ADR-131](08-decisions.md)): which agent is responsible for
+what in one project. Code: `internal/projteam` (rules and briefs),
+`internal/store/project_team.go`, `internal/api/projectteam.go`,
+`internal/daemon/projteam.go`, `internal/mcp/teammate.go`. Not Caprock Teams
+([ADR-120](08-decisions.md), `internal/team`), which is people. Every route is
+the machine's (no paired-device list names it) and nothing in it leaves the
+computer.
+
+- **`TeamMember`** — `{agent, role, lead}`. `agent` is a spawnable built-in
+  agent id (`claude`, `codex`, `opencode`, `gemini`, `grok`, `hermes`,
+  `cursor`), one row per agent; `role` is what it is responsible for, made one
+  line, at most 300 bytes; exactly one row has `lead: true` — the first when a
+  `PUT` marks none, and a `PUT` marking two is 400.
+- **`TeamSession`** — `{session_id, project_id, agent, role, kind:
+  "lead"|"teammate", started_by?, started_at, status?}`: a session Caprock
+  started for the team. `live` lists those whose session has not ended (one
+  with no `sessions` row yet counts as live), oldest first.
+- **`TeamStart`** — `{session_id, agent, name, kind}`. The session is started
+  as `POST /v1/agents` starts one, with `name` = `<Agent>[ (lead)] · <role>`
+  so the sidebar shows whose part it is, and recorded in
+  `project_team_sessions`. A missing bypass consent is 409 `bypass_consent`,
+  as there.
+- **`POST …/team/task`** starts the lead in the project's root, in the spawn
+  preference's permission mode, with the first message `projteam.LeadBrief`:
+  the task (1 byte to 8 KB) as written, `---`, then the team, the lead's part,
+  and the instruction to do its part and call `start_teammate` once per
+  teammate part with a self-contained sub-task.
+- **`POST /v1/team/start`** is the caprock MCP tool `start_teammate`
+  (`internal/mcp/teammate.go`, in the client's `postPaths`). `from` is the
+  calling session, found by its process as every MCP tool finds it. Refused
+  (409, the reason as `error`) unless: `from` is a session that has not ended
+  and whose `cwd` lies in a listed project with a team; `agent` is on that
+  team and is not `from`'s own agent; `from` is not itself a teammate (one
+  level); `from` has no live teammate of that agent already (it is told the
+  session id, to use `tell_session`); and fewer than 4 teammates
+  (`projteam.MaxLiveTeammates`) are live in the project. The teammate starts
+  in `from`'s `cwd`, in `from`'s permission mode (`continueMode`), with the
+  first message `projteam.TeammateBrief`: the task, `---`, who gave it (agent
+  and session id), its own part, the team, and to report back with
+  `tell_session` to that id.
+- **What every session in the project is told.** `agents.Manager.ProjectTeam`
+  (`projteam.Roster`) is appended after the project's instructions to the
+  system prompt of each Claude Code (`--append-system-prompt`), Codex
+  (`developer_instructions`), Grok (`--rules`) and Hermes session Caprock
+  starts in a listed project with a team: every row (lead and reader marked),
+  the reader's own part (or that it is not on the team), the team sessions
+  live now with their ids, and how to start or message a teammate. Other
+  agents get the team only in a team brief. Such a session of Claude Code,
+  Codex or OpenCode is given the caprock MCP server (`agents.Manager.TeamMCP`)
+  when 2nd Brain gave it none and the agent's own settings do not start it.
+
+### Project team DDL (migration 0119)
+
+```sql
+CREATE TABLE IF NOT EXISTS project_team (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  pos        INTEGER NOT NULL,                       -- 0-based row order on the card
+  agent      TEXT    NOT NULL,                       -- a spawnable agent id; one row per agent
+  role       TEXT    NOT NULL DEFAULT '',            -- at most 300 bytes
+  lead       INTEGER NOT NULL DEFAULT 0 CHECK (lead IN (0,1)), -- exactly one row per team is 1
+  PRIMARY KEY (project_id, pos)
+);
+CREATE TABLE IF NOT EXISTS project_team_sessions (
+  session_id TEXT    PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  agent      TEXT    NOT NULL,
+  role       TEXT    NOT NULL DEFAULT '',
+  kind       TEXT    NOT NULL CHECK (kind IN ('lead','teammate')),
+  started_by TEXT    NOT NULL DEFAULT '',             -- the session that asked; '' for a lead
+  started_at INTEGER NOT NULL                         -- unix ms
+);
+CREATE INDEX IF NOT EXISTS idx_project_team_sessions_project ON project_team_sessions(project_id, started_at);
+```
+
+The team's rules are checked by `projteam.Check` before a row is written; a
+`PUT` replaces the rows in one transaction. Unlisting the project keeps them,
+so adding its folder again brings the team back.
 
 ### Project templates
 
@@ -9522,7 +9606,7 @@ listener. Stdout carries the protocol and nothing else. Code:
   directory stands for itself.
 
 Every tool is annotated `readOnlyHint: true, destructiveHint: false,
-idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`:
+idempotentHint: true` but `tell_session`, `inbox`, `hand_over` and `start_teammate` (`Tool.Writes`:
 `readOnlyHint: false, idempotentHint: false`); `openWorldHint` is true for
 `ci_status` and `project_state` (which carries the CI read) alone.
 
@@ -9577,7 +9661,17 @@ idempotentHint: true` but `tell_session`, `inbox` and `hand_over` (`Tool.Writes`
   `hand_over`. And (2026-12-24) one line after the `hand_over` one: Caprock
   then tells the asker by itself, at its next step, when it is approved or
   declined, delivered, taken on and finished; `hand_over_status` reads one
-  by its number.
+  by its number. And (2026-12-24, ADR-131) one line before the tool list: in
+  a project whose Team the user set up, the start context lists who is
+  responsible for what — do your part, and call `start_teammate` to start a
+  teammate for its part; all tools read-only but `tell_session`, `inbox`,
+  `hand_over` and `start_teammate`.
+- **`start_teammate`** `{agent, task}` (both required; task at most 8 KiB;
+  2026-12-24, [ADR-131](08-decisions.md), § Project team) → `POST
+  /v1/team/start {from: <self>, agent, task}` → `{session_id, agent, name,
+  note}`. The daemon's refusal (409) is the tool's error, word for word.
+  With no known self, nothing is started and the result is an error saying
+  so.
 - **The hand-over tools** ([ADR-127](08-decisions.md), § Hand-overs).
   - **`hand_over`** `{to, task, why?}` (`to` and `task` required; task at
     most 4 KiB) → `POST /v1/handovers {from: <self>, to, task, why}` → `{id,

@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 26 tools.
+Contract version **1**, 27 tools.
 
 ### `ci_status`
 
@@ -279,6 +279,13 @@ What a session did.
 
 - **Input:** `session_id` (string, required).
 - **Output:** `session`, `session.id`, `session.status`, `files`, `pull_requests`.
+
+### `start_teammate`
+
+Start a teammate for its part.
+
+- **Input:** `agent` (string, required), `task` (string, required).
+- **Output:** `session_id`, `agent`, `name`, `note`.
 
 ### `tell_session`
 

@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-24 — A project's Team
+
+Built, not yet released. A non-developer (translated): they write Claude and Codex their instructions separately and babysit each separately, and want to say in one window that Codex does data scraping and content and Claude builds and deploys landing pages. The project's page gains a *Team* card: rows of an installed agent and what it is responsible for, one the lead. Every Claude Code, Codex, Grok and Hermes session started in the project is told the team, its own part and the teammates running now. *Give the team a task* starts the lead with the task; the lead starts each teammate for its part with the new caprock MCP tool `start_teammate` — only agents on that team, in the same folder and mode, one level deep, at most four at once — and the teammates report back with `tell_session` (migration 0119, [ADR-131](08-decisions.md)). Nothing leaves the computer.
+
 ### 2026-12-24 — 0.242.0: a newcomer's one box; the Night theme; a hand-over's asker hears what became of it
 
 New users found Caprock hard to start (translated: *I need there to be one button*). A newcomer's first open now leads with one box, *What should we work on?*, which starts a chat with no folder to choose, and then a four-step *Start here* checklist that ticks itself; an install already in use sees nothing new (#1510). Night is a new dark theme from caprock.dev's night look (#1509). A session that hands over a task is told, at its next step, when the owner approves or declines it, when it is delivered, taken on and finished, and `hand_over_status` asks by number (#1508). The hand-over card reads on every theme and on the phone, and a chat message sent with photos no longer sticks as *not shown in the transcript* (#1506).

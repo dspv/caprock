@@ -389,7 +389,7 @@ function isMissing(status: number): boolean {
   return status === 404 || status === 405 || status === 501
 }
 
-async function call<T>(what: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+export async function call<T>(what: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(path, {
     method: init.method ?? 'GET',
     headers: headers(init.body !== undefined),

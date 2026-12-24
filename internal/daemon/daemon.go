@@ -710,6 +710,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// 2nd Brain for every agent a session is started for (ADR-115).
 	d.mgr.Brain = d.brainLaunch
 	d.mgr.TeamRules = func(cwd string) string { return d.teamRules(context.Background(), "", cwd) }
+	// A project's Team (ADR-131): its roster in every session started in
+	// it, and the MCP server a lead starts teammates with.
+	d.mgr.ProjectTeam = d.projectTeamRoster
+	d.mgr.TeamMCP = d.teamMCP
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
