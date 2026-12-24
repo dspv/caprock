@@ -2929,7 +2929,8 @@ export function AppShell() {
             </div>
             {/* Hidden, not unmounted, behind the Dashboard or a page or
               * files tab: its kept bodies wait there (components/KeptViews). */}
-            {prefs.inspector && (
+            {/* A newcomer's one box stands alone: no empty inspector beside it. */}
+            {prefs.inspector && !(startHere.home && !current && !activeProject) && (
               <Activity mode={workspaceShown && !focusedPage && !focusedFiles && !focusedRemote ? 'visible' : 'hidden'}>
               <div className="h-full shrink-0" style={{ width: 'var(--app-inspector-w)' }}>
                 {/* The cockpit's Release rows open a session's tab, as the Pipeline's do. */}

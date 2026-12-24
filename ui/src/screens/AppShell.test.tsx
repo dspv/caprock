@@ -1499,6 +1499,7 @@ describe('Start here in the app', () => {
     expect(await screen.findByRole('heading', { name: 'Add a project to begin' }, { timeout: 8000 })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument()
   }, 20_000)
 
   it('a newcomer: one box in place of the empty workspace; a task starts a chat in a tab, then the checklist', async () => {
@@ -1509,6 +1510,8 @@ describe('Start here in the app', () => {
     const box = await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })
     expect(screen.queryByRole('heading', { name: 'Add a project to begin' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    // No empty inspector beside the box.
+    expect(screen.queryByRole('complementary', { name: 'Inspector' })).toBeNull()
     fireEvent.change(box, { target: { value: 'Make a birthday card page' } })
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => expect(spawned.reqs).toHaveLength(1))

@@ -186,7 +186,7 @@ export function StartHereChecklist({ variant, onAnother }: { variant: 'sidebar' 
   const next = STEPS.find((x) => !s.done[x.key])?.key
   const action = (k: StepKey) => {
     if (k === 'phone') return { label: 'Connect', run: openPhoneSettings }
-    if ((k === 'agent' || k === 'two') && onAnother) return { label: k === 'two' ? 'Start another' : 'Start', run: onAnother }
+    if ((k === 'agent' || k === 'two') && onAnother) return { label: 'Start', run: onAnother }
     return undefined
   }
   const hide = () => markAnswered('start-here-hidden', Date.now())
@@ -211,7 +211,7 @@ export function StartHereChecklist({ variant, onAnother }: { variant: 'sidebar' 
           return (
             <li key={x.key} data-step={x.key} data-done={ok || undefined} className="flex min-w-0 items-center gap-2 text-[12px]">
               <span aria-hidden className={`flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border text-[10px] leading-none ${ok ? 'border-ok bg-ok text-panel' : 'border-border-strong text-transparent'}`}>✓</span>
-              <span className={`min-w-0 flex-1 truncate ${ok ? 'text-fg-faint line-through' : x.key === next ? 'text-fg' : 'text-fg-muted'}`} title={x.label}>
+              <span className={`min-w-0 flex-1 leading-snug ${ok ? 'text-fg-faint line-through' : x.key === next ? 'text-fg' : 'text-fg-muted'}`} title={x.label}>
                 {x.label}<span className="sr-only">{ok ? ' (done)' : ''}</span>
               </span>
               {act && (
