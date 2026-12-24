@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Event, TypedMessage } from './api'
-import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, TYPED_GRACE_MS, UNRECORDED_LABEL, UNTAKEN_AFTER_MS, UNTAKEN_LABEL, type Outgoing, type Prompt } from './outgoing'
+import { drawnOutgoing, landed, nextChange, OUTGOING_KEEP_MS, outLabel, outState, promptsOf, QUEUED_AFTER_MS, reconcile, RECORD_WAIT_MS, sameText, wordsOnly, TYPED_GRACE_MS, UNRECORDED_LABEL, UNTAKEN_AFTER_MS, UNTAKEN_LABEL, type Outgoing, type Prompt } from './outgoing'
 
 const T0 = Date.parse('2026-12-01T10:00:00Z')
 
@@ -42,7 +42,7 @@ describe('outgoing: the state of a sent message', () => {
   it('reads the prompts of the main thread only', () => {
     const ev = (id: number, kind: string, payload: unknown, agent_id?: string) => ({ id, kind, ts: new Date(T0 + id).toISOString(), session_id: 's', payload, ...(agent_id ? { agent_id } : {}) }) as unknown as Event
     expect(promptsOf([ev(1, 'turn.user', { prompt: 'a  b\nc' }), ev(2, 'turn.user', { prompt: 'sub' }, 'ag'), ev(3, 'turn.assistant', {})]))
-      .toEqual([{ id: 1, ts: T0 + 1, text: 'a b c' }])
+      .toEqual([{ id: 1, ts: T0 + 1, text: 'a b c', words: 'a b c' }])
   })
 })
 
@@ -166,5 +166,28 @@ describe('outgoing: mixed versions', () => {
     const list = [sent({ phase: 'sending' }), sent({ key: 2, phase: 'failed' })]
     expect(reconcile(list, [], [prompt(11, 'run the tests')], T0 + OUTGOING_KEEP_MS * 2)).toBe(list)
     expect(nextChange(list, true, T0)).toBeNull()
+  })
+})
+
+describe('a record that adds around the words still carries them', () => {
+  const typed = '[24.12.2026 12:34] R e d F o x 💄: Θέλω και μπλουζάκια \nΚαι τσάντες — και κάρτες\n> τι θέλεις να δείξεις στους πίνακες;'
+  const o = { text: typed, after: 10 }
+  const prompt = (text: string, id = 11) => ({ id, ts: 0, text: sameText(text), words: wordsOnly(text) })
+
+  it('photos ahead as [Image #N] and the words in a paste’s tags (a stand’s chat, 2026-12-24)', () => {
+    const rec = `[Image #1] [Image #2] [Image #3] [Image #4] \n\n<pasted_content id="99f3">\n${typed}\n</pasted_content id="99f3">\n`
+    expect(landed(o, [prompt(rec)])).toBe(true)
+  })
+
+  it('an emoji or a dash changed, or the paste split in two', () => {
+    expect(landed(o, [prompt('[24.12.2026 12:34] R e d F o x ??: Θέλω και μπλουζάκια Και τσάντες - και κάρτες > τι θέλεις να δείξεις στους πίνακες;')])).toBe(true)
+    expect(landed(o, [prompt('<pasted_content id="a">[24.12.2026 12:34] R e d F o x 💄: Θέλω και μπλουζάκια</pasted_content id="a"><pasted_content id="b">Και τσάντες — και κάρτες\n> τι θέλεις να δείξεις στους πίνακες;</pasted_content id="b">')])).toBe(true)
+  })
+
+  it('not by a prompt without the words, nor one from before it; a lone emoji by its text', () => {
+    expect(landed(o, [prompt('[Image #1] something else')])).toBe(false)
+    expect(landed(o, [prompt(typed, 9)])).toBe(false)
+    expect(landed({ text: '👍', after: 0 }, [prompt('👍', 1)])).toBe(true)
+    expect(landed({ text: '👍', after: 0 }, [prompt('👎', 1)])).toBe(false)
   })
 })

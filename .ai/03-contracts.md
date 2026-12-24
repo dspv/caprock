@@ -9975,7 +9975,12 @@ POST   /v1/agents/{id}/queue/resend         {ids?} → {session_id, resumed, sta
   reload. An entry goes when a prompt is recorded — a hook's at once, a
   transcript's (the attachment's `turn.user`, or any prompt no hook
   announced) when the queue is next read or the Stop below is reviewed —
-  whose words, spacing folded, contain its text and whose time is no more
+  whose words contain its text — compared by letters and digits alone,
+  lowercased, after taking out what Claude Code adds (a paste's
+  `<pasted_content>` tags, an image's `[Image #N]`, a paste placeholder, a
+  `<system-reminder>`), so photos ahead of the words or an emoji a terminal
+  changed still match; text with no letter or digit is compared with its
+  spacing folded (2026-12-24) — and whose time is no more
   than 2 s before it was typed (Claude Code joins what it held into one
   prompt, so one prompt can settle several; an older "continue" is an
   earlier message); after 2 hours; or when the session ends or a `/clear`
