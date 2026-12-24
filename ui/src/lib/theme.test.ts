@@ -26,9 +26,9 @@ function seed(kv: Record<string, string>) {
 }
 
 describe('the palette table', () => {
-  it('lists nine palettes, dark ones first, with unique ids and their sub-attribute', () => {
-    expect(THEME_MODES).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'light', 'light-cold', 'book', 'light-side', 'sunlight'])
-    expect(THEMES.map((t) => t.name)).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side', 'Light', 'Light Cold', 'Book', 'Light Side', 'Sunlight'])
+  it('lists ten palettes, dark ones first, with unique ids and their sub-attribute', () => {
+    expect(THEME_MODES).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'night', 'light', 'light-cold', 'book', 'light-side', 'sunlight'])
+    expect(THEMES.map((t) => t.name)).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side', 'Night', 'Light', 'Light Cold', 'Book', 'Light Side', 'Sunlight'])
     const keys = THEMES.map((t) => `${t.theme}/${t.sub}`)
     expect(new Set(keys).size).toBe(THEMES.length)
   })
@@ -87,6 +87,19 @@ describe('the calm palettes', () => {
     }
     // A filled accent button carries the panel colour as its label.
     expect(contrast(c.panel!, c.accent!)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('Night: body 7:1, muted and faint and accent 4.5:1, marks 3:1, on every surface; the accent carries a dark label', () => {
+    const c = block('[data-theme="dark"][data-dark="night"] {')
+    for (const g of ['bg', 'panel', 'panel-2']) {
+      expect(contrast(c.fg!, c[g]!), `fg on ${g}`).toBeGreaterThanOrEqual(7)
+      for (const k of ['fg-muted', 'fg-faint', 'accent', 'accent-strong', 'info']) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(4.5)
+      for (const k of ['ok', 'warn', 'danger', 'premium', 'merged', 'progress']) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(3)
+    }
+    // A filled accent button carries text-bg or text-panel as its label, a filled danger one the ground.
+    expect(contrast(c.bg!, c.accent!)).toBeGreaterThanOrEqual(7)
+    expect(contrast(c.panel!, c.accent!)).toBeGreaterThanOrEqual(7)
+    expect(contrast(c.bg!, c.danger!)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('Dark Cold’s softer accent still reads at 4.5:1 on every surface', () => {
@@ -205,6 +218,7 @@ describe('the kept palette', () => {
     act(() => result.current[1]()) // Dark Warm
     act(() => result.current[1]()) // Dark Cold
     act(() => result.current[1]()) // Dark Side
+    act(() => result.current[1]()) // Night
     expect(result.current[0]).toBe('dark')
     act(() => result.current[1]()) // Light
     expect(result.current[0]).toBe('light')
@@ -220,6 +234,7 @@ describe('theme-color', () => {
     expect(themeColor(null, null)).toBe(THEME_COLORS['dark-pastel'])
     expect(themeColor('dark', null, 'graphite')).toBe('#211f1d')
     expect(themeColor('dark', null, 'side')).toBe('#15111d')
+    expect(themeColor('dark', null, 'night')).toBe('#171a21')
     expect(themeColor('light', 'paper')).toBe(THEME_COLORS.book)
     expect(themeColor('light', null)).toBe(THEME_COLORS.book)
     expect(themeColor('light', 'white')).toBe('#ffffff')

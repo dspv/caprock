@@ -8,15 +8,15 @@ afterEach(() => {
 })
 
 describe('the theme toggle', () => {
-  it('walks all nine, dark ones first, and back to Dark Pastel', () => {
+  it('walks all ten, dark ones first, and back to Dark Pastel', () => {
     localStorage.setItem('caprock-theme', 'dark')
     const { result } = renderHook(() => useThemeMode())
     const seen = [result.current.mode]
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       act(() => result.current.cycle())
       seen.push(result.current.mode)
     }
-    expect(seen).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'light', 'light-cold', 'book', 'light-side', 'sunlight', 'dark-pastel'])
+    expect(seen).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'night', 'light', 'light-cold', 'book', 'light-side', 'sunlight', 'dark-pastel'])
     expect(result.current.next).toBe('dark-warm')
   })
 
@@ -31,6 +31,10 @@ describe('the theme toggle', () => {
     expect(el.getAttribute('data-dark')).toBe('slate')
     act(() => result.current.cycle())
     expect(el.getAttribute('data-dark')).toBe('side')
+    expect(el.hasAttribute('data-glow')).toBe(true)
+    act(() => result.current.cycle())
+    expect(el.getAttribute('data-dark')).toBe('night')
+    expect(el.hasAttribute('data-glow')).toBe(true)
     act(() => result.current.cycle())
     expect(el.getAttribute('data-theme')).toBe('light')
     expect(el.getAttribute('data-tone')).toBe('white')

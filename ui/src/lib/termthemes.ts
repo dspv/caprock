@@ -14,10 +14,11 @@
  *   the names from before the rename (2026-10-11), kept so a stored choice
  *   still finds its palette.
  * - **Dark Cold** (id `slate`), **Dark Pastel**, **Light Cold**, **Light
- *   Side** and **Dark Side** are ours too: each app palette's own ground (its
- *   panel, `panel` in lib/themes.ts) with a 16-colour set in its temperature —
- *   cool for the two Colds, low-chroma for Dark Pastel, blue and green on sand
- *   for Light Side, red-leaning on near-black for Dark Side, every colour
+ *   Side**, **Dark Side** and **Night** are ours too: each app palette's own
+ *   ground (its panel, `panel` in lib/themes.ts) with a 16-colour set in its
+ *   temperature — cool for the two Colds, low-chroma for Dark Pastel, blue
+ *   and green on sand for Light Side, red-leaning on near-black for Dark
+ *   Side, caprock.dev's night inks on navy black for Night, every colour
  *   still distinct from the others.
  * - **Sunlight** is ours: black on pure white for bright light, every one of
  *   the 16 colours 5.3:1 or more on the ground and the eight normal ones 7:1
@@ -192,6 +193,36 @@ export const DARK_SIDE_TERMINAL_THEME: TerminalColors = {
 }
 
 /**
+ * Night's terminal: the navy black panel, a sky-blue cursor and the site's
+ * night inks (caprock.dev's globals.css) — its sage, sand, dusty rose, sky
+ * blue and team violet as green, yellow, red, blue and magenta, each with a
+ * lighter bright twin, so a diff or a test run reads on the night sky.
+ */
+export const NIGHT_TERMINAL_THEME: TerminalColors = {
+  background: '#171a21',
+  foreground: '#e3e1db',
+  cursor: '#9fc3f0',
+  cursorAccent: '#171a21',
+  selectionBackground: '#2f3a4c',
+  black: '#262b38',
+  red: '#e3a0a0',
+  green: '#8fbc98',
+  yellow: '#e5c79a',
+  blue: '#9fc3f0',
+  magenta: '#c0a8ee',
+  cyan: '#8fcfd6',
+  white: '#cfccc4',
+  brightBlack: '#868b9a',
+  brightRed: '#efbcbc',
+  brightGreen: '#acd2b3',
+  brightYellow: '#f0dab8',
+  brightBlue: '#bcd6f6',
+  brightMagenta: '#d3c3f5',
+  brightCyan: '#b0e0e5',
+  brightWhite: '#f2f0ea',
+}
+
+/**
  * Sunlight's terminal: black on white, a deep blue cursor, and a 16-colour
  * set that holds in glare — every colour 5.3:1 or more on the ground, the
  * normal eight 7:1 or more (termthemes.test.ts measures them). On a light
@@ -325,6 +356,7 @@ export const TERMINAL_THEMES: readonly TerminalTheme[] = [
   },
   { id: 'sunlight', name: 'Sunlight', tone: 'light', colors: SUNLIGHT_TERMINAL_THEME },
   { id: 'dark-side', name: 'Dark Side', tone: 'dark', colors: DARK_SIDE_TERMINAL_THEME },
+  { id: 'night', name: 'Night', tone: 'dark', colors: NIGHT_TERMINAL_THEME },
   {
     id: 'catppuccin-mocha',
     name: 'Catppuccin Mocha',
@@ -455,7 +487,7 @@ export function terminalTheme(id: string, look: AppLook = appLook()): TerminalTh
  * terminal there is dark in every theme (components/Terminal.tsx); the app
  * palette picks which dark (`dashTerminal` in lib/themes.ts).
  */
-export const DASH_GROUND = { caprock: '#1b1b1a', slate: '#1a1b1e', 'dark-pastel': '#1c1d1c', 'dark-side': '#0d0b14' } as const
+export const DASH_GROUND = { caprock: '#1b1b1a', slate: '#1a1b1e', 'dark-pastel': '#1c1d1c', 'dark-side': '#0d0b14', night: '#121419' } as const
 
 /** `a` mixed toward `b` by t (0–1), as #rrggbb — what xterm's decorations accept. */
 export function mixHex(a: string, b: string, t: number): string {
