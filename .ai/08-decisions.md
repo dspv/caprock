@@ -13474,3 +13474,82 @@ say where it goes now, and the switch there turns it off.
 **Revisit if** the count is needed per version or platform (a new question to
 the user, not a header), or caprock.dev's answers lag GitHub's enough to delay
 the update card.
+
+---
+
+## ADR-131 — A project's Team: the user says which agent does what; the lead starts its teammates
+
+**Date:** 2026-12-24 · **Status:** accepted (owner approved building it the
+same day). A non-developer's request, translated: "I have projects where both
+Claude and Codex work; I write each of them instructions separately and
+babysit each separately. It would be great to write in one window that Codex
+is responsible for data scraping and content, and Claude for building and
+deploying landing pages."
+
+**Context.** Project instructions (ADR-122) are one text for
+every agent in a project; they cannot say that one agent owns one part and
+another the rest. Starting the second agent, and telling it what the first
+one did, was the user's own job. Caprock already had the pieces: it starts
+agents with a first message and a system prompt, it knows which sessions run
+in a project, and agents reach each other with `tell_session` (ADR-123).
+
+**The decision.**
+
+- **The Team is per project, set on its page** (`components/ProjectTeam.tsx`):
+  rows of an installed built-in agent and what it is responsible for, in the
+  user's words, one row per agent, one of them the lead (the first unless
+  another is picked). Kept in `project_team` (migration 0119), on this
+  computer only.
+- **Every session started in the project knows it.** The roster — each row,
+  the reader's own part, the team sessions running now with their ids, and
+  how to start or message a teammate — follows the project's instructions in
+  the system prompt of each Claude Code, Codex, Grok and Hermes session
+  Caprock starts there (`projteam.Roster`). A team's Claude Code, Codex or
+  OpenCode session is given the caprock MCP server when 2nd Brain gave it
+  none, so the tools below are there with Memory between sessions off.
+- **One box: *Give the team a task*.** It starts the lead in the project's
+  folder with the task as written, then the team and the instruction: do your
+  part, and for each part that is a teammate's, start that teammate with a
+  clear, self-contained sub-task.
+- **The lead starts teammates with `start_teammate {agent, task}`**, a caprock
+  MCP tool posting `POST /v1/team/start`. The daemon starts the teammate, so it
+  is a session Caprock owns like any other — rule 7 holds — named for its part
+  (*Codex · data scraping, content*) in the sidebar under the project, in the
+  caller's folder and permission mode, told who gave it the part and to report
+  back with `tell_session`.
+
+**Why the lead delegates, not the daemon.** Deciding which part of a task
+belongs to whom is reading the task, which is a model's work. The daemon has
+no model of its own (Gemini is an opt-in on the user's key, ADR-047), and a
+keyword router would split "deploy the scraped prices" wrongly in ways the
+user cannot see. The lead already reads the task and the roster, and its
+delegation is visible: the teammate's first message is the sub-task it wrote,
+shown in the sidebar like any session. Its cost is one more model turn on the
+lead's side, which the lead's session shows.
+
+**Limits.**
+
+- Only an agent on that project's team, never the caller's own; the caller
+  must be a live session in the project.
+- One level: a teammate cannot start another; it asks the session that
+  started it.
+- Each teammate once per asking session while it runs (more work goes by
+  `tell_session` to its id), and at most four live teammates per project
+  (`projteam.MaxLiveTeammates`).
+- Not phone-reachable: every team route is the machine's.
+- `hand_over` is not used for this: it carries the user's authority after a
+  phone approval (ADR-127). A teammate's part is the lead's request, not the
+  user's, and is presented as such.
+
+**Rules out:** routing a task to agents inside the daemon; a teammate starting
+teammates; an MCP tool that starts any agent anywhere; sending any of it off
+the computer (rule 4 — the team, the briefs and the messages stay local).
+
+**Not Caprock Teams** (ADR-120, `internal/team`): that is people sharing rules
+and memories through a server. Here *team* is agents in one project on one
+computer; the code calls it the project team (`internal/projteam`).
+
+**Revisit if** users want two rows of one agent (two Claude Codes with
+different parts — today one row per agent, `start_teammate` names an agent),
+a teammate in its own worktree, or the lead's split proves wrong often enough
+that a confirm step before teammates start is worth a click.
