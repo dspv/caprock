@@ -16,6 +16,7 @@ type stubHandovers struct {
 	mu    sync.Mutex
 	posts []string
 	marks []string // browser marks and tokens the posts carried
+	reads []string // id?query of each read
 }
 
 func (s *stubHandovers) handler() http.Handler {
@@ -36,7 +37,15 @@ func (s *stubHandovers) handler() http.Handler {
 		_, _ = io.WriteString(w, `{"id":9,"ts":1764763200000,"from":"me","to":"nb-1","to_name":"Fix login","task":"Run the tests.","task_sha256":"abc","status":"pending","approved_by_owner":false}`)
 	})
 	m.HandleFunc("GET /v1/handovers/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.reads = append(s.reads, r.PathValue("id")+"?"+r.URL.RawQuery)
+		s.mu.Unlock()
 		switch r.PathValue("id") {
+		case "12":
+			_, _ = io.WriteString(w, `{"id":12,"ts":1764763200000,"from":"me","to":"nb-1","to_name":"Fix login","task":"Run the tests.","task_sha256":"abc","status":"approved","approved_by_owner":true,"approved_via":"phone",`+
+				`"decided_at":1764763260000,"delivered_at":1764763320000,"delivered_via":"hook","taken_at":1764763380000,"taken_via":"step","finished_at":1764765000000,"finished_via":"turn","outcome":"All 212 tests pass."}`)
+		case "13":
+			_, _ = io.WriteString(w, `{"id":13,"from":"nb-1","to":"other","task":"Delete it.","status":"pending","approved_by_owner":false}`)
 		case "7":
 			_, _ = io.WriteString(w, `{"id":7,"ts":1764763200000,"from":"nb-1","from_name":"Fix login","to":"me","task":"Run the tests.","task_sha256":"abc","status":"approved","approved_by_owner":true,"approved_via":"phone","decided_at":1764763260000}`)
 		case "10":
@@ -114,5 +123,39 @@ func TestNoToolApproves(t *testing.T) {
 	c := &Client{Base: func() (string, error) { return "http://127.0.0.1:1", nil }}
 	if err := c.post(t.Context(), "/v1/handovers/1/approve", map[string]string{}, nil); err == nil || !strings.Contains(err.Error(), "does not write to") {
 		t.Errorf("post to approve: %v", err)
+	}
+}
+
+// verify_assignment names its caller, so the receiver's check takes the
+// hand-over on; hand_over_status gives the session that asked the whole
+// record, each step in one line, and refuses a session that is neither end.
+func TestHandOverStatus(t *testing.T) {
+	s := &stubHandovers{}
+	ts := handoverToolsFor(t, s)
+	if _, errText := callTool(t, ts, "verify_assignment", map[string]any{"id": 7}); errText != "" {
+		t.Fatal(errText)
+	}
+	if len(s.reads) != 1 || s.reads[0] != "7?verifier=me" {
+		t.Errorf("verify read %q", s.reads)
+	}
+	out, errText := callTool(t, ts, "hand_over_status", map[string]any{"id": 12})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	if out["asked_by_this_session"] != true || out["delivered_via"] != "hook" || out["taken_via"] != "step" || out["finished_via"] != "turn" ||
+		out["outcome"] != "All 212 tests pass." || out["taken_at"] == nil || out["finished_at"] == nil {
+		t.Errorf("status 12 = %v", out)
+	}
+	p, _ := out["progress"].(string)
+	for _, want := range []string{"approved ", "delivered ", "(given at its next step)", "taken on ", "finished "} {
+		if !strings.Contains(p, want) {
+			t.Errorf("progress %q lacks %q", p, want)
+		}
+	}
+	if _, errText := callTool(t, ts, "hand_over_status", map[string]any{"id": 13}); !strings.Contains(errText, "not this session's") {
+		t.Errorf("status of another pair's hand-over: %q", errText)
+	}
+	if _, errText := callTool(t, ts, "hand_over_status", map[string]any{"id": 99}); !strings.Contains(errText, "no hand-over 99") {
+		t.Errorf("status 99: %q", errText)
 	}
 }

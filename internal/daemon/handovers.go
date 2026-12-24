@@ -179,6 +179,11 @@ func (a handoversAPI) Get(ctx context.Context, id int64) (api.Handover, error) {
 	return a.view(ctx, h), nil
 }
 
+// Verified is the receiving session's verify_assignment call (verified).
+func (a handoversAPI) Verified(ctx context.Context, id int64, session string) {
+	a.d.verified(ctx, id, session)
+}
+
 // Approve is the user's press of Approve: on a paired phone, which must
 // sign exactly this hand-over (and the trust or rule it grants) under the
 // key it enrolled; or on the computer's dashboard, which the route already
@@ -247,6 +252,7 @@ func (a handoversAPI) Approve(ctx context.Context, id int64, in api.HandoverAppr
 		}
 	}
 	d.deliverHandover(ctx, &h, nil, nil)
+	d.tellAsker(ctx, h, d.noticeDecided(ctx, h), h.Status == store.HandoverFailed)
 	return a.view(ctx, h), nil
 }
 
@@ -401,6 +407,7 @@ func (a handoversAPI) Decline(ctx context.Context, id int64, by string) (api.Han
 	}
 	h.Status, h.DecidedAt, h.DecidedBy = store.HandoverDeclined, now.UnixMilli(), by
 	d.publishHandover(h)
+	d.tellAsker(ctx, h, d.noticeDeclined(ctx, h), true)
 	return a.view(ctx, h), nil
 }
 
@@ -427,6 +434,8 @@ func (a handoversAPI) view(ctx context.Context, h store.Handover) api.Handover {
 		ID: h.ID, Ts: h.Ts, From: h.From, To: h.To, Task: h.Task, TaskSHA256: handover.TaskHash(h.Task), Why: h.Why,
 		OwnerPrompt: h.OwnerPrompt, Status: h.Status, ExpiresAt: h.Ts + handoverKeep.Milliseconds(), DecidedAt: h.DecidedAt,
 		TrustUntil: h.TrustUntil, TrustedBy: h.TrustedBy, DeliveredAt: h.DeliveredAt, Note: h.Note,
+		DeliveredVia: h.DeliveredVia, TakenAt: h.TakenAt, TakenVia: h.TakenVia,
+		FinishedAt: h.FinishedAt, FinishedVia: h.FinishedVia, Outcome: h.Outcome,
 	}
 	v.FromName, v.FromRepository = d.placeOf(ctx, h.From)
 	v.ToName, v.ToRepository = d.placeOf(ctx, h.To)
@@ -451,10 +460,17 @@ func (a handoversAPI) view(ctx context.Context, h store.Handover) api.Handover {
 	return v
 }
 
-// expireHandovers turns the ones that waited past handoverKeep to expired.
+// expireHandovers turns the ones that waited past handoverKeep to expired,
+// and tells each one's asker.
 func (d *Daemon) expireHandovers(ctx context.Context, now time.Time) {
-	if _, err := store.ExpireHandovers(ctx, d.store.DB(), now.Add(-handoverKeep).UnixMilli(), now.UnixMilli()); err != nil {
+	gone, err := store.ExpireHandovers(ctx, d.store.DB(), now.Add(-handoverKeep).UnixMilli(), now.UnixMilli())
+	if err != nil {
 		d.log.Warn("handovers: expire", "component", "daemon", "err", err)
+		return
+	}
+	for _, h := range gone {
+		d.publishHandover(h)
+		d.tellAsker(ctx, h, d.noticeExpired(ctx, h), true)
 	}
 }
 
@@ -507,27 +523,32 @@ func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *
 			if err != nil {
 				d.log.Warn("handovers: type in at the prompt", "component", "daemon", "err", err)
 			}
+			via := store.HandoverViaTyped
 			if typed {
 				note = "typed in at the receiving session's prompt"
 			} else {
-				note = handoverNoteHeld
+				note, via = handoverNoteHeld, ""
 			}
 			// delivered_at stays 0 while it is held: that is what marks it so.
 			at := now
 			if !typed {
 				at = 0
 			}
-			if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, at, note, false); err != nil {
+			if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, at, note, via, false); err != nil {
 				d.log.Warn("handovers: note delivery", "component", "daemon", "err", err)
 			}
 			if !typed {
 				d.holdHandover(ctx, h.To, h.ID)
 			}
-			h.Note, h.DeliveredAt = note, at
+			h.Note, h.DeliveredAt, h.DeliveredVia = note, at, via
+			if typed {
+				d.watchHandover(ctx, *h, at)
+			}
 			d.publishHandover(*h)
 			return
 		}
 	}
+	via := ""
 	if send == nil {
 		note, failed = "nothing here types into sessions", true
 	} else {
@@ -538,19 +559,24 @@ func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *
 		case err != nil:
 			note, failed = "could not type it in: "+err.Error(), true
 		case res.Queued != nil:
-			note = "queued: typed in when the receiving session's turn ends"
+			note, via = handoverNoteQueued, store.HandoverViaQueued
 		default:
-			note = "typed in at the receiving session's prompt"
+			note, via = "typed in at the receiving session's prompt", store.HandoverViaTyped
 		}
 	}
-	if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, now, note, failed); err != nil {
+	if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, now, note, via, failed); err != nil {
 		d.log.Warn("handovers: note delivery", "component", "daemon", "err", err)
 	}
 	h.Note = note
 	if failed {
 		h.Status = store.HandoverFailed
 	} else {
-		h.DeliveredAt = now
+		h.DeliveredAt, h.DeliveredVia = now, via
+		armed := now
+		if via == store.HandoverViaQueued {
+			armed = 0 // followed once the queue types it in (handoverTyped)
+		}
+		d.watchHandover(ctx, *h, armed)
 	}
 	d.publishHandover(*h)
 }

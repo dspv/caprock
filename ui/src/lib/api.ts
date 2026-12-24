@@ -478,6 +478,17 @@ export interface Handover {
   rule_id?: number
   delivered_at?: number
   note?: string
+  /**
+   * What became of it after the decision (2026-12-24; absent from an older daemon): how it reached the
+   * receiver, its first step on it (`taken_via`: its next step, or its verify_assignment call), and the end
+   * of its turn on it or of its session, with the last line it wrote then.
+   */
+  delivered_via?: 'typed' | 'hook' | 'queued'
+  taken_at?: number
+  taken_via?: 'step' | 'verify'
+  finished_at?: number
+  finished_via?: 'turn' | 'ended'
+  outcome?: string
 }
 
 /** The standing rules an Approve may set (amended 2026-12-08). */
@@ -3514,6 +3525,8 @@ export const api = {
   neighbours: (sessionId: string) => get<NeighboursView>(`/v1/neighbours?session=${encodeURIComponent(sessionId)}`),
   /** Hand-overs (ADR-127): one session's task for another, waiting for the user's approval. */
   handovers: (status = 'pending') => get<HandoversView>(`/v1/handovers?status=${encodeURIComponent(status)}`),
+  /** Every recent hand-over, whatever its status (the last 50): what became of the approved ones (components/HandOverStatus). */
+  recentHandovers: () => get<HandoversView>('/v1/handovers'),
   /**
    * Approve: on a paired phone, its signature over lib/handover's message (its public key enrolled on the first);
    * on the computer's dashboard, one click with no signature. `always` also sets that standing rule.

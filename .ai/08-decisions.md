@@ -12698,7 +12698,8 @@ the shape: a separate kind of message, "assignment from the owner", with a
 visible confirmation, executed by the receiver as the owner's command, and
 "make it impossible to forge"; the mechanism was decided under his standing
 rule). **Amended 2026-12-08** (below: approve on the computer too, and
-standing rules). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
+standing rules); 2026-12-10, 2026-12-12 and 2026-12-24 (the asker is told
+what became of it). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
 screens: [04-ui.md § Hand-overs](04-ui.md#hand-overs); user docs:
 [docs/mcp.md](../docs/mcp.md).
 
@@ -12972,6 +12973,56 @@ user's input":
 The trade: a hand-over given at a hook is context beside the step, not a
 prompt of its own, so the chat shows no *assignment · approved by you*
 bubble for it; the card and `verify_assignment` keep the record.
+
+**Amended 2026-12-24 — the asker is told what became of its hand-over.**
+The owner, about hand-over 32 (translated): "I approved it and the receiver
+started working, but the sender only had 'pending' from hand_over and could
+not tell whether it was approved, delivered or taken on. Make Caprock tell
+the sending session by itself, with no polling … by the same path
+tell_session messages use … and a way to ask the status by its number."
+
+- **What is recorded.** Migration 0118 adds to the row how it was delivered
+  (`typed`, `hook`, `queued`), when the receiver took it on and how (`step`:
+  its first main-thread tool call after it got the task; `verify`: its
+  `verify_assignment` call for that number, which now names its caller), and
+  when it finished and how (`turn`: its turn on it ended — Claude Code's
+  main-thread Stop not turned back by the Stop-loop, Codex's
+  `task_complete`; `ended`: its process ended), with the last line its Stop
+  carried (`last_assistant_message`, cut to 300 bytes). A step is counted
+  only after the hand-over reached the receiver: the hook that carried it
+  and the typed prompt's own `UserPromptSubmit` are not steps on it, and a
+  hand-over still waiting in the queue is followed only once the queue types
+  it in. These are what the code can observe for every Claude Code
+  receiver; Codex has no tool-call hook here, so it is taken on by its
+  `verify_assignment` call only, and OpenCode and Gemini receivers are never
+  seen to finish.
+- **How the asker hears.** Each step is one line in Caprock's voice naming
+  the number — *Hand-over 32 to "Multiplayer sessions": taken on at 12:29
+  (its next step after it got it).* — left for the asker through the
+  neighbours' path, a `neighbour_messages` row from the reserved sender
+  `caprock:handover`: given at its next step beside its context under a
+  head saying it is Caprock's record and no instruction, or read with
+  `inbox`. The receiver's last line is quoted (`> `) and marked as its own
+  words. A notice that closes the hand-over (declined, expired, failed,
+  finished) is also typed in at the asker's prompt when Caprock started it
+  and it sits there (`WakeIdle`, via `handover_status`, rule 7); approved,
+  delivered and taken on wait for its next step, so one hand-over does not
+  start four turns in its asker. A hand-over approved at once under a trust
+  or a rule says so in `hand_over`'s own answer and is not told again.
+  Notices reach the asker whatever the neighbours switch says, as the
+  hand-over reaches its receiver. An asker that ended is told nothing; a
+  /clear in the asker leaves the notices with the session it cleared.
+- **How to ask.** The MCP tool `hand_over_status {id}` answers the whole
+  record and a one-line `progress`, only to the session that asked or the
+  one it was for (the user sees every hand-over in Caprock). The app shows
+  the same line for each hand-over approved in the last two hours where the
+  asking card was (*Approved 12:27 · delivered 12:28 · taken on 12:29 ·
+  finished 12:55*).
+- **The team tier.** Hand-overs exist only between sessions on one
+  computer; the Caprock Teams server carries no tasks, prompts or replies
+  (rule 4, ADR-120) and Talks between people use no hand-overs (ADR-110).
+  So the notices work the same on a computer enrolled in a team, and
+  nothing about them leaves it.
 
 ## ADR-128 — Omi memories come into 2nd Brain read-only, through Omi's own sign-in
 

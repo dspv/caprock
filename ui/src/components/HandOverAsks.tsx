@@ -32,6 +32,7 @@ import {
   HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval, taskHeadline,
 } from '@/lib/handover'
 import { KeyChip } from './Sheet'
+import { HandOverStatus } from './HandOverStatus'
 
 function hhmm(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -143,7 +144,7 @@ export function HandOverAsks() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  if (!view || !first || !here) return null
+  if (!view || !first || !here) return <HandOverStatus />
   const more = view.handovers.filter((h) => h.status === 'pending').length - 1
   const headline = taskHeadline(first.task)
   const approvers = view.approvers.map((a) => a.name).join(', ')

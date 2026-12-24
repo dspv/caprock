@@ -668,6 +668,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.link.Ended(id)
 		go d.queue.ended(id)
 		go d.heldGone(id)
+		go d.handoverEnded(id)
 		if s, err := store.GetSession(ctx, d.store.DB(), id); err == nil {
 			st, _ := store.GetStats(ctx, d.store.DB(), id)
 			d.bus.Publish(bus.Frame{Type: bus.FrameSession, Data: rollup.SessionFrame{Session: s, Stats: st}})
@@ -780,6 +781,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.mgr.Follow(next, prev)
 		go d.queue.follow(next, prev)
 		d.followHeld(next, prev)
+		d.followWatch(next, prev)
 	}
 
 	// Phase 2 board (opt-in via HiveDir, or turned on later over the API).
@@ -3134,7 +3136,7 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	}
 	in := codex.NewIngester(dirs, d.rec, d.log, 5*time.Second)
 	in.Link = d.link
-	in.OnTurnDone = d.endDone.codexDone
+	in.OnTurnDone = d.turnDone
 	in.OnExec = d.observeExec
 	d.cxIn = in
 	go func() {

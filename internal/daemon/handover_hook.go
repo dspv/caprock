@@ -202,25 +202,24 @@ func (d *Daemon) handoverHook(ctx context.Context, id string, budget int) string
 	now := d.neighbourNow().UnixMilli()
 	for i := range given {
 		h := &given[i]
-		if err := store.NoteHandoverDelivery(wctx, d.store.DB(), h.ID, now, handoverNoteHook, false); err != nil {
+		if err := store.NoteHandoverDelivery(wctx, d.store.DB(), h.ID, now, handoverNoteHook, store.HandoverViaHook, false); err != nil {
 			d.log.Warn("handovers: note hook delivery", "component", "daemon", "err", err)
 		}
-		h.DeliveredAt, h.Note = now, handoverNoteHook
+		h.DeliveredAt, h.Note, h.DeliveredVia = now, handoverNoteHook, store.HandoverViaHook
 		d.publishHandover(*h)
+		d.handoverReached(wctx, *h)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
 // hookDeliveries is what waits for a session at a hook: the hand-overs held
-// for it, then the neighbours' messages, together within the messages'
-// budget (a hand-over always goes; messages that do not fit wait).
+// for it, then Caprock's news of the hand-overs it asked for, then the
+// neighbours' messages (only while neighbours is on), together within the
+// messages' budget (a hand-over always goes; what does not fit waits).
 func (d *Daemon) hookDeliveries(ctx context.Context, id string, neighbours bool) string {
 	text := d.handoverHook(ctx, id, neighbourMessagesMax)
-	if !neighbours {
-		return text
-	}
 	if left := neighbourMessagesMax - len(text); left > 0 {
-		text = joinContext(text, d.deliverMessagesWithin(ctx, id, store.NeighbourViaHook, left))
+		text = joinContext(text, d.deliverMessagesWithin(ctx, id, store.NeighbourViaHook, left, neighbours))
 	}
 	return text
 }
@@ -272,11 +271,12 @@ func (d *Daemon) wakeHeld(id string) {
 		return
 	}
 	now := d.neighbourNow().UnixMilli()
-	if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, now, handoverNoteAtStop, false); err != nil {
+	if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, now, handoverNoteAtStop, store.HandoverViaTyped, false); err != nil {
 		d.log.Warn("handovers: note delivery", "component", "daemon", "err", err)
 	}
-	h.DeliveredAt, h.Note = now, handoverNoteAtStop
+	h.DeliveredAt, h.Note, h.DeliveredVia = now, handoverNoteAtStop, store.HandoverViaTyped
 	d.publishHandover(h)
+	d.handoverReached(ctx, h)
 }
 
 // followHeld moves what is held for a session to the one a /clear started
@@ -311,11 +311,12 @@ func (d *Daemon) heldGone(id string) {
 		if !ok {
 			continue
 		}
-		if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, d.neighbourNow().UnixMilli(), handoverNoteGone, true); err != nil {
+		if err := store.NoteHandoverDelivery(ctx, d.store.DB(), h.ID, d.neighbourNow().UnixMilli(), handoverNoteGone, "", true); err != nil {
 			d.log.Warn("handovers: note a gone receiver", "component", "daemon", "err", err)
 			continue
 		}
 		h.Status, h.Note = store.HandoverFailed, handoverNoteGone
 		d.publishHandover(h)
+		d.tellAsker(ctx, h, d.noticeFailed(ctx, h), true)
 	}
 }

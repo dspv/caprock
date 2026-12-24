@@ -1014,6 +1014,8 @@ const Message = memo(function Message({ m, sessionId, onPath, plain = false, pho
         {m.via === 'neighbour_elsewhere' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour_elsewhere">from a session in another repository</div>}
         {/* A hand-over the user approved on their phone (ADR-127): typed in as theirs. */}
         {m.via === 'assignment' && <div className="mt-0.5 text-[11px] text-ok" data-via="assignment">assignment · approved by you</div>}
+        {/* Caprock's news of a hand-over this session asked for, typed in when it closed (decided, finished). */}
+        {m.via === 'handover_status' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="handover_status">from Caprock · news of a hand-over</div>}
       </div>
     )
   }
