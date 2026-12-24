@@ -125,7 +125,7 @@ test('a teammate suggests, controls and drives a shared session, until the owner
     const { url } = await res.json() as { url: string }
     expect(url).toContain('&p=')
     // The server learned a code made from the link: not the link, its id or its key.
-    expect(team.asked).toEqual([{ link: expect.stringMatching(/^[\w-]{43}$/) as string }])
+    expect(team.asked).toEqual([{ link: expect.stringMatching(/^[\w-]{43}$/) as unknown }])
     for (const part of new URLSearchParams(link.split('?')[1]).values()) expect(JSON.stringify(team.asked)).not.toContain(part)
 
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } })
