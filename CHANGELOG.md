@@ -12,6 +12,14 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.243.0] - 2026-12-24
+
+### Changed
+
+- **phone:** the attach menu (**+** in a chat, Attach) has **Take photo** at
+  the top, set off by a thin line: it opens the camera at once, where a photo
+  used to take two taps, Photos and then Take Photo.
+
 ## [0.242.0] - 2026-12-24
 
 ### Added
