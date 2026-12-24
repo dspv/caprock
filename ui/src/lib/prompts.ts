@@ -35,6 +35,8 @@ export type PromptKind =
   | 'brain-cloud-later' | 'brain-cloud-no'
   | 'other-apps-done'
   | 'welcome-done'
+  | 'start-here-new' | 'start-here-hidden'
+  | 'start-here-agent' | 'start-here-message' | 'start-here-two' | 'start-here-phone'
   | OfferPromptKind
 
 /**
@@ -122,6 +124,15 @@ const PERIOD_MS: Record<PromptKind, number> = {
   // The first open's welcome (components/FirstRun.tsx): first Caprock, or
   // link this one to another. Answered once, for good.
   'welcome-done': Number.POSITIVE_INFINITY,
+  // Start here (lib/starthere.ts): that this computer was a newcomer's on its
+  // first open, each checklist step seen done, and *Hide*. Facts, kept for
+  // good; none of them makes an install look used (isFreshInstall).
+  'start-here-new': Number.POSITIVE_INFINITY,
+  'start-here-hidden': Number.POSITIVE_INFINITY,
+  'start-here-agent': Number.POSITIVE_INFINITY,
+  'start-here-message': Number.POSITIVE_INFINITY,
+  'start-here-two': Number.POSITIVE_INFINITY,
+  'start-here-phone': Number.POSITIVE_INFINITY,
   // Why the team question may be asked of someone with a colleague (lib/offer.ts
   // `team-invite`): the day they copied or shared the invite, and the day they
   // sent "A colleague" as how they found Caprock. Facts, kept for good.
@@ -149,6 +160,9 @@ export function usePromptsHydrated(): boolean {
 }
 
 let freshInstall = false
+
+/** The prefix of Start here's marks, which say nothing about an install being in use. */
+const START_HERE_PREFIX = 'start-here-'
 
 /**
  * Whether the daemon had no answers at all when this page first read them:
@@ -201,7 +215,10 @@ export function hydratePrompts(remote: Record<string, number> | undefined) {
     // install: the one time the import card may greet someone (owner,
     // 2026-12-06, translated: "only at the first launch of a new install;
     // when someone uses Caprock they need nothing more").
-    freshInstall = !remote || Object.keys(remote).length === 0
+    // Start here's own marks (lib/starthere.ts) do not count: noting that a
+    // first open was a newcomer's must not stop the welcome from asking again
+    // on a reload before it was answered, as it did before they existed.
+    freshInstall = !remote || Object.keys(remote).every((k) => k.startsWith(START_HERE_PREFIX))
     hydrated = true
     for (const l of listeners) l()
   }

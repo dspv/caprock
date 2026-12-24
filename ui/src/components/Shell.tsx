@@ -33,6 +33,7 @@ import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
 import { FirstRunWelcome } from '@/components/FirstRun'
+import { useStartHereMark } from '@/components/StartHere'
 import { SetupStrip } from '@/components/SetupStrip'
 import { ShareMoment } from '@/components/Nudges'
 import { openExternal, usePromptSync } from '@/lib/nudges'
@@ -62,6 +63,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const app = isAppMode()
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
+  // A newcomer's first open is noted once (components/StartHere.tsx).
+  useStartHereMark()
   // A session on a phone is the whole screen, as a conversation in a
   // messenger is: the header, the offers and the site footer are not drawn
   // there. Its own header has the way back to Now and the connection's state.

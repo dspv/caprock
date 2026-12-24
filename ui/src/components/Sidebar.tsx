@@ -274,6 +274,8 @@ export interface SidebarProps {
   onOrderTabs?: (tabIds: string[]) => void
   /** Brings a Recently closed row's conversation back in a tab (AppShell, as ⇧⌘T); absent, the section is not drawn. */
   onReopenClosed?: (entry: ClosedTab) => void
+  /** A newcomer's Start here checklist (components/StartHere.tsx), above 2nd Brain, in the flow; it draws nothing for anyone else. */
+  startHere?: React.ReactNode
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -769,6 +771,7 @@ export function Sidebar(props: SidebarProps) {
         * sits right on the footer: the Weekly limit line that was between
         * them moved to the inspector's Plan limits, every subscription used
         * this week a row there (owner, 2026-12-01). */}
+      {props.startHere}
       {props.onRoute && <BrainSidebar onOpen={props.onRoute} working={today.working} />}
 
       <SidebarFooter

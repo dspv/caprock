@@ -58,6 +58,7 @@ import { isDone, needsYou, oldestFirst } from '@/lib/needs'
 import { PlanShare } from '@/components/PlanShare'
 import { sessionParts } from '@/lib/planShare'
 import { CopySkipped, movedPct } from '@/components/MoveNotice'
+import { FirstAgentHome, StartHereChecklist, useStartHere } from '@/components/StartHere'
 
 /** How recently a session must have spoken to belong on the Now screen.
  *
@@ -217,6 +218,19 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
   const loading = isLoading(summary.data, summary.error)
   const ingestError = status.data?.ingest_error
   const move = status.data?.events_move
+  // A newcomer who has not started an agent yet (components/StartHere.tsx):
+  // Home leads with one box, and the figures, which have nothing to say yet,
+  // wait for the first session. Anyone else: this screen as it always was.
+  const startHere = useStartHere()
+  const firstHome = startHere.home
+  const appActions = useAppActions()
+  const startFirst = async (prompt: string): Promise<boolean> => {
+    if (inApp && appActions.startChatWith) return appActions.startChatWith(prompt)
+    const id = await startChat(rememberedQuickChoice([]), prompt)
+    navigate({ name: 'chat', id })
+    return true
+  }
+  const inFolder = () => { if (inApp && appActions.newAgent) appActions.newAgent(); else setSpawning(true) }
   // Every section below refreshes on one shared tick, at most every
   // NOW_LIVE_MS (lib/refresh.ts): each used to ask on every live event.
   return (
@@ -247,6 +261,7 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
       )}
       {/* Beside the move it came with; after it, Status keeps saying so. */}
       {move && status.data?.upgrade_copy_skipped && <CopySkipped skip={status.data.upgrade_copy_skipped} />}
+      {firstHome && <FirstAgentHome onStart={startFirst} onFolder={inFolder} />}
       {/* Tablets and wider (#752). The phone keeps the Home it had in 0.134.0
         * (owner, 2026-10-19: the projects list there showed long-unused ones). */}
       {!inApp && !phone && <BrowserProjects />}
@@ -267,6 +282,10 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
       {/* On a computer set to run agents for another, what it still needs
         * (ADR-099); nothing once it is ready, and nothing on any other. */}
       {!isPairedDevice() && !machinePageId() && readRole() === 'secondary' && <SetupChecklistCompact />}
+      {/* The newcomer's checklist, after the first agent; the app keeps it in its sidebar. */}
+      {!inApp && <StartHereChecklist variant="home" onAnother={() => setSpawning(true)} />}
+
+      {!firstHome && (<>
 
       {/* Above Today because it is the wider frame Today sits inside: what all
         * of this has come to, before what happened in the last few hours. */}
@@ -456,12 +475,13 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
         />
         {!inApp && <ProjectsPanel sessions={list} agent={agent} />}
       </div>
+      </>)}
 
       {sessions.error && !sessions.data && (
         <Empty title="Cannot reach the daemon">{sessions.error.message} — is <span className="mono">caprock up</span> running?</Empty>
       )}
       {!sessions.data && !sessions.error && <Skeleton rows={4} className="border border-border rounded-[var(--radius-panel)] bg-panel" />}
-      {sessions.data && list.length === 0 && (
+      {sessions.data && list.length === 0 && !firstHome && (
         agent === 'all' ? (
           <Empty title="No sessions yet">Start <span className="mono">claude</span> in any terminal — it will show up here within seconds.</Empty>
         ) : (
@@ -488,7 +508,7 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
         * The cards now flow through a single grid in the same order, with the
         * state label riding on the first card of each run. Grouping survives —
         * it just stops reserving a row per group. */}
-      {!inApp && (<>
+      {!inApp && !(firstHome && list.length === 0) && (<>
       <SessionGrid
         groups={[
           { label: 'Needs you', items: needs },

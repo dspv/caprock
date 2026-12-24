@@ -47,7 +47,11 @@ describe('App', () => {
     // passed 1 s on a contended CI runner 3 times in 60 red runs (2026-10),
     // so this one wait gets the time a whole-dashboard render takes there;
     // a real failure still fails, only later.
-    expect(await screen.findByText('No sessions yet', {}, { timeout: 5000 })).toBeInTheDocument()
+    // This daemon has kept no answer, no project and no session: a new
+    // install's first open, which Home greets with Start here's one box
+    // (components/StartHere.tsx) in place of the empty figures.
+    expect(await screen.findByRole('heading', { name: 'What should we work on?' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByText('No sessions yet')).not.toBeInTheDocument()
   })
 
   // A tablet reaching the machine over the network gets the pairing page, not
