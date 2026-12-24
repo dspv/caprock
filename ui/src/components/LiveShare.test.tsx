@@ -5,13 +5,13 @@ import type { LiveShare } from '@/lib/api'
 import { openLiveShare, refreshLiveShares, resetLiveShares } from '@/lib/liveshare'
 import { LiveShareButton, LiveShareHost, LiveSharePill } from './LiveShare'
 
-const h = vi.hoisted(() => ({ paired: false, list: vi.fn(), start: vi.fn(), stop: vi.fn(), remove: vi.fn() }))
+const h = vi.hoisted(() => ({ paired: false, list: vi.fn(), start: vi.fn(), stop: vi.fn(), remove: vi.fn(), right: vi.fn(), driver: vi.fn(), decide: vi.fn(), log: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
   return {
     ...actual,
     isPairedDevice: () => h.paired,
-    api: { ...actual.api, liveShares: h.list, startLiveShare: h.start, stopLiveShare: h.stop, removeLiveViewer: h.remove },
+    api: { ...actual.api, liveShares: h.list, startLiveShare: h.start, stopLiveShare: h.stop, removeLiveViewer: h.remove, setLiveRight: h.right, setLiveDriver: h.driver, decideSuggestion: h.decide, liveLog: h.log },
   }
 })
 vi.mock('@/lib/live', async (orig) => ({ ...(await orig<typeof import('@/lib/live')>()), live: { onFrame: () => () => {} } }))
@@ -26,7 +26,7 @@ const pill = () => document.querySelector('[data-live-share-pill]')
 
 beforeEach(() => {
   h.paired = false
-  for (const f of [h.list, h.start, h.stop, h.remove]) f.mockReset()
+  for (const f of [h.list, h.start, h.stop, h.remove, h.right, h.driver, h.decide, h.log]) f.mockReset()
   h.list.mockResolvedValue({ shares: [] })
   resetLiveShares()
 })
@@ -49,6 +49,51 @@ describe('Share live view', () => {
     await screen.findByLabelText('The link')
     expect(h.start).toHaveBeenCalledWith('s1', { hours: 4, history: false, cost: false })
     expect(pill()?.textContent).toBe('Shared live · 0 watching')
+  })
+
+  it('gives a right to a confirmed teammate only, and control only after saying what it means', async () => {
+    const on = { team: true, can_type: true, suggestions: [] }
+    const ana = { ...viewer('v1', 'Ana', true), member: true }
+    const bo = viewer('v2', 'Bo', true)
+    h.list.mockResolvedValue({ shares: [share({ ...on, viewers: [ana, bo] })] })
+    h.right.mockResolvedValue(share({ ...on, viewers: [{ ...ana, right: 'control' }, bo] }))
+    h.driver.mockResolvedValueOnce(share({ ...on, driver: 'v1', viewers: [{ ...ana, right: 'control' }, bo] })).mockResolvedValueOnce(share({ ...on, viewers: [{ ...ana, right: 'control' }, bo] }))
+    page()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Shared live · 2 watching' }))[0]!)
+    expect(await screen.findByRole('combobox', { name: 'What Ana can do' })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'What Bo can do' })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'What Ana can do' }), { target: { value: 'control' } })
+    expect(h.right).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog').textContent).toMatch(/running commands on this computer/)
+    fireEvent.click(screen.getByRole('button', { name: 'Let them control it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Let Ana drive' }))
+    expect(h.right).toHaveBeenCalledWith('sh1', 'v1', 'control')
+    fireEvent.click(await screen.findByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull())
+    expect(h.driver.mock.calls).toEqual([['sh1', 'v1'], ['sh1', '']])
+  })
+
+  it('without a team, or in a session Caprock did not start, there is nothing to give', async () => {
+    h.list.mockResolvedValue({ shares: [share({ team: true, can_type: false, viewers: [{ ...viewer('v1', 'Ana', true), member: true }] })] })
+    page()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Shared live · 1 watching' }))[0]!)
+    expect(await screen.findByText(/Nobody can type here from afar/)).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('a suggestion is said on the pill, and sent or not by the owner', async () => {
+    const s = { id: 'g1', viewer: 'v1', name: 'Ana', text: 'Try the old name', at: 1 }
+    h.list.mockResolvedValue({ shares: [share({ suggestions: [s] })] })
+    h.decide.mockResolvedValue(share({ suggestions: [] }))
+    h.log.mockResolvedValue({ entries: [{ id: 2, ts: 1, share_id: 'sh1', actor: '', action: 'accepted', target: 'Ana', text: 'Try the old name' }] })
+    page()
+    await waitFor(() => expect(pill()?.textContent).toBe('Shared live · 0 watching · 1 suggestion'))
+    fireEvent.click(pill()!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the session' }))
+    await waitFor(() => expect(screen.queryByText('Suggested messages')).toBeNull())
+    expect(h.decide).toHaveBeenCalledWith('sh1', 'g1', true)
+    fireEvent.click(screen.getByRole('button', { name: 'Who did what' }))
+    expect(await screen.findByText('You sent Ana’s suggestion: Try the old name')).toBeTruthy()
   })
 
   it('lists who watches, removes one with a new link, and stops', async () => {

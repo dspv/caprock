@@ -16,7 +16,7 @@ export interface WatchState {
   model?: string
   health: string
   phrase?: string
-  waiting?: { reason: string; tool?: string; detail?: string }
+  waiting?: { reason: string; tool?: string; detail?: string; prompt?: string; whole?: boolean }
   cost_usd?: number
 }
 
@@ -27,10 +27,24 @@ export interface WatchMessage {
   at: string
 }
 
+/** What this person may do now (internal/liveshare/people.go You). */
+export interface You {
+  member?: boolean
+  right?: 'suggest' | 'control'
+  may_type?: boolean
+  driving?: boolean
+  driver?: string
+  pass?: { id: string; name: string }[]
+  waiting?: string[]
+}
+
+/** Why something sent did not count. */
+export type InputError = 'right' | 'driving' | 'waiting' | 'input' | 'session' | 'gone' | 'partly' | 'unreachable'
+
 /** Why nothing is shown any more. */
 export type EndWhy = 'stopped' | 'expired' | 'removed'
 /** Why a name was not let in. */
-export type JoinError = 'closed' | 'full' | 'name' | 'unreachable'
+export type JoinError = 'closed' | 'full' | 'name' | 'pass' | 'unreachable'
 
 export interface WatchView {
   phase: 'name' | 'watching' | 'ended'
@@ -45,6 +59,10 @@ export interface WatchView {
   expiresAt?: string
   link: ChannelState
   problem: Problem
+  you: You
+  /** Something of theirs is on its way. */
+  sending: boolean
+  inputError?: InputError
 }
 
 interface Frame {
@@ -55,6 +73,7 @@ interface Frame {
   messages?: WatchMessage[]
   expires_at?: string
   why?: EndWhy
+  you?: You
 }
 
 /** The computer says something every 5 s; silence this long is a dead stream. */
@@ -81,6 +100,8 @@ export function mergeMessages(have: readonly WatchMessage[], got: readonly Watch
   return [...by.values()].sort((a, b) => a.id - b.id)
 }
 
+const INPUT_ERRORS: readonly string[] = ['right', 'driving', 'waiting', 'input', 'session', 'gone', 'partly']
+const isInputError = (w: unknown): w is InputError => typeof w === 'string' && INPUT_ERRORS.includes(w)
 const isEnd = (w: unknown): w is EndWhy => w === 'stopped' || w === 'expired' || w === 'removed'
 
 export class Watcher {
@@ -93,12 +114,16 @@ export class Watcher {
   private closed = false
   private off: () => void
 
+  /** The team's word for who this is, until it is used. */
+  private pass: string
+
   constructor(private readonly link: WatchLink, channel?: Channel) {
+    this.pass = link.pass
     this.token = kept(tokenKey(link.id))
     this.ch = channel ?? new Channel({ id: link.id, key: link.key, relay: link.relay, name: 'Caprock', token: '' })
     this.view = {
-      phase: this.token ? 'watching' : 'name', name: kept(NAME_KEY), joining: false,
-      messages: [], more: false, loadingMore: false, link: this.ch.state, problem: this.ch.problem,
+      phase: this.token && !link.pass ? 'watching' : 'name', name: kept(NAME_KEY), joining: false,
+      messages: [], more: false, loadingMore: false, link: this.ch.state, problem: this.ch.problem, you: {}, sending: false,
     }
     this.off = this.ch.onState(() => {
       this.set({ link: this.ch.state, problem: this.ch.problem })
@@ -143,29 +168,63 @@ export class Watcher {
     if (this.view.joining) return
     this.set({ joining: true, joinError: undefined })
     try {
-      const res = await this.ask('/v1/watch/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: this.link.secret, name }) })
+      const res = await this.ask('/v1/watch/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: this.link.secret, name, ...(this.pass ? { pass: this.pass } : {}) }) })
       const out = (await res.json().catch(() => ({}))) as { token?: string; name?: string; error?: string }
       if (res.ok && out.token) {
         this.token = out.token
         keep(tokenKey(this.link.id), out.token)
-        keep(NAME_KEY, name)
+        if (this.pass) this.dropPass()
+        else keep(NAME_KEY, name)
         this.set({ phase: 'watching', name: out.name ?? name, joining: false })
         this.follow()
         return
       }
       if (isEnd(out.error)) { this.end(out.error); return }
+      if (out.error === 'pass') {
+        // Old, used or not this team's: they can still watch under a name.
+        this.dropPass()
+        this.set({ joining: false, joinError: 'pass', ...(this.token ? { phase: 'watching' as const } : {}) })
+        this.follow()
+        return
+      }
       this.set({ joining: false, joinError: out.error === 'closed' || out.error === 'full' || out.error === 'name' ? out.error : 'unreachable' })
     } catch {
       this.set({ joining: false, joinError: 'unreachable' })
     }
   }
 
+  private dropPass() {
+    this.pass = ''
+    // Out of the address too: a reload must not offer it again.
+    try { history.replaceState(null, '', location.href.replace(/([?&])p=[^&]*&?/, '$1').replace(/[?&]$/, '')) } catch { /* no history here */ }
+  }
+
+  /** Posts one input; true when it was taken. */
+  private async input(path: string, body: unknown): Promise<boolean> {
+    if (this.view.sending) return false
+    this.set({ sending: true, inputError: undefined })
+    try {
+      const res = await this.ask(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const out = (await res.json().catch(() => ({}))) as { error?: string }
+      if (isEnd(out.error)) { this.end(out.error); return false }
+      this.set({ sending: false, inputError: res.ok ? undefined : isInputError(out.error) ? out.error : 'unreachable' })
+      return res.ok
+    } catch {
+      this.set({ sending: false, inputError: 'unreachable' })
+      return false
+    }
+  }
+  say(text: string) { return this.input('/v1/watch/say', { text }) }
+  answer(prompt: string, allow: boolean) { return this.input('/v1/watch/answer', { prompt, allow }) }
+  /** Hands the driver's place to another person, or back to the owner (''). */
+  passTo(to: string) { return this.input('/v1/watch/driver', { to }) }
+
   private end(why: EndWhy) {
     this.token = ''
     keep(tokenKey(this.link.id), '')
     this.stopStream()
     // Nothing of the session stays on the page once it may not be seen.
-    this.set({ phase: 'ended', why, joining: false, state: undefined, messages: [], more: false })
+    this.set({ phase: 'ended', why, joining: false, sending: false, you: {}, state: undefined, messages: [], more: false })
     this.ch.close()
     forgetSeen(this.link.id)
   }
@@ -228,6 +287,7 @@ export class Watcher {
   private apply(f: Frame) {
     if (f.type === 'end') { this.end(f.why ?? 'stopped'); return }
     if (f.type !== 'view') return
+    if (f.you) this.set({ you: f.you })
     const got = f.messages ?? []
     if (f.reset) {
       // A reconnect: earlier pages already read stay when the new page

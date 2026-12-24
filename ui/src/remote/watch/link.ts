@@ -11,6 +11,8 @@ export interface WatchLink {
   id: string
   key: string
   secret: string
+  /** The team server's word for who opens it (Settings → Teams → Open a live link); '' in a link as shared. */
+  pass: string
 }
 
 export function isWatchHash(hash: string): boolean {
@@ -33,7 +35,18 @@ const KEY = /^[A-Za-z0-9_-]{43}$/
 export function parseWatchLink(hash: string): WatchLink | null {
   if (!isWatchHash(hash)) return null
   const q = new URLSearchParams(hash.split('?')[1] ?? '')
-  const l = { relay: q.get('r') ?? '', id: q.get('h') ?? '', key: q.get('k') ?? '', secret: q.get('s') ?? '' }
+  const l = { relay: q.get('r') ?? '', id: q.get('h') ?? '', key: q.get('k') ?? '', secret: q.get('s') ?? '', pass: q.get('p') ?? '' }
   if (!KEY.test(l.id) || !KEY.test(l.key) || !KEY.test(l.secret) || !relayAllowed(l.relay)) return null
   return l
+}
+
+/** The name a pass carries, to show before joining. The owner's computer checks the pass; this does not. */
+export function passName(pass: string): string {
+  try {
+    const raw = atob((pass.split('.')[0] ?? '').replace(/-/g, '+').replace(/_/g, '/'))
+    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (ch) => ch.charCodeAt(0)))) as { name?: unknown }
+    return typeof c.name === 'string' ? c.name.slice(0, 40) : ''
+  } catch {
+    return ''
+  }
 }

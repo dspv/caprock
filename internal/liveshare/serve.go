@@ -81,13 +81,17 @@ func (s *stream) end(why string) {
 	})
 }
 
-// handler is everything a link's viewers can ask. Reads, and a name.
+// handler is everything a link's viewers can ask: reads, a name, and what a
+// right allows (people.go), checked in each handler.
 func (l *link) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("POST /v1/watch/join", l.handleJoin)
 	mux.HandleFunc("GET /v1/watch/stream", l.handleStream)
 	mux.HandleFunc("GET /v1/watch/messages", l.handleMessages)
+	mux.HandleFunc("POST /v1/watch/say", l.handleSay)
+	mux.HandleFunc("POST /v1/watch/answer", l.handleAnswer)
+	mux.HandleFunc("POST /v1/watch/driver", l.handleDriver)
 	return mux
 }
 
@@ -136,6 +140,7 @@ func (l *link) handleJoin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Secret string `json:"secret"`
 		Name   string `json:"name"`
+		Pass   string `json:"pass"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		refuse(w, http.StatusBadRequest, "name")
@@ -144,6 +149,23 @@ func (l *link) handleJoin(w http.ResponseWriter, r *http.Request) {
 	secret, _ := base64.RawURLEncoding.DecodeString(req.Secret)
 	name := cleanName(req.Name)
 	m := l.m
+	var who Member
+	if req.Pass != "" {
+		// The secret first: whoever has no link cannot make this computer
+		// ask the team's server anything.
+		m.mu.Lock()
+		ok := l.liveLocked() == "" && same(secret, l.rec.Secret)
+		m.mu.Unlock()
+		if ok {
+			var err error
+			if who, err = m.checkPass(r.Context(), req.Pass, l.fingerprint()); err != nil {
+				m.log.Info("a team pass was refused", "component", "liveshare", "err", err)
+				refuse(w, http.StatusForbidden, "pass")
+				return
+			}
+			name = cleanName(who.Name)
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if why := l.liveLocked(); why != "" {
@@ -158,29 +180,66 @@ func (l *link) handleJoin(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "name")
 		return
 	}
+	if who.ID != "" {
+		for _, v := range l.rec.Viewers {
+			if v.Pass == who.Pass {
+				refuse(w, http.StatusForbidden, "pass")
+				return
+			}
+		}
+		// Somebody already watching under a typed name says who they are:
+		// the same person, not one more.
+		if v, _ := l.admitLocked(r); v != nil && (!l.confirmedLocked(v) || v.Member == who.ID) {
+			was := *v
+			if !l.confirmedLocked(v) {
+				// A right another membership vouched for does not come back.
+				m.withdraw(l.rec.Session, l.setRightLocked(v, ""))
+			}
+			v.Name, v.Member, v.Pass, v.Team = l.freeNameLocked(name, v.ID), who.ID, who.Pass, who.Team
+			if err := m.saveLocked(); err != nil {
+				*v = was
+				refuse(w, http.StatusInternalServerError, "unavailable")
+				return
+			}
+			m.note(l.rec, v, ActJoined, "", "")
+			l.wakeLocked()
+			m.opt.Changed()
+			answer(w, http.StatusOK, map[string]string{"token": r.Header.Get(tokenHeader), "name": v.Name})
+			return
+		}
+	}
 	if len(l.rec.Viewers) >= maxViewers {
 		refuse(w, http.StatusTooManyRequests, "full")
 		return
 	}
-	// Two people with one name are told apart; a name is never proof of who.
-	taken := map[string]bool{}
-	for _, v := range l.rec.Viewers {
-		taken[v.Name] = true
-	}
-	base := name
-	for n := 2; taken[name]; n++ {
-		name = base + " (" + strconv.Itoa(n) + ")"
-	}
+	name = l.freeNameLocked(name, "")
 	tok := randomID(32)
 	now := m.opt.Now().UnixMilli()
-	l.rec.Viewers = append(l.rec.Viewers, viewer{ID: randomID(9), Name: name, Token: hashToken(tok), Joined: now, LastSeen: now})
+	l.rec.Viewers = append(l.rec.Viewers, viewer{ID: randomID(9), Name: name, Token: hashToken(tok), Joined: now, LastSeen: now, Member: who.ID, Pass: who.Pass, Team: who.Team})
 	if err := m.saveLocked(); err != nil {
 		l.rec.Viewers = l.rec.Viewers[:len(l.rec.Viewers)-1]
 		refuse(w, http.StatusInternalServerError, "unavailable")
 		return
 	}
+	m.note(l.rec, &l.rec.Viewers[len(l.rec.Viewers)-1], ActJoined, "", "")
 	m.opt.Changed()
 	answer(w, http.StatusOK, map[string]string{"token": tok, "name": name})
+}
+
+// freeNameLocked tells two people with one name apart; a typed name is never
+// proof of who. self is the viewer being renamed, "" for a new one.
+func (l *link) freeNameLocked(name, self string) string {
+	taken := map[string]bool{}
+	for _, v := range l.rec.Viewers {
+		if v.ID != self {
+			taken[v.Name] = true
+		}
+	}
+	base := name
+	for n := 2; taken[name]; n++ {
+		name = base + " (" + strconv.Itoa(n) + ")"
+	}
+	return name
 }
 
 // frame is one line of a stream: "view" with the state and the messages that
@@ -191,6 +250,7 @@ type frame struct {
 	More      bool       `json:"more,omitempty"` // with reset: older messages exist
 	State     *State     `json:"state,omitempty"`
 	Messages  []Message  `json:"messages,omitempty"`
+	You       *You       `json:"you,omitempty"`        // when it changed
 	ExpiresAt *time.Time `json:"expires_at,omitempty"` // with reset
 	Why       string     `json:"why,omitempty"`
 }
@@ -235,7 +295,7 @@ func (l *link) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sent := map[int64]string{}
-	var lastState string
+	var lastState, lastYou string
 	first := true
 	tick := time.NewTicker(beat)
 	defer tick.Stop()
@@ -245,6 +305,7 @@ func (l *link) handleStream(w http.ResponseWriter, r *http.Request) {
 		// session was read: nothing read is sent after that.
 		m.mu.Lock()
 		why := l.liveLocked()
+		you := l.youLocked(st.viewer)
 		m.mu.Unlock()
 		select {
 		case <-st.over:
@@ -282,10 +343,14 @@ func (l *link) handleStream(w http.ResponseWriter, r *http.Request) {
 				lastState = string(b)
 				f.State = &snap.state
 			}
+			if b, _ := json.Marshal(you); string(b) != lastYou {
+				lastYou = string(b)
+				f.You = &you
+			}
 			if first {
 				f.More, f.ExpiresAt = snap.more, &expires
 			}
-			if !first && f.State == nil && len(f.Messages) == 0 {
+			if !first && f.State == nil && f.You == nil && len(f.Messages) == 0 {
 				f = frame{Type: "beat"}
 			}
 			first = false

@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import WatchPage, { Watch, linkTrouble, waitingLine } from './WatchPage'
 import type { Watcher, WatchView } from './watcher'
 
-const base: WatchView = { phase: 'watching', name: 'Ana', joining: false, messages: [], more: false, loadingMore: false, link: 'open', problem: '' }
+const base: WatchView = { phase: 'watching', name: 'Ana', joining: false, messages: [], more: false, loadingMore: false, link: 'open', problem: '', you: {}, sending: false }
 function fake(v: Partial<WatchView>) {
   const view = { ...base, ...v }
-  const w = { subscribe: () => () => {}, get: () => view, join: vi.fn().mockResolvedValue(undefined), earlier: vi.fn().mockResolvedValue(undefined), retry: vi.fn() }
+  const w = { subscribe: () => () => {}, get: () => view, join: vi.fn().mockResolvedValue(undefined), earlier: vi.fn().mockResolvedValue(undefined), retry: vi.fn(), say: vi.fn().mockResolvedValue(true), answer: vi.fn(), passTo: vi.fn() }
   return w as typeof w & Watcher
 }
 const at = '2026-12-24T10:00:00Z'
@@ -40,6 +40,45 @@ describe('the watch page', () => {
     expect(screen.getByText('flag').tagName).toBe('STRONG')
     expect(screen.getByText(/\$1\.50/)).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('lets somebody with a right do what the right allows, and no more', () => {
+    const waiting = { reason: 'permission', tool: 'Bash', detail: 'make', prompt: 'p1', whole: true }
+    const state = { title: 'T', health: 'waiting-on-you', waiting }
+    // Suggest: a field, no answer.
+    let w = fake({ state, you: { member: true, right: 'suggest', waiting: ['x'] } })
+    const { unmount } = render(<Watch w={w} />)
+    expect(screen.queryByRole('button', { name: 'Yes, once' })).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Suggest a message' }), { target: { value: ' try it ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest' }))
+    expect(w.say).toHaveBeenCalledWith('try it')
+    expect(screen.getByText('1 suggestion waits for the owner.')).toBeTruthy()
+    unmount()
+    // Control: answers the question that is shown.
+    w = fake({ state, you: { member: true, right: 'control', may_type: true } })
+    const two = render(<Watch w={w} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, once' }))
+    expect(w.answer).toHaveBeenCalledWith('p1', true)
+    two.unmount()
+    // Part of it hidden: only No. Somebody else drives: nothing.
+    const three = render(<Watch w={fake({ state: { ...state, waiting: { ...waiting, whole: false } }, you: { right: 'control', may_type: true } })} />)
+    expect(screen.queryByRole('button', { name: 'Yes, once' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'No' })).toBeTruthy()
+    three.unmount()
+    render(<Watch w={fake({ state, you: { right: 'control', driver: 'Bo' } })} />)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'No' })).toBeNull()
+    expect(screen.getByText(/Bo drives now/)).toBeTruthy()
+  })
+
+  it('the driver hands the place to one of the others, or back', () => {
+    const w = fake({ you: { right: 'control', may_type: true, driving: true, pass: [{ id: 'v2', name: 'Bo' }] } })
+    render(<Watch w={w} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }))
+    expect(w.passTo).toHaveBeenLastCalledWith('')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Hand over to' }), { target: { value: 'v2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }))
+    expect(w.passTo).toHaveBeenLastCalledWith('v2')
   })
 
   it('markup and script links in the session stay text', () => {

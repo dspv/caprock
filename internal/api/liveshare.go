@@ -100,7 +100,10 @@ func (s *Server) liveShareErr(w http.ResponseWriter, err error) {
 		s.failCode(w, http.StatusNotFound, err)
 	case errors.Is(err, liveshare.ErrExists), errors.Is(err, liveshare.ErrTooMany):
 		s.failCode(w, http.StatusConflict, err)
-	case errors.Is(err, liveshare.ErrHours):
+	case errors.Is(err, liveshare.ErrNoTeam), errors.Is(err, liveshare.ErrNotMember), errors.Is(err, liveshare.ErrCantType),
+		errors.Is(err, liveshare.ErrNoControl), errors.Is(err, ErrNotOwned), errors.Is(err, ErrQueueFull):
+		s.failCode(w, http.StatusConflict, err)
+	case errors.Is(err, liveshare.ErrHours), errors.Is(err, liveshare.ErrRight):
 		s.failCode(w, http.StatusBadRequest, err)
 	case errors.Is(err, liveshare.ErrClosed):
 		s.failCode(w, http.StatusServiceUnavailable, err)
@@ -159,6 +162,11 @@ func (s *Server) LiveState(ctx context.Context, id string, history bool) (livesh
 		if p, ok := pm.Permission(id); ok {
 			if q, ok := p.(*agents.Permission); ok && q != nil {
 				st.Waiting = &liveshare.Waiting{Reason: narrate.NeedPermission, Tool: shareText(q.Tool, shareLineMax), Detail: shareText(q.Detail, shareDetailMax)}
+				// Nobody answers from afar one of several questions, or one
+				// read off the screen: which it is would be a guess.
+				if q.Queued == 0 && len(q.Waiting) == 0 && !q.FromScreen {
+					st.Waiting.Prompt, st.Waiting.Whole = q.ID, shownWhole(q.Detail)
+				}
 			}
 		}
 	}

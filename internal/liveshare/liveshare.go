@@ -6,8 +6,10 @@
 // alive only while the link is. A viewer's requests are answered by this
 // package's small handler, in process. They are never replayed onto the
 // daemon's API, so there is no route, token or role by which a link could
-// reach another session, a setting, a file or a keyboard: the handler has
-// nothing to type with.
+// reach another session, a setting or a file. The handler can only watch,
+// unless the owner gave this person, confirmed by the team's server, a right
+// to suggest or to control (people.go); then it can hand over one whole
+// message, or one Yes or No, and never a key press.
 //
 // A viewer sees what Source projects: the conversation's words and one line
 // per tool call, past redaction, never a tool's output or the terminal.
@@ -96,6 +98,13 @@ type Waiting struct {
 	Reason string `json:"reason"`
 	Tool   string `json:"tool,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Prompt names the permission question on the screen, so a Yes answers
+	// the question the person read and no other.
+	Prompt string `json:"prompt,omitempty"`
+	// Whole says Detail is the question as the owner reads it, nothing hidden
+	// or cut.
+	// Without it nobody but the owner may say Yes.
+	Whole bool `json:"whole,omitempty"`
 }
 
 // Message is one line of the conversation: Kind is "user", "assistant" or
@@ -125,8 +134,13 @@ type Options struct {
 	Relay func() (relay, app string)
 	// Changed is called after anything the owner's list shows has changed.
 	Changed func()
-	Log     *slog.Logger
-	Now     func() time.Time
+	// Team confirms people; nil in a build without it: everybody watches.
+	Team Team
+	// Record keeps the log of who did what. An input that cannot be recorded
+	// is refused.
+	Record func(Entry) error
+	Log    *slog.Logger
+	Now    func() time.Time
 }
 
 // record is one link as kept on disk.
@@ -147,6 +161,10 @@ type record struct {
 	// Secret lets a new viewer in. Removing a viewer replaces it.
 	Secret  []byte   `json:"secret"`
 	Viewers []viewer `json:"viewers"`
+	// Driver is the viewer who alone may type from afar; "" is the owner.
+	Driver string `json:"driver,omitempty"`
+	// Suggestions wait for the owner, oldest first.
+	Suggestions []Suggestion `json:"suggestions,omitempty"`
 }
 
 type viewer struct {
@@ -155,6 +173,17 @@ type viewer struct {
 	Token    []byte `json:"token"` // SHA-256 of the viewer's token
 	Joined   int64  `json:"joined"`
 	LastSeen int64  `json:"last_seen"`
+	// Member and Pass are set when the team's server confirmed who this is:
+	// its id for the person, and the pass that said so, good once.
+	Member string `json:"member,omitempty"`
+	Pass   string `json:"pass,omitempty"`
+	// Team is the membership of this computer that vouched (Team.Joined).
+	Team string `json:"team,omitempty"`
+	// Right is what the owner allowed beyond watching; only for a member.
+	Right string `json:"right,omitempty"`
+	// Queued are this person's messages still waiting in the session's
+	// queue: withdrawn when the right goes.
+	Queued []int64 `json:"queued,omitempty"`
 }
 
 // Share is a link as the owner sees it.
@@ -173,15 +202,24 @@ type Share struct {
 	Status  string   `json:"status"`
 	Error   string   `json:"error,omitempty"`
 	Viewers []Viewer `json:"viewers"`
+	// Team says this computer is in a team, so rights can be given at all;
+	// CanType that Caprock started the session, so anybody can type into it.
+	Team        bool         `json:"team"`
+	CanType     bool         `json:"can_type"`
+	Driver      string       `json:"driver,omitempty"`
+	Suggestions []Suggestion `json:"suggestions"`
 }
 
-// Viewer is one person on a link. Name is what they typed, not an identity.
+// Viewer is one person on a link. Name is what they typed, not an identity,
+// unless Member says the team's server confirmed it.
 type Viewer struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	JoinedAt time.Time `json:"joined_at"`
 	LastSeen time.Time `json:"last_seen"`
 	Watching bool      `json:"watching"`
+	Member   bool      `json:"member,omitempty"`
+	Right    string    `json:"right,omitempty"`
 }
 
 // Manager holds the links.
@@ -343,6 +381,7 @@ func (m *Manager) Create(ctx context.Context, session string, req Request) (Shar
 		delete(m.links, r.ID)
 		return Share{}, err
 	}
+	m.note(l.rec, nil, ActShared, "", "")
 	m.log.Info("a session is shared live by link", "component", "liveshare", "session", session, "hours", req.Hours)
 	m.opt.Changed()
 	return l.viewLocked(), nil
@@ -422,6 +461,8 @@ func (m *Manager) end(id, why string) bool {
 	}
 	delete(m.links, id)
 	l.ended = why
+	waiting := l.dropRightsLocked()
+	m.note(l.rec, nil, why, "", "")
 	open := make([]*stream, 0, len(l.streams))
 	for st := range l.streams {
 		st.end(why)
@@ -431,6 +472,7 @@ func (m *Manager) end(id, why string) bool {
 	// more, and the failure is logged.
 	_ = m.saveLocked()
 	m.mu.Unlock()
+	m.withdraw(l.rec.Session, waiting)
 	go func() {
 		deadline := time.NewTimer(endGrace)
 		defer deadline.Stop()
@@ -461,6 +503,11 @@ func (m *Manager) RemoveViewer(id, viewerID string) (Share, error) {
 	l := m.links[id]
 	if l == nil {
 		return Share{}, ErrNotFound
+	}
+	if v := l.viewerLocked(viewerID); v != nil {
+		waiting := l.setRightLocked(v, "")
+		defer m.withdraw(l.rec.Session, waiting)
+		m.note(l.rec, nil, ActRemoved, v.Name, "")
 	}
 	at := -1
 	for i, v := range l.rec.Viewers {
@@ -504,13 +551,15 @@ func (l *link) viewLocked() Share {
 		ID: l.rec.ID, SessionID: l.rec.Session, Link: l.urlLocked(),
 		CreatedAt: time.UnixMilli(l.rec.Created), ExpiresAt: time.UnixMilli(l.rec.Expires),
 		Cost: l.rec.Cost, History: l.rec.History, Status: hs.Status, Error: hs.Error, Viewers: []Viewer{},
+		Team: l.m.team() != "", CanType: l.m.canType(l.rec.Session), Driver: l.rec.Driver,
+		Suggestions: append([]Suggestion{}, l.rec.Suggestions...),
 	}
 	watching := map[string]bool{}
 	for st := range l.streams {
 		watching[st.viewer] = true
 	}
 	for _, v := range l.rec.Viewers {
-		s.Viewers = append(s.Viewers, Viewer{ID: v.ID, Name: v.Name, JoinedAt: time.UnixMilli(v.Joined), LastSeen: time.UnixMilli(v.LastSeen), Watching: watching[v.ID]})
+		s.Viewers = append(s.Viewers, Viewer{ID: v.ID, Name: v.Name, JoinedAt: time.UnixMilli(v.Joined), LastSeen: time.UnixMilli(v.LastSeen), Watching: watching[v.ID], Member: l.confirmedLocked(&v), Right: l.rightLocked(&v)})
 	}
 	return s
 }

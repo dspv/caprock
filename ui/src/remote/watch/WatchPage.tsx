@@ -1,6 +1,7 @@
 /**
  * A session somebody shared by a live link (ADR-131), in any browser: a name,
- * then the conversation as it goes, read-only. No Caprock, no account.
+ * then the conversation as it goes. No Caprock, no account. Read-only, unless
+ * the owner let this person, confirmed by the team's server, suggest or type.
  *
  * It draws words and nothing else: the text comes from an agent and whatever
  * it read, so it goes through components/Prose, which builds elements and
@@ -10,11 +11,12 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import { ProseDoc } from '@/components/Prose'
 import { extTitle } from '@/lib/externalLinks'
 import { fmtUSD } from '@/lib/format'
-import { parseWatchLink } from './link'
-import { Watcher, type EndWhy, type JoinError, type WatchMessage, type WatchState, type WatchView } from './watcher'
+import { parseWatchLink, passName } from './link'
+import { Watcher, type EndWhy, type InputError, type JoinError, type WatchMessage, type WatchState, type WatchView } from './watcher'
 
 const link = parseWatchLink(window.location.hash)
 const watcher = link ? new Watcher(link) : null
+const member = link ? passName(link.pass) : ''
 
 // Another link opened in this tab changes only the hash.
 window.addEventListener('hashchange', () => window.location.reload())
@@ -42,17 +44,17 @@ export default function WatchPage() {
       </Notice>
     )
   }
-  return <Watch w={watcher} />
+  return <Watch w={watcher} member={member} />
 }
 
-export function Watch({ w }: { w: Watcher }) {
+export function Watch({ w, member = '' }: { w: Watcher; member?: string }) {
   const v = useSyncExternalStore(w.subscribe, w.get)
   useEffect(() => {
     document.title = v.state?.title ? `${v.state.title} · live` : 'Live session · Caprock'
   }, [v.state?.title])
   if (v.phase === 'ended') return <Ended why={v.why ?? 'stopped'} />
-  if (v.phase === 'name') return <NameForm v={v} onJoin={(n) => { void w.join(n) }} onRetry={() => w.retry()} />
-  return <Live v={v} onEarlier={() => { void w.earlier() }} onRetry={() => w.retry()} />
+  if (v.phase === 'name') return <NameForm v={v} member={v.joinError === 'pass' ? '' : member} onJoin={(n) => { void w.join(n) }} onRetry={() => w.retry()} />
+  return <Live w={w} v={v} onEarlier={() => { void w.earlier() }} onRetry={() => w.retry()} />
 }
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
@@ -87,6 +89,7 @@ const JOIN_ERROR: Record<JoinError, string> = {
   closed: 'This link takes nobody new any more. Ask the owner for the current one.',
   full: 'Too many people have joined by this link. Ask the owner for a new one.',
   name: 'Type a name first.',
+  pass: 'Your team’s word for who you are was too old, or not from the owner’s team. Open the link again from your Caprock, or just watch under a name.',
   unreachable: 'The computer did not answer. Try again.',
 }
 
@@ -104,18 +107,19 @@ export function linkTrouble(v: Pick<WatchView, 'link' | 'problem'>): string {
   }
 }
 
-function NameForm({ v, onJoin, onRetry }: { v: WatchView; onJoin: (name: string) => void; onRetry: () => void }) {
+function NameForm({ v, member, onJoin, onRetry }: { v: WatchView; member: string; onJoin: (name: string) => void; onRetry: () => void }) {
   const [name, setName] = useState(v.name)
   const trouble = linkTrouble(v)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (name.trim()) onJoin(name.trim())
+    if (member) onJoin(member)
+    else if (name.trim()) onJoin(name.trim())
   }
   return (
     <Notice title="Watch a session live">
-      <p>Someone shared a coding agent’s session with you. You will see it as it goes; you can’t type into it or change anything.</p>
+      <p>Someone shared a coding agent’s session with you. You will see it as it goes; you can’t type into it or change anything unless the owner lets you.</p>
       <form onSubmit={submit} className="mt-1 grid gap-2">
-        <label className="grid gap-1.5 text-[14px] font-medium text-fg">
+        {member ? <p className="text-fg">You join as <b className="font-semibold">{member}</b>, confirmed by your team’s server.</p> : <label className="grid gap-1.5 text-[14px] font-medium text-fg">
           Your name
           <input
             autoFocus
@@ -125,9 +129,9 @@ function NameForm({ v, onJoin, onRetry }: { v: WatchView; onJoin: (name: string)
             onChange={(e) => setName(e.target.value)}
             className="h-[46px] rounded-[9px] border border-border-strong bg-panel px-3 text-[16px] font-normal text-fg outline-none focus:border-accent"
           />
-        </label>
+        </label>}
         <p className="text-[13px] text-fg-faint">The owner sees this name and when you are watching.</p>
-        <button type="submit" disabled={!name.trim() || v.joining || v.link !== 'open'} className="h-[46px] rounded-[9px] bg-accent text-[16px] font-semibold text-panel hover:brightness-110 disabled:opacity-50">
+        <button type="submit" disabled={!(member || name.trim()) || v.joining || v.link !== 'open'} className="h-[46px] rounded-[9px] bg-accent text-[16px] font-semibold text-panel hover:brightness-110 disabled:opacity-50">
           {v.joining ? 'Joining…' : v.link === 'open' || trouble ? 'Watch' : 'Connecting…'}
         </button>
       </form>
@@ -179,7 +183,7 @@ function when(iso: string): string {
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
 }
 
-function Live({ v, onEarlier, onRetry }: { v: WatchView; onEarlier: () => void; onRetry: () => void }) {
+function Live({ w, v, onEarlier, onRetry }: { w: Watcher; v: WatchView; onEarlier: () => void; onRetry: () => void }) {
   const s = v.state
   const health = HEALTH[s?.health ?? ''] ?? { text: s ? 'Running' : 'Connecting…', dot: 'bg-fg-faint' }
   const waiting = waitingLine(s)
@@ -213,7 +217,7 @@ function Live({ v, onEarlier, onRetry }: { v: WatchView; onEarlier: () => void; 
         <div className="mx-auto grid max-w-[780px] gap-1">
           <div className="flex min-w-0 items-center gap-2.5">
             <h1 className="min-w-0 flex-1 truncate text-[16px] font-semibold" title={s?.title}>{s?.title || 'Live session'}</h1>
-            <span className="shrink-0 rounded-full border border-border-strong px-2 py-0.5 text-[12px] text-fg-muted">Read-only</span>
+            <span className="shrink-0 rounded-full border border-border-strong px-2 py-0.5 text-[12px] text-fg-muted">{rightWord(v)}</span>
           </div>
           <p role="status" className="flex min-w-0 items-center gap-2 text-[13.5px]">
             <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${trouble ? 'bg-fg-faint' : health.dot}`} />
@@ -235,8 +239,9 @@ function Live({ v, onEarlier, onRetry }: { v: WatchView; onEarlier: () => void; 
           {s && v.messages.length === 0 && <p className="text-[14px] text-fg-muted">Nothing said yet since this was shared. It appears here as it happens.</p>}
           {waiting && !trouble && (
             <div className="grid gap-1 rounded-[10px] border border-warn/50 bg-warn/10 px-3.5 py-2.5 text-[14px]">
-              <b className="font-semibold">{waiting}</b>
-              {s?.waiting?.detail && <span className="mono text-[13px] text-fg-muted [overflow-wrap:anywhere]">{s.waiting.detail}</span>}
+              <b className="font-semibold">{v.you.may_type && s?.waiting?.prompt ? `The agent asks to use ${s.waiting.tool || 'a tool'}` : waiting}</b>
+              {s?.waiting?.detail && <span className="mono whitespace-pre-wrap text-[13px] text-fg-muted [overflow-wrap:anywhere]">{s.waiting.detail}</span>}
+              {v.you.may_type && s?.waiting?.prompt && <Answer key={s.waiting.prompt} w={w} v={v} prompt={s.waiting.prompt} whole={!!s.waiting.whole} />}
             </div>
           )}
         </div>
@@ -250,6 +255,7 @@ function Live({ v, onEarlier, onRetry }: { v: WatchView; onEarlier: () => void; 
       <footer className="shrink-0 border-t border-border bg-panel px-4 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 text-[12.5px] text-fg-faint">
         <div className="mx-auto grid max-w-[780px] gap-1">
           {trouble && <Trouble text={trouble} onRetry={onRetry} />}
+          {v.you.right && <Compose w={w} v={v} off={!!trouble} />}
           <p className="flex flex-wrap gap-x-3">
             <span>Watching{v.name ? ` as ${v.name}` : ''}</span>
             {v.expiresAt && <span>Link ends {when(v.expiresAt)}</span>}
@@ -257,6 +263,82 @@ function Live({ v, onEarlier, onRetry }: { v: WatchView; onEarlier: () => void; 
           </p>
         </div>
       </footer>
+    </div>
+  )
+}
+
+/** What this person may do, in the header. */
+export function rightWord(v: Pick<WatchView, 'you'>): string {
+  if (v.you.driving) return 'You drive'
+  if (v.you.right === 'control') return 'You can control'
+  if (v.you.right === 'suggest') return 'You can suggest'
+  return 'Read-only'
+}
+
+const INPUT_ERROR: Record<InputError, string> = {
+  right: 'The owner changed what you can do.',
+  driving: 'Somebody else drives now, so this was not sent.',
+  waiting: 'Several of your suggestions still wait for the owner.',
+  input: 'That message can’t be sent. It may be too long.',
+  session: 'The session did not take it. It may have ended.',
+  gone: 'That question is not open any more.',
+  partly: 'Part of this question is hidden here, so only the owner can say Yes.',
+  unreachable: 'The computer did not answer. Try again.',
+}
+
+const BTN = 'min-h-[40px] rounded-[8px] border border-border-strong px-4 text-[14px] text-fg hover:bg-panel-2 disabled:opacity-50'
+
+/** Yes or No to the question on the screen. Yes asks for a question seen whole. */
+function Answer({ w, v, prompt, whole }: { w: Watcher; v: WatchView; prompt: string; whole: boolean }) {
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      {whole && <button type="button" className={BTN} disabled={v.sending} onClick={() => { void w.answer(prompt, true) }}>Yes, once</button>}
+      <button type="button" className={BTN} disabled={v.sending} onClick={() => { void w.answer(prompt, false) }}>No</button>
+      {!whole && <span className="text-[13px] text-fg-muted">Part of it is hidden here, so only the owner can say Yes.</span>}
+    </div>
+  )
+}
+
+/** The message field of somebody the owner let in, and the driver's place. */
+function Compose({ w, v, off }: { w: Watcher; v: WatchView; off: boolean }) {
+  const [text, setText] = useState('')
+  const [to, setTo] = useState('')
+  const y = v.you
+  const suggest = y.right === 'suggest'
+  const send = async () => {
+    const t = text.trim()
+    if (t && await w.say(t)) setText('')
+  }
+  const waiting = y.waiting?.length ?? 0
+  return (
+    <div className="grid gap-1.5 pb-1.5 text-[13.5px] text-fg-muted">
+      {y.driving && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 basis-[160px]">You drive: only you and the owner can type.</span>
+          {(y.pass ?? []).length > 0 && (
+            <select aria-label="Hand over to" className="input h-9 w-auto" value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="">the owner</option>
+              {y.pass!.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          <button type="button" className={BTN} disabled={v.sending || off} onClick={() => { void w.passTo(to) }}>{y.pass?.length ? 'Hand over' : 'Give it back'}</button>
+        </div>
+      )}
+      {!suggest && !y.may_type ? <p role="status">{y.driver || 'Somebody else'} drives now. You can type again when they hand over.</p> : (
+        <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+          <textarea
+            aria-label={suggest ? 'Suggest a message' : 'Message to the agent'}
+            placeholder={suggest ? 'Suggest a message. The owner decides whether to send it' : 'Message to the agent, sent under your name'}
+            value={text} rows={2} maxLength={8000}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send() } }}
+            className="min-h-[46px] min-w-0 flex-1 resize-y rounded-[9px] border border-border-strong bg-bg px-3 py-2 text-[16px] text-fg outline-none focus:border-accent"
+          />
+          <button type="submit" className={BTN} disabled={!text.trim() || v.sending || off}>{suggest ? 'Suggest' : 'Send'}</button>
+        </form>
+      )}
+      {waiting > 0 && <p role="status">{waiting === 1 ? '1 suggestion waits' : `${waiting} suggestions wait`} for the owner.</p>}
+      {v.inputError && <p role="alert" className="text-danger">{INPUT_ERROR[v.inputError]}</p>}
     </div>
   )
 }

@@ -5,14 +5,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Channel, ChannelState } from '../transport'
-import { isWatchHash, parseWatchLink } from './link'
+import { isWatchHash, parseWatchLink, passName } from './link'
 import { AGAIN_MS, Watcher, mergeMessages } from './watcher'
 
 const h = vi.hoisted(() => ({ fetch: vi.fn<(ch: unknown, url: string, init?: RequestInit) => Promise<Response>>() }))
 vi.mock('../transport', () => ({ channelFetch: h.fetch, Channel: class {} }))
 
 const K = 'a'.repeat(43)
-const LINK = { relay: 'wss://relay.example', id: K, key: K, secret: K }
+const LINK = { relay: 'wss://relay.example', id: K, key: K, secret: K, pass: '' }
 const hash = (o: Partial<Record<'r' | 'h' | 'k' | 's', string>> = {}) =>
   `#/watch?${new URLSearchParams({ r: 'wss://relay.example', h: K, k: K, s: K, ...o })}`
 
@@ -78,6 +78,50 @@ async function watching(first = [msg(1), msg(2)]) {
   await vi.waitFor(() => expect(w.view.messages.length).toBe(first.length))
   return s
 }
+
+describe('a teammate', () => {
+  const pass = `${Buffer.from(JSON.stringify({ name: 'Ana Pérez', member: 'm1' })).toString('base64url')}.sig`
+  const makeWith = () => {
+    ch = new FakeChannel()
+    w = new Watcher({ ...LINK, pass }, ch as unknown as Channel)
+    w.start()
+  }
+  it('is named by the pass, or by nothing', () => {
+    expect(passName(pass)).toBe('Ana Pérez')
+    expect(passName('')).toBe('')
+    expect(passName('nonsense')).toBe('')
+  })
+
+  it('joins with the pass once, and takes it out of the address', async () => {
+    history.replaceState(null, '', `/#/watch?r=x&p=${pass}&s=y`)
+    const s = stream()
+    h.fetch.mockResolvedValueOnce(json(200, { token: 'tok', name: 'Ana Pérez' })).mockResolvedValueOnce(s.res)
+    makeWith()
+    await w.join('Ana Pérez')
+    expect(JSON.parse(String(h.fetch.mock.calls[0]![2]!.body))).toMatchObject({ pass })
+    expect(location.hash).toBe('#/watch?r=x&s=y')
+    expect(w.view.you).toEqual({})
+    s.send({ type: 'view', you: { member: true, right: 'control', may_type: true } })
+    await vi.waitFor(() => expect(w.view.you.may_type).toBe(true))
+    h.fetch.mockResolvedValueOnce(json(409, { error: 'driving' }))
+    expect(await w.say('hello')).toBe(false)
+    expect(w.view).toMatchObject({ inputError: 'driving', sending: false, phase: 'watching' })
+    h.fetch.mockResolvedValueOnce(json(200, { state: 'sent' }))
+    expect(await w.say('hello')).toBe(true)
+    expect(w.view.inputError).toBeUndefined()
+  })
+
+  it('whose pass is refused can still watch under a name', async () => {
+    h.fetch.mockResolvedValueOnce(json(403, { error: 'pass' }))
+    makeWith()
+    await w.join('Ana Pérez')
+    expect(w.view).toMatchObject({ phase: 'name', joinError: 'pass' })
+    h.fetch.mockResolvedValueOnce(json(200, { token: 'tok', name: 'Ana' })).mockResolvedValueOnce(stream().res)
+    await w.join('Ana')
+    expect(JSON.parse(String(h.fetch.mock.calls[1]![2]!.body))).not.toHaveProperty('pass')
+    expect(w.view.phase).toBe('watching')
+  })
+})
 
 describe('watching', () => {
   it('asks nothing before a name is given', () => {

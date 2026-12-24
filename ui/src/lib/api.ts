@@ -3385,7 +3385,19 @@ export interface LiveShareViewer {
   joined_at: string
   last_seen: string
   watching: boolean
+  /** The team's server confirmed who this is; otherwise the name is only typed. */
+  member?: boolean
+  right?: LiveRight
 }
+
+/** What a confirmed person may do beyond watching. */
+export type LiveRight = 'suggest' | 'control'
+
+/** A message somebody watching wrote, waiting for the owner. */
+export interface LiveSuggestion { id: string; viewer: string; name: string; text: string; at: number }
+
+/** A line of the live links' log; actor '' is the owner (GET /v1/sessions/{id}/live-log). */
+export interface LiveLogEntry { id: number; ts: number; share_id: string; actor: string; member?: string; action: string; target?: string; text?: string }
 
 /** A session shown live, read-only, to people with a link (GET /v1/live-shares). */
 export interface LiveShare {
@@ -3401,6 +3413,13 @@ export interface LiveShare {
   status: 'connecting' | 'online' | 'offline'
   error?: string
   viewers: LiveShareViewer[]
+  /** This computer is in a team, so rights can be given. Absent from an older daemon. */
+  team?: boolean
+  /** Caprock started the session, so people can be let type into it. */
+  can_type?: boolean
+  /** The viewer who drives; absent: the owner. */
+  driver?: string
+  suggestions?: LiveSuggestion[]
 }
 
 export interface DevShareList {
@@ -3707,6 +3726,16 @@ export const api = {
   /** Puts one viewer out; the answer's link is new, the old one lets nobody in. */
   removeLiveViewer: (id: string, viewer: string) =>
     post<LiveShare>(`/v1/live-shares/${encodeURIComponent(id)}/viewers/${encodeURIComponent(viewer)}`, {}, 'DELETE'),
+  setLiveRight: (id: string, viewer: string, right: LiveRight | '') =>
+    post<LiveShare>(`/v1/live-shares/${encodeURIComponent(id)}/viewers/${encodeURIComponent(viewer)}/right`, { right }, 'PUT'),
+  /** '' takes the driver's place back. */
+  setLiveDriver: (id: string, viewer: string) =>
+    post<LiveShare>(`/v1/live-shares/${encodeURIComponent(id)}/driver`, { viewer }, 'PUT'),
+  decideSuggestion: (id: string, suggestion: string, send: boolean) =>
+    post<LiveShare>(`/v1/live-shares/${encodeURIComponent(id)}/suggestions/${encodeURIComponent(suggestion)}`, { send }),
+  liveLog: (sessionId: string) => get<{ entries: LiveLogEntry[] }>(`/v1/sessions/${encodeURIComponent(sessionId)}/live-log`),
+  /** A teammate's live link, to open as oneself: asks the team's server for a pass. */
+  teamLivePass: (link: string) => post<{ url: string }>('/v1/team/live-pass', { link }),
   pairRevoke: (id: string) => post<{ revoked: number }>(`/v1/pair/devices/${encodeURIComponent(id)}`, {}, 'DELETE'),
   /** Let a computer that waits control this one (ADR-067). Machine only; deny is pairRevoke. */
   pairAllow: (id: string) => post<{ id: string; role: string }>(`/v1/pair/devices/${encodeURIComponent(id)}/allow`, {}),
