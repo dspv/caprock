@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allDone, qualifiesAsNewcomer, startHereState, stepsSeen, type StepKey } from './starthere'
+import { addedProjects, allDone, qualifiesAsNewcomer, startHereState, stepsSeen, type StepKey } from './starthere'
 
 const none: Record<StepKey, boolean> = { agent: false, message: false, two: false, phone: false }
 const owned = (over: { status?: string; turns?: number; detached?: boolean } = {}) =>
@@ -18,6 +18,13 @@ describe('who is a newcomer', () => {
   })
   it('never a computer that joined another to run its agents', () => {
     expect(qualifiesAsNewcomer({ fresh: true, projects: 0, ownedSessions: 0, secondary: true })).toBe(false)
+  })
+})
+
+describe('the projects that count', () => {
+  it('ones found in past Claude Code sessions do not; added, made or cloned ones do', () => {
+    expect(addedProjects([{ source: 'session' }, { source: 'session' }])).toBe(0)
+    expect(addedProjects([{ source: 'session' }, { source: 'folder' }, { source: 'new' }, { source: 'clone' }, {}])).toBe(4)
   })
 })
 

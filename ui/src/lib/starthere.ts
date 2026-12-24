@@ -9,7 +9,9 @@
  *
  *  - **A newcomer** is an install whose daemon had kept no prompt answer when
  *    it was first opened (lib/prompts.ts `isFreshInstall`), with no project
- *    and no session Caprock started on this computer. Then, and only then,
+ *    the user added (one Caprock found in past Claude Code sessions, source
+ *    `session`, does not count: someone who used Claude Code before is new to
+ *    Caprock all the same) and no session Caprock started on this computer. Then, and only then,
  *    `start-here-new` is noted, a fact kept for good with the prompts. An
  *    upgraded install has answers, projects or sessions it started, so it
  *    never qualifies, and a computer that qualified once stays one: the
@@ -59,6 +61,11 @@ export const EXAMPLE_TASKS: readonly string[] = [
  * project and has started no session here. A computer that joined another
  * one (Connect a computer, `secondary`) runs agents for it and is not one.
  */
+/** Projects the user added, as opposed to ones found in past sessions. */
+export function addedProjects(list: ReadonlyArray<{ source?: string }>): number {
+  return list.filter((p) => p.source !== 'session').length
+}
+
 export function qualifiesAsNewcomer(f: { fresh: boolean; projects: number; ownedSessions: number; secondary: boolean }): boolean {
   return f.fresh && f.projects === 0 && f.ownedSessions === 0 && !f.secondary
 }

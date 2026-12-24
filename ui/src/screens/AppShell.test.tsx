@@ -1522,4 +1522,17 @@ describe('Start here in the app', () => {
     const list = await screen.findByRole('region', { name: 'Start here' })
     expect(within(list).getByText('2 of 4')).toBeInTheDocument()
   }, 20_000)
+  it('a newcomer who used Claude Code before: a project found in past sessions does not hide the box, until they open it', async () => {
+    sessions.splice(0)
+    notePrompt('start-here-new', 1)
+    fetchMock.mockImplementation(async (url: unknown) => String(url).endsWith('/v1/projects')
+      ? new Response(JSON.stringify({ projects: [{ id: 1, name: 'app', root: '/w/app', kind: 'folder', source: 'session' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 }))
+    location.hash = ''
+    render(<AppShell />)
+    expect(await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })).toBeInTheDocument()
+    const row = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-project-row]'); expect(r).toBeTruthy(); return r! })
+    fireEvent.click(row)
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'What should we work on?' })).toBeNull())
+  }, 20_000)
 })

@@ -237,6 +237,8 @@ export interface Project {
   root: string
   name: string
   kind: 'repo' | 'folder'
+  /** How it came: `session` (found in past sessions), `folder`, `new`, `clone`, `seed`. */
+  source?: string
   remote_url?: string
   default_branch?: string
   added_at?: number
@@ -323,6 +325,7 @@ export function fromApiProject(p: ApiProject): Project {
     root: p.root,
     name: p.name,
     kind: p.kind,
+    source: p.source,
     remote_url: git?.remote_url,
     default_branch: git?.default_branch,
     added_at: p.added_at,

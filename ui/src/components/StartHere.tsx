@@ -24,7 +24,7 @@ import { machinePageId } from '@/lib/machinepage'
 import { useNudgeSlot } from '@/lib/nudges'
 import { isFreshInstall, markAnswered, notePrompt, promptAt, usePromptStore, usePromptsHydrated } from '@/lib/prompts'
 import { projectsApi } from '@/lib/projects'
-import { EXAMPLE_TASKS, STEPS, qualifiesAsNewcomer, startHereState, stepMark, stepsSeen, type StepKey } from '@/lib/starthere'
+import { EXAMPLE_TASKS, STEPS, addedProjects, qualifiesAsNewcomer, startHereState, stepMark, stepsSeen, type StepKey } from '@/lib/starthere'
 import { readRole } from './ConnectComputer'
 import { openPhoneSettings } from './Pairing'
 
@@ -47,7 +47,7 @@ export function useStartHereMark() {
       if (!live || !projects || !sessions) return
       const ok = qualifiesAsNewcomer({
         fresh: true,
-        projects: projects.length,
+        projects: addedProjects(projects),
         ownedSessions: sessions.items.filter((s) => s.owned).length,
         secondary: readRole() === 'secondary',
       })

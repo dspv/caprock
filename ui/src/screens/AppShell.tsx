@@ -529,6 +529,10 @@ export function AppShell() {
   // An agent's session is in front: what the chat applies to.
   const frontIsAgent = !!focused && focused.kind === 'session' && focusedSession?.kind !== 'shell'
   const activeProject = projectsById.get(activeProjectId)
+  // A newcomer's one box leads until they open a project themselves: the
+  // first project found in their past Claude Code sessions, which the app
+  // falls back to, does not hide it (components/StartHere.tsx).
+  const newcomerBox = startHere.home && !ws.activeProject
   const shownRoute = parseHash(hash)
   // OS notifications in the Tauri shell (WP-09), quiet for the session in front.
   useOsNotifications(workspaceShown ? focused?.sessionId : shownRoute.name === 'session' ? shownRoute.id : undefined)
@@ -2840,7 +2844,7 @@ export function AppShell() {
                   )}
                   {!current && (
                     <EmptyWorkspace
-                      first={startHere.home && !activeProject ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} /> : undefined}
+                      first={newcomerBox ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} /> : undefined}
                       project={activeProject}
                       hasProjects={model.projects.length > 0}
                       onNewAgent={() => onNewAgent()}
@@ -2930,7 +2934,7 @@ export function AppShell() {
             {/* Hidden, not unmounted, behind the Dashboard or a page or
               * files tab: its kept bodies wait there (components/KeptViews). */}
             {/* A newcomer's one box stands alone: no empty inspector beside it. */}
-            {prefs.inspector && !(startHere.home && !current && !activeProject) && (
+            {prefs.inspector && !(newcomerBox && !current) && (
               <Activity mode={workspaceShown && !focusedPage && !focusedFiles && !focusedRemote ? 'visible' : 'hidden'}>
               <div className="h-full shrink-0" style={{ width: 'var(--app-inspector-w)' }}>
                 {/* The cockpit's Release rows open a session's tab, as the Pipeline's do. */}
