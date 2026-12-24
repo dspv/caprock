@@ -933,15 +933,17 @@ others. Installing it: [install-app.md](install-app.md).
   are installed; the palette and the inspector have *Open in …* too.
   Settings → Look & input → *Editor* picks the default. Only this computer can do this; a
   paired phone cannot open an editor here.
-- **Themes.** Eight, picked from the sun/moon button under *Dashboard* at
+- **Themes.** Ten, picked from the sun/moon button under *Dashboard* at
   the foot of the sidebar or Settings → Look & input → *Appearance*: Dark Pastel (a neutral graphite with
-  soft, muted colours, the default dark one), Dark Warm, Dark Cold and Dark
-  Side; Light, Light Cold, Book (the default light one) and Light Side. Until
+  soft, muted colours, the default dark one), Dark Warm, Dark Cold, Dark
+  Side and Night (caprock.dev's night look: warm ink on a navy night sky, a
+  sky-blue accent and a violet beside it); Light, Light Cold, Book (the
+  default light one), Light Side and Sunlight. Until
   you pick one, the app follows your system's light or dark setting. Point at one to try it on the
-  whole window, click to keep it. Dark Side and Light Side add a soft glow to
+  whole window, click to keep it. Dark Side, Night and Light Side add a soft glow to
   the focused field, the primary button and the tab in front.
 - **Terminal look.** Settings → Look & input → *Terminal*: the colours (*Match app*,
-  Dark Warm, Dark Cold, Dark Pastel, Book, Light Cold, Light Side, Dark Side, Catppuccin
+  Dark Warm, Dark Cold, Dark Pastel, Book, Light Cold, Light Side, Sunlight, Dark Side, Night, Catppuccin
   Mocha, Tokyo Night, Solarized Dark), the font (JetBrains Mono,
   or SF Mono, Menlo, Fira Code and other monospace fonts you have), size,
   line height and cursor, with a preview. Every open terminal changes as you

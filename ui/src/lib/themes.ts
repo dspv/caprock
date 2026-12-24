@@ -7,12 +7,12 @@
  * A palette is two attributes on <html>: `data-theme` (light or dark, which
  * every light/dark rule in the CSS keys on) and its own sub-attribute —
  * `data-dark` for a dark palette, `data-tone` for a light one — which
- * design/tokens.css keys the palette's colours on. `data-glow` marks the two
+ * design/tokens.css keys the palette's colours on. `data-glow` marks the
  * palettes whose accent glows. No React here, so termthemes.ts and the tests
  * can import it freely.
  */
 
-export type ThemeMode = 'dark-pastel' | 'dark-warm' | 'dark-cold' | 'dark-side' | 'light' | 'light-cold' | 'book' | 'light-side' | 'sunlight'
+export type ThemeMode = 'dark-pastel' | 'dark-warm' | 'dark-cold' | 'dark-side' | 'night' | 'light' | 'light-cold' | 'book' | 'light-side' | 'sunlight'
 
 export interface ThemeRow {
   id: ThemeMode
@@ -31,7 +31,7 @@ export interface ThemeRow {
   /** The app terminal's palette under Match app (termthemes.ts), drawn on `panel`. */
   terminal: string
   /** The dashboard and phone terminal: always dark (Terminal.tsx), in this palette's temperature. */
-  dashTerminal: 'caprock' | 'slate' | 'dark-pastel' | 'dark-side'
+  dashTerminal: 'caprock' | 'slate' | 'dark-pastel' | 'dark-side' | 'night'
   /** A soft neon glow on the focused field, the primary button and the active tab's top edge. */
   glow?: boolean
 }
@@ -59,6 +59,14 @@ export const THEMES: readonly ThemeRow[] = [
     id: 'dark-side', name: 'Dark Side', theme: 'dark', sub: 'side', panel: '#15111d',
     swatch: { bg: '#0d0b14', panel: '#1d1727', fg: '#ece8f5', muted: '#9087a6', accent: '#b45cff' },
     terminal: 'dark-side', dashTerminal: 'dark-side', glow: true,
+  },
+  {
+    // caprock.dev's night look (owner, 2026-12-24): warm ink on a navy black
+    // night sky, the site's sky-blue button colour for the accent, its team
+    // violet beside it, and the glow. Values from the site's globals.css.
+    id: 'night', name: 'Night', theme: 'dark', sub: 'night', panel: '#171a21',
+    swatch: { bg: '#121419', panel: '#1e2330', fg: '#e3e1db', muted: '#97958e', accent: '#9fc3f0', accent2: '#c0a8ee' },
+    terminal: 'night', dashTerminal: 'night', glow: true,
   },
   {
     id: 'light', name: 'Light', theme: 'light', sub: 'white', panel: '#ffffff',
