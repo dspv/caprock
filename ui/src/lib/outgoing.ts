@@ -67,6 +67,8 @@ export interface Prompt {
   id: number
   ts: number
   text: string
+  /** Its wordsOnly, made once. */
+  words?: string
 }
 
 /** How long a sent bubble waits for its record from a daemon with no typed list. */
@@ -90,13 +92,31 @@ export function sameText(s: string): string {
   return s.replace(/\s+/g, ' ').trim()
 }
 
+/** What Claude Code adds around or in place of what was typed: a paste's
+ *  tags, an attached image's `[Image #N]`, a paste's placeholder, a reminder. */
+const PROMPT_MARKS = /<\/?pasted_content[^>]*>|\[Image #\d+\]|\[Pasted (?:text|Content)[^\]]*\]|<system-reminder>[\s\S]*?<\/system-reminder>/g
+
+/**
+ * Text reduced to its letters and digits, lowercased, one space between
+ * runs, with PROMPT_MARKS taken out first — the daemon's wordsOnly
+ * (internal/daemon/queuetyped.go). A record carries a message's words even
+ * where it differs in everything else: photos ahead of them, a paste's tags,
+ * an emoji a terminal changed (a stand's chat, 2026-12-24: a message sent
+ * with four photos stayed *Sent — not shown in the transcript* after its
+ * reply). Empty for text with no letter or digit.
+ */
+export function wordsOnly(s: string): string {
+  return s.replace(PROMPT_MARKS, ' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
+}
+
 /** The session's own prompts on the main thread. */
 export function promptsOf(events: readonly Event[]): Prompt[] {
   const out: Prompt[] = []
   for (const e of events) {
     if (e.kind !== 'turn.user' || e.agent_id) continue
     const p = (e.payload ?? {}) as { prompt?: unknown; text?: unknown }
-    out.push({ id: e.id, ts: Date.parse(e.ts), text: sameText(String(p.prompt ?? p.text ?? '')) })
+    const raw = String(p.prompt ?? p.text ?? '')
+    out.push({ id: e.id, ts: Date.parse(e.ts), text: sameText(raw), words: wordsOnly(raw) })
   }
   return out
 }
@@ -105,7 +125,9 @@ export function promptsOf(events: readonly Event[]): Prompt[] {
 export function landed(o: Pick<Outgoing, 'text' | 'after' | 'since'>, prompts: readonly Prompt[]): boolean {
   const t = sameText(o.text)
   if (!t) return false
-  return prompts.some((p) => p.id > o.after && (o.since === undefined || !(p.ts < o.since)) && p.text.includes(t))
+  const w = wordsOnly(o.text)
+  return prompts.some((p) => p.id > o.after && (o.since === undefined || !(p.ts < o.since)) &&
+    (w ? (p.words ?? wordsOnly(p.text)).includes(w) : p.text.includes(t)))
 }
 
 /** A bubble for a message the daemon says it typed, read back after a reload. */

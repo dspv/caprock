@@ -327,3 +327,35 @@ func TestQueueViewAlwaysCarriesTyped(t *testing.T) {
 		}
 	}
 }
+
+// A record that differs from what was typed in everything but its words
+// still carries it: photos ahead of the words as `[Image #N]`, the words in
+// a paste's tags, an emoji or a dash a terminal changed, a paste split in
+// two (a stand's chat, 2026-12-24: a message sent with four photos stayed
+// unrecorded after its reply). A message with no letter or digit is matched
+// as before, and a prompt without the words carries nothing.
+func TestCarriesTheWordsWhateverTheRecordAddsAround(t *testing.T) {
+	at := time.Date(2026, 12, 24, 10, 14, 0, 0, time.UTC)
+	typed := "[24.12.2026 12:34] R e d F o x 💄: Θέλω και μπλουζάκια \nΚαι τσάντες — και κάρτες\n> τι θέλεις να δείξεις στους πίνακες;"
+	m := api.TypedMessage{ID: 1, Text: typed, At: at}
+	records := map[string]string{
+		"photos and paste tags":       "[Image #1] [Image #2] [Image #3] [Image #4] \n\n<pasted_content id=\"99f3\">\n" + typed + "\n</pasted_content id=\"99f3\">\n",
+		"an emoji and a dash changed": "[24.12.2026 12:34] R e d F o x ??: Θέλω και μπλουζάκια Και τσάντες - και κάρτες > τι θέλεις να δείξεις στους πίνακες;",
+		"a paste split in two":        "<pasted_content id=\"a\">[24.12.2026 12:34] R e d F o x 💄: Θέλω και μπλουζάκια</pasted_content id=\"a\"><pasted_content id=\"b\">Και τσάντες — και κάρτες\n> τι θέλεις να δείξεις στους πίνακες;</pasted_content id=\"b\">",
+	}
+	for name, prompt := range records {
+		if !carries(prompt, at.Add(time.Second), m) {
+			t.Errorf("%s: the record does not carry the message", name)
+		}
+	}
+	if carries("[Image #1] something else entirely", at.Add(time.Second), m) {
+		t.Error("a prompt without the words carries the message")
+	}
+	if carries(records["photos and paste tags"], at.Add(-time.Minute), m) {
+		t.Error("a prompt older than the message carries it")
+	}
+	thumb := api.TypedMessage{ID: 2, Text: "👍", At: at}
+	if !carries("👍", at, thumb) || carries("👎", at, thumb) {
+		t.Error("a message with no letter or digit is not matched by its text")
+	}
+}

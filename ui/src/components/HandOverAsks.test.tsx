@@ -253,4 +253,19 @@ describe('the hand-over card', () => {
     for (const fn of h.subs) fn({ type: 'handover', data: { id: 12, status: 'pending' } })
     expect(await screen.findByTestId('handover-asks')).toBeTruthy()
   })
+
+  it('reads on any surface: a Hand-over label, theme colours, dark text on Approve, no key chips on a touch screen, Approve on top on a phone', async () => {
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<HandOverAsks />)
+    const card = await screen.findByTestId('handover-asks')
+    expect(card.querySelector('[data-handover-label]')?.textContent).toBe('Hand-over')
+    // The app-only hairline variables drew a white frame on the phone (2026-12-24).
+    expect(card.outerHTML).not.toMatch(/--app-hairline|--app-row-hover|accent-fg/)
+    const approve = screen.getByRole('button', { name: 'Approve' })
+    expect(approve.className).toContain('text-bg')
+    for (const k of card.querySelectorAll('kbd')) expect(k.parentElement!.className).toContain('pointer-coarse:hidden')
+    // DOM order Decline, Always allow, Approve; reversed into a column on a phone.
+    expect(card.querySelector('[data-handover-buttons]')!.className).toMatch(/flex-col-reverse .*sm:flex-row/)
+    expect(card.querySelector('[data-handover-means]')?.textContent).toBe('Approve, and Migrations gets it as a message from you.')
+  })
 })
