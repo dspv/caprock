@@ -7,13 +7,18 @@ import { touchScreen } from '@/lib/phone'
  * (the phone's New chat and Save, the chat's Attach on the phone page and on
  * the Full dashboard).
  *
- * On a touch screen a tap opens a two-item menu, *Photos* and *Files*, each
+ * On a touch screen a tap opens a menu, *Photos* and *Files*, each
  * its own `<input type=file>`: Photos takes `image/*`, which iOS answers with
  * Photo Library and Take Photo; Files takes the document extensions alone,
  * and with no image type in it iOS skips its media sheet and opens the Files
  * browser. One input with both (until 2026-11-06) left every choice to iOS's
  * own sheet ("Photo Library", "Take Photo or Video", "Choose File"), where
  * the owner could not find the gallery and his files (owner, 2026-11-06).
+ *
+ * Above them, set off by a thin line, **Take photo** opens the camera straight
+ * away (a third input, `capture`): through Photos it was two taps, Photos and
+ * then iOS's Take Photo (owner, 2026-12-24, translated: "make Take photo its
+ * own item, not emphasised but set apart, maybe with a divider").
  *
  * With a mouse the button opens the one picker that takes everything the
  * daemon keeps (ATTACH_ACCEPT): a desktop file dialog already shows both.
@@ -43,7 +48,7 @@ export function AttachPicker({ onFiles, disabled, className, label = 'Attach a p
     return () => window.removeEventListener('keydown', onKey)
   }, [menu])
 
-  const open = (which: 'photos' | 'files') => {
+  const open = (which: AttachSource) => {
     setMenu(false)
     pick.open(which)
   }
@@ -93,18 +98,31 @@ export function AttachPicker({ onFiles, disabled, className, label = 'Attach a p
  * input stays inside the tap that chose it, which is what lets iOS open its
  * picker at all. `inputs` goes into the tree.
  */
-export function useAttachInputs(onFiles: (files: File[]) => void, testId: string, touch: boolean = touchScreen()): { open: (which: 'photos' | 'files') => void; inputs: ReactNode } {
+export function useAttachInputs(onFiles: (files: File[]) => void, testId: string, touch: boolean = touchScreen()): { open: (which: AttachSource) => void; inputs: ReactNode } {
   const files = useRef<HTMLInputElement>(null)
   const photos = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
   const picked = (el: HTMLInputElement) => {
     const list = [...(el.files ?? [])]
     el.value = ''
     if (list.length > 0) onFiles(list)
   }
   return {
-    open: (which) => (which === 'photos' ? photos : files).current?.click(),
+    open: (which) => (which === 'photos' ? photos : which === 'camera' ? camera : files).current?.click(),
     inputs: (
       <>
+        {/* Take photo: `capture` makes iOS and Android open the camera and nothing else. */}
+        <input
+          ref={camera}
+          type="file"
+          accept={PHOTOS_ACCEPT}
+          capture="environment"
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          data-testid={`${testId}-camera`}
+          onChange={(e) => picked(e.currentTarget)}
+        />
         <input
           ref={photos}
           type="file"
@@ -116,7 +134,7 @@ export function useAttachInputs(onFiles: (files: File[]) => void, testId: string
           data-testid={`${testId}-photos`}
           onChange={(e) => picked(e.currentTarget)}
         />
-        {/* No `capture` on either: with it iOS opens the camera and nothing else. */}
+        {/* No `capture` on these two: with it iOS opens the camera and nothing else. */}
         <input
           ref={files}
           type="file"
@@ -133,11 +151,16 @@ export function useAttachInputs(onFiles: (files: File[]) => void, testId: string
   }
 }
 
-/** *Photos* and *Files*, as menu items. */
-export function AttachMenuItems({ onPick }: { onPick: (which: 'photos' | 'files') => void }) {
+/** Which picker: the photo library, the camera, or files. */
+export type AttachSource = 'photos' | 'camera' | 'files'
+
+/** *Take photo*, a thin line, then *Photos* and *Files*, as menu items. */
+export function AttachMenuItems({ onPick }: { onPick: (which: AttachSource) => void }) {
   return (
     <>
-      <MenuItem onClick={() => onPick('photos')} icon={<PhotoIcon />} title="Photos" note="Photo library or camera" />
+      <MenuItem onClick={() => onPick('camera')} icon={<CameraIcon />} title="Take photo" note="Camera" />
+      <div role="separator" aria-hidden className="mx-3 my-1 h-px bg-border" />
+      <MenuItem onClick={() => onPick('photos')} icon={<PhotoIcon />} title="Photos" note="Photo library" />
       <MenuItem onClick={() => onPick('files')} icon={<DocIcon />} title="Files" note="PDF, text, office, code" />
     </>
   )
@@ -159,6 +182,10 @@ const ICON = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke
 
 function PhotoIcon() {
   return <svg {...ICON} className="shrink-0 text-fg-muted"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></svg>
+}
+
+function CameraIcon() {
+  return <svg {...ICON} className="shrink-0 text-fg-muted"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.4" /></svg>
 }
 
 function DocIcon() {

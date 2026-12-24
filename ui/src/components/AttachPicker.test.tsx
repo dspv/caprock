@@ -15,6 +15,7 @@ function renderPicker(onFiles = vi.fn()) {
     button: screen.getByRole('button', { name: 'Attach a photo or file' }),
     files: screen.getByTestId('pick') as HTMLInputElement,
     photos: screen.getByTestId('pick-photos') as HTMLInputElement,
+    camera: screen.getByTestId('pick-camera') as HTMLInputElement,
   }
 }
 
@@ -23,9 +24,15 @@ describe('AttachPicker', () => {
 
   // Owner, 2026-11-06: on the phone he could not choose the gallery or his
   // files from iOS's one sheet. Two named choices, each its own picker.
-  it('on a touch screen offers Photos and Files, each opening its own picker', () => {
+  it('on a touch screen offers Take photo, Photos and Files, each opening its own picker', () => {
     pointer(true)
-    const { button, files, photos } = renderPicker()
+    const { button, files, photos, camera } = renderPicker()
+    // Take photo opens the camera alone; the other two never do.
+    expect(camera.accept).toBe(PHOTOS_ACCEPT)
+    expect(camera.getAttribute('capture')).toBe('environment')
+    expect(photos.hasAttribute('capture')).toBe(false)
+    expect(files.hasAttribute('capture')).toBe(false)
+    const cameraClick = vi.spyOn(camera, 'click')
     expect(photos.accept).toBe(PHOTOS_ACCEPT)
     expect(files.accept).toBe(FILES_ACCEPT)
     const photoClick = vi.spyOn(photos, 'click')
@@ -34,8 +41,15 @@ describe('AttachPicker', () => {
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem').map((b) => b.textContent)
-    expect(items).toEqual([expect.stringContaining('Photos'), expect.stringContaining('Files')])
+    expect(items).toEqual([expect.stringContaining('Take photo'), expect.stringContaining('Photos'), expect.stringContaining('Files')])
+    // Set apart by a thin line under it (owner, 2026-12-24).
+    expect(screen.getByRole('menuitem', { name: /Take photo/ }).nextElementSibling?.getAttribute('role')).toBe('separator')
     expect(photoClick).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: /Take photo/ }))
+    expect(cameraClick).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(button)
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Photos/ }))
     expect(photoClick).toHaveBeenCalledTimes(1)
