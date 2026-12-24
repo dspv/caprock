@@ -13,9 +13,17 @@
  * Claude Code's settings. With the hooks in place nothing more is needed —
  * the daemon looks for `claude` on every status read, and Claude Code reads
  * the hooks when its first session starts.
+ *
+ * Since 2026-12-24 it says why Claude Code has to be installed at all
+ * (WHY_INSTALL: Caprock runs the agents installed here, it does not include
+ * them) and, for the browser on this computer, leads with **Install**: the
+ * setup checklist's own command for Claude Code run in a terminal tab here
+ * (lib/installhere.ts). The command to copy stays under it.
  */
 import { useState } from 'react'
-import { api, type Status } from '@/lib/api'
+import { api, isPairedDevice, type Status } from '@/lib/api'
+import { machinePageId } from '@/lib/machinepage'
+import { useInstallHere, WHY_INSTALL } from '@/lib/installhere'
 import { Copyable } from './ui'
 import { Section } from './SettingsParts'
 
@@ -35,6 +43,7 @@ export function claudeInstallCommand(platform: string | undefined): string {
     : 'curl -fsSL https://claude.ai/install.sh | bash'
 }
 
+const PRIMARY = 'h-[30px] rounded-[7px] bg-accent px-3 text-[13px] font-medium text-panel hover:brightness-110 disabled:opacity-60'
 const BUTTON = 'h-[30px] rounded-[7px] border border-border-strong px-3 text-[13px] text-fg hover:bg-panel-2 disabled:opacity-50'
 
 /** Installs the hooks; says what happened. */
@@ -70,6 +79,7 @@ function InstallButton({ label, busy, onClick }: { label: string; busy: boolean;
 export function ClaudeSetupProblem({ s, owner = true }: { s: Pick<Status, 'claude_available' | 'hooks' | 'platform'>; owner?: boolean }) {
   const problem = claudeProblem(s)
   const install = useInstallHooks()
+  const claude = useInstallHere('claude')
   if (!problem) return null
   const missing = s.hooks?.missing ?? []
   const failed = install.state === 'failed' && (
@@ -77,13 +87,38 @@ export function ClaudeSetupProblem({ s, owner = true }: { s: Pick<Status, 'claud
   )
 
   if (problem === 'claude-missing') {
+    // One click installs it, from the browser on this computer only.
+    const here = owner && !isPairedDevice() && !machinePageId()
+    const claudeBusy = claude.state.phase === 'starting' || claude.state.phase === 'running'
     // Hooks still missing (and not just installed here): Connect does it now,
     // so nothing is left to do once Claude Code is in.
     const needsConnect = missing.length > 0 && install.state !== 'done'
     return (
       <Section title="Claude Code isn't installed on this computer" explained>
         <div data-claude-missing="" className="grid gap-2 text-fg-muted">
-          <p>Install it from a terminal:</p>
+          <p data-why-install>{WHY_INSTALL}</p>
+          {here && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-install-here="claude"
+                className={PRIMARY}
+                disabled={claudeBusy}
+                title="Install Claude Code on this computer: its official installer runs in a terminal tab here"
+                onClick={claude.install}
+              >
+                {claudeBusy ? 'Installing…' : 'Install Claude Code'}
+              </button>
+              {claude.state.phase !== 'idle' && (
+                <span role="status" data-install-state={claude.state.phase} className={`text-[12px] ${claude.state.phase === 'failed' ? 'text-danger' : ''}`}>
+                  {claude.state.phase === 'failed' ? claude.state.error
+                    : claude.state.phase === 'finished' ? 'Finished. This note goes once Claude Code is found; if it stays, the terminal tab it ran in says why.'
+                    : `In a terminal tab here…${claude.state.line ? ` ${claude.state.line}` : ''}`}
+                </span>
+              )}
+            </div>
+          )}
+          <p>{here ? 'Or install it from a terminal yourself:' : 'Install it from a terminal:'}</p>
           <Copyable command={claudeInstallCommand(s.platform)} className="justify-self-start break-all" />
           {needsConnect && owner ? (
             <div className="flex flex-wrap items-center gap-2">

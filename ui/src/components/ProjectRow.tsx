@@ -327,7 +327,7 @@ export const ProjectRow = memo(function ProjectRow({
                 <RowAction label={`Project menu for ${p.name}`} title={`${p.name}: hide, close its tabs, remove`} popup onClick={(el) => openMenuFrom(el)}><MoreIcon size={15} /></RowAction>
               </span>
             )}
-            <button type="button" data-project-new aria-label={`New agent in ${p.name}`} title={`New agent in ${p.name}`} onClick={() => onNewAgent(id)}
+            <button type="button" data-project-new aria-label={`New agent in ${p.name}`} title={startAgentTip(p.name)} onClick={() => onNewAgent(id)}
               className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-fg-faint hover:bg-[var(--app-row-hover)] hover:text-accent">
               <PlusIcon size={14} />
             </button>
@@ -345,8 +345,8 @@ export const ProjectRow = memo(function ProjectRow({
         {/* Actions on hover or focus, where the figures sit: the row stays one line. */}
         {!isGroup && (
           <span className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-hover:flex group-focus-within:flex">
-            <RowAction label={`New agent in ${p.name}`} onClick={() => onNewAgent(id)}><PlusIcon size={14} /></RowAction>
-            <RowAction label={`New shell in ${p.name}`} onClick={() => onNewShell(id)}><TerminalIcon size={14} /></RowAction>
+            <RowAction label={`New agent in ${p.name}`} title={startAgentTip(p.name)} onClick={() => onNewAgent(id)}><PlusIcon size={14} /></RowAction>
+            <RowAction label={`New terminal in ${p.name}`} title={`New terminal in ${p.name}: a command line in its folder`} onClick={() => onNewShell(id)}><TerminalIcon size={14} /></RowAction>
             {!hidden && onHide && !isGroup && (
               <RowAction label={`Hide ${p.name}: it moves under Hidden; what runs in it keeps running`} onClick={() => onHide(id, true)}><EyeOffIcon size={14} /></RowAction>
             )}
@@ -1153,6 +1153,12 @@ export function TitleAndBranch({ title, branch, when, className }: { title: stri
 }
 
 /** A row's button: 26px, big enough to hit without aiming (owner, 2026-10-11: "big, clear"). */
+/** The project row's +: what it does, in plain words (a newcomer did not know
+ *  that continuing a project is starting an agent in it, 2026-12-24). */
+export function startAgentTip(name: string): string {
+  return `Start an agent in ${name}: a new session that works in this project’s folder`
+}
+
 function RowAction({ label, title, onClick, popup, children }: { label: string; title?: string; onClick: (el: HTMLButtonElement) => void; popup?: boolean; children: React.ReactNode }) {
   return (
     <button

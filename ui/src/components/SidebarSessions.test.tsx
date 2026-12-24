@@ -282,7 +282,7 @@ describe('the sidebar bottom', () => {
   it('leaves sharing the week in the ⋯ menu, one click from any tab', () => {
     setup(mix(), [], { ...route, summary })
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['New shell⌘T', 'Search…⌘K', 'History', 'Share your week'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['New terminal⌘T', 'Search…⌘K', 'History', 'Share your week'])
   })
 })
 

@@ -50,6 +50,30 @@ describe('the Claude Code problem on Settings', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
   })
 
+  // A non-developer, 2026-12-24 (translated): "The app asked me to install
+  // Claude … through a terminal … and I didn't understand why."
+  it('says why Claude Code is needed and offers Install for this computer', async () => {
+    const posts: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) === '/v1/setup/run') posts.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ key: 'agent:claude', shell: 's', state: 'running', started_at: 1 }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    render(<ClaudeSetupProblem s={{ claude_available: false, hooks: hooks([]), platform: 'darwin/arm64' }} />)
+    expect(screen.getByText('Caprock runs the agents you install on this computer; it doesn’t include them.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Install Claude Code' }))
+    expect(await screen.findByRole('button', { name: 'Installing…' })).toBeTruthy()
+    expect(posts).toEqual([{ step: 'agent', agent: 'claude' }])
+    // The command stays, to copy.
+    expect(screen.getByText('$ curl -fsSL https://claude.ai/install.sh | bash')).toBeTruthy()
+    vi.restoreAllMocks()
+  })
+
+  it('a paired device is told the command, with no Install', () => {
+    render(<ClaudeSetupProblem owner={false} s={{ claude_available: false, hooks: hooks([]), platform: 'darwin/arm64' }} />)
+    expect(screen.queryByRole('button', { name: 'Install Claude Code' })).toBeNull()
+    expect(screen.getByText('Install it from a terminal:')).toBeTruthy()
+  })
+
   it('names the Windows installer on Windows', () => {
     expect(claudeInstallCommand('windows/amd64')).toBe('irm https://claude.ai/install.ps1 | iex')
     expect(claudeInstallCommand(undefined)).toBe('curl -fsSL https://claude.ai/install.sh | bash')

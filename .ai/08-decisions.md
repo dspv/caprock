@@ -2705,6 +2705,28 @@ network, and rule 4 forbids a call the user did not switch on.
   runs it. A copy button and the docs link stand beside it, and the
   dashboard's dialog, which has no tabs, offers those only. Rule 7 holds: the
   shell is one Caprock started.
+
+  *Amended 2026-12-24* (owner approved; a non-developer, translated: "the app
+  asked me to install Claude and Codex through a terminal so I could pick
+  them in selectors and I didn't understand why"). An agent that is not
+  installed also says why in one line — *Caprock runs the agents you install
+  on this computer; it doesn't include them.* — and, in the browser on this
+  computer (never a paired device or a machine page), leads with
+  **Install**: one click asks this computer's own setup checklist to run
+  that agent's install, `POST /v1/setup/run {step: "agent", agent}`, the
+  route a linked laptop's Install already used
+  ([ADR-099](#adr-099--adding-a-computer-is-a-checklist-on-the-computer-that-runs-agents-and-the-laptop-reads-its-readiness),
+  [ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)).
+  The command is the checklist's own, never the page's: Claude Code's
+  official installer from claude.ai, Codex with npm or `caprock setup install
+  codex` (OpenAI's standalone build from github.com, kept only when its
+  SHA-256 is the one the release lists), the others' official commands. It
+  runs in a shell tab here, where its output can be read; the click is the
+  user's asking, as the laptop's Install is. A row switched off answers 409
+  and is switched on first (`PUT /v1/setup/agents/<id>`). Copy and the
+  typed-not-run tab (*Type it in a terminal instead*) stay beside it. No
+  route, contract or outbound call is new: the same commands, from the same
+  makers, on the same click a person could already make in the checklist.
 - **Binaries under nvm, Volta, `~/.npm-global` or bun** are found even when
   the login shell's PATH does not carry them.
 

@@ -86,7 +86,7 @@ export function SavedPromptsEditor() {
   return (
     <div className="grid gap-3">
       <p className="text-[12px] leading-relaxed text-fg-muted">
-        A <span className="text-fg">prompt</span> is sent to the agent in front: from <span className="mono">⌘K</span>, the tab strip’s <span className="text-fg">+</span> → <span className="text-fg">Run saved…</span>, or a chip above the message field on your phone. A <span className="text-fg">command</span> runs in a new shell tab in the folder in front. Prompts go only to sessions Caprock started.
+        A <span className="text-fg">prompt</span> is sent to the agent in front: from <span className="mono">⌘K</span>, the tab strip’s <span className="text-fg">+</span> → <span className="text-fg">Run saved…</span>, or a chip above the message field on your phone. A <span className="text-fg">command</span> runs in a new terminal tab in the folder in front. Prompts go only to sessions Caprock started.
       </p>
       {saved.error && !saved.items.length && <p role="alert" className="text-[12px] text-danger">{saved.error}</p>}
       {saved.items.length > 0 && (
@@ -126,7 +126,7 @@ export function SavedPromptsEditor() {
           </label>
         </div>
         <label className="grid min-w-0 gap-1">
-          <span className="text-[12px] text-fg-muted">{isCommand ? <>Command <span className="text-fg-faint">· one line, run in a new shell tab</span></> : <>Prompt <span className="text-fg-faint">· sent as you would type it, then Enter</span></>}</span>
+          <span className="text-[12px] text-fg-muted">{isCommand ? <>Command <span className="text-fg-faint">· one line, run in a new terminal tab</span></> : <>Prompt <span className="text-fg-faint">· sent as you would type it, then Enter</span></>}</span>
           {isCommand
             ? <input className="input mono" spellCheck={false} placeholder="pnpm dev" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit() } }} />
             : <textarea className="input min-h-[76px] resize-y font-[family-name:var(--font-sans)] text-[13px] leading-relaxed" placeholder="Run the tests and fix what fails." value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />}

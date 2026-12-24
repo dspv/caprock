@@ -3112,6 +3112,18 @@ export function deviceToken(): string {
  * are not drawn there. The exception is a device the owner made a controller
  * (ADR-034): ask `useCanControl` for the controls that role unlocks.
  */
+/** A checklist step run on this computer (`GET /v1/setup/runs`; the fields lib/installhere.ts reads). */
+export interface LocalSetupRun {
+  /** `agent:<id>` for an agent's row. */
+  key: string
+  /** The shell tab it runs in. */
+  shell: string
+  state: 'running' | 'finished'
+  /** The last line it printed. */
+  line?: string
+  started_at: number
+}
+
 export function isPairedDevice(): boolean {
   return deviceToken() !== ''
 }
@@ -3848,6 +3860,12 @@ export const api = {
     post<PendingMoveResult>(`/v1/sessions/${encodeURIComponent(id)}/pending-move`, { action }),
   /** GET /v1/agents/catalog: every agent here, installed or not, with its models and what it is missing. */
   agentCatalog: () => get<AgentCatalog>('/v1/agents/catalog'),
+  /** POST /v1/setup/run: one step of this computer's own checklist, its own
+   *  command typed and run in a shell tab here (an agent's Install,
+   *  lib/installhere.ts). 409 when the row is done, off or has no command. */
+  setupRun: (step: string, agent?: string) => post<LocalSetupRun>('/v1/setup/run', agent ? { step, agent } : { step }),
+  /** GET /v1/setup/runs: this computer's checklist runs of the last hour. */
+  setupRuns: () => get<{ runs?: LocalSetupRun[] }>('/v1/setup/runs'),
   customAgents: () => get<{ agents: CustomAgent[] }>('/v1/agents/custom'),
   /** PUT /v1/agents/custom: replaces the list; 402 without an active licence. */
   saveCustomAgents: (agents: CustomAgent[]) => post<{ agents: CustomAgent[] }>('/v1/agents/custom', { agents }, 'PUT'),

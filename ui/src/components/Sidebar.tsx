@@ -9,7 +9,7 @@
  * - The actions block, a band of its own (.app-sidebar-actions): the brand
  *   and search, one prominent New agent (⇧⌘N), and one row of three equal
  *   small buttons — Chat (Quick chat, ⌥⌘N), Project (Add project, ⌘O) and
- *   ⋯ (New shell, Search, History, Share your week). The keys are the
+ *   ⋯ (New terminal, Search, History, Share your week). The keys are the
  *   ones they always had.
  * - Open · N: exactly the open tabs, in the strip's order, each with its
  *   project in grey under the title, its phase as a coloured chip
@@ -627,7 +627,7 @@ export function Sidebar(props: SidebarProps) {
             aria-label="More actions"
             aria-haspopup="menu"
             aria-expanded={!!actionsAt}
-            title="More: a new shell, search, history, share your week"
+            title="More: a new terminal, search, history, share your week"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActionsAt({ x: r.left, y: r.bottom + 4 }) }}
             className={smallAction}
           >
@@ -790,7 +790,7 @@ export function Sidebar(props: SidebarProps) {
       />
       {actionsAt && (
         <MenuBox at={actionsAt} label="More actions" width={240} onClose={() => setActionsAt(null)}>
-          <MenuItem icon={<TerminalIcon size={14} />} label="New shell" hint={keys('⌘T')} onClick={pickAction(() => props.onNewShell(activeProjectId))} />
+          <MenuItem icon={<TerminalIcon size={14} />} label="New terminal" hint={keys('⌘T')} onClick={pickAction(() => props.onNewShell(activeProjectId))} />
           <MenuItem icon={<SearchIcon size={14} />} label="Search…" hint={keys('⌘K')} onClick={pickAction(props.onPalette)} />
           {props.onRoute && <MenuItem icon={<ListIcon size={14} />} label="History" onClick={pickAction(() => props.onRoute!('#/history'))} />}
           <MenuItem icon={<ShareGlyph size={13} />} label="Share your week" onClick={pickAction(() => setSharing(true))} />
