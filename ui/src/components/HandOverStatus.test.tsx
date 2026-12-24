@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Frame } from '@/lib/live'
 import type { Handover } from '@/lib/api'
-import { HandOverStatus, STATUS_AFTER_DONE_MS, STATUS_SHOWN_MS, handoverProgress, shownHandovers } from './HandOverStatus'
+import { HandOverStatus, STATUS_AFTER_DONE_MS, STATUS_SHOWN_MS, STATUS_VISIBLE_MS, handoverProgress, shownHandovers } from './HandOverStatus'
 
 const h = vi.hoisted(() => ({ recent: vi.fn(), subs: new Set<(f: Frame) => void>() }))
 
@@ -85,5 +85,32 @@ describe('the status card', () => {
     render(<HandOverStatus />)
     await waitFor(() => expect(h.recent).toHaveBeenCalledTimes(3))
     expect(screen.queryByTestId('handover-status')).toBeNull()
+  })
+
+  // Owner, 2026-12-24 (translated): "I want this to hide on a timer, with an indicator".
+  it('hides by itself after its time, a line emptying under it, paused under the pointer, back on the next step', async () => {
+    const now = Date.now()
+    const ok = { approvers: [], here: { can_approve: true, enrolled: false } }
+    h.recent.mockResolvedValue({ handovers: [{ ...base, decided_at: now - 60_000 }], ...ok })
+    render(<HandOverStatus />)
+    const card = await screen.findByTestId('handover-status')
+    expect(card.querySelector('[data-handover-timer]')).not.toBeNull()
+    vi.useFakeTimers()
+    try {
+      // Under the pointer it stays, however long.
+      fireEvent.mouseEnter(card)
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS * 2) })
+      expect(screen.queryByTestId('handover-status')).not.toBeNull()
+      expect(card.querySelector('[data-handover-timer]')!.className).toContain('handover-timer-paused')
+      fireEvent.mouseLeave(card)
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS + 10) })
+      expect(screen.queryByTestId('handover-status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+    // The next step brings it back.
+    h.recent.mockResolvedValue({ handovers: [{ ...base, decided_at: now - 60_000, delivered_at: now - 1000, delivered_via: 'hook' }], ...ok })
+    act(() => { for (const fn of h.subs) fn({ type: 'handover', seq: 2, data: { id: 32, status: 'approved' } } as Frame) })
+    expect(await screen.findByText(/ · delivered /)).toBeTruthy()
   })
 })

@@ -9,11 +9,16 @@
  * receiver finished, or when its × is pressed (remembered on this screen).
  * Re-read on every `handover` frame, which the daemon sends at each step.
  *
+ * The card hides by itself STATUS_VISIBLE_MS after it last changed, a thin
+ * line under it emptying over that time and pausing while the pointer is on
+ * it (owner, 2026-12-24, translated: "I want this to hide on a timer, with
+ * an indicator"); the next step of any hand-over listed brings it back.
+ *
  * Kept off the phone (from 640px up only): the phone's own screens place
  * their sheets at the bottom, and the asking session already hears each step
  * from Caprock itself.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Handover } from '@/lib/api'
 import { live } from '@/lib/live'
 
@@ -21,6 +26,8 @@ import { live } from '@/lib/live'
 export const STATUS_SHOWN_MS = 2 * 60 * 60 * 1000
 /** How long after its receiver finished a row stays. */
 export const STATUS_AFTER_DONE_MS = 10 * 60 * 1000
+/** How long the card shows after it last changed, before it hides by itself. */
+export const STATUS_VISIBLE_MS = 8_000
 const DISMISSED_KEY = 'caprock.handover-status.dismissed'
 const MAX_ROWS = 3
 
@@ -96,7 +103,23 @@ export function HandOverStatus() {
   }, [read])
 
   const rows = shownHandovers(list, now, dismissed)
-  if (rows.length === 0) return null
+  // What the card says now: a new step (or row) shows it again for its time.
+  const said = rows.map((h) => `${h.id}:${handoverProgress(h)}`).join('|')
+  const [hiddenSaid, setHiddenSaid] = useState('')
+  const [hover, setHover] = useState(false)
+  const left = useRef(STATUS_VISIBLE_MS)
+  const startedAt = useRef(0)
+  useEffect(() => { left.current = STATUS_VISIBLE_MS }, [said])
+  useEffect(() => {
+    if (!said || said === hiddenSaid || hover) return
+    startedAt.current = Date.now()
+    const t = window.setTimeout(() => setHiddenSaid(said), left.current)
+    return () => {
+      window.clearTimeout(t)
+      left.current = Math.max(0, left.current - (Date.now() - startedAt.current))
+    }
+  }, [said, hiddenSaid, hover])
+  if (rows.length === 0 || said === hiddenSaid) return null
 
   const dismiss = (id: number) => {
     const next = [...dismissed, id].slice(-50)
@@ -108,8 +131,17 @@ export function HandOverStatus() {
     <div
       data-testid="handover-status"
       aria-label="What became of your hand-overs"
-      className="pointer-events-auto fixed right-3 top-[max(12px,env(safe-area-inset-top))] z-40 hidden w-[420px] max-w-[calc(100vw-24px)] gap-1.5 rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel px-3 py-2 text-[12.5px] text-fg shadow-[0_12px_32px_-16px_rgba(0,0,0,0.45)] sm:grid"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      className="app-fade-in pointer-events-auto fixed right-3 top-[max(12px,env(safe-area-inset-top))] z-40 hidden w-[420px] max-w-[calc(100vw-24px)] gap-1.5 overflow-hidden rounded-[12px] border border-[var(--app-hairline-strong)] bg-panel px-3 pb-2.5 pt-2 text-[12.5px] text-fg shadow-[0_12px_32px_-16px_rgba(0,0,0,0.45)] sm:grid"
     >
+      <span
+        key={said}
+        aria-hidden
+        data-handover-timer
+        style={{ ['--handover-timer' as string]: `${STATUS_VISIBLE_MS}ms` }}
+        className={`handover-timer pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-accent/60 ${hover ? 'handover-timer-paused' : ''}`}
+      />
       {rows.map((h) => (
         <div key={h.id} data-handover-status={h.id} className="flex min-w-0 items-start gap-2">
           <div className="min-w-0 flex-1">
