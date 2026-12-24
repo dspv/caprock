@@ -40,6 +40,7 @@ import { extTitle } from '@/lib/externalLinks'
 import { isNativeApp } from '@/native/platform'
 import { ScanButton } from '@/native/ScanButton'
 import { reloadAt } from '@/lib/reloadat'
+import { isWatchHash } from './watch/link'
 
 const App = lazy(() => import('../App'))
 
@@ -54,7 +55,7 @@ if (machine?.token) keepStorage()
 // already up changes only the hash, which loads nothing; start over so
 // prepare() reads it.
 window.addEventListener('hashchange', () => {
-  if (parsePairLink(window.location.hash) || parseSessionLink(window.location.hash)) window.location.reload()
+  if (parsePairLink(window.location.hash) || parseSessionLink(window.location.hash) || isWatchHash(window.location.hash)) window.location.reload()
 })
 
 // A scanned code that did not work (spent by the camera's tab, expired)

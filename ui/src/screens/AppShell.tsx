@@ -105,6 +105,7 @@ import { announceContinued, arrivedByMove, movedAway, onContinued } from '@/lib/
 import { live } from '@/lib/live'
 import { ComputerAsks } from '@/components/ComputerAsks'
 import { HandOverAsks } from '@/components/HandOverAsks'
+import { LiveShareHost } from '@/components/LiveShare'
 import { AppUpdateAsk } from '@/components/AppUpdateAsk'
 import { AppAutoUpdate } from '@/components/AppAutoUpdate'
 import { checkByHand } from '@/lib/checkbanner'
@@ -2972,6 +2973,7 @@ export function AppShell() {
       <ComputerAsks />
       {/* A session asking to hand another a task on the user's behalf (ADR-127). */}
       <HandOverAsks />
+      <LiveShareHost />
       {isTauri() && <AppUpdateAsk />}
       {isTauri() && <AppAutoUpdate />}
 

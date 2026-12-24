@@ -1695,6 +1695,12 @@ func EventsBefore(ctx context.Context, q Querier, sessionID string, before int64
 	return eventsBefore(ctx, q, sessionID, before, n, EventFilter{})
 }
 
+// EventsBeforeFiltered is EventsBefore over the events f keeps, filtered
+// before the limit.
+func EventsBeforeFiltered(ctx context.Context, q Querier, sessionID string, before int64, n int, f EventFilter) ([]event.Event, error) {
+	return eventsBefore(ctx, q, sessionID, before, n, f)
+}
+
 func eventsBefore(ctx context.Context, q Querier, sessionID string, before int64, n int, f EventFilter) ([]event.Event, error) {
 	if n <= 0 {
 		n = 50

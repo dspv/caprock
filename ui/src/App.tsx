@@ -28,6 +28,7 @@ import { PhoneHome } from '@/components/PhoneHome'
 import { LanOnlyNotice } from '@/components/LanOnlyNotice'
 import { ComputerAsks } from '@/components/ComputerAsks'
 import { HandOverAsks } from '@/components/HandOverAsks'
+import { LiveShareHost } from '@/components/LiveShare'
 import { useNarrowScreen } from '@/lib/phone'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { ScreenShown } from '@/lib/refresh'
@@ -120,6 +121,7 @@ export default function App() {
       <ComputerAsks />
       {/* A session asking to hand another a task on the user's behalf (ADR-127). */}
       <HandOverAsks />
+      <LiveShareHost />
     </>
   )
 }

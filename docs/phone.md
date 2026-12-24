@@ -6,6 +6,9 @@ Caprock answers only the machine it runs on. A phone reaches it **from
 anywhere**, through an encrypted relay — on the home Wi-Fi and on mobile data
 alike, with nothing to install on the phone.
 
+This is for your own devices. To show one session to somebody else, see
+[Share a session live](share-live.md).
+
 ### From anywhere, through an encrypted relay
 
 For a phone on mobile data, a laptop at home, a Mac mini in a cupboard

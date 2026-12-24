@@ -16,6 +16,7 @@ import { live, useLiveLink } from '@/lib/live'
 import type { PaneStatus } from './TerminalPane'
 import { ConnectionState } from './ConnectionState'
 import { AppUpdateNotice } from './AppUpdateNotice'
+import { LiveSharePill } from './LiveShare'
 import { StaleUiPill } from './StaleUiPill'
 import { KeepAwakeIndicator } from './KeepAwake'
 import { DbWorkIndicator } from './DbWork'
@@ -94,6 +95,8 @@ export function StatusStrip({ summary, pane, session, front, version, figures = 
           )}
           {/* Only while Watch GitHub Status is ticked and GitHub reports an incident. */}
           <GitHubStatusDot />
+          {/* While a session is shared live by a link (ADR-131). */}
+          <LiveSharePill />
           {/* The setup strip folded by its ×: "0 of 2", a click unfolds it. */}
           <SetupChip />
           {/* Compression's progress, the offer to pack and the pack's own bar

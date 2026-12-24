@@ -437,6 +437,16 @@ the weekly report's delivery — is enforced by that infrastructure and needs no
 key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
 already draws.
 
+**Proposed amendment 2026-12-24, not accepted yet: live links.** A read-only
+live link ([ADR-131](#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
+is free, for everybody; suggesting, controlling and handing over a session
+belong to the team tier. Nothing above forbids the free half: watching runs on
+the user's own machine and our relay already carries it for phones, and each
+link shows Caprock to a coworker, which is how it spreads inside a company.
+The paid half needs what only a team has: people a team server vouches for,
+rights that belong to them, and a log of who did what. For the owner to
+accept or change.
+
 **Amended 2026-11-30: only cloud services are paid** (owner decision
 2026-11-29). Caprock is free for one person, all of it; only cloud services
 are paid — the ready server ([ADR-114](#adr-114--a-ready-server-caprock-sells-installs-caprock-and-joins-the-buyers-by-itself))
@@ -13401,3 +13411,45 @@ say where it goes now, and the switch there turns it off.
 **Revisit if** the count is needed per version or platform (a new question to
 the user, not a header), or caprock.dev's answers lag GitHub's enough to delay
 the update card.
+
+## ADR-131 — A session is shared live by a link with an identity of its own
+
+**Date:** 2026-12-24 · **Status:** proposed; phase 1 built and waiting for the
+owner's review. Design and threat model: [30-share-live.md](30-share-live.md).
+Contract: [03-contracts.md § Live links](03-contracts.md#live-links-v1live-shares).
+Code: `internal/liveshare`, `internal/api/liveshare.go`, `ui/src/remote/watch`.
+
+**Context.** The owner (2026-12-24, translated: "let's finish what is
+missing") asked for sessions several people can watch, correct and hand over.
+Pairing ([ADR-058](#adr-058--a-phone-reaches-the-machine-from-anywhere-through-a-relay-that-carries-only-ciphertext))
+is for the owner's own devices: a paired device reads everything on the
+machine, so it cannot be what a coworker gets.
+
+**The decision.**
+
+- **One link, one session, read-only**, made by the owner on the machine it
+  runs on, each time. It ends by itself (24 hours unless changed, 7 days at
+  most), and at once on *Stop sharing*. Turning access from anywhere off ends
+  every link too.
+- **A link has its own relay id and keys**, never the machine's, and exists at
+  the relay only while it lives.
+- **A viewer reaches a handler of three routes, in process.** Not the API with
+  a narrower allowlist: a route added to the API later can never become
+  reachable by a link through an oversight.
+- **What is sent is an allowlist of fields**, redacted: words and one line per
+  tool call. Never tool output, file contents or the terminal.
+- **Removing a person replaces the link's secret**, because they still have
+  the link.
+- **A typed name is not an identity.** No right beyond watching is ever given
+  to one; rights (phases 2 and 3) belong to members the team server vouches
+  for.
+
+**Rejected.** *A third device role behind the API's gate*: one mistake in an
+allowlist would open the machine to strangers. *The machine's own relay id in
+the link*: a coworker would keep an address for the machine after the link
+ends, and viewers would share the phones' connections. *Mirroring the
+terminal*: it shows whatever a command prints. *Hosting sessions on
+caprock.dev*: rule 4.
+
+**Revisit if** redaction misses a kind of secret in practice, or owners ask
+for viewers to be let in one by one.

@@ -27,6 +27,7 @@ const FORKS = [
   'src/lib/live.test.tsx',
   'src/lib/termv2.test.ts',
   'src/remote/transport.test.ts',
+  'src/remote/watch/watcher.test.ts',
 ]
 
 // The phone's page in Safari on an iPhone offers Caprock for iPhone (ADR-083)

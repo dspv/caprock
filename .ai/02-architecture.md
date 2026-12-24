@@ -531,6 +531,7 @@ internal/templates/   # new project from a template: the user's own list, their 
 internal/remote/      # access from anywhere (ADR-058): Noise NK, the frame protocol, the Host phones and computers reach, the Client this daemon reaches other computers with and the proof of its key a token is bound to (ADR-067); relaysrv/ is `caprock remote relay`
 internal/peers/       # the computers this machine reaches (ADR-067): machines.json (0600), pairing by link, requests and sockets carried as the paired device, Leave; the same for the people linked for Talks (people.json)
 internal/talks/       # Talks (ADR-110): the engine (turns, holds, caps, the outbox), the guard (redaction + never-share terms), the envelope and its hash, a turn through 2nd Brain's runners with no tools
+internal/liveshare/   # Share live view (ADR-131): one session by a link; each link its own relay id and keys, a three-route handler answered in process, viewers, expiry; live-shares.json (0600)
 internal/devshare/    # Open on my phone (ADR-087): a one-origin reverse proxy for a local dev server, on one private address and a random port, behind a token link and cookie; idle and longest-life expiry
 internal/telegram/    # the owner's own bot: Bot API client, long-poll reader, paced outbox, the two-way bridge (ADR-047) — Control
 internal/ptyhost/     # `caprock pty-host`: one process per owned session holding its PTY, so it outlives the daemon (ADR-033); orphan verdicts — Control

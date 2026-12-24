@@ -15,6 +15,7 @@ import { markPageVisibility } from '@/lib/visible'
 import { listenForInstall } from '@/remote/install'
 import { installMachineProxy, machinePageId } from '@/lib/machinepage'
 import { isNativeApp } from '@/native/platform'
+import { isWatchHash } from '@/remote/watch/link'
 
 // The app opens on terminals: start fetching every subset of their face now,
 // while the workspace chunk is still loading (lib/termfont).
@@ -72,7 +73,12 @@ if (!remote && isTauri()) blockSideButtons()
 // The same remote build inside the iOS app (ADR-083) starts in native/,
 // which puts the pairing back from the Keychain, locks behind Face ID and
 // offers the demo before the phone's page; the web page never loads it.
-const Root = remote
+// A live link (#/watch, ADR-131) is somebody else's session shown to a
+// person with no Caprock: a page of its own that knows nothing of this
+// browser's paired machines, and loads none of the dashboard.
+const Root = remote && !isNativeApp() && isWatchHash(window.location.hash)
+  ? lazy(() => import('./remote/watch/WatchPage'))
+  : remote
   ? lazy(() => (isNativeApp() ? import('./native/NativeRoot') : import('./remote/RemoteRoot')))
   : machine
   ? lazy(() => import('./screens/MachinePage'))
