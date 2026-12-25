@@ -12,6 +12,42 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.244.2] - 2026-12-25
+
+### Changed
+
+- **ui:** a hand-over you approved no longer brings up a card at every step.
+  When it arrives, nothing shows; only one that could not be delivered is
+  told, with the reason, until you close it. The session that asked still
+  hears each step.
+
+### Fixed
+
+- **ui:** the CI panel offers **Resolve conflict** on any open pull request of
+  the repository that conflicts, not only on one this session opened, and on
+  the panel's folded line too. An agent merges the base in, resolves the
+  conflicts, runs the checks and pushes.
+
+## [0.244.1] - 2026-12-25
+
+### Changed
+
+- **ui:** the card that says what became of your hand-overs shows only the
+  one with a new step, not every earlier one with it, and each closes on its
+  own: the ring round its × empties over eight seconds and holds while the
+  pointer is on the card. It was one timer for all, a thin line along the
+  bottom edge.
+
+### Fixed
+
+- **ui:** on a phone, a chat's message field stays on the screen's bottom edge.
+  With two computers paired, the page was as tall as the screen plus the
+  computer switcher above it, and the home indicator's inset was counted twice
+  under the field, so scrolled to the end the field sat well above the bottom
+  with empty page under it (in the iPhone app and the phone's web page). The
+  page no longer scrolls past the chat, and the chat follows a bar above it
+  coming and going.
+
 ## [0.244.0] - 2026-12-24
 
 ### Added

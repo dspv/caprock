@@ -13047,10 +13047,11 @@ tell_session messages use … and a way to ask the status by its number."
   /clear in the asker leaves the notices with the session it cleared.
 - **How to ask.** The MCP tool `hand_over_status {id}` answers the whole
   record and a one-line `progress`, only to the session that asked or the
-  one it was for (the user sees every hand-over in Caprock). The app shows
+  one it was for (the user sees every hand-over in Caprock). The app showed
   the same line for each hand-over approved in the last two hours where the
-  asking card was (*Approved 12:27 · delivered 12:28 · taken on 12:29 ·
-  finished 12:55*).
+  asking card was; since 2026-12-25 it tells only one that failed (owner,
+  translated: "this bar is getting on my nerves"): the steps asked nothing
+  of the user and covered the tabs at each hand-over.
 - **The team tier.** Hand-overs exist only between sessions on one
   computer; the Caprock Teams server carries no tasks, prompts or replies
   (rule 4, ADR-120) and Talks between people use no hand-overs (ADR-110).

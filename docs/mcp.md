@@ -344,9 +344,9 @@ line it wrote, quoted as its words; or its session ended). The closing ones
 — declined, expired, not delivered, finished — are also typed in at the
 asking session's prompt when Caprock started it and it is waiting there.
 `hand_over_status` with the number gives the whole record to the session that
-asked or the one it was for, and the app lists the same line, *Approved 12:27
-· delivered 12:28 · taken on 12:29 · finished 12:55*, for each hand-over you
-approved in the last two hours. Codex is seen taking a hand-over on only by
+asked or the one it was for, with a line such as *Approved 12:27 · delivered
+12:28 · taken on 12:29 · finished 12:55*. The app itself shows a card only for
+one you approved that could not be delivered, with the reason. Codex is seen taking a hand-over on only by
 its `verify_assignment` call; OpenCode and Gemini sessions are never seen to
 finish one. All of it stays on this computer.
 
