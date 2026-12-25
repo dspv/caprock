@@ -99,7 +99,7 @@ export type Frame = (
   // own screen re-reads GET /v1/pair/state.
   | { type: 'devices'; data: Record<string, never> }
   // The live links changed: one made or ended, a viewer came, left or was
-  // removed (ADR-131). Carries nothing; GET /v1/live-shares is read again.
+  // removed (ADR-132). Carries nothing; GET /v1/live-shares is read again.
   | { type: 'live_shares'; data: Record<string, never> }
   // Something changed on another computer this one reaches (ADR-067, Phase
   // 2): a prompt began or ended there, a notification came, its channel came

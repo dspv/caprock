@@ -72,7 +72,7 @@ const (
 	// nothing; the machine's own dashboard re-reads GET /v1/pair/state.
 	FrameDevices FrameType = "devices"
 	// FrameLiveShares says the live links changed — one made or ended, a
-	// viewer came, left or was removed (ADR-131). It carries nothing; the
+	// viewer came, left or was removed (ADR-132). It carries nothing; the
 	// dashboard re-reads GET /v1/live-shares. Local only: links are handled
 	// at the machine.
 	FrameLiveShares FrameType = "live_shares"

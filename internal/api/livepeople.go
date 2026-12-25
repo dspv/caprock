@@ -18,7 +18,7 @@ import (
 	"github.com/dspv/caprock/teamapi"
 )
 
-// Correcting a shared session and handing it over (ADR-131, phases 2 and 3):
+// Correcting a shared session and handing it over (ADR-132, phases 2 and 3):
 // the owner's routes, loopback only like the rest of live links, and
 // liveshare.Hands, what a person with a right can do to a session. It goes
 // through the same queue and permission code as the owner's own phone.

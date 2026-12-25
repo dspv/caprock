@@ -171,7 +171,7 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    project folder's name, agent, model and status, and its cost if allowed —
    never tool output, file contents, the terminal or another session, until
    it ends (24 hours unless changed), the user removes a viewer or stops
-   sharing ([ADR-131](.ai/08-decisions.md)). And to the user's own Teams
+   sharing ([ADR-132](.ai/08-decisions.md)). And to the user's own Teams
    server only, when they press *Confirm who I am* for a teammate's live
    link: a hash that names the link to its owner alone, for a signed word on
    who they are.

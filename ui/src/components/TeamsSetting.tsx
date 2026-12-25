@@ -93,7 +93,7 @@ function Preview() {
   )
 }
 
-/** A teammate's live link, opened as oneself, so they can let this person type (ADR-131). */
+/** A teammate's live link, opened as oneself, so they can let this person type (ADR-132). */
 export function OpenLiveLink() {
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)

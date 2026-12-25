@@ -11,7 +11,7 @@ import (
 )
 
 // A pass (contract 1.4) is the team server's word for who opens a live link
-// (ADR-131): "this is member M of my team", signed, for one link and a few
+// (ADR-132): "this is member M of my team", signed, for one link and a few
 // minutes. The computer that shares the session belongs to the same team and
 // checks the signature with the key in the server's Hello. The two computers
 // never send the server anything about the session.

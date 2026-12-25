@@ -1,5 +1,5 @@
 /**
- * A session somebody shared by a live link (ADR-131), in any browser: a name,
+ * A session somebody shared by a live link (ADR-132), in any browser: a name,
  * then the conversation as it goes. No Caprock, no account. Read-only, unless
  * the owner let this person, confirmed by the team's server, suggest or type.
  *

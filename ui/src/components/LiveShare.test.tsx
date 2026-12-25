@@ -1,4 +1,4 @@
-/** The owner's side of a live link (ADR-131): said before it is made, seen while it is out. */
+/** The owner's side of a live link (ADR-132): said before it is made, seen while it is out. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveShare } from '@/lib/api'

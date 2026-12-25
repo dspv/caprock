@@ -9,7 +9,7 @@ import (
 	"github.com/dspv/caprock/teamapi"
 )
 
-// Who somebody on a live link is (ADR-131, contract 1.4): the viewer's
+// Who somebody on a live link is (ADR-132, contract 1.4): the viewer's
 // computer asks the team server for a pass, the owner's checks it with the
 // key of the server it joined itself. Neither says anything of the session.
 

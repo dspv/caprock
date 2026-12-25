@@ -1995,7 +1995,7 @@ DELETE /v1/devshare/{id}   → {stopped: bool}
 
 ### Live links (/v1/live-shares)
 
-[ADR-131](08-decisions.md): one session shown live, read-only, to people with
+[ADR-132](08-decisions.md): one session shown live, read-only, to people with
 a link (`internal/liveshare`). The owner's routes are loopback-only in the
 handler (`403` from a paired device or through the relay) and on no device's
 allowlist; `501` in a build without it.
@@ -13215,7 +13215,7 @@ UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' 
 ### Live link log DDL (migration 0118)
 
 [0118_live_share_log.sql](../internal/store/migrations/0118_live_share_log.sql)
-(§ Live links; ADR-131). `text` is past redaction and at most 600 characters;
+(§ Live links; ADR-132). `text` is past redaction and at most 600 characters;
 rows go after 90 days, or with their session.
 
 ```sql
@@ -14669,7 +14669,7 @@ GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rul
 POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret
 ```
 
-**Passes** (contract 1.4, feature `passes`; [ADR-131](08-decisions.md)).
+**Passes** (contract 1.4, feature `passes`; [ADR-132](08-decisions.md)).
 Asked only when the user confirms who they are to a teammate's live link.
 `link` is `teamapi.LinkFingerprint`: base64url SHA-256 of the link's relay id,
 a newline and its key. The answer is `<claims>.<signature>`, both base64url:

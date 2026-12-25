@@ -1,5 +1,5 @@
 // Package liveshare lets the owner show one session, live and read-only, to
-// other people by a link (ADR-131, .ai/30-share-live.md).
+// other people by a link (ADR-132, .ai/30-share-live.md).
 //
 // Every link is a relay identity of its own: its own Ed25519 id, its own
 // X25519 key and its own connection to the relay (internal/remote.Host),

@@ -438,7 +438,7 @@ key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self
 already draws.
 
 **Proposed amendment 2026-12-24, not accepted yet: live links.** A read-only
-live link ([ADR-131](#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
+live link ([ADR-132](#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
 is free, for everybody; suggesting, controlling and handing over a session
 belong to the team tier. Nothing above forbids the free half: watching runs on
 the user's own machine and our relay already carries it for phones, and each
@@ -13412,7 +13412,7 @@ say where it goes now, and the switch there turns it off.
 the user, not a header), or caprock.dev's answers lag GitHub's enough to delay
 the update card.
 
-## ADR-131 — A session is shared live by a link with an identity of its own
+## ADR-132 — A session is shared live by a link with an identity of its own
 
 **Date:** 2026-12-24 · **Status:** proposed; phase 1 built and waiting for the
 owner's review. Design and threat model: [30-share-live.md](30-share-live.md).

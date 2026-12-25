@@ -3,7 +3,7 @@
 **Status: all three phases built on this side, 2026-12-24.** Phases 2 and 3
 need a team server that signs passes (contract 1.4); the server is a separate
 product and does not do it yet, so nobody can be given a right until it does. The decision is
-[ADR-131](08-decisions.md#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
+[ADR-132](08-decisions.md#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
 this file is its build plan and threat model.
 
 The owner asked for it on 2026-12-24 (in Russian; translated: "let's finish

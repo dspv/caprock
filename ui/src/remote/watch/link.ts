@@ -1,5 +1,5 @@
 /**
- * A live link (ADR-131): `#/watch?r=<relay>&h=<id>&k=<key>&s=<secret>`. All of
+ * A live link (ADR-132): `#/watch?r=<relay>&h=<id>&k=<key>&s=<secret>`. All of
  * it is after the #, which a browser never sends to the page's server. The
  * id and key are the link's own, not the computer's, so nothing here is kept
  * with this browser's paired machines (remote/boot.ts). No imports, so the

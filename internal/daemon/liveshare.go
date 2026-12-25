@@ -13,7 +13,7 @@ import (
 	"github.com/dspv/caprock/internal/store"
 )
 
-// newLiveShare makes the live links' manager (ADR-131). Links wait at the
+// newLiveShare makes the live links' manager (ADR-132). Links wait at the
 // relay and open the page the owner's phones use, whether or not access from
 // anywhere is on: a link is its own switch, one session at a time.
 func (d *Daemon) newLiveShare() *liveshare.Manager {

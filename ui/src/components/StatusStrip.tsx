@@ -95,7 +95,7 @@ export function StatusStrip({ summary, pane, session, front, version, figures = 
           )}
           {/* Only while Watch GitHub Status is ticked and GitHub reports an incident. */}
           <GitHubStatusDot />
-          {/* While a session is shared live by a link (ADR-131). */}
+          {/* While a session is shared live by a link (ADR-132). */}
           <LiveSharePill />
           {/* The setup strip folded by its ×: "0 of 2", a click unfolds it. */}
           <SetupChip />

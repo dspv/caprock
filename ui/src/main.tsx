@@ -73,7 +73,7 @@ if (!remote && isTauri()) blockSideButtons()
 // The same remote build inside the iOS app (ADR-083) starts in native/,
 // which puts the pairing back from the Keychain, locks behind Face ID and
 // offers the demo before the phone's page; the web page never loads it.
-// A live link (#/watch, ADR-131) is somebody else's session shown to a
+// A live link (#/watch, ADR-132) is somebody else's session shown to a
 // person with no Caprock: a page of its own that knows nothing of this
 // browser's paired machines, and loads none of the dashboard.
 const Root = remote && !isNativeApp() && isWatchHash(window.location.hash)

@@ -18,7 +18,7 @@ import (
 )
 
 // A live link is made, listed and ended at the machine: never from a paired
-// phone, whatever its role, nor through the relay (ADR-131).
+// phone, whatever its role, nor through the relay (ADR-132).
 func TestLiveShareFromTheMachineOnly(t *testing.T) {
 	e := newEnv(t)
 	e.seed(t, t.TempDir())

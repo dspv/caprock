@@ -13,7 +13,7 @@ import (
 	"github.com/dspv/caprock/teamapi"
 )
 
-// Correcting a session and handing it between people (ADR-131, phases 2 and
+// Correcting a session and handing it between people (ADR-132, phases 2 and
 // 3). Three rules hold everywhere below:
 //
 //   - only a person the team's server confirmed can have a right; a typed name

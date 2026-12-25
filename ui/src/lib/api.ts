@@ -3378,7 +3378,7 @@ export interface DevShare {
   expires_at: string
 }
 
-/** A person watching by a live link (ADR-131). The name is what they typed. */
+/** A person watching by a live link (ADR-132). The name is what they typed. */
 export interface LiveShareViewer {
   id: string
   name: string
@@ -3718,7 +3718,7 @@ export const api = {
   /** Shares a local dev server on the Wi-Fi behind a link; the same origin again gives the same link. */
   startDevShare: (url: string) => post<DevShare>('/v1/devshare', { url }),
   stopDevShare: (id: string) => post<{ stopped: boolean }>(`/v1/devshare/${encodeURIComponent(id)}`, {}, 'DELETE'),
-  /** The live links out now (ADR-131). Machine only, like every call on them. */
+  /** The live links out now (ADR-132). Machine only, like every call on them. */
   liveShares: () => get<{ shares: LiveShare[] }>('/v1/live-shares'),
   startLiveShare: (sessionId: string, o: { hours: number; history: boolean; cost: boolean }) =>
     post<LiveShare>(`/v1/sessions/${encodeURIComponent(sessionId)}/live-share`, o),

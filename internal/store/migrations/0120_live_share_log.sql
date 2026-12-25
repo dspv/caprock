@@ -1,4 +1,4 @@
--- Who did what on a session shared live by a link (ADR-131): joined, was
+-- Who did what on a session shared live by a link (ADR-132): joined, was
 -- given a right, suggested, wrote, answered, drove, was removed. Kept on this
 -- computer only, and never changed after it is written. An input is logged
 -- before it is applied: one that cannot be logged is refused. text is what a

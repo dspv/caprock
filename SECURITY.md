@@ -148,7 +148,7 @@ listed below.
   *Confirm who I am* for a teammate's link, your Teams server is sent
   `link`, a hash of that link's id and key, and signs who you are. Threat
   model: [`.ai/30-share-live.md`](.ai/30-share-live.md)
-  ([ADR-131](.ai/08-decisions.md)).
+  ([ADR-132](.ai/08-decisions.md)).
 - **Caprock Teams** — only after `caprock team join <server>` with the
   address and token your team's admin gave you; until then nothing of Teams
   runs. The daemon then POSTs, every five minutes when something changed, to

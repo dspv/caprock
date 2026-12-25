@@ -1,5 +1,5 @@
 /**
- * Correcting a shared session and handing it over (ADR-131, phases 2 and 3),
+ * Correcting a shared session and handing it over (ADR-132, phases 2 and 3),
  * end to end: a teammate opens the owner's link as themself (a team server
  * made here signs who they are), suggests, is let control, answers a
  * permission question, drives, and loses it all when the owner says so.

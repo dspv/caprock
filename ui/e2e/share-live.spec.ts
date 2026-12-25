@@ -1,5 +1,5 @@
 /**
- * *Share live view* end to end (ADR-131): the owner shares a session from the
+ * *Share live view* end to end (ADR-132): the owner shares a session from the
  * session page, two people open the link in browsers that know nothing of
  * Caprock, watch what is said arrive, and lose it the moment one is removed
  * and the sharing is stopped.
