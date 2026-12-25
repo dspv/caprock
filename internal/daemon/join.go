@@ -77,6 +77,7 @@ func (a *joinAdapter) mgr() *peers.JoinDesk {
 				a.d.goBg(func() { a.d.api.DriveJoinSetup(base, st.ID, machineName(), plan, steps) })
 			},
 			Server: a.d.machines.markServer,
+			ByHand: a.d.machines.markByHand,
 		})
 	})
 	return a.desk
@@ -287,6 +288,33 @@ func (a *joinAdapter) NewServerScript(ctx context.Context, req api.ServerScriptR
 	return api.ServerScript{JoinState: k.JoinState, Script: script, Version: rel.Version, Signed: rel.Signed}, nil
 }
 
+// newLightScript is NewServerScript for *Only install Caprock, change nothing
+// else* (ADR-133): the light script, and a key whose computer is then set up
+// only on the user's clicks.
+func (a *joinAdapter) newLightScript(ctx context.Context, trustOthers bool) (api.ServerScript, error) {
+	rel, base, err := a.d.serverRelease(ctx)
+	if err != nil {
+		return api.ServerScript{}, err
+	}
+	k, err := a.mgr().NewByHand()
+	if err != nil {
+		return api.ServerScript{}, err
+	}
+	script, err := serverscript.RenderLight(serverscript.LightInput{
+		Version:     rel.Version,
+		SHA256:      rel.SHA256,
+		Signed:      rel.Signed,
+		JoinKey:     k.Key,
+		Base:        base,
+		TrustOthers: trustOthers,
+	})
+	if err != nil {
+		a.mgr().Withdraw()
+		return api.ServerScript{}, err
+	}
+	return api.ServerScript{JoinState: k.JoinState, Script: script, Version: rel.Version, Signed: rel.Signed}, nil
+}
+
 // serverRelease is the release a server's script installs, read from GitHub
 // (or releaseBaseEnv) on the click that makes the script: this computer's own
 // version, or the latest release for a development build. base is the
@@ -342,7 +370,13 @@ func (a *joinAdapter) NewServerSSH(ctx context.Context, t serverscript.SSHTarget
 	if a.d.opt.DataDir == "" {
 		return api.ServerSSH{}, errors.New("no data directory to keep the script in")
 	}
-	s, err := a.NewServerScript(ctx, api.ServerScriptRequest{SSHKey: true})
+	var s api.ServerScript
+	var err error
+	if t.Light {
+		s, err = a.newLightScript(ctx, t.TrustOthers)
+	} else {
+		s, err = a.NewServerScript(ctx, api.ServerScriptRequest{SSHKey: true})
+	}
 	if err != nil {
 		return api.ServerSSH{}, err
 	}
@@ -371,8 +405,8 @@ func (a *joinAdapter) NewServerSSH(ctx context.Context, t serverscript.SSHTarget
 		return api.ServerSSH{}, err
 	}
 	go a.removeWhenSpent(path, s.ExpiresAt)
-	a.d.log.Info("a server's setup script was saved for ssh", "component", "peers", "version", s.Version, "port", t.Port, "root", t.User == "root")
-	return api.ServerSSH{JoinState: s.JoinState, Command: cmd, OS: runtime.GOOS, Version: s.Version, Signed: s.Signed}, nil
+	a.d.log.Info("a server's setup script was saved for ssh", "component", "peers", "version", s.Version, "port", t.Port, "root", t.User == "root", "light", t.Light)
+	return api.ServerSSH{JoinState: s.JoinState, Command: cmd, OS: runtime.GOOS, Version: s.Version, Signed: s.Signed, Light: t.Light}, nil
 }
 
 // removeWhenSpent removes path once the key that opened at expires is no

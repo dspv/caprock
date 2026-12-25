@@ -71,6 +71,10 @@ type Machine struct {
 	// when it joined with a server's key (New server, a ready server), or
 	// by the user's *Move to Servers* (ADR-108 amended 2026-12-16).
 	Server bool `json:"server,omitempty"`
+	// ByHand: the user chose *Only install Caprock, change nothing else*
+	// (ADR-133), so nothing is installed or brought there by itself; every
+	// step on its page waits for a click.
+	ByHand bool `json:"by_hand,omitempty"`
 	// FarName is what the computer called itself at the last check (GET
 	// /v1/pair/me's `computer`, 2026-12-17). When that changes — it was
 	// renamed there, or from another computer linked with it — Name follows,

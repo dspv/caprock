@@ -353,6 +353,14 @@ export function copySteps(rep: SetupReport, carry?: CarryState): RemoteStep[] {
 }
 
 /**
+ * The steps on a computer where only Caprock was to be put (ADR-133): what
+ * the page would do by itself elsewhere waits for a click there.
+ */
+export function byHand(steps: RemoteStep[]): RemoteStep[] {
+  return steps.map((s) => (s.who === 'auto' ? { ...s, who: 'click' } : s))
+}
+
+/**
  * The step the page runs by itself next: the first one to do, by the page,
  * whose prerequisites are done, not tried already on this page, not one
  * behind *More*, and not an automatic try that failed before (`sent.error`).
@@ -552,13 +560,13 @@ export function setupAsks(steps: readonly RemoteStep[]): number {
  * The sidebar's word for a computer's setup, from the same rows as its card
  * (owner, 2026-12-17): *1 needs you* / *2 need you* while the person has
  * something to do there, *setting up* while only steps that run by
- * themselves are open, nothing once only *Later, on its own screen* is left
- * or all is done.
+ * themselves are open, nothing once only *Later, on its own screen* or steps
+ * waiting for a click are left, or all is done.
  */
 export function setupWord(steps: readonly RemoteStep[]): string {
   const asks = setupAsks(steps)
   if (asks > 0) return `${asks} need${asks === 1 ? 's' : ''} you`
-  const open = setupGroups(steps).auto.some((s) => s.mark !== 'done')
+  const open = setupGroups(steps).auto.some((s) => s.mark === 'running' || (s.mark !== 'done' && s.who !== 'click'))
   return open ? 'setting up' : ''
 }
 

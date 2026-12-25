@@ -109,6 +109,8 @@ type Status struct {
 	LetStart bool `json:"let_start,omitempty"`
 	// Server is Machine.Server: listed under Settings → Servers.
 	Server bool `json:"server,omitempty"`
+	// ByHand is Machine.ByHand: nothing is set up there by itself.
+	ByHand bool `json:"by_hand,omitempty"`
 	// Traffic is what this machine's channel to it has cost the relay since
 	// this daemon started or paired it (OQ-14): the relay messages and their
 	// bytes each way, the relay's own pings included.
@@ -231,7 +233,7 @@ func (m *Manager) findLocked(id string) (Machine, bool) {
 }
 
 func (m *Manager) statusLocked(mach Machine) Status {
-	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server}
+	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server, ByHand: mach.ByHand}
 	p := m.peers[mach.ID]
 	if p == nil {
 		s.Status = "offline"
@@ -319,6 +321,7 @@ func (m *Manager) Pair(ctx context.Context, link string) (Status, error) {
 			list = append(list, old)
 		} else {
 			mach.Server = old.Server // paired again, still where the user put it
+			mach.ByHand = old.ByHand
 		}
 	}
 	list = append(list, mach)
@@ -434,6 +437,27 @@ func (m *Manager) SetServer(id string, on bool) error {
 	for i := range list {
 		if list[i].ID == id {
 			list[i].Server, found = on, true
+		}
+	}
+	if !found {
+		return ErrUnknown
+	}
+	if err := WriteFile(m.opt.Dir, m.file(), list); err != nil {
+		return err
+	}
+	m.list = list
+	return nil
+}
+
+// SetByHand keeps whether computer id is set up only on the user's clicks.
+func (m *Manager) SetByHand(id string, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := append([]Machine(nil), m.list...)
+	found := false
+	for i := range list {
+		if list[i].ID == id {
+			list[i].ByHand, found = on, true
 		}
 	}
 	if !found {

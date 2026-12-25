@@ -35,6 +35,9 @@
  * Done steps fold into one *N done* line, the whole list folds by **Hide**,
  * and once all is done it is one quiet line, *Set up · all done*. A computer
  * running a Caprock from before the checklist shows nothing.
+ *
+ * Where the user chose to install Caprock and change nothing else (`by_hand`,
+ * ADR-133) nothing runs by itself: every step waits for its button.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { machineBase, machinesApi, type JoinProgress, type Machine } from '@/lib/machines'
@@ -46,6 +49,7 @@ import { openExternal } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import {
   acceptBypassThere,
+  byHand,
   carriedNote,
   carryTo,
   chromeDefaultOn,
@@ -87,7 +91,7 @@ const QUIET = 'shrink-0 rounded-[6px] border border-border-strong px-2.5 py-1 te
  * daemon (components/JoinSetup); nothing runs by itself here meanwhile, so a
  * step is not started twice.
  */
-export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Machine, 'id' | 'name' | 'setup_done'>; paused?: boolean; held?: readonly string[]; plan?: JoinProgress | null }) {
+export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Machine, 'id' | 'name' | 'setup_done' | 'by_hand'>; paused?: boolean; held?: readonly string[]; plan?: JoinProgress | null }) {
   const actions = useAppActions()
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -119,7 +123,8 @@ export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Ma
   // so a sign-in to bring is not taken for one the person must do.
   const settled = carry.loadedAt > 0 || !!carry.error
   // The key's setup, when there is one, feeds the same rows (mergePlan): one list.
-  const steps = mergePlan(remoteSteps(rep, m.setup_done ?? [], runs.data ?? [], carryState), plan?.steps)
+  const listed = mergePlan(remoteSteps(rep, m.setup_done ?? [], runs.data ?? [], carryState), plan?.steps)
+  const steps = m.by_hand ? byHand(listed) : listed
   // And after each step, for the reads that show where it now stands: a run
   // just started is not yet listed as running, and the next would start
   // beside it.
@@ -251,7 +256,7 @@ export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Ma
   const asks = there.length + needs.length
   const status = asks > 0
     ? `${asks} need${asks === 1 ? 's' : ''} you`
-    : working ? `setting up on ${m.name}…` : left === 0 ? 'all done' : 'the rest is set up by itself'
+    : working ? `setting up on ${m.name}…` : left === 0 ? 'all done' : m.by_hand ? 'nothing runs there without your click' : 'the rest is set up by itself'
   // With a key's setup, one list titled for that computer; never "is set up" while a step is open.
   const title = plan?.steps.length ? (left === 0 ? `${m.name} is set up` : `Setting up ${m.name}`) : 'Set up this computer'
   const row = (s: RemoteStep, extra?: { next?: boolean; onUndo?: () => void; num?: number }) => (
@@ -290,7 +295,7 @@ export function RemoteSetup({ m, paused = false, held = [], plan }: { m: Pick<Ma
       )}
       <div className="grid min-w-0 gap-1.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-fg-muted">Runs by itself</div>
+          <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-fg-muted">{m.by_hand ? 'On your click' : 'Runs by itself'}</div>
           <span className="tabular-nums text-[12px] text-fg-faint" data-remote-setup-progress>{done} of {total}</span>
         </div>
         <div role="progressbar" aria-label="Set up" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-[3px] w-full overflow-hidden rounded-full bg-panel-2">

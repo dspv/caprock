@@ -42,7 +42,7 @@ import { errText } from '@/lib/api'
 import { requestAddComputer } from '@/lib/addcomputer'
 import { joinApi, machineLook, machinesApi, useMachineSessions, useMachines, type Machine, type MachineSessions } from '@/lib/machines'
 import { machineLine, machineState, stateStatus, useMachineSpec } from '@/lib/machinespec'
-import { mergePlan, remoteSteps, saidSetupWord, setupWord, subscribeSetupWord } from '@/lib/remotesetup'
+import { byHand, mergePlan, remoteSteps, saidSetupWord, setupWord, subscribeSetupWord, type RemoteStep } from '@/lib/remotesetup'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
 import { useRoute, type SettingsSection } from '@/lib/router'
@@ -167,7 +167,7 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
   // built here — that computer's read and its key's setup, merged.
   const plan = useApi(() => joinApi.setup(m.id), [m.id], { live: false, intervalMs: 30_000, active: st.online })
   const cardWord = useSyncExternalStore(subscribeSetupWord, () => saidSetupWord(m.id))
-  const setupSays = !st.online ? '' : cardWord ?? (spec.data?.setup ? setupWord(mergePlan(remoteSteps(spec.data.setup, m.setup_done), plan.data?.steps)) : '')
+  const setupSays = !st.online ? '' : cardWord ?? (spec.data?.setup ? setupWord((m.by_hand ? byHand : (x: RemoteStep[]) => x)(mergePlan(remoteSteps(spec.data.setup, m.setup_done), plan.data?.steps))) : '')
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [renaming, setRenaming] = useState(false)
   // A session row's menu and the one renamed in place: renamed on that

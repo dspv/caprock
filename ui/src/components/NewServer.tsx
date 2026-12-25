@@ -112,6 +112,13 @@ export function NewServer() {
 
   if (!made || !st || st.state === 'none' || (!waiting && st.state !== 'joined')) {
     const ended = made && st && st.state !== 'none'
+    const about = (
+      <span className="text-[12.5px] text-fg-muted">
+        The script runs once on the new server as root: a user <code className="mono">caprock</code> with no password and no sudo, unattended security upgrades,
+        a firewall that admits nothing inbound, Git, Node.js, Claude Code with Anthropic&apos;s installer, Codex, the GitHub and GitLab CLIs, a headless Chromium for the agents, Caprock at this computer&apos;s version, and then it links the server here.
+        {SERVER_SYSTEMS}.
+      </span>
+    )
     return (
       <div className="grid min-w-0 gap-2.5 rounded-md border border-border bg-panel-2 px-3 py-2.5" data-new-server="setup">
         <span className="text-[13px] font-medium text-fg">New server</span>
@@ -125,16 +132,12 @@ export function NewServer() {
             I already have a server
           </label>
         </div>
-        <span className="text-[12.5px] text-fg-muted">
-          The script runs once on the new server as root: a user <code className="mono">caprock</code> with no password and no sudo, unattended security upgrades,
-          a firewall that admits nothing inbound, Git, Node.js, Claude Code with Anthropic&apos;s installer, Codex, the GitHub and GitLab CLIs, a headless Chromium for the agents, Caprock at this computer&apos;s version, and then it links the server here.
-          {SERVER_SYSTEMS}.
-        </span>
+        {path === 'provider' && about}
         <span className="text-[12.5px] text-fg-muted" data-new-server-mac>
           Need a Mac server?{' '}
           <a href={MAC_SERVER_ISSUE} target="_blank" rel="noreferrer" title={extTitle('A new GitHub issue, filled in for you to read and submit')} className="text-accent hover:underline">Ask for it</a>
         </span>
-        {path === 'own' ? <OwnServer onClose={() => void cancel()} /> : <>
+        {path === 'own' ? <OwnServer onClose={() => void cancel()} about={about} /> : <>
         <label className="flex min-w-0 items-start gap-2 text-[13px]">
           <input type="checkbox" checked={sshKey} onChange={(e) => setSshKey(e.target.checked)} className="mt-0.5" data-new-server-ssh />
           <span>I log in with an SSH key (I gave the provider one, or I&apos;ll run the script over SSH). <span className="text-fg-muted">SSH stays on for keys only; unticked, SSH is stopped there and the provider&apos;s web console is the way in.</span></span>

@@ -75,6 +75,20 @@ func TestServerSSHFromTheMachineOnly(t *testing.T) {
 	}
 }
 
+// ADR-133: the light choice reaches the maker, with no user or port, and root
+// is refused before it.
+func TestServerSSHLight(t *testing.T) {
+	fs := &fakeServers{}
+	s, _, _, _ := pairedPhones(t, Deps{Servers: fs})
+	w := serve(s, local("POST", "/v1/machines/server-ssh", `{"address":"work_box","light":true,"trust_others":true}`))
+	if w.Code != 200 || len(fs.ssh) != 1 || !fs.ssh[0].Light || !fs.ssh[0].TrustOthers || !strings.Contains(w.Body.String(), "ssh work_box 'sh -s'") {
+		t.Fatalf("%d %s %+v", w.Code, w.Body, fs.ssh)
+	}
+	if w := serve(s, local("POST", "/v1/machines/server-ssh", `{"address":"work_box","user":"root","light":true}`)); w.Code != 400 {
+		t.Fatalf("root: %d %s", w.Code, w.Body)
+	}
+}
+
 // ADR-109: the script is made on the machine itself, answered once and not
 // cached, and no paired device may ask for one.
 func TestServerScriptFromTheMachineOnly(t *testing.T) {

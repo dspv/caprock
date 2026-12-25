@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RemoteSetup, moreShown } from './RemoteSetup'
 import { AppActionsContext, type SetupReport } from '@/lib/setup'
-import { mergePlan, nextAuto, ownNeeds, remoteSteps, saidSetupWord, setupAsks, setupGroups, setupWord, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
+import { byHand, mergePlan, nextAuto, ownNeeds, remoteSteps, saidSetupWord, setupAsks, setupGroups, setupWord, stepCounts, stepStatus, type CarryState, type SetupRun } from '@/lib/remotesetup'
 import type { JoinProgress, JoinStep } from '@/lib/machines'
 
 const ID = 'winPC1000000000000000000000000000000000000AB'
@@ -100,6 +100,15 @@ describe('remoteSteps', () => {
     const gl = remoteSteps(r, [], [], { ...carry, offer: { ...carry.offer, gitlab: [{ host: 'git.example.org', user: 'ada' }] } })
     expect(gl.find((s) => s.key === 'glab_auth')).toMatchObject({ who: 'auto', action: { kind: 'carry', what: 'gitlab', host: 'git.example.org' } })
     expect(gl.find((s) => s.key === 'glab_auth')?.optional).toBeFalsy()
+  })
+
+  it('runs nothing by itself where only Caprock was to be put (ADR-133)', () => {
+    const steps = byHand(remoteSteps(pc))
+    expect(nextAuto(steps, new Set())).toBeUndefined()
+    expect(steps.find((s) => s.key === 'node')).toMatchObject({ who: 'click', mark: 'todo', action: { kind: 'run' } })
+    // Nothing is under way, so the sidebar does not say it is.
+    expect(setupWord(steps.filter((s) => s.who !== 'you'))).toBe('')
+    expect(setupWord(remoteSteps(pc).filter((s) => s.who !== 'you'))).toBe('setting up')
   })
 
   it('runs one step by itself at a time, each once, in order, after what it needs', () => {

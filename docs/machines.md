@@ -368,7 +368,27 @@ add (from Caprock's terminal on the server, or your provider's console).
 On Windows the command is spelled for PowerShell, with Windows' own
 OpenSSH (`ssh.exe`).
 
-The script, as root, printing each step and stopping at the first that
+**A Linux machine you already use** (a work box, not a fresh server): on the
+same form choose **Only install Caprock, change nothing else**. Enter its
+name from your `~/.ssh/config`, or its address; leave the user and the port
+empty to use ssh's own. Press **Make the command**, then Enter in the
+terminal tab. It needs no root, and does this for the user you log in as:
+
+- puts Caprock in `~/.local/bin`, its SHA-256 checked;
+- adds Caprock's hooks to `~/.claude/settings.json`;
+- starts Caprock in the background, and keeps it running after you log out
+  where the system lets a user do that. Where it does not, the script prints
+  the one line an administrator runs;
+- links it to your laptop, which can then start agents there as that user.
+  Removing it from the list ends that.
+
+If other people can log in to that machine, the script stops and installs
+nothing: any of them could start agents as you. If you trust them all, tick
+the box that says so and make the command again. On that computer's page
+nothing is installed or brought by itself; every step waits for your click.
+The script's last line says how to remove it all.
+
+The full setup's script, as root, printing each step and stopping at the first that
 fails, with its name in the provider's console log:
 
 - creates a user `caprock` with no password and no sudo, and turns on

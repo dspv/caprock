@@ -91,25 +91,9 @@ var (
 // Render writes the script. Every value it puts inside the script is checked
 // first against a pattern that cannot break out of its single quotes.
 func Render(in Input) (string, error) {
-	if !versionRe.MatchString(in.Version) {
-		return "", fmt.Errorf("not a release version: %q", in.Version)
-	}
-	for _, a := range Arches {
-		if !shaRe.MatchString(in.SHA256[a]) {
-			return "", fmt.Errorf("no SHA-256 for the linux_%s archive of %s", a, in.Version)
-		}
-	}
-	key := strings.TrimSpace(in.JoinKey)
-	if !keyRe.MatchString(key) {
-		return "", errors.New("not a join key")
-	}
-	base := in.Base
-	if base == "" {
-		base = ReleaseBase
-	}
-	base = strings.TrimRight(base, "/")
-	if !baseRe.MatchString(base) {
-		return "", fmt.Errorf("not a download address: %q", base)
+	base, key, err := checkValues(in.Version, in.SHA256, in.JoinKey, in.Base)
+	if err != nil {
+		return "", err
 	}
 
 	var b strings.Builder
