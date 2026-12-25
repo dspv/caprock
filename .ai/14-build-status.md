@@ -97,7 +97,7 @@ Built, not yet released. The owner, about hand-over 32 (translated): the sending
 
 ### 2026-12-24 — A session shared live by a link (phase 1)
 
-Built, not yet released; ADR-132 is proposed and waits for the owner. *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch it go. Each link has its own relay id and keys and a handler of three routes, so nothing else of the machine is behind it. The owner sees who watches, removes one or stops; links end after 24 hours unless changed. The watch page is part of the phone's page, so links open there once the next release has deployed it. Phases 2 and 3 are designed in [30-share-live.md](30-share-live.md).
+Built; the owner had it released on 2026-12-25, and phases 2 and 3 stay proposed (ADR-132). *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch it go. Each link has its own relay id and keys and a handler of three routes, so nothing else of the machine is behind it. The owner sees who watches, removes one or stops; links end after 24 hours unless changed. The watch page is part of the phone's page, so links open there once the next release has deployed it. Phases 2 and 3 are designed in [30-share-live.md](30-share-live.md).
 
 ### 2026-12-23 — The release check asks caprock.dev, which counts the copies that ask
 
