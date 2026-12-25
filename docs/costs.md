@@ -60,6 +60,15 @@ Telegram bot.
 The first report of each month ends with one line about Caprock for Teams and a link to
 its page; a computer that has joined a Teams server does not get it.
 
+**A work report to show whoever pays.** *Work report* on the Pipeline makes one
+page about the last 7, 30 or 90 days: how many pull requests your agents
+worked on were merged, what one cost on average, by repository and agent, and
+how much of the spend is tied to no pull request. Costs are estimates at API
+list prices, not a bill. Untick any repository, or the pull request titles,
+and it is out of the page and its totals; then copy it, save it as a picture,
+or copy it as text. It is made on your computer and sent nowhere. Pull
+requests are counted for repositories on GitHub.
+
 **Where each tool failed.** On Lifetime a tool's row opens into its calls
 grouped by what they were about — Bash by command, Read and Edit by file,
 WebFetch by domain — with the output, failure rate and a trend per group.

@@ -45,6 +45,7 @@ import { FlowCards, MostExpensive, Releases } from './PRBoard'
 import { AgentsCard, TeamChart, useRepoAgents } from './AgentFigures'
 import { PipelineRelease } from './ReleasePlan'
 import { PipelineShareButton } from './PipelineShare'
+import { WorkReportButton } from './WorkReport'
 import { PipelineMain } from './PipelineMain'
 import { TeamPRsLine } from './TeamPRsLine'
 import { JourneyPills } from './Journey'
@@ -253,6 +254,7 @@ function ViewBody({ sessionId, session: s, visible, onBack, onToast, worktrees, 
       <div data-prs-head className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         {picker}
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+          {ready && <WorkReportButton />}
           {ready && board && <PipelineShareButton board={board} repo={stats?.repo} />}
           <Freshness at={statsShownAt} loading={statsMeta.loading} failed={statsFailed} reason={statsReason} confirmed={statsMeta.confirmed} onRetry={statsMeta.retry} github />
           {onBack && <BackButton onBack={onBack} />}

@@ -15,7 +15,7 @@
 import { toBlob } from 'html-to-image'
 import { pageFontCSS } from './fontEmbed'
 
-export async function renderCardPNG(node: HTMLElement, size: { w: number; h: number }): Promise<Blob | null> {
+export async function renderCardPNG(node: HTMLElement, size: { w: number; h: number }, ratio = 1): Promise<Blob | null> {
   // Wait for the bundled faces; a capture taken before they load falls back
   // to system fonts and no longer looks like the screen.
   try { await document.fonts?.ready } catch { /* draw with what there is */ }
@@ -25,7 +25,7 @@ export async function renderCardPNG(node: HTMLElement, size: { w: number; h: num
     ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
     width: size.w,
     height: size.h,
-    pixelRatio: 1,
+    pixelRatio: ratio,
     backgroundColor: bg,
     // The clone is drawn untransformed even if a parent scales it.
     style: { transform: 'none', margin: '0' },

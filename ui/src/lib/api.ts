@@ -16,6 +16,7 @@ import type { Costliest, ExpensivePeriod, PRBoard } from './prboard'
 import type { ReposCI } from './reposci'
 import type { CompressionJob, PackReport } from './dbWork'
 import type { CreateRequest, GHStatus, Inspection, Template, TemplateInput, TemplateOp } from './templates'
+import type { WorkReport } from './workReport'
 
 /** `done`: the turn ended and its last message asks nothing (a guess; § Needs you and Done). */
 export type Health = 'working' | 'idle' | 'waiting-on-you' | 'done' | 'looping' | 'error' | 'ended'
@@ -3830,6 +3831,8 @@ export const api = {
   week: (start?: string) => get<Week>(`/v1/week${start ? `?start=${start}` : ''}`),
   /** The same card for a named window: today, the last 7 or 30 days, all time, or a calendar year (the year card). */
   weekFor: (period: 'today' | '7d' | '30d' | 'all' | '2026') => get<Week>(`/v1/week?period=${period}`),
+  /** The work report's figures (components/WorkReport): the computer only, not a paired device. */
+  workReport: (days: number) => get<WorkReport>(`/v1/work-report?days=${days}`),
   /** Turns the task runner on over the running daemon — no restart. Empty
    *  fields mean the daemon's own suggestion (see status.suggested_hive). */
   enableHive: (hive?: string, repo?: string) => post<{ hive: string; repo: string }>('/v1/hive', { hive: hive ?? '', repo: repo ?? '' }),
