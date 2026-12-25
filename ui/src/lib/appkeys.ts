@@ -47,7 +47,7 @@ export const JARVIS_KEY = '⇧⌘J'
  * layouts (A, C, E, L, N, O, S, Z and Q, M are, so none of those).
  */
 export const THEME_KEY = '⌥⌘P'
-/** ⇧⌘T: the last closed tab back, as in every browser (lib/recentlyClosed.ts). Ctrl+Alt+Shift+T off macOS, where Ctrl+Shift+T is ⌘T, New shell. */
+/** ⇧⌘T: the last closed tab back, as in every browser (lib/recentlyClosed.ts). Ctrl+Alt+Shift+T off macOS, where Ctrl+Shift+T is ⌘T, New terminal. */
 export const REOPEN_TAB_KEY = '⇧⌘T'
 /** A browser tab's own keys (lib/browsertab browserKey, ADR-075): only while one is in front, never a terminal's. */
 export const BROWSER_TAB_KEYS = '⌥←, ⌥→'
@@ -539,7 +539,7 @@ export function keys(mac: string, isMac = isMacPlatform()): string {
 /** ⇧⌘ chords whose ⌘ twin is also a shortcut: off macOS both would read
  *  Ctrl+Shift+key, so these take Alt as well (split below, default size,
  *  the Pipeline's older key, feedback
- *  beside Find's Ctrl+Shift+F, Reopen closed tab beside New shell's
+ *  beside Find's Ctrl+Shift+F, Reopen closed tab beside New terminal's
  *  Ctrl+Shift+T, Work beside Close's Ctrl+Shift+W, Jarvis beside Next
  *  waiting's Ctrl+Shift+J, the modules' ⇧⌘1–9
  *  beside the tabs' Ctrl+Shift+1–9). Ctrl+Alt+Shift+B, F, T, W, J and the
@@ -689,7 +689,7 @@ export function shortcutLabel(keys: string, opts: { shift?: boolean } = {}, isMa
 export const SHORTCUTS: [keys: string, does: string][] = [
   ['⇧⌘N', 'New agent'],
   ['⌥⌘N', 'Quick chat: no folder; starts at once on the model used last'],
-  ['⌘T', 'New shell in the folder of the tab'],
+  ['⌘T', 'New terminal in the folder of the tab'],
   ['⌘O', 'Add a project'],
   ['⌘K', 'Command palette'],
   ['⌘J', 'Next session waiting on you'],
@@ -705,7 +705,7 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   [PHONE_MODE_KEY, 'In a browser tab (beta) or a phone preview: Phone mode on or off — the page at a phone’s size'],
   ['⌘W', 'Close the tab or pane: an idle agent ends, its conversation kept; a working one asks Keep it running or Stop it'],
   [REOPEN_TAB_KEY, 'Reopen the last closed tab: its conversation back in a tab'],
-  ['⌘E, ⇧⌘E', 'Split: a new shell beside, below'],
+  ['⌘E, ⇧⌘E', 'Split: a new terminal beside, below'],
   ['⌘[ ]', 'Previous and next pane'],
   ['⌘F', 'Find in the terminal; with Settings in front, search Settings'],
   [INPUT_HIGHLIGHT_KEY, 'Highlight where you type: on or off, in every terminal'],

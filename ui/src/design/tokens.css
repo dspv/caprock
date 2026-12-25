@@ -178,7 +178,7 @@
  */
 /* The default: not light, and no other dark palette named. :where() so the
  * fallback weighs nothing; unlayered, it still beats @theme's layer. */
-:where(:root:not([data-theme="light"]):not([data-dark="graphite"], [data-dark="slate"], [data-dark="side"])),
+:where(:root:not([data-theme="light"]):not([data-dark="graphite"], [data-dark="slate"], [data-dark="side"], [data-dark="night"])),
 [data-theme="dark"][data-dark="pastel"] {
   --color-bg: #1c1d1c;
   --color-panel: #212221;
@@ -255,6 +255,62 @@
   background: transparent;
   color: var(--color-danger);
   border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+}
+
+/*
+ * Night: caprock.dev's night look (owner, 2026-12-24, translated: "our site
+ * now looks like a new theme, a kind of night one … let's make one more
+ * dark theme in this style"). The site's story pages (.sb-page in its
+ * globals.css) set warm off-white ink on a night sky: a near-black ground
+ * under a deep navy (`--sb-sky` #1d2430), the bright sky blue of its button
+ * (`--btn` #9fc3f0) as the one accent, the team violet (`--team` #c0a8ee)
+ * as the second hue, sage, sand and dusty rose for status (`--ok`,
+ * `--g-finding`, `--err`), and a soft glow on what matters. Here: a navy
+ * black ground stepping up to that sky, the site's ink, its blue for every
+ * interactive element, its violet for premium and merged, and the glow
+ * ([data-glow], below). Body ink 12:1 on panel-2, muted 7.1:1, faint 5.2:1,
+ * the accent 8.6:1, every mark over 7:1; the accent's dark label 9.6:1.
+ */
+[data-theme="dark"][data-dark="night"] {
+  --color-bg: #121419;
+  --color-panel: #171a21;
+  --color-panel-2: #1e2330;
+  --color-border: #252a35;
+  --color-border-strong: #353c4b;
+
+  --color-fg: #e3e1db;
+  --color-fg-muted: #b0aea7;
+  --color-fg-faint: #97958e;
+
+  --color-ok: #8fbc98;
+  --color-warn: #e5c79a;
+  --color-danger: #e3a0a0;
+  --color-info: #9fc3f0;
+  --color-merged: #c0a8ee;
+  --color-progress: #7fb2f5;
+
+  --color-accent: #9fc3f0;
+
+  --color-selection: rgba(159, 195, 240, 0.2);
+  --color-accent-strong: #bcd6f6;
+  --color-premium: #c0a8ee;
+  --color-premium-strong: #d3c3f5;
+
+  --color-term-bg: #121419;
+  --color-term-border: #2f3a4c;
+
+  --shadow-panel: 0 12px 32px -18px rgba(0, 0, 0, 0.75);
+}
+/* The night sky behind the page: the site's navy rising from the top, a
+ * breath of its violet beside it, fixed while the page scrolls. Only on
+ * the page's own ground — panels stay flat — and never in the macOS
+ * window, where the page is transparent over the window's material. */
+html[data-theme="dark"][data-dark="night"]:not([data-vibrancy]) {
+  background:
+    radial-gradient(70% 55% at 70% 0%, color-mix(in srgb, #1d2430 85%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 15% 0%, color-mix(in srgb, #c0a8ee 5%, transparent), transparent 70%),
+    var(--color-bg);
+  background-attachment: fixed;
 }
 
 /*
@@ -516,6 +572,19 @@ body {
 }
 :root[data-top-bar] {
   --safe-top: 0px;
+}
+
+/* A pinned chat (lib/phone useFillViewport `pin`) owns the screen's bottom
+ * edge: the page is exactly the screen and the chat pads its own field by the
+ * home indicator's inset. So neither the body's bottom inset, which counted
+ * the inset a second time under the field, nor the shell's screen-tall
+ * minimum, which reached past the bottom by whatever is drawn above it (the
+ * remote page's computer switcher), is drawn under it (owner, 2026-12-25). */
+:root[data-pinned] body {
+  padding-bottom: 0;
+}
+:root[data-pinned] [data-shell] {
+  min-height: 0;
 }
 
 /* Paper: caprock.dev's light palette, all of it (owner, 2026-10-10: the
@@ -976,8 +1045,14 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   background: color-mix(in srgb, var(--color-fg) 3.5%, var(--color-panel));
   border-top: 1px solid var(--app-hairline);
 }
+/* The hand-overs' status card (components/HandOverStatus.tsx): a line that
+ * empties over the time the card stays, paused while the pointer is on it. */
+.handover-timer { transform-origin: left; animation: handoverTimer var(--handover-timer, 8s) linear forwards; }
+.handover-timer-paused { animation-play-state: paused; }
+@keyframes handoverTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
   [data-app] .app-row, [data-app] .app-chevron { transition: none; }
+  .handover-timer { animation: none; }
   [data-app] .app-fade-in, [data-app] .app-ring { animation: none; }
 }
 /* The sidebar's primary action: the accent as a border and label on the

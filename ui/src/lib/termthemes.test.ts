@@ -43,6 +43,7 @@ describe('terminal palettes', () => {
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'dark-cold' }).id).toBe('slate')
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'dark-pastel' }).id).toBe('dark-pastel')
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'dark-side' }).id).toBe('dark-side')
+    expect(terminalTheme(MATCH_APP_THEME, { mode: 'night' }).id).toBe('night')
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'light-cold' }).id).toBe('light-cold')
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'light-side' }).id).toBe('light-side')
     expect(terminalTheme(MATCH_APP_THEME, { mode: 'sunlight' }).id).toBe('sunlight')
@@ -63,7 +64,7 @@ describe('terminal palettes', () => {
 
   it('offers the new palettes by name in Settings → Look & input → Terminal', () => {
     const names = TERMINAL_CHOICES.map((c) => c.name)
-    for (const n of ['Dark Warm', 'Dark Cold', 'Dark Side', 'Book', 'Light Cold', 'Light Side', 'Sunlight']) expect(names).toContain(n)
+    for (const n of ['Dark Warm', 'Dark Cold', 'Dark Side', 'Night', 'Book', 'Light Cold', 'Light Side', 'Sunlight']) expect(names).toContain(n)
   })
 
   it('reads the app’s look off <html>', () => {
@@ -93,6 +94,9 @@ describe('terminal palettes', () => {
     expect(dashTerminalTheme(root).cursor).toBe('#a3b6c9')
     root.setAttribute('data-dark', 'side')
     expect(dashTerminalTheme(root).cursor).toBe('#b45cff')
+    root.setAttribute('data-dark', 'night')
+    expect(dashTerminalTheme(root).background).toBe(DASH_GROUND.night)
+    expect(dashTerminalTheme(root).cursor).toBe('#9fc3f0')
     root.setAttribute('data-theme', 'light')
     root.setAttribute('data-tone', 'cold')
     expect(dashTerminalTheme(root).background).toBe(DASH_GROUND.slate)
@@ -102,7 +106,7 @@ describe('terminal palettes', () => {
 
   it('keeps the 16 ANSI colours of every palette distinct', () => {
     const ansi = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const
-    for (const id of ['slate', 'dark-pastel', 'dark-side', 'light-cold', 'light-side', 'sunlight']) {
+    for (const id of ['slate', 'dark-pastel', 'dark-side', 'night', 'light-cold', 'light-side', 'sunlight']) {
       const c = terminalTheme(id).colors
       const all = [...ansi.map((k) => c[k]), ...ansi.map((k) => c[`bright${k[0]!.toUpperCase()}${k.slice(1)}` as keyof typeof c])]
       expect(new Set(all).size, id).toBe(16)

@@ -54,7 +54,7 @@ export const TERMINAL_THEME = {
  * 2026-10-11): the same rule — a dark surface whatever the page — in the
  * dark palette the app palette names (`dashTerminal` in lib/themes.ts): this
  * one for the warm palettes, Dark Cold's for the cool ones, Dark Side's for
- * Dark Side. Read on mount and again whenever <html>'s palette changes, so a
+ * Dark Side, Night's for Night. Read on mount and again whenever <html>'s palette changes, so a
  * theme switch with a terminal open reaches it.
  */
 export function dashTerminalTheme(root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): Record<string, string> {

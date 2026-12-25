@@ -549,10 +549,16 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`DROP TABLE brain_omi`, `DROP INDEX idx_brain_nodes_imported`, `ALTER TABLE brain_nodes DROP COLUMN imported_from`,
 		// 0117
 		`DROP TABLE brain_imports`,
-		// 0118
+		// 0120
 		`DROP TABLE live_share_log`,
 		// 0116
 		`DROP TABLE brain_omi_conversations`, `DROP TABLE omi_tasks`,
+		// 0118
+		`ALTER TABLE handovers DROP COLUMN delivered_via`, `ALTER TABLE handovers DROP COLUMN taken_at`,
+		`ALTER TABLE handovers DROP COLUMN taken_via`, `ALTER TABLE handovers DROP COLUMN finished_at`,
+		`ALTER TABLE handovers DROP COLUMN finished_via`, `ALTER TABLE handovers DROP COLUMN outcome`,
+		// 0119
+		`DROP TABLE project_team`, `DROP TABLE project_team_sessions`,
 	} {
 		if _, err := st.DB().Exec(q); err != nil {
 			t.Fatal(err)

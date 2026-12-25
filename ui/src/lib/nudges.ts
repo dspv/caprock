@@ -36,7 +36,7 @@ import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
 export type NudgeId =
-  | 'welcome' | 'teams-nudge' | 'ready-server' | 'share-moment' | 'other-apps' | 'first-question' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
+  | 'welcome' | 'teams-nudge' | 'ready-server' | 'share-moment' | 'other-apps' | 'first-question' | 'start-here' | 'setup' | 'brain-cloud' | 'mail' | 'offer' | 'star'
 
 /**
  * Who wins when several are eligible. The offer tied to something happening
@@ -60,6 +60,10 @@ export const NUDGE_PRIORITY: Record<NudgeId, number> = {
   // first open, so above the setup strip, which is due then too and keeps
   // its place even folded.
   'first-question': 26,
+  // The newcomer's Start here checklist (components/StartHere.tsx): after the
+  // first open's card and question, which it waits for, and above the setup
+  // strip, whose phone it also asks for. Never on an install in use.
+  'start-here': 25.5,
   // Above the general offers: it sets up the product, it does not sell it.
   setup: 25,
   // 2nd Brain Cloud: a paid offer on the reader's own memories,
@@ -96,8 +100,11 @@ export function pickNudge(entries: { key: string; id: NudgeId; order: number }[]
  * The ready server strip: memory ran short on this machine in the last days.
  * Not the team offers: two committers in 30 days, or ten repositories, is a
  * standing fact that is as true tomorrow.
+ *
+ * The newcomer's Start here checklist: it is the first day's guide, and held
+ * to tomorrow it would miss the day it is for.
  */
-const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server'])
+const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server', 'start-here'])
 
 /**
  * The kinds whose end starts no pause: answering or skipping one lets the
@@ -107,9 +114,10 @@ const NOT_HELD: ReadonlySet<NudgeId> = new Set<NudgeId>(['ready-server'])
  * The first-run question: the one question of the first open, and the setup
  * strip, which is how a new install sets Caprock up on day one, comes after
  * it the same day. The card of sessions from other apps likewise: it is part
- * of the first open, and the question follows it.
+ * of the first open, and the question follows it. Start here's *Hide* is
+ * putting a guide away, not refusing an offer.
  */
-const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['welcome', 'other-apps', 'first-question'])
+const NO_PAUSE_AFTER: ReadonlySet<NudgeId> = new Set<NudgeId>(['welcome', 'other-apps', 'first-question', 'start-here'])
 
 /** The first moment of the local calendar day after `t`. */
 export function nextLocalDay(t: number): number {

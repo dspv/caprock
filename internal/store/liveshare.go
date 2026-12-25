@@ -8,7 +8,7 @@ import (
 // LiveShareLogKeep is how long a line of the live links' log is kept.
 const LiveShareLogKeep = 90 * 24 * time.Hour
 
-// LiveShareEntry is one row of live_share_log (migration 0118).
+// LiveShareEntry is one row of live_share_log (migration 0120).
 type LiveShareEntry struct {
 	ID        int64  `json:"id"`
 	Ts        int64  `json:"ts"`

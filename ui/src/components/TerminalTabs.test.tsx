@@ -171,7 +171,7 @@ describe('TabStrip', () => {
     expect(tabs[0]).toHaveClass('app-tab-front')
     expect(tabs[1]).toHaveClass('app-tab-back')
     expect(tabs[1]).not.toHaveClass('app-tab-front')
-    expect(screen.queryByRole('button', { name: /New shell/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /New (shell|terminal)/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-haspopup', 'menu')
   })
 

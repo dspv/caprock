@@ -1,3 +1,0 @@
--- callers: store.NoteHandoverDelivery
-UPDATE handovers SET delivered_at = ?, note = ? WHERE id = ?
-    SEARCH handovers USING INTEGER PRIMARY KEY (rowid=?)

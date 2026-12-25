@@ -478,6 +478,17 @@ export interface Handover {
   rule_id?: number
   delivered_at?: number
   note?: string
+  /**
+   * What became of it after the decision (2026-12-24; absent from an older daemon): how it reached the
+   * receiver, its first step on it (`taken_via`: its next step, or its verify_assignment call), and the end
+   * of its turn on it or of its session, with the last line it wrote then.
+   */
+  delivered_via?: 'typed' | 'hook' | 'queued'
+  taken_at?: number
+  taken_via?: 'step' | 'verify'
+  finished_at?: number
+  finished_via?: 'turn' | 'ended'
+  outcome?: string
 }
 
 /** The standing rules an Approve may set (amended 2026-12-08). */
@@ -3101,6 +3112,18 @@ export function deviceToken(): string {
  * are not drawn there. The exception is a device the owner made a controller
  * (ADR-034): ask `useCanControl` for the controls that role unlocks.
  */
+/** A checklist step run on this computer (`GET /v1/setup/runs`; the fields lib/installhere.ts reads). */
+export interface LocalSetupRun {
+  /** `agent:<id>` for an agent's row. */
+  key: string
+  /** The shell tab it runs in. */
+  shell: string
+  state: 'running' | 'finished'
+  /** The last line it printed. */
+  line?: string
+  started_at: number
+}
+
 export function isPairedDevice(): boolean {
   return deviceToken() !== ''
 }
@@ -3558,6 +3581,8 @@ export const api = {
   neighbours: (sessionId: string) => get<NeighboursView>(`/v1/neighbours?session=${encodeURIComponent(sessionId)}`),
   /** Hand-overs (ADR-127): one session's task for another, waiting for the user's approval. */
   handovers: (status = 'pending') => get<HandoversView>(`/v1/handovers?status=${encodeURIComponent(status)}`),
+  /** Every recent hand-over, whatever its status (the last 50): what became of the approved ones (components/HandOverStatus). */
+  recentHandovers: () => get<HandoversView>('/v1/handovers'),
   /**
    * Approve: on a paired phone, its signature over lib/handover's message (its public key enrolled on the first);
    * on the computer's dashboard, one click with no signature. `always` also sets that standing rule.
@@ -3897,6 +3922,12 @@ export const api = {
     post<PendingMoveResult>(`/v1/sessions/${encodeURIComponent(id)}/pending-move`, { action }),
   /** GET /v1/agents/catalog: every agent here, installed or not, with its models and what it is missing. */
   agentCatalog: () => get<AgentCatalog>('/v1/agents/catalog'),
+  /** POST /v1/setup/run: one step of this computer's own checklist, its own
+   *  command typed and run in a shell tab here (an agent's Install,
+   *  lib/installhere.ts). 409 when the row is done, off or has no command. */
+  setupRun: (step: string, agent?: string) => post<LocalSetupRun>('/v1/setup/run', agent ? { step, agent } : { step }),
+  /** GET /v1/setup/runs: this computer's checklist runs of the last hour. */
+  setupRuns: () => get<{ runs?: LocalSetupRun[] }>('/v1/setup/runs'),
   customAgents: () => get<{ agents: CustomAgent[] }>('/v1/agents/custom'),
   /** PUT /v1/agents/custom: replaces the list; 402 without an active licence. */
   saveCustomAgents: (agents: CustomAgent[]) => post<{ agents: CustomAgent[] }>('/v1/agents/custom', { agents }, 'PUT'),

@@ -68,7 +68,7 @@ export function ComputerAsks() {
         <button type="button" disabled={busy !== ''} onClick={() => decide(false)} className="rounded-[7px] px-2.5 py-1.5 text-[13px] text-fg-muted hover:text-fg disabled:opacity-50">
           Deny
         </button>
-        <button type="button" disabled={busy !== ''} onClick={() => decide(true)} className="rounded-[7px] bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-fg hover:brightness-110 disabled:opacity-50">
+        <button type="button" disabled={busy !== ''} onClick={() => decide(true)} className="rounded-[7px] bg-accent px-3 py-1.5 text-[13px] font-medium text-bg hover:brightness-110 disabled:opacity-50">
           Allow
         </button>
       </div>

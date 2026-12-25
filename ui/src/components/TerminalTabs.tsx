@@ -96,7 +96,7 @@ export interface TabStripProps {
   onMove: (id: string, toIndex: number) => void
   onNewAgent: () => void
   onNewShell: () => void
-  /** The + menu's rows; New agent and New shell when absent. */
+  /** The + menu's rows; New agent and New terminal when absent. */
   newItems?: readonly NewMenuItem[]
   onToggleInspector: () => void
   /** Each tab's ⌘1–⌘9, by its place: 1–8, and 9 on the last. */
@@ -696,7 +696,7 @@ export function TabStrip(props: TabStripProps) {
         <div className="mb-[5px] ml-1.5 flex shrink-0 items-center">
           <NewMenu title={`New terminal ${keys('⌘T')}`} items={props.newItems ?? [
             { id: 'agent', label: 'New agent', hint: keys('⇧⌘N'), icon: <PlusIcon size={13} />, run: props.onNewAgent },
-            { id: 'shell', label: 'New shell', hint: keys('⌘T'), icon: <TerminalIcon size={13} />, run: props.onNewShell },
+            { id: 'shell', label: 'New terminal', hint: keys('⌘T'), icon: <TerminalIcon size={13} />, run: props.onNewShell },
           ]} />
         </div>
       </div>

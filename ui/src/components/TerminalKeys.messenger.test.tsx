@@ -43,14 +43,14 @@ describe('TerminalKeys — the phone chat as a messenger', () => {
     expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
   })
 
-  it('+ holds Photos, Files, Keys and the dictation language', () => {
+  it('+ holds Take photo, Photos, Files, Keys and the dictation language', () => {
     touch(true)
     const send = vi.fn()
     render(<TerminalKeys send={send} messenger voice foldKeys attach={async () => []} />)
     fireEvent.click(screen.getByRole('button', { name: 'More: attach, keys, dictation language' }))
     const menu = screen.getByRole('menu', { name: 'More' })
     expect([...menu.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual([
-      'PhotosPhoto library or camera', 'FilesPDF, text, office, code', 'KeysEsc, Tab, arrows, Enter, Ctrl+C', expect.stringMatching(/^ENDictation language/),
+      'Take photoCamera', 'PhotosPhoto library', 'FilesPDF, text, office, code', 'KeysEsc, Tab, arrows, Enter, Ctrl+C', expect.stringMatching(/^ENDictation language/),
     ])
     // Keys: the six raw keys under the row, and the menu closes.
     fireEvent.click(screen.getByRole('menuitem', { name: /^Keys/ }))

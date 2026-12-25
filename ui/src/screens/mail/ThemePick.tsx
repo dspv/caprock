@@ -3,11 +3,15 @@ import { THEMES } from '@/lib/themes'
 import { endThemePreview, previewThemeMode, useThemeMode } from '@/lib/theme'
 import { K } from './keymap'
 
+/** A row's digit key: 1 to 9, then 0 for the tenth; none past it. */
+const digitAt = (i: number): string | null => (i < 9 ? String(i + 1) : i === 9 ? '0' : null)
+
 /**
  * The theme from the keyboard (t): the same palettes as Caprock's, one press
  * away — Sunlight outdoors, Dark Pastel at night (owner, 2026-10-15). Moving
  * through the list shows each palette at once; Enter keeps it, Esc puts the
- * old one back, a digit picks directly.
+ * old one back, a digit picks directly — 1 to 9, then 0 for the tenth, as
+ * the keys lie on the keyboard.
  */
 export function ThemePick({ onClose }: { onClose: () => void }) {
   const { mode, set } = useThemeMode()
@@ -19,7 +23,7 @@ export function ThemePick({ onClose }: { onClose: () => void }) {
       let i = at
       if (e.key === 'j' || e.key === 'ArrowDown') i = Math.min(at + 1, THEMES.length - 1)
       else if (e.key === 'k' || e.key === 'ArrowUp') i = Math.max(at - 1, 0)
-      else if (/^[1-9]$/.test(e.key) && Number(e.key) <= THEMES.length) { set(THEMES[Number(e.key) - 1]!.id); onClose() }
+      else if (/^[0-9]$/.test(e.key) && (e.key === '0' ? 10 : Number(e.key)) <= THEMES.length) { set(THEMES[e.key === '0' ? 9 : Number(e.key) - 1]!.id); onClose() }
       else if (e.key === 'Enter') { set(THEMES[at]!.id); onClose() }
       else if (e.key === 'Escape' || e.key === 't') { endThemePreview(); onClose() }
       else return
@@ -44,7 +48,7 @@ export function ThemePick({ onClose }: { onClose: () => void }) {
           <span>{t.name}</span>
           {t.id === mode && <span className="muted small">current</span>}
           <span className="grow" />
-          {i < 9 && <kbd className="k">{i + 1}</kbd>}
+          {digitAt(i) && <kbd className="k">{digitAt(i)}</kbd>}
         </div>
       ))}
     </div>

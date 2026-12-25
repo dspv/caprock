@@ -1,0 +1,2 @@
+-- callers: store.AddTeamSession
+INSERT OR REPLACE INTO project_team_sessions(session_id, project_id, agent, role, kind, started_by, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)

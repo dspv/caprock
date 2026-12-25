@@ -33,7 +33,7 @@ for (const { platform, mods } of PLATFORMS) {
       }
       await openRow('alpha')
       await app.tabs.getByRole('button', { name: 'New', exact: true }).click()
-      await page.getByRole('menuitem', { name: /New shell/ }).click()
+      await page.getByRole('menuitem', { name: /New terminal/ }).click()
       await expect(app.tabs.getByRole('tab', { name: /Shell/, selected: true })).toBeVisible()
       await openRow('beta')
 

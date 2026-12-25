@@ -117,7 +117,7 @@ promised. `tools/list` gives each tool's full description and JSON Schema.
 
 <!-- mcp-tools:begin — generated from internal/mcp/testdata/contract.json; `go test ./internal/mcp -run TestIntegrationDocTools -update-doc` rewrites it -->
 
-Contract version **1**, 25 tools.
+Contract version **1**, 27 tools.
 
 ### `ci_status`
 
@@ -160,6 +160,13 @@ Ask the user to hand a session a task.
 
 - **Input:** `task` (string, required), `to` (string, required), `why` (string).
 - **Output:** `id`, `status`, `approved_by_owner`, `to`, `to_name`, `task`, `task_sha256`.
+
+### `hand_over_status`
+
+What became of a hand-over.
+
+- **Input:** `id` (integer, required).
+- **Output:** `id`, `status`, `approved_by_owner`, `from`, `to`, `asked_by_this_session`, `progress`.
 
 ### `inbox`
 
@@ -272,6 +279,13 @@ What a session did.
 
 - **Input:** `session_id` (string, required).
 - **Output:** `session`, `session.id`, `session.status`, `files`, `pull_requests`.
+
+### `start_teammate`
+
+Start a teammate for its part.
+
+- **Input:** `agent` (string, required), `task` (string, required).
+- **Output:** `session_id`, `agent`, `name`, `note`.
 
 ### `tell_session`
 

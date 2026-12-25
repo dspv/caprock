@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type CatalogEntry, type Status } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { AGENTS_CHANGED } from '@/lib/installhere'
 
 /**
  * Which coding agent a new session runs.
@@ -88,6 +89,16 @@ export function useAgentCatalog(): { entries: CatalogEntry[]; loaded: boolean; h
   const catalog = useApi(() => api.agentCatalog(), [], { live: false })
   const agents = catalog.data?.agents
   useEffect(() => { if (agents) rememberCatalog(agents) }, [agents])
+  // An Install here ended (lib/installhere.ts): read again, at once and once
+  // more a moment later, when the daemon has read the new PATH.
+  const again = catalog.refresh
+  useEffect(() => {
+    if (!again) return
+    let later: ReturnType<typeof setTimeout> | undefined
+    const on = () => { again(); clearTimeout(later); later = setTimeout(again, 3000) }
+    window.addEventListener(AGENTS_CHANGED, on)
+    return () => { window.removeEventListener(AGENTS_CHANGED, on); clearTimeout(later) }
+  }, [again])
   const status = useApi(() => (catalog.error ? api.status() : Promise.resolve(undefined)), [!!catalog.error], { live: false })
   const entries = useMemo(
     () => catalog.data?.agents ?? (catalog.error ? entriesFromStatus(status.data) : []),

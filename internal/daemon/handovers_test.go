@@ -88,6 +88,9 @@ func hoWorld(t *testing.T) (*nbWorld, *fakeSender, handoversAPI) {
 	fs := &fakeSender{}
 	w.d.neigh.send = fs
 	w.d.neigh.zone = time.UTC
+	// A hand-over's steps and its asker's notices are written at once, not
+	// on a goroutine that could outlive the test (handover_progress.go).
+	w.d.neigh.run = func(f func()) { f() }
 	return w, fs, handoversAPI{d: w.d}
 }
 

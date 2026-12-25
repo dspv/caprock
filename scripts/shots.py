@@ -729,6 +729,9 @@ def main():
               'premium-cap': t, 'share-week': t, 'share-month': t,
               'teams-banner': t, 'teams-nudge': t, 'star-dismissed': t,
               'setup-later': t, 'offer-found-via-no': t,
+              // Start here (components/StartHere.tsx): a shot daemon's copy
+              // can look like a newcomer's; the captures show Home in use.
+              'start-here-agent': t, 'start-here-hidden': t,
             }));
             // Repos and CI/CD read the projects list and GitHub, and a copy
             // has neither (the scrub empties the list, the shot daemon has no

@@ -209,9 +209,11 @@ func lastHookIsStop(evs []event.Event) bool {
 }
 
 // afterMain is hookd.Handler.AfterMain: the message queue, then
-// end_when_done, which reads what the queue decided.
+// end_when_done, which reads what the queue decided, then the hand-overs
+// (one held for a turn that ended; a delivered one's steps).
 func (d *Daemon) afterMain(ev *event.Event, continued bool) {
 	d.queue.afterMain(ev, continued)
 	d.endDone.afterMain(ev, continued)
 	d.handoverAfterStop(ev, continued)
+	d.handoverStep(ev, continued)
 }

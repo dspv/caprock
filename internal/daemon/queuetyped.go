@@ -2,9 +2,12 @@ package daemon
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/event"
@@ -104,11 +107,48 @@ func (q *msgQueue) typedLists(ctx context.Context, id string) (typed, unrecorded
 // carries a typed message: the terminal and the hook differ there.
 func sameWords(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// promptMarks is what Claude Code adds around or in place of what was
+// typed into it: the tags around a paste, an attached image's `[Image #N]`,
+// a paste's placeholder, a reminder it appends.
+var promptMarks = regexp.MustCompile(`</?pasted_content[^>]*>|\[Image #\d+\]|\[Pasted (?:text|Content)[^\]]*\]|(?s)<system-reminder>.*?</system-reminder>`)
+
+// wordsOnly is text reduced to its letters and digits, lowercased, one
+// space between runs, with promptMarks taken out first. A prompt holds a
+// typed message's words even where the record differs from what was typed
+// in everything else: an emoji or a dash a terminal changed, a paste split
+// into two blocks, images ahead of the words (a stand's chat, 2026-12-24:
+// a message sent with four photos stayed "Sent — not shown in the
+// transcript" after its reply). Text with no letter or digit (a lone 👍)
+// keeps sameWords.
+func wordsOnly(s string) string {
+	s = promptMarks.ReplaceAllString(s, " ")
+	var b strings.Builder
+	gap := false
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if gap && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteRune(unicode.ToLower(r))
+			gap = false
+			continue
+		}
+		gap = true
+	}
+	return b.String()
+}
+
 // carries says whether a prompt recorded at ts is m's record: it holds m's
 // words and is no older than m (typedSkew).
 func carries(prompt string, ts time.Time, m api.TypedMessage) bool {
+	if ts.Before(m.At.Add(-typedSkew)) {
+		return false
+	}
+	if w := wordsOnly(m.Text); w != "" {
+		return strings.Contains(wordsOnly(prompt), w)
+	}
 	w := sameWords(m.Text)
-	return w != "" && !ts.Before(m.At.Add(-typedSkew)) && strings.Contains(sameWords(prompt), w)
+	return w != "" && strings.Contains(sameWords(prompt), w)
 }
 
 // typedSettled is the ids of list a prompt recorded at ts settles: those it
@@ -212,8 +252,30 @@ func (q *msgQueue) markUnrecordedBefore(id string, t time.Time) bool {
 	}
 	if n, err := store.MarkTypedUnrecorded(ctx, db, id, ids, q.now()); err == nil && n > 0 {
 		changed = true
+		q.logUnrecorded(ctx, id, list, ids)
 	}
 	return changed
+}
+
+// logUnrecorded says, in the service log, which typed messages a turn's end
+// left with no record, and how long they and the session's newest prompt
+// are: what tells a message the agent never took in from a record Caprock
+// failed to match. Lengths only, never the words.
+func (q *msgQueue) logUnrecorded(ctx context.Context, id string, list []api.TypedMessage, ids []int64) {
+	if q.d.log == nil {
+		return
+	}
+	prompt, at := 0, ""
+	if evs, err := store.LastEventsFiltered(ctx, q.d.store.DB(), id, 1, store.EventFilter{MainOnly: true, Kinds: []string{string(event.KindTurnUser)}}); err == nil && len(evs) > 0 {
+		prompt = utf8.RuneCountInString(payloadString(evs[len(evs)-1].Payload, "prompt"))
+		at = evs[len(evs)-1].Ts.UTC().Format(time.RFC3339)
+	}
+	for _, m := range list {
+		if slices.Contains(ids, m.ID) {
+			q.d.log.Info("queue: a typed message no recorded prompt carries is marked unrecorded", "component", "queue", "session_id", id,
+				"typed_id", m.ID, "typed_at", m.At.UTC().Format(time.RFC3339), "typed_runes", utf8.RuneCountInString(m.Text), "last_prompt_runes", prompt, "last_prompt_at", at)
+		}
+	}
 }
 
 // republish sends the session's queue again after its typed list changed

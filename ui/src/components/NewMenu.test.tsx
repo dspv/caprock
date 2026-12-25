@@ -5,7 +5,7 @@ import { NewMenu } from './NewMenu'
 const items = () => [
   { id: 'agent', label: 'New agent', hint: '⇧⌘N', run: vi.fn() },
   { id: 'quick-chat', label: 'Quick chat…', hint: '⌥⌘N', run: vi.fn() },
-  { id: 'shell', label: 'New shell', hint: '⌘T', run: vi.fn() },
+  { id: 'shell', label: 'New terminal', hint: '⌘T', run: vi.fn() },
 ]
 
 // Owner, 2026-10-09: the strip's + is an amber outline that opens a menu of
@@ -18,7 +18,7 @@ describe('the + menu', () => {
     expect(plus).toHaveClass('app-primary')
     fireEvent.click(plus)
     const rows = screen.getAllByRole('menuitem')
-    expect(rows.map((r) => r.textContent)).toEqual(['New agent⇧⌘N', 'Quick chat…⌥⌘N', 'New shell⌘T'])
+    expect(rows.map((r) => r.textContent)).toEqual(['New agent⇧⌘N', 'Quick chat…⌥⌘N', 'New terminal⌘T'])
     expect(rows[0]).toHaveFocus()
     fireEvent.click(rows[1]!)
     expect(list[1]!.run).toHaveBeenCalled()

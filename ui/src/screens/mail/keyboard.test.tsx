@@ -36,8 +36,9 @@ describe('theme from the keyboard', () => {
   it('a digit keeps that theme and closes', () => {
     let closed = false
     render(<ThemePick onClose={() => { closed = true }} />)
-    const last = THEMES.length
-    press(String(last))
+    // 1 to 9, then 0 for the tenth palette, as the keys lie on the keyboard.
+    const last = Math.min(THEMES.length, 10)
+    press(last === 10 ? '0' : String(last))
     expect(closed).toBe(true)
     const row = THEMES[last - 1]!
     expect(document.documentElement.getAttribute('data-theme')).toBe(row.theme)

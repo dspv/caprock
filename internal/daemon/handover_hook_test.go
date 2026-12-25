@@ -46,8 +46,10 @@ func TestHandoverToAWorkingSessionGoesAtItsNextStep(t *testing.T) {
 	if got := w.tool("PostToolUse", "b", "agent-7", "Bash", ""); got != "" {
 		t.Errorf("a subagent's call took it: %q", got)
 	}
-	if got := w.tool("PostToolUse", "a", "", "Bash", ""); strings.Contains(got, "hand-over") {
-		t.Errorf("the asker was given it: %q", got)
+	// The asker hears it was approved (handover_progress.go), never the
+	// assignment itself.
+	if got := w.tool("PostToolUse", "a", "", "Bash", ""); strings.Contains(got, "Assignment from me") || !strings.Contains(got, "Hand-over 1 to \"Beta\": approved") {
+		t.Errorf("the asker was given: %q", got)
 	}
 	got := w.tool("PostToolUse", "b", "", "Bash", "")
 	for _, want := range []string{
