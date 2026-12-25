@@ -951,7 +951,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
         </div>
       )}
-      {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] leading-snug text-fg-muted">{footer}</div>}
+      {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[13px] leading-snug text-fg-muted">{footer}</div>}
     </div>
   )
 }

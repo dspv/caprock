@@ -565,6 +565,15 @@ test('the top safe area is paid once: switcher, then header, no band between, at
     await shot(page, 'switcher-gap-new-chat')
     expect(chat.top, 'the chat header starts at the switcher bottom').toBe((await edges(switcher)).bottom)
     expect(chat.pad).toBe(0)
+    // And it ends where the screen does: the shell's screen-tall minimum,
+    // drawn under the switcher, made the page taller by the switcher and the
+    // chat's field rose that far, scrolled to the end (owner, 2026-12-25, on
+    // the iPhone app; phone-composer-bottom.spec.ts).
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight))
+    await expect.poll(() => chatHead.evaluate((el) => ({
+      doc: document.scrollingElement!.scrollHeight,
+      chat: Math.round(el.parentElement!.getBoundingClientRect().bottom),
+    })), { message: 'the page is the screen, the chat ends on its bottom edge' }).toEqual({ doc: 844, chat: 844 })
 
     // The second computer forgotten: the switcher goes, the header pays the inset again.
     await page.goto(`${pageURL}/#/`)

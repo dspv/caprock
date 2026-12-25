@@ -34,7 +34,7 @@ export function NewChatScreen() {
   const canControl = useCanControl()
   const chat = useChatChoice()
   // In the iOS app the screen rides with the keyboard rather than jumping (lib/phone).
-  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, phone && isNativeApp())
+  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, phone && isNativeApp(), phone)
   const [voice] = useState(() => phone || touchScreen())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -98,7 +98,7 @@ export function NewChatScreen() {
 
   return (
     // Full-bleed on a phone, as a chat is (screens/Chat.tsx).
-    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mb-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} data-new-chat className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
         <header className={`relative flex min-h-12 shrink-0 items-center justify-center border-b border-border px-14 ${phone ? 'pt-[var(--safe-top)]' : ''}`}>
           <a href={href(phone ? { name: 'now' } : { name: 'chats' })} aria-label={phone ? 'Home' : 'All chats'}

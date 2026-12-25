@@ -65,7 +65,8 @@ export function ChatScreen({ id }: { id: string }) {
   const [switchFrom, setSwitchFrom] = useState<ChatMessage | null>(null)
   const choice = useChatChoice()
   // In the iOS app the chat rides with the keyboard rather than jumping (lib/phone).
-  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, phone && isNativeApp())
+  // On a phone the page never scrolls past it (`pin`): the field stays on the bottom edge.
+  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, phone && isNativeApp(), phone)
   // While typing on a phone the context line gives its row to the conversation.
   const typing = useComposerFocus(phone)
   const { home } = useAgentCatalog()
@@ -149,7 +150,9 @@ export function ChatScreen({ id }: { id: string }) {
     // and the header pads it again, so a status bar's height showed empty
     // above the header (owner, 2026-12-10, translated: "unused space at the
     // top, as if the window were positioned wrong").
-    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
+    // Its bottom padding is taken back too, so the field sits on the
+    // screen's bottom edge (lib/phone useFillViewport `pin`).
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mb-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
         <header data-chat-header className={`flex min-h-12 shrink-0 items-center gap-1 border-b border-border px-1.5 ${phone ? 'pt-[var(--safe-top)]' : ''}`}>
           {/* Back goes Home on a phone, not to the list of every chat ended long

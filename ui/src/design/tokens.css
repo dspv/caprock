@@ -574,6 +574,19 @@ body {
   --safe-top: 0px;
 }
 
+/* A pinned chat (lib/phone useFillViewport `pin`) owns the screen's bottom
+ * edge: the page is exactly the screen and the chat pads its own field by the
+ * home indicator's inset. So neither the body's bottom inset, which counted
+ * the inset a second time under the field, nor the shell's screen-tall
+ * minimum, which reached past the bottom by whatever is drawn above it (the
+ * remote page's computer switcher), is drawn under it (owner, 2026-12-25). */
+:root[data-pinned] body {
+  padding-bottom: 0;
+}
+:root[data-pinned] [data-shell] {
+  min-height: 0;
+}
+
 /* Paper: caprock.dev's light palette, all of it (owner, 2026-10-10: the
  * product and its screenshots on the site must read as one thing). Surfaces,
  * ink and accent are the site's `:root[data-theme="light"]` values: a cream
