@@ -60,10 +60,11 @@
  * two links, "the difference is unclear"). The session's pull requests (`prs:<session>`) are asked here, folded
  * too; the Pipeline page asks the same route under the same key. A listed
  * open PR the session did not record whose board card says its checks
- * failed has its checks read too (`RowChecksRead`, three at most) and then
- * offers Fix CI the same way (owner, 2026-11-23: #1042, opened from a
- * subagent's branch, had no Fix CI anywhere); folded, such a PR leads the
- * line over the session's own open one while that one is not failing.
+ * failed or it conflicts is read too (`RowChecksRead`, three at most) and
+ * then offers Fix CI or Resolve conflict the same way (owner, 2026-11-23:
+ * #1042, opened from a subagent's branch, had no Fix CI anywhere; 2026-12-25,
+ * the same of a conflict); folded, such a PR leads the line over the
+ * session's own open one while that one needs no fix.
  *
  * With GitHub connected and a repository, the block is never left out:
  * nothing in flight is one quiet line, folded with the newest merge (*Nothing
@@ -72,7 +73,8 @@
  *
  * Folded, the block is two lines (owner, 2026-11-18): the PR it summarizes
  * — number and title, cut with an ellipsis — and the age; under them its
- * checks and the one action the state calls for (Fix CI on a real failure;
+ * checks and the one action the state calls for (Resolve conflict; Fix CI on
+ * a real failure;
  * Rerun and the *Always rerun these* switch on a job GitHub never gave a
  * machine; nothing while running or green). The PR is the one the unfolded
  * views draw too (`lead`), counted by the same function (lib/ci
@@ -112,7 +114,7 @@ import { AUTO_RERUN_HINT, NO_RUNNER_TITLE, autoRerunWords, checkCounts, ciActive
 import { freshText, isReading, keptAt, KEPT_FAINT_MS, onDeckAnswer, readDeck, workRepoKey } from '@/lib/deckCache'
 import { asBoard } from '@/lib/prboard'
 import { tabRows, spanText } from '@/lib/prstats'
-import { failingFlightLead, failsCI, flightLead, inFlight, mergedLine, openFlightLead, journey, pipelineRows, releaseNote, shipsOf, stageOf, type Flight, type PipelineRow, type ShipsContext } from '@/lib/journey'
+import { fixFlightLead, flightLead, inFlight, mergedLine, needsFix, openFlightLead, journey, pipelineRows, releaseNote, shipsOf, stageOf, type Flight, type PipelineRow, type ShipsContext } from '@/lib/journey'
 import { landingOf, nextVersion, onMaster } from '@/lib/releaseplan'
 import { CheckSummary, StateMark, type CheckFit } from './CheckSummary'
 import { FitSummary } from './FitSummary'
@@ -123,7 +125,7 @@ import { costText, costTitle } from '@/lib/prboard'
 import { PR_WORKFLOW, runTimeLabel } from '@/lib/citime'
 import { titleIsNumber } from '@/lib/work'
 import { settingsLink } from '@/lib/settingsOpen'
-import { externalFailed, prAgents, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
+import { externalFailed, prAgents, prChips, quickActions, resultText, type DeckWorktree, type PRProgress } from '@/lib/prforce'
 import { extTitle } from '@/lib/externalLinks'
 import { FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
 import { PipelineHostContext } from '@/lib/pipelineHost'
@@ -145,7 +147,16 @@ function prNoText(p: LeadPR, own: string | undefined): string {
   return other ? `${repoShort(other)} #${p.number}` : `#${p.number}`
 }
 
-/** The most listed PRs, not the session's own, whose checks the list reads so their row offers Fix CI. */
+/** Whether GitHub says an open pull request conflicts with its base. */
+function conflicts(live: NonNullable<SessionPRLive['live']>): boolean {
+  return live.state === 'open' && prChips({ live } as SessionPRLive).some((c) => c.word === 'conflict')
+}
+/** Whether an agent can fix what stops it: a conflict or a real failure. */
+function stuck(p: { live?: SessionPRLive['live'] }): boolean {
+  return !!p.live && (conflicts(p.live) || p.live.checks.state === 'fail')
+}
+
+/** The most listed PRs, not the session's own, that the list reads so their row offers Fix CI or Resolve conflict. */
 const ROW_READS = 3
 
 /** Redraws when an answer kept under a key starting with prefix changes; '' listens to none. */
@@ -362,13 +373,14 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   const young = (at: number | undefined) => !!at && Date.now() - at < KEPT_FOLD_MS
   // When the session's own newest PR is not open, the repository's open PR
   // in flight is the one the block summarizes — folded and unfolded alike.
-  // A failing open PR of the repository leads over the session's own open
-  // one while that one is not failing (owner, 2026-11-23: #1042 failed, opened
-  // from a subagent's branch, and Fix CI was nowhere): the line is where the
-  // one action the state calls for is.
+  // An open PR of the repository that failed or conflicts leads over the
+  // session's own open one while that one needs no fix (owner, 2026-11-23:
+  // #1042 failed, opened from a subagent's branch, and Fix CI was nowhere;
+  // 2026-12-25: two conflicting ones another session opened, the same): the
+  // line is where the one action the state calls for is.
   const statsReady = statsMeta.confirmed || young(statsAt)
-  const ownFails = ownOpen && ownLead?.live?.checks.state === 'fail'
-  const failPick = statsReady && !ownFails ? failingFlightLead(flight, ownOpen ? ownLead?.number : undefined) : undefined
+  const ownFails = ownOpen && !!ownLead && stuck(ownLead)
+  const failPick = statsReady && !ownFails ? fixFlightLead(flight, ownOpen ? ownLead?.number : undefined) : undefined
   const repoPick = failPick ?? (!ownOpen && statsReady ? openFlightLead(flight) : undefined)
   const ciNo = repoPick?.number ?? leadNo
   // A PR's checks are kept per repository when the block knows it, so a tab
@@ -393,13 +405,13 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   // (its row and the folded line draw them), else only for Ring and By OS
   // shown unfolded when the session has no PR of its own with checks.
   const askCI = !!onOpen && ciNo > 0 && (repoPick ? true : view !== 'dots' && !folded && !ownLead)
-  // The listed open PRs whose checks failed that the session did not record
+  // The listed open PRs that failed or conflict that the session did not record
   // (one a subagent's branch opened, one past the session's newest four):
-  // their checks are read while the list is shown, so their row offers Fix
-  // CI with the failed job and its log (owner, 2026-11-23: #1042 was red
-  // and no Fix CI showed). At most ROW_READS, the newest first.
+  // they are read while the list is shown, so their row offers Fix CI with
+  // the failed job and its log (owner, 2026-11-23: #1042 was red and no Fix
+  // CI showed), or Resolve conflict. At most ROW_READS, the newest first.
   const rowReads = !!onOpen && !!s && !folded && view === 'dots'
-    ? flight.rows.filter((r) => failsCI(r) && !mine.get(r.number)?.live && !(askCI && r.number === ciNo)).slice(0, ROW_READS).map((r) => r.number)
+    ? flight.rows.filter((r) => needsFix(r) && !mine.get(r.number)?.live && !(askCI && r.number === ciNo)).slice(0, ROW_READS).map((r) => r.number)
     : []
   useDeckTick(rowReads.length > 0 ? 'ci:' : '')
   // A listed PR's state as its own checks' read says, when read.
@@ -411,8 +423,9 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   const [, ciAt, ciMeta] = usePoll<SessionCI>(askCI, `cockpit-ci:${sessionId}:${ciNo}`, () => api.sessionCI(sessionId, ciNo), (d) => ciActive(d.ci), CI_RUNNING_MS, ciNo ? ciKeyOf(ciNo) : undefined)
   const ownL: LeadPR | undefined = ownLead?.live ? { number: ownLead.number, live: ownLead.live } : undefined
   const repoLive = repoPick && ci.d?.pr?.number === repoPick.number ? ci.d.pr.live : undefined
-  // Over the session's own open PR only while its checks still fail.
-  const repoLead: LeadPR | undefined = repoPick && repoLive?.state === 'open' && repoLive.checks.items.length > 0 && (!ownOpen || repoLive.checks.state === 'fail') ? { number: repoPick.number, live: repoLive } : undefined
+  // Over the session's own open PR only while it still needs a fix. One that
+  // conflicts may have no checks at all: GitHub runs none on it.
+  const repoLead: LeadPR | undefined = repoPick && repoLive?.state === 'open' && (repoLive.checks.items.length > 0 || conflicts(repoLive)) && (!ownOpen || stuck({ live: repoLive })) ? { number: repoPick.number, live: repoLive } : undefined
   const flownL: LeadPR | undefined = flown && ci.d?.pr?.number === flown.number && ci.d.pr.live ? { number: flown.number, live: ci.d.pr.live } : undefined
   // The one PR the block summarizes, folded and unfolded (owner, 2026-11-18:
   // the folded line and the unfolded views must say the same): the
@@ -466,6 +479,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   const leadNow = fresh || !leadAt ? now : Math.min(now, leadAt)
   const foldAt = foldIsRepo ? (ci.at || ciAt) : foldLead ? prs.at : undefined
   const leadSum = foldLead ? prChecks(foldLead, foldKept && foldAt ? Math.min(now, foldAt) : now) : undefined
+  const foldConflict = !!foldLead && conflicts(foldLead.live)
   // Merged, what comes next: its row of the repository's list (its card says
   // the release); one in another repository says *Merged* alone.
   const foldMerged = foldLead?.live.state === 'merged'
@@ -539,12 +553,12 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
           <span data-fold-only data-cockpit-ci-fold-quiet className="flex min-w-0 flex-1"><Quiet f={flight} now={now} refused={refused} short /></span>
         ) : foldLead ? (
           <span data-fold-only data-cockpit-ci-fold-pr={foldLead.number} className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[11.5px]"
-            title={`${foldIsRepo ? (ownOpen ? `#${foldLead.number}: the repository’s open pull request whose checks failed — this session’s own did not fail` : `#${foldLead.number}: the repository’s open pull request — this session’s own is not open`) : foldElse ? `${foldElse} #${foldLead.number}: this session’s pull request in another repository` : `#${foldLead.number}: this session’s newest pull request`}\n${foldLead.live.title}`}>
+            title={`${foldIsRepo ? (ownOpen ? `#${foldLead.number}: the repository’s open pull request ${foldConflict ? 'that conflicts with its base' : 'whose checks failed'} — this session’s own needs no fix` : `#${foldLead.number}: the repository’s open pull request — this session’s own is not open`) : foldElse ? `${foldElse} #${foldLead.number}: this session’s pull request in another repository` : `#${foldLead.number}: this session’s newest pull request`}\n${foldLead.live.title}`}>
             <span data-cockpit-ci-fold-repo={foldElse} className="num shrink-0 text-fg-muted">{prNoText(foldLead, own)}</span>
             <span className="min-w-0 truncate text-fg">{foldLead.live.title}</span>
           </span>
         ) : undefined}
-        sub={leadSum && foldLead ? (
+        sub={(leadSum || foldConflict) && foldLead ? (
           <span data-fold-only data-cockpit-ci-fold={foldLead.number} data-cockpit-ci-fold-of={foldIsRepo ? 'repo' : 'session'} data-cockpit-ci-kept={foldKept ? '' : undefined}
             title={foldKept ? 'As last read, while it is read again' : undefined} className={`@container flex min-w-0 flex-1 items-center gap-2${foldKept ? ` ${KEPT_CLASS}` : ''}`}>
             {/* Merged or closed, its checks are history: "merged" says
@@ -570,22 +584,25 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
               // The bar shrinks first (96 → 64 → 40 px), then the words go.
               // A segment per check (owner, 2026-11-19: one check said
               // nothing of how full the run is).
+              : !leadSum
+              ? <span className="min-w-0 flex-1 truncate text-[11.5px] text-danger" title="GitHub runs no checks on a pull request that conflicts with its base">Conflicts with {foldLead.live.base || 'its base'}</span>
               : <FitSummary className="justify-items-start" variants={FOLD_FITS.map(([f, w]) => (
                 <CheckSummary key={`${f}${w}`} s={leadSum} fit={f} bar={w} label={foldIsRepo ? `#${foldLead.number}, the repository’s open pull request: its checks` : `${prNoText(foldLead, own)}: its checks`} focusable={false} beside className="shrink-0" />
               ))} />}
             {foldLead.live.state === 'open' && (
               <span data-cockpit-ci-fold-act className="ml-auto flex shrink-0 items-center gap-2">
-                {/* The one action the state calls for: Fix CI on a real
-                  * failure; on a job GitHub never gave a machine, Rerun and
+                {/* The one action the state calls for: Resolve conflict first,
+                  * as in the rows (quickActions); Fix CI on a real failure; on a job GitHub never gave a machine, Rerun and
                   * the switch that makes Caprock do it (or what Caprock did).
                   * Each asks once, as every force action does. */}
-                {leadSum.counts.fail > 0 && !!s && <FoldAction kind="ci" p={foldPR!} kit={kit} now={now} />}
-                {leadSum.counts.fail === 0 && leadSum.counts.norunner > 0 && !!s && (
+                {foldConflict && !!s && <FoldAction kind="conflict" p={foldPR!} kit={kit} now={now} />}
+                {!foldConflict && !!leadSum && leadSum.counts.fail > 0 && !!s && <FoldAction kind="ci" p={foldPR!} kit={kit} now={now} />}
+                {!foldConflict && !!leadSum && leadSum.counts.fail === 0 && leadSum.counts.norunner > 0 && !!s && (
                   <FoldAction kind="rerun" p={foldPR!} kit={kit} now={now} />
                 )}
                 {foldLead.live.checks.auto_rerun
                   ? <AutoRerunWord a={foldLead.live.checks.auto_rerun} />
-                  : leadSum.counts.fail === 0 && leadSum.counts.norunner > 0 && <AutoRerunSwitch short />}
+                  : !foldConflict && !!leadSum && leadSum.counts.fail === 0 && leadSum.counts.norunner > 0 && <AutoRerunSwitch short />}
               </span>
             )}
           </span>
@@ -803,15 +820,18 @@ function FailLine({ text, onRetry, fold = false }: { text: string; onRetry: () =
 }
 
 /**
- * The folded line's one action: *Fix CI* on a real failure, *Rerun* on a job
- * GitHub never gave a machine (the tooltip saying why). A click asks once —
- * *Fix CI? / Re-run? Confirm · Cancel* — then says where it went (ResultLine,
+ * The folded line's one action: *Resolve conflict* when it conflicts with its
+ * base, *Fix CI* on a real failure, *Rerun* on a job GitHub never gave a
+ * machine (the tooltip saying why). A click asks once —
+ * *Resolve conflict? / Fix CI? / Re-run? Confirm · Cancel* — then says where it went (ResultLine,
  * cut at the line's edge, the whole of it on hover), then *Sent*, disabled,
  * until the CI state changes; a refusal in the warn colour with Retry. They
  * are the deck's own actions (lib/usePRForce), refused with the reason on a
  * device that may only watch.
  */
-function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRLive; kit: Kit; now: number }) {
+const FOLD_ASK = { conflict: 'Resolve conflict?', ci: 'Fix CI?', rerun: 'Re-run?' }
+const FOLD_LABEL = { conflict: 'Resolve conflict', ci: 'Fix CI', rerun: 'Rerun' }
+function FoldAction({ kind, p, kit, now }: { kind: 'conflict' | 'ci' | 'rerun'; p: SessionPRLive; kit: Kit; now: number }) {
   const g = kit.standing(p, [], now)
   if (g && g.kind !== 'agent') return <span data-cockpit-ci-fold-progress title={g.text} className="min-w-0 max-w-[45cqw] truncate whitespace-nowrap text-[11px] text-accent">{kind === 'rerun' && g.kind === 'rerun' ? 're-running…' : g.text}</span>
   if (kit.forcing === p.number) return <span data-cockpit-ci-fold-progress="sending" className="shrink-0 text-[11px] text-fg-muted">Sending…</span>
@@ -821,7 +841,7 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
   if (kit.confirm?.pr === p.number && kit.confirm.kind === kind) {
     return (
       <span data-cockpit-ci-fold-confirm className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]">
-        <span className="text-fg" title={kit.confirmText(p, kind)}>{kind === 'ci' ? 'Fix CI?' : 'Re-run?'}</span>
+        <span className="text-fg" title={kit.confirmText(p, kind)}>{FOLD_ASK[kind]}</span>
         <button type="button" onClick={() => kit.setConfirm(undefined)} onKeyDown={(e) => { if (e.key === 'Escape') kit.setConfirm(undefined) }} title={`Cancel (${keys('Esc')})`}
           className="rounded-[4px] px-1 text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg">Cancel</button>
         <button type="button" data-cockpit-ci-fold-confirm-yes autoFocus onClick={() => void kit.force(p, kind)}
@@ -830,12 +850,12 @@ function FoldAction({ kind, p, kit, now }: { kind: 'ci' | 'rerun'; p: SessionPRL
     )
   }
   const no = kit.forceWhy(p, kind)
-  const tone = kind === 'ci' ? 'border-accent/50 text-accent hover:bg-accent/10' : 'border-norunner/60 text-norunner hover:bg-norunner/10'
+  const tone = kind === 'conflict' ? 'border-danger/50 text-danger hover:bg-danger/10' : kind === 'ci' ? 'border-accent/50 text-accent hover:bg-accent/10' : 'border-norunner/60 text-norunner hover:bg-norunner/10'
   return (
     <button type="button" data-cockpit-ci-fold-action={kind} data-cockpit-ci-fold-rerun={kind === 'rerun' ? '' : undefined} disabled={!!no} onClick={() => kit.setConfirm({ pr: p.number, kind })}
-      title={no || (kind === 'rerun' ? `${NO_RUNNER_TITLE} ${FORCE_TITLE.rerun}` : FORCE_TITLE.ci)}
+      title={no || (kind === 'rerun' ? `${NO_RUNNER_TITLE} ${FORCE_TITLE.rerun}` : FORCE_TITLE[kind])}
       className={`shrink-0 rounded-[4px] border px-1 text-[10.5px] font-medium leading-[15px] ${tone} disabled:cursor-not-allowed disabled:border-[var(--app-hairline)] disabled:font-normal disabled:text-fg-faint`}>
-      {kind === 'ci' ? 'Fix CI' : 'Rerun'}
+      {FOLD_LABEL[kind]}
     </button>
   )
 }
