@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — 0.245.0: a session shared live by a link
+
+*Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch (#1507, ADR-132 phase 1). Before the release the whole flow was run through relay.caprock.dev with this build's page served locally under m.caprock.dev's address: two viewers, a live update, a reload, one removed, sharing stopped; a planted key arrived redacted. The WebSocket library went to 1.8.17 (#1504).
+
 ### 2026-12-25 — 0.244.2: Resolve conflict on any pull request; a hand-over that arrives says nothing
 
 The card that told every step of an approved hand-over came over the tabs each time and asked nothing of the owner (translated: "this bar is getting on my nerves"). Now only a hand-over that could not be delivered is told, with its reason, until it is closed; the asking session still hears each step (#1523). The CI panel offered *Resolve conflict* only on a pull request the session had opened itself; now any open one of the repository that conflicts has it, on the folded line too (#1524).
