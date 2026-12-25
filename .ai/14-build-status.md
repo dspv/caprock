@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — 0.244.1: the phone chat's field stays at the bottom; each hand-over on the card closes on its own timer
+
+A hotfix from two owner screenshots. On the phone, with two computers paired, the page was a screen tall plus the computer switcher, so a chat scrolled to its end left the message field well above the bottom; the page no longer scrolls past the chat (#1520). The card that says what became of a hand-over brought every earlier one back with each new step, on one timer nobody could read; now only the one with news shows, and each closes on its own ring, the shared `CloseRing` the *Updated to* line has (#1521).
+
 ### 2026-12-24 — 0.244.0: one button to start in a project; a project's Team
 
 A non-developer could not tell how to continue a project that already had agents, did not know what a shell is, and did not see why Caprock asked her to install Claude Code and Codex in a terminal (translated). The project page now leads with one *Start an agent here* button beside the agent picker; *New shell* reads *New terminal* everywhere and a newcomer's project page leaves it out; an agent that is not installed says why in one line and offers *Install*, this computer's own setup-checklist install (#1517). A project's Team says which agent does what; *Give the team a task* starts the lead, which starts its teammates for their parts with `start_teammate` (ADR-131, #1518).
