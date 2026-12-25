@@ -47,10 +47,12 @@ export function useDialogFocus() {
   return panel
 }
 
-export function UpsellDialog({ label, eyebrow, title, big = false, onClose, picture, children, actions, footer }: {
+export function UpsellDialog({ label, eyebrow, title, line, big = false, onClose, picture, children, actions, footer }: {
   label: string
   eyebrow: string
   title: string
+  /** One sentence under the title. */
+  line?: string
   /** A larger headline, for an offer whose title is the whole pitch (2nd Brain Cloud). */
   big?: boolean
   onClose: () => void
@@ -77,6 +79,7 @@ export function UpsellDialog({ label, eyebrow, title, big = false, onClose, pict
           <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent">{eyebrow}</p>
             <h2 className={`mt-1 font-semibold text-fg ${big ? 'text-[26px] leading-[1.15] tracking-[-0.025em]' : 'text-[19px] leading-snug tracking-[-0.01em]'}`}>{title}</h2>
+            {line && <p className="mt-1 text-[13px] leading-snug text-fg-muted">{line}</p>}
           </div>
           <CloseButton onClick={onClose} className="-mr-2 -mt-1 ml-auto" />
         </header>

@@ -29,6 +29,20 @@ describe('TeamsModal', () => {
     }
   })
 
+  // The same words as the README (#1529): cost per merged pull request first.
+  it('says what each merged pull request cost, with the four points in order', () => {
+    const { container } = render(<TeamsModal onClose={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'Caprock Teams' })).toBeTruthy()
+    expect(screen.getByRole('heading').textContent).toBe('What each merged pull request cost')
+    expect(screen.getByText('Across every agent and every way your company pays, on a server your team runs. Estimated at API list prices.')).toBeTruthy()
+    expect([...container.ownerDocument.querySelectorAll('[role="dialog"] li')].map((l) => l.textContent)).toEqual([
+      'Cost per merged pull request and per release',
+      'Claude Code, Codex and the rest in one total, split by agent and model',
+      'Which repository is eating the budget',
+      'Loops flagged on every machine, for anyone on the team to see',
+    ])
+  })
+
   it('names the free server and links its install page with a tag of its own', () => {
     render(<TeamsModal onClose={() => {}} />)
     const link = screen.getByRole('link', { name: 'Install your own server' }) as HTMLAnchorElement

@@ -32,7 +32,7 @@ describe('SiteFooter', () => {
   it('explains the team version in place, and links on to the team page', () => {
     render(<SiteFooter />)
     fireEvent.click(screen.getByRole('button', { name: /Caprock for Teams/ }))
-    const dialog = screen.getByRole('dialog', { name: 'Caprock for Teams' })
+    const dialog = screen.getByRole('dialog', { name: 'Caprock Teams' })
     expect(dialog.textContent).toMatch(/Priced by the number of developers, never a share of your AI spend/)
     expect(dialog.textContent).not.toMatch(/flat price|per seat/i)
     expect(screen.getByRole('link', { name: 'See the team page' })).toHaveAttribute(
