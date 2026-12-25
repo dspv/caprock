@@ -67,7 +67,7 @@ describe('TeamsBanner', () => {
     team(2)
     render(<TeamsBanner fact={FACT} now={NOW} />)
     fireEvent.click(await screen.findByText('What teams get'))
-    const dialog = screen.getByRole('dialog', { name: 'Caprock for Teams' })
+    const dialog = screen.getByRole('dialog', { name: 'Caprock Teams' })
     expect(dialog.textContent).toMatch(/On this machine alone: \$2,471\.94 across 6 projects/)
     expect(screen.getByRole('link', { name: 'Book a demo' })).toHaveAttribute('href', 'https://caprock.dev/book/?ref=app-modal')
     expect(dialog.textContent).not.toMatch(/pilot|coming soon|not built|beta/i)

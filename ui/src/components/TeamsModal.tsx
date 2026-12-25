@@ -1,5 +1,5 @@
 /**
- * What Caprock for Teams gives a lead — shown, then said in four lines.
+ * What Caprock Teams gives a lead — shown, then said in four lines.
  *
  * The previous dialog was a wall of text: a paragraph and eight bullets under
  * two headings, and the owner called it bad. A lead decides from a picture of
@@ -107,7 +107,7 @@ function TeamPicture() {
 
 export function TeamsModal(props: { fact?: TeamsFact; onClose: () => void }) {
   // The iOS app sells nothing and links to no shop (ADR-083).
-  if (!sellsHere()) return <NotSoldHere title="Caprock for Teams" onClose={props.onClose} />
+  if (!sellsHere()) return <NotSoldHere title="Caprock Teams" onClose={props.onClose} />
   return <TeamsOffer {...props} />
 }
 
@@ -189,9 +189,10 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
   const measured = !!fact && fact.costUSD > 0 && fact.projects > 0
   return (
     <UpsellDialog
-      label="Caprock for Teams"
-      eyebrow="Caprock for Teams"
-      title="This dashboard, across every laptop on your team"
+      label="Caprock Teams"
+      eyebrow="Caprock Teams"
+      title="What each merged pull request cost"
+      line="Across every agent and every way your company pays, on a server your team runs. Estimated at API list prices."
       onClose={onClose}
       picture={<TeamPicture />}
       actions={
@@ -224,10 +225,10 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
       )}
       <TeamQuestion />
       <ul className="space-y-2">
-        <Benefit icon={Icon.pie}>Which repository and service is eating the budget</Benefit>
-        <Benefit icon={Icon.loop}>Loops flagged on every machine, for anyone on the team to see</Benefit>
+        <Benefit icon={Icon.pr}>Cost per merged pull request and per release</Benefit>
         <Benefit icon={Icon.stack}>Claude Code, Codex and the rest in one total, split by agent and model</Benefit>
-        <Benefit icon={Icon.pr}>What the money bought: pull requests, and cost per PR</Benefit>
+        <Benefit icon={Icon.pie}>Which repository is eating the budget</Benefit>
+        <Benefit icon={Icon.loop}>Loops flagged on every machine, for anyone on the team to see</Benefit>
       </ul>
       <div className="mt-3 space-y-1 border-t border-border pt-3 text-[12.5px] leading-snug text-fg-muted">
         <p className="flex items-start gap-2">
