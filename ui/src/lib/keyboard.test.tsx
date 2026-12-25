@@ -56,9 +56,33 @@ describe('hideKeyboard', () => {
   })
 })
 
-function Fill({ gap = 0 }: { gap?: number }) {
-  const ref = useFillViewport<HTMLDivElement>(true, gap)
+function Fill({ gap = 0, pin = false }: { gap?: number; pin?: boolean }) {
+  const ref = useFillViewport<HTMLDivElement>(true, gap, false, pin)
   return <div ref={ref} data-fill />
+}
+
+/**
+ * A page jsdom cannot lay out, laid out by hand: `above` px of page over the
+ * element, the element as tall as its style says, `under` px of page below
+ * it, in a screen `screen` px tall. Only the element and the document report
+ * sizes.
+ */
+function laidOut(screen: number, layout: { above: number; under: number }) {
+  const fill = () => document.querySelector<HTMLElement>('[data-fill]')
+  const height = () => parseFloat(fill()?.style.height ?? '') || 0
+  const real = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (!this.hasAttribute('data-fill')) return real.call(this)
+    const top = layout.above - window.scrollY
+    return { top, bottom: top + height(), left: 0, right: 390, width: 390, height: height(), x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+  const doc = document.scrollingElement ?? document.documentElement
+  Object.defineProperty(doc, 'scrollHeight', { configurable: true, get: () => Math.max(screen, layout.above + height() + layout.under) })
+  Object.defineProperty(doc, 'clientHeight', { configurable: true, get: () => screen })
+  return () => {
+    delete (doc as unknown as Record<string, unknown>).scrollHeight
+    delete (doc as unknown as Record<string, unknown>).clientHeight
+  }
 }
 
 describe('useFillViewport', () => {
@@ -83,5 +107,43 @@ describe('useFillViewport', () => {
     viewport(400, 120)
     const again = render(<Fill />).container.querySelector('[data-fill]') as HTMLElement
     expect(again.style.height).toBe('520px')
+  })
+
+  it('pinned, the page never scrolls past it: what lies under it comes off, wherever its top moves', async () => {
+    // Owner, 2026-12-25, on the iPhone app: a 95 px switcher above the chat,
+    // the shell's 12 px padding under it; scrolled to the end, the field sat
+    // above the bottom with empty page below.
+    viewport(844, 0)
+    const layout = { above: 95, under: 12 }
+    const restore = laidOut(844, layout)
+    try {
+      const el = render(<Fill pin />).container.querySelector('[data-fill]') as HTMLElement
+      const doc = document.scrollingElement ?? document.documentElement
+      expect(el.style.height).toBe(`${844 - 95 - 12}px`)
+      expect(doc.scrollHeight, 'the page is the screen').toBe(844)
+      // The switcher goes (a node leaves the page above the element): the
+      // element moves up and nothing it was watching changed size.
+      layout.above = 0
+      document.body.prepend(document.createElement('div'))
+      await vi.waitFor(() => expect(el.style.height).toBe(`${844 - 12}px`))
+      // And comes back.
+      layout.above = 95
+      document.body.prepend(document.createElement('div'))
+      await vi.waitFor(() => expect(el.style.height).toBe(`${844 - 95 - 12}px`))
+      expect(doc.scrollHeight).toBe(844)
+    } finally {
+      restore()
+    }
+  })
+
+  it('not pinned, the page under it is not its business (the desktop chat keeps the site footer below)', () => {
+    viewport(900, 0)
+    const restore = laidOut(900, { above: 100, under: 400 })
+    try {
+      const el = render(<Fill gap={12} />).container.querySelector('[data-fill]') as HTMLElement
+      expect(el.style.height).toBe(`${900 - 100 - 12}px`)
+    } finally {
+      restore()
+    }
   })
 })

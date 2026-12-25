@@ -298,7 +298,7 @@ export function TalkScreen({ id }: { id: string }) {
   const [composing, setComposing] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, false)
+  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, false, phone)
   const v = view.data
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -317,7 +317,9 @@ export function TalkScreen({ id }: { id: string }) {
     // and the header pads it again, so a status bar's height showed empty
     // above the header (owner, 2026-12-10, translated: "unused space at the
     // top, as if the window were positioned wrong").
-    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
+    // Its bottom padding is taken back too, so the field sits on the
+    // screen's bottom edge (lib/phone useFillViewport `pin`).
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mb-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} data-talk={id} data-talk-state={v?.state ?? ''} className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
         <header data-chat-header className={`flex min-h-12 shrink-0 items-center gap-1 border-b border-border px-1.5 ${phone ? 'pt-[var(--safe-top)]' : ''}`}>
           <a href={href({ name: 'talks' })} aria-label="All Talks" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-fg-muted no-underline hover:text-fg">

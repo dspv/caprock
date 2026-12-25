@@ -63,19 +63,46 @@ export function useNarrowScreen(): boolean {
  * `follow`: the height eases to its new value rather than jumping, so the
  * field rides up and down with the keyboard (the iOS app, whose WebView is
  * resized the moment the keyboard starts to move). None under reduced motion.
+ *
+ * `pin`: the page itself never scrolls past the element, as a phone's chat
+ * screen must not (owner, 2026-12-25, on the iPhone app: scrolled to the end,
+ * the composer sat a sixth of the screen up with empty page under it). What
+ * the document draws below the element — the shell's padding, a panel's
+ * border — comes off its height too, learned from the page's overflow
+ * whenever the page is taller than the screen (`gap` is then only the
+ * least). And the height follows the element's top wherever it moves: a bar
+ * above it coming or going (the remote page's computer switcher, its
+ * install strip, a connection notice) moves the element without resizing
+ * anything it was watching, so the document is watched too — its size and
+ * what is added to or taken from it outside the element.
  */
-export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, follow = false): (el: T | null) => void {
+export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, follow = false, pin = false): (el: T | null) => void {
   const [el, setEl] = useState<T | null>(null)
   useEffect(() => {
     if (!on || !el) return
     const vv = window.visualViewport
     let raf = 0
+    // What the page draws under the element (pin), learned while it overflows.
+    let below = 0
+    const set = (visible: number, top: number) => {
+      // Never smaller than a usable conversation; the page scrolls instead.
+      const h = `${Math.max(280, Math.round(visible - top - Math.max(gap, below)))}px`
+      if (el.style.height !== h) el.style.height = h
+    }
     const fit = () => {
       raf = 0
       const top = el.getBoundingClientRect().top + window.scrollY
       const visible = vv ? vv.height + Math.max(0, vv.offsetTop) : window.innerHeight
-      // Never smaller than a usable conversation; the page scrolls instead.
-      el.style.height = `${Math.max(280, Math.round(visible - top - gap))}px`
+      set(visible, top)
+      if (!pin) return
+      const doc = document.scrollingElement ?? document.documentElement
+      // Taller than the screen: the overflow measures what lies under the
+      // element (both read at the height drawn now, mid-transition or not).
+      if (doc.scrollHeight <= doc.clientHeight) return
+      const under = Math.max(0, Math.round(doc.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY)))
+      if (under === below) return
+      below = under
+      set(visible, top)
     }
     const schedule = () => { if (!raf) raf = requestAnimationFrame(fit) }
     fit()
@@ -86,16 +113,25 @@ export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, fol
     window.addEventListener('resize', schedule)
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
     if (el.parentElement) ro?.observe(el.parentElement)
+    // Pinned, the whole document: its size, and anything added or removed
+    // outside the element (what happens inside it, a reply streaming in,
+    // cannot move its top).
+    if (pin) ro?.observe(document.body)
+    const mo = pin && typeof MutationObserver === 'function'
+      ? new MutationObserver((records) => { if (records.some((r) => !el.contains(r.target))) schedule() })
+      : null
+    mo?.observe(document.body, { childList: true, subtree: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
       vv?.removeEventListener('resize', schedule)
       vv?.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
       ro?.disconnect()
+      mo?.disconnect()
       el.style.height = ''
       el.style.transition = ''
     }
-  }, [on, el, gap, follow])
+  }, [on, el, gap, follow, pin])
   return setEl
 }
 
