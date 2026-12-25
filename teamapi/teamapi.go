@@ -204,6 +204,7 @@ const (
 	CodeRevoked          = "revoked"
 	CodeUnsupportedMajor = "unsupported_major"
 	CodeBadRequest       = "bad_request"
+	CodeUnnamed          = "unnamed" // a pass: the admin has not said whose computer this is (1.4)
 )
 
 // MaxBuckets is the most buckets one report may carry; a laptop pages above it.

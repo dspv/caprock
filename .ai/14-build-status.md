@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — Suggest, control and drive a shared session (phases 2 and 3)
+
+The owner can let a person their team's server confirmed suggest messages, control the session or drive it; every input carries a name and goes to a log on the owner's computer first. The team server's half (contract 1.4) is written too: its admin names each computer, and it signs a pass for a named one only. Run end to end before the merge with the real team server, two Caprocks and relay.caprock.dev: refused while unnamed, then named, confirmed, suggested, controlled, answered a permission question, drove, and lost it when the owner took it back. What is left is listed in [30-share-live.md](30-share-live.md).
+
 ### 2026-12-25 — 0.245.0: a session shared live by a link
 
 *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch (#1507, ADR-132 phase 1). Before the release the whole flow was run through relay.caprock.dev with this build's page served locally under m.caprock.dev's address: two viewers, a live update, a reload, one removed, sharing stopped; a planted key arrived redacted. The WebSocket library went to 1.8.17 (#1504).
@@ -106,10 +110,6 @@ New users found Caprock hard to start (translated: *I need there to be one butto
 ### 2026-12-24 — A hand-over's asker hears what became of it
 
 Built, not yet released. The owner, about hand-over 32 (translated): the sending session had only *pending* and could not tell whether its hand-over was approved, delivered or taken on. Caprock now records each step after the decision on the row (migration 0118) and tells the asking session by itself through the neighbours' delivery path, one line in Caprock's voice per step: approved or declined (or expired), delivered (typed in, at the next step, or from the queue), taken on (the receiver's first tool call after it got the task, or its `verify_assignment` call), finished (its turn's Stop, with its last line quoted, Codex's `task_complete`, or its session ending). The closing notices are also typed in at an idle asker's prompt. The new MCP tool `hand_over_status` reads the record by number, for the asker or the receiver only; the app lists the same line for hand-overs approved in the last two hours ([ADR-127](08-decisions.md), amended 2026-12-24). Hand-overs stay between sessions on one computer, so a team-enrolled computer works the same and sends nothing more to its team server. Not checked against live sessions: the steps are covered by daemon tests that drive the hooks.
-
-### 2026-12-24 — Suggest, control and drive a shared session (phases 2 and 3)
-
-Built on this side, not yet released. The owner can let a person their team's server confirmed suggest messages, control the session or drive it; every input carries a name and goes to a log on the owner's computer first. It needs a team server that signs passes (contract 1.4), which the server does not do yet: until then links stay read-only for everybody. What is left is listed in [30-share-live.md](30-share-live.md).
 
 ### 2026-12-24 — A session shared live by a link (phase 1)
 

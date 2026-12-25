@@ -541,8 +541,8 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
 
 - `OQ-39` — **Live links: what the owner has to settle** ([ADR-132](08-decisions.md),
   [30-share-live.md](30-share-live.md)). Watching was released free on 2026-12-25, with the
-  defaults below as built. Open: the price of suggesting, controlling and
-  handing over (the team tier: ADR-022's proposed amendment); whether what was said before the link is included by
+  defaults below as built. Suggesting, controlling and handing
+  over need a team server, so they are the team tier's (ADR-022). Open: whether what was said before the link is included by
   default (built: yes); whether the owner lets each
   person in; whether tool output can ever be included (built: never).
   Decided by: the owner.

@@ -438,15 +438,16 @@ key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self
 already draws.
 
 **Amendment 2026-12-24: live links.** Its first half is accepted (the owner had
-watching released, 2026-12-25); the paid half is proposed. A read-only
+watching released, 2026-12-25). The second ships as written here, since only
+a team server can confirm a person; its price is the team tier's. A read-only
 live link ([ADR-132](#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
 is free, for everybody; suggesting, controlling and handing over a session
 belong to the team tier. Nothing above forbids the free half: watching runs on
 the user's own machine and our relay already carries it for phones, and each
 link shows Caprock to a coworker, which is how it spreads inside a company.
 The paid half needs what only a team has: people a team server vouches for,
-rights that belong to them, and a log of who did what. That half is for the
-owner to accept or change.
+rights that belong to them, and a log of who did what. The owner
+can still change it.
 
 **Amended 2026-11-30: only cloud services are paid** (owner decision
 2026-11-29). Caprock is free for one person, all of it; only cloud services
@@ -13570,8 +13571,9 @@ that a confirm step before teammates start is worth a click.
 
 ## ADR-132 — A session is shared live by a link with an identity of its own
 
-**Date:** 2026-12-24 · **Status:** phase 1 accepted 2026-12-25 (the
-owner had it released); phases 2 and 3 proposed. Design and threat model: [30-share-live.md](30-share-live.md).
+**Date:** 2026-12-24 · **Status:** accepted 2026-12-25: the owner had
+phase 1 released, then asked for phases 2 and 3 to be finished (translated:
+"yes, I want to finish it"). Design and threat model: [30-share-live.md](30-share-live.md).
 Contract: [03-contracts.md § Live links](03-contracts.md#live-links-v1live-shares).
 Code: `internal/liveshare`, `internal/api/liveshare.go`, `ui/src/remote/watch`.
 

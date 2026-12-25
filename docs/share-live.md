@@ -31,8 +31,11 @@ keys and passwords it recognises, and it can't recognise all of them.
 
 This is part of [Caprock Teams](https://caprock.dev/teams/). You and your
 teammate both join your team's server, so Caprock knows who is typing; a name
-typed on the page is not enough. If the server is too old to confirm people,
-Caprock says so.
+typed on the page is not enough. Your team's admin does one thing first: on
+the server's **Machines** page, writes your teammate's name beside their
+computer. Until then your teammate can only watch, and their Caprock tells
+them which machine number to give the admin. If the server is too old to
+confirm people, Caprock says so.
 
 Your teammate opens your link from their own Caprock: **Settings → Teams →
 Open a live link**. In your list they are marked *your team*, and you choose:

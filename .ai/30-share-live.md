@@ -1,8 +1,8 @@
 # Share live view: several people in one agent session
 
-**Status: all three phases built on this side, 2026-12-24.** Phases 2 and 3
-need a team server that signs passes (contract 1.4); the server is a separate
-product and does not do it yet, so nobody can be given a right until it does. The decision is
+**Status: all three phases built.** Phases 2 and 3 need a team server that
+signs passes (contract 1.4), a separate product; with an older one, or before
+its admin has named a person's computer, that person can only watch. The decision is
 [ADR-132](08-decisions.md#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
 this file is its build plan and threat model.
 
@@ -108,7 +108,10 @@ knowledge of who can see it.
   once, 5 minutes. The server is sent a hash of the link's id and key, which
   names the link to nobody but its owner. The owner's computer checks the
   signature with the key from the server it joined itself
-  (`teamapi/pass.go`, `internal/team/pass.go`).
+  (`teamapi/pass.go`, `internal/team/pass.go`). The name is the one the
+  team's admin wrote beside that computer on the server: a Git email is what
+  each laptop says of itself, so it proves nothing. With no name the server
+  refuses, and Caprock says which machine number to give the admin.
 - **Suggest.** At most 5 messages wait per person. *Send to the session* or
   *Don't send*; nothing reaches the session before that.
 - **Control.** Whole messages through the queue the owner's phone uses, and
@@ -160,8 +163,6 @@ knowledge of who can see it.
 
 ## What is left
 
-- The team server's half: `POST /team/v1/pass`, `pass_key` in `hello`, a name
-  for each member.
 - Sending the log to the team server. Not built: it is new data leaving the
   computer, for the owner to decide. If it goes, names and actions only, never
   text (ADR-120).

@@ -81,3 +81,23 @@ func TestAServerWithoutPassesSaysSo(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAComputerNobodyNamedIsToldWhichItIs(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(teamapi.PathHello, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(teamapi.Hello{Product: "caprock-teams", Majors: []int{1}, Minor: 4, Features: []string{teamapi.FeaturePasses}, PassKey: "k"})
+	})
+	mux.HandleFunc(teamapi.PathPass, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(teamapi.Error{Code: teamapi.CodeUnnamed, Message: "the server's own words"})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s, _ := enrolledService(t, srv.URL)
+	c := &Controller{DataDir: s.DataDir, Secret: s.Secret}
+	_, err := c.Pass(context.Background(), "x")
+	var un ErrUnnamed
+	if !errors.As(err, &un) || un.Machine == "" || len(un.Machine) > 8 || c.Joined()[:len(un.Machine)] != un.Machine {
+		t.Errorf("%v", err)
+	}
+}

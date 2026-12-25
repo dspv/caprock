@@ -16,6 +16,14 @@ import (
 // ErrNoPasses is a team server older than contract 1.4.
 var ErrNoPasses = errors.New("your team's server does not confirm people for live links yet; ask your team's admin to update it")
 
+// ErrUnnamed is a team whose admin has not said whose computer this is, so
+// its server has nobody to confirm.
+type ErrUnnamed struct{ Machine string }
+
+func (e ErrUnnamed) Error() string {
+	return "your team's admin has not said whose computer this is yet: ask them to open Machines on your team's server and put your name beside machine " + e.Machine
+}
+
 // passKeyFor is how long the server's key is used before it is read again.
 const passKeyFor = 10 * time.Minute
 
@@ -55,7 +63,7 @@ func (c *Controller) Joined() string {
 
 // Pass asks the team server to say who this computer's user is, for one link.
 func (c *Controller) Pass(ctx context.Context, link string) (string, error) {
-	cl, _, err := c.client(ctx)
+	cl, st, err := c.client(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -68,6 +76,10 @@ func (c *Controller) Pass(ctx context.Context, link string) (string, error) {
 	}
 	var r teamapi.PassResponse
 	if err := cl.do(ctx, "POST", teamapi.PathPass, teamapi.PassRequest{Link: link}, &r); err != nil {
+		var se *ServerError
+		if errors.As(err, &se) && se.Body.Code == teamapi.CodeUnnamed {
+			return "", ErrUnnamed{Machine: st.MachineID[:min(8, len(st.MachineID))]} // as the server's Machines page prints it
+		}
 		return "", err
 	}
 	return r.Pass, nil

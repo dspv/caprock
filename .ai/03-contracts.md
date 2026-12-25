@@ -14845,7 +14845,7 @@ every major any of its machines still reports.
 **Endpoints**, under the base URL the user joined with (https; http only to
 localhost). Every body is JSON; every non-2xx answer is
 `{code, message}` with `code` one of `bad_token`, `revoked`,
-`unsupported_major`, `bad_request`.
+`unsupported_major`, `bad_request`, `unnamed` (1.4, a pass only).
 
 ```text
 GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
@@ -14853,7 +14853,7 @@ POST /team/v1/enrol   EnrolRequest {token, machine_id, status, person?} → {mac
 POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
 POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
 GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
-POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret
+POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret; 409 unnamed
 ```
 
 **Passes** (contract 1.4, feature `passes`; [ADR-132](08-decisions.md)).
@@ -14865,7 +14865,10 @@ the person, `name` the name the team knows, `exp` unix seconds at most 5
 minutes ahead), signed Ed25519 over `caprock-live-pass-v1\n<claims>`
 (`teamapi.SignPass`). `hello` carries the public key as `pass_key`; the
 link owner's computer reads it from the server it joined and checks
-(`teamapi.VerifyPass`), one minute of clock skew allowed.
+(`teamapi.VerifyPass`), one minute of clock skew allowed. The server vouches
+only for a machine its admin named, never for a Git email, which is the
+laptop's own word; for any other it answers `409 unnamed`, and Caprock tells
+the user which machine number to give the admin (`team.ErrUnnamed`).
 
 **Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
 reserved for later minors: `memories`, `proposals`. A laptop uses only what
