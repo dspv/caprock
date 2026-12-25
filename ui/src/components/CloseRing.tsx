@@ -1,6 +1,6 @@
 /**
  * The ring that says when something closes by itself: a × inside a circle
- * that empties as the time runs out (.ai/04-ui.md § Hand-overs, § the
+ * that empties as the time runs out (.ai/04-ui.md, the
  * *Updated to X* line). One drawing for every note that hides on a timer, so
  * a person learns it once (owner, 2026-12-25, translated: "it needs our
  * standard round indicator, so I see when what closes").
