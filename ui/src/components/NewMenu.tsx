@@ -5,7 +5,7 @@
  * opens a tab — each with its key — and nothing else. ↑ ↓ move, Enter or a
  * click runs one, Esc or a click outside closes and gives the focus back.
  *
- * The strip's separate >_ (new shell) button went with it: New shell is the
+ * The strip's separate >_ (new terminal) button went with it: New terminal is the
  * menu's third row and ⌘T, and two lone icons side by side read as one
  * ambiguous control.
  *

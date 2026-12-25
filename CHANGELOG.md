@@ -12,6 +12,90 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.244.0] - 2026-12-24
+
+### Added
+
+- **team:** a project's **Team**. On the project's page, say which agent is
+  responsible for what (Codex for data scraping and content, Claude Code for
+  landing pages and deploy); every Claude Code, Codex, Grok and Hermes
+  session started in the project is then told the team, its own part and the
+  teammates running now. *Give the team a task* starts the lead with the task;
+  the lead does its part and starts each teammate for its part with the new
+  caprock MCP tool `start_teammate`, limited to the agents on that team, in the
+  same folder, one level deep and four at once. Teammates appear in the
+  sidebar named for their part and report back with `tell_session`. Nothing
+  leaves the computer (ADR-131).
+
+### Changed
+
+- **ui:** a project with no tab open now leads with one button, **Start an
+  agent here**, and an Agent choice beside it: one click starts a new session
+  of that agent in the project's folder, in a tab. *More options…* opens New
+  agent on the project; *New terminal* and *Add a project* are small links
+  under it, and *New terminal* is left out while Start here guides a
+  newcomer. Every action on the page has a plain tooltip, and a project row's
+  + says it starts an agent in that project.
+- **ui:** *New shell* is called **New terminal** wherever it is a label (the
+  tab strip's +, the sidebar's ⋯, a project row, ⌘K, the shortcuts sheet);
+  the keys are unchanged and typing *shell* in ⌘K still finds it.
+- **ui:** an agent that is not installed now says why in one line (*Caprock
+  runs the agents you install on this computer; it doesn't include them.*)
+  and, in the browser on this computer, offers **Install**: this computer's
+  own setup-checklist install for it, run in a terminal tab here, after which
+  the agent can be picked without a reload. Settings' *Claude Code isn't
+  installed* offers **Install Claude Code** the same way. The command to copy
+  and the typed-not-run terminal tab stay beside it.
+
+## [0.243.0] - 2026-12-24
+
+### Changed
+
+- **phone:** the attach menu (**+** in a chat, Attach) has **Take photo** at
+  the top, set off by a thin line: it opens the camera at once, where a photo
+  used to take two taps, Photos and then Take Photo.
+- **ui:** the hand-over card sits in the middle of the window instead of over
+  the tabs, titled with its number and the two sessions, and shows the task in
+  full rather than its first sentence behind *Full text*; the rest is under
+  *More*. The card that says what became of a hand-over hides by itself after
+  eight seconds, a thin line along it showing the time left (paused under the
+  pointer), and comes back at the next step.
+
+## [0.242.0] - 2026-12-24
+
+### Added
+
+- **ui:** a tenth palette, **Night**, in caprock.dev's night look: the site's
+  warm ink on a navy black night sky, its sky-blue button colour as the
+  accent, its violet for premium and merged pull requests, sage, sand and
+  dusty rose for status, a soft glow on the focused field, the primary button
+  and the tab in front, and a terminal in the same inks. Pick it under the
+  sun/moon button or Settings → Look & input → Appearance; nothing changes
+  until you do. In Mail's theme list (`t`), `0` picks the tenth palette.
+- **handover:** the session that asked for a hand-over now hears what became
+  of it without asking: Caprock tells it at its next step when you approve or
+  decline it, when it reaches the other session (typed in, or at its next
+  step), when that session takes it on and when it finishes, with the last
+  line it wrote; the closing news is typed in at its prompt if it is waiting.
+  A new MCP tool, `hand_over_status`, reads a hand-over's whole record by its
+  number, and the app shows *Approved 12:27 · delivered 12:28 · taken on
+  12:29 · finished 12:55* for the hand-overs you approved lately.
+- **ui:** a new install's Home now leads with one question, *What should we
+  work on?*, and one message box: type a task, press Enter, and an agent
+  starts on it in a chat right away, with no folder to pick (*Work in a
+  folder…* is under the box for those who want one). Once the first agent
+  runs, a small *Start here* checklist (start an agent, send it a message,
+  run two agents at once, connect your phone) ticks itself from
+  what happens on this computer, in the app's sidebar and on the browser's
+  Home, and leaves once done or on *Hide*. Only a computer that was new to
+  Caprock on its first open sees either: an install already in use, with
+  projects or sessions Caprock started, keeps exactly the screen it had.
+
+### Fixed
+
+- **chat:** A message sent with photos no longer stays *Sent — not shown in the transcript* after its reply: the daemon and the chat find its words in the record by letters and digits alone, past `[Image #N]`, a paste's tags and an emoji a terminal changed. A turn's end that leaves a message with no record now says so in the service log, with lengths only.
+- **ui:** The hand-over card reads clearly on the phone and the computer: a *Hand-over* label and the route on top, the task in its own box, *Why:* and one line saying what Approve does; on a phone the buttons are full width with Approve on top and no key chips. Its frame was white and Approve's text pale off the desktop app, from colour names only the app defines; the same pale text is fixed on the pairing screen, New project and the computer-asks card.
+
 ## [0.241.6] - 2026-12-23
 
 ### Changed

@@ -438,7 +438,7 @@ key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self
 already draws.
 
 **Proposed amendment 2026-12-24, not accepted yet: live links.** A read-only
-live link ([ADR-132](#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
+live link ([ADR-132](#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
 is free, for everybody; suggesting, controlling and handing over a session
 belong to the team tier. Nothing above forbids the free half: watching runs on
 the user's own machine and our relay already carries it for phones, and each
@@ -2715,6 +2715,28 @@ network, and rule 4 forbids a call the user did not switch on.
   runs it. A copy button and the docs link stand beside it, and the
   dashboard's dialog, which has no tabs, offers those only. Rule 7 holds: the
   shell is one Caprock started.
+
+  *Amended 2026-12-24* (owner approved; a non-developer, translated: "the app
+  asked me to install Claude and Codex through a terminal so I could pick
+  them in selectors and I didn't understand why"). An agent that is not
+  installed also says why in one line — *Caprock runs the agents you install
+  on this computer; it doesn't include them.* — and, in the browser on this
+  computer (never a paired device or a machine page), leads with
+  **Install**: one click asks this computer's own setup checklist to run
+  that agent's install, `POST /v1/setup/run {step: "agent", agent}`, the
+  route a linked laptop's Install already used
+  ([ADR-099](#adr-099--adding-a-computer-is-a-checklist-on-the-computer-that-runs-agents-and-the-laptop-reads-its-readiness),
+  [ADR-108](#adr-108--a-new-computer-joins-with-one-key-made-on-the-computer-you-work-on-running-the-key-there-is-its-allow)).
+  The command is the checklist's own, never the page's: Claude Code's
+  official installer from claude.ai, Codex with npm or `caprock setup install
+  codex` (OpenAI's standalone build from github.com, kept only when its
+  SHA-256 is the one the release lists), the others' official commands. It
+  runs in a shell tab here, where its output can be read; the click is the
+  user's asking, as the laptop's Install is. A row switched off answers 409
+  and is switched on first (`PUT /v1/setup/agents/<id>`). Copy and the
+  typed-not-run tab (*Type it in a terminal instead*) stay beside it. No
+  route, contract or outbound call is new: the same commands, from the same
+  makers, on the same click a person could already make in the checklist.
 - **Binaries under nvm, Volta, `~/.npm-global` or bun** are found even when
   the login shell's PATH does not carry them.
 
@@ -12708,7 +12730,8 @@ the shape: a separate kind of message, "assignment from the owner", with a
 visible confirmation, executed by the receiver as the owner's command, and
 "make it impossible to forge"; the mechanism was decided under his standing
 rule). **Amended 2026-12-08** (below: approve on the computer too, and
-standing rules). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
+standing rules); 2026-12-10, 2026-12-12 and 2026-12-24 (the asker is told
+what became of it). Amends ADR-123. Contract: [03-contracts.md § Hand-overs](03-contracts.md#hand-overs);
 screens: [04-ui.md § Hand-overs](04-ui.md#hand-overs); user docs:
 [docs/mcp.md](../docs/mcp.md).
 
@@ -12982,6 +13005,56 @@ user's input":
 The trade: a hand-over given at a hook is context beside the step, not a
 prompt of its own, so the chat shows no *assignment · approved by you*
 bubble for it; the card and `verify_assignment` keep the record.
+
+**Amended 2026-12-24 — the asker is told what became of its hand-over.**
+The owner, about hand-over 32 (translated): "I approved it and the receiver
+started working, but the sender only had 'pending' from hand_over and could
+not tell whether it was approved, delivered or taken on. Make Caprock tell
+the sending session by itself, with no polling … by the same path
+tell_session messages use … and a way to ask the status by its number."
+
+- **What is recorded.** Migration 0118 adds to the row how it was delivered
+  (`typed`, `hook`, `queued`), when the receiver took it on and how (`step`:
+  its first main-thread tool call after it got the task; `verify`: its
+  `verify_assignment` call for that number, which now names its caller), and
+  when it finished and how (`turn`: its turn on it ended — Claude Code's
+  main-thread Stop not turned back by the Stop-loop, Codex's
+  `task_complete`; `ended`: its process ended), with the last line its Stop
+  carried (`last_assistant_message`, cut to 300 bytes). A step is counted
+  only after the hand-over reached the receiver: the hook that carried it
+  and the typed prompt's own `UserPromptSubmit` are not steps on it, and a
+  hand-over still waiting in the queue is followed only once the queue types
+  it in. These are what the code can observe for every Claude Code
+  receiver; Codex has no tool-call hook here, so it is taken on by its
+  `verify_assignment` call only, and OpenCode and Gemini receivers are never
+  seen to finish.
+- **How the asker hears.** Each step is one line in Caprock's voice naming
+  the number — *Hand-over 32 to "Multiplayer sessions": taken on at 12:29
+  (its next step after it got it).* — left for the asker through the
+  neighbours' path, a `neighbour_messages` row from the reserved sender
+  `caprock:handover`: given at its next step beside its context under a
+  head saying it is Caprock's record and no instruction, or read with
+  `inbox`. The receiver's last line is quoted (`> `) and marked as its own
+  words. A notice that closes the hand-over (declined, expired, failed,
+  finished) is also typed in at the asker's prompt when Caprock started it
+  and it sits there (`WakeIdle`, via `handover_status`, rule 7); approved,
+  delivered and taken on wait for its next step, so one hand-over does not
+  start four turns in its asker. A hand-over approved at once under a trust
+  or a rule says so in `hand_over`'s own answer and is not told again.
+  Notices reach the asker whatever the neighbours switch says, as the
+  hand-over reaches its receiver. An asker that ended is told nothing; a
+  /clear in the asker leaves the notices with the session it cleared.
+- **How to ask.** The MCP tool `hand_over_status {id}` answers the whole
+  record and a one-line `progress`, only to the session that asked or the
+  one it was for (the user sees every hand-over in Caprock). The app shows
+  the same line for each hand-over approved in the last two hours where the
+  asking card was (*Approved 12:27 · delivered 12:28 · taken on 12:29 ·
+  finished 12:55*).
+- **The team tier.** Hand-overs exist only between sessions on one
+  computer; the Caprock Teams server carries no tasks, prompts or replies
+  (rule 4, ADR-120) and Talks between people use no hand-overs (ADR-110).
+  So the notices work the same on a computer enrolled in a team, and
+  nothing about them leaves it.
 
 ## ADR-128 — Omi memories come into 2nd Brain read-only, through Omi's own sign-in
 
@@ -13411,6 +13484,87 @@ say where it goes now, and the switch there turns it off.
 **Revisit if** the count is needed per version or platform (a new question to
 the user, not a header), or caprock.dev's answers lag GitHub's enough to delay
 the update card.
+
+---
+
+## ADR-131 — A project's Team: the user says which agent does what; the lead starts its teammates
+
+**Date:** 2026-12-24 · **Status:** accepted (owner approved building it the
+same day). A non-developer's request, translated: "I have projects where both
+Claude and Codex work; I write each of them instructions separately and
+babysit each separately. It would be great to write in one window that Codex
+is responsible for data scraping and content, and Claude for building and
+deploying landing pages."
+
+**Context.** Project instructions (ADR-122) are one text for
+every agent in a project; they cannot say that one agent owns one part and
+another the rest. Starting the second agent, and telling it what the first
+one did, was the user's own job. Caprock already had the pieces: it starts
+agents with a first message and a system prompt, it knows which sessions run
+in a project, and agents reach each other with `tell_session` (ADR-123).
+
+**The decision.**
+
+- **The Team is per project, set on its page** (`components/ProjectTeam.tsx`):
+  rows of an installed built-in agent and what it is responsible for, in the
+  user's words, one row per agent, one of them the lead (the first unless
+  another is picked). Kept in `project_team` (migration 0119), on this
+  computer only.
+- **Every session started in the project knows it.** The roster — each row,
+  the reader's own part, the team sessions running now with their ids, and
+  how to start or message a teammate — follows the project's instructions in
+  the system prompt of each Claude Code, Codex, Grok and Hermes session
+  Caprock starts there (`projteam.Roster`). A team's Claude Code, Codex or
+  OpenCode session is given the caprock MCP server when 2nd Brain gave it
+  none, so the tools below are there with Memory between sessions off.
+- **One box: *Give the team a task*.** It starts the lead in the project's
+  folder with the task as written, then the team and the instruction: do your
+  part, and for each part that is a teammate's, start that teammate with a
+  clear, self-contained sub-task.
+- **The lead starts teammates with `start_teammate {agent, task}`**, a caprock
+  MCP tool posting `POST /v1/team/start`. The daemon starts the teammate, so it
+  is a session Caprock owns like any other — rule 7 holds — named for its part
+  (*Codex · data scraping, content*) in the sidebar under the project, in the
+  caller's folder and permission mode, told who gave it the part and to report
+  back with `tell_session`.
+
+**Why the lead delegates, not the daemon.** Deciding which part of a task
+belongs to whom is reading the task, which is a model's work. The daemon has
+no model of its own (Gemini is an opt-in on the user's key, ADR-047), and a
+keyword router would split "deploy the scraped prices" wrongly in ways the
+user cannot see. The lead already reads the task and the roster, and its
+delegation is visible: the teammate's first message is the sub-task it wrote,
+shown in the sidebar like any session. Its cost is one more model turn on the
+lead's side, which the lead's session shows.
+
+**Limits.**
+
+- Only an agent on that project's team, never the caller's own; the caller
+  must be a live session in the project.
+- One level: a teammate cannot start another; it asks the session that
+  started it.
+- Each teammate once per asking session while it runs (more work goes by
+  `tell_session` to its id), and at most four live teammates per project
+  (`projteam.MaxLiveTeammates`).
+- Not phone-reachable: every team route is the machine's.
+- `hand_over` is not used for this: it carries the user's authority after a
+  phone approval (ADR-127). A teammate's part is the lead's request, not the
+  user's, and is presented as such.
+
+**Rules out:** routing a task to agents inside the daemon; a teammate starting
+teammates; an MCP tool that starts any agent anywhere; sending any of it off
+the computer (rule 4 — the team, the briefs and the messages stay local).
+
+**Not Caprock Teams** (ADR-120, `internal/team`): that is people sharing rules
+and memories through a server. Here *team* is agents in one project on one
+computer; the code calls it the project team (`internal/projteam`).
+
+**Revisit if** users want two rows of one agent (two Claude Codes with
+different parts — today one row per agent, `start_teammate` names an agent),
+a teammate in its own worktree, or the lead's split proves wrong often enough
+that a confirm step before teammates start is worth a click.
+
+---
 
 ## ADR-132 — A session is shared live by a link with an identity of its own
 

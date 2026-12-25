@@ -1,0 +1,3 @@
+-- callers: store.SetProjectTeam
+DELETE FROM project_team WHERE project_id = ?
+    SEARCH project_team USING COVERING INDEX sqlite_autoindex_project_team_1 (project_id=?)

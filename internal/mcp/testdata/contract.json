@@ -150,6 +150,18 @@
       "args": null,
       "output": ["id", "status", "approved_by_owner"]
     },
+    "hand_over_status": {
+      "input": {"id": "integer"},
+      "required": ["id"],
+      "args": null,
+      "output": ["id", "status", "approved_by_owner", "from", "to", "asked_by_this_session", "progress"]
+    },
+    "start_teammate": {
+      "input": {"agent": "string", "task": "string"},
+      "required": ["agent", "task"],
+      "args": null,
+      "output": ["session_id", "agent", "name", "note"]
+    },
     "module_docs": {
       "input": {"module": "string", "collection": "string", "limit": "integer"},
       "required": [],

@@ -154,7 +154,7 @@ export function PairScreen() {
         <button
           type="submit"
           disabled={!ready || busy}
-          className="rounded-md bg-accent px-4 py-3 text-[15px] font-medium text-accent-fg disabled:opacity-40"
+          className="rounded-md bg-accent px-4 py-3 text-[15px] font-medium text-bg disabled:opacity-40"
         >
           {busy ? 'pairing…' : 'Pair'}
         </button>

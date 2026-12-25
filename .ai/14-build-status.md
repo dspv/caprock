@@ -79,6 +79,22 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-24 — 0.244.0: one button to start in a project; a project's Team
+
+A non-developer could not tell how to continue a project that already had agents, did not know what a shell is, and did not see why Caprock asked her to install Claude Code and Codex in a terminal (translated). The project page now leads with one *Start an agent here* button beside the agent picker; *New shell* reads *New terminal* everywhere and a newcomer's project page leaves it out; an agent that is not installed says why in one line and offers *Install*, this computer's own setup-checklist install (#1517). A project's Team says which agent does what; *Give the team a task* starts the lead, which starts its teammates for their parts with `start_teammate` (ADR-131, #1518).
+
+### 2026-12-24 — A project's Team
+
+Built, not yet released. A non-developer (translated): they write Claude and Codex their instructions separately and babysit each separately, and want to say in one window that Codex does data scraping and content and Claude builds and deploys landing pages. The project's page gains a *Team* card: rows of an installed agent and what it is responsible for, one the lead. Every Claude Code, Codex, Grok and Hermes session started in the project is told the team, its own part and the teammates running now. *Give the team a task* starts the lead with the task; the lead starts each teammate for its part with the new caprock MCP tool `start_teammate` — only agents on that team, in the same folder and mode, one level deep, at most four at once — and the teammates report back with `tell_session` (migration 0119, [ADR-131](08-decisions.md)). Nothing leaves the computer.
+
+### 2026-12-24 — 0.242.0: a newcomer's one box; the Night theme; a hand-over's asker hears what became of it
+
+New users found Caprock hard to start (translated: *I need there to be one button*). A newcomer's first open now leads with one box, *What should we work on?*, which starts a chat with no folder to choose, and then a four-step *Start here* checklist that ticks itself; an install already in use sees nothing new (#1510). Night is a new dark theme from caprock.dev's night look (#1509). A session that hands over a task is told, at its next step, when the owner approves or declines it, when it is delivered, taken on and finished, and `hand_over_status` asks by number (#1508). The hand-over card reads on every theme and on the phone, and a chat message sent with photos no longer sticks as *not shown in the transcript* (#1506).
+
+### 2026-12-24 — A hand-over's asker hears what became of it
+
+Built, not yet released. The owner, about hand-over 32 (translated): the sending session had only *pending* and could not tell whether its hand-over was approved, delivered or taken on. Caprock now records each step after the decision on the row (migration 0118) and tells the asking session by itself through the neighbours' delivery path, one line in Caprock's voice per step: approved or declined (or expired), delivered (typed in, at the next step, or from the queue), taken on (the receiver's first tool call after it got the task, or its `verify_assignment` call), finished (its turn's Stop, with its last line quoted, Codex's `task_complete`, or its session ending). The closing notices are also typed in at an idle asker's prompt. The new MCP tool `hand_over_status` reads the record by number, for the asker or the receiver only; the app lists the same line for hand-overs approved in the last two hours ([ADR-127](08-decisions.md), amended 2026-12-24). Hand-overs stay between sessions on one computer, so a team-enrolled computer works the same and sends nothing more to its team server. Not checked against live sessions: the steps are covered by daemon tests that drive the hooks.
+
 ### 2026-12-24 — A session shared live by a link (phase 1)
 
 Built, not yet released; ADR-132 is proposed and waits for the owner. *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch it go. Each link has its own relay id and keys and a handler of three routes, so nothing else of the machine is behind it. The owner sees who watches, removes one or stops; links end after 24 hours unless changed. The watch page is part of the phone's page, so links open there once the next release has deployed it. Phases 2 and 3 are designed in [30-share-live.md](30-share-live.md).

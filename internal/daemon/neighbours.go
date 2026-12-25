@@ -108,8 +108,9 @@ type neighbourState struct {
 	pending map[string]int           // session -> messages waiting; nil until read
 	warned  map[string]time.Time     // session|peer|file -> last warning
 	names   map[string]neighbourName
-	notices map[string][]renameNotice // session -> renames it has yet to be told of
-	held    map[string][]heldHandover // session -> approved hand-overs for its next step; nil until read
+	notices map[string][]renameNotice    // session -> renames it has yet to be told of
+	held    map[string][]heldHandover    // session -> approved hand-overs for its next step; nil until read
+	watch   map[string][]watchedHandover // receiver -> delivered hand-overs it has not finished; nil until read
 	pruned  time.Time
 
 	// now and wake replace the clock and the queue in a test; send replaces
@@ -119,6 +120,10 @@ type neighbourState struct {
 	wake neighbourWaker
 	send handoverSender
 	zone *time.Location
+	// run runs what a hook event set off once the hook is answered (a
+	// hand-over's step, handover_progress.go): on its own goroutine, or at
+	// once in a test.
+	run func(func())
 }
 
 type neighbourSeen struct {
@@ -617,8 +622,12 @@ func elsewhereMessage(m store.NeighbourMessage) bool { return m.Checkout == "" }
 // deliverMessagesWithin is the messages waiting for a session, as text for
 // its hook, within budget bytes (the first always goes; a hand-over given at
 // the same hook takes its share), marked delivered by via; "" when none
-// wait (asked of memory first).
-func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budget int) string {
+// wait (asked of memory first). Caprock's own notices about the hand-overs
+// the session asked for (handover_progress.go) go first, under their own
+// head; with all false only they go — the neighbours switch is off, and a
+// hand-over's news reaches its asker whatever it says, as the hand-over
+// itself reaches its receiver.
+func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budget int, all bool) string {
 	if d.pendingFor(ctx, id) == 0 {
 		return ""
 	}
@@ -628,13 +637,25 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 		return ""
 	}
 	now := d.neighbourNow()
-	var parts []string
+	var parts, notices []string
 	var ids []int64
 	size, far, procs := 0, 0, 0
 	for _, m := range msgs {
+		if m.From == store.HandoverNoticeFrom {
+			part := "- " + m.Text
+			if len(ids) > 0 && size+len(part) > budget {
+				break
+			}
+			notices, ids = append(notices, part), append(ids, m.ID)
+			size += len(part)
+			continue
+		}
+		if !all {
+			continue
+		}
 		away := elsewhereMessage(m)
 		part := fmt.Sprintf("From %s, %s:\n%s", d.neighbourFrom(ctx, m.From, away), messageAge(now.Sub(time.UnixMilli(m.Ts))), quoteBody(m.Text))
-		if len(parts) > 0 && size+len(part) > budget {
+		if len(ids) > 0 && size+len(part) > budget {
 			break
 		}
 		parts, ids = append(parts, part), append(ids, m.ID)
@@ -658,7 +679,14 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 	if n == 0 {
 		return "" // another hook delivered them first
 	}
-	return messagesHead(len(parts), far, procs) + "\n" + strings.Join(parts, "\n\n") + "\n" + messagesFoot(far, procs)
+	text := ""
+	if len(notices) > 0 {
+		text = handoverNoticesHead + "\n" + strings.Join(notices, "\n")
+	}
+	if len(parts) > 0 {
+		text = joinContext(text, messagesHead(len(parts), far, procs)+"\n"+strings.Join(parts, "\n\n")+"\n"+messagesFoot(far, procs))
+	}
+	return text
 }
 
 // messagesHead is the line above n handed-over messages, far of them from
@@ -1019,7 +1047,7 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query, scope stri
 				out.Direction = "sent"
 			}
 			v.Messages = append(v.Messages, out)
-			if elsewhereMessage(m) && store.NoteHolds(m.Text, query) {
+			if elsewhereMessage(m) && m.From != store.HandoverNoticeFrom && store.NoteHolds(m.Text, query) {
 				note := out
 				note.Direction = ""
 				crossed = append(crossed, note)
@@ -1072,6 +1100,12 @@ const neighbourNotesMax = 20
 
 func (d *Daemon) messageOut(ctx context.Context, m store.NeighbourMessage) api.NeighbourMessage {
 	out := api.NeighbourMessage{ID: m.ID, Ts: m.Ts, From: m.From, To: m.To, Text: m.Text, DeliveredAt: m.DeliveredAt, DeliveredVia: m.DeliveredVia}
+	if m.From == store.HandoverNoticeFrom {
+		// Caprock's own notice about a hand-over the session asked for.
+		out.FromName = handoverNoticeName
+		out.ToName, out.ToRepository = d.placeOf(ctx, m.To)
+		return out
+	}
 	if isProcessID(m.From) || isProcessID(m.To) {
 		// A process has no checkout: the session's side names its repository.
 		out.FromName, out.FromRepository = d.placeOf(ctx, m.From)

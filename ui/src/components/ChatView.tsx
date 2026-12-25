@@ -951,7 +951,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
           <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
         </div>
       )}
-      {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] leading-snug text-fg-muted">{footer}</div>}
+      {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[13px] leading-snug text-fg-muted">{footer}</div>}
     </div>
   )
 }
@@ -1014,6 +1014,8 @@ const Message = memo(function Message({ m, sessionId, onPath, plain = false, pho
         {m.via === 'neighbour_elsewhere' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour_elsewhere">from a session in another repository</div>}
         {/* A hand-over the user approved on their phone (ADR-127): typed in as theirs. */}
         {m.via === 'assignment' && <div className="mt-0.5 text-[11px] text-ok" data-via="assignment">assignment · approved by you</div>}
+        {/* Caprock's news of a hand-over this session asked for, typed in when it closed (decided, finished). */}
+        {m.via === 'handover_status' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="handover_status">from Caprock · news of a hand-over</div>}
       </div>
     )
   }

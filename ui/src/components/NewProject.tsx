@@ -46,7 +46,7 @@ interface Ready {
 }
 
 const FIELD = 'input h-11 !text-[16px]'
-const PRIMARY = 'flex h-12 w-full items-center justify-center rounded-[var(--radius-panel)] bg-accent px-4 text-[16px] font-medium text-accent-fg disabled:opacity-50'
+const PRIMARY = 'flex h-12 w-full items-center justify-center rounded-[var(--radius-panel)] bg-accent px-4 text-[16px] font-medium text-bg disabled:opacity-50'
 const SECONDARY = 'flex h-11 w-full items-center justify-center rounded-[var(--radius-panel)] border border-border-strong px-4 text-[15px] text-fg disabled:opacity-50'
 
 export function NewProjectScreen({ mode: asked }: { mode?: StartMode }) {

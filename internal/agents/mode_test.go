@@ -259,3 +259,46 @@ func TestMCPIsRegisteredPerLaunch(t *testing.T) {
 		m.Shutdown()
 	}
 }
+
+// A project's Team (ADR-131) follows its instructions in the system prompt
+// of a Claude Code or Codex session, and a team's session is given the
+// caprock MCP server when 2nd Brain gave it none, so its lead can call
+// start_teammate; outside a team neither changes.
+func TestProjectTeamReachesTheSession(t *testing.T) {
+	trustTestHome(t)
+	const exe = "/opt/caprock/bin/caprock"
+	for _, tc := range []struct {
+		agent, team string
+		want        []string
+		none        string
+	}{
+		{AgentClaude, "Team: Codex scrapes.", []string{"--append-system-prompt", "Use make.\n\nTeam: Codex scrapes.", `--mcp-config={"mcpServers":{"caprock":{"args":["mcp"],"command":"/opt/caprock/bin/caprock"}}}`}, ""},
+		{AgentCodex, "Team: Claude deploys.", []string{"developer_instructions=" + tomlString("Use make.\n\nTeam: Claude deploys."), `mcp_servers.caprock.command="/opt/caprock/bin/caprock"`}, ""},
+		{AgentClaude, "", []string{"Use make."}, "--mcp-config"},
+	} {
+		m, _, f := newMgr(t)
+		m.ProjectPrompt = func(string) string { return "Use make." }
+		var asked string
+		m.ProjectTeam = func(_, agent string) string { asked = agent; return tc.team }
+		m.TeamMCP = func(string, string) string { return exe }
+		if _, err := m.Spawn(context.Background(), SpawnRequest{Cwd: t.TempDir(), Agent: tc.agent}); err != nil {
+			t.Fatal(err)
+		}
+		if asked != tc.agent {
+			t.Errorf("roster asked for %q, want %q", asked, tc.agent)
+		}
+		for _, w := range tc.want {
+			if !slices.Contains(f.lastSpec.Args, w) {
+				t.Errorf("%s: argv %q, want %q", tc.agent, f.lastSpec.Args, w)
+			}
+		}
+		if tc.none != "" {
+			for _, a := range f.lastSpec.Args {
+				if strings.HasPrefix(a, tc.none) {
+					t.Errorf("%s with no team: argv %q has %s", tc.agent, f.lastSpec.Args, tc.none)
+				}
+			}
+		}
+		m.Shutdown()
+	}
+}

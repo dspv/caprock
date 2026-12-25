@@ -89,6 +89,7 @@ import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
 import { FirstRunWelcome } from '@/components/FirstRun'
+import { FirstAgentHome, StartHereChecklist, useStartHere, useStartHereMark } from '@/components/StartHere'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { BrainGlyph } from '@/components/BrainDrop'
 import { moduleAt } from '@/lib/modules'
@@ -143,7 +144,8 @@ import { isChat } from '@/lib/chats'
 import { rememberedViews, rememberView, viewOf, type SessionView } from '@/lib/sessionView'
 import { heldAtPrompt } from '@/lib/needs'
 import { ChatEnded, ChatHint, type ChatPane } from '@/components/QuickChatPane'
-import { knownCatalogEntry, useSpawnableAgents } from '@/components/AgentPicker'
+import { agentLabel, knownCatalogEntry, useSpawnableAgents, type SpawnAgent } from '@/components/AgentPicker'
+import { WorkHere } from '@/components/WorkHere'
 import { AddProjectSheet } from '@/components/AddProjectSheet'
 import { CommandPalette, type PaletteItem } from '@/components/CommandPalette'
 import { BranchIcon, ChatIcon, DashboardIcon, DeckIcon, GlobeIcon, ExternalIcon, FileIcon, FolderIcon, FolderPlusIcon, InspectorIcon, PhoneIcon, PlusIcon, SearchIcon, SettingsIcon, SparkIcon, TerminalIcon } from '@/components/AppIcons'
@@ -158,6 +160,7 @@ import { RecentInProject } from '@/components/RecentInProject'
 import { ProjectRepos } from '@/components/ProjectRepos'
 import { ProjectWizard } from '@/components/ProjectWizard'
 import { ProjectInstructions } from '@/components/ProjectInstructions'
+import { ProjectTeam } from '@/components/ProjectTeam'
 import { isMultiRepo } from '@/lib/multirepo'
 import { CloseAgentChoice, CloseChatConfirm, CloseShellConfirm } from '@/components/CloseShellConfirm'
 import { ShortcutsSheet } from '@/components/ShortcutsSheet'
@@ -397,6 +400,9 @@ export function AppShell() {
   }, [])
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
+  // A newcomer's first open is noted once; who sees Start here (components/StartHere.tsx).
+  useStartHereMark()
+  const startHere = useStartHere()
   const [toast, setToast] = useState('')
   // Where a fix went, with Show (components/SentToast): one toast at a time,
   // so the plain one gives way to it.
@@ -526,6 +532,10 @@ export function AppShell() {
   // An agent's session is in front: what the chat applies to.
   const frontIsAgent = !!focused && focused.kind === 'session' && focusedSession?.kind !== 'shell'
   const activeProject = projectsById.get(activeProjectId)
+  // A newcomer's one box leads until they open a project themselves: the
+  // first project found in their past Claude Code sessions, which the app
+  // falls back to, does not hide it (components/StartHere.tsx).
+  const newcomerBox = startHere.home && !ws.activeProject
   const shownRoute = parseHash(hash)
   // OS notifications in the Tauri shell (WP-09), quiet for the session in front.
   useOsNotifications(workspaceShown ? focused?.sessionId : shownRoute.name === 'session' ? shownRoute.id : undefined)
@@ -1240,12 +1250,27 @@ export function AppShell() {
   // computer the last agent started on (NewAgentSheet's machineToOpen).
   const onNewAgent = useCallback((projectId?: string, cwd?: string) => setSheet({ kind: 'agent', projectId: projectId ?? activeProjectId, cwd, lastMachine: projectId === undefined && cwd === undefined }), [activeProjectId])
   const onNewShell = useCallback((projectId?: string, cwd?: string) => { void newShell(projectId, cwd, undefined, true) }, [newShell])
+  // The project page's Start an agent here (components/WorkHere.tsx): a new
+  // session of that agent in the project's folder, every other choice at its
+  // default. Bypass not yet accepted here: the New agent sheet, which asks.
+  const startAgentHere = useCallback(async (projectId: string, cwd: string, agent: SpawnAgent) => {
+    try {
+      const { session_id } = await api.spawn(agent === 'claude' ? { cwd } : { cwd, agent })
+      openTab({ kind: 'session', sessionId: session_id }, projectId, 'new session')
+      refresh()
+    } catch (e) {
+      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'agent', projectId }); return }
+      setToast(`Could not start ${agentLabel(agent)}: ${errText(e)}`)
+    }
+  }, [openTab, refresh])
   // The wizard needs the projects API (scan); without it, the plain sheet.
   const onAddProject = useCallback(() => setSheet(source === 'api' ? { kind: 'new-project' } : { kind: 'project' }), [source])
   const onPalette = useCallback(() => setSheet({ kind: 'palette' }), [])
   // Home's Quick chat in the app: the same start as the sidebar's, which is
   // defined further down (onQuickChatNow), reached through a ref set there.
   const quickChatRef = useRef<(() => void) | undefined>(undefined)
+  // Start here's one box: a quick chat with its first message (startQuickChat, below).
+  const startChatRef = useRef<((prompt: string) => Promise<boolean>) | undefined>(undefined)
   const appActions = useMemo<AppActions>(() => ({
     newAgentOn: (machine: string) => setSheet({ kind: 'agent', projectId: activeProjectId, machine }),
     addProject: onAddProject,
@@ -1253,7 +1278,9 @@ export function AppShell() {
     cloneProject: () => setSheet({ kind: 'project', mode: 'clone' }),
     openRemote,
     quickChat: () => quickChatRef.current?.(),
-  }), [activeProjectId, onAddProject, openRemote])
+    startChatWith: (prompt: string) => startChatRef.current?.(prompt) ?? Promise.resolve(false),
+    newAgent: () => onNewAgent(),
+  }), [activeProjectId, onAddProject, openRemote, onNewAgent])
   /**
    * To the dashboard where it was left (lib/screenPlace.ts); from the
    * dashboard itself, Home at its top — the quick way home (owner,
@@ -1281,7 +1308,7 @@ export function AppShell() {
   const quickMachines = useMemo(() => machineList ?? [], [machineList])
   const localProjectCount = useMemo(() => model.projects.filter((n) => n.project.root).length, [model.projects])
   const quickTarget = useCallback(() => machineToOpen(quickMachines, readMachine(), localProjectCount), [quickMachines, localProjectCount])
-  const startQuickChat = useCallback(async (choice: QuickChoice, replaces?: string) => {
+  const startQuickChat = useCallback(async (choice: QuickChoice, replaces?: string): Promise<boolean> => {
     const on = choice.machine && quickMachines.some((m) => m.id === choice.machine) ? choice.machine : ''
     if (on) {
       const name = quickMachines.find((m) => m.id === on)?.name ?? on
@@ -1297,11 +1324,12 @@ export function AppShell() {
         rememberView(key, 'chat')
         setViews((cur) => ({ ...cur, [key]: 'chat' }))
         openRemote(on, session_id, 'Quick chat')
+        return true
       } catch (e) {
-        if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return }
+        if (isBypassConsentError(e)) { setSheet({ kind: 'quick-chat', consent: true, machine: on }); return false }
         setToast(`Could not start a quick chat on ${name}: ${remoteStartError(e, name)}`)
       }
-      return
+      return false
     }
     try {
       const { session_id } = await api.spawn(quickChatRequest(choice))
@@ -1315,15 +1343,17 @@ export function AppShell() {
         openTab({ kind: 'session', sessionId: session_id }, OTHER_FOLDERS_ID, 'Quick chat')
       }
       refresh()
+      return true
     } catch (e) {
       // New sessions here start in Bypass and its one-time warning was not
       // accepted on this computer (accepted on a linked one, say): the
       // chooser shows the warning with Accept and start, as New agent does,
       // rather than a toast telling the user to go elsewhere (22.12: a
       // Windows user who had accepted it on her Linux station).
-      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return }
+      if (isBypassConsentError(e) && !isPairedDevice()) { setSheet({ kind: 'quick-chat', consent: true }); return false }
       setToast(`Could not start a quick chat: ${errText(e)}`)
     }
+    return false
   }, [openTab, refresh, quickMachines, openRemote])
   const onQuickChatChooser = useCallback(() => setSheet({ kind: 'quick-chat' }), [])
   /**
@@ -1340,6 +1370,12 @@ export function AppShell() {
     void startQuickChat({ ...rememberedQuickChoice(spawnable), ...(on ? { machine: on } : {}) })
   }, [startQuickChat, spawnable, quickTarget])
   useEffect(() => { quickChatRef.current = onQuickChatNow }, [onQuickChatNow])
+  // The one box's task as the chat's first message, where Quick chat starts.
+  const onFirstChat = useCallback((prompt: string) => {
+    const on = quickTarget().id
+    return startQuickChat({ ...rememberedQuickChoice(spawnable), prompt, ...(on ? { machine: on } : {}) })
+  }, [startQuickChat, spawnable, quickTarget])
+  useEffect(() => { startChatRef.current = onFirstChat }, [onFirstChat])
   // What a quick chat's pane shows around its terminal (components/QuickChatPane.tsx).
   const [hintOff, setHintOff] = useState(hintDismissed)
   const onChatHintDismiss = useCallback(() => { dismissHint(); setHintOff(true) }, [])
@@ -1374,7 +1410,7 @@ export function AppShell() {
     { id: 'agent', label: 'New agent', hint: keys('⇧⌘N'), icon: <PlusIcon size={13} />, run: () => onNewAgent() },
     { id: 'quick-chat', label: 'Quick chat', hint: keys('⌥⌘N'), icon: <ChatIcon size={13} />, run: onQuickChatNow },
     { id: 'quick-chat-with', label: 'Quick chat with…', icon: <ChatIcon size={13} />, run: onQuickChatChooser },
-    { id: 'shell', label: 'New shell', hint: keys('⌘T'), icon: <TerminalIcon size={13} />, run: () => onNewShell() },
+    { id: 'shell', label: 'New terminal', hint: keys('⌘T'), icon: <TerminalIcon size={13} />, run: () => onNewShell() },
     { id: 'saved', label: 'Run saved…', icon: <SparkIcon size={13} />, run: () => setSheet({ kind: 'saved' }) },
     { id: 'file', label: 'Open file…', icon: <FileIcon size={13} />, run: () => { const f = fileScopeRef.current; if (f) setSheet({ kind: 'files', ...f }); else setToast('Open a project first: files are opened from one.') } },
     ...(browserEnabled ? [{ id: 'browser', label: 'New browser tab', icon: <GlobeIcon size={13} />, run: () => openPage() }] : []),
@@ -2006,7 +2042,7 @@ export function AppShell() {
     items.push(
       { id: 'a-agent', group: 'Actions', label: 'New agent', hint: keys('⇧⌘N'), icon: <PlusIcon size={14} />, run: () => onNewAgent() },
       { id: 'a-agent-issue', group: 'Actions', label: 'New agent from issue…', detail: 'an open GitHub issue or pull request: its own copy, its text as the first message', icon: <BranchIcon size={14} />, run: () => setSheet({ kind: 'agent', projectId: activeProjectId, fromGitHub: true }) },
-      { id: 'a-shell', group: 'Actions', label: 'New shell', hint: keys('⌘T'), icon: <TerminalIcon size={14} />, run: () => onNewShell() },
+      { id: 'a-shell', group: 'Actions', label: 'New terminal', detail: 'a shell in the folder in front', hint: keys('⌘T'), icon: <TerminalIcon size={14} />, run: () => onNewShell() },
       { id: 'a-quick-chat', group: 'Actions', label: 'Quick chat', detail: 'starts at once on the agent and model used last', hint: keys('⌥⌘N'), icon: <ChatIcon size={14} />, run: onQuickChatNow },
       { id: 'a-quick-chat-with', group: 'Actions', label: 'Quick chat with…', detail: 'pick the agent and model; Enter starts the last one used', icon: <ChatIcon size={14} />, run: onQuickChatChooser },
       { id: 'a-talk', group: 'Actions', label: 'Talk with…', detail: 'your agent and someone else’s, talking for you two: invite, accept, people', icon: <ChatIcon size={14} />, run: () => goHash('#/talks') },
@@ -2052,8 +2088,8 @@ export function AppShell() {
     if (current && focused?.kind !== 'page') {
       items.push(
         { id: 'a-find', group: 'Actions', label: focused?.kind === 'file' ? 'Find in the file' : 'Find in the terminal', hint: keys('⌘F'), icon: <SearchIcon size={14} />, run: () => window.dispatchEvent(new Event(FIND_EVENT)) },
-        { id: 'a-split-right', group: 'Actions', label: 'Split right: a new shell beside', hint: keys('⌘E'), icon: <TerminalIcon size={14} />, run: () => splitShell('row') },
-        { id: 'a-split-down', group: 'Actions', label: 'Split down: a new shell below', hint: keys('⇧⌘E'), icon: <TerminalIcon size={14} />, run: () => splitShell('column') },
+        { id: 'a-split-right', group: 'Actions', label: 'Split right: a new terminal beside', hint: keys('⌘E'), icon: <TerminalIcon size={14} />, run: () => splitShell('row') },
+        { id: 'a-split-down', group: 'Actions', label: 'Split down: a new terminal below', hint: keys('⇧⌘E'), icon: <TerminalIcon size={14} />, run: () => splitShell('column') },
       )
     }
     if (split) {
@@ -2646,6 +2682,7 @@ export function AppShell() {
               onNewAgent={onNewAgent}
               onNewShell={onNewShell}
               onQuickChat={onQuickChatNow}
+              startHere={<StartHereChecklist variant="sidebar" onAnother={onQuickChatNow} />}
               onFolderMenu={editors ? onFolderMenu : undefined}
               onAddProject={onAddProject}
               onDashboard={onDashboard}
@@ -2823,13 +2860,28 @@ export function AppShell() {
                   )}
                   {!current && (
                     <EmptyWorkspace
+                      first={newcomerBox ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} /> : undefined}
                       project={activeProject}
                       hasProjects={model.projects.length > 0}
                       onNewAgent={() => onNewAgent()}
                       onNewShell={() => onNewShell()}
                       onAddProject={onAddProject}
+                      work={source === 'api' && activeProject?.root ? (
+                        <WorkHere
+                          key={activeProject.id}
+                          project={activeProject}
+                          onStart={(agent) => startAgentHere(activeProject.id, activeProject.root, agent)}
+                          onMore={() => onNewAgent(activeProject.id)}
+                          onSetup={onSetupAgent}
+                        />
+                      ) : undefined}
+                      terminal={!startHere.home && !startHere.checklist}
                       instructions={source === 'api' && activeProject?.root ? (
-                        <ProjectInstructions key={activeProject.id} project={activeProject} />
+                        <>
+                          <ProjectInstructions key={activeProject.id} project={activeProject} />
+                          {/* A project's Team (ADR-131): its own component, one mount point. */}
+                          <ProjectTeam key={`team:${activeProject.id}`} project={activeProject} onOpen={(id, title) => { openTab({ kind: 'session', sessionId: id }, activeProject.id, title); data.refresh() }} />
+                        </>
                       ) : undefined}
                       repos={source === 'api' && activeProject && isMultiRepo(activeProject) ? (
                         <ProjectRepos project={activeProject} projects={model.projects.map((n) => n.project)} />
@@ -2911,7 +2963,8 @@ export function AppShell() {
             </div>
             {/* Hidden, not unmounted, behind the Dashboard or a page or
               * files tab: its kept bodies wait there (components/KeptViews). */}
-            {prefs.inspector && (
+            {/* A newcomer's one box stands alone: no empty inspector beside it. */}
+            {prefs.inspector && !(newcomerBox && !current) && (
               <Activity mode={workspaceShown && !focusedPage && !focusedFiles && !focusedRemote ? 'visible' : 'hidden'}>
               <div className="h-full shrink-0" style={{ width: 'var(--app-inspector-w)' }}>
                 {/* The cockpit's Release rows open a session's tab, as the Pipeline's do. */}
@@ -3143,21 +3196,31 @@ function worktreesKey(p?: Project): string {
 }
 
 function EmptyWorkspace({
+  first,
   project,
   hasProjects,
   onNewAgent,
   onNewShell,
   onAddProject,
+  work,
+  terminal = true,
   repos,
   instructions,
   recent,
   cleanup,
 }: {
+  /** A newcomer's one box (components/StartHere.tsx), in place of the page's own content. */
+  first?: React.ReactNode
   project?: Project
   hasProjects: boolean
   onNewAgent: () => void
   onNewShell: () => void
   onAddProject: () => void
+  /** The project's one primary action, Start an agent here (components/WorkHere.tsx):
+   *  New terminal and Add a project become small links under it. */
+  work?: React.ReactNode
+  /** New terminal is offered; hidden while Start here guides a newcomer (⌘T still works). */
+  terminal?: boolean
   /** A multi-repo project's repositories and their split (ADR-055). */
   repos?: React.ReactNode
   /** What the project's agents are told: Caprock's instructions and the repository's own files. */
@@ -3167,6 +3230,9 @@ function EmptyWorkspace({
   /** Finished copies: "3 copies done · Clean up" (components/CleanupLine). */
   cleanup?: React.ReactNode
 }) {
+  if (first) {
+    return <div className="app-slab app-scroll absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-8">{first}</div>
+  }
   return (
     <div className="app-slab app-scroll absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-8">
       <div className="grid w-full max-w-[520px] grid-cols-[minmax(0,1fr)] gap-6">
@@ -3178,11 +3244,21 @@ function EmptyWorkspace({
             {project ? `${project.root}${project.branch ? ` · ${project.branch}` : ''}` : 'Every folder you work in, its branches and its sessions, in one place.'}
           </p>
         </div>
-        <div className="grid gap-1">
-          {project && <EmptyAction icon={<PlusIcon size={15} />} label="New agent" hint={keys('⇧⌘N')} onClick={onNewAgent} />}
-          {project && <EmptyAction icon={<TerminalIcon size={15} />} label="New shell" hint={keys('⌘T')} onClick={onNewShell} />}
-          <EmptyAction icon={<FolderPlusIcon size={15} />} label="Add a project" hint={keys('⌘O')} onClick={onAddProject} />
-        </div>
+        {project && work ? (
+          <>
+            {work}
+            <div data-project-links className="-mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1">
+              {terminal && <EmptyLink icon={<TerminalIcon size={13} />} label="New terminal" hint={keys('⌘T')} title={TERMINAL_TIP} onClick={onNewShell} />}
+              <EmptyLink icon={<FolderPlusIcon size={13} />} label="Add a project" hint={keys('⌘O')} title={ADD_PROJECT_TIP} onClick={onAddProject} />
+            </div>
+          </>
+        ) : (
+          <div className="grid gap-1">
+            {project && <EmptyAction icon={<PlusIcon size={15} />} label="New agent" hint={keys('⇧⌘N')} title={`Start an agent in ${project.name}: a new session that works in its folder`} onClick={onNewAgent} />}
+            {project && terminal && <EmptyAction icon={<TerminalIcon size={15} />} label="New terminal" hint={keys('⌘T')} title={TERMINAL_TIP} onClick={onNewShell} />}
+            <EmptyAction icon={<FolderPlusIcon size={15} />} label="Add a project" hint={keys('⌘O')} title={ADD_PROJECT_TIP} onClick={onAddProject} />
+          </div>
+        )}
         {instructions}
         {repos}
         {cleanup}
@@ -3192,9 +3268,23 @@ function EmptyWorkspace({
   )
 }
 
-function EmptyAction({ icon, label, hint, onClick }: { icon: React.ReactNode; label: string; hint: string; onClick: () => void }) {
+const TERMINAL_TIP = 'A command line in this project’s folder, for typing commands yourself'
+const ADD_PROJECT_TIP = 'Add another folder to work in: one on this computer, a new one, or a copy of a repository'
+
+/** A small secondary action under Start an agent here. */
+function EmptyLink({ icon, label, hint, title, onClick }: { icon: React.ReactNode; label: string; hint: string; title: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="app-row flex h-[38px] items-center gap-3 rounded-[8px] px-3 text-left text-[13.5px] text-fg">
+    <button type="button" onClick={onClick} title={`${title} (${hint})`} className="flex h-[26px] items-center gap-1.5 rounded-[6px] px-1 text-[12.5px] text-fg-muted hover:text-fg">
+      <span className="text-fg-faint">{icon}</span>
+      <span>{label}</span>
+      <kbd className="mono text-[11px] text-fg-faint">{hint}</kbd>
+    </button>
+  )
+}
+
+function EmptyAction({ icon, label, hint, title, onClick }: { icon: React.ReactNode; label: string; hint: string; title?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={title} className="app-row flex h-[38px] items-center gap-3 rounded-[8px] px-3 text-left text-[13.5px] text-fg">
       <span className="text-fg-muted">{icon}</span>
       <span className="flex-1">{label}</span>
       <kbd className="mono text-[11.5px] text-fg-faint">{hint}</kbd>

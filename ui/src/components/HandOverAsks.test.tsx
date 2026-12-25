@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import type { Frame } from '@/lib/live'
 import type { HandoversView } from '@/lib/api'
-import { approvalMessage, taskHeadline } from '@/lib/handover'
+import { approvalMessage } from '@/lib/handover'
 import { HandOverAsks } from './HandOverAsks'
 
 const h = vi.hoisted(() => ({
@@ -78,19 +78,25 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('the hand-over card', () => {
-  it('leads with what to do: where it goes, the task’s first sentence large, why under it, the rest in a closed Full text', async () => {
+  // Owner, 2026-12-24 (translated): "the window is so high up it's awful;
+  // make it beautiful" — the task was cut to its first sentence.
+  it('leads with where it goes and the task in full, why under it, the rest in a closed More', async () => {
     h.handovers.mockResolvedValue({ ...view('computer'), handovers: [pending, { ...pending, id: 13 }] })
     render(<HandOverAsks />)
     const card = await screen.findByTestId('handover-asks')
     expect(card.getAttribute('aria-label')).toBe('Checkout page hands Migrations a task')
-    expect(card.querySelector('[data-handover-route]')?.textContent).toBe('Checkout page → Migrations')
-    const summary = card.querySelector('[data-handover-summary]')!
-    expect(summary.textContent).toBe(taskHeadline(pending.task).head)
-    expect(summary.className).toContain('text-[16px]')
+    expect(card.querySelector('[data-handover-route]')?.textContent).toBe('Checkout page→Migrations')
+    expect(card.querySelector('[data-handover-label]')?.textContent).toBe('Hand-over #12')
+    // The whole task, outside any toggle.
+    const task = card.querySelector('[data-handover-task]')!
+    expect(task.textContent).toBe(pending.task.trim())
+    expect(task.closest('details')).toBeNull()
     expect(card.querySelector('[data-handover-why]')?.textContent).toBe('it owns the migrations')
+    // In the middle of the window from 640px up, not at the top.
+    expect(document.querySelector('[data-handover-layer]')!.className).toContain('sm:items-center')
     // Closed by default; what it holds is there to open.
     expect(details().open).toBe(false)
-    expect(details().querySelector('[data-handover-task]')?.textContent).toContain(pending.task)
+    expect(details().querySelector('summary')?.textContent).toBe('More')
     expect(details().querySelector('[data-handover-prompt]')?.textContent).toContain(pending.owner_prompt)
     expect(details().textContent).toContain('numbered 12')
     expect(details().textContent).toContain('1 more waiting after this one')
@@ -252,5 +258,20 @@ describe('the hand-over card', () => {
     h.handovers.mockResolvedValue(view('computer'))
     for (const fn of h.subs) fn({ type: 'handover', data: { id: 12, status: 'pending' } })
     expect(await screen.findByTestId('handover-asks')).toBeTruthy()
+  })
+
+  it('reads on any surface: a Hand-over label, theme colours, dark text on Approve, no key chips on a touch screen, Approve on top on a phone', async () => {
+    h.handovers.mockResolvedValue(view('computer'))
+    render(<HandOverAsks />)
+    const card = await screen.findByTestId('handover-asks')
+    expect(card.querySelector('[data-handover-label]')?.textContent).toBe('Hand-over #12')
+    // The app-only hairline variables drew a white frame on the phone (2026-12-24).
+    expect(card.outerHTML).not.toMatch(/--app-hairline|--app-row-hover|accent-fg/)
+    const approve = screen.getByRole('button', { name: 'Approve' })
+    expect(approve.className).toContain('text-bg')
+    for (const k of card.querySelectorAll('kbd')) expect(k.parentElement!.className).toContain('pointer-coarse:hidden')
+    // DOM order Decline, Always allow, Approve; reversed into a column on a phone.
+    expect(card.querySelector('[data-handover-buttons]')!.className).toMatch(/flex-col-reverse .*sm:flex-row/)
+    expect(card.querySelector('[data-handover-means]')?.textContent).toBe('Approve, and Migrations gets it as a message from you.')
   })
 })

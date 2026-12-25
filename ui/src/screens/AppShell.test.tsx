@@ -19,6 +19,7 @@ import { PHONE_PREFS_KEY } from '@/lib/phonemode'
 // machine that alone timed it out. vi.mock is hoisted above this.
 import { AppShell, nextWaiting, worktreeSlug } from './AppShell'
 import { announceContinued, resetContinued } from '@/lib/continueOn'
+import { notePrompt } from '@/lib/prompts'
 // The dashboard AppShell loads lazily, loaded with this file for the same
 // reason: whichever test opens it first must not pay for transforming it.
 import '@/App'
@@ -1484,5 +1485,102 @@ describe('workspace helpers', () => {
     expect(screen.getByRole('tab', { name: /Shell 1/ })).toHaveAttribute('aria-selected', 'true')
     // One shell: nothing was started that has no tab.
     expect(shellPosts).toHaveLength(1)
+  }, 20_000)
+})
+
+// Start here (components/StartHere.tsx, .ai/04-ui.md § Start here): only a
+// computer noted as a newcomer's on its first open sees it; any other keeps
+// the workspace it had.
+describe('Start here in the app', () => {
+  it('an install in use: the empty workspace and the sidebar as they were', async () => {
+    sessions.splice(0)
+    location.hash = ''
+    render(<AppShell />)
+    expect(await screen.findByRole('heading', { name: 'Add a project to begin' }, { timeout: 8000 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument()
+  }, 20_000)
+
+  it('a newcomer: one box in place of the empty workspace; a task starts a chat in a tab, then the checklist', async () => {
+    sessions.splice(0)
+    notePrompt('start-here-new', 1)
+    location.hash = ''
+    render(<AppShell />)
+    const box = await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })
+    expect(screen.queryByRole('heading', { name: 'Add a project to begin' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    // No empty inspector beside the box.
+    expect(screen.queryByRole('complementary', { name: 'Inspector' })).toBeNull()
+    fireEvent.change(box, { target: { value: 'Make a birthday card page' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(spawned.reqs).toHaveLength(1))
+    expect(spawned.reqs[0]).toMatchObject({ chat: true, prompt: 'Make a birthday card page' })
+    expect(spawned.reqs[0]!.cwd).toBeUndefined()
+    // Its tab, on the conversation; the checklist in the sidebar with two steps done.
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Quick chat/ })).toHaveAttribute('aria-selected', 'true'))
+    const list = await screen.findByRole('region', { name: 'Start here' })
+    expect(within(list).getByText('2 of 4')).toBeInTheDocument()
+  }, 20_000)
+  it('a newcomer who used Claude Code before: a project found in past sessions does not hide the box, until they open it', async () => {
+    sessions.splice(0)
+    notePrompt('start-here-new', 1)
+    fetchMock.mockImplementation(async (url: unknown) => String(url).endsWith('/v1/projects')
+      ? new Response(JSON.stringify({ projects: [{ id: 1, name: 'app', root: '/w/app', kind: 'folder', source: 'session' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 }))
+    location.hash = ''
+    render(<AppShell />)
+    expect(await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })).toBeInTheDocument()
+    const row = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-project-row]'); expect(r).toBeTruthy(); return r! })
+    fireEvent.click(row)
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'What should we work on?' })).toBeNull())
+  }, 20_000)
+})
+
+// A non-developer, 2026-12-24 (translated): "It's not intuitive how to
+// continue an existing project … I didn't understand I had to press New agent
+// and pick the same folder. I don't know what a shell is." The project page
+// leads with one button that starts an agent in the project's folder.
+describe('the project page', () => {
+  const withProject = () => fetchMock.mockImplementation(async (url: unknown) => String(url).endsWith('/v1/projects')
+    ? new Response(JSON.stringify({ projects: [{ id: 1, name: 'app', root: '/w/app', kind: 'folder' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    : new Response('', { status: 404 }))
+  const openProject = async () => {
+    const row = await waitFor(() => {
+      const r = [...document.querySelectorAll<HTMLElement>('[data-project-row]')].find((b) => b.textContent?.startsWith('app'))
+      expect(r).toBeTruthy()
+      return r!
+    }, { timeout: 8000 })
+    fireEvent.click(row)
+    return screen.findByRole('button', { name: 'Start an agent here' }, { timeout: 8000 })
+  }
+
+  it('leads with Start an agent here: one click starts the agent in the project folder; New terminal and Add a project are small links under it', async () => {
+    withProject()
+    location.hash = ''
+    render(<AppShell />)
+    const start = await openProject()
+    expect(start.getAttribute('title')).toMatch(/^Start Claude Code in app: a new session/)
+    const links = document.querySelector<HTMLElement>('[data-project-links]')!
+    expect(within(links).getAllByRole('button').map((b) => b.textContent)).toEqual(['New terminal⌘T', 'Add a project⌘O'])
+    for (const b of within(links).getAllByRole('button')) expect(b.getAttribute('title')).toBeTruthy()
+    fireEvent.click(start)
+    await waitFor(() => expect(spawned.reqs).toHaveLength(1))
+    expect(spawned.reqs[0]).toEqual({ cwd: '/w/app' })
+    // Its tab opens in front, in the project.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start an agent here' })).toBeNull())
+  }, 20_000)
+
+  it('a newcomer: no New terminal on the project page', async () => {
+    withProject()
+    notePrompt('start-here-new', 1)
+    location.hash = ''
+    render(<AppShell />)
+    await openProject()
+    const links = document.querySelector<HTMLElement>('[data-project-links]')!
+    expect(within(links).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add a project⌘O'])
+    // More options… is the full New agent sheet, on this project.
+    fireEvent.click(screen.getByRole('button', { name: 'More options…' }))
+    expect(await screen.findByRole('dialog', { name: 'New agent' })).toBeInTheDocument()
   }, 20_000)
 })

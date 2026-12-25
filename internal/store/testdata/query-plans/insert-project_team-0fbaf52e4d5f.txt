@@ -1,0 +1,2 @@
+-- callers: store.SetProjectTeam
+INSERT INTO project_team(project_id, pos, agent, role, lead) VALUES (?, ?, ?, ?, ?)

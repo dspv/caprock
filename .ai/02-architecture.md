@@ -199,14 +199,17 @@ not stored, and to-dos are the table `omi_tasks`, not memories.
 `caprock mcp` (`cmd/caprock/mcp.go`, `internal/mcp`) is a separate stdio
 process started by the user's MCP client, not a listener in the daemon. It
 finds the running daemon through `runtime.json` on every tool call and reads
-its existing loopback HTTP API using GET only. The tools rebuild responses
+its existing loopback HTTP API, posting only to the few routes its client
+allows (`postPaths`: neighbours' messages, the hand-over request, and a
+project Team's `start_teammate`, [ADR-131](08-decisions.md)). The tools rebuild responses
 from selected fields, bound lists and text, and redact credentials and
 payment details (`internal/redact`, 2nd Brain's privacy filter) before
 writing JSON-RPC to stdout. A missing daemon is a tool error
 with startup instructions; it does not end the protocol session.
 
-No tool starts, stops or types into an agent, writes a memory, or changes a
-setting. Adding this server to an agent makes its answers part of that
+No tool stops or types into an agent, writes a memory, or changes a setting.
+The one start is `start_teammate`'s: an agent on the project's Team the user
+set up, in the caller's folder, started by Caprock (ADR-131). Adding this server to an agent makes its answers part of that
 agent's conversation, including the model it uses; Settings states this
 alongside the copyable setup commands. The `executable` field in status
 supplies the stable binary path for installations without `caprock` on PATH.

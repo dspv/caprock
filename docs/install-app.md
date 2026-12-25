@@ -113,6 +113,14 @@ The app looks for a Caprock daemon before it starts one, so it never runs two:
   directory and starts that. On Linux it starts the `caprock` formula's
   daemon if Homebrew installed one (so `brew upgrade caprock` keeps it
   current), and otherwise its bundled one.
+- **On a computer new to Caprock** (no project, no session it started), the
+  first screen is one question, **What should we work on?**, and a message
+  box: type a task and press Enter, and an agent starts on it in a chat, in
+  a folder Caprock makes for it. *Work in a folder…* under the box starts
+  one in a folder of yours instead. After that a small **Start here**
+  checklist in the sidebar ticks itself as you go (start an agent, send it a
+  message, run two at once, connect your phone); *Hide*
+  puts it away for good.
 - **macOS, a Homebrew daemon is running:** the app moves it onto its own
   bundled daemon once, unless the bundled one is older. Sessions keep
   running through the switch, and the `caprock` command keeps working. The

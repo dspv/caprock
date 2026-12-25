@@ -337,11 +337,13 @@ func (h *tgHost) SaveFile(name, mimeType string, data []byte) (string, error) {
 const viaTelegram = "telegram"
 
 // queuedTyped is the queue typing a held message in: a forward's picker
-// says it went.
+// says it went; an assignment that waited for its receiver's turn to end
+// reached it (handoverTyped).
 func (d *Daemon) queuedTyped(m store.QueuedMessage) {
 	if m.Via == viaTelegram && d.tg != nil {
 		d.tg.QueuedSent(m.ID)
 	}
+	d.handoverTyped(m)
 }
 
 // sessionDetails is what a message says about a session: its agent, project,

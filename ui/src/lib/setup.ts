@@ -185,6 +185,15 @@ export interface AppActions {
    * linked one.
    */
   quickChat?: () => void
+  /**
+   * A chat started as Quick chat is, with `prompt` as its first message, its
+   * tab opened on the conversation: the newcomer's one box
+   * (components/StartHere.tsx). Resolves true once it started; false when it
+   * did not, having said why (a toast, the bypass warning).
+   */
+  startChatWith?: (prompt: string) => Promise<boolean>
+  /** The New agent sheet, as ⇧⌘N opens it: Start here's *Work in a folder…*. */
+  newAgent?: () => void
 }
 
 export const AppActionsContext = createContext<AppActions>({})

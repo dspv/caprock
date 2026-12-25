@@ -50,13 +50,48 @@ type Handover struct {
 	Note        string
 	// RuleID is the standing rule that approved it (decided_by "rule").
 	RuleID int64
+	// What became of it after the decision (migration 0118): how it was
+	// delivered, the receiver's first step on it, and the end of its turn
+	// on it (or of the session), with the receiver's last line then.
+	DeliveredVia string
+	TakenAt      int64
+	TakenVia     string
+	FinishedAt   int64
+	FinishedVia  string
+	Outcome      string
 }
 
-const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id`
+// How a hand-over reached its receiver (delivered_via).
+const (
+	HandoverViaTyped  = "typed"  // typed in at its prompt
+	HandoverViaHook   = "hook"   // given at its next step, beside its context
+	HandoverViaQueued = "queued" // queued for its turn's end (an agent that takes no context at its hooks)
+)
+
+// How the receiver was seen taking it on (taken_via), and how it finished
+// (finished_via).
+const (
+	HandoverTakenStep   = "step"   // its next step after it got it
+	HandoverTakenVerify = "verify" // it called verify_assignment for it
+	HandoverDoneTurn    = "turn"   // its turn on it ended
+	HandoverDoneEnded   = "ended"  // its session ended
+)
+
+// HandoverNoticeFrom is the from_session of a neighbour_messages row that
+// is Caprock's own notice to a session about a hand-over it asked for
+// (migration 0118): no session's id is this, so it names no sender, and
+// such a row is pruned with its receiver like any message.
+const HandoverNoticeFrom = "caprock:handover"
+
+// HandoverOutcomeMax bounds the receiver's last line kept as the outcome.
+const HandoverOutcomeMax = 300
+
+const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id, delivered_via, taken_at, taken_via, finished_at, finished_via, outcome`
 
 func scanHandover(sc interface{ Scan(...any) error }) (Handover, error) {
 	var h Handover
-	err := sc.Scan(&h.ID, &h.Ts, &h.From, &h.To, &h.Task, &h.Why, &h.OwnerPrompt, &h.Status, &h.DecidedAt, &h.DecidedBy, &h.Signature, &h.TrustUntil, &h.TrustedBy, &h.DeliveredAt, &h.Note, &h.RuleID)
+	err := sc.Scan(&h.ID, &h.Ts, &h.From, &h.To, &h.Task, &h.Why, &h.OwnerPrompt, &h.Status, &h.DecidedAt, &h.DecidedBy, &h.Signature, &h.TrustUntil, &h.TrustedBy, &h.DeliveredAt, &h.Note, &h.RuleID,
+		&h.DeliveredVia, &h.TakenAt, &h.TakenVia, &h.FinishedAt, &h.FinishedVia, &h.Outcome)
 	return h, err
 }
 
@@ -134,24 +169,93 @@ func DecideHandover(ctx context.Context, q Querier, id int64, status string, at 
 }
 
 // NoteHandoverDelivery records how an approved hand-over reached its
-// receiver; failed turns it to HandoverFailed.
-func NoteHandoverDelivery(ctx context.Context, q Querier, id, at int64, note string, failed bool) error {
+// receiver — via is HandoverViaTyped, HandoverViaHook, HandoverViaQueued,
+// or "" while it is held; failed turns it to HandoverFailed.
+func NoteHandoverDelivery(ctx context.Context, q Querier, id, at int64, note, via string, failed bool) error {
 	if failed {
 		_, err := q.ExecContext(ctx, `UPDATE handovers SET status = 'failed', note = ? WHERE id = ?`, note, id)
 		return err
 	}
-	_, err := q.ExecContext(ctx, `UPDATE handovers SET delivered_at = ?, note = ? WHERE id = ?`, at, note, id)
+	_, err := q.ExecContext(ctx, `UPDATE handovers SET delivered_at = ?, note = ?, delivered_via = ? WHERE id = ?`, at, note, via, id)
 	return err
 }
 
-// ExpireHandovers turns hand-overs pending since before cutoff to expired,
-// and says how many.
-func ExpireHandovers(ctx context.Context, q Querier, cutoff, at int64) (int64, error) {
-	res, err := q.ExecContext(ctx, `UPDATE handovers SET status = 'expired', decided_at = ? WHERE status = 'pending' AND ts < ?`, at, cutoff)
+// TypedQueuedHandover records that a hand-over queued for its receiver's
+// turn's end was typed in at; false when it was not one waiting so.
+func TypedQueuedHandover(ctx context.Context, q Querier, id, at int64, note string) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE handovers SET delivered_at = ?, note = ?, delivered_via = 'typed'
+		WHERE id = ? AND status = 'approved' AND delivered_via = 'queued'`, at, note, id)
 	if err != nil {
-		return 0, err
+		return false, err
 	}
-	return res.RowsAffected()
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// TakeHandover records the receiver's first step on a delivered hand-over;
+// false when it was already taken on, or not delivered.
+func TakeHandover(ctx context.Context, q Querier, id, at int64, via string) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE handovers SET taken_at = ?, taken_via = ?
+		WHERE id = ? AND status = 'approved' AND delivered_at > 0 AND taken_at = 0`, at, via, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// FinishHandover records the end of the receiver's turn on a delivered
+// hand-over (or of its session), with its last line; false when it was
+// already finished, or not delivered.
+func FinishHandover(ctx context.Context, q Querier, id, at int64, via, outcome string) (bool, error) {
+	res, err := q.ExecContext(ctx, `UPDATE handovers SET finished_at = ?, finished_via = ?, outcome = ?
+		WHERE id = ? AND status = 'approved' AND delivered_at > 0 AND finished_at = 0`, at, via, ClipBytes(outcome, HandoverOutcomeMax), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// UnfinishedHandovers is the approved hand-overs asked at or after sinceMs
+// whose receiver has not finished them, oldest first: the ones whose next
+// steps Caprock still watches for.
+func UnfinishedHandovers(ctx context.Context, q Querier, sinceMs int64) ([]Handover, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+handoverCols+` FROM handovers
+		WHERE status = 'approved' AND ts >= ? AND finished_at = 0 ORDER BY id`, sinceMs)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Handover{}
+	for rows.Next() {
+		h, err := scanHandover(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// ExpireHandovers turns hand-overs pending since before cutoff to expired,
+// and returns them as they now are.
+func ExpireHandovers(ctx context.Context, q Querier, cutoff, at int64) ([]Handover, error) {
+	rows, err := q.QueryContext(ctx, `UPDATE handovers SET status = 'expired', decided_at = ? WHERE status = 'pending' AND ts < ?
+		RETURNING `+handoverCols, at, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Handover
+	for rows.Next() {
+		h, err := scanHandover(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
 }
 
 // DecideHandoverByRule approves a pending hand-over under a standing rule;

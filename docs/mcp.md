@@ -244,6 +244,8 @@ another (`repo`). A linked git worktree counts as its repository.
 | `inbox`                | Messages other sessions left for this one                                      |
 | `hand_over`            | Ask you to approve a task for another session, here or on your phone           |
 | `verify_assignment`    | Whether you approved the assignment with this number                           |
+| `hand_over_status`     | What became of a hand-over this session asked for or was given                 |
+| `start_teammate`       | Start an agent from this project's Team for its part of the work               |
 | `module_docs`          | What your Caprock modules publish to agents, and a collection's ids            |
 | `module_doc`           | One document a module publishes, as JSON                                       |
 
@@ -332,6 +334,22 @@ and how: on your phone, on the computer, under the hour's trust or by a
 standing rule. The other session must be one Caprock started. A hand-over
 waits a day, then expires.
 
+**Hearing what became of it.** The agent that asked does not have to poll:
+Caprock tells it by itself, at its next step, beside its context, each step
+in one line that names the number — approved or declined (and where),
+delivered (typed in, or given at the receiver's next step), taken on (the
+receiver's first tool call after it got the task, or its
+`verify_assignment` call), and finished (its turn on it ended, with the last
+line it wrote, quoted as its words; or its session ended). The closing ones
+— declined, expired, not delivered, finished — are also typed in at the
+asking session's prompt when Caprock started it and it is waiting there.
+`hand_over_status` with the number gives the whole record to the session that
+asked or the one it was for, and the app lists the same line, *Approved 12:27
+· delivered 12:28 · taken on 12:29 · finished 12:55*, for each hand-over you
+approved in the last two hours. Codex is seen taking a hand-over on only by
+its `verify_assignment` call; OpenCode and Gemini sessions are never seen to
+finish one. All of it stays on this computer.
+
 **Always allow.** *Always allow* on the card (⇧⌘↩, Ctrl+Alt+Shift+Enter on
 Windows and Linux) approves this one and sets a standing rule: from then on a hand-over between
 those two arrives at once, with no card, and its first line says *approved
@@ -373,6 +391,16 @@ hooks report — on Windows, past the Git Bash each hook runs in — so a
 session started without Caprock's hooks answers `matched_by: "none"`, and
 `neighbours` and `tell_session` cannot name it as a sender. These tools read; none of them can
 answer a wait or type into a session.
+
+**A project's Team.** When you put agents on a project's Team in Caprock
+(the project's page: Codex for data scraping and content, Claude Code for
+landing pages and deploy), every session started there is told who is
+responsible for what. `start_teammate` lets one of them start a teammate for
+its part: only an agent on that team and not its own, in its own folder and
+permission mode, named for its part in the sidebar. The teammate is told
+whom to report to and answers with `tell_session`. A teammate cannot start
+another, each is started once per asking session, and at most four run at
+once in a project.
 
 **What your modules publish.** A Caprock module — a private screen of your own
 installed under an admin key — can let agents read some of its data by naming
@@ -416,11 +444,13 @@ know is an error that lists the ones it does.
 
 ## What it can and cannot do
 
-- **Read-only, but for a message to another session and asking you.** No tool
-  can start or stop a session, write a memory or change a setting, approve a
-  hand-over, or type into a session Caprock did not start. The server sends
-  `GET` requests to Caprock, and `POST` to exactly three routes:
-  `tell_session`'s message, `inbox`'s read and `hand_over`'s request.
+- **Read-only, but for a message to another session, asking you, and a
+  teammate.** No tool can stop a session, write a memory or change a setting,
+  approve a hand-over, or type into a session Caprock did not start; the one
+  start is `start_teammate`'s, of an agent on the Team you set up. The server
+  sends `GET` requests to Caprock, and `POST` to exactly four routes:
+  `tell_session`'s message, `inbox`'s read, `hand_over`'s request and
+  `start_teammate`'s start.
 - **No port.** Your agent starts `caprock mcp` as its own child process and
   talks to it over stdin and stdout. It reads the running Caprock over
   `127.0.0.1`. Nothing else on your computer can reach it.

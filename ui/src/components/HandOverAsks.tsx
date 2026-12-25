@@ -29,9 +29,10 @@ import { isMacPlatform } from '@/lib/appmode'
 import { live } from '@/lib/live'
 import { useCanControl } from '@/lib/useCanControl'
 import {
-  HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval, taskHeadline,
+  HANDOVER_ALWAYS_KEY, HANDOVER_APPROVE_KEY, HANDOVER_DECLINE_KEY, handoverKey, handoverKeyLabel, phoneKey, signApproval,
 } from '@/lib/handover'
 import { KeyChip } from './Sheet'
+import { HandOverStatus } from './HandOverStatus'
 
 function hhmm(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -143,45 +144,62 @@ export function HandOverAsks() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  if (!view || !first || !here) return null
+  if (!view || !first || !here) return <HandOverStatus />
   const more = view.handovers.filter((h) => h.status === 'pending').length - 1
-  const headline = taskHeadline(first.task)
   const approvers = view.approvers.map((a) => a.name).join(', ')
   const pair = `${first.from_name} → ${first.to_name}`
   // On a phone the card is a sheet at the bottom over a dimmed screen, clear
-  // of the notch and the home indicator: at the top it sat under the status
-  // bar, its first line cut off, and read as a banner (owner, 2026-12-23, on
-  // iOS). From 640px up, the floating card at the top as before, the page
-  // under it still usable; the safe area is kept there too, for an iPad.
+  // of the notch and the home indicator (owner, 2026-12-23, on iOS). From
+  // 640px up it is a dialog in the middle of the window over a light dim: at
+  // the top it covered the tabs and read as a banner (owner, 2026-12-24,
+  // translated: "the window is so high up it's awful; make it beautiful").
+  // Inside: *Hand-over #N* small, the route as the title, then the task in
+  // full in its own box (scrolling when long) — a first sentence cut off with
+  // "…" and a *Full text* toggle hid what was asked — then why, and the
+  // buttons under a hairline. *More* holds the user's latest prompt, when it
+  // expires and *Always allow* for the repository. Key chips only where a
+  // keyboard is (not on a touch screen); on a phone the buttons are full
+  // width, Approve on top.
   return (
     <div
       data-handover-layer
-      className="app-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] sm:pointer-events-none sm:bottom-auto sm:items-start sm:bg-transparent sm:pb-0"
+      className="app-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] sm:items-center sm:bg-black/30 sm:p-6"
     >
     <div
       role="alertdialog"
       aria-label={`${first.from_name} hands ${first.to_name} a task`}
       data-testid="handover-asks"
-      className="pointer-events-auto grid max-h-[calc(100dvh-24px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[480px] max-w-full gap-2.5 overflow-auto rounded-[14px] border border-[var(--app-hairline-strong)] bg-panel p-4 text-[13.5px] text-fg shadow-[0_16px_40px_-16px_rgba(0,0,0,0.5)] sm:rounded-[12px]"
+      className="pointer-events-auto grid max-h-[calc(100dvh-24px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[560px] max-w-full gap-3.5 overflow-auto rounded-[16px] border border-border-strong bg-panel p-5 text-[14px] text-fg shadow-[0_24px_64px_-24px_rgba(0,0,0,0.6)] sm:max-h-[calc(100dvh-48px)]"
     >
-      <p data-handover-route className="truncate text-[12.5px] text-fg-faint">
-        <span data-handover-from className="font-medium text-fg-muted">{first.from_name}</span>
-        {' → '}
-        <span data-handover-to className="font-medium text-fg-muted">{first.to_name}</span>
-      </p>
-      <p data-handover-summary className="line-clamp-3 text-[16px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{headline.head}</p>
-      {first.why && <p data-handover-why className="line-clamp-2 text-fg-muted [overflow-wrap:anywhere]">{first.why}</p>}
+      <div className="grid gap-1">
+        <p data-handover-label className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-accent">
+          Hand-over <span className="text-fg-faint">#{first.id}</span>
+        </p>
+        <h2 data-handover-route className="min-w-0 truncate text-[18px] font-semibold leading-tight text-fg">
+          <span data-handover-from>{first.from_name}</span>
+          <span className="px-1.5 font-normal text-fg-faint">→</span>
+          <span data-handover-to>{first.to_name}</span>
+        </h2>
+      </div>
+      <pre
+        data-handover-task
+        className="max-h-[42dvh] overflow-auto whitespace-pre-wrap rounded-[12px] border border-border bg-fg/[0.04] px-4 py-3.5 font-[inherit] text-[15px] leading-relaxed text-fg [overflow-wrap:anywhere]"
+      >
+        {first.task.trim()}
+      </pre>
+      {first.why && (
+        <p className="text-[13.5px] leading-snug text-fg-muted [overflow-wrap:anywhere]">
+          <span className="text-fg-faint">Why · </span><span data-handover-why>{first.why}</span>
+        </p>
+      )}
       <details
         data-handover-details
         open={open}
         onToggle={(e) => setOpenId(e.currentTarget.open ? firstId : 0)}
         className="text-[12.5px] text-fg-muted"
       >
-        <summary className="cursor-pointer select-none text-fg-faint hover:text-fg">{headline.more ? 'Full text' : 'Details'}</summary>
-        <div className="mt-2 grid gap-2">
-          <pre data-handover-task className="max-h-[320px] overflow-auto whitespace-pre-wrap rounded-[8px] bg-[var(--app-row-hover)] px-3 py-2 font-[inherit] text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]">
-            {first.task}
-          </pre>
+        <summary className="w-fit cursor-pointer select-none text-fg-faint hover:text-fg">More</summary>
+        <div className="mt-2 grid gap-1.5">
           <p data-handover-prompt>
             {first.owner_prompt
               ? <>Your latest prompt to {first.from_name}: “{first.owner_prompt}”</>
@@ -201,6 +219,11 @@ export function HandOverAsks() {
           )}
         </div>
       </details>
+      {here.can_approve && (
+        <p data-handover-means className="text-[12.5px] text-fg-faint">
+          Approve, and {first.to_name} gets it as a message from you.{more > 0 ? ` ${more} more after this one.` : ''}
+        </p>
+      )}
       {!here.can_approve && (
         <p className="text-[12.5px] text-fg-muted" data-handover-where>
           {here.why}
@@ -209,17 +232,17 @@ export function HandOverAsks() {
       )}
       {err && <p role="alert" className="text-[12.5px] text-danger">{err}</p>}
       {(mayDecline || here.can_approve) && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div data-handover-buttons className="flex flex-col-reverse gap-2 border-t border-border pt-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
           {mayDecline && (
             <button
               type="button"
               disabled={busy}
               onClick={() => void decline(first)}
               data-handover-decline
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] px-2.5 py-1 text-[13.5px] text-fg-muted hover:bg-[var(--app-row-hover)] hover:text-fg disabled:opacity-50"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] px-2.5 py-1 text-[14px] text-fg-muted sm:min-h-[40px] sm:w-auto sm:text-[13.5px] hover:bg-fg/[0.06] hover:text-fg disabled:opacity-50"
             >
               Decline
-              <KeyChip>{handoverKeyLabel(HANDOVER_DECLINE_KEY)}</KeyChip>
+              <span data-handover-keys className="contents pointer-coarse:hidden"><KeyChip>{handoverKeyLabel(HANDOVER_DECLINE_KEY)}</KeyChip></span>
             </button>
           )}
           {here.can_approve && (
@@ -230,20 +253,20 @@ export function HandOverAsks() {
                 onClick={() => void approve(first, 'pair')}
                 data-handover-always="pair"
                 title={`Approve and never ask again for ${pair}`}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 py-1 text-[13.5px] text-fg hover:bg-[var(--app-row-hover)] disabled:opacity-50"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] border border-border-strong px-3 py-1 text-[14px] text-fg sm:min-h-[40px] sm:w-auto sm:text-[13.5px] hover:bg-fg/[0.06] disabled:opacity-50"
               >
                 Always allow
-                <KeyChip>{handoverKeyLabel(HANDOVER_ALWAYS_KEY)}</KeyChip>
+                <span data-handover-keys className="contents pointer-coarse:hidden"><KeyChip>{handoverKeyLabel(HANDOVER_ALWAYS_KEY)}</KeyChip></span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void approve(first, '')}
                 data-handover-approve
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-[7px] bg-accent px-3.5 py-1 text-[14px] font-medium text-accent-fg hover:brightness-110 disabled:opacity-50"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[8px] bg-accent px-3.5 py-1 text-[15px] font-semibold sm:min-h-[40px] sm:w-auto sm:text-[14px] text-bg hover:brightness-110 disabled:opacity-50"
               >
                 Approve
-                <KeyChip primary>{handoverKeyLabel(HANDOVER_APPROVE_KEY)}</KeyChip>
+                <span data-handover-keys className="contents pointer-coarse:hidden"><KeyChip primary>{handoverKeyLabel(HANDOVER_APPROVE_KEY)}</KeyChip></span>
               </button>
             </>
           )}

@@ -298,7 +298,7 @@ export function TalkScreen({ id }: { id: string }) {
   const [composing, setComposing] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, false)
+  const fill = useFillViewport<HTMLDivElement>(true, phone ? 0 : 12, false, phone)
   const v = view.data
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -317,7 +317,9 @@ export function TalkScreen({ id }: { id: string }) {
     // and the header pads it again, so a status bar's height showed empty
     // above the header (owner, 2026-12-10, translated: "unused space at the
     // top, as if the window were positioned wrong").
-    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
+    // Its bottom padding is taken back too, so the field sits on the
+    // screen's bottom edge (lib/phone useFillViewport `pin`).
+    <div className={`grid grid-cols-1 ${phone ? '-mx-3 -mb-3 -mt-[var(--safe-top)] w-[calc(100%+1.5rem)]' : 'mx-auto w-full max-w-[900px]'}`}>
       <div ref={fill} data-talk={id} data-talk-state={v?.state ?? ''} className={`flex min-h-0 flex-col overflow-hidden bg-panel ${phone ? '' : 'rounded-[12px] border border-border'}`}>
         <header data-chat-header className={`flex min-h-12 shrink-0 items-center gap-1 border-b border-border px-1.5 ${phone ? 'pt-[var(--safe-top)]' : ''}`}>
           <a href={href({ name: 'talks' })} aria-label="All Talks" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-fg-muted no-underline hover:text-fg">
@@ -348,7 +350,7 @@ export function TalkScreen({ id }: { id: string }) {
         )}
         {v && canType && <TalkComposer id={id} name={name} phone={phone} onSent={view.refresh} />}
         {v && !canControl && !ended && (
-          <p className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Devices → Use on your phone on your computer.</p>
+          <p className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Devices → Use on your phone on your computer.</p>
         )}
       </div>
       {sheet === 'log' && v && <LeftLog v={v} onClose={() => setSheet(null)} />}
@@ -567,7 +569,7 @@ function TalkComposer({ id, name, phone, onSent }: { id: string; name: string; p
     try { await talksApi.say(id, t); setText(''); onSent() } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
   return (
-    <form className="shrink-0 border-t border-border px-2 py-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+    <form className="shrink-0 border-t border-border px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); void send() }}>
       <div className="flex items-end gap-2">
         <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} placeholder={`Write to ${name} and both agents…`} aria-label="Your message"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}

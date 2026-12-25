@@ -92,6 +92,18 @@ type Handover struct {
 	RuleID      int64  `json:"rule_id,omitempty"`
 	DeliveredAt int64  `json:"delivered_at,omitempty"`
 	Note        string `json:"note,omitempty"`
+	// What became of it after the decision (2026-12-24): DeliveredVia is
+	// "typed" (at its prompt), "hook" (at its next step, beside its context)
+	// or "queued" (waiting for its turn's end); TakenAt the receiver's first
+	// step on it, TakenVia "step" or "verify" (it called verify_assignment);
+	// FinishedAt the end of its turn on it, FinishedVia "turn" or "ended"
+	// (its session ended), Outcome the last line it wrote then.
+	DeliveredVia string `json:"delivered_via,omitempty"`
+	TakenAt      int64  `json:"taken_at,omitempty"`
+	TakenVia     string `json:"taken_via,omitempty"`
+	FinishedAt   int64  `json:"finished_at,omitempty"`
+	FinishedVia  string `json:"finished_via,omitempty"`
+	Outcome      string `json:"outcome,omitempty"`
 }
 
 // HandoverRule is a standing rule: every hand-over from a session of
@@ -173,6 +185,10 @@ type HandoverController interface {
 	// List is the hand-overs with status (all when ""), newest first.
 	List(ctx context.Context, status string) ([]Handover, error)
 	Get(ctx context.Context, id int64) (Handover, error)
+	// Verified is the receiving session asking verify_assignment for its
+	// hand-over: that takes a delivered one on, when nothing did before.
+	// Any other session is ignored.
+	Verified(ctx context.Context, id int64, session string)
 	// Approve delivers: for a phone, once the signature verifies under its
 	// device's key (enrolling PublicKey first when that device holds none);
 	// for the computer's dashboard, at once — the route checked where the
@@ -394,8 +410,10 @@ func handoverID(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// handleHandover serves GET /v1/handovers/{id}: what verify_assignment
-// answers from.
+// handleHandover serves GET /v1/handovers/{id}[?verifier=<session>]: what
+// verify_assignment and hand_over_status answer from. verifier is the
+// session asking verify_assignment, read only from this computer and never
+// from a paired device: the receiver's call takes the hand-over on.
 func (s *Server) handleHandover(w http.ResponseWriter, r *http.Request) {
 	if s.d.Handovers == nil {
 		s.failCode(w, http.StatusNotImplemented, errors.New("hand-overs are not available"))
@@ -405,6 +423,9 @@ func (s *Server) handleHandover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		s.failCode(w, http.StatusNotFound, ErrNoHandover)
 		return
+	}
+	if v := strings.TrimSpace(r.URL.Query().Get("verifier")); v != "" && deviceFrom(r) == nil && deviceTokenOf(r) == "" && isLocal(r) {
+		s.d.Handovers.Verified(r.Context(), id, v)
 	}
 	h, err := s.d.Handovers.Get(r.Context(), id)
 	if err != nil {

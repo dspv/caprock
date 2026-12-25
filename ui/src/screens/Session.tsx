@@ -133,7 +133,8 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
   const now = useNowFor(detail.data?.last_event_at)
   // The plan this session is set against: its account's own, else the main one.
   const { plan } = useSessionPlan(detail.data?.agent, detail.data?.subscription)
-  const fillChat = useFillViewport<HTMLDivElement>(phone && active === 'chat', 8, isNativeApp())
+  // Pinned: the page never scrolls past the chat, its field on the screen's bottom edge.
+  const fillChat = useFillViewport<HTMLDivElement>(phone && active === 'chat', 8, isNativeApp(), true)
   // Over the chat the phone's bar is drawn on top of the conversation and
   // slides away while the reader scrolls down (components/PhoneSessionBar).
   const overlay = phone && active === 'chat'

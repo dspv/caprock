@@ -33,6 +33,7 @@ import { BrainCloudStrip } from '@/components/BrainCloudOffer'
 import { OfferStrip } from '@/components/OfferStrip'
 import { OtherAppsStrip } from '@/components/OtherApps'
 import { FirstRunWelcome } from '@/components/FirstRun'
+import { useStartHereMark } from '@/components/StartHere'
 import { SetupStrip } from '@/components/SetupStrip'
 import { ShareMoment } from '@/components/Nudges'
 import { openExternal, usePromptSync } from '@/lib/nudges'
@@ -63,6 +64,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const app = isAppMode()
   // Offer answers live on the daemon so the app and a browser tab agree.
   usePromptSync()
+  // A newcomer's first open is noted once (components/StartHere.tsx).
+  useStartHereMark()
   // A session on a phone is the whole screen, as a conversation in a
   // messenger is: the header, the offers and the site footer are not drawn
   // there. Its own header has the way back to Now and the connection's state.
@@ -81,7 +84,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const hidden = immersive || phoneHome
   const { header, left, right, row, avail, setNavMin } = useHeaderLayout(hidden)
   return (
-    <div className="min-h-screen flex flex-col">
+    // A screen tall, except under a pinned chat (`data-shell`, tokens.css
+    // `:root[data-pinned]`; lib/phone useFillViewport): drawn under the
+    // remote page's computer switcher or install strip, a screen's height
+    // reached that far past the bottom, and the page scrolled past the
+    // chat's field by as much (owner, 2026-12-25, on the iPhone app).
+    <div data-shell className="min-h-screen flex flex-col">
       {/* The answer to a check by hand; the app draws its own (AppShell). */}
       {!app && <UpdateCheckBanner />}
       {phoneHome && <PhoneBar link={link} heardAt={liveStore.heardAt} />}

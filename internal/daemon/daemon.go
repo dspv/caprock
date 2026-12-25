@@ -672,6 +672,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.link.Ended(id)
 		go d.queue.ended(id)
 		go d.heldGone(id)
+		go d.handoverEnded(id)
 		if s, err := store.GetSession(ctx, d.store.DB(), id); err == nil {
 			st, _ := store.GetStats(ctx, d.store.DB(), id)
 			d.bus.Publish(bus.Frame{Type: bus.FrameSession, Data: rollup.SessionFrame{Session: s, Stats: st}})
@@ -713,6 +714,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// 2nd Brain for every agent a session is started for (ADR-115).
 	d.mgr.Brain = d.brainLaunch
 	d.mgr.TeamRules = func(cwd string) string { return d.teamRules(context.Background(), "", cwd) }
+	// A project's Team (ADR-131): its roster in every session started in
+	// it, and the MCP server a lead starts teammates with.
+	d.mgr.ProjectTeam = d.projectTeamRoster
+	d.mgr.TeamMCP = d.teamMCP
 	// A session in a multi-repo project reaches its other repositories
 	// (--add-dir, ADR-055).
 	d.mgr.ProjectRepos = d.projs.OtherRepos
@@ -784,6 +789,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		d.mgr.Follow(next, prev)
 		go d.queue.follow(next, prev)
 		d.followHeld(next, prev)
+		d.followWatch(next, prev)
 	}
 
 	// Phase 2 board (opt-in via HiveDir, or turned on later over the API).
@@ -3141,7 +3147,7 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	}
 	in := codex.NewIngester(dirs, d.rec, d.log, 5*time.Second)
 	in.Link = d.link
-	in.OnTurnDone = d.endDone.codexDone
+	in.OnTurnDone = d.turnDone
 	in.OnExec = d.observeExec
 	d.cxIn = in
 	go func() {
