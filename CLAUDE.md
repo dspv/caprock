@@ -171,7 +171,7 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    project folder's name, agent, model and status, and its cost if allowed —
    never tool output, file contents, the terminal or another session, until
    it ends (24 hours unless changed), the user removes a viewer or stops
-   sharing ([ADR-131](.ai/08-decisions.md)).
+   sharing ([ADR-132](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

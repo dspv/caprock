@@ -141,7 +141,7 @@ listed below.
   access from anywhere is turned off. Redaction does not know every secret.
   Anyone with the link can watch, and a name on it is only typed. Threat
   model: [`.ai/30-share-live.md`](.ai/30-share-live.md)
-  ([ADR-131](.ai/08-decisions.md)).
+  ([ADR-132](.ai/08-decisions.md)).
 - **Caprock Teams** — only after `caprock team join <server>` with the
   address and token your team's admin gave you; until then nothing of Teams
   runs. The daemon then POSTs, every five minutes when something changed, to

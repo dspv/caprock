@@ -1995,7 +1995,7 @@ DELETE /v1/devshare/{id}   → {stopped: bool}
 
 ### Live links (/v1/live-shares)
 
-[ADR-131](08-decisions.md): one session shown live, read-only, to people with
+[ADR-132](08-decisions.md): one session shown live, read-only, to people with
 a link (`internal/liveshare`). The owner's routes are loopback-only in the
 handler (`403` from a paired device or through the relay) and on no device's
 allowlist; `501` in a build without it.

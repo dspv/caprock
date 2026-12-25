@@ -1,5 +1,5 @@
 /**
- * One person watching one session by a live link (ADR-131): joins with a
+ * One person watching one session by a live link (ADR-132): joins with a
  * name, keeps the stream open through drops, and holds what the page draws.
  * It can ask the computer three things — let me in, what is new, what came
  * before — because the link's handler there answers nothing else

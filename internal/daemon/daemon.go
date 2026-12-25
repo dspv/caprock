@@ -393,7 +393,7 @@ type Daemon struct {
 	// devShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087); every share ends when the daemon does.
 	devShare *devshare.Manager
-	// liveShare shows one session live to other people by a link (ADR-131,
+	// liveShare shows one session live to other people by a link (ADR-132,
 	// liveshare.go).
 	liveShare *liveshare.Manager
 	// ingestErr is the terminal error from the tailer goroutine, if it died.

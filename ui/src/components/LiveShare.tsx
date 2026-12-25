@@ -1,5 +1,5 @@
 /**
- * *Share live view* (ADR-131): one session shown live, read-only, to people
+ * *Share live view* (ADR-132): one session shown live, read-only, to people
  * with a link. The sheet says what leaves the computer before the link is
  * made, then holds the link, who watches, Remove and Stop sharing. The pill
  * keeps saying a link is out on every screen until it ends.

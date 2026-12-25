@@ -539,7 +539,7 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   takes members of the team only; no guest without a licence. Revisit when a
   team asks to bring in a client or contractor ([ADR-110](08-decisions.md)).
 
-- `OQ-39` — **Live links: what the owner has to settle** ([ADR-131](08-decisions.md),
+- `OQ-39` — **Live links: what the owner has to settle** ([ADR-132](08-decisions.md),
   [30-share-live.md](30-share-live.md)). The price split (watching free,
   suggesting, controlling and handing over in the team tier: ADR-022's
   proposed amendment); whether what was said before the link is included by

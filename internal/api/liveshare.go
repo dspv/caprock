@@ -19,7 +19,7 @@ import (
 	"github.com/dspv/caprock/internal/store"
 )
 
-// A session shown live to other people by a link (ADR-131,
+// A session shown live to other people by a link (ADR-132,
 // internal/liveshare, .ai/30-share-live.md). Two halves:
 //
 //   - the owner's routes, loopback-only in the handler and by being on no

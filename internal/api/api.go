@@ -257,7 +257,7 @@ type Deps struct {
 	// (ADR-087, devshare.go). Nil answers 501.
 	DevShare *devshare.Manager
 	// LiveShare shows one session live, read-only, to other people by a link
-	// (ADR-131, liveshare.go). Nil answers 501.
+	// (ADR-132, liveshare.go). Nil answers 501.
 	LiveShare *liveshare.Manager
 	// TLDR is what AI;DR squeezes an answer with (ADR-072): the user's own
 	// claude, through Second Brain's runner. Nil in builds or tests without
@@ -1024,7 +1024,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/devshare", s.handleDevShares)
 	m.HandleFunc("POST /v1/devshare", s.handleStartDevShare)
 	m.HandleFunc("DELETE /v1/devshare/{id}", s.handleStopDevShare)
-	// A session shown live by a link (ADR-131, liveshare.go): loopback only,
+	// A session shown live by a link (ADR-132, liveshare.go): loopback only,
 	// on no device's allowlist. What a link's viewers reach is not here.
 	m.HandleFunc("GET /v1/live-shares", s.handleLiveShares)
 	m.HandleFunc("POST /v1/sessions/{id}/live-share", s.handleStartLiveShare)

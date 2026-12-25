@@ -1,4 +1,4 @@
-/** The page a live link opens (ADR-131): words only, whatever the session said. */
+/** The page a live link opens (ADR-132): words only, whatever the session said. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WatchPage, { Watch, linkTrouble, waitingLine } from './WatchPage'

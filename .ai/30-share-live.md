@@ -2,7 +2,7 @@
 
 **Status: phase 1 built 2026-12-24; phases 2 and 3 designed here, for the
 team version.** The decision is
-[ADR-131](08-decisions.md#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
+[ADR-132](08-decisions.md#adr-131--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own);
 this file is its build plan and threat model.
 
 The owner asked for it on 2026-12-24 (in Russian; translated: "let's finish

@@ -1,5 +1,5 @@
 /**
- * Watching by a live link (ADR-131): what a link must be, and that a page
+ * Watching by a live link (ADR-132): what a link must be, and that a page
  * keeps the conversation through drops and lets go of it when it may not be
  * seen any more.
  */

@@ -1,5 +1,5 @@
 /**
- * A session somebody shared by a live link (ADR-131), in any browser: a name,
+ * A session somebody shared by a live link (ADR-132), in any browser: a name,
  * then the conversation as it goes, read-only. No Caprock, no account.
  *
  * It draws words and nothing else: the text comes from an agent and whatever
