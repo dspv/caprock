@@ -8,6 +8,10 @@ provider on the user's token, and links it as any other computer
 ([ADR-067](08-decisions.md), [ADR-108](08-decisions.md)). User docs are in
 [docs/machines.md](../docs/machines.md) (*A new server, with a script*).
 
+**A machine already in use** (a work box, not a fresh server) needs a lighter
+script, with no root and nothing else changed: decided 2026-12-25, not built
+([ADR-133](08-decisions.md)).
+
 ## What already exists
 
 - **Linking** (ADR-067, ADR-108): `caprock join <key>` on the server, the

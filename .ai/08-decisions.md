@@ -13634,3 +13634,121 @@ is*: another party, and a person outside the team would pass. *Mirroring the
 keyboard*: a key press cannot be named, logged or refused in words. *Sending
 the log to the team server now*: new data leaving the computer, which the
 owner has not decided.
+
+---
+
+## ADR-133 — No mode without Caprock on the other computer; Caprock installs itself there over SSH in one step
+
+**Date:** 2026-12-25 · **Status:** accepted (the owner handed the decision
+over that day: "do it or not"); nothing built yet. Builds on
+[ADR-067](#adr-067--your-computers-reach-each-other-through-the-same-relay-the-local-daemon-speaks-for-the-others),
+ADR-108 and
+[ADR-109](#adr-109--a-server-in-one-click-on-the-users-own-provider-account).
+
+**Context.** To run agents on another computer, Caprock must be on it. A
+comparison made that day counted it against us that Orca and herdr "need only
+SSH". Should there be a mode that needs only SSH too?
+
+**What was found, 2026-12-25** (their own documentation, read that day):
+
+- **Neither works without its own program there.** Orca: "On first connect,
+  Orca sets up its own server on the host", pinned and kept up to date by
+  Orca; where that server cannot run, the connection fails, with no fallback
+  (onorca.dev/docs/ssh). herdr runs its server on every machine too;
+  its setup offers to install or update it over SSH after a yes
+  (herdr.dev/docs/connecting-machines, /persistence-remote).
+- So what people like is not the absence of a program. It is **one step, from
+  the computer they sit at, with the SSH access they already have**.
+- **Ours is nearly that, for a new server only.** *I already have a server*
+  (ADR-109) types the user's own `ssh` command into a terminal tab and the
+  server joins. But its script needs root or sudo, creates a user, turns off
+  password login and puts up a firewall: right for a fresh server, wrong for
+  a work box or a Mac mini somebody already uses. For those the way is
+  several commands typed there by hand, and on a current Linux the one-line
+  installer brings the desktop app to a machine with no screen.
+
+**Decision.**
+
+1. **No agentless mode.**
+2. **Caprock over SSH in one step**: the user names a host, Caprock is
+   installed for that user alone and the computer joins. Nothing else on it
+   is changed, and it needs no root.
+
+**What a mode without Caprock there would lose.**
+
+- *Sessions that outlive the connection.* The process that holds a session
+  (`caprock-pty-host`) is on that computer. Without it a dropped connection
+  ends the agent, unless tmux is there, which is again a program of ours to
+  drive.
+- *The phone with the laptop shut.* The phone talks to the computer that runs
+  the agent; here it would have to go through a sleeping laptop.
+- *Cost, alerts and permission questions.* They come from hooks and
+  transcripts read where the agent runs. Over a bare terminal Caprock would
+  see characters, not a session.
+- *One behaviour.* Every screen would need a second, poorer path, and each
+  would have to say what is missing there. That is far more work than the
+  installer, for a worse result.
+
+**How the one step works.**
+
+- **The user's own `ssh`**, in a terminal tab, typed and not run, as in
+  ADR-109. Keys, passwords, codes, security keys, jump hosts and names from
+  `~/.ssh/config` work because it is their `ssh`. Caprock opens no
+  connection and holds no credential, so ADR-109's rejection of *Caprock as
+  an SSH client* stands.
+- **A second, short script**: the release archive for that system at the
+  laptop's version, checked as the server script checks it (SHA-256, and the
+  signature where there is one), into `~/.local/bin`; the hooks and the
+  background service for that user; then `caprock join` with a one-use key.
+  The key travels inside the script on standard input, never in a command
+  line, where other users of the machine could read it.
+- **After that it is an ordinary linked computer**: the relay, the checklist,
+  sign-ins made there by the agents themselves.
+
+**Security.**
+
+- The screen says before the command what will be put there, that the hooks
+  are added to that user's Claude Code settings, and that this laptop will be
+  able to start agents as that user. Removing the link ends that.
+- **A machine several people log in to is refused at first.** Caprock takes
+  any local connection as its owner
+  ([ADR-011](#adr-011--one-server-one-port-default-22776-per-run-bearer-token-loopback-only),
+  `isLocal`), so another account on the same machine could start agents as
+  the one who installed it, and two people's Caprocks would want the same
+  port. The script stops when it finds other people's accounts and says why;
+  the user can go on only by saying the others are trusted. Lifting this
+  needs a check of who is connecting, which is a decision of its own.
+- The script makes no change as root. Where the system ends a user's programs
+  at logout, it prints the one line an administrator runs (`loginctl
+  enable-linger`) instead of asking for a password.
+
+**Free and Teams.** Linking is free and stays so; this is the same linking.
+For Teams the same step prepares a developer's work machine, and enrolling it
+stays the separate `caprock team join` with its own preview. It is one
+developer with one more computer. A single account shared by several
+developers is not supported: the team's figures would show them as one person.
+
+**The smallest first step.** One choice in the form that exists, *I already
+have a server*: **Only install Caprock, change nothing else**. Linux, a user
+without root, a name from `~/.ssh/config` accepted with no user or port
+needed. It reuses the form, the terminal tab, the key and the download check;
+new are the short script and its test in a container. One pull request.
+
+**Next, in this order, each only if the first is used:** a Mac reached over
+SSH (its background service needs a logged-in user, to be checked on a real
+one), a picker of the hosts in `~/.ssh/config`, updating from the laptop,
+then Windows.
+
+**What it does not cover.** A machine that SSH reaches but that cannot itself
+connect out to the relay. Orca and herdr can show a session there and we
+cannot. Carrying our channel inside the SSH connection would solve it; it
+waits until somebody with such a machine asks.
+
+**Rejected.** *Agents over a bare SSH terminal*: above. *tmux on the other
+side*: still a program to require, on Windows absent, and it holds the
+session without telling us anything about it. *Installing silently on first
+connection, as Orca does*: a program that lets another computer start agents
+is put there only after the screen says so.
+
+**Revisit if** users say they may not install anything on the machine they
+work on, or a machine without a way out to the relay is a common case.
