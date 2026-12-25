@@ -172,11 +172,10 @@ knowledge of who can see it.
 
 Tracked as `OQ-39` in [12-risks.md](12-risks.md).
 
-- **Price.** Phase 1 free, phases 2 and 3 in the team version: the proposed
-  amendment of ADR-022.
+- **Price.** Phase 1 was released free on 2026-12-25. Phases 2 and 3 in the
+  team version: the proposed amendment of ADR-022.
 - **What was said before** is included unless unticked. Off is safer; on is
   what makes a link useful to someone who joins in the middle.
-- **Rule 4's sentence** in `CLAUDE.md` and [00-index.md](00-index.md).
 - **Should the owner let each person in** before they see anything?
 - **Tool output** is never sent. Should an owner be able to include it?
 - **The log at the team server**: should it get names and actions?

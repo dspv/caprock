@@ -540,10 +540,10 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   team asks to bring in a client or contractor ([ADR-110](08-decisions.md)).
 
 - `OQ-39` — **Live links: what the owner has to settle** ([ADR-132](08-decisions.md),
-  [30-share-live.md](30-share-live.md)). The price split (watching free,
-  suggesting, controlling and handing over in the team tier: ADR-022's
-  proposed amendment); whether what was said before the link is included by
-  default (built: yes); rule 4's new sentence; whether the owner lets each
+  [30-share-live.md](30-share-live.md)). Watching was released free on 2026-12-25, with the
+  defaults below as built. Open: the price of suggesting, controlling and
+  handing over (the team tier: ADR-022's proposed amendment); whether what was said before the link is included by
+  default (built: yes); whether the owner lets each
   person in; whether tool output can ever be included (built: never).
   Decided by: the owner.
 

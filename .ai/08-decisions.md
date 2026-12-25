@@ -437,15 +437,16 @@ the weekly report's delivery — is enforced by that infrastructure and needs no
 key at all, which is the tier boundary [ADR-021](#adr-021--the-team-tier-is-self-hosted-and-the-free-product-is-not-carved-up)
 already draws.
 
-**Proposed amendment 2026-12-24, not accepted yet: live links.** A read-only
+**Amendment 2026-12-24: live links.** Its first half is accepted (the owner had
+watching released, 2026-12-25); the paid half is proposed. A read-only
 live link ([ADR-132](#adr-132--a-session-is-shared-live-by-a-link-with-an-identity-of-its-own))
 is free, for everybody; suggesting, controlling and handing over a session
 belong to the team tier. Nothing above forbids the free half: watching runs on
 the user's own machine and our relay already carries it for phones, and each
 link shows Caprock to a coworker, which is how it spreads inside a company.
 The paid half needs what only a team has: people a team server vouches for,
-rights that belong to them, and a log of who did what. For the owner to
-accept or change.
+rights that belong to them, and a log of who did what. That half is for the
+owner to accept or change.
 
 **Amended 2026-11-30: only cloud services are paid** (owner decision
 2026-11-29). Caprock is free for one person, all of it; only cloud services
@@ -13046,10 +13047,11 @@ tell_session messages use … and a way to ask the status by its number."
   /clear in the asker leaves the notices with the session it cleared.
 - **How to ask.** The MCP tool `hand_over_status {id}` answers the whole
   record and a one-line `progress`, only to the session that asked or the
-  one it was for (the user sees every hand-over in Caprock). The app shows
+  one it was for (the user sees every hand-over in Caprock). The app showed
   the same line for each hand-over approved in the last two hours where the
-  asking card was (*Approved 12:27 · delivered 12:28 · taken on 12:29 ·
-  finished 12:55*).
+  asking card was; since 2026-12-25 it tells only one that failed (owner,
+  translated: "this bar is getting on my nerves"): the steps asked nothing
+  of the user and covered the tabs at each hand-over.
 - **The team tier.** Hand-overs exist only between sessions on one
   computer; the Caprock Teams server carries no tasks, prompts or replies
   (rule 4, ADR-120) and Talks between people use no hand-overs (ADR-110).
@@ -13568,8 +13570,8 @@ that a confirm step before teammates start is worth a click.
 
 ## ADR-132 — A session is shared live by a link with an identity of its own
 
-**Date:** 2026-12-24 · **Status:** proposed; phase 1 built and waiting for the
-owner's review. Design and threat model: [30-share-live.md](30-share-live.md).
+**Date:** 2026-12-24 · **Status:** phase 1 accepted 2026-12-25 (the
+owner had it released); phases 2 and 3 proposed. Design and threat model: [30-share-live.md](30-share-live.md).
 Contract: [03-contracts.md § Live links](03-contracts.md#live-links-v1live-shares).
 Code: `internal/liveshare`, `internal/api/liveshare.go`, `ui/src/remote/watch`.
 

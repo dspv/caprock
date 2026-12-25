@@ -79,6 +79,14 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — 0.244.2: Resolve conflict on any pull request; a hand-over that arrives says nothing
+
+The card that told every step of an approved hand-over came over the tabs each time and asked nothing of the owner (translated: "this bar is getting on my nerves"). Now only a hand-over that could not be delivered is told, with its reason, until it is closed; the asking session still hears each step (#1523). The CI panel offered *Resolve conflict* only on a pull request the session had opened itself; now any open one of the repository that conflicts has it, on the folded line too (#1524).
+
+### 2026-12-25 — 0.244.1: the phone chat's field stays at the bottom; each hand-over on the card closes on its own timer
+
+A hotfix from two owner screenshots. On the phone, with two computers paired, the page was a screen tall plus the computer switcher, so a chat scrolled to its end left the message field well above the bottom; the page no longer scrolls past the chat (#1520). The card that says what became of a hand-over brought every earlier one back with each new step, on one timer nobody could read; now only the one with news shows, and each closes on its own ring, the shared `CloseRing` the *Updated to* line has (#1521).
+
 ### 2026-12-24 — 0.244.0: one button to start in a project; a project's Team
 
 A non-developer could not tell how to continue a project that already had agents, did not know what a shell is, and did not see why Caprock asked her to install Claude Code and Codex in a terminal (translated). The project page now leads with one *Start an agent here* button beside the agent picker; *New shell* reads *New terminal* everywhere and a newcomer's project page leaves it out; an agent that is not installed says why in one line and offers *Install*, this computer's own setup-checklist install (#1517). A project's Team says which agent does what; *Give the team a task* starts the lead, which starts its teammates for their parts with `start_teammate` (ADR-131, #1518).
@@ -101,7 +109,7 @@ Built on this side, not yet released. The owner can let a person their team's se
 
 ### 2026-12-24 — A session shared live by a link (phase 1)
 
-Built, not yet released; ADR-132 is proposed and waits for the owner. *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch it go. Each link has its own relay id and keys and a handler of three routes, so nothing else of the machine is behind it. The owner sees who watches, removes one or stops; links end after 24 hours unless changed. The watch page is part of the phone's page, so links open there once the next release has deployed it.
+Built; the owner had it released on 2026-12-25, and phases 2 and 3 stay proposed (ADR-132). *Share live view…* makes a read-only link to one session: people open it in a browser, type a name and watch it go. Each link has its own relay id and keys and a handler of three routes, so nothing else of the machine is behind it. The owner sees who watches, removes one or stops; links end after 24 hours unless changed. The watch page is part of the phone's page, so links open there once the next release has deployed it. Phases 2 and 3 are designed in [30-share-live.md](30-share-live.md).
 
 ### 2026-12-23 — The release check asks caprock.dev, which counts the copies that ask
 
