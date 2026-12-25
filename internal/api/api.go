@@ -43,6 +43,7 @@ import (
 	"github.com/dspv/caprock/internal/joinplan"
 	"github.com/dspv/caprock/internal/keepawake"
 	"github.com/dspv/caprock/internal/license"
+	"github.com/dspv/caprock/internal/liveshare"
 	"github.com/dspv/caprock/internal/loop"
 	"github.com/dspv/caprock/internal/modules"
 	"github.com/dspv/caprock/internal/morning"
@@ -255,6 +256,9 @@ type Deps struct {
 	// DevShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087, devshare.go). Nil answers 501.
 	DevShare *devshare.Manager
+	// LiveShare shows one session live, read-only, to other people by a link
+	// (ADR-132, liveshare.go). Nil answers 501.
+	LiveShare *liveshare.Manager
 	// TLDR is what AI;DR squeezes an answer with (ADR-072): the user's own
 	// claude, through Second Brain's runner. Nil in builds or tests without
 	// it, and POST /v1/events/{id}/tldr answers 503 for a long answer.
@@ -1020,6 +1024,12 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/devshare", s.handleDevShares)
 	m.HandleFunc("POST /v1/devshare", s.handleStartDevShare)
 	m.HandleFunc("DELETE /v1/devshare/{id}", s.handleStopDevShare)
+	// A session shown live by a link (ADR-132, liveshare.go): loopback only,
+	// on no device's allowlist. What a link's viewers reach is not here.
+	m.HandleFunc("GET /v1/live-shares", s.handleLiveShares)
+	m.HandleFunc("POST /v1/sessions/{id}/live-share", s.handleStartLiveShare)
+	m.HandleFunc("DELETE /v1/live-shares/{id}", s.handleStopLiveShare)
+	m.HandleFunc("DELETE /v1/live-shares/{id}/viewers/{viewer}", s.handleRemoveLiveViewer)
 	// Other computers this machine reaches (ADR-067, machines.go). Loopback
 	// only, in the handlers, and on no device's allowlist: not transitive.
 	m.HandleFunc("GET /v1/machines", s.handleMachines)

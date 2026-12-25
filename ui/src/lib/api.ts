@@ -3401,6 +3401,31 @@ export interface DevShare {
   expires_at: string
 }
 
+/** A person watching by a live link (ADR-132). The name is what they typed. */
+export interface LiveShareViewer {
+  id: string
+  name: string
+  joined_at: string
+  last_seen: string
+  watching: boolean
+}
+
+/** A session shown live, read-only, to people with a link (GET /v1/live-shares). */
+export interface LiveShare {
+  id: string
+  session_id: string
+  /** What the owner calls the session, for the list of links; '' when it has no name yet. */
+  title: string
+  link: string
+  created_at: string
+  expires_at: string
+  cost: boolean
+  history: boolean
+  status: 'connecting' | 'online' | 'offline'
+  error?: string
+  viewers: LiveShareViewer[]
+}
+
 export interface DevShareList {
   shares: DevShare[]
   idle_sec: number
@@ -3699,6 +3724,14 @@ export const api = {
   /** Shares a local dev server on the Wi-Fi behind a link; the same origin again gives the same link. */
   startDevShare: (url: string) => post<DevShare>('/v1/devshare', { url }),
   stopDevShare: (id: string) => post<{ stopped: boolean }>(`/v1/devshare/${encodeURIComponent(id)}`, {}, 'DELETE'),
+  /** The live links out now (ADR-132). Machine only, like every call on them. */
+  liveShares: () => get<{ shares: LiveShare[] }>('/v1/live-shares'),
+  startLiveShare: (sessionId: string, o: { hours: number; history: boolean; cost: boolean }) =>
+    post<LiveShare>(`/v1/sessions/${encodeURIComponent(sessionId)}/live-share`, o),
+  stopLiveShare: (id: string) => post<void>(`/v1/live-shares/${encodeURIComponent(id)}`, {}, 'DELETE'),
+  /** Puts one viewer out; the answer's link is new, the old one lets nobody in. */
+  removeLiveViewer: (id: string, viewer: string) =>
+    post<LiveShare>(`/v1/live-shares/${encodeURIComponent(id)}/viewers/${encodeURIComponent(viewer)}`, {}, 'DELETE'),
   pairRevoke: (id: string) => post<{ revoked: number }>(`/v1/pair/devices/${encodeURIComponent(id)}`, {}, 'DELETE'),
   /** Let a computer that waits control this one (ADR-067). Machine only; deny is pairRevoke. */
   pairAllow: (id: string) => post<{ id: string; role: string }>(`/v1/pair/devices/${encodeURIComponent(id)}/allow`, {}),

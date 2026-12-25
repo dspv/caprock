@@ -41,6 +41,7 @@ import { CRASH_EMAIL } from '@/lib/crashreport'
 import { Prose } from './Prose'
 import { ConnectionState } from './ConnectionState'
 import { PhoneBar } from './PhoneBar'
+import { LiveSharePill } from './LiveShare'
 import { StaleUiPill } from './StaleUiPill'
 import { GitHubStatusDot } from './GitHubOutage'
 import { isAppMode } from '@/lib/appmode'
@@ -127,6 +128,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {/* Inside the app the status strip carries it (StatusStrip). */}
           {/* The browser's status bar is this header: the GitHub Status dot, opt-in. */}
           {!app && <span className="text-[12px] text-fg-muted empty:hidden"><GitHubStatusDot /></span>}
+          {!app && <LiveSharePill />}
           {!app && <StaleUiPill />}
           {/* Setting the plan is a settings change: on the machine only (ADR-029). */}
           {!isPairedDevice() && <PlanChip plan={plan} onSave={savePlan} />}

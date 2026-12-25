@@ -98,6 +98,9 @@ export type Frame = (
   // computer waiting to be allowed (ADR-067). Carries nothing; the machine's
   // own screen re-reads GET /v1/pair/state.
   | { type: 'devices'; data: Record<string, never> }
+  // The live links changed: one made or ended, a viewer came, left or was
+  // removed (ADR-132). Carries nothing; GET /v1/live-shares is read again.
+  | { type: 'live_shares'; data: Record<string, never> }
   // Something changed on another computer this one reaches (ADR-067, Phase
   // 2): a prompt began or ended there, a notification came, its channel came
   // up or went down. The one list (GET /v1/machines/sessions) is read again.

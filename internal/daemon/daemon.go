@@ -55,6 +55,7 @@ import (
 	"github.com/dspv/caprock/internal/ingest"
 	"github.com/dspv/caprock/internal/keepawake"
 	"github.com/dspv/caprock/internal/lan"
+	"github.com/dspv/caprock/internal/liveshare"
 	"github.com/dspv/caprock/internal/logcap"
 	"github.com/dspv/caprock/internal/loop"
 	"github.com/dspv/caprock/internal/mail"
@@ -392,6 +393,9 @@ type Daemon struct {
 	// devShare opens a local dev server on a phone on the same Wi-Fi
 	// (ADR-087); every share ends when the daemon does.
 	devShare *devshare.Manager
+	// liveShare shows one session live to other people by a link (ADR-132,
+	// liveshare.go).
+	liveShare *liveshare.Manager
 	// ingestErr is the terminal error from the tailer goroutine, if it died.
 	// Ingest is the whole product on Phase 0, so its death is not a log line:
 	// it is reported by /v1/status, `caprock status` and the dashboard.
@@ -926,6 +930,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	// put it on the network behind a link instead of a pairing code.
 	d.devShare = devshare.New(devshare.Options{Log: d.log, Forbid: func(p int) bool { return p == d.port }})
 	defer d.devShare.Close()
+	d.liveShare = d.newLiveShare()
+	defer d.liveShare.Close()
 	d.api = api.New(api.Deps{
 		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,
@@ -979,7 +985,7 @@ func (d *Daemon) run(ctx context.Context) error {
 		Browsers: &browser.Opener{
 			Env: func() []string { return userenv.Environ(d.log) },
 		},
-		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Codes: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
+		Pairing: d.pairing, LANURL: d.lanURL, Started: d.start, LAN: d, Remote: d, Machines: d.machines, Join: d.join, Codes: d.join, Talks: d.talks, Servers: d.join, Orders: d.orders, TelegramVia: d, DevShare: d.devShare, LiveShare: d.liveShare, Secrets: &secretShare{d: d}, Carry: newCarrier(d), BrainSync: d.brainShare,
 		Projects: d.projs, Templates: tpls, Shells: &shellAdapter{m: d.mgr, live: d.livePIDs}, GitHub: d.gh,
 		Obsidian: vaults, Omi: omiSvc, Pocket: pocketSvc, BrainCopies: copies, Mail: d.mail.Handler(), BrainAuto: &brainAdapter{d: d, eng: d.brain}, BrainBackup: d.brainBackup, InstructionDrafts: d.instr,
 		TLDR:              d.newTLDRRunner(),
@@ -1218,6 +1224,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// remembered, because the machine it is for is the one nobody sits at
 	// (ADR-058). A failure is logged and survived.
 	d.startRemoteFromSettings(ctx)
+	d.startLiveShare(ctx)
 
 	d.log.Info("caprock daemon listening", "component", "daemon", "url", d.url, "data_dir", d.opt.DataDir, "version", d.opt.Version)
 	// enableHive logs which hive is in force (whether it came from --hive or from

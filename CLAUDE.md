@@ -164,6 +164,14 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    never passed to their other computers or 2nd Brain Cloud; nothing is ever
    written to Pocket. Disconnect deletes the key and offers to remove what
    came ([ADR-128](.ai/08-decisions.md), amended 2026-12-19).
+   And a live link, only on the user's *Make the link* for one session, after
+   the screen says what goes: to the browsers of the people who open it and
+   give a name, through the relay as end-to-end ciphertext — that session's
+   prompts and replies past redaction, one line per tool call, its title,
+   project folder's name, agent, model and status, and its cost if allowed —
+   never tool output, file contents, the terminal or another session, until
+   it ends (24 hours unless changed), the user removes a viewer or stops
+   sharing ([ADR-132](.ai/08-decisions.md)).
 
 5. **English only, in every file.** Code, comments, docs, data, commits, PR
    titles and descriptions: no Russian and no other language. A quote from a

@@ -130,6 +130,18 @@ listed below.
   It sends nothing anywhere; it lets a phone on your network in, with the
   link. See [A dev server on your phone](#a-dev-server-on-your-phone).
 
+- **Share live view** — only after *Make the link*, for one session at a
+  time. People who open the link and give a name get, through the relay as
+  end-to-end ciphertext: that session's prompts and replies past redaction,
+  one line per tool call, what it waits for, its title, project folder's
+  name, agent, model and status, and its cost if you allow it. Never tool
+  output, file contents, the terminal, your home folder's path or another
+  session. The link has relay keys of its own, lets nobody type, and ends
+  after 24 hours unless you pick another time, on *Stop sharing*, or when
+  access from anywhere is turned off. Redaction does not know every secret.
+  Anyone with the link can watch, and a name on it is only typed. Threat
+  model: [`.ai/30-share-live.md`](.ai/30-share-live.md)
+  ([ADR-132](.ai/08-decisions.md)).
 - **Caprock Teams** — only after `caprock team join <server>` with the
   address and token your team's admin gave you; until then nothing of Teams
   runs. The daemon then POSTs, every five minutes when something changed, to

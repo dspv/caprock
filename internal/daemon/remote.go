@@ -146,6 +146,11 @@ func (d *Daemon) SetRemote(on bool, relay, app string) error {
 	if !on || changed {
 		d.stopRemoteLocked()
 	}
+	// Off means nothing on this machine is reached through a relay, the live
+	// links included (ADR-132).
+	if !on && d.liveShare != nil {
+		d.liveShare.EndAll()
+	}
 	if on {
 		ctx := d.baseCtx
 		if ctx == nil {

@@ -40,6 +40,8 @@ import { toolLine } from '@/lib/chat'
 import { promptPlain } from '@/lib/chatActivity'
 import { isAppMode } from '@/lib/appmode'
 import { MoreMenu } from '@/components/MoreMenu'
+import { LiveShareButton } from '@/components/LiveShare'
+import { sessionTitle } from '@/lib/sidebar'
 import { SubscriptionTag } from '@/components/SubscriptionPicker'
 import { ConnectionState, readLink } from '@/components/ConnectionState'
 import { narrowScreen, useFillViewport, useHideOnScroll, useNarrowScreen } from '@/lib/phone'
@@ -277,13 +279,19 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
       {app ? (
         !reader && (
           <MoreMenu>
+            <LiveShareButton session={{ id: s.session_id, title: sessionTitle(s) }} />
             {s.cwd && <RelayMenu sessionID={s.session_id} agent={s.agent} subscription={s.subscription} />}
             <OpenInTerminal sessionID={s.session_id} info={s.open_terminal} />
             {s.resume?.command && <CopyCommand command={s.resume.command} />}
           </MoreMenu>
         )
       ) : (
-        s.cwd && !reader && <RelayMenu sessionID={s.session_id} agent={s.agent} subscription={s.subscription} />
+        !reader && (
+          <>
+            {s.cwd && <RelayMenu sessionID={s.session_id} agent={s.agent} subscription={s.subscription} />}
+            <LiveShareButton session={{ id: s.session_id, title: sessionTitle(s) }} />
+          </>
+        )
       )}
     </>
   )

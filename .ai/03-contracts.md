@@ -1993,6 +1993,58 @@ DELETE /v1/devshare/{id}   → {stopped: bool}
   `http://<address>` (or `ws://`, `//`); a `Set-Cookie` loses `Secure` and a
   `Domain` naming localhost.
 
+### Live links (/v1/live-shares)
+
+[ADR-132](08-decisions.md): one session shown live, read-only, to people with
+a link (`internal/liveshare`). The owner's routes are loopback-only in the
+handler (`403` from a paired device or through the relay) and on no device's
+allowlist; `501` in a build without it.
+
+```
+GET    /v1/live-shares                         → {shares: [LiveShare]}
+POST   /v1/sessions/{id}/live-share {hours, history, cost} → LiveShare
+DELETE /v1/live-shares/{id}                    → 204; the link ends at once
+DELETE /v1/live-shares/{id}/viewers/{viewer}   → LiveShare, with its new link
+```
+
+- **`LiveShare`** is `{id, session_id, title, link, created_at, expires_at,
+  cost, history, status, error?, viewers: [{id, name, joined_at, last_seen,
+  watching}]}`. `status` is the link's own relay connection: `connecting`,
+  `online`, `offline`.
+- **The request:** `hours` 1 to 168, `0` or absent is 24, anything else `400`;
+  `history` and `cost` are false when absent. A session with a link already,
+  or a 21st link, is `409`; an unknown session `404`.
+- **Kept** in `live-shares.json` (0600) in the data directory: each link's
+  keys, secret and viewers, a viewer's token only as its SHA-256. Turning
+  access from anywhere off (`POST /v1/pair/remote {on: false}`) ends every
+  link.
+- **`live_shares`** on `/v1/live` says the list changed; it carries nothing
+  and goes to the machine's own clients only.
+
+**What a link's viewer can ask**, over the encrypted channel
+(`<app>/#/watch?r=<relay>&h=<link's id>&k=<link's key>&s=<secret>`), answered
+in process and never by the API above:
+
+```
+GET  /healthz                         → ok
+POST /v1/watch/join {secret, name}    → {token, name}
+GET  /v1/watch/stream                 → NDJSON, one frame a line
+GET  /v1/watch/messages?before=<id>   → {messages, more}
+```
+
+- **The token** goes in `X-Caprock-Device`. It names a viewer of this link and
+  nothing else. A name is at most 40 characters, control and invisible ones
+  removed; a taken one gets ` (2)`.
+- **Frames:** `{type: "view", reset?, more?, expires_at?, state?, messages?}`
+  (`reset` replaces what the page holds; a message with a known `id` replaces
+  it), `{type: "beat"}` every 5 s when nothing changed, `{type: "end", why}`.
+- **`state`** is `{title, project?, agent?, model?, health, phrase?, waiting?:
+  {reason, tool?, detail?}, cost_usd?}`; a message `{id, kind, text, at}`,
+  `kind` being `user`, `assistant` or `tool`.
+- **Refusals** are `{error}`: `410` `stopped` or `expired`; `403` `removed`, or
+  `closed` for a secret that is not the current one; `429` `full` (50 names);
+  `400` `name`. Never `401`, which the channel reads as a lost pairing.
+
 ### SessionStart handoff
 
 A `SessionStart` hook whose `source` is `startup` is answered with the last

@@ -56,6 +56,11 @@ type Options struct {
 	// with no timeout (a long-poll or a large download is the caller's to
 	// cancel) and no proxy: loopback is never proxied.
 	Client *http.Client
+	// MaxRequestBody and MaxStreams tighten what one connection may upload
+	// and keep open, for a host strangers may reach (internal/liveshare).
+	// Zero keeps a phone's limits.
+	MaxRequestBody int
+	MaxStreams     int
 }
 
 // Host keeps this machine connected to a relay and serves the phones that
@@ -127,6 +132,12 @@ func NewHost(opt Options) *Host {
 	}
 	if opt.Client == nil {
 		opt.Client = &http.Client{Transport: &http.Transport{Proxy: nil, DisableCompression: true}}
+	}
+	if opt.MaxRequestBody <= 0 {
+		opt.MaxRequestBody = maxRequestBody
+	}
+	if opt.MaxStreams <= 0 {
+		opt.MaxStreams = maxStreams
 	}
 	h := &Host{opt: opt, log: opt.Log, state: State{Status: "connecting", Since: time.Now()}, wait: sleepCtx, dialTimeout: dialTimeout}
 	h.SetName(opt.Name)
@@ -504,7 +515,7 @@ func (p *phone) dispatch(kind byte, id uint32, body []byte) {
 			return // a stream id is used once
 		}
 		p.mu.Lock()
-		if len(p.streams) >= maxStreams {
+		if len(p.streams) >= p.h.opt.MaxStreams {
 			p.mu.Unlock()
 			if kind == KindReq {
 				_ = p.sendJSON(KindRes, id, resHead{Status: http.StatusTooManyRequests})
@@ -540,7 +551,7 @@ func (p *phone) dispatch(kind byte, id uint32, body []byte) {
 		if s == nil || s.head == nil {
 			return
 		}
-		if s.body.Len()+len(body) > maxRequestBody {
+		if s.body.Len()+len(body) > p.h.opt.MaxRequestBody {
 			p.finish(id)
 			_ = p.sendJSON(KindRes, id, resHead{Status: http.StatusRequestEntityTooLarge})
 			_ = p.send(KindResEnd, id, nil)

@@ -71,6 +71,11 @@ const (
 	// given a role, or a computer waiting to be allowed (ADR-067). It carries
 	// nothing; the machine's own dashboard re-reads GET /v1/pair/state.
 	FrameDevices FrameType = "devices"
+	// FrameLiveShares says the live links changed — one made or ended, a
+	// viewer came, left or was removed (ADR-132). It carries nothing; the
+	// dashboard re-reads GET /v1/live-shares. Local only: links are handled
+	// at the machine.
+	FrameLiveShares FrameType = "live_shares"
 	// FrameFootprint is GET /v1/footprint's answer without the orphan list
 	// (daemon.FootprintReport), sent when it changed, at most every 10 s,
 	// while a /v1/live client is connected (03-contracts.md § Footprint).
