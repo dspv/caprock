@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.245.0] - 2026-12-25
+
+### Added
+
+- **share:** *Share live view…* lets other people watch one session in their
+  browser as it goes, read-only, with a link and no install or account. You
+  see who is watching, can remove one person or stop at once, and the link
+  ends by itself after 24 hours unless you pick another time. It is encrypted
+  from your computer to their browser; they never see the terminal, what
+  commands print or the contents of files. See `docs/share-live.md`.
+
 ## [0.244.2] - 2026-12-25
 
 ### Changed
