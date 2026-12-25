@@ -13779,3 +13779,61 @@ is put there only after the screen says so.
 
 **Revisit if** users say they may not install anything on the machine they
 work on, or a machine without a way out to the relay is a common case.
+
+---
+
+## ADR-134 — The work report is a picture made on the computer, with the same words as text
+
+**Date:** 2026-12-25 · **Status:** accepted
+
+**Context.** Developers use Caprock free and ask for Caprock Teams at work
+themselves. They need something to show the person who pays: what the agents
+did and what it cost (owner, 2026-12-25, translated: "at the press of one
+button, a short page about their work with agents over a period … how many
+pull requests merged, what one cost on average … how much of the spend is
+tied to no pull request").
+
+**Decided.** *Work report*, a button in the Pipeline's head, opens one page
+for the last 7, 30 or 90 days. It is handed over as a **PNG** (Copy image,
+Save image), and the same report is offered **as text** for a message or a
+document. Behaviour: [04-ui.md § Work report](04-ui.md#work-report); figures:
+[03-contracts.md § The work report](03-contracts.md#the-work-report-get-v1work-report).
+
+**Why a picture.** It opens in a chat or an email where it is pasted, with no
+file to download and nothing to install; it is exactly the page the person
+approved; and Caprock already draws pictures on the computer in the browser
+and in the desktop app, so nothing new is needed. What a picture cannot do,
+be searched or carry a link that opens, the text does.
+
+**Rejected.** *A link*: the figures would have to leave the computer, for a
+page that names repositories. *A PDF*: printing from the desktop app's
+window differs by system, or a PDF library joins the bundle, for the same
+page. *An HTML file*: chats show it as an attachment, and mail filters
+distrust it. *The share cards' X, Threads and LinkedIn buttons*: those cards
+name nothing; this one names repositories, for one reader.
+
+**What it holds to.**
+
+- **Nothing is sent.** The daemon counts it from what is on the computer and
+  does not serve it to paired devices. As the share card does, it has GitHub's
+  missing pull requests of the period read through the connection the user
+  made.
+- **The person sees all of it first** and can untick repositories and pull
+  request titles; every total is counted from what is left. The choice is
+  remembered on that device: it only ever takes things out. The page says
+  nothing of what was taken out; the sheet does.
+- **No prompts, code or commands** are read for it.
+- **It is about the work.** No person is named, ranked or compared. A pull
+  request counts only when an agent session on this computer worked on it, so
+  teammates' merges are not in it.
+- **Honest figures.** Costs are said to be estimates at API list prices, not a
+  bill. The page says when Caprock has recorded less than the period, when
+  fewer than five pull requests make the average thin, and what is not
+  counted (replies with no list price). A repository not on GitHub is never
+  said to have spend tied to no pull request: its merges are not known.
+- **One calm line at the foot** names Caprock Teams; a computer already in a
+  Teams server has *Made with Caprock* instead. No reminder or pop-up points
+  to the report.
+
+**Revisit if** people ask for a PDF by name, or for merge requests on GitLab
+to be counted.

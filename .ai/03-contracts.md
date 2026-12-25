@@ -2874,6 +2874,43 @@ payload rather than in the screen that draws it; a store test asserts it.
 (`lines_added`, `lines_removed`, and `cost_per_merged_pr` / `loop.tax_usd` /
 `subagent_saving` when present). Responses are cached for 30 s per `start`.
 
+### The work report (`GET /v1/work-report`)
+
+```
+GET  /v1/work-report?days=7|30|90      → WorkReport — merged pull requests and spend by repository and agent (ADR-134)
+```
+
+`internal/api/workreport.go`. `days` is whole local days ending today, 30 when
+omitted; anything else is `400`. The computer's own only: a paired device is
+refused, since it names repositories and pull request titles.
+
+`{days, start, end, recorded_from?, github_connected, reading?, repos[],
+pricing_version?}`; `repos[]` is `{key, name, github, agents[], prs[],
+unpriced_turns?}`, `agents[]` `{agent, cost_usd, no_pr_usd}`, `prs[]` `{number,
+title?, merged_at, cost_usd, agents: {agent: cost}}`, newest first. The page
+adds the totals up itself, from the repositories the person leaves in.
+
+- **Repositories** are the roots the period's hand-run turns ran in, a Week's
+  rule (`scheduledSkip`: a session at a filesystem root or the home directory
+  is left out). Clones of one GitHub repository are one entry, `key` its
+  `owner/name`; one not on GitHub has its folder as `key` and `github` false;
+  the sessions outside any repository are one entry with an empty `key`.
+- **`prs`** are the repository's pull requests merged in the period
+  (`store.KnownPRs`, `MergedIn`) that at least one recorded session worked on.
+  `cost_usd` is what the Pipeline charges it: all its agent work, from before
+  the period too. So the pull requests' costs do not add up to the period's
+  spend, and are not meant to.
+- **`cost_usd` of an agent** is its turns in the period at API list price;
+  **`no_pr_usd`** the part by sessions tied to no pull request
+  (`store.SessionsOnPRs`): none recorded in `session_prs`, none matched at
+  GitHub's stamp, and not on the head branch of a known one. A pull request
+  still open or closed unmerged counts as one, so its spend is not here.
+- **`recorded_from`** is the day Caprock's record starts, when that is inside
+  the period. **`reading`** says the period's pull requests are being read
+  from GitHub in the background (the Week's `fillWeekPRs`): ask again.
+
+Cached for 2 minutes with the long Weeks.
+
 ### Activity (`GET /v1/activity`)
 
 Each session's turns and tool calls (`turn.assistant`, `tool.pre`; internal

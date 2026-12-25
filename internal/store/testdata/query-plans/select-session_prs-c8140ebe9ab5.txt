@@ -1,0 +1,3 @@
+-- callers: store.SessionsOnPRs
+SELECT DISTINCT session_id FROM session_prs
+    SCAN session_prs USING COVERING INDEX sqlite_autoindex_session_prs_1

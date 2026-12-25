@@ -317,6 +317,8 @@ export const TEAMS_TRIAL_URL = 'https://caprock.dev/teams/?ref=app-cost#pricing'
 export const TEAMS_PRS_URL = 'https://caprock.dev/teams/?ref=team-prs#pricing'
 /** Where the line for a Claude Team seat under Plan limits links (components/TeamSeatLine). */
 export const TEAMS_SEAT_URL = 'https://caprock.dev/teams/?ref=team-seat#pricing'
+/** Where the work report's last line links when it is copied as text (components/WorkReport). */
+export const TEAMS_REPORT_URL = 'https://caprock.dev/teams/?ref=work-report'
 export const REPO_URL = 'https://github.com/dspv/caprock'
 
 /**

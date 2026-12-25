@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — Work report: a page to show whoever pays for the agents
+
+*Work report* in the Pipeline's head (ADR-134): merged pull requests an agent here worked on, their average cost, by repository and agent, and the spend tied to none, over 7, 30 or 90 days. A picture or text, made on the computer and sent nowhere.
+
 ### 2026-12-25 — Only install Caprock over SSH, change nothing else (ADR-133, first step)
 
 *I already have a server* has a second choice for a Linux machine somebody already uses: Caprock for the user who logs in, without root, in one `ssh` command. It stops where other people can log in unless the user says they are trusted, and nothing is set up on that computer by itself afterwards. Run against Ubuntu 24.04 and Rocky Linux 9 with systemd in containers. A Mac over SSH, a host picker and Windows are not built.
