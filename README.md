@@ -19,10 +19,10 @@ Free and open source, for macOS, Windows and Linux. No Caprock account and no te
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
-  <img alt="The Caprock app: six Claude Code sessions in tabs and in the sidebar, one of them waiting on you; the one in front runs background agents, and on the right are its cost per hour, context, plan limits, spend chart and running subagents" src="docs/readme/hero.webp">
+  <img alt="The Caprock app with three agents side by side: Claude Code asking whether it may push a branch, Codex at work, and OpenCode done; the sidebar lists the open sessions, the projects, and a second computer, a Mac mini, with three more agents running" src="docs/readme/hero.webp">
 </picture>
 
-<sub>A real work session in this repository, replayed on a demo stand. Example figures.</sub>
+<sub>Demo sessions on a demo stand. Example figures.</sub>
 
 ## Install
 
