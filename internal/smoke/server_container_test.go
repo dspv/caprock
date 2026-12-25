@@ -1,4 +1,4 @@
-//go:build smoke && servercontainer && linux
+//go:build smoke && servercontainer
 
 package smoke
 
@@ -40,6 +40,9 @@ import (
 // loopback (remote.CheckRelayURL) and the script turns a firewall on — in
 // the container's own network namespace, never the host's.
 func TestTheSetupScriptOnALinuxServer(t *testing.T) {
+	if os.Getenv("CAPROCK_SERVER_VIA") == "light" {
+		t.Skip("the light script has a test of its own")
+	}
 	docker, err := exec.LookPath("docker")
 	if err != nil {
 		t.Skip("no docker")

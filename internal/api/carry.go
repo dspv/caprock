@@ -95,11 +95,12 @@ func (s *Server) handleCarryState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.d.Machines.Get(id); err != nil {
+	mach, err := s.d.Machines.Get(id)
+	if err != nil {
 		writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, CarryState{Auto: s.d.Carry.CarryAuto(), Offer: s.d.Carry.CarryOffer(), Sent: s.d.Carry.CarrySent(id)})
+	writeJSON(w, http.StatusOK, CarryState{Auto: s.d.Carry.CarryAuto() && !mach.ByHand, Offer: s.d.Carry.CarryOffer(), Sent: s.d.Carry.CarrySent(id)})
 }
 
 // handleCarryOffer is GET /v1/carry/offer: what this computer has to bring,
@@ -141,7 +142,8 @@ func (s *Server) handleCarry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.d.Machines.Get(id); err != nil {
+	mach, err := s.d.Machines.Get(id)
+	if err != nil {
 		writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
 		return
 	}
@@ -156,6 +158,10 @@ func (s *Server) handleCarry(w http.ResponseWriter, r *http.Request) {
 	// (ADR-129): never by the page itself.
 	if body.Auto && carry.Copies(body.What) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "this is brought only when you tick it"})
+		return
+	}
+	if body.Auto && mach.ByHand {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "nothing is brought to this computer by itself: you chose to install Caprock there and change nothing else"})
 		return
 	}
 	if body.Auto {

@@ -58,6 +58,8 @@ type ServerSSH struct {
 	OS      string `json:"os"`
 	Version string `json:"version"`
 	Signed  bool   `json:"signed"`
+	// Light: the light script (ADR-133), which changes nothing else there.
+	Light bool `json:"light,omitempty"`
 	// Home is the folder the terminal tab opens in.
 	Home string `json:"home,omitempty"`
 }
@@ -101,7 +103,8 @@ func (s *Server) handleServerScript(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleServerSSH is POST /v1/machines/server-ssh {address, user, port?}: I
+// handleServerSSH is POST /v1/machines/server-ssh {address, user, port?,
+// light?, trust_others?}: I
 // already have a server. Loopback only and on no device's allowlist, as the
 // script's route.
 func (s *Server) handleServerSSH(w http.ResponseWriter, r *http.Request) {

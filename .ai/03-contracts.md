@@ -457,7 +457,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
 - **`machines.json`** in the data directory, mode 0600 (written atomically;
   on Windows the mode is not enforced and the file is in the user's
   profile, as `devices.json` is): a JSON array of `{id, key, relay, name,
-  token, device_id, added_at, server?}` — `id` the target's relay id (its Ed25519
+  token, device_id, added_at, server?, by_hand?}` — `id` the target's relay id (its Ed25519
   key, base64url), `key` its X25519 static key (base64url, pinned by every
   handshake), `relay` the `wss://` address from its link, `name` this
   machine's label for it (40 characters, printable), `token` this machine's
@@ -466,7 +466,12 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   for false) lists it under Settings → Servers rather than Computers — set
   when it joined with a server's key (New server, I already have a server, a
   ready server) or by *Move to Servers*, kept when it is paired again
-  (ADR-108 amended 2026-12-16). An entry missing
+  (ADR-108 amended 2026-12-16); `by_hand` (absent for false) says the user
+  chose *Only install Caprock, change nothing else* there (ADR-133), so its
+  page runs and brings nothing by itself and `POST
+  /v1/machines/{id}/carry` with `auto` answers `409` — set or cleared by
+  the server's key it joins with, kept when it is paired again otherwise,
+  and in `GET /v1/machines` too. An entry missing
   `id`, `key`, `relay` or `token` is skipped on read; a file that is not
   JSON reads as no computers (logged), never as a crash. Never in
   `config.json`.
@@ -915,7 +920,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     values, 2880 tries 30 s apart for a ready server, below). `release.yml`'s `linux-sign` job signs the Linux archives.
     The steps after the values are one `{ … } </dev/null` group: `sh -s`
     reads them whole before running any, and none reads standard input.
-  - **`POST /v1/machines/server-ssh {address, user, port?}`** (ADR-109,
+  - **`POST /v1/machines/server-ssh {address, user, port?, light?, trust_others?}`** (ADR-109,
     amended 2026-11-28: *I already have a server*; same file and gates as
     `server-script`: loopback only, `501` without the feature, on no
     device's allowlist). `address` is an IPv4 or IPv6 address or a host
@@ -937,6 +942,14 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     tab in, the command typed and not run. The daemon removes the file once
     the key is no longer `waiting` or `joining` (looked at every 5 s), and
     every file in that directory at start.
+    With **`light: true`** (ADR-133, *Only install Caprock, change nothing
+    else*) `address` may also be a name from `~/.ssh/config` (`_` allowed),
+    `user` and `port` may be absent and are then left to ssh, `user` `root`
+    is `400`, the script is `serverscript.RenderLight`'s, `command` is `ssh
+    [-p <port>] [<user>@]<address> 'sh -s' < '<file>'` (Windows: `cmd --% /c
+    ssh … "sh -s" < "<file>"`), the answer has `light: true`, and the
+    computer that joins is `by_hand`. `trust_others` goes into the script,
+    which otherwise stops when other people can log in to that machine.
   - **A ready server** (ADR-114, `internal/serverorder`,
     `internal/api/serverorder.go`, `internal/daemon/serverorder.go`; all
     three routes loopback only, on no device's allowlist).

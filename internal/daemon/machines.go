@@ -97,6 +97,18 @@ func (a *machinesAdapter) markServer(id string) {
 	}
 }
 
+// markByHand is a join desk's word on whether a server that joined is set up
+// only on the user's clicks (ADR-133).
+func (a *machinesAdapter) markByHand(id string, on bool) {
+	m := a.mgr()
+	if m == nil {
+		return
+	}
+	if err := m.SetByHand(id, on); err != nil {
+		a.d.log.Warn("could not keep that nothing is set up on a computer by itself", "component", "peers", "err", err)
+	}
+}
+
 func (a *machinesAdapter) Do(id string, req *http.Request) (*http.Response, error) {
 	return a.mgr().Do(id, req)
 }

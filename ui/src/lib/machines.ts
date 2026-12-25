@@ -59,6 +59,8 @@ export interface Machine {
   setup_done?: string[]
   /** Listed under Settings → Devices → Servers: it joined with a server's key, or the user moved it there. */
   server?: boolean
+  /** Only Caprock was to be put there (ADR-133): nothing is set up or brought there by itself, each step waits for a click. */
+  by_hand?: boolean
 }
 
 /** `timeout` is never the list's own state: it is what a read through the
@@ -254,13 +256,15 @@ export interface ServerSSH extends JoinKeyState {
   os: string
   version: string
   signed: boolean
+  /** Only install Caprock, change nothing else (ADR-133). */
+  light?: boolean
   /** The folder the terminal tab opens in. */
   home?: string
 }
 
 export const serverApi = {
   /** I already have a server: the user's own ssh command, typed and not run. */
-  ssh: (target: { address: string; user: string; port?: number }) =>
+  ssh: (target: { address: string; user: string; port?: number; light?: boolean; trust_others?: boolean }) =>
     call<ServerSSH>('/v1/machines/server-ssh', { method: 'POST', body: JSON.stringify(target) }),
   /** Makes a server key here (withdrawing any open key) and the script with it. */
   make: (sshKey: boolean) =>

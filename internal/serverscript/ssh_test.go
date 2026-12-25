@@ -101,13 +101,55 @@ func TestTheSSHCommandPerSystem(t *testing.T) {
 	}
 }
 
+// Only install Caprock (ADR-133): a name from ~/.ssh/config, the user and the
+// port left to ssh when not given, one login and no sudo; still nothing a
+// shell or ssh could read as anything else, and never root.
+func TestTheLightSSHCommand(t *testing.T) {
+	for _, c := range []struct {
+		goos, path string
+		target     SSHTarget
+		want       string
+	}{
+		{"darwin", "/U/a b/x.sh", SSHTarget{Address: "work_box"}, `ssh work_box 'sh -s' < '/U/a b/x.sh'`},
+		{"linux", "/x.sh", SSHTarget{Address: "2001:db8::1", User: "dev", Port: 2222}, `ssh -p 2222 dev@2001:db8::1 'sh -s' < '/x.sh'`},
+		{"windows", `C:\a b\x.sh`, SSHTarget{Address: "work_box", User: "dev"}, `cmd --% /c ssh dev@work_box "sh -s" < "C:\a b\x.sh"`},
+	} {
+		c.target.Light = true
+		got, err := SSHCommand(c.goos, c.target, c.path)
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %s (%v), want %s", c.goos, got, err, c.want)
+		}
+	}
+	for _, b := range []SSHTarget{
+		{Address: ""}, {Address: "-oProxyCommand=x"}, {Address: "a b"}, {Address: "a;b"}, {Address: "$(id)"}, {Address: "_x"},
+		{Address: "me@box"}, {Address: "box", User: "root"}, {Address: "box", User: "a;b"}, {Address: "box", Port: 70000},
+	} {
+		b.Light = true
+		if _, err := SSHCommand("linux", b, "/x.sh"); err == nil {
+			t.Errorf("made a command for %+v", b)
+		}
+	}
+	if err := (SSHTarget{Address: "work_box", User: "root"}).Check(); err == nil {
+		t.Error("the full setup took a name with an underscore")
+	}
+	for _, p := range []string{"/tmp/it's.sh"} {
+		if _, err := SSHCommand("linux", SSHTarget{Address: "box", Light: true}, p); err == nil {
+			t.Errorf("quoted %q", p)
+		}
+	}
+}
+
 // The script crosses ssh byte for byte: plain ASCII, Unix line endings.
 func TestTheScriptIsASCIIWithUnixLineEndings(t *testing.T) {
 	s, err := Render(testInput())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, r := range s {
+	light, err := RenderLight(lightInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range s + light {
 		if r > 126 || (r < 32 && r != '\n' && r != '\t') {
 			t.Fatalf("byte %d is %q", i, r)
 		}

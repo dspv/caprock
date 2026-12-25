@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — Only install Caprock over SSH, change nothing else (ADR-133, first step)
+
+*I already have a server* has a second choice for a Linux machine somebody already uses: Caprock for the user who logs in, without root, in one `ssh` command. It stops where other people can log in unless the user says they are trusted, and nothing is set up on that computer by itself afterwards. Run against Ubuntu 24.04 and Rocky Linux 9 with systemd in containers. A Mac over SSH, a host picker and Windows are not built.
+
 ### 2026-12-25 — Decided: no mode without Caprock on the other computer (ADR-133)
 
 Orca and herdr install their own server over SSH as well, so there is no agentless mode to match. Instead Caprock is to install itself there in one step, for the user alone and without root. Nothing is built yet; the first step is one choice in *I already have a server*.

@@ -103,6 +103,38 @@ describe('I already have a server (ADR-109)', () => {
     expect(withdraw).toHaveBeenCalled()
   })
 
+  // ADR-133: only Caprock, on a machine already in use.
+  it('only installs Caprock: says what goes there before the command, and leaves user and port to ssh', async () => {
+    const cmd = "ssh work_box 'sh -s' < '/data/server-scripts/caprock-setup-1.sh'"
+    const ssh = vi.spyOn(serverApi, 'ssh').mockResolvedValue(made({ command: cmd, light: true }))
+    render(<OwnServer onClose={() => {}} about={<p>as root: a firewall</p>} />)
+    expect(screen.getByText('as root: a firewall')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/Only install Caprock, change nothing else/))
+    expect(screen.queryByText('as root: a firewall')).toBeNull()
+    const says = document.querySelector('[data-own-server-light]')!.textContent!
+    for (const w of ['~/.local/bin', '~/.claude/settings.json', 'start agents there as that user', 'only on your click']) expect(says).toContain(w)
+    expect((document.querySelector('[data-own-server-user]') as HTMLInputElement).value).toBe('')
+    fill('work_box')
+    fireEvent.click(screen.getByRole('button', { name: 'Make the command' }))
+    await screen.findByText(`$ ${cmd}`)
+    expect(ssh).toHaveBeenCalledWith({ address: 'work_box', user: '', light: true })
+    expect(document.querySelector('[data-own-server-after]')!.textContent).not.toContain('password login')
+  })
+
+  it('sends that the others are trusted only when ticked, and refuses root', async () => {
+    const ssh = vi.spyOn(serverApi, 'ssh').mockResolvedValue(made({ light: true }))
+    render(<OwnServer onClose={() => {}} />)
+    fireEvent.click(screen.getByLabelText(/Only install Caprock, change nothing else/))
+    fill('workbox', 'root')
+    expect(screen.getByRole('alert').textContent).toContain('should not run as root')
+    fill('workbox', 'dev', '2222')
+    fireEvent.click(document.querySelector('[data-own-server-trust]')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Make the command' }))
+    await vi.waitFor(() => expect(ssh).toHaveBeenCalledWith({ address: 'workbox', user: 'dev', port: 2222, light: true, trust_others: true }))
+    for (const a of ['a b', '-oProxyCommand=x', '$(id)', 'root@host', "a'b"]) expect(checkTarget(a, '', '', true), a).not.toBe('')
+    expect(checkTarget('work_box', 'root', '')).not.toBe('')
+  })
+
   it('is the second path on New server', () => {
     render(<NewServer />)
     fireEvent.click(screen.getByRole('button', { name: 'New server' }))

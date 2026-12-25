@@ -147,7 +147,7 @@ jobs:
           # its files, and always nightly, by hand (workflow_dispatch) or when
           # the files cannot be read. A push to master never runs it (the
           # pull request did; see the note at the top).
-          server_re='^(internal/serverscript/|internal/peers/|internal/daemon/join\.go$|internal/api/serverscript\.go$|internal/smoke/server_container_test\.go$|cmd/caprock/|\.github/workflows/ci\.yml$)'
+          server_re='^(internal/serverscript/|internal/peers/|internal/daemon/join\.go$|internal/api/serverscript\.go$|internal/smoke/server_(light_)?container_test\.go$|cmd/caprock/|\.github/workflows/ci\.yml$)'
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             printf 'app=true\ncode=true\nmacos=true\nserver=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0
           fi
@@ -576,7 +576,7 @@ jobs:
     needs: changes
     # Not on a push to master: the pull request ran it on the same tree.
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.server == 'true' && github.event_name != 'push'
-    name: server script (${{ matrix.image }}${{ matrix.via == 'ssh' && ', over ssh' || '' }})
+    name: server script (${{ matrix.image }}${{ matrix.via == 'ssh' && ', over ssh' || matrix.via == 'light' && ', only Caprock' || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -589,6 +589,14 @@ jobs:
             via: ssh
           - image: "rockylinux:9"
             via: ssh
+          # Only install Caprock, change nothing else (ADR-133): an ordinary
+          # user over ssh on a machine others use too. Ubuntu lets the user
+          # keep a service running after logout; this Rocky image has no
+          # polkit, so there it takes the way without one.
+          - image: "ubuntu:24.04"
+            via: light
+          - image: "rockylinux:9"
+            via: light
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:

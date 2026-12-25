@@ -8,9 +8,9 @@ provider on the user's token, and links it as any other computer
 ([ADR-067](08-decisions.md), [ADR-108](08-decisions.md)). User docs are in
 [docs/machines.md](../docs/machines.md) (*A new server, with a script*).
 
-**A machine already in use** (a work box, not a fresh server) needs a lighter
-script, with no root and nothing else changed: decided 2026-12-25, not built
-([ADR-133](08-decisions.md)).
+**A machine already in use** (a work box, not a fresh server) has a lighter
+script, with no root and nothing else changed: § Only install Caprock,
+change nothing else ([ADR-133](08-decisions.md), built 2026-12-25 for Linux).
 
 ## What already exists
 
@@ -178,7 +178,7 @@ what it left open:
   ubuntu-latest when `internal/serverscript/`, `internal/peers/`,
   `internal/daemon/join.go`, `internal/api/serverscript.go`,
   `cmd/caprock/`, the test or `ci.yml` change, and on `workflow_dispatch`;
-  plus `ubuntu:24.04` and `rockylinux:9` *over ssh* (below).
+  plus `ubuntu:24.04` and `rockylinux:9` *over ssh* and *only Caprock* (below).
   Its first runs (#1117) found two gaps the script now closes: it starts
   `user@<uid>.service` itself after lingering (and prints its status and
   journal when that fails), and it installs `procps`, whose `sysctl` `ufw
@@ -250,6 +250,37 @@ root; ssh will ask for the password*.
   password, the daemon's command run as it is (ssh's prompt answered through
   `SSH_ASKPASS`), the whole checklist, sshd still on, and the password
   refused afterwards.
+
+### Only install Caprock, change nothing else
+
+The second choice in that form (ADR-133), for a Linux machine somebody
+already uses. `serverscript.RenderLight`, `testdata/light.sh`.
+
+- **The form**: a name from `~/.ssh/config` or an address (`_` allowed);
+  User and Port may stay empty, and are then ssh's own; root is refused. It
+  says what will be put there before the command is made. A box, unticked:
+  other people log in there too, and the user trusts them all.
+- **The command**: `ssh [-p <port>] [<user>@]<host> 'sh -s' < '<file>'`
+  (Windows: `cmd --% /c ssh … "sh -s" < "<file>"`). One login, no sudo. The
+  key is inside the file, so in no command line.
+- **The script**, as the user who logs in, stops with nothing installed when
+  it is not Linux on amd64 or arm64, when it is root, when a tool it needs is
+  missing, or when other people can log in and the box was not ticked. Then:
+  the archive with its SHA-256 (and its signature where `minisign` is), the
+  three programs into `~/.local/bin`, `caprock hooks install`, lingering for
+  that user if the system allows it without a password, then `caprock service
+  install`, or `caprock up` and the administrator's line; then `caprock join`
+  with the key on standard input. A Caprock already running for that user is
+  used as it is. It ends with the line that removes it all.
+- **Afterwards** the computer is `by_hand` ([03-contracts.md](03-contracts.md)):
+  its checklist runs nothing by itself.
+- **Tests.** The golden script, shellcheck, and what must not be in it (`internal/serverscript/light_test.go`).
+  `TestTheLightScriptOnALinuxMachine` (`CAPROCK_SERVER_VIA=light make
+  server-container-test`; in CI on `ubuntu:24.04` and `rockylinux:9`): an
+  ordinary user behind a name in an ssh config, with a second account on the
+  machine. Refused, then trusted; still online after the ssh session ended;
+  every file outside the home folder and the package list as before; run
+  again; refused as root.
 
 ### Bringing sign-ins (2026-11-29, ADR-113)
 

@@ -13640,7 +13640,8 @@ owner has not decided.
 ## ADR-133 — No mode without Caprock on the other computer; Caprock installs itself there over SSH in one step
 
 **Date:** 2026-12-25 · **Status:** accepted (the owner handed the decision
-over that day: "do it or not"); nothing built yet. Builds on
+over that day: "do it or not"); the smallest first step built that day
+(*As built*, below). Builds on
 [ADR-067](#adr-067--your-computers-reach-each-other-through-the-same-relay-the-local-daemon-speaks-for-the-others),
 ADR-108 and
 [ADR-109](#adr-109--a-server-in-one-click-on-the-users-own-provider-account).
@@ -13733,6 +13734,32 @@ have a server*: **Only install Caprock, change nothing else**. Linux, a user
 without root, a name from `~/.ssh/config` accepted with no user or port
 needed. It reuses the form, the terminal tab, the key and the download check;
 new are the short script and its test in a container. One pull request.
+
+**As built, 2026-12-25** (that step; where it says more than the above):
+
+- **Nothing is set up there by itself afterwards.** Opening a linked
+  computer's page normally installs Git, Node.js and the CLIs there and
+  brings this computer's Git identity and sign-ins (ADR-108, ADR-113). That
+  is the opposite of *change nothing else*, so the key marks the computer
+  `by_hand` before any page can open on it: each step waits for a click, and
+  the daemon refuses an automatic try. A full setup of the same computer
+  later clears the mark.
+- **Lingering is tried first.** Many systems let a user turn it on for
+  themselves; the script asks with `--no-ask-password`, so where an
+  administrator is needed it is told no at once. Then Caprock runs from
+  `caprock up` until the machine restarts, and the script prints the
+  administrator's line and what to run after it.
+- **The signature is checked only where `minisign` is.** Installing it needs
+  root. The SHA-256, read by the laptop, is always checked, and the script
+  says which checks it made.
+- **Root is refused**, in the form and by the script (a name in
+  `~/.ssh/config` can hide it).
+- **Other people** are the accounts with a login shell at or above
+  `UID_MIN`, and the owners of home folders and running processes; logins
+  from a company directory count as other people, since they cannot be
+  listed.
+- **A Caprock already running for that user is used as it is**, never
+  replaced.
 
 **Next, in this order, each only if the first is used:** a Mac reached over
 SSH (its background service needs a logged-in user, to be checked on a real

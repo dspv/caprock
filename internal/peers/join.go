@@ -105,6 +105,11 @@ type JoinOptions struct {
 	// Server is told that computer id joined with a server's key (NewServer,
 	// NewKept), so it is listed under Settings → Servers.
 	Server func(id string)
+	// ByHand is told, for a server's key, whether it was made by *Only
+	// install Caprock, change nothing else* (NewByHand, ADR-133). It is
+	// called before the key reads as joined, so no page can open on the
+	// computer and set it up first.
+	ByHand func(id string, on bool)
 }
 
 // JoinState is GET /v1/machines/join-key: never the key.
@@ -151,6 +156,7 @@ type joinKey struct {
 	stop    context.CancelFunc
 	tries   int
 	server  bool
+	byHand  bool
 	plan    joinplan.Plan
 	steps   []joinplan.Step
 	state   string
@@ -188,8 +194,15 @@ func (j *JoinDesk) New() (NewJoinKey, error) { return j.open(false) }
 // same key, open for ServerJoinTTL. It replaces any open key, of either kind.
 func (j *JoinDesk) NewServer() (NewJoinKey, error) { return j.open(true) }
 
+// NewByHand is NewServer for a machine on which nothing is to be set up by
+// itself once it has joined (ADR-133).
+func (j *JoinDesk) NewByHand() (NewJoinKey, error) {
+	nk, _, err := j.make(true, true, joinplan.Plan{}, nil)
+	return nk, err
+}
+
 func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
-	nk, _, err := j.make(server, joinplan.Plan{}, nil)
+	nk, _, err := j.make(server, false, joinplan.Plan{}, nil)
 	return nk, err
 }
 
@@ -198,7 +211,7 @@ func (j *JoinDesk) open(server bool) (NewJoinKey, error) {
 // as long as the key is open; the new computer is told the steps on hello,
 // and Joined is called once it has linked.
 func (j *JoinDesk) NewPlanned(plan joinplan.Plan, steps []joinplan.Step) (NewJoinKey, error) {
-	nk, _, err := j.make(false, plan, steps)
+	nk, _, err := j.make(false, false, plan, steps)
 	return nk, err
 }
 
@@ -226,7 +239,7 @@ type KeptJoinKey struct {
 // NewKept is NewServer for a key that must outlive this daemon: the same key,
 // and what Reopen needs to open it again after a restart.
 func (j *JoinDesk) NewKept() (NewJoinKey, KeptJoinKey, error) {
-	return j.make(true, joinplan.Plan{}, nil)
+	return j.make(true, false, joinplan.Plan{}, nil)
 }
 
 // ErrKeptExpired is a kept key whose time is up.
@@ -253,12 +266,12 @@ func (j *JoinDesk) Reopen(kk KeptJoinKey) (JoinState, error) {
 	keys := &remote.Keys{Sign: ed25519.NewKeyFromSeed(kk.Sign), Static: st}
 	var hash [32]byte
 	copy(hash[:], kk.Hash)
-	j.start(keys, hash, kk.Relay, expires, true, joinplan.Plan{}, nil)
+	j.start(keys, hash, kk.Relay, expires, true, false, joinplan.Plan{}, nil)
 	return j.State(), nil
 }
 
 // make makes a key and opens it; the kept form is filled for any key.
-func (j *JoinDesk) make(server bool, plan joinplan.Plan, steps []joinplan.Step) (NewJoinKey, KeptJoinKey, error) {
+func (j *JoinDesk) make(server, byHand bool, plan joinplan.Plan, steps []joinplan.Step) (NewJoinKey, KeptJoinKey, error) {
 	if j.opt.Controller == nil || j.opt.Controller() == "" {
 		return NewJoinKey{}, KeptJoinKey{}, ErrNoIdentity
 	}
@@ -276,7 +289,7 @@ func (j *JoinDesk) make(server bool, plan joinplan.Plan, steps []joinplan.Step) 
 	}
 	hash := sha256.Sum256(jk.Secret)
 	expires := time.Now().Add(ttl)
-	j.start(keys, hash, relay, expires, server, plan, steps)
+	j.start(keys, hash, relay, expires, server, byHand, plan, steps)
 	kk := KeptJoinKey{
 		Sign:    keys.Sign.Seed(),
 		Static:  keys.Static.Bytes(),
@@ -288,8 +301,8 @@ func (j *JoinDesk) make(server bool, plan joinplan.Plan, steps []joinplan.Step) 
 }
 
 // start opens the rendezvous for a key, replacing any open one.
-func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires time.Time, server bool, plan joinplan.Plan, steps []joinplan.Step) {
-	k := &joinKey{hash: hash, expires: expires, relay: relay, server: server, plan: plan, steps: steps, state: JoinWaiting}
+func (j *JoinDesk) start(keys *remote.Keys, hash [32]byte, relay string, expires time.Time, server, byHand bool, plan joinplan.Plan, steps []joinplan.Step) {
+	k := &joinKey{hash: hash, expires: expires, relay: relay, server: server, byHand: byHand, plan: plan, steps: steps, state: JoinWaiting}
 	ctx, stop := context.WithDeadline(j.opt.Base, k.expires)
 	k.stop = stop
 	k.host = remote.NewHost(remote.Options{
@@ -490,6 +503,10 @@ func (j *JoinDesk) link(w http.ResponseWriter, r *http.Request, k *joinKey, link
 	if k.server && j.opt.Server != nil {
 		j.opt.Server(st.ID)
 		st.Server = true
+	}
+	if k.server && j.opt.ByHand != nil {
+		j.opt.ByHand(st.ID, k.byHand)
+		st.ByHand = k.byHand
 	}
 	j.mu.Lock()
 	if j.cur == k {
