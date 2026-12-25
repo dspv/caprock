@@ -910,6 +910,65 @@ describe('the cockpit’s CI block', () => {
     })
   })
 
+  // Owner, 2026-12-25 (translated): "make a button for a conflict in CI, to
+  // make the agent fix it": #1507 and #1511 conflicted, another session had
+  // opened them, and neither the row nor the folded line offered anything.
+  describe('Resolve conflict on a PR the session did not record', () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const NONE = { state: 'none', passed: 0, failed: 0, pending: 0, items: [] }
+    const s = { session_id: 's1', owned: true, status: 'active', title: 'Lead', cwd: '/w', repo_root: '/w' }
+    const serve = (checks: object, own: object[], sent: string[]) => vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { sent.push(String(init.body)); return json({ sent: true }) }
+      if (url.endsWith('/ci/stats')) return json({ connected: true, repo: 'a/b', fetched_at: now, read_at: now,
+        prs: [{ number: 1511, url: 'https://github.com/a/b/pull/1511', title: 'feat(share): drive', state: 'open', created_at: now - 600_000 }],
+        board: { cards: [{ number: 1511, stage: 'fix', ci: checks === NONE ? 'none' : 'pass', why: 'conflict', stage_at: now - 600_000, spend: SPEND }], releases: [],
+          flow: { counts: {}, days: 14, merged: 0, ttm_count: 0, release_lag_count: 0, cost_usd: 0 }, ships_by: 'release' } })
+      if (url.endsWith('/prs')) return json({ connected: true, prs: own })
+      if (url.endsWith('/ci?pr=1511')) return json({ connected: true, fetched_at: now, ci: { runs: [] },
+        pr: { number: 1511, url: 'https://github.com/a/b/pull/1511', repo: 'a/b', live: live(1511, checks, { title: 'feat(share): drive', mergeable: false, mergeable_state: 'dirty' }) } })
+      return new Response('', { status: 404 })
+    })
+    const folded = () => render(
+      <FoldCtx.Provider value={{ full: false, toggle: () => {} }}>
+        <CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={() => {}} />
+      </FoldCtx.Provider>,
+    )
+
+    it('offers it in the row, its checks green, and asks the session to merge the base in', async () => {
+      const sent: string[] = []
+      vi.stubGlobal('fetch', serve(PASSED, [], sent))
+      render(<CockpitCI sessionId="s1" s={s as never} repoScope="/w" onOpen={vi.fn()} />)
+      const b = await waitFor(() => {
+        const x = document.querySelector<HTMLButtonElement>('[data-cockpit-ci-pr="1511"] [data-cockpit-ci-action="conflict"]')
+        if (!x) throw new Error('no action')
+        return x
+      })
+      expect(b).toHaveTextContent('Resolve conflict')
+      expect(b).not.toBeDisabled()
+      fireEvent.click(b)
+      await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-confirm-yes]')!) })
+      await waitFor(() => expect(sent).toHaveLength(1))
+      expect(sent[0]).toMatch(/1511/)
+      expect(sent[0]).toMatch(/conflict/)
+    })
+
+    // GitHub starts no pull_request run on a PR that conflicts.
+    it.each([['with green checks', PASSED], ['with no checks at all', NONE]])('folded, leads over the session’s own green one with the button, %s', async (_, checks) => {
+      const sent: string[] = []
+      vi.stubGlobal('fetch', serve(checks, [row(1044, live(1044, PASSED))], sent))
+      folded()
+      await waitFor(() => expect(document.querySelector('[data-cockpit-ci-fold]')).toHaveAttribute('data-cockpit-ci-fold', '1511'))
+      expect(document.querySelector('[data-cockpit-ci-fold-pr="1511"]')!.getAttribute('title')).toMatch(/conflicts with its base/)
+      if (checks === NONE) expect(document.querySelector('[data-cockpit-ci-fold]')).toHaveTextContent('Conflicts with main')
+      const b = document.querySelector<HTMLButtonElement>('[data-cockpit-ci-fold-action="conflict"]')!
+      expect(b).toHaveTextContent('Resolve conflict')
+      fireEvent.click(b)
+      expect(document.querySelector('[data-cockpit-ci-fold-confirm]')).toHaveTextContent('Resolve conflict?CancelConfirm')
+      await act(async () => { fireEvent.click(document.querySelector('[data-cockpit-ci-fold-confirm-yes]')!) })
+      await waitFor(() => expect(sent).toHaveLength(1))
+    })
+  })
+
   // Owner, 2026-11-23: the CI block vanished between releases. One refused
   // read (prs empty, an error) replaced the kept list, and the block hid.
   describe('never gone while there is a repository', () => {

@@ -316,18 +316,24 @@ export function openFlightLead(f: Flight): PipelineRow | undefined {
 }
 
 /**
- * The newest open pull request in flight whose checks failed (its board
- * card says `ci` fail), other than `skip`: the folded CI line's when the
- * session's own is not failing, so *Fix CI* is in reach whichever session
- * opened it (owner, 2026-11-23: #1042 failed, opened from a subagent's
- * branch, and no Fix CI showed). Another repository's never counts.
+ * The newest open pull request in flight that needs a fix — its checks
+ * failed, or it conflicts with its base — other than `skip`: the folded CI
+ * line's when the session's own needs none, so *Fix CI* and *Resolve
+ * conflict* are in reach whichever session opened it (owner, 2026-11-23:
+ * #1042 failed, opened from a subagent's branch, and no Fix CI showed;
+ * 2026-12-25: #1507 and #1511 conflicted, opened by another session, and
+ * nothing offered to resolve them). Another repository's never counts.
  */
-export function failingFlightLead(f: Flight, skip?: number): PipelineRow | undefined {
-  return f.rows.filter((r) => !r.foreign && r.number !== skip && OPEN_STAGES.has(stageOf(r)) && r.card?.ci === 'fail')
+export function fixFlightLead(f: Flight, skip?: number): PipelineRow | undefined {
+  return f.rows.filter((r) => r.number !== skip && needsFix(r))
     .reduce<PipelineRow | undefined>((best, r) => (!best || (r.created_at ?? 0) > (best.created_at ?? 0) ? r : best), undefined)
 }
 
-/** Whether a listed pull request is open with a real failure, as its board card says: the rows that offer *Fix CI* once its checks are read. */
-export function failsCI(r: PipelineRow): boolean {
-  return !r.foreign && OPEN_STAGES.has(stageOf(r)) && r.card?.ci === 'fail'
+/**
+ * Whether a listed pull request is open and an agent can fix what stops it,
+ * as its board card says — a real failure or a conflict with its base: the
+ * rows that offer *Fix CI* or *Resolve conflict* once they are read.
+ */
+export function needsFix(r: PipelineRow): boolean {
+  return !r.foreign && OPEN_STAGES.has(stageOf(r)) && (r.card?.ci === 'fail' || r.card?.why === 'conflict')
 }

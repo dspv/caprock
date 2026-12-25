@@ -802,7 +802,9 @@ others. Installing it: [install-app.md](install-app.md).
   the page. A row of the session's own pull request also offers the one
   thing it needs, as a small button — *Resolve conflict* when it conflicts
   with its base, *Update branch* when it is behind, *Fix CI* when its CI
-  failed (*Re-run* when no agent can be reached to fix it). A click asks
+  failed (*Re-run* when no agent can be reached to fix it). Any other open
+  pull request of the repository offers *Resolve conflict* and *Fix CI* too,
+  whichever session opened it, and so does the folded line. A click asks
   once in the row, in one line (*Ask to fix #42 CI?* · Confirm · Cancel,
   the whole sentence on hover), then the row says what it is doing until
   GitHub shows it done; a grey line says what agents spent on it and who
