@@ -122,4 +122,40 @@ describe('the status card', () => {
     const ring = screen.getByTestId('handover-status').querySelectorAll('[data-note-ring] circle')[1]!
     expect(Number(ring.getAttribute('stroke-dashoffset'))).toBeLessThan(Number(ring.getAttribute('stroke-dasharray')) / 4)
   })
+
+  // Owner, 2026-12-25 (translated): "an indicator on each, and let each close, but in one card".
+  it('gives each hand-over its own time, and brings back only the one with a new step', async () => {
+    const ok = { approvers: [], here: { can_approve: true, enrolled: false } }
+    const frame = async () => { await act(async () => { for (const fn of h.subs) fn({ type: 'handover', seq: 1, data: {} } as Frame); await vi.advanceTimersByTimeAsync(0) }) }
+    const ids = () => [...document.querySelectorAll('[data-handover-status]')].map((el) => el.getAttribute('data-handover-status'))
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      const a = { ...base, id: 42, decided_at: now - 60_000 }
+      const b = { ...base, id: 43, decided_at: now }
+      h.recent.mockResolvedValue({ handovers: [a], ...ok })
+      const { unmount } = render(<HandOverStatus />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2) })
+      h.recent.mockResolvedValue({ handovers: [b, a], ...ok })
+      await frame()
+      expect(ids()).toEqual(['43', '42'])
+      expect(screen.getAllByTestId('handover-status')).toHaveLength(1)
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2 + 200) })
+      expect(ids()).toEqual(['43'])
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2) })
+      expect(ids()).toEqual([])
+
+      // Taken down for an asking card and put back: nothing new, nothing shown.
+      unmount()
+      render(<HandOverStatus />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(ids()).toEqual([])
+      h.recent.mockResolvedValue({ handovers: [b, { ...a, taken_at: now }], ...ok })
+      await frame()
+      expect(ids()).toEqual(['42'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

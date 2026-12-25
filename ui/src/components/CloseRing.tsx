@@ -22,9 +22,14 @@ export function useCountdown(ms: number, key: string, run: boolean): number {
   const over = left <= 0
   useEffect(() => {
     if (!run || over) return
+    // By the clock, not by ticks: a busy page runs an interval late.
+    let last = Date.now()
     const t = window.setInterval(() => {
+      const now = Date.now()
+      const gone = Math.max(0, now - last)
+      last = now
       if (document.hidden) return
-      setState((s) => ({ ...s, left: Math.max(0, s.left - RING_STEP_MS) }))
+      setState((s) => ({ ...s, left: Math.max(0, s.left - gone) }))
     }, RING_STEP_MS)
     return () => window.clearInterval(t)
   }, [run, over, key])
