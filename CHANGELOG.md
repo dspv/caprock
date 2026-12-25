@@ -12,6 +12,22 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.244.2] - 2026-12-25
+
+### Changed
+
+- **ui:** a hand-over you approved no longer brings up a card at every step.
+  When it arrives, nothing shows; only one that could not be delivered is
+  told, with the reason, until you close it. The session that asked still
+  hears each step.
+
+### Fixed
+
+- **ui:** the CI panel offers **Resolve conflict** on any open pull request of
+  the repository that conflicts, not only on one this session opened, and on
+  the panel's folded line too. An agent merges the base in, resolves the
+  conflicts, runs the checks and pushes.
+
 ## [0.244.1] - 2026-12-25
 
 ### Changed
