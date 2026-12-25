@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.247.0: a work report to show whoever pays, and Caprock alone over SSH
+
+*Work report* in the Pipeline's head (#1533, ADR-134); *Only install Caprock, change nothing else* for a Linux machine somebody already uses (#1530, ADR-133, first step); the Teams window's new words (#1531) and the README's first picture retaken (#1532).
+
 ### 2026-12-25 — Work report: a page to show whoever pays for the agents
 
 *Work report* in the Pipeline's head (ADR-134): merged pull requests an agent here worked on, their average cost, by repository and agent, and the spend tied to none, over 7, 30 or 90 days. A picture or text, made on the computer and sent nowhere.

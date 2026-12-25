@@ -12,6 +12,28 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.247.0] - 2026-12-26
+
+### Added
+
+- **servers:** *Only install Caprock, change nothing else*, on *I already have
+  a server*: puts Caprock on a Linux machine you already use, over your own
+  `ssh`, for your user alone and without root. A name from `~/.ssh/config` is
+  enough. It stops if other people can log in there, unless you say you trust
+  them, and nothing else is set up on that computer without your click.
+- **pipeline:** a **Work report** to show whoever pays for your agents: how
+  many pull requests merged in the last 7, 30 or 90 days, what one cost on
+  average, by repository and agent, and the spend tied to no pull request. You
+  see the whole page first and can take out repositories and pull request
+  titles, then copy it, save it as a picture or copy it as text. It is made on
+  your computer and sent nowhere.
+
+### Changed
+
+- **teams:** the Caprock Teams window says first what it is for: what each
+  merged pull request cost, across every agent and every way your company
+  pays.
+
 ## [0.246.0] - 2026-12-25
 
 ### Added
