@@ -88,22 +88,29 @@ describe('the status card', () => {
   })
 
   // Owner, 2026-12-24 (translated): "I want this to hide on a timer, with an indicator".
-  it('hides by itself after its time, a line emptying under it, paused under the pointer, back on the next step', async () => {
+  it('hides by itself after its time, the ring round its × emptying, held under the pointer, back full on the next step', async () => {
     const now = Date.now()
     const ok = { approvers: [], here: { can_approve: true, enrolled: false } }
     h.recent.mockResolvedValue({ handovers: [{ ...base, decided_at: now - 60_000 }], ...ok })
-    render(<HandOverStatus />)
-    const card = await screen.findByTestId('handover-status')
-    expect(card.querySelector('[data-handover-timer]')).not.toBeNull()
     vi.useFakeTimers()
     try {
-      // Under the pointer it stays, however long.
+      render(<HandOverStatus />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = screen.getByTestId('handover-status')
+      const gone = () => {
+        const ring = card.querySelectorAll('[data-note-ring] circle')[1]!
+        return Number(ring.getAttribute('stroke-dashoffset')) / Number(ring.getAttribute('stroke-dasharray'))
+      }
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2) })
+      expect(gone()).toBeCloseTo(0.5, 1)
+      // Under the pointer it stays, however long, and goes on from there.
       fireEvent.mouseEnter(card)
       act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS * 2) })
-      expect(screen.queryByTestId('handover-status')).not.toBeNull()
-      expect(card.querySelector('[data-handover-timer]')!.className).toContain('handover-timer-paused')
+      expect(gone()).toBeCloseTo(0.5, 1)
       fireEvent.mouseLeave(card)
-      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS + 10) })
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2 - 500) })
+      expect(screen.queryByTestId('handover-status')).not.toBeNull()
+      act(() => { vi.advanceTimersByTime(1000) })
       expect(screen.queryByTestId('handover-status')).toBeNull()
     } finally {
       vi.useRealTimers()
@@ -112,5 +119,43 @@ describe('the status card', () => {
     h.recent.mockResolvedValue({ handovers: [{ ...base, decided_at: now - 60_000, delivered_at: now - 1000, delivered_via: 'hook' }], ...ok })
     act(() => { for (const fn of h.subs) fn({ type: 'handover', seq: 2, data: { id: 32, status: 'approved' } } as Frame) })
     expect(await screen.findByText(/ · delivered /)).toBeTruthy()
+    const ring = screen.getByTestId('handover-status').querySelectorAll('[data-note-ring] circle')[1]!
+    expect(Number(ring.getAttribute('stroke-dashoffset'))).toBeLessThan(Number(ring.getAttribute('stroke-dasharray')) / 4)
+  })
+
+  // Owner, 2026-12-25 (translated): "an indicator on each, and let each close, but in one card".
+  it('gives each hand-over its own time, and brings back only the one with a new step', async () => {
+    const ok = { approvers: [], here: { can_approve: true, enrolled: false } }
+    const frame = async () => { await act(async () => { for (const fn of h.subs) fn({ type: 'handover', seq: 1, data: {} } as Frame); await vi.advanceTimersByTimeAsync(0) }) }
+    const ids = () => [...document.querySelectorAll('[data-handover-status]')].map((el) => el.getAttribute('data-handover-status'))
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      const a = { ...base, id: 42, decided_at: now - 60_000 }
+      const b = { ...base, id: 43, decided_at: now }
+      h.recent.mockResolvedValue({ handovers: [a], ...ok })
+      const { unmount } = render(<HandOverStatus />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2) })
+      h.recent.mockResolvedValue({ handovers: [b, a], ...ok })
+      await frame()
+      expect(ids()).toEqual(['43', '42'])
+      expect(screen.getAllByTestId('handover-status')).toHaveLength(1)
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2 + 200) })
+      expect(ids()).toEqual(['43'])
+      act(() => { vi.advanceTimersByTime(STATUS_VISIBLE_MS / 2) })
+      expect(ids()).toEqual([])
+
+      // Taken down for an asking card and put back: nothing new, nothing shown.
+      unmount()
+      render(<HandOverStatus />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(ids()).toEqual([])
+      h.recent.mockResolvedValue({ handovers: [b, { ...a, taken_at: now }], ...ok })
+      await frame()
+      expect(ids()).toEqual(['42'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

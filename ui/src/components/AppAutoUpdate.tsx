@@ -32,6 +32,7 @@ import {
 import { openExternal } from '@/lib/nudges'
 import { NotesDialog } from './Shell'
 import { useUpdateStatus } from './AppUpdateNotice'
+import { CloseRing, useCountdown } from './CloseRing'
 import { usePlan } from './PlanPicker'
 
 /** Not now, per version: until when it is held back. Kept for this page's life. */
@@ -186,7 +187,6 @@ export function AppAutoUpdate() {
 
 /** How long the Updated to line stays (owner, 2026-11-18: see it once, then let it go). */
 export const NOTE_MS = 10_000
-const NOTE_STEP_MS = 100
 
 /**
  * The Updated to line. Counts down while the page is visible and the pointer
@@ -195,35 +195,19 @@ const NOTE_STEP_MS = 100
 function UpdatedNote({ version, className, onWhatsNew, onClose }: {
   version: string; className: string; onWhatsNew: () => void; onClose: () => void
 }) {
-  const [left, setLeft] = useState(NOTE_MS)
-  const hover = useRef(false)
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      if (hover.current || document.hidden) return
-      setLeft((n) => Math.max(0, n - NOTE_STEP_MS))
-    }, NOTE_STEP_MS)
-    return () => window.clearInterval(t)
-  }, [])
+  const [hover, setHover] = useState(false)
+  const left = useCountdown(NOTE_MS, version, !hover)
   useEffect(() => { if (left <= 0) onClose() }, [left, onClose])
-  const r = 9
-  const len = 2 * Math.PI * r
   return (
     <div role="status" aria-label="Caprock updated" data-auto-updated className={`${className} flex items-center gap-2 py-1.5 pl-3.5 pr-1.5`}
-      onPointerEnter={() => { hover.current = true }}
-      onPointerLeave={() => { hover.current = false }}>
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}>
       <span className="whitespace-nowrap">Updated to <span className="mono">{version.replace(/^v/, '')}</span></span>
       <span aria-hidden className="text-fg-faint">·</span>
       <button type="button" className="link whitespace-nowrap" onClick={onWhatsNew}>What’s new</button>
       <button type="button" aria-label="Close" title="Close" onClick={onClose}
         className="ml-auto grid size-7 shrink-0 place-items-center rounded-full text-fg-faint hover:text-fg">
-        {/* One drawing, so the cross sits at the ring's centre on every OS and font. */}
-        <svg aria-hidden data-note-ring viewBox="0 0 24 24" className="size-6">
-          <circle cx="12" cy="12" r={r} fill="none" stroke="var(--app-hairline-strong)" strokeWidth="1.5" />
-          <circle cx="12" cy="12" r={r} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"
-            transform="rotate(-90 12 12)" strokeDasharray={len} strokeDashoffset={len * (1 - left / NOTE_MS)}
-            style={{ transition: `stroke-dashoffset ${NOTE_STEP_MS}ms linear` }} />
-          <path d="M9.25 9.25l5.5 5.5M14.75 9.25l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <CloseRing left={left / NOTE_MS} />
       </button>
     </div>
   )

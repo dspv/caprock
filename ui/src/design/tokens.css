@@ -1045,14 +1045,8 @@ html[data-app][data-vibrancy], html[data-app][data-vibrancy] body { background: 
   background: color-mix(in srgb, var(--color-fg) 3.5%, var(--color-panel));
   border-top: 1px solid var(--app-hairline);
 }
-/* The hand-overs' status card (components/HandOverStatus.tsx): a line that
- * empties over the time the card stays, paused while the pointer is on it. */
-.handover-timer { transform-origin: left; animation: handoverTimer var(--handover-timer, 8s) linear forwards; }
-.handover-timer-paused { animation-play-state: paused; }
-@keyframes handoverTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
   [data-app] .app-row, [data-app] .app-chevron { transition: none; }
-  .handover-timer { animation: none; }
   [data-app] .app-fade-in, [data-app] .app-ring { animation: none; }
 }
 /* The sidebar's primary action: the accent as a border and label on the
