@@ -117,9 +117,12 @@ describe('useFillViewport', () => {
     const layout = { above: 95, under: 12 }
     const restore = laidOut(844, layout)
     try {
-      const el = render(<Fill pin />).container.querySelector('[data-fill]') as HTMLElement
+      const view = render(<Fill pin />)
+      const el = view.container.querySelector('[data-fill]') as HTMLElement
       const doc = document.scrollingElement ?? document.documentElement
       expect(el.style.height).toBe(`${844 - 95 - 12}px`)
+      // The body's bottom inset and the shell's screen-tall minimum go while it is pinned (tokens.css).
+      expect(document.documentElement.hasAttribute('data-pinned')).toBe(true)
       expect(doc.scrollHeight, 'the page is the screen').toBe(844)
       // The switcher goes (a node leaves the page above the element): the
       // element moves up and nothing it was watching changed size.
@@ -131,6 +134,8 @@ describe('useFillViewport', () => {
       document.body.prepend(document.createElement('div'))
       await vi.waitFor(() => expect(el.style.height).toBe(`${844 - 95 - 12}px`))
       expect(doc.scrollHeight).toBe(844)
+      view.unmount()
+      expect(document.documentElement.hasAttribute('data-pinned')).toBe(false)
     } finally {
       restore()
     }
@@ -142,6 +147,7 @@ describe('useFillViewport', () => {
     try {
       const el = render(<Fill gap={12} />).container.querySelector('[data-fill]') as HTMLElement
       expect(el.style.height).toBe(`${900 - 100 - 12}px`)
+      expect(document.documentElement.hasAttribute('data-pinned')).toBe(false)
     } finally {
       restore()
     }

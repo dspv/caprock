@@ -74,14 +74,21 @@ export function useNarrowScreen(): boolean {
  * above it coming or going (the remote page's computer switcher, its
  * install strip, a connection notice) moves the element without resizing
  * anything it was watching, so the document is watched too — its size and
- * what is added to or taken from it outside the element.
+ * what is added to or taken from it outside the element. While pinned,
+ * `<html data-pinned>` takes the body's bottom inset and the shell's
+ * screen-tall minimum away (design/tokens.css): the element's own field pads
+ * by the home indicator's inset, and nothing of the page lies under it.
  */
+/** How many pinned fills are mounted (`<html data-pinned>` while any is). */
+let pinned = 0
+
 export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, follow = false, pin = false): (el: T | null) => void {
   const [el, setEl] = useState<T | null>(null)
   useEffect(() => {
     if (!on || !el) return
     const vv = window.visualViewport
     let raf = 0
+    if (pin && ++pinned === 1) document.documentElement.setAttribute('data-pinned', '')
     // What the page draws under the element (pin), learned while it overflows.
     let below = 0
     const set = (visible: number, top: number) => {
@@ -128,6 +135,7 @@ export function useFillViewport<T extends HTMLElement>(on: boolean, gap = 8, fol
       window.removeEventListener('resize', schedule)
       ro?.disconnect()
       mo?.disconnect()
+      if (pin && --pinned === 0) document.documentElement.removeAttribute('data-pinned')
       el.style.height = ''
       el.style.transition = ''
     }

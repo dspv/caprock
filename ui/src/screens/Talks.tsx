@@ -350,7 +350,7 @@ export function TalkScreen({ id }: { id: string }) {
         )}
         {v && canType && <TalkComposer id={id} name={name} phone={phone} onSent={view.refresh} />}
         {v && !canControl && !ended && (
-          <p className="shrink-0 border-t border-border px-3 py-2.5 text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Devices → Use on your phone on your computer.</p>
+          <p className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[13px] text-fg-muted">This device can read Caprock. To answer here, allow control in Settings → Devices → Use on your phone on your computer.</p>
         )}
       </div>
       {sheet === 'log' && v && <LeftLog v={v} onClose={() => setSheet(null)} />}
@@ -569,7 +569,7 @@ function TalkComposer({ id, name, phone, onSent }: { id: string; name: string; p
     try { await talksApi.say(id, t); setText(''); onSent() } catch (e) { setError(errText(e)) } finally { setBusy(false) }
   }
   return (
-    <form className="shrink-0 border-t border-border px-2 py-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+    <form className="shrink-0 border-t border-border px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); void send() }}>
       <div className="flex items-end gap-2">
         <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} placeholder={`Write to ${name} and both agents…`} aria-label="Your message"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}

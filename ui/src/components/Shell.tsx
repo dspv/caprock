@@ -83,12 +83,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const hidden = immersive || phoneHome
   const { header, left, right, row, avail, setNavMin } = useHeaderLayout(hidden)
   return (
-    // A screen tall, except where the screen's own conversation decides its
-    // height (immersive, lib/phone useFillViewport): drawn under the remote
-    // page's computer switcher or install strip, a screen's height reached
-    // that far past the bottom, and the page scrolled past the chat's field
-    // by as much (owner, 2026-12-25, on the iPhone app).
-    <div className={`${immersive ? '' : 'min-h-screen'} flex flex-col`}>
+    // A screen tall, except under a pinned chat (`data-shell`, tokens.css
+    // `:root[data-pinned]`; lib/phone useFillViewport): drawn under the
+    // remote page's computer switcher or install strip, a screen's height
+    // reached that far past the bottom, and the page scrolled past the
+    // chat's field by as much (owner, 2026-12-25, on the iPhone app).
+    <div data-shell className="min-h-screen flex flex-col">
       {/* The answer to a check by hand; the app draws its own (AppShell). */}
       {!app && <UpdateCheckBanner />}
       {phoneHome && <PhoneBar link={link} heardAt={liveStore.heardAt} />}
